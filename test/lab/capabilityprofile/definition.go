@@ -113,10 +113,11 @@ type Definition struct {
 	Runs Runs `yaml:"runs,omitempty"`
 	// Target is what the gherkin feature scenarios run against.
 	Target Target `yaml:"target,omitempty"`
-	// GherkinPlacement is the reserved group of partitions.yaml whose
-	// scenarios the definition runs, or PlacementParallelJobPartitions for
+	// GherkinPlacement is the capability profile tag group of
+	// gherkin-placement.yaml whose scenarios the definition runs, which
+	// carries the definition's own name, or PlacementParallelJobPartitions for
 	// the pull request's parallel job partitions; empty runs every scenario
-	// outside the reserved groups.
+	// outside the capability profile tag groups.
 	GherkinPlacement string `yaml:"gherkinPlacement,omitempty"`
 	// GherkinTagExpression is a Cucumber tag expression that narrows the
 	// placement.
@@ -137,8 +138,8 @@ type Definition struct {
 	Bounds           *Bounds  `yaml:"bounds,omitempty"`
 	// OptionalVersionControlProviders names the providers whose missing
 	// prerequisites skip their run, reported as skipped; every other
-	// provider is required. A provider is named as its @lab: tag's suffix,
-	// such as bitbucket-dc.
+	// provider is required. A provider is named as its
+	// @version-control-provider: tag's suffix, such as bitbucket-data-center.
 	OptionalVersionControlProviders []string `yaml:"optionalVersionControlProviders,omitempty"`
 	// Digest is the SHA-256 of the file, which a deployment journal records.
 	Digest string `yaml:"-"`
@@ -223,9 +224,9 @@ func decodeStrict(raw []byte, out any) error {
 }
 
 // parseDefinition decodes and validates the capability profile file
-// <hostingEnvironment>/<name>.yaml holding raw against the partitions of
-// partitions.yaml.
-func parseDefinition(hostingEnvironment, name string, raw []byte, p *Partitions) (Definition, error) {
+// <hostingEnvironment>/<name>.yaml holding raw against the placement of
+// gherkin-placement.yaml.
+func parseDefinition(hostingEnvironment, name string, raw []byte, p *Placement) (Definition, error) {
 	d := Definition{HostingEnvironment: hostingEnvironment, Name: name}
 	if !definitionName.MatchString(name) {
 		return d, fmt.Errorf("%w: name %q is not lowercase letters, digits and dashes", ErrInvalidDefinition, name)
@@ -242,7 +243,7 @@ func parseDefinition(hostingEnvironment, name string, raw []byte, p *Partitions)
 	return d, nil
 }
 
-func (d Definition) validate(p *Partitions) error {
+func (d Definition) validate(p *Placement) error {
 	if !slices.Contains(AllRuns, d.Runs) {
 		return fmt.Errorf("%w: runs %q is neither empty nor %s", ErrInvalidDefinition, d.Runs, RunsGoPackages)
 	}
@@ -314,29 +315,33 @@ func (d Definition) validateInfrastructure() error {
 	return nil
 }
 
-// validatePlacement holds gherkinPlacement to a reserved group of
-// partitions.yaml or the pull request's parallel job partitions; the
-// literal is refused while a partition carries its name, which would make
-// it ambiguous.
-func (d Definition) validatePlacement(p *Partitions) error {
+// validatePlacement holds gherkinPlacement to the capability profile tag
+// group of gherkin-placement.yaml named after the definition, so a
+// profile's placement tag is its own name, or to the pull request's
+// parallel job partitions; that literal is refused while a placement group
+// carries it, which would make it ambiguous.
+func (d Definition) validatePlacement(p *Placement) error {
 	switch {
 	case d.GherkinPlacement == "":
 		return nil
 	case d.GherkinPlacement == PlacementParallelJobPartitions:
 		if slices.Contains(p.Names(), PlacementParallelJobPartitions) {
-			return fmt.Errorf("%w: gherkinPlacement %s is also a partition's name", ErrInvalidDefinition, PlacementParallelJobPartitions)
+			return fmt.Errorf("%w: gherkinPlacement %s is also a placement group's name", ErrInvalidDefinition, PlacementParallelJobPartitions)
 		}
 		return nil
-	case slices.ContainsFunc(p.Labs, func(q Partition) bool { return q.Name == d.GherkinPlacement }):
-		return nil
+	case !slices.ContainsFunc(p.CapabilityProfileTags, func(q PlacementGroup) bool { return q.Name == d.GherkinPlacement }):
+		return fmt.Errorf("%w: gherkinPlacement %q is neither a capability profile tag group of %s nor %s",
+			ErrInvalidDefinition, d.GherkinPlacement, PlacementFile, PlacementParallelJobPartitions)
+	case d.GherkinPlacement != d.Name:
+		return fmt.Errorf("%w: gherkinPlacement %q is not the capability profile's own name %q",
+			ErrInvalidDefinition, d.GherkinPlacement, d.Name)
 	}
-	return fmt.Errorf("%w: gherkinPlacement %q is neither a reserved group of partitions.yaml nor %s",
-		ErrInvalidDefinition, d.GherkinPlacement, PlacementParallelJobPartitions)
+	return nil
 }
 
 // validatePackages holds a definition that runs go-packages to its
 // provisioned test infrastructure alone: the packages run on the runner's
-// Docker, and no partition, tag, feature, root or cloud selects them.
+// Docker, and no placement, tag, feature, root or cloud selects them.
 func (s Definition) validatePackages() error {
 	selected := s.Target != "" || s.GherkinPlacement != "" || s.GherkinTagExpression != "" || s.GherkinFeaturePath != "" ||
 		len(s.TerraformRoots) > 0 || len(s.WorkerPoolClouds) > 0 || s.Bounds != nil || len(s.OptionalVersionControlProviders) > 0

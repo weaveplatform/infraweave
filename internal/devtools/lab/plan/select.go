@@ -222,7 +222,7 @@ func (s *selected) selectFIPS(cs []cause) {
 
 func (s *selected) featureEntry(f feature, cs []cause) {
 	s.add("feature:"+f.path, cs...)
-	for _, name := range f.pullRequestPartitions(s.in.catalog.Partitions()) {
+	for _, name := range f.pullRequestPartitions(s.in.catalog.Placement()) {
 		i := slices.IndexFunc(s.plan.Features.Partitions, func(q Partition) bool { return q.Name == name })
 		if i < 0 {
 			s.plan.Features.Partitions = append(s.plan.Features.Partitions, Partition{Name: name})
@@ -230,7 +230,7 @@ func (s *selected) featureEntry(f feature, cs []cause) {
 		}
 		s.plan.Features.Partitions[i].Entries = append(s.plan.Features.Partitions[i].Entries, Entry{Name: f.path, Reasons: reasons(cs)})
 	}
-	order := s.in.catalog.Partitions().Names()
+	order := s.in.catalog.Placement().Names()
 	slices.SortStableFunc(s.plan.Features.Partitions, func(a, b Partition) int {
 		return slices.Index(order, a.Name) - slices.Index(order, b.Name)
 	})
@@ -323,7 +323,7 @@ func (s *selected) selectFeatures() error {
 		// pull request partition's run records features, and the suite
 		// that runs it in the gate records its own entry.
 		mf, ok := m.Features[f.path]
-		if !ok && len(f.pullRequestPartitions(s.in.catalog.Partitions())) > 0 {
+		if !ok && len(f.pullRequestPartitions(s.in.catalog.Placement())) > 0 {
 			cs = append(cs, cause{text: "absent from the feature map recorded at " + m.Commit})
 		}
 		for _, c := range mf.Packages {
@@ -371,7 +371,7 @@ func (s *selected) onLocalTestcontainers(f feature) ([]cause, error) {
 		if st.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureLocalTestcontainers || st.Runs == capabilityprofile.RunsGoPackages {
 			continue
 		}
-		if runs, _ := f.runs(st, s.in.catalog.Partitions()); !runs {
+		if runs, _ := f.runs(st, s.in.catalog.Placement()); !runs {
 			continue
 		}
 		causes, err := s.infrastructureCauses(st.ProvisionedTestInfrastructure)
@@ -442,7 +442,7 @@ func RecordsSuite(st capabilityprofile.Definition) bool {
 // or links a changed package, and each that records its own entry when
 // the entry covers a changed package or the map has none.
 func (s *selected) suites() error {
-	p := s.in.catalog.Partitions()
+	p := s.in.catalog.Placement()
 	for _, st := range s.in.catalog.Definitions() {
 		if !st.ProvisionedTestInfrastructure.RunnerLocal() {
 			continue

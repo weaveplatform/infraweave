@@ -23,7 +23,7 @@ import (
 )
 
 // EnvLicense is the variable that holds the Data Center licence.
-const EnvLicense = "LAB_BITBUCKET_DC_LICENSE"
+const EnvLicense = "LAB_BITBUCKET_DATA_CENTER_LICENSE"
 
 // Host is where the container serves Bitbucket: its base URL, which its
 // certificate names and its clone URLs carry.
@@ -70,7 +70,7 @@ var (
 // Spec is Bitbucket Data Center's.
 func (Provider) Spec() hostedvcsproviders.Spec {
 	return hostedvcsproviders.Spec{
-		Name: "bitbucket-dc", Root: "bitbucket-data-center", Adapter: "bitbucketdc", Test: "TestE2EBitbucketDCLab", Delivery: hostedvcsproviders.Bridge,
+		Name: "bitbucket-data-center", Adapter: "bitbucketdc", Test: "TestE2EBitbucketDCLab", Delivery: hostedvcsproviders.Bridge,
 		Prerequisites: []hostedvcsproviders.Prerequisite{{Env: EnvLicense, Setting: "VCS_BITBUCKET_DC_LICENSE", Secret: true}},
 	}
 }
@@ -91,7 +91,7 @@ func (p Provider) image() string {
 
 // Container is the run's Bitbucket container.
 func (Provider) Container(h hostedvcsproviders.Host) string {
-	return hostedvcsproviders.ContainerName(h.Owner, "bitbucket-dc")
+	return hostedvcsproviders.ContainerName(h.Owner, "bitbucket-data-center")
 }
 
 // Check checks nothing beyond the licence: the Docker services'

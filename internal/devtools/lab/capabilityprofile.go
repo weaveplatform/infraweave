@@ -40,7 +40,7 @@ var selectorUsage = map[string]string{
 	flagParallelJobPartition: "Pull request parallel job partition whose gherkin feature scenarios the run\n" +
 		"takes, for a capability profile placed in the parallel job partitions, such as\n" +
 		"product-feature-acceptance; any other capability profile refuses it.\n" +
-		"Values: a pull request partition of partitions.yaml, such as core or terraform.\n",
+		"Values: a parallel job partition of gherkin-placement.yaml, such as core or\nterraform.\n",
 }
 
 // selectorWhen is each selector flag's When: line.
@@ -90,7 +90,7 @@ func selected(cat *capabilityprofile.Catalog, rs RunSettings) (capabilityprofile
 
 // parallelJobPartition checks rs's parallel job partition against d and
 // the pull request partitions of p.
-func parallelJobPartition(d capabilityprofile.Definition, p *capabilityprofile.Partitions, rs RunSettings) error {
+func parallelJobPartition(d capabilityprofile.Definition, p *capabilityprofile.Placement, rs RunSettings) error {
 	if rs.ParallelJobPartition == "" {
 		return nil
 	}
@@ -99,7 +99,7 @@ func parallelJobPartition(d capabilityprofile.Definition, p *capabilityprofile.P
 			ErrSelection, d.ID(), flagParallelJobPartition)
 	}
 	var names []string
-	for _, q := range p.PullRequest {
+	for _, q := range p.ParallelJobPartitions {
 		names = append(names, q.Name)
 	}
 	if !slices.Contains(names, rs.ParallelJobPartition) {
@@ -231,9 +231,9 @@ func showCapabilityProfile(cmd *cobra.Command, _ []string) error {
 		ProvisionedTestInfrastructure: string(d.ProvisionedTestInfrastructure), TerraformRoots: d.TerraformRoots, WorkerPoolClouds: d.WorkerPoolClouds,
 		Bounds: d.Bounds, OptionalVersionControlProviders: d.OptionalVersionControlProviders, Digest: d.Digest,
 	}
-	partitions := cat.Partitions()
-	for _, p := range partitions.Placing() {
-		pullRequest := slices.ContainsFunc(partitions.PullRequest, func(q capabilityprofile.Partition) bool { return q.Name == p.Name })
+	placement := cat.Placement()
+	for _, p := range placement.Placing() {
+		pullRequest := slices.ContainsFunc(placement.ParallelJobPartitions, func(q capabilityprofile.PlacementGroup) bool { return q.Name == p.Name })
 		if p.Name == d.GherkinPlacement || d.GherkinPlacement == capabilityprofile.PlacementParallelJobPartitions && pullRequest {
 			out.GherkinPlacementTags = append(out.GherkinPlacementTags, p.Tags...)
 		}

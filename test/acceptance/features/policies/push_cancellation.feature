@@ -1,4 +1,4 @@
-@policy-push @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-dc @azure-devops
+@policy-push @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-data-center @azure-devops
 Feature: Push policies cancel eligible queued runs
   Replacement creation, initial evidence and cancellation share the stack lock
   and child completion transaction. Repeated deliveries do not repeat effects.

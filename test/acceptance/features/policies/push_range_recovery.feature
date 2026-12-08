@@ -1,4 +1,4 @@
-@policy-push-range @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-dc @azure-devops
+@policy-push-range @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-data-center @azure-devops
 Feature: Native range failures preserve retry and deadline boundaries
   Source refusal happens before preparation, child creation or policy effects.
   A real queue retry recovers the complete range once; expiry cannot become a

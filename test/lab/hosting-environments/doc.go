@@ -9,8 +9,9 @@
 // platform capability profile: what it runs, its target, its gherkin
 // placement and tag expression, its feature path, the provisioned test
 // infrastructure it stands up, the Terraform roots it applies, and for a
-// managed cloud profile its worker pool clouds and bounds. partitions.yaml,
-// at the root, places every gherkin feature scenario in a partition.
+// managed cloud profile its worker pool clouds and bounds.
+// gherkin-placement.yaml, at the root, places every gherkin feature scenario
+// in a capability profile's tag group or a parallel job partition.
 //
 // # Input and output
 //

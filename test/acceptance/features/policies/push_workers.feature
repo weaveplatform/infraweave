@@ -1,4 +1,4 @@
-@policy-push-workers @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-dc @azure-devops @docker
+@policy-push-workers @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-data-center @azure-devops @docker
 Feature: Push replacement policies use actual worker plans
   A real Terraform or OpenTofu plan pauses unconfirmed before a later signed
   provider event creates its replacement and discards only the eligible run.

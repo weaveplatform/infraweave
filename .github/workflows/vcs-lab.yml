@@ -2,7 +2,7 @@ name: go | infraweave labs
 
 # Each night on main, every VCS provider against its real service, when
 # something vcs-provider-integration covers changed since the last
-# nightly pass: a covered package, a @vcs-lab feature, the capability
+# nightly pass: a covered package, a @vcs-provider-integration feature, the capability
 # profile file or a provider's root. A dispatched run always runs. Each
 # provider is one leg calling infraweave-lab run --hosting-environment
 # local-machine --capability-profile vcs-provider-integration
@@ -94,7 +94,7 @@ jobs:
             --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # One leg per provider the vcs platform registers; the provider's name is
-  # its @lab: tag's suffix.
+  # its @version-control-provider: tag's suffix.
   vcs-lab:
     name: 'vcs-lab ${{ matrix.provider }}'
     needs: [changed]
@@ -102,7 +102,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        provider: [github, gitlab, bitbucket-cloud, azure-devops, bitbucket-dc]
+        provider: [github, gitlab, bitbucket-cloud, azure-devops, bitbucket-data-center]
     runs-on: ubuntu-latest
     timeout-minutes: 75
     # The environment's branch rule admits only main.
@@ -127,7 +127,7 @@ jobs:
       LAB_AZURE_DEVOPS_ORGANIZATION_URL: ${{ vars.VCS_AZURE_DEVOPS_ORGANIZATION_URL }}
       LAB_AZURE_DEVOPS_PROJECT: ${{ vars.VCS_AZURE_DEVOPS_PROJECT }}
       LAB_AZURE_DEVOPS_PAT: ${{ secrets.VCS_AZURE_DEVOPS_PAT }}
-      LAB_BITBUCKET_DC_LICENSE: ${{ secrets.VCS_BITBUCKET_DC_LICENSE }}
+      LAB_BITBUCKET_DATA_CENTER_LICENSE: ${{ secrets.VCS_BITBUCKET_DC_LICENSE }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0

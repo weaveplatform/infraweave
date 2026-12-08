@@ -1,4 +1,4 @@
-@kubernetes-lab @kubernetes @postgres @vcs @tofu
+@kubernetes-worker-execution @kubernetes @postgres @vcs @tofu
 Feature: A worker controller assumes its runs' AWS roles
   A Managed pool's slot launcher assumes the AWS role of an integration
   that generates credentials in the worker inside the worker controller,

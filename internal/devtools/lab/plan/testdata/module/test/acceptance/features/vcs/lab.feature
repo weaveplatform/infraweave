@@ -1,4 +1,4 @@
-@vcs-lab
+@vcs-provider-integration
 Feature: Lab
 
   Scenario: repo

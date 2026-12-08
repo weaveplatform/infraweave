@@ -177,7 +177,7 @@ func repository(t *testing.T, s hostedvcsproviders.Spec) string {
 	t.Helper()
 	module := moduleRoot(t)
 	repo := t.TempDir()
-	for _, dir := range []string{filepath.Join(hostedvcsproviders.Roots, s.Root), localdockerservices.DefaultRoot} {
+	for _, dir := range []string{filepath.Join(hostedvcsproviders.Roots, s.Name), localdockerservices.DefaultRoot} {
 		from := filepath.Join(module, filepath.FromSlash(dir))
 		to := filepath.Join(repo, filepath.FromSlash(dir))
 		if err := os.MkdirAll(to, 0o700); err != nil {
@@ -267,7 +267,7 @@ func vcsSuite(optional []string) capabilityprofile.Definition {
 		Name:                            "vcs",
 		Target:                          capabilityprofile.TargetProcess,
 		ProvisionedTestInfrastructure:   capabilityprofile.InfrastructureHostedVCSProviders,
-		GherkinPlacement:                "vcs-lab",
+		GherkinPlacement:                "vcs-provider-integration",
 		GherkinFeaturePath:              "features",
 		OptionalVersionControlProviders: optional,
 	}
@@ -537,7 +537,7 @@ func (c Contract) run(t *testing.T) {
 	}
 	for i, ph := range *phases {
 		want := hostedvcsproviders.FeatureFile(hostedvcsproviders.Phases[i])
-		if !slices.Equal(ph.options.Features, []string{want}) || ph.options.Tags != "(@lab:"+spec.Name+") and (@case:success)" ||
+		if !slices.Equal(ph.options.Features, []string{want}) || ph.options.Tags != "(@version-control-provider:"+spec.Name+") and (@case:success)" ||
 			ph.options.Directory != filepath.Join(o.Directory, hostedvcsproviders.Phases[i]) {
 			t.Errorf("phase %d ran %v with %q in %s", i, ph.options.Features, ph.options.Tags, ph.options.Directory)
 		}

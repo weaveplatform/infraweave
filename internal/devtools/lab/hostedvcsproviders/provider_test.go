@@ -34,7 +34,7 @@ type provider struct {
 func newProvider() *provider {
 	return &provider{
 		spec: hostedvcsproviders.Spec{
-			Name: "hosted", Root: "hosted", Adapter: "hosted", Test: "TestE2EHostedLab", Delivery: hostedvcsproviders.Tunnel,
+			Name: "hosted", Adapter: "hosted", Test: "TestE2EHostedLab", Delivery: hostedvcsproviders.Tunnel,
 			Prerequisites: []hostedvcsproviders.Prerequisite{
 				{Env: "LAB_HOSTED_ORGANIZATION", Setting: "VCS_HOSTED_ORGANIZATION"},
 				{Env: "LAB_HOSTED_TOKEN", Setting: "VCS_HOSTED_TOKEN", Secret: true},
@@ -96,7 +96,7 @@ func (bridged) Container(h hostedvcsproviders.Host) string {
 
 func newBridged() bridged {
 	p := newProvider()
-	p.spec = hostedvcsproviders.Spec{Name: "bridged", Root: "bridged", Adapter: "bridged", Test: "TestE2EBridgedLab", Delivery: hostedvcsproviders.Bridge}
+	p.spec = hostedvcsproviders.Spec{Name: "bridged", Adapter: "bridged", Test: "TestE2EBridgedLab", Delivery: hostedvcsproviders.Bridge}
 	return bridged{p}
 }
 
@@ -132,11 +132,11 @@ func TestUnitDeliveriesHaveNames(t *testing.T) {
 func TestUnitASpecTheRegistryCannotRunIsRefused(t *testing.T) {
 	valid := newProvider().spec
 	for name, change := range map[string]func(*hostedvcsproviders.Spec){
-		"name":     func(s *hostedvcsproviders.Spec) { s.Name = "Hosted" },
-		"root":     func(s *hostedvcsproviders.Spec) { s.Root = "../hosted" },
-		"adapter":  func(s *hostedvcsproviders.Spec) { s.Adapter = "hosted-adapter" },
-		"test":     func(s *hostedvcsproviders.Spec) { s.Test = "TestAccHosted" },
-		"delivery": func(s *hostedvcsproviders.Spec) { s.Delivery = 0 },
+		"name":      func(s *hostedvcsproviders.Spec) { s.Name = "Hosted" },
+		"name-path": func(s *hostedvcsproviders.Spec) { s.Name = "../hosted" },
+		"adapter":   func(s *hostedvcsproviders.Spec) { s.Adapter = "hosted-adapter" },
+		"test":      func(s *hostedvcsproviders.Spec) { s.Test = "TestAccHosted" },
+		"delivery":  func(s *hostedvcsproviders.Spec) { s.Delivery = 0 },
 		"prerequisite": func(s *hostedvcsproviders.Spec) {
 			s.Prerequisites = []hostedvcsproviders.Prerequisite{{Env: "lab_token", Setting: "X"}}
 		},
@@ -158,10 +158,9 @@ func TestUnitTheRegistryRefusesProvidersThatClash(t *testing.T) {
 		return p
 	}
 	for name, other := range map[string]hostedvcsproviders.Provider{
-		"name":    same(func(s *hostedvcsproviders.Spec) { s.Root, s.Adapter, s.Test = "other", "other", "TestE2EOtherLab" }),
-		"root":    same(func(s *hostedvcsproviders.Spec) { s.Name, s.Adapter, s.Test = "other", "other", "TestE2EOtherLab" }),
-		"adapter": same(func(s *hostedvcsproviders.Spec) { s.Name, s.Root, s.Test = "other", "other", "TestE2EOtherLab" }),
-		"test":    same(func(s *hostedvcsproviders.Spec) { s.Name, s.Root, s.Adapter = "other", "other", "other" }),
+		"name":    same(func(s *hostedvcsproviders.Spec) { s.Adapter, s.Test = "other", "TestE2EOtherLab" }),
+		"adapter": same(func(s *hostedvcsproviders.Spec) { s.Name, s.Test = "other", "TestE2EOtherLab" }),
+		"test":    same(func(s *hostedvcsproviders.Spec) { s.Name, s.Adapter = "other", "other" }),
 	} {
 		if _, err := hostedvcsproviders.NewRegistry(newProvider(), other); !errors.Is(err, hostedvcsproviders.ErrProvider) || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: %v", name, err)

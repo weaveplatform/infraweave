@@ -150,7 +150,7 @@ func TestUnitNothingCoveredChangedSinceTheLastPassSkips(t *testing.T) {
 	w.goList = storeList
 	s := settings()
 	s.Paths = []string{"test/deps/images.go", "deploy/"}
-	s.Partitions = []string{"runs"}
+	s.ParallelJobPartitions = []string{"runs"}
 	d, err := changed.Decide(t.Context(), s, w.tools())
 	if err != nil || d.Run || d.Pass == nil || d.Pass.Run != 20 || len(d.Reasons) != 0 {
 		t.Errorf("Decide = %+v, %v; want nothing to run", d, err)
@@ -173,11 +173,11 @@ func TestUnitEachCoveredChangeRuns(t *testing.T) {
 		"testdata":        {[]string{"internal/store/pg/testdata/rows.json"}, nil, "testdata/rows.json"},
 		"go.sum":          {[]string{"go.sum"}, nil, "changed go.sum"},
 		"partition": {
-			nil, func(s *changed.Settings, _ *world) { s.Partitions = []string{"core"} },
+			nil, func(s *changed.Settings, _ *world) { s.ParallelJobPartitions = []string{"core"} },
 			"the plan from its last pass selects 1 features of core",
 		},
 		"everything": {nil, func(s *changed.Settings, w *world) {
-			s.Partitions = []string{"runs"}
+			s.ParallelJobPartitions = []string{"runs"}
 			w.plan = &plan.Plan{Everything: &plan.Everything{Rule: plan.RulePath, Detail: "go.mod changed"}}
 		}, "selects everything (path: go.mod changed)"},
 	} {
@@ -263,7 +263,7 @@ func TestUnitWhatCannotBeComparedRuns(t *testing.T) {
 		"go list fails":   {func(_ *changed.Settings, w *world) { w.goErr = errFake }, "go list of ./internal/store/pg failed"},
 		"go list garbled": {func(_ *changed.Settings, w *world) { w.goList = "{" }, "printed what does not decode"},
 		"plan fails": {func(s *changed.Settings, w *world) {
-			s.Packages, s.Partitions, w.planErr = nil, []string{"runs"}, errFake
+			s.Packages, s.ParallelJobPartitions, w.planErr = nil, []string{"runs"}, errFake
 		}, "the plan from its last pass failed"},
 	} {
 		w := passing()

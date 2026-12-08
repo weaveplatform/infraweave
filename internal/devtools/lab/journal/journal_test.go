@@ -266,7 +266,7 @@ func TestUnitRecords(t *testing.T) {
 	result := journal.Result{
 		Suite: "local-machine/policy-workflows", Revision: "abc", Passed: true, TerraformVersion: "1.17.2",
 		Run: &journal.Run{
-			Features: "features", Tags: "@policies", FIPS: true,
+			Features: "features", Tags: "@policy-workflows", FIPS: true,
 			Images: map[string]string{"postgres_image": "p@sha256:00"}, OPA: "v1.0.0",
 		},
 		Census:  &journal.Census{Scenarios: 3, Steps: 12},
@@ -304,7 +304,7 @@ func TestUnitRecords(t *testing.T) {
   "passed": true,
   "terraformVersion": "1.17.2",
   "features": "features",
-  "tags": "@policies",
+  "tags": "@policy-workflows",
   "partition": "",
   "fips": true,
   "images": {

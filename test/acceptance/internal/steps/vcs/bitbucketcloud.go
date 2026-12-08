@@ -50,7 +50,7 @@ func (b *bitbucketCloudSteps) apiHost() string { return b.srv.APIHost }
 // it runs.
 func (b *bitbucketCloudSteps) VCS(_ context.Context, w *harness.World) (map[string]any, []byte, error) {
 	// Feature-level fake tags also reach live examples; the lab owns their endpoints.
-	if slices.Contains(w.Tags, "@vcs-lab") {
+	if slices.Contains(w.Tags, "@vcs-provider-integration") {
 		return nil, nil, nil
 	}
 

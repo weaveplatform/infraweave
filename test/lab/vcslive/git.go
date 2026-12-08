@@ -39,7 +39,7 @@ func (n *Native) cloneURL() string {
 		return "https://github.com/" + ns + "/" + repo + ".git"
 	case "bitbucket-cloud":
 		return "https://bitbucket.org/" + ns + "/" + repo + ".git"
-	case "bitbucket-dc":
+	case "bitbucket-data-center":
 		return n.Host + "/scm/" + strings.ToLower(ns) + "/" + repo + ".git"
 	case "azure-devops":
 		return n.Host + "/" + ns + "/_git/" + repo

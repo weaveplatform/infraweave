@@ -1,4 +1,4 @@
-@kubernetes-lab @kubernetes @postgres @vcs @tofu
+@kubernetes-worker-execution @kubernetes @postgres @vcs @tofu
 Feature: A long phase's OIDC federation token is refreshed in a Kubernetes Pod
   A Managed pool's run Pod refreshes its federation token as a Docker
   run container does. Federation tokens here live 15 minutes and 15

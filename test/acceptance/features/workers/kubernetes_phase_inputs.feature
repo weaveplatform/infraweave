@@ -1,4 +1,4 @@
-@kubernetes-lab @kubernetes @postgres @vcs
+@kubernetes-worker-execution @kubernetes @postgres @vcs
 Feature: A WorkerPool's phase-scoped inputs reach only the phases they are scoped to
   A real worker controller resolves its Managed pool's environment and
   mounts, which name keys of a Secret and a ConfigMap in the pool's own

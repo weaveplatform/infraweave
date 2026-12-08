@@ -16,7 +16,7 @@ import (
 )
 
 func TestUnitNativeLabPullRequestAndCommentWireContracts(t *testing.T) {
-	for _, provider := range []string{"github", "gitlab", "bitbucket-cloud", "bitbucket-dc", "azure-devops"} {
+	for _, provider := range []string{"github", "gitlab", "bitbucket-cloud", "bitbucket-data-center", "azure-devops"} {
 		t.Run(provider, func(t *testing.T) {
 			calls := 0
 			r := chi.NewRouter()

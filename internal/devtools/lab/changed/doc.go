@@ -10,10 +10,10 @@
 // diffs the pass's commit to HEAD and reports a change for a changed path
 // a path pattern matches, for an input of the main-module packages that
 // named package patterns and their tests depend on, for a plan from the
-// pass that selects a feature of a named partition or everything, and for
-// an inputs file that differs from the one the pass uploaded as
-// inputs-<job>. Whatever it cannot establish counts as a change, so the
-// job runs. Write prints the decision as one Markdown line, and the
+// pass that selects a feature of a named parallel job partition or
+// everything, and for an inputs file that differs from the one the pass
+// uploaded as inputs-<job>. Whatever it cannot establish counts as a
+// change, so the job runs. Write prints the decision as one Markdown line, and the
 // command appends run=<true|false> and last-pass=<commit> to --output,
 // $GITHUB_OUTPUT in Actions.
 //

@@ -92,8 +92,8 @@ var ErrPlatform = errors.New("hosted-vcs-providers")
 // run.root, run.terraform, run.docker and run.version-control-provider.
 type Settings struct {
 	Services localdockerservices.Settings
-	// Provider is the provider a run reaches, as its @lab: tag's suffix
-	// names it.
+	// Provider is the provider a run reaches, as its
+	// @version-control-provider: tag's suffix names it.
 	Provider string
 }
 
@@ -302,7 +302,7 @@ func (p *Provisioner) Preflight(ctx context.Context, r testinfrastructure.Run) (
 }
 
 func (p *Provisioner) root(spec Spec) string {
-	return filepath.Join(p.Repository, filepath.FromSlash(Roots), spec.Root)
+	return filepath.Join(p.Repository, filepath.FromSlash(Roots), spec.Name)
 }
 
 // services is the Docker services platform of one phase, whose manifest

@@ -1,4 +1,4 @@
-@postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-dc @azure-devops @docker
+@postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-data-center @azure-devops @docker
 Feature: Repository runs report native checks and deployments
   Real launchers plan and apply the pinned Terraform and OpenTofu releases.
   The event sink and durable VCS jobs report historical run states through
@@ -456,7 +456,7 @@ Feature: Repository runs report native checks and deployments
       | enterprise | other integration |
       | enterprise | stale external ID |
 
-  @vcs-lab @terraform @case:success
+  @vcs-provider-integration @terraform @case:success
   Scenario Outline: Real lab plans keep one native comment per run and hide the earlier GitHub plan
     Given a live "<provider>" lab integration and stack with plan comments "enabled"
     When the live lab pushes a "PROPOSED" commit
@@ -476,32 +476,32 @@ Feature: Repository runs report native checks and deployments
     And the live request keeps both runs "first" and "second" with its earlier GitHub plan minimized
     And an ordinary live pull request comment is stored and starts no run
 
-    @lab:github
+    @version-control-provider:github
     Examples: github
       | provider |
       | github |
 
-    @lab:gitlab
+    @version-control-provider:gitlab
     Examples: gitlab
       | provider |
       | gitlab |
 
-    @lab:bitbucket-cloud
+    @version-control-provider:bitbucket-cloud
     Examples: bitbucket-cloud
       | provider |
       | bitbucket-cloud |
 
-    @lab:bitbucket-dc
-    Examples: bitbucket-dc
+    @version-control-provider:bitbucket-data-center
+    Examples: bitbucket-data-center
       | provider |
-      | bitbucket-dc |
+      | bitbucket-data-center |
 
-    @lab:azure-devops
+    @version-control-provider:azure-devops
     Examples: azure-devops
       | provider |
       | azure-devops |
 
-  @vcs-lab @terraform @case:policy-live-exit
+  @vcs-provider-integration @terraform @case:policy-live-exit
   Scenario Outline: Real upstream proposals retain both policy dialects and one native plan comment
     Given a live "<provider>" lab integration and stack with plan comments "enabled"
     And token "h" sends "GET /api/v1/policy-runtime" through A
@@ -538,32 +538,32 @@ Feature: Repository runs report native checks and deployments
     And the live native check for run "policyRun" reaches success in its original resource
     And the live request has exactly one native plan comment for run "policyRun"
 
-    @lab:github
+    @version-control-provider:github
     Examples: github
       | provider |
       | github |
 
-    @lab:gitlab
+    @version-control-provider:gitlab
     Examples: gitlab
       | provider |
       | gitlab |
 
-    @lab:bitbucket-cloud
+    @version-control-provider:bitbucket-cloud
     Examples: bitbucket-cloud
       | provider |
       | bitbucket-cloud |
 
-    @lab:bitbucket-dc
-    Examples: bitbucket-dc
+    @version-control-provider:bitbucket-data-center
+    Examples: bitbucket-data-center
       | provider |
-      | bitbucket-dc |
+      | bitbucket-data-center |
 
-    @lab:azure-devops
+    @version-control-provider:azure-devops
     Examples: azure-devops
       | provider |
       | azure-devops |
 
-  @vcs-lab @tofu @case:policy-live-exit
+  @vcs-provider-integration @tofu @case:policy-live-exit
   Scenario Outline: Real upstream replacements discard an OpenTofu plan and trigger an isolated target
     Given a live "<provider>" lab integration and stack with plan comments "disabled"
     And token "h" sends "PATCH /api/v1/stacks/lab" with '{"vendorConfig":{"terraform":null,"opentofu":{}}}' through B
@@ -614,32 +614,32 @@ Feature: Repository runs report native checks and deployments
     And token "h" eventually reads the run "liveReplacement" in the state "DISCARDED" through A
     And check events for run "liveReplacement" have settled
 
-    @lab:github
+    @version-control-provider:github
     Examples: github
       | provider |
       | github |
 
-    @lab:gitlab
+    @version-control-provider:gitlab
     Examples: gitlab
       | provider |
       | gitlab |
 
-    @lab:bitbucket-cloud
+    @version-control-provider:bitbucket-cloud
     Examples: bitbucket-cloud
       | provider |
       | bitbucket-cloud |
 
-    @lab:bitbucket-dc
-    Examples: bitbucket-dc
+    @version-control-provider:bitbucket-data-center
+    Examples: bitbucket-data-center
       | provider |
-      | bitbucket-dc |
+      | bitbucket-data-center |
 
-    @lab:azure-devops
+    @version-control-provider:azure-devops
     Examples: azure-devops
       | provider |
       | azure-devops |
 
-  @vcs-lab @terraform @case:policy-live-exit
+  @vcs-provider-integration @terraform @case:policy-live-exit
   Scenario Outline: Real upstream edit and revert pushes preserve every touched path
     Given a live "<provider>" lab integration and stack with plan comments "disabled"
     And token "h" sends "POST /api/v1/policies" with '{"name":"Live reverted range","type":"GIT_PUSH","space":"acme","engineType":"REGO_V1","body":"package infraweave\ncomplete if { input.push.branch == input.stack.branch; count(input.push.commits) == 2; input.push.affected_files == [\"main.tf\"] }\ntrack if complete\nflag contains \"live-range\" if complete\n"}' through A
@@ -656,27 +656,27 @@ Feature: Repository runs report native checks and deployments
       | liveRange | Live reverted range | GIT_PUSH | REGO_V1 | PUSH    | live-range |
     And the live native check for run "rangeRun" reaches success in its original resource
 
-    @lab:github
+    @version-control-provider:github
     Examples: github
       | provider |
       | github |
 
-    @lab:gitlab
+    @version-control-provider:gitlab
     Examples: gitlab
       | provider |
       | gitlab |
 
-    @lab:bitbucket-cloud
+    @version-control-provider:bitbucket-cloud
     Examples: bitbucket-cloud
       | provider |
       | bitbucket-cloud |
 
-    @lab:bitbucket-dc
-    Examples: bitbucket-dc
+    @version-control-provider:bitbucket-data-center
+    Examples: bitbucket-data-center
       | provider |
-      | bitbucket-dc |
+      | bitbucket-data-center |
 
-    @lab:azure-devops
+    @version-control-provider:azure-devops
     Examples: azure-devops
       | provider |
       | azure-devops |

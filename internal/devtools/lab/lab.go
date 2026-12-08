@@ -234,7 +234,7 @@ func baselineTree(root string) (baseline.Tree, error) {
 	}
 	// Each pull request partition's test binary is entry
 	// suite/<partition>, so the tree keeps the partitions too.
-	for _, p := range c.Partitions().PullRequest {
+	for _, p := range c.Placement().ParallelJobPartitions {
 		tree.Suites = append(tree.Suites, p.Name)
 	}
 	return tree, nil

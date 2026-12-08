@@ -98,8 +98,8 @@ The signing secret is derived from the **existing dedicated App private key**;
 there is no additional long-lived workflow secret. `infraweave-lab app`
 parses and validates RSA, canonicalizes PKCS1 or PKCS8 PEM to PKCS8 DER, then
 derives 32 bytes with HKDF-SHA256, no salt, and the context
-`infraweave/vcs-lab/github-app-webhook/v1/<canonical numeric App ID>`. The secret
-is the 64 lowercase hex characters of those bytes. Readiness is `v1:` followed
+`infraweave/vcs-provider-integration/github-app-webhook/v2/<canonical numeric App ID>`. The secret
+is the 64 lowercase hex characters of those bytes. Readiness is `v2:` followed
 by SHA256 of that same context, a zero byte and the PKIX public-key DER. The
 separately printed public-key fingerprint is SHA256 of the PKIX DER alone.
 

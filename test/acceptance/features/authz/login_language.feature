@@ -1,4 +1,4 @@
-@identity @postgres @objectstore @policy-login @policies
+@identity @postgres @objectstore @policy-login @policy-workflows
 Feature: Both Rego dialects drive real LOGIN admission and default evidence
   Authored programs exercise helper rules, comprehensions and partial objects/sets.
   Their results grant actual permissions; flags create no run-owned state. The

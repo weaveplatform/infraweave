@@ -14,13 +14,13 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-func partitions(t *testing.T) *capabilityprofile.Partitions {
+func placement(t *testing.T) *capabilityprofile.Placement {
 	t.Helper()
 	c, err := capabilityprofile.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c.Partitions()
+	return c.Placement()
 }
 
 // scenarioTags parses every feature under dir and returns each scenario's
@@ -60,20 +60,20 @@ func scenarioTags(t *testing.T, dir string) map[string][]string {
 	return out
 }
 
-// TestUnitFeaturePartitions holds every scenario of the acceptance features
-// to the partitions: a tag no partition lists would leave its scenario in no
-// CI job, or in one without its dependency.
+// TestUnitEveryGherkinTagIsPlaced holds every scenario of the acceptance
+// features to gherkin-placement.yaml: a tag no placement group lists would
+// leave its scenario in no CI job, or in one without its dependency.
 //
 // ref: decision 0016
-func TestUnitFeaturePartitions(t *testing.T) {
-	p := partitions(t)
+func TestUnitEveryGherkinTagIsPlaced(t *testing.T) {
+	p := placement(t)
 	for name, tags := range scenarioTags(t, "test/acceptance/features") {
 		if _, err := p.Place(tags); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	unlisted := 0
-	for name, tags := range scenarioTags(t, "test/lab/capabilityprofile/testdata/partitions") {
+	for name, tags := range scenarioTags(t, "test/lab/capabilityprofile/testdata/placement") {
 		if _, err := p.Place(tags); errors.Is(err, capabilityprofile.ErrUnlistedTag) {
 			unlisted++
 		} else if err != nil || name != "unlisted.feature: A listed scenario" {
@@ -86,7 +86,7 @@ func TestUnitFeaturePartitions(t *testing.T) {
 }
 
 func TestUnitPlace(t *testing.T) {
-	p := partitions(t)
+	p := placement(t)
 	for _, tc := range []struct {
 		tags []string
 		want string
@@ -106,7 +106,7 @@ func TestUnitPlace(t *testing.T) {
 		{[]string{"@plan-sanitization", "@tofu", "@docker"}, "runs"},
 		{[]string{"@run-credentials", "@postgres", "@vcs", "@docker", "@tofu", "@oidc"}, "run-credentials"},
 		{[]string{"@run-credentials", "@terraform", "@docker"}, "terraform"},
-		{[]string{"@run-credentials", "@vcs-lab"}, "vcs-lab"},
+		{[]string{"@run-credentials", "@vcs-provider-integration"}, "vcs-provider-integration"},
 		{[]string{"@plan-sanitization", "@vcs"}, "integrations"},
 		{[]string{"@op:stacks", "@case:denial", "@quarantine"}, "core"},
 		{[]string{"@postgres"}, "core"},
@@ -124,13 +124,14 @@ func TestUnitPlace(t *testing.T) {
 		{[]string{"@postgres", "@vcs", "@docker"}, "runs"},
 		{[]string{"@ai"}, "integrations"},
 		{[]string{"@provider:resource:spacelift_stack", "@terraform"}, "terraform"},
-		{[]string{"@postgres", "@vcs", "@vcs-lab", "@lab:gitlab"}, "vcs-lab"},
-		{[]string{"@postgres", "@kubernetes", "@kubernetes-lab"}, "kubernetes-lab"},
-		{[]string{"@terraform", "@kubernetes-lab"}, "kubernetes-lab"},
-		{[]string{"@vcs-lab", "@kubernetes-lab"}, "vcs-lab"},
-		{[]string{"@postgres", "@managed-cloud-workers"}, "managed-cloud-workers"},
-		{[]string{"@kubernetes-lab", "@managed-cloud-workers"}, "kubernetes-lab"},
-		{[]string{"@oidc", "@postgres", "@scim-compliance"}, "scim-compliance"},
+		{[]string{"@postgres", "@vcs", "@vcs-provider-integration", "@version-control-provider:gitlab"}, "vcs-provider-integration"},
+		{[]string{"@postgres", "@kubernetes", "@kubernetes-worker-execution"}, "kubernetes-worker-execution"},
+		{[]string{"@terraform", "@kubernetes-worker-execution"}, "kubernetes-worker-execution"},
+		{[]string{"@vcs-provider-integration", "@kubernetes-worker-execution"}, "vcs-provider-integration"},
+		{[]string{"@postgres", "@cross-cloud-workers"}, "cross-cloud-workers"},
+		{[]string{"@kubernetes-worker-execution", "@cross-cloud-workers"}, "kubernetes-worker-execution"},
+		{[]string{"@oidc", "@postgres", "@scim-protocol-compliance"}, "scim-protocol-compliance"},
+		{[]string{"@policy-workflows", "@postgres", "@bitbucket-data-center"}, "integrations"},
 	} {
 		got, err := p.Place(tc.tags)
 		if err != nil || got != tc.want {
@@ -142,16 +143,16 @@ func TestUnitPlace(t *testing.T) {
 	}
 }
 
-// The partitions keep the order and tags the acceptance jobs and the FIPS
-// matrix are built from.
-func TestUnitPartitionOrder(t *testing.T) {
-	p := partitions(t)
-	want := "vcs-lab kubernetes-lab managed-cloud-workers scim-compliance " +
+// The placement groups keep the order and tags the acceptance jobs and the
+// FIPS matrix are built from.
+func TestUnitParallelJobPartitionOrder(t *testing.T) {
+	p := placement(t)
+	want := "vcs-provider-integration kubernetes-worker-execution cross-cloud-workers scim-protocol-compliance " +
 		"terraform-plans terraform-vcs terraform run-credentials runs integrations identity core"
 	if got := strings.Join(p.Names(), " "); got != want {
-		t.Errorf("partitions = %s; want %s", got, want)
+		t.Errorf("placement groups = %s; want %s", got, want)
 	}
-	if len(p.Exempt.Tags) != 34 || len(p.Exempt.Prefixes) != 5 {
-		t.Errorf("exempt lists %d tags and %d prefixes; want 34 and 5", len(p.Exempt.Tags), len(p.Exempt.Prefixes))
+	if len(p.NonPlacingTags.Tags) != 34 || len(p.NonPlacingTags.Prefixes) != 5 {
+		t.Errorf("nonPlacingTags lists %d tags and %d prefixes; want 34 and 5", len(p.NonPlacingTags.Tags), len(p.NonPlacingTags.Prefixes))
 	}
 }

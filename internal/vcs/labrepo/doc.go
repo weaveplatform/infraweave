@@ -14,6 +14,6 @@
 // # Dependencies
 //
 // It imports the standard library alone. Each provider's cloud test and
-// the acceptance suite's @vcs-lab steps read it; no production code
-// imports it.
+// the acceptance suite's @vcs-provider-integration steps read it; no
+// production code imports it.
 package labrepo

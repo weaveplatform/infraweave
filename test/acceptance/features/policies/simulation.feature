@@ -1,4 +1,4 @@
-@postgres @objectstore @policies
+@postgres @objectstore @policy-workflows
 Feature: Edited policy simulation uses the live runtime without persistence
   A simulation compiles the submitted policy with the normal preamble and
   capabilities and evaluates edited JSON. It never applies the resulting

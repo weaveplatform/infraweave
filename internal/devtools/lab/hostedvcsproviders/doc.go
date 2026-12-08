@@ -1,8 +1,8 @@
 // Package hostedvcsproviders is the hosted-vcs-providers infrastructure: the vcs suite run against one
-// live VCS provider, which --provider names by the suffix of its @lab:
-// tag. A provider is a package that implements Provider and is registered
-// in infraweave-lab's Registry; this package holds what every provider
-// shares.
+// live VCS provider, which --provider names by the suffix of its
+// @version-control-provider: tag. A provider is a package that implements
+// Provider and is registered in infraweave-lab's Registry; this package
+// holds what every provider shares.
 //
 // RunSuite owns the whole run. Preflight admits the provider: a missing
 // prerequisite fails the run unless the suite file lists the provider as

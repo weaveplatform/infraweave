@@ -45,8 +45,8 @@
 // object store request for a latency and refuses a share of signed
 // uploads and of the launcher's signed reads as a skewed store does,
 // counting both into out/store-refusals.json, and each run container is
-// capped at a CPU count. The kubernetes-lab partition runs at most one
-// scenario per CPU of the lab cluster's node, whose Pods every scenario
+// capped at a CPU count. The kubernetes-worker-execution group runs at most
+// one scenario per CPU of the lab cluster's node, whose Pods every scenario
 // shares; BootstrapImage imports the bootstrap image into that node and
 // NodeImage pulls a runner image there before a scenario's controllers
 // start. A failed scenario leaves its evidence in out/<scenario>/. With

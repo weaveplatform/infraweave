@@ -79,7 +79,7 @@ type RunSettings struct {
 	Terraform string `mapstructure:"terraform"`
 	Docker    string `mapstructure:"docker"`
 	// VersionControlProvider is the provider a run on hosted-vcs-providers
-	// reaches, as its @lab: tag's suffix names it.
+	// reaches, as its @version-control-provider: tag's suffix names it.
 	VersionControlProvider string `mapstructure:"version-control-provider"`
 	// Summary is a file, such as $GITHUB_STEP_SUMMARY, the run appends
 	// its outcome to as one Markdown line.
@@ -283,7 +283,7 @@ func newRun(t tools) *cobra.Command {
 	setting("version-control-provider", "Version control provider a run on hosted-vcs-providers reaches; other infrastructures\n"+
 		"ignore it.\n"+
 		"Values: "+strings.Join(vcsProviders().Names(), ", ")+", as each\n"+
-		"provider's @lab: tag names it.\n"+
+		"provider's @version-control-provider: tag names it.\n"+
 		"Default: none; a run on hosted-vcs-providers fails without it.\n"+
 		"When: with --capability-profile vcs-provider-integration, once for each\n"+
 		"provider, as vcs-lab.yml's matrix does.")
@@ -305,7 +305,7 @@ func (t tools) run(cmd *cobra.Command) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrRun, err)
 	}
-	if err := parallelJobPartition(s, cat.Partitions(), c.Run); err != nil {
+	if err := parallelJobPartition(s, cat.Placement(), c.Run); err != nil {
 		return fmt.Errorf("%w: %w", ErrRun, err)
 	}
 	o := acceptancerun.Options{

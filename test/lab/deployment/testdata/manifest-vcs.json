@@ -20,7 +20,7 @@
   "vcs": {
     "publicUrl": "https://lab.trycloudflare.com",
     "webhookListen": "127.0.0.1:8765",
-    "hookJournals": "/lab/vcs-lab-hooks",
+    "hookJournals": "/lab/vcs-provider-integration-hooks",
     "terraformRoot": "/lab/test/terraform/hosted-vcs-providers/github",
     "terraformData": "/lab/run/provider/terraform-data",
     "terraformVariables": "/lab/run/provider/variables.tfvars.json",

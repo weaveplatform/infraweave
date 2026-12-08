@@ -1,4 +1,4 @@
-@policy-push-recovery @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-dc @azure-devops
+@policy-push-recovery @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-data-center @azure-devops
 Feature: Push policy creation and cancellation recover atomically
   Both native delivery paths race on a single commit. A real process crash
   after provisional effects but before queue completion rolls those effects

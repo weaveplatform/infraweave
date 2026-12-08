@@ -23,20 +23,20 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
-// The environment the suite reads. make accept sets PARTITION; CI sets
-// REQUIRE_DOCKER; the rest let the harness feature run the suite nested
+// The environment the suite reads. make accept sets GHERKIN_PLACEMENT; CI
+// sets REQUIRE_DOCKER; the rest let the harness feature run the suite nested
 // over fixture features without touching the real outputs.
 const (
-	EnvRequireDocker = "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"
-	EnvPartition     = "INFRAWEAVE_ACCEPT_PARTITION"
-	envSeed          = "INFRAWEAVE_ACCEPT_SEED"
+	EnvRequireDocker    = "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"
+	EnvGherkinPlacement = "INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT"
+	envSeed             = "INFRAWEAVE_ACCEPT_SEED"
 	// EnvFeatures lists the feature directories and files a run reads,
 	// relative to test/acceptance and joined by the path list separator.
 	EnvFeatures = "INFRAWEAVE_ACCEPT_FEATURES"
-	// EnvTags narrows the partition's scenarios to those matching a
-	// further tag expression, such as one provider's @lab: tag, in
-	// Cucumber's syntax or godog's (GodogTags). A run it narrows to no
-	// scenario fails.
+	// EnvTags narrows the placement group's scenarios to those matching a
+	// further tag expression, such as one provider's
+	// @version-control-provider: tag, in Cucumber's syntax or godog's
+	// (GodogTags). A run it narrows to no scenario fails.
 	EnvTags     = "INFRAWEAVE_ACCEPT_TAGS"
 	EnvOut      = "INFRAWEAVE_ACCEPT_OUT"
 	EnvCucumber = "INFRAWEAVE_ACCEPT_CUCUMBER"
@@ -195,7 +195,7 @@ func CtlBinary(ctx context.Context) (string, error) {
 // DockerTags are the scenario's dependency tags that need a Docker daemon.
 // @identity and @run-credentials only route work and provision no service.
 // These are every dependency tag except @github, @gitlab, @bitbucket-cloud,
-// @bitbucket-dc and @azure-devops, which run in process, and @ai, whose
+// @bitbucket-data-center and @azure-devops, which run in process, and @ai, whose
 // provider is a fake on loopback, and @saml, whose identity provider is in
 // process. @oidc needs Docker for navikt's mock-oauth2-server, beside its
 // in-process issuer.
@@ -203,7 +203,7 @@ func DockerTags(tags []string) []string {
 	var out []string
 	for _, t := range tags {
 		if !Exempt(t) && t != "@identity" && t != "@run-credentials" && t != "@ai" && t != "@saml" && t != "@github" && t != "@gitlab" &&
-			t != "@bitbucket-cloud" && t != "@bitbucket-dc" &&
+			t != "@bitbucket-cloud" && t != "@bitbucket-data-center" &&
 			t != "@azure-devops" {
 			out = append(out, t)
 		}
@@ -267,7 +267,7 @@ type Run struct {
 	// Target is what the scenarios' servers and tenants come from; nil is
 	// Process.
 	Target Target
-	// Partition and Tags select the scenarios as EnvPartition and EnvTags
+	// Partition and Tags select the scenarios as EnvGherkinPlacement and EnvTags
 	// do.
 	Partition, Tags string
 	// Manifest is the deployment manifest of an infraweave-lab suite run.
@@ -292,7 +292,7 @@ func Features(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 		t.Fatalf("%s is set: TestAccFeatures serves local-testcontainers, and a run against a deployment manifest goes through TestE2EFeatures",
 			deployment.EnvManifest)
 	}
-	RunFeatures(t, areas, Run{Partition: os.Getenv(EnvPartition), Tags: os.Getenv(EnvTags)})
+	RunFeatures(t, areas, Run{Partition: os.Getenv(EnvGherkinPlacement), Tags: os.Getenv(EnvTags)})
 }
 
 // E2EFeatures runs the features of the suite's settings against the
@@ -306,7 +306,7 @@ func E2EFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 		t.Fatalf("%s is not set: TestE2EFeatures runs against an infraweave-lab suite run's deployment",
 			deployment.EnvManifest)
 	}
-	RunFeatures(t, areas, Run{Manifest: file, Partition: os.Getenv(EnvPartition), Tags: os.Getenv(EnvTags)})
+	RunFeatures(t, areas, Run{Manifest: file, Partition: os.Getenv(EnvGherkinPlacement), Tags: os.Getenv(EnvTags)})
 }
 
 // RunFeatures runs the features of the suite's settings that run selects
@@ -432,7 +432,7 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 // nodeCPUs CPUs, or 0 when its CPUs are unbounded.
 func featureConcurrency(partition string, nodeCPUs int) int {
 	switch {
-	case partition == "vcs-lab":
+	case partition == "vcs-provider-integration":
 		// A provider's scenarios share its ingress port, test repositories
 		// and hook routing. Their teardown must finish before the next
 		// owner starts.
@@ -450,9 +450,9 @@ func featureConcurrency(partition string, nodeCPUs int) int {
 	return runtime.GOMAXPROCS(0)
 }
 
-// kubernetesLab is the partition whose scenarios share the Terraform-owned
-// lab cluster.
-const kubernetesLab = "kubernetes-lab"
+// kubernetesLab is the capability profile tag group whose scenarios share
+// the Terraform-owned lab cluster.
+const kubernetesLab = "kubernetes-worker-execution"
 
 // borrow lends Deps the services of the deployment manifest file names,
 // once verified, targets what its suite file names, and requires a

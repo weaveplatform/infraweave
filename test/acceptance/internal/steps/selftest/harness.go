@@ -207,7 +207,7 @@ func (h *harnessSteps) runNested(ctx context.Context, without, requiring string)
 		harness.EnvOut+"="+h.nested.out,
 		harness.EnvBinary+"="+bin,
 		harness.EnvCucumber+"=",
-		harness.EnvPartition+"=",
+		harness.EnvGherkinPlacement+"=",
 		harness.EnvTags+"=",
 		harness.EnvFeatureCoverage+"=",
 	)

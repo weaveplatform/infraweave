@@ -1,4 +1,4 @@
-@policy-push-locks @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-dc @azure-devops
+@policy-push-locks @postgres @objectstore @github @gitlab @bitbucket-cloud @bitbucket-data-center @azure-devops
 Feature: Push policy locks join new run creation
   A policy lock is committed with its new run. Existing admitted runs may
   schedule; a subsequent matching unlock admits another run and clears the lock.

@@ -40,10 +40,10 @@ fixture namespace, including nested capture replays.
 
 | Suite | Platform | Gherkin selection |
 |---|---|---|
-| `policies` | `dockerservices` | `@policies` across partitions: real Rego V0/V1, approvals, warnings, flags, isolation and limits |
-| `kubernetes` | `kubecluster` | the `kubernetes-lab` partition: real owned k3s API/node/namespace, the worker CRDs, replicated `infraweave worker-controller` processes reconciling pools against two servers, and runs executed in Pods |
-| `vcs` | `vcs` | the `vcs-lab` partition against repositories on one VCS provider, which `--provider` names: its sources, webhooks and feedback features, each on a Docker services deployment of its own |
-| `workers-aws`, `workers-azure`, `workers-google` | `aws`, `azure`, `google` | the `managed-cloud-workers` partition with the platform in the cloud the suite names and every cloud's committed `test/terraform/cloud/workers/<cloud>` root attached concurrently under one owner and one control plane |
+| `policies` | `dockerservices` | `@policy-workflows` across partitions: real Rego V0/V1, approvals, warnings, flags, isolation and limits |
+| `kubernetes` | `kubecluster` | the `kubernetes-worker-execution` placement tag group: real owned k3s API/node/namespace, the worker CRDs, replicated `infraweave worker-controller` processes reconciling pools against two servers, and runs executed in Pods |
+| `vcs` | `vcs` | the `vcs-provider-integration` placement tag group against repositories on one VCS provider, which `--provider` names: its sources, webhooks and feedback features, each on a Docker services deployment of its own |
+| `workers-aws`, `workers-azure`, `workers-google` | `aws`, `azure`, `google` | the `cross-cloud-workers` placement tag group with the platform in the cloud the suite names and every cloud's committed `test/terraform/cloud/workers/<cloud>` root attached concurrently under one owner and one control plane |
 
 `infraweave-lab` refuses the managed cloud platforms, which have no runnable
 entry point. `--platform dockerservices` runs a `containers` suite, such
@@ -149,7 +149,7 @@ and kubeconfig; the empty state and public certificates remain as readback
 evidence. Repeated cleanup needs no removed files.
 
 Ordinary and native acceptance partitions keep their scenarios; only the
-`@kubernetes-lab` cases require this explicitly provisioned cluster. The three
+`@kubernetes-worker-execution` cases require this explicitly provisioned cluster. The three
 cases run actual current-source `infraweave` servers through normal API/SDK paths
 and prove existing worker-pool create/delete, authorization denial and malformed
 CSR refusal. The worker CRD schemas are installed and exercised through real

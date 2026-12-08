@@ -1,4 +1,4 @@
-Feature: A scenario with a tag no partition lists
+Feature: A scenario with a tag no placement group lists
 
   @postgres @op:stacks @case:success
   Scenario: A listed scenario

@@ -15,25 +15,25 @@ import (
 )
 
 func TestUnitTagExpression(t *testing.T) {
-	ordinary := "~@vcs-lab && ~@kubernetes-lab && ~@managed-cloud-workers && ~@scim-compliance"
+	ordinary := "~@vcs-provider-integration && ~@kubernetes-worker-execution && ~@cross-cloud-workers && ~@scim-protocol-compliance"
 	credentialPrefix := ordinary + " && ~@terraform-plans && ~@terraform-vcs && ~@terraform && "
 	runPrefix := credentialPrefix + "~@run-credentials && "
 	integrationPrefix := runPrefix + "~@docker && ~@tofu && ~@terragrunt && ~@kubernetes && ~@flows-agent && "
-	corePrefix := integrationPrefix + "~@vcs && ~@github && ~@gitlab && ~@bitbucket-cloud && ~@bitbucket-dc && ~@azure-devops && ~@ai"
+	corePrefix := integrationPrefix + "~@vcs && ~@github && ~@gitlab && ~@bitbucket-cloud && ~@bitbucket-data-center && ~@azure-devops && ~@ai"
 	for name, want := range map[string]string{
-		"":                      ordinary,
-		"vcs-lab":               "@vcs-lab",
-		"kubernetes-lab":        "~@vcs-lab && @kubernetes-lab",
-		"managed-cloud-workers": "~@vcs-lab && ~@kubernetes-lab && @managed-cloud-workers",
-		"scim-compliance":       "~@vcs-lab && ~@kubernetes-lab && ~@managed-cloud-workers && @scim-compliance",
-		"terraform-plans":       ordinary + " && @terraform-plans",
-		"terraform-vcs":         ordinary + " && ~@terraform-plans && @terraform-vcs",
-		"terraform":             ordinary + " && ~@terraform-plans && ~@terraform-vcs && @terraform",
-		"run-credentials":       credentialPrefix + "@run-credentials",
-		"runs":                  strings.ReplaceAll("@docker,@tofu,@terragrunt,@kubernetes,@flows-agent", "@", runPrefix+"@"),
-		"integrations":          strings.ReplaceAll("@vcs,@github,@gitlab,@bitbucket-cloud,@bitbucket-dc,@azure-devops,@ai", "@", integrationPrefix+"@"),
-		"identity":              corePrefix + " && @identity",
-		"core":                  corePrefix + " && ~@identity",
+		"":                            ordinary,
+		"vcs-provider-integration":    "@vcs-provider-integration",
+		"kubernetes-worker-execution": "~@vcs-provider-integration && @kubernetes-worker-execution",
+		"cross-cloud-workers":         "~@vcs-provider-integration && ~@kubernetes-worker-execution && @cross-cloud-workers",
+		"scim-protocol-compliance":    "~@vcs-provider-integration && ~@kubernetes-worker-execution && ~@cross-cloud-workers && @scim-protocol-compliance",
+		"terraform-plans":             ordinary + " && @terraform-plans",
+		"terraform-vcs":               ordinary + " && ~@terraform-plans && @terraform-vcs",
+		"terraform":                   ordinary + " && ~@terraform-plans && ~@terraform-vcs && @terraform",
+		"run-credentials":             credentialPrefix + "@run-credentials",
+		"runs":                        strings.ReplaceAll("@docker,@tofu,@terragrunt,@kubernetes,@flows-agent", "@", runPrefix+"@"),
+		"integrations":                strings.ReplaceAll("@vcs,@github,@gitlab,@bitbucket-cloud,@bitbucket-data-center,@azure-devops,@ai", "@", integrationPrefix+"@"),
+		"identity":                    corePrefix + " && @identity",
+		"core":                        corePrefix + " && ~@identity",
 	} {
 		got, err := harness.TagExpression(name)
 		if err != nil || got != want {
@@ -45,11 +45,11 @@ func TestUnitTagExpression(t *testing.T) {
 		t.Errorf("an unknown partition: %v", err)
 	}
 	for want, exprs := range map[string][]string{
-		"":                                    {"", ""},
-		"@vcs-lab":                            {"@vcs-lab", ""},
-		"@vcs-lab && @lab:gitlab":             {"@vcs-lab", "", "@lab:gitlab"},
-		"@a && @c,@a && @d,@b && @c,@b && @d": {"@a,@b", "@c,@d"},
-		"~@a && @b,~@a && @c":                 {"~@a", "@b,@c"},
+		"":                          {"", ""},
+		"@vcs-provider-integration": {"@vcs-provider-integration", ""},
+		"@vcs-provider-integration && @version-control-provider:gitlab": {"@vcs-provider-integration", "", "@version-control-provider:gitlab"},
+		"@a && @c,@a && @d,@b && @c,@b && @d":                           {"@a,@b", "@c,@d"},
+		"~@a && @b,~@a && @c":                                           {"~@a", "@b,@c"},
 	} {
 		if got := harness.And(exprs...); got != want {
 			t.Errorf("And(%q) = %q, want %q", exprs, got, want)
@@ -63,15 +63,15 @@ func TestUnitTagExpression(t *testing.T) {
 // ref: decision 0016
 func TestUnitGodogTags(t *testing.T) {
 	for expr, want := range map[string]string{
-		"@lab:github":                       "@lab:github",
-		"@op:a or @op:b":                    "@op:a,@op:b",
-		"@op:a and not @op:b":               "@op:a && ~@op:b",
-		"not (@op:a or @op:b)":              "~@op:a && ~@op:b",
-		"not (@op:a and @op:b)":             "~@op:a,~@op:b",
-		"not not @op:a":                     "@op:a",
-		"(@a or @b) and (@c or @d)":         "@a && @c,@a && @d,@b && @c,@b && @d",
-		"@a or @b and @c":                   "@a,@b && @c",
-		"(@vcs-lab) and (@lab:gitlab)":      "@vcs-lab && @lab:gitlab",
+		"@version-control-provider:github": "@version-control-provider:github",
+		"@op:a or @op:b":                   "@op:a,@op:b",
+		"@op:a and not @op:b":              "@op:a && ~@op:b",
+		"not (@op:a or @op:b)":             "~@op:a && ~@op:b",
+		"not (@op:a and @op:b)":            "~@op:a,~@op:b",
+		"not not @op:a":                    "@op:a",
+		"(@a or @b) and (@c or @d)":        "@a && @c,@a && @d,@b && @c,@b && @d",
+		"@a or @b and @c":                  "@a,@b && @c",
+		"(@vcs-provider-integration) and (@version-control-provider:gitlab)": "@vcs-provider-integration && @version-control-provider:gitlab",
 		"@a,@b":                             "@a,@b",
 		"~@a&&@b, @c":                       "~@a && @b,@c",
 		"  @op:a   or\t@op:b  ":             "@op:a,@op:b",
@@ -106,7 +106,7 @@ func TestUnitSelection(t *testing.T) {
 		{"core", "@op:first and not @op:second", []string{first}},
 		{"core", "~@op:first && @op:second", []string{second}},
 		{"core", "not (@op:first or @op:second)", []string{"Neither operation's"}},
-		{"vcs-lab", "@op:first", []string{"A lab's first operation's"}},
+		{"vcs-provider-integration", "@op:first", []string{"A lab's first operation's"}},
 		{"core", "", []string{first, second, both, "Neither operation's"}},
 	} {
 		expr, err := harness.Selection([]string{dir}, tc.partition, tc.focus)
@@ -149,7 +149,7 @@ func TestUnitSelection(t *testing.T) {
 
 func TestUnitAFeatureListThatSelectsNoScenarioFails(t *testing.T) {
 	file := filepath.Join("testdata", "selection", "selection.feature")
-	if _, err := harness.Selection([]string{file}, "vcs-lab", ""); err != nil {
+	if _, err := harness.Selection([]string{file}, "vcs-provider-integration", ""); err != nil {
 		t.Errorf("a list selecting the lab's scenario: %v", err)
 	}
 	_, err := harness.Selection([]string{file, file}, "terraform", "")
@@ -199,7 +199,7 @@ func TestUnitPartitionSelections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	partitions := catalog.Partitions().Placing()
+	partitions := catalog.Placement().Placing()
 	for _, partition := range partitions {
 		t.Run(partition.Name, func(t *testing.T) {
 			expr, err := harness.TagExpression(partition.Name)
@@ -250,8 +250,8 @@ func TestUnitPartitionSelections(t *testing.T) {
 	withoutLabs := godogScenarios(t, expr)
 	for id, scenario := range all {
 		tags := pickleTags(scenario)
-		want := !slices.Contains(tags, "@vcs-lab") && !slices.Contains(tags, "@kubernetes-lab") &&
-			!slices.Contains(tags, "@managed-cloud-workers") && !slices.Contains(tags, "@scim-compliance")
+		want := !slices.Contains(tags, "@vcs-provider-integration") && !slices.Contains(tags, "@kubernetes-worker-execution") &&
+			!slices.Contains(tags, "@cross-cloud-workers") && !slices.Contains(tags, "@scim-protocol-compliance")
 		if _, got := withoutLabs[id]; got != want {
 			t.Errorf("default selection of %s: %s = %t, want %t", scenario.Uri, scenario.Name, got, want)
 		}
@@ -261,7 +261,7 @@ func TestUnitPartitionSelections(t *testing.T) {
 // The split must preserve the actual parser's complete previous Terraform
 // selection, with no duplicated or misplaced scenario in any required job.
 func TestUnitTerraformSplitCoverage(t *testing.T) {
-	legacy := godogScenarios(t, "~@vcs-lab && ~@kubernetes-lab && ~@managed-cloud-workers && ~@scim-compliance && @terraform")
+	legacy := godogScenarios(t, "~@vcs-provider-integration && ~@kubernetes-worker-execution && ~@cross-cloud-workers && ~@scim-protocol-compliance && @terraform")
 	union := map[string]string{}
 	for _, name := range []string{"terraform", "terraform-plans", "terraform-vcs"} {
 		expr, err := harness.TagExpression(name)
@@ -329,7 +329,7 @@ func pickleTags(scenario *messages.Pickle) []string {
 func TestUnitCoreIdentitySplitCoverage(t *testing.T) {
 	legacy := godogScenarios(
 		t,
-		"~@vcs-lab && ~@managed-cloud-workers && ~@scim-compliance && ~@terraform-plans && ~@terraform-vcs && ~@terraform && ~@docker && ~@tofu && ~@terragrunt && ~@kubernetes && ~@flows-agent && ~@vcs && ~@github && ~@gitlab && ~@bitbucket-cloud && ~@bitbucket-dc && ~@azure-devops && ~@ai",
+		"~@vcs-provider-integration && ~@cross-cloud-workers && ~@scim-protocol-compliance && ~@terraform-plans && ~@terraform-vcs && ~@terraform && ~@docker && ~@tofu && ~@terragrunt && ~@kubernetes && ~@flows-agent && ~@vcs && ~@github && ~@gitlab && ~@bitbucket-cloud && ~@bitbucket-data-center && ~@azure-devops && ~@ai",
 	)
 	union := map[string]string{}
 	for _, name := range []string{"core", "identity"} {
@@ -371,7 +371,7 @@ func TestUnitCoreIdentitySplitCoverage(t *testing.T) {
 // runs unseen.
 func TestUnitRunCredentialsSplitCoverage(t *testing.T) {
 	legacy := godogScenarios(t, harness.And(
-		"~@vcs-lab && ~@kubernetes-lab && ~@managed-cloud-workers && ~@scim-compliance && ~@terraform-plans && ~@terraform-vcs && ~@terraform",
+		"~@vcs-provider-integration && ~@kubernetes-worker-execution && ~@cross-cloud-workers && ~@scim-protocol-compliance && ~@terraform-plans && ~@terraform-vcs && ~@terraform",
 		"@docker,@tofu,@terragrunt,@kubernetes,@flows-agent",
 	))
 	union := map[string]string{}

@@ -176,7 +176,7 @@ func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
 	} else {
 		in.graph = g
 	}
-	if fs, err := readFeatures(r.Root, catalog.Partitions()); err != nil {
+	if fs, err := readFeatures(r.Root, catalog.Placement()); err != nil {
 		in.featErr = &Everything{Rule: RuleFeatures, Detail: err.Error()}
 	} else if err := checkTags(catalog); err != nil {
 		in.featErr = &Everything{Rule: RuleFeatures, Detail: err.Error()}

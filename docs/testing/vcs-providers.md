@@ -10,16 +10,21 @@ GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps:
   `TestE2EBitbucketCloudLab`, `TestE2EBitbucketDCLab`,
   `TestE2EAzureDevOpsLab`);
 - the reach of each run's source credential;
-- the `@vcs-lab` scenarios: sources, signed webhooks, native feedback and
+- the `@vcs-provider-integration` scenarios: sources, signed webhooks, native feedback and
   Terraform runs from VCS, through `infraweave`.
 
-`@vcs-lab` places a scenario in the `vcs-lab` partition, which no pull
-request runs. Inside it, `@lab:<provider>` (`@lab:github`, `@lab:gitlab`,
-`@lab:bitbucket-cloud`, `@lab:bitbucket-dc`, `@lab:azure-devops`) names
-the provider whose repositories the scenario or example reaches. It
-places nothing: `test/lab/hosting-environments/partitions.yaml` exempts the `@lab:`
-prefix, and a provider's run selects the scenarios tagged with its
-`@lab:<provider>`.
+`@vcs-provider-integration` places a scenario in the
+`vcs-provider-integration` placement tag group, which no pull request
+runs. Inside it, `@version-control-provider:<provider>`
+(`@version-control-provider:github`, `@version-control-provider:gitlab`,
+`@version-control-provider:bitbucket-cloud`,
+`@version-control-provider:bitbucket-data-center`,
+`@version-control-provider:azure-devops`) names the provider whose
+repositories the scenario or example reaches. It places nothing:
+`test/lab/hosting-environments/gherkin-placement.yaml` lists the
+`@version-control-provider:` prefix under `nonPlacingTags`, and a
+provider's run selects the scenarios tagged with its
+`@version-control-provider:<provider>`.
 
 **Kind.** `TestE2E`, on outside infrastructure: the live providers.
 
@@ -34,7 +39,7 @@ changed since the last nightly run, and on dispatch.
 |---|---|
 | Pull request | never: pull requests run the provider fakes in the `integrations` partition |
 | Push to `main` | nothing |
-| Nightly | all five providers, one job each, when a covered package, a `@vcs-lab` feature, the suite file or a `test/terraform/hosted-vcs-providers` root changed; otherwise nothing |
+| Nightly | all five providers, one job each, when a covered package, a `@vcs-provider-integration` feature, the suite file or a `test/terraform/hosted-vcs-providers` root changed; otherwise nothing |
 | Weekly | nothing |
 
 ## Platform and prerequisites
@@ -75,7 +80,7 @@ before a webhook scenario changes `main`.
 
 ```sh
 infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration \
-  --version-control-provider github|gitlab|bitbucket-cloud|bitbucket-dc|azure-devops
+  --version-control-provider github|gitlab|bitbucket-cloud|bitbucket-data-center|azure-devops
 infraweave-lab down --directory <the run's directory>
 ```
 
@@ -90,7 +95,7 @@ one.
 
 Servers A and B from the build, as the process target, on the run's
 `local-docker-services` deployment, reached by the real provider through the
-webhook path. `TestE2EFeatures` runs the provider's `@vcs-lab`
+webhook path. `TestE2EFeatures` runs the provider's `@vcs-provider-integration`
 scenarios, which create everything in the run space; on this process
 target `{space}` is the top space.
 

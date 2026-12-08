@@ -8,8 +8,8 @@ terraformRoots:
   - test/terraform/cloud/workers/aws
   - test/terraform/cloud/workers/azure
   - test/terraform/cloud/workers/google
-gherkinPlacement: managed-cloud-workers
-gherkinFeaturePath: features/workers/managed_cloud_workers.feature
+gherkinPlacement: cross-cloud-workers
+gherkinFeaturePath: features/workers/cross_cloud_workers.feature
 workerPoolClouds:
   - aws
   - azure

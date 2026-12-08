@@ -29,7 +29,7 @@ func TestUnitLabRunWaitRetainsSafeHistory(t *testing.T) {
 	server := httptest.NewServer(router)
 	defer server.Close()
 	world := &harness.World{
-		Tags:    []string{"@vcs-lab"},
+		Tags:    []string{"@vcs-provider-integration"},
 		Servers: []*harness.Server{{API: strings.TrimPrefix(server.URL, "http://")}},
 		Tokens:  map[string]string{"h": "fixture-token"},
 		IDs:     map[string]string{"tracked": "kept-run"},
@@ -104,7 +104,7 @@ func TestUnitLabRunWaitPreservesReplicaAndToken(t *testing.T) {
 	server := httptest.NewServer(router)
 	defer server.Close()
 	world := &harness.World{
-		Tags:    []string{"@vcs-lab"},
+		Tags:    []string{"@vcs-provider-integration"},
 		Servers: []*harness.Server{{API: "unreachable.invalid"}, {API: strings.TrimPrefix(server.URL, "http://")}},
 		Tokens:  map[string]string{"h": "fixture-token"},
 		IDs:     map[string]string{"tracked": "kept-run"},

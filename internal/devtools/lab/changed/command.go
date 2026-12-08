@@ -20,8 +20,9 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			"every job of that name, or matrix leg of it, concluded success, diffs that run's\n" +
 			"commit to HEAD, and reports a change when a changed path matches --paths, is an\n" +
 			"input of the main-module packages --packages and their tests depend on, or makes\n" +
-			"the plan from the last pass select a feature of one of --partitions, or when the\n" +
-			"--inputs file differs from the inputs-<job> artifact the last pass uploaded.\n\n" +
+			"the plan from the last pass select a feature of one of --parallel-job-partitions,\n" +
+			"or when the --inputs file differs from the inputs-<job> artifact the last pass\n" +
+			"uploaded.\n\n" +
 			"Whatever it cannot establish counts as a change, so the job runs: no pass, or a\n" +
 			"gh, git or go list failure. It prints its decision as one Markdown line, for the\n" +
 			"job summary, and appends run=<true|false> and last-pass=<commit> to --output. It\n" +
@@ -30,8 +31,9 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		Example: "  # postgres-next: the store packages and the next major's image\n" +
 			"  infraweave-lab changed --workflow nightly.yml --job postgres-next \\\n" +
 			"    --packages ./internal/.../pg --paths test/deps/images.go --output \"$GITHUB_OUTPUT\"\n\n" +
-			"  # stress: the features of the partitions it runs\n" +
-			"  infraweave-lab changed --workflow nightly.yml --job stress --partitions runs,terraform\n\n" +
+			"  # stress: the features of the parallel job partitions it runs\n" +
+			"  infraweave-lab changed --workflow nightly.yml --job stress \\\n" +
+			"    --parallel-job-partitions runs,terraform\n\n" +
 			"  # vendors-upstream: the release indexes it reads\n" +
 			"  infraweave-lab changed --workflow vendors-upstream.yml --job vendors-upstream \\\n" +
 			"    --inputs \"$RUNNER_TEMP/indexes.json\"",
@@ -73,9 +75,9 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		"every path below it, any other is matched as path.Match matches.\n"+
 		"Default: none.\n"+
 		"When: for a file no package lists, such as an image reference.")
-	cmd.Flags().StringSlice("partitions", nil, "Suite partitions whose features the job runs.\n"+
-		"Values: partition names; a change counts when the plan from the last pass selects one\n"+
-		"of their features, or everything.\n"+
+	cmd.Flags().StringSlice("parallel-job-partitions", nil, "Parallel job partitions whose features the job runs.\n"+
+		"Values: parallel job partition names; a change counts when the plan from the last\n"+
+		"pass selects one of their features, or everything.\n"+
 		"Default: none.\n"+
 		"When: for a job that runs acceptance features, such as stress.")
 	cmd.Flags().String("inputs", "", "File of the job's inputs from outside the repository.\n"+

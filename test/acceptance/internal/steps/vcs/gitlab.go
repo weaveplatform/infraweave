@@ -47,7 +47,7 @@ func (g *gitlabSteps) start() []byte {
 // it runs.
 func (g *gitlabSteps) VCS(_ context.Context, w *harness.World) (map[string]any, []byte, error) {
 	// Feature-level fake tags also reach live examples; the lab owns their endpoints.
-	if slices.Contains(w.Tags, "@vcs-lab") {
+	if slices.Contains(w.Tags, "@vcs-provider-integration") {
 		return nil, nil, nil
 	}
 
