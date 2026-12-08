@@ -145,3 +145,34 @@ func TestUnitGCPIntegrationRefusals(t *testing.T) {
 		t.Fatalf("delete without a principal = %v", err)
 	}
 }
+
+func TestUnitAWorkerGCPIntegrationShowsTheCustomersProviderAndAccount(t *testing.T) {
+	// The installation has no project: the worker generates the token.
+	f, rows := newGCPFixture(nil)
+	provider := "projects/123456789012/locations/global/workloadIdentityPools/workers/providers/aws-hosts"
+	email := "deploy@customer.iam.gserviceaccount.com"
+	yes, audience := true, "api://infraweave-gcp"
+	res, err := f.srv.StackIntegrationGcpCreate(f.ctx, api.StackIntegrationGcpCreateRequestObject{
+		StackId: "infra", Body: &api.StackIntegrationGcpCreateRequest{
+			TokenScopes: []string{"https://www.googleapis.com/auth/compute"}, GenerateCredentialsInWorker: &yes,
+			WorkloadIdentityProvider: &provider, ServiceAccountEmail: &email, Audience: &audience,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := res.(api.StackIntegrationGcpCreate200JSONResponse).Body
+	if !v.Activated || !v.GenerateCredentialsInWorker || v.WorkloadIdentityProvider == nil || *v.WorkloadIdentityProvider != provider ||
+		v.ServiceAccountEmail == nil || *v.ServiceAccountEmail != email {
+		t.Fatalf("created %+v", v)
+	}
+	for _, i := range rows.rows {
+		if !i.Worker || i.Audience != audience {
+			t.Fatalf("stored %+v", i)
+		}
+	}
+	if _, err := f.srv.StackIntegrationGcpDelete(f.ctx, api.StackIntegrationGcpDeleteRequestObject{StackId: "infra"}); err != nil ||
+		len(rows.rows) != 0 {
+		t.Fatalf("delete = %v, rows %v", err, rows.rows)
+	}
+}

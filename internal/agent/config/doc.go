@@ -20,8 +20,10 @@
 // launcher.cloud.aws.role_arn assumed with the Google Cloud host's
 // service account, or azure for it assumed with the Azure host's managed
 // identity's token for launcher.cloud.aws.audience, which
-// CloudAWS.Validate checks for the worker
-// controller too. Validate refuses
+// CloudAWS.Validate checks for the worker controller too;
+// launcher.cloud.gcp.sts_endpoint and iamcredentials_endpoint, https URLs
+// the Google Cloud exchange calls, Google's when empty, which
+// CloudGCP.Validate checks for both. Validate refuses
 // a whitelisted name that is not a variable's, that the runner sets
 // itself, or that one phase would see twice, an extra mount that does not
 // parse, and container paths internal/agent/phaseinputs refuses. Defaults are what

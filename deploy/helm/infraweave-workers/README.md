@@ -117,6 +117,21 @@ for its own session. A `WORKER_IDENTITY` Azure integration on a pool
 that declares `AWS_IAM_ROLE` calls the region's STS endpoint for
 `sts:GetWebIdentityToken` before each phase.
 
+A stack's Google Cloud integration that generates its credentials in the
+worker has the controller, before each phase, obtain a token of the
+identity the pool declares, exchange it at Google's Security Token
+Service through the customer's workload identity provider, and
+impersonate the customer's service account through IAM Credentials,
+handing the run `GOOGLE_OAUTH_ACCESS_TOKEN`, which its log masks. The
+customer's provider trusts the pool's identity and the service account
+grants it `roles/iam.workloadIdentityUser`; the chart holds no Google Cloud
+credential. `cloud.gcp.stsEndpoint` and `cloud.gcp.iamCredentialsEndpoint`,
+https URLs, are Google's `https://sts.googleapis.com` and
+`https://iamcredentials.googleapis.com` when empty, and `trust` adds the
+roots a private endpoint needs. With `networkPolicy.enabled`, add both
+endpoints to `networkPolicy.controllerEgress`, and, for a pool on GKE,
+the metadata server as for `cloud.aws.identity: gcp`.
+
 With `networkPolicy.enabled`, each egress rule names either a `cidr`
 (with optional `except`) or a `namespaceSelector` with an optional
 `podSelector`. The default `networkPolicy.dnsEgress` selects the

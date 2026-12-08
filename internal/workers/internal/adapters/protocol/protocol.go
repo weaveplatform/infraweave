@@ -372,7 +372,14 @@ func runSpec(spec worker.RunSpec) gen.RunSpec {
 	if x := spec.AzureExchange; x != nil {
 		out.AzureExchange = &gen.RunSpecAzureExchange{
 			IntegrationId: x.Integration.String(), Integration: x.IntegrationName, TenantId: x.TenantID,
-			ClientId: x.ClientID, IdentityProvider: gen.RunSpecAzureExchangeIdentityProvider(x.Provider),
+			ClientId: x.ClientID, IdentityProvider: gen.RunSpecIdentityProvider(x.Provider),
+		}
+	}
+	if x := spec.GCPExchange; x != nil {
+		out.GcpExchange = &gen.RunSpecGcpExchange{
+			IntegrationId: x.Integration.String(), Integration: x.IntegrationName, Audience: x.Audience,
+			ServiceAccount: x.ServiceAccount, Scopes: nonNil(x.Scopes), LifetimeSeconds: x.LifetimeSeconds,
+			TokenAudience: optional(x.TokenAudience), IdentityProvider: gen.RunSpecIdentityProvider(x.Provider),
 		}
 	}
 	for _, f := range spec.Files {

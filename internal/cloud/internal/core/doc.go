@@ -91,8 +91,15 @@
 // GOOGLE_OAUTH_ACCESS_TOKEN, a secret kept nowhere, retrying a fresh
 // account that IAM does not yet know; Google Cloud refusing it is a
 // *kernel.Invalid naming the integration, Google's HTTP status and
-// error.status. Without ServiceAccounts every write answers
-// ErrGCPUnsupported. StackGuard deletes a deleted stack's integration with
+// error.status. Without ServiceAccounts every write of a server-minted
+// integration answers ErrGCPUnsupported. An integration that generates
+// its credentials in the worker names the customer's workload identity
+// provider and service account, and an audience for an Azure pool's
+// identity, and creates no account: ForPhase answers its GCPExchange,
+// refusing a stack on the public pool, on a pool that declares no
+// identity, or on an Azure pool with no audience as *kernel.Invalid.
+// Switching an integration between the modes is a *kernel.Invalid that
+// says to delete it first, since the switch would orphan the account. StackGuard deletes a deleted stack's integration with
 // it and its account after the commit, and PurgeGCP a deleted account's.
 //
 // # Input and output

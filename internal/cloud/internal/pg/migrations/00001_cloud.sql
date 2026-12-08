@@ -166,9 +166,11 @@ CREATE UNIQUE INDEX azure_integration_attachments_write
 -- tokens, with token_scopes, the stack's runs receive. stack_id has no
 -- foreign key, as for aws_integration_attachments: deleting the stack
 -- deletes its integration through the domain's StackGuard. worker marks
--- an integration whose stack's private worker generates the token through
--- workload_identity_provider instead. No column holds a token: the server
--- mints one at each handover and keeps it nowhere.
+-- an integration whose stack's private worker generates the token for
+-- the customer's own service account through workload_identity_provider
+-- instead, requesting an Azure managed identity's token for audience. No
+-- column holds a token: the server mints one at each handover and keeps
+-- it nowhere, and a worker's token never reaches the server.
 -- ref: decision 0006 § "Google Cloud integration credentials"
 CREATE TABLE gcp_integrations (
     account_id                 uuid        NOT NULL,
@@ -178,6 +180,7 @@ CREATE TABLE gcp_integrations (
     service_account_unique_id  text,
     token_scopes               text[]      NOT NULL CHECK (cardinality(token_scopes) >= 1),
     workload_identity_provider text,
+    audience                   text,
     created_at                 timestamptz NOT NULL DEFAULT now(),
     updated_at                 timestamptz NOT NULL DEFAULT now(),
     version                    bigint      NOT NULL DEFAULT 1,

@@ -157,6 +157,16 @@ func (w *workerSteps) register(sc *godog.ScenarioContext) {
 		w.noAWS,
 	)
 	sc.Step(
+		`^the specification has its worker exchange its pool's (AWS_IAM_ROLE|AZURE_MANAGED_IDENTITY|GCP_SERVICE_ACCOUNT) identity`+
+			`(?: for the audience "([^"]+)")? at the provider "([^"]+)" for a token of "([^"]+)" with the scopes "([^"]+)" `+
+			`for (\d+) seconds, for the integration named "([^"]+)", and sets no Google Cloud variable$`,
+		w.gcpExchange,
+	)
+	sc.Step(
+		`^the specification's sealed part opens with the key of "(\w+)" to no Google Cloud credential$`,
+		w.noGCP,
+	)
+	sc.Step(
 		`^the specification's sealed part opens with the key of "(\w+)" to no source credential$`,
 		w.noCredential,
 	)

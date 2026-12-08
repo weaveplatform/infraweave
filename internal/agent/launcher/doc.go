@@ -32,7 +32,12 @@
 // Azure, by default cloudauth's Exchanger over the host's
 // internal/agent/workeridentity sources, and adds the worker's identity
 // token as ARM_OIDC_TOKEN the same way; an exchange Entra refuses fails
-// the run, naming the integration and Entra's code. It then fetches
+// the run, naming the integration and Entra's code. It makes the
+// Google Cloud exchange the specification's gcpExchange names through its
+// GCP, by default cloudauth's GCPExchanger over the same sources at
+// launcher.cloud.gcp's endpoints, and adds the access token as
+// GOOGLE_OAUTH_ACCESS_TOKEN the same way; a refused exchange or
+// impersonation fails the run, naming the integration and the stage. It then fetches
 // the release of the tool the specification names,
 // and for a Terragrunt stack's run the Terragrunt release that drives it,
 // through internal/agent/tools, each unless its download is false, and

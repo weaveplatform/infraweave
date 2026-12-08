@@ -218,6 +218,10 @@ func integrationsView(aws []api.StackAwsIntegrationAttachment, d *stacksapi.Drif
 	if gcp != nil {
 		v.Gcp = api.StackIntegrationGcp{
 			Activated: true, ServiceAccountEmail: new(gcp.ServiceAccountEmail), TokenScopes: slices.Clone(gcp.TokenScopes),
+			GenerateCredentialsInWorker: gcp.Worker,
+		}
+		if gcp.Worker {
+			v.Gcp.WorkloadIdentityProvider = new(gcp.WorkloadIdentityProvider)
 		}
 	}
 	if d != nil {

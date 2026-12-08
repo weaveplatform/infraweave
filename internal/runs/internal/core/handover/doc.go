@@ -29,8 +29,8 @@
 // computed variable no stack, context or run variable names goes into the
 // Spec by name and into the secrets by value when it is a secret, and a
 // role the run's worker assumes goes into the Spec's CloudAssumptions,
-// and the Entra exchange it makes with its own identity into the Spec's
-// AzureExchange; a refusal fails the handover. Before them, each upstream
+// the Entra exchange it makes with its own identity into the Spec's
+// AzureExchange, and the Google Cloud one into its GCPExchange; a refusal fails the handover. Before them, each upstream
 // output the stack references, which Inputs resolves, goes into the Spec
 // under its input name unless a stack, context or run variable or one of
 // infraweave's own names it, a sensitive one by name and into the secrets

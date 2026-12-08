@@ -108,6 +108,34 @@ type Launcher struct {
 // in to its runs' clouds with.
 type Cloud struct {
 	AWS CloudAWS `mapstructure:"aws"`
+	GCP CloudGCP `mapstructure:"gcp"`
+}
+
+// CloudGCP is where the launcher reaches Google Cloud for the exchanges
+// of worker-generated Google Cloud integrations: its Security Token
+// Service and IAM Credentials, each an https URL, Google's own when
+// empty.
+type CloudGCP struct {
+	STSEndpoint            string `mapstructure:"sts_endpoint"`
+	IAMCredentialsEndpoint string `mapstructure:"iamcredentials_endpoint"`
+}
+
+// Validate refuses an endpoint that is set and is not an absolute https
+// URL, since the exchange sends it a token; prefix is the settings' key,
+// such as launcher.cloud.gcp. Each refusal wraps ErrConfig.
+func (c CloudGCP) Validate(prefix string) error {
+	var errs []error
+	for _, e := range []struct{ key, value string }{
+		{"sts_endpoint", c.STSEndpoint}, {"iamcredentials_endpoint", c.IAMCredentialsEndpoint},
+	} {
+		if e.value == "" {
+			continue
+		}
+		if u, err := url.Parse(e.value); err != nil || u.Scheme != "https" || u.Host == "" {
+			errs = append(errs, fmt.Errorf("%w: %s.%s %q: want an https URL", ErrConfig, prefix, e.key, e.value))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // The sources of the launcher's own AWS identity that CloudAWS.Identity
@@ -404,6 +432,7 @@ func (c Launcher) Validate() error {
 		errs = append(errs, fmt.Errorf("%w: launcher.log: %w", ErrConfig, err))
 	}
 	errs = append(errs, c.Cloud.AWS.Validate("launcher.cloud.aws"))
+	errs = append(errs, c.Cloud.GCP.Validate("launcher.cloud.gcp"))
 	return errors.Join(errs...)
 }
 

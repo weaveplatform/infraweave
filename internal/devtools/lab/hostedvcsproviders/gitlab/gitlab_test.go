@@ -309,3 +309,13 @@ func TestUnitGitLabWaitsThroughAConnectionThatFails(t *testing.T) {
 		t.Errorf("a GitLab that never answers = %v", err)
 	}
 }
+
+func TestUnitGitLabNamesItsContainerForTheTests(t *testing.T) {
+	server := httptest.NewServer(newFake())
+	t.Cleanup(server.Close)
+	h := host(t, server, &docker{})
+	env, err := gitlab.Provider{}.TestEnv(h, map[string]string{"namespace": "lab", "repository": "a", "other": "b", "host": "https://gitlab.example", "token": "t"})
+	if err != nil || env[hostedvcsproviders.EnvTestContainer] != "iw-lab-gitlab-gitlab" {
+		t.Fatalf("environment %v, %v", env, err)
+	}
+}

@@ -120,7 +120,7 @@ func trusts(host *identityfake.Fake, platform string) entrafake.FederatedCredent
 	}
 }
 
-func exchange(provider wire.RunSpecAzureExchangeIdentityProvider) wire.RunSpecAzureExchange {
+func exchange(provider wire.RunSpecIdentityProvider) wire.RunSpecAzureExchange {
 	return wire.RunSpecAzureExchange{
 		IntegrationId: "01INTEGRATION", Integration: "Deploy", TenantId: azTenant, ClientId: azClient,
 		IdentityProvider: provider,
@@ -131,7 +131,7 @@ func TestUnitAzureExchange(t *testing.T) {
 	h, _ := sharedHost()
 	f := newAzureFixture(t, trusts(h, identityfake.Azure), trusts(h, identityfake.GCP))
 	for _, c := range []struct {
-		provider wire.RunSpecAzureExchangeIdentityProvider
+		provider wire.RunSpecIdentityProvider
 		platform string
 	}{
 		{wire.AZUREMANAGEDIDENTITY, identityfake.Azure},

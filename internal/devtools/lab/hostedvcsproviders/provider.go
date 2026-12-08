@@ -345,6 +345,9 @@ const (
 	EnvTestRepository = "INFRAWEAVE_TEST_VCS_REPOSITORY"
 	EnvTestOther      = "INFRAWEAVE_TEST_VCS_OTHER"
 	EnvTestCAFile     = "INFRAWEAVE_TEST_VCS_CA_FILE"
+	// EnvTestContainer names the provider's container, for a provider whose
+	// own logs the tests read when a delivery fails.
+	EnvTestContainer = "INFRAWEAVE_TEST_VCS_CONTAINER"
 )
 
 // ErrOutputs is returned for a root whose outputs or a provider whose

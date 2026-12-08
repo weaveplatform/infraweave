@@ -53,7 +53,9 @@ import (
 // launcher.cloud.aws.audience when azure, and Azure a
 // cloudauth.Exchanger over the
 // host's platform identities, calling Entra ID through a client that
-// trusts the same roots as Doer.
+// trusts the same roots as Doer, and GCP a cloudauth.GCPExchanger over the
+// same identities, calling launcher.cloud.gcp's endpoints, Google's when
+// empty, through such a client.
 //
 // A worker controller's slot sets the rest. Endpoint, when set, is where
 // the launcher and its runners call the worker API instead of the pool
@@ -82,6 +84,7 @@ type Deps struct {
 	Inputs   Inputs
 	Cloud    Cloud
 	Azure    Azure
+	GCP      GCP
 }
 
 // Cloud assumes the cloud roles a run's specification names on the
@@ -97,6 +100,13 @@ type Cloud interface {
 // variables the run receives the identity's token in, by name.
 type Azure interface {
 	Exchange(ctx context.Context, x wire.RunSpecAzureExchange) (map[string]string, error)
+}
+
+// GCP exchanges the worker's own identity for an access token of the
+// service account of the Google Cloud integration a run's specification
+// names, and answers the variables the run receives it in, by name.
+type GCP interface {
+	Exchange(ctx context.Context, x wire.RunSpecGcpExchange) (map[string]string, error)
 }
 
 // Sources writes a run's workspace directory, which must not exist: its
@@ -266,6 +276,12 @@ func NewContext(ctx context.Context, d Deps) (*Launcher, error) {
 	if d.Azure == nil {
 		client := newClient(roots)
 		d.Azure = cloudauth.NewExchanger(workeridentity.New(client), client)
+	}
+	if d.GCP == nil {
+		client := newClient(roots)
+		d.GCP = cloudauth.NewGCPExchanger(workeridentity.New(client), client, cloudauth.GCPEndpoints{
+			STS: d.Config.Cloud.GCP.STSEndpoint, IAMCredentials: d.Config.Cloud.GCP.IAMCredentialsEndpoint,
+		})
 	}
 	key, err := d.Config.Key()
 	if err != nil {
@@ -967,7 +983,8 @@ var errPublicRunnerImage = errors.New("runner image is not admitted by the insta
 
 // assume assumes the cloud roles spec names, with the phase's OIDC
 // federation token for those that assume with it, and makes the Entra
-// exchange it names with the worker's own identity, and adds the
+// and the Google Cloud exchanges it names with the worker's own identity,
+// and adds the
 // credentials to the run's environment as write-only variables, whose
 // values go into secrets and so into the run's masker. A variable spec's
 // environment already names keeps its value, as a stack, context or run
@@ -993,6 +1010,13 @@ func (l *Launcher) assume(ctx context.Context, spec *wire.RunSpec, secrets *wire
 		vars, err := l.d.Azure.Exchange(ctx, *spec.AzureExchange)
 		if err != nil {
 			return err //nolint:wrapcheck // cloudauth names the integration and Entra's code
+		}
+		handTo(spec, secrets, vars)
+	}
+	if spec.GcpExchange != nil {
+		vars, err := l.d.GCP.Exchange(ctx, *spec.GcpExchange)
+		if err != nil {
+			return err //nolint:wrapcheck // cloudauth names the integration, the stage and Google Cloud's code
 		}
 		handTo(spec, secrets, vars)
 	}

@@ -1,7 +1,8 @@
 // Package cloudauth assumes, on the worker, the AWS roles a run's
 // specification names in its cloudAssumptions, so the server never holds
 // the credentials and a session may last up to 12 hours, and makes the
-// Entra exchange its azureExchange names with the worker's own identity.
+// Entra exchange its azureExchange names with the worker's own identity,
+// and the Google Cloud exchange its gcpExchange names the same way.
 //
 // Assumer.Assume takes each assumption in order. One that assumes with
 // WORKER_CREDENTIALS calls sts:AssumeRole as the launcher's own AWS
@@ -46,8 +47,23 @@
 // Entra's AADSTS code, from its error_codes or its error_description,
 // and never Entra's text, which echoes the token's claims, or the token.
 //
+// GCPExchanger.Exchange obtains a token of the worker's own identity from
+// the workeridentity source of the provider the pool declares: for an AWS
+// role or a Google service account with the audience https: and the
+// workload identity provider's audience, for an Azure managed identity
+// with the integration's tokenAudience, since Entra ID issues a token
+// only for a registered application. It exchanges that token at the
+// Security Token Service's /v1/token for a federated token with the
+// cloud-platform scope, uses it once to call IAM Credentials'
+// generateAccessToken on the customer's service account with the
+// integration's scopes and lifetime, and drops it. A failure is a
+// *GCPFailed naming the integration, the stage, exchange or impersonate,
+// the service account when impersonating, and Google's OAuth error or
+// error.status, never Google's description or a token.
+//
 // ref: decision 0006 § "AWS external ID and session name"
 // ref: decision 0006 § "Azure integration credentials"
+// ref: decision 0006 § "Google Cloud integration credentials"
 // ref: decision 0008 § "The launcher and the runner"
 // ref: decision 0020 § "Hosting on Google Cloud"
 // ref: decision 0020 § "Hosting across AWS and Azure"
@@ -63,6 +79,10 @@
 // Exchange takes the specification's azureExchange, calls the worker's
 // identity source and Entra ID's token endpoint over HTTPS, and answers
 // ARM_OIDC_TOKEN by name.
+// GCPExchanger.Exchange takes the specification's gcpExchange, calls the
+// worker's identity source, the Security Token Service and IAM
+// Credentials, at Google's endpoints or launcher.cloud.gcp's, over HTTPS,
+// and answers GOOGLE_OAUTH_ACCESS_TOKEN by name.
 //
 // # Dependencies
 //

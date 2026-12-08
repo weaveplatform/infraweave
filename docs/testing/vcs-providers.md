@@ -105,8 +105,15 @@ Per provider: the run's `result.json`, with the revision, each phase's
 outcome and census, or the reason a run was skipped; `cleanup.json`, with
 what the cleanup removed and read back; the provider root's Terraform
 log; the `TestE2E<Provider>Lab` log; and each feature's own records. A failed
-scenario also keeps the listener's deliveries, GitLab's hook events and
-Sidekiq metrics, and Bitbucket Cloud's `bitbucket-hook-requests.json`: each
+scenario also keeps the listener's deliveries and connection counts
+(`listener-connections.json`: connections accepted, and those that closed
+before a request byte arrived, so a connection GitLab dropped differs from one
+it never made), GitLab's hook events and Sidekiq metrics,
+`gitlab-hook-errors.json` (for each hook event GitLab recorded without an HTTP
+status, such as `internal error`: the hook log's `internal_error_message`, read
+in GitLab's container with `gitlab-rails runner`, and the lines of
+`exceptions_json.log` and Sidekiq's log that name a web hook; a read that fails
+is recorded in the file), and Bitbucket Cloud's `bitbucket-hook-requests.json`: each
 hook's URL, state and events. Bitbucket Cloud's REST API serves no hook
 request history, so the file says so; the hook has its history enabled, and
 the repository's webhooks page shows it under View requests. Every phase
