@@ -312,8 +312,18 @@ func (d *discoverySteps) verify(ctx context.Context, purpose, outcome string) er
 
 // signWithActive signs claims as a JWT with the active key of purpose
 // under its kid and algorithm, opened from signing_keys under the
-// scenario's keyring as the servers open it.
+// scenario's keyring as the servers open it. It waits for the active key:
+// the first federation key is created on its first use, which may be a
+// relying party's discovery in the background, such as a Kubernetes API
+// server's JWT authenticator, still under way when the step runs.
 func signWithActive(ctx context.Context, w *harness.World, purpose string, claims map[string]any) (string, error) {
+	//nolint:wrapcheck // names what it waited for
+	if err := deps.Eventually(ctx, "an active "+purpose+" key", func(ctx context.Context) (bool, error) {
+		n, err := w.Number(ctx, `SELECT count(*) FROM signing_keys WHERE purpose = `+harness.Literal(purpose)+` AND state = 'active'`)
+		return n == 1, err
+	}); err != nil {
+		return "", err
+	}
 	var (
 		id, kid, alg string
 		sealed       []byte
