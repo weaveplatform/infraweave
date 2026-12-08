@@ -112,6 +112,71 @@ as skipped. A `TestE2E` test fails, and never skips, when any other
 prerequisite is missing. `local-docker-services` refuses a suite that declares an
 optional provider, since nothing on that platform is optional.
 
+### Cloud providers
+
+`managed-cloud-platform` reaches each cloud through one interface,
+`provider.Provider` in
+`internal/devtools/lab/managedcloudplatform/provider`, which names no
+cloud. A readback that cannot reach the cloud returns
+`provider.ErrUnavailable`, which cleanup never reads as absent. Each
+cloud's adapter is a package of its own: `aws` (CLOUD-04, #1215), `azure`
+(CLOUD-05, #1217) and `gcp` (CLOUD-06, #1219), and `provider.Registry`
+maps each cloud ID to its adapter.
+
+| Method | What it answers | Adapters |
+|---|---|---|
+| `ID`, `TerraformName` | the cloud ID, and the `cloud.provider` value its roots validate | all |
+| `Tools` | the executables preflight requires on `PATH` | all |
+| `IdentifierKeys` | the identifiers the cloud's inputs carry; `provider.CheckIdentifiers` refuses a missing, malformed or unknown one, naming keys only | all |
+| `Environment` | the environment Terraform and the cloud's CLIs start with, never without `PATH` and `HOME` | all |
+| `Refresh` | renews the credentials from GitHub's token endpoint (`ciidentity`); a no-op outside a job with `id-token: write` | all |
+| `VerifyIdentity` | whether the caller's credentials resolve to the identifiers | all |
+| `AvailableVCPUs` | the regional vCPU quota's headroom | all |
+| `DeclaredVCPUs` | the vCPUs a cluster stage's output declares, or "not declared", never a guess | all; `aws` answers not declared |
+| `RunningVCPUs` | the vCPUs an owner's instances run | all |
+| `Cluster`, `ClusterID`, `ClusterCredential` | one exact cluster's state (absent, not ready, ready), its ID, and the token command kubectl runs for it | all |
+| `Owned` | the resources whose tags or labels name an owner | all |
+| `Present` | one resource read back by its kind and ID, for a kind the owner search cannot see or still lists after a delete | all |
+| `LabResources`, `DeletionOrder`, `Delete` (`provider.Reaper`) | every lab owner's resources, and their deletion, for `reap` | all |
+
+`provider.CLI` runs a cloud's command line tools, each bounded by
+`provider.CommandBound` (60 seconds): a tool that cannot start or does not
+answer is unavailable, and a failure's text is scrubbed through the run's
+redactor before it is returned.
+
+**The fake.** `provider/fake` is a cloud in a directory: one JSON file per
+resource, `<directory>/<kind>/<sanitised id>.json`, holding its kind, ID, scope,
+labels and, for a cluster, its state. `fake.Provider` implements both
+interfaces over it, with faults a test programs: `Unavailable` (the next
+call of a method refuses), `Lag` (a removed resource is still listed by
+the next owner searches, as AWS's tag search does), `VCPUs` and `Hide` (a
+kind only `Present` reads back, as Google Cloud's unlabelled kinds).
+`fake.Terraform` stands in for Terraform under `terraform.Stage`: it
+answers `version`, `init`, `plan`, `apply`, `output`, `state list`,
+`show` and `destroy` for the fixture roots, writing and removing each
+root's resource file and keeping a state file that names its owner, with
+the faults `FailApply`, `BlockApply` and `LeaveBehind`. The fixture roots,
+`provider/fake/roots/{hosting,cluster,pool-deployment}`, are the same
+three roots for real Terraform: they take a stage's variables, print
+outputs of the real roots' shapes (`platform` and `inventory`; `cluster`;
+`hosting`), which `TestUnitFixtureRootsPrintTheRealOutputShapes` holds to
+the real roots and modules, and create and remove the resource files
+with `terraform_data` and `local-exec` (a POSIX shell), in the directory
+`fake.Provider.Environment` passes as `TF_VAR_fake_cloud_directory`.
+
+**The contract.** `provider/providertest.Run` holds a provider to twelve
+clauses, one subtest each: its names, its identifier keys, identity,
+quota, the three cluster states and an unavailable readback, the cluster
+ID and a token-free credential, the owner search, the readback of one
+resource, a refresh outside a job, its environment, and errors that name
+no identifier value. `RunReaper` adds the reaper's three. A subject
+stages each `providertest.Scene`: the fake through its `Cloud` and
+faults, an adapter through `providertest.Recorded`, which answers each
+command line with the first recorded rule (`{cli, match, stdout, stderr,
+exit}`) whose tool and argument substrings match and fails the test on
+any other. The contract package is excluded from the coverage gate, as
+`hostedvcsproviderstest` is.
+
 ### The vcs platform
 
 `run --hosting-environment local-machine --capability-profile
