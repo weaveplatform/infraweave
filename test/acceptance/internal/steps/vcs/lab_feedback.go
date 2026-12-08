@@ -552,6 +552,9 @@ func (s *liveLabSteps) after(ctx context.Context, _ *godog.Scenario, failed erro
 		s.w.Relay.Release()
 	}
 	var cleanup error
+	if failed != nil && s.w.Suite != nil {
+		cleanup = s.keepEvidence(ctx)
+	}
 	if s.lease != nil {
 		cleanup = errors.Join(cleanup, s.lease.Restore(ctx))
 	}
@@ -564,4 +567,12 @@ func (s *liveLabSteps) after(ctx context.Context, _ *godog.Scenario, failed erro
 		cleanup = errors.Join(cleanup, s.ingress.Close(ctx))
 	}
 	return ctx, errors.Join(failed, cleanup)
+}
+
+// keepEvidence writes the listener's deliveries and, on GitLab, the hooks'
+// events and Sidekiq's metrics beside the failed scenario's evidence. It runs
+// before the hooks are removed, since GitLab drops a hook's events with it.
+func (s *liveLabSteps) keepEvidence(ctx context.Context) error {
+	secrets := []string{os.Getenv(sourcelab.EnvToken), os.Getenv("SEED_TOKEN"), string(s.secret.Reveal())}
+	return lab.WriteFailureEvidence(ctx, filepath.Join(s.w.Suite.Out, harness.Slug(s.w.Name)), s.ingress, s.native, os.Getenv("SEED_TOKEN"), secrets...)
 }
