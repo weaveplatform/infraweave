@@ -26,7 +26,9 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			"sealed to the environment's key, through your gh login; they are never printed,\n" +
 			"logged or passed as an argument.\n\n" +
 			"--check applies nothing: it lists, per environment, the mapped secrets the\n" +
-			"environment lacks, and fails when any is missing. The runbook is in\n" +
+			"environment lacks, then prints per root \"applied\" or \"not applied\" by whether its\n" +
+			"state is in the state bucket, and fails when any secret or state is missing. It reads\n" +
+			"the bucket as the state profile. The runbook is in\n" +
 			"docs/testing/bootstrap.md.",
 		Example: "  # Apply objectstore/aws and write the objectstore-cloud environment's AWS secrets\n" +
 			"  infraweave-lab bootstrap objectstore/aws\n\n" +
@@ -58,9 +60,10 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			return s.redactor.ScrubError(s.bootstrap(cmd.Context(), args[0])) //nolint:wrapcheck // the message is bootstrap's, scrubbed
 		},
 	}
-	cmd.Flags().Bool("check", false, "List the mapped secrets each environment lacks, and apply nothing.\n"+
+	cmd.Flags().Bool("check", false, "List the mapped secrets each environment lacks and each root whose state is\n"+
+		"missing, and apply nothing.\n"+
 		"Values: with no argument, every environment the mapping names; with <root>/<cloud>,\n"+
-		"that root's environment and its secrets alone.\n"+
+		"that root's environment, secrets and state alone.\n"+
 		"Default: off; bootstrap plans and applies the root.\n"+
 		"When: after bootstrapping a root, and before the weekly cloud runs, to prove every\n"+
 		"secret they read is set. It fails when any is missing.")

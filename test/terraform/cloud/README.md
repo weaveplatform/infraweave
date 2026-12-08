@@ -59,6 +59,8 @@ bucket and how a root is destroyed.
 | Google roots | `project_id`, `landing-zone/google`'s `project_id` |
 | `dns/aws` | also `child_zones`: `{ azure = <dns/azure's name_servers>, gcp = <dns/google's name_servers> }` |
 
+`budget-alerts/aws` is the spend backstop behind a run's own cleanup: a monthly budget (50 USD) and a daily budget (15 USD) on the lab account that e-mail the addresses in its `terraform.tfvars` at 50, 80 and 100 percent of actual spend and at 100 percent of forecast spend. The daily budget is the one that reports a cluster or NAT gateway left running. Budgets only notify; nothing is stopped or deleted.
+
 The lab zones are applied once and outlive every batch. `dns/azure` and
 `dns/google` go first, then `dns/aws` with their name servers in
 `child_zones`. The organization's registrar then delegates
