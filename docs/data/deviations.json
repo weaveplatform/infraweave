@@ -1442,7 +1442,7 @@
       "source": "[0011 Scheduling and cron](../research/decisions/0011-persistent-work-queue.md#scheduling-and-cron)"
     },
     {
-      "id": "DV-144",
+      "id": "DV-145",
       "group": "Names: decision 0001 and the glossary",
       "spacelift": "Spacelift's API names Google's cloud `GCP` where it names it at all (`STACK_GCP_INTEGRATION_CREATE`, the Terraform resource `spacelift_gcp_service_account`) and has no worker pool identity provider; `GOOGLE_OAUTH` and `GOOGLE` in its API name Google sign-in",
       "infraweave": "Every name infraweave gives Google Cloud is `gcp` or `GCP`: the worker pool identity provider `GCP_SERVICE_ACCOUNT`, the identity value `gcp` of `cloud.aws.identity` and `launcher.cloud.aws.identity`, and the worker module `deploy/terraform/modules/workers/gcp` with `cloud.provider: gcp`. `google` remains only where a vendor fixes the string (`https://accounts.google.com`, `GOOGLE_APPLICATION_CREDENTIALS`, Terraform's `google` provider). `GOOGLE_OAUTH` and `GOOGLE` keep Spacelift's spelling: they name Google sign-in, not the cloud",
