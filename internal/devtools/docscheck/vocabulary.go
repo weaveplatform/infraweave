@@ -54,6 +54,7 @@ var vocabularyPending = []pending{
 	{"internal/devtools/lab/", "google-cloud-id"},                                      // until the cloud ID is gcp
 	{"internal/devtools/lab/", "retired-lab"},                                          // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "retired-profile-name"},                                 // until infraweave-lab's packages take the test taxonomy
+	{"internal/devtools/lab/managedcloudplatform/provider/fake/", "bare-batch"},        // the fixture roots' ownership variable, until the roots rename it
 	{"test/acceptance/features/", "retired-lab"},                                       // until the feature tags name capability profiles
 	{"test/acceptance/features/", "retired-profile-name"},                              // until the feature tags name capability profiles
 	{"test/acceptance/features/", "retired-tag"},                                       // until the feature tags name capability profiles
