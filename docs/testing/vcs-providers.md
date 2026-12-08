@@ -151,5 +151,7 @@ branch rule is the only approval.
 
 ## Owning tickets
 
-- #1231 (STABILISE-01): the `vcs-lab gitlab` job green twice in a row,
-  its cleanup included.
+- #1308 (STABILISE-04): the coverage job skips its merge with a notice
+  when `main`'s head has no coverage baseline.
+- #1312 (STABILISE-06): the `vcs-lab bitbucket-cloud` job applies and
+  removes its repositories reliably.
