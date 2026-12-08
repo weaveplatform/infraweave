@@ -96,6 +96,39 @@ capacity 4 and 16 vCPUs of headroom per cloud.
   onboarding. No cloud root runs Dex.
 - **Optional.** Nothing: every cloud is required.
 
+## Identity provider
+
+The cloud deployment fetches its issuer's discovery document itself, over
+the internet, so Dex's issuer is the public URL of the run's quick tunnel.
+That URL exists only once the tunnel opens, and the deployment trusts one
+issuer for its life, so `internal/devtools/lab/managedcloudplatform`
+starts Dex in this order:
+
+1. A front: a plain HTTP listener on a free loopback port, the tunnel's
+   origin, which answers 503 until Dex exists.
+2. The quick tunnel (`tunnel.Quick`, the opener the hosted version control
+   providers use too) to the front, its session in `<run>/tunnel`. Its
+   URL is the issuer.
+3. The services root, applied in `<run>/services` with Dex alone and no
+   server container: Dex's issuer is the tunnel's URL, its client
+   `infraweave-lab`, its redirect URI the deployment's callback, and its
+   secrets in the private `dex.json`. The services journal records the
+   issuer before the apply.
+4. The front proxies to Dex's HTTPS port, verifying Dex's certificate
+   against the run's CA.
+5. The issuer's discovery document is read through the tunnel until it
+   answers 200 naming the tunnel's URL as its issuer, for up to two
+   minutes.
+
+A quick tunnel's URL changes when its process restarts, so a tunnel that
+dies mid-run is fatal: the identity provider's health check reads the
+discovery document again, and a failure fails the run, which cleans up.
+Stopping the identity provider stops the tunnel and the front; the run's
+teardown destroys the services root. The PostgreSQL, object store and
+Gitea containers the services root also starts go unused on a cloud run.
+`TestAccIdentityProviderServesDiscoveryThroughItsFront` proves the order
+with a real Dex container and a stand-in tunnel on loopback.
+
 ## Entry point
 
 ```sh
