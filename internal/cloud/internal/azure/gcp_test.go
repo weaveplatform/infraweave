@@ -23,11 +23,11 @@ const (
 	otherSA  = "100000000000000000002"
 )
 
-// googleHosted is start's Entra and Graph with the operator's application
+// gcpHosted is start's Entra and Graph with the operator's application
 // trusting serverSA's Google ID tokens for api://AzureADTokenExchange in
 // place of a secret, and the server's host, whose service account is sa,
 // with no Azure credential in the environment.
-func googleHosted(t *testing.T, sa string) (*fixture, *identityfake.Fake) {
+func gcpHosted(t *testing.T, sa string) (*fixture, *identityfake.Fake) {
 	t.Helper()
 	host := identityfake.New("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "header", sa)
 	hostSrv := host.Start()
@@ -43,7 +43,7 @@ func googleHosted(t *testing.T, sa string) (*fixture, *identityfake.Fake) {
 	fake := entrafake.New()
 	fake.SetIssuerClient(&http.Client{Timeout: 10 * time.Second})
 	fake.AddFederatedCredentials(tenant, client, entrafake.FederatedCredential{
-		Name: "server", Issuer: host.Issuer(identityfake.Google), Subject: serverSA,
+		Name: "server", Issuer: host.Issuer(identityfake.GCP), Subject: serverSA,
 		Audiences: []string{"api://AzureADTokenExchange"},
 	})
 	srv := fake.Start()
@@ -58,8 +58,8 @@ func googleHosted(t *testing.T, sa string) (*fixture, *identityfake.Fake) {
 	}}, host
 }
 
-func TestUnitGoogleIdentity(t *testing.T) {
-	f, host := googleHosted(t, serverSA)
+func TestUnitGCPIdentity(t *testing.T) {
+	f, host := gcpHosted(t, serverSA)
 	app, err := f.client().CreateApplication(t.Context(), "infraweave-acme-01")
 	if err != nil {
 		t.Fatal(err)
@@ -82,8 +82,8 @@ func TestUnitGoogleIdentity(t *testing.T) {
 	}
 }
 
-func TestUnitGoogleIdentityRefused(t *testing.T) {
-	f, host := googleHosted(t, otherSA)
+func TestUnitGCPIdentityRefused(t *testing.T) {
+	f, host := gcpHosted(t, otherSA)
 	_, err := Applications{C: f.client()}.Create(t.Context(), "infraweave-acme-01")
 	var g *core.GraphFailure
 	if !errors.As(err, &g) || !g.SignIn || g.Code != "AADSTS700213" || g.Status != http.StatusUnauthorized {

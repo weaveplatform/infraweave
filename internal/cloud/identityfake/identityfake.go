@@ -19,8 +19,8 @@ import (
 // The platforms whose identity the fake serves, each the path its issuer
 // lives under.
 const (
-	Azure  = "azure"
-	Google = "google"
+	Azure = "azure"
+	GCP   = "gcp"
 )
 
 // AzureTenant is the tenant of the managed identity, whose v2.0 issuer,
@@ -29,7 +29,7 @@ const (
 const AzureTenant = "72f988bf-0000-4000-8000-2d7cd011db47"
 
 // issuerPath is platform's issuer under the fake's URL: Entra ID's v2.0
-// form for Azure, and the platform's name for Google.
+// form for Azure, and gcp for Google Cloud.
 func issuerPath(platform string) string {
 	if platform == Azure {
 		return "/azure/" + AzureTenant + "/v2.0"
@@ -70,16 +70,16 @@ type Fake struct {
 
 // New returns a fake whose managed identity is the object ID azure,
 // whose token endpoint asks for the header header, and whose service
-// account is the unique ID google.
-func New(azure, header, google string) *Fake {
+// account is the unique ID gcp.
+func New(azure, header, gcp string) *Fake {
 	f := &Fake{
 		key: federationtest.NewKey(), header: header,
-		subjects: map[string]string{Azure: azure, Google: google}, fail: map[string]int{},
+		subjects: map[string]string{Azure: azure, GCP: gcp}, fail: map[string]int{},
 	}
 	f.idle = sync.NewCond(&f.mu)
 	r := chi.NewRouter()
 	r.Use(f.track)
-	for _, p := range []string{Azure, Google} {
+	for _, p := range []string{Azure, GCP} {
 		r.Get(issuerPath(p)+"/.well-known/openid-configuration", f.discovery(p))
 		r.Get(issuerPath(p)+"/jwks", f.jwks)
 	}
@@ -215,7 +215,7 @@ func (f *Fake) managed(w http.ResponseWriter, r *http.Request) {
 
 // metadata answers an ID token request as Google's metadata server does.
 func (f *Fake) metadata(w http.ResponseWriter, r *http.Request) {
-	c := Call{Platform: Google, Audience: r.URL.Query().Get("audience")}
+	c := Call{Platform: GCP, Audience: r.URL.Query().Get("audience")}
 	defer f.record(&c)
 	w.Header().Set("Metadata-Flavor", "Google")
 	switch {
@@ -227,13 +227,13 @@ func (f *Fake) metadata(w http.ResponseWriter, r *http.Request) {
 		c.Status = http.StatusBadRequest
 		http.Error(w, "non-empty audience parameter required", c.Status)
 		return
-	case f.failing(Google):
+	case f.failing(GCP):
 		c.Status = http.StatusInternalServerError
 		http.Error(w, "The metadata server is unavailable.", c.Status)
 		return
 	}
-	c.Token = f.sign(Google, time.Now(), c.Audience, map[string]any{
-		"azp": f.Subject(Google), "email": "workers@example.iam.gserviceaccount.com", "email_verified": true,
+	c.Token = f.sign(GCP, time.Now(), c.Audience, map[string]any{
+		"azp": f.Subject(GCP), "email": "workers@example.iam.gserviceaccount.com", "email_verified": true,
 	})
 	w.Header().Set("Content-Type", "text/plain")
 	c.Status = http.StatusOK

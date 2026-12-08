@@ -36,7 +36,7 @@ const accessDenied = "AccessDenied"
 var ErrNoCredentials = errors.New("aws: no credentials for the server's identity")
 
 // The sources of the server's own AWS identity that Settings.Identity
-// names: the SDK's default chain, also what empty means; the Google
+// names: the SDK's default chain, also what empty means; the Google Cloud
 // service account of the server's Google Cloud host; and the managed
 // identity of its Azure host. The last two assume Settings.RoleARN with
 // their tokens.
@@ -54,7 +54,7 @@ type Settings struct {
 	STSEndpoint string `mapstructure:"sts_endpoint"`
 	// Identity is where the server's own AWS identity comes from:
 	// IdentityDefault, the SDK's default chain, or IdentityGCP or
-	// IdentityAzure, RoleARN assumed with a token of the host's Google
+	// IdentityAzure, RoleARN assumed with a token of the host's Google Cloud
 	// service account or Azure managed identity.
 	Identity string `mapstructure:"identity"`
 	// RoleARN is the installation's own role when Identity names a host:
@@ -139,8 +139,8 @@ func (e *IdentityRefused) Error() string {
 
 // The names the server's host identities go by in an IdentityRefused.
 const (
-	holderGoogle = "Google service account"
-	holderAzure  = "Azure managed identity"
+	holderGCP   = "Google service account"
+	holderAzure = "Azure managed identity"
 )
 
 func (e *IdentityRefused) Unwrap() error { return e.Err }
@@ -202,7 +202,7 @@ func New(s Settings, opts ...func(*sts.Options)) *Client {
 	c := &Client{settings: s, opts: opts}
 	switch s.Identity {
 	case IdentityGCP:
-		c.host, c.holder, c.audience = hostidentity.NewMetadata(nil), holderGoogle, hostidentity.STSAudience
+		c.host, c.holder, c.audience = hostidentity.NewMetadata(nil), holderGCP, hostidentity.STSAudience
 	case IdentityAzure:
 		c.host, c.holder, c.audience = hostidentity.NewAzure(nil), holderAzure, s.Audience
 	}

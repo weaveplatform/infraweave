@@ -17,7 +17,7 @@ Feature: Runs reach AWS, Google Cloud and Azure through their OIDC federation to
   whose * spans the subject's segments in order, and, for a stack
   labelled feature:aws_oidc_session_tagging, the principal tags its token
   sets, which a role allowing sts:TagSession matches as
-  aws:RequestTag/<key>; Google against the
+  aws:RequestTag/<key>; Google Cloud against the
   workload identity provider's allowed audiences, its attribute mapping,
   which refuses a google.subject over 127 bytes, and its attribute
   condition; Entra against a federated credential's issuer, exact subject
@@ -158,32 +158,32 @@ Feature: Runs reach AWS, Google Cloud and Azure through their OIDC federation to
       | the token of a stack without the label, which carries no tags | Infra | infra | []                       |                                                                                                     |                   |
 
   @case:success
-  Scenario: Google exchanges the token of a run in a space and of a run in a space below it, whose paths the provider's condition admits, and impersonates the service account
-    Given Google holds the workload identity provider of the fixture "gcp/provider.json"
+  Scenario: Google Cloud exchanges the token of a run in a space and of a run in a space below it, whose paths the provider's condition admits, and impersonates the service account
+    Given Google Cloud holds the workload identity provider of the fixture "gcp/provider.json"
     And Google's service account "deploy@acme-prod.iam.gserviceaccount.com" has the IAM policy of the fixture "gcp/service-account-policy.json"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"legacy"}' through B
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{}},"beforeInit":["t=$(printf %s \"$INFRAWEAVE_OIDC_TOKEN\" | tr . ,)","echo \"oidc token: $t\"","sh /mnt/workspace/gcp-exchange.sh"]},"manageState":true}' through B
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Platform","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"{team}","workerPool":"{pool}","vendorConfig":{"opentofu":{}},"beforeInit":["t=$(printf %s \"$INFRAWEAVE_OIDC_TOKEN\" | tr . ,)","echo \"oidc token: $t\"","sh /mnt/workspace/gcp-exchange.sh"]},"manageState":true}' through A
-    And token "h" creates the context "Google" in the space "legacy", attached to the stack "infra", through A, mounting the fixtures "gcp/gcp-exchange.sh, gcp/gcp-credentials.json" and setting:
+    And token "h" creates the context "GCP" in the space "legacy", attached to the stack "infra", through A, mounting the fixtures "gcp/gcp-exchange.sh, gcp/gcp-credentials.json" and setting:
       | GOOGLE_APPLICATION_CREDENTIALS | /mnt/workspace/gcp-credentials.json |
-    And token "h" sends "PUT /api/v1/stacks/platform/contexts/google" with '{"priority":0}' through B
+    And token "h" sends "PUT /api/v1/stacks/platform/contexts/gcp" with '{"priority":0}' through B
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
     And the answer's id names "run"
     And token "h" sends "POST /api/v1/stacks/platform/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through B
     And the answer's id names "below"
     Then token "h" eventually reads the run "run" in the state "FINISHED" through B
     And token "h" eventually reads the run "below" in the state "FINISHED" through A
-    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "google: impersonated the service account until" and not "refused"
-    And token "h" reads the run "below"'s INITIALIZING log through B, which holds "google: impersonated the service account until" and not "refused"
-    And the Google token service exchanged the run "run"'s verified federation token with the subject "space:legacy:stack:infra:run_type:PROPOSED:scope:read"
-    And the Google token service exchanged the run "below"'s verified federation token with the subject "space:{team}:stack:platform:run_type:PROPOSED:scope:read"
-    And Google issued the run "run" an access token of the service account "deploy@acme-prod.iam.gserviceaccount.com"
-    And Google issued the run "below" an access token of the service account "deploy@acme-prod.iam.gserviceaccount.com"
+    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "gcp: impersonated the service account until" and not "refused"
+    And token "h" reads the run "below"'s INITIALIZING log through B, which holds "gcp: impersonated the service account until" and not "refused"
+    And the Google Cloud token service exchanged the run "run"'s verified federation token with the subject "space:legacy:stack:infra:run_type:PROPOSED:scope:read"
+    And the Google Cloud token service exchanged the run "below"'s verified federation token with the subject "space:{team}:stack:platform:run_type:PROPOSED:scope:read"
+    And Google Cloud issued the run "run" an access token of the service account "deploy@acme-prod.iam.gserviceaccount.com"
+    And Google Cloud issued the run "below" an access token of the service account "deploy@acme-prod.iam.gserviceaccount.com"
 
   @case:failure
-  Scenario: Google refuses a spacePath subject over 127 bytes mapped as google.subject, and the run fails without the token in its log
-    Given Google holds the workload identity provider of the fixture "gcp/provider.json"
+  Scenario: Google Cloud refuses a spacePath subject over 127 bytes mapped as google.subject, and the run fails without the token in its log
+    Given Google Cloud holds the workload identity provider of the fixture "gcp/provider.json"
     And Google's service account "deploy@acme-prod.iam.gserviceaccount.com" has the IAM policy of the fixture "gcp/service-account-policy.json"
     And "POST /api/v1/account/set-oidc-subject-template" through A with token "h" and '{"template":"{spacePath}"}' answers '"{spacePath}"'
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Platform Engineering Shared Services","description":"","inheritEntities":true,"parentSpace":"legacy"}' through B
@@ -191,30 +191,30 @@ Feature: Runs reach AWS, Google Cloud and Azure through their OIDC federation to
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Regional Platform Engineering Teams","description":"","inheritEntities":true,"parentSpace":"{shared}"}' through A
     And the answer's id is the space "regional"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"{regional}","workerPool":"{pool}","vendorConfig":{"opentofu":{}},"beforeInit":["t=$(printf %s \"$INFRAWEAVE_OIDC_TOKEN\" | tr . ,)","echo \"oidc token: $t\"","sh /mnt/workspace/gcp-exchange.sh"]},"manageState":true}' through B
-    And token "h" creates the context "Google" in the space "{regional}", attached to the stack "infra", through A, mounting the fixtures "gcp/gcp-exchange.sh, gcp/gcp-credentials.json" and setting:
+    And token "h" creates the context "GCP" in the space "{regional}", attached to the stack "infra", through A, mounting the fixtures "gcp/gcp-exchange.sh, gcp/gcp-credentials.json" and setting:
       | GOOGLE_APPLICATION_CREDENTIALS | /mnt/workspace/gcp-credentials.json |
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
     And the answer's id names "run"
     Then token "h" eventually reads the run "run" in the state "FAILED" through B
-    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "google sts: refused" and not "google: impersonated"
+    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "gcp sts: refused" and not "gcp: impersonated"
     And token "h" reads the run "run"'s INITIALIZING log through B, whose federation token is kept as "token"
-    And the Google token service refused the run "run"'s federation token, answering "The size of mapped attribute google.subject exceeds the 127 bytes limit"
+    And the Google Cloud token service refused the run "run"'s federation token, answering "The size of mapped attribute google.subject exceeds the 127 bytes limit"
 
   @case:failure
-  Scenario Outline: Google refuses <refusal>, and the run fails without the token in its log
-    Given Google holds the workload identity provider of the fixture "gcp/<provider>"
+  Scenario Outline: Google Cloud refuses <refusal>, and the run fails without the token in its log
+    Given Google Cloud holds the workload identity provider of the fixture "gcp/<provider>"
     And Google's service account "deploy@acme-prod.iam.gserviceaccount.com" has the IAM policy of the fixture "gcp/service-account-policy.json"
     And the cloud token services' clocks run "<ahead>" ahead
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"<space>","workerPool":"{pool}","vendorConfig":{"opentofu":{}},"beforeInit":["t=$(printf %s \"$INFRAWEAVE_OIDC_TOKEN\" | tr . ,)","echo \"oidc token: $t\"","sh /mnt/workspace/gcp-exchange.sh"]},"manageState":true}' through B
-    And token "h" creates the context "Google" in the space "<space>", attached to the stack "infra", through A, mounting the fixtures "gcp/gcp-exchange.sh, gcp/gcp-credentials.json" and setting:
+    And token "h" creates the context "GCP" in the space "<space>", attached to the stack "infra", through A, mounting the fixtures "gcp/gcp-exchange.sh, gcp/gcp-credentials.json" and setting:
       | GOOGLE_APPLICATION_CREDENTIALS | /mnt/workspace/gcp-credentials.json |
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
     And the answer's id names "run"
     Then token "h" eventually reads the run "run" in the state "FAILED" through B
     And the answer's history is the states "QUEUED, READY, PREPARING, INITIALIZING, FAILED"
-    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "google sts: refused" and not "google: impersonated"
+    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "gcp sts: refused" and not "gcp: impersonated"
     And token "h" reads the run "run"'s INITIALIZING log through B, whose federation token is kept as "token"
-    And the Google token service refused the run "run"'s federation token, answering "<answer>"
+    And the Google Cloud token service refused the run "run"'s federation token, answering "<answer>"
 
     Examples:
       | refusal                                          | provider                         | ahead | space       | answer                                                     |

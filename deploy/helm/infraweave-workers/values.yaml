@@ -60,7 +60,7 @@ toolMirror: ""
 
 # cloud is the identity each slot's launcher signs in to its runs' clouds
 # with. aws.identity default takes the AWS SDK's chain, such as EKS Pod
-# Identity; gcp assumes aws.roleArn with the controller's Google service
+# Identity; gcp assumes aws.roleArn with the controller's Google Cloud service
 # account, which on GKE needs serviceAccount.annotations to bind the
 # Kubernetes service account to an IAM service account, since only that
 # form of Workload Identity Federation answers ID tokens; azure assumes

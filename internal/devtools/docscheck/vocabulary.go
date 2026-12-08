@@ -277,6 +277,9 @@ func (c *checker) vocabulary() error {
 		return fmt.Errorf("read %s: %w", glossaryDoc, err)
 	}
 	c.vocabularyText(glossaryDoc, scanDocs, glossaryTesting(string(b)), report)
+	if err := c.googleIdentifiers(report); err != nil {
+		return fmt.Errorf("walk the product files for google: %w", err)
+	}
 	for i, w := range c.pending {
 		if !used[i] {
 			c.add(vocabularyFile, 1, "pending entry {%s, %s} matches nothing; delete it", w.Path, w.Rule)

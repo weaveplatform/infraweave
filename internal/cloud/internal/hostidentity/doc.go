@@ -1,7 +1,7 @@
 // Package hostidentity answers tokens of the server's own identity, for
 // an audience a foreign cloud names, so the server reaches AWS and Entra
 // ID from any host with no stored foreign secret. Source is the seam
-// every host fills: Metadata, the Google service account of a Google
+// every host fills: Metadata, the Google service account of a Google Cloud
 // Cloud host, whose ID tokens' iss is https://accounts.google.com and
 // whose sub and azp are the account's unique ID; Azure, the managed
 // identity of an Azure host, or AKS workload identity's, whose tokens'

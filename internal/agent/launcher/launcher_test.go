@@ -1687,7 +1687,7 @@ func TestUnitNewChecksTheIdentity(t *testing.T) {
 	cfg = w.config()
 	cfg.Cloud.AWS = config.CloudAWS{Identity: config.AWSIdentityGCP, RoleARN: "arn:aws:iam::333333333333:role/gcp-workers"}
 	if _, err := launcher.New(launcher.Deps{Config: cfg, Doer: w.srv.Client()}); err != nil {
-		t.Fatalf("New with a Google identity: %v", err)
+		t.Fatalf("New with a Google Cloud identity: %v", err)
 	}
 	cfg = w.config()
 	cfg.Cloud.AWS = config.CloudAWS{

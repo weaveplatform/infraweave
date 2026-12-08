@@ -68,14 +68,14 @@ func TestUnitIdentityTokensVerify(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("metadata: %d %s", status, body)
 	}
-	claims, err = v.Verify(t.Context(), f.Issuer(identityfake.Google), string(body))
-	if err != nil || claims.String("sub") != uniqueID || f.Subject(identityfake.Google) != uniqueID {
+	claims, err = v.Verify(t.Context(), f.Issuer(identityfake.GCP), string(body))
+	if err != nil || claims.String("sub") != uniqueID || f.Subject(identityfake.GCP) != uniqueID {
 		t.Fatalf("metadata token: %v %v", claims, err)
 	}
 
 	calls := f.Calls()
 	if len(calls) != 2 || calls[0].Platform != identityfake.Azure || calls[0].Token != answer.Token ||
-		calls[1].Platform != identityfake.Google || calls[1].Token != string(body) ||
+		calls[1].Platform != identityfake.GCP || calls[1].Token != string(body) ||
 		calls[1].Audience != "api://AzureADTokenExchange" {
 		t.Fatalf("calls = %+v", calls)
 	}
@@ -89,7 +89,7 @@ func TestUnitIdentityRefusals(t *testing.T) {
 	gq := url.Values{"audience": {"api://AzureADTokenExchange"}}
 	metadata := "/computeMetadata/v1/instance/service-accounts/default/identity?"
 	f.FailNext(identityfake.Azure, 1)
-	f.FailNext(identityfake.Google, 1)
+	f.FailNext(identityfake.GCP, 1)
 	for _, c := range []struct {
 		name, path string
 		header     map[string]string
@@ -102,8 +102,8 @@ func TestUnitIdentityRefusals(t *testing.T) {
 		{"azure again", "/azure/msi/token?" + q.Encode(), map[string]string{"X-IDENTITY-HEADER": header}, http.StatusOK},
 		{"no flavor", metadata + gq.Encode(), nil, http.StatusForbidden},
 		{"no audience", metadata, map[string]string{"Metadata-Flavor": "Google"}, http.StatusBadRequest},
-		{"google failing", metadata + gq.Encode(), map[string]string{"Metadata-Flavor": "Google"}, http.StatusInternalServerError},
-		{"google again", metadata + gq.Encode(), map[string]string{"Metadata-Flavor": "Google"}, http.StatusOK},
+		{"gcp failing", metadata + gq.Encode(), map[string]string{"Metadata-Flavor": "Google"}, http.StatusInternalServerError},
+		{"gcp again", metadata + gq.Encode(), map[string]string{"Metadata-Flavor": "Google"}, http.StatusOK},
 	} {
 		if status, body := get(t, srv.URL+c.path, c.header); status != c.status {
 			t.Errorf("%s: %d %s, want %d", c.name, status, body, c.status)
@@ -126,8 +126,8 @@ func TestUnitIdentityRefusals(t *testing.T) {
 	if calls := f.Calls(); len(calls) != 1 {
 		t.Fatalf("after Reset: %+v", calls)
 	}
-	status, body := get(t, srv.URL+"/google/.well-known/openid-configuration", nil)
-	if status != http.StatusOK || !strings.Contains(string(body), f.Issuer(identityfake.Google)+"/jwks") {
+	status, body := get(t, srv.URL+"/gcp/.well-known/openid-configuration", nil)
+	if status != http.StatusOK || !strings.Contains(string(body), f.Issuer(identityfake.GCP)+"/jwks") {
 		t.Fatalf("discovery: %d %s", status, body)
 	}
 }

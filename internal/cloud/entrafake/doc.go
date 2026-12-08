@@ -60,7 +60,7 @@
 //
 // # Dependencies
 //
-// It imports chi, google/uuid, and the cloud domain's federationtest for
+// It imports chi, github.com/google/uuid, and the cloud domain's federationtest for
 // an assertion's verification; SetIssuerClient is the client it discovers
 // issuers through, and SetClock the time it checks their tokens at. The azure client's tests and the
 // acceptance suite construct it.

@@ -111,8 +111,8 @@ type HostRole struct {
 
 // The names the launcher's host identities go by in a HostRefused.
 const (
-	GoogleHolder = "Google service account"
-	AzureHolder  = "Azure managed identity"
+	GCPHolder   = "Google service account"
+	AzureHolder = "Azure managed identity"
 )
 
 // New returns an Assumer over the AWS SDK's default configuration. opts

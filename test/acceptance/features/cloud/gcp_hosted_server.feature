@@ -1,7 +1,7 @@
 @postgres
 Feature: Servers hosted on Google Cloud sign in to AWS and Entra ID as their service account
   With cloud.aws.identity gcp the servers hold no AWS key: they assume
-  their own AWS role, cloud.aws.role_arn, with their Google service
+  their own AWS role, cloud.aws.role_arn, with their Google Cloud service
   account's ID token for sts.amazonaws.com, and assume each integration's
   role from that session. With cloud.azure.identity gcp they sign in as
   the operator's Entra application with the account's ID token for

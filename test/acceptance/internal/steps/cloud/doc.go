@@ -39,7 +39,7 @@
 // listener; a step creates the context that mounts a cloud's client
 // configuration from the fixtures, and the checks attribute each
 // exchange to its run by the token's runId claim.
-// The Google and Azure hosts serve their metadata and managed identity
+// The Google Cloud and Azure hosts serve their metadata and managed identity
 // endpoints on the host's loopback too, and the steps set the servers'
 // GCE_METADATA_HOST, IDENTITY_ENDPOINT, AWS_CONTAINER_CREDENTIALS_FULL_URI
 // and cloud identity settings and the launchers'

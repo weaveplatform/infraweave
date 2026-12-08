@@ -163,21 +163,21 @@ func TestUnitAzureWorkloadIdentity(t *testing.T) {
 	}
 }
 
-func TestUnitGoogleServiceAccount(t *testing.T) {
+func TestUnitGCPServiceAccount(t *testing.T) {
 	f := platform(t)
 	tok, err := New(nil).Token(t.Context(), GCPServiceAccount, audience)
 	if err != nil {
 		t.Fatalf("Token = %v", err)
 	}
-	of(t, f, identityfake.Google, tok)
+	of(t, f, identityfake.GCP, tok)
 	calls := f.Calls()
-	if len(calls) != 1 || calls[0].Platform != identityfake.Google || calls[0].Audience != audience {
+	if len(calls) != 1 || calls[0].Platform != identityfake.GCP || calls[0].Audience != audience {
 		t.Fatalf("calls = %+v", calls)
 	}
-	f.FailNext(identityfake.Google, 1<<20)
+	f.FailNext(identityfake.GCP, 1<<20)
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
-	if _, err := NewGoogle(&http.Client{}).Token(ctx, audience); err == nil ||
+	if _, err := NewGCP(&http.Client{}).Token(ctx, audience); err == nil ||
 		!strings.HasPrefix(err.Error(), "the Google Cloud metadata server: ") {
 		t.Fatalf("a failing metadata server: %v", err)
 	}

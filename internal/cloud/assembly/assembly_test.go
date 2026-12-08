@@ -70,14 +70,14 @@ func TestUnitValidateIdentity(t *testing.T) {
 		ok   bool
 	}{
 		{"the default chains", Settings{AWS: aws.Settings{Identity: "default"}, Azure: azureOK}, true},
-		{"Google for both", Settings{AWS: aws.Settings{Identity: "gcp", RoleARN: role}, Azure: func() azure.Settings {
+		{"Google Cloud for both", Settings{AWS: aws.Settings{Identity: "gcp", RoleARN: role}, Azure: func() azure.Settings {
 			s := azureOK
 			s.Identity = "gcp"
 			return s
 		}()}, true},
-		{"Google without a role", Settings{AWS: aws.Settings{Identity: "gcp"}}, false},
+		{"Google Cloud without a role", Settings{AWS: aws.Settings{Identity: "gcp"}}, false},
 		{"a role that is no role's ARN", Settings{AWS: aws.Settings{Identity: "gcp", RoleARN: "arn:aws:iam::1:user/x"}}, false},
-		{"a role without Google", Settings{AWS: aws.Settings{RoleARN: role}}, false},
+		{"a role without Google Cloud", Settings{AWS: aws.Settings{RoleARN: role}}, false},
 		{"an unknown AWS identity", Settings{AWS: aws.Settings{Identity: "aws"}}, false},
 		{"an unknown Azure identity", Settings{Azure: func() azure.Settings {
 			s := azureOK

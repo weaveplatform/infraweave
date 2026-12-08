@@ -77,7 +77,7 @@ func TestUnitAudiences(t *testing.T) {
 
 func TestUnitMetadataFails(t *testing.T) {
 	f := host(t)
-	f.FailNext(identityfake.Google, 1<<20)
+	f.FailNext(identityfake.GCP, 1<<20)
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
 	_, err := hostidentity.NewMetadata(&http.Client{}).Token(ctx, hostidentity.STSAudience)

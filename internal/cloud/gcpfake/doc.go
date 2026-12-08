@@ -5,10 +5,10 @@
 // whose roles/iam.workloadIdentityUser bindings name the federated
 // principals that impersonate them. It answers STS's token exchange of a
 // run's OIDC federation token for a federated access token, and
-// generateAccessToken for that token, as Google does, so Google's own
+// generateAccessToken for that token, as Google Cloud does, so Google's own
 // external account credentials, a credential configuration file naming
 // the fake as token_url and service_account_impersonation_url, are what
-// call it. An exchange verifies the token as Google does: a provider the
+// call it. An exchange verifies the token as Google Cloud does: a provider the
 // audience parameter names, an iss that is its issuer, a signature, alg,
 // exp and nbf that verify against the issuer's discovery document and
 // JWKS, an aud among the allowed audiences, a mapping of google.subject of

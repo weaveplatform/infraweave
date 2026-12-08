@@ -49,7 +49,7 @@ const (
 	tokenTypeAccess    = "urn:ietf:params:oauth:token-type:access_token"
 )
 
-// maxSubject is the most bytes Google lets a mapped google.subject hold.
+// maxSubject is the most bytes Google Cloud lets a mapped google.subject hold.
 const maxSubject = 127
 
 // impersonator is the role that lets a federated principal impersonate a
@@ -77,7 +77,7 @@ type OIDC struct {
 // projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<id>,
 // AttributeMapping maps google.subject and attribute.<name> to CEL over
 // assertion, the token's claims, and AttributeCondition is CEL over
-// assertion, google and attribute that must hold, none when empty.
+// assertion, `google` and attribute that must hold, none when empty.
 type Provider struct {
 	Name               string            `json:"name"`
 	DisplayName        string            `json:"displayName,omitempty"`
@@ -213,7 +213,7 @@ func (f *Fake) SetIssuerClient(c *http.Client) { f.verifier.SetClient(c) }
 func (f *Fake) SetClock(now func() time.Time) { f.verifier.SetClock(now) }
 
 // celEnv declares what a provider's CEL reads: assertion, the token's
-// claims, and for a condition, google and attribute, what it mapped.
+// claims, and for a condition, `google` and attribute, what it mapped.
 func celEnv() (*cel.Env, error) {
 	env, err := cel.NewEnv(
 		cel.Variable("assertion", cel.MapType(cel.StringType, cel.DynType)),
@@ -339,9 +339,9 @@ func (f *Fake) faulted(w http.ResponseWriter, r *http.Request, c *Call) bool {
 	case FaultNone:
 		return false
 	case FaultServerError:
-		c.Status, c.Error = googleError(w, http.StatusInternalServerError, "INTERNAL", "Internal error encountered.")
+		c.Status, c.Error = gcpError(w, http.StatusInternalServerError, "INTERNAL", "Internal error encountered.")
 	case FaultThrottle:
-		c.Status, c.Error = googleError(w, http.StatusTooManyRequests, "RESOURCE_EXHAUSTED", "Quota exceeded.")
+		c.Status, c.Error = gcpError(w, http.StatusTooManyRequests, "RESOURCE_EXHAUSTED", "Quota exceeded.")
 	case FaultMalformed:
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -467,11 +467,11 @@ func (f *Fake) exchange(r *http.Request, in url.Values, c *Call) (*provider, err
 	if !verified.Contains(p.OIDC.AllowedAudiences) {
 		return nil, invalidGrant(fmt.Sprintf("The audience in ID Token %v does not match the expected audience.", verified.Audiences()))
 	}
-	google, attributes, err := p.mapClaims(verified)
+	builtin, attributes, err := p.mapClaims(verified)
 	if err != nil {
 		return nil, err
 	}
-	c.Subject, c.Attributes = google["subject"], attributes
+	c.Subject, c.Attributes = builtin["subject"], attributes
 	if len(c.Subject) > maxSubject {
 		return nil, invalidGrant(fmt.Sprintf("The size of mapped attribute google.subject exceeds the %d bytes limit. "+
 			"Either modify your attribute mapping or the incoming assertion to produce a mapped attribute that is less than %d bytes.",
@@ -480,18 +480,18 @@ func (f *Fake) exchange(r *http.Request, in url.Values, c *Call) (*provider, err
 	if p.condition == nil {
 		return p, nil
 	}
-	out, _, err := p.condition.Eval(map[string]any{"assertion": map[string]any(verified), "google": google, "attribute": attributes})
+	out, _, err := p.condition.Eval(map[string]any{"assertion": map[string]any(verified), "google": builtin, "attribute": attributes})
 	if err != nil || out.Value() != true {
 		return nil, invalidGrant("The given credential is rejected by the attribute condition.")
 	}
 	return p, nil
 }
 
-// mapClaims evaluates the provider's mapping over claims: google's
-// attributes by their name after google., and the custom ones by theirs
+// mapClaims evaluates the provider's mapping over claims: the built-in
+// attributes by their name after `google.`, and the custom ones by theirs
 // after attribute.. Each must evaluate to a string.
-func (p *provider) mapClaims(claims federationtest.Claims) (google, attributes map[string]string, err error) {
-	google, attributes = map[string]string{}, map[string]string{}
+func (p *provider) mapClaims(claims federationtest.Claims) (builtin, attributes map[string]string, err error) {
+	builtin, attributes = map[string]string{}, map[string]string{}
 	for key, prg := range p.mapping {
 		out, _, err := prg.Eval(map[string]any{"assertion": map[string]any(claims)})
 		var s string
@@ -502,12 +502,12 @@ func (p *provider) mapClaims(claims federationtest.Claims) (google, attributes m
 			return nil, nil, invalidGrant(fmt.Sprintf("The mapped attribute %s is not a non-empty string.", key))
 		}
 		if name, ok := strings.CutPrefix(key, "google."); ok {
-			google[name] = s
+			builtin[name] = s
 		} else {
 			attributes[strings.TrimPrefix(key, "attribute.")] = s
 		}
 	}
-	return google, attributes, nil
+	return builtin, attributes, nil
 }
 
 // generateAccessToken answers IAM Credentials' generateAccessToken for a
@@ -525,16 +525,16 @@ func (f *Fake) generateAccessToken(w http.ResponseWriter, r *http.Request) {
 	policy, exists := f.accounts[c.ServiceAccount]
 	f.mu.Unlock()
 	if !known {
-		c.Status, c.Error = googleError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Request had invalid authentication credentials.")
+		c.Status, c.Error = gcpError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Request had invalid authentication credentials.")
 		return
 	}
 	c.Provider, c.Claims, c.Verified, c.Subject, c.Attributes = who.provider, who.claims, true, who.subject, who.attributes
 	if !exists {
-		c.Status, c.Error = googleError(w, http.StatusNotFound, "NOT_FOUND", "Not found; Gaia id not found for email "+c.ServiceAccount)
+		c.Status, c.Error = gcpError(w, http.StatusNotFound, "NOT_FOUND", "Not found; Gaia id not found for email "+c.ServiceAccount)
 		return
 	}
 	if !policy.admits(who) {
-		c.Status, c.Error = googleError(w, http.StatusForbidden, "PERMISSION_DENIED",
+		c.Status, c.Error = gcpError(w, http.StatusForbidden, "PERMISSION_DENIED",
 			"Permission 'iam.serviceAccounts.getAccessToken' denied on resource (or it may not exist).")
 		return
 	}
@@ -577,8 +577,8 @@ func oauthError(w http.ResponseWriter, e *errExchange) (int, string) {
 	return e.status, e.desc
 }
 
-// googleError answers the error shape of Google's JSON APIs.
-func googleError(w http.ResponseWriter, status int, code, msg string) (int, string) {
+// gcpError answers the error shape of Google's JSON APIs.
+func gcpError(w http.ResponseWriter, status int, code, msg string) (int, string) {
 	writeJSON(w, status, map[string]any{"error": map[string]any{"code": status, "message": msg, "status": code}})
 	return status, msg
 }

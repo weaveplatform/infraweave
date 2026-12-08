@@ -3,15 +3,18 @@ package docscheck
 import (
 	"cmp"
 	"errors"
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // vocabularyFindings runs the vocabulary check alone over repo with the
 // pending list waiting and returns its findings as strings.
-func vocabularyFindings(t *testing.T, repo fstest.MapFS, waiting []pending) []string {
+func vocabularyFindings(t *testing.T, repo fs.FS, waiting []pending) []string {
 	t.Helper()
 	c := &checker{repo: repo, pending: waiting}
 	if err := c.vocabulary(); err != nil {
@@ -94,6 +97,9 @@ func TestUnitVocabularyRefusesEachBannedBareWord(t *testing.T) {
 		`test/acceptance/features/a.feature:12: vocabulary retired-tag: "@lab:github" is retired`,
 		`test/acceptance/features/a.feature:12: vocabulary retired-tag: "@policies" is retired`,
 		`Makefile:12: vocabulary bare-suite: "suite" is retired; use the terms of GLOSSARY.md's Testing section`,
+		// The files under the product trees are also read line by line.
+		`internal/devtools/lab/a.go:13: vocabulary google-cloud-id: "google" names the cloud google; write gcp, or Google Cloud in prose`,
+		`test/acceptance/features/a.feature:11: vocabulary google-cloud-id: "google" names the cloud google; write gcp, or Google Cloud in prose`,
 	)
 	slices.Sort(want)
 	if got := vocabularyFindings(t, repo, nil); !slices.Equal(got, want) {
@@ -292,5 +298,66 @@ func TestUnitVocabularyRejectsAMarkerThatHidesNothing(t *testing.T) {
 	}
 	if got := vocabularyFindings(t, repo, nil); !slices.Equal(got, want) {
 		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestUnitVocabularyNamesGoogleCloudGCPInProductCode runs the check over
+// the repository, whose pending entries are the only trees that still name
+// the cloud google.
+func TestUnitVocabularyNamesGoogleCloudGCPInProductCode(t *testing.T) {
+	for _, f := range vocabularyFindings(t, repofiles.FS(t, "."), vocabularyPending) {
+		if strings.Contains(f, "google-cloud-id") {
+			t.Error(f)
+		}
+	}
+}
+
+// TestUnitVocabularyRefusesAGoogleIdentifier reads one file per form: a
+// Go constructor and an enum name the served API no longer has are refused;
+// Google's issuer, the product's name, and the refusal in its two files pass.
+func TestUnitVocabularyRefusesAGoogleIdentifier(t *testing.T) {
+	const refusal = `{"provider":"GOOGLE_SERVICE_ACCOUNT"}`
+	for _, tc := range []struct {
+		name, path, text string
+		want             int
+	}{
+		{"a constructor", "internal/x/a.go", "package x\n\nfunc NewGoogle() {}\n", 1},
+		{"a retired enum name", "internal/x/a.go", "var _ = `\"provider\":\"GOOGLE_SERVICE_ACCOUNT\"`\n", 1},
+		{"a feature file", "test/acceptance/features/a.feature", "  Given google holds a role\n", 1},
+		{"a line with two words", "internal/x/a.go", "var google, Google int\n", 2},
+		{"the issuer", "internal/x/a.go", "var _ = \"https://accounts.google.com\"\n", 0},
+		{"the product's name", "internal/x/a.go", "// Google Cloud's metadata server answers Google service account tokens.\n", 0},
+		{"Spacelift's sign-in enum", "api/src/a.yaml", "  - GOOGLE\n", 0},
+		{"the refusal in its feature", "test/acceptance/features/workers/pool_identity.feature", refusal + "\n", 0},
+		{"the refusal in its test", "internal/workers/internal/adapters/pg/pool_identity_test.go", refusal + "\n", 0},
+		{"a generated file", "internal/x/a.gen.go", "const FederationProviderGOOGLEOAUTH = 1\n", 0},
+		{"the upstream catalogue", "internal/policies/internal/catalogue/upstream/a.rego", "google\n", 0},
+		{"a recorded capture", "test/fixtures/captures/a.json", "google\n", 0},
+		{"the CEL variable in the fake", "internal/cloud/gcpfake/gcpfake.go", "cel.Variable(\"google\", t)\n", 0},
+		{"the CEL variable elsewhere", "internal/x/a.go", "cel.Variable(\"google\", t)\n", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &checker{repo: fstest.MapFS{tc.path: file(tc.text)}}
+			n := 0
+			if err := c.googleIdentifiers(func(string, int, string, string, ...any) { n++ }); err != nil {
+				t.Fatal(err)
+			}
+			if n != tc.want {
+				t.Fatalf("%d findings, want %d", n, tc.want)
+			}
+		})
+	}
+}
+
+// TestUnitVocabularyReportsAProductFileFinding leaves a pending entry to
+// suppress a finding of a product file like any other rule's.
+func TestUnitVocabularyReportsAProductFileFinding(t *testing.T) {
+	repo := fstest.MapFS{"internal/x/a.go": file("package x\n\nfunc NewGoogle() {}\n")}
+	got := vocabularyFindings(t, repo, nil)
+	if len(got) != 1 || !strings.Contains(got[0], "internal/x/a.go:3") || !strings.Contains(got[0], "google-cloud-id") {
+		t.Fatalf("findings = %q", got)
+	}
+	if got := vocabularyFindings(t, repo, []pending{{"internal/x/", "google-cloud-id"}}); len(got) != 0 {
+		t.Fatalf("findings with the entry waiting = %q", got)
 	}
 }
