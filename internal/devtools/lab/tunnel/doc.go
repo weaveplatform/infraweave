@@ -1,6 +1,7 @@
-// Package tunnel runs the VCS lab's account-free cloudflared quick tunnel,
-// the webhook path from GitHub, Bitbucket Cloud and Azure DevOps to the
-// lab's local ingress.
+// Package tunnel runs the account-free cloudflared quick tunnel through
+// which the internet reaches a run: the webhook path from a hosted version
+// control provider to the run's local ingress, and the issuer of the
+// runner's Dex that a cloud deployment signs users in through.
 //
 // Install copies the checksum-pinned Linux cloudflared to a new file.
 // Process builds the child that tunnels to a loopback origin, with an empty
@@ -20,6 +21,12 @@
 // log, and ScrapeMetrics reads the cloudflared series of its running
 // metrics server, so a failed phase can tell a webhook the provider never
 // sent from one the tunnel lost.
+//
+// Quick opens a run's tunnel in one call: it installs the pinned
+// cloudflared into the session directory, runs it under Run in this
+// process and waits for its URL, starting a fresh session up to Attempts
+// times, after Backoff and then twice as long each time, while
+// trycloudflare.com refuses to open one.
 //
 // NewCommand serves these as infraweave-lab's tunnel install, run, url and
 // stop; url waits DefaultWait unless --wait, the setting tunnel.wait, says
