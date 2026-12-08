@@ -18,7 +18,7 @@ rules decided for it.
 |---|---|---|---|
 | Onboarding | Go onboarding through the runner's one Dex creates the deployed tenants; the clouds reach that Dex through the run's tunnel | the `deployed` suite onboards through the Dex in the Docker services root with `internal/devtools/lab/onboard`; the clouds use `onboard.py` | #1028 |
 | Deployed and cloud coverage | images built with `-cover`; each platform copies `GOCOVERDIR` out before Down | the `deployed` suite's server image is built with `-cover` and its coverage copied out before Down; the clouds collect none | #1028 |
-| Cloud platforms | the Go `aws`, `azure` and `google` platforms, each hosting the deployment with pools on all three clouds, and their `workers-<cloud>` suites, weekly when what they cover changed, and before each release | no Go platform: `cloudlab.py`, its batch files in `test/terraform/lab/batches`, `onboard.py` and workflow shell in `managed-cloud-workers.yml` | #1028 |
+| Cloud platforms | the Go `aws`, `azure` and `gcp` platforms, each hosting the deployment with pools on all three clouds, and their `workers-<cloud>` suites, weekly when what they cover changed, and before each release | no Go platform: `cloudlab.py`, its batch files in `test/terraform/lab/batches`, `onboard.py` and workflow shell in `managed-cloud-workers.yml` | #1028 |
 | Real-cloud object store and KEK | the `objectstore-cloud` and `kek-cloud` suites, on the cloud suites' weekly cadence | `objectstore-cloud.yml` runs `go test` directly every night; the KEK and signer tests have no CI path | #1028 |
 | One-time cloud roots | remote, locked state; `infraweave-lab bootstrap` | `bootstrap` exists; the roots' state has not moved to the remote state bucket | #1028 |
 | Cloud spend backstop | budgets with e-mail alerts on all three lab accounts | aws applied once the maintainer runs bootstrap; azure and gcp follow | SAFETY-02 (#1199), SAFETY-03 (#1200) |
@@ -43,13 +43,13 @@ vocabulary (`internal/devtools/docscheck/vocabulary.go`).
 | `test/lab/suites/<suite>.yaml`, `infraweave-lab run <suite>`, `suite list`, `suite show` | `test/lab/hosting-environments/<hosting-environment>/<capability-profile>.yaml`, `run --hosting-environment … --capability-profile …`, `capability-profile list`, `capability-profile show` | TAXONOMY-03 (#1176) |
 | suites `core`, `identity`, `integrations`, `run-credentials`, `runs`, `terraform`, `terraform-plans`, `terraform-vcs` | `local-machine/product-feature-acceptance` with `--parallel-job-partition` | TAXONOMY-03 (#1176) |
 | suites `native`, `policies`, `kubernetes`, `deployed`, `scim-compliance`, `vcs`, `workers-<cloud>` | `go-acceptance-packages`, `policy-workflows`, `kubernetes-worker-execution`, `deployed-server-journeys`, `scim-protocol-compliance`, `vcs-provider-integration`, `<cloud>/cross-cloud-workers` | TAXONOMY-03 (#1176) |
-| platforms `containers`, `dockerservices`, `kubecluster`, `vcs`, `aws`/`azure`/`google`; flag `--platform` | `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform`; `--provisioned-test-infrastructure` | TAXONOMY-05a (#1177), -05b |
+| platforms `containers`, `dockerservices`, `kubecluster`, `vcs`, `aws`/`azure`/`gcp`; flag `--platform` | `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform`; `--provisioned-test-infrastructure` | TAXONOMY-05a (#1177), -05b |
 | `test/terraform/dockerservices`, `test/terraform/vcs/<dir>` | `test/terraform/local-docker-services`, `test/terraform/hosted-vcs-providers/<provider>` | TAXONOMY-06 (#1179) |
 | tags `@vcs-lab`, `@kubernetes-lab`, `@scim-compliance`, `@lab:<provider>`, `@policies`; `partitions.yaml`; provider `bitbucket-dc` | `@vcs-provider-integration`, `@kubernetes-worker-execution`, `@scim-protocol-compliance`, `@version-control-provider:<provider>`, `@policy-workflows`; `gherkin-placement.yaml`; `bitbucket-data-center` | TAXONOMY-07 (#1180) |
 | workflows `vcs-lab.yml`, `scim-compliance.yml`; jobs `accept-<partition>`, `accept-native`, `Terraform … acceptance suite`, `Deployed suite`; environment `vcs-lab` | see TAXONOMY-08a (#1183) | TAXONOMY-08a (#1183) |
 | environments `objectstore-cloud`, `kek-cloud`, `workers-cloud`; `objectstore-cloud.yml` | see TAXONOMY-08b (#1185) | TAXONOMY-08b (#1185) |
 | `TestAcc…Cloud`, `TestAcc…Live`, `TestE2E<Provider>Lab` | `TestE2E…Cloud`, `TestE2E…Live`, `TestE2E<Provider>SourceContract` | TAXONOMY-09 (#1181) |
-| cloud ID `google` | `gcp` | TAXONOMY-10 (#1175) (Go test tooling, capability profile files, workflows), TAXONOMY-13a (#1186) and -13b (product Go code and the served API), CLOUD-27a (#1184) (Terraform root directories, state keys, secrets), CLOUD-27b (#1226) (identifiers inside the Terraform roots and modules, the product worker module and its `provider` value) |
+| cloud ID `google` | `gcp` | TAXONOMY-10 (#1175) (Go test tooling, capability profile files, workflows), TAXONOMY-13a (#1186) and -13b (product Go code and the served API), CLOUD-27a (#1184) (Terraform root directories, state keys, secrets), CLOUD-27b (#1226) (identifiers inside the Terraform roots and modules, the product worker module and its `provider` value) | <!-- vocabulary:allow -->
 | plan keys `suites`, `features.partitions`; baseline entries `suite/<name>`, `native`; artifacts `cover-lab-*`, `cover-accept-*` | see TAXONOMY-11 (#1182) | TAXONOMY-11 (#1182) |
 
 ## Test dependency kinds
@@ -174,7 +174,7 @@ runs the same command locally.
   labs has no entry, since only a pull request partition's run records
   features.
 - **Suites.** Each suite file declares its `platform` (`containers`,
-  `dockerservices`, `kubecluster`, `vcs`, `aws`, `azure` or `google`) and
+  `dockerservices`, `kubecluster`, `vcs`, `aws`, `azure` or `gcp`) and
   the Terraform `roots` it applies. A suite whose platform
   runs on the runner (`containers`, `dockerservices` or `kubecluster`) is
   selected when it runs a selected feature, or when its suite file, a

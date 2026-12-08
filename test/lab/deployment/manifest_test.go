@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -375,5 +376,15 @@ func TestUnitManifestRefusesADexOrGiteaNetworkURLItCannotUse(t *testing.T) {
 			mutate(m.Services)
 			refuses(t, encode(t, m), "services")
 		})
+	}
+}
+
+func TestUnitManifestMatchesSuiteCloudGCPToWorkerProviderGoogle(t *testing.T) {
+	if got := workerProviders([]string{"aws", "azure", "gcp"}); !slices.Equal(got, []string{"aws", "azure", "google"}) {
+		t.Fatalf("workerProviders = %v", got)
+	}
+	managed := fixture(t, "manifest-cloud.json")
+	if managed.Workers[2].Provider != "google" {
+		t.Fatalf("worker provider = %q; want google", managed.Workers[2].Provider)
 	}
 }
