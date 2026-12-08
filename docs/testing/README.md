@@ -16,7 +16,7 @@ rules decided for it.
 
 | Component | Target | Today | Ticket |
 |---|---|---|---|
-| Onboarding | Go onboarding through the runner's one Dex creates the deployed tenants; the clouds reach that Dex through the run's tunnel | the `deployed` suite onboards through the Dex in the Docker services root with `internal/devtools/lab/onboard`; the clouds: no runnable entry point | #1028 |
+| Onboarding | Go onboarding through the runner's one Dex creates the deployed tenants; the clouds reach that Dex through the run's tunnel | the `deployed` suite onboards through the Dex in the Docker services root with `internal/devtools/lab/onboard`; `internal/devtools/lab/managedcloudplatform` starts the runner's Dex alone behind the run's quick tunnel with the tunnel's URL as its issuer, proved with a stand-in tunnel; the clouds still run their own Dex until #1255 and have no runnable entry point | #1028, #1255 |
 | Deployed and cloud coverage | images built with `-cover`; each platform copies `GOCOVERDIR` out before Down | the `deployed` suite's server image is built with `-cover` and its coverage copied out before Down; the clouds collect none | #1028 |
 | Cloud platforms | the Go `aws`, `azure` and `gcp` platforms, each hosting the deployment with pools on all three clouds, and their `workers-<cloud>` suites, weekly when what they cover changed, and before each release | no runnable entry point | #1028 |
 | Real-cloud object store and KEK | the `objectstore-cloud` and `kek-cloud` suites, on the cloud suites' weekly cadence | `objectstore-cloud.yml` runs `go test` directly every night; the KEK and signer tests have no CI path | #1028 |

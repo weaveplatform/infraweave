@@ -22,6 +22,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
@@ -131,7 +132,7 @@ type Provisioner struct {
 	Now func() time.Time
 	// Wait waits between retries and polls; nil waits on a timer.
 	Wait func(ctx context.Context, d time.Duration) error
-	// Tunnels opens the quick tunnel; nil is QuickTunnel.
+	// Tunnels opens the quick tunnel; nil is tunnel.Quick.
 	Tunnels Tunnels
 	// RunPhase runs one feature phase on a services platform; nil is the
 	// Lab's Run.
@@ -208,7 +209,7 @@ func (p *Provisioner) tunnels() Tunnels {
 	if p.Tunnels != nil {
 		return p.Tunnels
 	}
-	return QuickTunnel{}
+	return tunnel.Quick{}
 }
 
 // secret keeps value out of the run's evidence and, in GitHub Actions,

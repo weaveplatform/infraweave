@@ -1,4 +1,4 @@
-package hostedvcsproviders_test
+package tunnel_test
 
 import (
 	"context"
@@ -13,16 +13,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 )
 
 const envTunnelFixture = "INFRAWEAVE_UNIT_VCS_TUNNEL"
 
-// TestUnitQuickTunnelFixture is the cloudflared child of the tests, never a
+var errStep = errors.New("the step fails")
+
+// TestUnitQuickFixture is the cloudflared child of the tests, never a
 // network tunnel: it prints a quick tunnel's URL and runs until it is
 // stopped, or exits at once without one.
-func TestUnitQuickTunnelFixture(t *testing.T) {
+func TestUnitQuickFixture(t *testing.T) {
 	switch os.Getenv(envTunnelFixture) {
 	case "":
 		return
@@ -35,7 +36,7 @@ func TestUnitQuickTunnelFixture(t *testing.T) {
 	}
 }
 
-func fixtureTunnel(t *testing.T, mode string) hostedvcsproviders.QuickTunnel {
+func fixtureTunnel(t *testing.T, mode string) tunnel.Quick {
 	t.Helper()
 	return sessionsTunnel(t, mode)
 }
@@ -43,20 +44,20 @@ func fixtureTunnel(t *testing.T, mode string) hostedvcsproviders.QuickTunnel {
 // sessionsTunnel runs the fixture in each mode in turn, one per session,
 // and the last mode for every session after them; it waits without
 // waiting.
-func sessionsTunnel(t *testing.T, modes ...string) hostedvcsproviders.QuickTunnel {
+func sessionsTunnel(t *testing.T, modes ...string) tunnel.Quick {
 	t.Helper()
 	sessions := 0
 	tool := filepath.Join(t.TempDir(), "cloudflared")
 	if err := os.WriteFile(tool, []byte("cloudflared"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return hostedvcsproviders.QuickTunnel{
+	return tunnel.Quick{
 		GOOS: "linux",
 		Tool: func(context.Context, string) (string, func(context.Context) error, error) { return tool, nil, nil },
 		Process: func(ctx context.Context, _, _, _ string) (*exec.Cmd, error) {
 			mode := modes[min(sessions, len(modes)-1)]
 			sessions++
-			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestUnitQuickTunnelFixture$")
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestUnitQuickFixture$")
 			cmd.Env = append(os.Environ(), envTunnelFixture+"="+mode)
 			return cmd, nil
 		},
@@ -77,14 +78,14 @@ func TestUnitAQuickTunnelRefusedAtFirstOpensOnALaterSession(t *testing.T) {
 	if err := stop(t.Context()); err != nil {
 		t.Errorf("stop = %v", err)
 	}
-	if want := []time.Duration{hostedvcsproviders.TunnelBackoff, 2 * hostedvcsproviders.TunnelBackoff}; !slices.Equal(waits, want) {
+	if want := []time.Duration{tunnel.Backoff, 2 * tunnel.Backoff}; !slices.Equal(waits, want) {
 		t.Errorf("waits = %v, want %v", waits, want)
 	}
 }
 
 func TestUnitAQuickTunnelRefusedEverySessionFailsNamingHowItEnded(t *testing.T) {
 	_, _, err := sessionsTunnel(t, "refused").Open(t.Context(), t.TempDir(), "http://127.0.0.1:8765")
-	if !errors.Is(err, tunnel.ErrUnopened) || !strings.Contains(err.Error(), fmt.Sprintf("after %d sessions", hostedvcsproviders.TunnelAttempts)) ||
+	if !errors.Is(err, tunnel.ErrUnopened) || !strings.Contains(err.Error(), fmt.Sprintf("after %d sessions", tunnel.Attempts)) ||
 		!strings.Contains(err.Error(), "exit status 1") || strings.Contains(err.Error(), "429") {
 		t.Errorf("a tunnel refused every session = %v", err)
 	}
@@ -105,7 +106,7 @@ func TestUnitTheQuickTunnelOpensAndStops(t *testing.T) {
 	if err := stop(t.Context()); err != nil {
 		t.Errorf("stop = %v", err)
 	}
-	if err := (hostedvcsproviders.QuickTunnel{}).Stop(t.Context(), dir); err != nil {
+	if err := (tunnel.Quick{}).Stop(t.Context(), dir); err != nil {
 		t.Errorf("a second stop = %v", err)
 	}
 }
@@ -124,11 +125,11 @@ func TestUnitAQuickTunnelThatDoesNotOpenFailsOpen(t *testing.T) {
 		t.Errorf("a cloudflared that cannot be fetched = %v", err)
 	}
 	if runtime.GOOS != "linux" {
-		if _, _, err := (hostedvcsproviders.QuickTunnel{}).Open(t.Context(), t.TempDir(), "http://127.0.0.1:8765"); !errors.Is(err, tunnel.ErrTunnel) {
+		if _, _, err := (tunnel.Quick{}).Open(t.Context(), t.TempDir(), "http://127.0.0.1:8765"); !errors.Is(err, tunnel.ErrTunnel) {
 			t.Errorf("cloudflared on %s = %v", runtime.GOOS, err)
 		}
 	}
-	if err := (hostedvcsproviders.QuickTunnel{}).Stop(t.Context(), t.TempDir()); !errors.Is(err, tunnel.ErrTunnel) {
+	if err := (tunnel.Quick{}).Stop(t.Context(), t.TempDir()); !errors.Is(err, tunnel.ErrTunnel) {
 		t.Errorf("stopping no session = %v", err)
 	}
 }
