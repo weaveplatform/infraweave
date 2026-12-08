@@ -43,10 +43,12 @@ var vocabularyPending = []pending{
 	{"docs/testing/", "bare-partition"},                                                // until the testing pages take the test taxonomy
 	{"docs/testing/", "bare-scenario"},                                                 // until the testing pages take the test taxonomy
 	{"docs/testing/", "bare-suite"},                                                    // until the testing pages take the test taxonomy
-	{"docs/testing/", "google-cloud-id"},                                               // until the cloud ID is gcp
 	{"docs/testing/", "retired-infrastructure"},                                        // until the testing pages take the test taxonomy
 	{"docs/testing/", "retired-lab"},                                                   // until the testing pages take the test taxonomy
 	{"docs/testing/", "retired-profile-name"},                                          // until the testing pages take the test taxonomy
+	{"docs/testing/bootstrap.md", "google-cloud-id"},                                   // until CLOUD-27a renames the google roots
+	{"docs/testing/infraweave-lab.md", "google-cloud-id"},                              // until CLOUD-27a renames the google roots
+	{"docs/testing/managed-cloud-platform.md", "google-cloud-id"},                      // until CLOUD-27a renames the google roots
 	{"internal/devtools/lab/", "bare-case"},                                            // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "bare-partition"},                                       // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "bare-scenario"},                                        // until infraweave-lab's packages take the test taxonomy
@@ -62,11 +64,12 @@ var vocabularyPending = []pending{
 	{"test/lab/", "bare-partition"},                                                    // until the capability profile files move
 	{"test/lab/", "bare-scenario"},                                                     // until the capability profile files move
 	{"test/lab/", "bare-suite"},                                                        // until the capability profile files move
-	{"test/lab/", "google-cloud-id"},                                                   // until the cloud ID is gcp
 	{"test/lab/", "retired-infrastructure"},                                            // until the capability profile files move
 	{"test/lab/", "retired-lab"},                                                       // until the capability profile files move
 	{"test/lab/", "retired-profile-name"},                                              // until the capability profile files move
+	{"test/lab/deployment/", "google-cloud-id"},                                        // until the worker-hosting contract names the cloud gcp
 	{"test/lab/suite/", "bare-batch"},                                                  // until the capability profile files move
+	{"test/lab/suite/suite_test.go", "google-cloud-id"},                                // until the Python batches are deleted
 	{"test/terraform/", "bare-batch"},                                                  // until the provisioned test infrastructure roots are renamed
 	{"test/terraform/", "bare-case"},                                                   // until the provisioned test infrastructure roots are renamed
 	{"test/terraform/", "bare-scenario"},                                               // until the provisioned test infrastructure roots are renamed
@@ -201,7 +204,7 @@ var vocabularyRules = []vocabularyRule{
 	{id: "retired-profile-name", re: retiredProfile},
 	{id: "retired-tag", tagOnly: true},
 	{id: "google-cloud-id", re: wordGoogle, allowed: func(c *checker, p, l string, s, e int) bool {
-		if precededBy(l, s, `provider "`, "hashicorp/", "cloud.") ||
+		if precededBy(l, s, `provider "`, "hashicorp/", "cloud.", "github.com/") ||
 			followedBy(l, e, "-github-actions/", ".golang.org", ".com") {
 			return true
 		}

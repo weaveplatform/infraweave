@@ -13,7 +13,7 @@ features: features/workers/managed_cloud_workers.feature
 clouds:
   - aws
   - azure
-  - google
+  - gcp
 bounds:
   parallelism: 3
   ttlMinutes: 300

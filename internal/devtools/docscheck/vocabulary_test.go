@@ -115,6 +115,7 @@ func TestUnitVocabularyAdmitsTheQualifiedTerms(t *testing.T) {
 		"Scenario Outline: pools",
 		"It quotes `internal/devtools/lab/scenario/run.go`, `scenario.Build` and internal/devtools/lab/scenario/.",
 		"It imports `github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices` from test/terraform/google/.",
+		"It imports `github.com/google/uuid` and github.com/google/go-cmp/cmp.",
 		"A godog.Scenario, a sc.Scenario and the INFRAWEAVE_LAB_ROOT variable.",
 	}, "\n")
 	repo := fstest.MapFS{
