@@ -188,6 +188,7 @@ its credentials above:
 ```sh
 infraweave-lab bootstrap landing-zone/aws --directory ~/infraweave-lab-bootstrap/landing-zone-aws
 infraweave-lab bootstrap budget-alerts/aws --directory ~/infraweave-lab-bootstrap/budget-alerts-aws
+infraweave-lab bootstrap budget-alerts/azure --directory ~/infraweave-lab-bootstrap/budget-alerts-azure
 infraweave-lab bootstrap objectstore/aws  --directory ~/infraweave-lab-bootstrap/objectstore-aws
 infraweave-lab bootstrap --check
 ```
@@ -198,6 +199,8 @@ same secrets again. `--check` lists what is still missing, such as
 WORKERS_AWS_INPUTS --env workers-cloud < inputs.json`.
 
 `budget-alerts/aws` needs the e-mail addresses in its `terraform.tfvars` (`notification_emails`), which stays out of the repository, and the lab account's `landing_zone_role_arn`. It writes no secret. `--check` also prints, per root, `<root>: applied` or `<root>: not applied (no state at <key>)`, so an unapplied root is visible; it reads the state bucket as the `infraweave-lab` profile.
+
+`budget-alerts/azure` needs the same kind of `terraform.tfvars`: `subscription_id`, the lab subscription's `landing-zone/azure` `subscription_id` output, and `notification_emails`; `monthly_limit` is set there too when the subscription bills in another currency. Before the apply, `az account show --subscription <subscription_id> --query name` must name the infraweave lab subscription: the root applies into whatever subscription it is given. It writes no secret. Azure has no daily budget grain, so this monthly budget and the reaper are the Azure backstop.
 
 **Destroying a root.** There is no destroy command. A maintainer
 destroys a root by hand, in the reverse of the order above:
