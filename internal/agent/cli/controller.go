@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"crypto/fips140"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -57,7 +56,7 @@ func workerControllerCmd(kube func() (*rest.Config, error)) *cobra.Command {
 			if err != nil {
 				return err //nolint:wrapcheck // observe names the setting
 			}
-			log.Info("worker controller starting", provenance()...)
+			log.Info("worker controller starting", buildinfo.Provenance()...)
 			config, err := kube()
 			if err != nil {
 				return err
@@ -141,18 +140,4 @@ func uninstallCmd(kube func() (*rest.Config, error)) *cobra.Command {
 	cmd.Flags().String("selector", "", "label selector of the WorkerPools the installation owns")
 	cmd.Flags().Duration("timeout", 10*time.Minute, "how long to wait for the pools to be finalized")
 	return cmd
-}
-
-// provenance is what the controller logs of its build as it starts: its
-// commit and its FIPS 140-3 mode and module, beside the version every
-// line carries.
-func provenance() []any {
-	mode := "off"
-	switch {
-	case fips140.Enforced():
-		mode = "only"
-	case fips140.Enabled():
-		mode = "on"
-	}
-	return []any{"commit", buildinfo.Commit(), "fips140", mode, "fips140_module", fips140.Version()}
 }

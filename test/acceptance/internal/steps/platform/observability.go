@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/fips140"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -72,6 +73,8 @@ func (s *observeSteps) register(sc *godog.ScenarioContext) {
 		`^every line the server logged has the standard fields with mode "([^"]+)"$`,
 		s.standardFields,
 	)
+	harness.ProcessOnly(sc, `^the server "(\w+)" logged its commit and its FIPS 140-3 mode and module as it started$`,
+		s.logsProvenance)
 	sc.Step(
 		`^the server logs a "request" line with request_id "([^"]+)", route "([^"]+)" and status (\d+)$`,
 		s.accessLogged,
@@ -476,4 +479,39 @@ func (s *observeSteps) retriedAnswer(ctx context.Context, code, slug string) err
 	case <-ctx.Done():
 		return fmt.Errorf("the retried POST: %w", ctx.Err())
 	}
+}
+
+// logsProvenance checks the server the harness names name, A or B: its first
+// "server starting" line names the commit the harness built and the FIPS
+// 140-3 mode and module of this test process, which the harness starts the
+// server under.
+func (s *observeSteps) logsProvenance(ctx context.Context, name string) error {
+	index, ok := map[string]int{"A": 0, "B": 1}[name]
+	if !ok || index >= len(s.w.Servers) {
+		return fmt.Errorf("%w: the world has no server %q", harness.ErrStep, name)
+	}
+	commit, err := harness.ModuleCommit(ctx, harness.RepoRoot)
+	if err != nil {
+		return err //nolint:wrapcheck // names the commit
+	}
+	mode := "off"
+	if fips140.Enforced() {
+		mode = "only"
+	} else if fips140.Enabled() {
+		mode = "on"
+	}
+	sc := bufio.NewScanner(bytes.NewReader(s.w.Servers[index].Stdout()))
+	for sc.Scan() {
+		var line map[string]any
+		if json.Unmarshal(sc.Bytes(), &line) != nil || line["msg"] != "server starting" {
+			continue
+		}
+		if line["commit"] != commit || line["fips140"] != mode ||
+			line["fips140_module"] == "" || line["fips140_module"] != fips140.Version() {
+			return fmt.Errorf("%w: the server started with %v, not commit %s in FIPS 140-3 mode %s, module %s",
+				harness.ErrStep, line, commit, mode, fips140.Version())
+		}
+		return nil
+	}
+	return fmt.Errorf("%w: the server %s logged no server starting line", harness.ErrStep, name)
 }

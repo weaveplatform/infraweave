@@ -186,7 +186,8 @@ func newFetch(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 		Short: "Download the coverage baseline main published for a commit",
 		Long: "fetch downloads the " + selection.BaselinePrefix + "<commit> artifact with gh into the\n" +
 			"output directory and checks that it is that commit's. The plan names the commit:\n" +
-			"the one whose maps it read, which main published with its baseline.",
+			"the one whose maps it read, which main published with its baseline. It exits " + fmt.Sprint(ExitNoBaseline) + "\n" +
+			"when main published no baseline for the commit, and 1 on any other failure.",
 		Example: "  infraweave-lab baseline fetch -o base \"$(jq -r .maps plan.json)\"",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
