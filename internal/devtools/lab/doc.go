@@ -87,7 +87,8 @@
 //     from its content, so Go's test cache hits in every checkout (the
 //     subpackage mtimes);
 //   - baseline merge merges a run's coverage with main's baseline into the
-//     run's baseline, baseline fetch downloads the baseline main published
+//     run's baseline, baseline check reads a baseline back before a job
+//     uploads it, baseline fetch downloads the baseline main published
 //     for a commit, and baseline publish rekeys a landed run's baseline to
 //     the main commit it lands as (the subpackage baseline);
 //   - gocache age sets every cache entry's time two hours back, gocache

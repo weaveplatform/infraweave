@@ -313,6 +313,7 @@ the next `down` can finish it; a second `down` verifies absence again.
 | [`mtimes`](#infraweave-lab-mtimes) | sets each tracked file's modification time to a time derived from its content, and every directory's to one fixed time | no | no | no |
 | [`changed`](#infraweave-lab-changed) | decides whether a scheduled job has something to run, because something it covers changed since its last pass | no | no | `gh`, for the job's runs and the maps |
 | [`baseline merge`](#infraweave-lab-baseline-merge) | merges a run's coverage with `main`'s coverage baseline | no | no | no |
+| [`baseline check`](#infraweave-lab-baseline-check) | reads a coverage baseline back as a coverage gate reads it | no | no | no |
 | [`baseline fetch`](#infraweave-lab-baseline-fetch) | downloads the coverage baseline `main` published for a commit | no | no | `gh`, for the baseline |
 | [`baseline publish`](#infraweave-lab-baseline-publish) | rekeys a landed run's coverage baseline to `main`'s commit | no | no | no |
 | [`gocache age`](#infraweave-lab-gocache-age) | sets every Go cache entry's time two hours back | no | no | no |
@@ -1142,6 +1143,22 @@ each dropped entry, as Markdown for the job summary.
 | `--base` | `baseline.base` | directory of the baseline the run's plan named, as `baseline fetch` writes it |
 | `--cover` | `baseline.cover` | directory to write the merged coverage to for `make cover`, as `baseline/coverage.out` |
 
+#### `infraweave-lab baseline check`
+
+`baseline check --commit <commit> <directory>` reads the baseline in the
+directory back as a pull request's coverage gate reads it: `baseline.json`
+loads and names `--commit`, each `profile` entry holds its `coverage.out`,
+and each `covdata` entry's counter files have their meta files in `meta/`.
+A merge that fails partway leaves `entries/` and `meta/` without
+`baseline.json`; the `vcs-lab coverage` job runs `baseline check` before it
+uploads the `coverage-baseline-<commit>` artifact, the newest of that name
+and so the one every plan reading the commit fetches, so such a directory
+fails the job instead of being published.
+
+| Flag | Setting | Meaning |
+|---|---|---|
+| `--commit` | `baseline.commit` | commit the baseline must name; required |
+
 #### `infraweave-lab baseline fetch`
 
 `baseline fetch -o <directory> <commit>` downloads the newest unexpired
@@ -1330,7 +1347,7 @@ passwords are never settings.
 | `changed.inputs` | `--inputs` | `INFRAWEAVE_LAB_CHANGED_INPUTS` | none | `changed` |
 | `changed.output` | `--output` | `INFRAWEAVE_LAB_CHANGED_OUTPUT` | none | `changed` |
 | `baseline.output` | `--output`, `-o` | `INFRAWEAVE_LAB_BASELINE_OUTPUT` | required | `baseline merge`, `fetch`, `publish` |
-| `baseline.commit` | `--commit` | `INFRAWEAVE_LAB_BASELINE_COMMIT` | required | `baseline merge`, `publish` |
+| `baseline.commit` | `--commit` | `INFRAWEAVE_LAB_BASELINE_COMMIT` | required | `baseline merge`, `check`, `publish` |
 | `baseline.base` | `--base` | `INFRAWEAVE_LAB_BASELINE_BASE` | none | `baseline merge` |
 | `baseline.cover` | `--cover` | `INFRAWEAVE_LAB_BASELINE_COVER` | none | `baseline merge` |
 | `gocache.directory` | `--directory` | `INFRAWEAVE_LAB_GOCACHE_DIRECTORY` | required | `gocache age`, `pack`, `unpack` |
