@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 )
 
 // ErrGate is returned for a receipt that cannot be recorded and for a set
@@ -163,13 +163,13 @@ func Record(shard, status, started, root string, src Source, now time.Time) (Rec
 	switch shard {
 	case Unit:
 	case Native:
-		mode, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(scenario.CoverNative), CryptoModeFile)) //nolint:gosec // the suite's own record
+		mode, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(acceptancerun.CoverNative), CryptoModeFile)) //nolint:gosec // the suite's own record
 		if err != nil || !strings.HasPrefix(strings.TrimSpace(string(mode)), CryptoModePrefix) {
 			return Receipt{}, fmt.Errorf("%w: the native suite did not verify the application's crypto mode", ErrGate)
 		}
 		r.CryptoMode = strings.TrimSpace(string(mode))
 	default:
-		c, err := scenario.ReadCensus(filepath.Join(root, filepath.FromSlash(scenario.CoverAccept), scenario.CucumberFile))
+		c, err := acceptancerun.ReadCensus(filepath.Join(root, filepath.FromSlash(acceptancerun.CoverAccept), acceptancerun.CucumberFile))
 		if err != nil || c.Scenarios == 0 || c.Steps == 0 || c.Empty > 0 || c.Passed != c.Steps {
 			return Receipt{}, fmt.Errorf("%w: the partition did not pass nonempty scenarios and every step", ErrGate)
 		}

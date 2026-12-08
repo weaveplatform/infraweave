@@ -40,7 +40,6 @@ vocabulary (`internal/devtools/docscheck/vocabulary.go`).
 
 | Today | Target | Renamed by |
 |---|---|---|
-| Go packages `containers`, `dockerservices`, `kubecluster`, `vcsplatform`, `platform`, `deployed`, `scenario` | see TAXONOMY-05b (#1178) | TAXONOMY-05b (#1178) |
 | `test/terraform/dockerservices`, `test/terraform/vcs/<dir>` | `test/terraform/local-docker-services`, `test/terraform/hosted-vcs-providers/<provider>` | TAXONOMY-06 (#1179) |
 | tags `@vcs-lab`, `@kubernetes-lab`, `@scim-compliance`, `@lab:<provider>`, `@policies`; `partitions.yaml`; provider `bitbucket-dc` | `@vcs-provider-integration`, `@kubernetes-worker-execution`, `@scim-protocol-compliance`, `@version-control-provider:<provider>`, `@policy-workflows`; `gherkin-placement.yaml`; `bitbucket-data-center` | TAXONOMY-07 (#1180) |
 | workflows `vcs-lab.yml`, `scim-compliance.yml`; jobs `accept-<partition>`, `accept-native`, `Terraform … acceptance suite`, `Deployed suite`; environment `vcs-lab` | see TAXONOMY-08a (#1183) | TAXONOMY-08a (#1183) |
@@ -184,7 +183,7 @@ runs the same command locally.
   is also selected when that entry covers a changed package or the map
   has none. A suite whose `target` is `deployed` runs the server image,
   so it is also selected when the plan selects `server-image` or
-  `internal/devtools/lab/deployed`, which deploys that image, or a
+  `internal/devtools/lab/deployedserver`, which deploys that image, or a
   package it links changes. A suite that needs outside infrastructure is
   never selected.
 - **Images.** `runner-images` is selected by a change under

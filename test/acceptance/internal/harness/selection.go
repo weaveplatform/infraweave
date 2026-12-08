@@ -24,7 +24,7 @@ var ErrNoScenario = errors.New("the selection matches no scenario")
 const DefaultFeatures = "features"
 
 // FeatureSeparator joins the paths EnvFeatures lists on every operating
-// system. It is internal/devtools/lab/scenario's FeatureSeparator.
+// system. It is internal/devtools/lab/acceptancerun's FeatureSeparator.
 const FeatureSeparator = ";"
 
 // FeaturePaths are the feature directories and files EnvFeatures lists,

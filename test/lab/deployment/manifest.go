@@ -50,7 +50,7 @@ type Manifest struct {
 	// Services are the Terraform-owned PostgreSQL, object store and TLS
 	// Gitea on the runner's Docker.
 	Services *Services `json:"services,omitempty"`
-	// Kubernetes is the k3s cluster a kubecluster suite adds.
+	// Kubernetes is the k3s cluster a local-k3s-cluster suite adds.
 	Kubernetes *Kubernetes `json:"kubernetes,omitempty"`
 	// Workers are a managed cloud suite's worker installations, one per
 	// cloud.

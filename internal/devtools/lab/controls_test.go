@@ -11,13 +11,13 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/containers"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/kubecluster"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/localk3scluster"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/localtestcontainers"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
@@ -25,22 +25,22 @@ import (
 // controlRun records the controls it was asked to run and fails when
 // fail is set.
 type controlRun struct {
-	base     kubecluster.Controls
+	base     localk3scluster.Controls
 	settings *Config
 	fail     bool
 }
 
-func (c *controlRun) Run(context.Context) (kubecluster.Record, error) {
+func (c *controlRun) Run(context.Context) (localk3scluster.Record, error) {
 	if c.fail {
-		return kubecluster.Record{Revision: c.base.Revision}, errStep
+		return localk3scluster.Record{Revision: c.base.Revision}, errStep
 	}
-	return kubecluster.Record{Passed: true, Revision: c.base.Revision, Controls: []string{kubecluster.ControlAttached}}, nil
+	return localk3scluster.Record{Passed: true, Revision: c.base.Revision, Controls: []string{localk3scluster.ControlAttached}}, nil
 }
 
 func controlTools(t *testing.T, run *controlRun) tools {
 	t.Helper()
 	tl, _ := labTools(t, repository(t))
-	tl.controls = func(c *Config, _ string, base kubecluster.Controls) controller {
+	tl.controls = func(c *Config, _ string, base localk3scluster.Controls) controller {
 		run.base, run.settings = base, c
 		return run
 	}
@@ -58,7 +58,7 @@ func TestUnitControlsRunTheClusterControlsInANewDirectory(t *testing.T) {
 	run := &controlRun{}
 	dir := filepath.Join(t.TempDir(), "controls")
 	out, errOut, code := runWith(t, controlTools(t, run), "controls", "kubernetes", "--directory", dir, "--docker", "/bin/docker")
-	if code != 0 || !strings.Contains(out, `"passed":true`) || !strings.Contains(out, kubecluster.ControlAttached) {
+	if code != 0 || !strings.Contains(out, `"passed":true`) || !strings.Contains(out, localk3scluster.ControlAttached) {
 		t.Fatalf("controls: %d\n%s\n%s", code, out, errOut)
 	}
 	if run.base.Directory != dir || run.base.Suite.ID() != "local-machine/kubernetes-worker-execution" || run.base.Revision != "0123456789abcdef0123456789abcdef01234567" ||
@@ -121,8 +121,8 @@ type failing struct{}
 func (failing) Start(command.Spec) (command.Process, error) { return nil, os.ErrNotExist }
 
 func TestUnitTheShippedControlsRunOnTheKubeClusterPlatform(t *testing.T) {
-	c := clusterControls(&Config{Run: RunSettings{Root: "roots/services"}}, "/repo", kubecluster.Controls{Directory: "/run"})
-	k, ok := c.(*kubecluster.Controls)
+	c := clusterControls(&Config{Run: RunSettings{Root: "roots/services"}}, "/repo", localk3scluster.Controls{Directory: "/run"})
+	k, ok := c.(*localk3scluster.Controls)
 	if !ok || k.Platform == nil || k.Platform.Name() != capabilityprofile.InfrastructureLocalK3sCluster || k.Cluster == nil || k.Cluster.Services != k.Platform ||
 		k.Directory != "/run" || k.Platform.Root != filepath.Join("/repo", "roots", "services") {
 		t.Errorf("controls %+v", c)
@@ -138,7 +138,7 @@ func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
 	if err := journal.Write(dir, &journal.Deployment{Schema: journal.Schema, Owner: owner, Suite: "local-machine/kubernetes-worker-execution"}); err != nil {
 		t.Fatal(err)
 	}
-	d := dockerservices.Manifest(dockerservices.Services{
+	d := localdockerservices.Manifest(localdockerservices.Services{
 		Owner: owner, Suite: "local-machine/kubernetes-worker-execution",
 		Postgres:    deployment.Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
 		ObjectStore: deployment.ObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
@@ -148,14 +148,14 @@ func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
 			Namespace: deployment.KubernetesNamespace(owner), Kubeconfig: "/lab/pki/kubernetes.json",
 		},
 	}, capabilityprofile.InfrastructureLocalK3sCluster)
-	if err := deployment.Write(filepath.Join(dir, scenario.ManifestFile), &d); err != nil {
+	if err := deployment.Write(filepath.Join(dir, acceptancerun.ManifestFile), &d); err != nil {
 		t.Fatal(err)
 	}
 	services, cluster := &services{}, &services{}
 	tl, _ := labTools(t, repository(t))
-	tl.platforms = func(*Config, string) *platform.Registry {
-		var r platform.Registry
-		r.Register(capabilityprofile.InfrastructureLocalTestcontainers, containers.Platform{})
+	tl.platforms = func(*Config, string) *testinfrastructure.Registry {
+		var r testinfrastructure.Registry
+		r.Register(capabilityprofile.InfrastructureLocalTestcontainers, localtestcontainers.Provisioner{})
 		r.Register(capabilityprofile.InfrastructureLocalDockerServices, services)
 		r.Register(capabilityprofile.InfrastructureLocalK3sCluster, cluster)
 		return &r
@@ -166,6 +166,6 @@ func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
 		}
 	}
 	if len(services.steps) != 0 || strings.Join(cluster.steps, ",") != "verify,down" {
-		t.Errorf("dockerservices ran %v, kubecluster %v", services.steps, cluster.steps)
+		t.Errorf("localdockerservices ran %v, localk3scluster %v", services.steps, cluster.steps)
 	}
 }

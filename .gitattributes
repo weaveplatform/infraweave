@@ -39,4 +39,4 @@ test/fixtures/plan-payloads/** text eol=lf
 internal/devtools/lab/trace/testdata/** -text
 # The run command goldens are compared byte for byte with what the lab
 # builds, LF on every OS.
-internal/devtools/lab/scenario/testdata/** text eol=lf
+internal/devtools/lab/acceptancerun/testdata/** text eol=lf

@@ -10,12 +10,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/dockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/platform"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/scenario"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
@@ -50,7 +50,7 @@ func dockerServicesFlags(cmd *cobra.Command) {
 		"Terraform root the local-docker-services and local-k3s-cluster infrastructures\n"+
 			"apply; other infrastructures ignore it.\n"+
 			"Values: a directory, relative to the repository or absolute.\n"+
-			"Default: "+dockerservices.DefaultRoot+".\n"+
+			"Default: "+localdockerservices.DefaultRoot+".\n"+
 			"When: to try a changed copy of the services root. up, verify and down of one\n"+
 			"deployment must name the same root.")
 	cmd.Flags().String("terraform", "", "")
@@ -173,7 +173,7 @@ func newVerify(t tools) *cobra.Command {
 
 // verifier is a platform that checks a deployment's controls.
 type verifier interface {
-	Verify(ctx context.Context, r platform.Run) (dockerservices.Verification, error)
+	Verify(ctx context.Context, r testinfrastructure.Run) (localdockerservices.Verification, error)
 }
 
 func (t tools) up(cmd *cobra.Command) error {
@@ -188,7 +188,7 @@ func (t tools) up(cmd *cobra.Command) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
-	r := platform.Run{
+	r := testinfrastructure.Run{
 		Suite: s, Platform: capabilityprofile.Infrastructure(c.Run.ProvisionedTestInfrastructure), Owner: journal.NewOwner(),
 		Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{}),
 	}
@@ -225,7 +225,7 @@ func (t tools) up(cmd *cobra.Command) error {
 // provision runs Preflight, Up and Attach and writes the manifest. After a
 // failure once Up has provisioned anything it retains the diagnostics and
 // removes the deployment.
-func provision(ctx context.Context, p platform.Platform, r platform.Run) (deployment.Manifest, error) {
+func provision(ctx context.Context, p testinfrastructure.Provisioner, r testinfrastructure.Run) (deployment.Manifest, error) {
 	if _, err := p.Preflight(ctx, r); err != nil {
 		return deployment.Manifest{}, fmt.Errorf("preflight: %w", err)
 	}
@@ -238,7 +238,7 @@ func provision(ctx context.Context, p platform.Platform, r platform.Run) (deploy
 		d, err = p.Attach(ctx, j)
 	}
 	if err == nil {
-		err = deployment.Write(filepath.Join(r.Directory, scenario.ManifestFile), &d)
+		err = deployment.Write(filepath.Join(r.Directory, acceptancerun.ManifestFile), &d)
 	}
 	if err != nil && j.Owner == r.Owner {
 		cleanup := context.WithoutCancel(ctx)
@@ -257,31 +257,31 @@ func provision(ctx context.Context, p platform.Platform, r platform.Run) (deploy
 // platform's. The infrastructure is the one its manifest names as having
 // deployed it; without a manifest, as after a failed up, it is
 // local-docker-services, whose cleanup is local-k3s-cluster's too.
-func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, error) {
+func (t tools) deployed(cmd *cobra.Command) (testinfrastructure.Provisioner, testinfrastructure.Run, error) {
 	c, err := load(cmd)
 	if err != nil {
-		return nil, platform.Run{}, err
+		return nil, testinfrastructure.Run{}, err
 	}
 	if c.Run.Directory == "" {
-		return nil, platform.Run{}, fmt.Errorf("%w: --directory is required", ErrDeployment)
+		return nil, testinfrastructure.Run{}, fmt.Errorf("%w: --directory is required", ErrDeployment)
 	}
 	directory, err := filepath.Abs(c.Run.Directory)
 	if err != nil {
-		return nil, platform.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
+		return nil, testinfrastructure.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
 	j, err := journal.Read(directory)
 	if err != nil {
-		return nil, platform.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
+		return nil, testinfrastructure.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
 	if j.Kind != "" {
-		return nil, platform.Run{}, fmt.Errorf("%w: the journal in %s is of kind %s, which %s does not read", ErrDeployment, directory, j.Kind, cmd.Name())
+		return nil, testinfrastructure.Run{}, fmt.Errorf("%w: the journal in %s is of kind %s, which %s does not read", ErrDeployment, directory, j.Kind, cmd.Name())
 	}
 	root, err := repositoryRoot(t.dir)
 	if err != nil {
-		return nil, platform.Run{}, err
+		return nil, testinfrastructure.Run{}, err
 	}
 	on := capabilityprofile.InfrastructureLocalDockerServices
-	if d, err := deployment.Read(filepath.Join(directory, scenario.ManifestFile)); err == nil && d.DeployedOn != "" {
+	if d, err := deployment.Read(filepath.Join(directory, acceptancerun.ManifestFile)); err == nil && d.DeployedOn != "" {
 		on = d.DeployedOn
 	}
 	if j.Platform == string(capabilityprofile.InfrastructureHostedVCSProviders) {
@@ -289,9 +289,9 @@ func (t tools) deployed(cmd *cobra.Command) (platform.Platform, platform.Run, er
 	}
 	p, err := t.platforms(c, root).Lookup(on)
 	if err != nil {
-		return nil, platform.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
+		return nil, testinfrastructure.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
-	return p, platform.Run{
+	return p, testinfrastructure.Run{
 		Platform: on, Directory: directory,
 		Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{}),
 	}, nil
