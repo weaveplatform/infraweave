@@ -468,7 +468,7 @@ func LabTarget(tb testing.TB, m *deployment.Manifest) (Target, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", deployment.ErrManifest, err)
 	}
-	s, err := catalog.ByID(m.Suite)
+	s, err := catalog.ByID(m.CapabilityProfile)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", deployment.ErrManifest, err)
 	}

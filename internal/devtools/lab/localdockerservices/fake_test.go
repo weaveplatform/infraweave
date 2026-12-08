@@ -229,7 +229,7 @@ func (h *host) servicesOutput() map[string]any {
 		return h.output
 	}
 	owner, _ := h.variables["owner"].(string)
-	suite, _ := h.variables["suite"].(string)
+	suite, _ := h.variables["capability_profile"].(string)
 	directory, _ := h.variables["pki_directory"].(string)
 	objectStore, gitea := "http://127.0.0.1:1", "https://127.0.0.1:1"
 	ca := pki.CA
@@ -240,7 +240,7 @@ func (h *host) servicesOutput() map[string]any {
 		objectStore, gitea = h.services.start(h.t, directory)
 	}
 	out := map[string]any{
-		"schema": 1, "owner": owner, "suite": suite,
+		"schema": 1, "owner": owner, "capabilityProfile": suite,
 		"postgres":    map[string]any{"container": strings.Repeat("a", 64), "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"},
 		"objectstore": map[string]any{"container": strings.Repeat("b", 64), "endpoint": objectStore},
 		"gitea":       map[string]any{"container": strings.Repeat("c", 64), "url": gitea, "caFile": filepath.Join(directory, ca)},

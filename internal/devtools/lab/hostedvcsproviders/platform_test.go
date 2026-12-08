@@ -73,7 +73,7 @@ func newRun(t *testing.T, pv hostedvcsproviders.Provider, store *hostedvcsprovid
 	}
 	r.p.Wait = func(ctx context.Context, _ time.Duration) error { return ctx.Err() }
 	r.phase = func(string) (journal.Result, error) {
-		return journal.Result{Passed: true, Census: &journal.Census{Scenarios: 2, Steps: 5}}, nil
+		return journal.Result{Passed: true, Census: &journal.Census{GherkinFeatureScenarios: 2, Steps: 5}}, nil
 	}
 	r.p.RunPhase = func(_ context.Context, _ acceptancerun.Lab, _ testinfrastructure.Provisioner, o acceptancerun.Options) (journal.Result, error) {
 		r.events.Add("phase " + filepath.Base(o.Directory))
@@ -82,6 +82,7 @@ func newRun(t *testing.T, pv hostedvcsproviders.Provider, store *hostedvcsprovid
 	r.lab = acceptancerun.Lab{Commands: r.cmds, Go: "go", Git: "git", Out: r.out, Progress: evidence.NewProgress(r.out, &evidence.Redactor{})}
 	r.o = acceptancerun.Options{
 		Suite: capabilityprofile.Definition{
+			HostingEnvironment:            capabilityprofile.HostingEnvironmentLocalMachine,
 			Name:                          "vcs",
 			Target:                        capabilityprofile.TargetProcess,
 			ProvisionedTestInfrastructure: capabilityprofile.InfrastructureHostedVCSProviders,
@@ -223,7 +224,7 @@ func TestUnitAVCSRunRunsEveryPhaseAndReportsThoseThatFailed(t *testing.T) {
 	r.phase = func(name string) (journal.Result, error) {
 		switch name {
 		case "sources":
-			return journal.Result{Passed: false, Census: &journal.Census{Scenarios: 1}}, nil
+			return journal.Result{Passed: false, Census: &journal.Census{GherkinFeatureScenarios: 1}}, nil
 		case "webhooks":
 			return journal.Result{}, errors.New("webhooks: token hosted-token refused")
 		}
@@ -248,7 +249,7 @@ func TestUnitAVCSRunCountsItsPhasesScenarios(t *testing.T) {
 	stale := hostedvcsproviders.RepositoryPrefix + "1-left"
 	pv.store.Create(stale)
 	result, err := r.suite(t)
-	if err != nil || !result.Passed || result.Census == nil || result.Scenarios != 6 || result.Steps != 15 {
+	if err != nil || !result.Passed || result.Census == nil || result.GherkinFeatureScenarios != 6 || result.Steps != 15 {
 		t.Fatalf("the run = %+v, %v", result, err)
 	}
 	if pv.store.Has(stale) || !strings.Contains(r.out.String(), "swept 1 repositories more than a day old: "+stale) {
@@ -373,7 +374,12 @@ func TestUnitDownResumesFromTheRunsJournals(t *testing.T) {
 			// A phase that deployed: its journal is there for Down.
 			if err := journal.Write(
 				filepath.Join(r.o.Directory, name),
-				&journal.Deployment{Schema: journal.Schema, Owner: journal.NewOwner(), Suite: "local-machine/vcs-provider-integration"},
+				&journal.Deployment{
+					Schema:             journal.Schema,
+					Owner:              journal.NewOwner(),
+					HostingEnvironment: "local-machine",
+					CapabilityProfile:  "local-machine/vcs-provider-integration",
+				},
 			); err != nil {
 				return journal.Result{}, err
 			}

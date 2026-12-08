@@ -117,9 +117,9 @@ func TestUnitAContainersRunWritesMakesLayoutAndResult(t *testing.T) {
 	if err != nil || !strings.Contains(string(log), "ok  \tgithub.com") || out.String() != string(log) {
 		t.Errorf("acceptance.log %q (%v); streamed %q", log, err, out.String())
 	}
-	if got := readResult(t, o.Directory); !got.Passed || got.Suite != "local-machine/product-feature-acceptance" || got.Revision != revision || !got.Dirty ||
-		got.Run == nil || got.Partition != "identity" || got.OPA != "v1.23.0" || got.Images["postgres_image"] != deps.ImagePostgres ||
-		got.Census == nil || got.Scenarios != 1 || got.Steps != 2 || got.Cleanup != nil {
+	if got := readResult(t, o.Directory); !got.Passed || got.CapabilityProfile != "local-machine/product-feature-acceptance" || got.Revision != revision || !got.Dirty ||
+		got.Run == nil || got.ParallelJobPartition != "identity" || got.OPA != "v1.23.0" || got.Images["postgres_image"] != deps.ImagePostgres ||
+		got.Census == nil || got.GherkinFeatureScenarios != 1 || got.Steps != 2 || got.Cleanup != nil {
 		t.Errorf("result.json = %+v", got)
 	}
 	if result.Error != "" || !strings.Contains(progress.String(), "local-machine/product-feature-acceptance TestAccFeatures passed after") {
@@ -290,7 +290,7 @@ func TestUnitTheNativeSuiteRunsEachPackageOnTheCacheAndReadsNoCucumberReport(t *
 	}) {
 		t.Errorf("go test ran as %+v", test)
 	}
-	raw, err := repofiles.Read(t, filepath.Join(o.Root, "cover", "native", acceptancerun.ProfileFile))
+	raw, err := repofiles.Read(t, filepath.Join(o.Root, filepath.FromSlash(acceptancerun.CoverNative), acceptancerun.ProfileFile))
 	if err != nil || strings.Count(string(raw), "x.go") != 2 {
 		t.Errorf("profile %s: %v", raw, err)
 	}
@@ -337,7 +337,7 @@ func TestUnitAFailedNativePackageOrFIPSCryptoModeCheckFailsTheRun(t *testing.T) 
 	}
 	last := c.specs[len(c.specs)-1]
 	if !slices.Equal(last.Args[:6], []string{"test", "-count=1", "-timeout", "60m", "-run", "^" + acceptancerun.CryptoMode + "$"}) ||
-		!strings.HasSuffix(filepath.ToSlash(last.Args[len(last.Args)-1]), "/cover/native") || env(&last, "GODEBUG") != "fips140=only" {
+		!strings.HasSuffix(filepath.ToSlash(last.Args[len(last.Args)-1]), "/cover/go-acceptance-packages") || env(&last, "GODEBUG") != "fips140=only" {
 		t.Errorf("the crypto mode check ran as %v with %v", last.Args, last.Env)
 	}
 }
@@ -434,7 +434,7 @@ func TestUnitARecordedLabRunWritesTheSuitesEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := m.Suites["local-machine/policy-workflows"]; m.Commit != revision || len(m.Features) != 0 || !slices.Equal(e.Packages, []string{"example.com/policies"}) {
+	if e := m.CapabilityProfiles["local-machine/policy-workflows"]; m.Commit != revision || len(m.Features) != 0 || !slices.Equal(e.Packages, []string{"example.com/policies"}) {
 		t.Errorf("features.json = %+v", m)
 	}
 	if !strings.Contains(progress.String(), "recorded suite local-machine/policy-workflows covering 1 packages in") {
@@ -520,7 +520,7 @@ func TestUnitPlatformFailuresAreRecorded(t *testing.T) {
 
 func TestUnitAManifestTheSuiteCannotReadFailsTheRun(t *testing.T) {
 	o, progress := newRun(t, "local-machine/policy-workflows")
-	p := &lab{manifest: deployment.Manifest{Schema: deployment.Schema, Suite: "local-machine/policy-workflows"}, owned: true}
+	p := &lab{manifest: deployment.Manifest{Schema: deployment.Schema, CapabilityProfile: "local-machine/policy-workflows"}, owned: true}
 	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); !errors.Is(err, deployment.ErrManifest) {
 		t.Errorf("Run = %v", err)
 	}

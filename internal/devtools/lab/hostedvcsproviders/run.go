@@ -34,7 +34,7 @@ import (
 // skipped and not passed, and RunSuite returns no error. It writes
 // result.json into the run directory, which must exist.
 func (p *Provisioner) RunSuite(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options) (journal.Result, error) {
-	result := journal.Result{Suite: o.Suite.ID(), Provider: p.Provider}
+	result := journal.Result{CapabilityProfile: o.Suite.ID(), VersionControlProvider: p.Provider}
 	if p.Out == nil {
 		p.Out = l.Out
 	}
@@ -138,7 +138,7 @@ func (p *Provisioner) suite(ctx context.Context, l acceptancerun.Lab, o acceptan
 	census := journal.Census{}
 	for _, ph := range result.Phases {
 		if ph.Census != nil {
-			census.Scenarios += ph.Scenarios
+			census.GherkinFeatureScenarios += ph.GherkinFeatureScenarios
 			census.Steps += ph.Steps
 		}
 	}
@@ -162,11 +162,12 @@ func (p *Provisioner) up(ctx context.Context, r testinfrastructure.Run, pv Provi
 		return started{}, fmt.Errorf("%w: %s", localdockerservices.ErrAdopt, r.Directory)
 	}
 	j := journal.Deployment{
-		Schema:    journal.Schema,
-		Owner:     r.Owner,
-		Suite:     r.Suite.ID(),
-		Terraform: p.Terraform,
-		Platform:  string(capabilityprofile.InfrastructureHostedVCSProviders),
+		Schema:                        journal.Schema,
+		Owner:                         r.Owner,
+		HostingEnvironment:            r.Suite.HostingEnvironment,
+		CapabilityProfile:             r.Suite.ID(),
+		Terraform:                     p.Terraform,
+		ProvisionedTestInfrastructure: string(capabilityprofile.InfrastructureHostedVCSProviders),
 	}
 	if err := journal.Write(r.Directory, &j); err != nil {
 		return started{}, fmt.Errorf("deployment journal: %w", err)

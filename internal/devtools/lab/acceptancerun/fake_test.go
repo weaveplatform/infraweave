@@ -95,7 +95,7 @@ func (l *lab) Preflight(context.Context, testinfrastructure.Run) (testinfrastruc
 }
 
 func (l *lab) Up(_ context.Context, r testinfrastructure.Run) (journal.Deployment, error) {
-	j := journal.Deployment{Schema: journal.Schema, Suite: r.Suite.Name}
+	j := journal.Deployment{Schema: journal.Schema, CapabilityProfile: r.Suite.Name}
 	if l.owned {
 		j.Owner = r.Owner
 		l.manifest.Owner = r.Owner

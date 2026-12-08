@@ -118,15 +118,15 @@ func TestUnitFailedAndSuccessfulRunsAlwaysCleanUp(t *testing.T) {
 		r := recorded(t, directory)
 		cleanup, _ := r["cleanup"].(map[string]any)
 		if r["passed"] != (code == 0) || cleanup["passed"] != true || r["terraformVersion"] != deps.Terraform.Version ||
-			r["suite"] != "local-machine/policy-workflows" || r["fips"] != true {
+			r["capabilityProfile"] != "local-machine/policy-workflows" || r["fips"] != true {
 			t.Errorf("go test exiting %d: result.json = %v", code, r)
 		}
-		for _, key := range []string{"revision", "dirty", "features", "tags", "partition", "images", "opa"} {
+		for _, key := range []string{"revision", "dirty", "features", "tags", "parallelJobPartition", "images", "opa"} {
 			if _, ok := r[key]; !ok {
 				t.Errorf("result.json has no %s", key)
 			}
 		}
-		if code == 0 && (r["scenarios"] != 1.0 || r["steps"] != 1.0) {
+		if code == 0 && (r["gherkinFeatureScenarios"] != 1.0 || r["steps"] != 1.0) {
 			t.Errorf("census %v", r)
 		}
 		if code != 0 {

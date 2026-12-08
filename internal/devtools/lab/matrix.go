@@ -20,13 +20,29 @@ type MatrixSettings struct {
 	Plan string `mapstructure:"plan"`
 }
 
+// The local-machine capability profiles whose jobs an acceptance CI matrix
+// lists, by their names under test/lab/hosting-environments/local-machine.
+const (
+	// GoAcceptancePackages is the FIPS matrix's shard of the Go
+	// acceptance packages, which runs no parallel job partition.
+	GoAcceptancePackages = "go-acceptance-packages"
+	// ProductFeatureAcceptance runs the parallel job partitions.
+	ProductFeatureAcceptance = "product-feature-acceptance"
+)
+
 // Shard is one job of an acceptance CI matrix.
 type Shard struct {
-	Shard     string `json:"shard"`
-	Partition string `json:"partition"`
-	Timeout   int    `json:"timeout"`
+	Shard string `json:"shard"`
+	// CapabilityProfile is the name of the local-machine capability
+	// profile the shard runs.
+	CapabilityProfile string `json:"capabilityProfile"`
+	// ParallelJobPartition is the parallel job partition the shard runs;
+	// empty for GoAcceptancePackages.
+	ParallelJobPartition string `json:"parallelJobPartition,omitempty"`
+	Timeout              int    `json:"timeout"`
 	// Features are the feature files, relative to test/acceptance and
-	// comma separated, the shard runs; empty runs its whole partition.
+	// comma separated, the shard runs; empty runs its whole parallel job
+	// partition.
 	Features string `json:"features,omitempty"`
 }
 
@@ -36,13 +52,14 @@ type Shard struct {
 // test still running, fires before Actions cancels the job.
 const JobBudget = 75
 
-// Matrix is the GitHub Actions matrix of the acceptance shards: native
-// first under FIPS, where it is a shard of the matrix (the non-FIPS native
-// suite is a job of its own), then every pull request partition in
-// placement order. With a plan that does not select everything, it keeps
+// Matrix is the GitHub Actions matrix of the acceptance shards:
+// go-acceptance-packages first under FIPS, where it is a shard of the
+// matrix (without FIPS it is a job of its own), then every parallel job
+// partition in placement order. With a plan that does not select everything, it keeps
 // each partition only with the features the plan selects in it, which the
 // shard lists; under FIPS it keeps no shard unless the plan selects FIPS,
-// and then native, which runs on Go's test cache, beside those partitions.
+// and then go-acceptance-packages, which runs on Go's test cache, beside
+// those partitions.
 func Matrix(p *capabilityprofile.Placement, fips bool, pl *plan.Plan) map[string][]Shard {
 	narrow := pl != nil && pl.Everything == nil
 	jobs := make([]Shard, 0, 1+len(p.ParallelJobPartitions))
@@ -50,17 +67,17 @@ func Matrix(p *capabilityprofile.Placement, fips bool, pl *plan.Plan) map[string
 		return map[string][]Shard{"include": jobs}
 	}
 	if fips {
-		jobs = append(jobs, Shard{Shard: "native", Timeout: JobBudget})
+		jobs = append(jobs, Shard{Shard: GoAcceptancePackages, CapabilityProfile: GoAcceptancePackages, Timeout: JobBudget})
 	}
 	for _, q := range p.ParallelJobPartitions {
-		s := Shard{Shard: q.Name, Partition: q.Name, Timeout: JobBudget}
+		s := Shard{Shard: q.Name, CapabilityProfile: ProductFeatureAcceptance, ParallelJobPartition: q.Name, Timeout: JobBudget}
 		if narrow {
-			i := slices.IndexFunc(pl.Features.Partitions, func(f plan.Partition) bool { return f.Name == q.Name })
-			if i < 0 || len(pl.Features.Partitions[i].Entries) == 0 {
+			i := slices.IndexFunc(pl.Features.ParallelJobPartitions, func(f plan.ParallelJobPartition) bool { return f.Name == q.Name })
+			if i < 0 || len(pl.Features.ParallelJobPartitions[i].Entries) == 0 {
 				continue
 			}
-			names := make([]string, 0, len(pl.Features.Partitions[i].Entries))
-			for _, e := range pl.Features.Partitions[i].Entries {
+			names := make([]string, 0, len(pl.Features.ParallelJobPartitions[i].Entries))
+			for _, e := range pl.Features.ParallelJobPartitions[i].Entries {
 				names = append(names, e.Name)
 			}
 			s.Features = strings.Join(names, ",")
@@ -77,10 +94,10 @@ func newMatrix() *cobra.Command {
 		Long: "matrix prints the GitHub Actions matrix of the acceptance partitions as one line\n" +
 			"of JSON, {\"include\": [...]}: every pull request partition of\n" +
 			"test/lab/hosting-environments/gherkin-placement.yaml in placement order, each with a 75-minute job\n" +
-			"budget. --fips prints the certified FIPS jobs' matrix, which puts the native\n" +
-			"shard first. --plan keeps only what a plan selects: each partition with a\n" +
+			"budget. --fips prints the certified FIPS jobs' matrix, which puts the\n" +
+			"go-acceptance-packages shard first. --plan keeps only what a plan selects: each partition with a\n" +
 			"selected feature, listing those features; under --fips, nothing unless the plan\n" +
-			"selects FIPS, and then the native shard, which runs on Go's test cache, beside\n" +
+			"selects FIPS, and then the go-acceptance-packages shard, which runs on Go's test cache, beside\n" +
 			"those partitions. A plan that selects everything keeps every shard, and one that\n" +
 			"selects nothing prints {\"include\":[]}. It reads the embedded suite files and the\n" +
 			"plan alone, and writes nothing.",
@@ -106,7 +123,8 @@ func newMatrix() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().Bool("fips", false, "Print the matrix of the certified FIPS jobs, with the native shard first.\n"+
+	cmd.Flags().Bool("fips", false, "Print the matrix of the certified FIPS jobs, with the go-acceptance-packages\n"+
+		"shard first.\n"+
 		"Values: true or false.\n"+
 		"Default: false: the partitions alone, as the non-FIPS accept jobs run them.\n"+
 		"When: where a workflow builds the FIPS jobs; it is the fips setting, so\n"+

@@ -68,16 +68,16 @@ const EnvNoGitLocks = "GIT_OPTIONAL_LOCKS=0"
 var FIPSEnv = []string{"GOFIPS140=certified", "GODEBUG=fips140=only"}
 
 // The layout of a run. Coverage of a features suite on local-testcontainers
-// and its cucumber report go to cover/accept, the native suite's to
-// cover/native, where make cover merges them; every other suite's below its
-// run directory, beside the deployment it ran against.
+// and its cucumber report go to cover/accept, go-acceptance-packages' to
+// cover/go-acceptance-packages, where make cover merges them; every other
+// suite's below its run directory, beside the deployment it ran against.
 const (
 	CoverAccept      = "cover/accept"
-	CoverNative      = "cover/native"
+	CoverNative      = "cover/go-acceptance-packages"
 	CoverProvisioned = "coverage"
 	CucumberFile     = "cucumber.json"
 	// ProfileFile is the native suite's merged coverage profile in
-	// cover/native.
+	// cover/go-acceptance-packages.
 	ProfileFile  = "coverage.out"
 	LogFile      = "acceptance.log"
 	ManifestFile = "acceptance.json"
@@ -156,8 +156,8 @@ type Invocation struct {
 	// reads the deployment manifest instead of starting the services.
 	Lab bool
 	// Record is set when the run records each feature's coverage apart;
-	// RecordSuite when it records the whole run's as the suite's entry.
-	Record, RecordSuite bool
+	// RecordCapabilityProfile when it records the whole run's as the suite's entry.
+	Record, RecordCapabilityProfile bool
 }
 
 // owned are the variables a run sets itself; Environ's values are dropped.
@@ -215,7 +215,7 @@ func Build(o Options) (Invocation, error) {
 	case inv.Lab:
 		// A lab deployment's servers are not the harness's subprocesses,
 		// so the run's coverage has no feature: it is the suite's.
-		inv.RecordSuite = true
+		inv.RecordCapabilityProfile = true
 	default:
 		inv.Record = true
 		set[EnvFeatureCoverage] = "1"

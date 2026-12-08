@@ -204,15 +204,15 @@ func (p *Provisioner) environ() []string {
 // Services is the services root's output: what it applied for the owner
 // and suite it names.
 type Services struct {
-	Schema      int                    `json:"schema"`
-	Owner       string                 `json:"owner"`
-	Suite       string                 `json:"suite"`
-	Postgres    deployment.Postgres    `json:"postgres"`
-	ObjectStore deployment.ObjectStore `json:"objectstore"`
-	Gitea       deployment.Gitea       `json:"gitea"`
-	Dex         *deployment.Dex        `json:"dex,omitempty"`
-	Server      *Server                `json:"server,omitempty"`
-	Kubernetes  *deployment.Kubernetes `json:"kubernetes,omitempty"`
+	Schema            int                    `json:"schema"`
+	Owner             string                 `json:"owner"`
+	CapabilityProfile string                 `json:"capabilityProfile"`
+	Postgres          deployment.Postgres    `json:"postgres"`
+	ObjectStore       deployment.ObjectStore `json:"objectstore"`
+	Gitea             deployment.Gitea       `json:"gitea"`
+	Dex               *deployment.Dex        `json:"dex,omitempty"`
+	Server            *Server                `json:"server,omitempty"`
+	Kubernetes        *deployment.Kubernetes `json:"kubernetes,omitempty"`
 }
 
 // Server is the server container the root created, not yet started, and
@@ -232,7 +232,7 @@ type Variables struct {
 	GiteaImage        string           `json:"gitea_image"`       //nolint:tagliatelle // the root's variable
 	K3sImage          string           `json:"k3s_image"`         //nolint:tagliatelle // the root's variable
 	Owner             string           `json:"owner"`
-	Suite             string           `json:"suite"`
+	CapabilityProfile string           `json:"capability_profile"` //nolint:tagliatelle // the root's variable
 	PKIDirectory      string           `json:"pki_directory"`      //nolint:tagliatelle // the root's variable
 	KubernetesEnabled bool             `json:"kubernetes_enabled"` //nolint:tagliatelle // the root's variable
 	Dex               *DexVariables    `json:"dex,omitempty"`
@@ -332,7 +332,9 @@ func (p *Provisioner) Up(ctx context.Context, r testinfrastructure.Run) (journal
 	if _, err := os.Lstat(filepath.Join(r.Directory, journal.File)); !errors.Is(err, os.ErrNotExist) {
 		return journal.Deployment{}, fmt.Errorf("%w: %s", ErrAdopt, r.Directory)
 	}
-	j := journal.Deployment{Schema: journal.Schema, Owner: r.Owner, Suite: r.Suite.ID(), Terraform: p.Terraform}
+	j := journal.Deployment{
+		Schema: journal.Schema, Owner: r.Owner, HostingEnvironment: r.Suite.HostingEnvironment, CapabilityProfile: r.Suite.ID(), Terraform: p.Terraform,
+	}
 	if err := journal.Write(r.Directory, &j); err != nil {
 		return journal.Deployment{}, fmt.Errorf("deployment journal: %w", err)
 	}
@@ -353,7 +355,7 @@ func (p *Provisioner) up(ctx context.Context, r testinfrastructure.Run, j journa
 	vars := Variables{
 		PostgresImage: pins["postgres_image"], ObjectStoreImage: pins["objectstore_image"],
 		GiteaImage: pins["gitea_image"], K3sImage: pins["k3s_image"],
-		Owner: j.Owner, Suite: j.Suite, PKIDirectory: directory, KubernetesEnabled: p.Cluster != nil,
+		Owner: j.Owner, CapabilityProfile: j.CapabilityProfile, PKIDirectory: directory, KubernetesEnabled: p.Cluster != nil,
 	}
 	if deploys {
 		if err := p.Deployed.Prepare(ctx, r, &vars); err != nil {
@@ -376,7 +378,7 @@ func (p *Provisioner) up(ctx context.Context, r testinfrastructure.Run, j journa
 		return fmt.Errorf("%w: platform %s, and the output has a kubernetes section: %t", ErrOutput, p.Name(), services.Kubernetes != nil)
 	}
 	if (services.Dex != nil || services.Server != nil) != deploys {
-		return fmt.Errorf("%w: suite %s, and the output has Dex %t and a server %t", ErrOutput, j.Suite, services.Dex != nil, services.Server != nil)
+		return fmt.Errorf("%w: suite %s, and the output has Dex %t and a server %t", ErrOutput, j.CapabilityProfile, services.Dex != nil, services.Server != nil)
 	}
 	if err := p.ready(ctx, r, services); err != nil {
 		return err
@@ -436,8 +438,8 @@ func decodeServices(raw json.RawMessage, j journal.Deployment) (Services, error)
 	if err := dec.Decode(&s); err != nil {
 		return Services{}, fmt.Errorf("%w: %w", ErrOutput, err)
 	}
-	if s.Owner != j.Owner || s.Suite != j.Suite {
-		return Services{}, fmt.Errorf("%w names owner %q and suite %q, not the journal's", ErrOutput, s.Owner, s.Suite)
+	if s.Owner != j.Owner || s.CapabilityProfile != j.CapabilityProfile {
+		return Services{}, fmt.Errorf("%w names owner %q and suite %q, not the journal's", ErrOutput, s.Owner, s.CapabilityProfile)
 	}
 	return s, nil
 }
@@ -507,7 +509,7 @@ func (p *Provisioner) Attach(_ context.Context, j journal.Deployment) (deploymen
 // platform on applied: its services and, on local-k3s-cluster, its cluster.
 func Manifest(s Services, on capabilityprofile.Infrastructure) deployment.Manifest {
 	return deployment.Manifest{
-		Schema: deployment.Schema, Owner: s.Owner, Suite: s.Suite, DeployedOn: on,
+		Schema: deployment.Schema, Owner: s.Owner, CapabilityProfile: s.CapabilityProfile, DeployedOn: on,
 		Services:   &deployment.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea, Dex: s.Dex},
 		Kubernetes: s.Kubernetes,
 	}
@@ -577,7 +579,7 @@ func (p *Provisioner) Down(ctx context.Context, r testinfrastructure.Run) (journ
 	if err != nil {
 		return journal.Cleanup{}, err
 	}
-	r.Suite.HostingEnvironment, r.Suite.Name = capabilityprofile.SplitID(j.Suite)
+	r.Suite.HostingEnvironment, r.Suite.Name = capabilityprofile.SplitID(j.CapabilityProfile)
 	r.Owner = j.Owner
 	// Offboarding needs the server, which the destroy removes, so a run
 	// whose scenarios ended before Finish finishes here.

@@ -3,11 +3,11 @@
 // repository, and features.json, what each acceptance feature covered,
 // which step packages it used, the commit whose run recorded it and the
 // paths confirmed selection misses added to it. Both are strict JSON of
-// Schema 1 with the commit they belong to:
+// Schema 2 with the commit they belong to:
 //
-//	{"schema": 1, "commit": "<40 hex>",
+//	{"schema": 2, "commit": "<40 hex>",
 //	 "reads": {"<package dir>": {"files": ["<path>"], "dirs": ["<dir>"]}}}
-//	{"schema": 1, "commit": "<40 hex>",
+//	{"schema": 2, "commit": "<40 hex>",
 //	 "features": {"features/<area>/<topic>.feature":
 //	   {"packages": ["<import path>"], "steps": ["<import path>"],
 //	    "commit": "<40 hex>", "paths": ["<path>"]}}}

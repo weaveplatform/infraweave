@@ -73,7 +73,7 @@ func (p *Provisioner) Verify(ctx context.Context, r testinfrastructure.Run) (Ver
 	if j.Kind != "" {
 		return Verification{}, fmt.Errorf("verify: %w: it names owner %s of kind %q", ErrForeign, j.Owner, j.Kind)
 	}
-	r.Suite.HostingEnvironment, r.Suite.Name = capabilityprofile.SplitID(j.Suite)
+	r.Suite.HostingEnvironment, r.Suite.Name = capabilityprofile.SplitID(j.CapabilityProfile)
 	v := Verification{Owner: j.Owner}
 	var d *deployment.Manifest
 	controls := []struct {

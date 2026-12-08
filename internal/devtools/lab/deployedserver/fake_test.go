@@ -262,7 +262,7 @@ func newFixture(t *testing.T) *fixture {
 // services is the root's output for f's run.
 func (f *fixture) services() localdockerservices.Services {
 	return localdockerservices.Services{
-		Schema: 1, Owner: f.r.Owner, Suite: f.r.Suite.Name,
+		Schema: 1, Owner: f.r.Owner, CapabilityProfile: f.r.Suite.Name,
 		ObjectStore: deployment.ObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
 		Dex:         &deployment.Dex{Container: strings.Repeat("e", 64), Endpoint: "https://127.0.0.1:5556", Issuer: DexIssuer},
 		Server:      &localdockerservices.Server{Container: strings.Repeat("f", 64), Image: "sha256:" + strings.Repeat("a", 64)},

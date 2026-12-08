@@ -11,19 +11,20 @@ const (
 // Result is result.json: what a suite run ran, against which checkout, and
 // whether it passed with its cleanup verified.
 type Result struct {
-	// Suite is the suite name.
-	Suite            string `json:"suite"`
-	Revision         string `json:"revision"`
-	Dirty            bool   `json:"dirty"`
-	Passed           bool   `json:"passed"`
-	TerraformVersion string `json:"terraformVersion"`
+	// CapabilityProfile is the capability profile's ID,
+	// <hosting-environment>/<name>.
+	CapabilityProfile string `json:"capabilityProfile"`
+	Revision          string `json:"revision"`
+	Dirty             bool   `json:"dirty"`
+	Passed            bool   `json:"passed"`
+	TerraformVersion  string `json:"terraformVersion"`
 	// Run is set once the platform is up and the scenarios start.
 	*Run
 	// Census is set once every selected scenario passed.
 	*Census
-	// Provider is the provider a vcs run reached, as its
+	// VersionControlProvider is the provider a vcs run reached, as its
 	// @version-control-provider: tag's suffix names it.
-	Provider string `json:"provider,omitempty"`
+	VersionControlProvider string `json:"versionControlProvider,omitempty"`
 	// Skipped is why an optional provider's run ran nothing. A skipped
 	// run never passed: Passed stays false.
 	Skipped string `json:"skipped,omitempty"`
@@ -49,18 +50,18 @@ type Phase struct {
 
 // Run is what a suite run handed the acceptance suite.
 type Run struct {
-	Features  string            `json:"features"`
-	Tags      string            `json:"tags"`
-	Partition string            `json:"partition"`
-	FIPS      bool              `json:"fips"`
-	Images    map[string]string `json:"images"`
-	OPA       string            `json:"opa"`
+	Features             string            `json:"features"`
+	Tags                 string            `json:"tags"`
+	ParallelJobPartition string            `json:"parallelJobPartition"`
+	FIPS                 bool              `json:"fips"`
+	Images               map[string]string `json:"images"`
+	OPA                  string            `json:"opa"`
 }
 
-// Census counts the scenarios and steps the cucumber report holds.
+// Census counts the gherkin feature scenarios and steps the cucumber report holds.
 type Census struct {
-	Scenarios int `json:"scenarios"`
-	Steps     int `json:"steps"`
+	GherkinFeatureScenarios int `json:"gherkinFeatureScenarios"`
+	Steps                   int `json:"steps"`
 }
 
 // Resources are the Docker resources that carry a run's owner label.

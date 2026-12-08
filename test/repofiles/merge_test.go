@@ -38,7 +38,7 @@ func TestUnitMergeOfNothingIsAnEmptyMap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"schema":1,"commit":"` + commit + `","reads":{}}`; string(got) != want {
+	if want := `{"schema":2,"commit":"` + commit + `","reads":{}}`; string(got) != want {
 		t.Errorf("merged %s; want %s", got, want)
 	}
 }

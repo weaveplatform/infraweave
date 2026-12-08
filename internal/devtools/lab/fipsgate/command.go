@@ -81,11 +81,12 @@ func newRecord(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Comm
 		Long: "record writes result.json, the shard's receipt, and revision.json, the source it\n" +
 			"tested, into --directory. The source is PR_HEAD, PR_BASE, GITHUB_RUN_ID,\n" +
 			"GITHUB_RUN_ATTEMPT and the checkout's commit and tree. A shard whose step\n" +
-			"succeeded must prove it: a partition by a cucumber report under cover/accept\n" +
-			"with at least one scenario and step and every step passed, native by the\n" +
-			"certified crypto mode under cover/native. The receipt holds counts, never a\n" +
-			"scenario's name or text.",
-		Example: "  infraweave-lab fips-gate record --shard native --status \"$SUITE_STATUS\" \\\n" +
+			"succeeded must prove it: a parallel job partition by a cucumber report under\n" +
+			"cover/accept with at least one scenario and step and every step passed,\n" +
+			"go-acceptance-packages by the certified crypto mode under\n" +
+			"cover/go-acceptance-packages. The receipt holds counts, never a scenario's name\n" +
+			"or text.",
+		Example: "  infraweave-lab fips-gate record --shard go-acceptance-packages --status \"$SUITE_STATUS\" \\\n" +
 			"    --started \"$RUNNER_TEMP/fips-started\" --directory \"$RUNNER_TEMP/validation\"",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -101,7 +102,8 @@ func newRecord(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Comm
 		"Default: none; it is required.\n"+
 		"When: always; upload result.json for check.")
 	cmd.Flags().String("shard", "", "Shard the job ran.\n"+
-		"Values: unit, native, or a partition of the FIPS matrix.\n"+
+		"Values: unit, go-acceptance-packages, or a parallel job partition of the FIPS\n"+
+		"matrix.\n"+
 		"Default: none; it is required.\n"+
 		"When: always.")
 	cmd.Flags().String("status", "", "Outcome of the job's suite step.\n"+
@@ -167,7 +169,8 @@ func newCheck(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Comma
 		"Values: true or false; give it as --unit=<value>.\n"+
 		"Default: true.\n"+
 		"When: on a pull request whose plan selects no unit package.")
-	cmd.Flags().Bool("everything", true, "Whether the plan selected everything, which needs unit and native.\n"+
+	cmd.Flags().Bool("everything", true, "Whether the plan selected everything, which needs unit and\n"+
+		"go-acceptance-packages.\n"+
 		"Values: true or false; give it as --everything=<value>.\n"+
 		"Default: true.\n"+
 		"When: on a pull request whose plan selects less than everything.")

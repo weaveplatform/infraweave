@@ -258,12 +258,16 @@ registry.
 ### The run directory and the journal
 
 Every `run` and `up` works in one run directory: `--directory`, new or
-empty, or for `run` alone `test/acceptance/out/lab/<suite>`, emptied
+empty, or for `run` alone
+`test/acceptance/out/lab/<hosting-environment>/<capability-profile>`, emptied
 first. An existing directory with anything in it is refused, so a run
 never adopts another's resources. A platform that provisions writes, before
-anything exists, the journal `deployment.json`: the run's owner, the
-suite, the Terraform executable and, for a managed cloud suite, the suite
-file's digest and each cloud's stages. `down` and `verify` take the
+anything exists, the journal `deployment.json`, schema 2: the run's owner, its
+`hostingEnvironment`, which every journal names and the reader refuses
+without, its `capabilityProfile`, which a managed cloud journal leaves out,
+the Terraform executable and, for a managed cloud run, its
+`provisionedTestInfrastructure`, the capability profile file's digest and
+each cloud's stages. `down` and `verify` take the
 directory and read the journal. Every file the tool writes there is
 readable by its owner alone. A managed cloud suite also keeps its journal,
 and each per-run root's state, in the state bucket under
@@ -278,7 +282,7 @@ cancelled or lost run.
 | `verify.json` | `verify` | each control and whether it passed |
 | `controls.json` | `controls kubernetes` | the checkout, each failure control that passed, both owners' cleanups and whether all passed |
 | `cleanup.json` | `down`, every `run` that provisioned | what Down destroyed and found remaining |
-| `result.json` | `run` | the outcome: suite, revision, dirty tree, passed, Terraform version, partition, tags, features, FIPS, images, the scenario and step census, the error and the cleanup; on `hosted-vcs-providers` also the provider, `skipped` and each phase's outcome |
+| `result.json` | `run` | the outcome: `capabilityProfile` (the capability profile's ID), revision, dirty tree, passed, Terraform version, `parallelJobPartition`, tags, features, FIPS, images, the census (`gherkinFeatureScenarios` and steps), the error and the cleanup; on `hosted-vcs-providers` also `versionControlProvider`, `skipped` and each phase's outcome |
 | `vcs.json`, `provider/`, `hooks/` | `run` on `hosted-vcs-providers` | the provider's journal, its private files and Terraform stage, and the scenarios' hook cleanup journals |
 | `source/`, `sources/`, `webhooks/`, `feedback/` | `run` on `hosted-vcs-providers` | the source contract's log and coverage, and each feature file's run directory |
 | `evidence/` | `run`, a failed `up` | `acceptance.log`, the cucumber report, and redacted diagnostics such as `terraform.log` |
@@ -287,7 +291,7 @@ cancelled or lost run.
 | `server/`, `keys/` | `run` of `deployed-server-journeys` | private inputs: the server's configuration and KEK and Dex's secrets, and the tenants' key files; Down deletes them, and the server image, once absence is verified |
 
 `run` on `local-testcontainers` writes its coverage and `cucumber.json` to
-`cover/accept`, and `run` of `go-acceptance-packages` to `cover/native`,
+`cover/accept`, and `run` of `go-acceptance-packages` to `cover/go-acceptance-packages`,
 where `make accept` and `make accept-go-packages` write them.
 
 ### Evidence
@@ -309,13 +313,13 @@ hands the scenarios: `TestE2EFeatures` reads the file
 its decoder and its validation are in the public package
 `test/lab/deployment`, which `infraweave-lab` writes through and the
 harness reads through; `test/deps` only starts dependencies. It is strict
-JSON, schema 2:
+JSON, schema 3:
 
 ```json
 {
-  "schema": 2,
+  "schema": 3,
   "owner": "iw-lab-<32 hex>",
-  "suite": "policies",
+  "capabilityProfile": "local-machine/policy-workflows",
   "services": {
     "postgres": {"container": "<64 hex>", "dsn": "postgres://..."},
     "objectStore": {"container": "<64 hex>", "endpoint": "http://127.0.0.1:<port>"},
@@ -329,7 +333,8 @@ loopback `endpoint` and the `issuer`), `services.gitea.networkUrl`, the
 origin the deployed server reaches Gitea at on the services' network,
 and the `platform` section.
 
-The envelope is `schema`, `owner`, `suite` and, optionally, `deployedOn`,
+The envelope is `schema`, `owner`, `capabilityProfile` and, optionally,
+`deployedOn`,
 the provisioned test infrastructure that deployed the manifest. `platform` is a section, the
 deployed infraweave, so the infrastructure that deployed it has a key of its
 own. The infrastructure `deployedOn` names, or the capability profile's when it is
@@ -350,7 +355,7 @@ onboarding creates, which feature files write as `{space}`; both are
 required whenever the section is present. Onboarding signs the test user
 in through Dex to create the organization, the account, the run space
 and the tenants' keys, as a customer would; the scenarios then use only
-the key files. The schema is 2.
+the key files. The schema is 3.
 
 `local-k3s-cluster`'s Attach sets `deployedOn` to `local-k3s-cluster`, so a
 `kubernetes` deployment carries `services` and `kubernetes` even when
@@ -457,30 +462,33 @@ Flags: `--hosting-environment` (`run.hosting-environment`) and
 
 Prints the GitHub Actions matrix of the acceptance partitions as one line
 of JSON, `{"include": [...]}`: each pull request partition in placement
-order, each with a 75-minute job budget, so the Go deadline of 60 minutes
+order, as a shard with its `shard` name, `capabilityProfile`
+(`product-feature-acceptance`) and `parallelJobPartition`, each with a 75-minute job budget, so the Go deadline of 60 minutes
 fires first and names the test still running. The quality gate's `plan`
 job prints it for the `accept` jobs. `--fips` prints the FIPS jobs'
-matrix, which puts the `native` shard first; the flag is the `fips`
-setting.
+matrix, which puts the `go-acceptance-packages` shard first, whose
+`capabilityProfile` is `go-acceptance-packages` and which names no
+`parallelJobPartition`; the flag is the `fips` setting.
 
 `--plan <plan.json>` (`matrix.plan`) keeps what a plan selects: each
 partition with a selected feature, whose shard lists those features
 comma separated in `features`, which `run --features` takes, and, under
-`--fips`, `native`, which runs on Go's cache. Under `--fips`, a plan
+`--fips`, `go-acceptance-packages`, which runs on Go's cache. Under `--fips`, a plan
 that does not select FIPS keeps no shard. A plan that selects everything
 keeps every shard, with no `features`; one that selects nothing prints
 `{"include":[]}`, and the workflow starts no job.
 
 | Flag | Setting | Meaning |
 |---|---|---|
-| `--fips` | `fips` | the FIPS jobs' matrix, `native` first |
+| `--fips` | `fips` | the FIPS jobs' matrix, `go-acceptance-packages` first |
 | `--plan` | `matrix.plan` | plan file whose selection the matrix keeps; default every shard |
 
 ### `infraweave-lab plan`
 
 Diffs the working tree, or `--head`, against the merge-base of `HEAD` and
-`origin/main`, or `--base`, and prints the features by partition, the
-runner-local suites, the images, whether FIPS is selected and which Go
+`origin/main`, or `--base`, and prints the features by parallel job partition
+(`features.parallelJobPartitions`), the runner-local capability profiles
+(`capabilityProfiles`), the images, whether FIPS is selected and which Go
 jobs run (`tests`, `build`, `lint`, `workers`), each with its reasons.
 Which packages a Go test job runs again is not in the plan: Go's test
 cache restored from `main` decides that. It reads the selection
@@ -503,7 +511,7 @@ and writes nothing.
 | `--base` | `plan.base` | revision to diff from; default the merge-base of `HEAD` and `origin/main` |
 | `--head` | `plan.head` | commit to plan, which must be the checked-out one; default the working tree |
 | `--maps` | `plan.maps` | directory of `reads.json` and `features.json`; default fetch the artifact |
-| `--format` | `plan.format` | `json` (default, schema 1, for CI) or `text` (for a reader) |
+| `--format` | `plan.format` | `json` (default, schema 2, for CI) or `text` (for a reader) |
 | `--explain` | none | print the chain of reasons for one feature, suite, image, `fips`, Go job (`tests`, `build`, `lint`, `workers`) or path instead |
 
 The plan's JSON and the selection rules are in the
@@ -554,12 +562,12 @@ Diagnostics after a failure. The native suite runs every `TestAcc` test
 but `TestAccFeatures` on Go's test cache, one `go test` per package as
 [`unit`](#infraweave-lab-unit) runs them, with only the flags the cache
 accepts, and merges the packages' profiles into
-`cover/native/coverage.out`, so Go runs only the packages whose inputs
+`cover/go-acceptance-packages/coverage.out`, so Go runs only the packages whose inputs
 changed. A test that builds a program and runs it, as the harness builds
 `infraweave`, stats every main-module file the build compiles or embeds
 through `test/buildinputs`, so the cache keys it on the program too.
 Under `--fips` the suite then runs `TestAccRuntimeCryptoMode` once more
-with the cache off, writing `cover/native/runtime-crypto-mode.txt`: a
+with the cache off, writing `cover/go-acceptance-packages/runtime-crypto-mode.txt`: a
 result the cache replays writes no file, and `fips-gate record` needs this
 run's application.
 
@@ -849,16 +857,19 @@ rekeys the landed run's maps to the pushed commit with `maps publish`.
 
 `maps features -o features.json [--commit <commit>] [--base <directory>]
 [<fragment>...]` joins the `features.json` fragments that each
-partition's and lab suite's `run --record-features` wrote: every feature
-covers the union of the packages and steps its fragments record, every
-suite the union of its packages, and each entry records the run's commit
+partition's and capability profile's `run --record-features` wrote:
+every feature covers the union of the packages and steps its fragments
+record, every capability profile under `capabilityProfiles`, keyed by its
+ID, the union of its packages, and each entry records the run's commit
 as its last pass. It refuses fragments of different commits, or of
-another commit than `--commit`, and a feature or suite that covers no
-package. With `--base`, the directory of `main`'s maps the run's plan
-read, a feature or suite the run did not record keeps `main`'s entry,
+another commit than `--commit`, and a feature or capability profile that
+covers no package. The map is schema 2. With `--base`, the directory of `main`'s maps the run's plan
+read, a feature or capability profile the run did not record keeps
+`main`'s entry,
 commit included, and a recorded feature keeps the paths confirmed misses
 joined to `main`'s. Only the feature files under
-`test/acceptance/features` and the suite files keep an entry, so a
+`test/acceptance/features` and the capability profile files keep an
+entry, so a
 deleted one drops out and a nested fixture's recording never joins. A run that recorded no
 feature gives no fragment and names its commit with `--commit`.
 
@@ -940,7 +951,8 @@ on every push to `main`, after publishing. It fetches the newest
   in `reads.json`;
 - `features.json` has no entry for a feature file under
   `test/acceptance/features` with a scenario in a pull request partition,
-  or for a suite on `local-docker-services` or `local-k3s-cluster`. A feature whose
+  or for a capability profile on `local-docker-services` or
+  `local-k3s-cluster`. A feature whose
   scenarios all run in labs needs none.
 
 It prints the commits it compared and each problem as Markdown, for the
@@ -961,9 +973,11 @@ unseen until a later plan selects it. When a job of a pull request fails,
 the `misses` job runs each failed feature again on the pull request's
 base, through `infraweave-lab run --hosting-environment <hosting-environment>
 --capability-profile <capability-profile> --features` as the failing run
-ran it, when the base holds `test/lab/hosting-environments`, and `misses` reads both sets of results: a directory per job,
-whose `cucumber.json` files give the features with a failed or undefined
-step and whose `result.json` the suite and FIPS mode. Every plan selects
+ran it, with `--parallel-job-partition` when it ran in one, and `misses`
+reads both sets of results: a directory per job, whose `cucumber.json`
+files give the features with a failed or undefined step and whose
+`result.json` the `capabilityProfile`, `parallelJobPartition` and FIPS
+mode. Every plan selects
 every package, since Go's test cache, not the plan, decides which
 packages run, so only a feature can be a miss. A feature that fails on
 the base too is a confirmed miss of an earlier change: `main` is red. Each
@@ -991,11 +1005,13 @@ own jobs decide whether it can merge.
 ### `infraweave-lab misses rerun`
 
 `misses rerun --results <directory>` reads the pull request's results as
-`misses` does and prints, as JSON, one run per suite and FIPS mode with
-that suite's failed features, `[{"suite": "core", "fips": false,
-"features": ["features/x.feature"]}]`, which the `misses` job runs on the
-base. A failure whose job left no `result.json` names no suite and is left
-out.
+`misses` does and prints, as JSON, one run per capability profile,
+parallel job partition and FIPS mode with its failed features,
+`[{"capabilityProfile": "local-machine/product-feature-acceptance",
+"parallelJobPartition": "core", "fips": false, "features":
+["features/x.feature"]}]`, which the `misses` job runs on the base. A
+failure whose job left no `result.json` names no capability profile and is
+left out.
 
 | Flag | Setting | Meaning |
 |---|---|---|
@@ -1062,7 +1078,7 @@ receipt holds `--shard` (`fips-gate.shard`), `--status`
 Unix time in `--started` (`fips-gate.started`). A shard whose step
 succeeded must prove it, or `record` fails: a partition by
 `cover/accept/cucumber.json` with at least one scenario and step and every
-step passed, `native` by `cover/native/runtime-crypto-mode.txt` naming
+step passed, `native` by `cover/go-acceptance-packages/runtime-crypto-mode.txt` naming
 the certified module. The receipt holds counts, never a scenario's name
 or text.
 
@@ -1182,26 +1198,29 @@ the decision and always runs. The decision needs the full history
 
 `main`'s coverage baseline lets a pull request enforce the coverage gate
 over the whole tree while running only what its change selects. It holds
-one entry per unit system, `unit/<system>`, one for the native packages,
-`native`, one per feature file, `feature/<path>`, and one per suite,
-`suite/<suite>`. Unit and native entries are the text profiles `go test
+one entry per unit system, `unit/<system>`, one for the Go acceptance
+packages, `go-acceptance-packages`, one per feature file,
+`feature/<path>`, one per capability profile,
+`capability-profile/<hosting-environment>/<name>`, and one per parallel
+job partition,
+`capability-profile/local-machine/product-feature-acceptance/<partition>`.
+Unit and `go-acceptance-packages` entries are the text profiles `go test
 -coverprofile` writes, which Go's test cache replays, so every run
-produces them. Feature and suite entries are the counters of the
-`GOCOVERDIR`s a recorded partition and a lab suite write: a feature's is
-its directory below `cover/accept/by-feature`; a partition's is the test
-binary's own counters and the processes every feature shares; a lab
-suite's is every `GOCOVERDIR` below its cover directory. A meta file
+produces them. The other entries are the counters of the `GOCOVERDIR`s a
+recorded parallel job partition and a capability profile write: a
+feature's is its directory below `cover/accept/by-feature`; a partition's
+is the test binary's own counters and the processes every feature shares;
+a capability profile's is every `GOCOVERDIR` below its cover directory. A meta file
 describes a whole instrumented binary, about 1.3 MB for `infraweave`, and
 every feature that ran the binary would hold a copy, so a baseline keeps
 one copy of each in `meta/`, and each covdata entry only its counters,
 compacted to one file per binary with `go tool covdata merge`.
 
-A suite's entry holds what its test binary and the processes every
-feature shares covered, which a run of some of the suite's features
-covers only in part. A run that produces a suite's entry keeps `main`'s
-earlier entries of that suite beside it as parts,
-`suite/<suite>@<commit>`, until the suite's other entries cover every
-block a part alone covers; a block of a file changed since the part's
+A capability profile's or partition's entry holds what its test binary
+and the processes every feature shares covered, which a run of some of its
+features covers only in part. A run that produces such an entry keeps
+`main`'s earlier ones beside it as parts, `<entry>@<commit>`, until the
+others cover every block a part alone covers; a block of a file changed since the part's
 commit no longer counts.
 
 An entry recorded at an older commit holds the blocks of every file
@@ -1211,7 +1230,7 @@ statements the tree no longer has; counted, they would lower their
 package's coverage. The gate leaves out each entry's blocks of the files
 changed between its commit and the checked-out tree.
 
-A baseline directory holds `baseline.json`, which names the commit whose
+A baseline directory holds `baseline.json`, schema 2, which names the commit whose
 run wrote it and each entry's kind (`profile` or `covdata`) and commit,
 `entries/<entry>/` and `meta/`. The coverage job uploads it as the
 `coverage-baseline-<commit>` artifact; `main` republishes the landed
@@ -1223,20 +1242,23 @@ maps only from a commit that has both.
 `baseline merge -o <directory> --commit <commit> [--base <directory>]
 [--cover <directory>] <run directory>` reads the `cover-*` artifacts a
 run uploaded, downloaded each into a directory of its name below the run
-directory:
+directory. A name is matched exactly against the working tree's capability
+profiles and parallel job partitions, with each `/` of an ID written `-`:
 
 | Artifact | Entry |
 |---|---|
 | `cover-unit-<system>/coverage.out` | `unit/<system>` |
-| `cover-native/coverage.out` | `native` |
-| each feature directory below `cover-accept-<suite>/by-feature` | `feature/<path>` |
-| `cover-accept-<suite>`'s own counters and `by-feature-shared` | `suite/<suite>` |
-| every `GOCOVERDIR` below `cover-lab-<suite>` | `suite/<suite>` |
+| `cover-local-machine-go-acceptance-packages/coverage.out` | `go-acceptance-packages` |
+| each feature directory below `cover-local-machine-product-feature-acceptance-<partition>/by-feature` | `feature/<path>` |
+| `cover-local-machine-product-feature-acceptance-<partition>`'s own counters and `by-feature-shared` | `capability-profile/local-machine/product-feature-acceptance/<partition>` |
+| every `GOCOVERDIR` below `cover-<hosting-environment>-<capability-profile>` | `capability-profile/<hosting-environment>/<capability-profile>` |
 
-Each entry the run produced replaces `--base`'s, a suite's keeping the
-base's as parts while they cover what the run's does not, and the base's
-other entries stay while the working tree still has their feature file or
-suite, so a deleted feature or suite drops out. Without `--base` the
+Each entry the run produced replaces `--base`'s, a capability profile's
+or parallel job partition's keeping the base's as parts while they cover
+what the run's does not, and the base's other entries stay while the
+working tree still has their feature file, capability profile or parallel
+job partition, so a deleted one drops out. A baseline of another schema
+fails the merge. Without `--base` the
 baseline holds what the run produced alone, as when the plan selects
 everything. Any other artifact, a partition run without per-feature
 coverage and a profile artifact without `coverage.out` fail the merge.

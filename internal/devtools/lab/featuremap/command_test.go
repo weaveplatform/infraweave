@@ -18,10 +18,10 @@ import (
 )
 
 func TestUnitJoinRefusesAFeatureThatCoversNoPackage(t *testing.T) {
-	covered := &selection.Features{Schema: 1, Commit: commit, Features: map[string]selection.Feature{
+	covered := &selection.Features{Schema: selection.Schema, Commit: commit, Features: map[string]selection.Feature{
 		"features/a.feature": {Packages: []string{"p/a"}, Steps: []string{}},
 	}}
-	empty := &selection.Features{Schema: 1, Commit: commit, Features: map[string]selection.Feature{
+	empty := &selection.Features{Schema: selection.Schema, Commit: commit, Features: map[string]selection.Feature{
 		"features/a.feature": {Packages: []string{}, Steps: []string{}},
 		"features/b.feature": {Packages: []string{}, Steps: []string{"s/b"}},
 	}}
@@ -62,8 +62,8 @@ func runMapsIn(t *testing.T, s featuremap.Settings, repo featuremap.Repository, 
 func TestUnitMapsFeaturesJoinsFragmentsIntoOneFile(t *testing.T) {
 	dir := t.TempDir()
 	a, b := filepath.Join(dir, "a.json"), filepath.Join(dir, "b.json")
-	writeFile(t, a, `{"schema": 1, "commit": "`+commit+`", "features": {"features/x.feature": {"packages": ["p/a"], "steps": ["s/x"]}}}`)
-	writeFile(t, b, `{"schema": 1, "commit": "`+commit+`", "features": {"features/x.feature": {"packages": ["p/b"], "steps": []}}}`)
+	writeFile(t, a, `{"schema": 2, "commit": "`+commit+`", "features": {"features/x.feature": {"packages": ["p/a"], "steps": ["s/x"]}}}`)
+	writeFile(t, b, `{"schema": 2, "commit": "`+commit+`", "features": {"features/x.feature": {"packages": ["p/b"], "steps": []}}}`)
 	output := filepath.Join(dir, selection.FeaturesFile)
 	out, err := runMaps(t, output, "features", a, b)
 	if err != nil || !strings.Contains(out, "joined 2 maps: 1 features") {
@@ -81,9 +81,9 @@ func TestUnitMapsFeaturesJoinsFragmentsIntoOneFile(t *testing.T) {
 func TestUnitMapsFeaturesRefusesWhatItCannotJoin(t *testing.T) {
 	dir := t.TempDir()
 	good := filepath.Join(dir, "good.json")
-	writeFile(t, good, `{"schema": 1, "commit": "`+commit+`", "features": {"features/x.feature": {"packages": ["p/a"], "steps": []}}}`)
+	writeFile(t, good, `{"schema": 2, "commit": "`+commit+`", "features": {"features/x.feature": {"packages": ["p/a"], "steps": []}}}`)
 	other := filepath.Join(dir, "other.json")
-	writeFile(t, other, `{"schema": 1, "commit": "`+strings.Repeat("e", 40)+`", "features": {}}`)
+	writeFile(t, other, `{"schema": 2, "commit": "`+strings.Repeat("e", 40)+`", "features": {}}`)
 	output := filepath.Join(dir, "out.json")
 	for name, tc := range map[string]struct {
 		output string
@@ -130,7 +130,7 @@ func TestUnitMapsReadsMergesTheRecordings(t *testing.T) {
 	if err != nil || !strings.Contains(out, "merged the reads of 2 packages") {
 		t.Fatalf("maps reads = %q, %v", out, err)
 	}
-	writeFile(t, filepath.Join(dir, selection.FeaturesFile), `{"schema": 1, "commit": "`+commit+`", "features": {}}`)
+	writeFile(t, filepath.Join(dir, selection.FeaturesFile), `{"schema": 2, "commit": "`+commit+`", "features": {}}`)
 	m, err := selection.Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -179,15 +179,15 @@ func TestUnitMapsJoinTheRunsRecordingsWithMainsMaps(t *testing.T) {
 	dir := t.TempDir()
 	main := strings.Repeat("a", 40)
 	base := filepath.Join(dir, "main")
-	writeFile(t, filepath.Join(base, selection.ReadsFile), `{"schema": 1, "commit": "`+main+`", "reads": {
+	writeFile(t, filepath.Join(base, selection.ReadsFile), `{"schema": 2, "commit": "`+main+`", "reads": {
 		"internal/replayed": {"files": ["docs/old.md"], "dirs": []},
 		"internal/recorded": {"files": ["docs/stale.md"], "dirs": []},
 		"internal/deleted": {"files": ["docs/x.md"], "dirs": []}}}`)
-	writeFile(t, filepath.Join(base, selection.FeaturesFile), `{"schema": 1, "commit": "`+main+`", "features": {
+	writeFile(t, filepath.Join(base, selection.FeaturesFile), `{"schema": 2, "commit": "`+main+`", "features": {
 		"features/skipped.feature": {"packages": ["p/s"], "steps": [], "commit": "`+strings.Repeat("b", 40)+`"},
 		"features/recorded.feature": {"packages": ["p/old"], "steps": [], "paths": ["docs/runbooks"]},
 		"features/deleted.feature": {"packages": ["p/d"], "steps": []}},
-		"suites": {"local-machine/kubernetes-worker-execution": {"packages": ["p/k"], "commit": "`+strings.Repeat("b", 40)+`"}, "local-machine/policy-workflows": {"packages": ["p/old"]},
+		"capabilityProfiles": {"local-machine/kubernetes-worker-execution": {"packages": ["p/k"], "commit": "`+strings.Repeat("b", 40)+`"}, "local-machine/policy-workflows": {"packages": ["p/old"]},
 			"local-machine/gone": {"packages": ["p/g"]}}}`)
 	recordings := filepath.Join(dir, "reads")
 	writeFile(t, filepath.Join(recordings, "a-1.jsonl"), `{"package":"internal/recorded","path":"docs/new.md","kind":"file"}`+"\n"+
@@ -211,11 +211,11 @@ func TestUnitMapsJoinTheRunsRecordingsWithMainsMaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	fragment := filepath.Join(dir, "fragment.json")
-	writeFile(t, fragment, `{"schema": 1, "commit": "`+commit+`", "features": {
+	writeFile(t, fragment, `{"schema": 2, "commit": "`+commit+`", "features": {
 		"features/recorded.feature": {"packages": ["p/new"], "steps": []},
 		"features/fixture.feature": {"packages": ["p/f"], "steps": []}}}`)
 	suiteFragment := filepath.Join(dir, "suite.json")
-	writeFile(t, suiteFragment, `{"schema": 1, "commit": "`+commit+`", "features": {}, "suites": {"local-machine/policy-workflows": {"packages": ["p/new"]}}}`)
+	writeFile(t, suiteFragment, `{"schema": 2, "commit": "`+commit+`", "features": {}, "capabilityProfiles": {"local-machine/policy-workflows": {"packages": ["p/new"]}}}`)
 	features := filepath.Join(dir, "out", selection.FeaturesFile)
 	out, err := runMapsIn(t, featuremap.Settings{Output: features, Base: base}, repo, "features", fragment, suiteFragment)
 	if err != nil || !strings.Contains(out, "2 features and 2 suites at "+commit+", 1 features and 1 suites recorded by this run") {
@@ -239,9 +239,11 @@ func TestUnitMapsJoinTheRunsRecordingsWithMainsMaps(t *testing.T) {
 		recorded.Commit != commit || !slices.Equal(recorded.Packages, []string{"p/new"}) || !slices.Equal(recorded.Paths, []string{"docs/runbooks"}) {
 		t.Errorf("features = %+v", m.Features)
 	}
-	if k, p := m.Suites["local-machine/kubernetes-worker-execution"], m.Suites["local-machine/policy-workflows"]; len(m.Suites) != 2 || k.Commit != strings.Repeat("b", 40) ||
-		!slices.Equal(k.Packages, []string{"p/k"}) || p.Commit != commit || !slices.Equal(p.Packages, []string{"p/new"}) {
-		t.Errorf("suites = %+v", m.Suites)
+	k := m.CapabilityProfiles["local-machine/kubernetes-worker-execution"]
+	p := m.CapabilityProfiles["local-machine/policy-workflows"]
+	if len(m.CapabilityProfiles) != 2 || k.Commit != strings.Repeat("b", 40) || !slices.Equal(k.Packages, []string{"p/k"}) ||
+		p.Commit != commit || !slices.Equal(p.Packages, []string{"p/new"}) {
+		t.Errorf("capability profiles = %+v", m.CapabilityProfiles)
 	}
 	// A run that recorded no feature writes main's map at its own commit.
 	if _, err := runMapsIn(t, featuremap.Settings{Output: features, Commit: commit, Base: base}, repo, "features"); err != nil {
@@ -299,7 +301,7 @@ func TestUnitMapsFetchAndPublish(t *testing.T) {
 			"features/x.feature": {Packages: []string{"p/x"}, Steps: []string{}, Commit: commit},
 			"features/y.feature": {Packages: []string{"p/y"}, Steps: []string{}, Commit: older},
 		},
-		Suites: map[string]selection.Suite{
+		CapabilityProfiles: map[string]selection.CapabilityProfile{
 			"local-machine/kubernetes-worker-execution": {Packages: []string{"p/k"}, Commit: commit},
 			"local-machine/policy-workflows":            {Packages: []string{"p/p"}, Commit: older},
 		},
@@ -351,8 +353,8 @@ func TestUnitMapsFetchAndPublish(t *testing.T) {
 		!slices.Equal(x.Paths, []string{"docs/a.md", "docs/b.md"}) || len(y.Paths) != 0 {
 		t.Errorf("published = %+v", m)
 	}
-	if k, p := m.Suites["local-machine/kubernetes-worker-execution"], m.Suites["local-machine/policy-workflows"]; k.Commit != main || p.Commit != older {
-		t.Errorf("published suites = %+v", m.Suites)
+	if k, p := m.CapabilityProfiles["local-machine/kubernetes-worker-execution"], m.CapabilityProfiles["local-machine/policy-workflows"]; k.Commit != main || p.Commit != older {
+		t.Errorf("published suites = %+v", m.CapabilityProfiles)
 	}
 	for name, c := range map[string]struct {
 		s    featuremap.Settings

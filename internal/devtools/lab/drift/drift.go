@@ -168,7 +168,7 @@ func (c Checker) Check(ctx context.Context, s Settings) (*Result, error) {
 		}
 	}
 	for _, st := range suites {
-		if _, ok := m.Suites[st]; !ok {
+		if _, ok := m.CapabilityProfiles[st]; !ok {
 			res.Suites = append(res.Suites, st)
 		}
 	}

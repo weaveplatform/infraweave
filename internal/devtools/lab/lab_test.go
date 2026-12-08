@@ -24,12 +24,12 @@ func run(t *testing.T, args ...string) (string, string, int) {
 	return out.String(), errOut.String(), code
 }
 
-// matrix prints every pull request partition, and matrix --fips the
-// native shard before them, byte for byte as the golden files hold them.
+// matrix prints every parallel job partition, and matrix --fips the
+// go-acceptance-packages shard before them, byte for byte as the golden files hold them.
 func TestUnitMatrixMatchesTheGoldenFiles(t *testing.T) {
 	for golden, args := range map[string][]string{
-		"matrix-partitions.json": {"matrix"},
-		"matrix-fips.json":       {"matrix", "--fips"},
+		"matrix-parallel-job-partitions.json": {"matrix"},
+		"matrix-fips.json":                    {"matrix", "--fips"},
 	} {
 		want, err := repofiles.Read(t, filepath.Join("internal/devtools/lab/testdata", golden))
 		if err != nil {
@@ -39,6 +39,24 @@ func TestUnitMatrixMatchesTheGoldenFiles(t *testing.T) {
 		if code != 0 || out != string(want) {
 			t.Errorf("%v printed %q (%d, %s); want %q", args, out, code, errOut, want)
 		}
+	}
+}
+
+// The matrix names its shards' capability profiles as the catalogue
+// defines them: one that runs the Go acceptance packages and one placed in
+// the parallel job partitions.
+func TestUnitMatrixNamesCatalogueCapabilityProfiles(t *testing.T) {
+	c, err := capabilityprofile.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	goPackages, err := c.Definition(capabilityprofile.HostingEnvironmentLocalMachine, GoAcceptancePackages)
+	if err != nil || goPackages.Runs != capabilityprofile.RunsGoPackages {
+		t.Errorf("%s = %+v, %v; want the profile that runs Go packages", GoAcceptancePackages, goPackages, err)
+	}
+	features, err := c.Definition(capabilityprofile.HostingEnvironmentLocalMachine, ProductFeatureAcceptance)
+	if err != nil || features.GherkinPlacement != capabilityprofile.PlacementParallelJobPartitions {
+		t.Errorf("%s = %+v, %v; want the profile placed in the parallel job partitions", ProductFeatureAcceptance, features, err)
 	}
 }
 
@@ -59,11 +77,11 @@ func writePlan(t *testing.T, p plan.Plan) string {
 
 // --plan keeps each partition with a selected feature, listing those
 // features; under --fips it keeps nothing unless the plan selects FIPS,
-// and then native beside those partitions. A plan that selects everything
+// and then go-acceptance-packages beside those partitions. A plan that selects everything
 // keeps every shard.
 func TestUnitMatrixKeepsWhatThePlanSelects(t *testing.T) {
 	entry := func(name string) plan.Entry { return plan.Entry{Name: name, Reasons: []string{"changed"}} }
-	features := plan.FeaturesSection{Partitions: []plan.Partition{
+	features := plan.FeaturesSection{ParallelJobPartitions: []plan.ParallelJobPartition{
 		{Name: "core", Entries: []plan.Entry{entry("features/a/one.feature"), entry("features/a/two.feature")}},
 		{Name: "runs", Entries: []plan.Entry{entry("features/runs/r.feature")}},
 		{Name: "identity"},
@@ -73,13 +91,13 @@ func TestUnitMatrixKeepsWhatThePlanSelects(t *testing.T) {
 		FIPS:     plan.Verdict{Selected: true, Reasons: []string{"changed internal/x/x.go, whose package imports crypto/sha256"}},
 	})
 	out, errOut, code := run(t, "matrix", "--plan", narrow)
-	want := `{"include":[{"shard":"runs","partition":"runs","timeout":75,"features":"features/runs/r.feature"},` +
-		`{"shard":"core","partition":"core","timeout":75,"features":"features/a/one.feature,features/a/two.feature"}]}` + "\n"
+	want := `{"include":[{"shard":"runs","capabilityProfile":"product-feature-acceptance","parallelJobPartition":"runs","timeout":75,"features":"features/runs/r.feature"},` +
+		`{"shard":"core","capabilityProfile":"product-feature-acceptance","parallelJobPartition":"core","timeout":75,"features":"features/a/one.feature,features/a/two.feature"}]}` + "\n"
 	if code != 0 || out != want {
 		t.Errorf("matrix --plan = %q (%d, %s); want %q", out, code, errOut, want)
 	}
 	out, _, _ = run(t, "matrix", "--fips", "--plan", narrow)
-	if !strings.HasPrefix(out, `{"include":[{"shard":"native","partition":"","timeout":75},{"shard":"runs"`) {
+	if !strings.HasPrefix(out, `{"include":[{"shard":"go-acceptance-packages","capabilityProfile":"go-acceptance-packages","timeout":75},{"shard":"runs"`) {
 		t.Errorf("matrix --fips --plan = %q", out)
 	}
 	noFIPS := writePlan(t, plan.Plan{Features: features, FIPS: plan.Verdict{Reasons: []string{}, Reason: "no crypto"}})
@@ -93,7 +111,14 @@ func TestUnitMatrixKeepsWhatThePlanSelects(t *testing.T) {
 	if out, _, code := run(t, "matrix", "--plan", none); code != 0 || out != `{"include":[]}`+"\n" {
 		t.Errorf("matrix --plan of nothing = %q (%d)", out, code)
 	}
-	if out, _, code := run(t, "matrix", "--fips", "--plan", none); code != 0 || out != `{"include":[{"shard":"native","partition":"","timeout":75}]}`+"\n" {
+	if out, _, code := run(
+		t,
+		"matrix",
+		"--fips",
+		"--plan",
+		none,
+	); code != 0 ||
+		out != `{"include":[{"shard":"go-acceptance-packages","capabilityProfile":"go-acceptance-packages","timeout":75}]}`+"\n" {
 		t.Errorf("matrix --fips --plan of FIPS alone = %q (%d)", out, code)
 	}
 	all := writePlan(t, plan.Plan{Everything: &plan.Everything{Rule: plan.RulePath, Detail: "changed go.mod"}})
@@ -316,7 +341,8 @@ func TestUnitPlanSettings(t *testing.T) {
 }
 
 // A merged baseline keeps the entries of every capability profile by ID and
-// of every pull request partition, whose test binary is a suite entry too.
+// of every parallel job partition, by the ID of the capability profile
+// placed in them and the partition's name.
 func TestUnitTheBaselineTreeKeepsCapabilityProfilesAndPartitions(t *testing.T) {
 	root, err := repositoryRoot(".")
 	if err != nil {
@@ -326,12 +352,18 @@ func TestUnitTheBaselineTreeKeepsCapabilityProfilesAndPartitions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"local-machine/policy-workflows", "aws/cross-cloud-workers", "core", "identity"} {
-		if !slices.Contains(tree.Suites, want) {
-			t.Errorf("the tree's suites %v lack %s", tree.Suites, want)
+	for _, want := range []string{"local-machine/policy-workflows", "aws/cross-cloud-workers", "local-machine/go-acceptance-packages"} {
+		if !slices.Contains(tree.CapabilityProfiles, want) {
+			t.Errorf("the tree's capability profiles %v lack %s", tree.CapabilityProfiles, want)
 		}
 	}
-	if slices.Contains(tree.Suites, "vcs-provider-integration") || !slices.Contains(tree.Features, "features/stacks/stacks.feature") {
+	for _, want := range []string{"local-machine/product-feature-acceptance/core", "local-machine/product-feature-acceptance/identity"} {
+		if !slices.Contains(tree.ParallelJobPartitions, want) {
+			t.Errorf("the tree's parallel job partitions %v lack %s", tree.ParallelJobPartitions, want)
+		}
+	}
+	if slices.ContainsFunc(tree.ParallelJobPartitions, func(id string) bool { return strings.HasSuffix(id, "/vcs-provider-integration") }) ||
+		!slices.Contains(tree.Features, "features/stacks/stacks.feature") {
 		t.Errorf("the tree %+v keeps a capability profile tag group or lacks a feature", tree)
 	}
 	if _, err := baselineTree(t.TempDir()); err == nil {

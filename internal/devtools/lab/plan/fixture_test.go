@@ -112,7 +112,7 @@ func names(entries []Entry) []string {
 
 func featureNames(f FeaturesSection) []string {
 	out := []string{}
-	for _, q := range f.Partitions {
+	for _, q := range f.ParallelJobPartitions {
 		for _, e := range q.Entries {
 			out = append(out, q.Name+":"+e.Name)
 		}

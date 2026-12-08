@@ -179,7 +179,7 @@ func TestUnitARecordedRunAsksTheHarnessForFeatureCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !recorded.Record || recorded.RecordSuite || !slices.Contains(recorded.Env, acceptancerun.EnvFeatureCoverage+"=1") || !slices.Equal(recorded.Args, plain.Args) {
+	if !recorded.Record || recorded.RecordCapabilityProfile || !slices.Contains(recorded.Env, acceptancerun.EnvFeatureCoverage+"=1") || !slices.Equal(recorded.Args, plain.Args) {
 		t.Errorf("a recorded run = %+v", recorded)
 	}
 	o.Platform, o.Manifest = capabilityprofile.InfrastructureLocalDockerServices, "/run/acceptance.json"
@@ -187,7 +187,7 @@ func TestUnitARecordedRunAsksTheHarnessForFeatureCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if lab.Record || !lab.RecordSuite || slices.ContainsFunc(lab.Env, func(kv string) bool { return strings.HasPrefix(kv, acceptancerun.EnvFeatureCoverage+"=") }) {
+	if lab.Record || !lab.RecordCapabilityProfile || slices.ContainsFunc(lab.Env, func(kv string) bool { return strings.HasPrefix(kv, acceptancerun.EnvFeatureCoverage+"=") }) {
 		t.Errorf("a recorded lab run = %+v", lab)
 	}
 }
