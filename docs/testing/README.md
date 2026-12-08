@@ -27,7 +27,7 @@ rules decided for it.
 The open work is four tickets, in this order: #1033 alone, then #1046 and
 #1027 in parallel, then #1028. The VCS and cloud cut-overs start only once
 #1033 has landed and `main` is green. A ticket closes under the done rule
-in [0016](../research/decisions/0016-testing-and-acceptance.md#migration-to-the-go-lab-and-the-done-rule).
+in [0016](../research/decisions/0016-testing-and-acceptance.md#migration-to-infraweave-lab-and-the-done-rule).
 The image tooling is tracked apart, in #1060, #1061 and #1062.
 
 ## Names today and their targets

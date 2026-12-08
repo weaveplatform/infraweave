@@ -8056,7 +8056,7 @@
           "file": "docs/research/decisions/0016-testing-and-acceptance.md",
           "present": [
             "an `infraweave flows-agent` subprocess that runs it in Docker",
-            "`accept-terraform` | remaining `@terraform`",
+            "`terraform` | remaining `@terraform`",
             "`@docker`, `@tofu`, `@terragrunt`, `@flows-agent`"
           ],
           "absent": [
@@ -8085,7 +8085,7 @@
         {
           "file": "docs/research/decisions/0016-testing-and-acceptance.md",
           "present": [
-            "A scenario's partition is the first of `accept-terraform-plans`, `accept-terraform-vcs`, `accept-terraform`, `accept-run-credentials`, `accept-runs`, `accept-integrations`, `accept-identity` and `accept-core` that lists one of its tags"
+            "A gherkin feature scenario's parallel job partition is the first of `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`, `runs`, `integrations`, `identity` and `core` that lists one of its tags"
           ]
         }
       ]
@@ -12548,7 +12548,7 @@
         {
           "file": "docs/research/decisions/0016-testing-and-acceptance.md",
           "present": [
-            "removes cross-scenario interference without serializing the suite"
+            "removes interference between gherkin feature scenarios without serializing the run"
           ],
           "absent": [
             "organisation"
