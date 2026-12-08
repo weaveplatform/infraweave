@@ -829,6 +829,98 @@ or on a pool that declares no identity, fails its handover with `Azure
 integration <name> trusts the identity of the worker pool its stack runs
 on, and worker pool <pool> declares no identity.`
 
+### Google Cloud integration credentials
+
+A stack's Google Cloud integration is served as Spacelift's hosted product
+serves it, deprecated in favour of the OIDC federation token
+([0021](0021-capability-scope-and-supersession.md#deprecated-and-superseded-candidates-pd-02)),
+with a second mode that Spacelift does not have (DV-144).
+`PUT /stacks/{stackId}/gcp-service-account` (`stackIntegrationGcpCreate`)
+creates or replaces it, `DELETE` on the same path
+(`stackIntegrationGcpDelete`) removes it, and both answer the stack's
+`StackIntegrations`, whose `gcp` is a `StackIntegrationGcp`. Both carry
+`deprecated: true` and are authorized as `STACK_GCP_INTEGRATION_CREATE` and
+`STACK_GCP_INTEGRATION_DELETE` on the stack. Its `generateCredentialsInWorker`
+chooses the mode:
+
+| | Server-minted (`false`, the default) | Worker-generated (`true`) |
+|---|---|---|
+| Request members | `tokenScopes`: at least one, each an `https://www.googleapis.com/auth/…` URL, none empty or repeated | also `workloadIdentityProvider` (`projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`) and `serviceAccountEmail`, both required, and `audience`, an application ID URI, which a pool whose identity is `AZURE_MANAGED_IDENTITY` needs |
+| Service account | a dedicated one the installation creates in `cloud.gcp.project`: account ID `iw-` and the stack's ULID in lower case, display name the stack's slug cut to 100 characters, description `infraweave-<account slug>-<stack ULID>` | the customer's, which infraweave neither creates nor deletes |
+| Who obtains the token | the server, as the installation's Google identity, through IAM Credentials `generateAccessToken` | the stack's private worker, which exchanges its pool identity's token at Google's Security Token Service through the customer's provider and impersonates the customer's account |
+| `StackIntegrationGcp` | `activated`, `serviceAccountEmail` (the created account), `tokenScopes`, `generateCredentialsInWorker`, `workloadIdentityProvider` (null) | the same members; `serviceAccountEmail` is the customer's account and `workloadIdentityProvider` the customer's provider |
+| Needs `cloud.gcp.project` | yes; without it every operation of the integration answers `installation-unsupported` | no |
+
+With `generateCredentialsInWorker` false, the worker-generated members are
+refused. Creating the integration again keeps the service account and
+replaces the scopes, as Spacelift's does (report
+[12 section 5](../reference/12-cloud-integrations-and-oidc.md#5-gcp-service-account-integration-deprecated)).
+The account ID follows from the stack, so a create retried after a lost
+response finds the same account: Google answering `409` for it reads the
+account back and succeeds. Deleting the integration, or its stack, deletes
+the created account and then the integration; Google answering `404` for
+the account counts as deleted. Switching an integration between the modes
+is refused as invalid input that says to delete it first, because the
+switch would orphan the created account.
+
+At each phase's handover, a server-minted integration has the server
+request a token for its account with the integration's scopes and a
+lifetime of 3600 seconds, and hand it to the run as
+`GOOGLE_OAUTH_ACCESS_TOKEN`, a secret variable, on the read and the write
+side alike: the integration has one account and no sides. The token is
+minted per handover and stored nowhere. IAM is eventually consistent, so a
+`404` for an account this installation created less than two minutes
+earlier is retried for up to 60 seconds.
+
+A worker-generated integration answers no variable. The run
+specification's `gcpExchange` names the integration, the provider's
+audience (`//iam.googleapis.com/` and the provider's name), the service
+account, the scopes, the lifetime of 3600 seconds, the token audience and
+the pool's identity provider; none of them is a secret. Before the phase
+starts, the worker, `internal/agent/cloudauth` in the launcher's
+preparation, obtains a token of its pool's identity from
+`internal/agent/workeridentity`: for `GCP_SERVICE_ACCOUNT` and
+`AWS_IAM_ROLE` with the audience `https:` followed by the provider's
+audience, which is Google's default for a provider, and for
+`AZURE_MANAGED_IDENTITY` with the integration's `audience`, because Entra
+ID issues a token only for a registered application. It exchanges that
+token at `{sts}/v1/token` for a federated token with the `cloud-platform`
+scope, uses the federated token once to call `generateAccessToken` on the
+customer's account with the integration's scopes, and hands the run
+`GOOGLE_OAUTH_ACCESS_TOKEN`, masked, unless the run's environment already
+sets that name. The federated token is never logged and never reaches the
+run. The customer owns the provider, its trust in the pool's identity and
+the account's grant to that identity; infraweave creates none of them.
+
+The installation's Google identity is configured under `cloud.gcp`:
+`project`, where the stacks' accounts are created, in which that identity
+holds `roles/iam.serviceAccountAdmin` and
+`roles/iam.serviceAccountTokenCreator`; `identity`, described in
+[The server's identity across clouds](#the-servers-identity-across-clouds);
+`workload_identity_provider` and `service_account`, required with `aws` and
+`azure` and refused with `default`; `audience`, required with `azure` and
+refused otherwise; `iam_endpoint`, `iamcredentials_endpoint` and
+`sts_endpoint`, https URLs, empty for Google's; and `ca_file`. No key file
+is read. A `project` with no usable identity stops the server, naming the
+setting. The launcher's `launcher.cloud.gcp.sts_endpoint` and
+`launcher.cloud.gcp.iamcredentials_endpoint` (chart `cloud.gcp.stsEndpoint`
+and `cloud.gcp.iamCredentialsEndpoint`; https only, empty for Google's)
+point the worker's exchange.
+
+A refusal fails the run in its preparing state and names the stack's
+Google Cloud integration; no failure holds a token:
+
+| Cause | The failure names |
+|---|---|
+| Google refuses the server-minted token | Google's HTTP status and `error.status` |
+| A worker-generated integration's stack runs on the public pool, on a pool that declares no identity, or on an `AZURE_MANAGED_IDENTITY` pool with no `audience` | the missing identity, at handover |
+| Google's Security Token Service refuses the pool's identity | the stage `exchange` and Google's error |
+| IAM Credentials refuses the impersonation | the stage `impersonate`, the service account and Google's error |
+
+Creating and deleting the integration are audited under the `STACK`
+resource type with the two action names, as setting a stack's legacy AWS
+role is; neither entry holds a token.
+
 ### The server's identity across clouds
 
 The server signs in to the cloud it is not hosted on with its host's own
@@ -870,6 +962,24 @@ operator registers is a v2.0 token, whose issuer the IAM OIDC provider of
 the AWS role's account pins in its
 `https://login.microsoftonline.com/<tenant>/v2.0` form, with the
 application's client ID its only client ID (RV-31).
+
+Google Cloud is reached as the installation's own service account,
+`cloud.gcp.service_account` where one is set, and `cloud.gcp.identity`
+chooses how the server obtains its token:
+
+- `default`: Application Default Credentials, the service account of a
+  server hosted on Google Cloud, from the metadata server.
+- `aws`: the host role's token from `sts:GetWebIdentityToken`, through
+  AWS's outbound identity federation, presented at Google's Security
+  Token Service for the audience `//iam.googleapis.com/` and
+  `cloud.gcp.workload_identity_provider`; the federated token it answers
+  impersonates `cloud.gcp.service_account`.
+- `azure`: the managed identity's token for the Entra application that
+  `cloud.gcp.audience` names, exchanged and used to impersonate in the
+  same way.
+
+The provider and the service account trust the host's identity as the
+operator configures them; no Google key file is read on any host.
 
 A refusal names the server's identity and the cloud's code, never a
 token: `AWS STS refused the installation's own identity: <code>.` and
@@ -1080,6 +1190,7 @@ Departures from Spacelift, for the plan's deviations register:
 | The authorization server trusts loopback and the account's allowlist only, with no built-in client hosts | No client host is trusted without the account's decision |
 | The break-glass login belongs to an organization, the operator holds it, and it is an organization admin with no account role | An installation-wide admin would reach every customer, and an organization-held credential would be lost with the admins it exists to replace |
 | The SSO operations need the organization admin role, reads included, except `oidcSubjectTemplate`, which the account's admins also read | The identity providers are the organization's, shared by all its accounts; the federation subject template is the account's own setting |
+| A Google Cloud integration with `generateCredentialsInWorker` has the stack's private worker exchange its pool's identity for a token of the customer's service account (DV-144); Spacelift's integration has no such mode and always generates the token itself | The worker-assumed path reaches Google Cloud as it reaches AWS and Azure, and the server holds no Google credential for that stack |
 
 ## Constraints
 
@@ -1161,6 +1272,17 @@ Departures from Spacelift, for the plan's deviations register:
   admitting the server's run token through a rotation, and refusing a
   tampered signature or claim, an unrelated installation's key, another
   account's run token and a token of another kind before any container).
+- Gherkin acceptance on `gcpfake` and `identityfake`:
+  `test/acceptance/features/cloud/gcp_run_credentials.feature` (a stack's
+  dedicated service account and its email, the run's token with the
+  integration's scopes, a create again keeping the account, deletion of
+  the integration and of the stack deleting the account, Google refusing
+  the token, a member without write access, and an installation with no
+  project) and `cloud/gcp_worker_credentials.feature` (a run on an AWS-,
+  Azure- and Google-hosted pool holding a token its worker generated, a
+  provider or a service account that refuses the pool's identity, the
+  public pool, a pool that declares no identity, and the server holding
+  no Google credential).
 - Parity checks against captures C17, C81, C83, C91 and C94 once recorded.
 
 ## References

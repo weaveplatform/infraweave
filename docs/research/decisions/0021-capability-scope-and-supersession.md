@@ -95,6 +95,10 @@ A schema element that the docs deprecate, but the schema keeps live, is not
 superseded under S3. It is served, and marked deprecated as described in
 the next section.
 
+An interface S2 would supersede is still served when this record keeps it
+live to complete a credential issuing path; it carries `deprecated: true`
+from the start. The candidates table below names each such interface.
+
 Recording a superseded interface needs four things. Report 26 section 7
 holds them:
 1. the replacement, which must itself be in scope;
@@ -123,8 +127,9 @@ serves, infraweave follows Spacelift's lifecycle rather than its own:
 | Removes or disables it | infraweave removes it as a breaking change: a `feat!` commit, so release-please cuts a major version |
 
 Interfaces that are already superseded when infraweave would first build them
-are never built. Interfaces that are deprecated but live (S3's exception)
-are built, and carry `deprecated: true` from the start.
+are never built. Interfaces that are deprecated but live (S3's exception),
+and those this record keeps live to complete a credential issuing path
+(S2's exception), are built, and carry `deprecated: true` from the start.
 
 ### Availability states
 
@@ -154,7 +159,8 @@ only; the owning decision records each behaviour infraweave chose.
 | The versioned-blueprint family | S2 | Not served; templates are. Single-body blueprints and `blueprintWithGroup*` are served ([26 section 7.2](../reference/26-scope-and-tiers.md#72-the-versioned-blueprint-api-replaced-by-templates)) |
 | Legacy per-stack AWS role: provider resources `spacelift_aws_role`, `spacelift_stack_aws_role` | S3 | Not in infraweave's provider |
 | Legacy per-stack AWS role: mutations `stackIntegrationAwsCreate` and `stackIntegrationAwsDelete` | live in the schema | Served and marked deprecated. `AwsIntegration.legacy` is true for integrations they create, and the importer keeps such integrations as they are |
-| Legacy GCP service-account integration | S2 | Not served; GCP is reached through the OIDC federation token |
+| Legacy GCP service-account integration: mutations `stackIntegrationGcpCreate` and `stackIntegrationGcpDelete`, field `StackIntegrations.gcp` | S2, kept live by this record | Served and marked deprecated: a stack's dedicated service account and `GOOGLE_OAUTH_ACCESS_TOKEN`, as Spacelift's hosted product serves it; the OIDC federation token remains the recommended path. Its worker-generated mode is decision 0006's ([Google Cloud integration credentials](0006-authentication-and-tokens.md#google-cloud-integration-credentials)) |
+| Legacy GCP service-account integration: provider resources `spacelift_gcp_service_account`, `spacelift_stack_gcp_service_account` | S3 | Not in infraweave's provider |
 | Per-stack and per-module webhooks | in scope | Served, on the same delivery path as named webhooks ([0015](0015-events-notifications-webhooks-audit.md)) |
 | Per-stack Slack subscription | in scope | Served; what it sends is unverified (report 19) |
 | `/intent/mcp` | S3 | Not served; `/mcp` is ([0019](0019-ai-provider-boundary.md)) |
@@ -641,6 +647,13 @@ own feature gates; typed policy inputs do not advertise those workflows early.
   rank equally, so a disagreement keeps the element live. S3 exists because
   a transport, a path or a client has no schema element, and the owner of
   the interface is the only authority on it.
+- **The Google Cloud integration, served though S2 would supersede it.**
+  Spacelift's hosted product serves it deprecated, and its self-hosted
+  product does not offer it
+  ([12 section 5](../reference/12-cloud-integrations-and-oidc.md#5-gcp-service-account-integration-deprecated));
+  infraweave serves it so that all three credential issuing paths reach
+  all three clouds, since without it no server-assumed or worker-assumed
+  path reaches Google Cloud.
 - **PD-03, option (a), not stubs.** A 501 is not delivery, and the scope rule
   has no "until documented" clause. The `schema-only` basis keeps the
   weaker evidence visible instead of hiding it behind a stub.

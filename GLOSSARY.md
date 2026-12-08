@@ -228,6 +228,22 @@ _Avoid_: partial plan, retarget
 A user's request that a run's current command end early, reaching the run as an interrupt through its worker; a kill follows only when a stop did not end it.
 _Avoid_: cancel, which ends a run that has not started
 
+**`infraweave-issued-oidc-token`**:
+The credential issuing path in which the run presents the deployment's OIDC federation token to the cloud's own token service; infraweave stores no cloud credential.
+_Avoid_: OIDC mode, run OIDC
+
+**`server-assumed-cloud-role`**:
+The credential issuing path in which the server obtains the credential as the installation's identity and hands it to the run: into AWS, an AWS integration's role assumed at STS; into Azure, an Azure integration of credential type `CLIENT_SECRET`, whose application's secret the server holds sealed; into Google Cloud, a token minted for the stack's dedicated service account.
+_Avoid_: server-side assumption, native integration
+
+**`worker-assumed-cloud-role`**:
+The credential issuing path in which the stack's private worker obtains the credential as its pool's identity: into AWS, an AWS integration with `generateCredentialsInWorker`; into Azure, an Azure integration of credential type `WORKER_IDENTITY`; into Google Cloud, a Google Cloud integration with `generateCredentialsInWorker`.
+_Avoid_: assume role on worker, worker-side assumption
+
+**Google Cloud integration**:
+A stack's own integration with Google Cloud (`stackIntegrationGcpCreate`); deprecated in favour of the OIDC federation token, and served.
+_Avoid_: GCP service account, GCP integration, google integration
+
 **Run timer**:
 A rule that ends a run nobody moves after a fixed time in a state or since its creation.
 _Avoid_: expiry, timeout, which is the launcher's limit on a running container
@@ -410,8 +426,12 @@ The provider a run tests against: `github`, `gitlab`, `bitbucket-cloud`, `bitbuc
 _Avoid_: VCS lab, provider, bitbucket-dc
 
 **Credential issuing path**:
-Whose identity the cloud trusts when a run obtains credentials: `infraweave-issued-oidc-token`, `server-assumed-cloud-role` or `worker-assumed-cloud-role`.
-_Avoid_: federation mode, auth path
+How a run comes to hold a cloud credential, named by whose identity the cloud trusts: `infraweave-issued-oidc-token`, `server-assumed-cloud-role` or `worker-assumed-cloud-role`.
+_Avoid_: federation mode, auth path, auth mode, credential model
+
+**Relying party**:
+What a run deploys into in a federation proof: a readable value and the principal or scope that may read it.
+_Avoid_: target, consumer
 
 **Run deploys into cloud**:
 The cloud whose role a run ends up holding: `aws`, `azure` or `gcp`.
