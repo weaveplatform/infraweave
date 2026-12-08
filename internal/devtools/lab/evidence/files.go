@@ -12,8 +12,8 @@ import (
 // the run publishes.
 const Directory = "evidence"
 
-// PrivateFileLimit is the largest private input file ReadPrivate accepts,
-// matching cloudlab.py's SETUP_FILE_LIMIT.
+// PrivateFileLimit is the largest private input file ReadPrivate accepts:
+// 16 KiB holds any key or credential file a run reads.
 const PrivateFileLimit = 16384
 
 // ErrNotPrivate is returned for a private input that is not a private
@@ -21,8 +21,8 @@ const PrivateFileLimit = 16384
 var ErrNotPrivate = errors.New("not a private input")
 
 // WritePrivate writes data to path, creating the file readable by its owner
-// alone. An existing file keeps its mode, as cloudlab.py's write_json opener
-// does.
+// alone. An existing file keeps its mode, so a file another tool made
+// private stays so.
 func WritePrivate(path string, data []byte) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
@@ -38,8 +38,8 @@ func WritePrivate(path string, data []byte) error {
 	return nil
 }
 
-// MarshalJSON renders value as cloudlab.py's write_json does: indented by two
-// spaces, without HTML escaping, with a final newline.
+// MarshalJSON renders value indented by two spaces, without HTML escaping,
+// with a final newline.
 func MarshalJSON(value any) ([]byte, error) { return marshal(value) }
 
 // Publish writes value to evidence/name below directory, redacted by r: a

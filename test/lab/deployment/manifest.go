@@ -24,8 +24,8 @@ import (
 // the suite reads from its environment.
 const EnvManifest = "INFRAWEAVE_LAB_MANIFEST"
 
-// Schema is the manifest version this package reads and writes.
-// test/terraform/lab/cloudlab.py checks the same number.
+// Schema is the manifest version this package reads and writes; a
+// manifest of another version is refused.
 const Schema = 2
 
 // limit bounds the manifest read; the largest, a managed cloud run's, is a

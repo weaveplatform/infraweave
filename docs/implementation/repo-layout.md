@@ -281,6 +281,7 @@ infraweave/
 │   │   ├── policy-inputs/         policy inputs and decisions Spacelift evaluated, redacted; read by P13's contract test
 │   │   └── vendor-documents/      what Pulumi, kubectl and ansible-core write when driven; read by P20's and P20b's vendors
 │   └── terraform/
+│       ├── README.md              how a run provisions, verifies and removes the local deployments
 │       ├── <resource>/            provider acceptance configurations, translated from Spacelift's (P24)
 │       ├── cloud/                 the cloud roots, <role>/<cloud> with aws, azure and gcp: the hosting
 │       │                          deployment, worker clusters, credential-federation/ (the relying parties a

@@ -25,7 +25,6 @@ type pending struct{ Path, Rule string }
 // vocabularyPending is sorted by Path then Rule; each later rename deletes
 // its own entries.
 var vocabularyPending = []pending{
-	{".github/workflows/", "bare-batch"},                                               // until the workflows run capability profiles
 	{".github/workflows/", "bare-case"},                                                // until the workflows run capability profiles
 	{".github/workflows/", "bare-partition"},                                           // until the workflows run capability profiles
 	{".github/workflows/", "bare-scenario"},                                            // until the workflows run capability profiles
@@ -38,7 +37,6 @@ var vocabularyPending = []pending{
 	{"Makefile", "retired-lab"},                                                        // until the make targets run capability profiles
 	{"Makefile", "retired-profile-name"},                                               // until the make targets run capability profiles
 	{"docs/research/decisions/0016-testing-and-acceptance.md", "retired-profile-name"}, // the link to docs/testing/objectstore-kek-cloud.md until that page is split
-	{"docs/testing/", "bare-batch"},                                                    // until the testing pages take the test taxonomy
 	{"docs/testing/", "bare-case"},                                                     // until the testing pages take the test taxonomy
 	{"docs/testing/", "bare-partition"},                                                // until the testing pages take the test taxonomy
 	{"docs/testing/", "bare-scenario"},                                                 // until the testing pages take the test taxonomy
@@ -68,8 +66,6 @@ var vocabularyPending = []pending{
 	{"test/lab/", "retired-lab"},                                                       // until the capability profile files move
 	{"test/lab/", "retired-profile-name"},                                              // until the capability profile files move
 	{"test/lab/deployment/", "google-cloud-id"},                                        // until the worker-hosting contract names the cloud gcp
-	{"test/lab/suite/", "bare-batch"},                                                  // until the capability profile files move
-	{"test/lab/suite/suite_test.go", "google-cloud-id"},                                // until the Python batches are deleted
 	{"test/terraform/", "bare-batch"},                                                  // until the provisioned test infrastructure roots are renamed
 	{"test/terraform/", "bare-case"},                                                   // until the provisioned test infrastructure roots are renamed
 	{"test/terraform/", "bare-scenario"},                                               // until the provisioned test infrastructure roots are renamed
@@ -77,8 +73,8 @@ var vocabularyPending = []pending{
 	{"test/terraform/", "google-cloud-id"},                                             // until the cloud ID is gcp
 	{"test/terraform/", "retired-lab"},                                                 // until the provisioned test infrastructure roots are renamed
 	{"test/terraform/", "retired-profile-name"},                                        // until the provisioned test infrastructure roots are renamed
-	{"test/terraform/lab/", "bare-partition"},                                          // until the provisioned test infrastructure roots are renamed
-	{"test/terraform/lab/", "retired-infrastructure"},                                  // until the provisioned test infrastructure roots are renamed
+	{"test/terraform/README.md", "bare-partition"},                                     // until the provisioned test infrastructure roots are renamed
+	{"test/terraform/README.md", "retired-infrastructure"},                             // until the provisioned test infrastructure roots are renamed
 	{"tools/infraweave-lab/", "bare-suite"},                                            // until infraweave-lab's commands take the test taxonomy
 	{"tools/infraweave-lab/", "retired-lab"},                                           // until infraweave-lab's commands take the test taxonomy
 }

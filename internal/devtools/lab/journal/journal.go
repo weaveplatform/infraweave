@@ -33,7 +33,8 @@ const OwnerLabel = "io.infraweave.lab.owner"
 // dots.
 const GCPOwnerLabel = "io_infraweave_lab_owner"
 
-// ownerPattern is cloudlab.py's OWNER_PATTERN.
+// ownerPattern is the form of a run's owner: "iw-lab-" and up to 60
+// lowercase letters, digits and dashes.
 var ownerPattern = regexp.MustCompile(`^iw-lab-[a-z0-9-]{1,60}$`)
 
 var (
@@ -44,8 +45,8 @@ var (
 	ErrJournal = errors.New("invalid deployment journal")
 )
 
-// NewOwner returns a fresh owner, iw-lab- and 32 hexadecimal digits, as
-// cloudlab.py's "iw-lab-" + uuid4().hex does.
+// NewOwner returns a fresh owner, iw-lab- and 32 hexadecimal digits of a
+// random 128-bit value.
 func NewOwner() string {
 	b := make([]byte, 16)
 	// crypto/rand.Read never returns an error.
@@ -63,8 +64,8 @@ func CheckOwner(owner string) error {
 }
 
 // Deployment is deployment.json: who owns a suite run's resources and, for
-// a managed cloud suite, each cloud's stages and inventory. Its keys and
-// their order are cloudlab.py's.
+// a managed cloud suite, each cloud's stages and inventory, in the order
+// its golden files keep.
 type Deployment struct {
 	Schema int    `json:"schema"`
 	Kind   string `json:"kind,omitempty"`
@@ -73,7 +74,7 @@ type Deployment struct {
 	Suite     string `json:"suite"`
 	Terraform string `json:"terraform"`
 	// DefinitionSHA256 is the suite file's digest.
-	DefinitionSHA256 string `json:"definitionSHA256,omitempty"` //nolint:tagliatelle // cloudlab.py's journal key
+	DefinitionSHA256 string `json:"definitionSHA256,omitempty"` //nolint:tagliatelle // the journal's own key, which spells the digest's algorithm in capitals
 	Parallelism      int    `json:"parallelism,omitempty"`
 	CleanupSeconds   int    `json:"cleanupSeconds,omitempty"`
 	// ExpiresAt is in UTC, to the second.
@@ -106,8 +107,8 @@ func (d *Deployment) Redactor() *evidence.Redactor {
 	return r
 }
 
-// Ownership is what every owned resource of a managed cloud suite carries,
-// cloudlab.py's ownership.
+// Ownership is what every owned resource of a managed cloud suite carries:
+// the Terraform roots' ownership variable.
 type Ownership struct {
 	Owner     string            `json:"owner"`
 	Suite     string            `json:"suite"`
@@ -125,8 +126,8 @@ func (d *Deployment) Ownership() Ownership {
 	}
 }
 
-// WriteJSON writes value to path as cloudlab.py's write_json does: indented
-// JSON with a final newline, in a file its owner alone reads.
+// WriteJSON writes value to path as indented JSON with a final newline, in
+// a file its owner alone reads.
 func WriteJSON(path string, value any) error {
 	raw, err := evidence.MarshalJSON(value)
 	if err != nil {
@@ -226,7 +227,7 @@ func (j *Journal) Stage(cloud, stage, status string, change func(*Cloud)) error 
 }
 
 // MarshalJSON writes an empty object or list for each section not yet set,
-// as cloudlab.py's journal starts every cloud.
+// so every cloud's record has the same keys from its first write.
 func (c Cloud) MarshalJSON() ([]byte, error) {
 	type plain Cloud
 	p := plain(c)

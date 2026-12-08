@@ -20,7 +20,7 @@ variable "region" {
 }
 
 variable "ownership" {
-  description = "The batch that owns this platform, as cloudlab.py supplies it to every stage: owner, batch, an RFC 3339 expires_at, and the io.infraweave.lab.* labels, which every resource that takes labels carries with dots and other characters Google labels refuse turned into underscores."
+  description = "The batch that owns this platform, as the cloud run supplies it to every stage: owner, batch, an RFC 3339 expires_at, and the io.infraweave.lab.* labels, which every resource that takes labels carries with dots and other characters Google labels refuse turned into underscores."
   type = object({
     owner      = string
     batch      = string
@@ -108,7 +108,7 @@ variable "database_tier" {
 }
 
 variable "idp_image" {
-  description = "The Dex image on GHCR the identity provider runs, pinned by digest: test/deps/images.go's ImageDex, which cloudlab.py passes. Cloud Run pulls it by digest through this root's Artifact Registry remote repository."
+  description = "The Dex image on GHCR the identity provider runs, pinned by digest: test/deps/images.go's ImageDex, which the cloud run passes. Cloud Run pulls it by digest through this root's Artifact Registry remote repository."
   type        = string
 
   validation {
@@ -118,7 +118,7 @@ variable "idp_image" {
 }
 
 variable "idp" {
-  description = "The lab identity provider's one client and one user, which cloudlab.py generates per batch: the client the organization's OIDC provider signs in with, and the user its onboarding signs in as. user_password_bcrypt is the bcrypt hash infraweave-lab hash-password --scheme dex prints."
+  description = "The lab identity provider's one client and one user, which the cloud run generates per run: the client the organization's OIDC provider signs in with, and the user its onboarding signs in as. user_password_bcrypt is the bcrypt hash infraweave-lab hash-password --scheme dex prints."
   type = object({
     client_id            = string
     client_secret        = string

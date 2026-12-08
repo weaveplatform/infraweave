@@ -59,7 +59,7 @@
       },
       "inventory": []
     },
-    "google": {
+    "gcp": {
       "root": "/lab/test/terraform/cloud/workers/google",
       "stages": {
         "cluster": "pending",

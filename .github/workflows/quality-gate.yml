@@ -583,8 +583,6 @@ jobs:
         with:
           terraform_wrapper: false
           terraform_version: ${{ steps.pins.outputs.terraform }}
-      - name: Test the managed cloud lab's coordinator
-        run: python3 -m unittest discover -s test/terraform/lab -p 'test_*.py'
       # FIPS stays out of the job's environment, which Terraform inherits:
       # it authenticates provider releases with OpenPGP, whose key IDs need
       # SHA-1. --fips builds and runs the server under acceptance with the

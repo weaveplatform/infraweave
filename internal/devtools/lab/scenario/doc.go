@@ -34,7 +34,7 @@
 // GOCOVERDIR below the run's coverage directory ran (the subpackage
 // featuremap). Diagnostics
 // follows a failure and Down every exit once Up provisioned anything;
-// result.json records the outcome with cloudlab.py's keys.
+// result.json records the outcome.
 //
 // # Input and output
 //

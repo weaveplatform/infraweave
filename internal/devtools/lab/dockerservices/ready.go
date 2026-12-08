@@ -18,8 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/test/deps"
 )
 
-// ReadyBound bounds the wait for every service to answer, as cloudlab.py's
-// services_ready does.
+// ReadyBound bounds the wait for every service to answer.
 const ReadyBound = 90 * time.Second
 
 // Poll is the interval between readiness probes.

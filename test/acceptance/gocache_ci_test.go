@@ -18,7 +18,7 @@ import (
 func TestUnitCIRunsEveryPackageOnMainsGoCache(t *testing.T) {
 	for _, file := range []string{
 		"quality-gate.yml", "nightly.yml", "vcs-lab.yml", "scim-compliance.yml", "objectstore-cloud.yml",
-		"managed-cloud-workers.yml", "vendors-upstream.yml",
+		"vendors-upstream.yml",
 	} {
 		for name, job := range partitionWorkflowAt(t, file).Jobs {
 			setup := slices.IndexFunc(job.Steps, func(step partitionStep) bool {

@@ -26,8 +26,8 @@ func NewProgress(out io.Writer, r *Redactor) *Progress {
 	return &Progress{out: out, started: time.Now(), now: time.Now, redactor: r}
 }
 
-// Line prints "[+HH:MM:SS] where message", where padded to eight columns,
-// as cloudlab.py's progress does.
+// Line prints "[+HH:MM:SS] where message", where padded to eight columns so
+// the messages of every source line up.
 func (p *Progress) Line(where, message string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -49,8 +49,7 @@ func (p *Progress) Group(title string, lines []string) {
 	_, _ = io.WriteString(p.out, "::group::"+p.redactor.Scrub(title)+"\n"+p.redactor.Scrub(body.String())+"::endgroup::\n")
 }
 
-// Duration renders d as cloudlab.py's duration does: 4m05s from a minute,
-// 42s below it.
+// Duration renders d as 4m05s from a minute and 42s below it.
 func Duration(d time.Duration) string {
 	seconds := int(d.Seconds())
 	if seconds >= 60 {

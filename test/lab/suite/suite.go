@@ -136,8 +136,7 @@ type Limit struct {
 	selected func(*Bounds) int
 }
 
-// Limits cap what a reviewer approves before billable provisioning; each
-// range matches test/terraform/lab/cloudlab.py's BOUND_LIMITS.
+// Limits cap what a reviewer approves before billable provisioning.
 var Limits = []Limit{
 	{"parallelism", 1, 3, func(b *Bounds) int { return b.Parallelism }},
 	{"ttlMinutes", 30, 720, func(b *Bounds) int { return b.TTLMinutes }},
@@ -276,8 +275,7 @@ func (s Suite) validatePlatform() error {
 	return nil
 }
 
-// validateClouds holds a managed cloud suite's bounds to cloudlab.py's
-// limits; validatePlatform has already held its clouds to every cloud.
+// validateClouds holds a managed cloud suite's bounds to Limits; validatePlatform has already held its clouds to every cloud.
 func (s Suite) validateClouds() error {
 	if len(s.Clouds) == 0 {
 		if s.Bounds != nil {

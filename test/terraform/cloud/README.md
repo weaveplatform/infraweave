@@ -31,7 +31,7 @@ it creates.
 | `objectstore/azure` | `objectstore-cloud` | a resource group with a storage account that allows no shared keys and deletes blobs after a day; writer and deleter user-assigned identities with decision 0020's custom roles on the account, whose federated credentials admit only the repository's `objectstore-cloud` environment; nothing is registered in the tenant's directory |
 | `workers-identity/aws` | `managed-cloud-workers` | the GitHub OIDC provider, unless the account has one; a role assumable only from the repository's `workers-cloud` environment, for four-hour sessions, that builds EKS clusters, their VPC networking and log groups, and IAM roles under one path and name prefix that must carry the root's permissions boundary, in one region, and reads the quotas and owner tags preflight and cleanup check; a managed policy lets it apply `platform/aws`'s `iwlab-*` resources, owner-tagged where the service authorizes on tags, and change records in the lab zone; with `google_service_accounts`, an `infraweave-gcp-<name>` role per Google service account of a Google-hosted server or launcher, trusting `accounts.google.com` with that account's unique ID and allowed only to assume `google_assumable_roles`; with `azure_tenant_id`, `azure_application_client_id` and `azure_managed_identities`, an IAM OIDC provider of the tenant's v2.0 issuer listing that application and an `infraweave-azure-<name>` role per managed identity of an Azure-hosted server or launcher, trusting its object ID and allowed only to assume `azure_assumable_roles`; with `entra_web_identity_roles`, the account's outbound identity federation, whose issuer `web_identity_issuer` outputs, and `sts:GetWebIdentityToken` for Entra's audience alone on those roles |
 | `workers-identity/azure` | `managed-cloud-workers` | a resource group for the worker stages; a user-assigned identity, in a resource group of its own, whose federated credential admits only the repository's `workers-cloud` environment, with Contributor on the worker group, the right to assign AKS's roles there to managed identities, and quota, inventory and cluster reads on the subscription; a second group `platform/azure` builds in, where it is Contributor, defines roles and assigns any but the privileged ones, and DNS Zone Contributor on the lab zone; nothing is registered in the tenant's directory; with `entra_application_object_id`, a federated credential on that existing Entra application per Google-hosted server in `google_service_accounts`, per AWS-hosted server role in `aws_roles` under `aws_web_identity_issuer`, and, with `platform_federation_issuer`, one for a server's own `infraweave.server` assertions, so the server signs in as it with no secret |
-| `workers-identity/google` | `managed-cloud-workers` | a workload identity pool and provider admitting only this repository's `managed-cloud-workers.yml` on `main` in the `workers-cloud` environment; a service account with GKE, network, asset inventory and `platform/google` roles on the project that may act only as the node service account and the two platform service accounts the root also creates, and DNS admin on the lab zone |
+| `workers-identity/google` | `managed-cloud-workers` | a workload identity pool and provider admitting only the one workflow file its `workflow` variable names, on `main` in the `workers-cloud` environment; a service account with GKE, network, asset inventory and `platform/google` roles on the project that may act only as the node service account and the two platform service accounts the root also creates, and DNS admin on the lab zone |
 | `kek/google` | the `gcpkms` KEK and signing live tests, run by a maintainer | a key ring, `infraweave-ci`, with a symmetric CryptoKey, `kek`, an `EC_SIGN_P256_SHA256` CryptoKey, `signing`, and `RSA_SIGN_PKCS1_3072_SHA256` and `RSA_SIGN_PSS_3072_SHA256` CryptoKeys, `federation-pkcs1` and `federation-pss`, whose versions are destroyed a day after the key is; Cloud KMS never deletes a key ring, so a later apply adopts it |
 | `kek/azure` | the `azurekv` KEK and signing live tests, run by a maintainer | a resource group with a vault that authorizes through Azure RBAC and is purged when destroyed, an RSA key, `kek`, an EC key on P-256, `signing`, an RSA 3072 signing key, `federation`, and Key Vault Crypto Officer on the vault for whoever applies the root |
 | `kek/aws` | the `awskms` signing live test, run by a maintainer | an `ECC_NIST_P256` and an `RSA_3072` KMS key for `SIGN_VERIFY`, each deleted seven days after it is destroyed |
@@ -133,7 +133,7 @@ the cloud refuses it, then as the deleter, which removes what it wrote;
 the lifecycle rule clears the writer's objects.
 
 The `workers-identity` roots' outputs are the secrets of
-`managed-cloud-workers.yml`'s `workers-cloud` environment, which
+the `workers-cloud` environment, which
 `infraweave-lab bootstrap` writes. A batch that selects a cloud with any of
 these secrets unset fails preflight; no cloud is skipped.
 
@@ -215,8 +215,9 @@ where applicable, region/location, network and cluster. The caller's short-lived
 identity must match those IDs before mutation. Live applies keep the protected
 environment and maintainer approval requirement from ADR 0020.
 
-The `workers-*` batches of [infraweave-lab](../lab/README.md#managed-cloud-worker-batches)
-apply these roots: each cloud's `cluster/` then `deployment/` stage under one
-owner, with private per-stage state, preflight of credentials and quota before
-any apply, and per-cloud cleanup with cloud readback. A batch selecting a cloud
-whose root is not committed here fails preflight rather than skipping.
+A cloud run applies these roots: each cloud's `cluster/` then `deployment/`
+stage under one owner, with private per-stage state, preflight of credentials
+and quota before any apply, and per-cloud cleanup with cloud readback. A run
+selecting a cloud whose root is not committed here fails preflight rather than
+skipping. The roots have no runnable entry point until
+`infraweave-lab run --hosting-environment <cloud>` exists.

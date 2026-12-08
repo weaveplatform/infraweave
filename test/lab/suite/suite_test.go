@@ -1,7 +1,6 @@
 package suite_test
 
 import (
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"path"
@@ -80,84 +79,10 @@ func TestUnitEverySuiteFileLoads(t *testing.T) {
 	}
 }
 
-// pythonCloud is the name the Python coordinator gives a cloud: its batches
-// name the cloud by its Terraform provider.
-// pythonCloud is the cloud the Python coordinator names for the cloud ID: its
-// batches name the cloud by its Terraform provider.
-func pythonCloud(id string) string {
-	if id == "gcp" {
-		return "google"
-	}
-	return id
-}
-
-// pythonClouds applies pythonCloud to each cloud ID.
-func pythonClouds(ids []string) []string {
-	out := make([]string, len(ids))
-	for i, id := range ids {
-		out[i] = pythonCloud(id)
-	}
-	return out
-}
-
-// batch is a test/terraform/lab/batches file, which cloudlab.py reads.
-type batch struct {
-	Partition string          `json:"partition"`
-	Tags      string          `json:"tags"`
-	Features  string          `json:"features"`
-	Clouds    []string        `json:"clouds"`
-	Platform  string          `json:"platform"`
-	Bounds    *map[string]int `json:"bounds"`
-}
-
-// Each managed cloud batch of test/terraform/lab/batches has a suite of the
-// same cloud selecting the same scenarios with the same clouds and bounds,
-// and every partition has a suite that runs it.
-func TestUnitSuitesCoverEveryBatchAndPartition(t *testing.T) {
+// Every partition has a suite that runs it, and only the vcs suite names
+// optional providers.
+func TestUnitEveryPlacementHasADefinition(t *testing.T) {
 	c := catalog(t)
-	paths, err := fs.Glob(repofiles.FS(t, "."), "test/terraform/lab/batches/*.json")
-	if err != nil || len(paths) == 0 {
-		t.Fatalf("no batches: %v", err)
-	}
-	keys := map[string]string{
-		"parallelism": "Parallelism", "ttl_minutes": "TTLMinutes", "vcpus": "VCPUs", "pool_capacity": "PoolCapacity",
-		"provision_seconds": "ProvisionSeconds", "readiness_seconds": "ReadinessSeconds", "cleanup_seconds": "CleanupSeconds",
-	}
-	for _, p := range paths {
-		name := strings.TrimSuffix(filepath.Base(p), ".json")
-		raw, err := repofiles.Read(t, p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var b batch
-		if err := json.Unmarshal(raw, &b); err != nil {
-			t.Fatalf("%s: %v", p, err)
-		}
-		i := slices.IndexFunc(c.Suites(), func(s suite.Suite) bool {
-			return s.PlatformCloud() != "" && name == "workers-"+pythonCloud(s.PlatformCloud())
-		})
-		if i < 0 {
-			t.Errorf("batch %s has no suite", name)
-			continue
-		}
-		s := c.Suites()[i]
-		if s.Partition != b.Partition || s.Tags != b.Tags || s.Features != b.Features ||
-			!slices.Equal(pythonClouds(s.Clouds), b.Clouds) || pythonCloud(s.PlatformCloud()) != b.Platform || (s.Bounds == nil) != (b.Bounds == nil) {
-			t.Errorf("suite %s = %+v; batch %+v", name, s, b)
-		}
-		if b.Bounds != nil {
-			got := map[string]int{
-				"Parallelism": s.Bounds.Parallelism, "TTLMinutes": s.Bounds.TTLMinutes, "VCPUs": s.Bounds.VCPUs,
-				"PoolCapacity": s.Bounds.PoolCapacity, "ProvisionSeconds": s.Bounds.ProvisionSeconds,
-				"ReadinessSeconds": s.Bounds.ReadinessSeconds, "CleanupSeconds": s.Bounds.CleanupSeconds,
-			}
-			for k, v := range *b.Bounds {
-				if got[keys[k]] != v {
-					t.Errorf("suite %s bound %s = %d; batch %d", name, k, got[keys[k]], v)
-				}
-			}
-		}
-	}
 	for _, p := range c.Partitions().Placing() {
 		if !slices.ContainsFunc(c.Suites(), func(s suite.Suite) bool { return s.Partition == p.Name }) {
 			t.Errorf("no suite runs partition %s", p.Name)
@@ -235,8 +160,10 @@ bounds:
   cleanupSeconds: 3600
 `
 
-// A suite file that breaks the schema is refused, naming the file; the
-// cases follow test_cloudlab.py's test_definitions_are_immutable_and_bounded.
+// A suite file that breaks the schema is refused, naming the file: an
+// unknown key, a bound outside its limit or missing, clouds other than every
+// cloud in order, and a malformed target, platform, root, kind, partition,
+// feature path or optional provider.
 func TestUnitInvalidSuitesAreRefused(t *testing.T) {
 	disk := onDisk(t)
 	valid := func(name, data string) fstest.MapFS {

@@ -282,8 +282,8 @@ func (l Lab) query(ctx context.Context, dir, executable string, args ...string) 
 	return out.String(), nil
 }
 
-// Images are the service images result.json records, with cloudlab.py's
-// keys: the digests test/deps pins.
+// Images are the service images result.json records, keyed
+// <service>_image: the digests test/deps pins.
 func Images() map[string]string {
 	return map[string]string{
 		"postgres_image": deps.ImagePostgres, "objectstore_image": deps.ImageObjectStore,

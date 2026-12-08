@@ -35,7 +35,7 @@ records: the provider asks for no other, the cluster module refuses a sign-in
 that resolves elsewhere, and the coordinator's preflight compares
 `az account show` with `cloud.identifiers`.
 
-- In CI, `managed-cloud-workers.yml` signs in as `workers-identity/azure`'s
+- In CI, the cloud run signs in as `workers-identity/azure`'s
   user-assigned identity, Contributor on the worker resource group with the
   right to assign exactly the roles above to managed identities and itself.
 - Locally, `az login` as an operator who may do the same, with
@@ -110,17 +110,17 @@ The coordinator sets:
   and that account's top space by slug.
 - `module_revision`: this checkout's `HEAD` commit.
 - `artifacts`: `revision`, `controller_image`, `bootstrap_image`,
-  `runner_images` and `chart` of the `worker-artifacts.json` that
-  `cloudlab.py --artifacts` names: a release's asset
+  `runner_images` and `chart` of the `worker-artifacts.json` the cloud run is
+  given: a release's asset
   (`gh release download v<version> --pattern worker-artifacts.json`), or the
   `worker-artifacts` artifact of a `worker-artifacts.yml` run on `main`.
-  `managed-cloud-workers.yml` downloads the run of the checkout's commit, or
-  the latest successful one.
 
 So the file holds only what stays fixed across commits and publishes: the
 account, sizes and names. When this cloud hosts the batch's platform, the
-file adds the `platform` section the [lab README](../../../lab/README.md#inputs-and-stage-interface)
-shows.
+file adds a `platform` section holding the variables of the
+[`azure`](../../azure) platform root. Another cloud's file may have one
+too, which is dropped unread, so one file per cloud serves every run: its own,
+where it hosts the platform, and the other clouds', where it does not.
 
 `kubernetes_version` is an AKS minor the location supports
 (`az aks get-versions --location uksouth`); AKS picks its newest patch, which
@@ -142,8 +142,10 @@ The deployment stage consumes a namespace and Secrets that already exist;
 it never reads Secret data or generates a key. With a `setup` section in the
 inputs, the coordinator creates them between the stages, through a private
 kubeconfig whose user runs kubelogin, and removes them before destroying the
-cluster, as the [lab README](../../../lab/README.md#setup-between-the-stages)
-describes. Each Managed pool gets a fresh P-256 key in its `credentials_ref`
+cluster. Every setup file is a private (0600) JSON file of at most 16 KiB, and
+Secret documents reach `kubectl apply` on standard input, so no value
+reaches a command line. Cleanup removes them after the deployment stage
+and before the cluster stage, reading each back as absent. Each Managed pool gets a fresh P-256 key in its `credentials_ref`
 Secret; the controller registers its public half, and the
 `management_credentials_ref` Secret holds the worker-pool-controller key
 onboarding minted. By hand, the same objects, from private files and without
@@ -163,16 +165,8 @@ kubectl -n iw-workers create secret generic deploy-credentials --from-file=priva
 
 ## Apply, run and destroy
 
-The coordinator runs both stages under one owner:
-
-```sh
-python3 test/terraform/lab/cloudlab.py run --batch workers-azure --fips \
-  --lab /private/tmp/infraweave-lab --directory /private/tmp/new-aks-batch \
-  --artifacts /private/tmp/worker-artifacts.json --server-image "$server_image" \
-  --inputs azure=/private/tmp/azure.json
-```
-
-By hand, each stage takes the same sequence with its own private paths:
+These roots have no runnable entry point until
+`infraweave-lab run --hosting-environment azure` exists. By hand, each stage takes the same sequence with its own private paths:
 
 ```sh
 terraform -chdir=test/terraform/cloud/workers/azure/cluster init -input=false -lockfile=readonly \
