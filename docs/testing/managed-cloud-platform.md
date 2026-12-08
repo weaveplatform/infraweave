@@ -179,39 +179,6 @@ cleanup resumes on a fresh runner from its state and journal under
 taggable resource carries
 `io.infraweave.lab.owner` and `io.infraweave.lab.expires-at`.
 
-<<<<<<< HEAD
-## What the tool asks azure
-
-`internal/devtools/lab/managedcloudplatform/provider/azure` runs these
-commands, every one with `--output json` and, where the command takes
-one, `--subscription` set to the run's `subscription_id`; nothing selects
-the CLI's default subscription.
-
-| Question | Command | Reading |
-|---|---|---|
-| Who is signed in | `az account show` | `tenantId` and `id` equal the identifiers |
-| Quota headroom | `az vm list-usage --location` | the `cores` entry's `limit` less `currentValue` |
-| vCPUs a cluster declares | `az vm list-skus --resource-type virtualMachines --size` for each pool's `vm_size` | the system pool's `node_count` and the workers pool's `max_count`, each times the size's `vCPUs` capability |
-| vCPUs an owner runs | `az vmss list --query` on the owner tag | each scale set's `sku.capacity` times its size's `vCPUs`; AKS copies the cluster's tags onto the scale sets of its node resource group |
-| The cluster | `az aks show --resource-group --name` | `ResourceNotFound` or `ResourceGroupNotFound` is absent; `provisioningState` `Succeeded` with `powerState.code` `Running` is ready |
-| What an owner left | `az resource list --tag` and `az group list --tag` | every entry, the groups as kind `resources:group` |
-| One resource | `az resource show --ids`, or `az group exists --name` for a group | `ResourceNotFound` is absent |
-
-kubectl reaches the cluster through `kubelogin get-token --server-id`
-with the AKS Entra ID server application, `--login azurecli` on a
-machine and `--login workloadidentity` in a job; the kubeconfig holds the
-command and no token.
-
-In a job, `Refresh` fetches a GitHub token for the audience
-`api://AzureADTokenExchange` on every call, writes it to the file
-`AZURE_FEDERATED_TOKEN_FILE` names (which `workloadidentity` reads), and
-runs `az login --service-principal --federated-token` when the last
-sign-in is 30 minutes old: the CLI fails with `AADSTS700024` once the
-assertion and its access token have both expired, which a 300-minute run
-outlives. The token appears only in that command's argument list, which
-no error or log names. `ARM_USE_OIDC` and the other `ARM_` variables
-pass through: Terraform's provider asks GitHub's endpoint itself.
-=======
 ### What the tool asks aws
 
 The `aws` provider issues these commands through the AWS CLI, each with
@@ -249,7 +216,37 @@ Terraform's provider and the S3 backend assume the role themselves from a
 web identity token file for audience `sts.amazonaws.com`, which `Refresh`
 rewrites with a token that is still valid. Elsewhere the
 caller's own AWS profile is used.
->>>>>>> origin/main
+### What the tool asks azure
+
+`internal/devtools/lab/managedcloudplatform/provider/azure` runs these
+commands, every one with `--output json` and, where the command takes
+one, `--subscription` set to the run's `subscription_id`; nothing selects
+the CLI's default subscription.
+
+| Question | Command | Reading |
+|---|---|---|
+| Who is signed in | `az account show` | `tenantId` and `id` equal the identifiers |
+| Quota headroom | `az vm list-usage --location` | the `cores` entry's `limit` less `currentValue` |
+| vCPUs a cluster declares | `az vm list-skus --resource-type virtualMachines --size` for each pool's `vm_size` | the system pool's `node_count` and the workers pool's `max_count`, each times the size's `vCPUs` capability |
+| vCPUs an owner runs | `az vmss list --query` on the owner tag | each scale set's `sku.capacity` times its size's `vCPUs`; AKS copies the cluster's tags onto the scale sets of its node resource group |
+| The cluster | `az aks show --resource-group --name` | `ResourceNotFound` or `ResourceGroupNotFound` is absent; `provisioningState` `Succeeded` with `powerState.code` `Running` is ready |
+| What an owner left | `az resource list --tag` and `az group list --tag` | every entry, the groups as kind `resources:group` |
+| One resource | `az resource show --ids`, or `az group exists --name` for a group | `ResourceNotFound` is absent |
+
+kubectl reaches the cluster through `kubelogin get-token --server-id`
+with the AKS Entra ID server application, `--login azurecli` on a
+machine and `--login workloadidentity` in a job; the kubeconfig holds the
+command and no token.
+
+In a job, `Refresh` fetches a GitHub token for the audience
+`api://AzureADTokenExchange` on every call, writes it to the file
+`AZURE_FEDERATED_TOKEN_FILE` names (which `workloadidentity` reads), and
+runs `az login --service-principal --federated-token` when the last
+sign-in is 30 minutes old: the CLI fails with `AADSTS700024` once the
+assertion and its access token have both expired, which a 300-minute run
+outlives. The token appears only in that command's argument list, which
+no error or log names. `ARM_USE_OIDC` and the other `ARM_` variables
+pass through: Terraform's provider asks GitHub's endpoint itself.
 
 ## Pass, skip and fail rules
 
