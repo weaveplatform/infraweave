@@ -481,14 +481,14 @@ func (s *observeSteps) retriedAnswer(ctx context.Context, code, slug string) err
 	}
 }
 
-// logsProvenance checks the server that runs process mode name, one of
-// all, serve or scheduler: its first line is "server starting" and names
-// the commit the harness built and the FIPS 140-3 mode and module of this
-// test process, which the harness starts the server under.
+// logsProvenance checks the server the harness names name, A or B: its first
+// "server starting" line names the commit the harness built and the FIPS
+// 140-3 mode and module of this test process, which the harness starts the
+// server under.
 func (s *observeSteps) logsProvenance(ctx context.Context, name string) error {
-	roles, ok := map[string]string{"all": "serve,scheduler", "serve": "serve", "scheduler": "scheduler"}[name]
-	if !ok {
-		return fmt.Errorf("%w: %q is not a server process mode", harness.ErrStep, name)
+	index, ok := map[string]int{"A": 0, "B": 1}[name]
+	if !ok || index >= len(s.w.Servers) {
+		return fmt.Errorf("%w: the world has no server %q", harness.ErrStep, name)
 	}
 	commit, err := harness.ModuleCommit(ctx, harness.RepoRoot)
 	if err != nil {
@@ -500,20 +500,18 @@ func (s *observeSteps) logsProvenance(ctx context.Context, name string) error {
 	} else if fips140.Enabled() {
 		mode = "on"
 	}
-	for _, srv := range s.w.Servers {
-		sc := bufio.NewScanner(bytes.NewReader(srv.Stdout()))
-		for sc.Scan() {
-			var line map[string]any
-			if json.Unmarshal(sc.Bytes(), &line) != nil || line["msg"] != "server starting" || line["mode"] != roles {
-				continue
-			}
-			if line["commit"] != commit || line["fips140"] != mode ||
-				line["fips140_module"] == "" || line["fips140_module"] != fips140.Version() {
-				return fmt.Errorf("%w: the server started with %v, not commit %s in FIPS 140-3 mode %s, module %s",
-					harness.ErrStep, line, commit, mode, fips140.Version())
-			}
-			return nil
+	sc := bufio.NewScanner(bytes.NewReader(s.w.Servers[index].Stdout()))
+	for sc.Scan() {
+		var line map[string]any
+		if json.Unmarshal(sc.Bytes(), &line) != nil || line["msg"] != "server starting" {
+			continue
 		}
+		if line["commit"] != commit || line["fips140"] != mode ||
+			line["fips140_module"] == "" || line["fips140_module"] != fips140.Version() {
+			return fmt.Errorf("%w: the server started with %v, not commit %s in FIPS 140-3 mode %s, module %s",
+				harness.ErrStep, line, commit, mode, fips140.Version())
+		}
+		return nil
 	}
-	return fmt.Errorf("%w: no server of mode %s logged a server starting line", harness.ErrStep, name)
+	return fmt.Errorf("%w: the server %s logged no server starting line", harness.ErrStep, name)
 }

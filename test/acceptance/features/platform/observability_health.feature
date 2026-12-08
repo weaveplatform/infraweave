@@ -37,7 +37,7 @@ Feature: Observability and health
 
   Scenario: A server logs its commit and its FIPS 140-3 mode and module as it starts
     Given a running infraweave server
-    Then the server "all" logged its commit and its FIPS 140-3 mode and module as it started
+    Then the server "A" logged its commit and its FIPS 140-3 mode and module as it started
 
   Scenario: SIGTERM drains a request in flight
     Given a running infraweave server whose shutdown ready delay is 3s
