@@ -378,6 +378,7 @@ the next `down` can finish it; a second `down` verifies absence again.
 | [`capability-profile list`, `capability-profile show`](#infraweave-lab-capability-profile) | prints the capability profiles | no | no | no |
 | [`matrix`](#infraweave-lab-matrix) | prints the CI matrix | no | no | no |
 | [`plan`](#infraweave-lab-plan) | prints the features, suites, images and FIPS a change selects | no | no | `gh`, for the maps |
+| [`plan measure`](#infraweave-lab-plan-measure) | prints what the plan selects for each of the last product commits, as a markdown table | no | no | `gh`, for the maps |
 | [`unit`](#infraweave-lab-unit) | runs the unit tests, one package at a time on Go's test cache | no | no | no |
 | [`run`](#infraweave-lab-run) | runs a capability profile of a hosting environment | on a provisioning infrastructure | what it provisioned, on every exit | what the scenarios reach |
 | [`up`](#infraweave-lab-up) | provisions a capability profile's platform | yes | what it applied, when it fails | image pulls |
@@ -508,6 +509,29 @@ and writes nothing.
 
 The plan's JSON and the selection rules are in the
 [README's Selection section](README.md#selection).
+
+### `infraweave-lab plan measure`
+
+Replays the last `--commits` product commits of the first-parent history of
+`--head` against the checked-out import graph and one set of maps, and prints
+markdown: per commit, how many features, parallel job partitions and
+capability profiles the plan selects for its product paths, how many
+features run if selection stops at the parallel job partition, whether FIPS
+is selected, and what its whole diff selects; then the median, quartiles
+and maximum, and `Result: PASS` or `Result: FAIL`. A product path is a
+source of a package in `api`, or under `cmd`, `pkg` or `internal` outside
+`internal/devtools`. The result passes when the median share of features
+selected is at most 50% and the median share at parallel job partition
+grain is at least 15 points above it. It fails rather than print a table
+when go list fails, a feature cannot be placed or the maps do not load. It
+runs `git`, `go list` and `gh`, and writes only to standard output; the
+committed table is [selection-measurement.md](../implementation/selection-measurement.md).
+
+| Flag | Setting | Meaning |
+|---|---|---|
+| `--commits` | `plan.measure.commits` | product commits to replay; default 30 |
+| `--head` | `plan.head` | commit whose first parents are replayed, which must be the checked-out one; default `HEAD` |
+| `--maps` | `plan.maps` | directory of `reads.json` and `features.json`; default fetch the artifact |
 
 ### `infraweave-lab unit`
 
