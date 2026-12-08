@@ -78,9 +78,12 @@ type Deployment struct {
 	Parallelism      int    `json:"parallelism,omitempty"`
 	CleanupSeconds   int    `json:"cleanupSeconds,omitempty"`
 	// ExpiresAt is in UTC, to the second.
-	ExpiresAt time.Time         `json:"expiresAt,omitzero"`
-	Platform  string            `json:"platform,omitempty"`
-	Clouds    map[string]*Cloud `json:"clouds,omitempty"`
+	ExpiresAt time.Time `json:"expiresAt,omitzero"`
+	Platform  string    `json:"platform,omitempty"`
+	// Issuer is the issuer of the runner's Dex that a deployment outside
+	// the runner signs users in through; empty when the run applied none.
+	Issuer string            `json:"issuer,omitempty"`
+	Clouds map[string]*Cloud `json:"clouds,omitempty"`
 }
 
 // Cloud is one cloud's entry in a managed cloud journal. The stage values
