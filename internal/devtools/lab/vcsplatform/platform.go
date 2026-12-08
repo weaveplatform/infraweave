@@ -53,6 +53,10 @@ const (
 	SourcePhase = "source"
 	// SourceLog is the source contract's log, in its phase's evidence.
 	SourceLog = "source-contract.log"
+	// TunnelLog and TunnelMetrics are the quick tunnel's cloudflared log and
+	// one scrape of its metrics, in the evidence of a failed phase.
+	TunnelLog     = "tunnel-cloudflared.log"
+	TunnelMetrics = "tunnel-metrics.txt"
 )
 
 // Phases are the feature files a provider's run runs, in order, each on a

@@ -50,7 +50,9 @@
 // provider/ with the provider's private files, its Terraform stage and
 // the tunnel's session, hooks/ for the scenarios' hook journals, source/
 // with the source contract's coverage and log, a directory for each phase,
-// and result.json and cleanup.json. Values the run treats as credentials
+// and result.json and cleanup.json. A phase that fails after a quick tunnel
+// delivered its webhooks keeps the tunnel's cloudflared log and one scrape of
+// its metrics in its evidence. Values the run treats as credentials
 // are redacted from every record and, in GitHub Actions, masked in the
 // job's log.
 //

@@ -194,3 +194,69 @@ func TestUnitAnsweredExposesItsWriter(t *testing.T) {
 		t.Fatal("the recorder wrapper loses the status or the writer")
 	}
 }
+
+// bitbucketFake answers Bitbucket Cloud's hook listing and each hook's read;
+// the hook {bad} cannot be read.
+func bitbucketFake(t *testing.T) *Native {
+	t.Helper()
+	r := chi.NewRouter()
+	r.Get("/repositories/{ws}/{repo}/hooks", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"values":[{"uuid":"{good}","url":"https://hook.example/a","active":true,"events":["repo:push"]},` +
+			`{"uuid":"{bad}","url":"https://hook.example/b","active":true,"events":["repo:push"]}]}`))
+	})
+	r.Get("/repositories/{ws}/{repo}/hooks/{uid}", func(w http.ResponseWriter, req *http.Request) {
+		if chi.URLParam(req, "uid") == "{bad}" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte(`{"uuid":"{good}","url":"https://hook.example/a?token=leaked-hook-secret","active":true,` +
+			`"events":["repo:push","pullrequest:created"],"secret_set":true}`))
+	})
+	srv := httptest.NewServer(r)
+	t.Cleanup(srv.Close)
+	return &Native{Provider: "bitbucket-cloud", Host: srv.URL, Namespace: "ws", Repository: "repo", User: "u", token: "leaked-token", client: srv.Client()}
+}
+
+func TestUnitFailureEvidenceKeepsBitbucketHooksAndNamesTheMissingHistory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "scenario")
+	if err := WriteFailureEvidence(t.Context(), dir, nil, bitbucketFake(t), "", "leaked-hook-secret", "leaked-token"); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, BitbucketHooksFile)) //nolint:forbidigo // the evidence file the test just wrote
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "leaked-") {
+		t.Fatalf("the file holds a secret: %s", raw)
+	}
+	var report BitbucketHooksReport
+	if err := json.Unmarshal(raw, &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.RequestHistory != BitbucketHookHistoryAbsent || len(report.Hooks) != 2 {
+		t.Fatalf("report=%+v", report)
+	}
+	good, bad := report.Hooks[0], report.Hooks[1]
+	if good.UUID != "{good}" || !good.Active || len(good.Events) != 2 || !strings.Contains(good.URL, "[redacted]") || good.Error != "" {
+		t.Fatalf("good=%+v", good)
+	}
+	if bad.UUID != "{bad}" || bad.URL != "https://hook.example/b" || !strings.Contains(bad.Error, "status500") || len(bad.Events) != 1 {
+		t.Fatalf("a hook that cannot be read keeps its listing and its error: %+v", bad)
+	}
+}
+
+func TestUnitFailureEvidenceReportsABitbucketThatCannotListHooks(t *testing.T) {
+	r := chi.NewRouter()
+	r.Get("/*", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+	n := &Native{Provider: "bitbucket-cloud", Host: srv.URL, Namespace: "ws", Repository: "repo", token: "t", client: srv.Client()}
+	dir := t.TempDir()
+	err := WriteFailureEvidence(t.Context(), dir, nil, n, "")
+	if err == nil || !strings.Contains(err.Error(), "list Bitbucket Cloud hooks") {
+		t.Fatalf("err=%v", err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("files written for answers that failed: %v", entries)
+	}
+}

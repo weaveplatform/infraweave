@@ -23,6 +23,7 @@ resource "bitbucket_hook" "lab" {
   description            = "infraweave lab verification"
   active                 = true
   skip_cert_verification = false
+  history_enabled        = true
   events = [
     "repo:push", "pullrequest:created", "pullrequest:updated",
     "pullrequest:approved", "pullrequest:unapproved", "pullrequest:fulfilled",
