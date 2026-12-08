@@ -36,6 +36,12 @@ const (
 	FaultMalformed
 	// FaultTimeout answers nothing until the request's context ends.
 	FaultTimeout
+	// FaultDenied answers 403 PERMISSION_DENIED, as IAM answers a caller
+	// whose roles lack the permission.
+	FaultDenied
+	// FaultNotFound answers 404 NOT_FOUND, as IAM answers for an account
+	// it has not yet replicated.
+	FaultNotFound
 )
 
 // The token exchange's grant and token types, as RFC 8693 names them;
@@ -102,9 +108,14 @@ type Policy struct {
 }
 
 // Call is a request as the fake answered it. Action is "token" for an STS
-// token exchange and "generateAccessToken" for an impersonation; Provider
-// is the provider the exchange's audience names, or the one that issued
-// the impersonating token; ServiceAccount is the account impersonated.
+// token exchange, "generateAccessToken" for an impersonation, and
+// "create", "get" and "delete" for IAM's service account operations;
+// Provider is the provider the exchange's audience names, or the one that
+// issued the impersonating token; ServiceAccount is the account
+// impersonated, or the one an IAM operation names, and Project the
+// project of the IAM operation's path. Scopes and Lifetime are what an
+// impersonation asked for, and Token the access token an exchange or an
+// impersonation issued, empty unless it answered 200.
 // Claims are the subject token's: verified against the issuer's discovery
 // document and JWKS when Verified, and otherwise as the token holds them.
 // Subject and Attributes are what the provider mapped. Status is the
@@ -118,6 +129,10 @@ type Call struct {
 	Verified       bool
 	Subject        string
 	Attributes     map[string]string
+	Project        string
+	Scopes         []string
+	Lifetime       string
+	Token          string
 	Status         int
 	Error          string
 }
@@ -137,19 +152,36 @@ type principal struct {
 	claims     federationtest.Claims
 }
 
-// Fake is Google's Security Token Service token exchange and IAM
-// Credentials' generateAccessToken.
+// Options name the installation whose service accounts the fake's IAM
+// creates: Project, the only project it creates them in; Account, the
+// installation's own service account, whose access tokens, issued by
+// impersonation, act as the installation; and Token, a fixed access token
+// that acts as the installation too, as a Google Cloud host's metadata
+// server issues one to its default service account.
+type Options struct {
+	Project string
+	Account string
+	Token   string
+}
+
+// Fake is Google's Security Token Service token exchange, IAM Credentials'
+// generateAccessToken and IAM's service account create, get and delete.
 type Fake struct {
 	router   chi.Router
 	verifier *federationtest.Verifier
+	opts     Options
 
 	mu         sync.Mutex
 	providers  map[string]*provider
 	accounts   map[string]Policy
 	principals map[string]principal
-	calls      []Call
-	next       Fault
-	nextN      int
+	// created are the accounts IAM created, by email, and issued the
+	// access tokens impersonation issued, with the email each acts as.
+	created map[string]ServiceAccount
+	issued  map[string]string
+	calls   []Call
+	next    Fault
+	nextN   int
 	// inflight counts the requests still being answered, whose calls are
 	// recorded after their answers are written; idle is signalled when it
 	// reaches zero, so Calls and Reset never see a call land after them.
@@ -157,20 +189,35 @@ type Fake struct {
 	idle     *sync.Cond
 }
 
-// New returns a fake with no provider and no service account, which
-// reaches issuers through http.DefaultClient.
-func New() *Fake {
+// New returns a fake with no provider and no service account for the
+// installation o names, which reaches issuers through http.DefaultClient.
+func New(o Options) *Fake {
 	f := &Fake{
-		verifier: federationtest.NewVerifier(), providers: map[string]*provider{},
+		verifier: federationtest.NewVerifier(), opts: o, providers: map[string]*provider{},
 		accounts: map[string]Policy{}, principals: map[string]principal{},
+		created: map[string]ServiceAccount{}, issued: map[string]string{},
 	}
 	f.idle = sync.NewCond(&f.mu)
 	r := chi.NewRouter()
 	r.Use(f.track)
 	r.Post("/v1/token", f.token)
-	r.Post("/v1/projects/{project}/serviceAccounts/{account}:generateAccessToken", f.generateAccessToken)
+	r.Post("/v1/projects/{project}/serviceAccounts", f.create)
+	r.Post("/v1/projects/{project}/serviceAccounts/{account}", f.impersonate)
+	r.Get("/v1/projects/{project}/serviceAccounts/{account}", f.get)
+	r.Delete("/v1/projects/{project}/serviceAccounts/{account}", f.remove)
 	f.router = r
 	return f
+}
+
+// impersonate answers POST on an account's path, whose only method the
+// fake serves is generateAccessToken; Google Cloud names it after a colon.
+func (f *Fake) impersonate(w http.ResponseWriter, r *http.Request) {
+	account, ok := strings.CutSuffix(chi.URLParam(r, "account"), ":generateAccessToken")
+	if !ok {
+		gcpError(w, http.StatusNotFound, "NOT_FOUND", "The method is not found.")
+		return
+	}
+	f.generateAccessToken(w, r, account)
 }
 
 // track counts a request in flight until its handler, which records its
@@ -310,7 +357,7 @@ func (f *Fake) Calls() []Call {
 }
 
 // Reset forgets the recorded calls and pending faults, keeping providers,
-// service accounts and the tokens issued.
+// service accounts, the accounts IAM created and the tokens issued.
 func (f *Fake) Reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -342,6 +389,10 @@ func (f *Fake) faulted(w http.ResponseWriter, r *http.Request, c *Call) bool {
 		c.Status, c.Error = gcpError(w, http.StatusInternalServerError, "INTERNAL", "Internal error encountered.")
 	case FaultThrottle:
 		c.Status, c.Error = gcpError(w, http.StatusTooManyRequests, "RESOURCE_EXHAUSTED", "Quota exceeded.")
+	case FaultDenied:
+		c.Status, c.Error = gcpError(w, http.StatusForbidden, "PERMISSION_DENIED", "Permission denied on resource (or it may not exist).")
+	case FaultNotFound:
+		c.Status, c.Error = gcpError(w, http.StatusNotFound, "NOT_FOUND", "Not found.")
 	case FaultMalformed:
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -416,7 +467,7 @@ func (f *Fake) token(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.principals[tok] = principal{provider: p.Name, subject: c.Subject, attributes: maps.Clone(c.Attributes), claims: c.Claims}
 	f.mu.Unlock()
-	c.Status = http.StatusOK
+	c.Token, c.Status = tok, http.StatusOK
 	writeJSON(w, http.StatusOK, map[string]any{
 		"access_token": tok, "issued_token_type": tokenTypeAccess, "token_type": "Bearer", "expires_in": 3600,
 	})
@@ -510,38 +561,72 @@ func (p *provider) mapClaims(claims federationtest.Claims) (builtin, attributes 
 	return builtin, attributes, nil
 }
 
-// generateAccessToken answers IAM Credentials' generateAccessToken for a
-// federated access token whose principal the service account's policy
-// lets impersonate it.
-func (f *Fake) generateAccessToken(w http.ResponseWriter, r *http.Request) {
-	c := Call{Action: "generateAccessToken", ServiceAccount: chi.URLParam(r, "account")}
+// generateAccessToken answers IAM Credentials' generateAccessToken of
+// account: for a federated access token whose principal the account's
+// policy lets impersonate it, and for the installation's own token on an
+// account the fake's IAM created.
+func (f *Fake) generateAccessToken(w http.ResponseWriter, r *http.Request, account string) {
+	c := Call{Action: "generateAccessToken", ServiceAccount: account}
 	defer func() { f.record(c) }()
 	if f.faulted(w, r, &c) {
 		return
 	}
-	tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	var body struct {
+		Scope    []string `json:"scope"`
+		Lifetime string   `json:"lifetime"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body) // an empty body asks for no scope
+	c.Scopes, c.Lifetime = body.Scope, body.Lifetime
+	tok := bearer(r)
 	f.mu.Lock()
 	who, known := f.principals[tok]
 	policy, exists := f.accounts[c.ServiceAccount]
+	_, created := f.created[c.ServiceAccount]
+	installation := f.installation(tok)
 	f.mu.Unlock()
-	if !known {
+	switch {
+	case installation && created:
+	case !known:
 		c.Status, c.Error = gcpError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Request had invalid authentication credentials.")
 		return
-	}
-	c.Provider, c.Claims, c.Verified, c.Subject, c.Attributes = who.provider, who.claims, true, who.subject, who.attributes
-	if !exists {
+	case !exists:
+		c.Provider, c.Claims, c.Verified, c.Subject, c.Attributes = who.provider, who.claims, true, who.subject, who.attributes
 		c.Status, c.Error = gcpError(w, http.StatusNotFound, "NOT_FOUND", "Not found; Gaia id not found for email "+c.ServiceAccount)
 		return
-	}
-	if !policy.admits(who) {
+	case !policy.admits(who):
+		c.Provider, c.Claims, c.Verified, c.Subject, c.Attributes = who.provider, who.claims, true, who.subject, who.attributes
 		c.Status, c.Error = gcpError(w, http.StatusForbidden, "PERMISSION_DENIED",
 			"Permission 'iam.serviceAccounts.getAccessToken' denied on resource (or it may not exist).")
 		return
+	default:
+		c.Provider, c.Claims, c.Verified, c.Subject, c.Attributes = who.provider, who.claims, true, who.subject, who.attributes
 	}
-	c.Status = http.StatusOK
+	c.Token, c.Status = "ya29.sa-"+random(), http.StatusOK
+	f.mu.Lock()
+	f.issued[c.Token] = c.ServiceAccount
+	f.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"accessToken": "ya29.sa-" + random(), "expireTime": time.Now().UTC().Add(time.Hour).Format(time.RFC3339),
+		"accessToken": c.Token, "expireTime": time.Now().UTC().Add(time.Hour).Format(time.RFC3339),
 	})
+}
+
+// bearer is the request's bearer token, empty without one.
+func bearer(r *http.Request) string {
+	tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return tok
+}
+
+// installation reports, holding f.mu, whether tok acts as the
+// installation: Options.Token, or a token issued for Options.Account.
+func (f *Fake) installation(tok string) bool {
+	switch {
+	case tok == "":
+		return false
+	case f.opts.Token != "" && tok == f.opts.Token:
+		return true
+	}
+	email, ok := f.issued[tok]
+	return ok && f.opts.Account != "" && email == f.opts.Account
 }
 
 // admits reports whether a workloadIdentityUser binding names the

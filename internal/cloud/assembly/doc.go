@@ -1,5 +1,6 @@
 // Package assembly constructs the cloud domain, the AWS and Azure
-// integrations that stacks attach, after state. API is its partial of the API's strict
+// integrations that stacks attach and each stack's Google Cloud
+// integration, after state. API is its partial of the API's strict
 // server, aliased CloudAPI; Stream is its migration stream, which
 // internal/app registers after policies' and before runs', whose
 // handovers import its api/; Held are its columns for the
@@ -9,12 +10,13 @@
 // integration's and an attachment's operations on; Count sets the account's
 // aws and azure integrationsCount; Purge deletes a deleted account's
 // integrations and attachments PurgeBatch rows at a time, the Azure ones
-// with their Entra applications, which internal/app runs for each
+// with their Entra applications and the Google Cloud ones with their
+// service accounts, which internal/app runs for each
 // accessapi.Deleted; StackAwsAttachments is the
 // stacksapi.StackAwsAttachments internal/app binds into stacks, whose view
 // lists each stack's attachments, and StackCredentials the
 // stacksapi.StackCredentials it binds there too, whose view lists the
-// computed credential variables; Credentials is the cloudapi.Credentials
+// computed credential variables and the Google Cloud integration; Credentials is the cloudapi.Credentials
 // it binds into runs, whose handovers hand each phase its credentials.
 // SealedColumns are its sealed columns, which internal/app joins into the
 // reseal registry, and Cron is Rotate, the hourly
@@ -35,7 +37,12 @@
 // token from STS at cloud.aws.sts_endpoint, or the platform assertion
 // Deps.Assertions signs. STS refusing that identity answers as an
 // upstream failure that names the installation's own identity, never a
-// token.
+// token. cloud.gcp names the installation's Google Cloud project, where
+// the gcp package's client creates each stack's service account as the
+// host's own service account, or, with identity aws or azure, as the
+// service account its host's identity token impersonates; with the
+// default identity New asks the metadata server for a token and fails,
+// naming the setting, when none comes.
 //
 // ref: decision 0020 § "Hosting across AWS and Azure"
 //
@@ -45,8 +52,8 @@
 //
 // # Dependencies
 //
-// It imports the domain's aws, azure, core, hostidentity, http and pg
-// packages, the
+// It imports the domain's aws, azure, core, gcp, hostidentity, http and
+// pg packages, the
 // access, cloud, features, stacks and workers api packages, internal/kernel,
 // platform/cron, platform/crypt, platform/gen/api, platform/queue, the
 // AWS SDK's STS client, OpenTelemetry's metric API and platform/sql's

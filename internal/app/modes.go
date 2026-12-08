@@ -139,6 +139,11 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger, m Mode) error {
 	if err := domains.Features.Seed(ctx); err != nil {
 		return err //nolint:wrapcheck // names the seed
 	}
+	// A host with no Google Cloud identity for cloud.gcp stops the server
+	// here, naming the setting, rather than failing each stack's runs.
+	if err := domains.Cloud.Ready(ctx); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
 	if m.API {
 		revoked, _ := l.Subscribe(notify.Invalidate) // one of notify.Channels, so never an error
 		wg.Go(func() { domains.Access.WatchSessions(background, revoked) })

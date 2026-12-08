@@ -256,6 +256,7 @@ no static cloud credential at all.
 | `cloud.aws.identity: gcp`, `cloud.aws.role_arn` | The server assumes `role_arn` with `sts:AssumeRoleWithWebIdentity` and a token for `sts.amazonaws.com`, session `infraweave-server`, and assumes each AWS integration's role from that session. |
 | `cloud.azure.identity: gcp` | The server signs in as the operator's Entra application, `cloud.azure.client_id`, with a client assertion: a token for `api://AzureADTokenExchange`. |
 | `launcher.cloud.aws.identity: gcp`, `launcher.cloud.aws.role_arn` (`worker_controller.cloud.aws.*`, chart `cloud.aws.*`) | The launcher assumes `role_arn` the same way, session `infraweave-launcher`, and each `WORKER_CREDENTIALS` integration's role from it. |
+| `cloud.gcp.project`, `cloud.gcp.identity: default` | The server creates each stack's Google Cloud integration's service account in `project` and mints its access tokens as its host's own service account, whose token the metadata server issues for the `cloud-platform` scope. That account holds `roles/iam.serviceAccountAdmin` and `roles/iam.serviceAccountTokenCreator` in `project`. A `project` on a host whose metadata server answers no token stops the server, naming `cloud.gcp.identity`. |
 
 `default` keeps each SDK's own chain. Both settings are strict: `gcp`
 needs `role_arn` for AWS, and `role_arn` without `gcp` is refused. A
@@ -333,10 +334,17 @@ identity, through the same token seam as on Google Cloud.
 | `launcher.cloud.aws.identity: azure`, `launcher.cloud.aws.role_arn`, `launcher.cloud.aws.audience` (`worker_controller.cloud.aws.*`, chart `cloud.aws.*`) | The launcher assumes `role_arn` the same way, session `infraweave-launcher`, and each `WORKER_CREDENTIALS` integration's role from it. |
 | `cloud.azure.identity: aws` | The server signs in as the operator's Entra application with a client assertion that AWS's outbound identity federation issues: `sts:GetWebIdentityToken` for `api://AzureADTokenExchange`, RS256, five minutes, called with the host's role session at `cloud.aws.sts_endpoint` or the SDK's regional endpoint. |
 | `cloud.azure.identity: platform` | The server signs in with an assertion its own federation key ring signs: `iss` the installation's federation issuer, `sub` `infraweave.server`, `aud` `api://AzureADTokenExchange`, five minutes. |
+| `cloud.gcp.identity: aws`, `cloud.gcp.workload_identity_provider`, `cloud.gcp.service_account` | The server exchanges its role's web identity token, for the audience `https://iam.googleapis.com/` and the provider's name, at Google's Security Token Service through `workload_identity_provider`, and impersonates `service_account`, which holds `roles/iam.serviceAccountAdmin` and `roles/iam.serviceAccountTokenCreator` in `cloud.gcp.project`. |
+| `cloud.gcp.identity: azure`, `cloud.gcp.workload_identity_provider`, `cloud.gcp.service_account`, `cloud.gcp.audience` | The same with its managed identity's token for the Entra application `audience` names, which the provider allows. |
 | Pool identity `AWS_IAM_ROLE` | A `WORKER_IDENTITY` Azure integration's application trusts the pool's account issuer and role ARN, and the launcher exchanges `sts:GetWebIdentityToken`'s token for its role at Entra ID before each phase. |
 
 `azure` needs both `role_arn` and `audience`, and `audience` without
-`azure` is refused. A managed identity's token for an application is a
+`azure` is refused. `cloud.gcp.identity` `aws` and `azure` need
+`workload_identity_provider` and `service_account`, which `default`
+refuses; `cloud.gcp.audience` is required with `azure` and refused
+otherwise; `cloud.gcp.iam_endpoint`, `iamcredentials_endpoint` and
+`sts_endpoint` are https URLs, Google's when empty, and `cloud.gcp.ca_file`
+adds a PEM bundle to the roots they are trusted with. No key file is read. A managed identity's token for an application is a
 v2.0 token when the application's manifest sets
 `requestedAccessTokenVersion: 2`: its `iss` is
 `https://login.microsoftonline.com/<tenant>/v2.0`, its `aud` the

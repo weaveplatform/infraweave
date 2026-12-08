@@ -11,15 +11,28 @@ import (
 	"github.com/weaveplatform/infraweave/internal/stacks/internal/core"
 )
 
-// credentialReader names the computed variables of each stack in names,
-// or fails with err.
+// credentialReader names the computed variables of each stack in names
+// and answers the Google Cloud integrations in gcp, or fails the read
+// failing names with err.
 type credentialReader struct {
-	names map[kernel.ULID][]string
-	err   error
+	names   map[kernel.ULID][]string
+	gcp     map[kernel.ULID]stacksapi.GCPIntegration
+	err     error
+	failing string
 }
 
 func (c credentialReader) CredentialVariables(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]string, error) {
-	return c.names, c.err
+	if c.failing == "variables" {
+		return nil, c.err
+	}
+	return c.names, nil
+}
+
+func (c credentialReader) GCPIntegrations(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]stacksapi.GCPIntegration, error) {
+	if c.failing == "gcp" {
+		return nil, c.err
+	}
+	return c.gcp, nil
 }
 
 // storedConfig answers one stored variable for every stack.
@@ -71,8 +84,43 @@ func TestUnitRuntimeConfigCredentials(t *testing.T) {
 		t.Errorf("bare stack's elements %+v", views[1].RuntimeConfig)
 	}
 	broken := errors.New("cloud unavailable")
-	server.BindCredentials(credentialReader{err: broken})
-	if _, err := server.views(t.Context(), kernel.Principal{AccountID: account}, stacks...); !errors.Is(err, broken) {
-		t.Fatalf("err = %v", err)
+	for _, failing := range []string{"variables", "gcp"} {
+		server.BindCredentials(credentialReader{err: broken, failing: failing})
+		if _, err := server.views(t.Context(), kernel.Principal{AccountID: account}, stacks...); !errors.Is(err, broken) {
+			t.Fatalf("%s: err = %v", failing, err)
+		}
+	}
+}
+
+// TestUnitStackIntegrationsAnswerTheGCPIntegration checks that a
+// stack's integrations answer its Google Cloud integration activated with
+// its account and scopes, and that a stack without one or drift detection
+// answers no integrations.
+func TestUnitStackIntegrationsAnswerTheGCPIntegration(t *testing.T) {
+	t.Parallel()
+	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	server.BindConfiguration(storedConfig{})
+	account := kernel.NewAccountID()
+	integrated, bare := kernel.NewULID(), kernel.NewULID()
+	stacks := []core.Stack{
+		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: integrated, Slug: "a", Space: account.ULID}, VendorConfig: []byte(`{}`)}},
+		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: bare, Slug: "b", Space: account.ULID}, VendorConfig: []byte(`{}`)}},
+	}
+	email := "iw-a@installation.iam.gserviceaccount.com"
+	scopes := []string{"https://www.googleapis.com/auth/compute"}
+	server.BindCredentials(credentialReader{gcp: map[kernel.ULID]stacksapi.GCPIntegration{
+		integrated: {ServiceAccountEmail: email, TokenScopes: scopes},
+	}})
+	views, err := server.views(t.Context(), kernel.Principal{AccountID: account}, stacks...)
+	if err != nil || len(views) != 2 {
+		t.Fatal(views, err)
+	}
+	in := views[0].Integrations
+	if in == nil || !in.Gcp.Activated || in.Gcp.ServiceAccountEmail == nil || *in.Gcp.ServiceAccountEmail != email ||
+		!slices.Equal(in.Gcp.TokenScopes, scopes) || in.DriftDetection != nil {
+		t.Fatalf("integrations = %+v", in)
+	}
+	if views[1].Integrations != nil {
+		t.Fatalf("a stack without integrations answers %+v", views[1].Integrations)
 	}
 }

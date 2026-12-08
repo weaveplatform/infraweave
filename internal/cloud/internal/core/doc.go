@@ -1,5 +1,5 @@
-// Package core is the cloud domain's model and rules for AWS and Azure
-// integrations. An AWS integration in a space names a role in a customer's
+// Package core is the cloud domain's model and rules for AWS, Azure and
+// Google Cloud integrations. An AWS integration in a space names a role in a customer's
 // AWS account, the region whose STS endpoint assumes it, the session
 // duration (900 to 3600 seconds when the server assumes the role, up to
 // 43200 when a private worker does) and, for a worker's integration
@@ -79,15 +79,32 @@
 // answers the integrations whose maintenance has failed for
 // RotationAlarm.
 //
+// A stack's Google Cloud integration is a service account the
+// installation creates for that stack alone in cloud.gcp's project,
+// through ServiceAccounts, with GCPAccountID, GCPDisplayName and
+// DisplayName, and the OAuth scopes each phase's token carries. SetGCP
+// creates it, or keeps its account and replaces its scopes, calling
+// Google Cloud outside the transaction that stores it; DeleteGCP deletes
+// the account and then the row, so a failure keeps the integration for a
+// retry; and both record a STACK audit entry. ForPhase mints the
+// account's one-hour token for each phase, on either side, as
+// GOOGLE_OAUTH_ACCESS_TOKEN, a secret kept nowhere, retrying a fresh
+// account that IAM does not yet know; Google Cloud refusing it is a
+// *kernel.Invalid naming the integration, Google's HTTP status and
+// error.status. Without ServiceAccounts every write answers
+// ErrGCPUnsupported. StackGuard deletes a deleted stack's integration with
+// it and its account after the commit, and PurgeGCP a deleted account's.
+//
 // # Input and output
 //
 // None: the stores, the spaces, the accounts, the stacks, the worker
 // pools' identities, the authorizer, the federation trusts, the server's
-// AWS identity and the Graph client are interfaces its callers pass. A Secret prints as [redacted].
+// AWS identity, the Graph client and the installation's Google Cloud
+// service accounts are interfaces its callers pass. A Secret prints as [redacted].
 //
 // # Dependencies
 //
 // It imports the access, cloud, stacks and workers api packages, internal/kernel
 // and platform/tx. The cloud domain's assembly constructs it over the pg
-// stores, the STS client and the Graph client.
+// stores, the STS client, the Graph client and the Google Cloud client.
 package core

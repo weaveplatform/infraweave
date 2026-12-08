@@ -131,3 +131,28 @@ func TestUnitIdentityRefusals(t *testing.T) {
 		t.Fatalf("discovery: %d %s", status, body)
 	}
 }
+
+func TestUnitTheMetadataServerIssuesTheDefaultAccountsAccessToken(t *testing.T) {
+	f := identityfake.New(objectID, header, uniqueID)
+	srv := f.Start()
+	t.Cleanup(srv.Close)
+	u := srv.URL + "/computeMetadata/v1/instance/service-accounts/default/token?scopes=s"
+	if status, _ := get(t, u, nil); status != http.StatusForbidden {
+		t.Fatalf("without the header: %d", status)
+	}
+	f.FailNext(identityfake.GCP, 1)
+	if status, _ := get(t, u, map[string]string{"Metadata-Flavor": "Google"}); status != http.StatusInternalServerError {
+		t.Fatalf("a failure: %d", status)
+	}
+	status, body := get(t, u, map[string]string{"Metadata-Flavor": "Google"})
+	var out struct {
+		AccessToken string `json:"access_token"` //nolint:tagliatelle // the metadata server's spelling
+	}
+	if err := json.Unmarshal(body, &out); err != nil || status != http.StatusOK || out.AccessToken != f.AccessToken() ||
+		!strings.HasPrefix(out.AccessToken, "ya29.metadata-") {
+		t.Fatalf("%d %s", status, body)
+	}
+	if calls := f.Calls(); len(calls) != 3 || calls[2].Audience != "s" || calls[2].Token != f.AccessToken() {
+		t.Fatalf("calls = %+v", calls)
+	}
+}

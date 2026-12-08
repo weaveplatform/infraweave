@@ -36,8 +36,8 @@ func Stream() migrate.Stream {
 }
 
 // Held are the cloud columns that hold other domains' rows: an AWS or an
-// Azure integration's account and space, and the stack an attachment
-// names.
+// Azure integration's account and space, the stack an attachment names,
+// and a Google Cloud integration's account and stack.
 func Held() []integrity.Held {
 	return []integrity.Held{
 		{Entity: "account", Table: "aws_integrations", Columns: []string{"account_id"}},
@@ -54,6 +54,8 @@ func Held() []integrity.Held {
 			Table:   "azure_integration_attachments",
 			Columns: []string{"account_id", "stack_id"},
 		},
+		{Entity: "account", Table: "gcp_integrations", Columns: []string{"account_id"}},
+		{Entity: "stack", Table: "gcp_integrations", Columns: []string{"account_id", "stack_id"}},
 	}
 }
 
@@ -399,8 +401,9 @@ func (s *Store) Audit(ctx context.Context, e kernel.AuditEntry) error {
 }
 
 // purged are the tables Purge empties of an account, in order: the rows
-// that name an integration before it. The service deletes the Azure
-// integrations, whose Entra applications go with them, before Purge runs.
+// that name an integration before it. The service deletes the Azure and
+// Google Cloud integrations, whose Entra applications and service
+// accounts go with them, before Purge runs.
 var purged = []string{"aws_integration_attachments", "aws_integrations"}
 
 // Purge deletes up to batch of the deleted account acct's rows from the

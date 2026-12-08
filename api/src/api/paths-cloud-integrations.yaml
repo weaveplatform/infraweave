@@ -391,6 +391,23 @@ components:
         - roleArn
       type: object
       x-graphql-args-of: stackIntegrationAwsCreate
+    StackIntegrationGcpCreateRequest:
+      additionalProperties: false
+      description: The arguments of stackIntegrationGcpCreate not carried in the path.
+      properties:
+        tokenScopes:
+          description: >-
+            The OAuth scopes each run's access token for the stack's service
+            account carries: at least one, each an
+            https://www.googleapis.com/auth/ URL, none empty or repeated.
+          items:
+            type: string
+          minItems: 1
+          type: array
+      required:
+        - tokenScopes
+      type: object
+      x-graphql-args-of: stackIntegrationGcpCreate
 paths:
   /aws-integration-attachments/{attachmentId}:
     delete:
@@ -1958,6 +1975,122 @@ paths:
       x-bruno: Cloud Integrations/AWS/Attach to Stack.bru
       x-graphql:
         field: stackIntegrationAwsCreate
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: override
+  /stacks/{stackId}/gcp-service-account:
+    delete:
+      description: >-
+        Deletes the stack's Google Cloud integration: the service account the
+        installation created for the stack, then the integration, answering
+        it inactive. The OIDC federation token is the recommended way for a
+        stack to reach Google Cloud.
+      operationId: stackIntegrationGcpDelete
+      x-infraweave-feature: cloud-integrations
+      x-infraweave-action: STACK_GCP_INTEGRATION_DELETE
+      x-infraweave-subject: path:stackId:stack
+      deprecated: true
+      parameters:
+        - in: path
+          name: stackId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackIntegrationGcp'
+          description: The stackIntegrationGcpDelete result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete the stack's Google Cloud service account
+      tags:
+        - Cloud Integrations
+      x-graphql:
+        field: stackIntegrationGcpDelete
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: override
+    put:
+      description: >-
+        Gives the stack a Google Cloud integration: the installation creates
+        a service account dedicated to the stack in its own Google Cloud
+        project, and hands each run and task of the stack a one-hour access
+        token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting
+        it again keeps the service account and replaces the scopes. The
+        customer grants the account roles in their own projects. The OIDC
+        federation token is the recommended way for a stack to reach
+        Google Cloud.
+      operationId: stackIntegrationGcpCreate
+      x-infraweave-feature: cloud-integrations
+      x-infraweave-action: STACK_GCP_INTEGRATION_CREATE
+      x-infraweave-subject: path:stackId:stack
+      deprecated: true
+      parameters:
+        - in: path
+          name: stackId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      requestBody:
+        content:
+          application/json:
+            example:
+              tokenScopes:
+                - https://www.googleapis.com/auth/cloud-platform
+            schema:
+              $ref: '#/components/schemas/StackIntegrationGcpCreateRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackIntegrationGcp'
+          description: The stackIntegrationGcpCreate result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Create the stack's Google Cloud service account
+      tags:
+        - Cloud Integrations
+      x-graphql:
+        field: stackIntegrationGcpCreate
         operation: mutation
         type: Mutation
       x-infraweave-cost: standard
