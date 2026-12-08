@@ -38,7 +38,7 @@ var sourceLine = regexp.MustCompile(`^\s*\d+:`)
 // its last tailNoErrors lines.
 const (
 	detailLines      = 30
-	maxSummaryDetail = 200
+	maxSummaryDetail = 300
 	beforeError      = 10
 	fromError        = 40
 	tailNoErrors     = 40
@@ -47,7 +47,7 @@ const (
 // ReadFailure returns the summary and excerpt of the failed command whose
 // output the log at path holds from offset start. The summary is the
 // first "Error: " line's text, with the first sentence of its detail in
-// parentheses, cut at 200 characters, where the detail is its first paragraph
+// parentheses, cut at 300 characters, where the detail is its first paragraph
 // without where the error is and the quoted source; the excerpt is the ten
 // lines before that error and forty from it. A log without an error has no summary and its last forty lines
 // as the excerpt; one that cannot be read has neither.

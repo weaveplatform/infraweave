@@ -399,7 +399,7 @@ func TestUnitReadFailure(t *testing.T) {
 	lines := append(slices.Clone(many[:20]), "Error: Unsupported argument", "", "  on main.tf line 3:", "   3:   colour = 1", "")
 	lines = append(lines, many...)
 	summary, excerpt = terraform.ReadFailure(write(strings.Join(lines, "\n")), 0)
-	if summary != "Unsupported argument ("+strings.Join(strings.Fields(strings.Join(many, "\n")), " ")[:200]+")" {
+	if summary != "Unsupported argument ("+strings.Join(strings.Fields(strings.Join(many, "\n")), " ")[:300]+")" {
 		t.Errorf("summary = %q", summary)
 	}
 	if len(excerpt) != 50 || excerpt[10] != "Error: Unsupported argument" {
@@ -427,7 +427,7 @@ bitbucket_repository.lab["lab"]: Creation complete after 5s [id=<workspace>/infr
 Error: Provider produced inconsistent result after apply
 
 When applying changes to bitbucket_repository.lab["other"], provider
-"provider[\"registry.terraform.io/x/bitbucket\"]" produced an
+"provider[\"registry.terraform.io/drfaust92/bitbucket\"]" produced an
 unexpected new value: Root object was present, but now absent.
 
 This is a bug in the provider, which should be reported in the provider's own
@@ -435,7 +435,7 @@ issue tracker.
 `
 	summary, _ := terraform.ReadFailure(writeFailureLog(t, log), 0)
 	want := `Provider produced inconsistent result after apply (When applying changes to bitbucket_repository.lab["other"], ` +
-		`provider "provider[\"registry.terraform.io/x/bitbucket\"]" produced an unexpected new value: ` +
+		`provider "provider[\"registry.terraform.io/drfaust92/bitbucket\"]" produced an unexpected new value: ` +
 		`Root object was present, but now absent.)`
 	if summary != want {
 		t.Errorf("summary = %q, want %q", summary, want)
