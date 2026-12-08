@@ -622,7 +622,7 @@ passing success, denial and failure scenarios.
    testcontainers-go, and writes logs to
    `test/acceptance/out/<scenario>/` on failure. `test/deps/images.go`
    pins every image by digest. `deps.Eventually` is the only wait.
-   Feature: `suite/harness.feature` (skip without Docker, failure with
+   Feature: `selftest/harness.feature` (skip without Docker, failure with
    `INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1`, evidence on failure).
 3. `internal/devtools/specref`: `specref parity` decides served, served with
    divergence (`x-infraweave-divergence`), superseded (report 26 section 7)
