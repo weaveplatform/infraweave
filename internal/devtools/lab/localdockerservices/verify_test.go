@@ -137,7 +137,7 @@ func TestUnitVerifyReadsOnlyALocalPlatformsJournal(t *testing.T) {
 		t.Errorf("Verify without a journal = %v", err)
 	}
 	managed := t.TempDir()
-	if err := journal.Write(managed, &journal.Deployment{Schema: journal.Schema, Kind: journal.KindManagedCloudWorkers, Owner: journal.NewOwner()}); err != nil {
+	if err := journal.Write(managed, &journal.Deployment{Schema: journal.Schema, Kind: journal.KindManagedCloudPlatform, Owner: journal.NewOwner()}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.Verify(t.Context(), testinfrastructure.Run{Directory: managed}); !errors.Is(err, localdockerservices.ErrForeign) {
