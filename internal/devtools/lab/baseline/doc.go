@@ -27,8 +27,10 @@
 // covers nothing in a changed package, so they are uncovered statements
 // the tree no longer has. Fetch downloads the coverage-baseline-<commit>
 // artifact main published beside the selection maps, and Publish rekeys a
-// landed run's baseline to the main commit it became. NewCommand is
-// infraweave-lab baseline, with merge, fetch and publish.
+// landed run's baseline to the main commit it became. Check reads a
+// baseline back as a coverage gate reads it, so a job that writes one
+// publishes it only when it loads. NewCommand is infraweave-lab baseline,
+// with merge, check, fetch and publish.
 //
 // ref: docs/testing/README.md
 //
@@ -41,7 +43,8 @@
 // asks the same of every entry's commit and writes
 // <cover>/baseline/coverage.out. Publish copies between directories. Fetch
 // lists and downloads one artifact through gh. The merge command prints
-// what came from where as Markdown.
+// what came from where as Markdown. Check reads a baseline directory and
+// writes nothing.
 //
 // # Dependencies
 //

@@ -157,8 +157,8 @@ func newRoot(t tools) *cobra.Command {
 			"    shard to pass (fips-gate);\n" +
 			"  - decides whether a scheduled job has something to run, because something it\n" +
 			"    covers changed since its last pass (changed);\n" +
-			"  - merges a run's coverage with main's coverage baseline, and fetches and\n" +
-			"    publishes the baseline (baseline);\n" +
+			"  - merges a run's coverage with main's coverage baseline, and checks, fetches\n" +
+			"    and publishes the baseline (baseline);\n" +
 			"  - packs what a job used of Go's build and test cache, for main to publish\n" +
 			"    (gocache).\n\n" +
 			"Every setting is a flag, an INFRAWEAVE_LAB_* environment variable or a key of the\n" +
