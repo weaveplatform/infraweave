@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-const appHookContext = "infraweave/vcs-lab/github-app-webhook/v1"
+const appHookContext = "infraweave/vcs-provider-integration/github-app-webhook/v2"
 
 // ErrAppKey refuses malformed or weak lab credentials without revealing them.
 var ErrAppKey = errors.New("vcs lab: invalid GitHub App key")
@@ -79,5 +79,5 @@ func DeriveAppKey(appID string, encoded []byte) (AppKey, error) {
 	fingerprint := sha256.Sum256(public)
 	metadata := append([]byte(appHookContext+"/"+strconv.FormatInt(id, 10)+"\x00"), public...)
 	readiness := sha256.Sum256(metadata)
-	return AppKey{secret: hex.EncodeToString(derived), Fingerprint: hex.EncodeToString(fingerprint[:]), Readiness: "v1:" + hex.EncodeToString(readiness[:])}, nil
+	return AppKey{secret: hex.EncodeToString(derived), Fingerprint: hex.EncodeToString(fingerprint[:]), Readiness: "v2:" + hex.EncodeToString(readiness[:])}, nil
 }
