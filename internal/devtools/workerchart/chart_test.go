@@ -438,6 +438,32 @@ func TestUnitWorkerChartConfiguresTheController(t *testing.T) {
 	if dep.Spec.Template.Labels["azure.workload.identity/use"] != "true" {
 		t.Fatalf("pod labels = %v", dep.Spec.Template.Labels)
 	}
+	// A worker-generated Google Cloud integration's exchange reaches the
+	// endpoints the chart names, and only over https.
+	endpoints := values()
+	endpoints["cloud"] = map[string]any{
+		"aws": map[string]any{"identity": "default", "roleArn": ""},
+		"gcp": map[string]any{"stsEndpoint": "https://sts.example", "iamCredentialsEndpoint": "https://iamcredentials.example"},
+	}
+	rel, err = render(t, "alpha", releaseNamespace, endpoints)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cm = decode[*corev1.ConfigMap](t, find(t, objects(t, rel), "ConfigMap", releaseNamespace, "alpha-worker-controller"))
+	if err := os.WriteFile(path, []byte(cm.Data["worker-controller.yaml"]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = controller.LoadSettings(flags); err != nil || s.Cloud.GCP.STSEndpoint != "https://sts.example" ||
+		s.Cloud.GCP.IAMCredentialsEndpoint != "https://iamcredentials.example" {
+		t.Fatalf("the Google Cloud endpoints = %+v, %v", s.Cloud.GCP, err)
+	}
+	endpoints["cloud"] = map[string]any{
+		"aws": map[string]any{"identity": "default", "roleArn": ""},
+		"gcp": map[string]any{"stsEndpoint": "http://sts.example"},
+	}
+	if _, err := render(t, "alpha", releaseNamespace, endpoints); err == nil {
+		t.Fatal("an http Security Token Service endpoint rendered")
+	}
 	gcp["cloud"] = map[string]any{"aws": map[string]any{"identity": "aws", "roleArn": ""}}
 	if _, err := render(t, "alpha", releaseNamespace, gcp); err == nil {
 		t.Fatal("an unknown AWS identity rendered")

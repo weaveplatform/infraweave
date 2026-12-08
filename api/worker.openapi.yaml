@@ -1139,6 +1139,8 @@ components:
             The roles the run's worker assumes for this phase, one for each cloud integration that assumes its role on the worker and serves the phase. The worker hands the run the credentials each assumption issues as AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SECURITY_TOKEN and AWS_SESSION_TOKEN, except a name one of environment sets, and masks them; an assumption that fails fails the phase in preparation, naming the integration. Absent when none applies.
         azureExchange:
           $ref: '#/components/schemas/RunSpecAzureExchange'
+        gcpExchange:
+          $ref: '#/components/schemas/RunSpecGcpExchange'
         sealed:
           type: string
           format: byte
@@ -1165,10 +1167,7 @@ components:
           type: string
           description: The application ID of the integration's Entra application.
         identityProvider:
-          type: string
-          enum: [AZURE_MANAGED_IDENTITY, GCP_SERVICE_ACCOUNT, AWS_IAM_ROLE]
-          description: >-
-            Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or its AKS workload identity; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken.
+          $ref: '#/components/schemas/RunSpecIdentityProvider'
     RunSpecCloudAssumption:
       description: >-
         A role the run's worker assumes. None of its members is a secret.
@@ -1268,6 +1267,47 @@ components:
           type: string
           format: byte
           description: The file's content. Absent when the file is write-only.
+    RunSpecGcpExchange:
+      description: >-
+        The Google Cloud token exchange the run's worker makes for this phase, for a Google Cloud integration whose access tokens the worker generates. The worker obtains its identity's token from identityProvider, for https: followed by audience, or for tokenAudience when identityProvider is AZURE_MANAGED_IDENTITY; exchanges it at Google's Security Token Service for a federated token with audience; uses that token once to call IAM Credentials' generateAccessToken on serviceAccount with scopes for lifetimeSeconds; and hands the run the access token in GOOGLE_OAUTH_ACCESS_TOKEN, masked, unless environment sets that name. The federated token never reaches the run. A refusal at either call fails the phase in preparation, naming the integration, the stage and Google's error. None of its members is a secret. Absent when no such integration serves the phase.
+      type: object
+      additionalProperties: false
+      required: [integrationId, integration, audience, serviceAccount, scopes, lifetimeSeconds, identityProvider]
+      properties:
+        integrationId:
+          type: string
+          maxLength: 26
+          description: The ID of the stack the integration belongs to.
+        integration:
+          type: string
+          description: The Google Cloud integration's name, which a failure names.
+        audience:
+          type: string
+          description: >-
+            The workload identity provider's audience, //iam.googleapis.com/ followed by its full resource name, which the exchange names.
+        serviceAccount:
+          type: string
+          description: The email of the customer's service account the worker impersonates.
+        scopes:
+          type: array
+          items:
+            type: string
+          description: The OAuth scopes of the access token the run receives.
+        lifetimeSeconds:
+          type: integer
+          format: int32
+          description: How long the access token the run receives lasts, in seconds.
+        tokenAudience:
+          type: string
+          description: >-
+            The audience of the identity token an AZURE_MANAGED_IDENTITY pool's worker presents: an application ID URI the provider allows. Absent for the other providers.
+        identityProvider:
+          $ref: '#/components/schemas/RunSpecIdentityProvider'
+    RunSpecIdentityProvider:
+      type: string
+      enum: [AZURE_MANAGED_IDENTITY, GCP_SERVICE_ACCOUNT, AWS_IAM_ROLE]
+      description: >-
+        Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or its AKS workload identity; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken.
     RunSpecRun:
       description: The run.
       type: object

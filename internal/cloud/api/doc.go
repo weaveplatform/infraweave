@@ -2,8 +2,8 @@
 // the port a run's phase reads its cloud credentials through, with
 // PhaseRequest naming the phase by its Scope and Phase holding the
 // Variable list it receives, the Assumption list its private worker
-// makes, or the AzureExchange its worker makes with its own identity,
-// naming the IdentityProvider of its pool; AWSVariables, the names of the
+// makes, or the AzureExchange and the GCPExchange its worker makes with its
+// own identity, naming the IdentityProvider of its pool; AWSVariables, the names of the
 // computed AWS credential variables; and the names of the computed Azure
 // ones, ARMClientID to ARMOIDCToken, with OIDCTokenPath, where a run's
 // container reads its OIDC federation token; and GCPAccessToken, with

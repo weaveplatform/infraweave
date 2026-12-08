@@ -5772,10 +5772,18 @@ components:
             Is this integration activated. If not, serviceAccountEmail is null and
             tokenScopes is empty.
           type: boolean
+        generateCredentialsInWorker:
+          description: |-
+            Whether the stack's private worker generates each run's access token,
+            impersonating the customer's service account through
+            workloadIdentityProvider, instead of the installation minting it. False
+            when the integration is not activated.
+          type: boolean
         serviceAccountEmail:
           description: |-
-            Email of the Google Cloud service account created for this stack. Runs
-            and tasks receive a temporary access token for this account.
+            Email of the Google Cloud service account created for this stack, or the
+            customer's own service account when generateCredentialsInWorker is
+            true. Runs and tasks receive a temporary access token for this account.
           nullable: true
           type: string
         tokenScopes:
@@ -5785,8 +5793,16 @@ components:
           items:
             type: string
           type: array
+        workloadIdentityProvider:
+          description: |-
+            The full resource name of the customer's workload identity pool provider
+            the worker exchanges its pool's identity through; null unless
+            generateCredentialsInWorker is true.
+          nullable: true
+          type: string
       required:
         - activated
+        - generateCredentialsInWorker
         - tokenScopes
       type: object
       x-graphql-type: StackIntegrationGcp

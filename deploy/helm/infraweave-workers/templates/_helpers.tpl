@@ -215,6 +215,17 @@ worker_controller:
       {{- with .Values.cloud.aws.audience }}
       audience: {{ . | quote }}
       {{- end }}
+    {{- with .Values.cloud.gcp }}
+    {{- if or .stsEndpoint .iamCredentialsEndpoint }}
+    gcp:
+      {{- with .stsEndpoint }}
+      sts_endpoint: {{ . | quote }}
+      {{- end }}
+      {{- with .iamCredentialsEndpoint }}
+      iamcredentials_endpoint: {{ . | quote }}
+      {{- end }}
+    {{- end }}
+    {{- end }}
   log:
     level: {{ .Values.controller.log.level | quote }}
     format: {{ .Values.controller.log.format | quote }}

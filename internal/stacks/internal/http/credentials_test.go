@@ -94,31 +94,41 @@ func TestUnitRuntimeConfigCredentials(t *testing.T) {
 
 // TestUnitStackIntegrationsAnswerTheGCPIntegration checks that a
 // stack's integrations answer its Google Cloud integration activated with
-// its account and scopes, and that a stack without one or drift detection
-// answers no integrations.
+// its account and scopes, and its provider when its worker generates the
+// token, and that a stack without one or drift detection answers no
+// integrations.
 func TestUnitStackIntegrationsAnswerTheGCPIntegration(t *testing.T) {
 	t.Parallel()
 	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
 	server.BindConfiguration(storedConfig{})
 	account := kernel.NewAccountID()
-	integrated, bare := kernel.NewULID(), kernel.NewULID()
+	integrated, bare, worker := kernel.NewULID(), kernel.NewULID(), kernel.NewULID()
 	stacks := []core.Stack{
 		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: integrated, Slug: "a", Space: account.ULID}, VendorConfig: []byte(`{}`)}},
 		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: bare, Slug: "b", Space: account.ULID}, VendorConfig: []byte(`{}`)}},
+		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: worker, Slug: "c", Space: account.ULID}, VendorConfig: []byte(`{}`)}},
 	}
 	email := "iw-a@installation.iam.gserviceaccount.com"
 	scopes := []string{"https://www.googleapis.com/auth/compute"}
+	provider := "projects/123/locations/global/workloadIdentityPools/workers/providers/aws-hosts"
 	server.BindCredentials(credentialReader{gcp: map[kernel.ULID]stacksapi.GCPIntegration{
 		integrated: {ServiceAccountEmail: email, TokenScopes: scopes},
+		worker:     {ServiceAccountEmail: "deploy@customer.iam.gserviceaccount.com", TokenScopes: scopes, Worker: true, WorkloadIdentityProvider: provider},
 	}})
 	views, err := server.views(t.Context(), kernel.Principal{AccountID: account}, stacks...)
-	if err != nil || len(views) != 2 {
+	if err != nil || len(views) != 3 {
 		t.Fatal(views, err)
 	}
 	in := views[0].Integrations
 	if in == nil || !in.Gcp.Activated || in.Gcp.ServiceAccountEmail == nil || *in.Gcp.ServiceAccountEmail != email ||
-		!slices.Equal(in.Gcp.TokenScopes, scopes) || in.DriftDetection != nil {
+		!slices.Equal(in.Gcp.TokenScopes, scopes) || in.DriftDetection != nil || in.Gcp.GenerateCredentialsInWorker ||
+		in.Gcp.WorkloadIdentityProvider != nil {
 		t.Fatalf("integrations = %+v", in)
+	}
+	// A worker-generated integration names the customer's provider.
+	if w := views[2].Integrations; w == nil || !w.Gcp.GenerateCredentialsInWorker || w.Gcp.WorkloadIdentityProvider == nil ||
+		*w.Gcp.WorkloadIdentityProvider != provider {
+		t.Fatalf("a worker's integrations = %+v", w)
 	}
 	if views[1].Integrations != nil {
 		t.Fatalf("a stack without integrations answers %+v", views[1].Integrations)

@@ -10146,19 +10146,43 @@ type StackIntegrationGcp struct {
 	// tokenScopes is empty.
 	Activated bool `json:"activated"`
 
-	// ServiceAccountEmail Email of the Google Cloud service account created for this stack. Runs
-	// and tasks receive a temporary access token for this account.
+	// GenerateCredentialsInWorker Whether the stack's private worker generates each run's access token,
+	// impersonating the customer's service account through
+	// workloadIdentityProvider, instead of the installation minting it. False
+	// when the integration is not activated.
+	GenerateCredentialsInWorker bool `json:"generateCredentialsInWorker"`
+
+	// ServiceAccountEmail Email of the Google Cloud service account created for this stack, or the
+	// customer's own service account when generateCredentialsInWorker is
+	// true. Runs and tasks receive a temporary access token for this account.
 	ServiceAccountEmail *string `json:"serviceAccountEmail,omitempty"`
 
 	// TokenScopes The scopes of each run's access token for the service account. It is
 	// empty when the integration is not activated.
 	TokenScopes []string `json:"tokenScopes"`
+
+	// WorkloadIdentityProvider The full resource name of the customer's workload identity pool provider
+	// the worker exchanges its pool's identity through; null unless
+	// generateCredentialsInWorker is true.
+	WorkloadIdentityProvider *string `json:"workloadIdentityProvider,omitempty"`
 }
 
 // StackIntegrationGcpCreateRequest The arguments of stackIntegrationGcpCreate not carried in the path.
 type StackIntegrationGcpCreateRequest struct {
+	// Audience The audience the worker requests its identity's token for when the stack's worker pool declares AZURE_MANAGED_IDENTITY: an application ID URI of an Entra application, which the workload identity provider names among its allowed audiences. Refused unless generateCredentialsInWorker is true; a run of a stack whose pool declares AZURE_MANAGED_IDENTITY fails in preparation without it.
+	Audience *string `json:"audience,omitempty"`
+
+	// GenerateCredentialsInWorker Whether the stack's private worker generates each run's access token instead of the installation. With true, the installation creates no service account and needs no Google Cloud project of its own: before each phase the worker exchanges its pool's identity at Google's Security Token Service through workloadIdentityProvider, impersonates serviceAccountEmail with tokenScopes and hands the run GOOGLE_OAUTH_ACCESS_TOKEN. Switching an existing integration between the modes is refused; delete it first.
+	GenerateCredentialsInWorker *bool `json:"generateCredentialsInWorker,omitempty"`
+
+	// ServiceAccountEmail The customer's service account the worker impersonates, which grants the pool's identity roles/iam.workloadIdentityUser. Required when generateCredentialsInWorker is true and refused otherwise.
+	ServiceAccountEmail *string `json:"serviceAccountEmail,omitempty"`
+
 	// TokenScopes The OAuth scopes each run's access token for the stack's service account carries: at least one, each an https://www.googleapis.com/auth/ URL, none empty or repeated.
 	TokenScopes []string `json:"tokenScopes"`
+
+	// WorkloadIdentityProvider The full resource name of the customer's workload identity pool provider that trusts the pool's identity, projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>. Required when generateCredentialsInWorker is true and refused otherwise.
+	WorkloadIdentityProvider *string `json:"workloadIdentityProvider,omitempty"`
 }
 
 // StackIntegrationSlack Slack integration - with that set up, a Stack or Module can send notifications
@@ -20564,7 +20588,7 @@ type ClientInterface interface {
 
 	// StackIntegrationGcpCreateWithBody Create the stack's Google Cloud service account
 	//
-	// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+	// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. With generateCredentialsInWorker, the stack's private worker obtains the token instead, impersonating the customer's own service account through the customer's workload identity provider, and the installation holds no Google Cloud credential for the stack. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -20575,7 +20599,7 @@ type ClientInterface interface {
 
 	// StackIntegrationGcpCreate Create the stack's Google Cloud service account
 	//
-	// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+	// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. With generateCredentialsInWorker, the stack's private worker obtains the token instead, impersonating the customer's own service account through the customer's workload identity provider, and the installation holds no Google Cloud credential for the stack. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -31215,7 +31239,7 @@ func (c *Client) StackIntegrationGcpDelete(ctx context.Context, stackId string, 
 
 // StackIntegrationGcpCreateWithBody Create the stack's Google Cloud service account
 //
-// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. With generateCredentialsInWorker, the stack's private worker obtains the token instead, impersonating the customer's own service account through the customer's workload identity provider, and the installation holds no Google Cloud credential for the stack. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
 //
 // Takes any type of body and a specified content type.
 //
@@ -31235,7 +31259,7 @@ func (c *Client) StackIntegrationGcpCreateWithBody(ctx context.Context, stackId 
 
 // StackIntegrationGcpCreate Create the stack's Google Cloud service account
 //
-// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. With generateCredentialsInWorker, the stack's private worker obtains the token instead, impersonating the customer's own service account through the customer's workload identity provider, and the installation holds no Google Cloud credential for the stack. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -64332,7 +64356,7 @@ type ClientWithResponsesInterface interface {
 
 	// StackIntegrationGcpCreateWithBodyWithResponse Create the stack's Google Cloud service account
 	//
-	// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+	// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. With generateCredentialsInWorker, the stack's private worker obtains the token instead, impersonating the customer's own service account through the customer's workload identity provider, and the installation holds no Google Cloud credential for the stack. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -64343,7 +64367,7 @@ type ClientWithResponsesInterface interface {
 
 	// StackIntegrationGcpCreateWithResponse Create the stack's Google Cloud service account
 	//
-	// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+	// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. With generateCredentialsInWorker, the stack's private worker obtains the token instead, impersonating the customer's own service account through the customer's workload identity provider, and the installation holds no Google Cloud credential for the stack. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -121894,7 +121918,7 @@ func (c *ClientWithResponses) StackIntegrationGcpDeleteWithResponse(ctx context.
 
 // StackIntegrationGcpCreateWithBodyWithResponse Create the stack's Google Cloud service account
 //
-// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. With generateCredentialsInWorker, the stack's private worker obtains the token instead, impersonating the customer's own service account through the customer's workload identity provider, and the installation holds no Google Cloud credential for the stack. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -121911,7 +121935,7 @@ func (c *ClientWithResponses) StackIntegrationGcpCreateWithBodyWithResponse(ctx 
 
 // StackIntegrationGcpCreateWithResponse Create the stack's Google Cloud service account
 //
-// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
+// Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting it again keeps the service account and replaces the scopes. The customer grants the account roles in their own projects. With generateCredentialsInWorker, the stack's private worker obtains the token instead, impersonating the customer's own service account through the customer's workload identity provider, and the installation holds no Google Cloud credential for the stack. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

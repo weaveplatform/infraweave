@@ -69,7 +69,7 @@ type Assumption struct {
 }
 
 // IdentityProvider is where a worker obtains its own platform identity's
-// token for an AzureExchange, as its pool declares: the managed identity
+// token for an AzureExchange or a GCPExchange, as its pool declares: the managed identity
 // of its Azure host, a Google Cloud host's service account, or an AWS
 // host's IAM role.
 type IdentityProvider string
@@ -96,16 +96,41 @@ type AzureExchange struct {
 	Provider        IdentityProvider
 }
 
+// GCPExchange is the Google Cloud token exchange a private worker makes
+// for a phase, for a Google Cloud integration whose tokens the worker
+// generates: the stack's ID and the integration's name, which a failure
+// names; Audience, the workload identity provider's audience at Google's
+// Security Token Service, //iam.googleapis.com/ and the provider's full
+// resource name; the customer's ServiceAccount it impersonates with
+// Scopes for LifetimeSeconds; TokenAudience, the audience an
+// AZURE_MANAGED_IDENTITY pool's identity token is requested for; and the
+// Provider the worker's identity token comes from. The worker hands the
+// run the access token in GCPAccessToken. None of it is a secret.
+//
+// ref: decision 0006 § "Google Cloud integration credentials"
+type GCPExchange struct {
+	Integration     kernel.ULID
+	IntegrationName string
+	Audience        string
+	ServiceAccount  string
+	Scopes          []string
+	LifetimeSeconds int32
+	TokenAudience   string
+	Provider        IdentityProvider
+}
+
 // Phase is what a phase receives of the stack's cloud integrations: the
 // Environment its credentials are handed over in when the server assumes
 // the role, or the WorkerAssumptions its private worker makes when the
-// integration assumes its role there, and the AzureExchange its private
+// integration assumes its role there, the AzureExchange its private
 // worker makes for an Azure integration that trusts the worker's
-// identity; each empty when no attachment serves the phase's side.
+// identity, and the GCPExchange it makes for a Google Cloud integration
+// whose tokens it generates; each empty when nothing serves the phase.
 type Phase struct {
 	Environment       []Variable
 	WorkerAssumptions []Assumption
 	AzureExchange     *AzureExchange
+	GCPExchange       *GCPExchange
 }
 
 // The computed environment variables a phase receives the AWS credentials

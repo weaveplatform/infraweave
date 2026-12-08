@@ -116,6 +116,12 @@ func TestUnitProtocolRunSpec(t *testing.T) {
 				Integration: integration, IntegrationName: "Azure", TenantID: "9a9b9c9d-0000-1111-2222-333344445555",
 				ClientID: "5a5b5c5d-6666-7777-8888-999900001111", Provider: workersapi.IdentityGCPServiceAccount,
 			},
+			GCPExchange: &workersapi.GCPExchange{
+				Integration: stackID, IntegrationName: "gcp:infra",
+				Audience:       "//iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/workers/providers/azure-hosts",
+				ServiceAccount: "deploy@customer.iam.gserviceaccount.com", Scopes: []string{"https://www.googleapis.com/auth/compute"},
+				LifetimeSeconds: 3600, TokenAudience: "api://infraweave-gcp", Provider: workersapi.IdentityAzureManaged,
+			},
 		},
 	}})
 	code, body := f.get(t, "/runs/"+run.String()+"/spec", "run."+run.String())
@@ -212,6 +218,12 @@ func TestUnitProtocolRunSpec(t *testing.T) {
 			"integrationId": integration.String(), "integration": "Azure",
 			"tenantId": "9a9b9c9d-0000-1111-2222-333344445555", "clientId": "5a5b5c5d-6666-7777-8888-999900001111",
 			"identityProvider": "GCP_SERVICE_ACCOUNT",
+		},
+		"gcpExchange": map[string]any{
+			"integrationId": stackID.String(), "integration": "gcp:infra",
+			"audience":       "//iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/workers/providers/azure-hosts",
+			"serviceAccount": "deploy@customer.iam.gserviceaccount.com", "scopes": []any{"https://www.googleapis.com/auth/compute"},
+			"lifetimeSeconds": 3600.0, "tokenAudience": "api://infraweave-gcp", "identityProvider": "AZURE_MANAGED_IDENTITY",
 		},
 	}
 	if !reflect.DeepEqual(body, want) {

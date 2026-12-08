@@ -29,6 +29,13 @@
 // or as the installation's service account their AWS role's or managed
 // identity's token impersonates; steps check the accounts the project
 // holds and the tokens it issued, whose digests the runs' hooks print.
+// A stack's Google Cloud integration that generates its credentials in
+// the worker reaches the same fake as the customer's Security Token
+// Service and IAM Credentials, which only the launchers call: steps add
+// the provider that trusts the launchers' AWS role, Azure managed
+// identity or Google service account, and the service account it may
+// impersonate, and check that every exchange took a verified token of
+// that identity.
 //
 // # Input and output
 //
@@ -49,7 +56,9 @@
 // endpoints on the host's loopback too, and the steps set the servers'
 // GCE_METADATA_HOST, IDENTITY_ENDPOINT, AWS_CONTAINER_CREDENTIALS_FULL_URI
 // and cloud identity settings and the launchers'
-// INFRAWEAVE_LAUNCHER_CLOUD_AWS_* environment.
+// INFRAWEAVE_LAUNCHER_CLOUD_AWS_* and INFRAWEAVE_LAUNCHER_CLOUD_GCP_*
+// environment, the latter with the fake's certificate in the CA file the
+// launchers trust.
 //
 // # Dependencies
 //

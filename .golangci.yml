@@ -250,6 +250,7 @@ linters:
             - github.com/weaveplatform/infraweave/internal/agent/
             - github.com/weaveplatform/infraweave/internal/cloud/awsfake$
             - github.com/weaveplatform/infraweave/internal/cloud/entrafake$
+            - github.com/weaveplatform/infraweave/internal/cloud/gcpfake$
             - github.com/weaveplatform/infraweave/internal/cloud/identityfake$
         # The declared graph of which domain may import which, written only
         # here (repo-layout.md, "Declared graph"): one rule per domain, which

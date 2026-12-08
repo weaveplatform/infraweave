@@ -8,13 +8,18 @@ import (
 )
 
 // StackIntegrationGcpCreate gives a stack its Google Cloud integration, or
-// replaces its scopes.
+// replaces its scopes and members.
 func (s Server) StackIntegrationGcpCreate(ctx context.Context, req api.StackIntegrationGcpCreateRequestObject) (api.StackIntegrationGcpCreateResponseObject, error) {
 	p, err := principal(ctx)
 	if err != nil {
 		return nil, err
 	}
-	i, err := s.svc.SetGCP(ctx, p, req.StackId, core.GCPInput{TokenScopes: req.Body.TokenScopes})
+	b := req.Body
+	i, err := s.svc.SetGCP(ctx, p, req.StackId, core.GCPInput{
+		TokenScopes: b.TokenScopes, Worker: deref(b.GenerateCredentialsInWorker),
+		WorkloadIdentityProvider: deref(b.WorkloadIdentityProvider), ServiceAccountEmail: deref(b.ServiceAccountEmail),
+		Audience: deref(b.Audience),
+	})
 	if err != nil {
 		return nil, cloudError(err)
 	}
@@ -22,7 +27,8 @@ func (s Server) StackIntegrationGcpCreate(ctx context.Context, req api.StackInte
 }
 
 // StackIntegrationGcpDelete deletes a stack's Google Cloud integration
-// with its service account and answers it not activated.
+// with the service account the installation created for it and answers it
+// not activated.
 func (s Server) StackIntegrationGcpDelete(ctx context.Context, req api.StackIntegrationGcpDeleteRequestObject) (api.StackIntegrationGcpDeleteResponseObject, error) {
 	p, err := principal(ctx)
 	if err != nil {
@@ -35,11 +41,19 @@ func (s Server) StackIntegrationGcpDelete(ctx context.Context, req api.StackInte
 }
 
 // gcpView is a stack's Google Cloud integration i as the API answers it,
-// activated when found; one not found answers no account and no scopes.
+// activated when found, naming its provider when its worker generates the
+// token; one not found answers no account and no scopes.
 func gcpView(i core.GCPIntegration, found bool) api.StackIntegrationGcp {
 	if !found {
 		return api.StackIntegrationGcp{TokenScopes: []string{}}
 	}
 	email := i.ServiceAccountEmail
-	return api.StackIntegrationGcp{Activated: true, ServiceAccountEmail: &email, TokenScopes: i.TokenScopes}
+	v := api.StackIntegrationGcp{
+		Activated: true, ServiceAccountEmail: &email, TokenScopes: i.TokenScopes, GenerateCredentialsInWorker: i.Worker,
+	}
+	if i.Worker {
+		provider := i.WorkloadIdentityProvider
+		v.WorkloadIdentityProvider = &provider
+	}
+	return v
 }

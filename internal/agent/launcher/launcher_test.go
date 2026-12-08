@@ -83,6 +83,9 @@ type world struct {
 	// azure exchanges the worker's identity for the runs' Azure
 	// integrations.
 	azure *fakeAzure
+	// gcp exchanges the worker's identity for the runs' Google Cloud
+	// integrations.
+	gcp *fakeGCP
 }
 
 func newWorld(t *testing.T) *world {
@@ -94,7 +97,7 @@ func newWorld(t *testing.T) *world {
 	return &world{
 		pool: pool, srv: agenttest.NewServer(pool), exec: agenttest.NewExecutor(),
 		sources: &fakeSources{}, tools: &fakeTools{}, dir: t.TempDir(), log: &logs{}, cloud: &fakeCloud{},
-		azure: &fakeAzure{},
+		azure: &fakeAzure{}, gcp: &fakeGCP{},
 	}
 }
 
@@ -116,7 +119,7 @@ func (w *world) launcher(t *testing.T) *launcher.Launcher {
 		Tools:   w.tools,
 		Log:     slog.New(slog.NewTextHandler(w.log, nil)),
 		Version: "1.2.3", OS: "linux", Arch: "arm64", Store: w.store, Inputs: w.inputs, Cloud: w.cloud,
-		Azure: w.azure,
+		Azure: w.azure, GCP: w.gcp,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -687,6 +690,113 @@ func TestUnitLauncherExchangesTheWorkersAzureIdentity(t *testing.T) {
 		if len(w.exec.Jobs()) != 2 {
 			t.Fatal("a refused exchange started the run")
 		}
+		r.stop(t)
+	})
+}
+
+// fakeGCP records each exchange it was asked, and answers vars or err.
+type fakeGCP struct {
+	mu    sync.Mutex
+	asked []wire.RunSpecGcpExchange
+	vars  map[string]string
+	err   error
+}
+
+func (f *fakeGCP) Exchange(_ context.Context, x wire.RunSpecGcpExchange) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, x)
+	return maps.Clone(f.vars), f.err
+}
+
+func gcpExchange() *wire.RunSpecGcpExchange {
+	return &wire.RunSpecGcpExchange{
+		IntegrationId: "01JC0000000000000000000002", Integration: "gcp:infra",
+		Audience:       "//iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/workers/providers/aws",
+		ServiceAccount: "deploy@customer.iam.gserviceaccount.com", Scopes: []string{"https://www.googleapis.com/auth/cloud-platform"},
+		LifetimeSeconds: 3600, IdentityProvider: wire.AWSIAMROLE,
+	}
+}
+
+// TestUnitLauncherExchangesTheWorkersGCPIdentity checks that the
+// Google Cloud exchange a run's specification names is made before the
+// run starts, and its access token reaches the run as a write-only variable,
+// whose value the handoff's secrets carry; a refused exchange fails the
+// run in preparation with the exchange's failure as its note.
+func TestUnitLauncherExchangesTheWorkersGCPIdentity(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.gcp.vars = map[string]string{"GOOGLE_OAUTH_ACCESS_TOKEN": "ya29.worker"}
+		r := w.start(t)
+		run := newRun("run-1", wire.AssignmentStatePREPARING, "")
+		run.Spec.GcpExchange = gcpExchange()
+		w.queue(t, run)
+		jobs := w.exec.Jobs()
+		if len(jobs) != 1 {
+			t.Fatalf("jobs: %+v, reports %+v", jobs, w.srv.Reports())
+		}
+		h, err := handoff.Read(bytes.NewReader(jobs[0].Handoff))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []wire.RunSpecVariable{{Name: "GOOGLE_OAUTH_ACCESS_TOKEN", WriteOnly: true}}
+		if !reflect.DeepEqual(h.Spec.Environment, want) || h.Secrets.Environment["GOOGLE_OAUTH_ACCESS_TOKEN"] != "ya29.worker" {
+			t.Fatalf("environment = %+v, secrets %v", h.Spec.Environment, h.Secrets.Environment)
+		}
+		if len(w.gcp.asked) != 1 || !reflect.DeepEqual(w.gcp.asked[0], *gcpExchange()) {
+			t.Fatalf("asked %+v", w.gcp.asked)
+		}
+		w.exec.Container("worker-1").End(ended(0, wire.Exited))
+		synctest.Wait()
+		w.wantPoll(t, false, "run-1", &wire.ContainerExit{Code: 0, Reason: wire.Exited})
+		w.answer(wire.PollResult{})
+		w.wantPoll(t, false, "", nil)
+
+		w.gcp.err = errors.New("Google Cloud integration gcp:infra could not impersonate the service account " +
+			"deploy@customer.iam.gserviceaccount.com: IAM Credentials refused it with 403 PERMISSION_DENIED.")
+		run = newRun("run-2", wire.AssignmentStatePREPARING, "")
+		run.Spec.GcpExchange = gcpExchange()
+		w.queue(t, run)
+		reports := w.srv.Reports()
+		last := reports[len(reports)-1]
+		if last.Report.Event != wire.Failed || last.Report.Details == nil || *last.Report.Details != w.gcp.err.Error() {
+			t.Fatalf("reports: %+v", reports)
+		}
+		if len(w.exec.Jobs()) != 1 {
+			t.Fatal("a refused exchange started the run")
+		}
+		r.stop(t)
+	})
+}
+
+// TestUnitTheRunsOwnGCPTokenIsLeftAlone checks that a run whose
+// environment sets GOOGLE_OAUTH_ACCESS_TOKEN keeps that value, and the
+// token the exchange generated reaches neither its environment nor its
+// secrets.
+func TestUnitTheRunsOwnGCPTokenIsLeftAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.gcp.vars = map[string]string{"GOOGLE_OAUTH_ACCESS_TOKEN": "ya29.worker"}
+		r := w.start(t)
+		run := newRun("run-1", wire.AssignmentStatePREPARING, "")
+		run.Spec.GcpExchange = gcpExchange()
+		mine := "ya29.mine"
+		run.Spec.Environment = []wire.RunSpecVariable{{Name: "GOOGLE_OAUTH_ACCESS_TOKEN", Value: &mine}}
+		w.queue(t, run)
+		jobs := w.exec.Jobs()
+		if len(jobs) != 1 {
+			t.Fatalf("jobs: %+v, reports %+v", jobs, w.srv.Reports())
+		}
+		h, err := handoff.Read(bytes.NewReader(jobs[0].Handoff))
+		if err != nil || len(h.Spec.Environment) != 1 || *h.Spec.Environment[0].Value != "ya29.mine" ||
+			h.Secrets.Environment["GOOGLE_OAUTH_ACCESS_TOKEN"] != "" {
+			t.Fatalf("environment %+v, secrets %v, %v", h.Spec.Environment, h.Secrets.Environment, err)
+		}
+		w.exec.Container("worker-1").End(ended(0, wire.Exited))
+		synctest.Wait()
+		w.wantPoll(t, false, "run-1", &wire.ContainerExit{Code: 0, Reason: wire.Exited})
+		w.answer(wire.PollResult{})
+		w.wantPoll(t, false, "", nil)
 		r.stop(t)
 	})
 }

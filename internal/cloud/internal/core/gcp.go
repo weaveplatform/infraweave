@@ -1,11 +1,13 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -17,11 +19,13 @@ import (
 )
 
 // GCPIntegration is a stack's Google Cloud integration: the service
-// account the installation created for the stack in its own project,
-// whose access tokens, with TokenScopes, the stack's runs receive.
-// Worker and WorkloadIdentityProvider describe an integration whose
-// stack's private worker generates the token instead; every integration
-// the server mints for has Worker false and no provider.
+// account whose access tokens, with TokenScopes, the stack's runs
+// receive. The server mints them for an account the installation created
+// for the stack in its own project, whose unique ID it keeps, when Worker
+// is false; when Worker is true the stack's private worker generates them
+// for the customer's own account, exchanging its pool's identity through
+// the customer's WorkloadIdentityProvider, requesting an Azure managed
+// identity's token for Audience.
 type GCPIntegration struct {
 	Account                  kernel.AccountID
 	Stack                    kernel.ULID
@@ -30,14 +34,22 @@ type GCPIntegration struct {
 	ServiceAccountUniqueID   string
 	TokenScopes              []string
 	WorkloadIdentityProvider string
+	Audience                 string
 	Created                  time.Time
 	Updated                  time.Time
 	Version                  int64
 }
 
-// GCPInput is what a create of a stack's Google Cloud integration sets.
+// GCPInput is what a create of a stack's Google Cloud integration sets:
+// its scopes, and with Worker, the customer's provider and service
+// account and the audience of an Azure managed identity's token, which
+// the server-minted mode refuses.
 type GCPInput struct {
-	TokenScopes []string
+	TokenScopes              []string
+	Worker                   bool
+	WorkloadIdentityProvider string
+	ServiceAccountEmail      string
+	Audience                 string
 }
 
 // ServiceAccount is a Google service account the installation created:
@@ -163,9 +175,9 @@ const scopePrefix = "https://www.googleapis.com/auth/"
 // gcpInvalidDetail is the detail of an input the rules refuse.
 const gcpInvalidDetail = "The Google Cloud integration is refused."
 
-// checkScopes refuses scopes that are none, an empty or repeated one, or
-// one that is not a Google Cloud API's OAuth scope.
-func checkScopes(scopes []string) error {
+// scopeErrors are the refusals of scopes that are none, an empty or
+// repeated one, or one that is not a Google Cloud API's OAuth scope.
+func scopeErrors(scopes []string) []kernel.FieldError {
 	var errs []kernel.FieldError
 	if len(scopes) == 0 {
 		errs = append(errs, kernel.FieldError{
@@ -187,10 +199,89 @@ func checkScopes(scopes []string) error {
 			errs = append(errs, kernel.FieldError{Pointer: at, Reason: kernel.ReasonRule, Message: "The token scope " + sc + " is repeated."})
 		}
 	}
+	return errs
+}
+
+// gcpProvider is a workload identity pool provider's full resource name,
+// with the pool and provider IDs Google Cloud allows: 4 to 32 lower-case
+// letters, digits and hyphens.
+var gcpProvider = regexp.MustCompile(`^projects/\d+/locations/global/workloadIdentityPools/[a-z0-9-]{4,32}/providers/[a-z0-9-]{4,32}$`)
+
+// gcpEmail is a service account's email: an account ID, an @ and a domain,
+// with no space.
+var gcpEmail = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
+
+// checkGCP refuses in's scopes as scopeErrors does, and its
+// worker-generated members by its mode: a provider that is no provider's
+// full resource name, an email that is none, or an audience with a space
+// in the worker-generated mode, where the provider and the email are
+// required; any of the three in the server-minted mode.
+func checkGCP(in GCPInput) error {
+	errs := scopeErrors(in.TokenScopes)
+	if !in.Worker {
+		for _, m := range []struct{ name, value string }{
+			{"workloadIdentityProvider", in.WorkloadIdentityProvider},
+			{"serviceAccountEmail", in.ServiceAccountEmail},
+			{"audience", in.Audience},
+		} {
+			if m.value != "" {
+				errs = append(errs, kernel.FieldError{
+					Pointer: "/" + m.name, Reason: kernel.ReasonRule,
+					Message: "A Google Cloud integration takes " + m.name + " only when generateCredentialsInWorker is true.",
+				})
+			}
+		}
+	} else {
+		switch {
+		case in.WorkloadIdentityProvider == "":
+			errs = append(errs, kernel.FieldError{
+				Pointer: "/workloadIdentityProvider", Reason: kernel.ReasonRequired,
+				Message: "A Google Cloud integration that generates its credentials in the worker needs the workload identity provider that trusts the pool's identity.",
+			})
+		case !gcpProvider.MatchString(in.WorkloadIdentityProvider):
+			errs = append(errs, kernel.FieldError{
+				Pointer: "/workloadIdentityProvider", Reason: kernel.ReasonFormat,
+				Message: "A workload identity provider is its full resource name, projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>.",
+			})
+		}
+		switch {
+		case in.ServiceAccountEmail == "":
+			errs = append(errs, kernel.FieldError{
+				Pointer: "/serviceAccountEmail", Reason: kernel.ReasonRequired,
+				Message: "A Google Cloud integration that generates its credentials in the worker needs the service account it impersonates.",
+			})
+		case !gcpEmail.MatchString(in.ServiceAccountEmail):
+			errs = append(errs, kernel.FieldError{
+				Pointer: "/serviceAccountEmail", Reason: kernel.ReasonFormat,
+				Message: "A service account is named by its email.",
+			})
+		}
+		if strings.ContainsAny(in.Audience, " \t\n") {
+			errs = append(errs, kernel.FieldError{
+				Pointer: "/audience", Reason: kernel.ReasonFormat,
+				Message: "An audience is an application ID URI, with no space.",
+			})
+		}
+	}
 	if len(errs) > 0 {
 		return &kernel.Invalid{Detail: gcpInvalidDetail, Errors: errs}
 	}
 	return nil
+}
+
+// switchRefused is the refusal of a create that would switch i's mode:
+// a server-minted integration's account would be orphaned, so the
+// integration is deleted first, either way.
+func switchRefused(i GCPIntegration) error {
+	msg := "The stack's Google Cloud integration uses a service account the installation created, which switching " +
+		"to generateCredentialsInWorker would leave behind; delete the integration first."
+	if i.Worker {
+		msg = "The stack's Google Cloud integration generates its credentials in the worker; delete the integration " +
+			"before the installation creates a service account for the stack."
+	}
+	return &kernel.Invalid{Detail: gcpInvalidDetail, Errors: []kernel.FieldError{{
+		Pointer: "/generateCredentialsInWorker", Reason: kernel.ReasonRule, Message: msg,
+	}}}
 }
 
 // GCPEnabled reports whether the installation creates Google Cloud
@@ -198,19 +289,24 @@ func checkScopes(scopes []string) error {
 func (s *Service) GCPEnabled() bool { return s.sas != nil }
 
 // SetGCP creates the Google Cloud integration of the stack slug, or
-// replaces its scopes, and answers it. A stack without one gets a
-// service account the installation creates in its project, named for the
-// stack, which a create retried after a lost answer finds again; a stack
-// with one keeps its account. The route has decided
+// replaces its scopes and members, and answers it. In the server-minted
+// mode, a stack without one gets a service account the installation
+// creates in its project, named for the stack, which a create retried
+// after a lost answer finds again, and a stack with one keeps its
+// account. In the worker-generated mode the installation creates nothing
+// and needs no project: the integration names the customer's account and
+// provider. A create in the other mode than the stack's integration is
+// refused, so no created account is left behind. The route has decided
 // STACK_GCP_INTEGRATION_CREATE on the stack; its refusals point into
 // stackIntegrationGcpCreate's body.
 //
 // ref: report 12 § "5. GCP service-account integration (deprecated)"
+// ref: decision 0006 § "Google Cloud integration credentials"
 func (s *Service) SetGCP(ctx context.Context, p kernel.Principal, slug string, in GCPInput) (GCPIntegration, error) {
-	if s.sas == nil {
+	if !in.Worker && s.sas == nil {
 		return GCPIntegration{}, ErrGCPUnsupported
 	}
-	if err := checkScopes(in.TokenScopes); err != nil {
+	if err := checkGCP(in); err != nil {
 		return GCPIntegration{}, err
 	}
 	st, err := s.stack(ctx, p.AccountID, slug)
@@ -218,7 +314,11 @@ func (s *Service) SetGCP(ctx context.Context, p kernel.Principal, slug string, i
 		return GCPIntegration{}, err
 	}
 	var created ServiceAccount
-	if _, err := s.gcpStore.GetGCP(ctx, p.AccountID, st.ID); errors.Is(err, ErrNotFound) {
+	existing, err := s.gcpStore.GetGCP(ctx, p.AccountID, st.ID)
+	switch {
+	case err == nil && existing.Worker != in.Worker:
+		return GCPIntegration{}, switchRefused(existing)
+	case errors.Is(err, ErrNotFound) && !in.Worker:
 		account, err := s.accounts.Slug(ctx, p.AccountID)
 		if err != nil {
 			return GCPIntegration{}, err //nolint:wrapcheck // the access domain names the read
@@ -227,7 +327,7 @@ func (s *Service) SetGCP(ctx context.Context, p kernel.Principal, slug string, i
 		if err != nil {
 			return GCPIntegration{}, err //nolint:wrapcheck // the adapter's errors are the answers
 		}
-	} else if err != nil {
+	case err != nil && !errors.Is(err, ErrNotFound):
 		return GCPIntegration{}, err //nolint:wrapcheck // the store names the read
 	}
 	var i GCPIntegration
@@ -239,6 +339,8 @@ func (s *Service) SetGCP(ctx context.Context, p kernel.Principal, slug string, i
 		var err error
 		i, err = s.gcpStore.GetGCP(ctx, p.AccountID, st.ID)
 		switch {
+		case errors.Is(err, ErrNotFound) && in.Worker:
+			i = GCPIntegration{Account: p.AccountID, Stack: st.ID, Worker: true, Created: now}
 		case errors.Is(err, ErrNotFound):
 			if created.Email == "" {
 				// The integration was deleted between the read and this
@@ -251,6 +353,11 @@ func (s *Service) SetGCP(ctx context.Context, p kernel.Principal, slug string, i
 			}
 		case err != nil:
 			return err //nolint:wrapcheck // the store names the read
+		case i.Worker != in.Worker:
+			return switchRefused(i)
+		}
+		if in.Worker {
+			i.ServiceAccountEmail, i.WorkloadIdentityProvider, i.Audience = in.ServiceAccountEmail, in.WorkloadIdentityProvider, in.Audience
 		}
 		i.TokenScopes = slices.Clone(in.TokenScopes)
 		i.Updated = now
@@ -267,22 +374,24 @@ func (s *Service) SetGCP(ctx context.Context, p kernel.Principal, slug string, i
 }
 
 // DeleteGCP deletes the Google Cloud integration of the stack slug with
-// its service account, the account first, so a Google Cloud failure keeps the
-// integration for a retry, and answers it as it was; found is false when
-// the stack has none. The route has decided STACK_GCP_INTEGRATION_DELETE
-// on the stack.
+// the service account the installation created for it, the account
+// first, so a Google Cloud failure keeps the integration for a retry, and
+// answers it as it was; found is false when the stack has none. A
+// worker-generated integration names the customer's account, which stays,
+// and needs no project; any other answers ErrGCPUnsupported without one.
+// The route has decided STACK_GCP_INTEGRATION_DELETE on the stack.
 func (s *Service) DeleteGCP(ctx context.Context, p kernel.Principal, slug string) (GCPIntegration, bool, error) {
-	if s.sas == nil {
-		return GCPIntegration{}, false, ErrGCPUnsupported
-	}
 	st, err := s.stack(ctx, p.AccountID, slug)
 	if err != nil {
 		return GCPIntegration{}, false, err
 	}
 	i, err := s.gcpStore.GetGCP(ctx, p.AccountID, st.ID)
-	if errors.Is(err, ErrNotFound) {
+	switch {
+	case err == nil && !i.Worker && s.sas == nil, errors.Is(err, ErrNotFound) && s.sas == nil:
+		return GCPIntegration{}, false, ErrGCPUnsupported
+	case errors.Is(err, ErrNotFound):
 		return GCPIntegration{}, false, nil
-	} else if err != nil {
+	case err != nil:
 		return GCPIntegration{}, false, err //nolint:wrapcheck // the store names the read
 	}
 	if err := s.deleteAccount(ctx, i); err != nil {
@@ -318,31 +427,99 @@ func (s *Service) GCPForStack(ctx context.Context, acct kernel.AccountID, stack 
 	return i, err == nil, err //nolint:wrapcheck // the store names the read
 }
 
-// gcpPhase is the variable a phase of the stack st receives of its
-// Google Cloud integration: GOOGLE_OAUTH_ACCESS_TOKEN, a token the server mints
-// now for the integration's account with its scopes, for one hour, on
-// either side, and keeps nowhere; nothing when the stack has none, or its
-// worker generates the token. Google Cloud refusing the token is a
+// gcpPhase is what a phase of the stack st receives of its Google Cloud
+// integration, on either side: nothing when the stack has none; the
+// exchange its worker makes, as gcpExchange answers it, when its worker
+// generates the token; and otherwise GOOGLE_OAUTH_ACCESS_TOKEN, a token
+// the server mints now for the integration's account with its scopes,
+// for one hour, and keeps nowhere. Google Cloud refusing the token is a
 // *kernel.Invalid naming the integration, Google's status and
 // error.status, which fails the run in preparation.
 //
 // ref: decision 0006 § "Google Cloud integration credentials"
-func (s *Service) gcpPhase(ctx context.Context, acct kernel.AccountID, st stacksapi.Stack) ([]cloudapi.Variable, error) {
+func (s *Service) gcpPhase(ctx context.Context, acct kernel.AccountID, st stacksapi.Stack) ([]cloudapi.Variable, *cloudapi.GCPExchange, error) {
 	i, found, err := s.GCPForStack(ctx, acct, st.ID)
-	if err != nil || !found || i.Worker {
-		return nil, err
+	if err != nil || !found {
+		return nil, nil, err
+	}
+	if i.Worker {
+		x, err := s.gcpExchange(ctx, i, st)
+		return nil, x, err
 	}
 	prefix := fmt.Sprintf("Google Cloud integration of stack %s could not mint a token for %s", st.Slug, i.ServiceAccountEmail)
 	if s.sas == nil {
-		return nil, &kernel.Invalid{Detail: prefix + ": the installation has no Google Cloud project in cloud.gcp."}
+		return nil, nil, &kernel.Invalid{Detail: prefix + ": the installation has no Google Cloud project in cloud.gcp."}
 	}
 	tok, err := s.mint(ctx, i)
 	if refused, ok := errors.AsType[*GCPRefused](err); ok {
-		return nil, &kernel.Invalid{Detail: prefix + ": " + refused.Detail() + "."}
+		return nil, nil, &kernel.Invalid{Detail: prefix + ": " + refused.Detail() + "."}
 	} else if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return []cloudapi.Variable{{Name: cloudapi.GCPAccessToken, Value: tok.Value, Secret: true}}, nil
+	return []cloudapi.Variable{{Name: cloudapi.GCPAccessToken, Value: tok.Value, Secret: true}}, nil, nil
+}
+
+// The exchange a worker makes for a worker-generated integration: the
+// prefix of its name, which the stack's slug follows, and the prefix of
+// a workload identity provider's audience at Google's Security Token
+// Service, which its full resource name follows.
+const (
+	GCPIntegrationPrefix = "gcp:"
+	gcpAudiencePrefix    = "//iam.googleapis.com/"
+)
+
+// errNoPools is a service constructed without the workers domain's pool
+// identities, which a worker-generated integration's exchange reads.
+var errNoPools = errors.New("cloud: the service reads no worker pool's identity")
+
+// gcpExchange is the exchange the worker of a run of st makes for the
+// worker-generated integration i: its provider's audience, the
+// customer's account, the scopes and one hour, with the identity
+// provider the stack's pool declares and, for an Azure managed identity,
+// the integration's audience. A stack on the public pool, on a pool that
+// declares no identity, or on an AZURE_MANAGED_IDENTITY pool while i
+// names no audience, is a *kernel.Invalid naming the integration, which
+// fails the run in preparation, since no identity its worker holds can
+// present itself to the provider.
+//
+// ref: decision 0006 § "Google Cloud integration credentials"
+func (s *Service) gcpExchange(ctx context.Context, i GCPIntegration, stack stacksapi.Stack) (*cloudapi.GCPExchange, error) {
+	name := GCPIntegrationPrefix + stack.Slug
+	st, err := s.stacks.Settings(ctx, i.Account, stack.ID)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the stacks domain names the read
+	}
+	if st.WorkerPool == nil {
+		return nil, &kernel.Invalid{Detail: fmt.Sprintf("Google Cloud integration %s presents the identity of the worker pool "+
+			"its stack runs on, and stack %s runs on the public worker pool, which declares none.", name, st.Slug)}
+	}
+	if s.pools == nil {
+		return nil, errNoPools
+	}
+	pools, err := s.pools.PoolIdentities(ctx, i.Account, []kernel.ULID{*st.WorkerPool})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the workers domain names the read
+	}
+	p, ok := pools[*st.WorkerPool]
+	pool := cmp.Or(p.Name, st.WorkerPool.String())
+	if !ok || p.Identity == nil {
+		return nil, &kernel.Invalid{Detail: fmt.Sprintf("Google Cloud integration %s presents the identity of the worker pool "+
+			"its stack runs on, and worker pool %s declares no identity.", name, pool)}
+	}
+	provider := cloudapi.IdentityProvider(p.Identity.Provider)
+	x := &cloudapi.GCPExchange{
+		Integration: stack.ID, IntegrationName: name, Audience: gcpAudiencePrefix + i.WorkloadIdentityProvider,
+		ServiceAccount: i.ServiceAccountEmail, Scopes: slices.Clone(i.TokenScopes),
+		LifetimeSeconds: int32(GCPTokenLifetime / time.Second), Provider: provider,
+	}
+	if provider == cloudapi.IdentityAzureManaged {
+		if i.Audience == "" {
+			return nil, &kernel.Invalid{Detail: fmt.Sprintf("Google Cloud integration %s presents the Azure managed identity "+
+				"of worker pool %s, which Entra ID issues a token for only with an audience, and the integration sets none.", name, pool)}
+		}
+		x.TokenAudience = i.Audience
+	}
+	return x, nil
 }
 
 // mint is a token of i's account. IAM is eventually consistent, so a 404
@@ -440,7 +617,8 @@ const (
 )
 
 // auditGCP records p's action on the integration i of the stack st, in
-// the caller's transaction: its account and scopes, never a token.
+// the caller's transaction: its account, scopes and worker-generated
+// members, never a token.
 func (s *Service) auditGCP(ctx context.Context, p kernel.Principal, action, event string, i GCPIntegration, st stacksapi.Stack) error {
 	// The metadata and the body are plain fields, so they always encode.
 	meta, _ := json.Marshal(struct {
@@ -448,8 +626,11 @@ func (s *Service) auditGCP(ctx context.Context, p kernel.Principal, action, even
 		ServiceAccountEmail string `json:"serviceAccountEmail"`
 	}{st.Slug, i.ServiceAccountEmail})
 	body, _ := json.Marshal(struct {
-		TokenScopes []string `json:"tokenScopes"`
-	}{i.TokenScopes})
+		TokenScopes                 []string `json:"tokenScopes"`
+		GenerateCredentialsInWorker bool     `json:"generateCredentialsInWorker"`
+		WorkloadIdentityProvider    string   `json:"workloadIdentityProvider,omitempty"`
+		Audience                    string   `json:"audience,omitempty"`
+	}{i.TokenScopes, i.Worker, i.WorkloadIdentityProvider, i.Audience})
 	return s.store.Audit(ctx, kernel.AuditEntry{ //nolint:wrapcheck // the store names the write
 		AccountID: p.AccountID.ULID,
 		Actor:     actorOf(p),
@@ -471,7 +652,10 @@ func (s *Service) GCPIntegrations(ctx context.Context, acct kernel.AccountID, st
 	}
 	out := make(map[kernel.ULID]stacksapi.GCPIntegration, len(all))
 	for id, i := range all {
-		out[id] = stacksapi.GCPIntegration{ServiceAccountEmail: i.ServiceAccountEmail, TokenScopes: slices.Clone(i.TokenScopes)}
+		out[id] = stacksapi.GCPIntegration{
+			ServiceAccountEmail: i.ServiceAccountEmail, TokenScopes: slices.Clone(i.TokenScopes),
+			Worker: i.Worker, WorkloadIdentityProvider: i.WorkloadIdentityProvider,
+		}
 	}
 	return out, nil
 }
