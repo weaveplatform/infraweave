@@ -67,6 +67,7 @@ func (g *gcpIntegrationSteps) register(sc *godog.ScenarioContext) {
 		`service account "([^"]+)"$`, g.exchanged)
 	harness.ProcessOnly(sc, `^no token Google Cloud issued is in an answer, a server's log, the database or any of at least `+
 		`(\d+) objects of the scenario's bucket$`, g.nowhere)
+	g.registerWorker(sc)
 }
 
 // serve starts the fake for the installation o names in project and
