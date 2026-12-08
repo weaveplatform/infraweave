@@ -910,7 +910,7 @@ func TestUnitSettingsDriftComparesEveryField(t *testing.T) {
 		},
 		"provider": func(wp *WorkerPool) {
 			wp.Spec.Identity = &management.WorkerPoolIdentity{
-				Provider: management.GOOGLESERVICEACCOUNT, Issuer: wp.Spec.Identity.Issuer, Subject: wp.Spec.Identity.Subject,
+				Provider: management.GCPSERVICEACCOUNT, Issuer: wp.Spec.Identity.Issuer, Subject: wp.Spec.Identity.Subject,
 			}
 		},
 	} {

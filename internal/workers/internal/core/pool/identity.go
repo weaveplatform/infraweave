@@ -44,7 +44,7 @@ func checkIdentity(id workersapi.WorkerIdentity) []kernel.FieldError {
 		if !objectID.MatchString(id.Subject) {
 			add("subject", kernel.ReasonFormat, "A managed identity's subject is its object ID, a GUID.")
 		}
-	case workersapi.IdentityGoogleServiceAccount:
+	case workersapi.IdentityGCPServiceAccount:
 		if !uniqueID.MatchString(id.Subject) {
 			add("subject", kernel.ReasonFormat, "A service account's subject is its unique ID, a run of decimal numerals.")
 		}
@@ -53,7 +53,7 @@ func checkIdentity(id workersapi.WorkerIdentity) []kernel.FieldError {
 			add("subject", kernel.ReasonFormat, "An IAM role's subject is its ARN, arn:aws:iam::<account>:role/<name>.")
 		}
 	default:
-		add("provider", kernel.ReasonFormat, "The provider is AZURE_MANAGED_IDENTITY, GOOGLE_SERVICE_ACCOUNT or AWS_IAM_ROLE.")
+		add("provider", kernel.ReasonFormat, "The provider is AZURE_MANAGED_IDENTITY, GCP_SERVICE_ACCOUNT or AWS_IAM_ROLE.")
 	}
 	return errs
 }

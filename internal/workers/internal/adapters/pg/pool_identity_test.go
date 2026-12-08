@@ -44,7 +44,7 @@ func TestAccPoolIdentity(t *testing.T) {
 	}
 
 	google := workersapi.WorkerIdentity{
-		Provider: workersapi.IdentityGoogleServiceAccount, Issuer: "https://accounts.google.com", Subject: "1234567890",
+		Provider: workersapi.IdentityGCPServiceAccount, Issuer: "https://accounts.google.com", Subject: "1234567890",
 	}
 	up, err := f.svc.Update(ctx, f.admin, p.ID.String(), kernel.Expect{}, pool.Input{Name: "Azure", Identity: &google})
 	if err != nil || up.Identity == nil || *up.Identity != google {
@@ -84,28 +84,33 @@ func TestAccPoolIdentityRefusals(t *testing.T) {
 	}{
 		{"no provider", workersapi.WorkerIdentity{Issuer: azureIssuer, Subject: "x"}, []string{"/identity/provider"}},
 		{
+			"the name Google Cloud's provider does not have",
+			workersapi.WorkerIdentity{Provider: "GOOGLE_SERVICE_ACCOUNT", Issuer: "https://accounts.google.com", Subject: "1"},
+			[]string{"/identity/provider"},
+		},
+		{
 			"not a GUID",
 			workersapi.WorkerIdentity{Provider: workersapi.IdentityAzureManaged, Issuer: azureIssuer, Subject: "x"},
 			[]string{"/identity/subject"},
 		},
 		{"not numerals", workersapi.WorkerIdentity{
-			Provider: workersapi.IdentityGoogleServiceAccount, Issuer: "https://accounts.google.com", Subject: "sa@x.iam",
+			Provider: workersapi.IdentityGCPServiceAccount, Issuer: "https://accounts.google.com", Subject: "sa@x.iam",
 		}, []string{"/identity/subject"}},
 		{"not a role's ARN", workersapi.WorkerIdentity{
 			Provider: workersapi.IdentityAWSRole, Issuer: "https://0f1e2d3c.tokens.sts.global.api.aws",
 			Subject: "arn:aws:sts::444444444444:assumed-role/workers/session",
 		}, []string{"/identity/subject"}},
 		{"not a URL", workersapi.WorkerIdentity{
-			Provider: workersapi.IdentityGoogleServiceAccount, Issuer: "accounts.google.com",
+			Provider: workersapi.IdentityGCPServiceAccount, Issuer: "accounts.google.com",
 			Subject: "1",
 		}, []string{"/identity/issuer"}},
 		{
 			"too long",
-			workersapi.WorkerIdentity{Provider: workersapi.IdentityGoogleServiceAccount, Issuer: long, Subject: "1"},
+			workersapi.WorkerIdentity{Provider: workersapi.IdentityGCPServiceAccount, Issuer: long, Subject: "1"},
 			[]string{"/identity/issuer"},
 		},
 		{"unparsable", workersapi.WorkerIdentity{
-			Provider: workersapi.IdentityGoogleServiceAccount, Issuer: "https://%zz",
+			Provider: workersapi.IdentityGCPServiceAccount, Issuer: "https://%zz",
 			Subject: "1",
 		}, []string{"/identity/issuer"}},
 	} {

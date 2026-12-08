@@ -101,7 +101,7 @@ func TestAccAzureWorkerIdentity(t *testing.T) {
 	// A Google service account names its provider in the exchange, and
 	// maintenance adds its credential and drops the one no pool declares.
 	f.pools.declare("green", &workersapi.WorkerIdentity{
-		Provider: workersapi.IdentityGoogleServiceAccount, Issuer: "https://accounts.google.com", Subject: "1234567890",
+		Provider: workersapi.IdentityGCPServiceAccount, Issuer: "https://accounts.google.com", Subject: "1234567890",
 	})
 	f.pools.declare("blue", managed(oid2))
 	if _, err := f.maintain(t); err != nil {
@@ -111,7 +111,7 @@ func TestAccAzureWorkerIdentity(t *testing.T) {
 		t.Fatalf("maintained subjects %v", got)
 	}
 	if p, err := f.phase(t, api.ID, kernel.NewULID(), cloudapi.ScopeRead); err != nil ||
-		p.AzureExchange == nil || p.AzureExchange.Provider != cloudapi.IdentityGoogleServiceAccount {
+		p.AzureExchange == nil || p.AzureExchange.Provider != cloudapi.IdentityGCPServiceAccount {
 		t.Fatalf("read on api: %+v, %v", p.AzureExchange, err)
 	}
 

@@ -794,7 +794,7 @@ its WorkerPool's `spec.identity`:
 | `provider` | `issuer` | `subject` |
 |---|---|---|
 | `AZURE_MANAGED_IDENTITY` | `https://login.microsoftonline.com/<tenant>/v2.0` | the managed identity's object ID, kept in lower case |
-| `GOOGLE_SERVICE_ACCOUNT` | `https://accounts.google.com` | the service account's unique ID |
+| `GCP_SERVICE_ACCOUNT` | `https://accounts.google.com` | the service account's unique ID |
 | `AWS_IAM_ROLE` | the account's outbound identity federation issuer, `https://<id>.tokens.sts.global.api.aws` | the role's ARN, `arn:aws:iam::<account>:role/<name>` |
 
 An administrator of the pool's space declares it; the worker does not

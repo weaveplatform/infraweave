@@ -266,7 +266,7 @@ components:
             identity, whose issuer is
             https://login.microsoftonline.com/{tenant}/v2.0 of the
             identity's tenant and whose subject is its object ID.
-            GOOGLE_SERVICE_ACCOUNT is the service account of the workers'
+            GCP_SERVICE_ACCOUNT is the service account of the workers'
             Google Cloud host, from the metadata server, whose issuer is
             https://accounts.google.com and whose subject is the account's
             unique ID. AWS_IAM_ROLE is the IAM role of the workers' AWS
@@ -276,7 +276,7 @@ components:
             https://{id}.tokens.sts.global.api.aws and whose subject is the
             role's ARN.
           type: string
-          enum: [AZURE_MANAGED_IDENTITY, GOOGLE_SERVICE_ACCOUNT, AWS_IAM_ROLE]
+          enum: [AZURE_MANAGED_IDENTITY, GCP_SERVICE_ACCOUNT, AWS_IAM_ROLE]
         issuer:
           description: The iss of the identity's tokens, an http or https URL.
           type: string

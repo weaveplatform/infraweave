@@ -1440,6 +1440,15 @@
       "why": "The next fire time a stack's view answers is one its schedule names, so a reader can tell when detection will next try; an unexplained shift would make it unpredictable",
       "impact": "A client that reads `nextSchedule` on a public-pool stack sees the next cron time rather than a time about three hours on",
       "source": "[0011 Scheduling and cron](../research/decisions/0011-persistent-work-queue.md#scheduling-and-cron)"
+    },
+    {
+      "id": "DV-144",
+      "group": "Names: decision 0001 and the glossary",
+      "spacelift": "Spacelift's API names Google's cloud `GCP` where it names it at all (`STACK_GCP_INTEGRATION_CREATE`, the Terraform resource `spacelift_gcp_service_account`) and has no worker pool identity provider; `GOOGLE_OAUTH` and `GOOGLE` in its API name Google sign-in",
+      "infraweave": "Every name infraweave gives Google Cloud is `gcp` or `GCP`: the worker pool identity provider `GCP_SERVICE_ACCOUNT`, the identity value `gcp` of `cloud.aws.identity` and `launcher.cloud.aws.identity`, and the worker module `deploy/terraform/modules/workers/gcp` with `cloud.provider: gcp`. `google` remains only where a vendor fixes the string (`https://accounts.google.com`, `GOOGLE_APPLICATION_CREDENTIALS`, Terraform's `google` provider). `GOOGLE_OAUTH` and `GOOGLE` keep Spacelift's spelling: they name Google sign-in, not the cloud",
+      "why": "One identifier for the cloud across the API, configuration, modules, images and tests",
+      "impact": "None for a Spacelift client: the renamed values have no Spacelift counterpart",
+      "source": "[0020 Hosting on Google Cloud](../research/decisions/0020-reference-deployments-and-packaging.md#hosting-on-google-cloud)"
     }
   ]
 }
