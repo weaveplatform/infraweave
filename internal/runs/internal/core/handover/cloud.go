@@ -91,5 +91,12 @@ func (s *Service) cloud(ctx context.Context, r lifecycle.Run, autodeploy bool, s
 			ClientID: x.ClientID, Provider: workersapi.IdentityProvider(x.Provider),
 		}
 	}
+	if x := phase.GCPExchange; x != nil {
+		spec.GCPExchange = &workersapi.GCPExchange{
+			Integration: x.Integration, IntegrationName: x.IntegrationName, Audience: x.Audience,
+			ServiceAccount: x.ServiceAccount, Scopes: slices.Clone(x.Scopes), LifetimeSeconds: x.LifetimeSeconds,
+			TokenAudience: x.TokenAudience, Provider: workersapi.IdentityProvider(x.Provider),
+		}
+	}
 	return nil
 }

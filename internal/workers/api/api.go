@@ -192,6 +192,11 @@ type Spec struct {
 	// for the phase with its own identity, for an Azure integration that
 	// trusts it; nil when none serves the phase.
 	AzureExchange *AzureExchange
+	// GCPExchange is the Google Cloud token exchange the run's worker
+	// makes for the phase with its own identity, for a Google Cloud
+	// integration whose tokens it generates; nil when none serves the
+	// phase.
+	GCPExchange *GCPExchange
 }
 
 // PublicPoolPolicy constrains the resolved image on an installation worker.

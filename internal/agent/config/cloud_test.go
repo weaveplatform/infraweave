@@ -57,3 +57,37 @@ func TestUnitCloudAWSValidate(t *testing.T) {
 		}
 	}
 }
+
+func TestUnitLoadCloudGCPEndpoints(t *testing.T) {
+	t.Setenv("INFRAWEAVE_LAUNCHER_CLOUD_GCP_STS_ENDPOINT", "https://sts.example")
+	c, err := load(t, "--config", file(t, "launcher:\n  cloud:\n    gcp:\n      iamcredentials_endpoint: https://iam.example/\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Launcher.Cloud.GCP; got.STSEndpoint != "https://sts.example" || got.IAMCredentialsEndpoint != "https://iam.example/" {
+		t.Fatalf("cloud.gcp = %+v", got)
+	}
+	t.Setenv("INFRAWEAVE_LAUNCHER_CLOUD_GCP_STS_ENDPOINT", "http://sts.example")
+	if _, err := load(t); !errors.Is(err, config.ErrConfig) || !strings.Contains(err.Error(), "launcher.cloud.gcp.sts_endpoint") {
+		t.Fatalf("an http endpoint: %v", err)
+	}
+}
+
+func TestUnitCloudGCPValidate(t *testing.T) {
+	for _, c := range []struct {
+		gcp config.CloudGCP
+		ok  bool
+	}{
+		{config.CloudGCP{}, true},
+		{config.CloudGCP{STSEndpoint: "https://sts.example", IAMCredentialsEndpoint: "https://iam.example:8443/base"}, true},
+		{config.CloudGCP{STSEndpoint: "http://sts.example"}, false},
+		{config.CloudGCP{IAMCredentialsEndpoint: "https://"}, false},
+		{config.CloudGCP{IAMCredentialsEndpoint: "sts.example"}, false},
+		{config.CloudGCP{STSEndpoint: "https://%zz"}, false},
+	} {
+		err := c.gcp.Validate("x.cloud.gcp")
+		if (err == nil) != c.ok || err != nil && (!errors.Is(err, config.ErrConfig) || !strings.Contains(err.Error(), ": x.cloud.gcp.")) {
+			t.Errorf("%+v: %v", c.gcp, err)
+		}
+	}
+}

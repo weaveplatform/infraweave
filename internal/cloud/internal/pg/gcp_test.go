@@ -104,7 +104,11 @@ func TestAccGCPIntegrationsRoundTripAndAreIsolatedByAccount(t *testing.T) {
 		t.Fatalf("another account reads it: %v", err)
 	}
 	theirs := i
-	theirs.Account, theirs.ServiceAccountEmail, theirs.ServiceAccountUniqueID = other, "iw-theirs@installation.iam.gserviceaccount.com", ""
+	// Theirs is generated in their worker, for their own account through
+	// their provider, with an Azure managed identity's audience.
+	theirs.Account, theirs.ServiceAccountEmail, theirs.ServiceAccountUniqueID = other, "deploy@customer.iam.gserviceaccount.com", ""
+	theirs.Worker, theirs.Audience = true, "api://infraweave-gcp"
+	theirs.WorkloadIdentityProvider = "projects/123/locations/global/workloadIdentityPools/workers/providers/azure-hosts"
 	if err := f.store.PutGCP(ctx, theirs); err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +116,8 @@ func TestAccGCPIntegrationsRoundTripAndAreIsolatedByAccount(t *testing.T) {
 		all[f.web.ID].ServiceAccountEmail != i.ServiceAccountEmail {
 		t.Fatalf("GCPOf = %+v, %v", all, err)
 	}
-	if all, err := f.store.OldestGCP(ctx, other, 10); err != nil || len(all) != 1 || all[0].ServiceAccountUniqueID != "" {
+	if all, err := f.store.OldestGCP(ctx, other, 10); err != nil || len(all) != 1 || all[0].ServiceAccountUniqueID != "" ||
+		!all[0].Worker || all[0].WorkloadIdentityProvider != theirs.WorkloadIdentityProvider || all[0].Audience != theirs.Audience {
 		t.Fatalf("OldestGCP = %+v, %v", all, err)
 	}
 	if err := f.store.DeleteGCP(ctx, f.acct, f.web.ID); err != nil {

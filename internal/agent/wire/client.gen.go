@@ -226,27 +226,6 @@ func (e RunReportEvent) Valid() bool {
 	}
 }
 
-// Defines values for RunSpecAzureExchangeIdentityProvider.
-const (
-	AWSIAMROLE           RunSpecAzureExchangeIdentityProvider = "AWS_IAM_ROLE"
-	AZUREMANAGEDIDENTITY RunSpecAzureExchangeIdentityProvider = "AZURE_MANAGED_IDENTITY"
-	GCPSERVICEACCOUNT    RunSpecAzureExchangeIdentityProvider = "GCP_SERVICE_ACCOUNT"
-)
-
-// Valid indicates whether the value is a known member of the RunSpecAzureExchangeIdentityProvider enum.
-func (e RunSpecAzureExchangeIdentityProvider) Valid() bool {
-	switch e {
-	case AWSIAMROLE:
-		return true
-	case AZUREMANAGEDIDENTITY:
-		return true
-	case GCPSERVICEACCOUNT:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for RunSpecCloudAssumptionAssumeWith.
 const (
 	RUNTOKEN          RunSpecCloudAssumptionAssumeWith = "RUN_TOKEN"
@@ -259,6 +238,27 @@ func (e RunSpecCloudAssumptionAssumeWith) Valid() bool {
 	case RUNTOKEN:
 		return true
 	case WORKERCREDENTIALS:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunSpecIdentityProvider.
+const (
+	AWSIAMROLE           RunSpecIdentityProvider = "AWS_IAM_ROLE"
+	AZUREMANAGEDIDENTITY RunSpecIdentityProvider = "AZURE_MANAGED_IDENTITY"
+	GCPSERVICEACCOUNT    RunSpecIdentityProvider = "GCP_SERVICE_ACCOUNT"
+)
+
+// Valid indicates whether the value is a known member of the RunSpecIdentityProvider enum.
+func (e RunSpecIdentityProvider) Valid() bool {
+	switch e {
+	case AWSIAMROLE:
+		return true
+	case AZUREMANAGEDIDENTITY:
+		return true
+	case GCPSERVICEACCOUNT:
 		return true
 	default:
 		return false
@@ -796,6 +796,9 @@ type RunSpec struct {
 	// Files The files mounted into the run's workspace, by path.
 	Files []RunSpecFile `json:"files"`
 
+	// GcpExchange The Google Cloud token exchange the run's worker makes for this phase, for a Google Cloud integration whose access tokens the worker generates. The worker obtains its identity's token from identityProvider, for https: followed by audience, or for tokenAudience when identityProvider is AZURE_MANAGED_IDENTITY; exchanges it at Google's Security Token Service for a federated token with audience; uses that token once to call IAM Credentials' generateAccessToken on serviceAccount with scopes for lifetimeSeconds; and hands the run the access token in GOOGLE_OAUTH_ACCESS_TOKEN, masked, unless environment sets that name. The federated token never reaches the run. A refusal at either call fails the phase in preparation, naming the integration, the stage and Google's error. None of its members is a secret. Absent when no such integration serves the phase.
+	GcpExchange *RunSpecGcpExchange `json:"gcpExchange,omitempty"`
+
 	// Hooks Each phase's commands, by phase such as before_init or after_plan, in the order they run. Before a phase, the hooks of the contexts attached by hand run first, by priority, then those of the contexts attached automatically, then the stack's; after a phase they run in the reverse order.
 	Hooks map[string][]string `json:"hooks"`
 
@@ -851,7 +854,7 @@ type RunSpecAzureExchange struct {
 	ClientId string `json:"clientId"`
 
 	// IdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or its AKS workload identity; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken.
-	IdentityProvider RunSpecAzureExchangeIdentityProvider `json:"identityProvider"`
+	IdentityProvider RunSpecIdentityProvider `json:"identityProvider"`
 
 	// Integration The Azure integration's name, which a failure names.
 	Integration string `json:"integration"`
@@ -862,9 +865,6 @@ type RunSpecAzureExchange struct {
 	// TenantId The customer's Entra tenant, a GUID.
 	TenantId string `json:"tenantId"`
 }
-
-// RunSpecAzureExchangeIdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or its AKS workload identity; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken.
-type RunSpecAzureExchangeIdentityProvider string
 
 // RunSpecCloudAssumption A role the run's worker assumes. None of its members is a secret.
 type RunSpecCloudAssumption struct {
@@ -943,6 +943,36 @@ type RunSpecFile struct {
 	// WriteOnly Whether the content is a secret, which sealed carries.
 	WriteOnly bool `json:"writeOnly"`
 }
+
+// RunSpecGcpExchange The Google Cloud token exchange the run's worker makes for this phase, for a Google Cloud integration whose access tokens the worker generates. The worker obtains its identity's token from identityProvider, for https: followed by audience, or for tokenAudience when identityProvider is AZURE_MANAGED_IDENTITY; exchanges it at Google's Security Token Service for a federated token with audience; uses that token once to call IAM Credentials' generateAccessToken on serviceAccount with scopes for lifetimeSeconds; and hands the run the access token in GOOGLE_OAUTH_ACCESS_TOKEN, masked, unless environment sets that name. The federated token never reaches the run. A refusal at either call fails the phase in preparation, naming the integration, the stage and Google's error. None of its members is a secret. Absent when no such integration serves the phase.
+type RunSpecGcpExchange struct {
+	// Audience The workload identity provider's audience, //iam.googleapis.com/ followed by its full resource name, which the exchange names.
+	Audience string `json:"audience"`
+
+	// IdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or its AKS workload identity; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken.
+	IdentityProvider RunSpecIdentityProvider `json:"identityProvider"`
+
+	// Integration The Google Cloud integration's name, which a failure names.
+	Integration string `json:"integration"`
+
+	// IntegrationId The ID of the stack the integration belongs to.
+	IntegrationId string `json:"integrationId"`
+
+	// LifetimeSeconds How long the access token the run receives lasts, in seconds.
+	LifetimeSeconds int32 `json:"lifetimeSeconds"`
+
+	// Scopes The OAuth scopes of the access token the run receives.
+	Scopes []string `json:"scopes"`
+
+	// ServiceAccount The email of the customer's service account the worker impersonates.
+	ServiceAccount string `json:"serviceAccount"`
+
+	// TokenAudience The audience of the identity token an AZURE_MANAGED_IDENTITY pool's worker presents: an application ID URI the provider allows. Absent for the other providers.
+	TokenAudience *string `json:"tokenAudience,omitempty"`
+}
+
+// RunSpecIdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or its AKS workload identity; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken.
+type RunSpecIdentityProvider string
 
 // RunSpecRun The run.
 type RunSpecRun struct {

@@ -6,11 +6,13 @@
 // integration with its attachments, stored and computed, and maps the
 // service's refusals to the problem register: a hidden or missing entity
 // is not-found, a second read or write attachment invalid-state, a server
-// without AWS credentials, cloud.azure or cloud.gcp.project
-// installation-unsupported, an STS outage or a Google Cloud refusal
-// upstream-error and a Microsoft Graph failure
-// service-unavailable. An Azure integration's view carries its admin
-// consent URL. A list's cursor is the last name of the page before.
+// without AWS credentials, cloud.azure, or cloud.gcp.project for a
+// server-minted Google Cloud integration installation-unsupported, an
+// STS outage or a Google Cloud refusal upstream-error and a Microsoft
+// Graph failure service-unavailable. An Azure integration's view carries
+// its admin consent URL, and a Google Cloud integration's its mode and,
+// when its worker generates the token, the customer's provider. A list's
+// cursor is the last name of the page before.
 //
 // # Input and output
 //

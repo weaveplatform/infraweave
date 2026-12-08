@@ -18,18 +18,21 @@ var _ core.GCPStore = (*Store)(nil)
 // gcpColumns are a Google Cloud integration's columns as scanGCP reads
 // them.
 const gcpColumns = `account_id, stack_id, worker, service_account_email, service_account_unique_id,
-	token_scopes, workload_identity_provider, created_at, updated_at, version`
+	token_scopes, workload_identity_provider, audience, created_at, updated_at, version`
 
 func scanGCP(row pgx.Row) (core.GCPIntegration, error) {
 	var i core.GCPIntegration
-	var unique, provider *string
+	var unique, provider, audience *string
 	err := row.Scan(&i.Account, &i.Stack, &i.Worker, &i.ServiceAccountEmail, &unique, &i.TokenScopes,
-		&provider, &i.Created, &i.Updated, &i.Version)
+		&provider, &audience, &i.Created, &i.Updated, &i.Version)
 	if unique != nil {
 		i.ServiceAccountUniqueID = *unique
 	}
 	if provider != nil {
 		i.WorkloadIdentityProvider = *provider
+	}
+	if audience != nil {
+		i.Audience = *audience
 	}
 	return i, err //nolint:wrapcheck // callers name the read
 }
@@ -59,15 +62,16 @@ func (s *Store) GetGCP(ctx context.Context, acct kernel.AccountID, stack kernel.
 // PutGCP writes i, replacing the stack's integration when it has one.
 func (s *Store) PutGCP(ctx context.Context, i core.GCPIntegration) error {
 	_, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO gcp_integrations (`+gcpColumns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		ON CONFLICT (account_id, stack_id) DO UPDATE SET worker = EXCLUDED.worker,
 			service_account_email = EXCLUDED.service_account_email,
 			service_account_unique_id = EXCLUDED.service_account_unique_id,
 			token_scopes = EXCLUDED.token_scopes,
 			workload_identity_provider = EXCLUDED.workload_identity_provider,
+			audience = EXCLUDED.audience,
 			updated_at = EXCLUDED.updated_at, version = EXCLUDED.version`,
 		i.Account, i.Stack, i.Worker, i.ServiceAccountEmail, orNull(i.ServiceAccountUniqueID), i.TokenScopes,
-		orNull(i.WorkloadIdentityProvider), i.Created, i.Updated, i.Version)
+		orNull(i.WorkloadIdentityProvider), orNull(i.Audience), i.Created, i.Updated, i.Version)
 	if err != nil {
 		return fmt.Errorf("cloud: write the Google Cloud integration of stack %s: %w", i.Stack, sql.Unavailable(err))
 	}

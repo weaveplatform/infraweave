@@ -66,12 +66,20 @@ toolMirror: ""
 # form of Workload Identity Federation answers ID tokens; azure assumes
 # aws.roleArn with the controller's AKS workload identity's token for the
 # Entra application aws.audience names, whose v2.0 issuer an IAM OIDC
-# provider trusts.
+# provider trusts. gcp.stsEndpoint and gcp.iamCredentialsEndpoint, https
+# URLs, empty for Google's, are where the controller exchanges its
+# identity for a stack's Google Cloud access token when the stack's
+# Google Cloud integration generates its credentials in the worker; on
+# GKE that identity's ID token, as for aws.identity gcp, needs the
+# Kubernetes service account bound to an IAM service account.
 cloud:
   aws:
     identity: default
     roleArn: ""
     audience: ""
+  gcp:
+    stsEndpoint: ""
+    iamCredentialsEndpoint: ""
 
 # serviceAccount.annotations are set on the controller's service account,
 # such as iam.gke.io/gcp-service-account or eks.amazonaws.com/role-arn.

@@ -57,3 +57,21 @@ type AzureExchange struct {
 	ClientID        string
 	Provider        IdentityProvider
 }
+
+// GCPExchange is the Google Cloud token exchange a run's worker makes
+// for a phase, for a Google Cloud integration whose tokens the worker
+// generates: the stack's ID and the integration's name, the workload
+// identity provider's audience, the customer's service account, the
+// token's scopes and lifetime, the audience an Azure managed identity's
+// token is requested for, and the provider the worker's pool declares
+// its identity's token comes from. None of it is a secret.
+type GCPExchange struct {
+	Integration     kernel.ULID
+	IntegrationName string
+	Audience        string
+	ServiceAccount  string
+	Scopes          []string
+	LifetimeSeconds int32
+	TokenAudience   string
+	Provider        IdentityProvider
+}
