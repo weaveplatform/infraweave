@@ -8,7 +8,7 @@
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.0.3-6BA539?logo=openapiinitiative&logoColor=white)](api/api.openapi.yaml)
 [![FIPS 140-3](https://img.shields.io/badge/FIPS%20140--3-certified%20Go%20module-0A66C2)](docs/research/decisions/0013-secrets-at-rest.md#fips-140-3)
 
-infraweave is a self-hosted platform for running infrastructure as code as a
+infraweave is a containerised self-hosted platform for running infrastructure and configuration as code, as a
 team. Stacks plan and apply from your repositories, policies decide what may
 run and who may approve it, runs borrow cloud credentials without a stored
 key, and worker pools execute the work next to the infrastructure it
