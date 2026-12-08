@@ -2,11 +2,18 @@
 # that e-mails the maintainer, and deletes nothing. It reports the
 # project's spend in the billing account, against the monthly limit.
 
-# The Budgets API is off until enabled, and the budget resource does not
-# reference this service, so the depends_on below orders them.
+# The Budgets API and the Monitoring API that holds the e-mail channels are
+# off until enabled, and neither resource references its service, so the
+# depends_on below orders them.
 resource "google_project_service" "budgets" {
   project            = var.project_id
   service            = "billingbudgets.googleapis.com"
+  disable_on_destroy = false
+}
+
+resource "google_project_service" "monitoring" {
+  project            = var.project_id
+  service            = "monitoring.googleapis.com"
   disable_on_destroy = false
 }
 
@@ -19,6 +26,8 @@ resource "google_monitoring_notification_channel" "email" {
   labels = {
     email_address = each.value
   }
+
+  depends_on = [google_project_service.monitoring]
 }
 
 resource "google_billing_budget" "monthly" {
