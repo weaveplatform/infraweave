@@ -672,6 +672,9 @@ coverage it would contribute is not waived.
   A plan that finds no baseline at its merge-base, or within its 50 first
   parents, selects everything, so a run without a baseline is a complete
   run.
+  The version control provider workflow's coverage job, when `main`'s head
+  commit has no recorded baseline (a documentation-only or release-only merge
+  records none), skips the merge with a notice and writes no baseline.
 - **Deployed and cloud runs (D-R).** The server and worker images are
   built with `-cover`. Each provisioned test infrastructure copies
   `GOCOVERDIR` out of its containers and pods before Down, and the run's

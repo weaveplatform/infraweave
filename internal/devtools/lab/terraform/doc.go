@@ -17,8 +17,8 @@
 // Every command runs within a bound, 600 seconds unless the suite bounds an
 // apply or a destroy, with Terraform's verbose logs off, and appends its
 // output to the stage's log. A command that fails returns a Failure: the
-// first error Terraform printed, with its last line of detail, and the log
-// excerpt around it, redacted, which the stage also prints as a progress
+// first error Terraform printed, with the first sentence of its detail, and
+// the log excerpt around it, redacted, which the stage also prints as a progress
 // line and a log group.
 //
 // # Input and output

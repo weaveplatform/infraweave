@@ -103,6 +103,9 @@ value the run treats as a credential is redacted from them and masked in
 the job's log. The job summary has one line per provider: passed, skipped
 or failed. The runs' coverage replaces the `vcs` suite's entry of
 `main`'s coverage baseline.
+When `main`'s head commit has no baseline, as a documentation-only or
+release-only merge leaves, the coverage job skips the merge with a notice
+naming the commit and the run's result is its provider legs'.
 
 ## Cleanup and readback
 
@@ -151,5 +154,7 @@ branch rule is the only approval.
 
 ## Owning tickets
 
-- #1231 (STABILISE-01): the `vcs-lab gitlab` job green twice in a row,
-  its cleanup included.
+- #1308 (STABILISE-04): the coverage job skips its merge with a notice
+  when `main`'s head has no coverage baseline.
+- #1312 (STABILISE-06): the `vcs-lab bitbucket-cloud` job applies and
+  removes its repositories reliably.

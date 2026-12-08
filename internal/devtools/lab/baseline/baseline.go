@@ -76,6 +76,16 @@ const (
 // read, merged or written.
 var ErrBaseline = errors.New("coverage baseline")
 
+// ErrNoBaseline is returned by Fetch when main published no baseline for the
+// commit, as a documentation-only or release-only merge publishes none. It
+// is not an ErrBaseline: a caller that skips the merge on it still fails on
+// every other fetch error.
+var ErrNoBaseline = errors.New("no recorded baseline")
+
+// ExitNoBaseline is the exit status of infraweave-lab when baseline fetch
+// returns ErrNoBaseline; a workflow tells it from the status 1 of a failure.
+const ExitNoBaseline = 3
+
 // covdataBound bounds each go tool covdata call.
 const covdataBound = 10 * time.Minute
 

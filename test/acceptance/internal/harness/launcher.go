@@ -94,13 +94,9 @@ func (l *Launchers) prepare(ctx context.Context, root, dir string) error {
 		return fmt.Errorf("%w: %q", ErrDockerArch, info.Info.Architecture)
 	}
 	l.Arch = arch
-	head := exec.CommandContext(ctx, "git", "rev-parse", "HEAD")
-	head.Dir = root
-	out, err := head.Output()
-	if err != nil {
-		return fmt.Errorf("the module's commit: %w", err)
+	if l.Commit, err = ModuleCommit(ctx, root); err != nil {
+		return err
 	}
-	l.Commit = strings.TrimSpace(string(out))
 	if l.Runner, err = buildLinux(ctx, root, dir, arch, l.Commit, "./cmd/infraweave"); err != nil {
 		return err
 	}
@@ -626,4 +622,16 @@ func (g *gate) count(key string) int {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.held[key]
+}
+
+// ModuleCommit is the commit of the module at root, which every binary the
+// harness builds reports as its own.
+func ModuleCommit(ctx context.Context, root string) (string, error) {
+	head := exec.CommandContext(ctx, "git", "rev-parse", "HEAD")
+	head.Dir = root
+	out, err := head.Output()
+	if err != nil {
+		return "", fmt.Errorf("the module's commit: %w", err)
+	}
+	return strings.TrimSpace(string(out)), nil
 }

@@ -50,8 +50,13 @@ func BuildBinary(ctx context.Context, root, dir, name string) (string, error) {
 	if _, err := buildinputs.Stat(bytes.NewReader(listing)); err != nil {
 		return "", fmt.Errorf("build %s: %w", name, err)
 	}
+	commit, err := ModuleCommit(ctx, root)
+	if err != nil {
+		return "", fmt.Errorf("build %s: %w", name, err)
+	}
 	bin := filepath.Join(dir, name)
 	build := exec.CommandContext(ctx, goBin, "build", "-cover", "-covermode=atomic",
+		"-ldflags", "-X "+strings.TrimSpace(string(module))+"/internal/platform/buildinfo.commit="+commit,
 		"-coverpkg="+strings.TrimSpace(string(module))+"/...", "-o", bin, "./cmd/"+name)
 	build.Dir = root
 	build.Env = append(os.Environ(), "GOWORK=off")

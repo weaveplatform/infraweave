@@ -17,7 +17,8 @@ import (
 const maxArchive = 2 << 30
 
 // Fetch downloads the coverage-baseline-<commit> artifact through gh into
-// out, which must not exist or be empty, and checks that it is commit's.
+// out, which must not exist or be empty, and checks that it is commit's. It returns
+// ErrNoBaseline when no unexpired artifact exists for commit.
 func Fetch(ctx context.Context, gh selection.GH, commit, out string) error {
 	name := selection.BaselinePrefix + commit
 	id, err := selection.Artifact(ctx, gh, name)
@@ -25,7 +26,7 @@ func Fetch(ctx context.Context, gh selection.GH, commit, out string) error {
 		return fmt.Errorf("%w: %w", ErrBaseline, err)
 	}
 	if id == 0 {
-		return fmt.Errorf("%w: no unexpired %s artifact", ErrBaseline, name)
+		return fmt.Errorf("%w for commit %s: no unexpired %s artifact", ErrNoBaseline, commit, name)
 	}
 	archive, err := gh(ctx, "api", fmt.Sprintf("repos/{owner}/{repo}/actions/artifacts/%d/zip", id))
 	if err != nil {

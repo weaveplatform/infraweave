@@ -323,7 +323,8 @@ the next `down` can finish it; a second `down` verifies absence again.
 Every command exits 0 when it succeeds and 1 when it fails, after printing
 `infraweave-lab: <error>` to standard error; an unknown command, a missing
 argument and a setting that does not load fail the same way. No command
-has another exit status. Errors and progress lines go to standard error,
+has another exit status but `baseline fetch`, which exits 3 when no baseline
+exists for the commit. Errors and progress lines go to standard error,
 output to standard output.
 
 `run`, `up`, `down`, `verify` and `controls kubernetes` find the repository as the nearest
@@ -1148,7 +1149,9 @@ each dropped entry, as Markdown for the job summary.
 `baseline.json` names that commit. The coverage job passes the plan's
 `maps` commit, whose baseline `main` published with the maps. An archive
 name outside the directory, a name the archive repeats and an archive
-over 2 GiB are refused.
+over 2 GiB are refused. A commit with no unexpired artifact, as a
+documentation-only or release-only merge leaves, exits 3 naming the commit;
+every other failure exits 1.
 
 | Flag | Setting | Meaning |
 |---|---|---|
