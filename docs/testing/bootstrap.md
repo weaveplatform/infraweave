@@ -188,6 +188,7 @@ its credentials above:
 ```sh
 infraweave-lab bootstrap landing-zone/aws --directory ~/infraweave-lab-bootstrap/landing-zone-aws
 infraweave-lab bootstrap budget-alerts/aws --directory ~/infraweave-lab-bootstrap/budget-alerts-aws
+infraweave-lab bootstrap budget-alerts/google --directory ~/infraweave-lab-bootstrap/budget-alerts-google
 infraweave-lab bootstrap objectstore/aws  --directory ~/infraweave-lab-bootstrap/objectstore-aws
 infraweave-lab bootstrap --check
 ```
@@ -198,6 +199,8 @@ same secrets again. `--check` lists what is still missing, such as
 WORKERS_AWS_INPUTS --env workers-cloud < inputs.json`.
 
 `budget-alerts/aws` needs the e-mail addresses in its `terraform.tfvars` (`notification_emails`), which stays out of the repository, and the lab account's `landing_zone_role_arn`. It writes no secret. `--check` also prints, per root, `<root>: applied` or `<root>: not applied (no state at <key>)`, so an unapplied root is visible; it reads the state bucket as the `infraweave-lab` profile.
+
+`budget-alerts/google` needs `billing_account` (the billing account's ID), `project_id` and `project_number` from `landing-zone/google`'s outputs, and the notification addresses (`notification_emails`, at most five) in its `terraform.tfvars`. The budget is created in the billing account, so the maintainer applies it with `roles/billing.costsManager` on that account. It writes no secret.
 
 **Destroying a root.** There is no destroy command. A maintainer
 destroys a root by hand, in the reverse of the order above:

@@ -116,3 +116,6 @@ roots:
   - name: budget-alerts/aws
     key: budget-alerts/aws/terraform.tfstate
     requires: [landing-zone/aws]
+  - name: budget-alerts/google
+    key: budget-alerts/google/terraform.tfstate
+    requires: [landing-zone/google]
