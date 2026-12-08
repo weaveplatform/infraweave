@@ -13,7 +13,10 @@
 // reads and writes are readable by their owner alone. TerraformHooks
 // applies the provider's root against the stage the platform applied:
 // its data directory and variables file, which the deployment manifest's
-// vcs section names.
+// vcs section names. The ingress records each delivery it receives, and
+// WriteFailureEvidence writes those records and, on GitLab, the repository
+// hooks' recent events and Sidekiq's queue metrics beside a failed scenario's
+// evidence, with the run's secrets replaced.
 //
 // # Dependencies
 //

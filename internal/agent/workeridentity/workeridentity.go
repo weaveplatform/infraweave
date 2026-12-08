@@ -21,9 +21,9 @@ import (
 type Provider string
 
 const (
-	AzureManaged         Provider = "AZURE_MANAGED_IDENTITY"
-	GoogleServiceAccount Provider = "GOOGLE_SERVICE_ACCOUNT"
-	AWSRole              Provider = "AWS_IAM_ROLE"
+	AzureManaged      Provider = "AZURE_MANAGED_IDENTITY"
+	GCPServiceAccount Provider = "GCP_SERVICE_ACCOUNT"
+	AWSRole           Provider = "AWS_IAM_ROLE"
 )
 
 // Source answers a token of the worker's own identity whose aud is
@@ -46,7 +46,7 @@ var ErrEmpty = errors.New("the worker's identity answered an empty token")
 // which reaches the metadata server directly, past any proxy the
 // environment names; and AWS, through the AWS SDK's own client.
 func New(client *http.Client) Sources {
-	return Sources{AzureManaged: NewAzure(client), GoogleServiceAccount: NewGoogle(nil), AWSRole: NewAWS()}
+	return Sources{AzureManaged: NewAzure(client), GCPServiceAccount: NewGoogle(nil), AWSRole: NewAWS()}
 }
 
 // Token answers a token of p's source for audience.

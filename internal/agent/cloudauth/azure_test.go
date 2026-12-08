@@ -135,7 +135,7 @@ func TestUnitAzureExchange(t *testing.T) {
 		platform string
 	}{
 		{wire.AZUREMANAGEDIDENTITY, identityfake.Azure},
-		{wire.GOOGLESERVICEACCOUNT, identityfake.Google},
+		{wire.GCPSERVICEACCOUNT, identityfake.Google},
 	} {
 		f.entra.Reset()
 		f.host.Reset()

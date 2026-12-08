@@ -35,7 +35,7 @@ Feature: Workers hosted on Google Cloud sign in to AWS and Azure as their servic
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "pool"
-    And token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"GOOGLE_SERVICE_ACCOUNT","issuer":"{identity.google}","subject":"112233445566778899000"}}' through B
+    And token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"GCP_SERVICE_ACCOUNT","issuer":"{identity.google}","subject":"112233445566778899000"}}' through B
     And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{}},"afterPlan":["sh /mnt/workspace/azure-exchange.sh"],"afterApply":["sh /mnt/workspace/azure-exchange.sh"]},"manageState":true}' through B
     And token "h" creates the context "Azure" in the space "legacy", attached to the stack "infra", through A, mounting the fixtures "azure/azure-exchange.sh" and setting:

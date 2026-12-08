@@ -3001,7 +3001,7 @@ func (e WorkerPoolKind) Valid() bool {
 const (
 	AWSIAMROLE           WorkerPoolIdentityProvider = "AWS_IAM_ROLE"
 	AZUREMANAGEDIDENTITY WorkerPoolIdentityProvider = "AZURE_MANAGED_IDENTITY"
-	GOOGLESERVICEACCOUNT WorkerPoolIdentityProvider = "GOOGLE_SERVICE_ACCOUNT"
+	GCPSERVICEACCOUNT    WorkerPoolIdentityProvider = "GCP_SERVICE_ACCOUNT"
 )
 
 // Valid indicates whether the value is a known member of the WorkerPoolIdentityProvider enum.
@@ -3011,7 +3011,7 @@ func (e WorkerPoolIdentityProvider) Valid() bool {
 		return true
 	case AZUREMANAGEDIDENTITY:
 		return true
-	case GOOGLESERVICEACCOUNT:
+	case GCPSERVICEACCOUNT:
 		return true
 	default:
 		return false
@@ -11394,14 +11394,14 @@ type WorkerPoolIdentity struct {
 	// Issuer The iss of the identity's tokens, an http or https URL.
 	Issuer string `json:"issuer"`
 
-	// Provider Where the workers obtain their identity token. AZURE_MANAGED_IDENTITY is the managed identity of the workers' Azure host, a virtual machine, Container Apps or AKS workload identity, whose issuer is https://login.microsoftonline.com/{tenant}/v2.0 of the identity's tenant and whose subject is its object ID. GOOGLE_SERVICE_ACCOUNT is the service account of the workers' Google Cloud host, from the metadata server, whose issuer is https://accounts.google.com and whose subject is the account's unique ID. AWS_IAM_ROLE is the IAM role of the workers' AWS host, whose tokens AWS's outbound identity federation issues through sts:GetWebIdentityToken once the account enables it, whose issuer is the account's https://{id}.tokens.sts.global.api.aws and whose subject is the role's ARN.
+	// Provider Where the workers obtain their identity token. AZURE_MANAGED_IDENTITY is the managed identity of the workers' Azure host, a virtual machine, Container Apps or AKS workload identity, whose issuer is https://login.microsoftonline.com/{tenant}/v2.0 of the identity's tenant and whose subject is its object ID. GCP_SERVICE_ACCOUNT is the service account of the workers' Google Cloud host, from the metadata server, whose issuer is https://accounts.google.com and whose subject is the account's unique ID. AWS_IAM_ROLE is the IAM role of the workers' AWS host, whose tokens AWS's outbound identity federation issues through sts:GetWebIdentityToken once the account enables it, whose issuer is the account's https://{id}.tokens.sts.global.api.aws and whose subject is the role's ARN.
 	Provider WorkerPoolIdentityProvider `json:"provider"`
 
 	// Subject The sub of the identity's tokens: a managed identity's object ID, a GUID, a service account's unique ID, its digits, or an IAM role's ARN.
 	Subject string `json:"subject"`
 }
 
-// WorkerPoolIdentityProvider Where the workers obtain their identity token. AZURE_MANAGED_IDENTITY is the managed identity of the workers' Azure host, a virtual machine, Container Apps or AKS workload identity, whose issuer is https://login.microsoftonline.com/{tenant}/v2.0 of the identity's tenant and whose subject is its object ID. GOOGLE_SERVICE_ACCOUNT is the service account of the workers' Google Cloud host, from the metadata server, whose issuer is https://accounts.google.com and whose subject is the account's unique ID. AWS_IAM_ROLE is the IAM role of the workers' AWS host, whose tokens AWS's outbound identity federation issues through sts:GetWebIdentityToken once the account enables it, whose issuer is the account's https://{id}.tokens.sts.global.api.aws and whose subject is the role's ARN.
+// WorkerPoolIdentityProvider Where the workers obtain their identity token. AZURE_MANAGED_IDENTITY is the managed identity of the workers' Azure host, a virtual machine, Container Apps or AKS workload identity, whose issuer is https://login.microsoftonline.com/{tenant}/v2.0 of the identity's tenant and whose subject is its object ID. GCP_SERVICE_ACCOUNT is the service account of the workers' Google Cloud host, from the metadata server, whose issuer is https://accounts.google.com and whose subject is the account's unique ID. AWS_IAM_ROLE is the IAM role of the workers' AWS host, whose tokens AWS's outbound identity federation issues through sts:GetWebIdentityToken once the account enables it, whose issuer is the account's https://{id}.tokens.sts.global.api.aws and whose subject is the role's ARN.
 type WorkerPoolIdentityProvider string
 
 // WorkerPoolManagement Immutable Kubernetes resource identity; carrying it grants no permission.

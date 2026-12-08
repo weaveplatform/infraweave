@@ -160,7 +160,7 @@ authentication.
 
 ### Names: decision 0001 and the glossary
 
-infraweave's own names on every surface, with no Spacelift alias.
+infraweave's own names on every surface, with no Spacelift alias, and one name, `gcp`, for Google Cloud.
 
 ### Errors, updates and input: decision 0022
 

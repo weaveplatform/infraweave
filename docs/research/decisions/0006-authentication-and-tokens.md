@@ -794,7 +794,7 @@ its WorkerPool's `spec.identity`:
 | `provider` | `issuer` | `subject` |
 |---|---|---|
 | `AZURE_MANAGED_IDENTITY` | `https://login.microsoftonline.com/<tenant>/v2.0` | the managed identity's object ID, kept in lower case |
-| `GOOGLE_SERVICE_ACCOUNT` | `https://accounts.google.com` | the service account's unique ID |
+| `GCP_SERVICE_ACCOUNT` | `https://accounts.google.com` | the service account's unique ID |
 | `AWS_IAM_ROLE` | the account's outbound identity federation issuer, `https://<id>.tokens.sts.global.api.aws` | the role's ARN, `arn:aws:iam::<account>:role/<name>` |
 
 An administrator of the pool's space declares it; the worker does not
@@ -879,7 +879,7 @@ account, the scopes, the lifetime of 3600 seconds, the token audience and
 the pool's identity provider; none of them is a secret. Before the phase
 starts, the worker, `internal/agent/cloudauth` in the launcher's
 preparation, obtains a token of its pool's identity from
-`internal/agent/workeridentity`: for `GOOGLE_SERVICE_ACCOUNT` and
+`internal/agent/workeridentity`: for `GCP_SERVICE_ACCOUNT` and
 `AWS_IAM_ROLE` with the audience `https:` followed by the provider's
 audience, which is Google's default for a provider, and for
 `AZURE_MANAGED_IDENTITY` with the integration's `audience`, because Entra
