@@ -247,7 +247,7 @@ func TestUnitOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"owner":"` + owner + `","capability_profile":"aws/cross-cloud-workers","expires_at":"2026-12-02T12:00:00Z","labels":{` +
-		`"io.infraweave.lab.managed-by":"terraform","io.infraweave.lab.owner":"` + owner + `","io.infraweave.lab.suite":"aws/cross-cloud-workers"}}`
+		`"io.infraweave.lab.capability-profile":"aws/cross-cloud-workers","io.infraweave.lab.managed-by":"terraform","io.infraweave.lab.owner":"` + owner + `"}}`
 	if string(got) != want {
 		t.Errorf("ownership %s; want %s", got, want)
 	}

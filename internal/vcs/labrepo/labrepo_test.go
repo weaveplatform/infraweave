@@ -13,11 +13,11 @@ import (
 
 // TestUnitSeed pushes seed.sh's history to a bare repository on disk and
 // checks that it writes the commits the constants name, so a change to
-// the script that moves a hash fails here rather than in the vcs-lab
-// job.
+// the script that moves a hash fails here rather than in the
+// vcs-provider-integration job.
 func TestUnitSeed(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("seed.sh runs on the vcs-lab job's Linux runner")
+		t.Skip("seed.sh runs on the vcs-provider-integration job's Linux runner")
 	}
 	for _, tool := range []string{"bash", "git"} {
 		if _, err := exec.LookPath(tool); err != nil {

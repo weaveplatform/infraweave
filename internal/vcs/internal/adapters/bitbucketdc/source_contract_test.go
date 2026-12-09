@@ -11,8 +11,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
-// TestE2EBitbucketDataCenterSourceContract runs the source contract against the vcs-lab
-// job's repository on its Bitbucket Data Center container, and checks
+// TestE2EBitbucketDataCenterSourceContract runs the source contract
+// against the vcs-provider-integration job's repository on its Bitbucket Data Center container, and checks
 // that a run's repository access token reads that repository and not
 // another the integration reaches, and nothing once revoked.
 func TestE2EBitbucketDataCenterSourceContract(t *testing.T) {

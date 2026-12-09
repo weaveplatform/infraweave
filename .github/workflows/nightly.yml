@@ -11,9 +11,9 @@ name: go | Nightly acceptance
 # dispatched run always runs what it asks for. Every job is informational,
 # so an upstream regression never stops a merge: a failure opens an issue,
 # or comments on the open one, and a stress failure is triaged as a
-# product defect or a harness assumption. The VCS labs (vcs-lab.yml) and
-# the real-cloud object store (objectstore-cloud.yml) run in workflows of
-# their own.
+# product defect or a harness assumption. The hosted version control
+# providers (vcs-provider-integration.yml) and the real-cloud object store
+# (objectstore-cloud.yml) run in workflows of their own.
 # ref: decision 0016
 on:
   schedule:

@@ -12,8 +12,8 @@
 // GitLab answers with a 400 rather than a 403. Minted lists what each mint asked for and whether it has
 // been revoked. Fail and FailPath make it answer with a rate limit, a
 // server error or no answer at all, so the provider's handling of each is
-// tested without the real service, which the scheduled vcs-lab job
-// checks.
+// tested without the real service, which the scheduled
+// vcs-provider-integration job checks.
 //
 // ref: decision 0012 § "Every provider is a peer"
 //

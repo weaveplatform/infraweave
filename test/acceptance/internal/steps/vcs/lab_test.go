@@ -60,7 +60,7 @@ func TestUnitLivePolicyProgramsCompileWithActualOPA(t *testing.T) {
 	if len(checked) == 0 {
 		t.Fatal("no live workflow programs were checked")
 	}
-	t.Logf("compiled %d authored live workflow programs; upstream execution remains the vcs-lab gate", len(checked))
+	t.Logf("compiled %d authored live workflow programs; upstream execution remains the vcs-provider-integration gate", len(checked))
 }
 
 func TestUnitLiveLabIgnoresInheritedFakeTags(t *testing.T) {

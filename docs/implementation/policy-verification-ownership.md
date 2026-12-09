@@ -70,7 +70,7 @@ in the exact snapshot rather than repeated as open work here.
 | #652 | Provider event jobs over #647/#649 | All provider adapters, actual PostgreSQL/two servers and worker plans; ignore/no-trigger, priority/lock conflict, cancellations, checks and deduplication | #654 for integration; #655 for live providers |
 | #653 | Durable terminal-run/task trigger jobs over #647/#649 | Real queue/database/tools and two replicas; consumer interruption, retries, own target tracked commit and fresh target flag ownership | #654 and #655 |
 | #654 | #648/#651/#652/#653 and the independent CI-capacity prerequisite | Full public review/report flag matrix, workflow state/history/receipts/events, sanitization and the real OPA/Rego matrix below | #655 lab, then #656 evidence audit |
-| #655 | Completed #654 workflow integration | Existing `vcs-lab` workflow and `@vcs-lab` partition; exact main revision, per-provider results, retries and cleanup | #656 |
+| #655 | Completed #654 workflow integration | Existing `vcs-provider-integration` workflow and `@vcs-provider-integration` partition; exact main revision, per-provider results, retries and cleanup | #656 |
 | #656 | #655/#679/#683/#685 | Final operation/scenario, capture/scenario and phase-exit tables; generated parity states, actual lab and CI/coverage links | P13 exit and P13b readiness |
 | #657 | #656/#644; account scheme storage and session revocation | Actual issued sessions on two servers/accounts; A→B→A preserves inactive configuration, keeps the caller's admin path and revokes other sessions | Actual policy admission/grants in #658/#666 |
 | #658 | #657 scheme controls; access-owned login evaluator bound by app | Real identity sessions and signed tokens; multi-account admission, grants, owner escape, denial/error/timeout and revocation | #665/#666 |
@@ -144,7 +144,7 @@ executed program/dialect/workflow rows.
   restricted to code paths and arbitrary string values preserved.
 - **Services and entrypoints:** real public reviews, worker reports, queue jobs,
   PostgreSQL, blobs and pinned Terraform-family tools. #655 independently proves
-  real provider behavior through vcs-lab. P13b adds actual login, task,
+  real provider behavior through vcs-provider-integration. P13b adds actual login, task,
   initialization, simulation and sealed sample/capture access/expiry paths.
 
 Each implementation PR still supplies its own success/403/failure evidence and

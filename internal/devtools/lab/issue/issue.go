@@ -20,8 +20,8 @@ import (
 // Settings are issue's settings, the issue section of infraweave-lab's
 // configuration.
 type Settings struct {
-	// Title is the issue's exact title, such as "vcs-lab failed on
-	// github".
+	// Title is the issue's exact title, such as "local-machine ·
+	// vcs-provider-integration failed on github".
 	Title string `mapstructure:"title"`
 	// Result is the run's result.json.
 	Result string `mapstructure:"result"`
@@ -131,7 +131,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			"provider, its commit, the Actions run, and each phase that failed with the first\n" +
 			"line of its error, from the run's --result. A result it cannot read still files\n" +
 			"the issue, naming why. It runs gh, which reads GH_TOKEN and GH_REPO.",
-		Example: "  infraweave-lab issue --title \"vcs-lab failed on github\" --result \"$RUNNER_TEMP/vcs/result.json\"",
+		Example: "  infraweave-lab issue --title \"local-machine · vcs-provider-integration failed on github\" --result \"$RUNNER_TEMP/vcs/result.json\"",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)
@@ -147,8 +147,8 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		},
 	}
 	cmd.Flags().String("title", "", "The issue's exact title.\n"+
-		"Values: a title, such as \"vcs-lab failed on github\"; one open issue of it is\n"+
-		"commented on, and with none one is opened.\n"+
+		"Values: a title, such as \"local-machine · vcs-provider-integration failed on github\";\n"+
+		"one open issue of it is commented on, and with none one is opened.\n"+
 		"Default: none; required.\n"+
 		"When: always.")
 	cmd.Flags().String("result", "", "The failed run's result.json.\n"+

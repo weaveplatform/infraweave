@@ -9,7 +9,7 @@ import (
 )
 
 // Explain writes the chain of reasons for target: a feature (relative to
-// test/acceptance or to the repository), a suite, an image, fips for the
+// test/acceptance or to the repository), a capability profile, an image, fips for the
 // FIPS shards, or a Go job: tests, build, lint or workers. Any other target is a changed path, and Explain writes
 // every entry that path selected directly.
 func (p *Plan) Explain(w io.Writer, target string) error {
@@ -39,7 +39,7 @@ func (p *Plan) explained(target string) []string {
 	}
 	for _, k := range []string{
 		"feature:" + target, "feature:" + strings.TrimPrefix(target, AcceptanceDir+"/"),
-		"suite:" + target, "image:" + target, goPrefix + target,
+		"capability-profile:" + target, "image:" + target, goPrefix + target,
 	} {
 		if _, ok := p.causes[k]; ok {
 			return []string{k}

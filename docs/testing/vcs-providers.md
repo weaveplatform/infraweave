@@ -54,7 +54,7 @@ each on a fresh `local-docker-services` deployment of its own: the features
 share one webhook listener, and the source-history checks must finish
 before a webhook scenario changes `main`.
 
-- **Credentials.** Secrets of the `vcs-lab` environment, which admits only
+- **Credentials.** Secrets of the `hosted-vcs-providers` environment, which admits only
   `main`: `VCS_GITHUB_*`, `VCS_BITBUCKET_CLOUD_*`, `VCS_AZURE_DEVOPS_*` and
   the Bitbucket Data Center licence. No provider federates OIDC.
 - **Containers.** GitLab CE (`ImageGitLabCE`) on every run; Bitbucket Data
@@ -84,7 +84,7 @@ infraweave-lab run --hosting-environment local-machine --capability-profile vcs-
 infraweave-lab down --directory <the run's directory>
 ```
 
-The `vcs-lab.yml` workflow calls it once per provider, with no shell or
+The `vcs-provider-integration.yml` workflow calls it once per provider, with no shell or
 Python steps of its own; `down` resumes a cleanup a cancelled job left.
 Each provider is a package under `internal/devtools/lab/hostedvcsproviders`,
 registered in infraweave-lab's registry;
@@ -184,5 +184,5 @@ branch rule is the only approval.
 
 ## Owning tickets
 
-- #1312 (STABILISE-06): the `vcs-lab bitbucket-cloud` job applies its
+- #1312 (STABILISE-06): the `local-machine · vcs-provider-integration · version-control-provider=bitbucket-cloud` job applies its
   repositories reliably and leaves none behind.

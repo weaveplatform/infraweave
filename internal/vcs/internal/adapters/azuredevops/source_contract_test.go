@@ -11,8 +11,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
-// TestE2EAzureDevOpsSourceContract runs the source contract against the vcs-lab
-// job's repository on dev.azure.com, and checks that the token a run
+// TestE2EAzureDevOpsSourceContract runs the source contract against the
+// vcs-provider-integration job's repository on dev.azure.com, and checks that the token a run
 // borrows reads it and every other repository the integration reaches,
 // as Azure DevOps mints no narrower one.
 func TestE2EAzureDevOpsSourceContract(t *testing.T) {

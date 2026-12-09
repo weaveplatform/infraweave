@@ -10,13 +10,13 @@ name: deps | Refresh
 #   - the oapi-codegen and actionlint versions in the Makefile, which runs
 #     them outside go.mod;
 #   - modules pinned to a branch or query in .github/deps-refresh.pins;
-#   - the container images the acceptance suite and the vcs-lab job pin
-#     by digest in test/deps/images.go;
-#   - the Terraform, OpenTofu and Terragrunt releases the acceptance suite
-#     pins by SHA-256 in test/deps/tools.go, and with them the recorded
-#     release indexes, whose newest releases the suite's runs take;
+#   - the container images the acceptance tests and the
+#     vcs-provider-integration job pin by digest in test/deps/images.go;
+#   - the Terraform, OpenTofu and Terragrunt releases the acceptance tests
+#     pin by SHA-256 in test/deps/tools.go, and with them the recorded
+#     release indexes, whose newest releases their runs take;
 #   - the kubelogin release and its archive's SHA-256 in
-#     .github/kubelogin-version, which the managed cloud worker suites
+#     .github/kubelogin-version, which the managed-cloud-platform runs
 #     install for AKS.
 #
 # The result goes up as one PR from the org App, so the quality gate runs on
@@ -208,7 +208,7 @@ jobs:
             sed -i -E "/^var Cloudflared = /,/^}/ s#(\"cloudflared-linux-$arch\": +\")[0-9a-f]{64}\"#\1$sum\"#" test/deps/tools.go
           done
           git diff --stat test/deps/tools.go
-          # The managed cloud worker suites install kubelogin's Linux
+          # The managed-cloud-platform runs install kubelogin's Linux
           # build, checked against the .sha256 file its release publishes.
           kubelogin=$(gh api repos/Azure/kubelogin/releases/latest -q .tag_name)
           sum=$(curl -fsSL "https://github.com/Azure/kubelogin/releases/download/$kubelogin/kubelogin-linux-amd64.zip.sha256" | awk '{ print $1 }')
@@ -221,7 +221,7 @@ jobs:
           # recording dates itself.
           if ! git diff --quiet test/deps/tools.go; then
             go run ./tools/vendorsfixtures internal/vendors/internal/index/testdata
-            # Runtime-configuration scenarios execute the catalogue's
+            # Runtime-configuration gherkin feature scenarios execute the catalogue's
             # preceding stable release as well as the latest one.
             previous_tf=$(jq -r '.body[] | select(.is_prerelease == false and .status.state != "withdrawn") |
               .version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' \

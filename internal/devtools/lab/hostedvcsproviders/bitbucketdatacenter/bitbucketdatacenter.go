@@ -71,7 +71,7 @@ var (
 func (Provider) Spec() hostedvcsproviders.Spec {
 	return hostedvcsproviders.Spec{
 		Name: "bitbucket-data-center", Adapter: "bitbucketdc", Test: "TestE2EBitbucketDataCenterSourceContract", Delivery: hostedvcsproviders.Bridge,
-		Prerequisites: []hostedvcsproviders.Prerequisite{{Env: EnvLicense, Setting: "VCS_BITBUCKET_DC_LICENSE", Secret: true}},
+		Prerequisites: []hostedvcsproviders.Prerequisite{{Env: EnvLicense, Setting: "VCS_BITBUCKET_DATA_CENTER_LICENSE", Secret: true}},
 	}
 }
 

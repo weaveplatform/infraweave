@@ -9,9 +9,9 @@
 // vcs.ca_file. Fail and FailPath make it answer with a primary or
 // secondary rate limit, a server error or no answer at all, so the
 // provider's handling of each is tested without the real service, which
-// the scheduled vcs-lab job checks; FailNext answers one request alone
-// with any of those faults, a body that is not JSON or a body that never
-// arrives.
+// the scheduled vcs-provider-integration job checks; FailNext answers one
+// request alone with any of those faults, a body that is not JSON or a
+// body that never arrives.
 // Its OAuth routes sign in users of OAuth Apps as GitHub's web flow does:
 // /login/oauth/authorize at the host root, in both layouts, signs in the
 // user SignInNext names and sends the browser back with a code, and

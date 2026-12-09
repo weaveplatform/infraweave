@@ -1,7 +1,7 @@
 # P13 real-provider policy verification
 
 [POL-18 (#655)](https://github.com/weaveplatform/infraweave/issues/655) extends
-the existing `vcs-lab` workflow and partition. It retains the source, signed
+the existing `vcs-provider-integration` workflow and partition. It retains the source, signed
 webhook, check and comment regressions. The new cases live in
 `test/acceptance/features/vcs/feedback.feature`, so the existing three-feature
 lab sequence executes them. Each provider's native Git client creates actual
@@ -54,7 +54,7 @@ duplicate/owner refusals and reports only bounded diagnostic facts.
 
 ## Execution, reports and cleanup
 
-The protected `vcs-lab` environment and the workflow admit only main. After
+The protected `hosted-vcs-providers` environment and the workflow admit only main. After
 required CI passes and the implementation merges, dispatch the existing lab
 against that merged revision. The harness uses the committed public runner
 image digests and builds the application from the tested source. Record the
@@ -62,7 +62,7 @@ source SHA, image pins and actual workflow results before claiming delivery.
 Keep related corrections together in the implementation PR while it is open;
 the main-only environment requires post-merge live verification as well.
 
-Each provider's `vcs-lab-results-<provider>` artifact retains all three feature
+Each provider's `results-local-machine-vcs-provider-integration-<provider>` artifact retains all three feature
 reports, the merged Cucumber report, safe progress traces, source revision/run
 metadata and cleanup outcomes. Failure in a feature still retains that
 feature's report, and clears the previous report before the next feature so an

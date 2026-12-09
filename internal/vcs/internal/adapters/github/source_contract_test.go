@@ -11,8 +11,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
-// TestE2EGitHubSourceContract runs the source contract against the vcs-lab
-// job's repository on github.com, through the lab App, and checks that a
+// TestE2EGitHubSourceContract runs the source contract against the
+// vcs-provider-integration job's repository on github.com, through the lab App, and checks that a
 // run's token reads that repository and not another the App's
 // installation reaches. GitHub revokes nothing: the token expires.
 func TestE2EGitHubSourceContract(t *testing.T) {

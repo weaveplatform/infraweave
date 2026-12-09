@@ -1,11 +1,11 @@
 # VCS test labs
 
-The repositories that decision 0016's scheduled `vcs-lab` job
-(`.github/workflows/vcs-lab.yml`) runs against, as one Terraform root per
+The repositories that decision 0016's scheduled `vcs-provider-integration` job
+(`.github/workflows/vcs-provider-integration.yml`) runs against, as one Terraform root per
 VCS provider. `infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration
 --version-control-provider <provider>` applies its
 provider's root, runs that provider's `TestE2E<Provider>SourceContract`, then its
-`@vcs-lab` sources, webhooks and feedback features in that order, and
+`@vcs-provider-integration` sources, webhooks and feedback features in that order, and
 destroys the root, pass or fail. Each feature runs on a Docker services
 deployment of its own, which [the shared Terraform services
 root](../local-docker-services/) provisions and destroys.
@@ -114,7 +114,7 @@ GOWORK=off go run ./tools/infraweave-lab app secret --secret-file /private/local
 The requested file must not exist: files and symlinks are refused. It is created
 with mode 0600. The command makes no API calls and prints only public metadata.
 Use a private local editor to enter that file's value as the dedicated App's
-webhook secret, then remove the file. Set the `vcs-lab` environment **variable**
+webhook secret, then remove the file. Set the `hosted-vcs-providers` environment **variable**
 `VCS_GITHUB_HOOK_READY` to the printed readiness value, and
 `VCS_GITHUB_HOOK_PARKED_URL` to the exact configured parking URL, only after completing the
 setup. This attests the operator setup; an actual signed delivery proves that
@@ -139,19 +139,19 @@ retained private journal remain the recovery contract.
 
 ### Existing environment credentials
 
-They are the `vcs-lab` environment's secrets and variables: a credential,
+They are the `hosted-vcs-providers` environment's secrets and variables: a credential,
 or a value as private as one, is a secret, set with
-`gh secret set --env vcs-lab`, which the run keeps out of its evidence and
+`gh secret set --env hosted-vcs-providers`, which the run keeps out of its evidence and
 masks in the job's log; a name of the lab's organization, workspace or
-project is a variable, set with `gh variable set --env vcs-lab`, which the
+project is a variable, set with `gh variable set --env hosted-vcs-providers`, which the
 evidence and the log keep, so a repository name that contains it stays
 readable. Give the environment a deployment branch rule that admits only
 `main`. A provider with any of them unset fails, naming those it lacks;
 Bitbucket Data Center alone, which the suite file lists as optional, is
 skipped without its licence, and the run's summary reports it skipped,
 never passed. Each provider's package declares what it reads and which
-are secrets, and `TestUnitTheVCSLabMatrixIsTheRegistry` holds
-`vcs-lab.yml` to them.
+are secrets, and `TestUnitTheVersionControlProviderMatrixIsTheRegistry` holds
+`vcs-provider-integration.yml` to them.
 
 | Provider | Setting | Kind | What it holds |
 |---|---|---|---|
@@ -163,7 +163,7 @@ are secrets, and `TestUnitTheVCSLabMatrixIsTheRegistry` holds
 | | `VCS_BITBUCKET_CLOUD_EMAIL`, `VCS_BITBUCKET_CLOUD_API_TOKEN` | secret | the account's e-mail and API token |
 | Azure DevOps | `VCS_AZURE_DEVOPS_ORGANIZATION_URL`, `VCS_AZURE_DEVOPS_PROJECT` | variable | `https://dev.azure.com/<organization>` and the project |
 | | `VCS_AZURE_DEVOPS_PAT` | secret | the personal access token |
-| Bitbucket Data Center | `VCS_BITBUCKET_DC_LICENSE` | secret | the licence |
+| Bitbucket Data Center | `VCS_BITBUCKET_DATA_CENTER_LICENSE` | secret | the licence |
 
 ## Running a lab by hand
 
@@ -239,7 +239,7 @@ GOWORK=off go run ./tools/infraweave-lab run --hosting-environment local-machine
   --version-control-provider gitlab --directory /tmp/gitlab-lab
 ```
 
-A hosted provider needs its `LAB_*` variables, the ones `vcs-lab.yml`
+A hosted provider needs its `LAB_*` variables, the ones `vcs-provider-integration.yml`
 sets from the environment's secrets, and a Linux runner: the pinned
 cloudflared is a Linux build. `--tags` narrows the features' scenarios,
 which run on their own deployments in the order the platform sets. The

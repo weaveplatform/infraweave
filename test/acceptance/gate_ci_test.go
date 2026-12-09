@@ -20,13 +20,25 @@ type partitionWorkflow struct {
 type partitionJob struct {
 	Name            string   `yaml:"name"`
 	If              string   `yaml:"if"`
-	Needs           []string `yaml:"needs"`
+	Needs           jobNeeds `yaml:"needs"`
 	ContinueOnError bool     `yaml:"continue-on-error"` //nolint:tagliatelle // GitHub Actions field
 	Strategy        struct {
 		FailFast bool            `yaml:"fail-fast"` //nolint:tagliatelle // GitHub Actions field
 		Matrix   partitionMatrix `yaml:"matrix"`
 	} `yaml:"strategy"`
 	Steps []partitionStep `yaml:"steps"`
+}
+
+// jobNeeds is a job's needs, which a workflow writes as a list or, for
+// one job, as its name.
+type jobNeeds []string
+
+func (n *jobNeeds) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.ScalarNode {
+		*n = jobNeeds{node.Value}
+		return nil
+	}
+	return node.Decode((*[]string)(n)) //nolint:wrapcheck // YAML decoder preserves the workflow location
 }
 
 type partitionMatrix struct {
@@ -57,7 +69,7 @@ type partitionStep struct {
 	Env             map[string]string `yaml:"env"`
 }
 
-func partitionWorkflowAt(t *testing.T, name string) partitionWorkflow {
+func workflowAt(t *testing.T, name string) partitionWorkflow {
 	t.Helper()
 	raw, err := repofiles.Read(t, ".github/workflows/"+name)
 	if err != nil {
@@ -82,9 +94,9 @@ func samePartitions(t *testing.T, name string, actual, expected []string) {
 
 // A valid harness selector is insufficient if no required job actually runs
 // it. Keep the registry, CI matrices and aggregate artifact gates in agreement.
-func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
-	quality := partitionWorkflowAt(t, "quality-gate.yml")
-	nightly := partitionWorkflowAt(t, "nightly.yml")
+func TestUnitCIParallelJobPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
+	quality := workflowAt(t, "quality-gate.yml")
+	nightly := workflowAt(t, "nightly.yml")
 	catalog, err := capabilityprofile.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +109,7 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 	}
 	// infraweave-lab matrix prints every partition of the catalogue, which
 	// its golden file holds, and only a pull request's plan narrows it.
-	if got := quality.Jobs["accept"].Strategy.Matrix.Expression; got != "${{ fromJSON(needs.plan.outputs.accept) }}" {
+	if got := quality.Jobs["product-feature-acceptance"].Strategy.Matrix.Expression; got != "${{ fromJSON(needs.plan.outputs.accept) }}" {
 		t.Errorf("the required acceptance matrix is %q, not the plan job's", got)
 	}
 	if !slices.ContainsFunc(quality.Jobs["plan"].Steps, func(step partitionStep) bool {
@@ -107,15 +119,15 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 	}
 	samePartitions(t, "worker stress", nightly.Jobs["stress"].Strategy.Matrix.Partition, stress)
 	for _, gate := range []string{"gate", "coverage", "parity"} {
-		if !slices.Contains(quality.Jobs[gate].Needs, "accept") {
+		if !slices.Contains(quality.Jobs[gate].Needs, "product-feature-acceptance") {
 			t.Errorf("%s does not depend on every acceptance matrix job", gate)
 		}
 	}
 	for _, artifact := range []struct {
 		job, key, value string
 	}{
-		{"accept", "name", "cover-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}"},
-		{"accept", "path", "cover/accept"},
+		{"product-feature-acceptance", "name", "cover-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}"},
+		{"product-feature-acceptance", "path", "cover/accept"},
 		{"coverage", "pattern", "cover-*"},
 		{"parity", "pattern", "cover-local-machine-product-feature-acceptance-*"},
 	} {
@@ -124,7 +136,7 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 			t.Errorf("%s does not collect every partition artifact via %s=%q", artifact.job, artifact.key, artifact.value)
 		}
 	}
-	if !slices.ContainsFunc(quality.Jobs["accept"].Steps, func(step partitionStep) bool {
+	if !slices.ContainsFunc(quality.Jobs["product-feature-acceptance"].Steps, func(step partitionStep) bool {
 		return strings.Contains(step.Run, `args=(run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition "$PARTITION"`) &&
 			strings.Contains(step.Run, `--directory "$RUNNER_TEMP/lab" --record-features)`) &&
 			strings.Contains(step.Run, `args+=(--features "$FEATURES")`) && step.Env["FEATURES"] == "${{ matrix.features }}" &&
@@ -134,9 +146,9 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 	}
 }
 
-func TestUnitCINativeAcceptanceIsRequired(t *testing.T) {
-	quality := partitionWorkflowAt(t, "quality-gate.yml")
-	if !slices.ContainsFunc(quality.Jobs["native"].Steps, func(step partitionStep) bool {
+func TestUnitCIGoAcceptancePackagesAreRequired(t *testing.T) {
+	quality := workflowAt(t, "quality-gate.yml")
+	if !slices.ContainsFunc(quality.Jobs["go-acceptance-packages"].Steps, func(step partitionStep) bool {
 		run := `"$RUNNER_TEMP/bin/infraweave-lab" run --hosting-environment local-machine ` +
 			`--capability-profile go-acceptance-packages --directory "$RUNNER_TEMP/lab"`
 		return strings.Contains(step.Run, run) &&
@@ -147,15 +159,15 @@ func TestUnitCINativeAcceptanceIsRequired(t *testing.T) {
 		t.Error("required native acceptance must run every non-feature TestAcc, record the queue's reads and require Docker")
 	}
 	for _, name := range []string{"gate", "coverage"} {
-		if !slices.Contains(quality.Jobs[name].Needs, "native") {
-			t.Errorf("%s can pass without native acceptance", name)
+		if !slices.Contains(quality.Jobs[name].Needs, "go-acceptance-packages") {
+			t.Errorf("%s can pass without go-acceptance-packages", name)
 		}
 	}
 	for _, required := range []struct{ key, value string }{
 		{"name", "cover-local-machine-go-acceptance-packages"},
 		{"path", "cover/go-acceptance-packages"},
 	} {
-		if !slices.ContainsFunc(quality.Jobs["native"].Steps, func(step partitionStep) bool {
+		if !slices.ContainsFunc(quality.Jobs["go-acceptance-packages"].Steps, func(step partitionStep) bool {
 			return step.With[required.key] == required.value
 		}) {
 			t.Errorf("native coverage and capture reports are not retained via %s=%s", required.key, required.value)
@@ -178,10 +190,10 @@ func TestUnitCINativeAcceptanceIsRequired(t *testing.T) {
 // postgres-next reports and never blocks a merge, so it runs nightly and
 // not in the quality gate.
 func TestUnitNextPostgresPreservesNativeAndIdentityCoverage(t *testing.T) {
-	if _, ok := partitionWorkflowAt(t, "quality-gate.yml").Jobs["postgres-next"]; ok {
+	if _, ok := workflowAt(t, "quality-gate.yml").Jobs["postgres-next"]; ok {
 		t.Error("the quality gate runs postgres-next, so an upstream PostgreSQL regression fails pull requests")
 	}
-	nightly := partitionWorkflowAt(t, "nightly.yml")
+	nightly := workflowAt(t, "nightly.yml")
 	samePartitions(t, "next PostgreSQL", nightly.Jobs["postgres-next"].Strategy.Matrix.Partition, []string{"core", "identity", "native"})
 	next := nightly.Jobs["postgres-next"]
 	if !slices.ContainsFunc(next.Steps, func(step partitionStep) bool {
@@ -197,7 +209,7 @@ func TestUnitNextPostgresPreservesNativeAndIdentityCoverage(t *testing.T) {
 // something to run. publish checks the maps, so no map drift job runs.
 // Each failure, the change check's included, reaches the issue reporter.
 func TestUnitNightlyRunsOnlyWhatPullRequestsDoNot(t *testing.T) {
-	nightly := partitionWorkflowAt(t, "nightly.yml")
+	nightly := workflowAt(t, "nightly.yml")
 	jobs := make([]string, 0, len(nightly.Jobs))
 	for name := range nightly.Jobs {
 		jobs = append(jobs, name)
@@ -207,9 +219,9 @@ func TestUnitNightlyRunsOnlyWhatPullRequestsDoNot(t *testing.T) {
 }
 
 func TestUnitCIRecordsActualTestedRevision(t *testing.T) {
-	quality, nightly := partitionWorkflowAt(t, "quality-gate.yml"), partitionWorkflowAt(t, "nightly.yml")
+	quality, nightly := workflowAt(t, "quality-gate.yml"), workflowAt(t, "nightly.yml")
 	jobs := map[string]partitionJob{"postgres-next": nightly.Jobs["postgres-next"]}
-	for _, name := range []string{"unit", "accept", "native", "fips-unit", "fips-tests"} {
+	for _, name := range []string{"unit", "product-feature-acceptance", "go-acceptance-packages", "fips-unit", "fips-tests"} {
 		jobs[name] = quality.Jobs[name]
 	}
 	for name, job := range jobs {
@@ -229,7 +241,7 @@ func TestUnitCIRecordsActualTestedRevision(t *testing.T) {
 }
 
 func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testing.T) {
-	workflow := partitionWorkflowAt(t, "quality-gate.yml")
+	workflow := workflowAt(t, "quality-gate.yml")
 	unit, suites, aggregate := workflow.Jobs["fips-unit"], workflow.Jobs["fips-tests"], workflow.Jobs["fips-only"]
 	if !slices.ContainsFunc(workflow.Jobs["plan"].Steps, func(step partitionStep) bool {
 		return step.ID == "plan" && strings.Contains(step.Run, `fips=$("$lab" matrix --fips "${narrow[@]}")`)
@@ -294,18 +306,19 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 	}
 }
 
-// A pull request whose partition or lab suite fails reruns each failed
-// feature on its base, from the cucumber.json and result.json those jobs
-// keep after any failure. A feature that fails there too is a confirmed
-// miss: the report opens a selector-miss issue and keeps the misses for
-// the maps main publishes, stops when a newer push superseded the run,
-// and never changes the run's result.
+// A pull request whose parallel job partition or local-machine capability
+// profile fails reruns each failed feature on its base, from the
+// cucumber.json and result.json those jobs keep after any failure. A
+// feature that fails there too is a confirmed miss: the report opens a
+// selector-miss issue and keeps the misses for the maps main publishes,
+// stops when a newer push superseded the run, and never changes the run's
+// result.
 func TestUnitCIPullRequestReportsConfirmedMisses(t *testing.T) {
-	workflow := partitionWorkflowAt(t, "quality-gate.yml")
+	workflow := workflowAt(t, "quality-gate.yml")
 	for job, artifact := range map[string]string{
-		"accept":    "results-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}",
-		"lab-suite": "evidence-local-machine-${{ matrix.capabilityProfile }}",
-		"deployed":  "evidence-local-machine-deployed-server-journeys",
+		"product-feature-acceptance":       "results-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}",
+		"local-machine-capability-profile": "evidence-local-machine-${{ matrix.capabilityProfile }}",
+		"deployed-server-journeys":         "evidence-local-machine-deployed-server-journeys",
 	} {
 		if !slices.ContainsFunc(workflow.Jobs[job].Steps, func(step partitionStep) bool {
 			return step.With["name"] == artifact && (step.If == "always()" || step.If == "${{ !cancelled() }}") &&
@@ -315,7 +328,7 @@ func TestUnitCIPullRequestReportsConfirmedMisses(t *testing.T) {
 		}
 	}
 	misses := workflow.Jobs["misses"]
-	samePartitions(t, "miss report's needs", misses.Needs, []string{"accept", "lab-suite", "deployed"})
+	samePartitions(t, "miss report's needs", misses.Needs, []string{"product-feature-acceptance", "local-machine-capability-profile", "deployed-server-journeys"})
 	if slices.Contains(workflow.Jobs["gate"].Needs, "misses") {
 		t.Error("the required check needs the miss report, which reports and never blocks")
 	}
@@ -350,7 +363,7 @@ func TestUnitCIPullRequestReportsConfirmedMisses(t *testing.T) {
 // to the run's summary, after every other job.
 func TestUnitCIWorkflowsReportQueueAndRunTimes(t *testing.T) {
 	for _, name := range []string{"quality-gate.yml", "nightly.yml"} {
-		workflow := partitionWorkflowAt(t, name)
+		workflow := workflowAt(t, name)
 		timings := workflow.Jobs["timings"]
 		var others []string
 		for job := range workflow.Jobs {
@@ -395,7 +408,7 @@ func TestUnitCIPullRequestRunIsTheOnlyGate(t *testing.T) {
 	if strings.Contains(string(title), "merge_group") {
 		t.Error("the title check still reports to a merge queue")
 	}
-	workflow := partitionWorkflowAt(t, "quality-gate.yml")
+	workflow := workflowAt(t, "quality-gate.yml")
 	gate := workflow.Jobs["gate"]
 	if gate.Name != "Quality gate" || gate.If != "always()" {
 		t.Errorf("the required check is %q with if %q; the ruleset requires %q reported after any failure", gate.Name, gate.If, "Quality gate")
@@ -417,7 +430,10 @@ func TestUnitCIPullRequestRunIsTheOnlyGate(t *testing.T) {
 			t.Errorf("%s runs under %q, which the plan does not decide", name, job.If)
 		}
 	}
-	for _, name := range []string{"plan", "unit", "accept", "native", "lab-suite", "deployed", "fips-only", "parity", "coverage", "maps", "images", "server-image"} {
+	for _, name := range []string{
+		"plan", "unit", "product-feature-acceptance", "go-acceptance-packages", "local-machine-capability-profile",
+		"deployed-server-journeys", "fips-only", "parity", "coverage", "maps", "images", "server-image",
+	} {
 		if !slices.Contains(gate.Needs, name) {
 			t.Errorf("the required check passes without %s", name)
 		}
@@ -463,7 +479,7 @@ func TestUnitCIPullRequestRunIsTheOnlyGate(t *testing.T) {
 	if !slices.Contains(coverage.Needs, "plan") {
 		t.Error("the coverage job does not read the plan's maps commit")
 	}
-	publish := partitionWorkflowAt(t, "selection-maps.yml")
+	publish := workflowAt(t, "selection-maps.yml")
 	if !slices.ContainsFunc(publish.Jobs["maps"].Steps, func(step partitionStep) bool {
 		return step.With["name"] == "selection-maps-${{ github.sha }}" && step.With["retention-days"] == "90"
 	}) {
@@ -474,13 +490,13 @@ func TestUnitCIPullRequestRunIsTheOnlyGate(t *testing.T) {
 	}
 }
 
-// The deployed suite runs when the plan selects it, on a job of its own
-// that records the suite's feature map and uploads its coverage, the
+// deployed-server-journeys runs when the plan selects it, on a job of its
+// own that records the capability profile's feature map and uploads its coverage, the
 // server's included, for coverage and maps to merge, and the required
 // check passes without it only when the plan did not select it.
 func TestUnitCIDeployedJobFeedsTheCoverageGateAndTheMaps(t *testing.T) {
-	workflow := partitionWorkflowAt(t, "quality-gate.yml")
-	deployed := workflow.Jobs["deployed"]
+	workflow := workflowAt(t, "quality-gate.yml")
+	deployed := workflow.Jobs["deployed-server-journeys"]
 	if deployed.If != "needs.plan.outputs.deployed == 'true'" || !slices.Equal(deployed.Needs, []string{"plan"}) {
 		t.Errorf("the deployed job runs under %q after %v", deployed.If, deployed.Needs)
 	}
@@ -505,12 +521,12 @@ func TestUnitCIDeployedJobFeedsTheCoverageGateAndTheMaps(t *testing.T) {
 		}
 	}
 	for _, job := range []string{"coverage", "maps", "gate"} {
-		if !slices.Contains(workflow.Jobs[job].Needs, "deployed") {
+		if !slices.Contains(workflow.Jobs[job].Needs, "deployed-server-journeys") {
 			t.Errorf("%s does not wait for the deployed suite", job)
 		}
 	}
 	if !slices.ContainsFunc(workflow.Jobs["gate"].Steps, func(s partitionStep) bool {
-		return strings.Contains(s.Run, `deployed: $p.deployed`)
+		return strings.Contains(s.Run, `"deployed-server-journeys": $p.deployed`)
 	}) {
 		t.Error("the required check passes a skipped deployed job the plan selected")
 	}
