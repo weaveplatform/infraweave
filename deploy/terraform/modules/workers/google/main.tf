@@ -200,8 +200,8 @@ resource "helm_release" "workers" {
       error_message = "management_credentials_ref is required when a pool is Managed and forbidden otherwise."
     }
     precondition {
-      condition     = var.cluster_stage.owner == var.ownership.owner && var.cluster_stage.batch == var.ownership.batch
-      error_message = "The cluster stage belongs to another owner or batch."
+      condition     = var.cluster_stage.owner == var.ownership.owner && var.cluster_stage.hosting_environment == var.ownership.hosting_environment
+      error_message = "The cluster stage belongs to another owner or hosting environment."
     }
   }
 

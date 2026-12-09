@@ -248,6 +248,44 @@ outlives. The token appears only in that command's argument list, which
 no error or log names. `ARM_USE_OIDC` and the other `ARM_` variables
 pass through: Terraform's provider asks GitHub's endpoint itself.
 
+### What the tool asks gcp
+
+`internal/devtools/lab/managedcloudplatform/provider/gcp` issues these
+commands through `gcloud`, each with `--format=json`; the ones that take a
+project also take `--project`. A command the cloud refuses for any reason
+but the one named below is read as unavailable, never as absent.
+
+| Method | Command | Reading |
+|---|---|---|
+| `VerifyIdentity` | `gcloud projects describe <project_id>` | `projectNumber` equals `project_number` and `lifecycleState` is `ACTIVE` |
+| `AvailableVCPUs` | `gcloud compute regions describe <region of location>` | the one quota whose `metric` is `CPUS`: `limit` less `usage` |
+| `DeclaredVCPUs` | `gcloud compute machine-types describe <machine_type> --zone <first node location>` | `guestCpus` times the cluster output's `node_pool.total_max_nodes`; declared |
+| `RunningVCPUs` | `gcloud compute instances list --filter 'labels.io_infraweave_lab_owner=<owner> AND status=RUNNING'`, then `machine-types describe` for each machine type | sum of `guestCpus` |
+| `Cluster` | `gcloud container clusters describe <name> --location <location>` | `NOT_FOUND` or `Not found` is absent; `status` `RUNNING` is ready; any other status is not ready |
+| `ClusterID` | none | `projects/<project_id>/locations/<location>/clusters/<name>` |
+| `ClusterCredential` | none | kubectl runs `gke-gcloud-auth-plugin`, which reads the cluster's endpoint and CA from the kubeconfig and stores no token |
+| `Owned` | `gcloud asset search-all-resources --scope=projects/<project_id> --query=labels.io_infraweave_lab_owner=<owner>` | every hit except Cloud KMS keys and key rings: a destroyed key keeps its record |
+| `Present` | `describe` by kind, below | `was not found`, `NOT_FOUND` or `Not found` is absent; a kind with no entry is present |
+
+Google cannot label networks, subnetworks, routers or node pools, so the
+owner search never lists them and `UnlabelledKinds` names them for the
+readback to check with `Present`:
+
+| Kind | Command |
+|---|---|
+| `compute:network` | `gcloud compute networks describe <name>` |
+| `compute:subnetwork` | `gcloud compute networks subnets describe <name> --region <region>` |
+| `compute:router` | `gcloud compute routers describe <name> --region <region>` |
+| `container:node-pool` | `gcloud container node-pools describe <name> --cluster <cluster> --location <location>` |
+
+The ID must be in the run's project and have the layout of its kind, such
+as `projects/<project>/regions/<region>/routers/<name>`.
+
+`Refresh` does nothing and `Environment` returns its input: the credential
+file `google-github-actions/auth` writes names GitHub's token endpoint as
+its credential source, so `gcloud`, the plugin and Terraform's provider
+renew their own tokens.
+
 ## bootstrapped-cloud-resources
 
 **Stands up.** Nothing per run: the run uses the one-time roots

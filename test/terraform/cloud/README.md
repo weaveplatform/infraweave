@@ -65,7 +65,7 @@ bucket and how a root is destroyed.
 `budget-alerts/azure` is the same backstop for the Azure lab subscription: a monthly budget (50 in the subscription's billing currency) that e-mails the same addresses at 50, 80 and 100 percent of actual spend and at 100 percent of forecast spend. Azure has no daily budget grain, so the monthly budget and the reaper are its backstop.
 `budget-alerts/gcp` is the same backstop for the lab project: a monthly budget (`monthly_limit`, 50 USD) on the billing account, filtered to `project_number`, that e-mails the addresses in its `terraform.tfvars` at 50, 80 and 100 percent of actual spend and at 100 percent of forecast spend. Its budget lives in the billing account rather than the project, so destroying the root needs billing permissions as well as the project's.
 
-The lab zones are applied once and outlive every batch. `dns/azure` and
+The lab zones are applied once and outlive every run. `dns/azure` and
 `dns/gcp` go first, then `dns/aws` with their name servers in
 `child_zones`. The organization's registrar then delegates
 `infraweave-lab.weaveplatform.run` to `dns/aws`'s `name_servers`: one NS
@@ -135,7 +135,7 @@ the lifecycle rule clears the writer's objects.
 
 The `workers-identity` roots' outputs are the secrets of
 the `workers-cloud` environment, which
-`infraweave-lab bootstrap` writes. A batch that selects a cloud with any of
+`infraweave-lab bootstrap` writes. A run that selects a cloud with any of
 these secrets unset fails preflight; no cloud is skipped.
 
 | Root | Output | Secret |
@@ -167,11 +167,11 @@ them: `platform/aws` takes `stage_scope` as its `role_scope`;
 `resource_group_name`, with `register_resource_providers` false;
 `platform/gcp` takes `platform_service_accounts` as its
 `service_accounts` and `platform_network` as its `network`, a network
-that outlives every batch because Cloud Run keeps a deleted service's
+that outlives every run because Cloud Run keeps a deleted service's
 egress addresses reserved in its subnet for one to two hours. Each identity changes records only in the zone its
 `lab_zone_id`, `lab_dns_zone_id` or `lab_dns_managed_zone` names, so those
 are set once the `dns/` roots exist. A shared group or pair of accounts
-holds one batch's platform at a time.
+holds one run's platform at a time.
 
 The `kek` roots' outputs are the live tests' variables, which
 `infraweave-lab bootstrap` writes as secrets of the `kek-cloud`

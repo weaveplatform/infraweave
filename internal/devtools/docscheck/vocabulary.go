@@ -25,38 +25,36 @@ type pending struct{ Path, Rule string }
 // vocabularyPending is sorted by Path then Rule; each later rename deletes
 // its own entries.
 var vocabularyPending = []pending{
-	{".github/workflows/objectstore-cloud.yml", "bare-case"},                    // until cloud-hosting-environments.yml replaces the file
-	{"Makefile", "bare-partition"},                                              // until the make targets run capability profiles
-	{"Makefile", "bare-scenario"},                                               // until the make targets run capability profiles
-	{"Makefile", "bare-suite"},                                                  // until the make targets run capability profiles
-	{"Makefile", "retired-lab"},                                                 // until the make targets run capability profiles
-	{"Makefile", "retired-profile-name"},                                        // until the make targets run capability profiles
-	{"internal/devtools/lab/", "bare-case"},                                     // until infraweave-lab's packages take the test taxonomy
-	{"internal/devtools/lab/", "bare-partition"},                                // until infraweave-lab's packages take the test taxonomy
-	{"internal/devtools/lab/", "bare-scenario"},                                 // until infraweave-lab's packages take the test taxonomy
-	{"internal/devtools/lab/", "bare-suite"},                                    // until infraweave-lab's packages take the test taxonomy
-	{"internal/devtools/lab/", "google-cloud-id"},                               // until the cloud ID is gcp
-	{"internal/devtools/lab/", "retired-lab"},                                   // until infraweave-lab's packages take the test taxonomy
-	{"internal/devtools/lab/", "retired-profile-name"},                          // until infraweave-lab's packages take the test taxonomy
-	{"internal/devtools/lab/managedcloudplatform/provider/fake/", "bare-batch"}, // the fixture roots' ownership variable, until the roots rename it
-	{"test/lab/", "bare-case"},                                                  // until the capability profile files move
-	{"test/lab/", "bare-partition"},                                             // until the capability profile files move
-	{"test/lab/", "bare-scenario"},                                              // until the capability profile files move
-	{"test/lab/", "bare-suite"},                                                 // until the capability profile files move
-	{"test/lab/", "retired-lab"},                                                // until the capability profile files move
-	{"test/lab/", "retired-profile-name"},                                       // until the capability profile files move
-	{"test/lab/deployment/", "google-cloud-id"},                                 // until the worker-hosting contract names the cloud gcp
-	{"test/terraform/", "bare-batch"},                                           // until the provisioned test infrastructure roots are renamed
-	{"test/terraform/", "bare-case"},                                            // until the provisioned test infrastructure roots are renamed
-	{"test/terraform/", "bare-scenario"},                                        // until the provisioned test infrastructure roots are renamed
-	{"test/terraform/", "bare-suite"},                                           // until the provisioned test infrastructure roots are renamed
-	{"test/terraform/", "google-cloud-id"},                                      // until the cloud ID is gcp
-	{"test/terraform/", "retired-lab"},                                          // until the provisioned test infrastructure roots are renamed
-	{"test/terraform/", "retired-profile-name"},                                 // until the provisioned test infrastructure roots are renamed
-	{"test/terraform/README.md", "bare-partition"},                              // until the provisioned test infrastructure roots are renamed
-	{"test/terraform/README.md", "retired-infrastructure"},                      // until the provisioned test infrastructure roots are renamed
-	{"tools/infraweave-lab/", "bare-suite"},                                     // until infraweave-lab's commands take the test taxonomy
-	{"tools/infraweave-lab/", "retired-lab"},                                    // until infraweave-lab's commands take the test taxonomy
+	{".github/workflows/objectstore-cloud.yml", "bare-case"}, // until cloud-hosting-environments.yml replaces the file
+	{"Makefile", "bare-partition"},                           // until the make targets run capability profiles
+	{"Makefile", "bare-scenario"},                            // until the make targets run capability profiles
+	{"Makefile", "bare-suite"},                               // until the make targets run capability profiles
+	{"Makefile", "retired-lab"},                              // until the make targets run capability profiles
+	{"Makefile", "retired-profile-name"},                     // until the make targets run capability profiles
+	{"internal/devtools/lab/", "bare-case"},                  // until infraweave-lab's packages take the test taxonomy
+	{"internal/devtools/lab/", "bare-partition"},             // until infraweave-lab's packages take the test taxonomy
+	{"internal/devtools/lab/", "bare-scenario"},              // until infraweave-lab's packages take the test taxonomy
+	{"internal/devtools/lab/", "bare-suite"},                 // until infraweave-lab's packages take the test taxonomy
+	{"internal/devtools/lab/", "google-cloud-id"},            // until the cloud ID is gcp
+	{"internal/devtools/lab/", "retired-lab"},                // until infraweave-lab's packages take the test taxonomy
+	{"internal/devtools/lab/", "retired-profile-name"},       // until infraweave-lab's packages take the test taxonomy
+	{"test/lab/", "bare-case"},                               // until the capability profile files move
+	{"test/lab/", "bare-partition"},                          // until the capability profile files move
+	{"test/lab/", "bare-scenario"},                           // until the capability profile files move
+	{"test/lab/", "bare-suite"},                              // until the capability profile files move
+	{"test/lab/", "retired-lab"},                             // until the capability profile files move
+	{"test/lab/", "retired-profile-name"},                    // until the capability profile files move
+	{"test/lab/deployment/", "google-cloud-id"},              // until the worker-hosting contract names the cloud gcp
+	{"test/terraform/", "bare-case"},                         // until the provisioned test infrastructure roots are renamed
+	{"test/terraform/", "bare-scenario"},                     // until the provisioned test infrastructure roots are renamed
+	{"test/terraform/", "bare-suite"},                        // until the provisioned test infrastructure roots are renamed
+	{"test/terraform/", "google-cloud-id"},                   // until the cloud ID is gcp
+	{"test/terraform/", "retired-lab"},                       // until the provisioned test infrastructure roots are renamed
+	{"test/terraform/", "retired-profile-name"},              // until the provisioned test infrastructure roots are renamed
+	{"test/terraform/README.md", "bare-partition"},           // until the provisioned test infrastructure roots are renamed
+	{"test/terraform/README.md", "retired-infrastructure"},   // until the provisioned test infrastructure roots are renamed
+	{"tools/infraweave-lab/", "bare-suite"},                  // until infraweave-lab's commands take the test taxonomy
+	{"tools/infraweave-lab/", "retired-lab"},                 // until infraweave-lab's commands take the test taxonomy
 }
 
 // vocabularyUnsettled are workflows the check skips whole: they keep their

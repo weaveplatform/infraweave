@@ -5,7 +5,7 @@ output "hosting" {
 }
 
 # Each node's zone, machine type and allocatable resources at install time,
-# which the batch's private record keeps beside the configured run budget.
+# which the run's private record keeps beside the configured run budget.
 output "node_capacity" {
   value = module.workers.node_capacity
 }

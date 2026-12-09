@@ -112,7 +112,7 @@ The coordinator sets:
   `worker-artifacts` artifact of a `worker-artifacts.yml` run on `main`.
 
 So the file holds only what stays fixed across commits and publishes: the
-account, sizes and names. When this cloud hosts the batch's platform, the
+account, sizes and names. When this cloud hosts the run's platform, the
 file adds a `platform` section holding the variables of the
 [`aws`](../../aws) platform root. Another cloud's file may have one
 too, which is dropped unread, so one file per cloud serves every run: its own,
@@ -209,4 +209,4 @@ gateway and its address at about $0.05, and the Auto Mode nodes the
 controller and the runs need, EC2 plus Auto Mode's management fee, typically
 one or two small instances at $0.05 to $0.20 an hour; roughly $0.20 to $0.35
 an hour in all, before data transfer and NAT processing. Destroy both stages
-when the batch ends.
+when the run ends.

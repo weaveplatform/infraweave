@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitBakeSetsTheVariablesBakeCannotCompute(t *testing.T) {
@@ -441,5 +442,27 @@ func TestUnitBakeRefusesARunnerTargetWithoutItsRecipe(t *testing.T) {
 	}
 	if _, ok := environment(f.h.build(t).env)["BAKE_RECIPE_RUNNER"]; ok {
 		t.Error("a worker build set BAKE_RECIPE_RUNNER")
+	}
+}
+
+func TestUnitTheCoverStagesSetGoCoverDir(t *testing.T) {
+	for _, file := range []string{ServerDockerfile, WorkerDockerfile} {
+		raw, err := repofiles.Read(t, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var inCover, set bool
+		for _, line := range strings.Split(string(raw), "\n") {
+			line = strings.TrimSpace(line)
+			switch {
+			case strings.HasPrefix(line, "FROM "):
+				inCover = line == "FROM base AS cover"
+			case inCover && line == "ENV GOCOVERDIR="+GoCoverDir:
+				set = true
+			}
+		}
+		if !set {
+			t.Errorf("%s: the cover stage does not set ENV GOCOVERDIR=%s", file, GoCoverDir)
+		}
 	}
 }
