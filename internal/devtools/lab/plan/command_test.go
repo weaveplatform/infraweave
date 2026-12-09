@@ -19,6 +19,7 @@ func flags(cmd *cobra.Command) (Settings, error) {
 	s.Head, _ = cmd.Flags().GetString("head")
 	s.Maps, _ = cmd.Flags().GetString("maps")
 	s.Format, _ = cmd.Flags().GetString("format")
+	s.Measure.Commits, _ = cmd.Flags().GetInt("commits")
 	return s, nil
 }
 
