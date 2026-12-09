@@ -110,13 +110,13 @@ func TestUnitCIParallelJobPartitionsRunAndCollectEveryRegisteredWorkload(t *test
 	}
 	// infraweave-lab matrix prints every partition of the catalogue, which
 	// its golden file holds, and only a pull request's plan narrows it.
-	if got := quality.Jobs["product-feature-acceptance"].Strategy.Matrix.Expression; got != "${{ fromJSON(needs.plan.outputs.accept) }}" {
+	if got := quality.Jobs["product-feature-acceptance"].Strategy.Matrix.Expression; got != "${{ fromJSON(needs.plan.outputs.parallel-job-partitions) }}" {
 		t.Errorf("the required acceptance matrix is %q, not the plan job's", got)
 	}
 	if !slices.ContainsFunc(quality.Jobs["plan"].Steps, func(step partitionStep) bool {
-		return step.ID == "plan" && strings.Contains(step.Run, `accept=$("$lab" matrix "${narrow[@]}")`)
+		return step.ID == "plan" && strings.Contains(step.Run, `"$lab" plan --read "$plan" --format github-output | tee -a "$GITHUB_OUTPUT"`)
 	}) {
-		t.Error("the plan job does not print the acceptance matrix with infraweave-lab matrix")
+		t.Error("the plan job does not print the acceptance matrix from the stored plan")
 	}
 	samePartitions(t, "worker stress", nightly.Jobs["stress"].Strategy.Matrix.Partition, stress)
 	for _, gate := range []string{"gate", "coverage", "parity"} {
@@ -251,17 +251,17 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 	workflow := workflowAt(t, "quality-gate.yml")
 	unit, suites, aggregate := workflow.Jobs["fips-unit"], workflow.Jobs["fips-tests"], workflow.Jobs["fips-only"]
 	if !slices.ContainsFunc(workflow.Jobs["plan"].Steps, func(step partitionStep) bool {
-		return step.ID == "plan" && strings.Contains(step.Run, `fips=$("$lab" matrix --fips "${narrow[@]}")`)
+		return step.ID == "plan" && strings.Contains(step.Run, `"$lab" plan --read "$plan" --format github-output | tee -a "$GITHUB_OUTPUT"`)
 	}) || !slices.ContainsFunc(unit.Steps, func(step partitionStep) bool {
 		return strings.Contains(step.Run, "make test FIPS=1\n")
 	}) {
 		t.Error("FIPS unit suite or catalogue producer is missing")
 	}
-	if suites.Strategy.Matrix.Expression != "${{ fromJSON(needs.plan.outputs.fips) }}" || suites.Strategy.FailFast {
+	if suites.Strategy.Matrix.Expression != "${{ fromJSON(needs.plan.outputs.fips-partitions) }}" || suites.Strategy.FailFast {
 		t.Error("FIPS matrix must execute every selected catalogue job without cancelling siblings")
 	}
 	samePartitions(t, "FIPS matrix prerequisites", suites.Needs, []string{"plan"})
-	if unit.If != "needs.plan.outputs.fips-selected == 'true'" || suites.If != "needs.plan.outputs.fips-any == 'true'" {
+	if unit.If != "needs.plan.outputs.fips == 'true'" || suites.If != "needs.plan.outputs.fips-partitions-any == 'true'" {
 		t.Errorf("fips-unit runs under %q and the shards under %q, not as the plan's FIPS verdict selects", unit.If, suites.If)
 	}
 	if !slices.ContainsFunc(suites.Steps, func(step partitionStep) bool {
@@ -281,8 +281,8 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 	if !slices.Contains(workflow.Jobs["gate"].Needs, "fips-only") || !slices.ContainsFunc(aggregate.Steps, func(step partitionStep) bool {
 		return strings.Contains(step.Run, `"$RUNNER_TEMP/bin/infraweave-lab" fips-gate check`) && step.Shell == "bash" &&
 			strings.Contains(step.Run, `--unit="$FIPS_UNIT" --everything="$EVERYTHING"`) &&
-			step.Env["FIPS_CHILDREN"] == "${{ toJSON(needs) }}" && step.Env["FIPS_MATRIX"] == "${{ needs.plan.outputs.fips }}" &&
-			step.Env["FIPS_UNIT"] == "${{ needs.plan.outputs.fips-selected }}" && step.Env["EVERYTHING"] == "${{ needs.plan.outputs.everything }}"
+			step.Env["FIPS_CHILDREN"] == "${{ toJSON(needs) }}" && step.Env["FIPS_MATRIX"] == "${{ needs.plan.outputs.fips-partitions }}" &&
+			step.Env["FIPS_UNIT"] == "${{ needs.plan.outputs.fips }}" && step.Env["EVERYTHING"] == "${{ needs.plan.outputs.everything }}"
 	}) {
 		t.Error("Required FIPS gate does not validate child outcomes and complete receipt membership")
 	}
@@ -451,8 +451,9 @@ func TestUnitCIPullRequestRunIsTheOnlyGate(t *testing.T) {
 		}
 	}
 	if !slices.ContainsFunc(gate.Steps, func(step partitionStep) bool {
-		return strings.Contains(step.Run, `(.value.result == "skipped" and $selected[.key] == "false")`) &&
-			!strings.Contains(step.Run, "coverage:") && !strings.Contains(step.Run, "maps:") && !strings.Contains(step.Run, "event")
+		return strings.Contains(step.If, "needs.coverage.result == 'success'") && strings.Contains(step.If, "needs.maps.result == 'success'") &&
+			!strings.Contains(step.If, "needs.coverage.result == 'skipped'") && !strings.Contains(step.If, "needs.maps.result == 'skipped'") &&
+			!strings.Contains(step.If, "event")
 	}) {
 		t.Error("the required check passes a skipped coverage or maps job, or a job the plan selected")
 	}
@@ -509,7 +510,7 @@ func TestUnitCIPullRequestRunIsTheOnlyGate(t *testing.T) {
 func TestUnitCIDeployedJobFeedsTheCoverageGateAndTheMaps(t *testing.T) {
 	workflow := workflowAt(t, "quality-gate.yml")
 	deployed := workflow.Jobs["deployed-server-journeys"]
-	if deployed.If != "needs.plan.outputs.deployed == 'true'" || !slices.Equal(deployed.Needs, []string{"plan"}) {
+	if deployed.If != "needs.plan.outputs.deployed-server-journeys == 'true'" || !slices.Equal(deployed.Needs, []string{"plan"}) {
 		t.Errorf("the deployed job runs under %q after %v", deployed.If, deployed.Needs)
 	}
 	if !slices.ContainsFunc(deployed.Steps, func(s partitionStep) bool {
@@ -543,12 +544,12 @@ func TestUnitCIDeployedJobFeedsTheCoverageGateAndTheMaps(t *testing.T) {
 		}
 	}
 	if !slices.ContainsFunc(workflow.Jobs["gate"].Steps, func(s partitionStep) bool {
-		return strings.Contains(s.Run, `"deployed-server-journeys": $p.deployed`)
+		return strings.Contains(s.If, "needs.deployed-server-journeys.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['deployed-server-journeys']")
 	}) {
 		t.Error("the required check passes a skipped deployed job the plan selected")
 	}
 	if !slices.ContainsFunc(workflow.Jobs["plan"].Steps, func(s partitionStep) bool {
-		return s.ID == "plan" && strings.Contains(s.Run, `deployed=$(jq 'any(.capabilityProfiles.entries[]; .name == "local-machine/deployed-server-journeys")' "$plan")`)
+		return s.ID == "plan" && strings.Contains(s.Run, `"$lab" plan --read "$plan" --format github-output | tee -a "$GITHUB_OUTPUT"`)
 	}) {
 		t.Error("the plan does not decide the deployed job from its capability profiles")
 	}

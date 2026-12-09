@@ -73,20 +73,22 @@ jobs:
       pull-requests: read
     outputs:
       everything: ${{ steps.plan.outputs.everything }}
-      fips-selected: ${{ steps.plan.outputs.fips-selected }}
-      accept: ${{ steps.plan.outputs.accept }}
-      accept-any: ${{ steps.plan.outputs.accept-any }}
+      maps: ${{ steps.plan.outputs.maps }}
+      parallel-job-partitions: ${{ steps.plan.outputs.parallel-job-partitions }}
+      parallel-job-partitions-any: ${{ steps.plan.outputs.parallel-job-partitions-any }}
       fips: ${{ steps.plan.outputs.fips }}
-      fips-any: ${{ steps.plan.outputs.fips-any }}
-      labs: ${{ steps.plan.outputs.labs }}
-      labs-any: ${{ steps.plan.outputs.labs-any }}
-      deployed: ${{ steps.plan.outputs.deployed }}
+      fips-partitions: ${{ steps.plan.outputs.fips-partitions }}
+      fips-partitions-any: ${{ steps.plan.outputs.fips-partitions-any }}
+      capability-profiles: ${{ steps.plan.outputs.capability-profiles }}
+      capability-profiles-any: ${{ steps.plan.outputs.capability-profiles-any }}
+      deployed-server-journeys: ${{ steps.plan.outputs.deployed-server-journeys }}
       runner-images: ${{ steps.plan.outputs.runner-images }}
       server-image: ${{ steps.plan.outputs.server-image }}
       go-tests: ${{ steps.plan.outputs.go-tests }}
       go-build: ${{ steps.plan.outputs.go-build }}
       go-lint: ${{ steps.plan.outputs.go-lint }}
       go-workers: ${{ steps.plan.outputs.go-workers }}
+      skippable: ${{ steps.plan.outputs.skippable }}
       image-matrix: ${{ steps.plan.outputs.image-matrix }}
     steps:
       - name: Harden Runner
@@ -119,9 +121,10 @@ jobs:
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
       # GITHUB_SHA is the pull request's merge commit, whose merge-base
-      # with origin/main is the main commit it merges into. Each output is
-      # what one job reads: unit packages as directories, matrices as
-      # compact JSON and the rest as true or false.
+      # with origin/main is the main commit it merges into. infraweave-lab
+      # renders the stored plan as the outputs each job reads (unit
+      # packages as directories, matrices as compact JSON and the rest as
+      # true or false) and as the job summary.
       - name: Plan the change
         id: plan
         env:
@@ -132,69 +135,9 @@ jobs:
           plan="$RUNNER_TEMP/plan/plan.json"
           mkdir -p "$RUNNER_TEMP/plan"
           "$lab" plan --head "$GITHUB_SHA" > "$plan"
-          everything=$(jq '.everything != null' "$plan")
-          narrow=()
-          if [ "$everything" = false ]; then
-            narrow=(--plan "$plan")
-          fi
-          accept=$("$lab" matrix "${narrow[@]}")
-          fips=$("$lab" matrix --fips "${narrow[@]}")
-          suites='[{"suite":"local-machine/policy-workflows","capabilityProfile":"policy-workflows"},{"suite":"local-machine/kubernetes-worker-execution","capabilityProfile":"kubernetes-worker-execution"}]'
-          if [ "$everything" = true ]; then
-            selected=true
-            labs="{\"include\":$suites}"
-            deployed=true
-            runner=true
-            server=true
-          else
-            selected=$(jq '.fips.selected' "$plan")
-            labs=$(jq -c --argjson all "$suites" '. as $p | {include: [$all[] | select(.suite as $b | any($p.capabilityProfiles.entries[]; .name == $b))]}' "$plan")
-            deployed=$(jq 'any(.capabilityProfiles.entries[]; .name == "local-machine/deployed-server-journeys")' "$plan")
-            runner=$(jq 'any(.images.entries[]; .name == "runner-images")' "$plan")
-            server=$(jq 'any(.images.entries[]; .name == "server-image")' "$plan")
-          fi
-          any() { jq '.include | length > 0' <<<"$1"; }
-          {
-            echo "everything=$everything"
-            echo "fips-selected=$selected"
-            echo "accept=$accept"
-            echo "accept-any=$(any "$accept")"
-            echo "fips=$fips"
-            echo "fips-any=$(any "$fips")"
-            echo "labs=$labs"
-            echo "labs-any=$(any "$labs")"
-            echo "deployed=$deployed"
-            echo "runner-images=$runner"
-            echo "server-image=$server"
-            for job in tests build lint workers; do
-              echo "go-$job=$(jq --arg j "$job" '.go[$j].selected' "$plan")"
-            done
-            echo "image-matrix=$(python3 deploy/images/imagectl.py matrix)"
-          } | tee -a "$GITHUB_OUTPUT"
-          {
-            echo "### Plan"
-            echo
-            if [ "$everything" = true ]; then
-              echo "Everything runs: $(jq -r '.everything | "\(.rule): \(.detail)"' "$plan")."
-            else
-              jq -r 'select(.unrecorded != null) | "No pull request run recorded \(.unrecorded); planning from \(.base)."' "$plan"
-              echo "Read map recorded at $(jq -r '.maps // "none"' "$plan")."
-            fi
-            echo
-            echo "| Section | Selected |"
-            echo "|---|---|"
-            if [ "$everything" = false ]; then
-              jq -r '"| parallel job partitions | \([.features.parallelJobPartitions[].name] | join(", ")) |",
-                "| capability profiles | \([.capabilityProfiles.entries[].name] | join(", ")) |",
-                "| images | \([.images.entries[].name] | join(", ")) |",
-                "| FIPS | \(if .fips.selected then "selected" else "not selected: \(.fips.reason)" end) |"' "$plan"
-            fi
-            echo "| accept jobs | $(jq '.include | length' <<<"$accept") |"
-            echo "| FIPS shards | $(jq '.include | length' <<<"$fips") |"
-            echo "| local-machine capability profiles | $(jq '.include | length' <<<"$labs") |"
-            echo "| deployed-server-journeys | $deployed |"
-            jq -r '.go | to_entries[] | "| go \(.key) | \(if .value.selected then "selected" else "not selected: \(.value.reason)" end) |"' "$plan"
-          } >> "$GITHUB_STEP_SUMMARY"
+          "$lab" plan --read "$plan" --format github-output | tee -a "$GITHUB_OUTPUT"
+          echo "image-matrix=$(python3 deploy/images/imagectl.py matrix)" | tee -a "$GITHUB_OUTPUT"
+          "$lab" plan --read "$plan" --format github-summary >> "$GITHUB_STEP_SUMMARY"
 
       # A changed runner image recipe must advance the image revision past
       # the base's.
@@ -326,10 +269,10 @@ jobs:
   product-feature-acceptance:
     name: 'local-machine · product-feature-acceptance · parallel-job-partition=${{ matrix.parallelJobPartition }}'
     needs: [plan]
-    if: needs.plan.outputs.accept-any == 'true'
+    if: needs.plan.outputs.parallel-job-partitions-any == 'true'
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.accept) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.parallel-job-partitions) }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     steps:
@@ -545,12 +488,12 @@ jobs:
   local-machine-capability-profile:
     name: 'local-machine · ${{ matrix.capabilityProfile }}'
     needs: [plan]
-    if: needs.plan.outputs.labs-any == 'true'
+    if: needs.plan.outputs.capability-profiles-any == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.labs) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.capability-profiles) }}
     env:
       GOFLAGS: '-p=1'
       GOMAXPROCS: '2'
@@ -642,7 +585,7 @@ jobs:
   deployed-server-journeys:
     name: 'local-machine · deployed-server-journeys'
     needs: [plan]
-    if: needs.plan.outputs.deployed == 'true'
+    if: needs.plan.outputs.deployed-server-journeys == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -723,7 +666,7 @@ jobs:
   fips-unit:
     name: 'go-unit-tests · fips=true'
     needs: [plan]
-    if: needs.plan.outputs.fips-selected == 'true'
+    if: needs.plan.outputs.fips == 'true'
     runs-on: ubuntu-latest
     # Bounds a run that replays nothing from the cache, every package
     # tested again, as a go.mod change or a base without a published cache
@@ -798,10 +741,10 @@ jobs:
   fips-tests:
     name: 'local-machine · ${{ matrix.capabilityProfile }} · fips=true${{ matrix.parallelJobPartition && format('' · parallel-job-partition={0}'', matrix.parallelJobPartition) || '''' }}'
     needs: [plan]
-    if: needs.plan.outputs.fips-any == 'true'
+    if: needs.plan.outputs.fips-partitions-any == 'true'
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.fips) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.fips-partitions) }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     steps:
@@ -929,8 +872,8 @@ jobs:
         shell: bash
         env:
           FIPS_CHILDREN: ${{ toJSON(needs) }}
-          FIPS_MATRIX: ${{ needs.plan.outputs.fips }}
-          FIPS_UNIT: ${{ needs.plan.outputs.fips-selected }}
+          FIPS_MATRIX: ${{ needs.plan.outputs.fips-partitions }}
+          FIPS_UNIT: ${{ needs.plan.outputs.fips }}
           EVERYTHING: ${{ needs.plan.outputs.everything }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
@@ -1265,12 +1208,13 @@ jobs:
       - name: Merge with main's baseline
         env:
           GH_TOKEN: ${{ github.token }}
+          MAPS: ${{ needs.plan.outputs.maps }}
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
           mkdir -p "$RUNNER_TEMP/run"
           base=()
-          maps=$(jq -r '.maps // empty' "$RUNNER_TEMP/plan/plan.json")
+          maps="$MAPS"
           if [ -n "$maps" ]; then
             "$lab" baseline fetch -o "$RUNNER_TEMP/main-baseline" "$maps"
             base=(--base "$RUNNER_TEMP/main-baseline")
@@ -1366,10 +1310,11 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
+          READ_BY_PLAN: ${{ needs.plan.outputs.maps }}
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
-          read_by_plan=$(jq -r '.maps // empty' "$RUNNER_TEMP/plan/plan.json" 2>/dev/null || true)
+          read_by_plan="$READ_BY_PLAN"
           if [ -n "$read_by_plan" ]; then
             "$lab" maps fetch -o "$RUNNER_TEMP/main-maps" "$read_by_plan"
           elif ! "$lab" maps fetch -o "$RUNNER_TEMP/main-maps" "$BASE"; then
@@ -1827,21 +1772,15 @@ jobs:
     needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, images, worker-artifacts, server-image]
     runs-on: ubuntu-latest
     steps:
-      - name: Every gate job passed
+      - name: Gate job results
         env:
           NEEDS: ${{ toJSON(needs) }}
+        run: echo "$NEEDS"
+      - name: Every gate job passed
+        if: ${{ !(needs.plan.result == 'success' && (needs.unit.result == 'success' || (needs.unit.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['unit'])) && (needs.product-feature-acceptance.result == 'success' || (needs.product-feature-acceptance.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['product-feature-acceptance'])) && (needs.go-acceptance-packages.result == 'success' || (needs.go-acceptance-packages.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['go-acceptance-packages'])) && (needs.local-machine-capability-profile.result == 'success' || (needs.local-machine-capability-profile.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['local-machine-capability-profile'])) && (needs.deployed-server-journeys.result == 'success' || (needs.deployed-server-journeys.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['deployed-server-journeys'])) && needs.fips-only.result == 'success' && (needs.parity.result == 'success' || (needs.parity.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['parity'])) && needs.reference.result == 'success' && needs.generated.result == 'success' && (needs.lint.result == 'success' || (needs.lint.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['lint'])) && (needs.vuln.result == 'success' || (needs.vuln.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['vuln'])) && (needs.build.result == 'success' || (needs.build.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['build'])) && needs.coverage.result == 'success' && needs.maps.result == 'success' && (needs.images.result == 'success' || (needs.images.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['images'])) && (needs.worker-artifacts.result == 'success' || (needs.worker-artifacts.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['worker-artifacts'])) && (needs.server-image.result == 'success' || (needs.server-image.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['server-image']))) }}
         run: |
-          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
-          jq -e '
-            (.plan.outputs // {}) as $p
-            | {"product-feature-acceptance": $p["accept-any"], "local-machine-capability-profile": $p["labs-any"],
-               "deployed-server-journeys": $p.deployed,
-               parity: $p.everything, images: $p["runner-images"], "server-image": $p["server-image"],
-               unit: $p["go-tests"], "go-acceptance-packages": $p["go-tests"], build: $p["go-build"], vuln: $p["go-build"],
-               lint: $p["go-lint"], "worker-artifacts": $p["go-workers"]} as $selected
-            | to_entries | all(.value.result == "success"
-              or (.value.result == "skipped" and $selected[.key] == "false"))' \
-            <<<"$NEEDS" >/dev/null || { echo "a gate job did not succeed"; exit 1; }
+          echo "a gate job did not succeed"
+          exit 1
 
   # Each job's wait for a runner and running time, in the run's summary,
   # after every other job, whatever its result.

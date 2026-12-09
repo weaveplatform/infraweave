@@ -542,7 +542,7 @@ line of JSON, `{"include": [...]}`: each parallel job partition of
 name, `capabilityProfile` (`product-feature-acceptance`) and
 `parallelJobPartition`, each with a 75-minute job budget, so the Go
 deadline of 60 minutes fires first and names the test still running. The
-quality gate's `plan` job prints it for the `accept` jobs. `--fips`
+quality gate's `plan` job gets the same matrix from `plan --format github-output`, as its `parallel-job-partitions` output. `--fips`
 prints the FIPS jobs' matrix, which puts the `go-acceptance-packages`
 shard first, whose `capabilityProfile` is `go-acceptance-packages` and
 which names no `parallelJobPartition`.
@@ -602,12 +602,24 @@ The plan's JSON, schema 4, and the selection rules are in the
 |---|---|---|---|---|---|
 | `--base` | `plan.base` | Revision to diff from. | any revision git resolves: a commit, a branch or a tag. One that does not resolve selects everything, with rule base. | the merge-base of HEAD and origin/main. | to plan against something other than main, such as a stacked branch's parent. |
 | `--explain` | none | Print the chain of reasons behind one entry instead of the plan. | a parallel job partition, such as core; a capability profile; an image; fips, for the FIPS shards; a Go job: tests, build, lint or workers; or any other path, such as a feature file, for every entry a change to it selected. | none; the plan prints. | to learn why a change selects something. It is no setting, so no variable or file key sets it. |
-| `--format` | `plan.format` | Output format. | json prints the plan, schema 4, for CI to fan out from; text prints the same entries and reasons for a reader. | json | text at a terminal, json in CI. |
+| `--format` | `plan.format` | Output format. | json prints the plan, schema 4, for CI to fan out from; text prints the same entries and reasons for a reader; github-output prints one name=value line per output the gate workflow's jobs read, for a GITHUB_OUTPUT file; github-summary prints the plan's table for a GITHUB_STEP_SUMMARY file. | json | text at a terminal, json in CI, the github formats in the workflow's plan job. |
 | `--head` | `plan.head` | Commit to plan. go list reads the checked-out packages, so it must be HEAD. | a revision that resolves to the checked-out commit; any other selects everything, with rule head. | the working tree, uncommitted changes included. | in CI, so the plan names the commit it planned rather than worktree. |
 | `--maps` | `plan.maps` | Directory holding the read map, reads.json. | a directory. A read map that does not load selects everything, with rule maps. Any other file in the directory is not read. | none; plan fetches the `selection-maps-<commit>` artifact with gh for the base, or the newest of its first parents that has one. | offline, in CI after downloading the artifact, or to try a read map you recorded. |
+| `--read` | `plan.read` | Plan file to render instead of planning. | the JSON file infraweave-lab plan printed, of schema 4. It cannot be combined with --base, --head, --maps or --explain, which plan. | none; plan plans the change. | to render a stored plan in another format, as CI does to write the outputs and the summary of the plan it just made. |
+
+`--format github-output` writes, in this order, `everything`, `maps` (the
+commit the read map was recorded at, or empty), `parallel-job-partitions`
+and `fips-partitions` (matrices, compact JSON), each matrix's `-any`
+boolean, `fips`, `capability-profiles` (the matrix of the
+`policy-workflows` and `kubernetes-worker-execution` jobs the plan
+selects) and its `-any`, `deployed-server-journeys`, `runner-images`,
+`server-image`, `go-tests`, `go-build`, `go-lint`, `go-workers` and
+`skippable`.
 
 ```sh
 infraweave-lab plan --explain features/stacks/destroy.feature
+infraweave-lab plan --head "$GITHUB_SHA" > plan.json
+infraweave-lab plan --read plan.json --format github-output
 ```
 
 ### `infraweave-lab unit`
@@ -1790,6 +1802,7 @@ and default.
 | `plan.head` | `--head` | `INFRAWEAVE_LAB_PLAN_HEAD` | `plan` |
 | `plan.maps` | `--maps` | `INFRAWEAVE_LAB_PLAN_MAPS` | `plan` |
 | `plan.format` | `--format` | `INFRAWEAVE_LAB_PLAN_FORMAT` | `plan` |
+| `plan.read` | `--read` | `INFRAWEAVE_LAB_PLAN_READ` | `plan` |
 | `matrix.plan` | `--plan` | `INFRAWEAVE_LAB_MATRIX_PLAN` | `matrix` |
 | `run.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_RUN_HOSTING_ENVIRONMENT` | `capability-profile list`, `capability-profile show`, `run`, `up` |
 | `run.capability-profile` | `--capability-profile` | `INFRAWEAVE_LAB_RUN_CAPABILITY_PROFILE` | `capability-profile show`, `run`, `up` |

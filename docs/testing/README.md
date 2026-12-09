@@ -321,8 +321,8 @@ grammar. The Go unit tests are named `go-unit-tests · <dimension>=<value>`.
   (`local-machine · product-feature-acceptance · parallel-job-partition=<partition>`)
   and `fips-tests`
   (`local-machine · <capability profile> · fips=true[ · parallel-job-partition=<partition>]`)
-  take the matrix
-  `infraweave-lab matrix [--fips] --plan plan.json` prints;
+  take the matrices the plan's `parallel-job-partitions` and
+  `fips-partitions` outputs hold;
 - `local-machine-capability-profile` (`local-machine · <capability profile>`)
   runs the `local-machine/policy-workflows` and
   `local-machine/kubernetes-worker-execution` capability profiles the
@@ -341,9 +341,17 @@ grammar. The Go unit tests are named `go-unit-tests · <dimension>=<value>`.
   and one per parallel job partition, and
   enforces 95% in total and 90% per package, as `.testcoverage.yml` sets.
 
-A job with nothing selected is skipped. `Quality gate` fails when any job
-it needs failed or was cancelled, and passes a skipped job only when the
-plan selected nothing for it.
+A job with nothing selected is skipped. The `plan` job writes its outputs
+and its summary with `infraweave-lab plan --read plan.json --format
+github-output` and `--format github-summary`: one `name=value` line per
+output, among them the matrices, the booleans each job's `if` reads and
+`skippable`, a JSON object that is true for each gate job the plan lets be
+skipped. `Quality gate` has one step that fails, under an expression
+`plan.GateExpression` builds from `plan.GateJobs`, the one list where a gate
+job is registered: it fails when any job it needs failed or was cancelled,
+and passes a skipped job only when `skippable` says the plan selected
+nothing for it; a job with no `skippable` entry must succeed. When `plan`
+itself fails, no job is skippable and the gate fails.
 
 Every run records what the next plan reads: its `unit` and
 `go-acceptance-packages` jobs set `INFRAWEAVE_TEST_READS`, and the `maps`
