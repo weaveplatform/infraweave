@@ -1,116 +1,76 @@
 # Certified FIPS execution budgets
 
-The required `fips-only` check aggregates complete, separately bounded suites.
-`fips-unit` runs the existing race/shuffle unit command and emits a matrix from
-the parallel job partitions of `test/lab/hosting-environments/gherkin-placement.yaml`. That matrix contains exactly
-one native suite and every regular scenario partition. No new workload list or
-tag filter is maintained in the workflow. Scheduled lab partitions retain their
-existing explicit infrastructure jobs.
+The required `fips-only` job aggregates complete, separately bounded FIPS
+jobs of `quality-gate.yml`. Every one builds with `GOFIPS140=certified` and
+runs every process with `GODEBUG=fips140=only` (`FIPS=1` in the Makefile, or
+`--fips` on `infraweave-lab`). The `plan` job prints their matrix with
+`infraweave-lab matrix --fips`, which takes the parallel job partitions from
+`test/lab/hosting-environments/gherkin-placement.yaml`, so no workload list or
+tag filter is kept in the workflow. A change selects the FIPS jobs only when
+it touches `go.mod` or `go.sum`, a package that imports a cryptographic
+package, or the build flags ([decision 0016](../research/decisions/0016-testing-and-acceptance.md)
+D-N); otherwise the `plan` job emits no FIPS job and `fips-only` has nothing
+to require.
 
-| Suite | Command | Go package deadline | Actions job budget |
-| --- | --- | --- | --- |
-| Unit | `make test FIPS=1` | existing Go default, 10 minutes | 20 minutes |
-| Native/component/capture | `make accept-go-packages FIPS=1` | 60 minutes | 75 minutes |
-| Every scenario partition | `make accept FIPS=1 PARALLEL_JOB_PARTITION=<name>` | 60 minutes each | 75 minutes each |
-| Required aggregate | `infraweave-lab fips-gate check`: validate complete execution receipts and dependency results | no Go test | 10 minutes, building `infraweave-lab` included |
+| Job | Shard | Capability profile | Parallel job partition | Command | Go package deadline | Actions timeout |
+| --- | --- | --- | --- | --- | --- | --- |
+| `go-unit-tests · fips=true` | `unit` | | | `make test FIPS=1` | Go's default, 10 minutes | 40 minutes |
+| `local-machine · go-acceptance-packages · fips=true` | `go-acceptance-packages` | `go-acceptance-packages` | | `make accept-go-packages FIPS=1` | 60 minutes | 75 minutes |
+| `local-machine · product-feature-acceptance · fips=true · parallel-job-partition=terraform-plans` | `terraform-plans` | `product-feature-acceptance` | `terraform-plans` | `make accept FIPS=1 PARALLEL_JOB_PARTITION=terraform-plans` | 60 minutes | 75 minutes |
+| `local-machine · product-feature-acceptance · fips=true · parallel-job-partition=terraform-vcs` | `terraform-vcs` | `product-feature-acceptance` | `terraform-vcs` | `make accept FIPS=1 PARALLEL_JOB_PARTITION=terraform-vcs` | 60 minutes | 75 minutes |
+| `local-machine · product-feature-acceptance · fips=true · parallel-job-partition=terraform` | `terraform` | `product-feature-acceptance` | `terraform` | `make accept FIPS=1 PARALLEL_JOB_PARTITION=terraform` | 60 minutes | 75 minutes |
+| `local-machine · product-feature-acceptance · fips=true · parallel-job-partition=run-credentials` | `run-credentials` | `product-feature-acceptance` | `run-credentials` | `make accept FIPS=1 PARALLEL_JOB_PARTITION=run-credentials` | 60 minutes | 75 minutes |
+| `local-machine · product-feature-acceptance · fips=true · parallel-job-partition=runs` | `runs` | `product-feature-acceptance` | `runs` | `make accept FIPS=1 PARALLEL_JOB_PARTITION=runs` | 60 minutes | 75 minutes |
+| `local-machine · product-feature-acceptance · fips=true · parallel-job-partition=integrations` | `integrations` | `product-feature-acceptance` | `integrations` | `make accept FIPS=1 PARALLEL_JOB_PARTITION=integrations` | 60 minutes | 75 minutes |
+| `local-machine · product-feature-acceptance · fips=true · parallel-job-partition=identity` | `identity` | `product-feature-acceptance` | `identity` | `make accept FIPS=1 PARALLEL_JOB_PARTITION=identity` | 60 minutes | 75 minutes |
+| `local-machine · product-feature-acceptance · fips=true · parallel-job-partition=core` | `core` | `product-feature-acceptance` | `core` | `make accept FIPS=1 PARALLEL_JOB_PARTITION=core` | 60 minutes | 75 minutes |
+| `fips-only` | | | | `infraweave-lab fips-gate check`: validates complete execution receipts and dependency results | no Go test | 10 minutes, building `infraweave-lab` included |
 
-These match the regular acceptance partition budgets. The sixty-minute
-deadline sits well above the longest partition, whose FIPS jobs took up to
-fourteen minutes against the earlier ten-minute deadline, so a slow shared
-runner never fails a passing suite. Native runs
-every `TestAcc` family across `./...` except `TestAccFeatures`; each scenario job
-runs `TestAccFeatures` alone with its catalogued selector. Existing capture replay
-and intentional evidence-gap reporting remain intact. There is no C51-specific
-timeout or runtime change. Explicit partitions always choose the feature-only
-recipe, so a newly registered selector cannot silently fall back to the combined
-native and feature command. Unknown selectors fail through the existing harness.
+The shard rows are the output of `infraweave-lab matrix --fips`; each shard's
+Actions timeout is `JobBudget` in `internal/devtools/lab/matrix.go`: the
+sixty-minute Go package deadline plus setup, compilation and coverage upload,
+so the Go deadline, which names the test still running, fires before Actions
+cancels the job. The CI jobs run `infraweave-lab run --fips` directly, which
+is what the `make` commands do.
 
-## Diagnosis
-
-The failed [run 45049578019, job 137291510223](https://github.com/weaveplatform/infraweave/actions/runs/45049578019/job/137291510223)
-tested `af9c8ab4299dd0e19bf3ba3e213bf68afe9dd23c`. The passing
-[run 45051056087, job 137296035438](https://github.com/weaveplatform/infraweave/actions/runs/45051056087/job/137296035438)
-tested `f50b9da4ef5f4bcd34824b3b5f6cab348dbcd64d`. Their relevant source changes
-were documentation/register text, not a runtime or acceptance fix.
-
-| Observed duration | Failed run | Passing run |
-| --- | --- | --- |
-| Certified unit step, including Go compilation | 372 seconds | 250 seconds |
-| Combined acceptance step, including compilation/package setup | 1982 seconds | 1259 seconds |
-| `test/acceptance` package execution | 1800.325 seconds, alarm | 1149.031 seconds, passed |
-
-The failed package had already passed **1143 feature scenarios / 26991 steps**.
-Its alarm named `TestAccCaptures` at 50 seconds and C51's subtest at **2 seconds**.
-The package's thirty-minute budget had expired. This is not evidence that C51
-hung. Go compilation before a test binary starts is outside that package alarm;
-the gap between step and package durations also includes other packages, so it
-must not be labelled pure compiler time. Current application builds performed
-inside the harness do consume package time.
-
-Thirty-second progress samples corroborate the phase boundary but are not exact
-test timings: failed feature samples span 17:38:14–18:06:49 UTC and a capture sample
-appears at 18:07:44; passing feature samples span 17:51:13–18:09:04 and a capture
-sample appears at 18:09:50. Splitting by complete responsibilities prevents one
-phase from consuming another's alarm without raising a blanket deadline.
+`go-acceptance-packages` runs every `TestAcc` family across `./...` except
+`TestAccFeatures`; each parallel job partition runs `TestAccFeatures` alone
+with its catalogued selector. Capture replay and the reporting of intentional
+evidence gaps run in `go-acceptance-packages`. An explicit
+parallel job partition always selects the feature-only recipe, so a newly registered
+selector cannot fall back to the combined command, and an unknown selector
+fails in the harness.
 
 ## Complete aggregation and partial reruns
 
-Each child's `infraweave-lab fips-gate record` retains a small `result.json`
-with its status, elapsed command time, source head/base, actual checkout/tree,
-run ID and attempt. Successful feature
-receipts require nonempty scenarios and every reported step passed. The native
-receipt also requires the actual application's recorded certified FIPS mode.
-Receipts retain only counts and execution/provenance facts, without scenario
-text, credentials, Terraform state or handoffs. Existing sanitized failed-scenario
-artifacts remain separate. Native and feature jobs retain bounded progress while
-Go buffers output; each command still uses `count=1` and requires real Docker.
+Each FIPS job's `infraweave-lab fips-gate record` retains a small
+`result.json` with its status, elapsed command time, source head and base,
+actual checkout and tree, run ID and attempt. A successful
+parallel job partition's receipt requires nonempty gherkin feature scenarios and every
+reported step passed. The `go-acceptance-packages` receipt requires the
+application's recorded certified FIPS mode. Receipts retain only counts and
+execution and provenance facts, without gherkin feature scenario text,
+credentials, Terraform state or handoffs. Sanitized artifacts of failed gherkin feature scenarios
+stay separate. The jobs retain bounded progress while Go buffers output; each
+command uses `-count=1` and requires real Docker.
 
-`fips-only` runs with `always()` and depends on both unit and matrix jobs. It
-requires both dependency results to be `success` and exactly one selected receipt
-for unit, native and every emitted catalogue partition. Missing, unexpected,
-duplicate, failed, cancelled or skipped work rejects the aggregate. The ordinary
-quality gate still requires `fips-only`; ordinary coverage inputs, all OS/race/
-native checks and the 95% total / 90% package thresholds are unchanged.
+`fips-only` runs with `always()` and depends on the `plan` job and on both
+FIPS job groups. It requires every dependency result to be `success` and
+exactly one selected receipt for `unit`, `go-acceptance-packages` and every
+emitted parallel job partition. A missing, unexpected, duplicate, failed,
+cancelled or skipped job rejects the aggregate. The `Quality gate` job
+requires `fips-only`; the coverage job does not take the FIPS jobs' coverage,
+and the 95% total and 90% per package thresholds apply to the other jobs'.
 
-Artifact names include shard and run attempt. A GitHub “rerun failed jobs” may
-reuse successful unit or sibling jobs from an earlier attempt of the **same exact
-head/base, checkout/tree and run**. The aggregate validates all receipts, rejects
-duplicates for a shard/attempt, and selects the greatest attempt per shard. A
-newer failure therefore overrides an older success. Different source trees or
-runs cannot be combined. Aggregate `summary.json` retains selected attempts and
-per-command timings for review. GitHub documents that reruns keep the original
-SHA/ref and successful prerequisite outputs in its
+Artifact names include the shard and the run attempt. A GitHub "rerun failed
+jobs" may reuse successful jobs from an earlier attempt of the same head and
+base, checkout and tree, and run. The aggregate validates all receipts,
+rejects duplicates for a shard and attempt, and selects the greatest attempt
+per shard, so a newer failure overrides an older success. Different source
+trees or runs cannot be combined. The aggregate `summary.json` retains the
+selected attempts and per-command timings. GitHub documents that reruns keep
+the original SHA and ref and successful prerequisite outputs in its
 [rerun contract](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
 The pinned [artifact downloader](https://github.com/actions/download-artifact/blob/9000827ccba6bdab643e8b6fd33ac0654aef8333/README.md)
-collects matching artifacts from this workflow run into separate directories;
+collects matching artifacts from the workflow run into separate directories;
 attempt-specific names preserve earlier successful receipts.
-
-## Verification status
-
-Local verification exercises the catalogue producer, actual feature selectors,
-workflow wiring, fail-closed aggregation and partial-rerun controls. Final exact
-PR-head Linux CI must execute all nine certified suites and retain the aggregate
-timings/provenance before this fix is accepted. The earlier passing combined run
-is diagnostic evidence, not proof of the new workflow. The independent local
-Kubernetes lab change belongs to its own PR and is absent from this branch.
-
-Local dirty-candidate verification on baseline
-`4e2178396598d8c8394e2a4cb72dfa8558e3f003` passed:
-
-- Complete `make accept-native FIPS=1` against real Docker, exit 0; the native/
-  capture package took **69.829 seconds** and verified actual application mode
-  `FIPS 140-3 mode only, Go Cryptographic Module v1.0.0`.
-- Complete identity partition: **121 scenarios / 1948 steps**, all passed;
-  its package took **120.566 seconds**.
-- Certified FIPS/race workflow, catalogue and feature-partition unit checks;
-  nine Python progress/receipt tests including actual CLI failure exit;
-  configured Go lint with zero issues; documentation checks and diff checks.
-
-The first local native invocation failed only while compiling the new matrix
-tool: review changed its imports after that running Go command had loaded its
-dependency snapshot. Its runtime/capture package passed. The complete frozen-source
-invocation above then passed, including the matrix tool. This is separate from
-the original CI alarm and is not offered as a rerun fix for that alarm. Retained
-local logs are `/private/tmp/infraweave-762-native-final.log` and
-`/private/tmp/infraweave-762-identity.log`. These local results do not certify the
-remaining scenario shards or replace final exact-head CI.
