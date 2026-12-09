@@ -734,7 +734,7 @@ func TestUnitFetchRekeysTheLandedRunsBaseline(t *testing.T) {
 		"commits/" + landed + "/pulls": `[{"number":4,"merged_at":"2026-12-01T00:00:00Z"}]`,
 		"pulls/4":                      `{"head":{"sha":"` + head + `"}}`,
 		"actions/workflows/" + selection.GateWorkflow + "/runs?event=pull_request&status=success&head_sha=" + head + "&per_page=20": `{"workflow_runs":[{"id":10,"run_number":1,"run_attempt":1,"conclusion":"success"}]}`,
-		"actions/runs/10/artifacts?per_page=100": `{"artifacts":[` +
+		"actions/runs/10/artifacts?per_page=100&page=1": `{"artifacts":[` +
 			`{"id":21,"name":"` + selection.ArtifactPrefix + merge + `","expired":false},` +
 			`{"id":22,"name":"` + selection.BaselinePrefix + merge + `","expired":false}]}`,
 	}
@@ -759,7 +759,7 @@ func TestUnitFetchRekeysTheLandedRunsBaseline(t *testing.T) {
 	if err := baseline.Check(out, landed); err != nil {
 		t.Errorf("the fetched baseline does not read back: %v", err)
 	}
-	paths["actions/runs/10/artifacts?per_page=100"] = strings.ReplaceAll(paths["actions/runs/10/artifacts?per_page=100"], merge, second)
+	paths["actions/runs/10/artifacts?per_page=100&page=1"] = strings.ReplaceAll(paths["actions/runs/10/artifacts?per_page=100&page=1"], merge, second)
 	paths["git/commits/"+second] = `{"tree":{"sha":"t"}}`
 	err = baseline.Fetch(t.Context(), func(ctx context.Context, args ...string) ([]byte, error) {
 		if strings.HasSuffix(args[len(args)-1], "/22/zip") {

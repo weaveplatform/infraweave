@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -64,11 +65,11 @@ func landedSite(t *testing.T, newerTree string) *site {
 	s.paths[runsPath] = `{"workflow_runs":[` +
 		`{"id":10,"run_number":7,"run_attempt":1,"conclusion":"success"},` +
 		`{"id":11,"run_number":7,"run_attempt":2,"conclusion":"success"}]}`
-	s.paths["actions/runs/10/artifacts?per_page=100"] = `{"artifacts":[` +
+	s.paths["actions/runs/10/artifacts?per_page=100&page=1"] = `{"artifacts":[` +
 		`{"id":20,"name":"cover-unit-linux","expired":false},` +
 		`{"id":21,"name":"` + ArtifactPrefix + mergeCommit + `","expired":false},` +
 		`{"id":22,"name":"` + BaselinePrefix + mergeCommit + `","expired":false}]}`
-	s.paths["actions/runs/11/artifacts?per_page=100"] = `{"artifacts":[` +
+	s.paths["actions/runs/11/artifacts?per_page=100&page=1"] = `{"artifacts":[` +
 		`{"id":31,"name":"` + ArtifactPrefix + rerunMerge + `","expired":false},` +
 		`{"id":32,"name":"` + BaselinePrefix + rerunMerge + `","expired":false}]}`
 	s.zips[21] = archive(t, map[string][]byte{ReadsFile: []byte(strings.ReplaceAll(string(fixture(t)), commit, mergeCommit))})
@@ -138,7 +139,7 @@ func TestUnitLandedMatchesTheRunByTree(t *testing.T) {
 		t.Errorf("Landed of a pull request merged behind main = %+v, %v; want none", rec, err)
 	}
 	s = landedSite(t, "a-newer-main's-tree")
-	s.paths["actions/runs/10/artifacts?per_page=100"] = `{"artifacts":[` +
+	s.paths["actions/runs/10/artifacts?per_page=100&page=1"] = `{"artifacts":[` +
 		`{"id":21,"name":"` + ArtifactPrefix + mergeCommit + `","expired":false},` +
 		`{"id":22,"name":"` + BaselinePrefix + mergeCommit + `","expired":true}]}`
 	if rec, err := Landed(t.Context(), s.gh, landedCommit); err != nil || rec != nil {
@@ -167,7 +168,7 @@ func TestUnitLandedIgnoresARunThatDidNotSucceed(t *testing.T) {
 func TestUnitLandedFailsWhenALookupFails(t *testing.T) {
 	for _, path := range []string{
 		"git/commits/" + landedCommit, "commits/" + landedCommit + "/pulls", "pulls/4", runsPath,
-		"actions/runs/11/artifacts?per_page=100", "git/commits/" + rerunMerge,
+		"actions/runs/11/artifacts?per_page=100&page=1", "git/commits/" + rerunMerge,
 	} {
 		s := landedSite(t, "a-newer-main's-tree")
 		s.errors[path] = errors.New("HTTP 502")
@@ -242,5 +243,30 @@ func TestUnitDownloadRefusesMapsOfAnotherCommit(t *testing.T) {
 	rec.Maps = 99
 	if _, err := Download(t.Context(), s.gh, rec); !errors.Is(err, ErrMaps) {
 		t.Errorf("a failing download: %v", err)
+	}
+}
+
+// A run's listing holds 100 artifacts a page: a run whose first page is
+// full of other artifacts keeps its record on the second, which Landed
+// reads, and a full last page leads to one more, empty, read.
+func TestUnitLandedReadsTheRunsArtifactsPageByPage(t *testing.T) {
+	s := landedSite(t, "a-newer-main's-tree")
+	first := make([]string, 0, 100)
+	for i := range 99 {
+		first = append(first, fmt.Sprintf(`{"id":%d,"name":"cover-%d","expired":false}`, 1000+i, i))
+	}
+	first = append(first, `{"id":22,"name":"`+BaselinePrefix+mergeCommit+`","expired":false}`)
+	s.paths["actions/runs/10/artifacts?per_page=100&page=1"] = `{"artifacts":[` + strings.Join(first, ",") + `]}`
+	s.paths["actions/runs/10/artifacts?per_page=100&page=2"] = `{"artifacts":[{"id":21,"name":"` + ArtifactPrefix + mergeCommit + `","expired":false}]}`
+	rec, err := Landed(t.Context(), s.gh, landedCommit)
+	if err != nil || rec == nil || rec.Maps != 21 || rec.Baseline != 22 || rec.Name != mergeCommit {
+		t.Fatalf("Landed with the selection-maps artifact on page 2 = %+v, %v", rec, err)
+	}
+	s.paths["actions/runs/10/artifacts?per_page=100&page=2"] = `{"artifacts":[]}`
+	if rec, err := Landed(t.Context(), s.gh, landedCommit); err != nil || rec != nil {
+		t.Errorf("Landed with no selection-maps artifact on any page = %+v, %v", rec, err)
+	}
+	if !slices.Contains(s.calls, "actions/runs/10/artifacts?per_page=100&page=2") || slices.Contains(s.calls, "actions/runs/10/artifacts?per_page=100&page=3") {
+		t.Errorf("pages read: %q; want pages 1 and 2 of run 10", s.calls)
 	}
 }

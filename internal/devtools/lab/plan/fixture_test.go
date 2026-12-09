@@ -207,7 +207,7 @@ func (h *hub) landedGH(t *testing.T, commit, merge, mergeTree string, run int64)
 	h.paths["pulls/5"] = `{"head":{"sha":"` + head + `"}}`
 	h.paths["actions/workflows/"+selection.GateWorkflow+"/runs?event=pull_request&status=success&head_sha="+head+"&per_page=20"] = fmt.Sprintf(
 		`{"workflow_runs":[{"id":%d,"run_number":1,"run_attempt":1,"conclusion":"success"}]}`, run)
-	h.paths[fmt.Sprintf("actions/runs/%d/artifacts?per_page=100", run)] = fmt.Sprintf(
+	h.paths[fmt.Sprintf("actions/runs/%d/artifacts?per_page=100&page=1", run)] = fmt.Sprintf(
 		`{"artifacts":[{"id":800,"name":"%s%s","expired":false},{"id":801,"name":"%s%s","expired":false}]}`,
 		selection.ArtifactPrefix, merge, selection.BaselinePrefix, merge)
 	h.zips[800] = mapsZip(t, merge)

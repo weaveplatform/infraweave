@@ -186,36 +186,55 @@ func passedRuns(ctx context.Context, gh GH, head string) ([]int64, error) {
 	return ids, nil
 }
 
+// artifactPage is how many artifacts one page of a run's listing holds,
+// GitHub's maximum. A quality-gate run uploads close to that many, one per
+// job and system, so a run with more holds its record on a later page.
+const artifactPage = 100
+
 // recordOf returns the record run left when its merge commit has tree:
-// its unexpired selection-maps-<M> and coverage-baseline-<M> artifacts.
+// its unexpired selection-maps-<M> and coverage-baseline-<M> artifacts,
+// read page by page until both are found or a page is not full.
 func recordOf(ctx context.Context, gh GH, run int64, tree string) (*Record, error) {
-	var listing struct {
-		Artifacts []artifact `json:"artifacts"`
-	}
-	if err := api(ctx, gh, fmt.Sprintf("repos/{owner}/{repo}/actions/runs/%d/artifacts?per_page=100", run), &listing); err != nil {
-		return nil, err
-	}
 	ids := map[string]int64{}
-	for _, a := range listing.Artifacts {
-		if !a.Expired {
-			ids[a.Name] = a.ID
+	var names []string
+	for page := 1; ; page++ {
+		var listing struct {
+			Artifacts []artifact `json:"artifacts"`
 		}
-	}
-	for _, a := range listing.Artifacts {
-		merge, ok := strings.CutPrefix(a.Name, ArtifactPrefix)
-		if !ok || a.Expired || !commitPattern.MatchString(merge) || ids[BaselinePrefix+merge] == 0 {
-			continue
-		}
-		mergeTree, err := treeOf(ctx, gh, merge)
-		if err != nil {
+		path := fmt.Sprintf("repos/{owner}/{repo}/actions/runs/%d/artifacts?per_page=%d&page=%d", run, artifactPage, page)
+		if err := api(ctx, gh, path, &listing); err != nil {
 			return nil, err
 		}
-		if mergeTree != tree {
-			return nil, nil //nolint:nilnil // the run tested another tree
+		for _, a := range listing.Artifacts {
+			if a.Expired {
+				continue
+			}
+			ids[a.Name] = a.ID
+			if merge, ok := strings.CutPrefix(a.Name, ArtifactPrefix); ok && commitPattern.MatchString(merge) {
+				names = append(names, merge)
+			}
 		}
-		return &Record{Name: merge, Run: run, Maps: a.ID, Baseline: ids[BaselinePrefix+merge], Landed: true}, nil
+		merge := slices.IndexFunc(names, func(m string) bool { return ids[BaselinePrefix+m] != 0 })
+		if merge >= 0 {
+			return matchTree(ctx, gh, run, tree, names[merge], ids)
+		}
+		if len(listing.Artifacts) < artifactPage {
+			return nil, nil //nolint:nilnil // the run left no record
+		}
 	}
-	return nil, nil //nolint:nilnil // the run left no record
+}
+
+// matchTree returns the record of run's artifacts of merge when merge has
+// tree.
+func matchTree(ctx context.Context, gh GH, run int64, tree, merge string, ids map[string]int64) (*Record, error) {
+	mergeTree, err := treeOf(ctx, gh, merge)
+	if err != nil {
+		return nil, err
+	}
+	if mergeTree != tree {
+		return nil, nil //nolint:nilnil // the run tested another tree
+	}
+	return &Record{Name: merge, Run: run, Maps: ids[ArtifactPrefix+merge], Baseline: ids[BaselinePrefix+merge], Landed: true}, nil
 }
 
 // treeOf returns the tree of commit through the API: a pull request's
