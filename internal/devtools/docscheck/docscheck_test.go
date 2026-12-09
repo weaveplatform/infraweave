@@ -608,7 +608,7 @@ func (f failFS) Open(name string) (fs.File, error) {
 }
 
 func TestUnitCheckReadErrors(t *testing.T) {
-	for _, name := range []string{"docs/research/README.md", "internal/x/x.go", "docs", "internal", referenceAPI, glossaryDoc} {
+	for _, name := range []string{"docs/research/README.md", "internal/x/x.go", "docs", "internal", referenceAPI, glossaryDoc, catalogueDir} {
 		t.Run(name, func(t *testing.T) {
 			m := tree(t)
 			m[referenceAPI] = file(spec)

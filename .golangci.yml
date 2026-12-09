@@ -582,7 +582,7 @@ linters:
           allow:
             - github.com/weaveplatform/infraweave/internal/platform/private$
         # any package's tests may import test/repofiles
-        # ref: docs/testing/unit.md
+        # ref: docs/testing/go-unit-tests.md
         test-repofiles:
           files:
             - "**/test/repofiles/**"
@@ -635,10 +635,10 @@ linters:
         # ref: decision 0016
         - pattern: ^time\.Sleep$
           msg: tests wait on a channel or an injected clock
-        # ref: docs/testing/unit.md
+        # ref: docs/testing/go-unit-tests.md
         - pattern: ^os\.(ReadFile|Open|DirFS)$
           msg: read repository files through test/repofiles
-        # ref: docs/testing/unit.md
+        # ref: docs/testing/go-unit-tests.md
         - pattern: ^(os|testing\.(T|B|F|TB))\.Chdir$
           msg: a test that changes directory never replays from Go's test cache; pass the directory instead
     nakedret:

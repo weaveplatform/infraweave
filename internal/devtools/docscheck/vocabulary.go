@@ -25,19 +25,12 @@ type pending struct{ Path, Rule string }
 // vocabularyPending is sorted by Path then Rule; each later rename deletes
 // its own entries.
 var vocabularyPending = []pending{
-	{".github/workflows/objectstore-cloud.yml", "bare-case"}, // until cloud-hosting-environments.yml replaces the file
-	{"Makefile", "bare-partition"},                           // until the make targets run capability profiles
-	{"Makefile", "bare-scenario"},                            // until the make targets run capability profiles
-	{"Makefile", "bare-suite"},                               // until the make targets run capability profiles
-	{"Makefile", "retired-lab"},                              // until the make targets run capability profiles
-	{"Makefile", "retired-profile-name"},                     // until the make targets run capability profiles
-	{"docs/research/decisions/0016-testing-and-acceptance.md", "retired-profile-name"}, // the link to docs/testing/objectstore-kek-cloud.md until that page is split
-	{"docs/testing/", "bare-case"},                                              // until the testing pages take the test taxonomy
-	{"docs/testing/", "bare-partition"},                                         // until the testing pages take the test taxonomy
-	{"docs/testing/", "bare-scenario"},                                          // until the testing pages take the test taxonomy
-	{"docs/testing/", "bare-suite"},                                             // until the testing pages take the test taxonomy
-	{"docs/testing/", "retired-lab"},                                            // until the testing pages take the test taxonomy
-	{"docs/testing/", "retired-profile-name"},                                   // until the testing pages take the test taxonomy
+	{".github/workflows/objectstore-cloud.yml", "bare-case"},                    // until cloud-hosting-environments.yml replaces the file
+	{"Makefile", "bare-partition"},                                              // until the make targets run capability profiles
+	{"Makefile", "bare-scenario"},                                               // until the make targets run capability profiles
+	{"Makefile", "bare-suite"},                                                  // until the make targets run capability profiles
+	{"Makefile", "retired-lab"},                                                 // until the make targets run capability profiles
+	{"Makefile", "retired-profile-name"},                                        // until the make targets run capability profiles
 	{"internal/devtools/lab/", "bare-case"},                                     // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "bare-partition"},                                // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "bare-scenario"},                                 // until infraweave-lab's packages take the test taxonomy
