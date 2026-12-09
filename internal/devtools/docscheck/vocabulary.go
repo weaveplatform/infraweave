@@ -30,7 +30,6 @@ var vocabularyPending = []pending{
 	{"Makefile", "bare-scenario"},                            // until the make targets run capability profiles
 	{"Makefile", "bare-suite"},                               // until the make targets run capability profiles
 	{"Makefile", "retired-lab"},                              // until the make targets run capability profiles
-	{"Makefile", "retired-profile-name"},                     // until the make targets run capability profiles
 	{"internal/devtools/lab/", "bare-case"},                  // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "bare-partition"},             // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "bare-scenario"},              // until infraweave-lab's packages take the test taxonomy

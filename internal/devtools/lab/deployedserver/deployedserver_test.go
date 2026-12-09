@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -18,6 +19,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/image"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
@@ -31,8 +33,8 @@ func TestUnitPrepareBuildsTheCoveredImageWithTheMainPackageAndWritesThePrivateIn
 	if err := f.s.Prepare(t.Context(), f.r, &v); err != nil {
 		t.Fatal(err)
 	}
-	build := f.h.calls[1]
-	for _, want := range []string{"-cover", "-covermode=atomic", "-coverpkg=" + Module + "/...", "-trimpath", "./cmd/infraweave"} {
+	build := f.h.call("go build")
+	for _, want := range []string{"-cover", "-covermode=atomic", "-coverpkg=" + image.Module + "/...", "-trimpath", "./cmd/infraweave"} {
 		if !slices.Contains(build, want) {
 			t.Errorf("go build %v lacks %s", build, want)
 		}
@@ -42,14 +44,21 @@ func TestUnitPrepareBuildsTheCoveredImageWithTheMainPackageAndWritesThePrivateIn
 			t.Errorf("go build's environment %v lacks %s", f.h.env[0], want)
 		}
 	}
-	dockerBuild := f.h.calls[2]
-	for _, want := range []string{"TARGETARCH=arm64", "linux/arm64", ImageRepository + ":" + f.r.Owner, "io.infraweave.lab.owner=" + f.r.Owner, filepath.Join("/repo", Dockerfile)} {
-		if !slices.Contains(dockerBuild, want) {
-			t.Errorf("docker build %v lacks %s", dockerBuild, want)
+	buildContext := filepath.Join(f.r.Directory, Directory, "image")
+	bake := f.h.call("docker buildx bake --file " + image.BakeFile + " --metadata-file")
+	for _, want := range []string{"--load", "--set=*.platform=linux/arm64", "--set=server-cover.labels.io.infraweave.lab.owner=" + f.r.Owner, "--allow=fs.read=" + buildContext, image.TargetServerCover} {
+		if !slices.Contains(bake, want) {
+			t.Errorf("docker buildx bake %v lacks %s", bake, want)
+		}
+	}
+	env := envMap(f.h.bakeEnv)
+	for name, want := range map[string]string{"BAKE_REGISTRY": ImageRegistry, "BAKE_TAG": f.r.Owner, "BAKE_COVER_BINARIES": buildContext} {
+		if env[name] != want {
+			t.Errorf("bake's %s = %q; want %q", name, env[name], want)
 		}
 	}
 	if !f.h.binary {
-		t.Error("docker build found no binary in its context")
+		t.Error("the bake found no binary in its context")
 	}
 	if _, err := os.Stat(filepath.Join(f.r.Directory, Directory, "image")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the build context outlived the build: %v", err)
@@ -92,10 +101,14 @@ func TestUnitPrepareBuildsTheCoveredImageWithTheMainPackageAndWritesThePrivateIn
 			}
 		}
 	}
-	var image map[string]string
-	readJSON(t, filepath.Join(f.r.Directory, evidence.Directory, ImageEvidence), &image)
-	if image["image"] != v.Server.Image || image["coverpkg"] != Module+"/..." {
-		t.Errorf("image evidence %v", image)
+	var got map[string]string
+	readJSON(t, filepath.Join(f.r.Directory, evidence.Directory, ImageEvidence), &got)
+	want := map[string]string{
+		"image": v.Server.Image, "repository": ImageRegistry + "/infraweave:" + f.r.Owner + "-cover",
+		"bake_file": image.BakeFile, "target": image.TargetServerCover, "coverpkg": image.Module + "/...",
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("image evidence %v; want %v", got, want)
 	}
 }
 
@@ -318,8 +331,7 @@ func TestUnitPrepareFailsNamingTheBuildThatFailed(t *testing.T) {
 		"architecture": func(f *fixture) { f.h.arch = "riscv64" },
 		"docker info":  func(f *fixture) { f.h.fail = "docker info" },
 		"go build":     func(f *fixture) { f.h.fail = "go build" },
-		"docker build": func(f *fixture) { f.h.fail = "docker build" },
-		"no image ID":  func(f *fixture) { f.h.noID = true },
+		"bake":         func(f *fixture) { f.h.fail = "docker buildx bake" },
 		"no front certificate": func(f *fixture) {
 			_ = os.Remove(filepath.Join(f.r.Directory, localdockerservices.PKIDirectory, pki.KeyOf(pki.Server)))
 		},
@@ -431,5 +443,35 @@ func TestUnitNewRunsGoAndDockerInTheProcesssEnvironment(t *testing.T) {
 	}
 	if tail(strings.Repeat("x", 5<<10)) == strings.Repeat("x", 5<<10) {
 		t.Error("a long build output is kept whole")
+	}
+}
+
+func TestUnitPrepareRefusesABakeThatLoadedNoImage(t *testing.T) {
+	f := newFixture(t)
+	f.h.id = ImageRegistry + "/infraweave@sha256:" + strings.Repeat("a", 64)
+	var v localdockerservices.Variables
+	err := f.s.Prepare(t.Context(), f.r, &v)
+	if !errors.Is(err, ErrImage) || !strings.Contains(err.Error(), "the bake wrote no image ID") {
+		t.Fatalf("Prepare = %v", err)
+	}
+	if v.Server != nil {
+		t.Error("a refused image set the server")
+	}
+}
+
+func TestUnitPrepareCarriesTheOutputOfTheImageCommandThatFailed(t *testing.T) {
+	for verb, bakeFailed := range map[string]bool{"go build": false, "docker buildx bake": true} {
+		t.Run(verb, func(t *testing.T) {
+			f := newFixture(t)
+			f.h.fail = verb
+			var v localdockerservices.Variables
+			err := f.s.Prepare(t.Context(), f.r, &v)
+			if !errors.Is(err, ErrImage) || !strings.Contains(err.Error(), verb+" failed") {
+				t.Fatalf("Prepare = %v", err)
+			}
+			if f.h.ran("docker buildx bake") != bakeFailed {
+				t.Errorf("calls %v", f.h.calls)
+			}
+		})
 	}
 }

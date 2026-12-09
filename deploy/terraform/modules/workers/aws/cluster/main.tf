@@ -6,7 +6,7 @@
 #
 # Every role sits under stage_scope's path, starts with its prefix and
 # carries its permissions boundary, the conditions under which the
-# workers-cloud identity may create a role at all.
+# managed-cloud-platform identity may create a role at all.
 
 data "aws_caller_identity" "current" {}
 

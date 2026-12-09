@@ -248,7 +248,7 @@ generate: bundle
 	$(GO) run $(OAPI_CODEGEN) -config api/oapi-client-controller.yaml api/api.openapi.yaml
 	$(GO) run ./tools/specref actions --generated $(ACTIONS)
 	$(GO) run ./tools/dataview docs/data $(DATA_VIEW) $(CATALOGUE)
-	python3 deploy/images/imagectl.py generate
+	$(GO) run ./tools/infraweave-image runner generate
 	$(GO) run ./tools/workerchart
 
 ## verify-generate: fail if the committed bundles, generated code or docs/data view differ from what make generate writes
@@ -284,7 +284,7 @@ verify-parity:
 parity-baseline:
 	@for p in $(PRODUCTS); do $(GO) run ./tools/specref parity --product $$p --write-baseline || exit 1; done
 
-## terraform-validate-cloud-roots: terraform validate each cloud-platform lab root under test/terraform/cloud (the landing zones, objectstore-cloud, the KMS live tests, the managed cloud worker identities and each managed cloud worker stage)
+## terraform-validate-cloud-roots: terraform validate each cloud-platform lab root under test/terraform/cloud (the landing zones, object-storage-drivers, the KMS live tests, the managed cloud worker identities and each managed cloud worker stage)
 ## terraform-validate-hosted-vcs-providers: terraform validate each VCS lab root under test/terraform/hosted-vcs-providers (vcs-provider-integration.yml)
 # Each root initializes without its backend and against its committed lock
 # file, which init must not change, so a provider bump missing from a lock

@@ -30,8 +30,8 @@ These are local candidates; they are not claimed as published GHCR indexes.
 Reproduce from this source with:
 
 ```sh
-python3 deploy/images/imagectl.py build terraform --platform linux/arm64 --tag infraweave-local-cli:terraform
-python3 deploy/images/imagectl.py smoke terraform infraweave-local-cli:terraform --platform linux/arm64
+go run ./tools/infraweave-image bake runner-terraform --registry infraweave.test --tag local-cli --platform linux/arm64 --load
+python3 deploy/images/imagectl.py smoke terraform infraweave.test/infraweave-runner-terraform:local-cli --platform linux/arm64
 ```
 
 Use `opentofu` and `linux/amd64` for the other candidates. The required image

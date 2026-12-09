@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitBakeSetsTheVariablesBakeCannotCompute(t *testing.T) {
@@ -382,4 +383,86 @@ func (e emptyMetadata) Start(s command.Spec) (command.Process, error) {
 		return done(nil), nil
 	}
 	return e.h.Start(s)
+}
+
+func TestUnitBakeOverridesARunnerContextAndAllowsIt(t *testing.T) {
+	f := newFixture(t)
+	s := settings(RunnerPrefix + "terraform")
+	s.RunnerRecipe = strings.Repeat("9", 64)
+	context := filepath.Join(t.TempDir(), "context")
+	s.Contexts = map[string]string{RunnerPrefix + "terraform": context}
+	if _, err := Bake(t.Context(), f.t, s); err != nil {
+		t.Fatal(err)
+	}
+	build := f.h.build(t)
+	for _, want := range []string{"--set=runner-terraform.context=" + context, "--allow=fs.read=" + context} {
+		if !slices.Contains(build.args, want) {
+			t.Errorf("bake %v lacks %s", build.args, want)
+		}
+	}
+	if got := environment(build.env)["BAKE_RECIPE_RUNNER"]; got != s.RunnerRecipe {
+		t.Errorf("BAKE_RECIPE_RUNNER = %q; want %s", got, s.RunnerRecipe)
+	}
+
+	f = newFixture(t)
+	s = settings("runner")
+	s.Load, s.Push, s.Platform = false, true, ""
+	s.RunnerRecipe = strings.Repeat("9", 64)
+	im, err := Bake(t.Context(), f.t, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := "@sha256:" + strings.Repeat("d", 64)
+	want := map[string]string{
+		RunnerPrefix + "terraform":    "ghcr.io/weaveplatform/infraweave-runner-terraform" + digest,
+		RunnerPrefix + "test-support": "ghcr.io/weaveplatform/infraweave-runner-test-support" + digest,
+	}
+	if !maps.Equal(im.Images, want) {
+		t.Errorf("images %v; want %v", im.Images, want)
+	}
+	if args := f.h.build(t).args; slices.ContainsFunc(args, func(a string) bool { return strings.Contains(a, ".context=") }) {
+		t.Errorf("a build without contexts overrode one: %v", args)
+	}
+}
+
+func TestUnitBakeRefusesARunnerTargetWithoutItsRecipe(t *testing.T) {
+	for _, target := range []string{RunnerPrefix + "pulumi", "runner"} {
+		f := newFixture(t)
+		_, err := Bake(t.Context(), f.t, settings(target))
+		if err == nil || !strings.Contains(err.Error(), "needs the runner images' recipe") {
+			t.Errorf("%s without a recipe: %v", target, err)
+		}
+		if len(f.h.ran("docker buildx bake")) != 1 {
+			t.Errorf("%s: bake ran %v; want only --print", target, f.h.calls)
+		}
+	}
+	f := newFixture(t)
+	if _, err := Bake(t.Context(), f.t, settings(TargetWorker)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := environment(f.h.build(t).env)["BAKE_RECIPE_RUNNER"]; ok {
+		t.Error("a worker build set BAKE_RECIPE_RUNNER")
+	}
+}
+
+func TestUnitTheCoverStagesSetGoCoverDir(t *testing.T) {
+	for _, file := range []string{ServerDockerfile, WorkerDockerfile} {
+		raw, err := repofiles.Read(t, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var inCover, set bool
+		for _, line := range strings.Split(string(raw), "\n") {
+			line = strings.TrimSpace(line)
+			switch {
+			case strings.HasPrefix(line, "FROM "):
+				inCover = line == "FROM base AS cover"
+			case inCover && line == "ENV GOCOVERDIR="+GoCoverDir:
+				set = true
+			}
+		}
+		if !set {
+			t.Errorf("%s: the cover stage does not set ENV GOCOVERDIR=%s", file, GoCoverDir)
+		}
+	}
 }

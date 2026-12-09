@@ -11,9 +11,9 @@ variable "github_oidc_provider_arn" {
 }
 
 variable "subject" {
-  description = "The token subject that may assume the role: the repository's immutable prefix (owner and repository IDs) and the workers-cloud environment, whose branch rule admits only main."
+  description = "The token subject that may assume the role: the repository's immutable prefix (owner and repository IDs) and the managed-cloud-platform environment, whose deployment branch rule admits main and cloud-run/*."
   type        = string
-  default     = "repo:weaveplatform@336817058/infraweave@1436683462:environment:workers-cloud"
+  default     = "repo:weaveplatform@336817058/infraweave@1436683462:environment:managed-cloud-platform"
 }
 
 variable "name_prefix" {

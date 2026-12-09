@@ -43,12 +43,12 @@ pre-release runs post the statuses the release waits for
 the one-time root `kek/<cloud>` in each cloud's dedicated account,
 applied through [bootstrap](bootstrap.md), which holds the KEK and
 signing keys. Bootstrap writes its outputs as the `INFRAWEAVE_TEST_*`
-secrets of the GitHub environment `kek-cloud`. <!-- vocabulary:allow -->
+secrets of the GitHub environment `key-encryption-keys`.
 
 The run takes its cloud identity from that environment: GitHub's OIDC
 token, issued in it, federates to the identity the secrets name. No key
-is stored. The environment admits only `main` and names the maintainer
-as required reviewer. No cloud deployment, cluster or root is applied for
+is stored. The environment admits `main` and `cloud-run/*` and names the
+maintainer as required reviewer. No cloud deployment, cluster or root is applied for
 a run. No cloud is optional.
 
 ## Entry point

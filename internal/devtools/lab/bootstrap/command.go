@@ -30,7 +30,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			"state is in the state bucket, and fails when any secret or state is missing. It reads\n" +
 			"the bucket as the state profile. The runbook is in\n" +
 			"docs/testing/bootstrap.md.",
-		Example: "  # Apply objectstore/aws and write the objectstore-cloud environment's AWS secrets\n" +
+		Example: "  # Apply objectstore/aws and write the object-storage-drivers environment's AWS secrets\n" +
 			"  infraweave-lab bootstrap objectstore/aws\n\n" +
 			"  # Which mapped secrets do the environments lack?\n" +
 			"  infraweave-lab bootstrap --check\n" +

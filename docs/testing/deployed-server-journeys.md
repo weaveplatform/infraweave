@@ -49,17 +49,19 @@ TLS Gitea for every capability profile on it, and for this one Dex and a
 server container beside them, each labelled with the run's owner.
 Nothing is optional.
 
-The run builds the server image itself, from the released
-`deploy/infraweave-image/server.Dockerfile`, around a binary built as a
-release is (`GOFIPS140=certified`, static, `-trimpath`) with `-cover
+The run builds the server image itself with `infraweave-image`'s two
+steps, run in-process: `binaries --cover`, which builds the release
+binary (`GOFIPS140=certified`, static, `-trimpath`) with `-cover
 -coverpkg=github.com/weaveplatform/infraweave/...`, which instruments
-`cmd/infraweave`'s main package with the rest. The image is tagged
-`infraweave.test/server:<owner>`, labelled with the owner and named to
-the root by its ID; nothing is pulled. The server container runs
+`cmd/infraweave`'s main package with the rest, and the `server-cover`
+target of `deploy/docker-bake.hcl`, loaded into the daemon. The image is
+tagged `infraweave.test/infraweave:<owner>-cover`, labelled with the
+owner and named to the root by its ID; nothing is pulled. The bake
+needs Docker Buildx 0.19 or later, for `--allow=fs.read`. The server container runs
 `infraweave all` on the run's network: PostgreSQL at `postgres`, the
 object store at `objectstore` with the bucket the run creates before the
 server starts, a local KEK, one operator key, `vcs.ca_file` and
-`SSL_CERT_FILE` naming the run's CA, and `GOCOVERDIR=/tmp`.
+`SSL_CERT_FILE` naming the run's CA, and the `GOCOVERDIR=/tmp` the image sets.
 
 The server listens on plain HTTP, as behind a deployment's ingress. Its
 public URL is the run's front: an HTTPS listener `infraweave-lab` opens on
@@ -136,7 +138,7 @@ gherkin feature scenarios behave the same on both targets.
 As on the other capability profiles on `local-docker-services`:
 `result.json`, `readiness.json`, `cleanup.json` and the reports under
 `evidence/`, uploaded as `evidence-local-machine-deployed-server-journeys`,
-with `evidence/server-image.json` (the image's ID, tag and `-coverpkg`),
+with `evidence/server-image.json` (the image's ID, tag, bake file, target and `-coverpkg`),
 `evidence/onboarding.json` (the organization, account, root space and run
 space IDs onboarding created) and `evidence/offboarding.json` (what
 offboarding read back as 404). After a failure, `evidence/server.log` and
