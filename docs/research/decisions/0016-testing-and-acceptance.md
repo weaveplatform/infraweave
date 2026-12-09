@@ -888,7 +888,7 @@ its parallel job partition's tags select:
   (`bitbucket-data-center`) is the one optional version control provider
   (D8).
 - **`object-storage-drivers` on the cloud platform hosting environments**
-  ([test strategy](../../testing/objectstore-kek-cloud.md)).
+  ([test strategy](../../testing/object-storage-drivers.md)).
   - **Credentials.** GitHub's OIDC token is federated to an AWS IAM role, a
     Google Cloud workload identity pool and a Microsoft Entra federated
     credential, each scoped to this repository's scheduled workflow on
@@ -918,7 +918,7 @@ its parallel job partition's tags select:
   by a maintainer, with failures reported as `object-storage-drivers`
   reports them.
 - **`managed-cloud-platform`**
-  ([test strategy](../../testing/managed-cloud-platform.md)). Each cloud
+  ([test strategy](../../testing/cross-cloud-workers.md)). Each cloud
   platform hosting environment's run deploys infraweave on
   `managed-cloud-platform` in its host cloud's dedicated account, and an
   EKS, an AKS and a GKE worker pool in the three clouds' dedicated
@@ -930,7 +930,7 @@ its parallel job partition's tags select:
   (`infraweave-issued-oidc-token`, `server-assumed-cloud-role` and
   `worker-assumed-cloud-role`) from runs on every worker pool cloud into
   every run deploys into cloud
-  ([test strategy](../../testing/federation.md)). Onboarding signs in
+  ([test strategy](../../testing/cloud-credential-federation.md)). Onboarding signs in
   through the runner's Dex over the run's tunnel (D-Y). These platform
   capability profiles need the one-time roots under
   `test/terraform/cloud`, whose state is remote and which
@@ -1022,7 +1022,7 @@ its parallel job partition's tags select:
     A required version control provider whose secrets are unset fails, and
     the run's summary names the secrets it lacks.
   - **Failures.** As `object-storage-drivers`: an issue per version control
-    provider. See the [test strategy](../../testing/vcs-providers.md).
+    provider. See the [test strategy](../../testing/vcs-provider-integration.md).
 
 - Platform capability profiles are strict YAML files in
   `test/lab/hosting-environments/<hosting-environment>/`, beside the

@@ -85,7 +85,7 @@ vet:
 # Go's cache reruns only the packages whose test binary, opened files or
 # read variables changed and replays the rest, coverage included, so only
 # a full run, ALL=1 or make gate, adds -count=1 -shuffle=on.
-# ref: docs/testing/unit.md
+# ref: docs/testing/go-unit-tests.md
 PACKAGES ?= ./...
 ALL ?=
 test:

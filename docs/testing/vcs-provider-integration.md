@@ -1,4 +1,4 @@
-# VCS providers
+# vcs-provider-integration
 
 ## What it proves
 
@@ -10,49 +10,66 @@ GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps:
   `TestE2EBitbucketCloudSourceContract`, `TestE2EBitbucketDataCenterSourceContract`,
   `TestE2EAzureDevOpsSourceContract`);
 - the reach of each run's source credential;
-- the `@vcs-provider-integration` scenarios: sources, signed webhooks, native feedback and
+- the `@vcs-provider-integration` gherkin feature scenarios: sources, signed webhooks, native feedback and
   Terraform runs from VCS, through `infraweave`.
 
-`@vcs-provider-integration` places a scenario in the
+`@vcs-provider-integration` places a gherkin feature scenario in the
 `vcs-provider-integration` placement tag group, which no pull request
 runs. Inside it, `@version-control-provider:<provider>`
 (`@version-control-provider:github`, `@version-control-provider:gitlab`,
 `@version-control-provider:bitbucket-cloud`,
 `@version-control-provider:bitbucket-data-center`,
 `@version-control-provider:azure-devops`) names the provider whose
-repositories the scenario or example reaches. It places nothing:
+repositories the gherkin feature scenario reaches. It places nothing:
 `test/lab/hosting-environments/gherkin-placement.yaml` lists the
 `@version-control-provider:` prefix under `nonPlacingTags`, and a
-provider's run selects the scenarios tagged with its
+provider's run selects the gherkin feature scenarios tagged with its
 `@version-control-provider:<provider>`.
 
 **Kind.** `TestE2E`, on outside infrastructure: the live providers.
 
-## Trigger and cadence
+## Hosting environments
 
-Nightly on `main` (`43 3 * * *`), only when something the suite covers
-changed since the last nightly run, and on dispatch.
+| Hosting environment | Capability profile file | Provisioned test infrastructure | Status |
+|---|---|---|---|
+| `local-machine` | `test/lab/hosting-environments/local-machine/vcs-provider-integration.yaml` (five version control providers; `bitbucket-data-center` optional) | `hosted-vcs-providers` | runs |
+| `aws` | none (`github`, `gitlab`, `bitbucket-cloud`, `azure-devops`) | `managed-cloud-platform` | not built |
+| `azure` | none (`github`, `gitlab`, `bitbucket-cloud`, `azure-devops`) | `managed-cloud-platform` | not built |
+| `gcp` | none (`github`, `gitlab`, `bitbucket-cloud`, `azure-devops`) | `managed-cloud-platform` | not built |
+
+The rest of this page describes `local-machine`. On a cloud hosting
+environment the same gherkin feature scenarios would run against the
+cloud deployment that [`cross-cloud-workers`](cross-cloud-workers.md)
+describes, with `gitlab` through a group on gitlab.com.
+
+## Run trigger cadence
+
+`nightly-if-changed` on `main` (`43 3 * * *`), only when something the
+capability profile covers changed since the last nightly pass, and
+`manual-dispatch`, which always runs. The cloud hosting environments'
+rows would run `weekly-if-changed`, `pre-release` and `manual-dispatch`.
 
 ## Selection
 
-| Where | What runs |
+| Run trigger cadence | What runs |
 |---|---|
-| Pull request | never: pull requests run the provider fakes in the `integrations` partition |
-| Push to `main` | nothing |
-| Nightly | all five providers, one job each, when a covered package, a `@vcs-provider-integration` feature, the suite file or a `test/terraform/hosted-vcs-providers` root changed; otherwise nothing |
-| Weekly | nothing |
+| `pull-request` | never: pull requests run the provider fakes in the `integrations` parallel job partition |
+| `main-publish` | nothing |
+| `nightly-if-changed` | all five providers, one job each, when a covered package, a `@vcs-provider-integration` feature, the capability profile file or a `test/terraform/hosted-vcs-providers` root changed; otherwise nothing |
+| `weekly-if-changed` | nothing |
 
-## Platform and prerequisites
+## Provisioned test infrastructure and prerequisites
 
-The `vcs` platform applies the provider's root under `test/terraform/hosted-vcs-providers`
+[`hosted-vcs-providers`](provisioned-test-infrastructure.md#hosted-vcs-providers)
+applies the provider's root under `test/terraform/hosted-vcs-providers`
 (`github`, `gitlab`, `bitbucket-cloud`, `bitbucket-data-center`, `azure-devops`),
 which creates two private repositories named
 `infraweave-lab-<Unix time>-<run>` and `…-other`, and `seed.sh` pushes one
-fixed history to each. Each run of the `vcs` suite, one per provider,
+fixed history to each. Each run, one per provider,
 runs its three features in order, `sources`, `webhooks`, then `feedback`,
 each on a fresh `local-docker-services` deployment of its own: the features
 share one webhook listener, and the source-history checks must finish
-before a webhook scenario changes `main`.
+before a webhook gherkin feature scenario changes `main`.
 
 - **Credentials.** Secrets of the `hosted-vcs-providers` environment, which admits only
   `main`: `VCS_GITHUB_*`, `VCS_BITBUCKET_CLOUD_*`, `VCS_AZURE_DEVOPS_*` and
@@ -65,7 +82,7 @@ before a webhook scenario changes `main`.
 - **GitHub App.** Before a GitHub run, its preflight checks the App's setup
   and reads the App's live webhook configuration: one that is not the
   parked URL fails the run, naming it. The run leases the hook for its
-  scenarios and parks it again from its journals.
+  gherkin feature scenarios and parks it again from its journals.
 - **Webhook path.** GitHub, Bitbucket Cloud and Azure DevOps deliver
   through a pinned, checksum-verified `cloudflared` quick tunnel to
   `127.0.0.1:8765`. trycloudflare.com refuses quick tunnels for a while
@@ -73,7 +90,7 @@ before a webhook scenario changes `main`.
   session that ends without opening is started again, up to three
   sessions. GitLab CE and Bitbucket Data Center call the listener
   through the Docker bridge gateway.
-- **Optional.** The suite file declares Bitbucket Data Center optional.
+- **Optional.** The capability profile file declares Bitbucket Data Center optional.
   Every other provider, its secrets and its tunnel are required.
 
 ## Entry point
@@ -84,7 +101,9 @@ infraweave-lab run --hosting-environment local-machine --capability-profile vcs-
 infraweave-lab down --directory <the run's directory>
 ```
 
-The `vcs-provider-integration.yml` workflow calls it once per provider, with no shell or
+The job
+`local-machine · vcs-provider-integration · version-control-provider=<provider>`
+of `vcs-provider-integration.yml` calls it once per provider, with no shell or
 Python steps of its own; `down` resumes a cleanup a cancelled job left.
 Each provider is a package under `internal/devtools/lab/hostedvcsproviders`,
 registered in infraweave-lab's registry;
@@ -96,7 +115,7 @@ one.
 Servers A and B from the build, as the process target, on the run's
 `local-docker-services` deployment, reached by the real provider through the
 webhook path. `TestE2EFeatures` runs the provider's `@vcs-provider-integration`
-scenarios, which create everything in the run space; on this process
+gherkin feature scenarios, which create everything in the run space; on this process
 target `{space}` is the top space.
 
 ## Evidence
@@ -105,7 +124,7 @@ Per provider: the run's `result.json`, with the revision, each phase's
 outcome and census, or the reason a run was skipped; `cleanup.json`, with
 what the cleanup removed and read back; the provider root's Terraform
 log; the `TestE2E<Provider>SourceContract` log; and each feature's own records. A failed
-scenario also keeps the listener's deliveries and connection counts
+gherkin feature scenario also keeps the listener's deliveries and connection counts
 (`listener-connections.json`: connections accepted, and those that closed
 before a request byte arrived, so a connection GitLab dropped differs from one
 it never made), GitLab's hook events and Sidekiq metrics,
@@ -125,7 +144,7 @@ scrape of its request, error and edge-connection series), which tell a
 webhook the provider never sent from one the tunnel lost. Every
 value the run treats as a credential is redacted from them and masked in
 the job's log. The job summary has one line per provider: passed, skipped
-or failed. The runs' coverage replaces the `vcs` suite's entry of
+or failed. The runs' coverage replaces the `local-machine/vcs-provider-integration` entry of
 `main`'s coverage baseline.
 When `main`'s head commit has no baseline, as a documentation-only or
 release-only merge leaves, the coverage job skips the merge with a notice
@@ -137,7 +156,7 @@ Before applying, a hosted provider's sweep deletes any `infraweave-lab-`
 repository older than a day, reading its age from the name; Azure DevOps
 also purges them from the project's recycle bin. Every exit path removes
 each feature's deployment, restores the GitHub App's hook or detaches the
-repository hooks a failed scenario left, destroys the root, stops the
+repository hooks a failed gherkin feature scenario left, destroys the root, stops the
 tunnel and the containers, and reads back that no owned repository or
 hook remains. A repository that still answers is asked again every five
 seconds for up to two minutes, since GitHub answers for a repository a
@@ -167,7 +186,7 @@ the workspace holds and the state lacks rather than creating it again.
 
 ## Pass, skip and fail rules
 
-- Pass: the source contract and every selected scenario pass, and cleanup
+- Pass: the source contract and every selected gherkin feature scenario pass, and cleanup
   readback is clean.
 - Fail: a required provider's secret is missing, its tunnel does not open,
   or any test or cleanup fails. A missing prerequisite never skips.
@@ -184,5 +203,16 @@ branch rule is the only approval.
 
 ## Owning tickets
 
-- #1312 (STABILISE-06): the `local-machine · vcs-provider-integration · version-control-provider=bitbucket-cloud` job applies its
-  repositories reliably and leaves none behind.
+- STABILISE-15 ([#1348](https://github.com/weaveplatform/infraweave/issues/1348)):
+  GitLab's error for each failed webhook delivery.
+- STABILISE-16 ([#1376](https://github.com/weaveplatform/infraweave/issues/1376)):
+  a timed-out queue job's failure and slow provider calls.
+- STABILISE-17 ([#1377](https://github.com/weaveplatform/infraweave/issues/1377)):
+  Azure DevOps's notification history for each service hook.
+- IMAGES-11a ([#1251](https://github.com/weaveplatform/infraweave/issues/1251)):
+  `seed.sh` ported to Go.
+- SELECTION-09 ([#1197](https://github.com/weaveplatform/infraweave/issues/1197)):
+  scheduled-run change detection derived from the capability profile file.
+- CLOUD-19a ([#1266](https://github.com/weaveplatform/infraweave/issues/1266)) to
+  CLOUD-19c ([#1268](https://github.com/weaveplatform/infraweave/issues/1268)):
+  the `aws`, `azure` and `gcp` rows, on a cloud deployment.

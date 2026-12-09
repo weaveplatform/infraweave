@@ -14,20 +14,25 @@ rules decided for it.
 
 ## Today
 
-| Component | Target | Today | Ticket |
-|---|---|---|---|
-| Onboarding | Go onboarding through the runner's one Dex creates the deployed tenants; the clouds reach that Dex through the run's tunnel | the `deployed` suite onboards through the Dex in the Docker services root with `internal/devtools/lab/onboard`; `internal/devtools/lab/managedcloudplatform` starts the runner's Dex alone behind the run's quick tunnel with the tunnel's URL as its issuer, proved with a stand-in tunnel; the clouds still run their own Dex until #1255 and have no runnable entry point | #1028, #1255 |
-| Deployed and cloud coverage | images built with `-cover`; each platform copies `GOCOVERDIR` out before Down | the `deployed` suite's server image is built with `-cover` and its coverage copied out before Down; the clouds collect none | #1028 |
-| Cloud platforms | the Go `aws`, `azure` and `gcp` platforms, each hosting the deployment with pools on all three clouds, and their `workers-<cloud>` suites, weekly when what they cover changed, and before each release | no runnable entry point | #1028 |
-| Real-cloud object store and KEK | the `objectstore-cloud` and `kek-cloud` suites, on the cloud suites' weekly cadence | `objectstore-cloud.yml` runs `go test` directly every night; the KEK and signer tests have no CI path | #1028 |
-| One-time cloud roots | remote, locked state; `infraweave-lab bootstrap` | `bootstrap` exists; the roots' state has not moved to the remote state bucket | #1028 |
-| Product proofs on the clouds | the worker grant and federation suites on the deployed target | wait on the cloud cut-over | #759, #870, #871, #872 |
+Each row is a gap between the [catalogue](#platform-capability-profiles)
+and `main`, with the tickets that close it. The pull request that closes
+a gap deletes its row, under the done rule in
+[0016](../research/decisions/0016-testing-and-acceptance.md#migration-to-infraweave-lab-and-the-done-rule).
 
-The open work is four tickets, in this order: #1033 alone, then #1046 and
-#1027 in parallel, then #1028. The VCS and cloud cut-overs start only once
-#1033 has landed and `main` is green. A ticket closes under the done rule
-in [0016](../research/decisions/0016-testing-and-acceptance.md#migration-to-infraweave-lab-and-the-done-rule).
-The image tooling is tracked apart, in #1060, #1061 and #1062.
+| Component | Target | Today | Closed by |
+|---|---|---|---|
+| Cloud hosting environments | `infraweave-lab run --hosting-environment aws\|azure\|gcp` provisions one deployment and three worker clusters and runs every capability profile | no runnable entry point | CLOUD-01 (#1196) to CLOUD-16 (#1259), CLOUD-23 (#1277), CLOUD-24 (#1278), CLOUD-25 (#1279) |
+| `object-storage-drivers` | through `infraweave-lab`, weekly-if-changed, one approval per run | `objectstore-cloud.yml` runs `go test -run '^TestE2E…Cloud$'` directly on a nightly cron | CLOUD-17a (#1225), CLOUD-22b (#1276) | <!-- vocabulary:allow -->
+| `key-encryption-keys` | each cloud's KMS and signer `TestE2E…Live` tests run with the hosting environment | no CI path | SAFETY-10 (#1254), CLOUD-17b (#1260) |
+| `cross-cloud-workers` | proven on three clouds, a disrupted cloud's work never rerouted | not run | CLOUD-18a (#1261) to CLOUD-18d (#1265) |
+| `deployed-server-journeys`, `vcs-provider-integration` on the clouds | run against the cloud deployment; gitlab through a group on gitlab.com | local-machine only | CLOUD-19a (#1266) to CLOUD-19c (#1268), CLOUD-20 (#1269) |
+| `cloud-credential-federation` | all 27 combinations (three credential issuing paths × three worker pool clouds × three run deploys into clouds) proven; none excluded | not built | FEDERATION-01 (#1281) to FEDERATION-13 (#1288) |
+| `scim-protocol-compliance` | selected by the plan; `scim2-cli` from a digest-pinned container | its own path-filtered workflow; `pip install` on the runner | SELECTION-07 (#1229) |
+| Cloud coverage | cloud runs feed `main`'s baseline | none collected | CLOUD-21a (#1270) to CLOUD-21e (#1274) |
+| One-time roots | remote, locked state; `gcp` directories, state keys, secrets and identifiers | local state for some roots; `google` names | CLOUD-09a (#1202), CLOUD-09b (#1208), CLOUD-27a (#1184), CLOUD-27b (#1226) | <!-- vocabulary:allow -->
+| Cleanup without a human | reaper every two hours; budget alerts (50 USD a month on each cloud, 15 USD a day on aws) | the `budget-alerts/<cloud>` roots; no reaper | SAFETY-04 (#1203) to SAFETY-08 (#1222) |
+| Next-PostgreSQL, stress and upstream release index runs | catalogue rows not settled (owner decision 12) | jobs `postgres-next` and `stress` of `nightly.yml`; `vendors-upstream.yml` | a later ticket |
+| Python in test tooling | none outside the allowlist | `tools/runnerimages`, `deploy/images/*.py` | IMAGES-01 (#1239) to IMAGES-10 (#1250) |
 
 ## Names today and their targets
 
@@ -39,8 +44,8 @@ vocabulary (`internal/devtools/docscheck/vocabulary.go`).
 
 | Today | Target | Renamed by |
 |---|---|---|
-| environments `objectstore-cloud`, `kek-cloud`, `workers-cloud`; `objectstore-cloud.yml` | see TAXONOMY-08b (#1185) | TAXONOMY-08b (#1185) |
-| cloud ID `google` | `gcp` | TAXONOMY-10 (#1175) (Go test tooling, capability profile files, workflows), TAXONOMY-13a (#1186) and -13b (product Go code and the served API), CLOUD-27a (#1184) (Terraform root directories, state keys, secrets), CLOUD-27b (#1226) (identifiers inside the Terraform roots and modules, the product worker module and its `provider` value) | <!-- vocabulary:allow -->
+| environments `objectstore-cloud`, `kek-cloud`, `workers-cloud`; `objectstore-cloud.yml` | see TAXONOMY-08b (#1185) | TAXONOMY-08b (#1185) | <!-- vocabulary:allow -->
+| cloud ID `google` | `gcp` | CLOUD-27a (#1184) (Terraform root directories, state keys, secrets), CLOUD-27b (#1226) (identifiers inside the Terraform roots and modules, the product worker module and its `provider` value) | <!-- vocabulary:allow -->
 
 ## Test dependency kinds
 
@@ -60,15 +65,19 @@ declares optional reports as skipped, never as passed.
 
 - **On the runner.** A platform capability profile whose provisioned test
   infrastructure runs entirely on the runner
-  ([`local-docker-services`, `local-k3s-cluster`](local-platforms.md), or
-  [`deployed-server-journeys`](deployed-target.md) on `local-machine`)
+  ([`local-docker-services`](provisioned-test-infrastructure.md#local-docker-services)
+  or [`local-k3s-cluster`](provisioned-test-infrastructure.md#local-k3s-cluster):
+  [`policy-workflows`](policy-workflows.md),
+  [`kubernetes-worker-execution`](kubernetes-worker-execution.md) and
+  [`deployed-server-journeys`](deployed-server-journeys.md) on `local-machine`)
   runs on a pull request when the plan selects it.
 - **Outside infrastructure.** A platform capability profile that needs
   managed clouds, live version control providers, or real buckets and
   keys never runs on a pull request.
-  [`vcs-provider-integration`](vcs-providers.md) on `local-machine` runs
+  [`vcs-provider-integration`](vcs-provider-integration.md) on `local-machine` runs
   nightly when something it covers changed;
-  [`object-storage-drivers`, `key-encryption-keys`](objectstore-kek-cloud.md)
+  [`object-storage-drivers`](object-storage-drivers.md),
+  [`key-encryption-keys`](key-encryption-keys.md)
   and the other capability profiles of the cloud hosting environments run
   weekly, approved once per run, when something they cover changed, and
   always before each release and on dispatch.
@@ -96,20 +105,24 @@ maps the entry points below to the target names.
 
 | Hosting environment | Platform capability profile | Provisioned test infrastructure | Run trigger cadence | Page | Entry point |
 |---|---|---|---|---|---|
-| (none) | Go unit tests through `make test` | none | pull-request | [unit.md](unit.md) | `make test` |
-| local-machine | `go-acceptance-packages` | local-testcontainers | pull-request | [acceptance-process.md](acceptance-process.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile go-acceptance-packages` |
-| local-machine | `product-feature-acceptance` (parallel job partitions `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`, `runs`, `integrations`, `identity`, `core`) | local-testcontainers | pull-request | [acceptance-process.md](acceptance-process.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition <parallel-job-partition>` |
-| local-machine | `policy-workflows` | local-docker-services | pull-request | [local-platforms.md](local-platforms.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile policy-workflows` |
-| local-machine | `kubernetes-worker-execution` | local-k3s-cluster | pull-request | [local-platforms.md](local-platforms.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile kubernetes-worker-execution` |
-| local-machine | `deployed-server-journeys` | local-docker-services and the pull request's `-cover` server image | pull-request | [deployed-target.md](deployed-target.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile deployed-server-journeys` |
-| local-machine | `scim-protocol-compliance` | local-testcontainers | pull-request | – | `infraweave-lab run --hosting-environment local-machine --capability-profile scim-protocol-compliance` |
-| local-machine | `vcs-provider-integration` (five version control providers; `bitbucket-data-center` optional) | hosted-vcs-providers | nightly-if-changed | [vcs-providers.md](vcs-providers.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration --version-control-provider <provider>` |
-| aws, azure, gcp | `object-storage-drivers` | bootstrapped-cloud-resources | weekly-if-changed | [objectstore-kek-cloud.md](objectstore-kek-cloud.md) | none: `objectstore-cloud.yml` runs `go test -run '^TestAcc…Cloud$'` per driver package |
-| aws, azure, gcp | `key-encryption-keys` | bootstrapped-cloud-resources | weekly-if-changed | [objectstore-kek-cloud.md](objectstore-kek-cloud.md) | none |
-| aws, azure, gcp | `deployed-server-journeys` | managed-cloud-platform | weekly-if-changed | [managed-cloud-platform.md](managed-cloud-platform.md) | no runnable entry point |
-| aws, azure, gcp | `cross-cloud-workers` (three worker pool clouds at once) | managed-cloud-platform | weekly-if-changed | [managed-cloud-platform.md](managed-cloud-platform.md) | no runnable entry point |
-| aws, azure, gcp | `cloud-credential-federation` | managed-cloud-platform | weekly-if-changed | [federation.md](federation.md) | none |
-| aws, azure, gcp | `vcs-provider-integration` (`github`, `gitlab`, `bitbucket-cloud`, `azure-devops`) | managed-cloud-platform | weekly-if-changed | [managed-cloud-platform.md](managed-cloud-platform.md) | no runnable entry point |
+| (none) | `go-unit-tests` | none | pull-request | [go-unit-tests.md](go-unit-tests.md) | `make test` |
+| local-machine | `go-acceptance-packages` | local-testcontainers | pull-request | [go-acceptance-packages.md](go-acceptance-packages.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile go-acceptance-packages` |
+| local-machine | `product-feature-acceptance` (parallel job partitions `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`, `runs`, `integrations`, `identity`, `core`) | local-testcontainers | pull-request | [product-feature-acceptance.md](product-feature-acceptance.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition <parallel-job-partition>` |
+| local-machine | `policy-workflows` | local-docker-services | pull-request | [policy-workflows.md](policy-workflows.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile policy-workflows` |
+| local-machine | `kubernetes-worker-execution` | local-k3s-cluster | pull-request | [kubernetes-worker-execution.md](kubernetes-worker-execution.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile kubernetes-worker-execution` |
+| local-machine | `deployed-server-journeys` | local-docker-services and the pull request's `-cover` server image | pull-request | [deployed-server-journeys.md](deployed-server-journeys.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile deployed-server-journeys` |
+| local-machine | `scim-protocol-compliance` | local-testcontainers | pull-request | [scim-protocol-compliance.md](scim-protocol-compliance.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile scim-protocol-compliance` |
+| local-machine | `vcs-provider-integration` (five version control providers; `bitbucket-data-center` optional) | hosted-vcs-providers | nightly-if-changed | [vcs-provider-integration.md](vcs-provider-integration.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration --version-control-provider <provider>` |
+| aws, azure, gcp | `object-storage-drivers` | bootstrapped-cloud-resources | weekly-if-changed | [object-storage-drivers.md](object-storage-drivers.md) | not built: `infraweave-lab run --hosting-environment <cloud> --capability-profile object-storage-drivers`; today `objectstore-cloud.yml` runs `go test -run '^TestE2E…Cloud$'` per driver package | <!-- vocabulary:allow -->
+| aws, azure, gcp | `key-encryption-keys` | bootstrapped-cloud-resources | weekly-if-changed | [key-encryption-keys.md](key-encryption-keys.md) | not built: `infraweave-lab run --hosting-environment <cloud> --capability-profile key-encryption-keys` |
+| aws, azure, gcp | `deployed-server-journeys` | managed-cloud-platform | weekly-if-changed | [deployed-server-journeys.md](deployed-server-journeys.md) | not built: `infraweave-lab run --hosting-environment <cloud> --capability-profile deployed-server-journeys` |
+| aws, azure, gcp | `cross-cloud-workers` (three worker pool clouds at once) | managed-cloud-platform | weekly-if-changed | [cross-cloud-workers.md](cross-cloud-workers.md) | not built: `infraweave-lab run --hosting-environment <cloud> --capability-profile cross-cloud-workers` |
+| aws, azure, gcp | `cloud-credential-federation` | managed-cloud-platform | weekly-if-changed | [cloud-credential-federation.md](cloud-credential-federation.md) | not built: `infraweave-lab run --hosting-environment <cloud> --capability-profile cloud-credential-federation` |
+| aws, azure, gcp | `vcs-provider-integration` (`github`, `gitlab`, `bitbucket-cloud`, `azure-devops`) | managed-cloud-platform | weekly-if-changed | [vcs-provider-integration.md](vcs-provider-integration.md) | not built: `infraweave-lab run --hosting-environment <cloud> --capability-profile vcs-provider-integration --version-control-provider <provider>` |
+
+The [provisioned test infrastructure](provisioned-test-infrastructure.md)
+page says what each value stands up, from which Terraform root, and how it
+is removed.
 
 The next-PostgreSQL run and the stress run (jobs postgres-next and stress
 of nightly.yml) and the upstream release index run (vendors-upstream.yml)
@@ -117,10 +130,13 @@ have no row yet. The one-time cloud roots and the secrets they produce are
 in [bootstrap.md](bootstrap.md), applied with
 `infraweave-lab bootstrap <root>`.
 
-Each page has the same sections: what it proves, trigger and cadence,
-selection, platform and prerequisites, entry point, system under test,
+Each capability profile's page has the same sections: what it proves,
+hosting environments, run trigger cadence, selection, provisioned test
+infrastructure and prerequisites, entry point, system under test,
 evidence, cleanup and readback, pass, skip and fail rules, cost and
-approval, and owning tickets.
+approval, and owning tickets. Every capability profile file under
+`test/lab/hosting-environments/<hosting-environment>/` has its page,
+named after it, which `make docs-check` holds.
 
 ## Selection
 
@@ -147,8 +163,8 @@ entries the landed run used or wrote and every output those entries name,
 so a package that reran there replays in the next pull request.
 
 **`infraweave-lab plan` decides the rest.** One selector reads the diff
-and prints one plan for what the cache cannot see: the parallel job
-partitions `TestAccFeatures` runs, the capability profiles, the images
+and prints one plan for what the cache cannot see: the
+parallel job partitions `TestAccFeatures` runs, the capability profiles, the images
 and FIPS. It also decides whether each Go job runs at all. Each entry carries
 the reason it was selected. CI fans out from the plan, and a developer
 runs the same command locally.
@@ -156,33 +172,35 @@ runs the same command locally.
 - **Base.** The plan diffs the pull request's head against its merge-base
   with `main`. It reads the read map recorded at that merge-base, or the
   newest of its 50 first parents that has one.
-- **Parallel job partitions.** The plan selects whole parallel job
-  partitions; nothing is recorded per feature. A changed feature file
-  selects each parallel job partition that places one of its gherkin
-  feature scenarios. Every parallel job partition is selected by a change
+- **Parallel job partitions.** The plan selects whole
+  parallel job partitions; nothing is recorded per feature. A changed feature file
+  selects each parallel job partition that places one of its
+  gherkin feature scenarios. Every parallel job partition is selected by a change
   to another file of the features' test binary's directory, to a package
   the features' test binary links, to a package a shipped binary under
   `cmd/` links, since the harness builds and runs those binaries, or to a
   file the features' test binary read, as main's read map records. A
-  package neither binary links selects none. A selected parallel job
-  partition runs whole; one with nothing selected does not start. The
+  package neither binary links selects none. A selected
+  parallel job partition runs whole; one with nothing selected does not start. The
   grain follows [the selection measurement](../implementation/selection-measurement.md):
   the median product commit selected every feature at feature grain too.
-- **Suites.** Each suite file declares its `provisionedTestInfrastructure`
-  (`local-testcontainers`, `local-docker-services`, `local-k3s-cluster`,
-  `hosted-vcs-providers` or `managed-cloud-platform`) and
-  the Terraform `roots` it applies. A suite whose infrastructure
-  runs on the runner (`local-testcontainers`, `local-docker-services` or
-  `local-k3s-cluster`) is
-  selected when it runs a changed feature file, or when its suite file, a
-  listed root, or its infrastructure's package or a package that one links
-  changes. One that runs gherkin feature scenarios is also selected by a
-  change the features' test binary or a shipped binary under `cmd/`
-  links, or the features' test binary read. A suite whose `target` is `deployed` runs the server image,
-  so it is also selected when the plan selects `server-image` or
+- **Capability profiles.** Each capability profile file declares its
+  `provisionedTestInfrastructure` (`local-testcontainers`,
+  `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`,
+  `managed-cloud-platform` or `bootstrapped-cloud-resources`) and the
+  Terraform roots it applies, `terraformRoots`. A capability profile whose
+  infrastructure runs on the runner (`local-testcontainers`,
+  `local-docker-services` or `local-k3s-cluster`) is selected when it
+  runs a changed feature file, or when its capability profile file, a
+  listed root, or its infrastructure's package or a package that one
+  links changes. One that runs gherkin feature scenarios is also selected
+  by a change the features' test binary or a shipped binary under `cmd/`
+  links, or the features' test binary read. A capability profile whose
+  `target` is `deployed` runs the server image, so it is also selected
+  when the plan selects `server-image` or
   `internal/devtools/lab/deployedserver`, which deploys that image, or a
-  package it links changes. A suite that needs outside infrastructure is
-  never selected.
+  package it links changes. A capability profile that needs outside
+  infrastructure is never selected.
 - **Images.** `runner-images` is selected by a change under
   `deploy/images/` other than its lock, upstream and notes files;
   `server-image` by a change under `deploy/infraweave-image/` or to a
@@ -206,7 +224,7 @@ runs the same command locally.
   every package on the cache. A docs change that no test reads runs no Go
   job.
 - **Non-Go files.** Tests read repository files only through
-  `test/repofiles` (see [unit.md](unit.md#repository-reads)). A package
+  `test/repofiles` (see [go-unit-tests.md](go-unit-tests.md#repository-reads)). A package
   whose tests read a changed file runs again through the cache. A file the
   acceptance test binary read selects every parallel job partition, as
   main's read map records. A diagram-only change reruns docscheck, whose tests read the
@@ -218,7 +236,7 @@ runs the same command locally.
   `tools/infraweave-lab`), or the read map. Anything the plan
   cannot attribute also selects everything: a base or head that does not
   resolve, a `go list` failure, a feature it cannot parse or place.
-  Everything is every parallel job partition, every runner-local suite, every image,
+  Everything is every parallel job partition, every runner-local capability profile, every image,
   FIPS and every Go job, each with the rule as its reason; Go's cache
   still decides the packages. None of these is an error exit.
 
@@ -251,11 +269,11 @@ schema:
 `--format text` prints the same, and
 `--explain <parallel job partition|capability-profile|image|fips|tests|build|lint|workers|path>`
 prints the chain of reasons behind an entry.
-The read map's format is in [unit.md](unit.md#repository-reads).
+The read map's format is in [go-unit-tests.md](go-unit-tests.md#repository-reads).
 
 A selection miss is a test the plan should have selected and did not.
 When a job of a pull request fails, and no newer push has superseded the
-run, the `misses` job runs each failed feature again on the pull
+run, the `miss report` job runs each failed feature again on the pull
 request's base, in the capability profile, parallel job partition and
 FIPS mode it failed in, and
 `infraweave-lab misses` compares the results. One that fails on the base
@@ -287,57 +305,66 @@ capability profile, `<hosting environment> · <capability profile>`, then
 `TestUnitCITestJobNamesFollowTheTaxonomy` holds every test job to that
 grammar. The Go unit tests are named `go-unit-tests · <dimension>=<value>`.
 
-- `unit` (`go-unit-tests · os=<system>`), on three systems, and
-  `go-acceptance-packages` (`local-machine · go-acceptance-packages`) run
-  every package on the cache restored from `main` when the plan selects
-  the Go tests;
-- `lint`, `build` and `vuln`, and `worker-artifacts` run when the plan
-  selects `lint`, `build` and `workers`;
-- `product-feature-acceptance`
-  (`local-machine · product-feature-acceptance · parallel-job-partition=<partition>`)
-  and `fips-tests`
-  (`local-machine · <capability profile> · fips=true[ · parallel-job-partition=<partition>]`)
-  take the matrix
-  `infraweave-lab matrix [--fips] --plan plan.json` prints;
-- `local-machine-capability-profile` (`local-machine · <capability profile>`)
-  runs the `local-machine/policy-workflows` and
+- `go-unit-tests · os=<system>`, on three systems, and
+  `local-machine · go-acceptance-packages` run every package on the cache
+  restored from `main` when the plan selects the Go tests;
+- `Lint (blocking)`, `Cross-compile` and `govulncheck`, and
+  `Worker artifacts` run when the plan selects `lint`, `build` and
+  `workers`;
+- `Spacelift reference up to date` and `Generated code up to date` run on
+  every pull request;
+- `local-machine · product-feature-acceptance · parallel-job-partition=<parallel job partition>`
+  and
+  `local-machine · <capability profile> · fips=true[ · parallel-job-partition=<parallel job partition>]`
+  take the matrix `infraweave-lab matrix [--fips] --plan plan.json`
+  prints;
+- `local-machine · <capability profile>` runs the
+  `local-machine/policy-workflows` and
   `local-machine/kubernetes-worker-execution` capability profiles the
-  plan's `capabilityProfiles` lists, and `deployed-server-journeys`
-  (`local-machine · deployed-server-journeys`) runs
+  plan's `capabilityProfiles` lists, as `local-machine · policy-workflows`
+  and `local-machine · kubernetes-worker-execution`, and
+  `local-machine · deployed-server-journeys` runs
   `local-machine/deployed-server-journeys`, each through
   `infraweave-lab run`;
-- `fips-unit` (`go-unit-tests · fips=true`), `fips-tests` and `fips-only`
-  run when the plan selects FIPS;
-- `images` and `server-image` build the plan's images;
-- `parity`, which needs every partition's results, runs only when the
-  plan selects everything;
-- `coverage` merges the run's coverage with `main`'s baseline for what the
-  run skipped, keyed `unit/<system>`, `go-acceptance-packages`,
+- `go-unit-tests · fips=true` and the `fips=true` jobs run when the plan
+  selects FIPS, and `fips-only` checks each one's receipt;
+- `Runner image (<candidate>, <platform>)` and `Server image` build the
+  plan's images;
+- `parity`, which needs every parallel job partition's results, runs only
+  when the plan selects everything;
+- `Coverage gate (≥95% total, ≥90% per package)` merges the run's
+  coverage with `main`'s baseline for what the run skipped, keyed
+  `unit/<system>`, `go-acceptance-packages`,
   `capability-profile/<capability profile ID>`, one per capability profile
-  and one per parallel job partition, and
-  enforces 95% in total and 90% per package, as `.testcoverage.yml` sets.
+  and one per parallel job partition, and enforces 95% in total and 90%
+  per package, as `.testcoverage.yml` sets;
+- `selection maps` records the run's reads, `miss report` runs when a job
+  failed, and `timings` writes each job's queue and run time.
 
 A job with nothing selected is skipped. `Quality gate` fails when any job
 it needs failed or was cancelled, and passes a skipped job only when the
 plan selected nothing for it.
 
-Every run records what the next plan reads: its `unit` and
-`go-acceptance-packages` jobs set `INFRAWEAVE_TEST_READS`, and the `maps`
-job joins the reads, with the read map of `main` for what the cache
-replayed, into `selection-maps-<merge commit>`. The `coverage` job leaves
+Every run records what the next plan reads: its `go-unit-tests · os=<system>`
+and `local-machine · go-acceptance-packages` jobs set
+`INFRAWEAVE_TEST_READS`, and the `selection maps` job joins the reads, with the read map of `main` for what the cache
+replayed, into `selection-maps-<merge commit>`. The `Coverage gate (≥95% total, ≥90% per package)` job leaves
 the merged coverage as `coverage-baseline-<merge commit>`. A pull
-request's Actions cache is its own, so `unit`, `go-acceptance-packages`, `fips-unit` and
-the FIPS shards age the cache entries restored from `main` before their
+request's Actions cache is its own, so `go-unit-tests · os=<system>`,
+`local-machine · go-acceptance-packages`, `go-unit-tests · fips=true` and
+the `fips=true` jobs age the cache entries restored from `main` before their
 builds and pack the entries they used or wrote, with the outputs those
 entries name, into `go-cache-<kind>-<system>-<arch>-<job>` at their end
 ([`infraweave-lab gocache`](infraweave-lab.md#infraweave-lab-gocache)).
 
-On a push to `main`, `publish` finds the landed pull request's last
-passing run whose tree equals the pushed commit's, and publishes under
-the pushed commit its read map, its coverage baseline, and each
-system's Go build and test cache, unpacked from its jobs' packs on a
-runner of that system. It runs no test. It then runs `infraweave-lab maps
-check`, which fails when the newest published read map is stale or
+On a push to `main`, `selection-maps.yml`'s `Find the landed run` finds
+the landed pull request's last passing run whose tree equals the pushed commit's, and
+`Publish the selection maps and coverage baseline` and
+`Publish Go's <kind> cache (<os>)` publish under the pushed commit its
+read map, its coverage baseline, and each system's Go build and test
+cache, unpacked from its jobs' packs on a runner of that system. They run
+no test. `Publish the selection maps and coverage baseline` then runs
+`infraweave-lab maps check`, which fails when the newest published read map is stale or
 lacks a tested package of `main`'s tree. A push no passing run tested publishes
 nothing and says so in its summary; the next plans read the newest older
 read map and diff from their commit, so what landed unpublished stays
@@ -362,31 +389,32 @@ the title, which the squash commit takes.
 
 ## What runs where
 
-| Scenario | Kind | Pull request | Push to `main` | Nightly | Weekly, pre-release, dispatch |
+| Platform capability profile | Kind | Pull request | Push to `main` | Nightly | Weekly, pre-release, dispatch |
 |---|---|---|---|---|---|
-| [Unit](unit.md), three systems: `go-unit-tests · os=<system>` | `TestUnit` | every package, the cache skipping the unchanged | – | – | – |
-| [Parallel job partitions](acceptance-process.md): `local-machine · product-feature-acceptance · parallel-job-partition=<partition>` | `TestAcc` | selected parallel job partitions, run whole | – | – | stress: weekly when changed, and on dispatch; not approved |
-| [Go acceptance packages](acceptance-process.md): `local-machine · go-acceptance-packages` | `TestAcc` | every package, the cache skipping the unchanged | – | – | – |
-| [FIPS](acceptance-process.md#fips): `go-unit-tests · fips=true`, `local-machine · <capability profile> · fips=true[ · parallel-job-partition=<partition>]` | as above | when the plan selects FIPS | – | – | – |
-| [postgres-next](acceptance-process.md#postgres-next) | `TestAcc` | – | – | `core`, `identity`, native, when their inputs changed | – |
-| Newest tool releases (`vendors-upstream`) | `TestAcc` | – | – | when a release index changed | – |
-| [Local platforms](local-platforms.md): `local-machine · policy-workflows`, `local-machine · kubernetes-worker-execution` | `TestE2E`, on the runner | when selected | – | – | – |
-| [Deployed target](deployed-target.md): `local-machine · deployed-server-journeys` | `TestE2E`, on the runner | when selected | – | – | – |
-| SCIM protocol compliance (`scim-protocol-compliance.yml`): `local-machine · scim-protocol-compliance` | `TestAcc` | when the SCIM service provider changes; informational | – | – | – |
-| [VCS providers](vcs-providers.md) (`vcs-provider-integration.yml`): `local-machine · vcs-provider-integration · version-control-provider=<provider>` | `TestE2E`, outside | – | – | all five, when what they cover changed; feeds the baseline | – |
-| [objectstore-cloud (`<cloud> · object-storage-drivers`), kek-cloud](objectstore-kek-cloud.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
-| [Federation](federation.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
-| [Managed cloud platform](managed-cloud-platform.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
-| Coverage gate | – | every run | baseline published | VCS runs feed the baseline | cloud runs feed the baseline |
-| Selection maps | – | recorded | published, then checked | – | – |
+| [go-unit-tests](go-unit-tests.md), three systems: `go-unit-tests · os=<system>` | `TestUnit` | every package, the cache skipping the unchanged | – | – | – |
+| [product-feature-acceptance](product-feature-acceptance.md): `local-machine · product-feature-acceptance · parallel-job-partition=<parallel job partition>` | `TestAcc` | selected parallel job partitions, run whole | – | – | stress (`stress accept-<parallel-job-partition>`): weekly when changed, and on dispatch; not approved |
+| [go-acceptance-packages](go-acceptance-packages.md): `local-machine · go-acceptance-packages` | `TestAcc` | every package, the cache skipping the unchanged | – | – | – |
+| [FIPS](product-feature-acceptance.md#fips): `go-unit-tests · fips=true`, `local-machine · <capability profile> · fips=true[ · parallel-job-partition=<parallel job partition>]` | as above | when the plan selects FIPS | – | – | – |
+| [postgres-next](product-feature-acceptance.md#postgres-next): `postgres-next (core)`, `postgres-next (identity)`, `postgres-next (native)` | `TestAcc` | – | – | `core`, `identity` and `go-acceptance-packages`, when their inputs changed | – |
+| Newest tool releases: `vendors-upstream` | `TestAcc` | – | – | when a release index changed | – |
+| [policy-workflows](policy-workflows.md), [kubernetes-worker-execution](kubernetes-worker-execution.md): `local-machine · policy-workflows`, `local-machine · kubernetes-worker-execution` | `TestE2E`, on the runner | when selected | – | – | – |
+| [deployed-server-journeys](deployed-server-journeys.md): `local-machine · deployed-server-journeys` | `TestE2E`, on the runner | when selected | – | – | – |
+| [scim-protocol-compliance](scim-protocol-compliance.md) (`scim-protocol-compliance.yml`): `local-machine · scim-protocol-compliance` | `TestAcc` | when the SCIM service provider changes; informational | – | – | – |
+| [vcs-provider-integration](vcs-provider-integration.md) (`vcs-provider-integration.yml`): `local-machine · vcs-provider-integration · version-control-provider=<provider>` | `TestE2E`, outside | – | – | all five, when what they cover changed; feeds the baseline | – |
+| [object-storage-drivers](object-storage-drivers.md): `<cloud> · object-storage-drivers` | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
+| [key-encryption-keys](key-encryption-keys.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
+| [cloud-credential-federation](cloud-credential-federation.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
+| [cross-cloud-workers](cross-cloud-workers.md), and [deployed-server-journeys](deployed-server-journeys.md) and [vcs-provider-integration](vcs-provider-integration.md) on the clouds | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
+| `Coverage gate (≥95% total, ≥90% per package)` | – | every run | baseline published | VCS runs feed the baseline | cloud runs feed the baseline |
+| `selection maps` | – | recorded | published, then checked | – | – |
 | Go caches | – | restored from `main` | published | – | – |
-| Miss report | – | when a job fails | – | – | – |
+| `miss report` | – | when a job fails | – | – | – |
 
 - **Pull request.** The selected run, on Go's cache. It is the only
   gating run.
 - **Push to `main`.** No tests. `release-please.yml` and the publishing
   it calls, `runner-images.yml` when the image definitions change, and
-  `publish` (`selection-maps.yml`): the selection maps, the coverage
+  `selection-maps.yml`: the selection maps, the coverage
   baseline and the Go caches of the landed pull request's passing run,
   then `infraweave-lab maps check`.
 - **Nightly.** Only what pull requests never run: the VCS providers
@@ -395,16 +423,18 @@ the title, which the squash commit takes.
   covers changed since its last pass, and otherwise reports that it had
   nothing to run. The VCS providers' run feeds `main`'s coverage
   baseline.
-- **Weekly, before each release, and on dispatch.** The cloud suites:
-  `objectstore-cloud`, `kek-cloud`, `federation-<cloud>` and
-  `workers-<cloud>`. "Approved" means a
-  maintainer approves the run once in its GitHub environment. The weekly
-  run is skipped when nothing a suite covers changed since its last
+- **Weekly, before each release, and on dispatch.** The cloud hosting
+  environments' capability profiles: `object-storage-drivers`,
+  `key-encryption-keys`, `cloud-credential-federation`,
+  `cross-cloud-workers`, and `deployed-server-journeys` and
+  `vcs-provider-integration` on the clouds. "Approved" means a maintainer
+  approves the run once in its GitHub environment. The weekly run is
+  skipped when nothing a capability profile covers changed since its last
   pass; a pre-release or dispatched run always runs. Before a release a
   maintainer dispatches them on `main`; each run posts the commit status
-  `cloud/<suite>` on the commit it tested, and `release-check` holds
-  release-please's pull request until its base carries `success` for
-  every cloud suite. A cloud run feeds `main`'s coverage baseline.
+  `cloud/<capability profile>` on the commit it tested, and a
+  `release-check` job, not built yet, holds release-please's pull request
+  until its base carries `success` for every cloud capability profile. A cloud run feeds `main`'s coverage baseline.
   Stress runs weekly and on dispatch, needs
   no approval, and its weekly run is skipped when nothing it covers
   changed since its last pass.
@@ -420,18 +450,20 @@ after selection is on.
 `make test` runs every package on the local Go cache, which skips the
 unchanged ones. `make accept` runs the plan for the working tree against
 `origin/main`, writes it to `cover/plan.json`, and calls
-`infraweave-lab run` for each partition the plan selects, then for
-`native`. `ALL=1` runs everything with the cache off and
+`infraweave-lab run` for each parallel job partition the plan selects,
+then for `go-acceptance-packages`. `ALL=1` runs everything with the cache off and
 tests in random order (`-count=1 -shuffle=on`), and `make gate` always
 does; these local full runs are the only ones that shuffle.
-`make accept PARALLEL_JOB_PARTITION=<name>` runs one partition in full.
+`make accept PARALLEL_JOB_PARTITION=<name>` runs one parallel job partition in
+full, and `make accept CAPABILITY_PROFILE=<name>` one capability profile of
+`test/lab/hosting-environments/local-machine`.
 
 ## Glossary
 
 The test vocabulary (test dependency kind, platform hosting environment,
 platform capability profile, worker pool cloud, version control provider,
 credential issuing path, run deploys into cloud, provisioned test
-infrastructure, run trigger cadence, parallel job partition and lab) is
+infrastructure, run trigger cadence, parallel job partition and lab) is <!-- vocabulary:allow -->
 defined in the [glossary](../../GLOSSARY.md#testing). These terms belong
 to the test harness alone:
 

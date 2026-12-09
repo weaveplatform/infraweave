@@ -9,7 +9,7 @@ provider's root, runs that provider's `TestE2E<Provider>SourceContract`, then it
 destroys the root, pass or fail. Each feature runs on a Docker services
 deployment of its own, which [the shared Terraform services
 root](../local-docker-services/) provisions and destroys.
-[vcs-providers.md](../../../docs/testing/vcs-providers.md) and
+[vcs-provider-integration.md](../../../docs/testing/vcs-provider-integration.md) and
 [infraweave-lab.md](../../../docs/testing/infraweave-lab.md#hosted-vcs-providers)
 describe the run. Nothing here is part of infraweave or its reference
 deployments.

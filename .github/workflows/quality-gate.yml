@@ -214,7 +214,7 @@ jobs:
   # replays the packages whose inputs did not change, when the plan selects
   # the Go tests. The tests that run record each repository file they read
   # outside their package, for the read map.
-  # ref: docs/testing/unit.md
+  # ref: docs/testing/go-unit-tests.md
   unit:
     name: 'go-unit-tests · os=${{ matrix.os }}'
     needs: [plan]
@@ -1292,7 +1292,7 @@ jobs:
   # last run of a pull request leaves the maps that selection-maps.yml
   # publishes under the main commit it lands as; the retention covers a
   # pull request whose last run is weeks older than its merge.
-  # ref: docs/testing/unit.md
+  # ref: docs/testing/go-unit-tests.md
   maps:
     name: selection maps
     needs: [plan, unit, go-acceptance-packages, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]

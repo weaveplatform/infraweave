@@ -1,4 +1,4 @@
-# Unit tests
+# go-unit-tests
 
 ## What it proves
 
@@ -8,18 +8,24 @@ systems feeds the merged coverage gate.
 
 **Kind.** `TestUnit`: the test needs nothing outside its process.
 
-## Trigger and cadence
+## Hosting environments
 
-Every pull request, and locally. Nothing reruns them on `main` or on a
-schedule.
+| Hosting environment | Capability profile file | Provisioned test infrastructure | Status |
+|---|---|---|---|
+| none: the runner's own operating system | none: `make test` runs every package | none | runs |
+
+## Run trigger cadence
+
+`pull-request` and `developer-machine`. Nothing reruns them on
+`main-publish` or on a schedule.
 
 ## Selection
 
-| Where | What runs |
+| Run trigger cadence | What runs |
 |---|---|
-| Pull request | every package on ubuntu, macOS and Windows, each on its own system's Go cache from `main`, which skips the packages whose inputs are unchanged |
-| Push to `main`, nightly, weekly | nothing |
-| Local | `make test` runs every package on the local Go cache; `ALL=1` runs every package with the cache off and the tests shuffled |
+| `pull-request` | every package on ubuntu, macOS and Windows, each on its own system's Go cache from `main`, which skips the packages whose inputs are unchanged |
+| `main-publish`, `nightly-if-changed`, `weekly-if-changed` | nothing |
+| `developer-machine` | `make test` runs every package on the local Go cache; `ALL=1` runs every package with the cache off and the tests shuffled |
 
 Go's test cache is the selector for unit packages. `go test` skips a
 package whose test binary, the files its tests opened and the environment
@@ -55,7 +61,7 @@ off for the whole run, so only the local full runs, `ALL=1` and
 `make gate`, add them, and a full run still shows a test that depends on
 order. CI never shuffles, so the cache stays on.
 
-## Platform and prerequisites
+## Provisioned test infrastructure and prerequisites
 
 Go at the `go.mod` version on `ubuntu-latest`, `macos-latest` and
 `windows-latest`. Nothing else: no Docker, no network.
@@ -68,6 +74,11 @@ make test ALL=1      # every package, cache off, -count=1 -shuffle=on
 make test FIPS=1     # the same under certified FIPS 140-3, on its own cache
 make test PACKAGES='./internal/x ./pkg/y'   # these packages only
 ```
+
+No `infraweave-lab run` command runs it: `go-unit-tests` is no capability
+profile file. In CI, `go-unit-tests · os=<system>` (on `ubuntu-latest`,
+`macos-latest` and `windows-latest`) calls `make test`, and
+`go-unit-tests · fips=true` calls `make test FIPS=1`.
 
 `make test` runs [`infraweave-lab unit`](infraweave-lab.md#infraweave-lab-unit),
 which runs `go test -race -run '^TestUnit'` once per package, a CPU count
@@ -95,7 +106,7 @@ relative path is relative to the module root. A test-support helper that
 reads a file, such as `harness.LoadCaptures` or `iactest.Drifted`, takes
 its caller's `testing.TB`, so the read is recorded under the package whose
 test calls it. Acceptance steps read under the `TestAcc` that runs the
-features, which `harness.Suite.T` holds.
+features, whose `testing.T` the harness holds.
 
 A forbidigo rule in `.golangci.yml` rejects `os.ReadFile`, `os.Open` and
 `os.DirFS`, whatever the path, as it cannot see it, in every `_test.go`
@@ -174,5 +185,11 @@ Free GitHub-hosted runners. No approval.
 
 ## Owning tickets
 
-- #1033: the Go cache restored from `main` in every unit job, the
-  cacheable flags, the modification times, and `make test` on the cache.
+- SELECTION-02 ([#1193](https://github.com/weaveplatform/infraweave/issues/1193)):
+  the plan diffs a pull request from its merge base only.
+- SELECTION-03a ([#1227](https://github.com/weaveplatform/infraweave/issues/1227)):
+  the read map keeps every test binary's recorded reads.
+- SELECTION-04 ([#1238](https://github.com/weaveplatform/infraweave/issues/1238)):
+  a documentation-only or release-only change runs only the docs check.
+- SELECTION-11 ([#1249](https://github.com/weaveplatform/infraweave/issues/1249)):
+  the Go cache's transfer time.
