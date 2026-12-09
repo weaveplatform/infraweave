@@ -20,13 +20,18 @@
 // anywhere, and writes SHA256SUMS beside them. With Cover it instruments every
 // package of the module for the -cover targets.
 //
+// Chart packages the worker chart, deploy/helm/infraweave-workers, with its
+// controller image pinned to a digest by replacing the image block of a copy's
+// values.yaml as text, so the repository's values.yaml keeps an empty digest.
+//
 // # Input and output
 //
 // Binaries runs git rev-parse HEAD, git show and go build in the repository
 // root and writes the binaries and SHA256SUMS to the directory the settings
-// name. Bake runs git rev-parse HEAD, docker buildx bake --print and docker
-// buildx bake in the repository root, and, after a load, docker image
-// inspect. It reads the targets' Dockerfiles and the SHA256SUMS of the
+// name. Chart runs helm package on a temporary copy of the chart and writes
+// infraweave-workers-<version>.tgz to the directory the settings name.
+// Bake runs git rev-parse HEAD, docker buildx bake --print and docker buildx
+// bake in the repository root, and, after a load, docker image inspect. It reads the targets' Dockerfiles and the SHA256SUMS of the
 // binaries' directories, writes bake's metadata to a temporary file it
 // removes, and writes the images.json the settings name. A push reaches
 // the registry the tags name through the Docker CLI's credentials.
@@ -35,6 +40,6 @@
 //
 // internal/devtools/lab/command starts and bounds the commands, and
 // internal/devtools/lab/evidence carries their heartbeat lines. Docker with
-// the buildx plugin and git are on PATH. internal/devtools/image/cli is
+// the buildx plugin, git and helm are on PATH. internal/devtools/image/cli is
 // the command tree tools/infraweave-image runs.
 package image
