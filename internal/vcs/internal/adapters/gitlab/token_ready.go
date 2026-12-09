@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
 
@@ -40,6 +41,7 @@ func repositoryAccess(ctx context.Context, client *http.Client, cloneURL string,
 	if err != nil {
 		return false, fmt.Errorf("gitlab: project token repository URL: %w", err)
 	}
+	req = calllog.Name(req, "GET {repository}.git/info/refs")
 	req.SetBasicAuth(c.Username, string(c.Token))
 	// Protocol v2 advertises capabilities rather than an unbounded list of refs.
 	req.Header.Set("Git-Protocol", "version=2")

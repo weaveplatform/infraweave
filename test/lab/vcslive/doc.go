@@ -24,13 +24,18 @@
 // no other, and, on Bitbucket Cloud,
 // the repository hooks' URL, state and events with the reason the REST API
 // serves no request history (the hook keeps its history enabled for the
-// repository's webhooks page), beside a failed scenario's evidence, with the
-// run's secrets replaced.
+// repository's webhooks page), and, from the database the scenario's servers
+// use, queue-jobs.json: each platform queue job that has not succeeded, with
+// its kind, state, attempt, run time, lease and last error, and the sessions
+// waiting on a lock with those blocking them and their locks, or why the read
+// failed, under its own deadline, beside a failed scenario's evidence, with
+// the run's secrets replaced.
 //
 // # Dependencies
 //
 // The standard library, the Docker CLI (docker exec, to read GitLab's
-// container), go-git, chi, the platform's
+// container), the caller's database reader (psql in the scenario's
+// PostgreSQL container), go-git, chi, the platform's
 // private-file helper and test/repofiles, through which it reads CA files
 // and a clone's main.tf under the caller's test. Calls have caller-owned
 // deadlines. Cleanup uses an independent bounded context, and a failed

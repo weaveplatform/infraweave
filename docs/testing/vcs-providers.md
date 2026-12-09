@@ -118,7 +118,16 @@ so a slow one costs no other, and a read that fails is recorded in the file;
 Sidekiq's metrics are read before the container reads), and Bitbucket Cloud's `bitbucket-hook-requests.json`: each
 hook's URL, state and events. Bitbucket Cloud's REST API serves no hook
 request history, so the file says so; the hook has its history enabled, and
-the repository's webhooks page shows it under View requests. Every phase
+the repository's webhooks page shows it under View requests. Every failed
+scenario that started a server also keeps `queue-jobs.json`, read from the
+database its servers use: each queue job that has not succeeded, with its
+kind, state, attempt, `run_at`, `lease_until` and last error, and the
+`pg_stat_activity` sessions waiting on a lock, with the sessions blocking them
+and their `pg_locks` rows; a read that fails is recorded in the file instead.
+A provider call that fails or takes longer than five seconds leaves a
+`provider call slow or failed` line in `server.stdout`, with the provider, the
+route template, the status and the duration, so a report job stalled on a
+provider names the call. Every phase
 delivered through the quick tunnel that fails keeps `tunnel-cloudflared.log`
 (cloudflared's redacted, bounded output) and `tunnel-metrics.txt` (one
 scrape of its request, error and edge-connection series), which tell a

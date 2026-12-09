@@ -23,6 +23,10 @@
 // and resource row across its bounded provider effect. Cursor acknowledgement
 // and fenced job completion commit together. Native lookup recovers an effect
 // whose response or local acknowledgement was lost on a later queue attempt.
+// A provider call inside that effect that fails or takes longer than five
+// seconds leaves the adapters' "provider call slow or failed" log line with
+// the provider, the route template, the status and the duration, so a
+// report that spends its bound names the call it waited on.
 //
 // # Commit check ordering
 //

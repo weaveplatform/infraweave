@@ -7,6 +7,8 @@ import (
 	"path"
 	"strings"
 	"sync"
+
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
 )
 
 // ErrRoute refuses a method, path, host or purpose outside the client inventory.
@@ -98,15 +100,21 @@ func Allowed(method, escaped string) bool { return AllowedFor(allRoutes, method,
 // AllowedFor permits reads for each client, and only that purpose's writes.
 // Methods are exact: ServeMux's implicit HEAD-for-GET is not an inventory entry.
 func AllowedFor(purpose RoutePurpose, method, escaped string) bool {
+	return routeFor(purpose, method, escaped) != ""
+}
+
+// routeFor is the pattern of the one of Routes AllowedFor lets purpose send
+// as method to escaped, or "" when it refuses.
+func routeFor(purpose RoutePurpose, method, escaped string) string {
 	switch purpose {
 	case ReadOnly, DeploymentWrite, CheckWrite, CommentWrite, AppSetup, allRoutes:
 	default:
-		return false
+		return ""
 	}
 	u, err := url.Parse(escaped)
 	if err != nil || u.Scheme != "" || u.Host != "" || u.RawQuery != "" || u.Fragment != "" ||
 		u.Path == "" || path.Clean(u.Path) != u.Path {
-		return false
+		return ""
 	}
 	i := inventory()
 	request := &http.Request{Method: method, URL: u}
@@ -115,8 +123,11 @@ func AllowedFor(purpose RoutePurpose, method, escaped string) bool {
 		_, pattern = i.comments.Handler(request)
 	}
 	route, exists := i.routes[pattern]
-	return exists && route.Method == method &&
-		(purpose == allRoutes || route.Purpose == ReadOnly || route.Purpose == purpose)
+	if !exists || route.Method != method ||
+		(purpose != allRoutes && route.Purpose != ReadOnly && route.Purpose != purpose) {
+		return ""
+	}
+	return pattern
 }
 
 type routeTransport struct {
@@ -129,14 +140,15 @@ func (t routeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if (t.purpose == CommentWrite || t.purpose == allRoutes) && req.Method == http.MethodPost && req.URL.Scheme == t.base.Scheme && strings.EqualFold(req.URL.Host, t.base.Host) &&
 		req.URL.EscapedPath() == commentGraphQLPath(t.base.EscapedPath()) &&
 		req.URL.RawQuery == "" && req.URL.Fragment == "" && req.URL.User == nil {
-		return t.next.RoundTrip(req) //nolint:wrapcheck // the SDK supplies request context
+		return t.next.RoundTrip(calllog.Name(req, http.MethodPost+" /graphql")) //nolint:wrapcheck // the SDK supplies request context
 	}
 	rel, ok := strings.CutPrefix(req.URL.EscapedPath(), strings.TrimSuffix(t.base.EscapedPath(), "/"))
+	op := routeFor(t.purpose, req.Method, rel)
 	if !ok || rel == "/graphql" || rel == "/api/graphql" || req.URL.Scheme != t.base.Scheme || !strings.EqualFold(req.URL.Host, t.base.Host) ||
-		!AllowedFor(t.purpose, req.Method, rel) {
+		op == "" {
 		return nil, ErrRoute
 	}
-	return t.next.RoundTrip(req) //nolint:wrapcheck // the SDK supplies request context
+	return t.next.RoundTrip(calllog.Name(req, op)) //nolint:wrapcheck // the SDK supplies request context
 }
 
 func guarded(h host, next http.RoundTripper, purpose RoutePurpose) http.RoundTripper {

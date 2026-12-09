@@ -172,13 +172,13 @@ func New(d Deps) (*Domain, error) {
 			return nil, fmt.Errorf("%w: vcs.ca_file %s holds no PEM certificate", ErrConfig, f)
 		}
 	}
-	gh := github.New(github.Options{RootCAs: roots})
-	gl := gitlab.New(gitlab.Options{RootCAs: roots})
+	gh := github.New(github.Options{RootCAs: roots, Log: d.Log})
+	gl := gitlab.New(gitlab.Options{RootCAs: roots, Log: d.Log})
 	bbc := bitbucketcloud.New(bitbucketcloud.Options{
-		RootCAs: roots, APIHost: d.Settings.BitbucketCloud.APIHost,
+		RootCAs: roots, APIHost: d.Settings.BitbucketCloud.APIHost, Log: d.Log,
 	})
-	bbdc := bitbucketdc.New(bitbucketdc.Options{RootCAs: roots})
-	ado := azuredevops.New(azuredevops.Options{RootCAs: roots})
+	bbdc := bitbucketdc.New(bitbucketdc.Options{RootCAs: roots, Log: d.Log})
+	ado := azuredevops.New(azuredevops.Options{RootCAs: roots, Log: d.Log})
 	git := rawgit.New(rawgit.Options{RootCAs: roots})
 	clock := d.Now
 	if clock == nil {

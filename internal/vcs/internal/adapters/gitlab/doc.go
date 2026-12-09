@@ -40,6 +40,7 @@
 // # Dependencies
 //
 // It imports GitLab's client-go, x/time/rate to switch off the client's
-// own pacing, internal/kernel, and the domain's api and port packages.
-// The domain's assembly constructs it.
+// own pacing, internal/kernel, the domain's api and port packages, and
+// calllog, which logs each call that fails or is slow to the logger in
+// Options. The domain's assembly constructs it.
 package gitlab

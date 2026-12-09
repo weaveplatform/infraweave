@@ -573,15 +573,21 @@ func (s *liveLabSteps) after(ctx context.Context, _ *godog.Scenario, failed erro
 	return ctx, errors.Join(failed, cleanup)
 }
 
-// keepEvidence writes the listener's deliveries and connection counts and, on
-// GitLab, the hooks' events, Sidekiq's metrics and GitLab's own error for each
-// delivery it could not make beside the failed scenario's evidence. It runs
-// before the hooks are removed, since GitLab drops a hook's events with it.
+// keepEvidence writes the listener's deliveries and connection counts, the
+// queue's unfinished jobs and waiting sessions of the database the servers
+// use and, on GitLab, the hooks' events, Sidekiq's metrics and GitLab's own
+// error for each delivery it could not make beside the failed scenario's
+// evidence. It runs before the hooks are removed, since GitLab drops a hook's
+// events with it.
 func (s *liveLabSteps) keepEvidence(ctx context.Context) error {
 	secrets := []string{os.Getenv(sourcelab.EnvToken), os.Getenv("SEED_TOKEN"), string(s.secret.Reveal())}
 	var container lab.ContainerReader
 	if name := os.Getenv(sourcelab.EnvContainer); name != "" {
 		container = lab.DockerContainer("docker", name)
 	}
-	return lab.WriteFailureEvidence(ctx, filepath.Join(s.w.Suite.Out, harness.Slug(s.w.Name)), s.ingress, s.native, os.Getenv("SEED_TOKEN"), container, secrets...)
+	var jobs lab.DatabaseReader
+	if db := s.w.TakenQuerier(); db != nil {
+		jobs = db.Query
+	}
+	return lab.WriteFailureEvidence(ctx, filepath.Join(s.w.Suite.Out, harness.Slug(s.w.Name)), s.ingress, s.native, os.Getenv("SEED_TOKEN"), container, jobs, secrets...)
 }
