@@ -58,7 +58,9 @@ var eventKeys = []string{
 // listener's deliveries and, for GitLab, the repository hooks' recent events
 // and Sidekiq's queue metrics and, for each delivery GitLab recorded without an
 // HTTP status, its own error message and log lines, and, for Bitbucket Cloud,
-// the repository hooks' state. The listener's connection counts accompany its
+// the repository hooks' state, and, for Azure DevOps, the service hook
+// subscriptions that deliver to the scenario's listener with the notifications
+// Azure DevOps recorded for each. The listener's connection counts accompany its
 // deliveries. When jobs is set, the queue's jobs that have not succeeded and
 // the sessions and locks that show a waiting query are read through it into
 // QueueJobsFile, or why they could not be read. Each secret is replaced
@@ -123,6 +125,9 @@ func WriteFailureEvidence(ctx context.Context, dir string, in *Ingress, n *Nativ
 		if report := GitLabHookErrors(ctx, container, hooks); report != nil {
 			write(HookErrorsFile, report, nil)
 		}
+	}
+	if n != nil && n.Provider == "azure-devops" {
+		write(AzureHookNotificationsFile, n.AzureHookNotifications(ctx), nil)
 	}
 	if n != nil && n.Provider == "bitbucket-cloud" {
 		hooks, hookErr := n.BitbucketHooks(ctx)

@@ -118,7 +118,18 @@ so a slow one costs no other, and a read that fails is recorded in the file;
 Sidekiq's metrics are read before the container reads), and Bitbucket Cloud's `bitbucket-hook-requests.json`: each
 hook's URL, state and events. Bitbucket Cloud's REST API serves no hook
 request history, so the file says so; the hook has its history enabled, and
-the repository's webhooks page shows it under View requests. Every failed
+the repository's webhooks page shows it under View requests. On Azure DevOps a failed scenario keeps
+`azure-devops-hook-notifications.json`: each service hook subscription that
+delivers to the scenario's listener (event type, status, resource version, the
+repository and project it filters on) with the notifications Azure DevOps
+recorded for it (created and modified times, event type, status, result,
+attempts, the listener's response and Azure DevOps's error message and detail;
+never the request, its body or the basic-auth secret). Each read has its own
+deadline and a read that fails is recorded in the file, so Azure DevOps
+never sending an event is told from sending it late or failing to. A scenario that
+posted an ordinary comment also keeps `native-comment.json`: its marker and the
+creation time the provider stamped (Azure DevOps only), to read the
+notification times against. Every failed
 scenario that started a server also keeps `queue-jobs.json`, read from the
 database its servers use: each queue job that has not succeeded, with its
 kind, state, attempt, `run_at`, `lease_until` and last error, and the

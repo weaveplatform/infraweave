@@ -39,6 +39,10 @@ type liveLabSteps struct {
 	provider, integration, stack, branch, tracked, public string
 	request                                               int
 	pending                                               map[string]string
+	// commentMarker and commentCreated are the ordinary comment the scenario
+	// posted and the time the provider stamped on it.
+	commentMarker  string
+	commentCreated time.Time
 }
 
 func (s *liveLabSteps) register(sc *godog.ScenarioContext) {
@@ -188,6 +192,7 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 	if err != nil {
 		return err
 	}
+	s.native.HookURL = integration.URL
 	labels := []string{"ghenv:-", "glenv:-"}
 	if comments == "enabled" {
 		labels = append(labels, "feature:add_plan_pr_comment")
@@ -515,9 +520,11 @@ func (s *liveLabSteps) ordinaryComment(ctx context.Context) error {
 		return err
 	}
 	marker := "ordinary lab delivery proof " + kernel.NewULID().String()
-	if err := s.native.Comment(ctx, s.request, marker); err != nil {
+	created, err := s.native.Comment(ctx, s.request, marker)
+	if err != nil {
 		return err
 	}
+	s.commentMarker, s.commentCreated = marker, created
 	err = deps.Eventually(ctx, "verified native PR comment stored and dispatched", func(ctx context.Context) (bool, error) {
 		var body, signature []byte
 		err := s.w.Row(
@@ -576,9 +583,10 @@ func (s *liveLabSteps) after(ctx context.Context, _ *godog.Scenario, failed erro
 // keepEvidence writes the listener's deliveries and connection counts, the
 // queue's unfinished jobs and waiting sessions of the database the servers
 // use and, on GitLab, the hooks' events, Sidekiq's metrics and GitLab's own
-// error for each delivery it could not make beside the failed scenario's
-// evidence. It runs before the hooks are removed, since GitLab drops a hook's
-// events with it.
+// error for each delivery it could not make and, on Azure DevOps, the service
+// hook notification history, beside the failed scenario's evidence, with the
+// ordinary comment's marker and creation time when the scenario posted one. It
+// runs before the hooks are removed, since GitLab drops a hook's events with it.
 func (s *liveLabSteps) keepEvidence(ctx context.Context) error {
 	secrets := []string{os.Getenv(sourcelab.EnvToken), os.Getenv("SEED_TOKEN"), string(s.secret.Reveal())}
 	var container lab.ContainerReader
@@ -589,5 +597,10 @@ func (s *liveLabSteps) keepEvidence(ctx context.Context) error {
 	if db := s.w.TakenQuerier(); db != nil {
 		jobs = db.Query
 	}
-	return lab.WriteFailureEvidence(ctx, filepath.Join(s.w.Suite.Out, harness.Slug(s.w.Name)), s.ingress, s.native, os.Getenv("SEED_TOKEN"), container, jobs, secrets...)
+	dir := filepath.Join(s.w.Suite.Out, harness.Slug(s.w.Name))
+	var commentErr error
+	if s.commentMarker != "" {
+		commentErr = lab.WriteNativeComment(dir, s.commentMarker, s.commentCreated)
+	}
+	return errors.Join(commentErr, lab.WriteFailureEvidence(ctx, dir, s.ingress, s.native, os.Getenv("SEED_TOKEN"), container, jobs, secrets...))
 }
