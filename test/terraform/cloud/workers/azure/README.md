@@ -116,7 +116,7 @@ The coordinator sets:
   `worker-artifacts` artifact of a `worker-artifacts.yml` run on `main`.
 
 So the file holds only what stays fixed across commits and publishes: the
-account, sizes and names. When this cloud hosts the batch's platform, the
+account, sizes and names. When this cloud hosts the run's platform, the
 file adds a `platform` section holding the variables of the
 [`azure`](../../azure) platform root. Another cloud's file may have one
 too, which is dropped unread, so one file per cloud serves every run: its own,
@@ -126,7 +126,7 @@ where it hosts the platform, and the other clouds', where it does not.
 (`az aks get-versions --location uksouth`); AKS picks its newest patch, which
 the stages record. The Pod and Service ranges must not overlap the VNet or
 anything it peers with. Two system nodes of 2 vCPUs and at most three user
-nodes of 4 vCPUs stay within the `workers-azure` batch's 16-vCPU bound. The
+nodes of 4 vCPUs stay within the `workers-azure` run's 16-vCPU bound. The
 public endpoint must admit wherever Terraform and the coordinator run: a
 GitHub-hosted runner has no fixed address, so CI states `0.0.0.0/0`, which
 AKS takes as no allow list, and Entra ID still authenticates every request. A
@@ -220,4 +220,4 @@ hour (`"sku_tier": "Free"` drops it, without the uptime SLA), two
 `Standard_D2ds_v5` system nodes at about $0.11 each, one to three
 `Standard_D4ds_v5` user nodes at about $0.23 each, and the NAT gateway and its
 address at about $0.05; roughly $0.60 to $1.10 an hour in all, before disks,
-data transfer and NAT processing. Destroy both stages when the batch ends.
+data transfer and NAT processing. Destroy both stages when the run ends.

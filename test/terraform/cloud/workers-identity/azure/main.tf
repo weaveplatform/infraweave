@@ -1,4 +1,4 @@
-# The Azure identity of the managed cloud worker batches: one user-assigned
+# The Azure identity of the managed cloud worker runs: one user-assigned
 # identity that only a job in the repository's workers-cloud environment can
 # sign in as, through GitHub's OIDC token. It builds AKS clusters, their
 # networks and their managed identities in one dedicated resource group,
@@ -97,7 +97,7 @@ resource "azurerm_role_assignment" "assign_roles" {
 resource "azurerm_role_definition" "inventory" {
   name        = "infraweave workers lab reader"
   scope       = local.subscription
-  description = "The quota, inventory and cluster reads of infraweave's managed cloud worker batches."
+  description = "The quota, inventory and cluster reads of infraweave's managed cloud worker runs."
 
   permissions {
     actions = [

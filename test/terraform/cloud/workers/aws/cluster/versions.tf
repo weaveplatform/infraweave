@@ -20,7 +20,7 @@ provider "aws" {
   region              = var.cloud.identifiers.region
   allowed_account_ids = [var.cloud.identifiers.account_id]
 
-  # Every taggable resource carries the batch's ownership labels, which the
+  # Every taggable resource carries the run's ownership labels, which the
   # workers identity requires on a new cluster and cleanup's tag search
   # reads back, and the owner's expiry.
   default_tags {

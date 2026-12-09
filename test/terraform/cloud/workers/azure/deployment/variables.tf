@@ -1,10 +1,10 @@
 variable "ownership" {
-  description = "Supplied by the lab coordinator: owner, batch, RFC 3339 expires_at and the io.infraweave.lab.* labels."
+  description = "Supplied by the lab coordinator: owner, hosting_environment, RFC 3339 expires_at and the io.infraweave.lab.* labels."
   type = object({
-    owner      = string
-    batch      = string
-    expires_at = string
-    labels     = map(string)
+    owner               = string
+    hosting_environment = string
+    expires_at          = string
+    labels              = map(string)
   })
 }
 
@@ -29,16 +29,16 @@ variable "cloud" {
 variable "cluster_stage" {
   description = "Supplied by the lab coordinator: the cluster stage's validated cluster output."
   type = object({
-    schema         = number
-    kind           = string
-    owner          = string
-    batch          = string
-    provider       = string
-    id             = string
-    name           = string
-    endpoint       = string
-    ca_certificate = string
-    owned          = bool
+    schema              = number
+    kind                = string
+    owner               = string
+    hosting_environment = string
+    provider            = string
+    id                  = string
+    name                = string
+    endpoint            = string
+    ca_certificate      = string
+    owned               = bool
     inventory = list(object({
       kind      = string
       id        = string

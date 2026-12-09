@@ -1,5 +1,5 @@
 variable "region" {
-  description = "The one region the managed cloud worker batches use; every regional grant is limited to it."
+  description = "The one region the managed cloud worker runs use; every regional grant is limited to it."
   type        = string
   default     = "eu-north-1"
 }
@@ -39,7 +39,7 @@ variable "iam_path" {
 }
 
 variable "existing_cluster_names" {
-  description = "EKS clusters outside name_prefix that existing-cluster batches deploy onto; the role may manage Pod Identity associations on them and nothing else."
+  description = "EKS clusters outside name_prefix that existing-cluster runs deploy onto; the role may manage Pod Identity associations on them and nothing else."
   type        = list(string)
   default     = []
 }

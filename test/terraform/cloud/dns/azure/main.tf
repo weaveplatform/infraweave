@@ -1,4 +1,4 @@
-# The zone sits in a resource group of its own, apart from every batch's
+# The zone sits in a resource group of its own, apart from every run's
 # platform group, so destroying a platform never reaches it.
 resource "azurerm_resource_group" "dns" {
   name     = "infraweave-lab-dns"

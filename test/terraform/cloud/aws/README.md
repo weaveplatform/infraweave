@@ -58,12 +58,12 @@ for RDS is signed for.
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `ownership` | yes | `{owner, batch, expires_at, labels}`, which the cloud run supplies to every stage; `labels` must carry `io.infraweave.lab.owner` with `owner`'s value |
+| `ownership` | yes | `{owner, hosting_environment, expires_at, labels}`, which the cloud run supplies to every stage; `labels` must carry `io.infraweave.lab.owner` with `owner`'s value |
 | `image` | yes | the infraweave server image pinned by digest, `<repository>@sha256:<digest>`; its entrypoint must be `infraweave all` |
 | `domain_name` | yes | the lab domain the platform answers at |
 | `route53_zone_id` | yes | the public hosted zone in the same account that holds `domain_name`: `dns/aws`'s `zone_id` |
 | `idp_image` | yes | Dex pinned by digest: `test/deps/images.go`'s `ImageDex` |
-| `idp` | yes | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which the cloud run generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
+| `idp` | yes | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which the cloud run generates per run: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
 | `landing_zone_role_arn` | no | `landing-zone/aws`'s `role_arn`; null applies into the caller's own account |
 | `operator_keys` | no | `[{id, secret_sha256}]` for `auth.operator.keys`, where `id` is a ULID and `secret_sha256` the hex SHA-256 of a secret only the runner holds |
 | `role_scope` | no | `workers-identity/aws`'s `stage_scope` when its CI role applies the root: the two roles take its name prefix, path and permissions boundary. Null creates them unscoped |
@@ -95,7 +95,7 @@ organization's own domain is enough.
 | Field | Value |
 |---|---|
 | `schema`, `kind`, `provider` | `1`, `platform`, `aws` |
-| `owner`, `batch`, `expires_at` | the `ownership` input |
+| `owner`, `hosting_environment`, `expires_at` | the `ownership` input |
 | `cloud` | `{account_id, region}` |
 | `public_url` | `server.public_url` |
 | `ca_certificate` | `null`: ACM issues from a public CA, so clients trust the certificate, and the S3 endpoint of signed URLs, with their system roots |
@@ -135,7 +135,7 @@ three public IPv4 addresses (the NAT gateway's and the load balancer's two),
 RDS, two Fargate tasks and two KMS keys: in `eu-north-1`, roughly $0.20 an
 hour, or about $5 a day, before data transfer and NAT processing. The S3
 gateway endpoint keeps the tasks' object traffic off the NAT gateway. Destroy
-it when the batch ends.
+it when the run ends.
 
 ## Destroy
 
