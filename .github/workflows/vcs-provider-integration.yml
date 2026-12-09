@@ -233,8 +233,11 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      # baseline fetch reads main's coverage-baseline-<commit> artifact.
+      # baseline fetch reads the record of a main commit: its
+      # coverage-baseline artifact, or the one the landed pull request's run
+      # uploaded, which it finds through the commit's pull requests.
       actions: read
+      pull-requests: read
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0

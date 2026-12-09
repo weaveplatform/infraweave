@@ -63,7 +63,7 @@ func (Provider) Start(context.Context, hostedvcsproviders.Host) error { return n
 func (Provider) Stop(context.Context, hostedvcsproviders.Host) error { return nil }
 
 // Environment is the provider's organization and token, the root's
-// project, and seed.sh's push credentials.
+// project, and the push credentials of the fixed history.
 func (Provider) Environment(h hostedvcsproviders.Host) (map[string]string, error) {
 	return map[string]string{
 		"AZDO_ORG_SERVICE_URL": h.Getenv(EnvOrganizationURL), "AZDO_PERSONAL_ACCESS_TOKEN": h.Getenv(EnvPAT),

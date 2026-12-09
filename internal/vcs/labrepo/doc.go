@@ -1,8 +1,9 @@
 // Package labrepo describes the repositories the scheduled
-// vcs-provider-integration job provisions on each real provider: the history test/terraform/hosted-vcs-providers/seed.sh
-// pushes to every one, whose commit hashes are fixed because the script
-// fixes every date and reads no configuration, and the environment
-// variables through which the job names one provider's lab to the tests.
+// vcs-provider-integration job provisions on each real provider: the
+// fixed history infraweave-lab seed-repository pushes to every one, whose
+// commit hashes are fixed because the push fixes every date and reads no
+// configuration, and the environment variables through which the job
+// names one provider's lab to the tests.
 //
 // ref: decision 0016
 //

@@ -1,15 +1,15 @@
 name: go | Publish
 
-# A pull request's run is the only gating run: the ruleset requires the
-# branch to be up to date with main, so the run tested the tree main now
-# points at. A push to main runs no test. It finds the landed pull
-# request's last successful quality-gate run whose merge commit has the
-# pushed commit's tree and publishes what that run recorded under the
-# pushed commit: its read map, its coverage baseline, and each system's
-# Go build and test cache from the entries its jobs packed. It then checks
-# the newest published read map. A push no such run tested
-# publishes nothing and says so: the next plans read the newest older maps
-# and diff from their commit, so what landed unpublished stays selected.
+# A pull request's run is the only gating run, and a push to main runs no
+# test. infraweave-lab maps landed finds the landed pull request's last
+# successful quality-gate run whose merge commit has the pushed commit's
+# tree, and this workflow publishes what that run recorded under the
+# pushed commit: its read map, its coverage baseline, and each system's Go
+# build and test cache from the entries its jobs packed. It then checks
+# the newest published read map. A push no such run tested, as a pull
+# request merged behind main or with a red run, or a direct push,
+# publishes nothing and says so: the next plans diff from the newest
+# recorded ancestor, so what landed unrecorded stays selected.
 # ref: docs/testing/README.md
 
 on:
@@ -30,7 +30,7 @@ jobs:
   find:
     name: Find the landed run
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
@@ -44,41 +44,34 @@ jobs:
         with:
           egress-policy: audit
 
-      # A run's merge commit is the one its selection-maps artifact names.
-      # A run of an older head, or of the same head before main moved,
-      # tested another tree, and only the pushed tree's maps are main's.
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      # The lookup the plan makes for a merge-base the publish has not
+      # reached yet: the same run is the landed record until this workflow
+      # publishes it under the pushed commit.
       - name: Find the landed pull request's run of this tree
         id: find
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          none() {
-            echo "::notice title=publish::$1"
-            echo "$1 Nothing is published for $SHA." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          }
-          tree=$(gh api "repos/$GH_REPO/git/commits/$SHA" --jq .tree.sha)
-          pr=$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)] | first | .number // empty')
-          [ -n "$pr" ] || none "No merged pull request landed $SHA."
-          head=$(gh api "repos/$GH_REPO/pulls/$pr" --jq .head.sha)
-          runs=$(gh api "repos/$GH_REPO/actions/workflows/quality-gate.yml/runs?event=pull_request&status=success&head_sha=$head&per_page=20" \
-            --jq '.workflow_runs | sort_by(.run_number, .run_attempt) | reverse | .[].id')
-          for run in $runs; do
-            merge=$(gh api "repos/$GH_REPO/actions/runs/$run/artifacts?per_page=100" \
-              --jq '[.artifacts[] | select(.name | startswith("selection-maps-")) | select(.expired | not) | .name | ltrimstr("selection-maps-")] | first // empty')
-            if [ -n "$merge" ] && [ "$(gh api "repos/$GH_REPO/git/commits/$merge" --jq .tree.sha)" = "$tree" ]; then
-              {
-                echo "run=$run"
-                echo "merge=$merge"
-              } >> "$GITHUB_OUTPUT"
-              echo "Publishing for $SHA what run $run of #$pr recorded at $merge, of the same tree." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-          done
-          none "No successful quality-gate run of #$pr at $head tested the tree of $SHA."
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" maps landed --commit "$GITHUB_SHA" --output "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"'
 
   # The maps job keeps its name: the plan, maps fetch and baseline fetch
   # read the selection-maps and coverage-baseline artifacts it uploads.

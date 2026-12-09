@@ -1,6 +1,6 @@
 # vcs-provider-integration's Bitbucket Data Center repositories, on the
-# container the job starts: a project with two repositories, each holding seed.sh's
-# history, and the integration's token: a project access token with
+# container the job starts: a project with two repositories, each holding the
+# fixed history, and the integration's token: a project access token with
 # project admin, which reaches both repositories and may mint a
 # repository access token, so a run's token minted for the first must
 # not reach the second.
@@ -52,10 +52,10 @@ resource "terraform_data" "seed" {
 
   triggers_replace = restapi_object.repository[each.key].id
 
+  # Runs <lab_executable> seed-repository <URL>: local-exec appends the
+  # command to the interpreter's arguments, so no shell is involved.
   provisioner "local-exec" {
-    command = "${path.module}/../seed.sh"
-    environment = {
-      SEED_URL = "${var.host}/scm/${lower(var.project)}/${restapi_object.repository[each.key].id}.git"
-    }
+    interpreter = [var.lab_executable, "seed-repository"]
+    command     = "${var.host}/scm/${lower(var.project)}/${restapi_object.repository[each.key].id}.git"
   }
 }

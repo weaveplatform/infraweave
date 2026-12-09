@@ -1,5 +1,5 @@
 # vcs-provider-integration's GitLab repositories, on the container the job
-# starts: a group with two private projects, each holding seed.sh's history, and the
+# starts: a group with two private projects, each holding the fixed history, and the
 # integration's token: the personal access token of a user who is the
 # group's Maintainer, which reaches both projects and may mint a project
 # access token, so a run's token minted for the first must not reach the
@@ -64,10 +64,10 @@ resource "terraform_data" "seed" {
 
   triggers_replace = gitlab_project.lab[each.key].id
 
+  # Runs <lab_executable> seed-repository <URL>: local-exec appends the
+  # command to the interpreter's arguments, so no shell is involved.
   provisioner "local-exec" {
-    command = "${path.module}/../seed.sh"
-    environment = {
-      SEED_URL = gitlab_project.lab[each.key].http_url_to_repo
-    }
+    interpreter = [var.lab_executable, "seed-repository"]
+    command     = gitlab_project.lab[each.key].http_url_to_repo
   }
 }

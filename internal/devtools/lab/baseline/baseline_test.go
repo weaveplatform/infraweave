@@ -405,17 +405,29 @@ func archive(t *testing.T, files map[string]string) []byte {
 	return buf.Bytes()
 }
 
-// artifactGH serves one coverage-baseline artifact of commit, ID 9.
+// artifactGH serves the record main published for commit: its
+// selection-maps artifact, ID 8, and its coverage-baseline artifact, ID 9,
+// which downloads as zipped. Every other commit has a tree of its own and
+// no pull request, so no record.
 func artifactGH(commit string, zipped []byte) selection.GH {
 	return func(_ context.Context, args ...string) ([]byte, error) {
-		joined := strings.Join(args, " ")
+		path := strings.TrimPrefix(args[len(args)-1], "repos/{owner}/{repo}/")
+		onMain := `"workflow_run":{"id":70,"repository_id":1,"head_repository_id":1,"head_branch":"main"}`
 		switch {
-		case strings.HasSuffix(joined, "/artifacts/9/zip"):
+		case path == "actions/artifacts/9/zip":
 			return zipped, nil
-		case strings.Contains(joined, "name="+selection.BaselinePrefix+commit):
-			return []byte(`{"artifacts":[{"id":9,"expired":false}]}`), nil
+		case path == "actions/artifacts?name="+selection.ArtifactPrefix+commit+"&per_page=100":
+			return []byte(`{"artifacts":[{"id":8,"name":"` + selection.ArtifactPrefix + commit + `","expired":false,` + onMain + `}]}`), nil
+		case path == "actions/artifacts?name="+selection.BaselinePrefix+commit+"&per_page=100":
+			return []byte(`{"artifacts":[{"id":9,"name":"` + selection.BaselinePrefix + commit + `","expired":false,` + onMain + `}]}`), nil
+		case strings.HasPrefix(path, "actions/artifacts?name="):
+			return []byte(`{"artifacts":[]}`), nil
+		case strings.HasPrefix(path, "git/commits/"):
+			return []byte(`{"tree":{"sha":"tree-of-` + strings.TrimPrefix(path, "git/commits/") + `"}}`), nil
+		case strings.HasPrefix(path, "commits/"):
+			return []byte(`[]`), nil
 		}
-		return []byte(`{"artifacts":[]}`), nil
+		return nil, errors.New("HTTP 404: " + path)
 	}
 }
 
@@ -435,11 +447,11 @@ func TestUnitFetchDownloadsTheCommitsBaseline(t *testing.T) {
 		"not a zip":         artifactGH(landed, []byte("zip")),
 		"no index":          artifactGH(landed, archive(t, map[string]string{"x": ""})),
 		"a failing listing": func(context.Context, ...string) ([]byte, error) { return nil, errors.New("gh auth login") },
-		"a failing download": func(_ context.Context, args ...string) ([]byte, error) {
+		"a failing download": func(ctx context.Context, args ...string) ([]byte, error) {
 			if strings.HasSuffix(args[len(args)-1], "/zip") {
 				return nil, errors.New("410")
 			}
-			return []byte(`{"artifacts":[{"id":9,"expired":false}]}`), nil
+			return artifactGH(landed, nil)(ctx, args...)
 		},
 	} {
 		commit := landed
@@ -689,15 +701,74 @@ func TestUnitASuiteKeepsItsEarlierPartsWhileTheyCoverWhatTheNewerLack(t *testing
 	}
 }
 
-func TestUnitFetchReportsACommitWithoutABaselineApartFromAFailure(t *testing.T) {
+// A commit without a record is refused with ErrNoBaseline, which a caller
+// tells from a failed lookup, and never served an ancestor's baseline.
+func TestUnitFetchRefusesACommitWithoutARecord(t *testing.T) {
 	err := baseline.Fetch(t.Context(), artifactGH(first, nil), landed, filepath.Join(t.TempDir(), "base"))
-	if !errors.Is(err, baseline.ErrNoBaseline) || errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), landed) {
-		t.Errorf("fetch of a commit with no artifact = %v; want ErrNoBaseline naming %s", err, landed)
+	if !errors.Is(err, baseline.ErrNoBaseline) || !errors.Is(err, selection.ErrNoRecord) || errors.Is(err, baseline.ErrBaseline) ||
+		!strings.Contains(err.Error(), "no record of "+landed+": no pull-request run tested its tree") {
+		t.Errorf("fetch of a commit without a record = %v; want ErrNoBaseline naming %s", err, landed)
 	}
 	failing := func(context.Context, ...string) ([]byte, error) { return nil, errors.New("HTTP 502") }
 	err = baseline.Fetch(t.Context(), failing, landed, filepath.Join(t.TempDir(), "base"))
 	if errors.Is(err, baseline.ErrNoBaseline) || !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("fetch with an API error = %v; want ErrBaseline, not ErrNoBaseline", err)
+	}
+}
+
+// Before the publish workflow finishes, the landed pull request's run's
+// baseline is the commit's: Fetch rekeys it from the merge commit the run
+// tested to the commit, as baseline publish does, keeping the commits of
+// entries older runs recorded.
+func TestUnitFetchRekeysTheLandedRunsBaseline(t *testing.T) {
+	merge, head := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	index := `{"schema": 3, "commit": "` + merge + `", "entries": {` +
+		`"go-acceptance-packages": {"kind": "profile", "commit": "` + merge + `"},` +
+		`"unit/linux": {"kind": "profile", "commit": "` + first + `"}}}`
+	zipped := archive(t, map[string]string{
+		baseline.File: index, "entries/go-acceptance-packages/coverage.out": profile, "entries/unit/linux/coverage.out": profile,
+	})
+	paths := map[string]string{
+		"git/commits/" + landed:        `{"tree":{"sha":"t"}}`,
+		"git/commits/" + merge:         `{"tree":{"sha":"t"}}`,
+		"commits/" + landed + "/pulls": `[{"number":4,"merged_at":"2026-12-01T00:00:00Z"}]`,
+		"pulls/4":                      `{"head":{"sha":"` + head + `"}}`,
+		"actions/workflows/" + selection.GateWorkflow + "/runs?event=pull_request&status=success&head_sha=" + head + "&per_page=20": `{"workflow_runs":[{"id":10,"run_number":1,"run_attempt":1,"conclusion":"success"}]}`,
+		"actions/runs/10/artifacts?per_page=100&page=1": `{"artifacts":[` +
+			`{"id":21,"name":"` + selection.ArtifactPrefix + merge + `","expired":false},` +
+			`{"id":22,"name":"` + selection.BaselinePrefix + merge + `","expired":false}]}`,
+	}
+	gh := func(ctx context.Context, args ...string) ([]byte, error) {
+		path := strings.TrimPrefix(args[len(args)-1], "repos/{owner}/{repo}/")
+		if body, ok := paths[path]; ok {
+			return []byte(body), nil
+		}
+		if path == "actions/artifacts/22/zip" {
+			return zipped, nil
+		}
+		return artifactGH(first, nil)(ctx, args...)
+	}
+	out := filepath.Join(t.TempDir(), "base")
+	if err := baseline.Fetch(t.Context(), gh, landed, out); err != nil {
+		t.Fatal(err)
+	}
+	b, err := baseline.Load(out)
+	if err != nil || b.Commit != landed || b.Entries["go-acceptance-packages"].Commit != landed || b.Entries["unit/linux"].Commit != first {
+		t.Errorf("fetched = %+v, %v; want the baseline of %s, the run's entry rekeyed and the older one kept", b, err, landed)
+	}
+	if err := baseline.Check(out, landed); err != nil {
+		t.Errorf("the fetched baseline does not read back: %v", err)
+	}
+	paths["actions/runs/10/artifacts?per_page=100&page=1"] = strings.ReplaceAll(paths["actions/runs/10/artifacts?per_page=100&page=1"], merge, second)
+	paths["git/commits/"+second] = `{"tree":{"sha":"t"}}`
+	err = baseline.Fetch(t.Context(), func(ctx context.Context, args ...string) ([]byte, error) {
+		if strings.HasSuffix(args[len(args)-1], "/22/zip") {
+			return zipped, nil
+		}
+		return gh(ctx, args...)
+	}, landed, filepath.Join(t.TempDir(), "base"))
+	if !errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), "is the baseline of commit "+merge) {
+		t.Errorf("a landed baseline of another merge commit: %v", err)
 	}
 }
 

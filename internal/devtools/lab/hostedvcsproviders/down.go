@@ -204,8 +204,12 @@ func (p *Provisioner) detach(ctx context.Context, stage *terraform.Stage, pv Pro
 	if !slices.ContainsFunc(listed, func(a string) bool { return strings.Contains(a, "hook") }) {
 		return false, nil
 	}
+	vars, err := p.variables(pv, owner, suffix)
+	if err != nil {
+		return true, fmt.Errorf("detach the hooks of %s: %w", stage.Where, err)
+	}
 	err = p.retry(ctx, stage, func() error {
-		if err := stage.Plan(ctx, variables(pv, owner, suffix)); err != nil {
+		if err := stage.Plan(ctx, vars); err != nil {
 			return err //nolint:wrapcheck // the stage names Terraform's failure
 		}
 		return stage.Apply(ctx, applyBound) //nolint:wrapcheck // the stage names Terraform's failure

@@ -178,7 +178,7 @@ func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
 	if in.revision == nil && pathRule(in.changed) == nil && in.goList == nil && in.featErr == nil {
 		pl.loadMaps(ctx, r, s, &in)
 		if s.Maps == "" {
-			sinceMaps(ctx, r, head, &in)
+			unrecordedBase(ctx, r, head, &in)
 		}
 	}
 	return choose(in)
@@ -216,11 +216,17 @@ func (pl Planner) load(ctx context.Context, s Settings) (input, *repo.Repo, stri
 	return in, r, head, nil
 }
 
-// sinceMaps diffs from the commit of fetched maps older than the base: a
-// commit between them landed without publishing, so the maps and the
-// baseline describe none of its changes, and the plan selects for them as
-// for its own.
-func sinceMaps(ctx context.Context, r *repo.Repo, head string, in *input) {
+// unrecordedBase diffs from the commit of fetched maps older than the
+// base. The maps and the coverage baseline describe the tree of the
+// commit that recorded them: a published record of main, or the landed
+// pull request's run that tested the same tree. Maps older than the base
+// mean no run recorded the base's tree, as for a pull request merged
+// behind main or with a red run, or a direct push, so a diff from the base
+// would miss what landed since the maps: a test whose reads it changed
+// keeps a stale entry, and the baseline lacks the code it added. Diffing
+// from the maps' commit selects that as the plan's own, and the plan names
+// the base it could not use.
+func unrecordedBase(ctx context.Context, r *repo.Repo, head string, in *input) {
 	if in.maps == nil || in.maps.Commit == in.base {
 		return
 	}
@@ -229,6 +235,7 @@ func sinceMaps(ctx context.Context, r *repo.Repo, head string, in *input) {
 		in.revision = &Everything{Rule: RuleBase, Detail: err.Error()}
 		return
 	}
+	in.unrecorded = in.base
 	in.base, in.changed, in.rootChanged = in.maps.Commit, changed.Paths, changed.Root
 }
 

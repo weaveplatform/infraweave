@@ -236,8 +236,9 @@ func readSecrets(h hostedvcsproviders.Host) (secrets, error) {
 	return s, nil
 }
 
-// Environment is the administrator's password for the root and seed.sh,
-// and the run's CA for Terraform, git and the tests.
+// Environment is the administrator's password for the root and the
+// push of the fixed history, and the run's CA for Terraform, git and the
+// tests.
 func (p Provider) Environment(h hostedvcsproviders.Host) (map[string]string, error) {
 	s, err := readSecrets(h)
 	if err != nil {

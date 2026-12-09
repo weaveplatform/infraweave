@@ -66,8 +66,11 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      # plan fetches the selection-maps-<commit> artifact of a main commit.
+      # plan fetches the record of a main commit: its selection-maps
+      # artifact, or the one the landed pull request's run uploaded, which
+      # it finds through the commit's pull requests.
       actions: read
+      pull-requests: read
     outputs:
       everything: ${{ steps.plan.outputs.everything }}
       fips-selected: ${{ steps.plan.outputs.fips-selected }}
@@ -174,6 +177,7 @@ jobs:
             if [ "$everything" = true ]; then
               echo "Everything runs: $(jq -r '.everything | "\(.rule): \(.detail)"' "$plan")."
             else
+              jq -r 'select(.unrecorded != null) | "No pull request run recorded \(.unrecorded); planning from \(.base)."' "$plan"
               echo "Read map recorded at $(jq -r '.maps // "none"' "$plan")."
             fi
             echo
@@ -1209,8 +1213,11 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      # baseline fetch reads main's coverage-baseline-<commit> artifact.
+      # baseline fetch reads the record of a main commit: its
+      # coverage-baseline artifact, or the one the landed pull request's run
+      # uploaded, which it finds through the commit's pull requests.
       actions: read
+      pull-requests: read
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -1301,8 +1308,11 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      # maps fetch reads main's selection-maps-<commit> artifact.
+      # maps fetch reads the record of a main commit: its selection-maps
+      # artifact, or the one the landed pull request's run uploaded, which
+      # it finds through the commit's pull requests.
       actions: read
+      pull-requests: read
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -1310,7 +1320,7 @@ jobs:
           egress-policy: audit
 
       # The whole history, so maps fetch can walk the base's first parents
-      # to the newest commit main published maps for.
+      # to the newest recorded commit.
       - name: Check Out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -105,8 +105,8 @@ func (Provider) Start(context.Context, hostedvcsproviders.Host) error { return n
 // Stop stops nothing.
 func (Provider) Stop(context.Context, hostedvcsproviders.Host) error { return nil }
 
-// Environment is the root's token and organization, and seed.sh's push
-// credentials.
+// Environment is the root's token and organization, and the push
+// credentials of the fixed history.
 func (Provider) Environment(h hostedvcsproviders.Host) (map[string]string, error) {
 	return map[string]string{
 		"TF_VAR_token": h.Getenv(EnvAdminToken), "TF_VAR_organization": h.Getenv(EnvOrganization),

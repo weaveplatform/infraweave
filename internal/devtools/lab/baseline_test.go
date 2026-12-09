@@ -96,8 +96,16 @@ func TestUnitBaselineFetchExitsApartForACommitWithNoBaselineAndOtherwiseFails(t 
 		msg  string
 	}{
 		"no artifact": {
-			gh:   func(context.Context, ...string) ([]byte, error) { return []byte(`{"artifacts":[]}`), nil },
-			code: baseline.ExitNoBaseline, msg: "no recorded baseline for commit " + commit,
+			gh: func(_ context.Context, args ...string) ([]byte, error) {
+				switch path := args[len(args)-1]; {
+				case strings.Contains(path, "/git/commits/"):
+					return []byte(`{"tree":{"sha":"t"}}`), nil
+				case strings.HasSuffix(path, "/pulls"):
+					return []byte(`[]`), nil
+				}
+				return []byte(`{"artifacts":[]}`), nil
+			},
+			code: baseline.ExitNoBaseline, msg: "no recorded baseline: no record of " + commit,
 		},
 		"an API error": {
 			gh:   func(context.Context, ...string) ([]byte, error) { return nil, errors.New("HTTP 502") },

@@ -250,7 +250,8 @@ whole run, in order, and the run fails at the first step that fails:
    `test/terraform/hosted-vcs-providers/<root>`, applies from its own
    stage in `provider/terraform`, with the run's owner and repository
    suffix in its variables and the provider's credentials in the
-   environment, and `seed.sh` pushes each repository's history. A failure
+   environment, and `infraweave-lab seed-repository` pushes each
+   repository's fixed history. A failure
    that names a server error, a reset or timed-out connection or a push
    that ended `(failed)` is applied again, up to three attempts.
 6. **Source contract.** `TestE2E<Provider>SourceContract` in the
@@ -438,8 +439,10 @@ absence again.
 | [`app restore`](#infraweave-lab-app-restore) | restores the App hook a failed run left leased | no | no | GitHub |
 | [`tls issue`](#infraweave-lab-tls-issue) | writes a TLS fixture | no | no | no |
 | [`password hash`](#infraweave-lab-password-hash) | hashes a password | no | no | no |
+| [`seed-repository`](#infraweave-lab-seed-repository) | pushes the fixed history to one empty hosted repository | no | no | the repository's host |
 | [`maps reads`](#infraweave-lab-maps-reads) | merges the recorded reads into the read map, with `main`'s for what the cache replayed | no | no | no |
-| [`maps fetch`](#infraweave-lab-maps-fetch) | downloads the read map of one commit | no | no | `gh`, for the read map |
+| [`maps fetch`](#infraweave-lab-maps-fetch) | downloads the read map of one commit's record | no | no | `gh`, for the read map |
+| [`maps landed`](#infraweave-lab-maps-landed) | finds the pull-request run that tested the tree a `main` commit holds | no | no | `gh`, for the runs |
 | [`maps publish`](#infraweave-lab-maps-publish) | rekeys a landed run's read map to `main`'s commit | no | no | no |
 | [`maps check`](#infraweave-lab-maps-check) | fails when the read map `main` published is stale or incomplete | no | no | `gh`, for the read map |
 | [`misses`](#infraweave-lab-misses) | confirms a pull request's failed features that fail on its base too as selection misses | no | no | no |
@@ -451,7 +454,7 @@ absence again.
 | [`changed`](#infraweave-lab-changed) | decides whether a scheduled job has something to run | no | no | `gh`, for the job's runs and the read map |
 | [`baseline merge`](#infraweave-lab-baseline-merge) | merges a run's coverage with `main`'s coverage baseline | no | no | no |
 | [`baseline check`](#infraweave-lab-baseline-check) | reads a coverage baseline back as a coverage gate reads it | no | no | no |
-| [`baseline fetch`](#infraweave-lab-baseline-fetch) | downloads the coverage baseline `main` published for a commit | no | no | `gh`, for the baseline |
+| [`baseline fetch`](#infraweave-lab-baseline-fetch) | downloads the coverage baseline of a commit's record | no | no | `gh`, for the baseline |
 | [`baseline publish`](#infraweave-lab-baseline-publish) | rekeys a landed run's coverage baseline to `main`'s commit | no | no | no |
 | [`gocache age`](#infraweave-lab-gocache-age) | sets every Go cache entry's time two hours back | no | no | no |
 | [`gocache pack`](#infraweave-lab-gocache-pack) | archives the Go cache entries a job used or wrote | no | no | no |
@@ -461,8 +464,8 @@ absence again.
 Every command exits 0 when it succeeds and 1 when it fails, after printing
 `infraweave-lab: <error>` to standard error; an unknown command, a missing
 argument and a setting that does not load fail the same way. No command
-has another exit status but `baseline fetch`, which exits 3 when no
-baseline exists for the commit. Errors and progress lines go to standard
+has another exit status but `baseline fetch`, which exits 3 when the
+commit has no record. Errors and progress lines go to standard
 error, output to standard output.
 
 `run`, `up`, `down`, `verify` and `controls kubernetes` find the
@@ -570,13 +573,17 @@ profiles (`capabilityProfiles`), the images, whether FIPS is selected and
 which Go jobs run (`tests`, `build`, `lint`, `workers`), each with its
 reasons. Which packages a Go test job runs again is not in the plan: Go's
 test cache restored from `main` decides that. It reads the read map
-(`reads.json`) recorded at the base, or at the newest of its first parents
-that has one and a coverage baseline, from the
-`selection-maps-<commit>` and `coverage-baseline-<commit>` artifacts
-through `gh`, or from `--maps`. A fetched read map older than the base
-moves the diff's start to its commit, which the plan's `base` then names: a commit
-between them landed without publishing, so the plan selects for its
-changes as for its own.
+(`reads.json`) of the record of the base, or of the newest of its first
+parents that has one, through `gh`, or from `--maps`. A commit's record is
+its `selection-maps-<commit>` and `coverage-baseline-<commit>` artifacts
+that a run on `main` published, or, on the base and its two first
+parents, before the Publish workflow finishes, those the landed pull
+request's run uploaded for its merge commit of the same tree. A record
+older than the base moves the diff's start to its commit, which the
+plan's `base` then names, and `unrecorded` and the first line of the text
+plan and of `--explain` name the base: no run tested the base's tree, as
+for a pull request merged behind `main` or with a red run, or a direct
+push, so the plan selects for its changes as for its own.
 
 A change it cannot attribute selects everything, naming the rule: `base`,
 `head`, `path` (a run-everything path changed), `go-list`, `features` or
@@ -588,14 +595,14 @@ one parallel job partition, capability profile (by ID, such as
 `local-machine/policy-workflows`), image, `fips`, Go job or path, a
 feature file's included, instead of the plan.
 
-The plan's JSON, schema 3, and the selection rules are in the
+The plan's JSON, schema 4, and the selection rules are in the
 [README's Selection section](README.md#selection).
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
 | `--base` | `plan.base` | Revision to diff from. | any revision git resolves: a commit, a branch or a tag. One that does not resolve selects everything, with rule base. | the merge-base of HEAD and origin/main. | to plan against something other than main, such as a stacked branch's parent. |
 | `--explain` | none | Print the chain of reasons behind one entry instead of the plan. | a parallel job partition, such as core; a capability profile; an image; fips, for the FIPS shards; a Go job: tests, build, lint or workers; or any other path, such as a feature file, for every entry a change to it selected. | none; the plan prints. | to learn why a change selects something. It is no setting, so no variable or file key sets it. |
-| `--format` | `plan.format` | Output format. | json prints the plan, schema 3, for CI to fan out from; text prints the same entries and reasons for a reader. | json | text at a terminal, json in CI. |
+| `--format` | `plan.format` | Output format. | json prints the plan, schema 4, for CI to fan out from; text prints the same entries and reasons for a reader. | json | text at a terminal, json in CI. |
 | `--head` | `plan.head` | Commit to plan. go list reads the checked-out packages, so it must be HEAD. | a revision that resolves to the checked-out commit; any other selects everything, with rule head. | the working tree, uncommitted changes included. | in CI, so the plan names the commit it planned rather than worktree. |
 | `--maps` | `plan.maps` | Directory holding the read map, reads.json. | a directory. A read map that does not load selects everything, with rule maps. Any other file in the directory is not read. | none; plan fetches the `selection-maps-<commit>` artifact with gh for the base, or the newest of its first parents that has one. | offline, in CI after downloading the artifact, or to try a read map you recorded. |
 
@@ -1071,6 +1078,27 @@ trimmed, and an empty one fails.
 printf '%s\n' "$password" | infraweave-lab password hash --scheme bcrypt
 ```
 
+### `infraweave-lab seed-repository`
+
+Pushes the fixed history every `hosted-vcs-providers` repository starts
+with to the empty repository at its one argument, a clone URL: commits
+`base`, `tagged` (with the annotated tag `v1`), `head` on `main`, and
+`dev` on `head`. Every date and the identity are fixed and no git
+configuration is read, so each push writes the commits
+`internal/vcs/labrepo` names. `main` is pushed first and alone, so a host
+that takes an empty repository's first branch as its default takes it.
+The `hosted-vcs-providers` roots run it from each repository's
+`local-exec` provisioner, with the executable the run passes as their
+`lab_executable` variable. It takes no flags and no settings: with
+`SEED_TOKEN` set, git authenticates as `SEED_USER` (`git` when unset)
+through a credential helper that reads both from the environment, so the
+token is in no argument and no file. git's standard error is passed
+through, so the apply's retry sees a push that failed transiently.
+
+```sh
+SEED_USER=lab SEED_TOKEN="$token" infraweave-lab seed-repository https://git.example/lab/infra.git
+```
+
 ### `infraweave-lab maps`
 
 `maps` builds the read map `plan` reads; it prints its help. `plan` uses
@@ -1079,8 +1107,8 @@ runs everything when none exists. Every pull request's run records the
 reads its tests made and joins them with the read map its plan read for
 what Go's cache replayed, into `selection-maps-<merge commit>`, which holds
 `reads.json` alone; on a push to `main`, the Publish workflow
-(`selection-maps.yml`) rekeys the landed run's read map to the pushed
-commit with `maps publish`.
+(`selection-maps.yml`) finds the landed run with `maps landed` and rekeys
+its read map to the pushed commit with `maps publish`.
 
 ```sh
 infraweave-lab maps --help
@@ -1117,15 +1145,17 @@ infraweave-lab maps reads -o reads.json --commit "$GITHUB_SHA" --base main-maps 
 
 #### `infraweave-lab maps fetch`
 
-`maps fetch -o <directory> <commit>` downloads, with `gh`, the
-`selection-maps-<commit>` artifact of the commit or of the newest of its
-50 first parents that has one, as `plan` finds the read map of a
-merge-base, and writes its `reads.json` into the directory, which it
-creates; an artifact that holds any other file is refused. The `maps` job
-fetches the read map of the pull request's base this way, even when a
-run-everything path kept the plan from reading it, so a package Go's
-cache replayed keeps `main`'s reads. Finding none, or a read map of
-another schema or commit, fails it.
+`maps fetch -o <directory> <commit>` downloads, with `gh`, the read map
+of the record of the commit or of the newest of its 50 first parents that
+has one, as `plan` finds the read map of a merge-base, and writes its
+`reads.json` into the directory, which it creates; an artifact that holds
+any other file is refused. The record is the `selection-maps-<commit>`
+artifact `main` published or, before the Publish workflow finishes, the
+landed pull request's run's of the same tree, rekeyed to the commit. The
+`maps` job fetches the read map the plan read this way, or that of the
+pull request's base when a run-everything path kept the plan from reading
+one, so a package Go's cache replayed keeps `main`'s reads. Finding none,
+or a read map of another schema or commit, fails it.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
@@ -1133,6 +1163,30 @@ another schema or commit, fails it.
 
 ```sh
 infraweave-lab maps fetch -o main-maps "$(jq -r .base plan.json)"
+```
+
+#### `infraweave-lab maps landed`
+
+`maps landed --commit <commit> --output <file>` finds, with `gh`, the
+pull request that landed as the `main` commit and its newest successful
+quality-gate run whose merge commit has the commit's tree and whose
+`selection-maps-<merge commit>` and `coverage-baseline-<merge commit>`
+artifacts have not expired, and appends `run=<run id>` and
+`merge=<merge commit>` to the file. The Publish workflow's `find` job runs
+it with `$GITHUB_OUTPUT`, and its other jobs publish what that run
+recorded under the pushed commit; `plan`, `maps fetch` and
+`baseline fetch` make the same lookup while the Publish workflow has not
+finished. A commit no pull request landed, or whose pull request no
+successful run tested on that tree, as one merged behind `main` or with a
+red run, appends nothing, prints that nothing is published and exits 0.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--commit` | `maps.commit` | Main commit to find the landed run of. | a full 40-hex commit hash. | none; the command refuses to run without it. | always; in CI, the pushed commit, $GITHUB_SHA. |
+| `--output`, `-o` | `maps.output` | File to append run=<run id> and merge=<merge commit> to. | a path; it is created when missing, and its lines are kept. | none; the command refuses to run without it. | always; in CI, $GITHUB_OUTPUT. |
+
+```sh
+infraweave-lab maps landed --commit "$GITHUB_SHA" --output "$GITHUB_OUTPUT"
 ```
 
 #### `infraweave-lab maps publish`
@@ -1561,14 +1615,19 @@ infraweave-lab baseline check --commit "$GITHUB_SHA" baseline/
 
 #### `infraweave-lab baseline fetch`
 
-`baseline fetch -o <directory> <commit>` downloads the newest unexpired
-`coverage-baseline-<commit>` artifact with `gh` and checks that its
-`baseline.json` names that commit. The coverage job passes the plan's
-`maps` commit, whose baseline `main` published with the read map. An archive
-name outside the directory, a name the archive repeats and an archive
-over 2 GiB are refused. A commit with no unexpired artifact, as a
-documentation-only or release-only merge leaves, exits 3 naming the
-commit; every other failure exits 1.
+`baseline fetch -o <directory> <commit>` downloads, with `gh`, the
+coverage baseline of the commit's record and checks that its
+`baseline.json` names that commit. The record is the newest unexpired
+`coverage-baseline-<commit>` artifact a run on `main` uploaded or, before
+the Publish workflow finishes, the landed pull request's run's
+`coverage-baseline-<merge commit>` of the same tree, which it rekeys to
+the commit as `baseline publish` does. The coverage job passes the plan's
+`maps` commit, whose record the plan read. An archive name outside the
+directory, a name the archive repeats and an archive over 2 GiB are
+refused. A commit without a record exits 3 with `no record of <commit>:
+no pull-request run tested its tree`, and never gets an ancestor's
+baseline, which `baseline merge --commit` would publish as the commit's;
+every other failure exits 1.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
@@ -1756,8 +1815,8 @@ and default.
 | `app.journal-directory` | `--journal-directory` | `INFRAWEAVE_LAB_APP_JOURNAL_DIRECTORY` | `app restore` |
 | `tls.directory` | `--directory` | `INFRAWEAVE_LAB_TLS_DIRECTORY` | `tls issue` |
 | `password.scheme` | `--scheme` | `INFRAWEAVE_LAB_PASSWORD_SCHEME` | `password hash` |
-| `maps.output` | `--output`, `-o` | `INFRAWEAVE_LAB_MAPS_OUTPUT` | `maps fetch`, `maps publish`, `maps reads` |
-| `maps.commit` | `--commit` | `INFRAWEAVE_LAB_MAPS_COMMIT` | `maps publish`, `maps reads` |
+| `maps.output` | `--output`, `-o` | `INFRAWEAVE_LAB_MAPS_OUTPUT` | `maps fetch`, `maps landed`, `maps publish`, `maps reads` |
+| `maps.commit` | `--commit` | `INFRAWEAVE_LAB_MAPS_COMMIT` | `maps landed`, `maps publish`, `maps reads` |
 | `maps.base` | `--base` | `INFRAWEAVE_LAB_MAPS_BASE` | `maps reads` |
 | `maps.directory` | `--directory` | `INFRAWEAVE_LAB_MAPS_DIRECTORY` | `maps check` |
 | `maps.max-age` | `--max-age` | `INFRAWEAVE_LAB_MAPS_MAX_AGE` | `maps check` |

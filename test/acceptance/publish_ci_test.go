@@ -19,11 +19,15 @@ func TestUnitCIPushToMainPublishesTheLandedRun(t *testing.T) {
 	publish := workflowAt(t, "selection-maps.yml")
 	find := publish.Jobs["find"]
 	if !slices.ContainsFunc(find.Steps, func(s partitionStep) bool {
-		return s.ID == "find" && strings.Contains(s.Run, `select(.name | startswith("selection-maps-"))`) &&
-			strings.Contains(s.Run, `"$(gh api "repos/$GH_REPO/git/commits/$merge" --jq .tree.sha)" = "$tree"`) &&
-			strings.Contains(s.Run, "status=success")
+		return s.ID == "find" &&
+			strings.Contains(s.Run, `infraweave-lab" maps landed --commit "$GITHUB_SHA" --output "$GITHUB_OUTPUT"`)
 	}) {
-		t.Error("publish does not take the landed pull request's last passing run of the pushed tree")
+		t.Error("publish does not take the landed pull request's last passing run of the pushed tree through maps landed")
+	}
+	for _, s := range find.Steps {
+		if strings.Contains(s.Run, "gh api") {
+			t.Errorf("the find job looks the run up in shell beside maps landed: %s", s.Run)
+		}
 	}
 	for _, name := range []string{"maps", "caches"} {
 		if !slices.Equal(publish.Jobs[name].Needs, []string{"find"}) {
