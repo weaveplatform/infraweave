@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -59,6 +60,7 @@ func TestUnitNativeLabPullRequestAndCommentWireContracts(t *testing.T) {
 					t.Error("ordinary native comment is not scoped to the created request")
 				}
 				w.WriteHeader(201)
+				_, _ = w.Write([]byte(`{"id":1,"publishedDate":"2026-12-09T09:02:40Z","comments":[{"id":1,"publishedDate":"2026-12-09T09:02:47.25Z"}]}`))
 			})
 			srv := httptest.NewServer(r)
 			defer srv.Close()
@@ -67,8 +69,16 @@ func TestUnitNativeLabPullRequestAndCommentWireContracts(t *testing.T) {
 			if err != nil || id != 7 {
 				t.Fatal("native PR creation failed")
 			}
-			if err := n.Comment(t.Context(), id, "ordinary lab delivery proof"); err != nil {
+			created, err := n.Comment(t.Context(), id, "ordinary lab delivery proof")
+			if err != nil {
 				t.Fatal(err)
+			}
+			want := time.Time{}
+			if provider == "azure-devops" {
+				want = time.Date(2026, 12, 9, 9, 2, 47, 250_000_000, time.UTC)
+			}
+			if !created.Equal(want) {
+				t.Fatalf("created=%v", created)
 			}
 			if calls != 2 {
 				t.Fatal("native verification made unexpected writes")

@@ -24,7 +24,14 @@
 // no other, and, on Bitbucket Cloud,
 // the repository hooks' URL, state and events with the reason the REST API
 // serves no request history (the hook keeps its history enabled for the
-// repository's webhooks page), beside a failed scenario's evidence, with the
+// repository's webhooks page) and, on Azure DevOps, each service hook subscription that
+// delivers to the scenario's listener (event type, status, repository and
+// project filters) with the notifications Azure DevOps recorded for it (times,
+// status, result, the listener's response and Azure DevOps's error; never the
+// request, its body or the basic-auth secret), each read under its own deadline
+// and a failed read recorded in the file; WriteNativeComment keeps a posted
+// comment's marker and the creation time the provider stamped on it. All of
+// it goes beside a failed scenario's evidence, with the
 // run's secrets replaced.
 //
 // # Dependencies
