@@ -164,7 +164,7 @@ func (pl Planner) Measure(ctx context.Context, s Settings, commits int) (*Measur
 	if err != nil {
 		return nil, err
 	}
-	m.AllCapabilityProfiles = len(all.Suites.Entries)
+	m.AllCapabilityProfiles = len(all.CapabilityProfiles.Entries)
 
 	ancestors, err := r.FirstParents(ctx, head, measureWalk)
 	if err != nil {
@@ -220,7 +220,7 @@ func measureCommit(ctx context.Context, r *repo.Repo, in input, commit string, p
 	}
 	features, parallelJobPartitions := countFeatures(p)
 	m.Features, m.ParallelJobPartitions = len(features), len(parallelJobPartitions)
-	m.CapabilityProfiles, m.FIPS = len(p.Suites.Entries), p.FIPS.Selected
+	m.CapabilityProfiles, m.FIPS = len(p.CapabilityProfiles.Entries), p.FIPS.Selected
 	for _, f := range in.features {
 		if slices.ContainsFunc(f.pullRequestPartitions(in.catalog.Placement()), parallelJobPartitions.has) {
 			m.ParallelJobPartitionGrain++
@@ -247,7 +247,7 @@ func (s nameSet) has(name string) bool { return s[name] }
 // partitions that hold one.
 func countFeatures(p *Plan) (features, parallelJobPartitions nameSet) {
 	features, parallelJobPartitions = nameSet{}, nameSet{}
-	for _, q := range p.Features.Partitions {
+	for _, q := range p.Features.ParallelJobPartitions {
 		parallelJobPartitions[q.Name] = true
 		for _, e := range q.Entries {
 			features[e.Name] = true
