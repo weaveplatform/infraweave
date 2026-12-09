@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -68,7 +69,8 @@ func TestUnitBinariesWriteTheSumsInPlatformOrder(t *testing.T) {
 	if string(got) != want {
 		t.Errorf("SHA256SUMS = %q, want %q", got, want)
 	}
-	if info, err := os.Stat(filepath.Join(f.root, "out", Sums)); err != nil || info.Mode().Perm() != 0o644 {
+	// Windows keeps no Unix permission bits: it reports 0666 for any writable file.
+	if info, err := os.Stat(filepath.Join(f.root, "out", Sums)); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o644 {
 		t.Errorf("SHA256SUMS mode = %v, %v", info, err)
 	}
 }
