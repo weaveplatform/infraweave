@@ -30,6 +30,10 @@ const KindManagedCloudPlatform = "managed-cloud-platform"
 // on Docker, Kubernetes and every cloud but Google.
 const OwnerLabel = "io.infraweave.lab.owner"
 
+// CapabilityProfileLabel is the label, or the annotation, that names the
+// platform capability profile of the run that created a resource.
+const CapabilityProfileLabel = "io.infraweave.lab.capability-profile"
+
 // GCPOwnerLabel is OwnerLabel as GCP label keys admit it, without
 // dots.
 const GCPOwnerLabel = "io_infraweave_lab_owner"
@@ -130,7 +134,7 @@ func (d *Deployment) Ownership() Ownership {
 	return Ownership{
 		Owner: d.Owner, CapabilityProfile: d.CapabilityProfile, ExpiresAt: d.ExpiresAt.UTC().Format(time.RFC3339),
 		Labels: map[string]string{
-			OwnerLabel: d.Owner, "io.infraweave.lab.suite": d.CapabilityProfile, "io.infraweave.lab.managed-by": "terraform",
+			OwnerLabel: d.Owner, CapabilityProfileLabel: d.CapabilityProfile, "io.infraweave.lab.managed-by": "terraform",
 		},
 	}
 }

@@ -155,3 +155,25 @@ func TestUnitChangedRefusesAStatusWithoutAPath(t *testing.T) {
 		t.Error("a status without a path passed")
 	}
 }
+
+// Describe names a commit's date and subject, a subject with spaces and an
+// empty one included, and fails for a revision that does not exist.
+func TestUnitDescribe(t *testing.T) {
+	ctx := context.Background()
+	r, base := repository(t)
+	date, subject, err := r.Describe(ctx, base)
+	if err != nil || subject != "base" || len(date) != len("2006-01-02") {
+		t.Errorf("Describe = %q, %q, %v", date, subject, err)
+	}
+	git(t, r.Root, "commit", "-q", "--allow-empty", "--allow-empty-message", "-m", "")
+	if _, subject, err := r.Describe(ctx, "HEAD"); err != nil || subject != "" {
+		t.Errorf("Describe of an empty subject = %q, %v", subject, err)
+	}
+	git(t, r.Root, "commit", "-q", "--allow-empty", "-m", "feat(x): two words")
+	if _, subject, err := r.Describe(ctx, "HEAD"); err != nil || subject != "feat(x): two words" {
+		t.Errorf("Describe of a spaced subject = %q, %v", subject, err)
+	}
+	if _, _, err := r.Describe(ctx, "no-such-rev"); err == nil {
+		t.Error("Describe of a missing revision passed")
+	}
+}

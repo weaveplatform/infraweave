@@ -153,6 +153,10 @@ FIPS. It also decides whether each Go job runs at all. Each entry carries
 the reason it was selected. CI fans out from the plan, and a developer
 runs the same command locally.
 
+`infraweave-lab plan measure` replays recent product commits against the plan;
+its result, and whether the feature coverage map earns its keep, is in
+[the selection measurement](../implementation/selection-measurement.md).
+
 - **Base.** The plan diffs the pull request's head against its merge-base
   with `main`. It reads the maps recorded at that merge-base, or the
   newest of its 50 first parents that has them.
@@ -246,7 +250,7 @@ schema:
 "detail": "..."}`. Without FIPS, `fips` is `{"selected": false,
 "reasons": [], "reason": "..."}`, and so is each Go job it skips.
 `--format text` prints the same, and
-`--explain <feature|suite|image|fips|tests|build|lint|workers|path>`
+`--explain <feature|capability-profile|image|fips|tests|build|lint|workers|path>`
 prints the chain of reasons behind an entry.
 The maps' formats are in [unit.md](unit.md#repository-reads) and
 [acceptance-process.md](acceptance-process.md#selection).

@@ -93,9 +93,9 @@ variable "postgres_connections" {
 
 locals {
   labels = {
-    "io.infraweave.lab.owner"      = var.owner
-    "io.infraweave.lab.suite"      = var.capability_profile
-    "io.infraweave.lab.managed-by" = "terraform"
+    "io.infraweave.lab.owner"              = var.owner
+    "io.infraweave.lab.capability-profile" = var.capability_profile
+    "io.infraweave.lab.managed-by"         = "terraform"
   }
   kubernetes_namespace = "iw-${substr(sha256(var.owner), 0, 32)}"
   services = {

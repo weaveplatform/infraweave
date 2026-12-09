@@ -16,10 +16,10 @@ import (
 // The labels the services root puts on every container it creates and the
 // annotation it puts on the cluster namespace it owns.
 const (
-	labelOwner     = "io.infraweave.lab.owner"
-	labelSuite     = "io.infraweave.lab.suite"
-	labelManagedBy = "io.infraweave.lab.managed-by"
-	labelService   = "io.infraweave.lab.service"
+	labelOwner             = "io.infraweave.lab.owner"
+	labelCapabilityProfile = "io.infraweave.lab.capability-profile"
+	labelManagedBy         = "io.infraweave.lab.managed-by"
+	labelService           = "io.infraweave.lab.service"
 )
 
 // DockerCommand runs the Docker CLI with args and returns what it printed.
@@ -105,7 +105,7 @@ func verifyServices(ctx context.Context, m *Manifest, run DockerCommand) error {
 		if len(bindings) != 1 || bindings[0].HostPort != endpoint.Port() || !bindings[0].HostIP.IsLoopback() || bindings[0].HostIP.String() != endpoint.Hostname() {
 			return sectionError(section, service+" endpoint does not belong to the owned service")
 		}
-		if !c.State.Running || c.Config.Labels[labelOwner] != m.Owner || c.Config.Labels[labelSuite] != m.CapabilityProfile ||
+		if !c.State.Running || c.Config.Labels[labelOwner] != m.Owner || c.Config.Labels[labelCapabilityProfile] != m.CapabilityProfile ||
 			c.Config.Labels[labelManagedBy] != "terraform" || c.Config.Labels[labelService] != service {
 			return sectionError(section, service+" belongs to another owner or is not running")
 		}

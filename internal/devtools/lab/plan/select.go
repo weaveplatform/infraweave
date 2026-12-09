@@ -197,7 +197,7 @@ func (s *selected) everything() {
 	}
 	for _, st := range s.in.catalog.Definitions() {
 		if st.ProvisionedTestInfrastructure.RunnerLocal() {
-			s.entry(&s.plan.CapabilityProfiles, "suite:", st.ID(), []cause{c})
+			s.entry(&s.plan.CapabilityProfiles, "capability-profile:", st.ID(), []cause{c})
 		}
 	}
 	s.entry(&s.plan.Images, "image:", RunnerImages, []cause{c})
@@ -485,7 +485,7 @@ func (s *selected) suites() error {
 			cs = append(cs, s.deployedCauses()...)
 		}
 		if len(cs) > 0 {
-			s.entry(&s.plan.CapabilityProfiles, "suite:", st.ID(), cs)
+			s.entry(&s.plan.CapabilityProfiles, "capability-profile:", st.ID(), cs)
 		}
 	}
 	return nil

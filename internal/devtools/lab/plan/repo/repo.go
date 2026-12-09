@@ -145,3 +145,15 @@ func Command(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	}
 	return out, nil
 }
+
+// Describe returns the committer date, as YYYY-MM-DD, and the subject of
+// commit.
+func (r *Repo) Describe(ctx context.Context, commit string) (date, subject string, err error) {
+	out, err := r.run(ctx, "show", "--no-patch", "--format=%cs %s", "--end-of-options", commit)
+	if err != nil {
+		return "", "", fmt.Errorf("describe %s: %w", commit, err)
+	}
+	// A committer date has no space, so the first one ends it.
+	date, subject, _ = strings.Cut(strings.TrimRight(string(out), "\n"), " ")
+	return date, subject, nil
+}
