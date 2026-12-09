@@ -5,14 +5,15 @@
 // in-process fakes for @github, @gitlab, @bitbucket-cloud,
 // @bitbucket-data-center and @azure-devops, whose certificates the servers
 // trust through vcs.ca_file. The @vcs-provider-integration scenarios reach
-// the real providers the scheduled vcs-lab job provisions instead.
+// the real providers the scheduled vcs-provider-integration job provisions
+// instead.
 //
 // # Input and output
 //
 // It sends requests to the scenario's servers through pkg/sdk, creates
 // repositories and commits on Gitea and the fakes, and seeds and reads the
 // servers' database through SQL. The lab steps read the provider and
-// repositories the vcs-lab job names in labrepo's variables.
+// repositories the vcs-provider-integration job names in labrepo's variables.
 //
 // # Dependencies
 //

@@ -39,7 +39,6 @@ vocabulary (`internal/devtools/docscheck/vocabulary.go`).
 
 | Today | Target | Renamed by |
 |---|---|---|
-| workflows `vcs-lab.yml`, `scim-compliance.yml`; jobs `accept-<partition>`, `accept-native`, `Terraform … acceptance suite`, `Deployed suite`; environment `vcs-lab` | see TAXONOMY-08a (#1183) | TAXONOMY-08a (#1183) |
 | environments `objectstore-cloud`, `kek-cloud`, `workers-cloud`; `objectstore-cloud.yml` | see TAXONOMY-08b (#1185) | TAXONOMY-08b (#1185) |
 | cloud ID `google` | `gcp` | TAXONOMY-10 (#1175) (Go test tooling, capability profile files, workflows), TAXONOMY-13a (#1186) and -13b (product Go code and the served API), CLOUD-27a (#1184) (Terraform root directories, state keys, secrets), CLOUD-27b (#1226) (identifiers inside the Terraform roots and modules, the product worker module and its `provider` value) | <!-- vocabulary:allow -->
 
@@ -284,19 +283,33 @@ runs `infraweave-lab plan --head <merge commit>`, whose base is the
 merge-base with `main`, uploads the plan as the `plan` artifact and hands
 each job its part:
 
-- `unit`, on three systems, and `native` run every package on the cache
-  restored from `main` when the plan selects the Go tests;
+Each test job is named for its platform hosting environment and platform
+capability profile, `<hosting environment> · <capability profile>`, then
+` · <dimension>=<value>` for each dimension it varies;
+`TestUnitCITestJobNamesFollowTheTaxonomy` holds every test job to that
+grammar. The Go unit tests are named `go-unit-tests · <dimension>=<value>`.
+
+- `unit` (`go-unit-tests · os=<system>`), on three systems, and
+  `go-acceptance-packages` (`local-machine · go-acceptance-packages`) run
+  every package on the cache restored from `main` when the plan selects
+  the Go tests;
 - `lint`, `build` and `vuln`, and `worker-artifacts` run when the plan
   selects `lint`, `build` and `workers`;
-- `accept` and `fips-tests` take the matrix
+- `product-feature-acceptance`
+  (`local-machine · product-feature-acceptance · parallel-job-partition=<partition>`)
+  and `fips-tests`
+  (`local-machine · <capability profile> · fips=true[ · parallel-job-partition=<partition>]`)
+  take the matrix
   `infraweave-lab matrix [--fips] --plan plan.json` prints;
-- `lab-suite` runs the `local-machine/policy-workflows` and
+- `local-machine-capability-profile` (`local-machine · <capability profile>`)
+  runs the `local-machine/policy-workflows` and
   `local-machine/kubernetes-worker-execution` capability profiles the
-  plan's `capabilityProfiles` lists, and `deployed`
+  plan's `capabilityProfiles` lists, and `deployed-server-journeys`
+  (`local-machine · deployed-server-journeys`) runs
   `local-machine/deployed-server-journeys`, each through
   `infraweave-lab run`;
-- `fips-unit`, `fips-tests` and `fips-only` run when the plan selects
-  FIPS;
+- `fips-unit` (`go-unit-tests · fips=true`), `fips-tests` and `fips-only`
+  run when the plan selects FIPS;
 - `images` and `server-image` build the plan's images;
 - `parity`, which needs every partition's results, runs only when the
   plan selects everything;
@@ -312,11 +325,11 @@ plan selected nothing for it.
 Every run records what the next plan reads: its partitions and its
 `local-docker-services` and `local-k3s-cluster` capability profiles run
 with `--record-features`,
-its unit and native runs set `INFRAWEAVE_TEST_READS`,
+its `unit` and `go-acceptance-packages` jobs set `INFRAWEAVE_TEST_READS`,
 and the `maps` job joins them, with the maps of `main` for what the run
 skipped, into `selection-maps-<merge commit>`. The `coverage` job leaves
 the merged coverage as `coverage-baseline-<merge commit>`. A pull
-request's Actions cache is its own, so `unit`, `native`, `fips-unit` and
+request's Actions cache is its own, so `unit`, `go-acceptance-packages`, `fips-unit` and
 the FIPS shards age the cache entries restored from `main` before their
 builds and pack the entries they used or wrote, with the outputs those
 entries name, into `go-cache-<kind>-<system>-<arch>-<job>` at their end
@@ -355,16 +368,17 @@ the title, which the squash commit takes.
 
 | Scenario | Kind | Pull request | Push to `main` | Nightly | Weekly, pre-release, dispatch |
 |---|---|---|---|---|---|
-| [Unit](unit.md), three systems | `TestUnit` | every package, the cache skipping the unchanged | – | – | – |
-| [Process partitions](acceptance-process.md) | `TestAcc` | selected features | – | – | stress: weekly when changed, and on dispatch; not approved |
-| [Native `TestAcc`](acceptance-process.md) | `TestAcc` | every package, the cache skipping the unchanged | – | – | – |
-| [FIPS](acceptance-process.md#fips) | as above | when the plan selects FIPS | – | – | – |
+| [Unit](unit.md), three systems: `go-unit-tests · os=<system>` | `TestUnit` | every package, the cache skipping the unchanged | – | – | – |
+| [Parallel job partitions](acceptance-process.md): `local-machine · product-feature-acceptance · parallel-job-partition=<partition>` | `TestAcc` | selected features | – | – | stress: weekly when changed, and on dispatch; not approved |
+| [Go acceptance packages](acceptance-process.md): `local-machine · go-acceptance-packages` | `TestAcc` | every package, the cache skipping the unchanged | – | – | – |
+| [FIPS](acceptance-process.md#fips): `go-unit-tests · fips=true`, `local-machine · <capability profile> · fips=true[ · parallel-job-partition=<partition>]` | as above | when the plan selects FIPS | – | – | – |
 | [postgres-next](acceptance-process.md#postgres-next) | `TestAcc` | – | – | `core`, `identity`, native, when their inputs changed | – |
 | Newest tool releases (`vendors-upstream`) | `TestAcc` | – | – | when a release index changed | – |
-| [Local platforms](local-platforms.md) | `TestE2E`, on the runner | when selected | – | – | – |
-| [Deployed target](deployed-target.md) | `TestE2E`, on the runner | when selected | – | – | – |
-| [VCS providers](vcs-providers.md) | `TestE2E`, outside | – | – | all five, when what they cover changed; feeds the baseline | – |
-| [objectstore-cloud, kek-cloud](objectstore-kek-cloud.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
+| [Local platforms](local-platforms.md): `local-machine · policy-workflows`, `local-machine · kubernetes-worker-execution` | `TestE2E`, on the runner | when selected | – | – | – |
+| [Deployed target](deployed-target.md): `local-machine · deployed-server-journeys` | `TestE2E`, on the runner | when selected | – | – | – |
+| SCIM protocol compliance (`scim-protocol-compliance.yml`): `local-machine · scim-protocol-compliance` | `TestAcc` | when the SCIM service provider changes; informational | – | – | – |
+| [VCS providers](vcs-providers.md) (`vcs-provider-integration.yml`): `local-machine · vcs-provider-integration · version-control-provider=<provider>` | `TestE2E`, outside | – | – | all five, when what they cover changed; feeds the baseline | – |
+| [objectstore-cloud (`<cloud> · object-storage-drivers`), kek-cloud](objectstore-kek-cloud.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
 | [Federation](federation.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
 | [Managed cloud platform](managed-cloud-platform.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
 | Coverage gate | – | every run | baseline published | VCS runs feed the baseline | cloud runs feed the baseline |
@@ -380,7 +394,7 @@ the title, which the squash commit takes.
   baseline and the Go caches of the landed pull request's passing run,
   then `infraweave-lab maps check`.
 - **Nightly.** Only what pull requests never run: the VCS providers
-  (`vcs-lab.yml`), the newest tool releases (`vendors-upstream.yml`) and
+  (`vcs-provider-integration.yml`), the newest tool releases (`vendors-upstream.yml`) and
   postgres-next (`nightly.yml`). Each starts only when something it
   covers changed since its last pass, and otherwise reports that it had
   nothing to run. The VCS providers' run feeds `main`'s coverage

@@ -1,30 +1,35 @@
 name: go | Quality gate
 
-# A pull request's run is the only gating run: the ruleset requires the
-# branch to be up to date with main, so the run tests the tree that lands,
-# and there is no merge queue. The plan job runs infraweave-lab plan
-# against the merge-base; the unit tests on Linux, macOS and Windows and
-# the native TestAcc packages run every package on the Go cache restored
-# from main, and the acceptance partitions, their FIPS 140-only twins, the
-# lab suites, the deployed suite and the images fan out from the plan, each
-# job starting only when the plan selects something for it. A change the
-# plan cannot attribute selects everything. The generated code and reference
-# checks run on every pull request; vet runs in the unit job, and lint,
-# govulncheck, the cross-compile and the worker artifacts run when the plan
-# selects their Go job.
+# A pull request's run is the only gating run, and there is no merge
+# queue. Each test job is named for its platform hosting environment and
+# platform capability profile, then any dimension it varies, as
+# `local-machine · product-feature-acceptance · parallel-job-partition=core`.
+# The plan job runs infraweave-lab plan against the merge-base; the Go unit
+# tests on Linux, macOS and Windows and local-machine ·
+# go-acceptance-packages run every package on the Go cache restored from
+# main, and product-feature-acceptance's parallel job partitions, their
+# FIPS 140-only twins, the policy-workflows and kubernetes-worker-execution
+# capability profiles, deployed-server-journeys and the images fan out
+# from the plan, each job starting only when the plan selects something
+# for it. A change the plan cannot attribute selects everything. The
+# generated code and reference checks run on every pull request; vet runs
+# in the unit job, and lint, govulncheck, the cross-compile and the worker
+# artifacts run when the plan selects their Go job.
 #
 # Every run records what the next plan reads and what main publishes when
-# the pull request lands: the unit and native runs record the repository
-# files their tests read, the partitions each feature's coverage, the maps
-# job joins them with main's maps for what the run skipped, the coverage
-# job merges the run's coverage with main's baseline and enforces >=95%
-# total and >=90% per package, and the jobs that build on the cache pack
-# what they used of it. selection-maps.yml publishes all of it on the push
-# to main and runs no test. The `gate` job is the required status check:
-# it fails when a job it needs failed or was cancelled, and passes a
-# skipped job only when the plan selected nothing for it. A failed
-# partition or lab suite also runs the miss report. The timings job writes
-# each job's wait for a runner and running time to the run's summary.
+# the pull request lands: the Go unit tests and go-acceptance-packages
+# record the repository files their tests read, the parallel job partitions
+# each feature's coverage, the maps job joins them with main's maps for
+# what the run skipped, the coverage job merges the run's
+# coverage with main's baseline and enforces >=95% total and >=90% per
+# package, and the jobs that build on the cache pack what they used of it.
+# selection-maps.yml publishes all of it on the push to main and runs no
+# test. The job named `Quality gate` is the gate: it fails when a job it
+# needs failed or was cancelled, and passes a skipped job only when the
+# plan selected nothing for it. A failed parallel job partition or
+# local-machine capability profile also runs the miss report. The timings
+# job writes each job's wait for a runner and running time to the run's
+# summary.
 # ref: decision 0016
 # ref: docs/testing/README.md
 
@@ -132,7 +137,7 @@ jobs:
           fi
           accept=$("$lab" matrix "${narrow[@]}")
           fips=$("$lab" matrix --fips "${narrow[@]}")
-          suites='[{"suite":"local-machine/policy-workflows","capabilityProfile":"policy-workflows","label":"policy"},{"suite":"local-machine/kubernetes-worker-execution","capabilityProfile":"kubernetes-worker-execution","label":"Kubernetes"}]'
+          suites='[{"suite":"local-machine/policy-workflows","capabilityProfile":"policy-workflows"},{"suite":"local-machine/kubernetes-worker-execution","capabilityProfile":"kubernetes-worker-execution"}]'
           if [ "$everything" = true ]; then
             selected=true
             labs="{\"include\":$suites}"
@@ -212,7 +217,7 @@ jobs:
   # outside their package, for the read map.
   # ref: docs/testing/unit.md
   unit:
-    name: 'Unit tests (${{ matrix.os }})'
+    name: 'go-unit-tests · os=${{ matrix.os }}'
     needs: [plan]
     if: needs.plan.outputs.go-tests == 'true'
     strategy:
@@ -307,15 +312,17 @@ jobs:
         with:
           name: unit
 
-  # A scenario runs in the first of terraform-plans, terraform-vcs, terraform,
-  # run-credentials, runs, integrations, identity and core that lists one of its tags; TestUnitFeaturePartitions
-  # fails a tag no partition lists. A partition near its timeout splits by
-  # tag into two jobs; scenarios are never dropped to fit. A shard the plan
+  # A gherkin feature scenario runs in the first parallel job partition of
+  # terraform-plans, terraform-vcs, terraform, run-credentials, runs,
+  # integrations, identity and core that lists one of its tags;
+  # TestUnitFeaturePartitions fails a tag no parallel job partition lists. A
+  # parallel job partition near its timeout splits by tag into two jobs;
+  # gherkin feature scenarios are never dropped to fit. A job the plan
   # narrows lists its features, and runs only those, and every run records
   # each feature's coverage apart, for the feature map and the baseline.
   # ref: decision 0016
-  accept:
-    name: 'accept-${{ matrix.parallelJobPartition }}'
+  product-feature-acceptance:
+    name: 'local-machine · product-feature-acceptance · parallel-job-partition=${{ matrix.parallelJobPartition }}'
     needs: [plan]
     if: needs.plan.outputs.accept-any == 'true'
     strategy:
@@ -349,9 +356,9 @@ jobs:
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
-      # The runner has Docker, so a scenario skipped for want of a daemon
-      # fails the job rather than passing unseen.
-      - name: Acceptance partition ${{ matrix.parallelJobPartition }}
+      # The runner has Docker, so a gherkin feature scenario skipped for
+      # want of a daemon fails the job rather than passing unseen.
+      - name: Run parallel job partition ${{ matrix.parallelJobPartition }}
         env:
           INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
           INFRAWEAVE_ACCEPT_PROGRESS: '1'
@@ -366,18 +373,19 @@ jobs:
           "$RUNNER_TEMP/bin/infraweave-lab" "${args[@]}"
 
       # go test shows a passing test's output only with -v, so the count
-      # comes from the partition's report, to the log and the job summary.
-      - name: Report the partition's scenarios
+      # comes from the parallel job partition's report, to the log and the
+      # job summary.
+      - name: Report the parallel job partition's gherkin feature scenarios
         if: success()
         env:
           PARTITION: ${{ matrix.parallelJobPartition }}
         run: |
           n=$(jq '[.[].elements[]?] | length' cover/accept/cucumber.json)
-          line="accept-${PARTITION} ran ${n} scenarios."
+          line="parallel-job-partition=${PARTITION} ran ${n} gherkin feature scenarios."
           echo "$line"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload failed-scenario evidence
+      - name: Upload the failed gherkin feature scenarios' evidence
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -409,8 +417,8 @@ jobs:
           path: ${{ runner.temp }}/validation/revision.json
           retention-days: 7
 
-      # cover/accept also holds the partition's cucumber.json, which the
-      # parity job reads.
+      # cover/accept also holds the parallel job partition's cucumber.json,
+      # which the parity job reads.
       - name: Upload acceptance coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -433,7 +441,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Upload the partition's feature map
+      - name: Upload the parallel job partition's feature map
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: features-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}
@@ -441,8 +449,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  native:
-    name: accept-native
+  go-acceptance-packages:
+    name: 'local-machine · go-acceptance-packages'
     needs: [plan]
     if: needs.plan.outputs.go-tests == 'true'
     runs-on: ubuntu-latest
@@ -543,9 +551,10 @@ jobs:
         with:
           name: native
 
-  # The policies and kubernetes suites, each when the plan selects it.
-  lab-suite:
-    name: Terraform ${{ matrix.label }} acceptance suite
+  # The local-machine policy-workflows and kubernetes-worker-execution
+  # capability profiles, each when the plan selects it.
+  local-machine-capability-profile:
+    name: 'local-machine · ${{ matrix.capabilityProfile }}'
     needs: [plan]
     if: needs.plan.outputs.labs-any == 'true'
     runs-on: ubuntu-latest
@@ -588,15 +597,15 @@ jobs:
       # FIPS stays out of the job's environment, which Terraform inherits:
       # it authenticates provider releases with OpenPGP, whose key IDs need
       # SHA-1. --fips builds and runs the server under acceptance with the
-      # certified module. --record-features writes the suite's entry in the
-      # feature map: its deployment's servers are not the harness's
-      # subprocesses, so the run's coverage has no feature.
+      # certified module. --record-features writes the capability profile's
+      # entry in the feature map: its deployment's servers are not the
+      # harness's subprocesses, so the run's coverage has no feature.
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
       - name: Prove the cluster's ownership and readiness failure controls
         if: matrix.suite == 'local-machine/kubernetes-worker-execution'
         run: '"$RUNNER_TEMP/infraweave-lab" controls kubernetes --directory "$RUNNER_TEMP/infraweave-kubernetes-controls"'
-      - name: Run real OPA and worker scenarios on Terraform infrastructure
+      - name: Run the capability profile on its provisioned test infrastructure
         id: suite
         env:
           CAPABILITY_PROFILE: ${{ matrix.capabilityProfile }}
@@ -618,7 +627,7 @@ jobs:
             fi
           done
           exit "$outcome"
-      - name: Retain executed scenarios and cleanup proof
+      - name: Retain the executed gherkin feature scenarios and cleanup proof
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -630,7 +639,7 @@ jobs:
             ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/cleanup.json
             ${{ runner.temp }}/infraweave-kubernetes-controls/controls.json
           retention-days: 7
-      - name: Upload Terraform lab coverage
+      - name: Upload the capability profile's coverage
         if: steps.suite.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -638,7 +647,7 @@ jobs:
           path: ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/coverage
           include-hidden-files: true
           retention-days: 7
-      - name: Upload the suite's feature map
+      - name: Upload the capability profile's feature map
         if: steps.suite.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -647,13 +656,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The deployed suite runs the @target:deployed features against the pull
-  # request's own server image, built with coverage, which infraweave-lab
-  # deploys beside the Docker services and onboards through Dex. Its
-  # server's coverage joins the run's in coverage/.
+  # deployed-server-journeys runs the @target:deployed features against the
+  # pull request's own server image, built with coverage, which
+  # infraweave-lab deploys beside the Docker services and onboards through
+  # Dex. Its server's coverage joins the run's in coverage/.
   # ref: decision 0016
-  deployed:
-    name: Deployed suite
+  deployed-server-journeys:
+    name: 'local-machine · deployed-server-journeys'
     needs: [plan]
     if: needs.plan.outputs.deployed == 'true'
     runs-on: ubuntu-latest
@@ -690,7 +699,7 @@ jobs:
         with:
           terraform_wrapper: false
           terraform_version: ${{ steps.pins.outputs.terraform }}
-      # As in the lab suites, FIPS stays out of the job's environment, and
+      # As in the local-machine capability profiles' job, FIPS stays out of the job's environment, and
       # --fips puts the feature runner under the certified module; the
       # server's image is the release build's, certified module and all.
       - name: Build infraweave-lab
@@ -708,7 +717,7 @@ jobs:
           if [ -f "$RUNNER_TEMP/infraweave-deployed/deployment.json" ]; then
             "$RUNNER_TEMP/infraweave-lab" down --directory "$RUNNER_TEMP/infraweave-deployed"
           fi
-      - name: Retain executed scenarios, onboarding and cleanup proof
+      - name: Retain the executed gherkin feature scenarios, onboarding and cleanup proof
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -719,7 +728,7 @@ jobs:
             ${{ runner.temp }}/infraweave-deployed/readiness.json
             ${{ runner.temp }}/infraweave-deployed/cleanup.json
           retention-days: 7
-      - name: Upload the deployed suite's coverage
+      - name: Upload deployed-server-journeys' coverage
         if: steps.suite.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -727,7 +736,7 @@ jobs:
           path: ${{ runner.temp }}/infraweave-deployed/coverage
           include-hidden-files: true
           retention-days: 7
-      - name: Upload the suite's feature map
+      - name: Upload the capability profile's feature map
         if: steps.suite.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -736,14 +745,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Each complete suite has its own package deadline and runner. The stable
+  # Each FIPS job has its own package deadline and runner. The stable
   # fips-only check requires the execution receipt of every job the plan
   # selects: the unit packages and the FIPS matrix the plan job prints, which
   # is every shard when the plan selects everything. FIPS repeats the
   # ordinary tests, so its coverage is not merged again.
   # ref: decision 0016
   fips-unit:
-    name: fips-unit
+    name: 'go-unit-tests · fips=true'
     needs: [plan]
     if: needs.plan.outputs.fips-selected == 'true'
     runs-on: ubuntu-latest
@@ -773,8 +782,8 @@ jobs:
         uses: ./.github/actions/go-mod-download
       - name: Age main's cache entries
         uses: ./.github/actions/go-cache-age
-      # Built before the suite so the receipt is recorded whatever the
-      # suite's outcome.
+      # Built before the tests so the receipt is recorded whatever their
+      # outcome.
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
       - name: Stamp each file with its content's time
@@ -818,7 +827,7 @@ jobs:
   # The shards start beside fips-unit: each restores main's certified
   # FIPS cache itself.
   fips-tests:
-    name: fips-${{ matrix.shard }}
+    name: 'local-machine · ${{ matrix.capabilityProfile }} · fips=true${{ matrix.parallelJobPartition && format('' · parallel-job-partition={0}'', matrix.parallelJobPartition) || '''' }}'
     needs: [plan]
     if: needs.plan.outputs.fips-any == 'true'
     strategy:
@@ -852,7 +861,7 @@ jobs:
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
       - name: Stamp each file with its content's time
         run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
-      - name: Execute one complete certified FIPS suite
+      - name: Run one capability profile or parallel job partition under certified FIPS
         id: suite
         env:
           INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
@@ -876,7 +885,7 @@ jobs:
             fi
           fi
           "$RUNNER_TEMP/bin/infraweave-lab" "${args[@]}"
-      - name: Upload failed-scenario evidence
+      - name: Upload the failed gherkin feature scenarios' evidence
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -951,7 +960,7 @@ jobs:
         with:
           pattern: fips-result-*
           path: ${{ runner.temp }}/fips-results
-      - name: Require every selected suite to pass on the exact tested source
+      - name: Require every selected FIPS job to pass on the exact tested source
         shell: bash
         env:
           FIPS_CHILDREN: ${{ toJSON(needs) }}
@@ -974,11 +983,11 @@ jobs:
           retention-days: 7
 
   # A recorded capability state is a claim that the acceptance results must
-  # back, so parity runs on the merged results of every partition, which
-  # only a run that selects everything has.
+  # back, so parity runs on the merged results of every parallel job partition,
+  # which only a run that selects everything has.
   parity:
     name: 'parity'
-    needs: [plan, accept]
+    needs: [plan, product-feature-acceptance]
     if: needs.plan.outputs.everything == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1005,7 +1014,7 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
-      - name: Download every partition's results
+      - name: Download every parallel job partition's results
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: cover-local-machine-product-feature-acceptance-*
@@ -1148,7 +1157,7 @@ jobs:
         with:
           terraform_wrapper: false
 
-      # The providers every lab root locks, so a run whose lock files are
+      # The providers every provisioned test infrastructure root locks, so a run whose lock files are
       # unchanged downloads none from GitHub's release host.
       - name: Cache Terraform providers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1158,9 +1167,9 @@ jobs:
           restore-keys: |
             terraform-providers-v1-${{ runner.os }}-${{ runner.arch }}-
 
-      # Every lab root the scheduled cloud and VCS jobs apply, against its
-      # committed lock file.
-      - name: Validate the lab roots
+      # Every provisioned test infrastructure root the scheduled cloud and
+      # VCS jobs apply, against its committed lock file.
+      - name: Validate the provisioned test infrastructure roots
         run: make terraform-validate-cloud-roots terraform-validate-hosted-vcs-providers
 
   vuln:
@@ -1233,7 +1242,7 @@ jobs:
   # ref: docs/testing/README.md
   coverage:
     name: 'Coverage gate (≥95% total, ≥90% per package)'
-    needs: [plan, unit, accept, native, lab-suite, deployed]
+    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -1315,18 +1324,19 @@ jobs:
           retention-days: 90
 
 
-  # The run's selection maps: the reads the unit and native runs recorded,
-  # merged into reads.json, and each partition's feature map, joined into
-  # features.json, both keyed by the merge commit and joined with main's
-  # maps at the base for the packages Go's cache replayed and the features
-  # the plan skipped. It runs whenever every job it needs passed, so the
+  # The run's selection maps: the reads the Go unit tests and
+  # go-acceptance-packages recorded, merged into reads.json, and each
+  # parallel job partition's and capability profile's feature map, joined
+  # into features.json, both keyed by the merge commit and joined with
+  # main's maps at the base for the packages Go's cache replayed and the
+  # features the plan skipped. It runs whenever every job it needs passed, so the
   # last run of a pull request leaves the maps that selection-maps.yml
   # publishes under the main commit it lands as; the retention covers a
   # pull request whose last run is weeks older than its merge.
   # ref: docs/testing/unit.md
   maps:
     name: selection maps
-    needs: [plan, unit, native, accept, lab-suite, deployed]
+    needs: [plan, unit, go-acceptance-packages, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1372,7 +1382,7 @@ jobs:
           path: ${{ runner.temp }}/reads
           merge-multiple: true
 
-      - name: Download the partitions' feature maps
+      - name: Download the feature maps
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: features-*
@@ -1438,9 +1448,10 @@ jobs:
   # The miss report. A pull request runs only the features its plan
   # selects, so a feature an earlier change broke without selecting it
   # fails first on a later pull request whose plan selects it. When a
-  # partition or lab suite fails, this job runs each failed feature again
-  # on the pull request's base, with the base's infraweave-lab, in the
-  # suite and FIPS mode it failed in; one that fails there too is a
+  # parallel job partition or local-machine capability profile fails, this
+  # job runs each failed feature again on the pull request's base, with the
+  # base's infraweave-lab, in the capability profile, parallel job partition
+  # and FIPS mode it failed in; one that fails there too is a
   # confirmed miss: main is red. It opens or updates a selector-miss issue
   # per miss, and uploads the misses, with the paths changed since each
   # feature's last pass, for selection-maps.yml to join into main's maps.
@@ -1450,7 +1461,7 @@ jobs:
   # ref: docs/testing/README.md
   misses:
     name: miss report
-    needs: [accept, lab-suite, deployed]
+    needs: [product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
     if: ${{ !cancelled() && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -1516,7 +1527,7 @@ jobs:
 
       # Each artifact lands in a directory of its own, which misses reads as
       # one job's results: its cucumber.json and result.json.
-      - name: Download the partitions' results
+      - name: Download the parallel job partitions' results
         if: steps.head.outputs.current == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1555,7 +1566,8 @@ jobs:
           echo "terraform=$version" >> "$GITHUB_OUTPUT"
           echo "any=true" >> "$GITHUB_OUTPUT"
 
-      # The lab suites apply Terraform on the runner, as their own job does.
+      # The local-machine capability profiles on Terraform infrastructure
+      # apply it on the runner, as their own job does.
       - name: Set up Terraform
         if: steps.reruns.outputs.any == 'true'
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
@@ -1563,11 +1575,11 @@ jobs:
           terraform_wrapper: false
           terraform_version: ${{ steps.reruns.outputs.terraform }}
 
-      # The base's own infraweave-lab runs the base's suites from a worktree
-      # of the base. A feature or suite the base lacks is new in the pull
-      # request, so it cannot be a miss and stays out; a failing rerun is
-      # the result sought, so it never stops the loop. A suite off the
-      # containers platform runs with its job's limits and is taken down
+      # The base's own infraweave-lab runs the base's capability profiles
+      # from a worktree of the base. A feature or capability profile the base
+      # lacks is new in the pull request, so it cannot be a miss and stays
+      # out; a failing rerun is the result sought, so it never stops the
+      # loop. A capability profile off local-testcontainers runs with its job's limits and is taken down
       # after, as its job does.
       - name: Rerun the failed features on the base
         if: steps.reruns.outputs.any == 'true'
@@ -1873,7 +1885,7 @@ jobs:
   gate:
     name: 'Quality gate'
     if: always()
-    needs: [plan, unit, accept, native, lab-suite, deployed, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, images, worker-artifacts, server-image]
+    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, images, worker-artifacts, server-image]
     runs-on: ubuntu-latest
     steps:
       - name: Every gate job passed
@@ -1883,9 +1895,10 @@ jobs:
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
           jq -e '
             (.plan.outputs // {}) as $p
-            | {accept: $p["accept-any"], "lab-suite": $p["labs-any"], deployed: $p.deployed,
+            | {"product-feature-acceptance": $p["accept-any"], "local-machine-capability-profile": $p["labs-any"],
+               "deployed-server-journeys": $p.deployed,
                parity: $p.everything, images: $p["runner-images"], "server-image": $p["server-image"],
-               unit: $p["go-tests"], native: $p["go-tests"], build: $p["go-build"], vuln: $p["go-build"],
+               unit: $p["go-tests"], "go-acceptance-packages": $p["go-tests"], build: $p["go-build"], vuln: $p["go-build"],
                lint: $p["go-lint"], "worker-artifacts": $p["go-workers"]} as $selected
             | to_entries | all(.value.result == "success"
               or (.value.result == "skipped" and $selected[.key] == "false"))' \
@@ -1895,7 +1908,7 @@ jobs:
   # after every other job, whatever its result.
   timings:
     name: timings
-    needs: [plan, unit, accept, native, lab-suite, deployed, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
+    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

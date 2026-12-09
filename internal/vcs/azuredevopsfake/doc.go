@@ -8,8 +8,8 @@
 // organization URL to name and the certificate a client trusts, such as
 // through vcs.ca_file. Fail and FailPath make it answer with a rate limit,
 // a server error or no answer at all, so the provider's handling of each
-// is tested without the real service, which the scheduled vcs-lab job
-// checks.
+// is tested without the real service, which the scheduled
+// vcs-provider-integration job checks.
 //
 // PushWebhook, PullRequestWebhook and CommentWebhook build documented service
 // hook envelopes. WebhookSender preserves their body and event ID across at

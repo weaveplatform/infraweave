@@ -71,14 +71,14 @@ const (
 	// start, which no public pull request has.
 	ImageMoto = "motoserver/moto:5.2.5@sha256:59a1965d845249b04def37a0e2565f9cc6c44543cb89b68e90f28f344b3b0d1a"
 	// ImageBitbucketDC is the Bitbucket Data Center the scheduled
-	// vcs-lab job starts with its licence, since Atlassian hosts none;
-	// the job reads the pin from this line.
+	// vcs-provider-integration job starts with its licence, since Atlassian
+	// hosts none; the job reads the pin from this line.
 	//
 	// ref: decision 0016
 	ImageBitbucketDC = "atlassian/bitbucket:9.4.7@sha256:ecd0fc5337ac1bf479d395ea5129625f829735cdcb81401bac82d2ed7b6c64d1"
-	// ImageGitLabCE is the GitLab the scheduled vcs-lab job starts, since
-	// GitLab.com offers the group and project access tokens the lab mints
-	// only on paid tiers; the job reads the pin from this line.
+	// ImageGitLabCE is the GitLab the scheduled vcs-provider-integration job
+	// starts, since GitLab.com offers the group and project access tokens
+	// the lab mints only on paid tiers; the job reads the pin from this line.
 	//
 	// ref: decision 0016
 	ImageGitLabCE = "gitlab/gitlab-ce:19.6.1-ce.0@sha256:d3727f8b1a1ee6de44916bb9113f3dc40339dba2d6a6ad6ef331d0f239004056"

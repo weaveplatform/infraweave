@@ -11,8 +11,8 @@ import (
 )
 
 // TestE2EBitbucketCloudSourceContract runs the source contract against the
-// vcs-lab job's repository on bitbucket.org, and checks that the
-// token a run borrows reads it and every other repository the
+// vcs-provider-integration job's repository on bitbucket.org, and checks
+// that the token a run borrows reads it and every other repository the
 // integration reaches, as Bitbucket Cloud mints no narrower one.
 func TestE2EBitbucketCloudSourceContract(t *testing.T) {
 	lab := sourcetest.LabEnv(t, labrepo.EnvUser, labrepo.EnvToken, labrepo.EnvNamespace,

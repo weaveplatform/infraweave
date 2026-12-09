@@ -1,26 +1,28 @@
-name: go | infraweave labs
+name: go | local-machine · vcs-provider-integration
 
-# Each night on main, every VCS provider against its real service, when
-# something vcs-provider-integration covers changed since the last
-# nightly pass: a covered package, a @vcs-provider-integration feature, the capability
-# profile file or a provider's root. A dispatched run always runs. Each
-# provider is one leg calling infraweave-lab run --hosting-environment
-# local-machine --capability-profile vcs-provider-integration
-# --version-control-provider <provider>, whose vcs platform starts
-# the provider, opens its webhook path, sweeps lab repositories a day old,
-# applies the provider's root under test/terraform/hosted-vcs-providers, runs its source
-# contract and the sources, webhooks and feedback features each on a
-# Docker services deployment of its own, and removes and reads back
-# everything the run made.
+# Each night on main, every version control provider against its real
+# service, when something vcs-provider-integration covers changed since
+# the last nightly pass: a covered package, a @vcs-provider-integration
+# feature, the capability profile file or a provider's root. A dispatched
+# run always runs. Each version control provider is one leg calling
+# infraweave-lab run --hosting-environment local-machine
+# --capability-profile vcs-provider-integration --version-control-provider
+# <provider>, whose hosted-vcs-providers infrastructure starts the
+# provider, opens its webhook path, sweeps the repositories earlier runs
+# left a day old, applies the provider's root under
+# test/terraform/hosted-vcs-providers, runs its source contract and the
+# sources, webhooks and feedback features each on a Docker services
+# deployment of its own, and removes and reads back everything the run
+# made.
 #
-# The lab's names and credentials are the vcs-lab environment's secrets
-# and variables. A required provider without them fails, naming them;
-# Bitbucket Data Center, the one provider without a hosted service, runs
-# only with its licence, and a run without one is reported skipped, never
-# passed. The job is informational: the quality gate does not need it,
+# The repositories' names and credentials are the hosted-vcs-providers
+# environment's secrets and variables. A required provider without them
+# fails, naming them; Bitbucket Data Center, the one provider without a
+# hosted service, runs only with its licence, and a run without one is
+# reported skipped, never passed. The job is informational: the quality gate does not need it,
 # and a failure opens an issue per provider, or comments on the open one.
-# The runs' coverage replaces the vcs suite's entry of main's coverage
-# baseline.
+# The runs' coverage replaces the local-machine/vcs-provider-integration
+# entry of main's coverage baseline.
 # ref: decision 0016
 # ref: docs/testing/infraweave-lab.md
 on:
@@ -32,7 +34,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: vcs-lab
+  group: vcs-provider-integration
   cancel-in-progress: false
 
 env:
@@ -80,38 +82,38 @@ jobs:
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
-      - name: Decide vcs-lab
+      - name: Decide whether vcs-provider-integration runs
         id: changed
         if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/bin/infraweave-lab" changed --workflow vcs-lab.yml --job vcs-lab \
+          "$RUNNER_TEMP/bin/infraweave-lab" changed --workflow vcs-provider-integration.yml --job 'local-machine · vcs-provider-integration' \
             --packages ./internal/vcs/... --packages ./internal/devtools/lab/hostedvcsproviders/... \
             --packages ./test/acceptance/internal/steps/vcs/... --packages ./test/lab/vcslive/... \
             --paths test/acceptance/features/vcs/,test/lab/hosting-environments/local-machine/vcs-provider-integration.yaml,test/terraform/hosted-vcs-providers/ \
             --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # One leg per provider the vcs platform registers; the provider's name is
-  # its @version-control-provider: tag's suffix.
-  vcs-lab:
-    name: 'vcs-lab ${{ matrix.provider }}'
+  # One leg per version control provider the hosted-vcs-providers registry
+  # lists; its name is its @version-control-provider: tag's suffix.
+  vcs-provider-integration:
+    name: 'local-machine · vcs-provider-integration · version-control-provider=${{ matrix.versionControlProvider }}'
     needs: [changed]
     if: needs.changed.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
-        provider: [github, gitlab, bitbucket-cloud, azure-devops, bitbucket-data-center]
+        versionControlProvider: [github, gitlab, bitbucket-cloud, azure-devops, bitbucket-data-center]
     runs-on: ubuntu-latest
     timeout-minutes: 75
     # The environment's branch rule admits only main.
-    environment: vcs-lab
+    environment: hosted-vcs-providers
     permissions:
       contents: read
       issues: write
     env:
-      # The run's directory: run's default for the vcs suite, in the
+      # The run's directory: run's default for the capability profile, in the
       # workspace, where hashFiles finds its journal.
       RUN_DIRECTORY: test/acceptance/out/lab/local-machine/vcs-provider-integration
       LAB_GITHUB_ORGANIZATION: ${{ vars.VCS_GITHUB_ORGANIZATION }}
@@ -127,7 +129,7 @@ jobs:
       LAB_AZURE_DEVOPS_ORGANIZATION_URL: ${{ vars.VCS_AZURE_DEVOPS_ORGANIZATION_URL }}
       LAB_AZURE_DEVOPS_PROJECT: ${{ vars.VCS_AZURE_DEVOPS_PROJECT }}
       LAB_AZURE_DEVOPS_PAT: ${{ secrets.VCS_AZURE_DEVOPS_PAT }}
-      LAB_BITBUCKET_DATA_CENTER_LICENSE: ${{ secrets.VCS_BITBUCKET_DC_LICENSE }}
+      LAB_BITBUCKET_DATA_CENTER_LICENSE: ${{ secrets.VCS_BITBUCKET_DATA_CENTER_LICENSE }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -169,10 +171,10 @@ jobs:
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
-      - name: Run the vcs suite against the provider
+      - name: Run vcs-provider-integration against the version control provider
         id: run
         env:
-          PROVIDER: ${{ matrix.provider }}
+          PROVIDER: ${{ matrix.versionControlProvider }}
         run: |
           "$RUNNER_TEMP/bin/infraweave-lab" run --hosting-environment local-machine --capability-profile vcs-provider-integration \
             --version-control-provider "$PROVIDER" --directory "$RUN_DIRECTORY" --summary "$GITHUB_STEP_SUMMARY"
@@ -188,7 +190,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: results-local-machine-vcs-provider-integration-${{ matrix.provider }}
+          name: results-local-machine-vcs-provider-integration-${{ matrix.versionControlProvider }}
           path: |
             ${{ env.RUN_DIRECTORY }}/*.json
             ${{ env.RUN_DIRECTORY }}/evidence
@@ -202,7 +204,7 @@ jobs:
         if: steps.run.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cover-local-machine-vcs-provider-integration-${{ matrix.provider }}
+          name: cover-local-machine-vcs-provider-integration-${{ matrix.versionControlProvider }}
           path: ${{ env.RUN_DIRECTORY }}/*/coverage
           include-hidden-files: true
           if-no-files-found: ignore
@@ -216,15 +218,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PROVIDER: ${{ matrix.provider }}
-        run: '"$RUNNER_TEMP/bin/infraweave-lab" issue --title "vcs-lab failed on $PROVIDER" --result "$RUN_DIRECTORY/result.json"'
+          PROVIDER: ${{ matrix.versionControlProvider }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" issue --title "local-machine · vcs-provider-integration failed on $PROVIDER" --result "$RUN_DIRECTORY/result.json"'
 
-  # The vcs suite's coverage, every provider's in one entry, replaces that
-  # entry of the baseline main published for this commit; the newest
+  # The capability profile's coverage, every provider's in one entry,
+  # replaces that entry of the baseline main published for this commit; the
+  # newest
   # coverage-baseline-<commit> artifact is the one a plan fetches.
   coverage:
-    name: vcs-lab coverage
-    needs: [changed, vcs-lab]
+    name: 'publish coverage · local-machine · vcs-provider-integration'
+    needs: [changed, vcs-provider-integration]
     if: ${{ !cancelled() && needs.changed.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -238,9 +241,9 @@ jobs:
         with:
           egress-policy: audit
 
-      # The whole history: the merge compares the vcs suite's earlier parts
-      # with the files changed since each part's commit, which a shallow
-      # checkout does not hold.
+      # The whole history: the merge compares the capability profile's
+      # earlier parts with the files changed since each part's commit,
+      # which a shallow checkout does not hold.
       - name: Check Out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -281,13 +284,13 @@ jobs:
           "$RUNNER_TEMP/bin/infraweave-lab" baseline fetch -o "$RUNNER_TEMP/main-baseline" "$GITHUB_SHA" || status=$?
           case "$status" in
             0) echo "found=true" >> "$GITHUB_OUTPUT" ;;
-            3) echo "::notice::Commit $GITHUB_SHA has no recorded baseline; the vcs-lab coverage merge is skipped and no baseline is written." ;;
+            3) echo "::notice::Commit $GITHUB_SHA has no recorded baseline; the vcs-provider-integration coverage merge is skipped and no baseline is written." ;;
             *) exit "$status" ;;
           esac
 
       # pipefail: without it tee's status is the step's, and a merge that
       # fails partway leaves a directory without baseline.json to upload.
-      - name: Replace the vcs suite's entry
+      - name: Replace the capability profile's entry
         if: steps.fetch.outputs.found == 'true'
         run: |
           set -euo pipefail

@@ -28,7 +28,8 @@ const (
 // Changed are the paths Base and Head differ in, sorted.
 func Changed() []string { return []string{"main.tf", "modules/net/main.tf"} }
 
-// The variables through which the vcs-lab job names one provider's lab.
+// The variables through which the vcs-provider-integration job names one
+// provider's lab.
 const (
 	// EnvHost is the API host, or Azure DevOps's organization URL.
 	EnvHost = "INFRAWEAVE_TEST_VCS_HOST"
