@@ -92,7 +92,7 @@ func DecodeReceipt(raw []byte) (Receipt, error) {
 	return r, nil
 }
 
-// Job is one entry of the FIPS matrix infraweave-lab matrix --fips prints.
+// Job is one entry of the FIPS matrix infraweave-lab matrix parallel-job-partitions --fips prints.
 type Job struct {
 	Shard                string `json:"shard"`
 	ParallelJobPartition string `json:"parallelJobPartition,omitempty"`

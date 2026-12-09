@@ -1,0 +1,1351 @@
+package ci
+
+import (
+	"cmp"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+)
+
+// Finding is one way the workflows break a rule.
+type Finding struct {
+	File, Job, Rule, Message string
+}
+
+func (f Finding) String() string {
+	return fmt.Sprintf("%s %s [%s]: %s", f.File, f.Job, f.Rule, f.Message)
+}
+
+// The rules, by the name a finding carries.
+const (
+	RuleCapabilityProfilesRun = "capability-profiles-run"
+	RuleNoLiteralCatalogue    = "no-literal-catalogue"
+	RuleOutputsDeclared       = "outputs-declared"
+	RuleGateNeeds             = "gate-needs"
+	RulePlanGated             = "plan-gated"
+	RuleOneGatingRun          = "one-gating-run"
+	RulePublishLanded         = "publish-landed"
+	RuleGoCache               = "go-cache"
+	RuleTimings               = "timings"
+	RuleFIPSFailClosed        = "fips-fail-closed"
+	RuleRecordsCollected      = "records-collected"
+	RuleCoverNames            = "cover-names"
+	RuleEvidence              = "evidence"
+	RuleProvisionedCleanup    = "provisioned-cleanup"
+	RuleMissReport            = "miss-report"
+	RuleScheduledGated        = "scheduled-gated"
+	RuleJobNames              = "job-names"
+)
+
+// config is what the rules hold the workflows to besides the workflows
+// themselves; Check takes the repository's.
+type config struct {
+	catalog *capabilityprofile.Catalog
+	// gateJobs are the jobs the gate needs, in order.
+	gateJobs []plan.GateJob
+	// planOutputs are the plan job's outputs.
+	planOutputs []string
+	// ownWorkflows are the pull-request capability profiles a workflow of
+	// their own runs, by ID, with its file name.
+	ownWorkflows map[string]string
+	// pullRequestWorkflows are exactly the workflows a pull request
+	// triggers.
+	pullRequestWorkflows []string
+	// scheduleExempt are scheduled workflows that run tests without a
+	// changed job: none has a capability profile file yet.
+	scheduleExempt []string
+	// unsettled are workflows whose job names and hand-written lists stay
+	// until the capability profile files give their runs a row.
+	unsettled []string
+	// timingsWorkflows are the workflows besides the gate that report
+	// their jobs' queue and run times.
+	timingsWorkflows []string
+	// versionControlProviders are the registry's provider IDs.
+	versionControlProviders []string
+	// testedWorkflows are the settled workflows that run tests, each named
+	// so that a test job the regular expressions stop recognising fails
+	// rather than leaving its name unchecked.
+	testedWorkflows []string
+}
+
+// testedWorkflows are the settled workflows with jobs that run tests.
+var testedWorkflows = []string{"quality-gate.yml", "vcs-provider-integration.yml", "scim-protocol-compliance.yml", "objectstore-cloud.yml"}
+
+// pullRequestWorkflows are the workflows a pull request triggers: the
+// gate, the title and dependency checks, and the SCIM protocol compliance
+// run, which runs its capability profile on the pull requests that touch
+// it. A workflow that goes takes its entry with it.
+var pullRequestWorkflows = []string{"dependency-review.yml", "pr-title-validation.yml", "quality-gate.yml", "scim-protocol-compliance.yml"}
+
+// scheduleExempt are the scheduled workflows that run tests with no
+// changed job: the object store drivers' cloud run, which has no
+// capability profile file. A workflow that goes takes its entry with it.
+var scheduleExempt = []string{"objectstore-cloud.yml"}
+
+// unsettledWorkflows keep their job names and their hand-written matrices
+// until the catalogue of capability profiles gives their runs a row:
+// nightly.yml's next-PostgreSQL and stress runs and vendors-upstream.yml's
+// release index run.
+var unsettledWorkflows = []string{"nightly.yml", "vendors-upstream.yml"}
+
+// scheduledLocalWorkflow is the scheduled workflow of the local machine's
+// runs that pull requests never start.
+const scheduledLocalWorkflow = "nightly.yml"
+
+// defaultConfig is the repository's configuration over c.
+func defaultConfig(c *capabilityprofile.Catalog) config {
+	return config{
+		catalog: c, gateJobs: plan.GateJobs, planOutputs: append(slices.Clone(plan.OutputNames), "image-matrix"),
+		ownWorkflows: plan.OwnWorkflows, pullRequestWorkflows: pullRequestWorkflows, scheduleExempt: scheduleExempt,
+		unsettled: unsettledWorkflows, timingsWorkflows: []string{scheduledLocalWorkflow},
+		versionControlProviders: lab.VersionControlProviders(), testedWorkflows: testedWorkflows,
+	}
+}
+
+type rule struct {
+	name  string
+	check func(*Workflows, *config) []Finding
+}
+
+var rules = []rule{
+	{RuleCapabilityProfilesRun, capabilityProfilesRun},
+	{RuleNoLiteralCatalogue, noLiteralCatalogue},
+	{RuleOutputsDeclared, outputsDeclared},
+	{RuleGateNeeds, gateNeeds},
+	{RulePlanGated, planGated},
+	{RuleOneGatingRun, oneGatingRun},
+	{RulePublishLanded, publishLanded},
+	{RuleGoCache, goCache},
+	{RuleTimings, timings},
+	{RuleFIPSFailClosed, fipsFailClosed},
+	{RuleRecordsCollected, recordsCollected},
+	{RuleCoverNames, coverNames},
+	{RuleEvidence, evidence},
+	{RuleProvisionedCleanup, provisionedCleanup},
+	{RuleMissReport, missReport},
+	{RuleScheduledGated, scheduledGated},
+	{RuleJobNames, jobNames},
+}
+
+// Rules are the rule names, in the order Check applies them.
+func Rules() []string {
+	names := make([]string, 0, len(rules))
+	for _, r := range rules {
+		names = append(names, r.name)
+	}
+	return names
+}
+
+// Check holds the workflows to the catalogue c and returns every finding,
+// sorted.
+func Check(w *Workflows, c *capabilityprofile.Catalog) []Finding {
+	cfg := defaultConfig(c)
+	return check(w, &cfg, Rules()...)
+}
+
+// check applies the rules named, with cfg.
+func check(w *Workflows, cfg *config, names ...string) []Finding {
+	var out []Finding
+	for _, r := range rules {
+		if !slices.Contains(names, r.name) {
+			continue
+		}
+		for _, f := range r.check(w, cfg) {
+			f.Rule = r.name
+			out = append(out, f)
+		}
+	}
+	slices.SortFunc(out, func(a, b Finding) int {
+		return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Job, b.Job), cmp.Compare(a.Rule, b.Rule), cmp.Compare(a.Message, b.Message))
+	})
+	return out
+}
+
+// findings collects one rule's findings.
+type findings []Finding
+
+func (fs *findings) add(file, job, format string, args ...any) {
+	*fs = append(*fs, Finding{File: file, Job: job, Message: fmt.Sprintf(format, args...)})
+}
+
+// gateJobName is the display name of the job every merge waits for.
+const gateJobName = "Quality gate"
+
+// gate returns the gate workflow, the one with a job named Quality gate,
+// and its gate job, or adds a finding.
+func gate(w *Workflows, fs *findings) (*Workflow, *Job) {
+	for _, wf := range w.Files {
+		for i := range wf.Jobs {
+			if wf.Jobs[i].Name == gateJobName {
+				return wf, &wf.Jobs[i]
+			}
+		}
+	}
+	fs.add("", "", "no workflow has a job named %s", gateJobName)
+	return nil, nil
+}
+
+// fromPlan is the matrix expression of a plan output.
+func fromPlan(output string) string { return "${{ fromJSON(needs.plan.outputs." + output + ") }}" }
+
+// planVerdict is the if of a job the plan output decides.
+func planVerdict(output string) string { return "needs.plan.outputs." + output + " == 'true'" }
+
+const (
+	matrixCapabilityProfile    = "${{ matrix.capabilityProfile }}"
+	matrixParallelJobPartition = "${{ matrix.parallelJobPartition }}"
+	matrixShard                = "${{ matrix.shard }}"
+	passedCondition            = "${{ !cancelled() && !contains(needs.*.result, 'failure') }}" //nolint:gosec // a GitHub Actions expression, not a credential
+	failedCondition            = "${{ !cancelled() && contains(needs.*.result, 'failure') }}"  //nolint:gosec // a GitHub Actions expression, not a credential
+)
+
+var (
+	// labRun is a step that runs infraweave-lab run, directly or through
+	// an args array. The miss report's reruns go through the base's own
+	// build, "$lab", and are not a test run of the job's.
+	labRun     = regexp.MustCompile(`infraweave-lab"? run |(?s)args=\(run .*infraweave-lab" "\$\{args\[@\]\}"`)
+	makeAccept = regexp.MustCompile(`\bmake accept`)
+	liveGoTest = regexp.MustCompile(`\bgo test\b[^\n]* -run '\^TestE2E`)
+	anyGoTest  = regexp.MustCompile(`\bgo test\b`)
+	labChanged = regexp.MustCompile(`infraweave-lab"? changed `)
+	// goCommand is a step that builds or tests Go, directly or through
+	// make or infraweave-lab.
+	goCommand = regexp.MustCompile(`(^|[\s"(;&|])(go|make) |infraweave-lab`)
+	labMtimes = regexp.MustCompile(`infraweave-lab"? mtimes`)
+	labDown   = regexp.MustCompile(`infraweave-lab"? down --directory`)
+	// literalProfile and variableProfile are a run's --capability-profile.
+	literalProfile  = regexp.MustCompile(`--capability-profile ([a-z0-9][a-z0-9-]*)`)
+	variableProfile = regexp.MustCompile(`--capability-profile "\$(\w+)"`)
+	literalHosting  = regexp.MustCompile(`--hosting-environment ([a-z0-9][a-z0-9-]*)`)
+	partitionFlag   = regexp.MustCompile(`--parallel-job-partition "\$(\w+)"`)
+	directoryFlag   = regexp.MustCompile(`--directory ("[^"]*"|\S+)`)
+)
+
+// runsProfile reports whether s runs the capability profile name by its
+// literal name.
+func runsProfile(s Step, name string) bool {
+	return regexp.MustCompile(`--capability-profile ` + regexp.QuoteMeta(name) + `(\s|$)`).MatchString(s.Run)
+}
+
+// fromMatrix reports whether the flag re captures takes a variable s's env
+// sets to value.
+func fromMatrix(s Step, re *regexp.Regexp, value string) bool {
+	m := re.FindStringSubmatch(s.Run)
+	return m != nil && s.Env[m[1]] == value
+}
+
+// gateMatrix are the definitions the gate's capability-profiles matrix
+// lists.
+func (cfg *config) gateMatrix() []capabilityprofile.Definition {
+	var out []capabilityprofile.Definition
+	for _, d := range cfg.catalog.Definitions() {
+		if plan.InGateMatrixBeside(d, cfg.ownWorkflows) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// profilesRun are the definitions the job's steps run: by literal name,
+// in the hosting environment the step names or on the local machine, or
+// by the capability-profiles matrix.
+func (cfg *config) profilesRun(j *Job) []capabilityprofile.Definition {
+	var out []capabilityprofile.Definition
+	for _, s := range j.Steps {
+		if !labRun.MatchString(s.Run) && !makeAccept.MatchString(s.Run) {
+			continue
+		}
+		hosting := capabilityprofile.HostingEnvironmentLocalMachine
+		if m := literalHosting.FindStringSubmatch(s.Run); m != nil {
+			hosting = m[1]
+		}
+		for _, m := range literalProfile.FindAllStringSubmatch(s.Run, -1) {
+			if d, err := cfg.catalog.Definition(hosting, m[1]); err == nil && !slices.ContainsFunc(out, func(o capabilityprofile.Definition) bool { return o.ID() == d.ID() }) {
+				out = append(out, d)
+			}
+		}
+		if j.MatrixExpression() == fromPlan(plan.OutputCapabilityProfiles) && fromMatrix(s, variableProfile, matrixCapabilityProfile) {
+			out = append(out, cfg.gateMatrix()...)
+		}
+	}
+	return out
+}
+
+// gherkinJobs are the gate workflow's jobs that run the pull-request
+// gherkin feature scenarios outside FIPS: those of the parallel job
+// partitions, of the capability-profiles matrix and of the deployed
+// target.
+func gherkinJobs(g *Workflow) []string {
+	var ids []string
+	for _, j := range g.Jobs {
+		switch {
+		case j.MatrixExpression() == fromPlan(plan.OutputParallelJobPartitions),
+			j.MatrixExpression() == fromPlan(plan.OutputCapabilityProfiles),
+			strings.Contains(j.If, "needs.plan.outputs."+plan.OutputDeployedServerJourneys+" "):
+			ids = append(ids, j.ID)
+		}
+	}
+	return ids
+}
+
+// narrowsByFeature reports a step that narrows a run to features or
+// records a feature map: a run is a whole capability profile or parallel
+// job partition.
+func narrowsByFeature(s Step) bool {
+	return strings.Contains(s.Run, "-features") || s.Env["FEATURES"] != "" || strings.HasPrefix(s.With["name"], "features-")
+}
+
+// capabilityProfilesRun holds each pull-request capability profile to a
+// job that runs it: its own workflow's, or the gate's job for its kind.
+func capabilityProfilesRun(w *Workflows, cfg *config) []Finding {
+	var fs findings
+	g, _ := gate(w, &fs)
+	if g == nil {
+		return fs
+	}
+	for _, d := range cfg.catalog.Definitions() {
+		if d.RunTriggerCadence != capabilityprofile.CadencePullRequest {
+			continue
+		}
+		if file, own := cfg.ownWorkflows[d.ID()]; own {
+			ownWorkflowRuns(w, cfg, &fs, d, file)
+			continue
+		}
+		var (
+			kind  string
+			found = func(j *Job) bool { return false }
+		)
+		switch {
+		case plan.PlacedInParallelJobPartitions(d):
+			kind = "the parallel job partitions' matrix"
+			found = func(j *Job) bool {
+				return j.MatrixExpression() == fromPlan(plan.OutputParallelJobPartitions) &&
+					slices.ContainsFunc(j.Steps, func(s Step) bool {
+						return runsProfile(s, d.Name) && fromMatrix(s, partitionFlag, matrixParallelJobPartition)
+					})
+			}
+		case d.Runs == capabilityprofile.RunsGoPackages:
+			kind = "a job under the plan's " + plan.OutputGoTests + " verdict"
+			found = func(j *Job) bool {
+				return strings.Contains(j.If, "needs.plan.outputs."+plan.OutputGoTests+" ") && slices.ContainsFunc(j.Steps, func(s Step) bool {
+					return runsProfile(s, d.Name) && !strings.Contains(s.Run, "--plan") && strings.Contains(s.Run, "INFRAWEAVE_TEST_READS")
+				})
+			}
+		case d.Target == capabilityprofile.TargetDeployed:
+			kind = "a job under the plan's " + plan.OutputDeployedServerJourneys + " verdict, under --fips"
+			found = func(j *Job) bool {
+				return strings.Contains(j.If, "needs.plan.outputs."+plan.OutputDeployedServerJourneys+" ") && slices.ContainsFunc(j.Steps, func(s Step) bool {
+					return runsProfile(s, d.Name) && strings.Contains(s.Run, "--fips")
+				})
+			}
+		default:
+			kind = "the capability-profiles matrix, under --fips"
+			if !plan.InGateMatrixBeside(d, cfg.ownWorkflows) {
+				fs.add(g.File, "", "no job runs %s: it is no capability profile of the gate's matrix", d.ID())
+				continue
+			}
+			found = func(j *Job) bool {
+				return j.MatrixExpression() == fromPlan(plan.OutputCapabilityProfiles) && slices.ContainsFunc(j.Steps, func(s Step) bool {
+					return fromMatrix(s, variableProfile, matrixCapabilityProfile) && strings.Contains(s.Run, "--fips")
+				})
+			}
+		}
+		i := slices.IndexFunc(g.Jobs, func(j Job) bool { return found(&j) })
+		if i < 0 {
+			fs.add(g.File, "", "no job runs %s as %s", d.ID(), kind)
+			continue
+		}
+		runsWhole(&fs, g.File, &g.Jobs[i], d)
+	}
+	if m := slices.IndexFunc(g.Jobs, func(j Job) bool { return j.MatrixExpression() == fromPlan(plan.OutputCapabilityProfiles) }); m >= 0 {
+		j := g.Jobs[m]
+		if j.TimeoutMinutes != "${{ matrix.timeout }}" || !strings.Contains(j.Name, matrixCapabilityProfile) {
+			fs.add(g.File, j.ID, "the capability-profiles matrix's job takes timeout %q and name %q, not the matrix's", j.TimeoutMinutes, j.Name)
+		}
+		for _, s := range j.Steps {
+			if strings.Contains(s.If, "matrix.capabilityProfile") || strings.Contains(s.If, "matrix.hostingEnvironment") {
+				fs.add(g.File, j.ID, "step %q runs on a capability profile's name, %q, not on its provisioned test infrastructure", s.Name, s.If)
+			}
+		}
+	}
+	return fs
+}
+
+// ownWorkflowRuns holds d to the pull request workflow file that runs it.
+func ownWorkflowRuns(w *Workflows, cfg *config, fs *findings, d capabilityprofile.Definition, file string) {
+	wf := w.File(file)
+	switch {
+	case wf == nil:
+		fs.add(file, "", "%s runs in %s, which does not exist", d.ID(), file)
+	case !slices.Contains(cfg.pullRequestWorkflows, file) || !wf.Triggers["pull_request"]:
+		fs.add(file, "", "%s runs in %s, which is no pull request workflow", d.ID(), file)
+	case !slices.ContainsFunc(wf.Jobs, func(j Job) bool {
+		return slices.ContainsFunc(j.Steps, func(s Step) bool {
+			return runsProfile(s, d.Name) || strings.Contains(s.Run, "CAPABILITY_PROFILE="+d.Name)
+		})
+	}):
+		fs.add(file, "", "no job of %s runs %s", file, d.ID())
+	}
+}
+
+// runsWhole holds the job running d to a whole run: no feature narrowing,
+// and Docker required on local-testcontainers, where a gherkin feature
+// scenario skipped for want of a daemon would pass unseen.
+func runsWhole(fs *findings, file string, j *Job, d capabilityprofile.Definition) {
+	for _, s := range j.Steps {
+		if narrowsByFeature(s) {
+			fs.add(file, j.ID, "step %q narrows %s to features or records a feature map", s.Name, d.ID())
+		}
+	}
+	if d.ProvisionedTestInfrastructure == capabilityprofile.InfrastructureLocalTestcontainers &&
+		!slices.ContainsFunc(j.Steps, func(s Step) bool {
+			return labRun.MatchString(s.Run) && s.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
+		}) {
+		fs.add(file, j.ID, "the run of %s does not require Docker (INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1')", d.ID())
+	}
+}
+
+// noLiteralCatalogue refuses a matrix that lists a capability profile, a
+// parallel job partition or a version control provider by hand: each
+// comes from infraweave-lab matrix. The hosting environments are the
+// taxonomy's fixed values and may be literal.
+func noLiteralCatalogue(w *Workflows, cfg *config) []Finding {
+	var fs findings
+	names := map[string]string{}
+	for _, d := range cfg.catalog.Definitions() {
+		names[d.Name] = "capability profile"
+	}
+	for _, q := range cfg.catalog.Placement().ParallelJobPartitions {
+		names[q.Name] = "parallel job partition"
+	}
+	for _, p := range cfg.versionControlProviders {
+		names[p] = "version control provider"
+	}
+	for _, wf := range w.Files {
+		if slices.Contains(cfg.unsettled, wf.File) {
+			continue
+		}
+		for _, j := range wf.Jobs {
+			if j.Matrix.Kind != yaml.MappingNode {
+				continue
+			}
+			literals(&j.Matrix, false, func(v string) {
+				if what, ok := names[v]; ok {
+					fs.add(wf.File, j.ID, "the matrix lists %s %s by hand, not from infraweave-lab matrix", what, v)
+				}
+			})
+		}
+	}
+	return fs
+}
+
+// literals calls fn with every scalar value under n, keys left out.
+func literals(n *yaml.Node, key bool, fn func(string)) {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		if !key {
+			fn(n.Value)
+		}
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			literals(n.Content[i+1], false, fn)
+		}
+	case yaml.SequenceNode, yaml.DocumentNode:
+		for _, c := range n.Content {
+			literals(c, false, fn)
+		}
+	case yaml.AliasNode:
+	}
+}
+
+var planOutputRef = regexp.MustCompile(`needs\.plan\.outputs\.([a-z0-9-]+)`)
+
+// outputsDeclared holds the plan job's outputs to the plan's: each one
+// the plan writes is declared from its step, and read by some job.
+func outputsDeclared(w *Workflows, cfg *config) []Finding {
+	var fs findings
+	g, _ := gate(w, &fs)
+	if g == nil {
+		return fs
+	}
+	p := g.Job("plan")
+	if p == nil {
+		fs.add(g.File, "plan", "the gate workflow has no plan job")
+		return fs
+	}
+	declared := slices.Sorted(mapKeys(p.Outputs))
+	want := slices.Sorted(slices.Values(cfg.planOutputs))
+	if !slices.Equal(declared, want) {
+		fs.add(g.File, p.ID, "the plan job declares outputs %v, not the plan's %v", declared, want)
+	}
+	for name, v := range p.Outputs {
+		if v != "${{ steps.plan.outputs."+name+" }}" {
+			fs.add(g.File, p.ID, "output %s is %q, not the plan step's", name, v)
+		}
+	}
+	read := map[string]bool{}
+	for _, m := range planOutputRef.FindAllStringSubmatch(g.Raw, -1) {
+		read[m[1]] = true
+	}
+	if got := slices.Sorted(mapKeys(read)); !slices.Equal(got, declared) {
+		fs.add(g.File, "", "the jobs read plan outputs %v; the plan job declares %v", got, declared)
+	}
+	if !slices.ContainsFunc(p.Steps, func(s Step) bool {
+		return s.ID == "plan" && strings.Contains(s.Run, `plan --head "$GITHUB_SHA"`) &&
+			regexp.MustCompile(`plan --read "\$plan" --format github-output \| tee -a "\$GITHUB_OUTPUT"`).MatchString(s.Run)
+	}) {
+		fs.add(g.File, p.ID, "no step plan plans the merge commit and writes the plan's github-output to GITHUB_OUTPUT")
+	}
+	return fs
+}
+
+func mapKeys[V any](m map[string]V) func(func(string) bool) {
+	return func(yield func(string) bool) {
+		for k := range m {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}
+
+// reports are the gate workflow's report jobs, which never decide a
+// merge.
+var reports = []string{"timings", "misses"}
+
+// gateNeeds holds the gate job to plan.GateJobs and the plan's
+// expression, and every other job to something the gate waits for.
+func gateNeeds(w *Workflows, cfg *config) []Finding {
+	var fs findings
+	g, gj := gate(w, &fs)
+	if g == nil {
+		return fs
+	}
+	want := make([]string, 0, len(cfg.gateJobs))
+	for _, j := range cfg.gateJobs {
+		want = append(want, j.Job)
+	}
+	if !slices.Equal(gj.Needs, want) {
+		fs.add(g.File, gj.ID, "the gate needs %v, not the plan's gate jobs %v", gj.Needs, want)
+	}
+	reached := map[string]bool{}
+	var walk func(ids []string)
+	walk = func(ids []string) {
+		for _, id := range ids {
+			if j := g.Job(id); j != nil && !reached[id] {
+				reached[id] = true
+				walk(j.Needs)
+			}
+		}
+	}
+	walk(gj.Needs)
+	for _, j := range g.Jobs {
+		if j.ID != gj.ID && !slices.Contains(reports, j.ID) && !reached[j.ID] {
+			fs.add(g.File, j.ID, "the gate passes without %s", j.ID)
+		}
+	}
+	if gj.If != "always()" {
+		fs.add(g.File, gj.ID, "the gate runs under %q, not always()", gj.If)
+	}
+	expr := "${{ " + plan.GateExpressionFor(cfg.gateJobs) + " }}"
+	if !slices.ContainsFunc(gj.Steps, func(s Step) bool { return s.If == expr && strings.Contains(s.Run, "exit 1") }) {
+		fs.add(g.File, gj.ID, "no step of the gate fails under the plan's gate expression")
+	}
+	for _, gjob := range cfg.gateJobs {
+		j := g.Job(gjob.Job)
+		if j == nil {
+			fs.add(g.File, gjob.Job, "gate job %s does not exist", gjob.Job)
+			continue
+		}
+		if gjob.Output == "" && j.If != "" && j.If != "always()" && j.If != passedCondition {
+			fs.add(g.File, j.ID, "%s runs on every pull request, yet under %q", j.ID, j.If)
+		}
+	}
+	return fs
+}
+
+// planGated holds each gate job the plan may leave out to the plan's
+// verdict for it: it needs plan, runs under that output alone, and needs
+// nothing else but the jobs whose artifacts it downloads.
+func planGated(w *Workflows, cfg *config) []Finding {
+	var fs findings
+	g, _ := gate(w, &fs)
+	if g == nil {
+		return fs
+	}
+	for _, gjob := range cfg.gateJobs {
+		j := g.Job(gjob.Job)
+		if gjob.Output == "" || j == nil {
+			continue
+		}
+		if !slices.Contains(j.Needs, "plan") || j.If != planVerdict(gjob.Output) {
+			fs.add(g.File, j.ID, "%s runs under %q after %v, not under the plan's %s", j.ID, j.If, j.Needs, gjob.Output)
+		}
+		for _, n := range j.Needs {
+			if n == "plan" {
+				continue
+			}
+			if dep := g.Job(n); dep == nil || !downloadsFrom(j, dep) {
+				fs.add(g.File, j.ID, "%s waits for %s, whose artifacts it does not download", j.ID, n)
+			}
+		}
+	}
+	// A job outside the gate's list decides its own run only by the plan
+	// or by the results of the jobs it collects.
+	fixed := map[string]string{"coverage": passedCondition, "maps": passedCondition, "misses": failedCondition, "timings": "${{ !cancelled() }}"}
+	for _, j := range g.Jobs {
+		want, ok := fixed[j.ID]
+		switch {
+		case j.If == "" || j.Name == gateJobName || j.ID == "fips-only":
+		case ok && j.If != want:
+			fs.add(g.File, j.ID, "%s runs under %q, not %q", j.ID, j.If, want)
+		case !ok && !strings.HasPrefix(j.If, "needs.plan.outputs."):
+			fs.add(g.File, j.ID, "%s runs under %q, which the plan does not decide", j.ID, j.If)
+		}
+	}
+	return fs
+}
+
+// downloadsFrom reports whether j downloads an artifact dep uploads.
+func downloadsFrom(j, dep *Job) bool {
+	for _, d := range j.Downloads() {
+		pattern := cmp.Or(d.With["pattern"], d.With["name"])
+		if slices.ContainsFunc(dep.Uploads(), func(u Step) bool { return matches(pattern, u.With["name"]) }) {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	// testCommand is a step that runs tests.
+	testCommand = regexp.MustCompile(`\bgo test\b|\bmake (test|accept)\b|infraweave-lab"? (run|unit) `)
+	prMerge     = regexp.MustCompile(`\bgh pr merge\b`)
+)
+
+// oneGatingRun holds the pull request's run to being the only gating run:
+// the gate runs on pull requests alone, only the listed workflows run on
+// them, nothing runs on a merge queue or a pull request target, nothing
+// merges a pull request, and a push runs no test.
+func oneGatingRun(w *Workflows, cfg *config) []Finding {
+	var fs findings
+	g, _ := gate(w, &fs)
+	if g != nil && (len(g.Triggers) != 1 || !g.Triggers["pull_request"]) {
+		fs.add(g.File, "", "the gate workflow runs on %v, not pull requests alone", slices.Sorted(mapKeys(g.Triggers)))
+	}
+	for _, file := range cfg.pullRequestWorkflows {
+		if w.File(file) == nil {
+			fs.add(file, "", "pullRequestWorkflows names %s, which does not exist", file)
+		}
+	}
+	for _, wf := range w.Files {
+		if wf.Triggers["pull_request"] != slices.Contains(cfg.pullRequestWorkflows, wf.File) {
+			fs.add(wf.File, "", "%s runs on pull requests: %t; pullRequestWorkflows lists it: %t",
+				wf.File, wf.Triggers["pull_request"], slices.Contains(cfg.pullRequestWorkflows, wf.File))
+		}
+		for _, event := range []string{"pull_request_target", "merge_group"} {
+			if wf.Triggers[event] {
+				fs.add(wf.File, "", "%s runs on %s", wf.File, event)
+			}
+		}
+		for _, j := range wf.Jobs {
+			for _, s := range j.Steps {
+				if prMerge.MatchString(s.Run) {
+					fs.add(wf.File, j.ID, "step %q merges a pull request", s.Name)
+				}
+				if wf.Triggers["push"] && testCommand.MatchString(s.Run) {
+					fs.add(wf.File, j.ID, "a push runs tests in step %q: the pull request's run tested the tree", s.Name)
+				}
+			}
+		}
+	}
+	return fs
+}
+
+var mapsLanded = regexp.MustCompile(`infraweave-lab"? maps landed `)
+
+// publishLanded holds the push to main to publishing what the landed pull
+// request's run recorded, under the names the gate uploads and the plan,
+// baseline fetch and go-cache read.
+func publishLanded(w *Workflows, cfg *config) []Finding {
+	var fs findings
+	g, _ := gate(w, &fs)
+	var p *Workflow
+	var find *Job
+	for _, wf := range w.Files {
+		for i := range wf.Jobs {
+			if wf.Triggers["push"] && wf.Jobs[i].Runs(mapsLanded) {
+				p, find = wf, &wf.Jobs[i]
+			}
+		}
+	}
+	if g == nil || p == nil {
+		fs.add("", "", "no workflow on push runs infraweave-lab maps landed")
+		return fs
+	}
+	if !slices.ContainsFunc(find.Steps, func(s Step) bool {
+		return s.ID == "find" && strings.Contains(s.Run, `maps landed --commit "$GITHUB_SHA" --output "$GITHUB_OUTPUT"`)
+	}) {
+		fs.add(p.File, find.ID, "no step find takes the landed run of the pushed commit into GITHUB_OUTPUT")
+	}
+	if find.Runs(regexp.MustCompile(`\bgh api\b`)) {
+		fs.add(p.File, find.ID, "the run is looked up in shell beside maps landed")
+	}
+	for _, j := range p.Jobs {
+		if j.ID != find.ID && !slices.Equal(j.Needs, []string{find.ID}) {
+			fs.add(p.File, j.ID, "%s publishes after %v, not after the found run alone", j.ID, j.Needs)
+		}
+	}
+	type upload struct{ name, pathSuffix string }
+	published := []upload{{"selection-maps-${{ github.sha }}", "/reads.json"}, {"coverage-baseline-${{ github.sha }}", ""}}
+	for _, u := range published {
+		for _, wf := range []*Workflow{g, p} {
+			if !slices.ContainsFunc(wf.Jobs, func(j Job) bool {
+				return slices.ContainsFunc(j.Uploads(), func(s Step) bool {
+					return s.With["name"] == u.name && s.With["retention-days"] == "90" && (wf == g || strings.HasSuffix(s.With["path"], u.pathSuffix))
+				})
+			}) {
+				fs.add(wf.File, "", "no job uploads %s for 90 days", u.name)
+			}
+		}
+	}
+	for _, want := range []struct {
+		what string
+		ok   func(Step) bool
+	}{
+		{"rekeys the read map to the pushed commit and joins no misses", func(s Step) bool {
+			return strings.Contains(s.Run, " maps publish ") && strings.Contains(s.Run, `--commit "$GITHUB_SHA"`) && !strings.Contains(s.Run, "--misses")
+		}},
+		{"rekeys the coverage baseline to the pushed commit", func(s Step) bool {
+			return strings.Contains(s.Run, " baseline publish ") && strings.Contains(s.Run, `--commit "$GITHUB_SHA"`)
+		}},
+		{"checks the newest maps whatever it published", func(s Step) bool { return strings.Contains(s.Run, `infraweave-lab" maps check`) && s.If == "" }},
+	} {
+		if !slices.ContainsFunc(p.Jobs, func(j Job) bool { return slices.ContainsFunc(j.Steps, want.ok) }) {
+			fs.add(p.File, "", "the publish workflow no longer %s", want.what)
+		}
+	}
+	if regexp.MustCompile(`selector-misses-`).MatchString(p.Raw) {
+		fs.add(p.File, "", "the publish workflow joins confirmed misses")
+	}
+	publishesCaches(&fs, g, p)
+	return fs
+}
+
+// publishesCaches holds the publish workflow to saving, from the landed
+// run's packs, every Go cache the gate's jobs pack, under the keys
+// go-cache restores.
+func publishesCaches(fs *findings, g, p *Workflow) {
+	caches := slices.IndexFunc(p.Jobs, func(j Job) bool {
+		return slices.ContainsFunc(j.Steps, func(s Step) bool { return strings.HasPrefix(s.Uses, "actions/cache/save@") })
+	})
+	if caches < 0 {
+		fs.add(p.File, "", "the publish workflow saves no Go cache")
+		return
+	}
+	cj := &p.Jobs[caches]
+	if got, want := savedSystems(cj), packedSystems(g); !slices.Equal(got, want) {
+		fs.add(p.File, cj.ID, "the publish workflow saves the Go caches of %v; the gate's jobs pack %v", got, want)
+	}
+	if !slices.ContainsFunc(cj.Steps, func(s Step) bool {
+		return s.ID == "unpack" && strings.Contains(s.Run, `pattern="go-cache-$KIND-$RUNNER_OS-$RUNNER_ARCH-*"`) &&
+			strings.Contains(s.Run, `GOCACHE="$RUNNER_TEMP/lab-cache" go build`) && strings.Contains(s.Run, `gocache unpack --directory "$build"`)
+	}) {
+		fs.add(p.File, cj.ID, "no step unpack unpacks the landed run's packs of the job's system and kind into a cache infraweave-lab's build stays out of")
+	}
+	for key, path := range SavedCaches {
+		if !slices.ContainsFunc(cj.Steps, func(s Step) bool {
+			return strings.HasPrefix(s.Uses, "actions/cache/save@") && s.With["key"] == key && s.With["path"] == path
+		}) {
+			fs.add(p.File, cj.ID, "the publish workflow does not save %s from %s", key, path)
+		}
+	}
+}
+
+// savedSystems are the "<os> <kind>" legs of the publish workflow's cache
+// job.
+func savedSystems(j *Job) []string {
+	var out []string
+	if j.Matrix.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(j.Matrix.Content); i += 2 {
+		if j.Matrix.Content[i].Value != "include" {
+			continue
+		}
+		for _, leg := range j.Matrix.Content[i+1].Content {
+			var l struct{ OS, Kind string }
+			_ = leg.Decode(&l) // a leg of another shape names no system
+			out = append(out, l.OS+" "+l.Kind)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// packedSystems are the "<os> <kind>" of every gate job that packs the Go
+// cache it used, its runner's system or each of its matrix's os values.
+func packedSystems(g *Workflow) []string {
+	var out []string
+	for _, j := range g.Jobs {
+		i := slices.IndexFunc(j.Steps, func(s Step) bool { return s.Uses == "./.github/actions/go-cache-pack" })
+		if i < 0 {
+			continue
+		}
+		kind := cmp.Or(j.Steps[i].With["kind"], "go")
+		systems := []string{j.RunsOn}
+		if j.RunsOn == "${{ matrix.os }}" {
+			systems = matrixValues(&j.Matrix, "os")
+		}
+		for _, os := range systems {
+			out = append(out, os+" "+kind)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// matrixValues are a literal matrix's values of key.
+func matrixValues(m *yaml.Node, key string) []string {
+	if m.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return scalars(*m.Content[i+1])
+		}
+	}
+	return nil
+}
+
+// goCache holds every Go job of a workflow that runs tests to main's
+// caches in place of setup-go's, so Go's test cache replays what did not
+// change, and the jobs that pack what they used to the order that keeps Go's test
+// cache replaying unchanged packages.
+func goCache(w *Workflows, _ *config) []Finding {
+	var fs findings
+	g, _ := gate(w, &fs)
+	var goPackers []string
+	var goPackerIf string
+	for _, wf := range w.Files {
+		if !slices.ContainsFunc(wf.Jobs, func(j Job) bool { return j.Runs(testCommand) }) {
+			continue
+		}
+		for _, j := range wf.Jobs {
+			setup := slices.IndexFunc(j.Steps, func(s Step) bool { return strings.HasPrefix(s.Uses, "actions/setup-go@") })
+			if setup < 0 {
+				continue
+			}
+			if j.Steps[setup].With["cache"] != "false" {
+				fs.add(wf.File, j.ID, "setup-go restores its own cache")
+			}
+			if jobTimingsOnly(&j) || !slices.ContainsFunc(j.Steps[setup+1:], func(s Step) bool { return goCommand.MatchString(s.Run) }) {
+				continue
+			}
+			if setup+1 >= len(j.Steps) || j.Steps[setup+1].Uses != "./.github/actions/go-cache" {
+				fs.add(wf.File, j.ID, "main's Go cache is not restored straight after setting up Go")
+				continue
+			}
+			kind := cmp.Or(j.Steps[setup+1].With["kind"], "go")
+			if (kind == "fips") != strings.Contains(j.Name, "fips=true") {
+				fs.add(wf.File, j.ID, "the job named %q restores main's %s cache", j.Name, kind)
+			}
+			pack := slices.IndexFunc(j.Steps, func(s Step) bool { return s.Uses == "./.github/actions/go-cache-pack" })
+			if pack < 0 {
+				continue
+			}
+			packs(&fs, wf.File, &j, kind, pack)
+			if wf == g && kind == "go" {
+				goPackers = append(goPackers, j.ID)
+				if goPackerIf != "" && goPackerIf != j.If {
+					fs.add(wf.File, j.ID, "%s packs main's go cache under %q; %v pack it under %q: a system's cache is packed from all its jobs or none",
+						j.ID, j.If, goPackers[:len(goPackers)-1], goPackerIf)
+				}
+				goPackerIf = j.If
+			}
+		}
+	}
+	return fs
+}
+
+// packs holds a job that packs the cache entries it used: aged straight
+// after the module downloads, each file stamped with its content's time
+// before the first test, every package tested, packed under its kind as
+// the last step.
+func packs(fs *findings, file string, j *Job, kind string, pack int) {
+	steps := j.Steps
+	download := slices.IndexFunc(steps, func(s Step) bool { return s.Uses == "./.github/actions/go-mod-download" })
+	age := slices.IndexFunc(steps, func(s Step) bool { return s.Uses == "./.github/actions/go-cache-age" })
+	if download < 0 || age != download+1 {
+		fs.add(file, j.ID, "main's cache entries are not aged straight after the module downloads")
+	}
+	if pack != len(steps)-1 || cmp.Or(steps[pack].With["kind"], "go") != kind || steps[pack].With["name"] == "" {
+		fs.add(file, j.ID, "the job does not pack its %s cache entries, named, as its last step", kind)
+	}
+	checkout := slices.IndexFunc(steps, func(s Step) bool { return strings.HasPrefix(s.Uses, "actions/checkout@") })
+	stamp := slices.IndexFunc(steps, func(s Step) bool { return labMtimes.MatchString(s.Run) })
+	tests := slices.IndexFunc(steps, func(s Step) bool { return s.ID == "suite" || testCommand.MatchString(s.Run) })
+	if checkout < 0 || stamp < checkout || tests < stamp {
+		fs.add(file, j.ID, "the tests run before each file is stamped with its content's time: checkout %d, mtimes %d, tests %d", checkout, stamp, tests)
+	}
+	for _, s := range steps {
+		if testCommand.MatchString(s.Run) && (s.Env["PACKAGES"] != "" || strings.Contains(s.Run, "--plan")) {
+			fs.add(file, j.ID, "step %q narrows the packages it tests on the cache it packs", s.Name)
+		}
+	}
+}
+
+// jobTimingsOnly reports a job that checks out sparsely for
+// tools/jobtimings, which builds from the standard library alone.
+func jobTimingsOnly(j *Job) bool {
+	return slices.ContainsFunc(j.Steps, func(s Step) bool {
+		return strings.HasPrefix(s.Uses, "actions/checkout@") && strings.Contains(s.With["sparse-checkout"], "tools/jobtimings")
+	})
+}
+
+const jobTimingsAction = "./.github/actions/job-timings"
+
+// timings holds the gate and the scheduled local workflow, and any other
+// that reports timings, to a timings job after every other job.
+func timings(w *Workflows, cfg *config) []Finding {
+	var fs findings
+	g, _ := gate(w, &fs)
+	var required []string
+	if g != nil {
+		required = append(required, g.File)
+	}
+	required = append(required, cfg.timingsWorkflows...)
+	for _, wf := range w.Files {
+		uses := slices.ContainsFunc(wf.Jobs, func(j Job) bool {
+			return slices.ContainsFunc(j.Steps, func(s Step) bool { return s.Uses == jobTimingsAction })
+		})
+		if !uses && !slices.Contains(required, wf.File) {
+			continue
+		}
+		t := wf.Job("timings")
+		if t == nil || !slices.ContainsFunc(t.Steps, func(s Step) bool { return s.Uses == jobTimingsAction }) || t.If != "${{ !cancelled() }}" {
+			fs.add(wf.File, "timings", "no timings job writes the jobs' queue and run times whatever their result")
+			continue
+		}
+		others := slices.DeleteFunc(wf.IDs(), func(id string) bool { return id == "timings" })
+		if got := slices.Sorted(slices.Values(t.Needs)); !slices.Equal(got, slices.Sorted(slices.Values(others))) {
+			fs.add(wf.File, "timings", "timings needs %v, not every other job %v", got, others)
+		}
+	}
+	for _, file := range cfg.timingsWorkflows {
+		if w.File(file) == nil {
+			fs.add(file, "", "%s does not exist", file)
+		}
+	}
+	return fs
+}
+
+// fipsFailClosed holds the FIPS jobs to the plan's verdict and fips-only to
+// failing unless every selected FIPS job passed with its receipt.
+func fipsFailClosed(w *Workflows, cfg *config) []Finding {
+	var fs findings
+	g, _ := gate(w, &fs)
+	if g == nil {
+		return fs
+	}
+	shards := slices.IndexFunc(g.Jobs, func(j Job) bool { return j.MatrixExpression() == fromPlan(plan.OutputFIPSPartitions) })
+	unit := slices.IndexFunc(g.Jobs, func(j Job) bool { return j.If == planVerdict(plan.OutputFIPS) })
+	only := g.Job("fips-only")
+	if shards < 0 || unit < 0 || only == nil {
+		fs.add(g.File, "", "the gate workflow lacks the FIPS shards' matrix job, the FIPS unit job under the plan's fips verdict or fips-only")
+		return fs
+	}
+	s, u := &g.Jobs[shards], &g.Jobs[unit]
+	if s.FailFast != "false" || !slices.Equal(s.Needs, []string{"plan"}) || s.If != planVerdict(plan.OutputFIPSPartitionsAny) {
+		fs.add(g.File, s.ID, "the FIPS shards run under %q after %v with fail-fast %q: not every selected shard runs", s.If, s.Needs, s.FailFast)
+	}
+	if !slices.Equal(u.Needs, []string{"plan"}) || !u.Runs(regexp.MustCompile(`\bmake test FIPS=1\n`)) {
+		fs.add(g.File, u.ID, "the FIPS unit job does not run make test FIPS=1 after the plan alone")
+	}
+	var profiles []string
+	for _, sh := range plan.ParallelJobPartitionMatrix(cfg.catalog.Placement(), true, nil)["include"] {
+		if !slices.Contains(profiles, sh.CapabilityProfile) {
+			profiles = append(profiles, sh.CapabilityProfile)
+		}
+	}
+	if !slices.ContainsFunc(s.Steps, func(st Step) bool {
+		named := !slices.ContainsFunc(profiles, func(p string) bool { return !runsProfile(st, p) })
+		return st.ID == "suite" && named && st.Env["SHARD"] == matrixShard && fromMatrix(st, partitionFlag, matrixParallelJobPartition) &&
+			st.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1" && st.Env["INFRAWEAVE_ACCEPT_PROGRESS"] == "1" && strings.Contains(st.Run, `infraweave-lab" progress `) &&
+			strings.Contains(st.Run, "--fips") && !narrowsByFeature(st)
+	}) {
+		fs.add(g.File, s.ID, "no step suite runs each shard's capability profile %v, its whole parallel job partition, under --fips with Docker required and progress", profiles)
+	}
+	for _, j := range []*Job{u, s} {
+		if !slices.ContainsFunc(j.Steps, func(st Step) bool { return st.ID == "suite" && st.If == "" && st.ContinueOnError == "" }) {
+			fs.add(g.File, j.ID, "the job can skip or ignore its tests")
+		}
+		if !slices.ContainsFunc(j.Uploads(), func(st Step) bool {
+			return st.If == "always()" && st.With["if-no-files-found"] == "error" &&
+				strings.HasPrefix(st.With["name"], "fips-result-") && strings.Contains(st.With["name"], "github.run_attempt")
+		}) {
+			fs.add(g.File, j.ID, "the job can omit its execution receipt, unique to the attempt")
+		}
+	}
+	fipsOnly(&fs, g.File, only, u, s)
+	return fs
+}
+
+// fipsOnly holds fips-only to running after any result of the FIPS jobs
+// and failing unless each selected one left its receipt.
+func fipsOnly(fs *findings, file string, only, u, s *Job) {
+	if only.If != "always()" {
+		fs.add(file, only.ID, "fips-only runs under %q, not after failures and skips", only.If)
+	}
+	if got, want := slices.Sorted(slices.Values(only.Needs)), slices.Sorted(slices.Values([]string{"plan", u.ID, s.ID})); !slices.Equal(got, want) {
+		fs.add(file, only.ID, "fips-only needs %v, not %v", got, want)
+	}
+	if !slices.ContainsFunc(only.Steps, func(st Step) bool {
+		return st.Shell == "bash" && strings.Contains(st.Run, `infraweave-lab" fips-gate check`) &&
+			strings.Contains(st.Run, `--unit="$FIPS_UNIT" --everything="$EVERYTHING"`) && st.Env["FIPS_CHILDREN"] == "${{ toJSON(needs) }}" &&
+			st.Env["FIPS_MATRIX"] == "${{ needs.plan.outputs."+plan.OutputFIPSPartitions+" }}" &&
+			st.Env["FIPS_UNIT"] == "${{ needs.plan.outputs."+plan.OutputFIPS+" }}" && st.Env["EVERYTHING"] == "${{ needs.plan.outputs."+plan.OutputEverything+" }}"
+	}) {
+		fs.add(file, only.ID, "fips-only does not check every selected FIPS job's receipt against the plan's FIPS matrix")
+	}
+}
+
+// recordPrefixes are the artifacts a job downloads to merge what other
+// jobs recorded.
+var recordPrefixes = []string{"cover-", "reads-", "fips-result-"}
+
+// recordsCollected holds the coverage and maps jobs to every job that
+// records coverage, and every job that merges records to every job that
+// uploads one it downloads.
+func recordsCollected(w *Workflows, _ *config) []Finding {
+	var fs findings
+	g, _ := gate(w, &fs)
+	if g == nil {
+		return fs
+	}
+	var recorders []string
+	for _, j := range g.Jobs {
+		if j.UploadsPrefixed("cover-") {
+			recorders = append(recorders, j.ID)
+		}
+	}
+	slices.Sort(recorders)
+	for _, id := range []string{"coverage", "maps"} {
+		j := g.Job(id)
+		if j == nil {
+			fs.add(g.File, id, "the gate workflow has no %s job", id)
+			continue
+		}
+		needs := slices.Sorted(slices.Values(slices.DeleteFunc(slices.Clone(j.Needs), func(n string) bool { return n == "plan" })))
+		if !slices.Equal(needs, recorders) || !slices.Contains(j.Needs, "plan") {
+			fs.add(g.File, id, "%s needs %v, not plan and every job that records coverage %v", id, j.Needs, recorders)
+		}
+	}
+	for _, wf := range w.Files {
+		for _, j := range wf.Jobs {
+			for _, d := range j.Downloads() {
+				pattern := cmp.Or(d.With["pattern"], d.With["name"])
+				if !slices.ContainsFunc(recordPrefixes, func(p string) bool { return strings.HasPrefix(pattern, p) }) {
+					continue
+				}
+				for _, up := range wf.Jobs {
+					if slices.ContainsFunc(up.Uploads(), func(u Step) bool { return matches(pattern, u.With["name"]) }) && !slices.Contains(j.Needs, up.ID) {
+						fs.add(wf.File, j.ID, "%s downloads %s without waiting for %s, which uploads one", j.ID, pattern, up.ID)
+					}
+				}
+			}
+		}
+	}
+	if c := g.Job("coverage"); c != nil {
+		for _, want := range []struct {
+			what string
+			ok   func(Step) bool
+		}{
+			{"checks out the whole history its baseline's entries are checked against", func(s Step) bool {
+				return strings.HasPrefix(s.Uses, "actions/checkout@") && s.With["fetch-depth"] == "0"
+			}},
+			{"merges the run's coverage with the baseline main published beside the plan's maps", func(s Step) bool {
+				return strings.Contains(s.Run, " baseline fetch ") && strings.Contains(s.Run, " baseline merge ") &&
+					strings.Contains(s.Run, `--commit "$GITHUB_SHA"`) && strings.Contains(s.Run, "--cover ")
+			}},
+			{"enforces the gate over the merged coverage", func(s Step) bool { return s.Run == "make cover" }},
+		} {
+			if !slices.ContainsFunc(c.Steps, want.ok) {
+				fs.add(g.File, c.ID, "the coverage job no longer %s", want.what)
+			}
+		}
+	}
+	return fs
+}
+
+// coverNames holds each cover- artifact to the name the baseline resolves
+// against the capability profiles' IDs, cover-<hosting-environment>-<name>
+// and any dimension, or cover-unit- for the Go unit tests, uploaded only
+// after the run it covers passed.
+func coverNames(w *Workflows, cfg *config) []Finding {
+	var fs findings
+	for _, wf := range w.Files {
+		for _, j := range wf.Jobs {
+			for _, u := range j.Uploads() {
+				name, ok := strings.CutPrefix(u.With["name"], "cover-")
+				if !ok || strings.HasPrefix(name, "unit-") {
+					continue
+				}
+				if !cfg.namesProfile(&j, name) {
+					fs.add(wf.File, j.ID, "cover-%s names no capability profile, cover-<hosting-environment>-<capability-profile>", name)
+				}
+				for _, s := range j.Steps {
+					if s.ID != "" && (labRun.MatchString(s.Run) || makeAccept.MatchString(s.Run)) &&
+						u.If != "" && u.If != "success()" && u.If != "steps."+s.ID+".outcome == 'success'" {
+						fs.add(wf.File, j.ID, "cover-%s uploads under %q, after a run of %s that may have failed", name, u.If, s.ID)
+					}
+				}
+			}
+		}
+	}
+	return fs
+}
+
+// namesProfile reports whether name, a cover- artifact's name without the
+// prefix, starts with a capability profile's hosting environment and
+// name, either literal or the capability-profiles matrix's.
+func (cfg *config) namesProfile(j *Job, name string) bool {
+	for _, d := range cfg.catalog.Definitions() {
+		id := d.HostingEnvironment + "-" + d.Name
+		if name == id || strings.HasPrefix(name, id+"-") {
+			return true
+		}
+	}
+	if j.MatrixExpression() != fromPlan(plan.OutputCapabilityProfiles) {
+		return false
+	}
+	gm := cfg.gateMatrix()
+	for _, d := range gm {
+		if name != d.HostingEnvironment+"-"+matrixCapabilityProfile {
+			return false
+		}
+	}
+	return len(gm) > 0
+}
+
+// evidence holds every job that records coverage or a FIPS receipt to
+// recording the revision it tested, and every such record to the tested
+// checkout's head, base, commit and tree.
+func evidence(w *Workflows, _ *config) []Finding {
+	var fs findings
+	for _, wf := range w.Files {
+		for _, j := range wf.Jobs {
+			validation := j.UploadsPrefixed("validation-")
+			if (j.UploadsPrefixed("cover-") || j.UploadsPrefixed("fips-result-")) && !slices.ContainsFunc(j.Uploads(), func(s Step) bool {
+				return strings.HasPrefix(s.With["name"], "validation-") && strings.HasSuffix(s.With["path"], "/validation/revision.json")
+			}) {
+				fs.add(wf.File, j.ID, "%s records results but uploads no validation- artifact of the revision it tested", j.ID)
+			}
+			if validation && !slices.ContainsFunc(j.Steps, func(s Step) bool {
+				return s.Shell == "bash" && s.Env["PR_HEAD"] != "" && s.Env["PR_BASE"] != "" &&
+					(strings.Contains(s.Run, "git rev-parse HEAD") && strings.Contains(s.Run, "HEAD^{tree}") || strings.Contains(s.Run, `infraweave-lab" fips-gate record`))
+			}) {
+				fs.add(wf.File, j.ID, "%s's validation- artifact is not recorded in Bash from the head, the base and the tested checkout and tree", j.ID)
+			}
+		}
+	}
+	return fs
+}
+
+// provisionedCleanup holds every job that runs a capability profile on
+// provisioned infrastructure to removing, whatever happened, what a
+// cancelled run left.
+func provisionedCleanup(w *Workflows, cfg *config) []Finding {
+	var fs findings
+	for _, wf := range w.Files {
+		for _, j := range wf.Jobs {
+			provisioned := slices.ContainsFunc(cfg.profilesRun(&j), func(d capabilityprofile.Definition) bool {
+				return d.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureLocalTestcontainers
+			})
+			if !provisioned {
+				continue
+			}
+			dirs := map[string]bool{}
+			for _, s := range j.Steps {
+				if labRun.MatchString(s.Run) || makeAccept.MatchString(s.Run) {
+					for _, m := range directoryFlag.FindAllStringSubmatch(s.Run, -1) {
+						dirs[m[1]] = true
+					}
+				}
+			}
+			if !slices.ContainsFunc(j.Steps, func(s Step) bool {
+				if !strings.Contains(s.If, "always()") || !labDown.MatchString(s.Run) {
+					return false
+				}
+				for dir := range dirs {
+					if !strings.Contains(s.Run, dir) {
+						return false
+					}
+				}
+				return true
+			}) {
+				fs.add(wf.File, j.ID, "%s provisions infrastructure and does not run infraweave-lab down on each run's --directory under always()", j.ID)
+			}
+		}
+	}
+	return fs
+}
+
+// missReport holds the miss report to rerunning, after any failure of a
+// gherkin feature scenario job, what failed on the base, without deciding
+// the run or reading the maps.
+func missReport(w *Workflows, _ *config) []Finding {
+	var fs findings
+	g, _ := gate(w, &fs)
+	if g == nil {
+		return fs
+	}
+	m := g.Job("misses")
+	if m == nil {
+		fs.add(g.File, "misses", "the gate workflow has no miss report")
+		return fs
+	}
+	if m.ContinueOnError != "true" || m.If != failedCondition {
+		fs.add(g.File, m.ID, "the miss report runs under %q with continue-on-error %q: it must run after a failure and never fail the run", m.If, m.ContinueOnError)
+	}
+	for _, j := range g.Jobs {
+		if j.ID != "timings" && slices.Contains(j.Needs, m.ID) {
+			fs.add(g.File, j.ID, "%s waits for the miss report, which reports and never decides", j.ID)
+		}
+	}
+	want := gherkinJobs(g)
+	if got := slices.Sorted(slices.Values(m.Needs)); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+		fs.add(g.File, m.ID, "the miss report needs %v, not every gherkin feature scenario job %v", got, want)
+	}
+	for _, id := range want {
+		j := g.Job(id)
+		if !slices.ContainsFunc(j.Uploads(), func(s Step) bool {
+			return (s.If == "always()" || s.If == "${{ !cancelled() }}") && strings.Contains(s.With["path"], "result.json")
+		}) {
+			fs.add(g.File, id, "%s keeps no result.json after a failure for the miss report", id)
+		}
+	}
+	if _, ok := m.Permissions["actions"]; ok {
+		fs.add(g.File, m.ID, "the miss report asks for actions permission, which only a maps fetch needs")
+	}
+	for _, s := range m.Steps {
+		if strings.HasPrefix(s.With["name"], "selector-misses-") || strings.Contains(s.Run, "maps fetch") || strings.Contains(s.Run, "--maps") ||
+			strings.Contains(s.Run, "since") || strings.Contains(s.Run, ".paths") {
+			fs.add(g.File, m.ID, "step %q uploads the misses, reads main's maps or names paths", s.Name)
+		}
+	}
+	// The report's own text, which its issue and its reruns depend on, is
+	// held literally: no structure of the workflow says what it reruns.
+	for _, want := range []string{
+		`gh api "repos/$GH_REPO/pulls/$NUMBER" --jq .head.sha`, "misses rerun --results", `git worktree add --detach "$base" "$BASE"`,
+		`profile=$(jq -r '.capabilityProfile // empty' <<<"$rerun")`, `partition=$(jq -r '.parallelJobPartition // empty' <<<"$rerun")`,
+		"The rerun names no capability profile; no rerun.", `args+=(--parallel-job-partition "$partition")`,
+		`args=(run --hosting-environment "$hosting_environment" --capability-profile "$capability_profile"`,
+		"misses --results", "--base-results", "--label selector-miss --label area:testing --label bug",
+		"main is red, and no plan selected the feature for the change that broke it: fix the selector so that change selects it.",
+	} {
+		if !m.Runs(regexp.MustCompile(regexp.QuoteMeta(want))) {
+			fs.add(g.File, m.ID, "the miss report lacks %s", want)
+		}
+	}
+	return fs
+}
+
+// scheduledGated holds a scheduled run to running only what changed since
+// its last pass: no workflow runs on a schedule and on pull requests, and
+// each scheduled test job waits for a changed job's verdict.
+func scheduledGated(w *Workflows, cfg *config) []Finding {
+	var fs findings
+	for _, file := range cfg.scheduleExempt {
+		if w.File(file) == nil {
+			fs.add(file, "", "scheduleExempt names %s, which does not exist", file)
+		}
+	}
+	runsTestsOnSchedule := func(j *Job) bool { return j.Runs(labRun) || j.Runs(anyGoTest) || j.Runs(makeAccept) }
+	for _, wf := range w.Files {
+		if wf.Triggers["schedule"] && wf.Triggers["pull_request"] {
+			fs.add(wf.File, "", "%s runs on pull requests and on a schedule", wf.File)
+		}
+		if !wf.Triggers["schedule"] || slices.Contains(cfg.scheduleExempt, wf.File) {
+			continue
+		}
+		for _, j := range wf.Jobs {
+			if !runsTestsOnSchedule(&j) {
+				continue
+			}
+			if !slices.ContainsFunc(j.Needs, func(n string) bool {
+				c := wf.Job(n)
+				return c != nil && c.Runs(labChanged) && strings.Contains(j.If, "needs."+n+".outputs.")
+			}) {
+				fs.add(wf.File, j.ID, "%s runs tests on a schedule without a changed job's verdict in its if", j.ID)
+			}
+		}
+	}
+	return fs
+}
+
+// taxonomyJobName is a test job's display name: its platform hosting
+// environment, its platform capability profile, then each dimension it
+// varies as name=value, separated by " · " (U+00B7). A matrix value is an
+// expression, and a dimension only some legs have is a trailing format
+// expression that prints nothing for the others.
+var taxonomyJobName = func() *regexp.Regexp {
+	expression := `\$\{\{ matrix\.\w+ \}\}`
+	hosting := `(?:local-machine|aws|azure|gcp|\$\{\{ matrix\.cloud \}\})`
+	profile := `(?:[a-z][a-z-]*|` + expression + `)`
+	dimension := ` · [a-z][a-z-]*=(?:[a-z0-9][a-z0-9-]*|` + expression + `)`
+	optional := `\$\{\{ matrix\.\w+ && format\(' · [a-z][a-z-]*=\{0\}', matrix\.\w+\) \|\| '' \}\}`
+	return regexp.MustCompile(`^` + hosting + ` · ` + profile + `(?:` + dimension + `)*(?:` + optional + `)?$`)
+}()
+
+// jobNames holds every job of a settled workflow that runs acceptance or
+// live-service tests to the test taxonomy's grammar for its name, and the
+// gate workflow to its job named Quality gate.
+func jobNames(w *Workflows, cfg *config) []Finding {
+	var fs findings
+	g, _ := gate(w, &fs)
+	tested := map[string]int{}
+	for _, wf := range w.Files {
+		if slices.Contains(cfg.unsettled, wf.File) {
+			continue
+		}
+		for _, j := range wf.Jobs {
+			if !j.Runs(labRun) && !j.Runs(makeAccept) && !j.Runs(liveGoTest) {
+				continue
+			}
+			tested[wf.File]++
+			if !taxonomyJobName.MatchString(j.Name) {
+				fs.add(wf.File, j.ID, "%s is named %q, not <hosting environment> · <capability profile>[ · <dimension>=<value>]", j.ID, j.Name)
+			}
+		}
+	}
+	if g != nil && tested[g.File] == 0 {
+		fs.add(g.File, "", "the gate workflow has no job that runs tests")
+	}
+	for _, file := range cfg.testedWorkflows {
+		if tested[file] == 0 {
+			fs.add(file, "", "%s has no job that runs tests", file)
+		}
+	}
+	for _, file := range cfg.unsettled {
+		if w.File(file) == nil {
+			fs.add(file, "", "unsettledWorkflows names %s, which does not exist", file)
+		}
+	}
+	return fs
+}
+
+// SavedCaches are the caches the publish workflow saves for main, by key,
+// with the path each is saved from; .github/actions/go-cache restores them
+// by the key's prefix up to the commit.
+var SavedCaches = map[string]string{
+	"go-cache-v1-${{ matrix.kind }}-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}": "${{ steps.unpack.outputs.build }}",
+	"go-modules-v1-${{ runner.os }}-${{ hashFiles('go.sum') }}":                            "${{ steps.unpack.outputs.downloads }}",
+}

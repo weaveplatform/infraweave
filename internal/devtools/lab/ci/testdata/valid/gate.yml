@@ -1,0 +1,426 @@
+name: gate
+on:
+  pull_request:
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    outputs:
+      everything: ${{ steps.plan.outputs.everything }}
+      maps: ${{ steps.plan.outputs.maps }}
+      parallel-job-partitions: ${{ steps.plan.outputs.parallel-job-partitions }}
+      parallel-job-partitions-any: ${{ steps.plan.outputs.parallel-job-partitions-any }}
+      fips: ${{ steps.plan.outputs.fips }}
+      fips-parallel-job-partitions: ${{ steps.plan.outputs.fips-parallel-job-partitions }}
+      fips-parallel-job-partitions-any: ${{ steps.plan.outputs.fips-parallel-job-partitions-any }}
+      capability-profiles: ${{ steps.plan.outputs.capability-profiles }}
+      capability-profiles-any: ${{ steps.plan.outputs.capability-profiles-any }}
+      deployed-server-journeys: ${{ steps.plan.outputs.deployed-server-journeys }}
+      go-tests: ${{ steps.plan.outputs.go-tests }}
+      skippable: ${{ steps.plan.outputs.skippable }}
+    steps:
+      - id: plan
+        run: |
+          "$lab" plan --head "$GITHUB_SHA" > "$plan"
+          "$lab" plan --read "$plan" --format github-output | tee -a "$GITHUB_OUTPUT"
+
+  unit:
+    name: 'go-unit-tests · os=${{ matrix.os }}'
+    needs: [plan]
+    if: needs.plan.outputs.go-tests == 'true'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          cache: false
+      - uses: ./.github/actions/go-cache
+      - uses: ./.github/actions/go-mod-download
+      - uses: ./.github/actions/go-cache-age
+      - run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+      - run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
+      - run: make test
+      - name: Record tested revision
+        if: always()
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: echo "$(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}')" > "$RUNNER_TEMP/validation/revision.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: validation-unit-${{ matrix.os }}
+          path: ${{ runner.temp }}/validation/revision.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cover-unit-${{ matrix.os }}
+          path: cover/unit
+      - uses: actions/upload-artifact@v7
+        with:
+          name: reads-unit-${{ matrix.os }}
+          path: reads
+      - uses: ./.github/actions/go-cache-pack
+        with:
+          name: unit
+
+  product-feature-acceptance:
+    name: 'local-machine · product-feature-acceptance · parallel-job-partition=${{ matrix.parallelJobPartition }}'
+    needs: [plan]
+    if: needs.plan.outputs.parallel-job-partitions-any == 'true'
+    strategy:
+      matrix: ${{ fromJSON(needs.plan.outputs.parallel-job-partitions) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run
+        env:
+          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
+          PARTITION: ${{ matrix.parallelJobPartition }}
+        run: |
+          "$RUNNER_TEMP/bin/infraweave-lab" run --hosting-environment local-machine --capability-profile product-feature-acceptance \
+            --parallel-job-partition "$PARTITION"
+      - name: Record tested revision
+        if: always()
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: echo "$(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}')" > "$RUNNER_TEMP/validation/revision.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: validation-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}
+          path: ${{ runner.temp }}/validation/revision.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cover-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}
+          path: cover/accept
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: results-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}
+          path: lab/result.json
+
+  go-acceptance-packages:
+    name: 'local-machine · go-acceptance-packages'
+    needs: [plan]
+    if: needs.plan.outputs.go-tests == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          cache: false
+      - uses: ./.github/actions/go-cache
+      - uses: ./.github/actions/go-mod-download
+      - uses: ./.github/actions/go-cache-age
+      - run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
+      - name: Native
+        env:
+          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
+        run: |
+          export INFRAWEAVE_TEST_READS="$RUNNER_TEMP/reads"
+          "$RUNNER_TEMP/bin/infraweave-lab" run --hosting-environment local-machine --capability-profile go-acceptance-packages --directory lab
+      - name: Record tested revision
+        if: always()
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: echo "$(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}')" > "$RUNNER_TEMP/validation/revision.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: validation-local-machine-go-acceptance-packages
+          path: ${{ runner.temp }}/validation/revision.json
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cover-local-machine-go-acceptance-packages
+          path: cover/go-acceptance-packages
+      - uses: actions/upload-artifact@v7
+        with:
+          name: reads-local-machine-go-acceptance-packages
+          path: reads
+      - uses: ./.github/actions/go-cache-pack
+        with:
+          name: native
+
+  local-machine-capability-profile:
+    name: 'local-machine · ${{ matrix.capabilityProfile }}'
+    needs: [plan]
+    if: needs.plan.outputs.capability-profiles-any == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      matrix: ${{ fromJSON(needs.plan.outputs.capability-profiles) }}
+    steps:
+      - name: Controls
+        if: matrix.provisionedTestInfrastructure == 'local-k3s-cluster'
+        run: '"$RUNNER_TEMP/infraweave-lab" controls kubernetes'
+      - name: Run
+        id: suite
+        env:
+          CAPABILITY_PROFILE: ${{ matrix.capabilityProfile }}
+        run: '"$RUNNER_TEMP/infraweave-lab" run --hosting-environment local-machine --capability-profile "$CAPABILITY_PROFILE" --fips --directory lab'
+      - name: Clean up
+        if: always()
+        run: '"$RUNNER_TEMP/infraweave-lab" down --directory lab'
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: evidence-local-machine-${{ matrix.capabilityProfile }}
+          path: lab/result.json
+      - name: Record tested revision
+        if: always()
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: echo "$(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}')" > "$RUNNER_TEMP/validation/revision.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: validation-local-machine-${{ matrix.capabilityProfile }}
+          path: ${{ runner.temp }}/validation/revision.json
+      - if: steps.suite.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: cover-local-machine-${{ matrix.capabilityProfile }}
+          path: lab/coverage
+
+  deployed-server-journeys:
+    name: 'local-machine · deployed-server-journeys'
+    needs: [plan]
+    if: needs.plan.outputs.deployed-server-journeys == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run
+        id: suite
+        run: '"$RUNNER_TEMP/infraweave-lab" run --hosting-environment local-machine --capability-profile deployed-server-journeys --fips --directory deployed'
+      - name: Clean up
+        if: always()
+        run: '"$RUNNER_TEMP/infraweave-lab" down --directory deployed'
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: evidence-local-machine-deployed-server-journeys
+          path: deployed/result.json
+      - name: Record tested revision
+        if: always()
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: echo "$(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}')" > "$RUNNER_TEMP/validation/revision.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: validation-local-machine-deployed-server-journeys
+          path: ${{ runner.temp }}/validation/revision.json
+      - if: steps.suite.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: cover-local-machine-deployed-server-journeys
+          path: deployed/coverage
+
+  fips-unit:
+    name: 'go-unit-tests · fips=true'
+    needs: [plan]
+    if: needs.plan.outputs.fips == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          cache: false
+      - uses: ./.github/actions/go-cache
+        with:
+          kind: fips
+      - uses: ./.github/actions/go-mod-download
+      - uses: ./.github/actions/go-cache-age
+      - run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
+      - id: suite
+        run: |
+          make test FIPS=1
+      - name: Record
+        if: always()
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" fips-gate record --shard unit'
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: validation-fips-unit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/validation/revision.json
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fips-result-unit-${{ github.run_attempt }}
+          path: result.json
+          if-no-files-found: error
+      - uses: ./.github/actions/go-cache-pack
+        with:
+          kind: fips
+          name: unit
+
+  fips-tests:
+    name: 'local-machine · ${{ matrix.capabilityProfile }} · fips=true${{ matrix.parallelJobPartition && format('' · parallel-job-partition={0}'', matrix.parallelJobPartition) || '''' }}'
+    needs: [plan]
+    if: needs.plan.outputs.fips-parallel-job-partitions-any == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.fips-parallel-job-partitions) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          cache: false
+      - uses: ./.github/actions/go-cache
+        with:
+          kind: fips
+      - uses: ./.github/actions/go-mod-download
+      - uses: ./.github/actions/go-cache-age
+      - run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
+      - id: suite
+        env:
+          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
+          INFRAWEAVE_ACCEPT_PROGRESS: '1'
+          SHARD: ${{ matrix.shard }}
+          PARTITION: ${{ matrix.parallelJobPartition }}
+        run: |
+          "$RUNNER_TEMP/bin/infraweave-lab" progress out &
+          if [ "$SHARD" = go-acceptance-packages ]; then
+            args=(run --hosting-environment local-machine --capability-profile go-acceptance-packages --fips)
+          else
+            args=(run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition "$PARTITION" --fips)
+          fi
+          "$RUNNER_TEMP/bin/infraweave-lab" "${args[@]}"
+      - name: Record
+        if: always()
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" fips-gate record --shard "$SHARD"'
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: validation-fips-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/validation/revision.json
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fips-result-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: result.json
+          if-no-files-found: error
+      - uses: ./.github/actions/go-cache-pack
+        with:
+          kind: fips
+          name: ${{ matrix.shard }}
+
+  fips-only:
+    name: fips-only
+    if: always()
+    needs: [plan, fips-unit, fips-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: fips-result-*
+      - shell: bash
+        env:
+          FIPS_CHILDREN: ${{ toJSON(needs) }}
+          FIPS_MATRIX: ${{ needs.plan.outputs.fips-parallel-job-partitions }}
+          FIPS_UNIT: ${{ needs.plan.outputs.fips }}
+          EVERYTHING: ${{ needs.plan.outputs.everything }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" fips-gate check --matrix "$FIPS_MATRIX" --unit="$FIPS_UNIT" --everything="$EVERYTHING"'
+
+  coverage:
+    name: coverage
+    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cover-*
+      - env:
+          MAPS: ${{ needs.plan.outputs.maps }}
+        run: |
+          "$lab" baseline fetch -o main "$MAPS"
+          "$lab" baseline merge -o merged --commit "$GITHUB_SHA" --cover cover run
+      - run: make cover
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-baseline-${{ github.sha }}
+          path: merged
+          retention-days: 90
+
+  maps:
+    name: selection maps
+    needs: [plan, unit, go-acceptance-packages, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: reads-*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: selection-maps-${{ github.sha }}
+          path: maps/reads.json
+          retention-days: 90
+
+  misses:
+    name: miss report
+    needs: [product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
+    if: ${{ !cancelled() && contains(needs.*.result, 'failure') }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - run: gh api "repos/$GH_REPO/pulls/$NUMBER" --jq .head.sha
+      - run: |
+          "$lab" misses rerun --results results > reruns.json
+          git worktree add --detach "$base" "$BASE"
+          profile=$(jq -r '.capabilityProfile // empty' <<<"$rerun")
+          partition=$(jq -r '.parallelJobPartition // empty' <<<"$rerun")
+          [ -n "$profile" ] || echo "The rerun names no capability profile; no rerun."
+          args=(run --hosting-environment "$hosting_environment" --capability-profile "$capability_profile")
+          args+=(--parallel-job-partition "$partition")
+      - run: |
+          "$lab" misses --results results --base-results base-results
+          gh issue create --label selector-miss --label area:testing --label bug \
+            --body "main is red, and no plan selected the feature for the change that broke it: fix the selector so that change selects it."
+
+  gate:
+    name: 'Quality gate'
+    if: always()
+    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, coverage, maps]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every gate job passed
+        if: ${{ !(needs.plan.result == 'success' && (needs.unit.result == 'success' || (needs.unit.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['unit'])) && (needs.product-feature-acceptance.result == 'success' || (needs.product-feature-acceptance.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['product-feature-acceptance'])) && (needs.go-acceptance-packages.result == 'success' || (needs.go-acceptance-packages.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['go-acceptance-packages'])) && (needs.local-machine-capability-profile.result == 'success' || (needs.local-machine-capability-profile.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['local-machine-capability-profile'])) && (needs.deployed-server-journeys.result == 'success' || (needs.deployed-server-journeys.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['deployed-server-journeys'])) && needs.fips-only.result == 'success' && needs.coverage.result == 'success' && needs.maps.result == 'success') }}
+        run: exit 1
+
+  timings:
+    name: timings
+    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-unit, fips-tests, fips-only, coverage, maps, misses, gate]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            tools/jobtimings
+      - uses: actions/setup-go@v7
+        with:
+          cache: false
+      - uses: ./.github/actions/job-timings

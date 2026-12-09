@@ -1,3 +1,4 @@
+runTriggerCadence: pull-request
 target: process
 provisionedTestInfrastructure: local-k3s-cluster
 terraformRoots:

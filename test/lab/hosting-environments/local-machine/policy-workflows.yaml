@@ -1,6 +1,7 @@
 # Every @policy-workflows scenario outside the capability profiles' tag
 # groups, against the Docker services the local Terraform root applies on
 # the runner.
+runTriggerCadence: pull-request
 target: process
 provisionedTestInfrastructure: local-docker-services
 terraformRoots:

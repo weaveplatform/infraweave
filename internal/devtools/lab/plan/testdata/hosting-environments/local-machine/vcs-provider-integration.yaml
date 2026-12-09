@@ -1,3 +1,4 @@
+runTriggerCadence: nightly-if-changed
 target: process
 provisionedTestInfrastructure: hosted-vcs-providers
 terraformRoots:
