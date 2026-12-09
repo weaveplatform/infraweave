@@ -11,7 +11,8 @@
 //   - capability-profile show --hosting-environment <hosting-environment>
 //     --capability-profile <capability-profile> prints one definition as
 //     YAML, with its placement's selecting tags and its file's digest;
-//   - matrix prints the acceptance CI matrix as compact JSON, every pull
+//   - matrix prints the acceptance CI matrix (plan.Matrix, which the plan's
+//     github-output format shares) as compact JSON, every pull
 //     request partition as a shard naming its capability profile and
 //     parallel job partition, with the go-acceptance-packages shard first
 //     under --fips, and only the parallel job partitions a plan names
