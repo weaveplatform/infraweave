@@ -1,5 +1,5 @@
 variable "project_id" {
-  description = "The dedicated lab project the platform lives in: landing-zone/google's project_id output."
+  description = "The dedicated lab project the platform lives in: landing-zone/gcp's project_id output."
   type        = string
 
   validation {
@@ -134,7 +134,7 @@ variable "idp" {
 }
 
 variable "network" {
-  description = "workers-identity/google's platform_network: a network and subnet in region, behind a private services peering, that outlive this root. Cloud Run keeps a deleted service's egress addresses reserved for one to two hours, so a lab batch, whose cleanup must finish, passes it. Null makes a network here, from subnet_cidr."
+  description = "workers-identity/gcp's platform_network: a network and subnet in region, behind a private services peering, that outlive this root. Cloud Run keeps a deleted service's egress addresses reserved for one to two hours, so a lab batch, whose cleanup must finish, passes it. Null makes a network here, from subnet_cidr."
   type = object({
     network    = string
     subnetwork = string
@@ -143,7 +143,7 @@ variable "network" {
 }
 
 variable "service_accounts" {
-  description = "workers-identity/google's platform_service_accounts, as emails, when that root's CI service account applies this one: the server and the identity provider run as them, since the CI account may act as no other. They hold one batch's platform at a time. Null makes both here."
+  description = "workers-identity/gcp's platform_service_accounts, as emails, when that root's CI service account applies this one: the server and the identity provider run as them, since the CI account may act as no other. They hold one batch's platform at a time. Null makes both here."
   type = object({
     platform = string
     idp      = string

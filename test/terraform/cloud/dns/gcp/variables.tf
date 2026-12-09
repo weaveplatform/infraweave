@@ -1,5 +1,5 @@
 variable "project_id" {
-  description = "landing-zone/google's project_id."
+  description = "landing-zone/gcp's project_id."
   type        = string
 }
 

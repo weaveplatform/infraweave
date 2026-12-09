@@ -319,7 +319,7 @@ the annotation through `serviceAccount.annotations`; a
 principal identifier alone gets access tokens but no ID token. Each
 process reads the metadata server at `169.254.169.254:80`, which a
 network policy must admit, and refreshes its AWS session hourly.
-`test/terraform/cloud/google`, `workers-identity/aws` and
+`test/terraform/cloud/gcp`, `workers-identity/aws` and
 `workers-identity/azure` create this trust for the lab.
 
 ### Hosting across AWS and Azure

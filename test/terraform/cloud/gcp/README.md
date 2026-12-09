@@ -1,7 +1,7 @@
 # Platform scenario on Google Cloud
 
 One infraweave platform in the dedicated lab project that
-[`landing-zone/google`](../landing-zone/google) creates, behind public HTTPS
+[`landing-zone/gcp`](../landing-zone/gcp) creates, behind public HTTPS
 on a lab domain. The acceptance runner calls it at `server.public_url`, and
 the worker clusters of every cloud attach to it there. The
 [`test/managed-cloud-platform/hosting-environment-gcp` diagram](../../../../docs/diagrams/test/managed-cloud-platform/hosting-environment-gcp.drawio.svg)
@@ -65,17 +65,17 @@ is given, so the run's inputs file leaves it out.
 
 | Variable | Default | |
 |---|---|---|
-| `project_id` | | `landing-zone/google`'s `project_id` |
+| `project_id` | | `landing-zone/gcp`'s `project_id` |
 | `region` | `us-central1` | every regional resource |
 | `ownership` | | `{owner, batch, expires_at, labels}`, which the cloud run supplies to every stage |
 | `image` | | the digest-pinned GHCR image |
 | `domain_name` | | the lab domain, `server.public_url`'s host |
-| `dns_managed_zone` | `null` | a Cloud DNS zone in the project holding `domain_name`, `dns/google`'s `dns_managed_zone`; null leaves both A records to you |
+| `dns_managed_zone` | `null` | a Cloud DNS zone in the project holding `domain_name`, `dns/gcp`'s `dns_managed_zone`; null leaves both A records to you |
 | `idp_image` | | Dex on GHCR pinned by digest: `test/deps/images.go`'s `ImageDex` |
 | `idp` | | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which the cloud run generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
 | `operator_keys` | `[]` | `auth.operator.keys`: `{id, secret_sha256}` |
-| `service_accounts` | `null` | `{platform, idp}` emails, `workers-identity/google`'s `platform_service_accounts`, when its CI service account applies the root; they hold one batch's platform at a time. Null makes both accounts here |
-| `network` | `null` | `{network, subnetwork}`, `workers-identity/google`'s `platform_network`: a network that outlives the root, behind a private services peering. Cloud Run keeps a deleted service's egress addresses reserved in its subnet for one to two hours, so a lab batch passes it for its cleanup to finish. Null makes a network here |
+| `service_accounts` | `null` | `{platform, idp}` emails, `workers-identity/gcp`'s `platform_service_accounts`, when its CI service account applies the root; they hold one batch's platform at a time. Null makes both accounts here |
+| `network` | `null` | `{network, subnetwork}`, `workers-identity/gcp`'s `platform_network`: a network that outlives the root, behind a private services peering. Cloud Run keeps a deleted service's egress addresses reserved in its subnet for one to two hours, so a lab batch passes it for its cleanup to finish. Null makes a network here |
 | `subnet_cidr` | `10.20.0.0/24` | the Direct VPC egress subnet, `/26` or larger, when `network` is null |
 | `database_tier` | `db-custom-1-3840` | the Cloud SQL machine type |
 
@@ -104,7 +104,7 @@ the owner search would never read the batch absent.
 ## Apply
 
 ```sh
-cd test/terraform/cloud/google
+cd test/terraform/cloud/gcp
 terraform init
 terraform plan -out=lab.tfplan
 terraform apply lab.tfplan

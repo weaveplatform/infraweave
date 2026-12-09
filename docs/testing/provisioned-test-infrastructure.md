@@ -103,7 +103,7 @@ registers no provisioner for it.
 
 **Terraform roots.** `test/terraform/cloud/<cloud>` for the hosting
 environment's deployment (`test/terraform/cloud/aws`,
-`test/terraform/cloud/azure`, `test/terraform/cloud/google`), then
+`test/terraform/cloud/azure`, `test/terraform/cloud/gcp`), then
 `test/terraform/cloud/workers/<cloud>/cluster` and
 `test/terraform/cloud/workers/<cloud>/deployment` for each worker pool
 cloud, and `test/terraform/local-docker-services` for Dex alone.

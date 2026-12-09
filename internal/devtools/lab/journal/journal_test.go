@@ -33,9 +33,8 @@ var ids = map[string]map[string]string{
 	"gcp": {"project_id": "iw-lab-project", "project_number": "987654321", "location": "europe-west1"},
 }
 
-// roots are the worker root directories of each cloud, which keep the
-// Terraform provider's name for gcp.
-var roots = map[string]string{"aws": "aws", "azure": "azure", "gcp": "google"}
+// roots are the worker root directories of each cloud.
+var roots = map[string]string{"aws": "aws", "azure": "azure", "gcp": "gcp"}
 
 func raw(s string) json.RawMessage { return json.RawMessage(s) }
 

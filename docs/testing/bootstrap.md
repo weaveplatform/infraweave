@@ -45,7 +45,7 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   as the operator whatever credentials the root's provider uses. The
   Azure and Google roots keep their state in the same bucket.
 - **Order.** `state/aws` first; then `landing-zone`; then `dns/azure` and
-  `dns/google`, then `dns/aws` with their name servers; then <!-- vocabulary:allow -->
+  `dns/gcp`, then `dns/aws` with their name servers; then
   `workers-identity`, `objectstore` and `kek` in the account the
   landing zone creates, with `budget-alerts` after the landing zones; then `state/aws` again, with the run-state role's
   ARN from `workers-identity/aws`, so the bucket admits it.
@@ -66,7 +66,7 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
 ## Entry point
 
 ```sh
-infraweave-lab bootstrap <root>/<cloud>     # such as landing-zone/aws or objectstore/google
+infraweave-lab bootstrap <root>/<cloud>     # such as landing-zone/aws or objectstore/gcp
 infraweave-lab bootstrap --check [<root>/<cloud>]
 ```
 
@@ -167,7 +167,7 @@ with the provider's credentials of each root:
 | `landing-zone/aws` | `AWS_PROFILE=<management administrator>` |
 | `dns/aws`, `workers-identity/aws`, `objectstore/aws`, `kek/aws` | `AWS_PROFILE=infraweave-lab` |
 | `landing-zone/azure`, `dns/azure`, `workers-identity/azure`, `objectstore/azure`, `kek/azure` | `az login` |
-| `landing-zone/google`, `dns/google`, `workers-identity/google`, `objectstore/google`, `kek/google` | `gcloud auth application-default login` | <!-- vocabulary:allow -->
+| `landing-zone/gcp`, `dns/gcp`, `workers-identity/gcp`, `objectstore/gcp`, `kek/gcp` | `gcloud auth application-default login` |
 
 **4. The environments.** `workers-cloud`, `objectstore-cloud` and <!-- vocabulary:allow -->
 `kek-cloud` each admit only `main` and name the maintainer as required <!-- vocabulary:allow -->
@@ -189,7 +189,7 @@ its credentials above:
 infraweave-lab bootstrap landing-zone/aws --directory ~/infraweave-lab-bootstrap/landing-zone-aws
 infraweave-lab bootstrap budget-alerts/aws --directory ~/infraweave-lab-bootstrap/budget-alerts-aws
 infraweave-lab bootstrap budget-alerts/azure --directory ~/infraweave-lab-bootstrap/budget-alerts-azure
-infraweave-lab bootstrap budget-alerts/google --directory ~/infraweave-lab-bootstrap/budget-alerts-google
+infraweave-lab bootstrap budget-alerts/gcp --directory ~/infraweave-lab-bootstrap/budget-alerts-gcp
 infraweave-lab bootstrap objectstore/aws  --directory ~/infraweave-lab-bootstrap/objectstore-aws
 infraweave-lab bootstrap --check
 ```
@@ -202,7 +202,7 @@ WORKERS_AWS_INPUTS --env workers-cloud < inputs.json`. <!-- vocabulary:allow -->
 `budget-alerts/aws` needs the e-mail addresses in its `terraform.tfvars` (`notification_emails`), which stays out of the repository, and the dedicated account's `landing_zone_role_arn`. It writes no secret. `--check` also prints, per root, `<root>: applied` or `<root>: not applied (no state at <key>)`, so an unapplied root is visible; it reads the state bucket as the `infraweave-lab` profile.
 
 `budget-alerts/azure` needs the same kind of `terraform.tfvars`: `subscription_id`, the dedicated subscription's `landing-zone/azure` `subscription_id` output, and `notification_emails`; `monthly_limit` is set there too when the subscription bills in another currency. Before the apply, `az account show --subscription <subscription_id> --query name` must name the dedicated infraweave subscription: the root applies into whatever subscription it is given. It writes no secret. Azure has no daily budget grain, so this monthly budget and the reaper are the Azure backstop.
-`budget-alerts/google` needs `billing_account` (the billing account's ID), `project_id` and `project_number` from `landing-zone/google`'s outputs, and the notification addresses (`notification_emails`, at most five) in its `terraform.tfvars`. The budget is created in the billing account, so the maintainer applies it with `roles/billing.costsManager` on that account. It writes no secret. <!-- vocabulary:allow -->
+`budget-alerts/gcp` needs `billing_account` (the billing account's ID), `project_id` and `project_number` from `landing-zone/gcp`'s outputs, and the notification addresses (`notification_emails`, at most five) in its `terraform.tfvars`. The budget is created in the billing account, so the maintainer applies it with `roles/billing.costsManager` on that account. It writes no secret.
 
 **Destroying a root.** There is no destroy command. A maintainer
 destroys a root by hand, in the reverse of the order above:
@@ -215,6 +215,96 @@ terraform apply destroy.tfplan
 
 `state/aws` refuses to destroy its bucket (`prevent_destroy`), which
 holds every root's state and its versions.
+
+## Renaming a root's state key
+
+A root's backend key is `<root>/<cloud>/terraform.tfstate`, so renaming a
+root's directory moves its state. A state file does not record its key, so
+copying the object is a complete move; `terraform init -migrate-state` is
+not used because `bootstrap` initializes in a fresh private directory each
+time. The bucket is versioned, so a copy loses nothing. Between the copy
+and the merge the old key is the one `main` reads, and after the merge the
+new one, so no checkout reads a missing state. Do not apply any root under
+its old name from `main` between steps 2 and 6: the copy would go stale.
+
+The example moves the Google Cloud roots to `gcp`. Run it from a checkout
+of the branch that renames them, before the merge, with the `infraweave-lab`
+AWS profile signed in as the operator. `ROOTS` lists the roots in apply
+order.
+
+```sh
+ROOTS="landing-zone dns workers-identity objectstore kek budget-alerts"
+BUCKET=infraweave-lab-tfstate
+AWS="--profile infraweave-lab --region eu-north-1"
+```
+
+1. Move the untracked variables files, which `git mv` does not carry, and
+   remove the emptied old directories:
+
+   ```sh
+   for r in $ROOTS; do
+     mv test/terraform/cloud/$r/google/terraform.tfvars test/terraform/cloud/$r/gcp/terraform.tfvars
+     rmdir test/terraform/cloud/$r/google
+   done
+   ```
+
+2. Copy each state to its new key, leaving the old key in place:
+
+   ```sh
+   for r in $ROOTS; do
+     aws s3 cp s3://$BUCKET/$r/google/terraform.tfstate s3://$BUCKET/$r/gcp/terraform.tfstate $AWS
+   done
+   ```
+
+3. Bootstrap each root under its new name. The printed plan summary must
+   say no changes; if it shows any change, stop, do not type the root's
+   name, and report the summary. Typing the name applies nothing and
+   writes the secrets under their new names:
+
+   ```sh
+   for r in $ROOTS; do infraweave-lab bootstrap $r/gcp; done
+   ```
+
+4. Write the manual secret from the file `WORKERS_GOOGLE_INPUTS` was
+   written from:
+
+   ```sh
+   gh secret set WORKERS_GCP_INPUTS --env workers-cloud < <inputs file>
+   ```
+
+5. Check that no secret is missing:
+
+   ```sh
+   for r in $ROOTS; do infraweave-lab bootstrap $r/gcp --check; done
+   ```
+
+6. Merge the pull request. From here `main` reads only the new keys and
+   the new secrets.
+7. Delete the old secrets:
+
+   ```sh
+   for s in WORKERS_GOOGLE_WORKLOAD_IDENTITY_PROVIDER WORKERS_GOOGLE_SERVICE_ACCOUNT WORKERS_GOOGLE_INPUTS; do
+     gh secret delete $s --env workers-cloud
+   done
+   for s in OBJECTSTORE_GCS_BUCKET OBJECTSTORE_GCS_WORKLOAD_IDENTITY_PROVIDER OBJECTSTORE_GCS_WRITER OBJECTSTORE_GCS_DELETER; do
+     gh secret delete $s --env objectstore-cloud
+   done
+   ```
+
+8. Delete the old state objects and any lock file beside them:
+
+   ```sh
+   for r in $ROOTS; do aws s3 rm s3://$BUCKET/$r/google/ --recursive $AWS; done
+   ```
+
+9. Check once more, and confirm no old key is left:
+
+   ```sh
+   for r in $ROOTS; do infraweave-lab bootstrap $r/gcp --check; done
+   aws s3 ls s3://$BUCKET/ --recursive --profile infraweave-lab | grep '/google/'
+   ```
+
+   The last command prints nothing.
 
 ## System under test
 

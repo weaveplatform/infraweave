@@ -11,7 +11,7 @@ environment's deployment runs on its own cloud's services:
   PostgreSQL, S3, KMS).
 - **`azure`:** `test/terraform/cloud/azure` (Container Apps, PostgreSQL
   Flexible Server, Blob Storage, Key Vault).
-- **`gcp`:** `test/terraform/cloud/google` (Cloud Run, Cloud SQL, GCS,
+- **`gcp`:** `test/terraform/cloud/gcp` (Cloud Run, Cloud SQL, GCS,
   Cloud KMS).
 
 Each attaches an EKS, an AKS and a GKE worker pool, one per worker pool

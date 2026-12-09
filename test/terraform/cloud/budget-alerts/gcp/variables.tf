@@ -1,5 +1,5 @@
 variable "project_id" {
-  description = "The lab project's ID, landing-zone/google's project_id output."
+  description = "The lab project's ID, landing-zone/gcp's project_id output."
   type        = string
 
   validation {
@@ -9,7 +9,7 @@ variable "project_id" {
 }
 
 variable "project_number" {
-  description = "The lab project's number, landing-zone/google's project_number output. The budget filters on projects/<number>."
+  description = "The lab project's number, landing-zone/gcp's project_number output. The budget filters on projects/<number>."
   type        = string
 
   validation {
@@ -19,7 +19,7 @@ variable "project_number" {
 }
 
 variable "billing_account" {
-  description = "The billing account the budget is created in, as its ID (XXXXXX-XXXXXX-XXXXXX). The same account landing-zone/google links the project to."
+  description = "The billing account the budget is created in, as its ID (XXXXXX-XXXXXX-XXXXXX). The same account landing-zone/gcp links the project to."
   type        = string
 
   validation {

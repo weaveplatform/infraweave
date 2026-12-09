@@ -2,7 +2,7 @@
 # account that only the managed-cloud-workers workflow on main, in the
 # repository's workers-cloud environment, can impersonate, through GitHub's
 # OIDC token. It builds GKE clusters and their networks in the lab project,
-# runs their nodes as one node service account, applies platform/google as
+# runs their nodes as one node service account, applies platform/gcp as
 # platform.tf grants, and reads the quota and asset inventory preflight and
 # cleanup check. No key is created.
 
