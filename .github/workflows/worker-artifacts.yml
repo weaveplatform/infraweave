@@ -81,7 +81,8 @@ jobs:
       - name: Build the certified FIPS binaries
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: python3 deploy/infraweave-image/build.py binaries --version "$VERSION" --out dist
+        run: >-
+          "$RUNNER_TEMP/bin/infraweave-image" binaries --version "$VERSION" --out dist
       - name: Build and push the image with provenance and SPDX SBOM
         env:
           VERSION: ${{ steps.version.outputs.version }}

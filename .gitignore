@@ -30,3 +30,7 @@ go.work.sum
 # Runner-image tooling
 __pycache__/
 *.pyc
+
+# infraweave-image binaries' output
+/dist/
+/dist-cover/

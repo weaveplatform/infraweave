@@ -16,7 +16,6 @@ whose entrypoint is infraweave all; server-image.yml publishes it and
 records it in server-image.json.
 
 Subcommands:
-  binaries         build the binaries and their SHA256SUMS into a context directory
   smoke            run an image's version command and check its build and FIPS
                    mode; the server image also starts on PostgreSQL and is probed
   verify           check a pushed image's platforms, SBOM, provenance and anonymous pull
@@ -30,7 +29,6 @@ import base64
 import hashlib
 import importlib.util
 import json
-import os
 import re
 import secrets
 import shutil
@@ -47,7 +45,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 CHART = ROOT / "deploy/helm/infraweave-workers"
 LOCK = ROOT / "deploy/images/images.lock.json"
-MODULE = "github.com/weaveplatform/infraweave"
 PLATFORMS = ("linux/amd64", "linux/arm64")
 BINARY = "/usr/local/bin/infraweave"
 ISSUER = "https://token.actions.githubusercontent.com"
@@ -103,27 +100,6 @@ def sha256(path):
 
 def revision():
     return run("git", "rev-parse", "HEAD", capture=True).strip()
-
-
-def binaries(args):
-    """Build infraweave for each platform into args.out, as release builds are:
-    static, trimmed, certified FIPS module, stamped with version, commit and
-    the commit's time, so the same commit builds the same bytes."""
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    commit = revision()
-    built = run("git", "show", "-s", "--format=%cd", "--date=format-local:%Y-%m-%dT%H:%M:%SZ", commit,
-                capture=True).strip()
-    flags = " ".join(["-s", "-w"] + [f"-X {MODULE}/internal/platform/buildinfo.{k}={v}"
-                                     for k, v in (("version", args.version), ("commit", commit), ("buildDate", built))])
-    sums = []
-    for platform in PLATFORMS:
-        arch = platform.split("/")[1]
-        name = "infraweave-linux-" + arch
-        env = dict(os.environ, GOWORK="off", CGO_ENABLED="0", GOOS="linux", GOARCH=arch, GOFIPS140="certified", TZ="UTC")
-        run("go", "build", "-trimpath", "-ldflags", flags, "-o", str(out / name), "./cmd/infraweave", env=env)
-        sums.append(f"{sha256(out / name)}  {name}\n")
-    (out / "SHA256SUMS").write_text("".join(sums))
 
 
 def recipe(context, kind):
@@ -382,10 +358,6 @@ def server_manifest(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    cmd = commands.add_parser("binaries")
-    cmd.add_argument("--version", required=True)
-    cmd.add_argument("--out", required=True)
-    cmd.set_defaults(func=binaries)
     cmd = commands.add_parser("smoke")
     cmd.add_argument("reference")
     cmd.add_argument("--kind", choices=sorted(IMAGES), default="worker")
