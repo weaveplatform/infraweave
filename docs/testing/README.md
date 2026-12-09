@@ -27,7 +27,8 @@ The open work is four tickets, in this order: #1033 alone, then #1046 and
 #1027 in parallel, then #1028. The VCS and cloud cut-overs start only once
 #1033 has landed and `main` is green. A ticket closes under the done rule
 in [0016](../research/decisions/0016-testing-and-acceptance.md#migration-to-infraweave-lab-and-the-done-rule).
-The image tooling is tracked apart, in #1060, #1061 and #1062.
+The image tooling is tracked apart, in the IMAGES tickets #1239 to #1253
+of epic #1167.
 
 ## Names today and their targets
 
@@ -185,7 +186,9 @@ runs the same command locally.
   never selected.
 - **Images.** `runner-images` is selected by a change under
   `deploy/images/` other than its lock, upstream and notes files;
-  `server-image` by a change under `deploy/infraweave-image/` or to a
+  `server-image` by a change under `deploy/infraweave-image/`, to
+  `deploy/docker-bake.hcl`, under the image tool's
+  `tools/infraweave-image/` or `internal/devtools/image/`, or to a
   package `cmd/infraweave` links.
 - **FIPS.** The FIPS shards are selected only when a change touches
   `go.mod` or `go.sum`, a package that imports a `crypto/...` or
@@ -199,8 +202,10 @@ runs the same command locally.
   - `lint`: a Go file, `test/depguard/`, `test/terraform/` or
     `.github/golangci-lint-version`;
   - `workers` (worker image and chart): `deploy/infraweave-image/`,
-    `deploy/helm/`, `deploy/images/images.lock.json` or `imagectl.py`, or
-    a package `cmd/infraweave` links.
+    `deploy/docker-bake.hcl`, `tools/infraweave-image/`,
+    `internal/devtools/image/`, `deploy/helm/`,
+    `deploy/images/images.lock.json` or `imagectl.py`, or a package
+    `cmd/infraweave` links.
 
   Unit and native run together or not at all. When they run, they run
   every package on the cache. A docs change that no test reads runs no Go

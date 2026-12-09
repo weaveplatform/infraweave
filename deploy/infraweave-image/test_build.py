@@ -88,13 +88,6 @@ class Describe(unittest.TestCase):
 
 
 class Server(unittest.TestCase):
-    def test_both_images_share_one_base(self):
-        bases = {kind: [line for line in image.dockerfile.read_text().splitlines() if line.startswith("FROM ")]
-                 for kind, image in build.IMAGES.items()}
-        self.assertEqual(len(bases["server"]), 1)
-        self.assertEqual(bases["server"], bases["worker"])
-        self.assertRegex(bases["server"][0], r"@sha256:[0-9a-f]{64}$")
-
     def test_the_contract_is_the_kinds(self):
         build.check_contract({"User": "65532:65532", "Entrypoint": [build.BINARY, "all"],
                               "ExposedPorts": {"8080/tcp": {}, "9090/tcp": {}}}, "server")

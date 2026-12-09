@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Build, check and describe the infraweave images and the worker chart.
+"""Build the binaries and the worker chart, and check and describe the infraweave
+images, which deploy/docker-bake.hcl builds.
 
 Both infraweave images hold the static infraweave binary, built with
 GOFIPS140=certified for linux/amd64 and linux/arm64, on the distroless base
@@ -16,7 +17,6 @@ records it in server-image.json.
 
 Subcommands:
   binaries         build the binaries and their SHA256SUMS into a context directory
-  build            build an image from a context with buildx, loading or pushing it
   smoke            run an image's version command and check its build and FIPS
                    mode; the server image also starts on PostgreSQL and is probed
   verify           check a pushed image's platforms, SBOM, provenance and anonymous pull
@@ -132,30 +132,6 @@ def recipe(context, kind):
     digest.update(IMAGES[kind].dockerfile.read_bytes())
     digest.update((Path(context) / "SHA256SUMS").read_bytes())
     return "sha256:" + digest.hexdigest()
-
-
-def build(args):
-    labels = {
-        "org.opencontainers.image.title": args.repository.rsplit("/", 1)[-1],
-        "org.opencontainers.image.source": "https://github.com/weaveplatform/infraweave",
-        "org.opencontainers.image.licenses": "MIT",
-        "org.opencontainers.image.version": args.version,
-        "org.opencontainers.image.revision": revision(),
-        "io.infraweave.recipe": recipe(args.context, args.kind),
-    }
-    command = ["docker", "buildx", "build", "--file", str(IMAGES[args.kind].dockerfile), "--platform", args.platform,
-               "--tag", args.repository + ":" + args.tag]
-    for key, value in labels.items():
-        command += ["--label", key + "=" + value]
-    if args.push:
-        command += ["--push", "--provenance=mode=max", "--sbom=true"]
-    else:
-        if "," in args.platform:
-            raise ValueError("load one platform into the daemon at a time")
-        command += ["--load"]
-    if args.metadata:
-        command += ["--metadata-file", args.metadata]
-    run(*command, args.context)
 
 
 def check_version(output, version, commit):
@@ -410,16 +386,6 @@ def main(argv=None):
     cmd.add_argument("--version", required=True)
     cmd.add_argument("--out", required=True)
     cmd.set_defaults(func=binaries)
-    cmd = commands.add_parser("build")
-    cmd.add_argument("--kind", choices=sorted(IMAGES), default="worker")
-    cmd.add_argument("--repository", required=True)
-    cmd.add_argument("--tag", required=True)
-    cmd.add_argument("--version", required=True)
-    cmd.add_argument("--context", required=True)
-    cmd.add_argument("--platform", default=",".join(PLATFORMS))
-    cmd.add_argument("--push", action="store_true")
-    cmd.add_argument("--metadata")
-    cmd.set_defaults(func=build)
     cmd = commands.add_parser("smoke")
     cmd.add_argument("reference")
     cmd.add_argument("--kind", choices=sorted(IMAGES), default="worker")
