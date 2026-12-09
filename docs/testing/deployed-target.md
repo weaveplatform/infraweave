@@ -122,8 +122,7 @@ Once the scenarios pass, and before `down` otherwise, the platform
 offboards, stops the server, which writes its counters as it exits, and
 copies its `GOCOVERDIR` into the run's `coverage/server`, failing unless
 both the metadata and the counters are there. The feature runner's
-coverage is already in `coverage/`. The suite's feature map entry covers
-both, and CI uploads `coverage/` as
+coverage is already in `coverage/`, and CI uploads `coverage/` as
 `cover-local-machine-deployed-server-journeys`, which the
 `coverage` job merges into the pull request's gate.
 

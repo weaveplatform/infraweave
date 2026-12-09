@@ -27,15 +27,7 @@
 // only with at least one scenario and every step passed, so a skipped or
 // undefined step fails it where go test alone passes, and a run of listed
 // features only when every scenario came from the list and, without a tag
-// expression, every listed feature ran. A run that records features does
-// so from a clean working tree, as the map is keyed by the commit. On
-// local-testcontainers it sets INFRAWEAVE_ACCEPT_FEATURE_COVERAGE=1, and
-// after the census writes features.json into the run directory and
-// merges the per-feature coverage into cover/accept; on any other
-// platform, whose deployment's servers are not the harness's
-// subprocesses, it writes the suite's entry, covering every package any
-// GOCOVERDIR below the run's coverage directory ran (the subpackage
-// featuremap). Diagnostics
+// expression, every listed feature ran. Diagnostics
 // follows a failure and Down every exit once Up provisioned anything;
 // result.json records the outcome.
 //
@@ -44,15 +36,13 @@
 // Build reads nothing. Lab.Run runs git, go list and go test through a
 // command.Runner, writes the manifest, the log and result.json into the
 // run directory, empties and fills the coverage directory, and reads the
-// cucumber report, and on a recorded run runs go tool covdata and writes
-// features.json. ReadCensus reads one cucumber report. Nothing touches the network but what the tests do.
+// cucumber report. ReadCensus reads one cucumber report. Nothing touches the network but what the tests do.
 //
 // # Dependencies
 //
 // test/lab/capabilityprofile for the capability profiles, test/deps for
 // the manifest and the image
-// pins, and internal/devtools/lab's testinfrastructure, command, journal, evidence,
-// featuremap and plan/maps for the platform interface, the bounded
-// commands, result.json, the progress lines, the feature map and the
-// map format.
+// pins, and internal/devtools/lab's testinfrastructure, command, journal
+// and evidence for the platform interface, the bounded commands,
+// result.json and the progress lines.
 package acceptancerun

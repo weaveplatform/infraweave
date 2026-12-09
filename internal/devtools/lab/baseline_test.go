@@ -45,7 +45,6 @@ func labFile(t *testing.T, file, content string) {
 
 func TestUnitBaselineMergesInTheRepositoryAgainstItsHistory(t *testing.T) {
 	repo := repository(t)
-	labFile(t, filepath.Join(repo, "test", "acceptance", "features", "x.feature"), "Feature: x\n")
 	head := commitAll(t, repo)
 	tl := defaultTools()
 	tl.dir = repo
@@ -79,15 +78,9 @@ func TestUnitBaselineMergesInTheRepositoryAgainstItsHistory(t *testing.T) {
 		t.Errorf("an entry of a missing commit: %d %s", code, errOut)
 	}
 	tl.dir = repository(t)
-	labFile(t, filepath.Join(tl.dir, "test", "acceptance", "features", "x.feature"), "Feature: x\n")
 	if _, errOut, code := runWith(t, tl, "baseline", "merge", "-o", filepath.Join(t.TempDir(), "out"), "--commit", head,
 		"--cover", filepath.Join(t.TempDir(), "cover"), run); code != 1 || !strings.Contains(errOut, "the files changed since") {
 		t.Errorf("outside a git repository: %d %s", code, errOut)
-	}
-	tl.dir = repository(t)
-	if _, errOut, code := runWith(t, tl, "baseline", "merge", "-o", filepath.Join(t.TempDir(), "out"), "--commit", head, run); code != 1 ||
-		!strings.Contains(errOut, "feature files") {
-		t.Errorf("without feature files: %d %s", code, errOut)
 	}
 }
 

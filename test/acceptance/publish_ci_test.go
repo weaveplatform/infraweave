@@ -35,14 +35,16 @@ func TestUnitCIPushToMainPublishesTheLandedRun(t *testing.T) {
 		what  string
 		check func(partitionStep) bool
 	}{
-		{"rekeys the maps to the pushed commit and joins the confirmed misses", func(s partitionStep) bool {
-			return strings.Contains(s.Run, `"$lab" maps publish -o "$RUNNER_TEMP/selection-maps" --commit "$GITHUB_SHA" "${misses[@]}"`)
+		{"rekeys the read map to the pushed commit and joins no misses", func(s partitionStep) bool {
+			return strings.Contains(s.Run, `"$lab" maps publish -o "$RUNNER_TEMP/selection-maps" --commit "$GITHUB_SHA" "$RUNNER_TEMP/landed-maps"`) &&
+				!strings.Contains(s.Run, "--misses")
 		}},
 		{"rekeys the coverage baseline to the pushed commit", func(s partitionStep) bool {
 			return strings.Contains(s.Run, `"$lab" baseline publish -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA"`)
 		}},
-		{"uploads the maps the plan reads", func(s partitionStep) bool {
-			return s.With["name"] == "selection-maps-${{ github.sha }}" && s.With["retention-days"] == "90"
+		{"uploads the read map, alone, that the plan reads", func(s partitionStep) bool {
+			return s.With["name"] == "selection-maps-${{ github.sha }}" && s.With["retention-days"] == "90" &&
+				s.With["path"] == "${{ runner.temp }}/selection-maps/reads.json"
 		}},
 		{"uploads the baseline the coverage job reads", func(s partitionStep) bool {
 			return s.With["name"] == "coverage-baseline-${{ github.sha }}" && s.With["retention-days"] == "90"
@@ -53,6 +55,11 @@ func TestUnitCIPushToMainPublishesTheLandedRun(t *testing.T) {
 	} {
 		if !slices.ContainsFunc(maps, want.check) {
 			t.Errorf("publish no longer %s", want.what)
+		}
+	}
+	for _, s := range maps {
+		if strings.Contains(s.Run, "selector-misses-") {
+			t.Errorf("publish joins confirmed misses: %+v", s)
 		}
 	}
 

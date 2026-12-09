@@ -89,10 +89,6 @@ profiles under `coverage/`. CI uploads them as
 `evidence-local-machine-<capability-profile>` and the coverage as
 `cover-local-machine-<capability-profile>`,
 which merges with the rest of the pull request's coverage for the gate.
-The run, with `--record-features`, also writes the suite's entry in the
-feature map, which CI uploads as
-`features-local-machine-<capability-profile>` for the `maps`
-job.
 Terraform state, plans, private variables and TLS keys never leave the
 runner.
 

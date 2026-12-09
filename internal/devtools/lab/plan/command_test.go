@@ -19,7 +19,6 @@ func flags(cmd *cobra.Command) (Settings, error) {
 	s.Head, _ = cmd.Flags().GetString("head")
 	s.Maps, _ = cmd.Flags().GetString("maps")
 	s.Format, _ = cmd.Flags().GetString("format")
-	s.Measure.Commits, _ = cmd.Flags().GetInt("commits")
 	return s, nil
 }
 
@@ -34,29 +33,24 @@ func runPlan(t *testing.T, dir string, args ...string) (string, error) {
 	return out.String(), err
 }
 
-// --explain names the chain from a selected feature, capability profile, image or the
-// FIPS shards to the changed file, and every entry a changed path
-// selected.
+// --explain names the chain from a selected parallel job partition,
+// capability profile, image or the FIPS shards to the changed file, and
+// every entry a changed path, a feature file included, selected.
 func TestUnitPlanExplain(t *testing.T) {
 	dir, base := fixtureRepo(t)
 	edit(t, dir, "internal/base/base.go")
 	edit(t, dir, "docs/diagrams/flow.drawio.svg")
 	edit(t, dir, "internal/seal/seal.go")
+	edit(t, dir, "test/acceptance/features/kube/pods.feature")
 	write(t, dir, "NOTES.md", "notes\n")
-	write(t, dir, "docs/runbooks/restore.md", "steps\n")
 	maps := fixtureMaps(t)
 	for target, want := range map[string]string{
-		"docs/runbooks/restore.md": "feature features/stacks/create.feature\n" +
-			"  changed docs/runbooks/restore.md, which a confirmed selection miss joined to its entry (recorded)\n",
 		"fips":                  "fips shards\n  changed internal/seal/seal.go, whose package imports crypto/hmac, crypto/sha256\n",
 		"internal/seal/seal.go": "fips shards\n",
-		"NOTES.md": "feature features/kube/pods.feature\n" +
-			"  the features' test binary lists the root, where NOTES.md is added or deleted (recorded)\n",
-		"test/acceptance/features/policies/check.feature": "feature features/policies/check.feature\n" +
-			"  uses step package example.com/fixture/test/acceptance/steps/policies, which links example.com/fixture/internal/base\n",
-		"local-machine/policy-workflows": "capability-profile local-machine/policy-workflows\n  runs selected feature features/policies/check.feature\n" +
-			"      uses step package example.com/fixture/test/acceptance/steps/policies, which links example.com/fixture/internal/base\n" +
-			"        example.com/fixture/test/acceptance/steps/policies imports example.com/fixture/internal/store\n",
+		"NOTES.md":              "  the features' test binary lists the root, where NOTES.md is added or deleted (recorded)\n",
+		"test/acceptance/features/kube/pods.feature": "  runs a gherkin feature scenario of changed test/acceptance/features/kube/pods.feature\n",
+		"local-machine/product-feature-acceptance": "capability-profile local-machine/product-feature-acceptance\n" +
+			"  the features' test binary links example.com/fixture/internal/base\n",
 		"server-image":    "image server-image\n  the server binary links example.com/fixture/internal/base\n",
 		"docs/diagrams/":  "go tests\n",
 		"tests":           "  package example.com/fixture/internal/docscheck reads docs/diagrams/flow.drawio.svg (recorded)\n",
@@ -67,6 +61,50 @@ func TestUnitPlanExplain(t *testing.T) {
 		if err != nil || !strings.Contains(out, want) {
 			t.Errorf("--explain %s (%v):\n%s\nwant:\n%s", target, err, out, want)
 		}
+	}
+}
+
+// --explain <parallel job partition> prints why it runs, down to the
+// changed file, and a capability profile placed in the parallel job
+// partitions continues into each selected one's chain.
+func TestUnitPlanExplainsAParallelJobPartition(t *testing.T) {
+	dir, base := fixtureRepo(t)
+	edit(t, dir, "internal/mid/mid.go")
+	edit(t, dir, "test/acceptance/features/policies/check.feature")
+	maps := fixtureMaps(t)
+	for target, want := range map[string]string{
+		"core": "parallel-job-partition core\n" +
+			"  changed test/acceptance/features/policies/check.feature, which places a gherkin feature scenario here\n" +
+			"  the shipped binary example.com/fixture/cmd/infraweave links example.com/fixture/internal/mid\n" +
+			"    example.com/fixture/cmd/infraweave imports example.com/fixture/internal/top\n" +
+			"    example.com/fixture/internal/top imports example.com/fixture/internal/mid\n" +
+			"    changed internal/mid/mid.go\n",
+		"terraform": "parallel-job-partition terraform\n" +
+			"  the shipped binary example.com/fixture/cmd/infraweave links example.com/fixture/internal/mid\n",
+		"local-machine/product-feature-acceptance": "  runs selected parallel job partition terraform\n" +
+			"      the shipped binary example.com/fixture/cmd/infraweave links example.com/fixture/internal/mid\n",
+		"test/acceptance/features/policies/check.feature": "parallel-job-partition core\n" +
+			"  changed test/acceptance/features/policies/check.feature, which places a gherkin feature scenario here\n",
+	} {
+		out, err := runPlan(t, dir, "--base", base, "--maps", maps, "--explain", target)
+		if err != nil || !strings.Contains(out, want) {
+			t.Errorf("--explain %s (%v):\n%s\nwant:\n%s", target, err, out, want)
+		}
+	}
+	if out, _ := runPlan(
+		t,
+		dir,
+		"--base",
+		base,
+		"--maps",
+		maps,
+		"--explain",
+		"test/acceptance/features/policies/check.feature",
+	); strings.Contains(
+		out,
+		"parallel-job-partition terraform",
+	) {
+		t.Errorf("a feature file placed only in core explains terraform:\n%s", out)
 	}
 }
 

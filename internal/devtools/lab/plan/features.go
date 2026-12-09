@@ -17,15 +17,17 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
-// AcceptanceDir is the directory, relative to the repository, that a suite
-// file's features and the feature map's paths are relative to.
+// AcceptanceDir is the directory, relative to the repository, that a
+// capability profile's gherkin feature path is relative to.
 const AcceptanceDir = "test/acceptance"
 
 // errFeatures is returned for a feature file that does not parse or a
-// scenario no partition places.
+// gherkin feature scenario no parallel job partition or capability profile
+// tag group places.
 var errFeatures = errors.New("features")
 
-// feature is one feature file and the partition of each of its scenarios.
+// feature is one feature file and where each of its gherkin feature
+// scenarios is placed.
 type feature struct {
 	// path is relative to AcceptanceDir: features/<area>/<topic>.feature.
 	path      string
@@ -93,8 +95,8 @@ func parseFeature(file, rel string, p *capabilityprofile.Placement) (feature, er
 	return f, nil
 }
 
-// pullRequestPartitions are the pull request partitions the feature's
-// scenarios run in, in placement order.
+// pullRequestPartitions are the pull-request parallel job partitions the
+// feature's gherkin feature scenarios run in, in placement order.
 func (f feature) pullRequestPartitions(p *capabilityprofile.Placement) []string {
 	var out []string
 	for _, q := range p.ParallelJobPartitions {
@@ -136,26 +138,3 @@ func (f feature) runs(s capabilityprofile.Definition, p *capabilityprofile.Place
 
 // repoPath is the feature's path relative to the repository.
 func (f feature) repoPath() string { return path.Join(AcceptanceDir, f.path) }
-
-// Mapped returns what the feature map must hold an entry for in the
-// repository at root: each feature file with a scenario in a pull request
-// partition, relative to AcceptanceDir, in walk order, and each suite of
-// c that records its own entry. A feature that runs only in labs has
-// none.
-func Mapped(root string, c *capabilityprofile.Catalog) (features, suites []string, err error) {
-	fs, err := readFeatures(root, c.Placement())
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, f := range fs {
-		if len(f.pullRequestPartitions(c.Placement())) > 0 {
-			features = append(features, f.path)
-		}
-	}
-	for _, st := range c.Definitions() {
-		if RecordsCapabilityProfile(st) {
-			suites = append(suites, st.ID())
-		}
-	}
-	return features, suites, nil
-}

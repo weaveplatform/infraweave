@@ -1,10 +1,10 @@
 package misses_test
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,12 +14,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/misses"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-const (
-	base     = "0123456789abcdef0123456789abcdef01234567"
-	recorded = "89abcdef0123456789abcdef0123456789abcdef"
-)
+const base = "0123456789abcdef0123456789abcdef01234567"
 
 func write(t *testing.T, file, content string) {
 	t.Helper()
@@ -62,10 +60,10 @@ func cucumber(features map[string]bool) string {
 // fixture writes a pull request's results, where three features failed in
 // the core partition of product-feature-acceptance and one in FIPS policy-workflows, and the base's
 // reruns: x fails again, y passes, z did not run, and p fails.
-func fixture(t *testing.T) (results, reruns, maps string) {
+func fixture(t *testing.T) (results, reruns string) {
 	t.Helper()
 	dir := t.TempDir()
-	results, reruns, maps = filepath.Join(dir, "results"), filepath.Join(dir, "base"), filepath.Join(dir, "maps")
+	results, reruns = filepath.Join(dir, "results"), filepath.Join(dir, "base")
 	write(t, filepath.Join(results, "results-local-machine-product-feature-acceptance-core", "cover", "accept", misses.CucumberFile),
 		cucumber(map[string]bool{"features/x.feature": false, "features/y.feature": false, "features/z.feature": false, "features/ok.feature": true}))
 	write(
@@ -84,23 +82,11 @@ func fixture(t *testing.T) (results, reruns, maps string) {
 	write(t, filepath.Join(results, "results-orphan", misses.CucumberFile), cucumber(map[string]bool{"features/o.feature": false}))
 	write(t, filepath.Join(reruns, "product-feature-acceptance-core", misses.CucumberFile), cucumber(map[string]bool{"features/x.feature": false, "features/y.feature": true}))
 	write(t, filepath.Join(reruns, "policy-workflows-fips", misses.CucumberFile), cucumber(map[string]bool{"features/p.feature": false}))
-	write(t, filepath.Join(maps, "features.json"), `{"schema": 2, "commit": "`+base+`", "features": {
-		"features/x.feature": {"packages": ["p/x"], "steps": [], "commit": "`+recorded+`"}}}`)
-	return results, reruns, maps
-}
-
-// fakeGit answers the diff of x's recorded commit and the base.
-func fakeGit(out string, err error) misses.Git {
-	return func(_ context.Context, args ...string) (string, error) {
-		if !slices.Equal(args, []string{"diff", "--no-renames", "--name-only", "-z", recorded, base}) {
-			return "", errors.New("unexpected git " + strings.Join(args, " "))
-		}
-		return out, err
-	}
+	return results, reruns
 }
 
 func TestUnitFailedListsEachFailedFeatureWithTheCapabilityProfileItRanIn(t *testing.T) {
-	results, _, _ := fixture(t)
+	results, _ := fixture(t)
 	failures, err := misses.Failed(results)
 	if err != nil {
 		t.Fatal(err)
@@ -128,10 +114,12 @@ func TestUnitFailedListsEachFailedFeatureWithTheCapabilityProfileItRanIn(t *test
 	}
 }
 
-func TestUnitBuildConfirmsWhatFailsOnTheBaseToo(t *testing.T) {
-	results, reruns, maps := fixture(t)
-	r, err := misses.Build(t.Context(), fakeGit("docs/b.md\x00docs/a.md\x00", nil),
-		misses.Inputs{Results: results, BaseResults: reruns, Base: base, Maps: maps})
+// A feature that fails on the pull request and on the base is a confirmed
+// miss with no map behind it: the miss names how the pull request ran it,
+// and the report says main is red and the selector is to be fixed.
+func TestUnitBuildConfirmsAMissWithoutAMap(t *testing.T) {
+	results, reruns := fixture(t)
+	r, err := misses.Build(misses.Inputs{Results: results, BaseResults: reruns, Base: base})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,15 +131,12 @@ func TestUnitBuildConfirmsWhatFailsOnTheBaseToo(t *testing.T) {
 		outcome["features/z.feature"] != misses.BaseNotRerun || outcome["features/p.feature"] != misses.BaseFailed {
 		t.Errorf("outcomes on the base = %v", outcome)
 	}
-	if len(r.Misses) != 2 {
-		t.Fatalf("misses = %+v, want p and x", r.Misses)
+	want := []misses.Miss{
+		{Feature: "features/p.feature", CapabilityProfile: "local-machine/policy-workflows", FIPS: true},
+		{Feature: "features/x.feature", CapabilityProfile: "local-machine/product-feature-acceptance", ParallelJobPartition: "core"},
 	}
-	p, x := r.Misses[0], r.Misses[1]
-	if x.Feature != "features/x.feature" || x.Recorded != recorded || !slices.Equal(x.Paths, []string{"docs/a.md", "docs/b.md"}) || x.Note != "" {
-		t.Errorf("x's miss = %+v", x)
-	}
-	if p.Feature != "features/p.feature" || p.Recorded != "" || len(p.Paths) != 0 || !strings.Contains(p.Note, "no entry") {
-		t.Errorf("p's miss = %+v; main's maps hold no entry for it", p)
+	if !slices.Equal(r.Misses, want) {
+		t.Fatalf("misses = %+v, want %+v", r.Misses, want)
 	}
 	var md strings.Builder
 	if err := r.WriteMarkdown(&md); err != nil {
@@ -161,37 +146,19 @@ func TestUnitBuildConfirmsWhatFailsOnTheBaseToo(t *testing.T) {
 		"5 features failed; 2 failed on the base " + base + " too",
 		"| `features/x.feature` | local-machine/product-feature-acceptance | results-local-machine-product-feature-acceptance-core | **failed: a confirmed miss** |",
 		"| `features/o.feature` | unknown | results-orphan | not rerun |",
-		"`features/x.feature`, last passed at " + recorded + ": 2 paths changed since",
-		"`features/p.feature`: main's maps hold no entry",
+		"`features/x.feature` fails on the base " + base + " too, so main is red, and no plan selected it for the change that broke it: " +
+			"fix the selector so that change selects it.",
 	} {
 		if !strings.Contains(md.String(), want) {
 			t.Errorf("the report lacks %q:\n%s", want, md.String())
 		}
 	}
-}
-
-func TestUnitBuildNotesAMissWhosePathsAreUnknown(t *testing.T) {
-	results, reruns, maps := fixture(t)
-	for name, c := range map[string]struct {
-		git  misses.Git
-		note string
-	}{
-		"git fails":       {fakeGit("", errors.New("unknown revision")), "git cannot compare"},
-		"nothing changed": {fakeGit("", nil), "no path changed"},
-	} {
-		r, err := misses.Build(t.Context(), c.git, misses.Inputs{Results: results, BaseResults: reruns, Base: base, Maps: maps})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if x := r.Misses[1]; len(x.Paths) != 0 || !strings.Contains(x.Note, c.note) {
-			t.Errorf("%s: x's miss = %+v", name, x)
+	for _, gone := range []string{"last passed", "paths changed", "join its entry", "maps"} {
+		if strings.Contains(md.String(), gone) {
+			t.Errorf("the report names %q:\n%s", gone, md.String())
 		}
 	}
-	r, err := misses.Build(t.Context(), fakeGit("", nil), misses.Inputs{Results: results, BaseResults: reruns, Base: base})
-	if err != nil || len(r.Misses) != 2 || r.Misses[1].Note == "" {
-		t.Errorf("without main's maps = %+v, %v", r, err)
-	}
-	var md strings.Builder
+	md.Reset()
 	empty := &misses.Report{Base: base}
 	if err := empty.WriteMarkdown(&md); err != nil || !strings.Contains(md.String(), "No feature failed.") {
 		t.Errorf("an empty report = %q, %v", md.String(), err)
@@ -199,58 +166,28 @@ func TestUnitBuildNotesAMissWhosePathsAreUnknown(t *testing.T) {
 }
 
 func TestUnitBuildRefusesWhatItCannotRead(t *testing.T) {
-	results, reruns, _ := fixture(t)
+	results, reruns := fixture(t)
 	dir := t.TempDir()
 	broken := filepath.Join(dir, "broken")
 	write(t, filepath.Join(broken, "x", misses.CucumberFile), "not json")
 	badResult := filepath.Join(dir, "bad-result")
 	write(t, filepath.Join(badResult, "x", misses.ResultFile), "not json")
-	badMaps := filepath.Join(dir, "bad-maps")
-	write(t, filepath.Join(badMaps, "features.json"), "{}")
 	for name, in := range map[string]misses.Inputs{
-		"short base":         {Results: results, BaseResults: reruns, Base: "abc"},
-		"missing results":    {Results: filepath.Join(dir, "none"), BaseResults: reruns, Base: base},
-		"broken report":      {Results: broken, BaseResults: reruns, Base: base},
-		"broken result":      {Results: badResult, BaseResults: reruns, Base: base},
-		"missing reruns":     {Results: results, BaseResults: filepath.Join(dir, "none"), Base: base},
-		"missing maps":       {Results: results, BaseResults: reruns, Base: base, Maps: filepath.Join(dir, "none")},
-		"maps that are none": {Results: results, BaseResults: reruns, Base: base, Maps: badMaps},
+		"short base":      {Results: results, BaseResults: reruns, Base: "abc"},
+		"missing results": {Results: filepath.Join(dir, "none"), BaseResults: reruns, Base: base},
+		"broken report":   {Results: broken, BaseResults: reruns, Base: base},
+		"broken result":   {Results: badResult, BaseResults: reruns, Base: base},
+		"missing reruns":  {Results: results, BaseResults: filepath.Join(dir, "none"), Base: base},
 	} {
-		if _, err := misses.Build(t.Context(), fakeGit("", nil), in); !errors.Is(err, misses.ErrInput) {
+		if _, err := misses.Build(in); !errors.Is(err, misses.ErrInput) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
 
-func TestUnitReadOutputChecksTheMissesFile(t *testing.T) {
-	dir := t.TempDir()
-	good := filepath.Join(dir, "good.json")
-	write(t, good, `{"schema": 1, "base": "`+base+`", "misses": [{"feature": "features/x.feature", "recorded": "`+recorded+`", "paths": ["docs/a.md"]}]}`)
-	o, err := misses.ReadOutput(good)
-	if err != nil || len(o.Misses) != 1 || o.Misses[0].Paths[0] != "docs/a.md" {
-		t.Fatalf("ReadOutput = %+v, %v", o, err)
-	}
-	for name, content := range map[string]string{
-		"not json":     "nope",
-		"other schema": `{"schema": 2, "base": "` + base + `", "misses": []}`,
-		"short base":   `{"schema": 1, "base": "abc", "misses": []}`,
-		"escaping":     `{"schema": 1, "base": "` + base + `", "misses": [{"feature": "features/x.feature", "paths": ["../etc"]}]}`,
-		"absolute":     `{"schema": 1, "base": "` + base + `", "misses": [{"feature": "/x.feature", "paths": []}]}`,
-	} {
-		file := filepath.Join(dir, strings.ReplaceAll(name, " ", "-")+".json")
-		write(t, file, content)
-		if _, err := misses.ReadOutput(file); !errors.Is(err, misses.ErrInput) {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-	if _, err := misses.ReadOutput(filepath.Join(dir, "none.json")); !errors.Is(err, misses.ErrInput) {
-		t.Errorf("a missing file: %v", err)
-	}
-}
-
-func run(t *testing.T, s misses.Settings, git misses.Git, args ...string) (string, error) {
+func run(t *testing.T, s misses.Settings, args ...string) (string, error) {
 	t.Helper()
-	cmd := misses.NewCommand(func(*cobra.Command) (misses.Settings, error) { return s, nil }, git)
+	cmd := misses.NewCommand(func(*cobra.Command) (misses.Settings, error) { return s, nil })
 	var out strings.Builder
 	cmd.SetOut(&out)
 	cmd.SetErr(io.Discard)
@@ -259,19 +196,34 @@ func run(t *testing.T, s misses.Settings, git misses.Git, args ...string) (strin
 	return out.String(), err
 }
 
+// --output writes the base and each confirmed miss with how it ran, the
+// selector-miss issue's input, and no map paths.
 func TestUnitMissesCommandReportsAndWritesTheMisses(t *testing.T) {
-	results, reruns, maps := fixture(t)
+	results, reruns := fixture(t)
 	output := filepath.Join(t.TempDir(), "misses.json")
-	s := misses.Settings{Results: results, BaseResults: reruns, Base: base, Maps: maps, Output: output}
-	out, err := run(t, s, fakeGit("docs/a.md\x00", nil))
+	s := misses.Settings{Results: results, BaseResults: reruns, Base: base, Output: output}
+	out, err := run(t, s)
 	if err != nil || !strings.Contains(out, "### Miss report") {
 		t.Fatalf("misses = %q, %v", out, err)
 	}
-	o, err := misses.ReadOutput(output)
-	if err != nil || o.Base != base || len(o.Misses) != 2 || !slices.Equal(o.Misses[1].Paths, []string{"docs/a.md"}) {
-		t.Errorf("the misses file = %+v, %v", o, err)
+	raw, err := repofiles.Read(t, output)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if out, err = run(t, misses.Settings{Results: results}, nil, "rerun"); err != nil {
+	var o map[string]any
+	if err := json.Unmarshal(raw, &o); err != nil || o["base"] != base {
+		t.Fatalf("the misses file = %s, %v", raw, err)
+	}
+	ms, _ := o["misses"].([]any)
+	if len(ms) != 2 {
+		t.Fatalf("the misses file holds %v; want p and x", o["misses"])
+	}
+	x, _ := ms[1].(map[string]any)
+	keys := slices.Sorted(maps.Keys(x))
+	if !slices.Equal(keys, []string{"capabilityProfile", "feature", "fips", "parallelJobPartition"}) || x["parallelJobPartition"] != "core" {
+		t.Errorf("x in the misses file = %v; want feature, capabilityProfile, parallelJobPartition and fips alone", x)
+	}
+	if out, err = run(t, misses.Settings{Results: results}, "rerun"); err != nil {
 		t.Fatal(err)
 	}
 	var runs []misses.Rerun
@@ -291,13 +243,13 @@ func TestUnitMissesCommandReportsAndWritesTheMisses(t *testing.T) {
 		"rerun, no results": {misses.Settings{}, []string{"rerun"}, misses.ErrSettings},
 		"rerun, unreadable": {misses.Settings{Results: filepath.Join(results, "none")}, []string{"rerun"}, misses.ErrInput},
 	} {
-		if _, err := run(t, c.s, fakeGit("", nil), c.args...); !errors.Is(err, c.want) {
+		if _, err := run(t, c.s, c.args...); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}
 	loadErr := errors.New("settings")
 	for _, args := range [][]string{nil, {"rerun"}} {
-		cmd := misses.NewCommand(func(*cobra.Command) (misses.Settings, error) { return misses.Settings{}, loadErr }, nil)
+		cmd := misses.NewCommand(func(*cobra.Command) (misses.Settings, error) { return misses.Settings{}, loadErr })
 		cmd.SetArgs(args)
 		cmd.SetOut(io.Discard)
 		cmd.SetErr(io.Discard)

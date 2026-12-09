@@ -8,17 +8,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/drift"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
-	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -37,36 +34,15 @@ func write(t *testing.T, file, content string) {
 	}
 }
 
-// catalog has the parallel job partition core, the capability profile tag
-// group kube, and a capability profile on each: local-machine/core on
-// local-testcontainers, whose features record their own entries, and
-// local-machine/kube on local-k3s-cluster, which records the capability
-// profile's.
-func catalog() (*capabilityprofile.Catalog, error) {
-	return capabilityprofile.Parse(fstest.MapFS{
-		capabilityprofile.PlacementFile: {Data: []byte("capabilityProfileTags:\n  - name: kube\n    tags: [\"@kube\"]\n" +
-			"parallelJobPartitions:\n  - name: core\n    tags: [\"@postgres\"]\nfallbackParallelJobPartition: core\n")},
-		"local-machine/core.yaml": {Data: []byte("target: process\nprovisionedTestInfrastructure: local-testcontainers\n" +
-			"gherkinPlacement: parallel-job-partitions\ngherkinFeaturePath: features\n")},
-		"local-machine/kube.yaml": {Data: []byte("target: process\nprovisionedTestInfrastructure: local-k3s-cluster\n" +
-			"gherkinPlacement: kube\ngherkinFeaturePath: features\n")},
-	})
-}
-
-// fixture is a repository root with two feature files in core, one in
-// the lab kube, and a maps directory recorded at old, which covers
-// internal/a, one feature and the capability profile local-machine/kube.
+// fixture is a repository root with a feature file no read map entry
+// names, and a maps directory recorded at old whose read map covers
+// internal/a.
 func fixture(t *testing.T) (root, maps string) {
 	t.Helper()
 	root = t.TempDir()
 	write(t, filepath.Join(root, "test/acceptance/features/a/x.feature"), "Feature: x\n\n  Scenario: x\n    Given x\n")
-	write(t, filepath.Join(root, "test/acceptance/features/a/y.feature"), "Feature: y\n\n  Scenario: y\n    Given y\n")
-	write(t, filepath.Join(root, "test/acceptance/features/a/lab.feature"), "@kube\nFeature: lab\n\n  Scenario: lab\n    Given lab\n")
-	write(t, filepath.Join(root, "test/acceptance/features/a/notes.md"), "not a feature\n")
 	maps = filepath.Join(root, "maps")
-	write(t, filepath.Join(maps, selection.ReadsFile), `{"schema":2,"commit":"`+old+`","reads":{"internal/a":{"files":[],"dirs":[]}}}`)
-	write(t, filepath.Join(maps, selection.FeaturesFile), `{"schema":2,"commit":"`+old+`","features":{"features/a/x.feature":{"packages":["p"],"steps":[]}},`+
-		`"capabilityProfiles":{"local-machine/kube":{"packages":["p"]}}}`)
+	write(t, filepath.Join(maps, selection.ReadsFile), `{"schema":3,"commit":"`+old+`","reads":{"internal/a":{"files":[],"dirs":[]}}}`)
 	return root, maps
 }
 
@@ -94,47 +70,44 @@ func fakeGit(root string, times map[string]int64) func(context.Context, string, 
 
 func failingTested(root string, times map[string]int64) drift.Checker {
 	return drift.Checker{
-		Git:     fakeGit(root, times),
-		Tested:  func(context.Context, string) ([]string, error) { return nil, errors.New("go list") },
-		Catalog: catalog,
-		Dir:     root,
+		Git:    fakeGit(root, times),
+		Tested: func(context.Context, string) ([]string, error) { return nil, errors.New("go list") },
+		Dir:    root,
 	}
 }
 
 func checker(root string, times map[string]int64, tested []string) drift.Checker {
 	return drift.Checker{
-		Git:     fakeGit(root, times),
-		Tested:  func(context.Context, string) ([]string, error) { return tested, nil },
-		Catalog: catalog,
-		Dir:     root,
+		Git:    fakeGit(root, times),
+		Tested: func(context.Context, string) ([]string, error) { return tested, nil },
+		Dir:    root,
 	}
 }
 
-// Current maps that cover every tested package, recorded feature and
-// recorded suite pass; stale maps, and a package, a pull request
-// partition's feature or a deployed suite without an entry fail. A lab
-// feature needs none.
-func TestUnitCheckFindsStaleOrIncompleteMaps(t *testing.T) {
+// The check reports only the read map's problems: a read map older than
+// the head beyond the age, and a tested package without an entry. A
+// feature file needs no entry, and another map beside the read map is not
+// read.
+func TestUnitCheckReportsOnlyTheReadMap(t *testing.T) {
 	root, maps := fixture(t)
+	write(t, filepath.Join(maps, "other.json"), `{"schema":2,`)
 	c := checker(root, map[string]int64{head: 100000, old: 100000 - 3600}, []string{"internal/a"})
 	res, err := c.Check(t.Context(), drift.Settings{Directory: maps})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Age != time.Hour || !slices.Equal(res.Features, []string{"features/a/y.feature"}) || len(res.Packages) != 0 || len(res.Suites) != 0 {
-		t.Errorf("result = %+v", res)
+	if res.Age != time.Hour || len(res.Packages) != 0 || len(res.Problems(drift.DefaultMaxAge)) != 0 {
+		t.Errorf("result = %+v, problems %v", res, res.Problems(drift.DefaultMaxAge))
 	}
-	write(t, filepath.Join(maps, selection.FeaturesFile), `{"schema":2,"commit":"`+old+`","features":{"features/a/x.feature":{"packages":["p"],"steps":[]}}}`)
 	c = checker(root, map[string]int64{head: 200000, old: 100000}, []string{"internal/a", "internal/b"})
 	res, err = c.Check(t.Context(), drift.Settings{Directory: maps})
 	if err != nil {
 		t.Fatal(err)
 	}
-	problems := strings.Join(res.Problems(drift.DefaultMaxAge), "\n")
-	for _, want := range []string{"older than the head", "no entry for the tested package internal/b", "no entry for features/a/y.feature", "no entry for the suite local-machine/kube"} {
-		if !strings.Contains(problems, want) {
-			t.Errorf("problems lack %q:\n%s", want, problems)
-		}
+	problems := res.Problems(drift.DefaultMaxAge)
+	if len(problems) != 2 || !strings.Contains(problems[0], "older than the head") ||
+		problems[1] != "reads.json has no entry for the tested package internal/b" {
+		t.Errorf("problems = %q; want the age and internal/b alone", problems)
 	}
 }
 
@@ -167,10 +140,6 @@ func TestUnitCheckRefusesWhatItCannotRead(t *testing.T) {
 		"no head time":  {checker(root, map[string]int64{old: 1}, nil), maps},
 		"no maps time":  {checker(root, map[string]int64{head: 1}, nil), maps},
 		"no packages":   {failingTested(root, times), maps},
-		"no catalog": {drift.Checker{
-			Git: fakeGit(root, times), Tested: func(context.Context, string) ([]string, error) { return nil, nil },
-			Catalog: func() (*capabilityprofile.Catalog, error) { return nil, errors.New("no suites") }, Dir: root,
-		}, maps},
 	} {
 		if _, err := c.c.Check(t.Context(), drift.Settings{Directory: c.dir}); !errors.Is(err, drift.ErrDrift) {
 			t.Errorf("%s: Check = %v", name, err)
@@ -185,10 +154,6 @@ func TestUnitCheckRefusesWhatItCannotRead(t *testing.T) {
 	}
 	if _, err := bad.Check(t.Context(), drift.Settings{Directory: maps}); !errors.Is(err, drift.ErrDrift) {
 		t.Errorf("an unreadable commit time: %v", err)
-	}
-	write(t, filepath.Join(root, "test/acceptance/features/a/broken.feature"), "not gherkin\n")
-	if _, err := checker(root, times, nil).Check(t.Context(), drift.Settings{Directory: maps}); !errors.Is(err, drift.ErrDrift) {
-		t.Errorf("an unreadable feature file: %v", err)
 	}
 }
 
@@ -205,9 +170,6 @@ func run(t *testing.T, s drift.Settings, c drift.Checker) (string, error) {
 
 func TestUnitCommandFailsOnDrift(t *testing.T) {
 	root, maps := fixture(t)
-	write(t, filepath.Join(maps, selection.FeaturesFile), `{"schema":2,"commit":"`+old+`","features":{
-		"features/a/x.feature":{"packages":["p"],"steps":[]},"features/a/y.feature":{"packages":["p"],"steps":[]}},
-		"capabilityProfiles":{"local-machine/kube":{"packages":["p"]}}}`)
 	current := checker(root, map[string]int64{head: 100, old: 50}, []string{"internal/a"})
 	out, err := run(t, drift.Settings{Directory: maps}, current)
 	if err != nil || !strings.Contains(out, "The maps are current") {
@@ -229,21 +191,8 @@ func TestUnitCommandFailsOnDrift(t *testing.T) {
 	if err := cmd.ExecuteContext(t.Context()); !errors.Is(err, loadErr) {
 		t.Errorf("a settings error: %v", err)
 	}
-	if d := drift.Default(); d.Tested == nil || d.Git == nil || d.GH == nil || d.Catalog == nil {
+	if d := drift.Default(); d.Tested == nil || d.Git == nil || d.GH == nil {
 		t.Error("Default lacks a command")
-	}
-}
-
-// FeatureFiles lists every feature file, lab features included, which
-// the maps commands keep entries for.
-func TestUnitFeatureFilesListsEveryFeatureFile(t *testing.T) {
-	root, _ := fixture(t)
-	got, err := drift.FeatureFiles(root)
-	if err != nil || !slices.Equal(got, []string{"features/a/lab.feature", "features/a/x.feature", "features/a/y.feature"}) {
-		t.Errorf("FeatureFiles = %v, %v", got, err)
-	}
-	if _, err := drift.FeatureFiles(t.TempDir()); !errors.Is(err, drift.ErrDrift) {
-		t.Errorf("no feature directory: %v", err)
 	}
 }
 

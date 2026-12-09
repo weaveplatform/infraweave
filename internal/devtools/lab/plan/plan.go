@@ -10,7 +10,7 @@ import (
 )
 
 // Schema is the version of the plan's JSON.
-const Schema = 2
+const Schema = 3
 
 // The rules that select everything, as Everything.Rule names them.
 const (
@@ -32,9 +32,9 @@ const (
 	RuleMaps = "maps"
 )
 
-// Plan is what a change selects: the acceptance features, the
-// runner-local capability profiles, the images, whether the FIPS shards run and which
-// Go jobs run. Which packages a Go test job reruns is not in it: Go's test
+// Plan is what a change selects: the pull-request parallel job partitions
+// of the product gherkin feature scenarios, the runner-local capability
+// profiles, the images, whether the FIPS shards run and which Go jobs run. Which packages a Go test job reruns is not in it: Go's test
 // cache restored from main decides that. Every section lists entries with
 // the reasons each was selected; an empty section says why it is empty.
 type Plan struct {
@@ -42,7 +42,7 @@ type Plan struct {
 	Base   string `json:"base"`
 	// Head is the commit planned, or "worktree" for the working tree.
 	Head string `json:"head"`
-	// Maps is the commit the maps were recorded at, or null without maps.
+	// Maps is the commit the read map was recorded at, or null without one.
 	Maps *string `json:"maps"`
 	// Everything is set when a rule selects everything: every section then
 	// lists all its entries, each with the rule as its reason, and FIPS
@@ -70,24 +70,20 @@ type Section struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// Entry is one selected feature, capability profile or image.
+// Entry is one selected parallel job partition, capability profile or
+// image.
 type Entry struct {
 	Name    string   `json:"name"`
 	Reasons []string `json:"reasons"`
 }
 
-// FeaturesSection lists the selected features by the parallel job
-// partition whose job runs them; a parallel job partition with none is
-// left out.
+// FeaturesSection lists the selected pull-request parallel job partitions
+// in placement order, each with its reasons. A selected parallel job
+// partition runs whole; one that is not listed does not start.
 type FeaturesSection struct {
-	ParallelJobPartitions []ParallelJobPartition `json:"parallelJobPartitions"`
-	Reason                string                 `json:"reason,omitempty"`
-}
-
-// ParallelJobPartition is one parallel job partition's selected features.
-type ParallelJobPartition struct {
-	Name    string  `json:"name"`
-	Entries []Entry `json:"entries"`
+	ParallelJobPartitions []Entry `json:"parallelJobPartitions"`
+	// Reason says why no parallel job partition is selected.
+	Reason string `json:"reason,omitempty"`
 }
 
 // Verdict is whether a job runs, and why: the FIPS shards or a Go job.
@@ -132,11 +128,13 @@ func (g *Go) Job(name string) *Verdict {
 	return map[string]*Verdict{GoTests: &g.Tests, GoBuild: &g.Build, GoLint: &g.Lint, GoWorkers: &g.Workers}[name]
 }
 
-// fipsKey is the FIPS verdict's key among the causes --explain reads, and
-// goPrefix the prefix of a Go job's.
+// fipsKey is the FIPS verdict's key among the causes --explain reads,
+// goPrefix the prefix of a Go job's and partitionPrefix the prefix of a
+// parallel job partition's.
 const (
-	fipsKey  = "fips:shards"
-	goPrefix = "go:"
+	fipsKey         = "fips:shards"
+	goPrefix        = "go:"
+	partitionPrefix = "parallel-job-partition:"
 )
 
 // ErrRead is returned for a plan file that does not decode as Schema.
@@ -186,14 +184,7 @@ func (p *Plan) WriteText(w io.Writer) error {
 		fmt.Fprintf(&b, "\n%s:\n", name)
 		writeEntries(&b, "  ", s.Entries, s.Reason)
 	}
-	b.WriteString("\nfeatures:\n")
-	if len(p.Features.ParallelJobPartitions) == 0 {
-		fmt.Fprintf(&b, "  nothing selected: %s\n", p.Features.Reason)
-	}
-	for _, q := range p.Features.ParallelJobPartitions {
-		fmt.Fprintf(&b, "  %s:\n", q.Name)
-		writeEntries(&b, "    ", q.Entries, "")
-	}
+	section("parallel job partitions", Section{Entries: p.Features.ParallelJobPartitions, Reason: p.Features.Reason})
 	section("capability profiles", p.CapabilityProfiles)
 	section("images", p.Images)
 	verdict := func(indent, name string, v Verdict) {

@@ -209,7 +209,6 @@ func (h *harnessSteps) runNested(ctx context.Context, without, requiring string)
 		harness.EnvCucumber+"=",
 		harness.EnvGherkinPlacement+"=",
 		harness.EnvTags+"=",
-		harness.EnvFeatureCoverage+"=",
 	)
 	if without != "" {
 		cmd.Env = append(cmd.Env, harness.EnvNoDocker+"=1")

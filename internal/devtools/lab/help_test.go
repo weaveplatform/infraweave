@@ -230,7 +230,7 @@ func TestUnitHelpChecksRefuseIncompleteHelp(t *testing.T) {
 
 // settingKeys are the keys of every setting t declares, through its
 // mapstructure tags: a struct field is a section whose own fields are its
-// keys, so Plan's Measure.Commits is plan.measure.commits.
+// keys, so Maps' MaxAge is maps.max-age.
 func settingKeys(t reflect.Type, prefix string) []string {
 	var keys []string
 	for f := range t.Fields() {
@@ -282,17 +282,17 @@ func TestUnitDesignDocumentNamesEverySetting(t *testing.T) {
 // lacks, even when another section names it.
 func TestUnitSettingsCheckRefusesAnUndocumentedKey(t *testing.T) {
 	keys := settingKeys(reflect.TypeFor[Config](), "")
-	for _, want := range []string{"fips", "plan.measure.commits", "run.hosting-environment", "fips-gate.everything", "maps.max-age"} {
+	for _, want := range []string{"fips", "plan.maps", "run.hosting-environment", "fips-gate.everything", "maps.max-age"} {
 		if !slices.Contains(keys, want) {
 			t.Errorf("settingKeys lacks %q: %q", want, keys)
 		}
 	}
-	document := "## Settings\n`fips`\n## Commands\n`plan.measure.commits`\n"
+	document := "## Settings\n`fips`\n## Commands\n`plan.maps`\n"
 	got := settingsProblems(document)
 	if slices.Contains(got, "the Settings section of "+designDocument+" does not name fips") {
 		t.Errorf("settingsProblems reports the named key fips: %q", got)
 	}
-	if !slices.Contains(got, "the Settings section of "+designDocument+" does not name plan.measure.commits") {
+	if !slices.Contains(got, "the Settings section of "+designDocument+" does not name plan.maps") {
 		t.Errorf("settingsProblems lacks the key named outside the section: %q", got)
 	}
 	if got := settingsProblems("## Commands\n"); !slices.Equal(got, []string{designDocument + " has no ## Settings section"}) {

@@ -85,7 +85,7 @@ infraweave/
 │   │   │                          hostedvcsproviders/, managedcloudplatform/) and acceptancerun/, the go test
 │   │   │                          a run of a capability profile is; deployedserver/; unit over perpackage/ and
 │   │   │                          mtimes/; plan/ and matrix, which select a change's tests; ci/, the workflow
-│   │   │                          rules; featuremap/, misses/ and drift/ (maps check), the selection maps;
+│   │   │                          rules; readmap/, misses/ and drift/ (maps check), the read map;
 │   │   │                          baseline/, main's coverage baseline; gocache/, Go's cache carried to main;
 │   │   │                          changed/, the scheduled jobs' change check; fipsgate/; journal/
 │   │   │                          (deployment.json, result and cleanup records) and evidence/ (redaction,

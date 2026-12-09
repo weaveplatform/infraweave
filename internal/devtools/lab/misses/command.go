@@ -18,9 +18,6 @@ type Settings struct {
 	BaseResults string `mapstructure:"base-results"`
 	// Base is the commit the reruns tested.
 	Base string `mapstructure:"base"`
-	// Maps is the directory of main's maps the pull request's plan read;
-	// empty when it found none.
-	Maps string `mapstructure:"maps"`
 	// Output is the file the misses are written to as JSON; empty writes
 	// none.
 	Output string `mapstructure:"output"`
@@ -30,8 +27,8 @@ type Settings struct {
 var ErrSettings = errors.New("misses: --results, --base-results and --base name the results and the base")
 
 // NewCommand returns the misses command and its rerun subcommand; load
-// reads their settings, and git runs in the repository.
-func NewCommand(load func(*cobra.Command) (Settings, error), git Git) *cobra.Command {
+// reads their settings.
+func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "misses --results <directory> --base-results <directory> --base <commit>",
 		Short: "Confirm the pull request's failed features that fail on its base too",
@@ -39,15 +36,14 @@ func NewCommand(load func(*cobra.Command) (Settings, error), git Git) *cobra.Com
 			"capability profiles' cucumber.json and result.json, and the reruns of its\n" +
 			"failed features on its base, laid out alike. A feature that failed on the pull\n" +
 			"request and on the base is a confirmed miss: an earlier change broke it while no\n" +
-			"plan selected it, and main is red. For each, misses lists the paths changed\n" +
-			"between the feature's recorded commit in main's maps, its last pass, and the\n" +
-			"base; --output writes them as JSON, which maps publish joins into the feature's\n" +
-			"entry. It prints the report as Markdown for the job summary, exits 0 whatever\n" +
-			"failed, and 1 only when it cannot read the results, the maps or the base.\n\n" +
+			"plan selected it, and main is red. Each is a bug in the selector, which is fixed\n" +
+			"in the selector's code. --output writes the confirmed misses as JSON for the\n" +
+			"selector-miss issue. It prints the report as Markdown for the job summary, exits\n" +
+			"0 whatever failed, and 1 only when it cannot read the results or the base.\n\n" +
 			"misses rerun lists the runs the base needs.",
 		Example: "  # The pull request's results in results/ and the base's reruns in base/\n" +
 			"  infraweave-lab misses --results results --base-results base --base \"$BASE\" \\\n" +
-			"    --maps main-maps --output misses.json",
+			"    --output misses.json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)
@@ -57,7 +53,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), git Git) *cobra.Com
 			if s.Results == "" || s.BaseResults == "" || s.Base == "" {
 				return ErrSettings
 			}
-			r, err := Build(cmd.Context(), git, Inputs{Results: s.Results, BaseResults: s.BaseResults, Base: s.Base, Maps: s.Maps})
+			r, err := Build(Inputs{Results: s.Results, BaseResults: s.BaseResults, Base: s.Base})
 			if err != nil {
 				return err
 			}
@@ -87,14 +83,10 @@ func NewCommand(load func(*cobra.Command) (Settings, error), git Git) *cobra.Com
 		"Values: a full 40-hex commit hash.\n"+
 		"Default: none; the command refuses to run without it.\n"+
 		"When: always; in CI, the pull request's base commit.")
-	cmd.Flags().String("maps", "", "Directory of main's maps the pull request's plan read.\n"+
-		"Values: a directory holding features.json, as maps fetch writes it.\n"+
-		"Default: none; each confirmed miss then lists no path.\n"+
-		"When: whenever the plan read maps.")
 	cmd.Flags().String("output", "", "File to write the confirmed misses to as JSON.\n"+
 		"Values: a path; its directory must exist, and an existing file is replaced.\n"+
 		"Default: none; only the Markdown report prints.\n"+
-		"When: in CI, for the selector-miss issues and the maps main publishes next.")
+		"When: in CI, for the selector-miss issue.")
 	cmd.AddCommand(newRerun(load))
 	return cmd
 }
