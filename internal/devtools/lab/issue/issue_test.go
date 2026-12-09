@@ -102,21 +102,22 @@ func TestUnitTheBodyQuotesTheRunsErrorWithoutPhases(t *testing.T) {
 }
 
 func TestUnitFileCommentsOnTheOpenIssueOfItsTitle(t *testing.T) {
-	g := &gh{listed: `[{"number":3,"title":"vcs-lab failed on github (old)"},{"number":7,"title":"vcs-lab failed on github"}]`}
-	if err := issue.File(t.Context(), issue.Tools{Commands: g, GH: "gh"}, "vcs-lab failed on github", "body", io.Discard); err != nil {
+	const title = "local-machine · vcs-provider-integration failed on github"
+	g := &gh{listed: `[{"number":3,"title":"` + title + ` (old)"},{"number":7,"title":"` + title + `"}]`}
+	if err := issue.File(t.Context(), issue.Tools{Commands: g, GH: "gh"}, title, "body", io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if last := strings.Join(g.calls[1], " "); last != "issue comment 7 --body-file -" || g.input != "body" {
 		t.Errorf("gh %s with %q", last, g.input)
 	}
-	if search := strings.Join(g.calls[0], " "); !strings.Contains(search, `"vcs-lab failed on github" in:title`) {
+	if search := strings.Join(g.calls[0], " "); !strings.Contains(search, `"`+title+`" in:title`) {
 		t.Errorf("gh %s", search)
 	}
-	g = &gh{listed: `[{"number":3,"title":"vcs-lab failed on github (old)"}]`}
-	if err := issue.File(t.Context(), issue.Tools{Commands: g, GH: "gh"}, "vcs-lab failed on github", "body", io.Discard); err != nil {
+	g = &gh{listed: `[{"number":3,"title":"` + title + ` (old)"}]`}
+	if err := issue.File(t.Context(), issue.Tools{Commands: g, GH: "gh"}, title, "body", io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if last := strings.Join(g.calls[1], " "); last != "issue create --title vcs-lab failed on github --body-file -" {
+	if last := strings.Join(g.calls[1], " "); last != "issue create --title "+title+" --body-file -" {
 		t.Errorf("gh %s", last)
 	}
 }
@@ -150,7 +151,7 @@ func TestUnitTheIssueCommandFilesTheRunsResult(t *testing.T) {
 	}
 	g := &gh{listed: "[]"}
 	cmd := issue.NewCommand(load, issue.Tools{Commands: g, GH: "gh", Getenv: getenv})
-	cmd.SetArgs([]string{"--title", "vcs-lab failed on gitlab", "--result", result})
+	cmd.SetArgs([]string{"--title", "local-machine · vcs-provider-integration failed on gitlab", "--result", result})
 	cmd.SetOut(io.Discard)
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)

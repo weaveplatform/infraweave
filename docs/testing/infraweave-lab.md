@@ -188,7 +188,7 @@ any other. The contract package is excluded from the coverage gate, as
 
 `run --hosting-environment local-machine --capability-profile
 vcs-provider-integration --version-control-provider <provider>` runs the
-vcs provider integration against one VCS provider; `vcs-lab.yml` runs it once for each. The `hostedvcsproviders` package
+vcs provider integration against one VCS provider; `vcs-provider-integration.yml` runs it once for each. The `hostedvcsproviders` package
 does the whole run, in order, and the run fails at the first step that
 fails:
 
@@ -251,8 +251,8 @@ container. Register it with one line in `vcsProviders` in
 `hostedvcsproviderstest.Run` against a fake of its API, which holds it to the
 contract every provider passes. Then add its root under
 `test/terraform/hosted-vcs-providers` with `owner.tf`, its `@version-control-provider:<provider>` examples to
-the three feature files, and its leg and secrets to `vcs-lab.yml`'s
-matrix, which `TestUnitTheVCSLabMatrixIsTheRegistry` holds to the
+the three feature files, and its leg and secrets to `vcs-provider-integration.yml`'s
+matrix, which `TestUnitTheVersionControlProviderMatrixIsTheRegistry` holds to the
 registry.
 
 ### The run directory and the journal
@@ -1284,7 +1284,7 @@ directory back as a pull request's coverage gate reads it: `baseline.json`
 loads and names `--commit`, each `profile` entry holds its `coverage.out`,
 and each `covdata` entry's counter files have their meta files in `meta/`.
 A merge that fails partway leaves `entries/` and `meta/` without
-`baseline.json`; the `vcs-lab coverage` job runs `baseline check` before it
+`baseline.json`; the `publish coverage · local-machine · vcs-provider-integration` job runs `baseline check` before it
 uploads the `coverage-baseline-<commit>` artifact, the newest of that name
 and so the one every plan reading the commit fetches, so such a directory
 fails the job instead of being published.
@@ -1389,8 +1389,8 @@ text names the run's suite and provider, its commit, the Actions run and
 each phase that failed with the first line of its error, from the run's
 `--result` (`issue.result`); a result it cannot read still files the
 issue, naming why. It runs `gh`, which reads `GH_TOKEN` and `GH_REPO`.
-`vcs-lab.yml` runs it for a provider whose run failed, with the title
-`vcs-lab failed on <provider>`.
+`vcs-provider-integration.yml` runs it for a provider whose run failed, with the title
+`local-machine · vcs-provider-integration failed on <provider>`.
 
 ### Commands that do not exist
 

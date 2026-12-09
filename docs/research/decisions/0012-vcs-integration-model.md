@@ -166,7 +166,7 @@ GitHub has a capability, the others gain its equivalent:
 Each provider has a chi fake (`githubfake`, `gitlabfake`,
 `bitbucketcloudfake`, `bitbucketdcfake`, `azuredevopsfake`) that holds its
 client to the routes it calls in every pull request, and the scheduled
-`vcs-lab` job checks every provider against real repositories
+`vcs-provider-integration` job checks every provider against real repositories
 ([0016](0016-testing-and-acceptance.md)).
 
 ### Webhook intake: stored before acknowledgement
@@ -822,7 +822,7 @@ those future consumers exist.
   its own tests and fails on any that the allowlist refuses.
 - `sourcetest`: every provider's `Source` passes one contract suite: raw Git
   against Gitea and every other provider against its fake in every pull
-  request, and against the real repositories the scheduled `vcs-lab` job
+  request, and against the real repositories the scheduled `vcs-provider-integration` job
   creates.
 - Gherkin features under `test/acceptance/features/`, against PostgreSQL in a
   container and a fake VCS served by chi:
@@ -835,7 +835,7 @@ those future consumers exist.
     run exclusions, cap failure and option gate; GitHub buttons obey run
     promotion; labelled plan comments recover a simulated post-before-record
     crash and minimize the prior GitHub comment; deployments follow tracked
-    runs. `@vcs-lab` variants verify the configured real providers.
+    runs. `@vcs-provider-integration` variants verify the configured real providers.
   - `vcs/agent.feature`: an integration with `api_host` `private://pool`
     lists branches through a connected agent; a disallowed path is refused; no
     connected agent answers `502 upstream-error`.

@@ -12,15 +12,15 @@ import (
 // run of a go.sum wrote. The jobs that run go test first stamp each file
 // with its content's time, so Go's test cache replays every package whose
 // inputs did not change, on a pull request and on main alike. unit and
-// native run under the plan's one Go tests verdict, together or not at
-// all, so a system's published cache is never packed from a part of its
+// go-acceptance-packages run under the plan's one Go tests verdict,
+// together or not at all, so a system's published cache is never packed from a part of its
 // jobs, and each runs every package when it runs.
 func TestUnitCIRunsEveryPackageOnMainsGoCache(t *testing.T) {
 	for _, file := range []string{
-		"quality-gate.yml", "nightly.yml", "vcs-lab.yml", "scim-compliance.yml", "objectstore-cloud.yml",
+		"quality-gate.yml", "nightly.yml", "vcs-provider-integration.yml", "scim-protocol-compliance.yml", "objectstore-cloud.yml",
 		"vendors-upstream.yml",
 	} {
-		for name, job := range partitionWorkflowAt(t, file).Jobs {
+		for name, job := range workflowAt(t, file).Jobs {
 			setup := slices.IndexFunc(job.Steps, func(step partitionStep) bool {
 				return strings.HasPrefix(step.Uses, "actions/setup-go@")
 			})
@@ -46,8 +46,8 @@ func TestUnitCIRunsEveryPackageOnMainsGoCache(t *testing.T) {
 			}
 		}
 	}
-	workflow := partitionWorkflowAt(t, "quality-gate.yml")
-	for _, name := range []string{"unit", "native", "fips-unit", "fips-tests"} {
+	workflow := workflowAt(t, "quality-gate.yml")
+	for _, name := range []string{"unit", "go-acceptance-packages", "fips-unit", "fips-tests"} {
 		steps := workflow.Jobs[name].Steps
 		checkout := slices.IndexFunc(steps, func(step partitionStep) bool {
 			return strings.HasPrefix(step.Uses, "actions/checkout@")
@@ -67,7 +67,7 @@ func TestUnitCIRunsEveryPackageOnMainsGoCache(t *testing.T) {
 	// main cannot restore a pull request's cache, so the jobs that build and
 	// test on main's carry what they used to it: aged straight after the
 	// restore and the module downloads, packed as the job's last step.
-	for name, artifact := range map[string]string{"unit": "unit", "native": "native", "fips-unit": "unit", "fips-tests": "${{ matrix.shard }}"} {
+	for name, artifact := range map[string]string{"unit": "unit", "go-acceptance-packages": "native", "fips-unit": "unit", "fips-tests": "${{ matrix.shard }}"} {
 		steps := workflow.Jobs[name].Steps
 		download := slices.IndexFunc(steps, func(step partitionStep) bool { return step.Uses == "./.github/actions/go-mod-download" })
 		age := slices.IndexFunc(steps, func(step partitionStep) bool { return step.Uses == "./.github/actions/go-cache-age" })
@@ -81,7 +81,7 @@ func TestUnitCIRunsEveryPackageOnMainsGoCache(t *testing.T) {
 			t.Errorf("%s does not age main's %s cache before its builds and pack what it used as its last step", name, kind)
 		}
 	}
-	for _, name := range []string{"unit", "native"} {
+	for _, name := range []string{"unit", "go-acceptance-packages"} {
 		if job := workflow.Jobs[name]; job.If != "needs.plan.outputs.go-tests == 'true'" || !slices.Equal(job.Needs, []string{"plan"}) {
 			t.Errorf("%s runs under %q after %v, not under the plan's Go tests verdict", name, job.If, job.Needs)
 		}

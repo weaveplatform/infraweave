@@ -561,38 +561,39 @@ func TestUnitTheSummaryLineSaysHowTheRunEnded(t *testing.T) {
 	}
 }
 
-// vcsLabJob is the part of vcs-lab.yml's vcs-lab job the registry
-// decides.
-type vcsLabJob struct {
+// versionControlProviderJob is the part of vcs-provider-integration.yml's
+// vcs-provider-integration job the registry decides.
+type versionControlProviderJob struct {
 	Strategy struct {
 		Matrix struct {
-			Provider []string `yaml:"provider"`
+			VersionControlProvider []string `yaml:"versionControlProvider"`
 		} `yaml:"matrix"`
 	} `yaml:"strategy"`
 	Env map[string]string `yaml:"env"`
 }
 
-// vcs-lab.yml runs a leg for each provider the platform registers, in its
-// order, and sets each provider's prerequisites from the vcs-lab
-// environment's secret, for a credential, or variable that its spec names.
-func TestUnitTheVCSLabMatrixIsTheRegistry(t *testing.T) {
-	raw, err := repofiles.Read(t, ".github/workflows/vcs-lab.yml")
+// vcs-provider-integration.yml runs a leg for each version control provider
+// the registry lists, in its order, and sets each provider's prerequisites
+// from the hosted-vcs-providers environment's secret, for a credential, or
+// variable that its spec names.
+func TestUnitTheVersionControlProviderMatrixIsTheRegistry(t *testing.T) {
+	raw, err := repofiles.Read(t, ".github/workflows/vcs-provider-integration.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var w struct {
-		Jobs map[string]vcsLabJob `yaml:"jobs"`
+		Jobs map[string]versionControlProviderJob `yaml:"jobs"`
 	}
 	if err := yaml.Unmarshal(raw, &w); err != nil {
 		t.Fatal(err)
 	}
-	job, ok := w.Jobs["vcs-lab"]
+	job, ok := w.Jobs["vcs-provider-integration"]
 	if !ok {
-		t.Fatal("vcs-lab.yml has no vcs-lab job")
+		t.Fatal("vcs-provider-integration.yml has no vcs-provider-integration job")
 	}
 	registry := vcsProviders()
-	if got := job.Strategy.Matrix.Provider; !slices.Equal(got, registry.Names()) {
-		t.Errorf("vcs-lab.yml's legs %v; the registry's providers %v", got, registry.Names())
+	if got := job.Strategy.Matrix.VersionControlProvider; !slices.Equal(got, registry.Names()) {
+		t.Errorf("vcs-provider-integration.yml's legs %v; the registry's providers %v", got, registry.Names())
 	}
 	for _, p := range registry.Providers() {
 		for _, q := range p.Spec().Prerequisites {
@@ -601,7 +602,7 @@ func TestUnitTheVCSLabMatrixIsTheRegistry(t *testing.T) {
 				kind = "secrets"
 			}
 			if v := job.Env[q.Env]; v != "${{ "+kind+"."+q.Setting+" }}" {
-				t.Errorf("vcs-lab.yml sets %s's %s to %q; want the vcs-lab environment's %s %s", p.Spec().Name, q.Env, v, kind, q.Setting)
+				t.Errorf("vcs-provider-integration.yml sets %s's %s to %q; want the hosted-vcs-providers environment's %s %s", p.Spec().Name, q.Env, v, kind, q.Setting)
 			}
 		}
 	}
@@ -609,6 +610,6 @@ func TestUnitTheVCSLabMatrixIsTheRegistry(t *testing.T) {
 	// hashFiles finds the journal a cancelled run left.
 	directory := DefaultRunDirectory + "/local-machine/vcs-provider-integration"
 	if job.Env["RUN_DIRECTORY"] != directory || !strings.Contains(string(raw), "hashFiles('"+directory+"/deployment.json')") {
-		t.Errorf("vcs-lab.yml's run directory %q or its cleanup's hashFiles is not %s", job.Env["RUN_DIRECTORY"], directory)
+		t.Errorf("vcs-provider-integration.yml's run directory %q or its cleanup's hashFiles is not %s", job.Env["RUN_DIRECTORY"], directory)
 	}
 }

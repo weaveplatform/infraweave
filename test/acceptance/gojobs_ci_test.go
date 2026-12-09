@@ -10,9 +10,9 @@ import (
 // only under the plan's verdict for it, and Quality gate passes it skipped
 // only when that verdict is false.
 func TestUnitCIRunsEachGoJobUnderItsPlanVerdict(t *testing.T) {
-	workflow := partitionWorkflowAt(t, "quality-gate.yml")
+	workflow := workflowAt(t, "quality-gate.yml")
 	verdicts := map[string]string{
-		"unit": "go-tests", "native": "go-tests", "build": "go-build", "vuln": "go-build",
+		"unit": "go-tests", "go-acceptance-packages": "go-tests", "build": "go-build", "vuln": "go-build",
 		"lint": "go-lint", "worker-artifacts": "go-workers",
 	}
 	gate := workflow.Jobs["gate"].Steps[len(workflow.Jobs["gate"].Steps)-1].Run

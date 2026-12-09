@@ -1,9 +1,9 @@
-name: go | SCIM compliance
+name: go | local-machine · scim-protocol-compliance
 
 # scim2-tester, through scim2-cli, checks the SCIM v2 service provider as a
 # generic SCIM client: discovery, then create, read, replace, PATCH and
-# delete of users and groups. The scim-compliance acceptance partition
-# starts two infraweave all replicas on PostgreSQL, enables the home
+# delete of users and groups. The scim-protocol-compliance capability
+# profile starts two infraweave all replicas on PostgreSQL, enables the home
 # organization's OIDC provider, creates its SCIM client, trades the
 # client's credentials for a bearer token and runs the tester against
 # /scim/v2. The job is informational: the quality gate does not need it,
@@ -20,25 +20,25 @@ on:
       - 'test/acceptance/features/auth/scim_compliance.feature'
       - 'test/acceptance/internal/steps/auth/scim*.go'
       - 'test/scim-compliance/**'
-      - '.github/workflows/scim-compliance.yml'
+      - '.github/workflows/scim-protocol-compliance.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: scim-compliance-${{ github.ref }}
+  group: scim-protocol-compliance-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   GOWORK: 'off'
-  # The partition's one go test invocation removes its own containers, and
-  # a runner's containers end with the runner.
+  # The capability profile's one go test invocation removes its own
+  # containers, and a runner's containers end with the runner.
   TESTCONTAINERS_RYUK_DISABLED: 'true'
 
 jobs:
-  scim-compliance:
-    name: 'SCIM compliance (scim2-tester)'
+  scim-protocol-compliance:
+    name: 'local-machine · scim-protocol-compliance'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -116,15 +116,15 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: scim-compliance-report
+          name: scim-protocol-compliance-report
           path: test/acceptance/out/scim-compliance
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Upload failed-scenario evidence
+      - name: Upload the failed gherkin feature scenarios' evidence
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: scim-compliance-evidence
+          name: scim-protocol-compliance-evidence
           path: test/acceptance/out
           retention-days: 7
