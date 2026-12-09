@@ -131,6 +131,53 @@ func (g *Go) Job(name string) *Verdict {
 	return map[string]*Verdict{GoTests: &g.Tests, GoBuild: &g.Build, GoLint: &g.Lint, GoWorkers: &g.Workers}[name]
 }
 
+// GateJob is a job of the Quality gate: Output names the plan output that
+// is "false" when the plan lets the job be skipped, and is empty for a job
+// that must run on every pull request.
+type GateJob struct{ Job, Output string }
+
+// GateJobs are the jobs the Quality gate waits for, in the order of its
+// needs. A job registers here to be counted: the gate's expression and the
+// skippable output are built from this list alone.
+var GateJobs = []GateJob{
+	{"plan", ""},
+	{"unit", OutputGoTests},
+	{"product-feature-acceptance", OutputParallelJobPartitionsAny},
+	{"go-acceptance-packages", OutputGoTests},
+	{"local-machine-capability-profile", OutputCapabilityProfilesAny},
+	{"deployed-server-journeys", OutputDeployedServerJourneys},
+	{"fips-only", ""},
+	{"parity", OutputEverything},
+	{"reference", ""},
+	{"generated", ""},
+	{"lint", OutputGoLint},
+	{"vuln", OutputGoBuild},
+	{"build", OutputGoBuild},
+	{"coverage", ""},
+	{"maps", ""},
+	{"images", OutputRunnerImages},
+	{"worker-artifacts", OutputGoWorkers},
+	{"server-image", OutputServerImage},
+}
+
+// GateExpression is the condition under which the Quality gate fails: some
+// gate job did not succeed and was not skipped by the plan's leave. A job
+// with no output may never be skipped. The "|| '{}'" keeps the expression
+// false rather than an error when plan itself failed and wrote no outputs,
+// whose own result clause is already false. Job ids hold hyphens, so
+// skippable is indexed rather than read as a property.
+func GateExpression() string {
+	clauses := make([]string, 0, len(GateJobs))
+	for _, g := range GateJobs {
+		ok := "needs." + g.Job + ".result == 'success'"
+		if g.Output != "" {
+			ok = "(" + ok + " || (needs." + g.Job + ".result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['" + g.Job + "']))"
+		}
+		clauses = append(clauses, ok)
+	}
+	return "!(" + strings.Join(clauses, " && ") + ")"
+}
+
 // fipsKey is the FIPS verdict's key among the causes --explain reads,
 // goPrefix the prefix of a Go job's and partitionPrefix the prefix of a
 // parallel job partition's.
