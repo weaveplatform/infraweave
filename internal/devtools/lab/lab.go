@@ -150,6 +150,8 @@ func newRoot(t tools) *cobra.Command {
 			"    suite's progress (progress);\n" +
 			"  - prepares the VCS lab's fixtures: its tunnel, its GitHub App, its TLS fixture\n" +
 			"    and its password hashes (tunnel, app, tls, password);\n" +
+			"  - pushes the fixed history to each repository the hosted-vcs-providers roots\n" +
+			"    create (seed-repository);\n" +
 			"  - applies the one-time cloud roots and writes the GitHub environment secrets\n" +
 			"    their outputs feed (bootstrap);\n" +
 			"  - sets each tracked file's modification time to a time derived from its\n" +
@@ -203,6 +205,7 @@ func newRoot(t tools) *cobra.Command {
 		app.NewCommand(section(func(c *Config) app.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
 		pki.NewCommand(section(func(c *Config) pki.Settings { return c.TLS })),
 		password.NewCommand(section(func(c *Config) password.Settings { return c.Password })),
+		newSeedRepository(t),
 		newMaps(),
 		misses.NewCommand(section(func(c *Config) misses.Settings { return c.Misses })),
 		bootstrap.NewCommand(section(func(c *Config) bootstrap.Settings { return c.Bootstrap }),

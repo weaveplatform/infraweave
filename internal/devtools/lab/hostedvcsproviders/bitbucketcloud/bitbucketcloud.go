@@ -70,7 +70,7 @@ func (Provider) Start(context.Context, hostedvcsproviders.Host) error { return n
 func (Provider) Stop(context.Context, hostedvcsproviders.Host) error { return nil }
 
 // Environment is the provider's credentials, the root's workspace and
-// project, and seed.sh's push credentials.
+// project, and the push credentials of the fixed history.
 func (Provider) Environment(h hostedvcsproviders.Host) (map[string]string, error) {
 	return map[string]string{
 		"BITBUCKET_USERNAME": h.Getenv(EnvEmail), "BITBUCKET_PASSWORD": h.Getenv(EnvAPIToken),

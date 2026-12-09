@@ -1,5 +1,5 @@
 # vcs-provider-integration's GitHub repositories: two private ones, each
-# holding seed.sh's history. The lab App is installed on all of the
+# holding the fixed history. The lab App is installed on all of the
 # organization's repositories, so it reaches the second and a run's token
 # minted for the first must not.
 
@@ -16,7 +16,7 @@ resource "github_repository" "lab" {
   name        = each.value
   description = "infraweave vcs-provider-integration repository; the run deletes it"
   visibility  = "private"
-  # seed.sh pushes to an empty repository.
+  # The fixed history is pushed to an empty repository.
   auto_init = false
 }
 
@@ -26,10 +26,10 @@ resource "terraform_data" "seed" {
 
   triggers_replace = github_repository.lab[each.key].node_id
 
+  # Runs <lab_executable> seed-repository <URL>: local-exec appends the
+  # command to the interpreter's arguments, so no shell is involved.
   provisioner "local-exec" {
-    command = "${path.module}/../seed.sh"
-    environment = {
-      SEED_URL = github_repository.lab[each.key].http_clone_url
-    }
+    interpreter = [var.lab_executable, "seed-repository"]
+    command     = github_repository.lab[each.key].http_clone_url
   }
 }

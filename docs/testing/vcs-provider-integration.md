@@ -64,8 +64,8 @@ rows would run `weekly-if-changed`, `pre-release` and `manual-dispatch`.
 applies the provider's root under `test/terraform/hosted-vcs-providers`
 (`github`, `gitlab`, `bitbucket-cloud`, `bitbucket-data-center`, `azure-devops`),
 which creates two private repositories named
-`infraweave-lab-<Unix time>-<run>` and `…-other`, and `seed.sh` pushes one
-fixed history to each. Each run, one per provider,
+`infraweave-lab-<Unix time>-<run>` and `…-other`, and `infraweave-lab seed-repository`
+pushes one fixed history to each. Each run, one per provider,
 runs its three features in order, `sources`, `webhooks`, then `feedback`,
 each on a fresh `local-docker-services` deployment of its own: the features
 share one webhook listener, and the source-history checks must finish
@@ -231,8 +231,6 @@ branch rule is the only approval.
   a timed-out queue job's failure and slow provider calls.
 - STABILISE-17 ([#1377](https://github.com/weaveplatform/infraweave/issues/1377)):
   Azure DevOps's notification history for each service hook.
-- IMAGES-11a ([#1251](https://github.com/weaveplatform/infraweave/issues/1251)):
-  `seed.sh` ported to Go.
 - SELECTION-09 ([#1197](https://github.com/weaveplatform/infraweave/issues/1197)):
   scheduled-run change detection derived from the capability profile file.
 - CLOUD-19a ([#1266](https://github.com/weaveplatform/infraweave/issues/1266)) to

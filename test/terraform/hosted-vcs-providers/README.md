@@ -23,11 +23,13 @@ deployments.
 | `bitbucket-data-center` | on the container the job starts: a project, two repositories, and the integration's project access token with project admin, expiring in a day |
 
 Every repository is named `infraweave-lab-<Unix time>-<run ID>`, from the
-`suffix` variable, and the second ends `-other`. `seed.sh` pushes the
-same history to each: a base commit, an annotated tag `v1`, `main`'s
+`suffix` variable, and the second ends `-other`. Each repository's
+`local-exec` provisioner runs `infraweave-lab seed-repository`, the
+executable the `lab_executable` variable names, which pushes the same
+fixed history to each: a base commit, an annotated tag `v1`, `main`'s
 head and a `dev` branch. Its dates are fixed, so the commit hashes are
-the constants in `internal/vcs/labrepo`, whose unit test runs the script
-and checks them.
+the constants in `internal/vcs/labrepo`, which
+`hostedvcsproviders.TestUnitSeedPushesTheHistoryLabrepoNames` checks.
 
 The integration reaches both repositories. A run's token must reach only
 the first:

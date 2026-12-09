@@ -12,3 +12,8 @@ variable "suffix" {
     error_message = "The suffix is the run's start as Unix time, a hyphen, then its ID."
   }
 }
+
+variable "lab_executable" {
+  description = "The infraweave-lab executable, which pushes each repository's history."
+  type        = string
+}

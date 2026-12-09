@@ -212,12 +212,16 @@ func (p *Provisioner) up(ctx context.Context, r testinfrastructure.Run, pv Provi
 	if len(swept) > 0 {
 		h.Line(fmt.Sprintf("%s: swept %d repositories more than a day old: %s", spec.Name, len(swept), strings.Join(swept, ", ")))
 	}
+	vars, err := p.variables(pv, r.Owner, rec.Suffix)
+	if err != nil {
+		return s, fmt.Errorf("apply %s: %w", spec.Name, err)
+	}
 	rec.Applying = true
 	if err := writeRecord(r.Directory, rec); err != nil {
 		return s, err
 	}
 	stage := p.stage(r, pv, env)
-	outputs, err := p.apply(ctx, stage, h, pv, variables(pv, r.Owner, rec.Suffix), rec.Suffix)
+	outputs, err := p.apply(ctx, stage, h, pv, vars, rec.Suffix)
 	if err != nil {
 		return s, err
 	}

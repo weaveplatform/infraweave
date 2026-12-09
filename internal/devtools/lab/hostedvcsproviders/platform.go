@@ -137,6 +137,9 @@ type Provisioner struct {
 	// RunPhase runs one feature phase on a services platform; nil is the
 	// Lab's Run.
 	RunPhase func(ctx context.Context, l acceptancerun.Lab, p testinfrastructure.Provisioner, o acceptancerun.Options) (journal.Result, error)
+	// Executable returns the path of the infraweave-lab executable each
+	// root's seed provisioner runs; nil is os.Executable.
+	Executable func() (string, error)
 	// Out receives the lines GitHub Actions reads from a step's output:
 	// the masks of the values the run treats as secrets.
 	Out io.Writer
@@ -422,12 +425,21 @@ func (p *Provisioner) stage(r testinfrastructure.Run, pv Provider, env map[strin
 	}
 }
 
-// variables are the root's variables: the owner and suffix and, for a
-// root that sets repository hooks, none.
-func variables(pv Provider, owner, suffix string) map[string]any {
-	v := map[string]any{"owner": owner, "suffix": suffix}
+// variables are the root's variables: the owner, the suffix, the
+// executable that seeds each repository and, for a root that sets
+// repository hooks, none.
+func (p *Provisioner) variables(pv Provider, owner, suffix string) (map[string]any, error) {
+	executable := os.Executable
+	if p.Executable != nil {
+		executable = p.Executable
+	}
+	lab, err := executable()
+	if err != nil {
+		return nil, fmt.Errorf("the infraweave-lab executable that seeds the repositories: %w", err)
+	}
+	v := map[string]any{"owner": owner, "suffix": suffix, "lab_executable": lab}
 	if _, app := pv.(AppHook); !app {
 		v["hook_url"], v["hook_secret"] = "", ""
 	}
-	return v
+	return v, nil
 }

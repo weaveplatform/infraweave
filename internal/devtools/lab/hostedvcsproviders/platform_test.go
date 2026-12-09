@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/hostedvcsproviderstest"
@@ -595,5 +596,52 @@ func TestUnitAVCSRunRecordsAMetricsScrapeThatFailed(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(r.o.Directory, "webhooks", evidence.Directory, hostedvcsproviders.TunnelMetrics)) //nolint:forbidigo // the evidence the run just wrote
 	if err != nil || !strings.Contains(string(raw), "no metrics scrape") {
 		t.Fatalf("metrics=%q err=%v", raw, err)
+	}
+}
+
+// Each plan of the root names the executable its seed provisioners run,
+// and a run that cannot find it applies nothing.
+func TestUnitTheRootsVariablesNameTheLabExecutable(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	r.p.Executable = func() (string, error) { return "/opt/infraweave-lab", nil }
+	if result, err := r.suite(t); err != nil || !result.Passed {
+		t.Fatalf("the run = %+v, %v", result, err)
+	}
+	if len(r.cmds.Planned) < 2 {
+		t.Fatalf("the run planned %d times, want the apply and the detach", len(r.cmds.Planned))
+	}
+	for i, v := range r.cmds.Planned {
+		if v["lab_executable"] != "/opt/infraweave-lab" {
+			t.Errorf("plan %d's lab_executable = %v", i, v["lab_executable"])
+		}
+	}
+
+	errExecutable := errors.New("no executable")
+	pv = newProvider()
+	r = newRun(t, pv, pv.store)
+	r.p.Executable = func() (string, error) { return "", errExecutable }
+	if _, err := r.suite(t); !errors.Is(err, errExecutable) || !strings.Contains(err.Error(), "the infraweave-lab executable") {
+		t.Errorf("a run without its executable = %v", err)
+	}
+	if applied := r.cmds.Ran("terraform"); slices.ContainsFunc(applied, func(s command.Spec) bool { return slices.Contains(s.Args, "apply") }) {
+		t.Error("a run without its executable applied its root")
+	}
+
+	pv = newProvider()
+	r = newRun(t, pv, pv.store)
+	calls := 0
+	r.p.Executable = func() (string, error) {
+		calls++
+		if calls > 1 {
+			return "", errExecutable
+		}
+		return "/opt/infraweave-lab", nil
+	}
+	if _, err := r.suite(t); !errors.Is(err, hostedvcsproviders.ErrRemains) {
+		t.Errorf("a detach without its executable = %v", err)
+	}
+	if c, _ := r.cleanup(t); c.Passed || !strings.Contains(c.Error, "detach the hooks") {
+		t.Errorf("the cleanup of a detach without its executable = %+v", c)
 	}
 }

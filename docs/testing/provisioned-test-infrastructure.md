@@ -71,7 +71,7 @@ proves the ownership and readiness failure controls on two owners.
 **Stands up.** For the one version control provider
 `--version-control-provider` names: two private repositories named
 `infraweave-lab-<Unix time>-<run>` and `…-other` on the provider, seeded
-with one fixed history by `seed.sh`; for `gitlab` a GitLab CE container
+with one fixed history by `infraweave-lab seed-repository`; for `gitlab` a GitLab CE container
 (`ImageGitLabCE`) and for `bitbucket-data-center` a Bitbucket Data
 Center container (`ImageBitbucketDC`), each the run's own; the webhook
 path, a `cloudflared` quick tunnel for GitHub, Bitbucket Cloud and Azure
