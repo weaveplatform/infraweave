@@ -141,15 +141,25 @@ func TestUnitGitLabPassesTheProviderContract(t *testing.T) {
 	})
 }
 
-// docker answers every docker call, exiting with code.
+// docker answers every docker call, exiting with code, or with 1 for a
+// call whose arguments contain failing. It calls called with each call's
+// arguments.
 type docker struct {
-	code  int
-	specs []command.Spec
+	code    int
+	failing string
+	called  func(args []string)
+	specs   []command.Spec
 }
 
 func (d *docker) Start(s command.Spec) (command.Process, error) {
 	d.specs = append(d.specs, s)
+	if d.called != nil {
+		d.called(s.Args)
+	}
 	p := &process{done: make(chan struct{})}
+	if d.failing != "" && slices.Contains(s.Args, d.failing) {
+		p.err = &command.ExitError{Code: 1}
+	}
 	if d.code != 0 {
 		p.err = &command.ExitError{Code: d.code}
 	}
@@ -207,26 +217,50 @@ func TestUnitGitLabWaitsForItsSignInPageAndKeepsItsTokenOutOfTheArguments(t *tes
 	if run := d.specs[0]; run.Args[0] != "run" || !strings.Contains(strings.Join(run.Args, " "), "--label io.infraweave.lab.owner=iw-lab-gitlab") {
 		t.Errorf("docker run %v", run.Args)
 	}
-	if last := d.specs[len(d.specs)-1]; last.Args[0] != "exec" || !strings.Contains(strings.Join(last.Env, "\n"), "LAB_TOKEN="+env["GITLAB_TOKEN"]) {
-		t.Errorf("the token's exec %v", last.Args)
+	grant := d.specs[1]
+	if !slices.Contains(grant.Args, "runner") || !strings.Contains(strings.Join(grant.Env, "\n"), "LAB_TOKEN="+env["GITLAB_TOKEN"]) {
+		t.Errorf("the token's exec %v", grant.Args)
 	}
 }
 
-func TestUnitGitLabShortensTheSettingsCacheSoTheGrantReachesSidekiq(t *testing.T) {
-	server := httptest.NewServer(newFake())
+func TestUnitGitLabRestartsPumaAndSidekiqAfterTheGrantAndWaitsForThem(t *testing.T) {
+	f := newFake()
+	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
-	d := &docker{}
+	var calls []string
+	d := &docker{called: func(args []string) {
+		calls = append(calls, strings.Join(args, " "))
+		if slices.Contains(args, "gitlab-ctl") {
+			f.starting = 2
+		}
+	}}
 	if err := (gitlab.Provider{Host: server.URL}).Start(t.Context(), host(t, server, d)); err != nil {
 		t.Fatal(err)
 	}
-	var config string
+	if len(calls) != 4 || !strings.HasPrefix(calls[0], "run ") ||
+		!strings.Contains(calls[1], "gitlab-rails runner ApplicationSetting.current.update!(allow_local_requests_from_web_hooks_and_services: true)") ||
+		calls[2] != "exec iw-lab-gitlab-gitlab gitlab-ctl restart puma" ||
+		calls[3] != "exec iw-lab-gitlab-gitlab gitlab-ctl restart sidekiq" {
+		t.Errorf("Start's docker calls are not run, grant, restart Puma, restart Sidekiq:\n%s", strings.Join(calls, "\n"))
+	}
+	if f.starting != 0 {
+		t.Errorf("Start returned before the restarted Puma answered the sign-in page")
+	}
 	for _, e := range d.specs[0].Env {
-		if v, ok := strings.CutPrefix(e, "GITLAB_OMNIBUS_CONFIG="); ok {
-			config = v
+		if strings.Contains(e, "application_settings_cache_seconds") {
+			t.Errorf("the container's GitLab configuration sets the settings cache: %s", e)
 		}
 	}
-	if !strings.HasSuffix(config, "\ngitlab_rails['application_settings_cache_seconds'] = 1") {
-		t.Errorf("the container's GitLab configuration leaves the settings cache at its default:\n%s", config)
+}
+
+func TestUnitGitLabNamesAGrantOrRestartThatFails(t *testing.T) {
+	server := httptest.NewServer(newFake())
+	t.Cleanup(server.Close)
+	for _, failing := range []string{"runner", "gitlab-ctl"} {
+		err := gitlab.Provider{Host: server.URL}.Start(t.Context(), host(t, server, &docker{failing: failing}))
+		if !errors.Is(err, hostedvcsproviders.ErrContainer) {
+			t.Errorf("a docker exec of %s that fails = %v", failing, err)
+		}
 	}
 }
 
