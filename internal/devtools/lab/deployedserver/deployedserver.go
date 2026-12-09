@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	img "github.com/weaveplatform/infraweave/internal/devtools/image"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
@@ -141,16 +142,17 @@ func (s *Server) Prepare(ctx context.Context, r testinfrastructure.Run, v *local
 		}
 	}()
 	line(r, "building the covered server image")
-	image, err := s.build(ctx, r, dir)
+	id, err := s.build(ctx, r, dir)
 	if err != nil {
 		return err
 	}
 	if err := evidence.Publish(r.Directory, ImageEvidence, map[string]any{
-		"image": image, "repository": ImageRepository + ":" + r.Owner, "dockerfile": Dockerfile, "coverpkg": Module + "/...",
+		"image": id, "repository": ImageRegistry + "/infraweave:" + r.Owner + "-cover", "bake_file": img.BakeFile,
+		"target": img.TargetServerCover, "coverpkg": img.Module + "/...",
 	}, nil); err != nil {
 		return fmt.Errorf("%w: %w", ErrServer, err)
 	}
-	if v.Dex, v.Server, err = sec.write(dir, image, f.URL); err != nil {
+	if v.Dex, v.Server, err = sec.write(dir, id, f.URL); err != nil {
 		return fmt.Errorf("%w: %w", ErrServer, err)
 	}
 	s.mu.Lock()
@@ -276,7 +278,7 @@ func (s *Server) coverage(ctx context.Context, r testinfrastructure.Run, contain
 		return fmt.Errorf("%w: coverage: %w", ErrServer, err)
 	}
 	defer func() { _ = os.RemoveAll(scratch) }()
-	if _, err := s.docker(ctx, "cp", container+":/tmp/.", scratch); err != nil {
+	if _, err := s.docker(ctx, "cp", container+":"+img.GoCoverDir+"/.", scratch); err != nil {
 		return err
 	}
 	cover := filepath.Join(r.Directory, "coverage", CoverDirectory)

@@ -17,6 +17,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 )
 
+// GoCoverDir is the GOCOVERDIR of a -cover image: the cover stage of
+// both Dockerfiles sets it, and what copies a stopped container's
+// counters out reads it.
+const GoCoverDir = "/tmp"
+
 // ErrImage is returned for an image that cannot be built or recorded, and
 // for settings that name none.
 var ErrImage = errors.New("image")
