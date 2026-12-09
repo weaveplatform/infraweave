@@ -97,7 +97,7 @@ the first that lists one of its tags.
 `local-machine/product-feature-acceptance`, whose `gherkinPlacement` is
 `parallel-job-partitions`, runs the parallel job partitions:
 `--parallel-job-partition` selects one, and `matrix` prints them as the
-CI matrix. [acceptance-process.md](acceptance-process.md) describes them.
+CI matrix. [product-feature-acceptance.md](product-feature-acceptance.md) describes them.
 
 ### Provisioned test infrastructure and the registry
 
@@ -547,8 +547,8 @@ prints the FIPS jobs' matrix, which puts the `go-acceptance-packages`
 shard first, whose `capabilityProfile` is `go-acceptance-packages` and
 which names no `parallelJobPartition`.
 
-`--plan <plan.json>` keeps what a plan selects: each parallel job
-partition the plan names in `features.parallelJobPartitions`, whose shard
+`--plan <plan.json>` keeps what a plan selects: each
+parallel job partition the plan names in `features.parallelJobPartitions`, whose shard
 runs it whole, and, under `--fips`, `go-acceptance-packages`, which runs
 on Go's cache. Under `--fips`, a plan that does not select FIPS keeps no
 shard. A plan that selects everything keeps every shard; one that selects
@@ -699,7 +699,7 @@ deployed-server-journeys` builds the pull request's server image with
 `-cover`, deploys it beside the Docker services behind an HTTPS front it
 serves on loopback, onboards through Dex, and once the
 gherkin feature scenarios pass offboards, stops the server and copies its coverage to
-`coverage/server`; the [deployed target](deployed-target.md) has the
+`coverage/server`; [deployed-server-journeys](deployed-server-journeys.md) has the
 details.
 
 The variables `run` sets for the acceptance harness
@@ -1232,8 +1232,8 @@ infraweave-lab maps check --directory selection-maps
 ### `infraweave-lab misses`
 
 `misses --results <directory> --base-results <directory> --base <commit>`
-confirms selection misses. A pull request runs only the parallel job
-partitions and capability profiles its plan selects, so a feature an earlier change broke without selecting it passes
+confirms selection misses. A pull request runs only the
+parallel job partitions and capability profiles its plan selects, so a feature an earlier change broke without selecting it passes
 unseen until a later plan selects it. When a job of a pull request fails,
 the `misses` job runs each failed feature again on the pull request's
 base, through `infraweave-lab run --hosting-environment

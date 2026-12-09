@@ -42,8 +42,8 @@ The sections below apply them; a section cites a decision by its label.
 
 | Decision | Rule |
 |---|---|
-| D-A | A failed required check blocks a merge, with no exceptions. A red `main` is fixed before anything else merges. Pull requests merge by squash only. |
-| D-L | There is no merge queue. The ruleset requires a branch to be up to date with `main`, so a pull request's run tests exactly the tree that lands. That run is the only gating run. A push to `main` runs no tests: it publishes the landed run's read map, coverage baseline and Go caches, and checks the read map. |
+| D-A | A failed `Quality gate` blocks a merge by practice, with no exceptions. A red `main` is fixed before anything else merges. Pull requests merge by squash only. |
+| D-L | There is no merge queue. `main` has no ruleset, and the maintainer keeps it off: GitHub requires no check, no up-to-date branch and no merge method, and merges follow the `Quality gate` check by practice. A pull request's run is the only gating run. A push to `main` runs no tests: it publishes the landed run's read map, coverage baseline and Go caches, and checks the read map. |
 | D-P | Nothing reruns unchanged code on a schedule. A confirmed selection miss is fixed in the selector's code; it adds no rerun. The nightly keeps only what pull requests never run (the version control providers, the newest tool releases and postgres-next), each only when something it covers changed. |
 | D-K | Every CI job restores Go's build and test cache from `main`, and `go test` skips any package whose code, files read and environment are unchanged. `infraweave-lab plan` covers what the cache cannot see: gherkin feature scenarios, platform capability profiles, images and FIPS. It also decides whether each Go job runs at all. A Go job none of whose inputs changed is skipped, and `main`'s baseline, maps and cache stand in for it. |
 | D-M | The coverage gate (95% in total, 90% per package) runs on every pull request. It merges the coverage of what the run ran with `main`'s baseline for everything it skipped. |
@@ -57,7 +57,7 @@ The sections below apply them; a section cites a decision by its label.
 | D-J | "Lab" names only the `infraweave-lab` tool and its data under `test/lab`. A run proves one platform capability profile on one platform hosting environment (`local-machine`, `aws`, `azure` or `gcp`); "platform" names only the infraweave under test. What `infraweave-lab` stands up before tests is the provisioned test infrastructure: `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform` or `bootstrapped-cloud-resources`. Capability profile files live in `test/lab/hosting-environments/<hosting-environment>/<capability-profile>.yaml`. The cloud roots live in `test/terraform/cloud`, the Docker services root in `test/terraform/local-docker-services`, the version control providers' roots in `test/terraform/hosted-vcs-providers`, and the version control providers' workflow is `vcs-provider-integration.yml`. The cloud ID is `gcp` everywhere; `google` appears only where Terraform's provider name requires it. | <!-- vocabulary:allow -->
 | D-X | `test/deps` only starts dependencies. The deployment manifest's type and validation, the Kubernetes namespace rule, owner-label verification and the worker-hosting schema are in the public package `test/lab/deployment`. `test/deps` does not import `test/lab/capabilityprofile`. |
 | D-U | Imports point one way: `internal/devtools/lab` may import `test/...`, and no package under `test/` imports `internal/devtools`. The GitHub App client is `test/lab/githubapp`. Lint enforces both. |
-| D-T | A migration ticket closes only when CI runs the new path and the same pull request deletes the old path and any parity job; every acceptance criterion is ticked with a link to the CI job that proves it; every required check is green on the merged commit; and the documentation, diagrams and ticket text match the code. |
+| D-T | A migration ticket closes only when CI runs the new path and the same pull request deletes the old path and any parity job; every acceptance criterion is ticked with a link to the CI job that proves it; the `Quality gate` check is green on the merged commit; and the documentation, diagrams and ticket text match the code. |
 | D-Z | The cloud hosting environments' platform capability profiles (`object-storage-drivers`, `key-encryption-keys`, `deployed-server-journeys`, `cross-cloud-workers`, `cloud-credential-federation`, `vcs-provider-integration` on `aws`, `azure` and `gcp`) run weekly, approved once per run, and are skipped when nothing they cover changed since their last pass. Before each release and on dispatch they always run. A maintainer dispatches them on `main` before a release; each run posts the commit status `cloud/<hosting-environment>/<capability-profile>` on the commit it tested, and release-please's pull request merges only when its base carries `success` for every one of them. |
 | D-AA | `-shuffle` and `-count=1` run only in local full runs (`make test ALL=1`, `make gate`). CI never shuffles, so Go's test cache stays on. |
 | D-AB | The stress run stays: weekly and on dispatch, with no approval, skipped when nothing it covers changed since its last pass. |
@@ -805,12 +805,12 @@ rules. A test whose inputs did not change is not run again.
 What runs where and when, for each platform capability profile, is in
 [the test strategy](../../testing/README.md#what-runs-where).
 
-- **The gate (D-A, D-L).** The default branch's ruleset requires
-  `Quality gate` and `✅ Validate PR Title` and a branch up to date with
-  `main`, so a pull request's run tests exactly the tree that lands, and
-  that run is the only gating run. There is no merge queue. A failed
-  required check blocks the merge, with no exceptions, and a red `main` is
-  fixed before anything else merges. A maintainer merges each pull
+- **The gate (D-A, D-L).** `main` has no ruleset, and the maintainer
+  keeps it off, so GitHub blocks no merge. By practice a pull request
+  merges only when `Quality gate` and `✅ Validate PR Title` have passed
+  on its run, which is the only gating run. There is no merge queue. A
+  red `Quality gate` blocks the merge, with no exceptions, and a red
+  `main` is fixed before anything else merges. A maintainer merges each pull
   request by squash, dependency updates included; nothing merges on its
   own.
 - **A push to `main`** runs no tests. It runs release-please and the
@@ -825,7 +825,7 @@ A job that runs a platform capability profile is named
 the table gives each job's ID, or that name where the job has no ID of
 its own here.
 
-| Job | Runner | Runs | Pull request | Required |
+| Job | Runner | Runs | Pull request | Gates a merge |
 |---|---|---|---|---|
 | `plan` | `ubuntu-latest` | `infraweave-lab plan --head <merge commit>`: the parallel job partitions, platform capability profiles, images, FIPS and Go jobs the change selects | always | yes |
 | `unit` | `ubuntu-latest`, `macos-latest`, `windows-latest` | `make test` on the system's cache from `main`, as `go-unit-tests · os=<os>` | every package when the plan selects the Go tests; the cache skips the unchanged | yes |
@@ -836,7 +836,7 @@ its own here.
 | `provider-parity` | `ubuntu-latest` | `specref provider-parity` and `TestAccProvider`; the job joins the gate when the provider exists in `weaveplatform/terraform-provider-infraweave` ([0001](0001-rest-first-spacelift-surface.md)) | when selected | yes |
 | `parity` | `ubuntu-latest` | `make verify-parity` and the state check | when the plan selects everything | yes |
 | `fips-unit` and `fips-tests` | `ubuntu-latest` | the same tests with the binary under test built with `GOFIPS140=certified` and every process run with `GODEBUG=fips140=only` ([0013](0013-secrets-at-rest.md#fips-140-3)), as `go-unit-tests · fips=true` and `local-machine · <capability-profile> · fips=true[ · parallel-job-partition=<parallel-job-partition>]`, the latter for `go-acceptance-packages` and for each parallel job partition | when the plan selects FIPS, as the non-FIPS selection | yes, through `fips-only` |
-| `fips-only` | `ubuntu-latest` | stable required aggregate: every FIPS shard the plan names must pass on the exact tested source | yes | yes |
+| `fips-only` | `ubuntu-latest` | stable gating aggregate: every FIPS shard the plan names must pass on the exact tested source | yes | yes |
 | `console` | `ubuntu-latest` | `npm ci`, `tsc --strict`, ESLint, Vitest with its coverage thresholds and the production build in `web/console/`; the job joins the gate when `web/console/` exists ([0023](0023-console.md)) | when selected | yes |
 | `console-e2e` | `ubuntu-latest` | the Playwright journeys against a real `infraweave all` built with `-cover`; the job joins the gate when `web/console/` exists ([0023](0023-console.md)) | when selected | yes |
 | `coverage` | `ubuntu-latest` | `make cover` over every job above except `fips-only` and `console`, whose TypeScript coverage has its own thresholds, merged with `main`'s baseline for what the run skipped | yes | yes |
@@ -892,7 +892,7 @@ its parallel job partition's tags select:
   (`bitbucket-data-center`) is the one optional version control provider
   (D8).
 - **`object-storage-drivers` on the cloud platform hosting environments**
-  ([test strategy](../../testing/objectstore-kek-cloud.md)).
+  ([test strategy](../../testing/object-storage-drivers.md)).
   - **Credentials.** GitHub's OIDC token is federated to an AWS IAM role, a
     Google Cloud workload identity pool and a Microsoft Entra federated
     credential, each scoped to this repository's scheduled workflow on
@@ -922,7 +922,7 @@ its parallel job partition's tags select:
   by a maintainer, with failures reported as `object-storage-drivers`
   reports them.
 - **`managed-cloud-platform`**
-  ([test strategy](../../testing/managed-cloud-platform.md)). Each cloud
+  ([test strategy](../../testing/cross-cloud-workers.md)). Each cloud
   platform hosting environment's run deploys infraweave on
   `managed-cloud-platform` in its host cloud's dedicated account, and an
   EKS, an AKS and a GKE worker pool in the three clouds' dedicated
@@ -934,7 +934,7 @@ its parallel job partition's tags select:
   (`infraweave-issued-oidc-token`, `server-assumed-cloud-role` and
   `worker-assumed-cloud-role`) from runs on every worker pool cloud into
   every run deploys into cloud
-  ([test strategy](../../testing/federation.md)). Onboarding signs in
+  ([test strategy](../../testing/cloud-credential-federation.md)). Onboarding signs in
   through the runner's Dex over the run's tunnel (D-Y). These platform
   capability profiles need the one-time roots under
   `test/terraform/cloud`, whose state is remote and which
@@ -1026,7 +1026,7 @@ its parallel job partition's tags select:
     A required version control provider whose secrets are unset fails, and
     the run's summary names the secrets it lacks.
   - **Failures.** As `object-storage-drivers`: an issue per version control
-    provider. See the [test strategy](../../testing/vcs-providers.md).
+    provider. See the [test strategy](../../testing/vcs-provider-integration.md).
 
 - Platform capability profiles are strict YAML files in
   `test/lab/hosting-environments/<hosting-environment>/`, beside the
@@ -1070,11 +1070,12 @@ its parallel job partition's tags select:
   `TestUnitCIParallelJobPartitionsRunAndCollectEveryRegisteredWorkload`
   checks the capability profile files against the
   `product-feature-acceptance` and the stress matrices and the aggregate
-  artifact gates, so adding a selector without a required job cannot
+  artifact gates, so adding a selector without a gating job cannot
   silently lose work.
-- Every required job is in the `needs` of the `Quality gate` job and, when
-  it produces coverage, of `coverage`. The ruleset requires the
-  `Quality gate`. A job the plan leaves out does not start, and
+- Every job that gates a merge in the job table is in the `needs` of the
+  `Quality gate` job and, when it produces coverage, of `coverage`. Merges
+  follow the `Quality gate` check by practice. A job the plan leaves out
+  does not start, and
   `Quality gate` passes it as skipped only when the plan selected nothing
   for it.
 - When a parallel job partition approaches its timeout, it splits by tag
@@ -1129,7 +1130,7 @@ A ticket closes only when (D-T):
   and any parity job;
 - every acceptance criterion is ticked with a link to the CI job that
   proves it;
-- every required check is green on the merged commit;
+- the `Quality gate` check is green on the merged commit;
 - the documentation, diagrams and ticket text match the code.
 
 ### Policy phase evidence
@@ -1177,8 +1178,9 @@ keeps fixes in one open PR through acceptance.
   Go's test cache keys a package on its test binary, the files its tests
   opened and the environment they read, so a package it skips is one
   whose result cannot differ; the plan covers only what that key cannot
-  see. With branches required up to date, a pull request's run tests the
-  tree that lands, so a merge queue would only run the same tree again.
+  see. By practice a pull request whose branch is behind `main` takes
+  `main` and reruns before it merges, so its run tests the tree that
+  lands, and a merge queue would only run the same tree again.
   Merging `main`'s baseline for what a run skipped keeps the 95/90 gate
   exact without running everything. A scheduled rerun of unchanged code
   can only find flakiness, so the schedules keep only the platform
@@ -1352,10 +1354,11 @@ keeps fixes in one open PR through acceptance.
 - `make verify-parity` and the state check run in the `parity` job; the
   existing `api/reference_spec.feature` and `api/bundle.feature` keep running
   in the `core` parallel job partition.
-- The `Quality gate` job lists every required job above in its `needs`, and
-  none of the informational ones. The default branch's ruleset requires
-  `Quality gate` and `✅ Validate PR Title` with branches up to date, and
-  has no merge queue rule.
+- The `Quality gate` job lists in its `needs` every job that gates a merge
+  above, and none of the informational ones. `main` has no
+  ruleset and no merge queue; by practice a pull request merges once
+  `Quality gate` and `✅ Validate PR Title` pass on a run of a branch that
+  is up to date with `main`.
 - `make test` uses only the flags Go's test cache accepts, so a second
   run of an unchanged tree reports every package `(cached)`; the job
   summary of `unit` counts the packages that ran and those the cache

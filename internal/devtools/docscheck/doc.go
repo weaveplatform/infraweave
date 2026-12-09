@@ -54,7 +54,10 @@
 //     no retired lab or profile name and no cloud ID google, except on a
 //     markdown line marked vocabulary:allow or in a vocabulary:off/on
 //     block, or under an entry of the pending list; a marker or an entry
-//     that hides nothing is itself a finding (vocabulary.go).
+//     that hides nothing is itself a finding (vocabulary.go);
+//   - every capability profile file,
+//     test/lab/hosting-environments/<hosting-environment>/<capability-profile>.yaml,
+//     has its page, docs/testing/<capability-profile>.md (profilepages.go).
 //
 // # Input and output
 //
@@ -65,7 +68,8 @@
 // package under internal/, pkg/, test/acceptance/, test/deps/ and test/lab/,
 // and, for the vocabulary, the test documentation, the capability profile
 // files, the workflows and actions, the Makefile, the Go files of
-// infraweave-lab and the acceptance feature files. It writes nothing and
+// infraweave-lab and the acceptance feature files, and the file names of the
+// capability profile catalogue under test/lab/hosting-environments. It writes nothing and
 // touches no network; it returns the findings, sorted by path and line.
 //
 // # Dependencies
