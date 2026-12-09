@@ -175,8 +175,9 @@ func token(h hostedvcsproviders.Host) (string, error) {
 	return t.Token, nil
 }
 
-// Environment is the administrator's token for the root and seed.sh, and
-// the run's CA for Terraform, git and the tests.
+// Environment is the administrator's token for the root and the push
+// of the fixed history, and the run's CA for Terraform, git and the
+// tests.
 func (p Provider) Environment(h hostedvcsproviders.Host) (map[string]string, error) {
 	t, err := token(h)
 	if err != nil {

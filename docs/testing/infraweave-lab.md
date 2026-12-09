@@ -250,7 +250,8 @@ whole run, in order, and the run fails at the first step that fails:
    `test/terraform/hosted-vcs-providers/<root>`, applies from its own
    stage in `provider/terraform`, with the run's owner and repository
    suffix in its variables and the provider's credentials in the
-   environment, and `seed.sh` pushes each repository's history. A failure
+   environment, and `infraweave-lab seed-repository` pushes each
+   repository's fixed history. A failure
    that names a server error, a reset or timed-out connection or a push
    that ended `(failed)` is applied again, up to three attempts.
 6. **Source contract.** `TestE2E<Provider>SourceContract` in the
@@ -438,6 +439,7 @@ absence again.
 | [`app restore`](#infraweave-lab-app-restore) | restores the App hook a failed run left leased | no | no | GitHub |
 | [`tls issue`](#infraweave-lab-tls-issue) | writes a TLS fixture | no | no | no |
 | [`password hash`](#infraweave-lab-password-hash) | hashes a password | no | no | no |
+| [`seed-repository`](#infraweave-lab-seed-repository) | pushes the fixed history to one empty hosted repository | no | no | the repository's host |
 | [`maps reads`](#infraweave-lab-maps-reads) | merges the recorded reads into the read map, with `main`'s for what the cache replayed | no | no | no |
 | [`maps fetch`](#infraweave-lab-maps-fetch) | downloads the read map of one commit | no | no | `gh`, for the read map |
 | [`maps publish`](#infraweave-lab-maps-publish) | rekeys a landed run's read map to `main`'s commit | no | no | no |
@@ -1069,6 +1071,27 @@ trimmed, and an empty one fails.
 
 ```sh
 printf '%s\n' "$password" | infraweave-lab password hash --scheme bcrypt
+```
+
+### `infraweave-lab seed-repository`
+
+Pushes the fixed history every `hosted-vcs-providers` repository starts
+with to the empty repository at its one argument, a clone URL: commits
+`base`, `tagged` (with the annotated tag `v1`), `head` on `main`, and
+`dev` on `head`. Every date and the identity are fixed and no git
+configuration is read, so each push writes the commits
+`internal/vcs/labrepo` names. `main` is pushed first and alone, so a host
+that takes an empty repository's first branch as its default takes it.
+The `hosted-vcs-providers` roots run it from each repository's
+`local-exec` provisioner, with the executable the run passes as their
+`lab_executable` variable. It takes no flags and no settings: with
+`SEED_TOKEN` set, git authenticates as `SEED_USER` (`git` when unset)
+through a credential helper that reads both from the environment, so the
+token is in no argument and no file. git's standard error is passed
+through, so the apply's retry sees a push that failed transiently.
+
+```sh
+SEED_USER=lab SEED_TOKEN="$token" infraweave-lab seed-repository https://git.example/lab/infra.git
 ```
 
 ### `infraweave-lab maps`

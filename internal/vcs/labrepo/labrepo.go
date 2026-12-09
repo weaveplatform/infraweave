@@ -9,7 +9,12 @@ import (
 
 // The lab history's refs and commits. Base is no ref's tip; Tag is an
 // annotated tag of Tagged; Head is Branch's head and Dev is DevBranch's,
-// one commit on from Head. seed.sh's header draws the history.
+// one commit on from Head.
+//
+//	base    README.md, main.tf
+//	tagged  main.tf                         tagged v1, annotated
+//	head    main.tf, modules/net/main.tf    main's head
+//	dev     dev.tf                          dev's head, on head
 const (
 	Branch    = "main"
 	DevBranch = "dev"

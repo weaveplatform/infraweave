@@ -30,8 +30,8 @@ func (l *labSteps) register(sc *godog.ScenarioContext) {
 }
 
 // repository keeps the lab as {labHost}, {labUser}, {labToken},
-// {labNamespace} and {labRepository}, and the commits seed.sh pushed to
-// it as {labBase} and {labHead}. A lab whose variables are unset is not
+// {labNamespace} and {labRepository}, and the fixed history's commits
+// as {labBase} and {labHead}. A lab whose variables are unset is not
 // configured, which fails the scenario.
 func (l *labSteps) repository() error {
 	lab, err := labrepo.FromEnv(labrepo.EnvNamespace, labrepo.EnvRepository)

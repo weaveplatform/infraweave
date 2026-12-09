@@ -144,9 +144,10 @@ type Provider interface {
 	// Start starts what the provider runs on the runner for the run, such
 	// as its container, keeping what it made in h.Directory.
 	Start(ctx context.Context, h Host) error
-	// Environment is what the provider's root, seed.sh and the tests read
-	// beside the run's own environment: the provider's credentials as
-	// Terraform and git take them, and what Start made. It reads only h,
+	// Environment is what the provider's root, infraweave-lab
+	// seed-repository and the tests read beside the run's own
+	// environment: the provider's credentials as Terraform and git take
+	// them, and what Start made. It reads only h,
 	// so a cleanup in another process destroys the root with it too.
 	Environment(h Host) (map[string]string, error)
 	// Sweep deletes the provider's repositories that an earlier run left
