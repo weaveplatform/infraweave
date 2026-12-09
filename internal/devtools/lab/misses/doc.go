@@ -6,9 +6,9 @@
 // feature again on the pull request's base, and a feature that fails there
 // too is a confirmed miss of an earlier change: main is red. Failed reads
 // a results directory, a subdirectory per job, taking each cucumber
-// report's features with a failed or undefined step and the suite and
-// FIPS mode from the job's result.json; Reruns groups them into the runs
-// the base needs. Build reads the pull request's results and the base's
+// report's features with a failed or undefined step and the capability
+// profile, parallel job partition and FIPS mode from the job's
+// result.json; Reruns groups them into the runs the base needs. Build reads the pull request's results and the base's
 // reruns, confirms each feature that failed on both, and gives each
 // confirmed miss the paths changed between the feature's recorded commit
 // in main's maps, its last pass, and the base: the change that broke it

@@ -153,7 +153,7 @@ func Mapped(root string, c *capabilityprofile.Catalog) (features, suites []strin
 		}
 	}
 	for _, st := range c.Definitions() {
-		if RecordsSuite(st) {
+		if RecordsCapabilityProfile(st) {
 			suites = append(suites, st.ID())
 		}
 	}

@@ -9,11 +9,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/objectstoretest"
 )
 
-// TestAccGCSCloud runs the contract against Google Cloud Storage, in the
+// TestE2EGCSCloud runs the contract against Google Cloud Storage, in the
 // objectstore-cloud job, as the identity its credentials hold, with
 // production's options: Application Default Credentials, and URLs signed
 // through IAM signBlob.
-func TestAccGCSCloud(t *testing.T) {
+func TestE2EGCSCloud(t *testing.T) {
 	id, v := objectstoretest.Cloud(t, "INFRAWEAVE_TEST_GCS_BUCKET")
 	b, err := gcs.New(t.Context(), objectstore.GCSConfig{Bucket: v[0]}, "",
 		objectstore.MinPartSize, gcs.Options{})

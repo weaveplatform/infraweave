@@ -179,15 +179,15 @@ environment:
 
 | Root | Output | Variable | Test |
 |---|---|---|---|
-| `kek/google` | `key_name` | `INFRAWEAVE_TEST_GCPKMS_KEY` | `TestAccGCPKMSLive` in `crypt/kek/gcpkms` |
-| | `signing_key` | `INFRAWEAVE_TEST_GCPKMS_SIGNING_KEY` | `TestAccGCPKMSLive` in `crypt/signer/gcpkms` |
-| | `federation_pkcs1_key` | `INFRAWEAVE_TEST_GCPKMS_FEDERATION_PKCS1_KEY` | `TestAccGCPKMSLive` in `crypt/signer/gcpkms`, RS256 |
-| | `federation_pss_key` | `INFRAWEAVE_TEST_GCPKMS_FEDERATION_PSS_KEY` | `TestAccGCPKMSLive` in `crypt/signer/gcpkms`, PS256 |
-| `kek/azure` | `key_url` | `INFRAWEAVE_TEST_AZUREKV_URL` | `TestAccAzureKVLive` in `crypt/kek/azurekv` |
-| | `signing_key_id` | `INFRAWEAVE_TEST_AZUREKV_SIGNING_KEY` | `TestAccAzureKVLive` in `crypt/signer/azurekv` |
-| | `federation_key_id` | `INFRAWEAVE_TEST_AZUREKV_FEDERATION_KEY` | `TestAccAzureKVLiveRSA` in `crypt/signer/azurekv` |
-| `kek/aws` | `signing_key_arn` | `INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY` | `TestAccAWSKMSLive` in `crypt/signer/awskms`, ES256 |
-| | `federation_key_arn` | `INFRAWEAVE_TEST_AWSKMS_FEDERATION_KEY` | `TestAccAWSKMSLive` in `crypt/signer/awskms`, RS256 and PS256 |
+| `kek/google` | `key_name` | `INFRAWEAVE_TEST_GCPKMS_KEY` | `TestE2EGCPKMSLive` in `crypt/kek/gcpkms` |
+| | `signing_key` | `INFRAWEAVE_TEST_GCPKMS_SIGNING_KEY` | `TestE2EGCPKMSLive` in `crypt/signer/gcpkms` |
+| | `federation_pkcs1_key` | `INFRAWEAVE_TEST_GCPKMS_FEDERATION_PKCS1_KEY` | `TestE2EGCPKMSLive` in `crypt/signer/gcpkms`, RS256 |
+| | `federation_pss_key` | `INFRAWEAVE_TEST_GCPKMS_FEDERATION_PSS_KEY` | `TestE2EGCPKMSLive` in `crypt/signer/gcpkms`, PS256 |
+| `kek/azure` | `key_url` | `INFRAWEAVE_TEST_AZUREKV_URL` | `TestE2EAzureKVLive` in `crypt/kek/azurekv` |
+| | `signing_key_id` | `INFRAWEAVE_TEST_AZUREKV_SIGNING_KEY` | `TestE2EAzureKVLive` in `crypt/signer/azurekv` |
+| | `federation_key_id` | `INFRAWEAVE_TEST_AZUREKV_FEDERATION_KEY` | `TestE2EAzureKVLiveRSA` in `crypt/signer/azurekv` |
+| `kek/aws` | `signing_key_arn` | `INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY` | `TestE2EAWSKMSLive` in `crypt/signer/awskms`, ES256 |
+| | `federation_key_arn` | `INFRAWEAVE_TEST_AWSKMS_FEDERATION_KEY` | `TestE2EAWSKMSLive` in `crypt/signer/awskms`, RS256 and PS256 |
 
 With `INFRAWEAVE_TEST_RECORD=1` as well, each Google and Azure live test
 rewrites the recorded fixture its unit test replays, with the project and

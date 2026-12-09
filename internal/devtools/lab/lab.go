@@ -217,8 +217,8 @@ func newRoot(t tools) *cobra.Command {
 }
 
 // baselineTree is what a merged baseline keeps of root's checkout: its
-// feature files, its capability profiles' IDs and its pull request
-// partitions.
+// feature files, its capability profiles' IDs and the IDs of the parallel
+// job partitions of each capability profile placed in them.
 func baselineTree(root string) (baseline.Tree, error) {
 	features, err := drift.FeatureFiles(root)
 	if err != nil {
@@ -230,12 +230,13 @@ func baselineTree(root string) (baseline.Tree, error) {
 	}
 	tree := baseline.Tree{Features: features}
 	for _, s := range c.Definitions() {
-		tree.Suites = append(tree.Suites, s.ID())
-	}
-	// Each pull request partition's test binary is entry
-	// suite/<partition>, so the tree keeps the partitions too.
-	for _, p := range c.Placement().ParallelJobPartitions {
-		tree.Suites = append(tree.Suites, p.Name)
+		tree.CapabilityProfiles = append(tree.CapabilityProfiles, s.ID())
+		if s.GherkinPlacement != capabilityprofile.PlacementParallelJobPartitions {
+			continue
+		}
+		for _, p := range c.Placement().ParallelJobPartitions {
+			tree.ParallelJobPartitions = append(tree.ParallelJobPartitions, s.ID()+"/"+p.Name)
+		}
 	}
 	return tree, nil
 }

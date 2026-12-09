@@ -411,10 +411,10 @@ func TestUnitALabRunTargetsWhatItsSuiteFileNames(t *testing.T) {
 	if _, err := labTarget(t, m, deployed); !errors.Is(err, deployment.ErrManifest) {
 		t.Errorf("an absent certificate authority: %v", err)
 	}
-	if got, err := LabTarget(t, &deployment.Manifest{Suite: "local-machine/product-feature-acceptance"}); err != nil || got != Process {
+	if got, err := LabTarget(t, &deployment.Manifest{CapabilityProfile: "local-machine/product-feature-acceptance"}); err != nil || got != Process {
 		t.Errorf("the core suite's run: %v, %v", got, err)
 	}
-	if _, err := LabTarget(t, &deployment.Manifest{Suite: "absent"}); !errors.Is(err, deployment.ErrManifest) {
+	if _, err := LabTarget(t, &deployment.Manifest{CapabilityProfile: "absent"}); !errors.Is(err, deployment.ErrManifest) {
 		t.Errorf("a suite the catalog lacks: %v", err)
 	}
 }

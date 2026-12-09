@@ -1,7 +1,7 @@
 {
-  "schema": 2,
+  "schema": 3,
   "owner": "iw-lab-00000000000000000000000000000000",
-  "suite": "local-machine/policy-workflows",
+  "capabilityProfile": "local-machine/policy-workflows",
   "services": {
     "postgres": {
       "container": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

@@ -21,7 +21,8 @@ import (
 )
 
 // The files a job's results hold: a features run's cucumber report and
-// infraweave-lab run's result record, which names the suite.
+// infraweave-lab run's result record, which names the capability profile
+// and parallel job partition.
 const (
 	CucumberFile = "cucumber.json"
 	ResultFile   = "result.json"
@@ -49,12 +50,15 @@ type Git func(ctx context.Context, args ...string) (string, error)
 type Failure struct {
 	// Feature is the feature file, relative to test/acceptance.
 	Feature string `json:"feature"`
-	// Suite and FIPS are how the failing run ran it, from its result
-	// record; an empty Suite cannot run again.
-	Suite string `json:"suite"`
-	FIPS  bool   `json:"fips"`
+	// CapabilityProfile, ParallelJobPartition and FIPS are how the failing
+	// run ran it, from its result record: the capability profile's ID, the
+	// parallel job partition when it ran one, and the FIPS mode. An empty
+	// CapabilityProfile cannot run again.
+	CapabilityProfile    string `json:"capabilityProfile"`
+	ParallelJobPartition string `json:"parallelJobPartition,omitempty"`
+	FIPS                 bool   `json:"fips"`
 	// Sources are the result directories it failed in, such as
-	// results-accept-core.
+	// results-local-machine-product-feature-acceptance-core.
 	Sources []string `json:"sources"`
 	// Base is BaseFailed, BasePassed or BaseNotRerun.
 	Base string `json:"base"`
@@ -101,20 +105,22 @@ type Inputs struct {
 	Maps string
 }
 
-// Rerun is one run the base needs: the suite's failed features, as the
-// pull request ran them.
+// Rerun is one run the base needs: the failed features of a capability
+// profile, and of its parallel job partition when it ran one, as the pull
+// request ran them.
 type Rerun struct {
-	Suite    string   `json:"suite"`
-	FIPS     bool     `json:"fips"`
-	Features []string `json:"features"`
+	CapabilityProfile    string   `json:"capabilityProfile"`
+	ParallelJobPartition string   `json:"parallelJobPartition,omitempty"`
+	FIPS                 bool     `json:"fips"`
+	Features             []string `json:"features"`
 }
 
 var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // Failed returns the features that failed in results, a directory per
 // job: each source's cucumber reports give the features with a failed or
-// undefined step, and its result record the suite and FIPS mode they ran
-// in.
+// undefined step, and its result record the capability profile, parallel
+// job partition and FIPS mode they ran in.
 func Failed(results string) ([]Failure, error) {
 	outcomes, err := read(results)
 	if err != nil {
@@ -128,10 +134,15 @@ func Failed(results string) ([]Failure, error) {
 			}
 			f, seen := failed[feature]
 			if !seen {
-				f = &Failure{Feature: feature, Suite: o.suite, FIPS: o.fips, Sources: []string{}, Base: BaseNotRerun}
+				f = &Failure{
+					Feature: feature, CapabilityProfile: o.capabilityProfile, ParallelJobPartition: o.parallelJobPartition,
+					FIPS: o.fips, Sources: []string{}, Base: BaseNotRerun,
+				}
 				failed[feature] = f
 			}
-			f.Suite = cmp.Or(f.Suite, o.suite)
+			if f.CapabilityProfile == "" {
+				f.CapabilityProfile, f.ParallelJobPartition = o.capabilityProfile, o.parallelJobPartition
+			}
 			f.Sources = append(f.Sources, o.source)
 		}
 	}
@@ -144,22 +155,27 @@ func Failed(results string) ([]Failure, error) {
 	return out, nil
 }
 
-// Reruns groups the failures by the suite and FIPS mode they ran in, for
-// the runs on the base; a failure whose suite is unknown cannot run.
+// Reruns groups the failures by the capability profile, parallel job
+// partition and FIPS mode they ran in, for the runs on the base; a failure
+// whose capability profile is unknown cannot run.
 func Reruns(failures []Failure) []Rerun {
 	out := []Rerun{}
 	for _, f := range failures {
-		if f.Suite == "" {
+		if f.CapabilityProfile == "" {
 			continue
 		}
-		i := slices.IndexFunc(out, func(r Rerun) bool { return r.Suite == f.Suite && r.FIPS == f.FIPS })
+		i := slices.IndexFunc(out, func(r Rerun) bool {
+			return r.CapabilityProfile == f.CapabilityProfile && r.ParallelJobPartition == f.ParallelJobPartition && r.FIPS == f.FIPS
+		})
 		if i < 0 {
-			out = append(out, Rerun{Suite: f.Suite, FIPS: f.FIPS, Features: []string{}})
+			out = append(out, Rerun{CapabilityProfile: f.CapabilityProfile, ParallelJobPartition: f.ParallelJobPartition, FIPS: f.FIPS, Features: []string{}})
 			i = len(out) - 1
 		}
 		out[i].Features = append(out[i].Features, f.Feature)
 	}
-	slices.SortFunc(out, func(a, b Rerun) int { return strings.Compare(a.Suite, b.Suite) })
+	slices.SortFunc(out, func(a, b Rerun) int {
+		return cmp.Or(strings.Compare(a.CapabilityProfile, b.CapabilityProfile), strings.Compare(a.ParallelJobPartition, b.ParallelJobPartition))
+	})
 	return out
 }
 
@@ -276,12 +292,14 @@ func clean(p string) bool {
 }
 
 // outcome is what one source's reports hold: each feature that ran, true
-// when it passed, and the suite its result record names.
+// when it passed, and the capability profile and parallel job partition
+// its result record names.
 type outcome struct {
-	source   string
-	suite    string
-	fips     bool
-	features map[string]bool
+	source               string
+	capabilityProfile    string
+	parallelJobPartition string
+	fips                 bool
+	features             map[string]bool
 }
 
 // read walks a results directory: each top-level directory is a source,
@@ -308,13 +326,14 @@ func read(results string) ([]outcome, error) {
 		}
 		if d.Name() == ResultFile {
 			var result struct {
-				Suite string `json:"suite"`
-				FIPS  bool   `json:"fips"`
+				CapabilityProfile    string `json:"capabilityProfile"`
+				ParallelJobPartition string `json:"parallelJobPartition"`
+				FIPS                 bool   `json:"fips"`
 			}
 			if err := json.Unmarshal(raw, &result); err != nil {
 				return fmt.Errorf("%s: %w", rel, err)
 			}
-			o.suite, o.fips = result.Suite, result.FIPS
+			o.capabilityProfile, o.parallelJobPartition, o.fips = result.CapabilityProfile, result.ParallelJobPartition, result.FIPS
 			return nil
 		}
 		if err := features(raw, o.features); err != nil {
@@ -376,13 +395,13 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 	} else {
 		fmt.Fprintf(&b, "%d features failed; %d failed on the base %s too, each a confirmed miss: main is red.\n\n",
 			len(r.Failures), len(r.Misses), r.Base)
-		b.WriteString("| Feature | Suite | Failed in | On the base |\n|---|---|---|---|\n")
+		b.WriteString("| Feature | Capability profile | Failed in | On the base |\n|---|---|---|---|\n")
 		for _, f := range r.Failures {
 			base := f.Base
 			if base == BaseFailed {
 				base = "**failed: a confirmed miss**"
 			}
-			fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", f.Feature, cmp.Or(f.Suite, "unknown"), strings.Join(f.Sources, ", "), base)
+			fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", f.Feature, cmp.Or(f.CapabilityProfile, "unknown"), strings.Join(f.Sources, ", "), base)
 		}
 	}
 	const shown = 20

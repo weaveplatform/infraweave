@@ -141,8 +141,8 @@ jobs:
             server=true
           else
             selected=$(jq '.fips.selected' "$plan")
-            labs=$(jq -c --argjson all "$suites" '. as $p | {include: [$all[] | select(.suite as $b | any($p.suites.entries[]; .name == $b))]}' "$plan")
-            deployed=$(jq 'any(.suites.entries[]; .name == "local-machine/deployed-server-journeys")' "$plan")
+            labs=$(jq -c --argjson all "$suites" '. as $p | {include: [$all[] | select(.suite as $b | any($p.capabilityProfiles.entries[]; .name == $b))]}' "$plan")
+            deployed=$(jq 'any(.capabilityProfiles.entries[]; .name == "local-machine/deployed-server-journeys")' "$plan")
             runner=$(jq 'any(.images.entries[]; .name == "runner-images")' "$plan")
             server=$(jq 'any(.images.entries[]; .name == "server-image")' "$plan")
           fi
@@ -176,15 +176,15 @@ jobs:
             echo "| Section | Selected |"
             echo "|---|---|"
             if [ "$everything" = false ]; then
-              jq -r '"| features | \([.features.partitions[].entries[]] | length), in \(.features.partitions | length) partitions |",
-                "| suites | \([.suites.entries[].name] | join(", ")) |",
+              jq -r '"| features | \([.features.parallelJobPartitions[].entries[]] | length), in \(.features.parallelJobPartitions | length) parallel job partitions |",
+                "| capability profiles | \([.capabilityProfiles.entries[].name] | join(", ")) |",
                 "| images | \([.images.entries[].name] | join(", ")) |",
                 "| FIPS | \(if .fips.selected then "selected" else "not selected: \(.fips.reason)" end) |"' "$plan"
             fi
             echo "| accept jobs | $(jq '.include | length' <<<"$accept") |"
             echo "| FIPS shards | $(jq '.include | length' <<<"$fips") |"
-            echo "| lab suites | $(jq '.include | length' <<<"$labs") |"
-            echo "| deployed suite | $deployed |"
+            echo "| local-machine capability profiles | $(jq '.include | length' <<<"$labs") |"
+            echo "| deployed-server-journeys | $deployed |"
             jq -r '.go | to_entries[] | "| go \(.key) | \(if .value.selected then "selected" else "not selected: \(.value.reason)" end) |"' "$plan"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -315,7 +315,7 @@ jobs:
   # each feature's coverage apart, for the feature map and the baseline.
   # ref: decision 0016
   accept:
-    name: 'accept-${{ matrix.partition }}'
+    name: 'accept-${{ matrix.parallelJobPartition }}'
     needs: [plan]
     if: needs.plan.outputs.accept-any == 'true'
     strategy:
@@ -351,11 +351,11 @@ jobs:
 
       # The runner has Docker, so a scenario skipped for want of a daemon
       # fails the job rather than passing unseen.
-      - name: Acceptance partition ${{ matrix.partition }}
+      - name: Acceptance partition ${{ matrix.parallelJobPartition }}
         env:
           INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
           INFRAWEAVE_ACCEPT_PROGRESS: '1'
-          PARTITION: ${{ matrix.partition }}
+          PARTITION: ${{ matrix.parallelJobPartition }}
           FEATURES: ${{ matrix.features }}
         run: |
           args=(run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition "$PARTITION"
@@ -370,7 +370,7 @@ jobs:
       - name: Report the partition's scenarios
         if: success()
         env:
-          PARTITION: ${{ matrix.partition }}
+          PARTITION: ${{ matrix.parallelJobPartition }}
         run: |
           n=$(jq '[.[].elements[]?] | length' cover/accept/cucumber.json)
           line="accept-${PARTITION} ran ${n} scenarios."
@@ -381,7 +381,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: accept-evidence-${{ matrix.partition }}
+          name: evidence-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}
           path: |
             test/acceptance/out
             ${{ runner.temp }}/lab
@@ -405,7 +405,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: validation-accept-${{ matrix.partition }}
+          name: validation-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}
           path: ${{ runner.temp }}/validation/revision.json
           retention-days: 7
 
@@ -414,18 +414,19 @@ jobs:
       - name: Upload acceptance coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cover-accept-${{ matrix.partition }}
+          name: cover-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}
           path: cover/accept
           include-hidden-files: true
           retention-days: 7
 
       # The cucumber report names the failed features, and result.json the
-      # suite and mode the miss report reruns them in.
+      # capability profile, parallel job partition and mode the miss report
+      # reruns them in.
       - name: Upload the results for the miss report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: results-accept-${{ matrix.partition }}
+          name: results-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}
           path: |
             cover/accept/cucumber.json
             ${{ runner.temp }}/lab/result.json
@@ -435,7 +436,7 @@ jobs:
       - name: Upload the partition's feature map
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: features-${{ matrix.partition }}
+          name: features-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}
           path: ${{ runner.temp }}/lab/features.json
           if-no-files-found: error
           retention-days: 7
@@ -493,7 +494,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: accept-evidence-native
+          name: evidence-local-machine-go-acceptance-packages
           path: |
             test/acceptance/out
             ${{ runner.temp }}/lab
@@ -517,7 +518,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: validation-native
+          name: validation-local-machine-go-acceptance-packages
           path: ${{ runner.temp }}/validation/revision.json
           retention-days: 7
 
@@ -525,15 +526,15 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cover-native
-          path: cover/native
+          name: cover-local-machine-go-acceptance-packages
+          path: cover/go-acceptance-packages
           include-hidden-files: true
           retention-days: 7
 
       - name: Upload recorded reads
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: reads-native
+          name: reads-local-machine-go-acceptance-packages
           path: ${{ runner.temp }}/reads
           retention-days: 7
 
@@ -621,7 +622,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: terraform-${{ matrix.capabilityProfile }}-lab-evidence
+          name: evidence-local-machine-${{ matrix.capabilityProfile }}
           path: |
             ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/evidence
             ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/result.json
@@ -633,7 +634,7 @@ jobs:
         if: steps.suite.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cover-lab-${{ matrix.capabilityProfile }}
+          name: cover-local-machine-${{ matrix.capabilityProfile }}
           path: ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/coverage
           include-hidden-files: true
           retention-days: 7
@@ -641,7 +642,7 @@ jobs:
         if: steps.suite.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: features-lab-${{ matrix.capabilityProfile }}
+          name: features-local-machine-${{ matrix.capabilityProfile }}
           path: ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/features.json
           if-no-files-found: error
           retention-days: 7
@@ -711,7 +712,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: terraform-deployed-lab-evidence
+          name: evidence-local-machine-deployed-server-journeys
           path: |
             ${{ runner.temp }}/infraweave-deployed/evidence
             ${{ runner.temp }}/infraweave-deployed/result.json
@@ -722,7 +723,7 @@ jobs:
         if: steps.suite.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cover-lab-deployed-server-journeys
+          name: cover-local-machine-deployed-server-journeys
           path: ${{ runner.temp }}/infraweave-deployed/coverage
           include-hidden-files: true
           retention-days: 7
@@ -730,7 +731,7 @@ jobs:
         if: steps.suite.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: features-lab-deployed
+          name: features-local-machine-deployed-server-journeys
           path: ${{ runner.temp }}/infraweave-deployed/features.json
           if-no-files-found: error
           retention-days: 7
@@ -857,7 +858,7 @@ jobs:
           INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
           INFRAWEAVE_ACCEPT_PROGRESS: '1'
           SHARD: ${{ matrix.shard }}
-          PARTITION: ${{ matrix.partition }}
+          PARTITION: ${{ matrix.parallelJobPartition }}
           FEATURES: ${{ matrix.features }}
         run: |
           set -euo pipefail
@@ -865,7 +866,7 @@ jobs:
           "$RUNNER_TEMP/bin/infraweave-lab" progress test/acceptance/out &
           progress=$!
           trap 'kill "$progress" 2>/dev/null || true; wait "$progress" 2>/dev/null || true' EXIT
-          if [ "$SHARD" = native ]; then
+          if [ "$SHARD" = go-acceptance-packages ]; then
             args=(run --hosting-environment local-machine --capability-profile go-acceptance-packages --fips --directory "$RUNNER_TEMP/lab")
           else
             args=(run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition "$PARTITION"
@@ -879,7 +880,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: accept-evidence-fips-${{ matrix.shard }}-${{ github.run_attempt }}
+          name: evidence-fips-${{ matrix.shard }}-${{ github.run_attempt }}
           path: |
             test/acceptance/out
             ${{ runner.temp }}/lab
@@ -1007,7 +1008,7 @@ jobs:
       - name: Download every partition's results
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: cover-accept-*
+          pattern: cover-local-machine-product-feature-acceptance-*
           path: partitions
 
       - name: Merge the cucumber reports
@@ -1299,6 +1300,8 @@ jobs:
           fi
           "$lab" baseline merge -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" "${base[@]}" \
             --cover cover "$RUNNER_TEMP/run" >> "$GITHUB_STEP_SUMMARY"
+          echo "The merged baseline's entries:"
+          jq -r '.entries | keys[]' "$RUNNER_TEMP/coverage-baseline/baseline.json"
 
       - name: Merge and enforce the gate
         run: make cover
@@ -1520,11 +1523,15 @@ jobs:
           pattern: results-*
           path: ${{ runner.temp }}/results
 
-      - name: Download the lab suites' results
+      # The local-machine capability profiles' evidence holds their
+      # result.json and cucumber report; the parallel job partitions' and
+      # go-acceptance-packages' failure evidence shares the name's prefix
+      # but holds no results of its own, so it is left out.
+      - name: Download the capability profiles' results
         if: steps.head.outputs.current == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: terraform-*-lab-evidence
+          pattern: evidence-local-machine-*
           path: ${{ runner.temp }}/results
 
       - name: List the reruns
@@ -1535,8 +1542,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/results" "$RUNNER_TEMP/base-results"
+          rm -rf "$RUNNER_TEMP"/results/evidence-local-machine-product-feature-acceptance-* \
+            "$RUNNER_TEMP/results/evidence-local-machine-go-acceptance-packages"
           "$RUNNER_TEMP/bin/infraweave-lab" misses rerun --results "$RUNNER_TEMP/results" > "$RUNNER_TEMP/reruns.json"
-          jq -r '.[] | "\(.suite)\(if .fips then " (FIPS)" else "" end): \(.features | join(", "))"' "$RUNNER_TEMP/reruns.json"
+          jq -r '.[] | "\(.capabilityProfile)\(if .parallelJobPartition then " \(.parallelJobPartition)" else "" end)\(if .fips then " (FIPS)" else "" end): \(.features | join(", "))"' "$RUNNER_TEMP/reruns.json"
           if [ "$(jq 'length' "$RUNNER_TEMP/reruns.json")" -eq 0 ]; then
             echo "any=false" >> "$GITHUB_OUTPUT"
             exit 0
@@ -1572,17 +1581,18 @@ jobs:
           git worktree add --detach "$base" "$BASE"
           (cd "$base" && go build -o "$lab" ./tools/infraweave-lab)
           jq -c '.[]' "$RUNNER_TEMP/reruns.json" | while read -r rerun; do
-            suite=$(jq -r .suite <<<"$rerun")
-            if [ ! -d "$base/test/lab/hosting-environments" ]; then
-              echo "The base predates the capability profile catalogue; no rerun."
+            profile=$(jq -r '.capabilityProfile // empty' <<<"$rerun")
+            partition=$(jq -r '.parallelJobPartition // empty' <<<"$rerun")
+            if [ -z "$profile" ]; then
+              echo "The rerun names no capability profile; no rerun."
               continue
             fi
-            hosting_environment=${suite%%/*}
-            capability_profile=${suite#*/}
-            label=$capability_profile
+            hosting_environment=${profile%%/*}
+            capability_profile=${profile#*/}
+            label=$capability_profile${partition:+-$partition}
             definition="$base/test/lab/hosting-environments/$hosting_environment/$capability_profile.yaml"
             if [ ! -f "$definition" ]; then
-              echo "The base has no capability profile $suite."
+              echo "The base has no capability profile $profile."
               continue
             fi
             features=()
@@ -1592,13 +1602,16 @@ jobs:
               fi
             done < <(jq -r '.features[]' <<<"$rerun")
             if [ "${#features[@]}" -eq 0 ]; then
-              echo "The base has none of $suite's failed features."
+              echo "The base has none of $profile's failed features."
               continue
             fi
             args=(run --hosting-environment "$hosting_environment" --capability-profile "$capability_profile"
               --features "$(IFS=,; echo "${features[*]}")")
+            if [ -n "$partition" ]; then
+              args+=(--parallel-job-partition "$partition")
+            fi
             if [ "$(jq -r .fips <<<"$rerun")" = true ]; then
-              label="$capability_profile-fips"
+              label="$label-fips"
               args+=(--fips)
             fi
             dir="$RUNNER_TEMP/base-runs/$label"

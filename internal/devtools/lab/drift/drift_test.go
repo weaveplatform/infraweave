@@ -64,9 +64,9 @@ func fixture(t *testing.T) (root, maps string) {
 	write(t, filepath.Join(root, "test/acceptance/features/a/lab.feature"), "@kube\nFeature: lab\n\n  Scenario: lab\n    Given lab\n")
 	write(t, filepath.Join(root, "test/acceptance/features/a/notes.md"), "not a feature\n")
 	maps = filepath.Join(root, "maps")
-	write(t, filepath.Join(maps, selection.ReadsFile), `{"schema":1,"commit":"`+old+`","reads":{"internal/a":{"files":[],"dirs":[]}}}`)
-	write(t, filepath.Join(maps, selection.FeaturesFile), `{"schema":1,"commit":"`+old+`","features":{"features/a/x.feature":{"packages":["p"],"steps":[]}},`+
-		`"suites":{"local-machine/kube":{"packages":["p"]}}}`)
+	write(t, filepath.Join(maps, selection.ReadsFile), `{"schema":2,"commit":"`+old+`","reads":{"internal/a":{"files":[],"dirs":[]}}}`)
+	write(t, filepath.Join(maps, selection.FeaturesFile), `{"schema":2,"commit":"`+old+`","features":{"features/a/x.feature":{"packages":["p"],"steps":[]}},`+
+		`"capabilityProfiles":{"local-machine/kube":{"packages":["p"]}}}`)
 	return root, maps
 }
 
@@ -124,7 +124,7 @@ func TestUnitCheckFindsStaleOrIncompleteMaps(t *testing.T) {
 	if res.Age != time.Hour || !slices.Equal(res.Features, []string{"features/a/y.feature"}) || len(res.Packages) != 0 || len(res.Suites) != 0 {
 		t.Errorf("result = %+v", res)
 	}
-	write(t, filepath.Join(maps, selection.FeaturesFile), `{"schema":1,"commit":"`+old+`","features":{"features/a/x.feature":{"packages":["p"],"steps":[]}}}`)
+	write(t, filepath.Join(maps, selection.FeaturesFile), `{"schema":2,"commit":"`+old+`","features":{"features/a/x.feature":{"packages":["p"],"steps":[]}}}`)
 	c = checker(root, map[string]int64{head: 200000, old: 100000}, []string{"internal/a", "internal/b"})
 	res, err = c.Check(t.Context(), drift.Settings{Directory: maps})
 	if err != nil {
@@ -205,9 +205,9 @@ func run(t *testing.T, s drift.Settings, c drift.Checker) (string, error) {
 
 func TestUnitCommandFailsOnDrift(t *testing.T) {
 	root, maps := fixture(t)
-	write(t, filepath.Join(maps, selection.FeaturesFile), `{"schema":1,"commit":"`+old+`","features":{
+	write(t, filepath.Join(maps, selection.FeaturesFile), `{"schema":2,"commit":"`+old+`","features":{
 		"features/a/x.feature":{"packages":["p"],"steps":[]},"features/a/y.feature":{"packages":["p"],"steps":[]}},
-		"suites":{"local-machine/kube":{"packages":["p"]}}}`)
+		"capabilityProfiles":{"local-machine/kube":{"packages":["p"]}}}`)
 	current := checker(root, map[string]int64{head: 100, old: 50}, []string{"internal/a"})
 	out, err := run(t, drift.Settings{Directory: maps}, current)
 	if err != nil || !strings.Contains(out, "The maps are current") {

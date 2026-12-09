@@ -324,7 +324,7 @@ func matchPartitions(ctx context.Context, planFrom Plan, base string, partitions
 		return []string{fmt.Sprintf("the plan from its last pass selects everything (%s: %s)", p.Everything.Rule, p.Everything.Detail)}
 	}
 	var reasons []string
-	for _, part := range p.Features.Partitions {
+	for _, part := range p.Features.ParallelJobPartitions {
 		if slices.Contains(partitions, part.Name) && len(part.Entries) > 0 {
 			reasons = append(reasons, fmt.Sprintf("the plan from its last pass selects %d features of %s", len(part.Entries), part.Name))
 		}

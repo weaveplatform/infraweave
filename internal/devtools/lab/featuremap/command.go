@@ -154,7 +154,7 @@ func newFeatures(load func(*cobra.Command) (Settings, error), repo Repository) *
 				}
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "joined %d maps: %d features and %d suites at %s, %d features and %d suites recorded by this run, in %s\n",
-				len(args), len(joined.Features), len(joined.Suites), joined.Commit, recorded, len(run.Suites), s.Output)
+				len(args), len(joined.Features), len(joined.CapabilityProfiles), joined.Commit, recorded, len(run.CapabilityProfiles), s.Output)
 			return err //nolint:wrapcheck // a write to the caller's writer
 		},
 	}
@@ -420,10 +420,10 @@ func Rekey(m *selection.Maps, commit string) {
 			m.Features[name] = f
 		}
 	}
-	for name, st := range m.Suites {
+	for name, st := range m.CapabilityProfiles {
 		if st.Commit == m.Commit {
 			st.Commit = commit
-			m.Suites[name] = st
+			m.CapabilityProfiles[name] = st
 		}
 	}
 	m.Commit = commit
@@ -448,5 +448,8 @@ func writeMaps(dir string, m *selection.Maps) error {
 	if err := evidence.WritePrivate(filepath.Join(dir, selection.ReadsFile), raw); err != nil {
 		return fmt.Errorf("%w: %w", ErrRecord, err)
 	}
-	return Write(filepath.Join(dir, selection.FeaturesFile), &selection.Features{Schema: selection.Schema, Commit: m.Commit, Features: m.Features, Suites: m.Suites})
+	return Write(
+		filepath.Join(dir, selection.FeaturesFile),
+		&selection.Features{Schema: selection.Schema, Commit: m.Commit, Features: m.Features, CapabilityProfiles: m.CapabilityProfiles},
+	)
 }

@@ -21,7 +21,11 @@ func repository(root string, gh selection.GH) baseline.Repository {
 	return baseline.Repository{
 		Root: func(context.Context) (string, error) { return root, nil },
 		Tree: func(string) (baseline.Tree, error) {
-			return baseline.Tree{Features: []string{"features/kept.feature"}, Suites: []string{"core", "local-machine/policy-workflows", "local-machine/retired-profile"}}, nil
+			return baseline.Tree{
+				Features:              []string{"features/kept.feature"},
+				CapabilityProfiles:    []string{"local-machine/policy-workflows", "local-machine/retired-profile"},
+				ParallelJobPartitions: corePartition,
+			}, nil
 		},
 		Changed:  func(context.Context, string, string) ([]string, error) { return nil, nil },
 		Module:   "example.com/cov",
@@ -56,10 +60,11 @@ func TestUnitTheBaselineCommandsMergeCheckFetchAndPublish(t *testing.T) {
 	// has features/gone.feature.
 	merged, cover := filepath.Join(t.TempDir(), "merged"), filepath.Join(t.TempDir(), "cover")
 	run := t.TempDir()
-	writeFile(t, filepath.Join(run, "cover-native", baseline.ProfileFile), profile)
+	writeFile(t, filepath.Join(run, "cover-local-machine-go-acceptance-packages", baseline.ProfileFile), profile)
 	out, err = runBaseline(t, baseline.Settings{Output: merged, Commit: second, Base: base, Cover: cover}, repo, "merge", run)
-	if err != nil || out != "### Coverage baseline\n\n1 entries from this run, 6 kept from main's baseline, 1 dropped with their feature or suite, 0 suite parts superseded.\n\n"+
-		"- dropped `feature/features/gone.feature`\n" {
+	if err != nil ||
+		out != "### Coverage baseline\n\n1 entries from this run, 6 kept from main's baseline, 1 dropped with their feature, capability profile or parallel job partition, 0 parts superseded.\n\n"+
+			"- dropped `feature/features/gone.feature`\n" {
 		t.Fatalf("merge with a base = %q, %v", out, err)
 	}
 	if got := profiled(t, filepath.Join(cover, filepath.FromSlash(baseline.ExpandedProfile))); len(got) != 4 {
@@ -80,7 +85,7 @@ func TestUnitTheBaselineCommandsMergeCheckFetchAndPublish(t *testing.T) {
 		t.Errorf("check of a directory without %s: %v", baseline.File, err)
 	}
 
-	zipped := archive(t, map[string]string{baseline.File: `{"schema": 1, "commit": "` + landed + `", "entries": {}}`})
+	zipped := archive(t, map[string]string{baseline.File: `{"schema": 2, "commit": "` + landed + `", "entries": {}}`})
 	fetched := filepath.Join(t.TempDir(), "fetched")
 	if _, err := runBaseline(t, baseline.Settings{Output: fetched}, repository(root, artifactGH(landed, zipped)), "fetch", landed); err != nil {
 		t.Fatal(err)
@@ -141,7 +146,7 @@ func TestUnitTheBaselineCommandsRefuseMissingSettingsAndRepositories(t *testing.
 		t.Errorf("merge of a missing run: %v", err)
 	}
 	run := t.TempDir()
-	writeFile(t, filepath.Join(run, "cover-native", baseline.ProfileFile), profile)
+	writeFile(t, filepath.Join(run, "cover-local-machine-go-acceptance-packages", baseline.ProfileFile), profile)
 	full := t.TempDir()
 	writeFile(t, filepath.Join(full, "x"), "")
 	if _, err := runBaseline(t, baseline.Settings{Output: t.TempDir(), Commit: first, Cover: full}, repo, "merge", run); !errors.Is(err, baseline.ErrBaseline) {

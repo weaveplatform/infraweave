@@ -26,7 +26,7 @@ const EnvManifest = "INFRAWEAVE_LAB_MANIFEST"
 
 // Schema is the manifest version this package reads and writes; a
 // manifest of another version is refused.
-const Schema = 2
+const Schema = 3
 
 // limit bounds the manifest read; the largest, a managed cloud run's, is a
 // few kilobytes.
@@ -40,9 +40,9 @@ var ErrManifest = errors.New("lab deployment")
 // as one file. Services is always present; which other sections a run
 // carries follows its suite's platform.
 type Manifest struct {
-	Schema int    `json:"schema"`
-	Owner  string `json:"owner"`
-	Suite  string `json:"suite"`
+	Schema            int    `json:"schema"`
+	Owner             string `json:"owner"`
+	CapabilityProfile string `json:"capabilityProfile"`
 	// DeployedOn is the platform that deployed the manifest, whose
 	// sections it carries; empty is the suite's platform. Its key differs
 	// from the managed cloud section's, platform.
@@ -115,13 +115,13 @@ type Kubernetes struct {
 
 // WorkerHosting is one cloud's attached, non-secret worker installation.
 type WorkerHosting struct {
-	Provider     string   `json:"provider"`
-	Owner        string   `json:"owner"`
-	Suite        string   `json:"suite"`
-	ClusterID    string   `json:"clusterId"`
-	Namespace    string   `json:"namespace"`
-	NamespaceUID string   `json:"namespaceUid"`
-	Pools        []string `json:"pools"`
+	Provider          string   `json:"provider"`
+	Owner             string   `json:"owner"`
+	CapabilityProfile string   `json:"capabilityProfile"`
+	ClusterID         string   `json:"clusterId"`
+	Namespace         string   `json:"namespace"`
+	NamespaceUID      string   `json:"namespaceUid"`
+	Pools             []string `json:"pools"`
 }
 
 // Platform is the platform a managed cloud suite, or the deployed suite on
@@ -180,7 +180,7 @@ const (
 var (
 	labOwner     = regexp.MustCompile(`^iw-lab-[a-z0-9-]{1,60}$`)
 	labContainer = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	envelopeKeys = []string{"schema", "owner", "suite", "deployedOn"}
+	envelopeKeys = []string{"schema", "owner", "capabilityProfile", "deployedOn"}
 	sectionKeys  = []string{sectionServices, sectionKubernetes, sectionWorkers, sectionPlatform, sectionVCS}
 )
 
@@ -231,16 +231,16 @@ func Decode(data []byte) (*Manifest, error) {
 	if strict(keys["owner"], &d.Owner) != nil || !labOwner.MatchString(d.Owner) {
 		return nil, sectionError("envelope", "owner is not a lab owner")
 	}
-	if strict(keys["suite"], &d.Suite) != nil {
-		return nil, sectionError("envelope", "suite is not a name")
+	if strict(keys["capabilityProfile"], &d.CapabilityProfile) != nil {
+		return nil, sectionError("envelope", "capabilityProfile is not a name")
 	}
 	catalog, err := capabilityprofile.Load()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrManifest, err)
 	}
-	s, err := catalog.ByID(d.Suite)
+	s, err := catalog.ByID(d.CapabilityProfile)
 	if err != nil {
-		return nil, sectionError("envelope", "suite is not a capability profile of the catalog")
+		return nil, sectionError("envelope", "capabilityProfile is not a capability profile of the catalog")
 	}
 	deployedBy := s.ProvisionedTestInfrastructure
 	if raw, present := keys["deployedOn"]; present {
@@ -391,7 +391,7 @@ func workerProviders(clouds []string) []string {
 func (d *Manifest) validateWorkers(clouds []string) error {
 	var providers []string
 	for _, h := range d.Workers {
-		if h.Owner != d.Owner || h.Suite != d.Suite {
+		if h.Owner != d.Owner || h.CapabilityProfile != d.CapabilityProfile {
 			return sectionError(sectionWorkers, h.Provider+" hosting belongs to another owner or suite")
 		}
 		if slices.Contains(providers, h.Provider) {

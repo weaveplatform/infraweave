@@ -52,9 +52,9 @@ func Body(r *journal.Result, readErr error, getenv func(string) string) string {
 		fmt.Fprintf(&b, "The run failed before it wrote its result: %s\n\nRun: %s\n", firstLine(fmt.Sprint(readErr)), run)
 		return b.String()
 	}
-	name := r.Suite + " run"
-	if r.Provider != "" {
-		name += " on " + r.Provider
+	name := r.CapabilityProfile + " run"
+	if r.VersionControlProvider != "" {
+		name += " on " + r.VersionControlProvider
 	}
 	fmt.Fprintf(&b, "The %s failed at %s: %s\n\n", name, r.Revision, run)
 	var failed []journal.Phase

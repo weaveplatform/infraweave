@@ -90,7 +90,7 @@ func passing() *world {
 				{"name": "postgres-next (core)", "conclusion": "success"}, {"name": "postgres-next (native)", "conclusion": "success"},
 				{"name": "postgres-nextgen", "conclusion": "failure"}]}`,
 		},
-		plan: &plan.Plan{Features: plan.FeaturesSection{Partitions: []plan.Partition{
+		plan: &plan.Plan{Features: plan.FeaturesSection{ParallelJobPartitions: []plan.ParallelJobPartition{
 			{Name: "core", Entries: []plan.Entry{{Name: "features/core/a.feature"}}},
 		}}},
 	}

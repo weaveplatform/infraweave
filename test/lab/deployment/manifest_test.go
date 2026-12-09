@@ -32,7 +32,7 @@ func fixture(t *testing.T, name string) *Manifest {
 
 func TestUnitManifestDecodesTheLabWritersFixtures(t *testing.T) {
 	services := fixture(t, "manifest-services.json")
-	if services.Suite != "local-machine/policy-workflows" || services.Services.Gitea.CAFile != "/lab/run/pki/gitea-ca.pem" ||
+	if services.CapabilityProfile != "local-machine/policy-workflows" || services.Services.Gitea.CAFile != "/lab/run/pki/gitea-ca.pem" ||
 		services.Kubernetes != nil || services.VCS != nil || services.Workers != nil || services.Platform != nil {
 		t.Fatalf("services = %+v", services)
 	}
@@ -104,15 +104,15 @@ func refuses(t *testing.T, raw []byte, section string) {
 
 func TestUnitManifestRefusesAWrongEnvelope(t *testing.T) {
 	for name, mutate := range map[string]func(map[string]any){
-		"schema":             func(m map[string]any) { m["schema"] = 1 },
-		"schema type":        func(m map[string]any) { m["schema"] = "2" },
-		"foreign owner":      func(m map[string]any) { m["owner"] = "secret-user" },
-		"no owner":           func(m map[string]any) { delete(m, "owner") },
-		"suite type":         func(m map[string]any) { m["suite"] = 1 },
-		"unknown suite":      func(m map[string]any) { m["suite"] = "secret-suite" },
-		"unknown key":        func(m map[string]any) { m["kubeconfig"] = "secret" },
-		"unknown deployedOn": func(m map[string]any) { m["deployedOn"] = "secret-platform" },
-		"deployedOn type":    func(m map[string]any) { m["deployedOn"] = 1 },
+		"schema":                    func(m map[string]any) { m["schema"] = 1 },
+		"schema type":               func(m map[string]any) { m["schema"] = "2" },
+		"foreign owner":             func(m map[string]any) { m["owner"] = "secret-user" },
+		"no owner":                  func(m map[string]any) { delete(m, "owner") },
+		"capabilityProfile type":    func(m map[string]any) { m["capabilityProfile"] = 1 },
+		"unknown capabilityProfile": func(m map[string]any) { m["capabilityProfile"] = "secret-profile" },
+		"unknown key":               func(m map[string]any) { m["kubeconfig"] = "secret" },
+		"unknown deployedOn":        func(m map[string]any) { m["deployedOn"] = "secret-platform" },
+		"deployedOn type":           func(m map[string]any) { m["deployedOn"] = 1 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := asMap(t, fixture(t, "manifest-services.json"))
@@ -129,7 +129,7 @@ func TestUnitManifestRefusesAWrongEnvelope(t *testing.T) {
 
 func TestUnitManifestSectionsFollowThePlatformThatDeployedIt(t *testing.T) {
 	m := asMap(t, fixture(t, "manifest-kubernetes.json"))
-	m["suite"] = "local-machine/policy-workflows"
+	m["capabilityProfile"] = "local-machine/policy-workflows"
 	refuses(t, encode(t, m), "kubernetes")
 	m["deployedOn"] = "local-k3s-cluster"
 	d, err := Decode(encode(t, m))
@@ -210,7 +210,7 @@ func TestUnitManifestRefusesForeignOrIncompleteSections(t *testing.T) {
 		mutate           func(*Manifest)
 	}{
 		"foreign hosting":       {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[1].Owner = "iw-lab-other" }},
-		"hosting of a suite":    {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].Suite = "workers-azure" }},
+		"hosting of a suite":    {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].CapabilityProfile = "workers-azure" }},
 		"duplicate hosting":     {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[2] = d.Workers[0] }},
 		"missing cloud":         {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers = d.Workers[:2] }},
 		"reordered clouds":      {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0], d.Workers[1] = d.Workers[1], d.Workers[0] }},

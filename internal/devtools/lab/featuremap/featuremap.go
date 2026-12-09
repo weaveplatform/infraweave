@@ -111,11 +111,11 @@ func (r Recorder) Map(ctx context.Context, cover, commit string) (*selection.Fea
 	return m, nil
 }
 
-// RecordSuite writes the map of suite's recorded run, whose coverage is in
+// RecordCapabilityProfile writes the map of suite's recorded run, whose coverage is in
 // cover, at commit, to file: the suite's entry alone, covering every
 // package that ran in any GOCOVERDIR below cover. A run against a
 // deployment records this way, as its servers' coverage has no feature.
-func (r Recorder) RecordSuite(ctx context.Context, cover, suite, commit, file string) (*selection.Features, error) {
+func (r Recorder) RecordCapabilityProfile(ctx context.Context, cover, suite, commit, file string) (*selection.Features, error) {
 	dirs, err := CoverDirs(cover)
 	if err != nil {
 		return nil, err
@@ -129,7 +129,7 @@ func (r Recorder) RecordSuite(ctx context.Context, cover, suite, commit, file st
 	}
 	m := &selection.Features{
 		Schema: selection.Schema, Commit: commit, Features: map[string]selection.Feature{},
-		Suites: map[string]selection.Suite{suite: {Packages: covered, Commit: commit}},
+		CapabilityProfiles: map[string]selection.CapabilityProfile{suite: {Packages: covered, Commit: commit}},
 	}
 	if err := Write(file, m); err != nil {
 		return nil, err
@@ -281,7 +281,12 @@ func Join(parts ...*selection.Features) (*selection.Features, error) {
 	if len(parts) == 0 {
 		return nil, fmt.Errorf("%w: no map to join", ErrRecord)
 	}
-	out := &selection.Features{Schema: selection.Schema, Commit: parts[0].Commit, Features: map[string]selection.Feature{}, Suites: map[string]selection.Suite{}}
+	out := &selection.Features{
+		Schema:             selection.Schema,
+		Commit:             parts[0].Commit,
+		Features:           map[string]selection.Feature{},
+		CapabilityProfiles: map[string]selection.CapabilityProfile{},
+	}
 	for _, p := range parts {
 		if p.Commit != out.Commit {
 			return nil, fmt.Errorf("%w: the maps record commits %s and %s", ErrRecord, out.Commit, p.Commit)
@@ -293,8 +298,8 @@ func Join(parts ...*selection.Features) (*selection.Features, error) {
 				Commit: cmp.Or(f.Commit, p.Commit), Paths: unionPaths(had.Paths, f.Paths),
 			}
 		}
-		for name, st := range p.Suites {
-			out.Suites[name] = selection.Suite{Packages: union(out.Suites[name].Packages, st.Packages), Commit: cmp.Or(st.Commit, p.Commit)}
+		for name, st := range p.CapabilityProfiles {
+			out.CapabilityProfiles[name] = selection.CapabilityProfile{Packages: union(out.CapabilityProfiles[name].Packages, st.Packages), Commit: cmp.Or(st.Commit, p.Commit)}
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(out.Features)) {
@@ -302,8 +307,8 @@ func Join(parts ...*selection.Features) (*selection.Features, error) {
 			return nil, fmt.Errorf("%w: %s covers no package in any map", ErrRecord, name)
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(out.Suites)) {
-		if len(out.Suites[name].Packages) == 0 {
+	for _, name := range slices.Sorted(maps.Keys(out.CapabilityProfiles)) {
+		if len(out.CapabilityProfiles[name].Packages) == 0 {
 			return nil, fmt.Errorf("%w: suite %s covers no package in any map", ErrRecord, name)
 		}
 	}
@@ -322,11 +327,11 @@ func Join(parts ...*selection.Features) (*selection.Features, error) {
 // feature or suite drops out and a nested fixture's recording never
 // joins. A nil list keeps every entry of its kind.
 func Rebase(run, base *selection.Features, present, suites []string) *selection.Features {
-	out := &selection.Features{Schema: selection.Schema, Commit: run.Commit, Features: map[string]selection.Feature{}, Suites: map[string]selection.Suite{}}
+	out := &selection.Features{Schema: selection.Schema, Commit: run.Commit, Features: map[string]selection.Feature{}, CapabilityProfiles: map[string]selection.CapabilityProfile{}}
 	for _, m := range []*selection.Features{base, run} {
-		for name, st := range m.Suites {
+		for name, st := range m.CapabilityProfiles {
 			if suites == nil || slices.Contains(suites, name) {
-				out.Suites[name] = st
+				out.CapabilityProfiles[name] = st
 			}
 		}
 	}
@@ -396,10 +401,10 @@ func Write(file string, m *selection.Features) error {
 			m.Features[name] = f
 		}
 	}
-	for name, st := range m.Suites {
+	for name, st := range m.CapabilityProfiles {
 		if st.Commit == "" {
 			st.Commit = m.Commit
-			m.Suites[name] = st
+			m.CapabilityProfiles[name] = st
 		}
 	}
 	if err := check(m); err != nil {

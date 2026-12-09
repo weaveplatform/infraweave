@@ -111,11 +111,11 @@ func TestUnitUpWritesTheManifestTestDepsDecodes(t *testing.T) {
 	r := up(t, h, p)
 	var j journal.Deployment
 	readJSON(t, filepath.Join(r.Directory, journal.File), &j)
-	if j.Schema != journal.Schema || j.Owner != r.Owner || j.Suite != "local-machine/policy-workflows" || j.Terraform != "terraform" || j.Kind != "" {
+	if j.Schema != journal.Schema || j.Owner != r.Owner || j.CapabilityProfile != "local-machine/policy-workflows" || j.Terraform != "terraform" || j.Kind != "" {
 		t.Errorf("deployment.json = %+v", j)
 	}
 	want := map[string]any{
-		"owner": r.Owner, "suite": "local-machine/policy-workflows", "pki_directory": filepath.Join(r.Directory, localdockerservices.PKIDirectory),
+		"owner": r.Owner, "capability_profile": "local-machine/policy-workflows", "pki_directory": filepath.Join(r.Directory, localdockerservices.PKIDirectory),
 		"kubernetes_enabled": false, "postgres_image": deps.ImagePostgres, "objectstore_image": deps.ImageObjectStore,
 		"gitea_image": deps.ImageGitea, "k3s_image": deps.ImageK3s,
 	}
@@ -146,7 +146,7 @@ func TestUnitUpWritesTheManifestTestDepsDecodes(t *testing.T) {
 	if !reflectShape(got, fixture) {
 		t.Errorf("manifest %v has another shape than the services fixture %v", got, fixture)
 	}
-	if d.Owner != r.Owner || d.Suite != "local-machine/policy-workflows" || d.Services.Gitea.CAFile != filepath.Join(r.Directory, "pki", pki.CA) {
+	if d.Owner != r.Owner || d.CapabilityProfile != "local-machine/policy-workflows" || d.Services.Gitea.CAFile != filepath.Join(r.Directory, "pki", pki.CA) {
 		t.Errorf("manifest %+v", d)
 	}
 	var ready struct {
@@ -201,7 +201,13 @@ func TestUnitAnExistingJournalIsNeverAdopted(t *testing.T) {
 	h := newHost(t)
 	p := h.platform(root(t))
 	r, _ := newRun(t)
-	other := journal.Deployment{Schema: journal.Schema, Owner: journal.NewOwner(), Suite: "local-machine/policy-workflows", Terraform: "terraform"}
+	other := journal.Deployment{
+		Schema:             journal.Schema,
+		Owner:              journal.NewOwner(),
+		HostingEnvironment: "local-machine",
+		CapabilityProfile:  "local-machine/policy-workflows",
+		Terraform:          "terraform",
+	}
 	if err := journal.Write(r.Directory, &other); err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +232,7 @@ func TestUnitAFailedUpReturnsItsJournalForCleanup(t *testing.T) {
 		"apply fails":     func(h *host) { h.fail = "terraform apply" },
 		"Gitea bootstrap": func(h *host) { h.fail = "docker exec" },
 		"another owner's out": func(h *host) {
-			h.output = map[string]any{"schema": 1, "owner": journal.NewOwner(), "suite": "local-machine/policy-workflows"}
+			h.output = map[string]any{"schema": 1, "owner": journal.NewOwner(), "capabilityProfile": "local-machine/policy-workflows"}
 		},
 		"an unknown key": func(h *host) { h.output = map[string]any{"schema": 1, "extra": true} },
 	} {

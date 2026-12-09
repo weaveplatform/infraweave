@@ -4,7 +4,7 @@ The repositories that decision 0016's scheduled `vcs-lab` job
 (`.github/workflows/vcs-lab.yml`) runs against, as one Terraform root per
 VCS provider. `infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration
 --version-control-provider <provider>` applies its
-provider's root, runs that provider's `TestE2E<Provider>Lab`, then its
+provider's root, runs that provider's `TestE2E<Provider>SourceContract`, then its
 `@vcs-lab` sources, webhooks and feedback features in that order, and
 destroys the root, pass or fail. Each feature runs on a Docker services
 deployment of its own, which [the shared Terraform services

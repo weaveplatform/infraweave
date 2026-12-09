@@ -34,7 +34,8 @@ type Repository struct {
 	// Root returns the repository holding the working directory, where go
 	// and gh run.
 	Root func(ctx context.Context) (string, error)
-	// Tree returns the feature files and suites of the repository at root.
+	// Tree returns the feature files, capability profiles and parallel job
+	// partitions of the repository at root.
 	Tree func(root string) (Tree, error)
 	// GH returns gh run in root.
 	GH func(root string) selection.GH
@@ -59,10 +60,12 @@ func NewCommand(load func(*cobra.Command) (Settings, error), repo Repository) *c
 	cmd := &cobra.Command{
 		Use:   "baseline",
 		Short: "Merge, check, fetch and publish main's coverage baseline",
-		Long: "baseline keeps main's coverage baseline: one entry per unit system, for the native\n" +
-			"packages, per feature and per suite. A pull request's coverage job fetches the\n" +
+		Long: "baseline keeps main's coverage baseline: one entry per unit system, for the Go\n" +
+			"acceptance packages, per feature, per capability profile and per parallel job\n" +
+			"partition. A pull request's coverage job fetches the\n" +
 			"baseline its plan named, merges the run's coverage into it, replacing the entries\n" +
-			"the run produced and dropping those of deleted features and suites, enforces the\n" +
+			"the run produced and dropping those of deleted features, capability profiles and\n" +
+			"parallel job partitions, enforces the\n" +
 			"gate over the result with make cover and uploads it as the run's baseline; the\n" +
 			"push to main publishes the landed run's as main's.",
 		Example: "  # The coverage job: main's baseline, merged with the run's coverage\n" +
@@ -95,14 +98,19 @@ func newMerge(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 		Use:   "merge -o <directory> --commit <commit> [--base <directory>] [--cover <directory>] <run directory>",
 		Short: "Merge a run's coverage with main's baseline into the run's baseline",
 		Long: "merge reads the coverage artifacts a run uploaded, downloaded into the run\n" +
-			"directory each in a directory of its name: cover-unit-<system>/coverage.out is\n" +
-			"entry unit/<system>, cover-native/coverage.out entry native, each feature\n" +
-			"directory of cover-accept-<partition>/by-feature entry feature/<feature>, the\n" +
-			"partition's own and shared GOCOVERDIRs entry suite/<partition>, and the GOCOVERDIRs\n" +
-			"of cover-lab-<capability-profile> entry suite/local-machine/<capability-profile>.\n" +
-			"Each entry the run produced replaces main's; main's other entries stay while the\n" +
-			"working tree still has their feature file, partition or capability profile. Covdata entries keep one counter file per binary, and one copy of each\n" +
-			"meta file serves them all. --cover writes the result as one text profile for make\n" +
+			"directory each in a directory of its name, which it matches exactly against the\n" +
+			"working tree's capability profiles: cover-unit-<system>/coverage.out is entry\n" +
+			"unit/<system>, cover-local-machine-go-acceptance-packages/coverage.out entry\n" +
+			"go-acceptance-packages, each feature directory of\n" +
+			"cover-local-machine-product-feature-acceptance-<partition>/by-feature entry\n" +
+			"feature/<feature>, the partition's own and shared GOCOVERDIRs entry\n" +
+			"capability-profile/local-machine/product-feature-acceptance/<partition>, and the\n" +
+			"GOCOVERDIRs of cover-<hosting-environment>-<capability-profile> entry\n" +
+			"capability-profile/<hosting-environment>/<capability-profile>. Each entry the run\n" +
+			"produced replaces main's; main's other entries stay while the working tree still\n" +
+			"has their feature file, capability profile or parallel job partition. Covdata\n" +
+			"entries keep one counter file per binary, and one copy of each meta file serves\n" +
+			"them all. --cover writes the result as one text profile for make\n" +
 			"cover, without each entry's blocks of the files changed since its commit, which\n" +
 			"no longer describe the checked-out tree. It prints what came from where as\n" +
 			"Markdown, for the job summary.",
@@ -166,7 +174,7 @@ func (r *Report) write(w io.Writer, base bool) error {
 	b.WriteString("### Coverage baseline\n\n")
 	fmt.Fprintf(&b, "%d entries from this run", len(r.Ran))
 	if base {
-		fmt.Fprintf(&b, ", %d kept from main's baseline, %d dropped with their feature or suite, %d suite parts superseded",
+		fmt.Fprintf(&b, ", %d kept from main's baseline, %d dropped with their feature, capability profile or parallel job partition, %d parts superseded",
 			len(r.Kept), len(r.Dropped), len(r.Superseded))
 	}
 	b.WriteString(".\n")

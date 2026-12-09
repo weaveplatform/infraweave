@@ -52,7 +52,7 @@ func (c *Cluster) Ready(ctx context.Context, r testinfrastructure.Run, s localdo
 	if s.Kubernetes == nil {
 		return fmt.Errorf("%w: no kubernetes section", localdockerservices.ErrOutput)
 	}
-	return c.Wait(ctx, r.Directory, s.Owner, s.Suite, *s.Kubernetes)
+	return c.Wait(ctx, r.Directory, s.Owner, s.CapabilityProfile, *s.Kubernetes)
 }
 
 // Wait waits for the cluster k of the run in directory, which owner and

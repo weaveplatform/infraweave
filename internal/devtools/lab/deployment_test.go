@@ -45,7 +45,9 @@ func (s *services) Preflight(context.Context, testinfrastructure.Run) (testinfra
 
 func (s *services) Up(_ context.Context, r testinfrastructure.Run) (journal.Deployment, error) {
 	s.run = r
-	j := journal.Deployment{Schema: journal.Schema, Owner: r.Owner, Suite: r.Suite.ID(), Terraform: "terraform"}
+	j := journal.Deployment{
+		Schema: journal.Schema, Owner: r.Owner, HostingEnvironment: r.Suite.HostingEnvironment, CapabilityProfile: r.Suite.ID(), Terraform: "terraform",
+	}
 	if err := journal.Write(r.Directory, &j); err != nil {
 		return journal.Deployment{}, err
 	}
@@ -54,7 +56,7 @@ func (s *services) Up(_ context.Context, r testinfrastructure.Run) (journal.Depl
 
 func (s *services) Attach(_ context.Context, j journal.Deployment) (deployment.Manifest, error) {
 	return localdockerservices.Manifest(localdockerservices.Services{
-		Owner: j.Owner, Suite: j.Suite,
+		Owner: j.Owner, CapabilityProfile: j.CapabilityProfile,
 		Postgres:    deployment.Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
 		ObjectStore: deployment.ObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
 		Gitea:       deployment.Gitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/lab/pki/gitea-ca.pem"},
@@ -105,7 +107,7 @@ func TestUnitUpWritesTheManifestAndDownRemovesIt(t *testing.T) {
 		"--terraform",
 		"/bin/terraform",
 	)
-	if code != 0 || !strings.Contains(out, `"suite":"local-machine/policy-workflows"`) {
+	if code != 0 || !strings.Contains(out, `"capabilityProfile":"local-machine/policy-workflows"`) {
 		t.Fatalf("up: %d\n%s\n%s", code, out, errOut)
 	}
 	if p.settings.Run.Root != "roots/services" || p.settings.Run.Terraform != "/bin/terraform" {
@@ -198,7 +200,10 @@ func TestUnitUpOutsideTheRepositoryFails(t *testing.T) {
 
 func TestUnitDownRefusesWhatItDoesNotRemove(t *testing.T) {
 	managed := t.TempDir()
-	if err := journal.Write(managed, &journal.Deployment{Schema: journal.Schema, Kind: journal.KindManagedCloudPlatform, Owner: journal.NewOwner()}); err != nil {
+	if err := journal.Write(
+		managed,
+		&journal.Deployment{Schema: journal.Schema, Kind: journal.KindManagedCloudPlatform, Owner: journal.NewOwner(), HostingEnvironment: "aws"},
+	); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -218,7 +223,10 @@ func TestUnitDownRefusesWhatItDoesNotRemove(t *testing.T) {
 func TestUnitAFailedDownPrintsItsCleanupAndFails(t *testing.T) {
 	dir := t.TempDir()
 	owner := journal.NewOwner()
-	if err := journal.Write(dir, &journal.Deployment{Schema: journal.Schema, Owner: owner, Suite: "local-machine/policy-workflows"}); err != nil {
+	if err := journal.Write(
+		dir,
+		&journal.Deployment{Schema: journal.Schema, Owner: owner, HostingEnvironment: "local-machine", CapabilityProfile: "local-machine/policy-workflows"},
+	); err != nil {
 		t.Fatal(err)
 	}
 	out, errOut, code := runWith(t, deploymentTools(t, &services{fail: "down"}), "down", "--directory", dir)
@@ -257,7 +265,10 @@ func (s *services) Verify(_ context.Context, r testinfrastructure.Run) (localdoc
 func TestUnitVerifyPrintsItsControlsAndFailsWithThem(t *testing.T) {
 	dir := t.TempDir()
 	owner := journal.NewOwner()
-	if err := journal.Write(dir, &journal.Deployment{Schema: journal.Schema, Owner: owner, Suite: "local-machine/policy-workflows"}); err != nil {
+	if err := journal.Write(
+		dir,
+		&journal.Deployment{Schema: journal.Schema, Owner: owner, HostingEnvironment: "local-machine", CapabilityProfile: "local-machine/policy-workflows"},
+	); err != nil {
 		t.Fatal(err)
 	}
 	p := &services{}

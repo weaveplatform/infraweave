@@ -1,7 +1,7 @@
 {
-  "schema": 2,
+  "schema": 3,
   "owner": "iw-lab-00000000000000000000000000000000",
-  "suite": "local-machine/deployed-server-journeys",
+  "capabilityProfile": "local-machine/deployed-server-journeys",
   "services": {
     "postgres": {
       "container": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

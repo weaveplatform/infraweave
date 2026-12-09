@@ -44,9 +44,9 @@ func raw(s string) json.RawMessage { return json.RawMessage(s) }
 func cloudJournal(t *testing.T, dir string) {
 	t.Helper()
 	d := &journal.Deployment{
-		Schema: journal.Schema, Kind: journal.KindManagedCloudPlatform, Owner: owner, Suite: "aws/cross-cloud-workers",
+		Schema: journal.Schema, Kind: journal.KindManagedCloudPlatform, Owner: owner, HostingEnvironment: "aws",
 		Terraform: "terraform", DefinitionSHA256: strings.Repeat("ab", 32), Parallelism: 3, CleanupSeconds: 3600,
-		ExpiresAt: time.Date(2026, 12, 2, 12, 0, 0, 999, time.FixedZone("x", 0)), Platform: "aws",
+		ExpiresAt: time.Date(2026, 12, 2, 12, 0, 0, 999, time.FixedZone("x", 0)), ProvisionedTestInfrastructure: "managed-cloud-platform",
 		Clouds: map[string]*journal.Cloud{},
 	}
 	for _, name := range []string{"aws", "azure", "gcp"} {
@@ -80,7 +80,9 @@ func cloudJournal(t *testing.T, dir string) {
 
 func localJournal(t *testing.T, dir string) {
 	t.Helper()
-	if err := journal.Write(dir, &journal.Deployment{Schema: 1, Owner: owner, Suite: "local-machine/policy-workflows", Terraform: "terraform"}); err != nil {
+	if err := journal.Write(dir, &journal.Deployment{
+		Schema: journal.Schema, Owner: owner, HostingEnvironment: "local-machine", CapabilityProfile: "local-machine/policy-workflows", Terraform: "terraform",
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -187,9 +189,9 @@ func readFixture(t *testing.T, name string) *journal.Deployment {
 
 func TestUnitReadRefusesForeignJournals(t *testing.T) {
 	for name, body := range map[string]string{
-		"schema":  `{"schema": 2, "owner": "` + owner + `", "suite": "x", "terraform": "t"}`,
-		"owner":   `{"schema": 1, "owner": "someone", "suite": "x", "terraform": "t"}`,
-		"unknown": `{"schema": 1, "owner": "` + owner + `", "suite": "x", "terraform": "t", "extra": 1}`,
+		"schema":  `{"schema": 1, "owner": "` + owner + `", "suite": "x", "terraform": "t"}`,
+		"owner":   `{"schema": 2, "owner": "someone", "hostingEnvironment": "local-machine", "terraform": "t"}`,
+		"unknown": `{"schema": 2, "owner": "` + owner + `", "hostingEnvironment": "local-machine", "terraform": "t", "extra": 1}`,
 		"json":    `{"schema":`,
 	} {
 		dir := t.TempDir()
@@ -216,16 +218,16 @@ func TestUnitOwners(t *testing.T) {
 			t.Errorf("CheckOwner(%q) = %v", bad, err)
 		}
 	}
-	if err := journal.Write(t.TempDir(), &journal.Deployment{Owner: "someone"}); !errors.Is(err, journal.ErrOwner) {
+	if err := journal.Write(t.TempDir(), &journal.Deployment{Owner: "someone", HostingEnvironment: "local-machine"}); !errors.Is(err, journal.ErrOwner) {
 		t.Errorf("wrote a journal of a foreign owner: %v", err)
 	}
-	if _, err := journal.Create(filepath.Join(t.TempDir(), "missing"), &journal.Deployment{Owner: owner}); err == nil {
+	if _, err := journal.Create(filepath.Join(t.TempDir(), "missing"), &journal.Deployment{Owner: owner, HostingEnvironment: "local-machine"}); err == nil {
 		t.Error("created a journal below a missing directory")
 	}
 }
 
 func TestUnitJournalRefusesAnUnknownCloud(t *testing.T) {
-	j, err := journal.Create(t.TempDir(), &journal.Deployment{Schema: 1, Owner: owner, Clouds: map[string]*journal.Cloud{"aws": {}}})
+	j, err := journal.Create(t.TempDir(), &journal.Deployment{Schema: journal.Schema, Owner: owner, HostingEnvironment: "aws", Clouds: map[string]*journal.Cloud{"aws": {}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,11 +241,12 @@ func TestUnitJournalRefusesAnUnknownCloud(t *testing.T) {
 
 func TestUnitOwnership(t *testing.T) {
 	d := readFixture(t, "journal-cloud.json")
+	d.CapabilityProfile = "aws/cross-cloud-workers"
 	got, err := json.Marshal(d.Ownership())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"owner":"` + owner + `","suite":"aws/cross-cloud-workers","expires_at":"2026-12-02T12:00:00Z","labels":{` +
+	want := `{"owner":"` + owner + `","capability_profile":"aws/cross-cloud-workers","expires_at":"2026-12-02T12:00:00Z","labels":{` +
 		`"io.infraweave.lab.managed-by":"terraform","io.infraweave.lab.owner":"` + owner + `","io.infraweave.lab.suite":"aws/cross-cloud-workers"}}`
 	if string(got) != want {
 		t.Errorf("ownership %s; want %s", got, want)
@@ -264,12 +267,12 @@ func TestUnitRecords(t *testing.T) {
 	}
 	cleanupRaw := json.RawMessage(`{"passed": true}`)
 	result := journal.Result{
-		Suite: "local-machine/policy-workflows", Revision: "abc", Passed: true, TerraformVersion: "1.17.2",
+		CapabilityProfile: "local-machine/policy-workflows", Revision: "abc", Passed: true, TerraformVersion: "1.17.2",
 		Run: &journal.Run{
 			Features: "features", Tags: "@policy-workflows", FIPS: true,
 			Images: map[string]string{"postgres_image": "p@sha256:00"}, OPA: "v1.0.0",
 		},
-		Census:  &journal.Census{Scenarios: 3, Steps: 12},
+		Census:  &journal.Census{GherkinFeatureScenarios: 3, Steps: 12},
 		Cleanup: &cleanupRaw,
 	}
 	for name, value := range map[string]any{journal.CleanupFile: cleanup, journal.ResultFile: result} {
@@ -298,20 +301,20 @@ func TestUnitRecords(t *testing.T) {
 }
 `,
 		journal.ResultFile: `{
-  "suite": "local-machine/policy-workflows",
+  "capabilityProfile": "local-machine/policy-workflows",
   "revision": "abc",
   "dirty": false,
   "passed": true,
   "terraformVersion": "1.17.2",
   "features": "features",
   "tags": "@policy-workflows",
-  "partition": "",
+  "parallelJobPartition": "",
   "fips": true,
   "images": {
     "postgres_image": "p@sha256:00"
   },
   "opa": "v1.0.0",
-  "scenarios": 3,
+  "gherkinFeatureScenarios": 3,
   "steps": 12,
   "cleanup": {
     "passed": true
@@ -335,5 +338,57 @@ func TestUnitRecords(t *testing.T) {
 	}
 	if err := journal.WriteJSON(filepath.Join(dir, "x.json"), func() {}); err == nil {
 		t.Error("wrote a value JSON cannot encode")
+	}
+}
+
+// A managed-cloud-platform deployment serves several capability profiles,
+// so its journal names its hosting environment alone: it writes without a
+// capabilityProfile key and reads back.
+func TestUnitJournalAdmitsADeploymentWithOnlyItsHostingEnvironment(t *testing.T) {
+	dir := t.TempDir()
+	if err := journal.Write(dir, &journal.Deployment{Schema: journal.Schema, Owner: owner, HostingEnvironment: "aws", Terraform: "terraform"}); err != nil {
+		t.Fatal(err)
+	}
+	written, err := repofiles.Read(t, filepath.Join(dir, journal.File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(written, &keys); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := keys["capabilityProfile"]; ok || string(keys["hostingEnvironment"]) != `"aws"` {
+		t.Errorf("journal keys %v; want hostingEnvironment aws and no capabilityProfile", keys)
+	}
+	d, err := journal.Read(dir)
+	if err != nil || d.HostingEnvironment != "aws" || d.CapabilityProfile != "" {
+		t.Errorf("Read = %+v, %v", d, err)
+	}
+}
+
+// Every journal names its hosting environment: one that names only a
+// capability profile, or neither, is neither written nor read.
+func TestUnitJournalRefusesADeploymentWithoutAHostingEnvironment(t *testing.T) {
+	for name, d := range map[string]journal.Deployment{
+		"a capability profile alone": {Schema: journal.Schema, Owner: owner, CapabilityProfile: "local-machine/policy-workflows"},
+		"neither":                    {Schema: journal.Schema, Owner: owner},
+	} {
+		if err := journal.Write(t.TempDir(), &d); !errors.Is(err, journal.ErrJournal) {
+			t.Errorf("%s: Write = %v; want ErrJournal", name, err)
+		}
+		if _, err := journal.Create(t.TempDir(), &d); !errors.Is(err, journal.ErrJournal) {
+			t.Errorf("%s: Create = %v; want ErrJournal", name, err)
+		}
+		dir := t.TempDir()
+		raw, err := json.Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, journal.File), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := journal.Read(dir); !errors.Is(err, journal.ErrJournal) {
+			t.Errorf("%s: Read = %v; want ErrJournal", name, err)
+		}
 	}
 }

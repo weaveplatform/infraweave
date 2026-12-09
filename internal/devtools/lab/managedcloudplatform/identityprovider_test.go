@@ -109,11 +109,11 @@ func TestUnitServicesVariablesAreTheServicesRootsVariables(t *testing.T) {
 			t.Errorf("the variables file sets %q, which the services root does not declare", key)
 		}
 	}
-	if variables["suite"] != r.Suite.ID() || variables["owner"] != r.Owner || variables["dex"] == nil {
+	if variables["capability_profile"] != r.Suite.ID() || variables["owner"] != r.Owner || variables["dex"] == nil {
 		t.Errorf("variables %v", variables)
 	}
 	recorded, err := journal.Read(filepath.Join(r.Directory, ServicesDirectory))
-	if err != nil || recorded.Suite != r.Suite.ID() || recorded.Issuer != idp.Issuer {
+	if err != nil || recorded.CapabilityProfile != r.Suite.ID() || recorded.Issuer != idp.Issuer {
 		t.Errorf("the services journal = %+v, %v", recorded, err)
 	}
 	held, err := repofiles.Read(t, filepath.Join(r.Directory, ServicesDirectory, DexSecretsFile))

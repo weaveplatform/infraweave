@@ -41,9 +41,7 @@ vocabulary (`internal/devtools/docscheck/vocabulary.go`).
 |---|---|---|
 | workflows `vcs-lab.yml`, `scim-compliance.yml`; jobs `accept-<partition>`, `accept-native`, `Terraform … acceptance suite`, `Deployed suite`; environment `vcs-lab` | see TAXONOMY-08a (#1183) | TAXONOMY-08a (#1183) |
 | environments `objectstore-cloud`, `kek-cloud`, `workers-cloud`; `objectstore-cloud.yml` | see TAXONOMY-08b (#1185) | TAXONOMY-08b (#1185) |
-| `TestAcc…Cloud`, `TestAcc…Live`, `TestE2E<Provider>Lab` | `TestE2E…Cloud`, `TestE2E…Live`, `TestE2E<Provider>SourceContract` | TAXONOMY-09 (#1181) |
 | cloud ID `google` | `gcp` | TAXONOMY-10 (#1175) (Go test tooling, capability profile files, workflows), TAXONOMY-13a (#1186) and -13b (product Go code and the served API), CLOUD-27a (#1184) (Terraform root directories, state keys, secrets), CLOUD-27b (#1226) (identifiers inside the Terraform roots and modules, the product worker module and its `provider` value) | <!-- vocabulary:allow -->
-| plan keys `suites`, `features.partitions`; baseline entries `suite/<name>`, `native`; artifacts `cover-lab-*`, `cover-accept-*` | see TAXONOMY-11 (#1182) | TAXONOMY-11 (#1182) |
 
 ## Test dependency kinds
 
@@ -226,17 +224,18 @@ its result, and whether the feature coverage map earns its keep, is in
   FIPS and every Go job, each with the rule as its reason; Go's cache
   still decides the packages. None of these is an error exit.
 
-The plan is JSON, `schema: 1`:
+The plan is JSON, `schema: 2`; `infraweave-lab` refuses a plan of another
+schema:
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "base": "<merge-base commit>",
   "head": "worktree",
   "maps": "<commit the maps were recorded at, or null>",
   "everything": null,
-  "features": {"partitions": [{"name": "core", "entries": [{"name": "features/<area>/<topic>.feature", "reasons": ["..."]}]}]},
-  "suites": {"entries": [{"name": "policies", "reasons": ["runs selected feature features/..."]}]},
+  "features": {"parallelJobPartitions": [{"name": "core", "entries": [{"name": "features/<area>/<topic>.feature", "reasons": ["..."]}]}]},
+  "capabilityProfiles": {"entries": [{"name": "local-machine/policy-workflows", "reasons": ["runs selected feature features/..."]}]},
   "images": {"entries": [{"name": "server-image", "reasons": ["the server binary links ..."]}]},
   "fips": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go, whose package imports crypto/aes, crypto/cipher"]},
   "go": {
@@ -260,7 +259,8 @@ The maps' formats are in [unit.md](unit.md#repository-reads) and
 A selection miss is a test the plan should have selected and did not.
 When a job of a pull request fails, and no newer push has superseded the
 run, the `misses` job runs each failed feature again on the pull
-request's base, in the suite and FIPS mode it failed in, and
+request's base, in the capability profile, parallel job partition and
+FIPS mode it failed in, and
 `infraweave-lab misses` compares the results. One that fails on the base
 too is a confirmed miss of an earlier change: `main` is red, and is fixed
 before anything else merges. The paths changed since the feature's last
@@ -290,23 +290,28 @@ each job its part:
   selects `lint`, `build` and `workers`;
 - `accept` and `fips-tests` take the matrix
   `infraweave-lab matrix [--fips] --plan plan.json` prints;
-- `lab-suite` runs the plan's `policies` and `kubernetes` suites, and
-  `deployed` the `deployed` suite, each through `infraweave-lab run`;
+- `lab-suite` runs the `local-machine/policy-workflows` and
+  `local-machine/kubernetes-worker-execution` capability profiles the
+  plan's `capabilityProfiles` lists, and `deployed`
+  `local-machine/deployed-server-journeys`, each through
+  `infraweave-lab run`;
 - `fips-unit`, `fips-tests` and `fips-only` run when the plan selects
   FIPS;
 - `images` and `server-image` build the plan's images;
 - `parity`, which needs every partition's results, runs only when the
   plan selects everything;
 - `coverage` merges the run's coverage with `main`'s baseline for what the
-  run skipped and enforces 95% in total and 90% per package, as
-  `.testcoverage.yml` sets.
+  run skipped, keyed `unit/<system>`, `go-acceptance-packages`,
+  `feature/<path>` and `capability-profile/<capability profile ID>`, and
+  enforces 95% in total and 90% per package, as `.testcoverage.yml` sets.
 
 A job with nothing selected is skipped. `Quality gate` fails when any job
 it needs failed or was cancelled, and passes a skipped job only when the
 plan selected nothing for it.
 
 Every run records what the next plan reads: its partitions and its
-`local-docker-services` and `local-k3s-cluster` suites run with `--record-features`,
+`local-docker-services` and `local-k3s-cluster` capability profiles run
+with `--record-features`,
 its unit and native runs set `INFRAWEAVE_TEST_READS`,
 and the `maps` job joins them, with the maps of `main` for what the run
 skipped, into `selection-maps-<merge commit>`. The `coverage` job leaves

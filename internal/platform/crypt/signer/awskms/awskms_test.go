@@ -216,10 +216,10 @@ func TestUnitAWSKMSRefused(t *testing.T) {
 	}
 }
 
-// TestAccAWSKMSLive runs the contract against AWS KMS with the SDK's
+// TestE2EAWSKMSLive runs the contract against AWS KMS with the SDK's
 // default chain: ES256 on the P-256 key, and RS256 and PS256 on the RSA
 // key.
-func TestAccAWSKMSLive(t *testing.T) {
+func TestE2EAWSKMSLive(t *testing.T) {
 	for env, algs := range map[string][]jose.SignatureAlgorithm{
 		KeyEnv:    {signer.ES256},
 		RSAKeyEnv: {signer.RS256, signer.PS256},
@@ -228,7 +228,7 @@ func TestAccAWSKMSLive(t *testing.T) {
 		for _, alg := range algs {
 			t.Run(string(alg), func(t *testing.T) {
 				if key == "" {
-					t.Skipf("%s is not set: no KMS key to sign %s with", env, alg)
+					t.Fatalf("%s is not set: key-encryption-keys provides the KMS key to sign %s with", env, alg)
 				}
 				s, err := awskms.New(t.Context(), key, alg)
 				if err != nil {

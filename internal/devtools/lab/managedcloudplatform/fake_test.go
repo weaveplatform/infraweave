@@ -191,7 +191,7 @@ func (h *host) terraform(args []string, out, errOut io.Writer) int {
 // services served on loopback.
 func (h *host) output() map[string]any {
 	owner, _ := h.variables["owner"].(string)
-	suite, _ := h.variables["suite"].(string)
+	profile, _ := h.variables["capability_profile"].(string)
 	directory, _ := h.variables["pki_directory"].(string)
 	ok := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }
 	store := chi.NewRouter()
@@ -201,7 +201,7 @@ func (h *host) output() map[string]any {
 	gitea := chi.NewRouter()
 	gitea.Get("/api/healthz", ok)
 	out := map[string]any{
-		"schema": 1, "owner": owner, "suite": suite,
+		"schema": 1, "owner": owner, "capabilityProfile": profile,
 		"postgres":    map[string]any{"container": strings.Repeat("a", 64), "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"},
 		"objectstore": map[string]any{"container": strings.Repeat("b", 64), "endpoint": plain.URL},
 		"gitea": map[string]any{

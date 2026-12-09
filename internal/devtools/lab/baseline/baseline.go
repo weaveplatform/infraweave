@@ -21,7 +21,7 @@ import (
 )
 
 // Schema is the version of File this package reads and writes.
-const Schema = 1
+const Schema = 2
 
 // The layout of a baseline directory.
 const (
@@ -49,35 +49,42 @@ const (
 	KindCovdata Kind = "covdata"
 )
 
-// The entries' names: one per unit system, one for the native packages,
-// one per feature file, relative to test/acceptance, and one per suite.
-// A suite's entry holds what its test binary and the processes every
-// feature shares covered, which a run of some of its features covers only
-// in part; the suite's earlier entries stay beside it as parts named
-// suite/<suite>@<commit> while they hold coverage the newer ones lack.
+// The entries' names: one per unit system, one for the Go acceptance
+// packages, one per feature file, relative to test/acceptance, one per
+// capability profile, capability-profile/<hosting-environment>/<name>, and
+// one per parallel job partition,
+// capability-profile/<hosting-environment>/<capability-profile>/<partition>.
+// A capability profile's or partition's entry holds what its test binary
+// and the processes every feature shares covered, which a run of some of
+// its features covers only in part; its earlier entries stay beside it as
+// parts named <entry>@<commit> while they hold coverage the newer ones
+// lack.
 const (
-	UnitPrefix    = "unit/"
-	Native        = "native"
-	FeaturePrefix = "feature/"
-	SuitePrefix   = "suite/"
-	PartSeparator = "@"
+	UnitPrefix              = "unit/"
+	Native                  = "go-acceptance-packages"
+	FeaturePrefix           = "feature/"
+	CapabilityProfilePrefix = "capability-profile/"
+	PartSeparator           = "@"
 )
 
 // The artifacts a pull request's run uploads, which the coverage job
-// downloads each into a directory of its name.
+// downloads each into a directory of its name. An artifact name may not
+// hold "/", so each other name is "cover-" and a capability profile's or
+// parallel job partition's ID with "-" for "/":
+// cover-local-machine-policy-workflows. The IDs themselves hold "-", so
+// Collect resolves a name by exact match against the tree's catalogue and
+// never splits one.
 const (
 	unitArtifact   = "cover-unit-"
-	nativeArtifact = "cover-native"
-	acceptArtifact = "cover-accept-"
-	labArtifact    = "cover-lab-"
+	coverArtifact  = "cover-"
+	nativeArtifact = "cover-local-machine-go-acceptance-packages"
 )
 
-// labHostingEnvironment is the hosting environment of every cover-lab-
-// artifact. An artifact name may not hold "/", so it carries the
-// capability profile's name alone, and Collect names its entry by the
-// capability profile's ID; only runner-local capability profiles upload
-// lab coverage.
-const labHostingEnvironment = "local-machine"
+// artifactName is the cover artifact of the capability profile or
+// parallel job partition id.
+func artifactName(id string) string {
+	return coverArtifact + strings.ReplaceAll(id, "/", "-")
+}
 
 // ErrBaseline is returned for a baseline or run coverage that cannot be
 // read, merged or written.
@@ -102,8 +109,8 @@ var (
 	metaPattern    = regexp.MustCompile(`^covmeta\.([0-9a-f]+)$`)
 )
 
-// Entry is one unit system's, the native packages', one feature's or one
-// suite's coverage.
+// Entry is one unit system's, the Go acceptance packages', one feature's,
+// one capability profile's or one parallel job partition's coverage.
 type Entry struct {
 	Kind Kind `json:"kind"`
 	// Commit is the commit whose run produced the entry.
@@ -149,7 +156,7 @@ func Load(dir string) (*Baseline, error) {
 }
 
 func checkEntry(name string, e Entry) error {
-	known := name == Native || slices.ContainsFunc([]string{UnitPrefix, FeaturePrefix, SuitePrefix}, func(p string) bool {
+	known := name == Native || slices.ContainsFunc([]string{UnitPrefix, FeaturePrefix, CapabilityProfilePrefix}, func(p string) bool {
 		rest, ok := strings.CutPrefix(name, p)
 		return ok && rest != ""
 	})
@@ -161,19 +168,20 @@ func checkEntry(name string, e Entry) error {
 	case !commitPattern.MatchString(e.Commit):
 		return fmt.Errorf("%w: entry %s names commit %q", ErrBaseline, name, e.Commit)
 	}
-	if _, commit, part := strings.Cut(name, PartSeparator); part && (!strings.HasPrefix(name, SuitePrefix) || commit != e.Commit) {
-		return fmt.Errorf("%w: entry %s is no part of a suite recorded at its commit %s", ErrBaseline, name, e.Commit)
+	if _, commit, part := strings.Cut(name, PartSeparator); part && (!strings.HasPrefix(name, CapabilityProfilePrefix) || commit != e.Commit) {
+		return fmt.Errorf("%w: entry %s is no part of a capability profile recorded at its commit %s", ErrBaseline, name, e.Commit)
 	}
 	return nil
 }
 
-// suiteOf returns the suite entry a suite entry or part belongs to.
-func suiteOf(name string) (string, bool) {
-	if !strings.HasPrefix(name, SuitePrefix) {
+// profileOf returns the capability profile or parallel job partition
+// entry an entry or part of one belongs to.
+func profileOf(name string) (string, bool) {
+	if !strings.HasPrefix(name, CapabilityProfilePrefix) {
 		return "", false
 	}
-	suite, _, _ := strings.Cut(name, PartSeparator)
-	return suite, true
+	profile, _, _ := strings.Cut(name, PartSeparator)
+	return profile, true
 }
 
 func (b *Baseline) write(dir string) error {
@@ -195,25 +203,35 @@ type source struct {
 }
 
 // Collect reads the coverage artifacts of a run downloaded into run, each
-// in a directory of its name, into the entries they make:
+// in a directory of its name, into the entries they make, resolving each
+// name against tree:
 //
 //   - cover-unit-<system>/coverage.out is entry unit/<system>;
-//   - cover-native/coverage.out is entry native;
-//   - each feature directory of cover-accept-<suite>/by-feature is entry
-//     feature/<feature>, and the partition's test binary, at the top of the
-//     artifact, with the processes its features share is entry
-//     suite/<suite>;
-//   - every GOCOVERDIR in cover-lab-<capability-profile> is entry
-//     suite/local-machine/<capability-profile>, the capability profile's
-//     ID.
+//   - cover-local-machine-go-acceptance-packages/coverage.out is entry
+//     go-acceptance-packages;
+//   - each feature directory of a parallel job partition's artifact,
+//     cover-local-machine-product-feature-acceptance-<partition>/by-feature,
+//     is entry feature/<feature>, and the partition's test binary, at the
+//     top of the artifact, with the processes its features share is entry
+//     capability-profile/local-machine/product-feature-acceptance/<partition>;
+//   - every GOCOVERDIR in a capability profile's artifact,
+//     cover-<hosting-environment>-<capability-profile>, is entry
+//     capability-profile/<hosting-environment>/<capability-profile>.
 //
 // A feature several partitions ran is one entry. Any other artifact, and
 // a partition without per-feature coverage, is refused: its coverage
 // would leave the gate unseen.
-func Collect(run string) (map[string]source, error) {
+func Collect(run string, tree Tree) (map[string]source, error) {
 	artifacts, err := os.ReadDir(run)
 	if err != nil {
 		return nil, fmt.Errorf("%w: the run's coverage: %w", ErrBaseline, err)
+	}
+	partitions, profiles := map[string]string{}, map[string]string{}
+	for _, id := range tree.ParallelJobPartitions {
+		partitions[artifactName(id)] = id
+	}
+	for _, id := range tree.CapabilityProfiles {
+		profiles[artifactName(id)] = id
 	}
 	out := map[string]source{}
 	for _, a := range artifacts {
@@ -227,18 +245,18 @@ func Collect(run string) (map[string]source, error) {
 			out[UnitPrefix+strings.TrimPrefix(name, unitArtifact)] = source{kind: KindProfile, files: []string{filepath.Join(dir, ProfileFile)}}
 		case name == nativeArtifact:
 			out[Native] = source{kind: KindProfile, files: []string{filepath.Join(dir, ProfileFile)}}
-		case strings.HasPrefix(name, acceptArtifact) && name != acceptArtifact:
-			if err := collectPartition(dir, strings.TrimPrefix(name, acceptArtifact), out); err != nil {
+		case partitions[name] != "":
+			if err := collectPartition(dir, partitions[name], out); err != nil {
 				return nil, err
 			}
-		case strings.HasPrefix(name, labArtifact) && name != labArtifact:
+		case profiles[name] != "":
 			dirs, err := coverDirs(dir)
 			if err != nil {
 				return nil, err
 			}
-			out[SuitePrefix+labHostingEnvironment+"/"+strings.TrimPrefix(name, labArtifact)] = source{kind: KindCovdata, files: dirs}
+			out[CapabilityProfilePrefix+profiles[name]] = source{kind: KindCovdata, files: dirs}
 		default:
-			return nil, fmt.Errorf("%w: %s is no coverage artifact this package knows", ErrBaseline, name)
+			return nil, fmt.Errorf("%w: %s is no coverage artifact of the tree's capability profiles", ErrBaseline, name)
 		}
 	}
 	for name, s := range out {
@@ -252,7 +270,7 @@ func Collect(run string) (map[string]source, error) {
 	return out, nil
 }
 
-func collectPartition(dir, suite string, out map[string]source) error {
+func collectPartition(dir, partition string, out map[string]source) error {
 	byFeature := filepath.Join(dir, featuremap.FeatureCoverDir)
 	if _, err := os.Stat(byFeature); err != nil {
 		return fmt.Errorf("%w: %s holds no per-feature coverage, which only a run with --record-features writes: %w",
@@ -284,7 +302,7 @@ func collectPartition(dir, suite string, out map[string]source) error {
 		return err
 	}
 	own.files = append(own.files, shared...)
-	out[SuitePrefix+suite] = own
+	out[CapabilityProfilePrefix+partition] = own
 	return nil
 }
 
@@ -316,16 +334,22 @@ func coverDirs(root string) ([]string, error) {
 	return out, nil
 }
 
-// Tree is what Merge keeps a base entry for: a feature file, relative to
-// test/acceptance, or a suite, that the merged commit still has.
+// Tree is what the merged commit holds: the feature files, relative to
+// test/acceptance, the capability profiles' IDs,
+// <hosting-environment>/<name>, and the parallel job partitions' IDs,
+// <hosting-environment>/<capability-profile>/<partition>. Collect resolves
+// the run's artifacts against its IDs, and Merge keeps a base entry only
+// while the tree still has its feature, capability profile or partition.
 type Tree struct {
-	Features []string
-	Suites   []string
+	Features              []string
+	CapabilityProfiles    []string
+	ParallelJobPartitions []string
 }
 
 func (t Tree) keeps(name string) bool {
-	if suite, ok := suiteOf(name); ok {
-		return slices.Contains(t.Suites, strings.TrimPrefix(suite, SuitePrefix))
+	if profile, ok := profileOf(name); ok {
+		id := strings.TrimPrefix(profile, CapabilityProfilePrefix)
+		return slices.Contains(t.CapabilityProfiles, id) || slices.Contains(t.ParallelJobPartitions, id)
 	}
 	if feature, ok := strings.CutPrefix(name, FeaturePrefix); ok {
 		return slices.Contains(t.Features, feature)
@@ -336,7 +360,7 @@ func (t Tree) keeps(name string) bool {
 // Options are one Merge.
 type Options struct {
 	// Layout runs go tool covdata and names the files changed since a
-	// suite part's commit, whose blocks no longer count.
+	// capability profile part's commit, whose blocks no longer count.
 	Layout
 	// Base is main's baseline directory, or empty for none.
 	Base string
@@ -352,21 +376,22 @@ type Options struct {
 }
 
 // Report is what a Merge took from where: the entries the run produced,
-// those kept from the base, those dropped with their feature or suite, and
-// the suite parts whose coverage newer parts hold.
+// those kept from the base, those dropped with their feature, capability
+// profile or parallel job partition, and the parts whose coverage newer
+// parts hold.
 type Report struct {
 	Ran, Kept, Dropped, Superseded []string
 }
 
 // Merge writes the baseline of a run: each entry the run produced, its
 // covdata compacted to one counter file per binary, and each entry of the
-// base the run did not produce whose feature or suite the tree still
-// has. A deleted feature or suite drops out.
+// base the run did not produce whose feature, capability profile or
+// parallel job partition the tree still has; one the tree lost drops out.
 func Merge(ctx context.Context, o Options) (*Report, error) {
 	if !commitPattern.MatchString(o.Commit) {
 		return nil, fmt.Errorf("%w: --commit %q is no full commit hash", ErrBaseline, o.Commit)
 	}
-	run, err := Collect(o.Run)
+	run, err := Collect(o.Run, o.Tree)
 	if err != nil {
 		return nil, err
 	}
@@ -385,14 +410,14 @@ func Merge(ctx context.Context, o Options) (*Report, error) {
 	for _, name := range slices.Sorted(maps.Keys(base.Entries)) {
 		e := base.Entries[name]
 		_, ran := run[name]
-		suite, isSuite := suiteOf(name)
-		_, suiteRan := run[suite]
+		profile, isProfile := profileOf(name)
+		_, profileRan := run[profile]
 		as := name
 		switch {
 		case !o.Tree.keeps(name):
 			r.Dropped = append(r.Dropped, name)
 			continue
-		case ran && isSuite:
+		case ran && isProfile:
 			as = name + PartSeparator + e.Commit
 		case ran:
 			continue
@@ -401,8 +426,8 @@ func Merge(ctx context.Context, o Options) (*Report, error) {
 			return nil, err
 		}
 		out.Entries[as] = e
-		if isSuite && suiteRan {
-			parts[suite] = append(parts[suite], as)
+		if isProfile && profileRan {
+			parts[profile] = append(parts[profile], as)
 		} else {
 			r.Kept = append(r.Kept, as)
 		}
@@ -424,12 +449,12 @@ func Merge(ctx context.Context, o Options) (*Report, error) {
 		out.Entries[name] = Entry{Kind: s.kind, Commit: o.Commit}
 		r.Ran = append(r.Ran, name)
 	}
-	for _, suite := range slices.Sorted(maps.Keys(parts)) {
-		superseded, err := o.supersede(ctx, out, suite, parts[suite])
+	for _, profile := range slices.Sorted(maps.Keys(parts)) {
+		superseded, err := o.supersede(ctx, out, profile, parts[profile])
 		if err != nil {
 			return nil, err
 		}
-		for _, part := range parts[suite] {
+		for _, part := range parts[profile] {
 			if !slices.Contains(superseded, part) {
 				r.Kept = append(r.Kept, part)
 			}
@@ -443,19 +468,19 @@ func Merge(ctx context.Context, o Options) (*Report, error) {
 	return r, out.write(o.Output)
 }
 
-// supersede removes from out the parts of suite whose live blocks the
-// suite's other entries cover: the blocks that ran, without those of the
+// supersede removes from out the parts of profile whose live blocks
+// profile's other entries cover: the blocks that ran, without those of the
 // files changed since the part's commit. Each removal leaves the union of
-// what the suite's remaining entries cover unchanged, so the order is
+// what profile's remaining entries cover unchanged, so the order is
 // free.
-func (o Options) supersede(ctx context.Context, out *Baseline, suite string, parts []string) ([]string, error) {
+func (o Options) supersede(ctx context.Context, out *Baseline, profile string, parts []string) ([]string, error) {
 	tmp, err := os.MkdirTemp("", "baseline-parts-")
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrBaseline, err)
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	live := map[string]map[string]bool{}
-	for i, name := range append([]string{suite}, parts...) {
+	for i, name := range append([]string{profile}, parts...) {
 		blocks, err := o.live(ctx, o.Output, name, out.Entries[name].Commit, filepath.Join(tmp, strconv.Itoa(i)))
 		if err != nil {
 			return nil, err
