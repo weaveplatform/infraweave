@@ -18,10 +18,11 @@ type partitionWorkflow struct {
 }
 
 type partitionJob struct {
-	Name            string   `yaml:"name"`
-	If              string   `yaml:"if"`
-	Needs           jobNeeds `yaml:"needs"`
-	ContinueOnError bool     `yaml:"continue-on-error"` //nolint:tagliatelle // GitHub Actions field
+	Name            string            `yaml:"name"`
+	If              string            `yaml:"if"`
+	Needs           jobNeeds          `yaml:"needs"`
+	ContinueOnError bool              `yaml:"continue-on-error"` //nolint:tagliatelle // GitHub Actions field
+	Permissions     map[string]string `yaml:"permissions"`
 	Strategy        struct {
 		FailFast bool            `yaml:"fail-fast"` //nolint:tagliatelle // GitHub Actions field
 		Matrix   partitionMatrix `yaml:"matrix"`
@@ -137,12 +138,18 @@ func TestUnitCIParallelJobPartitionsRunAndCollectEveryRegisteredWorkload(t *test
 		}
 	}
 	if !slices.ContainsFunc(quality.Jobs["product-feature-acceptance"].Steps, func(step partitionStep) bool {
-		return strings.Contains(step.Run, `args=(run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition "$PARTITION"`) &&
-			strings.Contains(step.Run, `--directory "$RUNNER_TEMP/lab" --record-features)`) &&
-			strings.Contains(step.Run, `args+=(--features "$FEATURES")`) && step.Env["FEATURES"] == "${{ matrix.features }}" &&
-			step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
+		return strings.Contains(step.Run, `run --hosting-environment local-machine --capability-profile product-feature-acceptance \`+"\n") &&
+			strings.Contains(step.Run, `--parallel-job-partition "$PARTITION" --directory "$RUNNER_TEMP/lab"`+"\n") &&
+			step.Env["PARTITION"] == "${{ matrix.parallelJobPartition }}" && step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1"
 	}) {
-		t.Error("required acceptance does not run the plan's features, record each feature's map and coverage or require Docker")
+		t.Error("required acceptance does not run its whole parallel job partition or require Docker")
+	}
+	// "-features" matches --features and every flag that ends in it.
+	for _, step := range quality.Jobs["product-feature-acceptance"].Steps {
+		if strings.Contains(step.Run, "-features") || step.Env["FEATURES"] != "" ||
+			strings.HasPrefix(step.With["name"], "features-") {
+			t.Errorf("required acceptance narrows its parallel job partition to features or records a feature map: %+v", step)
+		}
 	}
 }
 
@@ -260,12 +267,12 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 	if !slices.ContainsFunc(suites.Steps, func(step partitionStep) bool {
 		return step.ID == "suite" && strings.Contains(step.Run, "args=(run --hosting-environment local-machine --capability-profile go-acceptance-packages --fips") &&
 			strings.Contains(step.Run, `args=(run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition "$PARTITION"`) &&
-			strings.Contains(step.Run, `args+=(--features "$FEATURES")`) &&
+			!strings.Contains(step.Run, "--features") && step.Env["FEATURES"] == "" &&
 			step.Env["PARTITION"] == "${{ matrix.parallelJobPartition }}" && step.Env["SHARD"] == "${{ matrix.shard }}" &&
 			step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1" && step.Env["INFRAWEAVE_ACCEPT_PROGRESS"] == "1" &&
 			strings.Contains(step.Run, `"$RUNNER_TEMP/bin/infraweave-lab" progress test/acceptance/out &`)
 	}) {
-		t.Error("FIPS matrix omits native/capture or explicit feature selectors, Docker refusal or progress")
+		t.Error("FIPS matrix omits native/capture or whole parallel job partition selectors, Docker refusal or progress")
 	}
 	if aggregate.Name != "fips-only" || aggregate.If != "always()" {
 		t.Error("FIPS aggregate must preserve its required name and run after failures/skips")
@@ -310,8 +317,8 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 // profile fails reruns each failed feature on its base, from the
 // cucumber.json and result.json those jobs keep after any failure. A
 // feature that fails there too is a confirmed miss: the report opens a
-// selector-miss issue and keeps the misses for the maps main publishes,
-// stops when a newer push superseded the run, and never changes the run's
+// selector-miss issue saying main is red and the selector is to be fixed,
+// uploads no misses and reads no maps, stops when a newer push superseded the run, and never changes the run's
 // result.
 func TestUnitCIPullRequestReportsConfirmedMisses(t *testing.T) {
 	workflow := workflowAt(t, "quality-gate.yml")
@@ -344,15 +351,20 @@ func TestUnitCIPullRequestReportsConfirmedMisses(t *testing.T) {
 		"misses --results",
 		"--base-results",
 		"--label selector-miss --label area:testing --label bug",
+		"main is red, and no plan selected the feature for the change that broke it: fix the selector so that change selects it.",
 	} {
 		if !slices.ContainsFunc(misses.Steps, func(step partitionStep) bool { return strings.Contains(step.Run, want) }) {
 			t.Errorf("the miss report lacks %s", want)
 		}
 	}
-	if !slices.ContainsFunc(misses.Steps, func(step partitionStep) bool {
-		return step.With["name"] == "selector-misses-${{ github.run_id }}" && step.With["retention-days"] == "90"
-	}) {
-		t.Error("the miss report does not keep its misses for selection-maps.yml as selector-misses-<run id> for 90 days")
+	for _, step := range misses.Steps {
+		if strings.HasPrefix(step.With["name"], "selector-misses-") || strings.Contains(step.Run, "maps fetch") || strings.Contains(step.Run, "--maps") ||
+			strings.Contains(step.Run, "since") || strings.Contains(step.Run, ".paths") {
+			t.Errorf("the miss report uploads its misses, reads main's maps or names paths: %+v", step)
+		}
+	}
+	if _, ok := misses.Permissions["actions"]; ok {
+		t.Error("the miss report asks for actions permission, which only a maps fetch needs")
 	}
 	if !misses.ContinueOnError {
 		t.Error("a failing miss report can fail the pull request's run")
@@ -491,8 +503,8 @@ func TestUnitCIPullRequestRunIsTheOnlyGate(t *testing.T) {
 }
 
 // deployed-server-journeys runs when the plan selects it, on a job of its
-// own that records the capability profile's feature map and uploads its coverage, the
-// server's included, for coverage and maps to merge, and the required
+// own that uploads its coverage, the server's included, for the coverage
+// job to merge, and the required
 // check passes without it only when the plan did not select it.
 func TestUnitCIDeployedJobFeedsTheCoverageGateAndTheMaps(t *testing.T) {
 	workflow := workflowAt(t, "quality-gate.yml")
@@ -502,9 +514,14 @@ func TestUnitCIDeployedJobFeedsTheCoverageGateAndTheMaps(t *testing.T) {
 	}
 	if !slices.ContainsFunc(deployed.Steps, func(s partitionStep) bool {
 		return s.ID == "suite" && strings.Contains(s.Run, "run --hosting-environment local-machine --capability-profile deployed-server-journeys") &&
-			strings.Contains(s.Run, `--fips --record-features --directory "$RUNNER_TEMP/infraweave-deployed"`)
+			strings.Contains(s.Run, `--fips --directory "$RUNNER_TEMP/infraweave-deployed"`)
 	}) {
-		t.Error("the deployed job does not run the deployed suite recording its features")
+		t.Error("the deployed job does not run the deployed capability profile under FIPS")
+	}
+	for _, s := range deployed.Steps {
+		if strings.Contains(s.Run, "-features") || strings.HasPrefix(s.With["name"], "features-") {
+			t.Errorf("the deployed job records or uploads a feature map: %+v", s)
+		}
 	}
 	if !slices.ContainsFunc(deployed.Steps, func(s partitionStep) bool {
 		return s.If == "always()" && strings.Contains(s.Run, `down --directory "$RUNNER_TEMP/infraweave-deployed"`)
@@ -513,7 +530,7 @@ func TestUnitCIDeployedJobFeedsTheCoverageGateAndTheMaps(t *testing.T) {
 	}
 	// The baseline resolves a cover- artifact's name exactly against the
 	// capability profiles' IDs, so the artifact carries the deployed one's.
-	for _, artifact := range []string{"cover-local-machine-deployed-server-journeys", "features-local-machine-deployed-server-journeys"} {
+	for _, artifact := range []string{"cover-local-machine-deployed-server-journeys"} {
 		if !slices.ContainsFunc(deployed.Steps, func(s partitionStep) bool {
 			return s.With["name"] == artifact && s.If == "steps.suite.outcome == 'success'"
 		}) {

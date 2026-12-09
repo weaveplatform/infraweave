@@ -24,7 +24,6 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/changed"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/drift"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/fipsgate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/gocache"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/issue"
@@ -35,6 +34,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/readmap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -70,7 +70,7 @@ type Config struct {
 	// Password holds the password commands' settings.
 	Password password.Settings `mapstructure:"password"`
 	// Maps holds the maps commands' settings.
-	Maps featuremap.Settings `mapstructure:"maps"`
+	Maps readmap.Settings `mapstructure:"maps"`
 	// Misses holds the misses command's settings.
 	Misses misses.Settings `mapstructure:"misses"`
 	// Bootstrap holds bootstrap's settings: INFRAWEAVE_LAB_BOOTSTRAP_REPO
@@ -204,8 +204,7 @@ func newRoot(t tools) *cobra.Command {
 		pki.NewCommand(section(func(c *Config) pki.Settings { return c.TLS })),
 		password.NewCommand(section(func(c *Config) password.Settings { return c.Password })),
 		newMaps(),
-		misses.NewCommand(section(func(c *Config) misses.Settings { return c.Misses }),
-			t.gitIn(func() (string, error) { return repositoryRoot(t.dir) })),
+		misses.NewCommand(section(func(c *Config) misses.Settings { return c.Misses })),
 		bootstrap.NewCommand(section(func(c *Config) bootstrap.Settings { return c.Bootstrap }),
 			bootstrap.DefaultTools(func() (string, error) { return repositoryRoot(t.dir) })),
 		newFIPSGate(t), newMtimes(t), newChanged(t), newBaseline(t),
@@ -216,19 +215,15 @@ func newRoot(t tools) *cobra.Command {
 	return root
 }
 
-// baselineTree is what a merged baseline keeps of root's checkout: its
-// feature files, its capability profiles' IDs and the IDs of the parallel
-// job partitions of each capability profile placed in them.
-func baselineTree(root string) (baseline.Tree, error) {
-	features, err := drift.FeatureFiles(root)
-	if err != nil {
-		return baseline.Tree{}, err //nolint:wrapcheck // drift names the failure
-	}
+// baselineTree is what a merged baseline keeps of a checkout: its
+// capability profiles' IDs and the IDs of the parallel job partitions of
+// each capability profile placed in them.
+func baselineTree(string) (baseline.Tree, error) {
 	c, err := capabilityprofile.Load()
 	if err != nil {
 		return baseline.Tree{}, err //nolint:wrapcheck // capabilityprofile names the failure
 	}
-	tree := baseline.Tree{Features: features}
+	var tree baseline.Tree
 	for _, s := range c.Definitions() {
 		tree.CapabilityProfiles = append(tree.CapabilityProfiles, s.ID())
 		if s.GherkinPlacement != capabilityprofile.PlacementParallelJobPartitions {
@@ -412,14 +407,14 @@ func load(cmd *cobra.Command) (*Config, error) {
 	return &c, nil
 }
 
-// newMaps returns maps with features, reads, fetch and publish from
-// featuremap, which read the tested packages and feature files of the
-// repository holding the working directory and fetch with gh there, and
-// check from drift; they share the maps section.
+// newMaps returns maps with reads, fetch and publish from readmap, which
+// read the tested packages of the repository holding the working directory
+// and fetch with gh there, and check from drift; they share the maps
+// section.
 func newMaps() *cobra.Command {
-	load := section(func(c *Config) featuremap.Settings { return c.Maps })
+	load := section(func(c *Config) readmap.Settings { return c.Maps })
 	checker := drift.Default()
-	cmd := featuremap.NewCommand(load, mapsRepository(checker))
+	cmd := readmap.NewCommand(load, mapsRepository(checker))
 	cmd.AddCommand(drift.NewCommand(func(cmd *cobra.Command) (drift.Settings, error) {
 		s, err := load(cmd)
 		return drift.Settings{Directory: s.Directory, MaxAge: s.MaxAge}, err
@@ -428,10 +423,9 @@ func newMaps() *cobra.Command {
 }
 
 // mapsRepository reads, through checker, the repository holding its
-// directory: the tested packages, the feature files, the suites, and the
-// maps of a commit or its newest first parent that has them, as plan
-// finds them.
-func mapsRepository(checker drift.Checker) featuremap.Repository {
+// directory: the tested packages, and the read map of a commit or its
+// newest first parent that has one, as plan finds it.
+func mapsRepository(checker drift.Checker) readmap.Repository {
 	open := func(ctx context.Context) (*repo.Repo, error) {
 		r, err := repo.Open(ctx, checker.Git, checker.Dir)
 		if err != nil {
@@ -439,31 +433,13 @@ func mapsRepository(checker drift.Checker) featuremap.Repository {
 		}
 		return r, nil
 	}
-	return featuremap.Repository{
+	return readmap.Repository{
 		Tested: func(ctx context.Context) ([]string, error) {
 			r, err := open(ctx)
 			if err != nil {
 				return nil, err
 			}
 			return checker.Tested(ctx, r.Root)
-		},
-		Features: func(ctx context.Context) ([]string, error) {
-			r, err := open(ctx)
-			if err != nil {
-				return nil, err
-			}
-			return drift.FeatureFiles(r.Root)
-		},
-		Suites: func(context.Context) ([]string, error) {
-			c, err := checker.Catalog()
-			if err != nil {
-				return nil, fmt.Errorf("the suites: %w", err)
-			}
-			var names []string
-			for _, st := range c.Definitions() {
-				names = append(names, st.ID())
-			}
-			return names, nil
 		},
 		Fetch: func(ctx context.Context, commit string) (*selection.Maps, error) {
 			r, err := open(ctx)

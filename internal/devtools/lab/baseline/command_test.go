@@ -16,13 +16,12 @@ import (
 )
 
 // repository is a Repository whose root is root and whose tree keeps every
-// feature and suite firstRun writes but features/gone.feature.
+// capability profile and parallel job partition firstRun writes.
 func repository(root string, gh selection.GH) baseline.Repository {
 	return baseline.Repository{
 		Root: func(context.Context) (string, error) { return root, nil },
 		Tree: func(string) (baseline.Tree, error) {
 			return baseline.Tree{
-				Features:              []string{"features/kept.feature"},
 				CapabilityProfiles:    []string{"local-machine/policy-workflows", "local-machine/retired-profile"},
 				ParallelJobPartitions: corePartition,
 			}, nil
@@ -52,19 +51,22 @@ func TestUnitTheBaselineCommandsMergeCheckFetchAndPublish(t *testing.T) {
 	repo := repository(root, nil)
 	base := filepath.Join(t.TempDir(), "base")
 	out, err := runBaseline(t, baseline.Settings{Output: base, Commit: first}, repo, "merge", firstRun(t, bin))
-	if err != nil || out != "### Coverage baseline\n\n8 entries from this run.\n" {
+	if err != nil || out != "### Coverage baseline\n\n6 entries from this run.\n" {
 		t.Fatalf("merge without a base = %q, %v", out, err)
 	}
 
 	// The second run ran the native packages alone, and the tree no longer
-	// has features/gone.feature.
+	// has local-machine/retired-profile.
+	repo.Tree = func(string) (baseline.Tree, error) {
+		return baseline.Tree{CapabilityProfiles: []string{"local-machine/policy-workflows"}, ParallelJobPartitions: corePartition}, nil
+	}
 	merged, cover := filepath.Join(t.TempDir(), "merged"), filepath.Join(t.TempDir(), "cover")
 	run := t.TempDir()
 	writeFile(t, filepath.Join(run, "cover-local-machine-go-acceptance-packages", baseline.ProfileFile), profile)
 	out, err = runBaseline(t, baseline.Settings{Output: merged, Commit: second, Base: base, Cover: cover}, repo, "merge", run)
 	if err != nil ||
-		out != "### Coverage baseline\n\n1 entries from this run, 6 kept from main's baseline, 1 dropped with their feature, capability profile or parallel job partition, 0 parts superseded.\n\n"+
-			"- dropped `feature/features/gone.feature`\n" {
+		out != "### Coverage baseline\n\n1 entries from this run, 4 kept from main's baseline, 1 dropped with their capability profile or parallel job partition, 0 parts superseded.\n\n"+
+			"- dropped `capability-profile/local-machine/retired-profile`\n" {
 		t.Fatalf("merge with a base = %q, %v", out, err)
 	}
 	if got := profiled(t, filepath.Join(cover, filepath.FromSlash(baseline.ExpandedProfile))); len(got) != 4 {
@@ -85,7 +87,7 @@ func TestUnitTheBaselineCommandsMergeCheckFetchAndPublish(t *testing.T) {
 		t.Errorf("check of a directory without %s: %v", baseline.File, err)
 	}
 
-	zipped := archive(t, map[string]string{baseline.File: `{"schema": 2, "commit": "` + landed + `", "entries": {}}`})
+	zipped := archive(t, map[string]string{baseline.File: `{"schema": 3, "commit": "` + landed + `", "entries": {}}`})
 	fetched := filepath.Join(t.TempDir(), "fetched")
 	if _, err := runBaseline(t, baseline.Settings{Output: fetched}, repository(root, artifactGH(landed, zipped)), "fetch", landed); err != nil {
 		t.Fatal(err)

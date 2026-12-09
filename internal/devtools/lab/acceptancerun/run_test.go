@@ -15,10 +15,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localtestcontainers"
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/repofiles"
@@ -185,72 +183,6 @@ func TestUnitEveryListedFeatureMustRun(t *testing.T) {
 	}
 }
 
-// clean makes c answer git status with a clean working tree.
-func clean(c *commands) *commands {
-	answer := c.answer
-	c.answer = func(s command.Spec, out io.Writer) int {
-		if slices.Contains(s.Args, "status") {
-			return 0
-		}
-		return answer(s, out)
-	}
-	return c
-}
-
-func TestUnitARecordedRunRefusesADirtyWorkingTree(t *testing.T) {
-	o, progress := newPartitionRun(t, "identity")
-	o.RecordFeatures = true
-	c := goTest(passed, 0)
-	_, err := labOf(c, nil, progress).Run(t.Context(), localtestcontainers.Provisioner{}, o)
-	if !errors.Is(err, acceptancerun.ErrOptions) || !strings.Contains(err.Error(), "the working tree changes go.mod") {
-		t.Errorf("Run = %v", err)
-	}
-	if c.test() != nil {
-		t.Error("go test ran on a dirty working tree")
-	}
-}
-
-func TestUnitARecordedRunWritesTheFeatureMapBesideItsResult(t *testing.T) {
-	o, progress := newPartitionRun(t, "identity")
-	o.RecordFeatures = true
-	c := clean(goTest(passed, 0))
-	answer := c.answer
-	c.answer = func(s command.Spec, out io.Writer) int {
-		if s.Args[0] == "test" {
-			cover := strings.TrimPrefix(s.Args[len(s.Args)-1], "-test.gocoverdir=")
-			steps := `{"features/auth/sessions_unavailable.feature": ["example.com/steps/auth"]}`
-			if err := os.WriteFile(filepath.Join(cover, featuremap.FeatureStepsFile), []byte(steps), 0o600); err != nil {
-				panic(err)
-			}
-		}
-		return answer(s, out)
-	}
-	if _, err := labOf(c, nil, progress).Run(t.Context(), localtestcontainers.Provisioner{}, o); err != nil {
-		t.Fatal(err)
-	}
-	m, err := featuremap.Read(filepath.Join(o.Directory, selection.FeaturesFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f, ok := m.Features["features/auth/sessions_unavailable.feature"]; m.Commit != revision || !ok || !slices.Equal(f.Steps, []string{"example.com/steps/auth"}) {
-		t.Errorf("features.json = %+v", m)
-	}
-	if _, err := os.Stat(filepath.Join(o.Root, "cover", "accept", featuremap.FeatureStepsFile)); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the steps record remains in cover/accept: %v", err)
-	}
-	if !strings.Contains(progress.String(), "recorded 1 features in") {
-		t.Errorf("progress %q", progress.String())
-	}
-}
-
-func TestUnitARecordedRunWithoutItsStepsRecordFails(t *testing.T) {
-	o, progress := newPartitionRun(t, "identity")
-	o.RecordFeatures = true
-	if _, err := labOf(clean(goTest(passed, 0)), nil, progress).Run(t.Context(), localtestcontainers.Provisioner{}, o); !errors.Is(err, featuremap.ErrRecord) {
-		t.Errorf("Run = %v, want ErrRecord", err)
-	}
-}
-
 // packagesGo answers go list with two packages, each of whose go test
 // writes a profile and exits with the code codes gives its name; any
 // other go test exits fresh.
@@ -397,53 +329,6 @@ func TestUnitALabRunHandsOverItsManifestAndCleansUp(t *testing.T) {
 	var cleanup journal.Cleanup
 	if !got.Passed || got.TerraformVersion != "1.17.2" || got.Cleanup == nil || json.Unmarshal(*got.Cleanup, &cleanup) != nil || !cleanup.Passed {
 		t.Errorf("result.json = %+v", got)
-	}
-}
-
-// A lab run's servers are not the harness's subprocesses, so a recorded
-// lab run writes the suite's entry: every package any GOCOVERDIR below the
-// run's coverage covered.
-func TestUnitARecordedLabRunWritesTheSuitesEntry(t *testing.T) {
-	o, progress := newRun(t, "local-machine/policy-workflows")
-	o.RecordFeatures = true
-	c := clean(goTest(passed, 0))
-	answer := c.answer
-	c.answer = func(s command.Spec, out io.Writer) int {
-		switch {
-		case s.Args[0] == "test":
-			server := filepath.Join(o.Directory, acceptancerun.CoverProvisioned, "server")
-			if err := os.MkdirAll(server, 0o750); err != nil {
-				panic(err)
-			}
-			if err := os.WriteFile(filepath.Join(server, "covmeta.1"), nil, 0o600); err != nil {
-				panic(err)
-			}
-		case len(s.Args) > 2 && s.Args[1] == "covdata":
-			profile := strings.TrimPrefix(s.Args[len(s.Args)-1], "-o=")
-			if err := os.WriteFile(profile, []byte("mode: set\nexample.com/policies/eval.go:1.1,2.2 1 1\n"), 0o600); err != nil {
-				panic(err)
-			}
-			return 0
-		}
-		return answer(s, out)
-	}
-	if _, err := labOf(c, nil, progress).Run(t.Context(), &lab{manifest: servicesManifest(t), owned: true}, o); err != nil {
-		t.Fatal(err)
-	}
-	m, err := featuremap.Read(filepath.Join(o.Directory, selection.FeaturesFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if e := m.CapabilityProfiles["local-machine/policy-workflows"]; m.Commit != revision || len(m.Features) != 0 || !slices.Equal(e.Packages, []string{"example.com/policies"}) {
-		t.Errorf("features.json = %+v", m)
-	}
-	if !strings.Contains(progress.String(), "recorded suite local-machine/policy-workflows covering 1 packages in") {
-		t.Errorf("progress %q", progress.String())
-	}
-	o, progress = newRun(t, "local-machine/policy-workflows")
-	o.RecordFeatures = true
-	if _, err := labOf(clean(goTest(passed, 0)), nil, progress).Run(t.Context(), &lab{manifest: servicesManifest(t), owned: true}, o); !errors.Is(err, featuremap.ErrRecord) {
-		t.Errorf("a recorded lab run without coverage = %v, want ErrRecord", err)
 	}
 }
 

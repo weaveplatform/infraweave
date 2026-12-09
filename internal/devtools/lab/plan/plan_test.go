@@ -17,11 +17,12 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// want is what a change selects: features as partition:path, and whether
-// the FIPS shards run.
+// want is what a change selects: the parallel job partitions, capability
+// profiles and images by name, whether the FIPS shards run, and the Go
+// jobs.
 type want struct {
-	features, suites, images []string
-	fips                     bool
+	partitions, suites, images []string
+	fips                       bool
 	// goJobs are the Go jobs selected, space separated, in GoJobs' order.
 	goJobs string
 }
@@ -35,8 +36,8 @@ func (w want) check(t *testing.T, p *Plan) {
 		section   string
 		got, want []string
 	}{
-		{"features", featureNames(p.Features), w.features},
-		{"suites", names(p.CapabilityProfiles.Entries), w.suites},
+		{"parallel job partitions", partitionNames(p.Features), w.partitions},
+		{"capability profiles", names(p.CapabilityProfiles.Entries), w.suites},
 		{"images", names(p.Images.Entries), w.images},
 	} {
 		if c.want == nil {
@@ -49,13 +50,15 @@ func (w want) check(t *testing.T, p *Plan) {
 	if p.FIPS.Selected != w.fips || p.FIPS.Selected != (len(p.FIPS.Reasons) > 0) || p.FIPS.Selected == (p.FIPS.Reason != "") {
 		t.Errorf("fips = %+v; want selected %v", p.FIPS, w.fips)
 	}
-	for _, s := range []Section{p.CapabilityProfiles, p.Images} {
+	for _, s := range []Section{p.CapabilityProfiles, p.Images, {Entries: p.Features.ParallelJobPartitions, Reason: p.Features.Reason}} {
 		if (len(s.Entries) == 0) != (s.Reason != "") {
 			t.Errorf("a section has %d entries and reason %q", len(s.Entries), s.Reason)
 		}
-	}
-	if (len(p.Features.ParallelJobPartitions) == 0) != (p.Features.Reason != "") {
-		t.Errorf("features have %d partitions and reason %q", len(p.Features.ParallelJobPartitions), p.Features.Reason)
+		for _, e := range s.Entries {
+			if len(e.Reasons) == 0 {
+				t.Errorf("%s is selected without a reason", e.Name)
+			}
+		}
 	}
 	var jobs []string
 	for _, name := range GoJobs {
@@ -72,31 +75,63 @@ func (w want) check(t *testing.T, p *Plan) {
 	}
 }
 
-// Each change selects exactly the features that cover or use it, every
-// feature when the features' test binary links or reads it, the
-// runner-local suites that run those features or apply it, the images it
-// builds, and FIPS when it is in a package that imports crypto. No other
-// package's recorded reads select anything: Go's test cache reruns those.
-func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
-	core := func(f string) string { return "core:features/" + f + ".feature" }
-	every := func(goJobs string) want {
-		return want{
-			features: []string{"terraform:features/stacks/create.feature", core("policies/check"), core("stacks/create")},
-			suites:   []string{"local-machine/kubernetes-worker-execution", "local-machine/policy-workflows", "local-machine/product-feature-acceptance"},
-			goJobs:   goJobs,
+// gherkinProfiles are the fixture's runner-local capability profiles that
+// run gherkin feature scenarios: everything the features run reaches
+// selects each of them.
+var gherkinProfiles = []string{
+	"local-machine/deployed-server-journeys", "local-machine/kubernetes-worker-execution",
+	"local-machine/policy-workflows", "local-machine/product-feature-acceptance",
+}
+
+// every is what a change to what every gherkin feature scenario runs
+// selects: both parallel job partitions and every gherkin capability
+// profile.
+func every(goJobs string, images ...string) want {
+	return want{partitions: []string{"terraform", "core"}, suites: gherkinProfiles, images: images, goJobs: goJobs}
+}
+
+// planFor plans change against the fixture module and its read map.
+func planFor(t *testing.T, change func(t *testing.T, dir string)) *Plan {
+	t.Helper()
+	dir, base := fixtureRepo(t)
+	change(t, dir)
+	p, err := planner(t, dir).Plan(context.Background(), Settings{Base: base, Maps: fixtureMaps(t), Format: FormatJSON})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// reasonsOf are the reasons of the parallel job partition named name.
+func reasonsOf(t *testing.T, p *Plan, name string) []string {
+	t.Helper()
+	for _, e := range p.Features.ParallelJobPartitions {
+		if e.Name == name {
+			return e.Reasons
 		}
 	}
+	t.Fatalf("parallel job partition %s is not selected: %v", name, partitionNames(p.Features))
+	return nil
+}
+
+// Each change selects the parallel job partitions that place a changed
+// feature file, every one when the features' test binary or a shipped
+// binary links it or the features' test binary reads it, the runner-local
+// capability profiles that run those or apply it, the images it builds,
+// and FIPS when it is in a package that imports crypto. No other package's
+// recorded reads select anything: Go's test cache reruns those.
+func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 	for name, c := range map[string]struct {
 		change func(t *testing.T, dir string)
 		want   want
 	}{
-		"leaf": {
+		"linked by the server binary": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/leaf/leaf.go") },
-			want{suites: []string{"local-machine/deployed-server-journeys"}, images: []string{ServerImage}, goJobs: "tests build lint workers"},
+			every("tests build lint workers", ServerImage),
 		},
 		"widely imported": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/base/base.go") },
-			want{features: []string{core("policies/check")}, suites: []string{"local-machine/deployed-server-journeys", "local-machine/policy-workflows", "local-machine/product-feature-acceptance"}, images: []string{ServerImage}, goJobs: "tests build lint workers"},
+			every("tests build lint workers", ServerImage),
 		},
 		"test file only": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/mid/mid_test.go") },
@@ -117,10 +152,6 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		"unread path": {
 			func(t *testing.T, dir string) { edit(t, dir, "docs/guide.md") },
 			want{},
-		},
-		"below a path a confirmed miss joined": {
-			func(t *testing.T, dir string) { write(t, dir, "docs/runbooks/restore.md", "steps\n") },
-			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"local-machine/product-feature-acceptance"}},
 		},
 		"diagram only": {
 			func(t *testing.T, dir string) { edit(t, dir, "docs/diagrams/flow.drawio.svg") },
@@ -178,9 +209,9 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/osfile/osfile_windows_test.go") },
 			want{goJobs: "tests lint"},
 		},
-		"native TestAcc package": {
+		"native TestAcc package a step links": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/store/store.go") },
-			want{features: []string{core("policies/check")}, suites: []string{"local-machine/policy-workflows", "local-machine/product-feature-acceptance"}, goJobs: "tests build lint"},
+			every("tests build lint"),
 		},
 		"package that imports crypto": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/seal/seal.go") },
@@ -194,35 +225,35 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/e2e/e2e.go") },
 			want{goJobs: "tests build lint"},
 		},
-		"covered by a lab feature only": {
+		"linked by no feature run": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/lonely/lonely.go") },
 			want{goJobs: "tests build lint"},
 		},
 		"feature file": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/features/stacks/create.feature") },
-			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"local-machine/product-feature-acceptance"}, goJobs: "tests"},
+			want{partitions: []string{"terraform", "core"}, suites: []string{"local-machine/product-feature-acceptance"}, goJobs: "tests"},
 		},
-		"lab feature": {
+		"feature file of a capability profile tag group": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/features/kube/pods.feature") },
 			want{suites: []string{"local-machine/kubernetes-worker-execution"}, goJobs: "tests"},
 		},
-		"outside feature": {
+		"feature file outside the runner": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/features/vcs/lab.feature") },
 			want{goJobs: "tests"},
 		},
-		"unmapped feature": {
+		"new feature file": {
 			func(t *testing.T, dir string) {
-				write(t, dir, "test/acceptance/features/new/unmapped.feature", "Feature: New\n\n  Scenario: new\n    Given it\n")
+				write(t, dir, "test/acceptance/features/new/untagged.feature", "Feature: New\n\n  Scenario: new\n    Given it\n")
 			},
-			want{features: []string{core("new/unmapped")}, suites: []string{"local-machine/product-feature-acceptance"}, goJobs: "tests"},
+			want{partitions: []string{"core"}, suites: []string{"local-machine/product-feature-acceptance"}, goJobs: "tests"},
 		},
 		"step package": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/steps/stacks/stacks.go") },
-			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"local-machine/kubernetes-worker-execution", "local-machine/product-feature-acceptance"}, goJobs: "tests build lint"},
+			every("tests build lint"),
 		},
 		"package a step links": {
 			func(t *testing.T, dir string) { edit(t, dir, "pkg/sdk/sdk.go") },
-			want{features: []string{"terraform:features/stacks/create.feature", core("stacks/create")}, suites: []string{"local-machine/kubernetes-worker-execution", "local-machine/product-feature-acceptance"}, goJobs: "tests build lint"},
+			every("tests build lint"),
 		},
 		"harness": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/harness/harness.go") },
@@ -234,7 +265,7 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"embedded file": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/web/static/app.css") },
-			want{suites: []string{"local-machine/deployed-server-journeys", "local-machine/kubernetes-worker-execution"}, images: []string{ServerImage}, goJobs: "tests build workers"},
+			every("tests build workers", ServerImage),
 		},
 		"runner-local root": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/terraform/local-docker-services/main.tf") },
@@ -258,7 +289,7 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"server binary": {
 			func(t *testing.T, dir string) { edit(t, dir, "cmd/infraweave/main.go") },
-			want{suites: []string{"local-machine/deployed-server-journeys", "local-machine/kubernetes-worker-execution"}, images: []string{ServerImage}, goJobs: "tests build lint workers"},
+			every("tests build lint workers", ServerImage),
 		},
 		"deployed server's package": {
 			func(t *testing.T, dir string) {
@@ -266,21 +297,17 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 			},
 			want{suites: []string{"local-machine/deployed-server-journeys"}, goJobs: "tests build lint"},
 		},
-		"deployed suite's platform package": {
+		"local k3s cluster's package": {
 			func(t *testing.T, dir string) {
 				edit(t, dir, "internal/devtools/lab/localk3scluster/localk3scluster.go")
 			},
 			want{suites: []string{"local-machine/kubernetes-worker-execution"}, goJobs: "tests build lint"},
 		},
-		"containers platform package": {
+		"local testcontainers' package": {
 			func(t *testing.T, dir string) {
 				edit(t, dir, "internal/devtools/lab/localtestcontainers/localtestcontainers.go")
 			},
-			want{
-				features: []string{"terraform:features/stacks/create.feature", core("policies/check"), core("stacks/create")},
-				suites:   []string{"local-machine/policy-workflows", "local-machine/product-feature-acceptance"},
-				goJobs:   "tests build lint",
-			},
+			want{partitions: []string{"terraform", "core"}, suites: []string{"local-machine/product-feature-acceptance"}, goJobs: "tests build lint"},
 		},
 		"deleted package file": {
 			func(t *testing.T, dir string) {
@@ -311,86 +338,144 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 	}
 }
 
-// A suite that records its own entry is selected while the map has none,
-// and a feature whose scenarios all run in labs is not: no pull request
-// partition's run records it, so its absence says nothing.
-func TestUnitPlanAbsencesFromTheMap(t *testing.T) {
+// The safe direction: the features run the binaries under cmd as
+// subprocesses without linking them, so a package only such a binary
+// links selects every parallel job partition. internal/mid is linked by
+// cmd/infraweave through internal/top, and by neither the features' test
+// binary nor a step package.
+func TestUnitPlanSelectsEveryParallelJobPartitionForAPackageAShippedBinaryLinks(t *testing.T) {
+	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, "internal/mid/mid.go") })
+	if got := partitionNames(p.Features); !slices.Equal(got, []string{"terraform", "core"}) {
+		t.Fatalf("parallel job partitions = %v; want terraform and core", got)
+	}
+	const reason = "the shipped binary example.com/fixture/cmd/infraweave links example.com/fixture/internal/mid"
+	for _, name := range []string{"terraform", "core"} {
+		if got := reasonsOf(t, p, name); !slices.Equal(got, []string{reason}) {
+			t.Errorf("%s reasons = %v; want [%s]", name, got, reason)
+		}
+	}
+}
+
+// The features' test binary links internal/base through steps/policies and
+// internal/store: a step package's links count.
+func TestUnitPlanSelectsEveryParallelJobPartitionForAPackageTheFeaturesTestBinaryLinks(t *testing.T) {
+	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, "internal/base/base.go") })
+	if got := partitionNames(p.Features); !slices.Equal(got, []string{"terraform", "core"}) {
+		t.Fatalf("parallel job partitions = %v; want terraform and core", got)
+	}
+	for _, name := range []string{"terraform", "core"} {
+		if got := reasonsOf(t, p, name); !slices.Contains(got, "the features' test binary links example.com/fixture/internal/base") {
+			t.Errorf("%s reasons = %v", name, got)
+		}
+	}
+}
+
+// docs/scenarios.json is in the read map's entry for test/acceptance.
+func TestUnitPlanSelectsEveryParallelJobPartitionForAFileTheFeaturesTestBinaryRead(t *testing.T) {
+	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, "docs/scenarios.json") })
+	if got := partitionNames(p.Features); !slices.Equal(got, []string{"terraform", "core"}) {
+		t.Fatalf("parallel job partitions = %v; want terraform and core", got)
+	}
+	const reason = "the features' test binary reads docs/scenarios.json (recorded)"
+	for _, name := range []string{"terraform", "core"} {
+		if got := reasonsOf(t, p, name); !slices.Equal(got, []string{reason}) {
+			t.Errorf("%s reasons = %v; want [%s]", name, got, reason)
+		}
+	}
+}
+
+// A changed feature file selects only the parallel job partitions that
+// place one of its gherkin feature scenarios: check.feature's one is tagged
+// @postgres, create.feature has one in each.
+func TestUnitPlanSelectsTheParallelJobPartitionsOfAChangedFeatureFile(t *testing.T) {
+	for file, partitions := range map[string][]string{
+		"test/acceptance/features/policies/check.feature": {"core"},
+		"test/acceptance/features/stacks/create.feature":  {"terraform", "core"},
+	} {
+		p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, file) })
+		if got := partitionNames(p.Features); !slices.Equal(got, partitions) {
+			t.Errorf("%s selects %v; want %v", file, got, partitions)
+			continue
+		}
+		for _, name := range partitions {
+			if got := reasonsOf(t, p, name); !slices.Equal(got, []string{"changed " + file + ", which places a gherkin feature scenario here"}) {
+				t.Errorf("%s: %s reasons = %v", file, name, got)
+			}
+		}
+	}
+}
+
+// internal/lonely is linked by neither the features' test binary nor a
+// binary under cmd, so no gherkin feature scenario runs it.
+func TestUnitPlanSelectsNoParallelJobPartitionForAPackageNoFeatureRunLinks(t *testing.T) {
+	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, "internal/lonely/lonely.go") })
+	if len(p.Features.ParallelJobPartitions) != 0 {
+		t.Fatalf("parallel job partitions = %v; want none", partitionNames(p.Features))
+	}
+	const reason = "no changed path is a feature file of a pull-request parallel job partition, " +
+		"or in, linked or read by the features' test binary or linked by a binary under cmd"
+	if p.Features.Reason != reason {
+		t.Errorf("reason = %q; want %q", p.Features.Reason, reason)
+	}
+}
+
+// The capability profiles that run gherkin feature scenarios against a
+// deployment run the same binaries, so a package a shipped binary links
+// selects them too.
+func TestUnitPlanSelectsAGherkinCapabilityProfileForAPackageAShippedBinaryLinks(t *testing.T) {
+	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, "internal/mid/mid.go") })
+	const reason = "the shipped binary example.com/fixture/cmd/infraweave links example.com/fixture/internal/mid"
+	for _, id := range []string{"local-machine/policy-workflows", "local-machine/kubernetes-worker-execution"} {
+		i := slices.IndexFunc(p.CapabilityProfiles.Entries, func(e Entry) bool { return e.Name == id })
+		if i < 0 {
+			t.Errorf("%s is not selected: %v", id, names(p.CapabilityProfiles.Entries))
+			continue
+		}
+		if r := p.CapabilityProfiles.Entries[i].Reasons; !slices.Contains(r, reason) {
+			t.Errorf("%s reasons = %v; want %q among them", id, r, reason)
+		}
+	}
+}
+
+// A read map without an entry for the features' test binary selects
+// nothing through reads, and the import graph still selects every
+// parallel job partition.
+func TestUnitPlanAbsencesFromTheReadMap(t *testing.T) {
 	const commit = "0123456789abcdef0123456789abcdef01234567"
 	for name, c := range map[string]struct {
-		features string
-		suites   []string
+		change func(t *testing.T, dir string)
+		want   want
 	}{
-		"no suite entries": {
-			`"features/stacks/create.feature":{"packages":["example.com/fixture/internal/top"],"steps":[]},` +
-				`"features/policies/check.feature":{"packages":["example.com/fixture/internal/store"],"steps":[]}}}`,
-			[]string{"local-machine/deployed-server-journeys", "local-machine/kubernetes-worker-execution", "local-machine/policy-workflows"},
-		},
-		"no lab feature entries": {
-			`"features/stacks/create.feature":{"packages":["example.com/fixture/internal/top"],"steps":[]},` +
-				`"features/policies/check.feature":{"packages":["example.com/fixture/internal/store"],"steps":[]}},` +
-				`"capabilityProfiles":{"local-machine/deployed-server-journeys":{"packages":["example.com/fixture/cmd/infraweave"]},"local-machine/kubernetes-worker-execution":{"packages":["example.com/fixture/internal/web"]},"local-machine/policy-workflows":{"packages":["example.com/fixture/internal/store"]}}}`,
-			nil,
-		},
+		"a file the recorded run read":     {func(t *testing.T, dir string) { edit(t, dir, "docs/scenarios.json") }, want{}},
+		"a package a shipped binary links": {func(t *testing.T, dir string) { edit(t, dir, "internal/mid/mid.go") }, every("tests build lint workers", ServerImage)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, base := fixtureRepo(t)
+			c.change(t, dir)
 			maps := t.TempDir()
-			write(t, maps, "reads.json", `{"schema":2,"commit":"`+commit+`","reads":{}}`)
-			write(t, maps, "features.json", `{"schema":2,"commit":"`+commit+`","features":{`+c.features)
+			write(t, maps, "reads.json", `{"schema":3,"commit":"`+commit+`","reads":{}}`)
 			p, err := planner(t, dir).Plan(context.Background(), Settings{Base: base, Maps: maps, Format: FormatJSON})
 			if err != nil {
 				t.Fatal(err)
 			}
-			want{suites: c.suites}.check(t, p)
-			for _, e := range p.CapabilityProfiles.Entries {
-				if !slices.Equal(e.Reasons, []string{"absent from the suite map recorded at " + commit}) {
-					t.Errorf("suite %s reasons %v", e.Name, e.Reasons)
-				}
-			}
+			c.want.check(t, p)
 		})
-	}
-}
-
-// Mapped names the features a pull request partition's run records and
-// the suites that record their own entry: not the lab features, nor the
-// suites on containers or outside the runner.
-func TestUnitMappedNamesWhatTheMapMustHold(t *testing.T) {
-	dir, _ := fixtureRepo(t)
-	c, err := catalog(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	features, suites, err := Mapped(dir, c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	slices.Sort(features)
-	if !slices.Equal(features, []string{"features/policies/check.feature", "features/stacks/create.feature"}) ||
-		!slices.Equal(suites, []string{"local-machine/deployed-server-journeys", "local-machine/kubernetes-worker-execution", "local-machine/policy-workflows"}) {
-		t.Errorf("Mapped = %v, %v", features, suites)
-	}
-	write(t, dir, "test/acceptance/features/broken.feature", "not gherkin\n")
-	if _, _, err := Mapped(dir, c); err == nil {
-		t.Error("Mapped read an unparsable feature")
 	}
 }
 
 // Each run-everything rule selects everything, names itself, fills every
 // section and selects FIPS; none fails the command.
 func TestUnitPlanEverythingRules(t *testing.T) {
-	maps := func(t *testing.T, reads, features string) string {
+	maps := func(t *testing.T, reads string) string {
 		t.Helper()
 		dir := t.TempDir()
-		for name, content := range map[string]string{"reads.json": reads, "features.json": features} {
-			if content != "" {
-				write(t, dir, name, content)
-			}
+		if reads != "" {
+			write(t, dir, "reads.json", reads)
 		}
 		return dir
 	}
 	const commit = "0123456789abcdef0123456789abcdef01234567"
-	features := `{"schema":2,"commit":"` + commit + `","features":{}}`
-	reads := `{"schema":2,"commit":"` + commit + `","reads":{}}`
+	reads := `{"schema":3,"commit":"` + commit + `","reads":{}}`
 	type setup func(t *testing.T, dir, base string) Settings
 	// pathCase changes name and leaves the module listable, so every
 	// section still fills.
@@ -413,21 +498,14 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 		rule  string
 		setup setup
 	}{
-		"missing maps": {RuleMaps, func(t *testing.T, _, base string) Settings {
-			return Settings{Base: base, Maps: maps(t, reads, "")}
+		"missing read map": {RuleMaps, func(t *testing.T, _, base string) Settings {
+			return Settings{Base: base, Maps: maps(t, "")}
 		}},
-		"foreign schema": {RuleMaps, func(t *testing.T, _, base string) Settings {
-			return Settings{Base: base, Maps: maps(t, strings.Replace(reads, `"schema":2`, `"schema":1`, 1), features)}
+		"read map of the schema with a feature map": {RuleMaps, func(t *testing.T, _, base string) Settings {
+			return Settings{Base: base, Maps: maps(t, strings.Replace(reads, `"schema":3`, `"schema":2`, 1))}
 		}},
-		"maps of the schema before capability profiles": {RuleMaps, func(t *testing.T, _, base string) Settings {
-			return Settings{Base: base, Maps: maps(t, `{"schema":1,"commit":"`+commit+`","reads":{}}`,
-				`{"schema":1,"commit":"`+commit+`","features":{},"suites":{"local-machine/policy-workflows":{"packages":["p"]}}}`)}
-		}},
-		"undecodable maps": {RuleMaps, func(t *testing.T, _, base string) Settings {
-			return Settings{Base: base, Maps: maps(t, reads, `{"schema":2,`)}
-		}},
-		"maps of two commits": {RuleMaps, func(t *testing.T, _, base string) Settings {
-			return Settings{Base: base, Maps: maps(t, reads, strings.Replace(features, commit, strings.Repeat("f", 40), 1))}
+		"undecodable read map": {RuleMaps, func(t *testing.T, _, base string) Settings {
+			return Settings{Base: base, Maps: maps(t, `{"schema":3,`)}
 		}},
 		"no maps to fetch": {RuleMaps, func(_ *testing.T, _, base string) Settings { return Settings{Base: base} }},
 		"unresolvable base": {RuleBase, func(t *testing.T, _, _ string) Settings {
@@ -497,10 +575,10 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 					t.Errorf("%s %+v", name, v)
 				}
 			}
-			if c.rule != RuleFeatures && len(featureNames(p.Features)) != 3 {
-				t.Errorf("features %v", featureNames(p.Features))
+			if got := partitionNames(p.Features); !slices.Equal(got, []string{"terraform", "core"}) {
+				t.Errorf("parallel job partitions %v; want every one", got)
 			}
-			for _, e := range append(p.CapabilityProfiles.Entries, p.Images.Entries...) {
+			for _, e := range slices.Concat(p.Features.ParallelJobPartitions, p.CapabilityProfiles.Entries, p.Images.Entries) {
 				if !slices.Equal(e.Reasons, []string{"everything: " + c.rule}) {
 					t.Errorf("%s reasons %v", e.Name, e.Reasons)
 				}
@@ -522,10 +600,7 @@ func TestUnitPlanDefaultBaseAndHead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want{
-		features: []string{"terraform:features/stacks/create.feature", "core:features/stacks/create.feature"},
-		suites:   []string{"local-machine/deployed-server-journeys", "local-machine/product-feature-acceptance"}, images: []string{ServerImage}, goJobs: "tests build lint workers",
-	}.check(t, p)
+	every("tests build lint workers", ServerImage).check(t, p)
 	if p.Base != base || p.Head != head {
 		t.Errorf("base %s head %s; want %s %s", p.Base, p.Head, base, head)
 	}
@@ -571,7 +646,7 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 	}
 	for _, line := range []string{
 		"everything: no\n",
-		"features:\n  core:\n    features/policies/check.feature\n      - covers example.com/fixture/internal/store (recorded)\n",
+		"parallel job partitions:\n  terraform\n    - the features' test binary links example.com/fixture/internal/store\n  core\n",
 		"images:\n  nothing selected: no changed path is under deploy/images or deploy/infraweave-image",
 		"\nfips: not selected: no changed path is in a package that imports a crypto/... or golang.org/x/crypto/... package\n",
 		"\ngo:\n  tests: selected\n    - changed internal/store/store.go in package example.com/fixture/internal/store\n",
@@ -589,7 +664,7 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 	for _, line := range []string{
 		"maps: none\n", "everything: maps (missing)\n", "\nfips: selected\n  - everything: maps\n",
 		"  lint: selected\n    - everything: maps\n",
-		"features:\n  nothing selected: the features could not be read",
+		"parallel job partitions:\n  terraform\n    - everything: maps\n  core\n    - everything: maps\n",
 	} {
 		if !strings.Contains(buf.String(), line) {
 			t.Errorf("the everything plan lacks %q:\n%s", line, buf.String())
@@ -627,7 +702,7 @@ func TestUnitPlanRead(t *testing.T) {
 		}
 		return f
 	}
-	p, err := Read(write("ok.json", `{"schema":2,"base":"b","head":"h","capabilityProfiles":{"entries":[{"name":"x","reasons":["r"]}]},"fips":{"selected":true,"reasons":["r"]}}`))
+	p, err := Read(write("ok.json", `{"schema":3,"base":"b","head":"h","capabilityProfiles":{"entries":[{"name":"x","reasons":["r"]}]},"fips":{"selected":true,"reasons":["r"]}}`))
 	if err != nil || p.Base != "b" || len(p.CapabilityProfiles.Entries) != 1 || !p.FIPS.Selected {
 		t.Errorf("Read = %+v, %v", p, err)
 	}
@@ -644,15 +719,15 @@ func TestUnitReadRefusesAnotherSchema(t *testing.T) {
 	dir := t.TempDir()
 	for name, body := range map[string]string{
 		"schema 1":  `{"schema":1,"base":"b","head":"h","features":{"partitions":[]},"suites":{"entries":[]}}`,
-		"schema 3":  `{"schema":3}`,
+		"schema 2":  `{"schema":2,"base":"b","head":"h","features":{"parallelJobPartitions":[{"name":"core","entries":[]}]}}`,
 		"no schema": `{"base":"b"}`,
 	} {
 		f := filepath.Join(dir, strings.ReplaceAll(name, " ", "-")+".json")
 		if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Read(f); !errors.Is(err, ErrRead) || !strings.Contains(fmt.Sprint(err), "want 2") {
-			t.Errorf("Read(%s) = %v; want ErrRead naming schema 2", name, err)
+		if _, err := Read(f); !errors.Is(err, ErrRead) || !strings.Contains(fmt.Sprint(err), "want 3") {
+			t.Errorf("Read(%s) = %v; want ErrRead naming schema 3", name, err)
 		}
 	}
 }
@@ -663,7 +738,7 @@ func publishedGH(t *testing.T, commit string) selection.GH {
 	t.Helper()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
-	for _, name := range []string{selection.ReadsFile, selection.FeaturesFile} {
+	for _, name := range []string{selection.ReadsFile} {
 		raw, err := repofiles.Read(t, filepath.Join(fixtureMaps(t), name))
 		if err != nil {
 			t.Fatal(err)
@@ -706,7 +781,7 @@ func TestUnitPlanDiffsFromMapsOlderThanTheBase(t *testing.T) {
 	if p.Everything != nil || p.Maps == nil || *p.Maps != published || p.Base != published {
 		t.Fatalf("plan = everything %v, maps %v, base %s; want the maps at %s and the diff from there", p.Everything, p.Maps, p.Base, published)
 	}
-	if got := featureNames(p.Features); !slices.Contains(got, "core:features/stacks/create.feature") {
-		t.Errorf("features %v; the commit that landed without publishing changed internal/top, which stacks/create covers", got)
+	if got := partitionNames(p.Features); !slices.Equal(got, []string{"terraform", "core"}) {
+		t.Errorf("parallel job partitions %v; the commit that landed without publishing changed internal/top, which the server binary links", got)
 	}
 }

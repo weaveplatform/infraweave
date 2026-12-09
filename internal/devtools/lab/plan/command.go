@@ -41,20 +41,11 @@ type Settings struct {
 	// Head is the commit to plan, which must be the one checked out; empty
 	// plans the working tree.
 	Head string `mapstructure:"head"`
-	// Maps is a directory holding reads.json and features.json; empty
-	// fetches the selection-maps artifact.
+	// Maps is a directory holding reads.json; empty fetches the
+	// selection-maps artifact.
 	Maps string `mapstructure:"maps"`
 	// Format is json or text.
 	Format string `mapstructure:"format"`
-	// Measure is the settings of plan measure.
-	Measure MeasureSettings `mapstructure:"measure"`
-}
-
-// MeasureSettings are plan measure's own settings; it shares Head and Maps
-// with plan.
-type MeasureSettings struct {
-	// Commits is how many product commits to replay.
-	Commits int `mapstructure:"commits"`
 }
 
 // Planner runs the commands a plan reads: git, go and gh. The suite
@@ -77,31 +68,38 @@ func Default() Planner {
 func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "plan",
-		Short: "Print the features, suites, images, FIPS shards and Go jobs a change selects",
+		Short: "Print the parallel job partitions, capability profiles, images, FIPS shards and Go jobs a change selects",
 		Long: "plan diffs the working tree, or --head, against the merge-base of HEAD and " + Mainline + ",\n" +
 			"or --base, and prints what the change selects, each entry with its reasons: the\n" +
-			"acceptance features by partition, the runner-local suites, the images, and\n" +
+			"pull-request parallel job partitions of the product gherkin feature scenarios,\n" +
+			"each of which runs whole, the runner-local capability profiles, the images, and\n" +
 			"whether the FIPS shards run, which a change to a package that imports crypto\n" +
 			"selects, and which Go jobs run: tests (unit and native), build (cross-compile\n" +
 			"and govulncheck), lint and workers (the worker image and chart), each when one\n" +
 			"of its inputs changed. Which packages the tests run again is not in the plan:\n" +
-			"Go's test cache restored from main decides that. It reads the selection maps of\n" +
-			"the base, or of the newest of its first parents that has them, to learn which\n" +
-			"packages each feature covers and which files each package's tests read.\n\n" +
+			"Go's test cache restored from main decides that. A changed feature file selects\n" +
+			"the parallel job partitions that place its gherkin feature scenarios; a change\n" +
+			"that the features' test binary or a binary under cmd links, or that the features'\n" +
+			"test binary read, selects every one. It reads the read map, reads.json, of the\n" +
+			"base, or of the newest of its first parents that has it, to learn which files\n" +
+			"each package's tests read.\n\n" +
 			"A change it cannot attribute selects everything rather than nothing, naming the\n" +
 			"rule: base or head that does not resolve, a path that forces everything (go.mod,\n" +
-			"the Makefile, the workflows, the suite files, the selector itself), a go list\n" +
-			"failure, a feature it cannot place, or maps it cannot load. None of these is an\n" +
-			"error: plan fails only outside a repository or when the suite files do not load.\n\n" +
-			"plan runs git and go list, and gh to fetch the maps unless --maps names them. It\n" +
-			"writes nothing and provisions nothing. --explain prints the chain of reasons for\n" +
-			"one feature, suite, image, the FIPS shards, a Go job or a changed path instead\n" +
-			"of the plan.",
+			"the Makefile, the workflows, the capability profile files, the selector itself),\n" +
+			"a go list failure, a feature it cannot place, or a read map it cannot load. None\n" +
+			"of these is an error: plan fails only outside a repository or when the\n" +
+			"capability profile files do not load.\n\n" +
+			"plan runs git and go list, and gh to fetch the read map unless --maps names it.\n" +
+			"It writes nothing and provisions nothing. --explain prints the chain of reasons\n" +
+			"for one parallel job partition, capability profile, image, the FIPS shards, a Go\n" +
+			"job or a changed path instead of the plan.",
 		Example: "  # The plan for the working tree against origin/main, for a reader\n" +
 			"  infraweave-lab plan --format text\n\n" +
-			"  # Why does this change select the stack destroy feature?\n" +
-			"  infraweave-lab plan --explain features/stacks/destroy.feature\n\n" +
-			"  # CI: a pull request's head against its merge-base, with maps already downloaded\n" +
+			"  # Why does this change select the core parallel job partition?\n" +
+			"  infraweave-lab plan --explain core\n\n" +
+			"  # What did a change to this feature file select?\n" +
+			"  infraweave-lab plan --explain test/acceptance/features/stacks/destroy.feature\n\n" +
+			"  # CI: a pull request's head against its merge-base, with the read map already downloaded\n" +
 			"  infraweave-lab plan --head \"$GITHUB_SHA\" --maps selection-maps > plan.json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -140,85 +138,24 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 		"everything, with rule head.\n"+
 		"Default: the working tree, uncommitted changes included.\n"+
 		"When: in CI, so the plan names the commit it planned rather than worktree.")
-	setting("maps", "", "Directory holding the selection maps reads.json and features.json.\n"+
-		"Values: a directory. Maps that do not load select everything, with rule maps.\n"+
+	setting("maps", "", "Directory holding the read map, reads.json.\n"+
+		"Values: a directory. A read map that does not load selects everything, with rule\n"+
+		"maps. Any other file in the directory is not read.\n"+
 		"Default: none; plan fetches the selection-maps-<commit> artifact with gh for the\n"+
 		"base, or the newest of its first parents that has one.\n"+
-		"When: offline, in CI after downloading the artifact, or to try maps you recorded.")
+		"When: offline, in CI after downloading the artifact, or to try a read map you\n"+
+		"recorded.")
 	setting("format", FormatJSON, "Output format.\n"+
 		"Values: json prints the plan, schema "+strconv.Itoa(Schema)+", for CI to fan out from; text prints the\n"+
 		"same entries and reasons for a reader.\n"+
 		"When: text at a terminal, json in CI.")
 	cmd.Flags().String("explain", "", "Print the chain of reasons behind one entry instead of the plan.\n"+
-		"Values: a feature, relative to test/acceptance or to the repository; a capability\n"+
-		"profile; an image; fips, for the FIPS shards; or any other path, for every entry a\n"+
-		"change to it selected.\n"+
+		"Values: a parallel job partition, such as core; a capability profile; an image;\n"+
+		"fips, for the FIPS shards; a Go job: tests, build, lint or workers; or any other\n"+
+		"path, such as a feature file, for every entry a change to it selected.\n"+
 		"Default: none; the plan prints.\n"+
 		"When: to learn why a change selects something. It is no setting, so no variable\n"+
 		"or file key sets it.")
-	cmd.AddCommand(newMeasure(load, pl))
-	return cmd
-}
-
-// DefaultMeasureCommits is how many product commits plan measure replays
-// unless told otherwise.
-const DefaultMeasureCommits = 30
-
-// newMeasure returns plan measure: the plan replayed over the last product
-// commits of the head, as the table of docs/implementation/selection-measurement.md.
-func newMeasure(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "measure",
-		Short: "Print what the plan selects for each of the last product commits, as a markdown table",
-		Long: "measure replays the last --commits product commits of the first-parent history of\n" +
-			"--head against the checked-out import graph and one set of maps, and prints, as\n" +
-			"markdown, how many features, parallel job partitions and capability profiles the\n" +
-			"plan selects for each commit's product paths, how many features run if selection\n" +
-			"stops at the parallel job partition, and whether the medians pass the threshold\n" +
-			"the table states. A product path is a source of a package in api, or under cmd,\n" +
-			"pkg or internal and outside internal/devtools.\n\n" +
-			"measure fails rather than print a table when a run-everything rule applies to the\n" +
-			"repository itself: go list fails, a feature cannot be placed, or the maps cannot\n" +
-			"be loaded. It runs git and go list, and gh to fetch the maps unless --maps names\n" +
-			"them. It writes nothing but the table to standard output.",
-		Example: "  # The table committed as docs/implementation/selection-measurement.md\n" +
-			"  infraweave-lab plan measure --commits 30 > docs/implementation/selection-measurement.md\n\n" +
-			"  # Offline, with maps already downloaded\n" +
-			"  infraweave-lab plan measure --maps selection-maps",
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := load(cmd)
-			if err != nil {
-				return err
-			}
-			m, err := pl.Measure(cmd.Context(), s, s.Measure.Commits)
-			if err != nil {
-				return err
-			}
-			return m.WriteMarkdown(cmd.OutOrStdout())
-		},
-	}
-	setting := func(name, key string) {
-		_ = cmd.Flags().SetAnnotation(name, SettingKey, []string{key})
-	}
-	cmd.Flags().Int("commits", DefaultMeasureCommits, "How many product commits to replay.\n"+
-		"Values: a number of at least 1. The table has fewer rows when fewer product\n"+
-		"commits are among the last 400 first parents of --head.\n"+
-		"Default: 30.\n"+
-		"When: to widen or narrow the sample the threshold is judged on.")
-	setting("commits", "plan.measure.commits")
-	cmd.Flags().String("head", "", "Commit whose first parents are replayed. go list reads the checked-out packages,\n"+
-		"so it must be HEAD.\n"+
-		"Values: a revision that resolves to the checked-out commit; any other fails.\n"+
-		"Default: HEAD.\n"+
-		"When: in CI, so the table names the commit it measured.")
-	setting("head", "plan.head")
-	cmd.Flags().String("maps", "", "Directory holding the selection maps reads.json and features.json.\n"+
-		"Values: a directory. Maps that do not load fail the command.\n"+
-		"Default: none; measure fetches the selection-maps-<commit> artifact with gh for the\n"+
-		"merge-base of HEAD and "+Mainline+", or the newest of its first parents that has one.\n"+
-		"When: offline, or to measure maps you recorded.")
-	setting("maps", "plan.maps")
 	return cmd
 }
 
@@ -247,7 +184,7 @@ func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
 	return choose(in)
 }
 
-// load reads what a plan and a measurement both start from: the capability
+// load reads what a plan starts from: the capability
 // profile catalogue, the repository, the resolved revisions, the import
 // graph and the features. What it cannot establish is left in the input as
 // the rule that selects everything; only unreadable suite files and a

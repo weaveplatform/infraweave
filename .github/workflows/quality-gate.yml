@@ -18,11 +18,10 @@ name: go | Quality gate
 #
 # Every run records what the next plan reads and what main publishes when
 # the pull request lands: the Go unit tests and go-acceptance-packages
-# record the repository files their tests read, the parallel job partitions
-# each feature's coverage, the maps job joins them with main's maps for
-# what the run skipped, the coverage job merges the run's
-# coverage with main's baseline and enforces >=95% total and >=90% per
-# package, and the jobs that build on the cache pack what they used of it.
+# record the repository files their tests read, the maps job joins them
+# with main's read map for what the run skipped, the coverage job
+# merges the run's coverage with main's baseline and enforces >=95% total
+# and >=90% per package, and the jobs that build on the cache pack what they used of it.
 # selection-maps.yml publishes all of it on the push to main and runs no
 # test. The job named `Quality gate` is the gate: it fails when a job it
 # needs failed or was cancelled, and passes a skipped job only when the
@@ -175,13 +174,13 @@ jobs:
             if [ "$everything" = true ]; then
               echo "Everything runs: $(jq -r '.everything | "\(.rule): \(.detail)"' "$plan")."
             else
-              echo "Maps recorded at $(jq -r '.maps // "none"' "$plan")."
+              echo "Read map recorded at $(jq -r '.maps // "none"' "$plan")."
             fi
             echo
             echo "| Section | Selected |"
             echo "|---|---|"
             if [ "$everything" = false ]; then
-              jq -r '"| features | \([.features.parallelJobPartitions[].entries[]] | length), in \(.features.parallelJobPartitions | length) parallel job partitions |",
+              jq -r '"| parallel job partitions | \([.features.parallelJobPartitions[].name] | join(", ")) |",
                 "| capability profiles | \([.capabilityProfiles.entries[].name] | join(", ")) |",
                 "| images | \([.images.entries[].name] | join(", ")) |",
                 "| FIPS | \(if .fips.selected then "selected" else "not selected: \(.fips.reason)" end) |"' "$plan"
@@ -317,9 +316,8 @@ jobs:
   # integrations, identity and core that lists one of its tags;
   # TestUnitFeaturePartitions fails a tag no parallel job partition lists. A
   # parallel job partition near its timeout splits by tag into two jobs;
-  # gherkin feature scenarios are never dropped to fit. A job the plan
-  # narrows lists its features, and runs only those, and every run records
-  # each feature's coverage apart, for the feature map and the baseline.
+  # gherkin feature scenarios are never dropped to fit. The plan starts
+  # only the parallel job partitions it selects, and each runs whole.
   # ref: decision 0016
   product-feature-acceptance:
     name: 'local-machine · product-feature-acceptance · parallel-job-partition=${{ matrix.parallelJobPartition }}'
@@ -363,14 +361,9 @@ jobs:
           INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
           INFRAWEAVE_ACCEPT_PROGRESS: '1'
           PARTITION: ${{ matrix.parallelJobPartition }}
-          FEATURES: ${{ matrix.features }}
         run: |
-          args=(run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition "$PARTITION"
-            --directory "$RUNNER_TEMP/lab" --record-features)
-          if [ -n "$FEATURES" ]; then
-            args+=(--features "$FEATURES")
-          fi
-          "$RUNNER_TEMP/bin/infraweave-lab" "${args[@]}"
+          "$RUNNER_TEMP/bin/infraweave-lab" run --hosting-environment local-machine --capability-profile product-feature-acceptance \
+            --parallel-job-partition "$PARTITION" --directory "$RUNNER_TEMP/lab"
 
       # go test shows a passing test's output only with -v, so the count
       # comes from the parallel job partition's report, to the log and the
@@ -439,14 +432,6 @@ jobs:
             cover/accept/cucumber.json
             ${{ runner.temp }}/lab/result.json
           if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Upload the parallel job partition's feature map
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: features-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}
-          path: ${{ runner.temp }}/lab/features.json
-          if-no-files-found: error
           retention-days: 7
 
   go-acceptance-packages:
@@ -597,9 +582,7 @@ jobs:
       # FIPS stays out of the job's environment, which Terraform inherits:
       # it authenticates provider releases with OpenPGP, whose key IDs need
       # SHA-1. --fips builds and runs the server under acceptance with the
-      # certified module. --record-features writes the capability profile's
-      # entry in the feature map: its deployment's servers are not the
-      # harness's subprocesses, so the run's coverage has no feature.
+      # certified module.
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
       - name: Prove the cluster's ownership and readiness failure controls
@@ -611,7 +594,7 @@ jobs:
           CAPABILITY_PROFILE: ${{ matrix.capabilityProfile }}
         run: |
           "$RUNNER_TEMP/infraweave-lab" run --hosting-environment local-machine --capability-profile "$CAPABILITY_PROFILE" \
-            --fips --record-features --directory "$RUNNER_TEMP/infraweave-lab-$CAPABILITY_PROFILE"
+            --fips --directory "$RUNNER_TEMP/infraweave-lab-$CAPABILITY_PROFILE"
       # A run and the controls remove what they provision on every exit
       # they handle; this removes what a cancelled job left.
       - name: Verify Terraform cleanup even after interruption
@@ -647,15 +630,6 @@ jobs:
           path: ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/coverage
           include-hidden-files: true
           retention-days: 7
-      - name: Upload the capability profile's feature map
-        if: steps.suite.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: features-local-machine-${{ matrix.capabilityProfile }}
-          path: ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/features.json
-          if-no-files-found: error
-          retention-days: 7
-
   # deployed-server-journeys runs the @target:deployed features against the
   # pull request's own server image, built with coverage, which
   # infraweave-lab deploys beside the Docker services and onboards through
@@ -708,7 +682,7 @@ jobs:
         id: suite
         run: |
           "$RUNNER_TEMP/infraweave-lab" run --hosting-environment local-machine --capability-profile deployed-server-journeys \
-            --fips --record-features --directory "$RUNNER_TEMP/infraweave-deployed"
+            --fips --directory "$RUNNER_TEMP/infraweave-deployed"
       # A run removes its deployment, its image and its private inputs on
       # every exit it handles; this removes what a cancelled job left.
       - name: Verify cleanup even after interruption
@@ -736,15 +710,6 @@ jobs:
           path: ${{ runner.temp }}/infraweave-deployed/coverage
           include-hidden-files: true
           retention-days: 7
-      - name: Upload the capability profile's feature map
-        if: steps.suite.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: features-local-machine-deployed-server-journeys
-          path: ${{ runner.temp }}/infraweave-deployed/features.json
-          if-no-files-found: error
-          retention-days: 7
-
   # Each FIPS job has its own package deadline and runner. The stable
   # fips-only check requires the execution receipt of every job the plan
   # selects: the unit packages and the FIPS matrix the plan job prints, which
@@ -868,7 +833,6 @@ jobs:
           INFRAWEAVE_ACCEPT_PROGRESS: '1'
           SHARD: ${{ matrix.shard }}
           PARTITION: ${{ matrix.parallelJobPartition }}
-          FEATURES: ${{ matrix.features }}
         run: |
           set -euo pipefail
           date +%s > "$RUNNER_TEMP/fips-started"
@@ -880,9 +844,6 @@ jobs:
           else
             args=(run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition "$PARTITION"
               --fips --directory "$RUNNER_TEMP/lab")
-            if [ -n "$FEATURES" ]; then
-              args+=(--features "$FEATURES")
-            fi
           fi
           "$RUNNER_TEMP/bin/infraweave-lab" "${args[@]}"
       - name: Upload the failed gherkin feature scenarios' evidence
@@ -1324,12 +1285,10 @@ jobs:
           retention-days: 90
 
 
-  # The run's selection maps: the reads the Go unit tests and
-  # go-acceptance-packages recorded, merged into reads.json, and each
-  # parallel job partition's and capability profile's feature map, joined
-  # into features.json, both keyed by the merge commit and joined with
-  # main's maps at the base for the packages Go's cache replayed and the
-  # features the plan skipped. It runs whenever every job it needs passed, so the
+  # The run's read map: the reads the Go unit tests and
+  # go-acceptance-packages recorded, merged into reads.json, keyed by the
+  # merge commit and joined with main's read map at the base for the
+  # packages Go's cache replayed. It runs whenever every job it needs passed, so the
   # last run of a pull request leaves the maps that selection-maps.yml
   # publishes under the main commit it lands as; the retention covers a
   # pull request whose last run is weeks older than its merge.
@@ -1382,12 +1341,6 @@ jobs:
           path: ${{ runner.temp }}/reads
           merge-multiple: true
 
-      - name: Download the feature maps
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: features-*
-          path: ${{ runner.temp }}/features
-
       - name: Download the plan
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1423,38 +1376,32 @@ jobs:
           if [ -d "$RUNNER_TEMP/main-maps" ]; then
             base=(--base "$RUNNER_TEMP/main-maps")
           fi
-          shopt -s nullglob
-          fragments=("$RUNNER_TEMP"/features/*/features.json)
           "$lab" maps reads -o "$RUNNER_TEMP/selection-maps/reads.json" --commit "$GITHUB_SHA" "${base[@]}" "$RUNNER_TEMP/reads"
-          "$lab" maps features -o "$RUNNER_TEMP/selection-maps/features.json" --commit "$GITHUB_SHA" "${base[@]}" "${fragments[@]}"
           {
             echo "### Selection maps"
             echo
-            echo "$(jq '.reads | length' "$RUNNER_TEMP/selection-maps/reads.json") packages mapped and"
-            echo "$(jq '.features | length' "$RUNNER_TEMP/selection-maps/features.json") features, $(jq --arg c "$GITHUB_SHA" '[.features[] | select(.commit == $c)] | length' "$RUNNER_TEMP/selection-maps/features.json") recorded by this run, at $GITHUB_SHA;"
-            echo "main's maps: $(jq -r '.commit' "$RUNNER_TEMP/main-maps/features.json" 2>/dev/null || echo none)."
+            echo "$(jq '.reads | length' "$RUNNER_TEMP/selection-maps/reads.json") packages mapped at $GITHUB_SHA;"
+            echo "main's read map: $(jq -r '.commit' "$RUNNER_TEMP/main-maps/reads.json" 2>/dev/null || echo none)."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the selection maps
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: selection-maps-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/selection-maps/reads.json
-            ${{ runner.temp }}/selection-maps/features.json
+          path: ${{ runner.temp }}/selection-maps/reads.json
           if-no-files-found: error
           retention-days: 90
 
-  # The miss report. A pull request runs only the features its plan
-  # selects, so a feature an earlier change broke without selecting it
-  # fails first on a later pull request whose plan selects it. When a
+  # The miss report. A pull request runs only the parallel job partitions
+  # and capability profiles its plan selects, so a feature an earlier
+  # change broke without selecting it fails first on a later pull request
+  # whose plan selects it. When a
   # parallel job partition or local-machine capability profile fails, this
   # job runs each failed feature again on the pull request's base, with the
   # base's infraweave-lab, in the capability profile, parallel job partition
   # and FIPS mode it failed in; one that fails there too is a
-  # confirmed miss: main is red. It opens or updates a selector-miss issue
-  # per miss, and uploads the misses, with the paths changed since each
-  # feature's last pass, for selection-maps.yml to join into main's maps.
+  # confirmed miss: main is red, and the selector is to be fixed. It opens
+  # or updates a selector-miss issue per miss.
   # A run that a newer push superseded stops at once. gate does not need
   # it and it never fails the run, so it never decides whether a pull
   # request merges.
@@ -1468,8 +1415,6 @@ jobs:
     continue-on-error: true
     permissions:
       contents: read
-      # maps fetch reads main's selection-maps-<commit> artifact.
-      actions: read
       issues: write
       pull-requests: read
     steps:
@@ -1497,8 +1442,7 @@ jobs:
             echo "The pull request's head moved on from $HEAD to $current; no rerun." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
-      # The whole history: misses diffs each missed feature's last pass, a
-      # main commit, against the base, and maps fetch walks main.
+      # The whole history, so the base the reruns check out is present.
       - name: Check Out
         if: steps.head.outputs.current == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1655,20 +1599,14 @@ jobs:
         if: steps.head.outputs.current == 'true'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
           args=(misses --results "$RUNNER_TEMP/results" --base-results "$RUNNER_TEMP/base-results" \
-            --base "$BASE" --output "$RUNNER_TEMP/selector-misses/misses.json")
-          if "$lab" maps fetch -o "$RUNNER_TEMP/main-maps" "$BASE"; then
-            args+=(--maps "$RUNNER_TEMP/main-maps")
-          else
-            echo "::warning title=miss report::main has no maps at $BASE or its first parents; a miss lists no path."
-          fi
-          mkdir -p "$RUNNER_TEMP/selector-misses"
+            --base "$BASE" --output "$RUNNER_TEMP/miss-report/misses.json")
+          mkdir -p "$RUNNER_TEMP/miss-report"
           "$lab" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "misses=$(jq '.misses | length' "$RUNNER_TEMP/selector-misses/misses.json")" >> "$GITHUB_OUTPUT"
+          echo "misses=$(jq '.misses | length' "$RUNNER_TEMP/miss-report/misses.json")" >> "$GITHUB_OUTPUT"
 
       # One open issue per missed feature: the first miss opens it, and
       # each later one comments on it until a person closes it.
@@ -1681,7 +1619,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          misses="$RUNNER_TEMP/selector-misses/misses.json"
+          misses="$RUNNER_TEMP/miss-report/misses.json"
           base=$(jq -r .base "$misses")
           if ! gh label list --limit 500 --json name --jq '.[].name' | grep -qx selector-miss; then
             gh label create selector-miss --color D93F0B \
@@ -1690,13 +1628,10 @@ jobs:
           jq -c '.misses[]' "$misses" | while read -r miss; do
             feature=$(jq -r .feature <<<"$miss")
             title="Selector miss: $feature"
-            since=$(jq -r 'if .recorded == "" then "" else " since its last pass at \(.recorded)" end' <<<"$miss")
-            paths=$(jq -r 'if (.paths | length) == 0 then "No path joins its entry: \(.note)."
-              else "These \(.paths | length) paths changed\(if .recorded == "" then "" else " after \(.recorded)" end) and join its entry in the next maps main publishes, so a change to any of them selects it:\n\n" + ([.paths[:20][] | "- `\(.)`"] | join("\n")) + (if (.paths | length) > 20 then "\n- and \((.paths | length) - 20) more" else "" end) end' <<<"$miss")
             # The backticks are Markdown code spans, not command substitutions.
             # shellcheck disable=SC2016
-            body=$(printf 'Pull request #%s failed `%s` in %s, and it fails on the base %s too: main is red, and no plan selected the feature for the change that broke it%s.\n\n%s' \
-              "$NUMBER" "$feature" "$RUN_URL" "$base" "$since" "$paths")
+            body=$(printf 'Pull request #%s failed `%s` in %s, and it fails on the base %s too: main is red, and no plan selected the feature for the change that broke it: fix the selector so that change selects it.' \
+              "$NUMBER" "$feature" "$RUN_URL" "$base")
             number=$(gh issue list --state open --label selector-miss --search "\"$title\" in:title" --json number,title \
               | jq -r --arg title "$title" '.[] | select(.title == $title) | .number' | head -n 1)
             if [ -z "$number" ]; then
@@ -1705,18 +1640,6 @@ jobs:
               gh issue comment "$number" --body "$body"
             fi
           done
-
-      # selection-maps.yml joins every unexpired one into the maps it
-      # publishes, so the retention bounds how long a miss may wait for the
-      # next push to main.
-      - name: Upload the misses
-        if: steps.report.outputs.misses > 0
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: selector-misses-${{ github.run_id }}
-          path: ${{ runner.temp }}/selector-misses/misses.json
-          if-no-files-found: error
-          retention-days: 90
 
   # infraweave's runner images, each built for both platforms a worker runs
   # on, arm64 under QEMU, and held to the runner image contract by

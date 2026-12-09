@@ -141,8 +141,8 @@ added under one selects the package too. The directory `.` is the root's
 listing: it selects the package when the change adds, deletes or renames
 a path directly at the root, either side of a rename included. An edit of
 an existing top-level file, or any change below a subdirectory, does not
-match `.`; those match the package's other recorded paths. It travels with `features.json`
-in the `selection-maps-<commit>` artifact, and both must name the same
+match `.`; those match the package's other recorded paths. It is the
+one file of the `selection-maps-<commit>` artifact, and names that
 commit. A run records only the packages it ran; the `maps` job keeps
 `main`'s entries for the packages the cache skipped.
 

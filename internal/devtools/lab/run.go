@@ -58,14 +58,11 @@ type RunSettings struct {
 	// Directory is the run directory; empty is
 	// DefaultRunDirectory/<hosting-environment>/<capability-profile>.
 	Directory string `mapstructure:"directory"`
-	// Plan is a plan file whose selection the run keeps: the features it
-	// selects in the suite's partition, and a suite on any infrastructure but
-	// local-testcontainers only when it lists it.
+	// Plan is a plan file whose selection the run keeps: a capability
+	// profile placed in the parallel job partitions runs whole when the plan
+	// names its parallel job partition, and any other when the plan lists
+	// it.
 	Plan string `mapstructure:"plan"`
-	// RecordFeatures writes the run's feature map, features.json, into the
-	// run directory: each feature's coverage apart on local-testcontainers,
-	// the whole run's as the suite's entry on any other.
-	RecordFeatures bool `mapstructure:"record-features"`
 	// All runs the native suite with Go's test cache off and its tests
 	// shuffled.
 	All bool `mapstructure:"all"`
@@ -174,15 +171,11 @@ func newRun(t tools) *cobra.Command {
 			"parallel job partitions: --parallel-job-partition runs one of them, as each pull\n" +
 			"request job does, and without it the run takes them all in one go test.\n\n" +
 			"--features runs exactly the listed feature files of the placement.\n" +
-			"--plan runs what a plan selects: a capability profile on local-testcontainers runs\n" +
-			"the features the plan selects in its partition; any other runs only when the\n" +
-			"plan lists it, over those features or, without any, whole. One with nothing\n" +
-			"selected prints \"nothing selected\" and exits 0; go-acceptance-packages always\n" +
-			"runs. --record-features writes the feature map, features.json, into the run\n" +
-			"directory. On local-testcontainers it gives each feature its own GOCOVERDIR, kept\n" +
-			"below cover/accept for the coverage baseline; on any other infrastructure, whose\n" +
-			"servers are not the harness's subprocesses, the whole run's coverage is the\n" +
-			"capability profile's entry. --all runs go-acceptance-packages with Go's test\n" +
+			"--plan runs what a plan selects, always whole: a capability profile placed in\n" +
+			"the parallel job partitions runs when the plan names --parallel-job-partition,\n" +
+			"or, without it, any parallel job partition; any other runs when the plan lists\n" +
+			"it. One with nothing selected prints \"nothing selected\" and exits 0;\n" +
+			"go-acceptance-packages always runs. --all runs go-acceptance-packages with Go's test\n" +
 			"cache off and its tests shuffled, as make accept ALL=1 and make gate do; gherkin\n" +
 			"feature scenarios always run uncached.\n\n" +
 			"A run of gherkin feature scenarios passes only when at least one ran and every\n" +
@@ -196,7 +189,7 @@ func newRun(t tools) *cobra.Command {
 			"  # Two feature files of the core partition, narrowed to one tag\n" +
 			"  infraweave-lab run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition core \\\n" +
 			"    --features features/stacks/destroy.feature,features/stacks/dependencies.feature --tags @case:success\n\n" +
-			"  # The core features a plan selects\n" +
+			"  # The core parallel job partition, when a plan selects it\n" +
 			"  infraweave-lab plan > plan.json && infraweave-lab run --hosting-environment local-machine \\\n" +
 			"    --capability-profile product-feature-acceptance --parallel-job-partition core --plan plan.json",
 		Args: cobra.NoArgs,
@@ -251,24 +244,15 @@ func newRun(t tools) *cobra.Command {
 		"to keep two runs' records side by side.")
 	cmd.Flags().String("plan", "", "")
 	setting("plan", "Plan file whose selection the run keeps.\n"+
-		"Values: the JSON file infraweave-lab plan printed. A capability profile on\n"+
-		"local-testcontainers runs the features the plan selects in its parallel job\n"+
-		"partition. Any other capability profile runs only when the plan lists it, over\n"+
-		"those features or, without any, whole. A capability profile with nothing\n"+
-		"selected prints \"nothing selected\" and exits 0. A plan that selects everything\n"+
-		"runs the whole capability profile, and go-acceptance-packages always runs: Go's\n"+
-		"test cache decides its packages. --features with --plan is refused.\n"+
+		"Values: the JSON file infraweave-lab plan printed. A capability profile placed in\n"+
+		"the parallel job partitions runs whole when the plan names its parallel job\n"+
+		"partition, or any with no --parallel-job-partition; any other runs whole when\n"+
+		"the plan lists it. One with nothing selected prints \"nothing selected\" and\n"+
+		"exits 0. A plan that selects everything runs every capability profile, and\n"+
+		"go-acceptance-packages always runs: Go's test cache decides its packages.\n"+
+		"--features with --plan is refused.\n"+
 		"Default: none; the capability profile runs whole.\n"+
 		"When: to run only what a change selects.")
-	cmd.Flags().Bool("record-features", false, "")
-	setting("record-features", "Write features.json, the feature map, into the run directory: on\n"+
-		"local-testcontainers each feature's coverage, from its own GOCOVERDIR below cover/accept;\n"+
-		"on any other infrastructure the whole run's, as the capability profile's entry.\n"+
-		"Values: true or false. A working tree with uncommitted changes is refused,\n"+
-		"because the map is keyed by the commit.\n"+
-		"Default: false.\n"+
-		"When: in every pull request's product-feature-acceptance, local-machine-capability-profile\n"+
-		"and deployed-server-journeys jobs, whose maps the next plans read.")
 	cmd.Flags().Bool("all", false, "")
 	setting("all", "Turn Go's test cache off and shuffle go-acceptance-packages' tests: -count=1\n"+
 		"-shuffle=on. A capability profile of gherkin feature scenarios always runs\n"+
@@ -321,7 +305,6 @@ func (t tools) run(cmd *cobra.Command) error {
 		FIPS:                 c.FIPS,
 		Stress:               c.Run.Stress,
 		Environ:              t.environ(),
-		RecordFeatures:       c.Run.RecordFeatures,
 		All:                  c.Run.All,
 	}
 	if o.Platform == "" {
@@ -338,12 +321,10 @@ func (t tools) run(cmd *cobra.Command) error {
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrRun, err)
 		}
-		features, reason := planned(pl, s, c.Run.ParallelJobPartition)
-		if reason != "" {
+		if reason := planned(pl, s, c.Run.ParallelJobPartition); reason != "" {
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s: nothing selected: %s\n", s.ID(), reason)
 			return nil
 		}
-		o.Features = features
 	}
 	if o.Root, err = repositoryRoot(t.dir); err != nil {
 		return err
@@ -457,54 +438,36 @@ func module(file string) string {
 	return ""
 }
 
-// planned is what a plan selects of suite s, narrowed to the parallel job
-// partition partition when s is placed in them: the feature files to run,
-// nil for the whole suite, or the reason it selects nothing. The native
-// suite always runs, since Go's test cache decides its packages, and so
-// does every suite of a plan that selects everything. A suite on
-// local-testcontainers runs the features the plan selects in its partition below
-// its own features, as the matrix's shards do, and nothing without them.
-// Any other suite runs only when the plan lists it, and then those
-// features too, or the whole suite when there are none: the plan groups
-// features by pull request partition alone, so a lab suite, whose
-// partition is none of those or which has none, runs whole, as does one
-// the plan lists for a changed root. A definition placed in the parallel
-// job partitions takes partition's features, or every partition's when
-// partition is empty.
-func planned(pl *plan.Plan, s capabilityprofile.Definition, partition string) ([]string, string) {
+// planned is the reason a plan selects nothing of capability profile s,
+// or empty when s runs, always whole: the plan names whole parallel job
+// partitions, not features. go-acceptance-packages always runs, since
+// Go's test cache decides its packages, and so does every capability
+// profile of a plan that selects everything. One placed in the parallel
+// job partitions runs when the plan names partition, or, with partition
+// empty, any of them; any other runs when the plan lists it.
+func planned(pl *plan.Plan, s capabilityprofile.Definition, partition string) string {
 	if s.Runs == capabilityprofile.RunsGoPackages || pl.Everything != nil {
-		return nil, ""
+		return ""
 	}
-	listed := slices.ContainsFunc(pl.CapabilityProfiles.Entries, func(e plan.Entry) bool { return e.Name == s.ID() })
-	if s.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureLocalTestcontainers && !listed {
-		if pl.CapabilityProfiles.Reason != "" {
-			return nil, pl.CapabilityProfiles.Reason
+	if plan.PlacedInParallelJobPartitions(s) {
+		if slices.ContainsFunc(pl.Features.ParallelJobPartitions, func(e plan.Entry) bool { return partition == "" || e.Name == partition }) {
+			return ""
 		}
-		return nil, "the plan does not list suite " + s.ID()
-	}
-	var features []string
-	for _, q := range pl.Features.ParallelJobPartitions {
-		switch {
-		case s.GherkinPlacement != capabilityprofile.PlacementParallelJobPartitions:
-			if q.Name != s.GherkinPlacement {
-				continue
-			}
-		case partition != "" && q.Name != partition:
-			continue
-		}
-		for _, e := range q.Entries {
-			if e.Name == s.GherkinFeaturePath || strings.HasPrefix(e.Name, s.GherkinFeaturePath+"/") {
-				features = append(features, e.Name)
-			}
-		}
-	}
-	if len(features) == 0 && s.ProvisionedTestInfrastructure == capabilityprofile.InfrastructureLocalTestcontainers {
 		if pl.Features.Reason != "" {
-			return nil, pl.Features.Reason
+			return pl.Features.Reason
 		}
-		return nil, "the plan selects none of suite " + s.ID() + "'s features"
+		if partition != "" {
+			return "the plan does not select parallel job partition " + partition
+		}
+		return "the plan selects no parallel job partition"
 	}
-	return features, ""
+	if slices.ContainsFunc(pl.CapabilityProfiles.Entries, func(e plan.Entry) bool { return e.Name == s.ID() }) {
+		return ""
+	}
+	if pl.CapabilityProfiles.Reason != "" {
+		return pl.CapabilityProfiles.Reason
+	}
+	return "the plan does not list capability profile " + s.ID()
 }
 
 // runDirectory prepares the run directory: the one --directory names, new

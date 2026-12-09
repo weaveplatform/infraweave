@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -90,8 +91,8 @@ func passing() *world {
 				{"name": "postgres-next (core)", "conclusion": "success"}, {"name": "postgres-next (native)", "conclusion": "success"},
 				{"name": "postgres-nextgen", "conclusion": "failure"}]}`,
 		},
-		plan: &plan.Plan{Features: plan.FeaturesSection{ParallelJobPartitions: []plan.ParallelJobPartition{
-			{Name: "core", Entries: []plan.Entry{{Name: "features/core/a.feature"}}},
+		plan: &plan.Plan{Features: plan.FeaturesSection{ParallelJobPartitions: []plan.Entry{
+			{Name: "core", Reasons: []string{"changed test/acceptance/features/core/a.feature, which places a gherkin feature scenario here"}},
 		}}},
 	}
 }
@@ -174,7 +175,7 @@ func TestUnitEachCoveredChangeRuns(t *testing.T) {
 		"go.sum":          {[]string{"go.sum"}, nil, "changed go.sum"},
 		"partition": {
 			nil, func(s *changed.Settings, _ *world) { s.ParallelJobPartitions = []string{"core"} },
-			"the plan from its last pass selects 1 features of core",
+			"the plan from its last pass selects parallel job partition core",
 		},
 		"everything": {nil, func(s *changed.Settings, w *world) {
 			s.ParallelJobPartitions = []string{"runs"}
@@ -190,6 +191,28 @@ func TestUnitEachCoveredChangeRuns(t *testing.T) {
 		d, err := changed.Decide(t.Context(), s, w.tools())
 		if err != nil || !d.Run || len(d.Reasons) != 1 || !strings.Contains(d.Reasons[0], c.want) {
 			t.Errorf("%s: %+v, %v; want a run naming %q", name, d, err, c.want)
+		}
+	}
+}
+
+// A job of named parallel job partitions runs when the plan from its last
+// pass selects one of them, whatever that plan holds for the others, and
+// skips when it selects none of them.
+func TestUnitPartitionsMatchASelectedParallelJobPartition(t *testing.T) {
+	for name, c := range map[string]struct {
+		partitions []string
+		want       []string
+	}{
+		"selected":     {[]string{"runs", "core"}, []string{"the plan from its last pass selects parallel job partition core"}},
+		"not selected": {[]string{"runs", "terraform"}, nil},
+	} {
+		w := passing()
+		w.changed = []string{"test/acceptance/features/core/a.feature"}
+		s := settings()
+		s.Packages, s.ParallelJobPartitions = nil, c.partitions
+		d, err := changed.Decide(t.Context(), s, w.tools())
+		if err != nil || d.Run != (c.want != nil) || !slices.Equal(d.Reasons, c.want) {
+			t.Errorf("%s: %+v, %v; want reasons %q", name, d, err, c.want)
 		}
 	}
 }

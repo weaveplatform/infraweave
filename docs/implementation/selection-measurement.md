@@ -3,6 +3,7 @@
 Head: `f28cb440aa3a90bdb96ce769229e3e35f3a119ee`
 Maps recorded at: `308b3c989161d576737c7b0e70a5a3ef4d41c7e7`
 Command: `infraweave-lab plan measure --commits 30`
+Produced by: the `infraweave-lab` of commit `3f0941a8ecf17afeb328a312a3c56c203cd5a887`, the last that has `plan measure`
 
 Each row replays one product commit of the first-parent history of `Head`
 against the import graph and the one set of maps above, not the commit's own
