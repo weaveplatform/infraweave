@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ContainerReader runs a command in GitLab's container and returns what it
@@ -53,10 +55,12 @@ type HookErrorsReport struct {
 	Deliveries []FailedDelivery `json:"deliveries"`
 	// Error says why the hook logs could not be read.
 	Error string `json:"error,omitempty"`
-	// Exceptions and Sidekiq are the lines of GitLab's logs that name a web
-	// hook, newest last.
-	Exceptions LogExtract `json:"exceptions"`
-	Sidekiq    LogExtract `json:"sidekiq"`
+	// Exceptions, Application and Sidekiq are the lines of GitLab's logs that
+	// name a web hook, newest last. Application is application_json.log, where
+	// the web hook service logs "WebHook Error after ...".
+	Exceptions  LogExtract `json:"exceptions"`
+	Application LogExtract `json:"application"`
+	Sidekiq     LogExtract `json:"sidekiq"`
 }
 
 // FailedDelivery is one hook event GitLab recorded without an HTTP status.
@@ -81,12 +85,16 @@ type LogExtract struct {
 // The logs GitLab's Linux package keeps, and how much of each is searched
 // and kept.
 const (
-	exceptionsLog   = "/var/log/gitlab/gitlab-rails/exceptions_json.log"
-	sidekiqLog      = "/var/log/gitlab/sidekiq/current"
-	logTail         = 5000
-	logLinesKept    = 40
-	logLineBound    = 4000
-	hookLogQueryFmt = `puts WebHookLog.where(id: [%s]).map { |l| { id: l.id, internal_error_message: l.internal_error_message } }.to_json`
+	exceptionsLog  = "/var/log/gitlab/gitlab-rails/exceptions_json.log"
+	applicationLog = "/var/log/gitlab/gitlab-rails/application_json.log"
+	sidekiqLog     = "/var/log/gitlab/sidekiq/current"
+	logTail        = 5000
+	logLinesKept   = 40
+	logLineBound   = 4000
+	// hookLogQueryFmt reads the hook log table directly, so no Rails process
+	// boots. web_hook_logs_daily is the partitioned table GitLab keeps hook
+	// logs in, and the events API's ids are its ids.
+	hookLogQueryFmt = `SELECT COALESCE(json_agg(json_build_object('id', id, 'internal_error_message', internal_error_message)), '[]'::json) FROM web_hook_logs_daily WHERE id IN (%s)`
 )
 
 // failedDeliveries are the events whose response_status is not an HTTP
@@ -134,12 +142,16 @@ func GitLabHookErrors(ctx context.Context, read ContainerReader, hooks []HookEve
 	if read == nil {
 		report.Error = "GitLab's container is not named, so its logs were not read"
 		report.Exceptions = LogExtract{Path: exceptionsLog, Lines: []string{}, Error: report.Error}
+		report.Application = LogExtract{Path: applicationLog, Lines: []string{}, Error: report.Error}
 		report.Sidekiq = LogExtract{Path: sidekiqLog, Lines: []string{}, Error: report.Error}
 		return report
 	}
-	report.readMessages(ctx, read)
+	// The cheap tails run first and the slow message read last, each under its
+	// own deadline, so no read starves another.
 	report.Exceptions = logLines(ctx, read, exceptionsLog, "WebHook")
-	report.Sidekiq = logLines(ctx, read, sidekiqLog, "WebHookWorker")
+	report.Application = logLines(ctx, read, applicationLog, "WebHook Error")
+	report.Sidekiq = logLines(ctx, read, sidekiqLog, "WebHookWorker", "WebHook Error")
+	report.readMessages(ctx, read)
 	return report
 }
 
@@ -148,19 +160,19 @@ func (r *HookErrorsReport) readMessages(ctx context.Context, read ContainerReade
 	for _, d := range r.Deliveries {
 		ids = append(ids, strconv.FormatInt(d.EventID, 10))
 	}
-	raw, err := read(ctx, "gitlab-rails", "runner", fmt.Sprintf(hookLogQueryFmt, strings.Join(ids, ",")))
+	raw, err := readWithin(ctx, read, messageReadBound, "gitlab-psql", "-d", "gitlabhq_production", "-t", "-A", "-c", fmt.Sprintf(hookLogQueryFmt, strings.Join(ids, ",")))
 	if err != nil {
 		r.Error = err.Error()
 		return
 	}
-	// The runner may print warnings before its result; the result is the
+	// psql may print notices before its result; the result is the
 	// last line that is a JSON array.
 	var rows []struct {
 		ID      int64   `json:"id"`
 		Message *string `json:"internal_error_message"` //nolint:tagliatelle // GitLab's column
 	}
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	decodeErr := fmt.Errorf("%w: gitlab-rails runner printed no hook log rows", ErrHook)
+	decodeErr := fmt.Errorf("%w: gitlab-psql printed no hook log rows", ErrHook)
 	for i := len(lines) - 1; i >= 0; i-- {
 		if strings.HasPrefix(strings.TrimSpace(lines[i]), "[") {
 			decodeErr = json.Unmarshal([]byte(lines[i]), &rows)
@@ -181,16 +193,16 @@ func (r *HookErrorsReport) readMessages(ctx context.Context, read ContainerReade
 }
 
 // logLines keeps the last logLinesKept lines of the log's tail that contain
-// match, each cut to logLineBound.
-func logLines(ctx context.Context, read ContainerReader, path, match string) LogExtract {
+// any of matches, each cut to logLineBound.
+func logLines(ctx context.Context, read ContainerReader, path string, matches ...string) LogExtract {
 	out := LogExtract{Path: path, Lines: []string{}}
-	raw, err := read(ctx, "tail", "-n", strconv.Itoa(logTail), path)
+	raw, err := readWithin(ctx, read, tailReadBound, "tail", "-n", strconv.Itoa(logTail), path)
 	if err != nil {
 		out.Error = err.Error()
 		return out
 	}
 	for line := range strings.SplitSeq(string(raw), "\n") {
-		if strings.Contains(line, match) {
+		if slices.ContainsFunc(matches, func(m string) bool { return strings.Contains(line, m) }) {
 			out.Lines = append(out.Lines, line[:min(len(line), logLineBound)])
 		}
 	}
@@ -198,4 +210,21 @@ func logLines(ctx context.Context, read ContainerReader, path, match string) Log
 		out.Lines = out.Lines[len(out.Lines)-logLinesKept:]
 	}
 	return out
+}
+
+// Each container read has its own deadline. A tail is a file read and takes
+// moments; the hook log query starts a database client and has room to be
+// slow. The deadlines are variables so a test can shorten them.
+var (
+	tailReadBound    = 10 * time.Second
+	messageReadBound = 90 * time.Second
+)
+
+// readWithin runs one container read under its own deadline. The deadline
+// derives from ctx without its cancellation or deadline, so a read that ran
+// long, or a caller whose budget is spent, never shortens another read.
+func readWithin(ctx context.Context, read ContainerReader, bound time.Duration, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), bound)
+	defer cancel()
+	return read(ctx, args...)
 }

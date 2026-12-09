@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -46,8 +47,8 @@ func gitlabFakeWithInternalError(t *testing.T) *Native {
 	return &Native{Provider: "gitlab", Host: srv.URL, Namespace: "lab", Repository: "repo", token: "t", client: srv.Client()}
 }
 
-// containerFake answers the three reads GitLabHookErrors makes. A path or
-// "runner" in failing makes that read fail.
+// containerFake answers the four reads GitLabHookErrors makes. A path or
+// "gitlab-psql" in failing makes that read fail.
 func containerFake(failing ...string) (ContainerReader, *[][]string) {
 	var calls [][]string
 	return func(_ context.Context, args ...string) ([]byte, error) {
@@ -62,10 +63,12 @@ func containerFake(failing ...string) (ContainerReader, *[][]string) {
 			}
 		}
 		switch key {
-		case "gitlab-rails":
+		case "gitlab-psql":
 			return []byte("warning: noise\n[{\"id\":10,\"internal_error_message\":\"connection reset by peer leaked-hook-secret\"}]\n"), nil
 		case exceptionsLog:
 			return []byte("{\"class\":\"Other\"}\n{\"class\":\"Gitlab::HTTP::BlockedUrlError\",\"message\":\"WebHook blocked\"}\n"), nil
+		case applicationLog:
+			return []byte("{\"message\":\"unrelated\"}\n{\"message\":\"WebHook Error after 0.06 s: connection reset leaked-hook-secret\"}\n"), nil
 		default:
 			return []byte("noise\n2026-12-08 WebHookWorker JID-1 done\n"), nil
 		}
@@ -99,10 +102,11 @@ func TestUnitFailureEvidenceKeepsGitLabsErrorForAnInternalErrorEvent(t *testing.
 		t.Fatalf("report=%+v", report)
 	}
 	if len(report.Exceptions.Lines) != 1 || !strings.Contains(report.Exceptions.Lines[0], "BlockedUrlError") ||
-		len(report.Sidekiq.Lines) != 1 || !strings.Contains(report.Sidekiq.Lines[0], "WebHookWorker") {
+		len(report.Sidekiq.Lines) != 1 || !strings.Contains(report.Sidekiq.Lines[0], "WebHookWorker") ||
+		len(report.Application.Lines) != 1 || !strings.Contains(report.Application.Lines[0], "WebHook Error after") {
 		t.Fatalf("log lines: exceptions=%+v sidekiq=%+v", report.Exceptions, report.Sidekiq)
 	}
-	if len(*calls) != 3 || !strings.Contains((*calls)[0][2], "WebHookLog.where(id: [10])") {
+	if len(*calls) != 4 || (*calls)[3][0] != "gitlab-psql" || !strings.Contains((*calls)[3][6], "web_hook_logs_daily WHERE id IN (10)") {
 		t.Fatalf("container reads=%v", *calls)
 	}
 	for _, name := range []string{HookEventsFile, SidekiqMetricsFile} {
@@ -112,7 +116,7 @@ func TestUnitFailureEvidenceKeepsGitLabsErrorForAnInternalErrorEvent(t *testing.
 
 func TestUnitFailureEvidenceRecordsAFailedContainerReadAndKeepsTheOtherFiles(t *testing.T) {
 	for name, failing := range map[string][]string{
-		"hook log": {"gitlab-rails"},
+		"hook log": {"gitlab-psql"},
 		"logs":     {exceptionsLog, sidekiqLog},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -147,7 +151,7 @@ func TestUnitFailureEvidenceSaysWhenGitLabsContainerIsNotNamed(t *testing.T) {
 	if err := json.Unmarshal([]byte(readEvidence(t, dir, HookErrorsFile)), &report); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(report.Error, "not named") || len(report.Deliveries) != 1 || report.Sidekiq.Error == "" {
+	if !strings.Contains(report.Error, "not named") || len(report.Deliveries) != 1 || report.Sidekiq.Error == "" || report.Application.Error == "" {
 		t.Fatalf("report=%+v", report)
 	}
 }
@@ -209,5 +213,60 @@ func TestUnitDockerContainerRunsTheCommandInTheContainerAndBoundsItsOutput(t *te
 	}
 	if n, _ := b.Write([]byte("gh")); n != 2 || b.buf.String() != "abcd" {
 		t.Fatalf("kept %q", b.buf.String())
+	}
+}
+
+func TestUnitHookErrorsKeepsTheTailsAndTheMetricsWhenTheMessageReadHangs(t *testing.T) {
+	tailReadBound, messageReadBound = time.Second, 50*time.Millisecond
+	t.Cleanup(func() { tailReadBound, messageReadBound = 10*time.Second, 90*time.Second })
+	fast, _ := containerFake()
+	read := func(ctx context.Context, args ...string) ([]byte, error) {
+		if args[0] == "gitlab-psql" {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		return fast(ctx, args...)
+	}
+	// The caller's budget is already spent, as after slow API reads.
+	spent, cancel := context.WithCancel(t.Context())
+	cancel()
+	dir := filepath.Join(t.TempDir(), "scenario")
+	err := WriteFailureEvidence(spent, dir, nil, gitlabFakeWithInternalError(t), "", read, "leaked-hook-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report HookErrorsReport
+	if err := json.Unmarshal([]byte(readEvidence(t, dir, HookErrorsFile)), &report); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(report.Error, "deadline exceeded") && !strings.Contains(report.Error, "context") {
+		t.Fatalf("the message read recorded no error of its own: %q", report.Error)
+	}
+	if len(report.Exceptions.Lines) != 1 || report.Exceptions.Error != "" ||
+		len(report.Application.Lines) != 1 || report.Application.Error != "" ||
+		len(report.Sidekiq.Lines) != 1 || report.Sidekiq.Error != "" {
+		t.Fatalf("a hung message read cost a tail: %+v", report)
+	}
+	if !strings.Contains(readEvidence(t, dir, SidekiqMetricsFile), "{}") {
+		t.Fatal("no Sidekiq metrics")
+	}
+}
+
+func TestUnitHookErrorsKeepsTheMessageWhenATailHangs(t *testing.T) {
+	tailReadBound = 50 * time.Millisecond
+	t.Cleanup(func() { tailReadBound = 10 * time.Second })
+	fast, _ := containerFake()
+	read := func(ctx context.Context, args ...string) ([]byte, error) {
+		if args[0] == "tail" {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		return fast(ctx, args...)
+	}
+	hooks := []HookEventLog{{ID: 3, Events: []map[string]any{{"id": float64(10), "response_status": "internal error"}}}}
+	report := GitLabHookErrors(t.Context(), read, hooks)
+	if report.Deliveries[0].InternalErrorMessage == "" || report.Exceptions.Error == "" ||
+		report.Application.Error == "" || report.Sidekiq.Error == "" {
+		t.Fatalf("report=%+v", report)
 	}
 }
