@@ -49,12 +49,9 @@
 // one scenario per CPU of the lab cluster's node, whose Pods every scenario
 // shares; BootstrapImage imports the bootstrap image into that node and
 // NodeImage pulls a runner image there before a scenario's controllers
-// start. A failed scenario leaves its evidence in out/<scenario>/. With
-// EnvFeatureCoverage set, every process a scenario starts writes coverage
-// to its feature's directory (FeatureCover) and every process several
-// features share to SharedCoverDir, and a godog formatter records the
-// package of each step definition a feature's steps match (StepPackage)
-// in FeatureStepsFile.
+// start. A failed scenario leaves its evidence in out/<scenario>/. Every
+// process the suite starts writes coverage to the suite's coverage
+// directory.
 //
 // ref: decision 0016
 //

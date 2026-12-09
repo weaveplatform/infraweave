@@ -14,11 +14,11 @@
 //   - matrix prints the acceptance CI matrix as compact JSON, every pull
 //     request partition as a shard naming its capability profile and
 //     parallel job partition, with the go-acceptance-packages shard first
-//     under --fips, and only what a plan selects under --plan, each
-//     partition listing its selected features;
-//   - plan prints the features by parallel job partition, the capability
-//     profiles, images, FIPS shards and Go jobs a change selects, as JSON
-//     of schema 2 (the subpackage plan);
+//     under --fips, and only the parallel job partitions a plan names
+//     under --plan, each run whole;
+//   - plan prints the parallel job partitions, capability profiles,
+//     images, FIPS shards and Go jobs a change selects, as JSON of schema
+//     3 (the subpackage plan);
 //   - run --hosting-environment <hosting-environment> --capability-profile
 //     <capability-profile> runs a capability profile on its provisioned test
 //     infrastructure, or on --provisioned-test-infrastructure, and is what make accept and make accept-go-packages
@@ -27,31 +27,23 @@
 //     --parallel-job-partition, any other through TestE2EFeatures against
 //     its infrastructure's deployment, and go-acceptance-packages, which runs
 //     go-packages, over every package on Go's test cache; --plan keeps
-//     what a plan selects, --features runs exactly the listed feature
-//     files, --tags narrows the scenarios, --record-features writes the
-//     run's feature map, features.json, into the run directory, per
-//     feature on containers and per capability profile elsewhere (the subpackage
-//     featuremap), and --fips and --stress set what the
-//     Makefile sets (the subpackage scenario);
-//   - maps features -o features.json [--base <directory>] <fragment>...
-//     joins the parallel job partitions' and capability profiles' recorded
-//     feature maps into one, with main's entries for the features and
-//     capability profiles the run skipped,
-//     and maps reads -o
-//     reads.json --commit <commit> [--base <directory>] <directory>
-//     merges the reads recorded runs wrote into the read map, with an
-//     entry for every tested package; maps fetch -o <directory> <commit>
-//     downloads the maps of a commit or its newest first parent that has
-//     them, and maps publish -o <directory> --commit <commit> [--misses
-//     <file>]... rekeys a landed run's maps to main's commit and joins the
-//     confirmed misses' paths (the subpackage featuremap); maps check
-//     fails when the newest maps are stale or miss a package or feature of
-//     HEAD (the subpackage drift);
+//     what a plan selects, always whole, --features runs exactly the
+//     listed feature files, --tags narrows the gherkin feature scenarios,
+//     and --fips and --stress set what the Makefile sets (the subpackage
+//     acceptancerun);
+//   - maps reads -o reads.json --commit <commit> [--base <directory>]
+//     <directory> merges the reads recorded runs wrote into the read map,
+//     with an entry for every tested package; maps fetch -o <directory>
+//     <commit> downloads the read map of a commit or its newest first
+//     parent that has one, and maps publish -o <directory> --commit
+//     <commit> rekeys a landed run's read map to main's commit (the
+//     subpackage readmap); maps check fails when the newest read map is
+//     stale or misses a tested package of HEAD (the subpackage drift);
 //   - misses --results <directory> --base-results <directory> --base
 //     <commit> compares a pull request's failed features with their rerun
 //     on its base, a feature that fails on both being a confirmed
-//     selection miss, with the paths changed since its last pass, and
-//     misses rerun lists the reruns the base needs (the subpackage
+//     selection miss, with the capability profile, parallel job
+//     partition and FIPS mode that ran it, and misses rerun lists the reruns the base needs (the subpackage
 //     misses);
 //   - up --hosting-environment <hosting-environment> --capability-profile
 //     <capability-profile> provisions its infrastructure, or
@@ -150,7 +142,7 @@
 // errors and run's progress lines go to standard error, prefixed
 // infraweave-lab:. --config names a YAML file to read; matrix reads the
 // plan file --plan names. capability-profile and matrix write nothing; plan runs git, go and gh, and reaches the network to
-// fetch the selection maps. run runs git and go from the repository
+// fetch the read map. run runs git and go from the repository
 // holding the working directory, writes coverage to cover/accept or
 // cover/go-acceptance-packages, or below the run directory, and the log and result.json
 // to the run directory, by default
@@ -161,8 +153,8 @@
 // files. The tunnel, app and tls commands write the
 // owner-only files their subpackages describe; tunnel install downloads
 // the pinned cloudflared, tunnel run starts it, and app restore calls the
-// GitHub API. maps check runs git, go and gh, and misses reads the plans
-// and results it is given; neither writes anything but misses' --output.
+// GitHub API. maps check runs git, go and gh, and misses reads the results
+// it is given; neither writes anything but misses' --output.
 // bootstrap runs Terraform and gh and calls AWS and the GitHub API, as
 // its subpackage describes.
 //
@@ -172,10 +164,10 @@
 // a capability profile, test/lab/capabilityprofile for the capability
 // profiles and partitions, the subpackages
 // app (over test/lab/githubapp), baseline, bootstrap, changed, command,
-// deployedserver, drift, evidence, featuremap, fipsgate, gocache,
+// deployedserver, drift, evidence, fipsgate, gocache,
 // hostedvcsproviders, issue, journal, kube, localdockerservices,
 // localk3scluster, localtestcontainers, misses, mtimes, onboard,
-// perpackage, pki, password, plan, acceptancerun, terraform, testinfrastructure,
+// perpackage, pki, password, plan, readmap, acceptancerun, terraform, testinfrastructure,
 // trace and tunnel for their commands, test/deps for the
 // deployment manifest, and internal/platform/buildinfo for the version.
 // tools/infraweave-lab runs Execute. It may import test/deps,

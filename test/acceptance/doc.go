@@ -33,9 +33,6 @@
 // or, and and not there too. INFRAWEAVE_ACCEPT_FEATURES lists the feature
 // directories and files to read, joined by ";" on every operating system. A run
 // narrowed by either that selects no scenario fails, naming both.
-// INFRAWEAVE_ACCEPT_FEATURE_COVERAGE=1 gives each feature's processes a
-// GOCOVERDIR of their own below the coverage directory, from which
-// infraweave-lab run --record-features writes the feature map.
 // TestE2EFeatures runs the same features against the deployment of an
 // infraweave-lab run, which INFRAWEAVE_LAB_MANIFEST names, on the target
 // its capability profile names; without the manifest or a Docker daemon it

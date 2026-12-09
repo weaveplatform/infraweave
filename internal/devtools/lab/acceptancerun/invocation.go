@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
@@ -42,8 +41,6 @@ const (
 	EnvBinary           = "INFRAWEAVE_ACCEPT_BINARY"
 	EnvRequireDocker    = "INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"
 	EnvStress           = "INFRAWEAVE_ACCEPT_STRESS"
-	// EnvFeatureCoverage is featuremap's: each feature's coverage apart.
-	EnvFeatureCoverage = featuremap.EnvFeatureCoverage
 )
 
 // FeatureSeparator joins the paths EnvFeatures lists on every operating
@@ -116,10 +113,6 @@ type Options struct {
 	Manifest string
 	// Environ is the environment infraweave-lab was started with.
 	Environ []string
-	// RecordFeatures writes the run's feature map into Directory: each
-	// feature's coverage apart on local-testcontainers, the whole run's as
-	// the suite's entry on any other.
-	RecordFeatures bool
 	// All runs a suite of kind packages with Go's test cache off and its
 	// tests shuffled; a features suite always runs with -count=1.
 	All bool
@@ -155,14 +148,11 @@ type Invocation struct {
 	// Lab is set for a run against a provisioned infrastructure's deployment, which
 	// reads the deployment manifest instead of starting the services.
 	Lab bool
-	// Record is set when the run records each feature's coverage apart;
-	// RecordCapabilityProfile when it records the whole run's as the suite's entry.
-	Record, RecordCapabilityProfile bool
 }
 
 // owned are the variables a run sets itself; Environ's values are dropped.
 var owned = []string{
-	EnvGherkinPlacement, EnvTags, EnvFeatures, EnvCucumber, EnvOut, EnvBinary, deployment.EnvManifest, "GOWORK", EnvFeatureCoverage,
+	EnvGherkinPlacement, EnvTags, EnvFeatures, EnvCucumber, EnvOut, EnvBinary, deployment.EnvManifest, "GOWORK",
 }
 
 // Entry is the test function that runs a features suite on platform p.
@@ -210,16 +200,6 @@ func Build(o Options) (Invocation, error) {
 	if inv.Lab || !slices.Equal(features, []string{DefaultFeatures}) {
 		set[EnvFeatures] = strings.Join(features, FeatureSeparator)
 	}
-	switch {
-	case !o.RecordFeatures:
-	case inv.Lab:
-		// A lab deployment's servers are not the harness's subprocesses,
-		// so the run's coverage has no feature: it is the suite's.
-		inv.RecordCapabilityProfile = true
-	default:
-		inv.Record = true
-		set[EnvFeatureCoverage] = "1"
-	}
 	if inv.Lab {
 		inv.Args = []string{"test", "-v", "-count=1", "-run", "^" + inv.Entry + "$", "-timeout=20m"}
 		inv.Cover = filepath.Join(o.Directory, CoverProvisioned)
@@ -246,9 +226,9 @@ func Build(o Options) (Invocation, error) {
 }
 
 func buildPackages(o Options) (Invocation, error) {
-	if o.Platform != capabilityprofile.InfrastructureLocalTestcontainers || o.Tags != "" || len(o.Features) > 0 || o.Manifest != "" || o.RecordFeatures ||
+	if o.Platform != capabilityprofile.InfrastructureLocalTestcontainers || o.Tags != "" || len(o.Features) > 0 || o.Manifest != "" ||
 		o.ParallelJobPartition != "" {
-		return Invocation{}, fmt.Errorf("%w: suite %s runs packages on platform %s, without tags, features, a deployment or a feature record",
+		return Invocation{}, fmt.Errorf("%w: suite %s runs packages on platform %s, without tags, features or a deployment",
 			ErrOptions, o.Suite.ID(), capabilityprofile.InfrastructureLocalTestcontainers)
 	}
 	inv := Invocation{

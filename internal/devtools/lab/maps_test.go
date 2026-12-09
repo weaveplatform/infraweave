@@ -3,29 +3,19 @@ package lab
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/drift"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
-	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 // The maps commands read the repository that holds the checker's
-// directory: its tested packages, its feature files, and main's maps at a
-// commit or the newest of its first parents, as plan looks them up.
+// directory: its tested packages, and main's read map at a commit or the
+// newest of its first parents, as plan looks it up.
 func TestUnitMapsReadTheRepositoryOfTheirDirectory(t *testing.T) {
 	root := t.TempDir()
-	feature := filepath.Join(root, "test", "acceptance", "features", "stacks", "create.feature")
-	if err := os.MkdirAll(filepath.Dir(feature), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(feature, []byte("Feature: create\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	head, parent := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	var listed []string
 	checker := drift.Checker{
@@ -65,18 +55,6 @@ func TestUnitMapsReadTheRepositoryOfTheirDirectory(t *testing.T) {
 	if tested, err := r.Tested(t.Context()); err != nil || !slices.Equal(tested, []string{"internal/a"}) {
 		t.Errorf("Tested = %v, %v", tested, err)
 	}
-	if features, err := r.Features(t.Context()); err != nil || !slices.Equal(features, []string{"features/stacks/create.feature"}) {
-		t.Errorf("Features = %v, %v", features, err)
-	}
-	checker.Catalog = capabilityprofile.Load
-	if suites, err := mapsRepository(checker).Suites(t.Context()); err != nil || !slices.Contains(suites, "local-machine/kubernetes-worker-execution") ||
-		!slices.Contains(suites, "local-machine/product-feature-acceptance") {
-		t.Errorf("Suites = %v, %v", suites, err)
-	}
-	checker.Catalog = func() (*capabilityprofile.Catalog, error) { return nil, errors.New("no suites") }
-	if _, err := mapsRepository(checker).Suites(t.Context()); err == nil || !strings.Contains(err.Error(), "the suites") {
-		t.Errorf("Suites without a catalog = %v", err)
-	}
 	if _, err := r.Fetch(t.Context(), head); !errors.Is(err, selection.ErrMaps) || !slices.Equal(listed, []string{head, parent}) {
 		t.Errorf("Fetch without maps = %v, listing %v", err, listed)
 	}
@@ -86,9 +64,8 @@ func TestUnitMapsReadTheRepositoryOfTheirDirectory(t *testing.T) {
 	checker.Dir = "elsewhere"
 	outside := mapsRepository(checker)
 	for name, call := range map[string]func() error{
-		"Tested":   func() error { _, err := outside.Tested(t.Context()); return err },
-		"Features": func() error { _, err := outside.Features(t.Context()); return err },
-		"Fetch":    func() error { _, err := outside.Fetch(t.Context(), head); return err },
+		"Tested": func() error { _, err := outside.Tested(t.Context()); return err },
+		"Fetch":  func() error { _, err := outside.Fetch(t.Context(), head); return err },
 	} {
 		if err := call(); err == nil || !strings.Contains(err.Error(), "find the repository") {
 			t.Errorf("%s outside a repository = %v", name, err)

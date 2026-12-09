@@ -118,11 +118,7 @@ func (r *run) cleanup(t *testing.T) (journal.Cleanup, hostedvcsproviders.Cleanup
 
 func TestUnitAVCSRunRefusesTheFeatureOptionsItDoesNotTake(t *testing.T) {
 	r := newRun(t, newProvider(), &hostedvcsproviderstest.Store{})
-	r.o.RecordFeatures = true
-	if _, err := r.suite(t); !errors.Is(err, hostedvcsproviders.ErrPlatform) {
-		t.Errorf("--record-features = %v", err)
-	}
-	r.o.RecordFeatures, r.o.Features = false, []string{"features/vcs/sources.feature"}
+	r.o.Features = []string{"features/vcs/sources.feature"}
 	if _, err := r.suite(t); !errors.Is(err, hostedvcsproviders.ErrPlatform) || !strings.Contains(err.Error(), "sources, webhooks, feedback") {
 		t.Errorf("--features = %v", err)
 	}

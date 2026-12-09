@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -40,10 +39,6 @@ type Shard struct {
 	// empty for GoAcceptancePackages.
 	ParallelJobPartition string `json:"parallelJobPartition,omitempty"`
 	Timeout              int    `json:"timeout"`
-	// Features are the feature files, relative to test/acceptance and
-	// comma separated, the shard runs; empty runs its whole parallel job
-	// partition.
-	Features string `json:"features,omitempty"`
 }
 
 // JobBudget is every shard's Actions budget in minutes: the sixty-minute
@@ -55,9 +50,9 @@ const JobBudget = 75
 // Matrix is the GitHub Actions matrix of the acceptance shards:
 // go-acceptance-packages first under FIPS, where it is a shard of the
 // matrix (without FIPS it is a job of its own), then every parallel job
-// partition in placement order. With a plan that does not select everything, it keeps
-// each partition only with the features the plan selects in it, which the
-// shard lists; under FIPS it keeps no shard unless the plan selects FIPS,
+// partition in placement order. With a plan that does not select
+// everything, it keeps each parallel job partition the plan names, which
+// the shard runs whole; under FIPS it keeps no shard unless the plan selects FIPS,
 // and then go-acceptance-packages, which runs on Go's test cache, beside
 // those partitions.
 func Matrix(p *capabilityprofile.Placement, fips bool, pl *plan.Plan) map[string][]Shard {
@@ -71,16 +66,8 @@ func Matrix(p *capabilityprofile.Placement, fips bool, pl *plan.Plan) map[string
 	}
 	for _, q := range p.ParallelJobPartitions {
 		s := Shard{Shard: q.Name, CapabilityProfile: ProductFeatureAcceptance, ParallelJobPartition: q.Name, Timeout: JobBudget}
-		if narrow {
-			i := slices.IndexFunc(pl.Features.ParallelJobPartitions, func(f plan.ParallelJobPartition) bool { return f.Name == q.Name })
-			if i < 0 || len(pl.Features.ParallelJobPartitions[i].Entries) == 0 {
-				continue
-			}
-			names := make([]string, 0, len(pl.Features.ParallelJobPartitions[i].Entries))
-			for _, e := range pl.Features.ParallelJobPartitions[i].Entries {
-				names = append(names, e.Name)
-			}
-			s.Features = strings.Join(names, ",")
+		if narrow && !slices.ContainsFunc(pl.Features.ParallelJobPartitions, func(e plan.Entry) bool { return e.Name == q.Name }) {
+			continue
 		}
 		jobs = append(jobs, s)
 	}
@@ -95,11 +82,11 @@ func newMatrix() *cobra.Command {
 			"of JSON, {\"include\": [...]}: every pull request partition of\n" +
 			"test/lab/hosting-environments/gherkin-placement.yaml in placement order, each with a 75-minute job\n" +
 			"budget. --fips prints the certified FIPS jobs' matrix, which puts the\n" +
-			"go-acceptance-packages shard first. --plan keeps only what a plan selects: each partition with a\n" +
-			"selected feature, listing those features; under --fips, nothing unless the plan\n" +
+			"go-acceptance-packages shard first. --plan keeps only what a plan selects: each\n" +
+			"parallel job partition the plan names, which its shard runs whole; under --fips, nothing unless the plan\n" +
 			"selects FIPS, and then the go-acceptance-packages shard, which runs on Go's test cache, beside\n" +
 			"those partitions. A plan that selects everything keeps every shard, and one that\n" +
-			"selects nothing prints {\"include\":[]}. It reads the embedded suite files and the\n" +
+			"selects nothing prints {\"include\":[]}. It reads the embedded capability profile files and the\n" +
 			"plan alone, and writes nothing.",
 		Example: "  infraweave-lab matrix\n" +
 			"  infraweave-lab matrix --fips\n\n" +

@@ -43,9 +43,6 @@ func (p *Provisioner) RunSuite(ctx context.Context, l acceptancerun.Lab, o accep
 		return result, fmt.Errorf("%w: %w", ErrPlatform, err)
 	}
 	result.Revision, result.Dirty = revision, len(changed) > 0
-	if o.RecordFeatures {
-		return result, fmt.Errorf("%w records no feature map: its coverage is the vcs suite's entry of main's baseline", ErrPlatform)
-	}
 	if len(o.Features) > 0 {
 		return result, fmt.Errorf("%w runs its feature files, %s, each on a deployment of its own; --tags narrows them", ErrPlatform, strings.Join(Phases, ", "))
 	}

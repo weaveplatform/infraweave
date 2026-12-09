@@ -17,7 +17,7 @@
 // below; a walk of the root therefore also records each top-level
 // directory it enters. A file read never records the root.
 //
-// Merge turns the recorded lines into the read map, reads.json: schema 1,
+// Merge turns the recorded lines into the read map, reads.json: schema 3,
 // the commit, and for each package directory the files its tests read and
 // the directories they walked.
 //

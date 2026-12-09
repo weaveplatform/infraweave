@@ -55,7 +55,7 @@ type Provisioner interface {
 
 // Finisher is a platform with work between a run's passing scenarios and
 // Down, such as copying a deployed server's coverage out of it while it
-// still runs; its scenarios' feature map then credits that coverage. Down
+// still runs, so the capability profile's coverage holds it. Down
 // finishes a run whose scenarios ended first.
 type Finisher interface {
 	Finish(ctx context.Context, r Run) error
