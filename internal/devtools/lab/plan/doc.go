@@ -85,7 +85,12 @@
 // 50 first-parent ancestors that has one, through gh.
 // The command prints the plan as JSON or text, or with --explain the chain
 // of reasons for one entry, fips or a changed path, to standard output.
-// Nothing is written to the repository.
+// --read renders a stored plan instead of planning, and the formats
+// github-output and github-summary render the plan for the gate workflow:
+// one name=value line per output its jobs read, and the table of its job
+// summary. Matrix and GateJobs, which those outputs and the Quality
+// gate's expression are built from, are in this package. Nothing is
+// written to the repository.
 //
 // # Dependencies
 //

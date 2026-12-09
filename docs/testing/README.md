@@ -327,21 +327,22 @@ capability profile, `<hosting environment> · <capability profile>`, then
 `TestUnitCITestJobNamesFollowTheTaxonomy` holds every test job to that
 grammar. The Go unit tests are named `go-unit-tests · <dimension>=<value>`.
 
-- `go-unit-tests · os=<system>`, on three systems, and
-  `local-machine · go-acceptance-packages` run every package on the cache
-  restored from `main` when the plan selects the Go tests;
-- `Lint (blocking)`, `Cross-compile` and `govulncheck`, and
-  `Worker artifacts` run when the plan selects `lint`, `build` and
-  `workers`;
-- `Spacelift reference up to date` and `Generated code up to date` run on
-  every pull request;
-- `local-machine · product-feature-acceptance · parallel-job-partition=<parallel job partition>`
-  and
-  `local-machine · <capability profile> · fips=true[ · parallel-job-partition=<parallel job partition>]`
-  take the matrix `infraweave-lab matrix [--fips] --plan plan.json`
-  prints;
-- `local-machine · <capability profile>` runs the
-  `local-machine/policy-workflows` and
+- `unit` (`go-unit-tests · os=<system>`), on three systems, and
+  `go-acceptance-packages` (`local-machine · go-acceptance-packages`) run
+  every package on the cache restored from `main` when the plan selects
+  the Go tests;
+- `lint`, `build` and `vuln`, and `worker-artifacts` run when the plan
+  selects `lint`, `build` and `workers`;
+- `reference` (`Spacelift reference up to date`) and `generated`
+  (`Generated code up to date`) run on every pull request;
+- `product-feature-acceptance`
+  (`local-machine · product-feature-acceptance · parallel-job-partition=<parallel job partition>`)
+  and `fips-tests`
+  (`local-machine · <capability profile> · fips=true[ · parallel-job-partition=<parallel job partition>]`)
+  take the matrices the plan's `parallel-job-partitions` and
+  `fips-parallel-job-partitions` outputs hold;
+- `local-machine-capability-profile` (`local-machine · <capability profile>`)
+  runs the `local-machine/policy-workflows` and
   `local-machine/kubernetes-worker-execution` capability profiles the
   plan's `capabilityProfiles` lists, as `local-machine · policy-workflows`
   and `local-machine · kubernetes-worker-execution`, and
@@ -363,9 +364,17 @@ grammar. The Go unit tests are named `go-unit-tests · <dimension>=<value>`.
 - `selection maps` records the run's reads, `miss report` runs when a job
   failed, and `timings` writes each job's queue and run time.
 
-A job with nothing selected is skipped. `Quality gate` fails when any job
-it needs failed or was cancelled, and passes a skipped job only when the
-plan selected nothing for it.
+A job with nothing selected is skipped. The `plan` job writes its outputs
+and its summary with `infraweave-lab plan --read plan.json --format
+github-output` and `--format github-summary`: one `name=value` line per
+output, among them the matrices, the booleans each job's `if` reads and
+`skippable`, a JSON object that is true for each gate job the plan lets be
+skipped. `Quality gate` has one step that fails, under an expression
+`plan.GateExpression` builds from `plan.GateJobs`, the one list where a gate
+job is registered: it fails when any job it needs failed or was cancelled,
+and passes a skipped job only when `skippable` says the plan selected
+nothing for it; a job with no `skippable` entry must succeed. When `plan`
+itself fails, no job is skippable and the gate fails.
 
 Every run records what the next plan reads: its `go-unit-tests · os=<system>`
 and `local-machine · go-acceptance-packages` jobs set
