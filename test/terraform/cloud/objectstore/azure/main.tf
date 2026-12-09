@@ -1,8 +1,8 @@
-# The Azure side of decision 0016's objectstore-cloud job: one storage
+# The Azure side of decision 0016's object-storage-drivers job: one storage
 # account with no shared keys whose blobs are deleted a day after they are
 # written, and two user-assigned identities with decision 0020's grants for
 # serve (writer) and scheduler (deleter), which only a job in the
-# repository's objectstore-cloud environment can sign in as, through
+# repository's object-storage-drivers environment can sign in as, through
 # GitHub's OIDC token. Nothing is registered in the tenant's directory.
 
 locals {
@@ -67,7 +67,7 @@ resource "azurerm_role_definition" "objectstore" {
   for_each    = local.data_actions
   name        = "infraweave object store ${each.key}"
   scope       = azurerm_storage_account.objectstore.id
-  description = "Decision 0020's object store grants for the ${each.key} identity of infraweave's objectstore-cloud job."
+  description = "Decision 0020's object store grants for the ${each.key} identity of infraweave's object-storage-drivers job."
 
   permissions {
     actions      = ["Microsoft.Storage/storageAccounts/blobServices/generateUserDelegationKey/action"]
@@ -86,7 +86,7 @@ resource "azurerm_user_assigned_identity" "objectstore" {
 
 resource "azurerm_federated_identity_credential" "github" {
   for_each                  = local.data_actions
-  name                      = "github-objectstore-cloud"
+  name                      = "github-object-storage-drivers"
   user_assigned_identity_id = azurerm_user_assigned_identity.objectstore[each.key].id
   issuer                    = "https://token.actions.githubusercontent.com"
   audience                  = ["api://AzureADTokenExchange"]

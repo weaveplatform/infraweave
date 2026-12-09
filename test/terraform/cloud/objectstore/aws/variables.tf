@@ -11,9 +11,9 @@ variable "github_oidc_provider_arn" {
 }
 
 variable "subject" {
-  description = "The token subject that may assume the roles: the repository's immutable prefix (owner and repository IDs) and the objectstore-cloud environment, whose branch rule admits only main."
+  description = "The token subject that may assume the roles: the repository's immutable prefix (owner and repository IDs) and the object-storage-drivers environment, whose deployment branch rule admits main and cloud-run/*."
   type        = string
-  default     = "repo:weaveplatform@336817058/infraweave@1436683462:environment:objectstore-cloud"
+  default     = "repo:weaveplatform@336817058/infraweave@1436683462:environment:object-storage-drivers"
 }
 
 variable "landing_zone_role_arn" {

@@ -133,7 +133,7 @@ var workflowSecret = regexp.MustCompile(`secrets\.([A-Z][A-Z0-9_]*)`)
 func TestUnitTheMappingCoversEverySecretTheCloudWorkflowsRead(t *testing.T) {
 	_, roots := repositoryMapping(t).Environments()
 	for workflow, env := range map[string]string{
-		".github/workflows/objectstore-cloud.yml": "objectstore-cloud",
+		".github/workflows/objectstore-cloud.yml": "object-storage-drivers",
 	} {
 		raw, err := repofiles.Read(t, workflow)
 		if err != nil {
