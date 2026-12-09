@@ -1,10 +1,11 @@
 # The AWS identity of the managed cloud worker batches: one role that only a
-# job in the repository's workers-cloud environment can assume, through
-# GitHub's OIDC token, for up to four hours. It may create and destroy EKS
-# clusters, node groups, access entries and Pod Identity associations, their
-# VPC networking and log groups, the IAM roles they need, and the platform
-# platform.tf grants, in one region, and read the quotas and ownership tags
-# preflight and cleanup check. No access key is created.
+# job in the repository's managed-cloud-platform environment can assume,
+# through GitHub's OIDC token, for up to four hours. It may create and
+# destroy EKS clusters, node groups, access entries and Pod Identity
+# associations, their VPC networking and log groups, the IAM roles they
+# need, and the platform platform.tf grants, in one region, and read the
+# quotas and ownership tags preflight and cleanup check. No access key is
+# created.
 #
 # Every role the role creates must sit under iam_path, start with
 # name_prefix and carry the permissions boundary below, which caps what an

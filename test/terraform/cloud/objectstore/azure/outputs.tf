@@ -1,4 +1,5 @@
-# The values the objectstore-cloud workflow reads as its environment's secrets.
+# The values the objectstore-cloud.yml workflow reads as its environment's
+# secrets.
 
 output "account_url" {
   value = azurerm_storage_account.objectstore.primary_blob_endpoint

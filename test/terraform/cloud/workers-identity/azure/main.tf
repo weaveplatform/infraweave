@@ -1,11 +1,11 @@
 # The Azure identity of the managed cloud worker batches: one user-assigned
-# identity that only a job in the repository's workers-cloud environment can
-# sign in as, through GitHub's OIDC token. It builds AKS clusters, their
-# networks and their managed identities in one dedicated resource group,
-# assigns a fixed set of roles there, and reads the quota, resource and
-# cluster inventory preflight and cleanup check across the subscription.
-# platform.tf adds the group platform/azure builds in. Nothing is
-# registered in the tenant's directory.
+# identity that only a job in the repository's managed-cloud-platform
+# environment can sign in as, through GitHub's OIDC token. It builds AKS
+# clusters, their networks and their managed identities in one dedicated
+# resource group, assigns a fixed set of roles there, and reads the quota,
+# resource and cluster inventory preflight and cleanup check across the
+# subscription. platform.tf adds the group platform/azure builds in.
+# Nothing is registered in the tenant's directory.
 
 locals {
   subscription = "/subscriptions/${var.subscription_id}"
@@ -33,7 +33,7 @@ resource "azurerm_user_assigned_identity" "ci" {
 }
 
 resource "azurerm_federated_identity_credential" "github" {
-  name                      = "github-workers-cloud"
+  name                      = "github-managed-cloud-platform"
   user_assigned_identity_id = azurerm_user_assigned_identity.ci.id
   issuer                    = "https://token.actions.githubusercontent.com"
   audience                  = ["api://AzureADTokenExchange"]
