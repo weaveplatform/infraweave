@@ -1,5 +1,5 @@
 variable "project_id" {
-  description = "The dedicated lab project the managed cloud worker batches use: landing-zone/gcp's project_id output. The service account's GKE and network roles reach every cluster and network in it."
+  description = "The dedicated lab project the managed cloud worker runs use: landing-zone/gcp's project_id output. The service account's GKE and network roles reach every cluster and network in it."
   type        = string
 }
 

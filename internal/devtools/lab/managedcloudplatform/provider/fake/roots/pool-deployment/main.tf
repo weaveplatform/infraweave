@@ -9,7 +9,7 @@ terraform {
 }
 
 variable "ownership" {
-  type = object({ owner = string, batch = string, expires_at = string, labels = map(string) })
+  type = object({ owner = string, hosting_environment = string, expires_at = string, labels = map(string) })
 }
 variable "cloud" {
   type = object({ provider = string, identifiers = map(string) })
@@ -76,12 +76,12 @@ resource "terraform_data" "failure" {
 
 output "hosting" {
   value = {
-    schema     = 1
-    kind       = "worker-hosting"
-    batch      = var.ownership.batch
-    expires_at = var.ownership.expires_at
-    owner      = var.reported_owner != "" ? var.reported_owner : var.ownership.owner
-    cloud      = var.cloud
+    schema              = 1
+    kind                = "worker-hosting"
+    hosting_environment = var.ownership.hosting_environment
+    expires_at          = var.ownership.expires_at
+    owner               = var.reported_owner != "" ? var.reported_owner : var.ownership.owner
+    cloud               = var.cloud
     cluster = {
       id                 = var.cluster_stage.id
       name               = var.cluster_stage.name

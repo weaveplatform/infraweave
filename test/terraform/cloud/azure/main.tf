@@ -25,7 +25,7 @@ locals {
 }
 
 # The platform's own group, or the one workers-identity/azure grants its
-# CI identity, which outlives the batch.
+# CI identity, which outlives the run.
 resource "azurerm_resource_group" "platform" {
   count    = var.resource_group_name == null ? 1 : 0
   name     = "${local.owner}-platform"

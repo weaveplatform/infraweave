@@ -1,10 +1,10 @@
 variable "ownership" {
-  description = "The lab owner, batch, RFC 3339 expiry and labels. Every resource carries the labels as tags through the caller's provider default_tags; the owner names nothing here, so two owners never collide through it."
+  description = "The lab owner, hosting_environment, RFC 3339 expiry and labels. Every resource carries the labels as tags through the caller's provider default_tags; the owner names nothing here, so two owners never collide through it."
   type = object({
-    owner      = string
-    batch      = string
-    expires_at = string
-    labels     = map(string)
+    owner               = string
+    hosting_environment = string
+    expires_at          = string
+    labels              = map(string)
   })
 }
 

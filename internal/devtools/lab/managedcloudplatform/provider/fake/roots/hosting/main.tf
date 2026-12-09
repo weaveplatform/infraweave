@@ -9,7 +9,7 @@ terraform {
 }
 
 variable "ownership" {
-  type = object({ owner = string, batch = string, expires_at = string, labels = map(string) })
+  type = object({ owner = string, hosting_environment = string, expires_at = string, labels = map(string) })
 }
 variable "provider_name" { type = string }
 variable "domain_name" { type = string }
@@ -70,12 +70,12 @@ resource "terraform_data" "failure" {
 
 output "platform" {
   value = {
-    schema     = 1
-    kind       = "platform"
-    provider   = var.provider_name
-    owner      = var.ownership.owner
-    batch      = var.ownership.batch
-    public_url = "https://${var.domain_name}"
+    schema              = 1
+    kind                = "platform"
+    provider            = var.provider_name
+    owner               = var.ownership.owner
+    hosting_environment = var.ownership.hosting_environment
+    public_url          = "https://${var.domain_name}"
   }
 }
 

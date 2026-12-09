@@ -1,10 +1,10 @@
 variable "ownership" {
-  description = "The lab owner, batch, RFC 3339 expiry and labels. Every resource that takes labels carries them, with the characters Google labels refuse turned into underscores; the owner names nothing here, so two owners never collide through it."
+  description = "The lab owner, hosting_environment, RFC 3339 expiry and labels. Every resource that takes labels carries them, with the characters Google labels refuse turned into underscores; the owner names nothing here, so two owners never collide through it."
   type = object({
-    owner      = string
-    batch      = string
-    expires_at = string
-    labels     = map(string)
+    owner               = string
+    hosting_environment = string
+    expires_at          = string
+    labels              = map(string)
   })
 
   # Google label values admit only lowercase letters, digits, underscores
