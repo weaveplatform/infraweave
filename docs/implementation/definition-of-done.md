@@ -29,7 +29,7 @@ until then the row is a rule reviewers apply by hand.
 | Determinism | From P1b: forbidigo rejects `time.Sleep` in `_test.go` files and in the test code under `test/`; waiting goes through `deps.Eventually` or `testing/synctest` |
 | Unit | `make test`: unit tests with `-race` on `ubuntu-latest`, `macos-latest` and `windows-latest`, on Go's test cache restored from `main`, coverage written to `cover/unit`; `make test ALL=1` and `make gate` add `-count=1 -shuffle=on` locally, and CI never shuffles ([D-AA](../research/decisions/0016-testing-and-acceptance.md)). From P1c, it selects `-run '^TestUnit'` across every package |
 | Test names | From P1c: `TestUnitTestNames` fails on a top-level `Test` function that is neither `TestUnit…` nor `TestAcc…` |
-| Acceptance | `make accept`: the godog features in `test/acceptance/features` on `ubuntu-latest`, coverage written to `cover/accept`. From P1c, `TestAccFeatures` runs the built `cmd/infraweave` as a subprocess against containers started by testcontainers-go, with `INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1`, split into the `accept-core`, `accept-runs` and `accept-integrations` jobs |
+| Acceptance | `make accept`: the godog features in `test/acceptance/features` on `ubuntu-latest`, coverage written to `cover/accept`. From P1c, `TestAccFeatures` runs the built `cmd/infraweave` as a subprocess against containers started by testcontainers-go, with `INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1`, split into one `local-machine · product-feature-acceptance · parallel-job-partition=<partition>` job per parallel job partition |
 | Gherkin placement | From P1c: `TestUnitEveryGherkinTagIsPlaced` fails when a scenario carries a tag no placement group lists |
 | Contracts | A change to a storage or execution interface runs its contract suite: `sqltest`-backed store and domain tests, `queuetest`, `objectstoretest` (on RustFS, fake-gcs-server, Azurite and `fs`), `iactest` or `agenttest`, each from the phase that creates its interface |
 | FIPS 140-3 | From P2b: the `fips-only` job runs `make test` and every acceptance partition with the binary built with `GOFIPS140=certified` and every process run with `GODEBUG=fips140=only` ([0013](../research/decisions/0013-secrets-at-rest.md#fips-140-3)); a refused algorithm fails it like any other test. It is required and is not merged into coverage |
@@ -149,29 +149,30 @@ Rules that apply to every change in every phase:
 Acceptance runs on `ubuntu-latest` only: the macOS runners have no Docker
 daemon and the Windows runners cannot run Linux containers. It runs in the
 partitions of decision 0016, each `make accept PARALLEL_JOB_PARTITION=<partition>` with
-`INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1`: `accept-core` also runs the `TestAcc`
-suites beside the code, and the other two run their scenarios alone. The
-`parity` job merges every partition's `cucumber.json`. Later phases add the
-jobs their rows name:
+`INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1`, in a job named
+`local-machine · product-feature-acceptance · parallel-job-partition=<partition>`;
+`local-machine · go-acceptance-packages` runs the `TestAcc` suites beside
+the code. The `parity` job merges every partition's `cucumber.json`.
+Later phases add the jobs their rows name:
 
 | Job | Runs | Timeout |
 |---|---|---|
-| `accept-core` | untagged, `@postgres`, `@objectstore`, `@oidc`, `@vault` | 20 min |
-| `accept-runs` | `@terraform`, `@tofu`, `@kubernetes`, `@flows-agent` | 30 min |
-| `accept-integrations` | `@vcs`, `@ai` | 20 min |
+| `parallel-job-partition=core` | untagged, `@postgres`, `@objectstore`, `@oidc`, `@vault` | 20 min |
+| `parallel-job-partition=runs` | `@terraform`, `@tofu`, `@kubernetes`, `@flows-agent` | 30 min |
+| `parallel-job-partition=integrations` | `@vcs`, `@ai` | 20 min |
 | `provider-parity` | `specref provider-parity` and `TestAccProvider` | 30 min |
 | `parity` | `make verify-parity` and the state check | 5 min |
 | `fips-only` (from P2b) | `make test` and every acceptance partition under `GOFIPS140=certified` and `GODEBUG=fips140=only` | 45 min |
 | `console-e2e` (from P24c) | the Playwright journeys against a real `infraweave all` | 30 min |
 | `coverage` | `make cover` over every job above except `fips-only` | 10 min |
-| `postgres-next` (from P2, not required) | `make accept PARALLEL_JOB_PARTITION=core` with `INFRAWEAVE_POSTGRES=next`: the `sqltest` suites and `accept-core` on the next PostgreSQL major, its beta or release candidate, with the version it ran in the job summary; `queuetest` from P2c. `gate` does not need it and its coverage is not merged | 20 min |
+| `postgres-next` (from P2, not required) | `make accept PARALLEL_JOB_PARTITION=core` with `INFRAWEAVE_POSTGRES=next`: the `sqltest` suites and the `core` parallel job partition on the next PostgreSQL major, its beta or release candidate, with the version it ran in the job summary; `queuetest` from P2c. `gate` does not need it and its coverage is not merged | 20 min |
 | `nightly` (`nightly.yml`, scheduled, not required) | every partition on `main`, on the newest Terraform and OpenTofu releases once `@terraform` and `@tofu` exist; a failure opens an issue, or comments on the open one | 60 min |
 | `objectstore-cloud` (from P2b, scheduled nightly, not required) | `objectstoretest` against Amazon S3, Google Cloud Storage and Azure Blob Storage through OIDC federation, in buckets with a one-day lifecycle rule; a failure opens or updates an issue | 20 min |
 | `vendors-upstream` (from P5, scheduled nightly, not required) | `indextest` against HashiCorp's and OpenTofu's real release indexes, which pull requests run against fixtures recorded from them by `make vendors-fixtures`; a failure opens or updates an issue | 15 min |
 
-- **Placement.** A scenario runs in the first of `accept-runs`,
-  `accept-integrations` and `accept-core` that lists one of its tags, so it
-  runs once.
+- **Placement.** A scenario runs in the first of the `runs`,
+  `integrations` and `core` parallel job partitions that lists one of its
+  tags, so it runs once.
 - **Over budget.** A partition that approaches its timeout splits by tag into
   two required jobs. Scenarios are never dropped, skipped or moved to
   `nightly` to fit.

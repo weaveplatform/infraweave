@@ -38,15 +38,15 @@ func (d Delivery) String() string {
 }
 
 // Prerequisite is one variable a provider reads from the run's
-// environment, and the vcs-lab environment's secret or variable that
-// sets it in CI, which a missing prerequisite's error names.
+// environment, and the hosted-vcs-providers environment's secret or
+// variable that sets it in CI, which a missing prerequisite's error names.
 type Prerequisite struct {
 	Env, Setting string
 	// Secret is set for a credential, or a value as private as one, which
-	// the vcs-lab environment keeps as a secret and the run keeps out of
-	// its evidence and masks; the rest are the environment's variables,
-	// such as the names of the lab's organization and projects, which
-	// the evidence and the logs keep.
+	// the hosted-vcs-providers environment keeps as a secret and the run
+	// keeps out of its evidence and masks; the rest are the environment's
+	// variables, such as the names of the lab's organization and projects,
+	// which the evidence and the logs keep.
 	Secret bool
 }
 
@@ -259,7 +259,7 @@ func (s Spec) Admit(getenv func(string) string, optional []string) error {
 	if len(missing) == 0 {
 		return nil
 	}
-	reason := fmt.Sprintf("%s needs the vcs-lab environment's %s, which %s not set", s.Name, strings.Join(missing, ", "), plural(len(missing)))
+	reason := fmt.Sprintf("%s needs the hosted-vcs-providers environment's %s, which %s not set", s.Name, strings.Join(missing, ", "), plural(len(missing)))
 	if slices.Contains(optional, s.Name) {
 		return fmt.Errorf("%w: %s; the suite file lists %s as optional", ErrSkipped, reason, s.Name)
 	}

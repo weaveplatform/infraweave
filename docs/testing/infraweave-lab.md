@@ -221,8 +221,8 @@ provisions is optional.
 
 `run --hosting-environment local-machine --capability-profile
 vcs-provider-integration --version-control-provider <provider>` runs the
-version control provider integration against one provider; a scheduled
-workflow runs it once for each. The `hostedvcsproviders` package does the
+version control provider integration against one provider; `vcs-provider-integration.yml` runs it once for
+each. The `hostedvcsproviders` package does the
 whole run, in order, and the run fails at the first step that fails:
 
 1. **Preflight.** Every prerequisite the provider declares is set, or,
@@ -288,8 +288,9 @@ a container. Register it with one line in `vcsProviders` in
 the contract every provider passes. Then add its root under
 `test/terraform/hosted-vcs-providers` with `owner.tf`, its
 `@version-control-provider:<provider>` examples to the three feature
-files, and its leg and secrets to the scheduled workflow's matrix, which
-`TestUnitTheVCSLabMatrixIsTheRegistry` holds to the registry.
+files, and its leg and secrets to `vcs-provider-integration.yml`'s matrix, which
+`TestUnitTheVersionControlProviderMatrixIsTheRegistry` holds to the
+registry.
 
 ### The run directory and the journal
 
@@ -756,13 +757,13 @@ inherited ones; the rest of the environment passes through.
 | `--parallel-job-partition` | `run.parallel-job-partition` | Pull request parallel job partition whose gherkin feature scenarios the run takes, for a capability profile placed in the parallel job partitions, such as product-feature-acceptance; any other capability profile refuses it. | a parallel job partition of gherkin-placement.yaml, such as core or terraform. | none; the run takes every parallel job partition's gherkin feature scenarios in one go test. | in each pull request job, which runs one parallel job partition; locally, to run the parallel job partition a failing job ran. |
 | `--plan` | `run.plan` | Plan file whose selection the run keeps. | the JSON file infraweave-lab plan printed. A capability profile on local-testcontainers runs the features the plan selects in its parallel job partition. Any other capability profile runs only when the plan lists it, over those features or, without any, whole. A capability profile with nothing selected prints "nothing selected" and exits 0. A plan that selects everything runs the whole capability profile, and go-acceptance-packages always runs: Go's test cache decides its packages. --features with --plan is refused. | none; the capability profile runs whole. | to run only what a change selects. |
 | `--provisioned-test-infrastructure` | `run.provisioned-test-infrastructure` | Provisioned test infrastructure to run the capability profile on, in place of the one its file names. | local-testcontainers provisions nothing, and testcontainers starts what each gherkin feature scenario needs; local-docker-services applies Terraform-owned PostgreSQL, RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those services and a k3s cluster beside them; hosted-vcs-providers, which run alone provisions, starts the provider --version-control-provider names and runs each feature file on services of its own. managed-cloud-platform, which hosts the platform on the cloud of the hosting environment with every cloud's worker pools, is one a capability profile file may name that this build does not provide yet, and is refused. | the capability profile's provisioned test infrastructure. | to run a local-testcontainers capability profile's gherkin feature scenarios against Terraform-owned services, such as product-feature-acceptance on local-docker-services. |
-| `--record-features` | `run.record-features` | Write features.json, the feature map, into the run directory: on local-testcontainers each feature's coverage, from its own GOCOVERDIR below cover/accept; on any other infrastructure the whole run's, as the suite's entry. | true or false. A working tree with uncommitted changes is refused, because the map is keyed by the commit. | false. | in every pull request's accept and lab-suite jobs, whose maps the next plans read. | <!-- vocabulary:allow -->
+| `--record-features` | `run.record-features` | Write features.json, the feature map, into the run directory: on local-testcontainers each feature's coverage, from its own GOCOVERDIR below cover/accept; on any other infrastructure the whole run's, as the capability profile's entry. | true or false. A working tree with uncommitted changes is refused, because the map is keyed by the commit. | false. | in every pull request's product-feature-acceptance, local-machine-capability-profile and deployed-server-journeys jobs, whose maps the next plans read. |
 | `--root` | `run.root` | Terraform root the local-docker-services and local-k3s-cluster infrastructures apply; other infrastructures ignore it. | a directory, relative to the repository or absolute. | test/terraform/local-docker-services. | to try a changed copy of the services root. up, verify and down of one deployment must name the same root. |
 | `--stress` | `run.stress` | Host stress the acceptance run applies, as INFRAWEAVE_ACCEPT_STRESS. | `--stress=<list>` of `refuse=<share of signed uploads the object store refuses, 0 to 1>`, `latency=<delay on each object store request>` and `cpus=<CPUs for each run container>`, each optional; --stress alone is refuse=0.2,latency=500ms,cpus=0.5, make accept-stress's default. | none; INFRAWEAVE_ACCEPT_STRESS from the environment, if set, applies. | to reproduce the weekly stress run, or a timing failure on a busy host. |
 | `--summary` | `run.summary` | File to append the run's outcome to, as one Markdown line: passed, failed with what failed, or skipped with why. | a path; the file is created when it does not exist. | none; no summary is written. | in CI, naming $GITHUB_STEP_SUMMARY. |
 | `--tags` | `run.tags` | Cucumber tag expression that narrows the capability profile's gherkin feature scenarios: the run takes those that match both the capability profile's tag expression and this one. | a tag expression, such as '@case:success and not @vcs'. | INFRAWEAVE_ACCEPT_TAGS from the environment, or no narrowing. | to run a few gherkin feature scenarios of a capability profile while you work on them. |
 | `--terraform` | `run.terraform` | Terraform executable the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires the release test/deps pins, and fails naming both versions when it differs. | a path, or a name looked up on the PATH. | terraform on the PATH. | when the terraform on your PATH is not the pinned release. |
-| `--version-control-provider` | `run.version-control-provider` | Version control provider a run on hosted-vcs-providers reaches; other infrastructures ignore it. | github, gitlab, bitbucket-cloud, azure-devops, bitbucket-data-center, as each provider's @version-control-provider: tag names it. | none; a run on hosted-vcs-providers fails without it. | with --capability-profile vcs-provider-integration, once for each provider, as vcs-lab.yml's matrix does. | <!-- vocabulary:allow -->
+| `--version-control-provider` | `run.version-control-provider` | Version control provider a run on hosted-vcs-providers reaches; other infrastructures ignore it. | github, gitlab, bitbucket-cloud, azure-devops, bitbucket-data-center, as each provider's @version-control-provider: tag names it. | none; a run on hosted-vcs-providers fails without it. | with --capability-profile vcs-provider-integration, once for each provider, as vcs-provider-integration.yml's matrix does. |
 
 ```sh
 infraweave-lab run --hosting-environment local-machine --capability-profile product-feature-acceptance \
@@ -1638,8 +1639,9 @@ directory back as a pull request's coverage gate reads it: `baseline.json`
 loads and names `--commit`, each `profile` entry holds its `coverage.out`,
 and each `covdata` entry's counter files have their meta files in `meta/`.
 A merge that fails partway leaves `entries/` and `meta/` without
-`baseline.json`; the coverage job of the scheduled
-`vcs-provider-integration` workflow runs `baseline check` before it
+`baseline.json`; the `publish coverage · local-machine ·
+vcs-provider-integration` job of `vcs-provider-integration.yml` runs
+`baseline check` before it
 uploads the `coverage-baseline-<commit>` artifact, the newest of that name
 and so the one every plan reading the commit fetches, so such a directory
 fails the job instead of being published.
@@ -1772,17 +1774,17 @@ is `--title` exactly, or opens one with that title. The text names the
 run's capability profile and provider, its commit, the Actions run and
 each phase that failed with the first line of its error, from the run's
 `--result`; a result it cannot read still files the issue, naming why. It
-runs `gh`, which reads `GH_TOKEN` and `GH_REPO`. The scheduled
-`vcs-provider-integration` workflow runs it for a provider whose run
-failed.
+runs `gh`, which reads `GH_TOKEN` and `GH_REPO`. `vcs-provider-integration.yml` runs it for a provider whose run failed,
+with the title `local-machine · vcs-provider-integration failed on
+<provider>`.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
 | `--result` | `issue.result` | The failed run's result.json. | a path; one that cannot be read still files the issue. | none; required. | always. |
-| `--title` | `issue.title` | The issue's exact title. | a title, such as "vcs-lab failed on github"; one open issue of it is commented on, and with none one is opened. | none; required. | always. | <!-- vocabulary:allow -->
+| `--title` | `issue.title` | The issue's exact title. | a title, such as "local-machine · vcs-provider-integration failed on github"; one open issue of it is commented on, and with none one is opened. | none; required. | always. |
 
 ```sh
-infraweave-lab issue --title "vcs-lab failed on github" --result "$RUNNER_TEMP/vcs/result.json"
+infraweave-lab issue --title "local-machine · vcs-provider-integration failed on github" --result "$RUNNER_TEMP/vcs/result.json"
 ```
 
 ### Commands that do not exist

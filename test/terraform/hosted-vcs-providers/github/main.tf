@@ -14,7 +14,7 @@ resource "github_repository" "lab" {
   for_each = local.names
 
   name        = each.value
-  description = "infraweave vcs-lab lab; the job deletes it"
+  description = "infraweave vcs-provider-integration repository; the run deletes it"
   visibility  = "private"
   # seed.sh pushes to an empty repository.
   auto_init = false

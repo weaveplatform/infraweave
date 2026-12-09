@@ -263,12 +263,12 @@ func newRun(t tools) *cobra.Command {
 	cmd.Flags().Bool("record-features", false, "")
 	setting("record-features", "Write features.json, the feature map, into the run directory: on\n"+
 		"local-testcontainers each feature's coverage, from its own GOCOVERDIR below cover/accept;\n"+
-		"on any other infrastructure the whole run's, as the suite's entry.\n"+
+		"on any other infrastructure the whole run's, as the capability profile's entry.\n"+
 		"Values: true or false. A working tree with uncommitted changes is refused,\n"+
 		"because the map is keyed by the commit.\n"+
 		"Default: false.\n"+
-		"When: in every pull request's accept and lab-suite jobs, whose maps the next\n"+
-		"plans read.")
+		"When: in every pull request's product-feature-acceptance, local-machine-capability-profile\n"+
+		"and deployed-server-journeys jobs, whose maps the next plans read.")
 	cmd.Flags().Bool("all", false, "")
 	setting("all", "Turn Go's test cache off and shuffle go-acceptance-packages' tests: -count=1\n"+
 		"-shuffle=on. A capability profile of gherkin feature scenarios always runs\n"+
@@ -290,7 +290,7 @@ func newRun(t tools) *cobra.Command {
 		"provider's @version-control-provider: tag names it.\n"+
 		"Default: none; a run on hosted-vcs-providers fails without it.\n"+
 		"When: with --capability-profile vcs-provider-integration, once for each\n"+
-		"provider, as vcs-lab.yml's matrix does.")
+		"provider, as vcs-provider-integration.yml's matrix does.")
 	cmd.Flags().String("summary", "", "")
 	setting("summary", "File to append the run's outcome to, as one Markdown line: passed, failed with\n"+
 		"what failed, or skipped with why.\n"+

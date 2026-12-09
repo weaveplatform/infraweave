@@ -109,10 +109,10 @@ paths to owner-only files. The shared fixtures in `test/lab/deployment/testdata/
 the shape these writers' tests produce for a services, Kubernetes, VCS and
 managed cloud run, and the Go tests decode them, so neither side changes alone.
 
-`.github/workflows/vcs-lab.yml` runs `infraweave-lab run --hosting-environment local-machine --capability-profile
+`.github/workflows/vcs-provider-integration.yml` runs `infraweave-lab run --hosting-environment local-machine --capability-profile
 vcs-provider-integration --version-control-provider <provider>` once for each provider: the `vcs` platform applies the
 provider's repository and hook root and runs each source, webhook and
-feedback feature on a new deployment. The protected `vcs-lab` environment,
+feedback feature on a new deployment. The protected `hosted-vcs-providers` environment,
 its main-only rule and a stable concurrency key keep two runs from sharing
 a GitHub App.
 

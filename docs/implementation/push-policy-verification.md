@@ -91,7 +91,7 @@ claim unique fork-tip worker checkout. Actual PostgreSQL tests separately check
 receipt/cancellation rollback, account/stack/type qualifications, replay and
 generation fences, concurrent immutable-snapshot winners and backend failures.
 
-Mandatory real-provider `vcs-lab` evidence remains with
+Mandatory real-provider `vcs-provider-integration` evidence remains with
 [POL-18 (#655)](https://github.com/weaveplatform/infraweave/issues/655), alongside
 the phase's combined walkthrough. A local provider fake does not satisfy that
 phase-exit gate. Final tested revision, counts, commands and authoritative CI

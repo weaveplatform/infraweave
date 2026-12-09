@@ -140,16 +140,18 @@ acceptance partition against the certified-FIPS build.
 ## `scim2-tester`
 
 Decision 0016 names a `scim2-tester` compliance run as an optional job.
-`go | SCIM compliance` (`.github/workflows/scim-compliance.yml`) runs it on
+`go | local-machine · scim-protocol-compliance`
+(`.github/workflows/scim-protocol-compliance.yml`) runs it on
 pull requests that touch the SCIM service provider and on demand; the
-quality gate does not need it. Its `scim-compliance` acceptance
-partition starts two `infraweave all` replicas on PostgreSQL, enables the
+quality gate does not need it. Its `scim-protocol-compliance` capability
+profile starts two `infraweave all` replicas on PostgreSQL, enables the
 accountAdmin organization's OIDC provider, creates its SCIM client, trades the
 client's credentials for a bearer token and runs `scim2-tester` 0.6.6
 through `scim2-cli` 0.8.0, pinned by hash in
 `test/scim-compliance/requirements.txt`, against `/scim/v2`: discovery,
 then create, read, replace, `PATCH` and delete of users and groups. The
-job uploads the tester's JSON Lines report as `scim-compliance-report`.
+job uploads the tester's JSON Lines report as
+`scim-protocol-compliance-report`.
 The [first passing run](https://github.com/weaveplatform/infraweave/actions/runs/46548720526)
 ran on the pull request that adds the job.
 

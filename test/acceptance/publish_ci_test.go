@@ -16,7 +16,7 @@ import (
 // system's Go cache under the names the plan, baseline fetch and go-cache
 // read, and then checks the newest maps.
 func TestUnitCIPushToMainPublishesTheLandedRun(t *testing.T) {
-	publish := partitionWorkflowAt(t, "selection-maps.yml")
+	publish := workflowAt(t, "selection-maps.yml")
 	find := publish.Jobs["find"]
 	if !slices.ContainsFunc(find.Steps, func(s partitionStep) bool {
 		return s.ID == "find" && strings.Contains(s.Run, `select(.name | startswith("selection-maps-"))`) &&

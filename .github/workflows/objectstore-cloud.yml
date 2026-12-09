@@ -37,7 +37,7 @@ env:
 
 jobs:
   contract:
-    name: 'objectstore-cloud ${{ matrix.cloud }}'
+    name: '${{ matrix.cloud }} · object-storage-drivers'
     strategy:
       fail-fast: false
       matrix:
@@ -238,7 +238,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          title="objectstore-cloud failed on ${CLOUD}"
+          title="${CLOUD} · object-storage-drivers failed"
           failed=$(grep -E -e '--- FAIL' cloud.log 2>/dev/null | sed 's/^ *//' | sort -u || true)
           # The backticks are Markdown code spans in the issue or PR body.
           # shellcheck disable=SC2016
