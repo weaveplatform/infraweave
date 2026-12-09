@@ -45,6 +45,15 @@ type Settings struct {
 	Maps string `mapstructure:"maps"`
 	// Format is json or text.
 	Format string `mapstructure:"format"`
+	// Measure is the settings of plan measure.
+	Measure MeasureSettings `mapstructure:"measure"`
+}
+
+// MeasureSettings are plan measure's own settings; it shares Head and Maps
+// with plan.
+type MeasureSettings struct {
+	// Commits is how many product commits to replay.
+	Commits int `mapstructure:"commits"`
 }
 
 // Planner runs the commands a plan reads: git, go and gh. The suite
@@ -146,6 +155,69 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 		"Default: none; the plan prints.\n"+
 		"When: to learn why a change selects something. It is no setting, so no variable\n"+
 		"or file key sets it.")
+	cmd.AddCommand(newMeasure(load, pl))
+	return cmd
+}
+
+// DefaultMeasureCommits is how many product commits plan measure replays
+// unless told otherwise.
+const DefaultMeasureCommits = 30
+
+// newMeasure returns plan measure: the plan replayed over the last product
+// commits of the head, as the table of docs/implementation/selection-measurement.md.
+func newMeasure(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "measure",
+		Short: "Print what the plan selects for each of the last product commits, as a markdown table",
+		Long: "measure replays the last --commits product commits of the first-parent history of\n" +
+			"--head against the checked-out import graph and one set of maps, and prints, as\n" +
+			"markdown, how many features, parallel job partitions and capability profiles the\n" +
+			"plan selects for each commit's product paths, how many features run if selection\n" +
+			"stops at the parallel job partition, and whether the medians pass the threshold\n" +
+			"the table states. A product path is a source of a package in api, or under cmd,\n" +
+			"pkg or internal and outside internal/devtools.\n\n" +
+			"measure fails rather than print a table when a run-everything rule applies to the\n" +
+			"repository itself: go list fails, a feature cannot be placed, or the maps cannot\n" +
+			"be loaded. It runs git and go list, and gh to fetch the maps unless --maps names\n" +
+			"them. It writes nothing but the table to standard output.",
+		Example: "  # The table committed as docs/implementation/selection-measurement.md\n" +
+			"  infraweave-lab plan measure --commits 30 > docs/implementation/selection-measurement.md\n\n" +
+			"  # Offline, with maps already downloaded\n" +
+			"  infraweave-lab plan measure --maps selection-maps",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := load(cmd)
+			if err != nil {
+				return err
+			}
+			m, err := pl.Measure(cmd.Context(), s, s.Measure.Commits)
+			if err != nil {
+				return err
+			}
+			return m.WriteMarkdown(cmd.OutOrStdout())
+		},
+	}
+	setting := func(name, key string) {
+		_ = cmd.Flags().SetAnnotation(name, SettingKey, []string{key})
+	}
+	cmd.Flags().Int("commits", DefaultMeasureCommits, "How many product commits to replay.\n"+
+		"Values: a number of at least 1. The table has fewer rows when fewer product\n"+
+		"commits are among the last 400 first parents of --head.\n"+
+		"Default: 30.\n"+
+		"When: to widen or narrow the sample the threshold is judged on.")
+	setting("commits", "plan.measure.commits")
+	cmd.Flags().String("head", "", "Commit whose first parents are replayed. go list reads the checked-out packages,\n"+
+		"so it must be HEAD.\n"+
+		"Values: a revision that resolves to the checked-out commit; any other fails.\n"+
+		"Default: HEAD.\n"+
+		"When: in CI, so the table names the commit it measured.")
+	setting("head", "plan.head")
+	cmd.Flags().String("maps", "", "Directory holding the selection maps reads.json and features.json.\n"+
+		"Values: a directory. Maps that do not load fail the command.\n"+
+		"Default: none; measure fetches the selection-maps-<commit> artifact with gh for the\n"+
+		"merge-base of HEAD and "+Mainline+", or the newest of its first parents that has one.\n"+
+		"When: offline, or to measure maps you recorded.")
+	setting("maps", "plan.maps")
 	return cmd
 }
 
@@ -153,16 +225,10 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 // or unreadable suite files fail it: whatever else the plan cannot
 // establish selects everything.
 func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
-	catalog, err := pl.Catalog()
+	in, r, head, err := pl.load(ctx, s)
 	if err != nil {
-		return nil, fmt.Errorf("suite files: %w", err)
+		return nil, err
 	}
-	r, err := repo.Open(ctx, pl.Git, pl.Dir)
-	if err != nil {
-		return nil, fmt.Errorf("plan: %w", err)
-	}
-	in := input{catalog: catalog, head: "worktree"}
-	head := pl.revisions(ctx, r, s, &in)
 	if in.revision == nil {
 		changed, err := r.Changed(ctx, in.base, head)
 		if err != nil {
@@ -171,6 +237,32 @@ func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
 			in.changed, in.rootChanged = changed.Paths, changed.Root
 		}
 	}
+	if in.revision == nil && pathRule(in.changed) == nil && in.goList == nil && in.featErr == nil {
+		pl.loadMaps(ctx, r, s, &in)
+		if s.Maps == "" {
+			sinceMaps(ctx, r, head, &in)
+		}
+	}
+	return choose(in)
+}
+
+// load reads what a plan and a measurement both start from: the capability
+// profile catalogue, the repository, the resolved revisions, the import
+// graph and the features. What it cannot establish is left in the input as
+// the rule that selects everything; only unreadable suite files and a
+// directory outside a repository fail it. It returns the repository and the
+// head commit to diff, or "" for the working tree.
+func (pl Planner) load(ctx context.Context, s Settings) (input, *repo.Repo, string, error) {
+	catalog, err := pl.Catalog()
+	if err != nil {
+		return input{}, nil, "", fmt.Errorf("suite files: %w", err)
+	}
+	r, err := repo.Open(ctx, pl.Git, pl.Dir)
+	if err != nil {
+		return input{}, nil, "", fmt.Errorf("plan: %w", err)
+	}
+	in := input{catalog: catalog, head: "worktree"}
+	head := pl.revisions(ctx, r, s, &in)
 	if g, err := graph.Load(ctx, pl.Go, r.Root); err != nil {
 		in.goList = &Everything{Rule: RuleGoList, Detail: err.Error()}
 	} else {
@@ -183,13 +275,7 @@ func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
 	} else {
 		in.features = fs
 	}
-	if in.revision == nil && pathRule(in.changed) == nil && in.goList == nil && in.featErr == nil {
-		pl.loadMaps(ctx, r, s, &in)
-		if s.Maps == "" {
-			sinceMaps(ctx, r, head, &in)
-		}
-	}
-	return choose(in)
+	return in, r, head, nil
 }
 
 // sinceMaps diffs from the commit of fetched maps older than the base: a

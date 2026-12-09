@@ -71,6 +71,12 @@
 // of reasons for one entry, fips or a changed path, to standard output.
 // Nothing is written to the repository.
 //
+// Measure, the plan measure command, replays the last product commits of
+// the checked-out history against the current import graph and one set of
+// maps, and prints a markdown table of what the plan selects for each,
+// with a pass or fail verdict on the feature coverage map. It reads the
+// commits with git and writes nothing but the table.
+//
 // # Dependencies
 //
 // cobra for the command, whose settings infraweave-lab loads; the
