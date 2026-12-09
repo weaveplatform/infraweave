@@ -102,11 +102,12 @@ func NewCommand(load func(*cobra.Command) (Settings, error), getenv func(string)
 			return scrub(getenv, githubapp.RestoreAll(cmd.Context(), s.JournalDirectory, hooks, getenv(labrepo.EnvUser), []byte(getenv(labrepo.EnvToken))))
 		},
 	}
-	restore.Flags().String("journal-directory", "", "Private directory of the hook cleanup journals a VCS lab run writes.\n"+
+	restore.Flags().String("journal-directory", "", "Private directory of the hook cleanup journals a hosted-vcs-providers run writes.\n"+
 		"Values: the run's hook journal directory, which the manifest's vcs.hookJournals\n"+
 		"names.\n"+
 		"Default: none; it is required.\n"+
-		"When: after a GitHub lab run that failed, so the hook returns to its parked URL.")
+		"When: after a github run on hosted-vcs-providers that failed, so the hook returns\n"+
+		"to its parked URL.")
 	cmd.AddCommand(secret, check, restore)
 	return cmd
 }

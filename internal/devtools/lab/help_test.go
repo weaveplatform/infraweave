@@ -2,6 +2,7 @@ package lab
 
 import (
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -224,5 +225,77 @@ func TestUnitHelpChecksRefuseIncompleteHelp(t *testing.T) {
 	document = "## `infraweave-lab`\n### `infraweave-lab tls issue`\nIt writes a fixture.\n"
 	if got := documentProblems(root, document); !slices.Contains(got, "infraweave-lab tls issue's section in "+designDocument+" does not name --directory") {
 		t.Errorf("documentProblems lacks the undocumented flag: %q", got)
+	}
+}
+
+// settingKeys are the keys of every setting t declares, through its
+// mapstructure tags: a struct field is a section whose own fields are its
+// keys, so Plan's Measure.Commits is plan.measure.commits.
+func settingKeys(t reflect.Type, prefix string) []string {
+	var keys []string
+	for f := range t.Fields() {
+		name := f.Tag.Get("mapstructure")
+		if name == "" {
+			continue
+		}
+		if f.Type.Kind() == reflect.Struct {
+			keys = append(keys, settingKeys(f.Type, prefix+name+".")...)
+			continue
+		}
+		keys = append(keys, prefix+name)
+	}
+	return keys
+}
+
+// settingsSection is the text of the document's ## Settings section.
+var settingsSection = regexp.MustCompile("(?ms)^## Settings\n(.*?)(?:^## |\\z)")
+
+// settingsProblems lists every key of Config the design document's
+// Settings section does not name in backticks.
+func settingsProblems(document string) []string {
+	m := settingsSection.FindStringSubmatch(document)
+	if m == nil {
+		return []string{designDocument + " has no ## Settings section"}
+	}
+	var problems []string
+	for _, key := range settingKeys(reflect.TypeFor[Config](), "") {
+		if !strings.Contains(m[1], "`"+key+"`") {
+			problems = append(problems, fmt.Sprintf("the Settings section of %s does not name %s", designDocument, key))
+		}
+	}
+	return problems
+}
+
+// The design document's Settings section names every key a --config file
+// may hold.
+func TestUnitDesignDocumentNamesEverySetting(t *testing.T) {
+	raw, err := repofiles.Read(t, designDocument)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, problem := range settingsProblems(strings.ReplaceAll(string(raw), "\r\n", "\n")) {
+		t.Error(problem)
+	}
+}
+
+// The settings check finds the nested keys and fails on a key the section
+// lacks, even when another section names it.
+func TestUnitSettingsCheckRefusesAnUndocumentedKey(t *testing.T) {
+	keys := settingKeys(reflect.TypeFor[Config](), "")
+	for _, want := range []string{"fips", "plan.measure.commits", "run.hosting-environment", "fips-gate.everything", "maps.max-age"} {
+		if !slices.Contains(keys, want) {
+			t.Errorf("settingKeys lacks %q: %q", want, keys)
+		}
+	}
+	document := "## Settings\n`fips`\n## Commands\n`plan.measure.commits`\n"
+	got := settingsProblems(document)
+	if slices.Contains(got, "the Settings section of "+designDocument+" does not name fips") {
+		t.Errorf("settingsProblems reports the named key fips: %q", got)
+	}
+	if !slices.Contains(got, "the Settings section of "+designDocument+" does not name plan.measure.commits") {
+		t.Errorf("settingsProblems lacks the key named outside the section: %q", got)
+	}
+	if got := settingsProblems("## Commands\n"); !slices.Equal(got, []string{designDocument + " has no ## Settings section"}) {
+		t.Errorf("settingsProblems without the section = %q", got)
 	}
 }
