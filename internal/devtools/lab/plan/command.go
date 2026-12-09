@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"slices"
 	"strconv"
+	"strings"
 
 	tagexpressions "github.com/cucumber/tag-expressions/go/v6"
 	"github.com/spf13/cobra"
@@ -25,12 +28,18 @@ const SettingKey = "infraweave-lab/setting"
 
 // The output formats.
 const (
-	FormatJSON = "json"
-	FormatText = "text"
+	FormatJSON          = "json"
+	FormatText          = "text"
+	FormatGitHubOutput  = "github-output"
+	FormatGitHubSummary = "github-summary"
 )
 
-// ErrFormat is returned for a --format other than json and text.
+// ErrFormat is returned for a --format that is not one of the output
+// formats.
 var ErrFormat = errors.New("format")
+
+// ErrReadFlags is returned for --read together with a flag that plans.
+var ErrReadFlags = errors.New("flags conflict")
 
 // Settings are plan's settings, the plan section of infraweave-lab's
 // configuration.
@@ -44,8 +53,10 @@ type Settings struct {
 	// Maps is a directory holding reads.json; empty fetches the
 	// selection-maps artifact.
 	Maps string `mapstructure:"maps"`
-	// Format is json or text.
+	// Format is json, text, github-output or github-summary.
 	Format string `mapstructure:"format"`
+	// Read is a plan file to render instead of planning; empty plans.
+	Read string `mapstructure:"read"`
 }
 
 // Planner runs the commands a plan reads: git, go and gh. The suite
@@ -107,18 +118,22 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 			if err != nil {
 				return err
 			}
-			if s.Format != FormatJSON && s.Format != FormatText {
-				return fmt.Errorf("%w %q is neither %s nor %s", ErrFormat, s.Format, FormatJSON, FormatText)
+			if !slices.Contains(formats, s.Format) {
+				return fmt.Errorf("%w %q is not one of %s", ErrFormat, s.Format, strings.Join(formats, ", "))
 			}
-			p, err := pl.Plan(cmd.Context(), s)
+			explain, _ := cmd.Flags().GetString("explain")
+			p, err := pl.planOrRead(cmd.Context(), s, explain)
 			if err != nil {
 				return err
 			}
-			if explain, _ := cmd.Flags().GetString("explain"); explain != "" {
+			if explain != "" {
 				return p.Explain(cmd.OutOrStdout(), explain)
 			}
-			if s.Format == FormatText {
+			switch s.Format {
+			case FormatText:
 				return p.WriteText(cmd.OutOrStdout())
+			case FormatGitHubOutput, FormatGitHubSummary:
+				return pl.writeGitHub(cmd.OutOrStdout(), s.Format, p)
 			}
 			return p.WriteJSON(cmd.OutOrStdout())
 		},
@@ -147,8 +162,17 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 		"recorded.")
 	setting("format", FormatJSON, "Output format.\n"+
 		"Values: json prints the plan, schema "+strconv.Itoa(Schema)+", for CI to fan out from; text prints the\n"+
-		"same entries and reasons for a reader.\n"+
-		"When: text at a terminal, json in CI.")
+		"same entries and reasons for a reader; github-output prints one name=value line\n"+
+		"per output the gate workflow's jobs read, for a GITHUB_OUTPUT file; github-summary\n"+
+		"prints the plan's table for a GITHUB_STEP_SUMMARY file.\n"+
+		"When: text at a terminal, json in CI, the github formats in the workflow's plan\n"+
+		"job.")
+	setting("read", "", "Plan file to render instead of planning.\n"+
+		"Values: the JSON file infraweave-lab plan printed, of schema "+strconv.Itoa(Schema)+". It cannot be combined\n"+
+		"with --base, --head, --maps or --explain, which plan.\n"+
+		"Default: none; plan plans the change.\n"+
+		"When: to render a stored plan in another format, as CI does to write the\n"+
+		"outputs and the summary of the plan it just made.")
 	cmd.Flags().String("explain", "", "Print the chain of reasons behind one entry instead of the plan.\n"+
 		"Values: a parallel job partition, such as core; a capability profile; an image;\n"+
 		"fips, for the FIPS shards; a Go job: tests, build, lint or workers; or any other\n"+
@@ -157,6 +181,41 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 		"When: to learn why a change selects something. It is no setting, so no variable\n"+
 		"or file key sets it.")
 	return cmd
+}
+
+// formats are the --format values.
+var formats = []string{FormatJSON, FormatText, FormatGitHubOutput, FormatGitHubSummary}
+
+// planOrRead returns the plan s.Read stores, or plans the change s names.
+// Reading a plan takes no planning input, so one given with it is a
+// mistake rather than something to ignore.
+func (pl Planner) planOrRead(ctx context.Context, s Settings, explain string) (*Plan, error) {
+	if s.Read == "" {
+		return pl.Plan(ctx, s)
+	}
+	for _, f := range []struct{ name, value string }{{"base", s.Base}, {"head", s.Head}, {"maps", s.Maps}, {"explain", explain}} {
+		if f.value != "" {
+			return nil, fmt.Errorf("%w: --read and --%s", ErrReadFlags, f.name)
+		}
+	}
+	return Read(s.Read)
+}
+
+// writeGitHub writes the plan in a GitHub format, which names the catalogue's
+// parallel job partitions in its matrices.
+func (pl Planner) writeGitHub(w io.Writer, format string, p *Plan) error {
+	catalog, err := pl.Catalog()
+	if err != nil {
+		return fmt.Errorf("suite files: %w", err)
+	}
+	outs, err := p.Outputs(catalog.Placement())
+	if err != nil {
+		return err
+	}
+	if format == FormatGitHubOutput {
+		return WriteGitHubOutput(w, outs)
+	}
+	return WriteGitHubSummary(w, p, outs)
 }
 
 // Plan plans the change s names. Only a directory outside a repository
