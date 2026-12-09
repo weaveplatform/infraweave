@@ -2,7 +2,7 @@
 # from this checkout, which builds a regional GKE Standard cluster, its node
 # pool and its network or reads back an explicit existing one.
 module "cluster" {
-  source = "../../../../../../deploy/terraform/modules/workers/google/cluster"
+  source = "../../../../../../deploy/terraform/modules/workers/gcp/cluster"
 
   ownership = var.ownership
   cloud     = var.cloud

@@ -7,7 +7,7 @@ output "cluster" {
     kind                = "worker-cluster"
     owner               = var.ownership.owner
     hosting_environment = var.ownership.hosting_environment
-    provider            = "google"
+    provider            = "gcp"
     id                  = local.id
     name                = var.cluster.name
     endpoint            = "https://${local.endpoint}"

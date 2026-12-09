@@ -322,7 +322,7 @@
         757
       ],
       "domain": "deployment",
-      "contract": "Shared deploy/terraform/modules/workers/google module plus test/terraform/cloud/workers/gcp cluster/deployment acceptance stages in the same delivery, explicit create/existing managed profiles and pinned versions",
+      "contract": "Shared deploy/terraform/modules/workers/gcp module plus test/terraform/cloud/workers/gcp cluster/deployment acceptance stages in the same delivery, explicit create/existing managed profiles and pinned versions",
       "requiredEvidence": "Real managed cloud admission/execution, explicit existing-cluster/network retention, two-owner failure cleanup and cloud API absence; module-only or skipped acceptance cannot complete delivery",
       "delivery": "unproven"
     },

@@ -27,7 +27,7 @@ const (
 // terraformName is the cloud.provider value this cloud's roots validate.
 // The roots' directories are named by the cloud ID and come from
 // environment.yaml, never from this constant.
-const terraformName = "google"
+const terraformName = "gcp"
 
 const (
 	cloudID    = "gcp"

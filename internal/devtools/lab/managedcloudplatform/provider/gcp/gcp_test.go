@@ -3,14 +3,9 @@ package gcp_test
 import (
 	"encoding/json"
 	"errors"
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"io/fs"
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -521,38 +516,9 @@ func TestUnitPresentRefusesAnIDItCannotTrust(t *testing.T) {
 	}
 }
 
-func TestUnitTerraformNameIsTheOnlyGoogleLiteral(t *testing.T) {
-	const dir = "internal/devtools/lab/managedcloudplatform/provider/gcp"
-	var found []string
-	err := repofiles.Walk(t, dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return err
-		}
-		src, err := repofiles.Read(t, path)
-		if err != nil {
-			return err
-		}
-		file, err := parser.ParseFile(token.NewFileSet(), path, src, 0)
-		if err != nil {
-			return err
-		}
-		ast.Inspect(file, func(n ast.Node) bool {
-			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
-				if s, err := strconv.Unquote(lit.Value); err == nil && s == "google" {
-					found = append(found, path)
-				}
-			}
-			return true
-		})
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(found) != 1 {
-		t.Errorf(`the package holds the string literal "google" %d times (%v), want exactly once`, len(found), found)
-	}
-	if got := gcp.New(provider.CLI{}).TerraformName(); got != "google" {
-		t.Errorf("TerraformName = %q, want the value the roots validate", got)
+func TestUnitTerraformNameIsTheCloudID(t *testing.T) {
+	p := gcp.New(provider.CLI{})
+	if p.TerraformName() != "gcp" || p.ID() != p.TerraformName() {
+		t.Errorf("ID = %q, TerraformName = %q; want both gcp", p.ID(), p.TerraformName())
 	}
 }

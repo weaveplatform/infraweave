@@ -2,7 +2,7 @@
 # module from this checkout installs the worker chart and its pools into the
 # cluster the cluster stage built or verified.
 module "workers" {
-  source = "../../../../../../deploy/terraform/modules/workers/google"
+  source = "../../../../../../deploy/terraform/modules/workers/gcp"
 
   ownership                  = var.ownership
   cloud                      = var.cloud

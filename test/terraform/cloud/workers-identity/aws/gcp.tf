@@ -4,7 +4,7 @@
 # Google's built-in provider, so neither holds an AWS key. Each role
 # trusts one service account by its unique ID, which no other account
 # can take even after the first is deleted, and may only assume the
-# roles of google_assumable_roles from its session, chained, so for an
+# roles of gcp_assumable_roles from its session, chained, so for an
 # hour at most.
 #
 # accounts.google.com:aud is the token's azp, the service account's
@@ -13,11 +13,11 @@
 # ref: decision 0020 § "Hosting on Google Cloud"
 
 locals {
-  google_assumable = coalescelist(var.google_assumable_roles, ["${local.iam}:role/iwlab-*"])
+  gcp_assumable = coalescelist(var.gcp_assumable_roles, ["${local.iam}:role/iwlab-*"])
 }
 
-data "aws_iam_policy_document" "google_trust" {
-  for_each = var.google_service_accounts
+data "aws_iam_policy_document" "gcp_trust" {
+  for_each = var.gcp_service_accounts
 
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -47,25 +47,25 @@ data "aws_iam_policy_document" "google_trust" {
   }
 }
 
-resource "aws_iam_role" "google" {
-  for_each             = var.google_service_accounts
+resource "aws_iam_role" "gcp" {
+  for_each             = var.gcp_service_accounts
   name                 = "infraweave-gcp-${each.key}"
   path                 = "/infraweave-gcp/"
   description          = "The AWS identity of the infraweave ${each.key} hosted on Google Cloud as the service account ${each.value}."
-  assume_role_policy   = data.aws_iam_policy_document.google_trust[each.key].json
+  assume_role_policy   = data.aws_iam_policy_document.gcp_trust[each.key].json
   max_session_duration = 3600
 }
 
-data "aws_iam_policy_document" "google_assume" {
+data "aws_iam_policy_document" "gcp_assume" {
   statement {
     actions   = ["sts:AssumeRole", "sts:TagSession"]
-    resources = local.google_assumable
+    resources = local.gcp_assumable
   }
 }
 
-resource "aws_iam_role_policy" "google" {
-  for_each = var.google_service_accounts
+resource "aws_iam_role_policy" "gcp" {
+  for_each = var.gcp_service_accounts
   name     = "assume-integration-roles"
-  role     = aws_iam_role.google[each.key].id
-  policy   = data.aws_iam_policy_document.google_assume.json
+  role     = aws_iam_role.gcp[each.key].id
+  policy   = data.aws_iam_policy_document.gcp_assume.json
 }

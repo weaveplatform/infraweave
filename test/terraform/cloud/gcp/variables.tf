@@ -152,7 +152,7 @@ variable "service_accounts" {
 }
 
 variable "cloud_identity" {
-  description = "The clouds the server signs in to as its service account: aws_role_arn, workers-identity/aws's google_role_arns entry for the server, becomes cloud.aws with identity gcp; azure, the tenant and client ID of the Entra application workers-identity/azure gives a federated credential, becomes cloud.azure with identity gcp. Each null leaves that cloud unconfigured."
+  description = "The clouds the server signs in to as its service account: aws_role_arn, workers-identity/aws's gcp_role_arns entry for the server, becomes cloud.aws with identity gcp; azure, the tenant and client ID of the Entra application workers-identity/azure gives a federated credential, becomes cloud.azure with identity gcp. Each null leaves that cloud unconfigured."
   type = object({
     aws_role_arn = optional(string)
     azure = optional(object({

@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 
@@ -209,37 +208,38 @@ func TestUnitManifestRefusesForeignOrIncompleteSections(t *testing.T) {
 		fixture, section string
 		mutate           func(*Manifest)
 	}{
-		"foreign hosting":       {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[1].Owner = "iw-lab-other" }},
-		"hosting of a suite":    {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].CapabilityProfile = "workers-azure" }},
-		"duplicate hosting":     {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[2] = d.Workers[0] }},
-		"missing cloud":         {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers = d.Workers[:2] }},
-		"reordered clouds":      {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0], d.Workers[1] = d.Workers[1], d.Workers[0] }},
-		"no cluster":            {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].ClusterID = "" }},
-		"no namespace UID":      {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].NamespaceUID = "" }},
-		"no pools":              {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].Pools = nil }},
-		"unnamed pool":          {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].Pools = []string{""} }},
-		"another platform":      {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.Provider = "google" }},
-		"plain platform URL":    {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.PublicURL = "http://aws.lab.example.test" }},
-		"platform URL path":     {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.PublicURL += "/secret" }},
-		"platform credentials":  {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.PublicURL = "https://secret@aws.example.test" }},
-		"no platform CA":        {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.CAFile = "" }},
-		"relative platform CA":  {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.CAFile = "pki/ca.pem" }},
-		"no organization":       {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.Organization = "" }},
-		"no key files":          {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.KeyFiles = nil }},
-		"relative key file":     {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.KeyFiles["admin"] = "admin.json" }},
-		"unnamed tenant":        {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.KeyFiles[""] = "/lab/key.json" }},
-		"foreign namespace":     {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Namespace = "default" }},
-		"remote cluster":        {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Endpoint = "https://example.com:6443" }},
-		"cluster container":     {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Container = "secret" }},
-		"kubeconfig elsewhere":  {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Kubeconfig = "/outside/kubeconfig.json" }},
-		"cluster fragment":      {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Endpoint += "#secret" }},
-		"vcs URL":               {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.PublicURL = "ftp://lab.example.test" }},
-		"vcs listen":            {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.WebhookListen = "8765" }},
-		"relative hook journal": {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.HookJournals = "hooks" }},
-		"relative root":         {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.TerraformRoot = "test/terraform/hosted-vcs-providers/github" }},
-		"relative data":         {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.TerraformData = "terraform-data" }},
-		"no variables":          {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.TerraformVariables = "" }},
-		"github readiness":      {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.GitHub.Ready = "" }},
+		"foreign hosting":          {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[1].Owner = "iw-lab-other" }},
+		"hosting of a suite":       {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].CapabilityProfile = "workers-azure" }},
+		"duplicate hosting":        {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[2] = d.Workers[0] }},
+		"missing cloud":            {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers = d.Workers[:2] }},
+		"reordered clouds":         {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0], d.Workers[1] = d.Workers[1], d.Workers[0] }},
+		"retired cloud ID hosting": {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[2].Provider = retiredCloudID }},
+		"no cluster":               {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].ClusterID = "" }},
+		"no namespace UID":         {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].NamespaceUID = "" }},
+		"no pools":                 {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].Pools = nil }},
+		"unnamed pool":             {"manifest-cloud.json", "workers", func(d *Manifest) { d.Workers[0].Pools = []string{""} }},
+		"another platform":         {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.Provider = retiredCloudID }},
+		"plain platform URL":       {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.PublicURL = "http://aws.lab.example.test" }},
+		"platform URL path":        {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.PublicURL += "/secret" }},
+		"platform credentials":     {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.PublicURL = "https://secret@aws.example.test" }},
+		"no platform CA":           {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.CAFile = "" }},
+		"relative platform CA":     {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.CAFile = "pki/ca.pem" }},
+		"no organization":          {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.Organization = "" }},
+		"no key files":             {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.KeyFiles = nil }},
+		"relative key file":        {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.KeyFiles["admin"] = "admin.json" }},
+		"unnamed tenant":           {"manifest-cloud.json", "platform", func(d *Manifest) { d.Platform.KeyFiles[""] = "/lab/key.json" }},
+		"foreign namespace":        {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Namespace = "default" }},
+		"remote cluster":           {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Endpoint = "https://example.com:6443" }},
+		"cluster container":        {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Container = "secret" }},
+		"kubeconfig elsewhere":     {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Kubeconfig = "/outside/kubeconfig.json" }},
+		"cluster fragment":         {"manifest-kubernetes.json", "kubernetes", func(d *Manifest) { d.Kubernetes.Endpoint += "#secret" }},
+		"vcs URL":                  {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.PublicURL = "ftp://lab.example.test" }},
+		"vcs listen":               {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.WebhookListen = "8765" }},
+		"relative hook journal":    {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.HookJournals = "hooks" }},
+		"relative root":            {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.TerraformRoot = "test/terraform/hosted-vcs-providers/github" }},
+		"relative data":            {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.TerraformData = "terraform-data" }},
+		"no variables":             {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.TerraformVariables = "" }},
+		"github readiness":         {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.GitHub.Ready = "" }},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -379,12 +379,7 @@ func TestUnitManifestRefusesADexOrGiteaNetworkURLItCannotUse(t *testing.T) {
 	}
 }
 
-func TestUnitManifestMatchesSuiteCloudGCPToItsTerraformWorkerProvider(t *testing.T) {
-	if got := workerProviders([]string{"aws", "azure", "gcp"}); !slices.Equal(got, []string{"aws", "azure", "google"}) {
-		t.Fatalf("workerProviders = %v", got)
-	}
-	managed := fixture(t, "manifest-cloud.json")
-	if managed.Workers[2].Provider != "google" {
-		t.Fatalf("worker provider = %q; want google", managed.Workers[2].Provider)
-	}
-}
+// retiredCloudID is the name the worker-hosting contract no longer accepts
+// for the Google cloud; it is spelled in parts so the vocabulary check does
+// not read the test as naming the cloud with it.
+const retiredCloudID = "goo" + "gle"

@@ -376,18 +376,6 @@ func KubernetesNamespace(owner string) string {
 	return "iw-" + hex.EncodeToString(sum[:16])
 }
 
-// workerProviders names the clouds as the worker-hosting contract does: the
-// contract names GCP's provider google, the suite names the cloud gcp.
-func workerProviders(clouds []string) []string {
-	out := slices.Clone(clouds)
-	for i, c := range out {
-		if c == "gcp" {
-			out[i] = "google"
-		}
-	}
-	return out
-}
-
 func (d *Manifest) validateWorkers(clouds []string) error {
 	var providers []string
 	for _, h := range d.Workers {
@@ -402,7 +390,7 @@ func (d *Manifest) validateWorkers(clouds []string) error {
 		}
 		providers = append(providers, h.Provider)
 	}
-	if !slices.Equal(providers, workerProviders(clouds)) {
+	if !slices.Equal(providers, clouds) {
 		return sectionError(sectionWorkers, "clouds differ from the suite's")
 	}
 	return nil

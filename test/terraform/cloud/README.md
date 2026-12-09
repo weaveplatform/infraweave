@@ -201,7 +201,7 @@ delete is refused proves `serve` needs none (decision 0005).
 
 The [managed Kubernetes worker hosting contract](../../../docs/implementation/worker-hosting-contracts.md)
 specifies the `workers/{aws,azure,gcp}` roots and their shared modules
-under `deploy/terraform/modules/workers/{aws,azure,google}`. Each cloud delivery
+under `deploy/terraform/modules/workers/{aws,azure,gcp}`. Each cloud delivery
 includes both its module and its real acceptance root, with separate
 cluster/deployment state, reference-only Secrets, verified immutable artifacts,
 explicit cloud IDs, owner/TTL inventory and ordered destroy plus cloud absence

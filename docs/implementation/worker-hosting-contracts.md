@@ -3,8 +3,8 @@
 Status: specified. The coordinator for the cloud roots is
 `infraweave-lab`'s cloud platforms, whose state the
 [Today](../testing/README.md#today) table records. The AWS, Azure and
-Google modules and acceptance roots are committed (`deploy/terraform/modules/workers/{aws,azure,google}`,
-`test/terraform/cloud/workers/{aws,azure,google}`) without live cloud
+Google modules and acceptance roots are committed (`deploy/terraform/modules/workers/{aws,azure,gcp}`,
+`test/terraform/cloud/workers/{aws,azure,gcp}`) without live cloud
 evidence yet. This is the shared interface required by [#754](https://github.com/weaveplatform/infraweave/issues/754),
 under [ADR 0020](../research/decisions/0020-reference-deployments-and-packaging.md#worker-hosting-subset)
 and the [worker protocol/chart contract](worker-pool-contracts.md). The
@@ -23,7 +23,7 @@ a skipped cloud job cannot complete that delivery.
 | [#748](https://github.com/weaveplatform/infraweave/issues/748) | `deploy/helm/infraweave-workers` | One strict values schema, CRDs, controller, scoped RBAC, resources and Pod security contract across clouds; install/upgrade/finalizer proof |
 | [#755](https://github.com/weaveplatform/infraweave/issues/755) | `deploy/terraform/modules/workers/aws` | Ship `test/terraform/cloud/workers/aws`, EKS Auto Mode create and explicit existing EKS cases, exact pins, cloud cleanup/readback |
 | [#756](https://github.com/weaveplatform/infraweave/issues/756) | `deploy/terraform/modules/workers/azure` | Ship `test/terraform/cloud/workers/azure`, AKS create and explicit existing AKS cases, exact pins, cloud cleanup/readback |
-| [#757](https://github.com/weaveplatform/infraweave/issues/757) | `deploy/terraform/modules/workers/google` | Ship `test/terraform/cloud/workers/gcp`, GKE Standard create with an explicit node pool and explicit existing GKE cases, exact pins, cloud cleanup/readback |
+| [#757](https://github.com/weaveplatform/infraweave/issues/757) | `deploy/terraform/modules/workers/gcp` | Ship `test/terraform/cloud/workers/gcp`, GKE Standard create with an explicit node pool and explicit existing GKE cases, exact pins, cloud cleanup/readback |
 | [#741](https://github.com/weaveplatform/infraweave/issues/741) | the `kubecluster` lab platform on `test/terraform/local-docker-services` | Local Kubernetes lifecycle and real application execution; supplies no managed-cloud evidence |
 | [#758](https://github.com/weaveplatform/infraweave/issues/758) | `infraweave-lab` lifecycle extended to cloud roots | Common manifest validation, private journals, failure/interruption cleanup, two-owner isolation and evidence retention |
 | [#759](https://github.com/weaveplatform/infraweave/issues/759) | Concurrent acceptance through those roots | Distinct stable pools executing simultaneously on all three clouds, selected-pool loss with no fallback, complete cleanup |
@@ -59,7 +59,7 @@ an instruction to discover credentials, clusters or another pool.
 | Input shape | Required meaning and validation |
 |---|---|
 | `ownership = {owner: string, hosting_environment: string, expires_at: RFC3339, labels: map(string)}` | Unique run owner, the hosting environment's name (`aws`, `azure` or `gcp`, never a capability profile ID) and explicit future UTC TTL. Labels carry `io.infraweave.lab.owner`, `.hosting-environment`, `.workflow-run` (the GitHub Actions run ID, or `local`) and `.managed-by=terraform`; every root also tags `io.infraweave.lab.expires-at`. Owner is immutable per deployment; names/tag encodings must not collide. Provider-specific expiry tag/label encoding maps back to this timestamp. TTL marks sweep eligibility; it does not prove deletion. |
-| `cloud = {provider: aws\|azure\|google, identifiers: object}` | Exactly that cloud's explicit identifiers in the mapping below. Verify credentials resolve to these IDs before mutation. A mismatch fails closed. |
+| `cloud = {provider: aws\|azure\|gcp, identifiers: object}` | Exactly that cloud's explicit identifiers in the mapping below. Verify credentials resolve to these IDs before mutation. A mismatch fails closed. |
 | `cluster = {mode: create\|existing, name: string, cluster_id: string, kubernetes_version: string, existing_id: string\|null, managed_profile: string}` | `cluster_id` is the installation-assigned immutable 1..63-character DNS label from the controller contract; it is not the provider resource ID. Create forbids `existing_id`; existing requires it and verifies name/location/profile/version against cloud readback. Kubernetes version is explicit and supported at implementation time; record resolved patch/build. |
 | `network = {mode: create\|existing, existing: object\|null, create: object\|null, api_access: object, egress: object}` | Exactly one existing-ID or new-CIDR branch, as mapped below. `cluster.mode=existing` requires `network.mode=existing` and the expected existing network IDs; no import or takeover. `api_access={private: bool, authorized_cidrs: list(string)}` states pipeline reachability. `egress={https_hosts: list(string), cidrs: list(string), dns: object}` states required server/store/source/tool/verifier/registry and DNS paths. No unrestricted access is inferred from a missing field. |
 | `namespace = {name: string, setup_owned: bool}` | Existing namespace consumed by the deployment module. The separate setup owner creates it before Secrets when `setup_owned=true`, or verifies explicit delegation when false. A delegated namespace is retained on destroy. Use a unique namespace per owner in an existing cluster. It cannot be a provider system namespace. Watch scope is explicit and cannot overlap another controller's scope. |
@@ -70,6 +70,11 @@ an instruction to discover credentials, clusters or another pool.
 | `pools = list({resource_name: string, mode: Managed\|Existing\|Public, pool_id: string\|null, account: string\|null, space: string\|null, capacity: int, credentials_ref: string, settings: object\|null})` | Nonempty list with distinct resource names/bindings. `capacity` is explicitly configured logical slots, 0..2147483647; never node count, controller replicas or queue length. Map exactly to the strict WorkerPool spec: Existing/Public require pool ULID and token/privateKey Secret; Managed takes private settings and learns ULID from status. Public forbids account/space/settings. Managed alone may start with externally supplied privateKey and no token, as specified in the worker contract. |
 | `resources = {controller: resourceBudget, bootstrap: resourceBudget, runner: resourceBudget, policy_helper: resourceBudget, storage: object, scheduling: object}` | Each `resourceBudget={requests:{cpu,memory,ephemeral_storage}, limits:{cpu,memory,ephemeral_storage}}` uses explicit positive Kubernetes quantities with requests <= limits. Storage declares each Pod-local emptyDir size and controller staging budget at preparation concurrency. Scheduling is the chart's typed architecture/node-selector/toleration/compute-profile subset; no arbitrary PodSpec or privilege escape. Admit and retain observed resources after provider mutation. |
 | `timeouts = {provision_seconds: int, readiness_seconds: int, cleanup_seconds: int}` | Positive bounded infrastructure/lab waits, separate from issued preparation/run/hard deadlines. Expiry fails the phase and enters cleanup; it never reports absence or permits a replacement execution. |
+
+The modules accept only `aws`, `azure` and `gcp` as `cloud.provider`. Any other
+value, including a retired spelling of the Google Cloud ID, is refused by the
+module's validation with `cloud.provider must be <cloud>.`; no alias maps one
+value onto another.
 
 `secretKeyRef = {name: string, key: string}` always addresses an existing Secret
 in the watched namespace. Pool `credentials_ref` is a Secret name with fixed
@@ -328,7 +333,7 @@ separate cleanup phase rather than relying on unordered chart uninstall.
 ## Lab coordinator interface
 
 [#758](https://github.com/weaveplatform/infraweave/issues/758) implements the
-lifecycle above in `infraweave-lab`'s `aws`, `azure` and `google`
+lifecycle above in `infraweave-lab`'s `aws`, `azure` and `gcp`
 platforms (package `cloudplatform`), each hosting the deployment with
 worker pools on all three clouds, which the `workers-aws`,
 `workers-azure` and `workers-google` suites run on; [infraweave-lab.md](../testing/infraweave-lab.md) is its
