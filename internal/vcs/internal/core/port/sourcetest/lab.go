@@ -60,8 +60,8 @@ func labRoots(tb testing.TB, caFile string) (*x509.CertPool, error) {
 	return roots, nil
 }
 
-// Lab is what a Source must find in repo, a repository seed.sh pushed
-// its history to, whose host lacks missing.
+// Lab is what a Source must find in repo, a repository holding the
+// fixed history, whose host lacks missing.
 func Lab(repo, missing port.Repository) Repository {
 	return Repository{
 		Repo: repo, Missing: missing,

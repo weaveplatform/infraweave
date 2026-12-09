@@ -1,5 +1,5 @@
 # vcs-provider-integration's Bitbucket Cloud repositories: two private ones
-# in the lab workspace, each holding seed.sh's history. Bitbucket Cloud mints
+# in the lab workspace, each holding the fixed history. Bitbucket Cloud mints
 # a run no narrower token, so a run borrows the integration's, which
 # reaches both.
 
@@ -40,10 +40,10 @@ resource "terraform_data" "seed" {
 
   triggers_replace = bitbucket_repository.lab[each.key].uuid
 
+  # Runs <lab_executable> seed-repository <URL>: local-exec appends the
+  # command to the interpreter's arguments, so no shell is involved.
   provisioner "local-exec" {
-    command = "${path.module}/../seed.sh"
-    environment = {
-      SEED_URL = "https://bitbucket.org/${var.workspace}/${bitbucket_repository.lab[each.key].slug}.git"
-    }
+    interpreter = [var.lab_executable, "seed-repository"]
+    command     = "https://bitbucket.org/${var.workspace}/${bitbucket_repository.lab[each.key].slug}.git"
   }
 }

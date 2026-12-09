@@ -47,8 +47,8 @@ changed since the last nightly run, and on dispatch.
 The `vcs` platform applies the provider's root under `test/terraform/hosted-vcs-providers`
 (`github`, `gitlab`, `bitbucket-cloud`, `bitbucket-data-center`, `azure-devops`),
 which creates two private repositories named
-`infraweave-lab-<Unix time>-<run>` and `…-other`, and `seed.sh` pushes one
-fixed history to each. Each run of the `vcs` suite, one per provider,
+`infraweave-lab-<Unix time>-<run>` and `…-other`, and `infraweave-lab seed-repository`
+pushes one fixed history to each. Each run of the `vcs` suite, one per provider,
 runs its three features in order, `sources`, `webhooks`, then `feedback`,
 each on a fresh `local-docker-services` deployment of its own: the features
 share one webhook listener, and the source-history checks must finish
