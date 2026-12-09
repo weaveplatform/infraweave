@@ -93,6 +93,9 @@ func hasExt(ext string) func(string) bool {
 
 var vocabularyRoots = []vocabularyRoot{
 	{"docs/testing", scanDocs, hasExt(".md")},
+	{"docs/implementation", scanDocs, func(p string) bool {
+		return p == "docs/implementation/definition-of-done.md" || p == "docs/implementation/fips-ci-budgets.md"
+	}},
 	{"docs/research/decisions", scanDocs, func(p string) bool {
 		return p == "docs/research/decisions/0016-testing-and-acceptance.md"
 	}},

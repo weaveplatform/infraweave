@@ -250,6 +250,21 @@ func (w *World) Querier(ctx context.Context) (Querier, error) {
 	return w.Database(ctx)
 }
 
+// TakenQuerier is the scenario's database when it took one, its own
+// PostgreSQL's or its database in the shared container, and nil otherwise,
+// so failure evidence reads the database its servers used without creating
+// one.
+func (w *World) TakenQuerier() Querier {
+	switch {
+	case w.OwnPG != nil:
+		return w.OwnPG
+	case w.db != nil:
+		return w.db
+	default:
+		return nil
+	}
+}
+
 // SignedClient is the client a step reaches a URL a server signed with.
 func (w *World) SignedClient() *http.Client {
 	if w.Signed != nil {

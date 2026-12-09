@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/ratelimit"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
@@ -70,6 +72,9 @@ type Options struct {
 	// RootCAs are the certificate authorities trusted for an
 	// integration's host; nil is the system's.
 	RootCAs *x509.CertPool
+	// Log receives a line for each call that fails or takes longer than
+	// calllog.Slow; nil logs none.
+	Log *slog.Logger
 }
 
 // Provider is the Bitbucket Data Center provider: port.Source,
@@ -93,7 +98,7 @@ var (
 func New(o Options) *Provider {
 	tr := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // the standard library's
 	tr.TLSClientConfig = &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12}
-	return newProvider(tr)
+	return newProvider(calllog.Transport{Provider: "BITBUCKET_DATACENTER", Log: o.Log, Next: tr})
 }
 
 func newProvider(rt http.RoundTripper) *Provider {
@@ -144,10 +149,11 @@ type allowlist struct{ next http.RoundTripper }
 func (a allowlist) RoundTrip(r *http.Request) (*http.Response, error) {
 	b, named := r.Context().Value(baseKey{}).(string)
 	rel, ok := strings.CutPrefix(r.URL.EscapedPath(), b)
-	if !named || !ok || !Allowed(r.Method, rel) {
+	op := route(r.Method, rel)
+	if !named || !ok || op == "" {
 		return nil, fmt.Errorf("%w: %s %s", ErrRoute, r.Method, r.URL.EscapedPath())
 	}
-	return a.next.RoundTrip(r) //nolint:wrapcheck // the client wraps it
+	return a.next.RoundTrip(calllog.Name(r, op)) //nolint:wrapcheck // the client wraps it
 }
 
 // escape escapes each segment of p, keeping its slashes, as Bitbucket

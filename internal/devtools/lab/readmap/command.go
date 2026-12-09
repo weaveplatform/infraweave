@@ -24,11 +24,13 @@ var ErrRecord = errors.New("read map")
 // Settings are the maps commands' settings, the maps section of
 // infraweave-lab's configuration.
 type Settings struct {
-	// Output is the file the merged read map is written to, or for maps
-	// fetch and maps publish the directory it is written into.
+	// Output is the file the merged read map is written to, for maps
+	// fetch and maps publish the directory it is written into, and for
+	// maps landed the file its outputs are appended to.
 	Output string `mapstructure:"output"`
 	// Commit is the commit the recorded runs tested, which the read map
-	// names, or for maps publish the main commit it publishes for.
+	// names, or for maps publish and maps landed the main commit it
+	// publishes for.
 	Commit string `mapstructure:"commit"`
 	// Base is the directory of main's read map the run's plan read, which
 	// maps reads joins with the run's recordings.
@@ -45,17 +47,20 @@ type Repository struct {
 	// Tested returns the directories, relative to the repository, of the
 	// packages whose tests the unit and native runs record.
 	Tested func(ctx context.Context) ([]string, error)
-	// Fetch returns the read map of the selection-maps artifact of commit,
-	// or of the newest of its first parents that has one, as plan finds it.
+	// Fetch returns the read map of the record of commit, or of the newest
+	// of its first parents that has one, as plan finds it.
 	Fetch func(ctx context.Context, commit string) (*selection.Maps, error)
+	// Landed returns the record of the pull-request run that tested the
+	// tree of commit, or nil when none did.
+	Landed func(ctx context.Context, commit string) (*selection.Record, error)
 }
 
 // ErrNoOutput is returned when a maps subcommand names no file to write.
 var ErrNoOutput = errors.New("maps: --output names no file")
 
-// NewCommand returns the maps command with its reads, fetch and publish
-// subcommands; load reads their settings and repo the repository they
-// build for.
+// NewCommand returns the maps command with its reads, fetch, landed and
+// publish subcommands; load reads their settings and repo the repository
+// they build for.
 func NewCommand(load func(*cobra.Command) (Settings, error), repo Repository) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "maps",
@@ -71,7 +76,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), repo Repository) *c
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(newReads(load, repo), newFetch(load, repo), newPublish(load))
+	cmd.AddCommand(newReads(load, repo), newFetch(load, repo), newLanded(load, repo), newPublish(load))
 	return cmd
 }
 
@@ -201,11 +206,13 @@ func newFetch(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 	fetch := &cobra.Command{
 		Use:   "fetch -o <directory> <commit>",
 		Short: "Download the read map of a commit or its newest first parent that has one",
-		Long: "fetch downloads, with gh, the selection-maps-<commit> artifact of the commit given\n" +
-			"or of the newest of its 50 first parents that has one, as plan finds the read map\n" +
-			"of a merge-base, and writes its " + selection.ReadsFile + " into --output, which it creates.\n" +
-			"Finding none, or an artifact of another schema or commit or holding any other\n" +
-			"file, fails it.",
+		Long: "fetch downloads, with gh, the read map of the record of the commit given, or of\n" +
+			"the newest of its 50 first parents that has one, as plan finds the read map of a\n" +
+			"merge-base, and writes its " + selection.ReadsFile + " into --output, which it creates. A\n" +
+			"commit's record is the selection-maps-<commit> artifact main published, or, before\n" +
+			"the publish workflow finishes, the one the landed pull request's run uploaded for\n" +
+			"its merge commit of the same tree, rekeyed to the commit. Finding none, or an\n" +
+			"artifact of another schema or commit or holding any other file, fails it.",
 		Example: "  # main's read map for a pull request's base, which its plan read\n" +
 			"  infraweave-lab maps fetch -o main-maps \"$(jq -r .base plan.json)\"",
 		Args: cobra.ExactArgs(1),
@@ -238,6 +245,78 @@ func newFetch(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 	return fetch
 }
 
+func newLanded(load func(*cobra.Command) (Settings, error), repo Repository) *cobra.Command {
+	landed := &cobra.Command{
+		Use:   "landed --commit <commit> --output <file>",
+		Short: "Find the pull-request run that tested the tree a main commit holds",
+		Long: "landed finds, with gh, the successful pull-request run of the quality gate of the\n" +
+			"pull request that landed as --commit whose merge commit has --commit's tree, and\n" +
+			"appends run=<run id> and merge=<merge commit> to --output, as the publish\n" +
+			"workflow's outputs, for that workflow to publish the run's selection-maps and\n" +
+			"coverage-baseline artifacts under --commit. A commit no pull request landed, or\n" +
+			"whose pull request no successful run tested on that tree, as one merged behind\n" +
+			"main or with a red run, appends nothing, says so and exits 0: the plans after\n" +
+			"it then diff from the newest older record. A failed lookup exits 1.",
+		Example: "  # The publish workflow's find job\n" +
+			"  infraweave-lab maps landed --commit \"$GITHUB_SHA\" --output \"$GITHUB_OUTPUT\"",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := load(cmd)
+			if err != nil {
+				return err
+			}
+			if s.Output == "" {
+				return ErrNoOutput
+			}
+			if s.Commit == "" {
+				return ErrNoCommit
+			}
+			if repo.Landed == nil {
+				return fmt.Errorf("%w: no GitHub to look the run up in", ErrRecord)
+			}
+			rec, err := repo.Landed(cmd.Context(), s.Commit)
+			if err != nil {
+				return fmt.Errorf("%w: %w", ErrRecord, err)
+			}
+			if rec == nil {
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "No successful pull-request run tested the tree of %s. Nothing is published.\n", s.Commit)
+				return err //nolint:wrapcheck // a write to the caller's writer
+			}
+			if err := appendOutputs(s.Output, rec); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Publishing for %s what run %d recorded at %s, of the same tree.\n", s.Commit, rec.Run, rec.Name)
+			return err //nolint:wrapcheck // a write to the caller's writer
+		},
+	}
+	landed.Flags().String("commit", "", "Main commit to find the landed run of.\n"+
+		"Values: a full 40-hex commit hash.\n"+
+		"Default: none; the command refuses to run without it.\n"+
+		"When: always; in CI, the pushed commit, $GITHUB_SHA.")
+	landed.Flags().StringP("output", "o", "", "File to append run=<run id> and merge=<merge commit> to.\n"+
+		"Values: a path; it is created when missing, and its lines are kept.\n"+
+		"Default: none; the command refuses to run without it.\n"+
+		"When: always; in CI, $GITHUB_OUTPUT.")
+	return landed
+}
+
+// appendOutputs appends the run and merge commit of rec to file as
+// key=value lines, the GitHub Actions output format.
+func appendOutputs(file string, rec *selection.Record) error {
+	f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // the output file the caller names
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	_, err = fmt.Fprintf(f, "run=%d\nmerge=%s\n", rec.Run, rec.Name)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	return nil
+}
+
 func newPublish(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 	publish := &cobra.Command{
 		Use:   "publish -o <directory> --commit <commit> <maps directory>",
@@ -263,7 +342,7 @@ func newPublish(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("%w: %w", ErrRecord, err)
 			}
-			Rekey(m, s.Commit)
+			selection.Rekey(m, s.Commit)
 			if err := writeMaps(s.Output, m); err != nil {
 				return err
 			}
@@ -281,9 +360,6 @@ func newPublish(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 		"When: always; in CI, the pushed commit, $GITHUB_SHA.")
 	return publish
 }
-
-// Rekey moves the read map m to commit.
-func Rekey(m *selection.Maps, commit string) { m.Commit = commit }
 
 // writeMaps writes the read map m into dir, which it creates, refusing one
 // the plan could not read back.

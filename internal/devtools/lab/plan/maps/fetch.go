@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os/exec"
@@ -27,67 +26,26 @@ const Window = 50
 // GH runs the gh command with args and returns its standard output.
 type GH func(ctx context.Context, args ...string) ([]byte, error)
 
-// Fetch returns the maps of the first of commits, newest first, that has
-// both a selection-maps and a coverage-baseline artifact: a run merges
-// what it skipped from the one and gates on the other, so a commit with
-// only one of them counts as having neither. A failing gh call, such as
-// one without a login, stops the search: the maps then count as missing,
-// with gh's reason.
+// Fetch returns the read map of the record of the first of commits, a
+// first-parent chain newest first, that has one, keyed by that commit.
+// The first LandedDepth commits may have a landed record, the rest only a
+// published one. A record holds both the maps and the coverage baseline:
+// a run merges what it skipped from the one and gates on the other, so a
+// commit with only one of them counts as having neither. A failing gh
+// call, such as one without a login, stops the search: the maps then
+// count as missing, with gh's reason.
 func Fetch(ctx context.Context, gh GH, commits []string) (*Maps, error) {
-	for _, c := range commits {
-		maps, err := Artifact(ctx, gh, ArtifactPrefix+c)
+	for i, c := range commits {
+		rec, err := Recorded(ctx, gh, c, i < LandedDepth)
 		if err != nil {
 			return nil, err
 		}
-		if maps == 0 {
-			continue
-		}
-		if baseline, err := Artifact(ctx, gh, BaselinePrefix+c); err != nil || baseline == 0 {
-			if err != nil {
-				return nil, err
-			}
-			continue
-		}
-		archive, err := gh(ctx, "api", fmt.Sprintf("repos/{owner}/{repo}/actions/artifacts/%d/zip", maps))
-		if err != nil {
-			return nil, fmt.Errorf("%w: download %s%s: %w", ErrMaps, ArtifactPrefix, c, err)
-		}
-		m, err := unpack(archive)
-		if err != nil {
-			return nil, fmt.Errorf("%s%s: %w", ArtifactPrefix, c, err)
-		}
-		if m.Commit != c {
-			return nil, fmt.Errorf("%w: %s%s records commit %s", ErrMaps, ArtifactPrefix, c, m.Commit)
-		}
-		return m, nil
-	}
-	return nil, fmt.Errorf("%w: no %s and %s artifacts for the merge-base or its %d first-parent ancestors",
-		ErrMaps, ArtifactPrefix, BaselinePrefix, Window)
-}
-
-// Artifact returns the ID of the newest unexpired artifact called name, or
-// 0 when there is none.
-func Artifact(ctx context.Context, gh GH, name string) (int64, error) {
-	out, err := gh(ctx, "api", "--method", "GET", "repos/{owner}/{repo}/actions/artifacts",
-		"-f", "name="+name, "-f", "per_page=10")
-	if err != nil {
-		return 0, fmt.Errorf("%w: list the artifacts: %w", ErrMaps, err)
-	}
-	var listing struct {
-		Artifacts []struct {
-			ID      int64 `json:"id"`
-			Expired bool  `json:"expired"`
-		} `json:"artifacts"`
-	}
-	if err := json.Unmarshal(out, &listing); err != nil {
-		return 0, fmt.Errorf("%w: the artifact listing: %w", ErrMaps, err)
-	}
-	for _, a := range listing.Artifacts {
-		if !a.Expired {
-			return a.ID, nil
+		if rec != nil {
+			return Download(ctx, gh, rec)
 		}
 	}
-	return 0, nil
+	return nil, fmt.Errorf("%w: no record of the merge-base or its %d first-parent ancestors: no %s and %s artifacts",
+		ErrMaps, Window, ArtifactPrefix, BaselinePrefix)
 }
 
 // unpack parses the read map at the root of a zip archive. An archive with

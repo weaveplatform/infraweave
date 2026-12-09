@@ -111,8 +111,8 @@ func TestUnitCheckReportsOnlyTheReadMap(t *testing.T) {
 	}
 }
 
-// Without --directory the check fetches the newest maps of HEAD's first
-// parents.
+// Without --directory the check fetches the newest record of HEAD's first
+// parents, looking each commit up as published and then as landed.
 func TestUnitCheckFetchesTheNewestMaps(t *testing.T) {
 	root, _ := fixture(t)
 	c := checker(root, map[string]int64{head: 1, old: 1}, nil)
@@ -120,10 +120,16 @@ func TestUnitCheckFetchesTheNewestMaps(t *testing.T) {
 	c.GH = func(string) selection.GH {
 		return func(_ context.Context, args ...string) ([]byte, error) {
 			asked = append(asked, strings.Join(args, " "))
+			switch path := args[len(args)-1]; {
+			case strings.Contains(path, "/git/commits/"):
+				return []byte(`{"tree":{"sha":"t"}}`), nil
+			case strings.HasSuffix(path, "/pulls"):
+				return []byte(`[]`), nil
+			}
 			return []byte(`{"artifacts":[]}`), nil
 		}
 	}
-	if _, err := c.Check(t.Context(), drift.Settings{}); !errors.Is(err, drift.ErrDrift) || len(asked) != 2 {
+	if _, err := c.Check(t.Context(), drift.Settings{}); !errors.Is(err, drift.ErrDrift) || !errors.Is(err, selection.ErrMaps) || len(asked) != 6 {
 		t.Errorf("Check without maps = %v after %v", err, asked)
 	}
 }

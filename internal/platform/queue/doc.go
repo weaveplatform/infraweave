@@ -44,8 +44,11 @@
 // once another claim takes the job. A nil result completes the job; Snooze
 // puts it back for later without counting the attempt, Permanent marks it
 // dead at once, and any other error, a panic or the timeout retries it until
-// its attempts run out. A job whose account's Entitlements lack its kind's
-// feature completes as skipped without running. Run stops claiming when its
+// its attempts run out. Recording the outcome has a deadline of its own that
+// starts when the handler returns, so a handler that spends its whole
+// timeout still has its failure recorded and retries on its backoff. A job
+// whose account's Entitlements lack its kind's feature completes as skipped
+// without running. Run stops claiming when its
 // context ends, lets handlers finish for the shutdown grace, then cancels
 // them and hands their jobs back without counting the attempt.
 //

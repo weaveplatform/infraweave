@@ -65,11 +65,17 @@ var routes = sync.OnceValue(func() *http.ServeMux {
 // its clean form, such as one with a dot segment, is refused rather than
 // matched after cleaning.
 func Allowed(method, escaped string) bool {
+	return route(method, escaped) != ""
+}
+
+// route is the pattern of the one of Routes a request of method to escaped
+// matches, or "" when Allowed refuses it.
+func route(method, escaped string) string {
 	u, err := url.Parse(escaped)
 	if err != nil || u.Scheme != "" || u.Host != "" || u.RawQuery != "" ||
 		u.Path == "" || path.Clean(u.Path) != u.Path {
-		return false
+		return ""
 	}
 	_, pattern := routes().Handler(&http.Request{Method: method, URL: u})
-	return pattern != ""
+	return pattern
 }

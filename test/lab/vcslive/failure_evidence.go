@@ -27,6 +27,10 @@ const (
 	// events, and says why no request history accompanies them.
 	BitbucketHooksFile = "bitbucket-hook-requests.json"
 	SidekiqMetricsFile = "sidekiq-metrics.json"
+	// QueueJobsFile holds the platform queue's jobs that had not succeeded,
+	// with the database sessions waiting on a lock, or why they could not
+	// be read.
+	QueueJobsFile = "queue-jobs.json"
 )
 
 const evidenceBound = 30 * time.Second
@@ -57,14 +61,17 @@ var eventKeys = []string{
 // the repository hooks' state, and, for Azure DevOps, the service hook
 // subscriptions that deliver to the scenario's listener with the notifications
 // Azure DevOps recorded for each. The listener's connection counts accompany its
-// deliveries. Each secret is replaced wherever it appears.
+// deliveries. When jobs is set, the queue's jobs that have not succeeded and
+// the sessions and locks that show a waiting query are read through it into
+// QueueJobsFile, or why they could not be read. Each secret is replaced
+// wherever it appears.
 // Either of in and n may be nil. Sidekiq's metrics need an administrator's
 // token, so they are read with administrator when it is set and with n's token
 // otherwise. container reads GitLab's container and may be nil when the
 // container is not named. The files that can be written are written even when
 // another fails, and every failure is returned.
-func WriteFailureEvidence(ctx context.Context, dir string, in *Ingress, n *Native, administrator string, container ContainerReader, secrets ...string) error {
-	if in == nil && n == nil {
+func WriteFailureEvidence(ctx context.Context, dir string, in *Ingress, n *Native, administrator string, container ContainerReader, jobs DatabaseReader, secrets ...string) error {
+	if in == nil && n == nil && jobs == nil {
 		return nil
 	}
 	if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -125,6 +132,9 @@ func WriteFailureEvidence(ctx context.Context, dir string, in *Ingress, n *Nativ
 	if n != nil && n.Provider == "bitbucket-cloud" {
 		hooks, hookErr := n.BitbucketHooks(ctx)
 		write(BitbucketHooksFile, hooks, hookErr)
+	}
+	if jobs != nil {
+		write(QueueJobsFile, QueueJobs(ctx, jobs), nil)
 	}
 	return err
 }

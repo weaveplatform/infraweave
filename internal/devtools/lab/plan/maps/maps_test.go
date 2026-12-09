@@ -122,8 +122,9 @@ func archive(t *testing.T, files map[string][]byte) []byte {
 }
 
 // fakeGH serves artifact listings and downloads: artifacts maps a commit
-// to its maps archive, and each such commit has a coverage baseline unless
-// it is one of unbaselined.
+// to its maps archive, published on main, and each such commit has a
+// coverage baseline unless it is one of unbaselined. Every commit has a
+// tree of its own and no pull request, so none has a landed record.
 func fakeGH(artifacts map[string][]byte, calls *[]string, unbaselined ...string) GH {
 	ids := map[string]string{}
 	i := 0
@@ -133,30 +134,38 @@ func fakeGH(artifacts map[string][]byte, calls *[]string, unbaselined ...string)
 	}
 	return func(_ context.Context, args ...string) ([]byte, error) {
 		*calls = append(*calls, strings.Join(args, " "))
-		if strings.HasSuffix(args[len(args)-1], "/zip") {
+		path := strings.TrimPrefix(args[len(args)-1], "repos/{owner}/{repo}/")
+		if strings.HasSuffix(path, "/zip") {
 			for c, id := range ids {
-				if strings.Contains(args[len(args)-1], "/"+id+"/") {
+				if strings.Contains(path, "/"+id+"/") {
 					return artifacts[c], nil
 				}
 			}
 			return nil, errors.New("404")
 		}
-		var name string
-		baseline := false
-		for _, a := range args {
-			if n, ok := strings.CutPrefix(a, "name="+ArtifactPrefix); ok {
-				name = n
-			}
-			if n, ok := strings.CutPrefix(a, "name="+BaselinePrefix); ok {
-				name, baseline = n, true
-			}
+		if c, ok := strings.CutPrefix(path, "git/commits/"); ok {
+			return []byte(`{"tree":{"sha":"tree-of-` + c + `"}}`), nil
 		}
-		if id, ok := ids[name]; ok && (!baseline || !slices.Contains(unbaselined, name)) {
-			return []byte(`{"artifacts":[{"id":1000,"expired":true},{"id":` + id + `,"expired":false}]}`), nil
+		if strings.HasPrefix(path, "commits/") {
+			return []byte(`[]`), nil
+		}
+		name, _ := strings.CutPrefix(path, "actions/artifacts?name=")
+		name, _ = strings.CutSuffix(name, "&per_page=100")
+		c, baseline := strings.CutPrefix(name, BaselinePrefix)
+		if !baseline {
+			c = strings.TrimPrefix(name, ArtifactPrefix)
+		}
+		if id, ok := ids[c]; ok && (!baseline || !slices.Contains(unbaselined, c)) {
+			return []byte(`{"artifacts":[{"id":1000,"name":"` + name + `","expired":true,` + onMain + `},` +
+				`{"id":` + id + `,"name":"` + name + `","expired":false,` + onMain + `}]}`), nil
 		}
 		return []byte(`{"artifacts":[]}`), nil
 	}
 }
+
+// onMain is the workflow_run of an artifact a run on main of the
+// repository uploaded.
+const onMain = `"workflow_run":{"id":70,"repository_id":1,"head_repository_id":1,"head_branch":"main"}`
 
 func TestUnitFetchTakesTheNewestRecordedAncestor(t *testing.T) {
 	reads := fixture(t)
@@ -167,8 +176,9 @@ func TestUnitFetchTakesTheNewestRecordedAncestor(t *testing.T) {
 	if err != nil || m.Commit != commit {
 		t.Fatalf("Fetch = %v, %v", m, err)
 	}
-	if len(calls) != 4 || !strings.Contains(calls[0], "name=selection-maps-"+other) ||
-		!strings.Contains(calls[2], "name=coverage-baseline-"+commit) || !strings.HasSuffix(calls[3], "/zip") {
+	if len(calls) != 6 || !strings.Contains(calls[0], "name=selection-maps-"+other) ||
+		!strings.HasSuffix(calls[2], "commits/"+other+"/pulls") ||
+		!strings.Contains(calls[4], "name=coverage-baseline-"+commit) || !strings.HasSuffix(calls[5], "/zip") {
 		t.Errorf("calls %q", calls)
 	}
 	calls = nil
@@ -203,7 +213,10 @@ func TestUnitFetchFailures(t *testing.T) {
 			if strings.HasSuffix(args[len(args)-1], "/zip") {
 				return nil, errors.New("410")
 			}
-			return []byte(`{"artifacts":[{"id":1}]}`), nil
+			if strings.Contains(args[len(args)-1], "name=") {
+				return []byte(`{"artifacts":[{"id":1,"name":"` + strings.TrimSuffix(strings.SplitN(args[len(args)-1], "name=", 2)[1], "&per_page=100") + `",` + onMain + `}]}`), nil
+			}
+			return nil, errors.New("unexpected " + args[len(args)-1])
 		},
 		"not a zip":       fakeGH(map[string][]byte{commit: []byte("zip")}, &calls),
 		"empty archive":   fakeGH(map[string][]byte{commit: archive(t, map[string][]byte{})}, &calls),

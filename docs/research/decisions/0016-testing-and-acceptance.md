@@ -75,7 +75,7 @@ The sections below apply them; a section cites a decision by its label.
 | D14 | Platform capability profiles, with their parallel job partitions, are strict YAML files in `test/lab/hosting-environments/<hosting-environment>/`, beside the Gherkin placement file `test/lab/hosting-environments/gherkin-placement.yaml`, read by `infraweave-lab` and the harness through the public package `test/lab/capabilityprofile`. |
 | D15 | The one-time cloud roots keep remote, versioned, locked state in the AWS management account, and `infraweave-lab bootstrap <root>` applies them. They stand: no run creates or deletes an account, zone, bucket or key. Each cloud hosting environment's run keeps its roots' state and its cleanup journal in the same bucket under `runs/`, reached only through a run-state role confined to that prefix, and deletes them once owner readback finds nothing left. |
 | D16 | The deployed-target gherkin feature scenarios on each cloud (`deployed-server-journeys`) come first; the product proofs (the worker grant, federation) build on them. Every cloud platform hosting environment proves its own deployment with worker pools on all three worker pool clouds, whichever cloud hosts it: `cross-cloud-workers` proves execution on every pool, and `cloud-credential-federation` proves every credential issuing path from every worker pool cloud into every run deploys into cloud. |
-| D17 | The plan diffs a pull request's head against its merge-base with `main`, using the read map recorded at that merge-base or the newest older one. The run-everything list is closed. Build-tagged and OS-suffixed files count as their package. |
+| D17 | The plan diffs a pull request's head against its merge-base with `main`, using the read map of the merge-base's record: the maps and baseline a run on `main` published for it, or, before that publish finishes, those of the landed pull request's run that tested its tree. A merge-base no run recorded moves the diff's start to the nearest recorded first parent, and the plan names the merge-base. The run-everything list is closed. Build-tagged and OS-suffixed files count as their package. |
 | D19 | The real-cloud object store and KEK tests are the platform capability profiles `object-storage-drivers` and `key-encryption-keys` of each cloud platform hosting environment. |
 | D20 | This record is amended in place. |
 | D21 | Locally, `make test` and `make accept` run the plan for the working tree against `origin/main`; `ALL=1` runs everything, and `make gate` always does. |
@@ -672,9 +672,12 @@ coverage it would contribute is not waived.
   profile drops out. A
   push to `main` publishes the landed pull request's merged coverage as
   `main`'s new baseline, beside the read map, keyed by the commit.
-  A plan that finds no baseline at its merge-base, or within its 50 first
-  parents, selects everything, so a run without a baseline is a complete
-  run.
+  A plan that finds no record, and so no baseline, at its merge-base or
+  within its 50 first parents selects everything, so a run without a
+  baseline is a complete run. When the merge-base has no record, as after
+  a pull request merged behind `main` or with a red run, or a direct
+  push, the plan diffs from the nearest recorded ancestor, whose maps and
+  baseline describe the tree the diff starts from.
   The version control provider workflow's coverage job, when `main`'s head
   commit has no recorded baseline (a documentation-only or release-only merge
   records none), skips the merge with a notice and writes no baseline.
@@ -736,7 +739,8 @@ rules. A test whose inputs did not change is not run again.
   the cache cannot see: the parallel job partitions `TestAccFeatures`
   runs, the platform capability profiles, the images and FIPS. It diffs
   the pull request's head against its merge-base with `main`, reads the
-  read map recorded at that merge-base or the newest older one (D17), and
+  read map of the merge-base's record, published or landed, or of the
+  nearest recorded ancestor, from which it then diffs (D17), and
   prints one plan with a reason for each entry. CI fans out from the plan,
   and `make test` and `make accept` run it for a working tree against
   `origin/main`; `ALL=1` runs

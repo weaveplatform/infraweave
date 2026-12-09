@@ -12,9 +12,16 @@
 //
 // The change is the diff from the merge-base of HEAD and origin/main, or
 // --base, to the working tree, or to --head when it is the checked-out
-// commit. A fetched read map older than the base moves the diff's start to
-// its commit: a commit between them landed without publishing, so its
-// changes are selected as the plan's own. The import graph is the union of
+// commit. The read map is that of the base's record: the maps and
+// coverage baseline a run on main published for it, or, on the base and
+// its two first parents while the publish workflow has not finished,
+// those of the landed pull request's run whose merge commit has its tree.
+// The maps and the baseline describe the tree they were recorded on, so
+// when the nearest record is an older first parent, no run tested the
+// base's tree, as for a pull request merged behind main or with a red run,
+// or a direct push: the diff then starts at that parent, its changes since
+// are selected as the plan's own, and the plan names the base as
+// unrecorded. The import graph is the union of
 // go list's over linux, darwin and windows, so OS-suffixed and build-tagged
 // files count as their package, and a changed path belongs to the package
 // of its directory or the nearest one above.
@@ -48,7 +55,9 @@
 // with server-image, or when internal/devtools/lab/deployedserver is or
 // links a changed package. runner-images follows the paths of
 // deploy/images that build an image; server-image follows
-// deploy/infraweave-image and the packages cmd/infraweave links.
+// deploy/infraweave-image, deploy/docker-bake.hcl, the image tool's
+// tools/infraweave-image and internal/devtools/image, and the packages
+// cmd/infraweave links.
 // FIPS is selected when a changed path belongs to a package whose own code
 // or tests import crypto, crypto/..., golang.org/x/crypto or
 // golang.org/x/crypto/... directly; a dependency change reaches FIPS
@@ -57,8 +66,8 @@
 // directory or one a package of the tree read, as the read map records;
 // the build for a package's source; the lint for a Go file, the depguard
 // fixtures, a lab root or the pinned linter version; and the workers for
-// their build tooling, chart, base image lock or a package cmd/infraweave
-// links.
+// their build tooling, the bake file, the image tool, the chart, the base
+// image lock or a package cmd/infraweave links.
 //
 // Everything is selected, never as an error exit, when a path on the
 // closed list changes (go.mod, go.sum, the Makefile, the workflows, the
@@ -72,9 +81,8 @@
 //
 // Plan runs git and go list in the repository, reads the feature files
 // under test/acceptance/features, and reads the read map from --maps or
-// downloads the selection-maps-<commit> artifact of the merge-base, or of
-// the newest of its 50 first-parent ancestors that has one and a
-// coverage-baseline-<commit> artifact beside it, through gh.
+// downloads that of the record of the merge-base, or of the newest of its
+// 50 first-parent ancestors that has one, through gh.
 // The command prints the plan as JSON or text, or with --explain the chain
 // of reasons for one entry, fips or a changed path, to standard output.
 // Nothing is written to the repository.

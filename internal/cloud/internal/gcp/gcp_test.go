@@ -281,8 +281,22 @@ func TestUnitARefusalNamesTheGCPStatusAndHoldsNoToken(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if err := c.Ready(cancelled); err == nil {
-		t.Fatal("Ready in a cancelled context answered")
+
+	// The installation's token is cached here, so a cancelled context and a
+	// ready token race; every call refuses. lateDone reports the context as
+	// done only after the cached token has been read, which forces both
+	// outcomes ready at once.
+	if err := c.Ready(ctx); err != nil {
+		t.Fatal(err)
+	}
+	late := lateDone{cancelled}
+	for i := range 1000 {
+		if err := c.Ready(late); !errors.As(err, new(*core.GCPRefused)) || !errors.Is(err, context.Canceled) {
+			t.Fatalf("Ready in a cancelled context, call %d = %v", i, err)
+		}
+		if _, err := c.Token(late, a.Email, compute, time.Hour); !errors.As(err, new(*core.GCPRefused)) {
+			t.Fatalf("Token in a cancelled context, call %d = %v", i, err)
+		}
 	}
 }
 
@@ -457,4 +471,14 @@ func TestUnitAHostIdentityThatAnswersNoTokenIsARefusalWithoutAnAnswer(t *testing
 			t.Fatalf("Google Cloud was called: %+v", f.Calls())
 		}
 	}
+}
+
+// lateDone is a cancelled context whose Done channel is only handed out
+// after a pause longer than a cached token read, so a goroutine reading the
+// cache has finished by the time a caller selects on Done.
+type lateDone struct{ context.Context }
+
+func (l lateDone) Done() <-chan struct{} {
+	<-time.After(time.Millisecond)
+	return l.Context.Done()
 }

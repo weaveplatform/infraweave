@@ -149,7 +149,17 @@ deadline and a read that fails is recorded in the file, so Azure DevOps
 never sending an event is told from sending it late or failing to. A gherkin feature scenario that
 posted an ordinary comment also keeps `native-comment.json`: its marker and the
 creation time the provider stamped (Azure DevOps only), to read the
-notification times against. Every phase
+notification times against. Every failed gherkin feature scenario that
+started a server also keeps `queue-jobs.json`, read from the
+database its servers use: each queue job that has not succeeded, with its
+kind, state, attempt, `run_at`, `lease_until` and last error, and the
+`pg_stat_activity` sessions waiting on a lock, with the sessions blocking them
+and their `pg_locks` rows; a read that fails is recorded in the file instead.
+A provider call that fails or takes longer than five seconds leaves a
+`provider call slow or failed` line in `server.stdout`, with the provider, the
+route template (for a raw Git repository, its smart HTTP route), the status
+and the duration, so a report job stalled on a
+provider names the call. Every phase
 delivered through the quick tunnel that fails keeps `tunnel-cloudflared.log`
 (cloudflared's redacted, bounded output) and `tunnel-metrics.txt` (one
 scrape of its request, error and edge-connection series), which tell a

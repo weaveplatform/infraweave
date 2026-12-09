@@ -135,7 +135,13 @@ func (c *Client) Ready(ctx context.Context) error {
 }
 
 // installation is the installation's own token, read within ctx.
+// A done ctx is refused before the read starts and again after it, since the
+// token source answers a cached token at once and a select between two ready
+// cases picks at random.
 func (c *Client) installation(ctx context.Context) (*oauth2.Token, error) {
+	if ctx.Err() != nil {
+		return nil, &core.GCPRefused{Err: context.Cause(ctx)}
+	}
 	type result struct {
 		tok *oauth2.Token
 		err error
@@ -149,6 +155,9 @@ func (c *Client) installation(ctx context.Context) (*oauth2.Token, error) {
 	}()
 	select {
 	case r := <-done:
+		if ctx.Err() != nil {
+			return nil, &core.GCPRefused{Err: context.Cause(ctx)}
+		}
 		if r.err != nil {
 			return nil, refusal(r.err)
 		}
