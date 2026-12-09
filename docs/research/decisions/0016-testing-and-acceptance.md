@@ -43,7 +43,7 @@ The sections below apply them; a section cites a decision by its label.
 | Decision | Rule |
 |---|---|
 | D-A | A failed required check blocks a merge, with no exceptions. A red `main` is fixed before anything else merges. Pull requests merge by squash only. |
-| D-L | There is no merge queue. The ruleset requires a branch to be up to date with `main`, so a pull request's run tests exactly the tree that lands. That run is the only gating run. A push to `main` runs no tests: it publishes the landed run's read map, coverage baseline and Go caches, and checks the read map. |
+| D-L | There is no merge queue. `main` has no ruleset, and the maintainer keeps it off: GitHub requires no check, no up-to-date branch and no merge method, and merges follow the `Quality gate` check by practice. A pull request's run is the only gating run. A push to `main` runs no tests: it publishes the landed run's read map, coverage baseline and Go caches, and checks the read map. |
 | D-P | Nothing reruns unchanged code on a schedule. A confirmed selection miss is fixed in the selector's code; it adds no rerun. The nightly keeps only what pull requests never run (the version control providers, the newest tool releases and postgres-next), each only when something it covers changed. |
 | D-K | Every CI job restores Go's build and test cache from `main`, and `go test` skips any package whose code, files read and environment are unchanged. `infraweave-lab plan` covers what the cache cannot see: gherkin feature scenarios, platform capability profiles, images and FIPS. It also decides whether each Go job runs at all. A Go job none of whose inputs changed is skipped, and `main`'s baseline, maps and cache stand in for it. |
 | D-M | The coverage gate (95% in total, 90% per package) runs on every pull request. It merges the coverage of what the run ran with `main`'s baseline for everything it skipped. |
@@ -801,12 +801,12 @@ rules. A test whose inputs did not change is not run again.
 What runs where and when, for each platform capability profile, is in
 [the test strategy](../../testing/README.md#what-runs-where).
 
-- **The gate (D-A, D-L).** The default branch's ruleset requires
-  `Quality gate` and `✅ Validate PR Title` and a branch up to date with
-  `main`, so a pull request's run tests exactly the tree that lands, and
-  that run is the only gating run. There is no merge queue. A failed
-  required check blocks the merge, with no exceptions, and a red `main` is
-  fixed before anything else merges. A maintainer merges each pull
+- **The gate (D-A, D-L).** `main` has no ruleset, and the maintainer
+  keeps it off, so GitHub blocks no merge. By practice a pull request
+  merges only when `Quality gate` and `✅ Validate PR Title` have passed
+  on its run, which is the only gating run. There is no merge queue. A
+  red `Quality gate` blocks the merge, with no exceptions, and a red
+  `main` is fixed before anything else merges. A maintainer merges each pull
   request by squash, dependency updates included; nothing merges on its
   own.
 - **A push to `main`** runs no tests. It runs release-please and the
