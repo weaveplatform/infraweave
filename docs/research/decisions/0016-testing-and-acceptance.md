@@ -42,7 +42,7 @@ The sections below apply them; a section cites a decision by its label.
 
 | Decision | Rule |
 |---|---|
-| D-A | A failed required check blocks a merge, with no exceptions. A red `main` is fixed before anything else merges. Pull requests merge by squash only. |
+| D-A | A failed `Quality gate` blocks a merge by practice, with no exceptions. A red `main` is fixed before anything else merges. Pull requests merge by squash only. |
 | D-L | There is no merge queue. `main` has no ruleset, and the maintainer keeps it off: GitHub requires no check, no up-to-date branch and no merge method, and merges follow the `Quality gate` check by practice. A pull request's run is the only gating run. A push to `main` runs no tests: it publishes the landed run's read map, coverage baseline and Go caches, and checks the read map. |
 | D-P | Nothing reruns unchanged code on a schedule. A confirmed selection miss is fixed in the selector's code; it adds no rerun. The nightly keeps only what pull requests never run (the version control providers, the newest tool releases and postgres-next), each only when something it covers changed. |
 | D-K | Every CI job restores Go's build and test cache from `main`, and `go test` skips any package whose code, files read and environment are unchanged. `infraweave-lab plan` covers what the cache cannot see: gherkin feature scenarios, platform capability profiles, images and FIPS. It also decides whether each Go job runs at all. A Go job none of whose inputs changed is skipped, and `main`'s baseline, maps and cache stand in for it. |
@@ -821,7 +821,7 @@ A job that runs a platform capability profile is named
 the table gives each job's ID, or that name where the job has no ID of
 its own here.
 
-| Job | Runner | Runs | Pull request | Required |
+| Job | Runner | Runs | Pull request | Gates a merge |
 |---|---|---|---|---|
 | `plan` | `ubuntu-latest` | `infraweave-lab plan --head <merge commit>`: the parallel job partitions, platform capability profiles, images, FIPS and Go jobs the change selects | always | yes |
 | `unit` | `ubuntu-latest`, `macos-latest`, `windows-latest` | `make test` on the system's cache from `main`, as `go-unit-tests · os=<os>` | every package when the plan selects the Go tests; the cache skips the unchanged | yes |
