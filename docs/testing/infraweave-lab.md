@@ -2029,8 +2029,8 @@ sets it, and `down` and `verify` act through the infrastructure it names.
 present. Dex and the run space follow decision 0016, rows D-G and D-H.
 
 **The deployed server is the release image, covered, behind a front.**
-`run` of `deployed-server-journeys` builds the server image from the
-release Dockerfile around a `-cover` binary built as a release is, rather
+`run` of `deployed-server-journeys` builds the `server-cover` target of
+the bake file around a `-cover` binary built as a release is, rather
 than pulling one, so the pull request's own server runs. The server
 listens on plain HTTP, as behind an ingress, and its public URL is an
 HTTPS front on loopback, signed by the run's CA, that lives as long as the
