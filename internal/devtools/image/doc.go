@@ -1,9 +1,13 @@
-// Package image builds infraweave's server and worker images from
-// deploy/docker-bake.hcl, which declares the targets server, server-cover,
-// worker and worker-cover. Bake computes everything a target is but what
-// it cannot read from the repository: the revision, each image's recipe
-// and the directories the binaries are in, which Bake passes as the bake
-// file's BAKE_* variables.
+// Package image builds infraweave's images from deploy/docker-bake.hcl,
+// which declares the targets server, server-cover, worker and worker-cover,
+// and runner-<kind> for each runner image, whose group is runner. Bake
+// computes everything a target is but what it cannot read from the
+// repository: the revision, each image's recipe and the directories the
+// binaries are in, which Bake passes as the bake file's BAKE_* variables.
+// It refuses a runner target without the runner images' recipe, which
+// internal/devtools/image/runnerimage computes, and builds a target from
+// another directory, such as a runner image rendered for another tool
+// version, when the settings name one.
 //
 // Bake refuses loading more than one platform into the daemon, and loading
 // and pushing together. It pushes with max-mode provenance and an SBOM,
@@ -30,6 +34,7 @@
 // binaries' directories, writes bake's metadata to a temporary file it
 // removes, and writes the images.json the settings name. A push reaches
 // the registry the tags name through the Docker CLI's credentials.
+// Tools.GitOutput runs git in the repository root for other packages.
 //
 // # Dependencies
 //

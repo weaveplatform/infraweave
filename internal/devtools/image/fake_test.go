@@ -120,12 +120,21 @@ func (h *host) definition(s command.Spec) []byte {
 		switch a {
 		case "cover":
 			names = append(names, TargetServerCover, TargetWorkerCover)
+		case "runner":
+			names = append(names, RunnerPrefix+"terraform", RunnerPrefix+"test-support")
 		default:
 			names = append(names, a)
 		}
 	}
 	def := map[string]map[string]any{}
 	for _, n := range names {
+		if kind, ok := strings.CutPrefix(n, RunnerPrefix); ok {
+			def[n] = map[string]any{
+				"context": "deploy/images/" + n, "tags": []string{registry + "/infraweave-runner-" + kind + ":" + env["BAKE_TAG"]},
+				"platforms": Platforms,
+			}
+			continue
+		}
 		repo, suffix, ctx := "infraweave", "", env["BAKE_BINARIES"]
 		if strings.HasPrefix(n, TargetWorker) {
 			repo = "infraweave-worker"

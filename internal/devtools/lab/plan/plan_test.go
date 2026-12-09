@@ -285,11 +285,11 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"bake file": {
 			func(t *testing.T, dir string) { write(t, dir, "deploy/docker-bake.hcl", "target \"server\" {}\n") },
-			want{suites: []string{"local-machine/deployed-server-journeys"}, images: []string{ServerImage}, goJobs: "workers"},
+			want{suites: []string{"local-machine/deployed-server-journeys"}, images: []string{RunnerImages, ServerImage}, goJobs: "workers"},
 		},
 		"image tool": {
 			func(t *testing.T, dir string) { write(t, dir, "internal/devtools/image/bake.go", "package image\n") },
-			want{suites: []string{"local-machine/deployed-server-journeys"}, images: []string{ServerImage}, goJobs: "tests build lint workers"},
+			want{suites: []string{"local-machine/deployed-server-journeys"}, images: []string{RunnerImages, ServerImage}, goJobs: "tests build lint workers"},
 		},
 		"server binary": {
 			func(t *testing.T, dir string) { edit(t, dir, "cmd/infraweave/main.go") },

@@ -43,3 +43,6 @@ internal/devtools/lab/trace/testdata/** -text
 # The run command goldens are compared byte for byte with what the lab
 # builds, LF on every OS.
 internal/devtools/lab/acceptancerun/testdata/** text eol=lf
+# The runner images' recipe hashes these bytes, and runner generate compares
+# the Dockerfiles byte for byte with what it renders: LF on every OS.
+deploy/images/** text eol=lf

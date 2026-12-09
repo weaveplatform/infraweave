@@ -220,7 +220,8 @@ runs the same command locally.
   package it links changes. A capability profile that needs outside
   infrastructure is never selected.
 - **Images.** `runner-images` is selected by a change under
-  `deploy/images/` other than its lock, upstream and notes files;
+  `deploy/images/` other than its lock, upstream and notes files, to
+  `deploy/docker-bake.hcl` or under the image tool;
   `server-image` by a change under `deploy/infraweave-image/`, to
   `deploy/docker-bake.hcl`, under the image tool's
   `tools/infraweave-image/` or `internal/devtools/image/`, or to a

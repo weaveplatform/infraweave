@@ -120,6 +120,9 @@ jobs:
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
+      - name: Build infraweave-image
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-image" ./tools/infraweave-image
+
       # GITHUB_SHA is the pull request's merge commit, whose merge-base
       # with origin/main is the main commit it merges into. infraweave-lab
       # renders the stored plan as the outputs each job reads (unit
@@ -136,7 +139,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/plan"
           "$lab" plan --head "$GITHUB_SHA" > "$plan"
           "$lab" plan --read "$plan" --format github-output | tee -a "$GITHUB_OUTPUT"
-          echo "image-matrix=$(python3 deploy/images/imagectl.py matrix)" | tee -a "$GITHUB_OUTPUT"
+          echo "image-matrix=$("$RUNNER_TEMP/bin/infraweave-image" runner matrix)" | tee -a "$GITHUB_OUTPUT"
           "$lab" plan --read "$plan" --format github-summary >> "$GITHUB_STEP_SUMMARY"
 
       # A changed runner image recipe must advance the image revision past
@@ -147,7 +150,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            python3 deploy/images/imagectl.py validate-revision --base "$BASE"
+            "$RUNNER_TEMP/bin/infraweave-image" runner validate-revision --base "$BASE"
           fi
 
       - name: Upload the plan
@@ -1600,7 +1603,8 @@ jobs:
   # on, arm64 under QEMU, and held to the runner image contract by
   # deploy/images/contract.sh in a container of each, when the plan selects
   # runner-images: a change under deploy/images/ other than its lock,
-  # upstream and notes files.
+  # upstream and notes files, to deploy/docker-bake.hcl or to the image
+  # tool.
   # ref: decision 0008 § "Runner images"
   images:
     name: 'Runner image (${{ matrix.candidate.id }}, ${{ matrix.platform }})'
@@ -1624,10 +1628,27 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Build infraweave-image
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-image" ./tools/infraweave-image
+
       - name: Set up QEMU
         if: matrix.platform != 'linux/amd64'
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
+      # bake refuses Dockerfiles or pins that differ from what runner
+      # generate writes before it builds.
       - name: Build
         env:
           IMAGE: ${{ matrix.candidate.kind }}
@@ -1635,9 +1656,9 @@ jobs:
           IMAGE_ID: ${{ matrix.candidate.id }}
           PLATFORM: ${{ matrix.platform }}
         run: |
-          python3 deploy/images/imagectl.py generate --check
-          python3 deploy/images/imagectl.py build "$IMAGE" --platform "$PLATFORM" --version "$VERSION" \
-            --tag "infraweave-image-check:$IMAGE_ID-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          "$RUNNER_TEMP/bin/infraweave-image" bake "runner-$IMAGE" --registry infraweave.test \
+            --tag "check-$IMAGE_ID-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --platform "$PLATFORM" \
+            --runner-version "$VERSION" --load
 
       - name: Check the contract
         env:
@@ -1647,7 +1668,8 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: |
           python3 deploy/images/imagectl.py smoke "$IMAGE" \
-            "infraweave-image-check:$IMAGE_ID-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --platform "$PLATFORM" --version "$VERSION"
+            "infraweave.test/infraweave-runner-$IMAGE:check-$IMAGE_ID-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --platform "$PLATFORM" --version "$VERSION"
           echo "$IMAGE ($PLATFORM): real tool contract passed (ARM64 uses QEMU)" >> "$GITHUB_STEP_SUMMARY"
 
 

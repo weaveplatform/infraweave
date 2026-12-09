@@ -1,9 +1,12 @@
 // Package cli is infraweave-image's command tree: bake, which builds the
 // bake file's targets through internal/devtools/image and loads or pushes
-// them. Every setting is a flag, an INFRAWEAVE_IMAGE_* environment
-// variable or a key of the --config YAML file, in that order of
-// precedence; a file key that names no setting is refused. A command that
-// fails prints "infraweave-image: <error>" to standard error and exits 1.
+// them, checking a runner target's generated pins first; binaries; and
+// runner generate, recipe, matrix and validate-revision, which run
+// internal/devtools/image/runnerimage. Every setting is a flag, an
+// INFRAWEAVE_IMAGE_* environment variable or a key of the --config YAML
+// file, in that order of precedence; a file key that names no setting is
+// refused. A command that fails prints "infraweave-image: <error>" to
+// standard error and exits 1.
 //
 // # Input and output
 //
@@ -11,11 +14,11 @@
 // repository root as the nearest directory above the working directory
 // whose go.mod declares github.com/weaveplatform/infraweave, and runs the
 // command there. What the commands read, run and write is
-// internal/devtools/image's.
+// internal/devtools/image's and internal/devtools/image/runnerimage's.
 //
 // # Dependencies
 //
 // spf13/cobra builds the command tree and spf13/viper loads the settings;
-// internal/devtools/image does the work, and internal/platform/buildinfo
-// names the tool's version.
+// internal/devtools/image and internal/devtools/image/runnerimage do the
+// work, and internal/platform/buildinfo names the tool's version.
 package cli

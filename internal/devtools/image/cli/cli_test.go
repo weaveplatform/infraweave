@@ -45,7 +45,7 @@ func captured(t *testing.T) (*cobra.Command, *image.BakeSettings) {
 		if err != nil {
 			return err
 		}
-		got = c.Bake
+		got = c.Bake.BakeSettings
 		got.Targets = args
 		return nil
 	}
