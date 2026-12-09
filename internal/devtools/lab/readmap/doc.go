@@ -6,21 +6,24 @@
 // NewCommand is infraweave-lab maps. Its reads subcommand merges the
 // recordings test/repofiles writes under INFRAWEAVE_TEST_READS into the
 // read map for --commit, with main's entries for the tested packages the
-// run did not record; fetch downloads the read map of a commit or its
-// newest first parent that has one; and publish rekeys a landed run's read
-// map to the main commit it lands as. maps check, which infraweave-lab
-// adds beside them, reports what the published read map lacks.
+// run did not record; fetch downloads the read map of the record of a
+// commit or its newest first parent that has one; landed finds the
+// pull-request run that tested the tree a main commit holds; and publish
+// rekeys that run's read map to the main commit it landed as. maps check,
+// which infraweave-lab adds beside them, reports what the published read
+// map lacks.
 //
 // ref: docs/testing/acceptance-process.md
 //
 // # Input and output
 //
 // maps reads reads the recording directory and main's read map under
-// --base, maps fetch the artifact through the Repository, and maps
-// publish the maps directory; each writes --output, readable by its owner
-// alone. The tested packages and the fetched read map come through a
-// Repository, which infraweave-lab backs with go list and gh; nothing else
-// touches the network.
+// --base, maps fetch the artifact and maps landed the run listings through
+// the Repository, and maps publish the maps directory. Each but landed
+// writes --output, readable by its owner alone; landed appends its outputs
+// to it. The tested packages, the fetched read map and the landed run
+// come through a Repository, which infraweave-lab backs with go list and
+// gh; nothing else touches the network.
 //
 // # Dependencies
 //

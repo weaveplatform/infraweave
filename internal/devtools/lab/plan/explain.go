@@ -12,9 +12,11 @@ import (
 // a capability profile, an image, fips for the FIPS shards, or a Go job:
 // tests, build, lint or workers. Any other target, a feature file
 // included, is a changed path, and Explain writes every entry that path
-// selected directly.
+// selected directly. When no run recorded the base, the explanation starts
+// by naming it and the older commit the plan diffs from.
 func (p *Plan) Explain(w io.Writer, target string) error {
 	var b strings.Builder
+	b.WriteString(p.unrecordedLine())
 	keys := p.explained(target)
 	if len(keys) == 0 {
 		fmt.Fprintf(&b, "%s: not selected\n", target)

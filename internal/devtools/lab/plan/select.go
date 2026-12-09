@@ -95,6 +95,10 @@ type input struct {
 	maps        *selection.Maps
 	mapsErr     *Everything
 	catalog     *capabilityprofile.Catalog
+
+	// unrecorded is the base no run recorded, when the diff starts at the
+	// older maps instead.
+	unrecorded string
 }
 
 func under(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
@@ -162,6 +166,9 @@ func choose(in input) (*Plan, error) {
 	}
 	if in.maps != nil {
 		p.Maps = &in.maps.Commit
+	}
+	if in.unrecorded != "" {
+		p.Unrecorded = &in.unrecorded
 	}
 	s := &selected{
 		in: in, plan: p, src: map[string][]string{}, own: map[string][]string{}, labPackages: map[string][]cause{},

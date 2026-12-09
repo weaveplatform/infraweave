@@ -207,13 +207,13 @@ func TestUnitRunWithAPlanRunsAWholeParallelJobPartition(t *testing.T) {
 		// ran is whether go test ran; a run never receives a feature list.
 		ran bool
 	}{
-		"native":           {plan: `{"schema": 3}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "go-acceptance-packages"}, ran: true},
-		"none selected":    {plan: `{"schema": 3, "features": {"parallelJobPartitions": [], "reason": "no changed path is covered"}}`, args: partition, out: "local-machine/product-feature-acceptance: nothing selected: no changed path is covered\n"},
-		"another selected": {plan: `{"schema": 3, "features": {"parallelJobPartitions": [` + runs + `]}}`, args: partition, out: "local-machine/product-feature-acceptance: nothing selected: the plan does not select parallel job partition core\n"},
-		"its own selected": {plan: `{"schema": 3, "features": {"parallelJobPartitions": [` + runs + `, ` + core + `]}}`, args: partition, ran: true},
-		"any, none named":  {plan: `{"schema": 3, "features": {"parallelJobPartitions": [` + runs + `]}}`, args: partition[:4], ran: true},
-		"none, none named": {plan: `{"schema": 3, "features": {"parallelJobPartitions": []}}`, args: partition[:4], out: "local-machine/product-feature-acceptance: nothing selected: the plan selects no parallel job partition\n"},
-		"everything":       {plan: `{"schema": 3, "everything": {"rule": "path", "detail": "changed go.mod"}}`, args: partition, ran: true},
+		"native":           {plan: `{"schema": 4}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "go-acceptance-packages"}, ran: true},
+		"none selected":    {plan: `{"schema": 4, "features": {"parallelJobPartitions": [], "reason": "no changed path is covered"}}`, args: partition, out: "local-machine/product-feature-acceptance: nothing selected: no changed path is covered\n"},
+		"another selected": {plan: `{"schema": 4, "features": {"parallelJobPartitions": [` + runs + `]}}`, args: partition, out: "local-machine/product-feature-acceptance: nothing selected: the plan does not select parallel job partition core\n"},
+		"its own selected": {plan: `{"schema": 4, "features": {"parallelJobPartitions": [` + runs + `, ` + core + `]}}`, args: partition, ran: true},
+		"any, none named":  {plan: `{"schema": 4, "features": {"parallelJobPartitions": [` + runs + `]}}`, args: partition[:4], ran: true},
+		"none, none named": {plan: `{"schema": 4, "features": {"parallelJobPartitions": []}}`, args: partition[:4], out: "local-machine/product-feature-acceptance: nothing selected: the plan selects no parallel job partition\n"},
+		"everything":       {plan: `{"schema": 4, "everything": {"rule": "path", "detail": "changed go.mod"}}`, args: partition, ran: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tl, f := labTools(t, repo)
@@ -253,7 +253,7 @@ func TestUnitRunWithAPlanRunsAWholeParallelJobPartition(t *testing.T) {
 		"--parallel-job-partition",
 		"core",
 		"--plan",
-		file(`{"schema": 3}`),
+		file(`{"schema": 4}`),
 		"--features",
 		"features/a.feature",
 	); code != 1 ||

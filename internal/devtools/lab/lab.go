@@ -407,10 +407,10 @@ func load(cmd *cobra.Command) (*Config, error) {
 	return &c, nil
 }
 
-// newMaps returns maps with reads, fetch and publish from readmap, which
-// read the tested packages of the repository holding the working directory
-// and fetch with gh there, and check from drift; they share the maps
-// section.
+// newMaps returns maps with reads, fetch, landed and publish from readmap,
+// which read the tested packages of the repository holding the working
+// directory and fetch with gh there, and check from drift; they share the
+// maps section.
 func newMaps() *cobra.Command {
 	load := section(func(c *Config) readmap.Settings { return c.Maps })
 	checker := drift.Default()
@@ -423,8 +423,9 @@ func newMaps() *cobra.Command {
 }
 
 // mapsRepository reads, through checker, the repository holding its
-// directory: the tested packages, and the read map of a commit or its
-// newest first parent that has one, as plan finds it.
+// directory: the tested packages, the read map of a commit or its newest
+// first parent that has one, as plan finds it, and the pull-request run
+// that tested a commit's tree.
 func mapsRepository(checker drift.Checker) readmap.Repository {
 	open := func(ctx context.Context) (*repo.Repo, error) {
 		r, err := repo.Open(ctx, checker.Git, checker.Dir)
@@ -451,6 +452,13 @@ func mapsRepository(checker drift.Checker) readmap.Repository {
 				return nil, err //nolint:wrapcheck // repo names the failure
 			}
 			return selection.Fetch(ctx, checker.GH(r.Root), commits)
+		},
+		Landed: func(ctx context.Context, commit string) (*selection.Record, error) {
+			r, err := open(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return selection.Landed(ctx, checker.GH(r.Root), commit) //nolint:wrapcheck // maps names the failure
 		},
 	}
 }

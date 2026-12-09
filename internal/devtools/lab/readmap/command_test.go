@@ -14,6 +14,7 @@ import (
 
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/readmap"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const commit = "0123456789abcdef0123456789abcdef01234567"
@@ -59,7 +60,7 @@ func TestUnitMapsAloneHelpsAndFailsOnItsSettings(t *testing.T) {
 		t.Errorf("maps alone = %q, %v; want its help without a features subcommand", out, err)
 	}
 	loadErr := errors.New("settings")
-	for _, args := range [][]string{{"reads", "dir"}, {"fetch", commit}, {"publish", "dir"}} {
+	for _, args := range [][]string{{"reads", "dir"}, {"fetch", commit}, {"landed"}, {"publish", "dir"}} {
 		cmd := readmap.NewCommand(func(*cobra.Command) (readmap.Settings, error) { return readmap.Settings{}, loadErr }, readmap.Repository{})
 		cmd.SetArgs(args)
 		cmd.SetOut(io.Discard)
@@ -250,5 +251,63 @@ func TestUnitMapsFetchAndPublish(t *testing.T) {
 		if _, err := runMapsWith(t, c.s, "publish", c.arg); !errors.Is(err, c.want) {
 			t.Errorf("publish with %s: %v, want %v", name, err, c.want)
 		}
+	}
+}
+
+// landedRepository finds the landed record of commit alone: run 42 of
+// merge commit merge.
+func landedRepository(merge string) readmap.Repository {
+	return readmap.Repository{Landed: func(_ context.Context, c string) (*selection.Record, error) {
+		switch c {
+		case commit:
+			return &selection.Record{Commit: c, Name: merge, Run: 42, Maps: 1, Baseline: 2, Landed: true}, nil
+		case "broken":
+			return nil, errors.New("HTTP 502")
+		}
+		return nil, nil
+	}}
+}
+
+// maps landed appends the run and its merge commit to the output, keeping
+// what the file held, as GitHub Actions reads its step outputs.
+func TestUnitMapsLandedWritesTheRunAndItsMergeCommit(t *testing.T) {
+	merge := strings.Repeat("d", 40)
+	output := filepath.Join(t.TempDir(), "github-output")
+	writeFile(t, output, "earlier=1\n")
+	out, err := runMapsIn(t, readmap.Settings{Output: output, Commit: commit}, landedRepository(merge), "landed")
+	if err != nil || out != "Publishing for "+commit+" what run 42 recorded at "+merge+", of the same tree.\n" {
+		t.Fatalf("maps landed = %q, %v", out, err)
+	}
+	if raw, err := repofiles.Read(t, output); err != nil || string(raw) != "earlier=1\nrun=42\nmerge="+merge+"\n" {
+		t.Errorf("output = %q, %v", raw, err)
+	}
+	for name, c := range map[string]struct {
+		s    readmap.Settings
+		repo readmap.Repository
+		want error
+	}{
+		"no output":            {readmap.Settings{Commit: commit}, landedRepository(merge), readmap.ErrNoOutput},
+		"no commit":            {readmap.Settings{Output: output}, landedRepository(merge), readmap.ErrNoCommit},
+		"no GitHub":            {readmap.Settings{Output: output, Commit: commit}, readmap.Repository{}, readmap.ErrRecord},
+		"a failed lookup":      {readmap.Settings{Output: output, Commit: "broken"}, landedRepository(merge), readmap.ErrRecord},
+		"an unwritable output": {readmap.Settings{Output: filepath.Join(output, "x"), Commit: commit}, landedRepository(merge), readmap.ErrRecord},
+	} {
+		if _, err := runMapsIn(t, c.s, c.repo, "landed"); !errors.Is(err, c.want) {
+			t.Errorf("landed with %s: %v, want %v", name, err, c.want)
+		}
+	}
+}
+
+// A commit no successful pull-request run tested leaves the output as it
+// was, says so and passes: the publish workflow then publishes nothing.
+func TestUnitMapsLandedWithoutARunPublishesNothing(t *testing.T) {
+	other := strings.Repeat("e", 40)
+	output := filepath.Join(t.TempDir(), "github-output")
+	out, err := runMapsIn(t, readmap.Settings{Output: output, Commit: other}, landedRepository(other), "landed")
+	if err != nil || out != "No successful pull-request run tested the tree of "+other+". Nothing is published.\n" {
+		t.Errorf("maps landed = %q, %v", out, err)
+	}
+	if _, err := os.Stat(output); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the output was written: %v", err)
 	}
 }

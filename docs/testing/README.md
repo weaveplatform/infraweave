@@ -154,8 +154,26 @@ the reason it was selected. CI fans out from the plan, and a developer
 runs the same command locally.
 
 - **Base.** The plan diffs the pull request's head against its merge-base
-  with `main`. It reads the read map recorded at that merge-base, or the
-  newest of its 50 first parents that has one.
+  with `main`, reading the read map of the merge-base's record. The record
+  of a `main` commit `C` is, in this order: the `selection-maps-<C>` and
+  `coverage-baseline-<C>` artifacts a run on `main` of this repository
+  uploaded (published; a run of any other branch or a fork never counts);
+  else the `selection-maps-<M>` and `coverage-baseline-<M>` artifacts of
+  the successful pull-request run of the pull request that landed as `C`
+  whose merge commit `M` has `C`'s tree (landed); else none. The plan
+  takes the record of the nearest first parent of the merge-base that has
+  one, the merge-base first, looking for a landed record on the first 3
+  and a published one on up to 50. The maps and the coverage baseline
+  describe the tree they were recorded on, so the diff starts there: at
+  the merge-base, while the Publish workflow is still running too, since
+  the landed run recorded the merge-base's tree. A merge-base no run
+  tested, as a pull request merged behind `main` or with a red or
+  unfinished run, or a direct push, has no record: the plan diffs from the
+  nearest recorded ancestor `A`, selects what `A..merge-base` changed as
+  its own, and says `no pull request run recorded <merge-base>; planning
+  from <A>`. That never selects less than a diff from where the maps were
+  recorded, and the widening ends with the next pull request whose run
+  tested the tree that lands.
 - **Parallel job partitions.** The plan selects whole parallel job
   partitions; nothing is recorded per feature. A changed feature file
   selects each parallel job partition that places one of its gherkin
@@ -222,15 +240,16 @@ runs the same command locally.
   FIPS and every Go job, each with the rule as its reason; Go's cache
   still decides the packages. None of these is an error exit.
 
-The plan is JSON, `schema: 3`; `infraweave-lab` refuses a plan of another
+The plan is JSON, `schema: 4`; `infraweave-lab` refuses a plan of another
 schema:
 
 ```json
 {
-  "schema": 3,
-  "base": "<merge-base commit>",
+  "schema": 4,
+  "base": "<merge-base commit, or the recorded ancestor the diff starts at>",
   "head": "worktree",
   "maps": "<commit the read map was recorded at, or null>",
+  "unrecorded": "<merge-base no run recorded, or null>",
   "everything": null,
   "features": {"parallelJobPartitions": [{"name": "core", "reasons": ["the shipped binary ./cmd/infraweave links ..."]}]},
   "capabilityProfiles": {"entries": [{"name": "local-machine/policy-workflows", "reasons": ["the shipped binary ./cmd/infraweave links ..."]}]},
@@ -339,9 +358,10 @@ system's Go build and test cache, unpacked from its jobs' packs on a
 runner of that system. It runs no test. It then runs `infraweave-lab maps
 check`, which fails when the newest published read map is stale or
 lacks a tested package of `main`'s tree. A push no passing run tested publishes
-nothing and says so in its summary; the next plans read the newest older
-read map and diff from their commit, so what landed unpublished stays
-selected.
+nothing and says so in its summary; the next plans diff from the nearest
+recorded ancestor, so what landed unrecorded stays selected. `publish`
+finds the run with `infraweave-lab maps landed`, the lookup the plan makes
+for a merge-base whose record is not published yet.
 
 ### Ruleset
 

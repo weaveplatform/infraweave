@@ -13,12 +13,22 @@
 // # Input and output
 //
 // Load reads reads.json from a directory and ignores any other file there;
-// Parse and ParseReads decode the file's bytes. Fetch lists and downloads
-// the selection-maps-<commit> GitHub Actions artifact through gh, trying
-// each given commit newest first and taking the first that also has a
-// coverage-baseline-<commit> artifact, and refuses an artifact that holds
-// any file but reads.json; Artifact finds one artifact by name. Nothing is
-// written.
+// Parse and ParseReads decode the file's bytes.
+//
+// The record of a commit of main is the pair of GitHub Actions artifacts
+// selection-maps-<commit> and coverage-baseline-<commit> that describe its
+// tree. Published finds the pair a run on main of this repository
+// uploaded; an artifact of the same name from another branch or a fork is
+// never read. Landed finds, before the publish workflow has rekeyed them,
+// the selection-maps-<M> and coverage-baseline-<M> artifacts of the landed
+// pull request's successful run whose merge commit M has the commit's tree.
+// A commit merged behind main or with a red run, and a direct push, have
+// neither. Fetch takes the record of the first of a first-parent chain
+// that has one, a landed one only among the first LandedDepth, downloads
+// its maps and rekeys them to that commit; Require refuses a commit
+// without a record with ErrNoRecord rather than take an ancestor's. An
+// artifact that holds any file but reads.json is refused. Every lookup
+// goes through gh api; nothing is written.
 //
 // # Dependencies
 //

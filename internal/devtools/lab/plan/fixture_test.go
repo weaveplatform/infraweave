@@ -1,8 +1,11 @@
 package plan
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -111,3 +114,102 @@ func names(entries []Entry) []string {
 
 // partitionNames are the names of the selected parallel job partitions.
 func partitionNames(f FeaturesSection) []string { return names(f.ParallelJobPartitions) }
+
+// fixtureCommit is the commit the fixture read map names.
+const fixtureCommit = "0123456789abcdef0123456789abcdef01234567"
+
+// hub is a fake GitHub API: each gh api path answers with its body, and
+// an artifact ID downloads its zip. A commit without an answer of its own
+// has its own tree and no pull request, and a name without artifacts an
+// empty listing, as GitHub answers them; any other path fails.
+type hub struct {
+	paths map[string]string
+	zips  map[int64][]byte
+}
+
+func newHub() *hub { return &hub{paths: map[string]string{}, zips: map[int64][]byte{}} }
+
+func (h *hub) gh(string) selection.GH {
+	return func(_ context.Context, args ...string) ([]byte, error) {
+		if len(args) != 2 || args[0] != "api" {
+			return nil, fmt.Errorf("gh %v", args)
+		}
+		path := strings.TrimPrefix(args[1], "repos/{owner}/{repo}/")
+		if body, ok := h.paths[path]; ok {
+			return []byte(body), nil
+		}
+		var id int64
+		if _, err := fmt.Sscanf(path, "actions/artifacts/%d/zip", &id); err == nil && h.zips[id] != nil {
+			return h.zips[id], nil
+		}
+		switch {
+		case strings.HasPrefix(path, "actions/artifacts?name="):
+			return []byte(`{"artifacts":[]}`), nil
+		case strings.HasPrefix(path, "git/commits/"):
+			return []byte(`{"tree":{"sha":"tree-of-` + strings.TrimPrefix(path, "git/commits/") + `"}}`), nil
+		case strings.HasPrefix(path, "commits/") && strings.HasSuffix(path, "/pulls"):
+			return []byte(`[]`), nil
+		}
+		return nil, errors.New("HTTP 404: " + path)
+	}
+}
+
+// mapsZip is the fixture read map recorded at commit, zipped as its
+// selection-maps artifact.
+func mapsZip(t *testing.T, commit string) []byte {
+	t.Helper()
+	raw, err := repofiles.Read(t, filepath.Join(fixtureMaps(t), selection.ReadsFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create(selection.ReadsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(bytes.ReplaceAll(raw, []byte(fixtureCommit), []byte(commit))); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// mainRun is the workflow_run of an artifact a run on main of the
+// repository uploaded.
+const mainRun = `"workflow_run":{"id":70,"repository_id":1,"head_repository_id":1,"head_branch":"main"}`
+
+// publishedGH serves the fixture maps, rekeyed to commit, as the
+// selection-maps and coverage-baseline artifacts main published there.
+func (h *hub) publishedGH(t *testing.T, commit string) *hub {
+	t.Helper()
+	for i, prefix := range []string{selection.ArtifactPrefix, selection.BaselinePrefix} {
+		h.paths["actions/artifacts?name="+prefix+commit+"&per_page=100"] = fmt.Sprintf(
+			`{"artifacts":[{"id":%d,"name":"%s","expired":false,"created_at":"2026-12-01T00:00:00Z",%s}]}`, 700+i, prefix+commit, mainRun)
+	}
+	h.zips[700] = mapsZip(t, commit)
+	return h
+}
+
+// landedGH answers the calls Landed makes for commit: the pull request
+// that landed it, whose successful run of the quality gate recorded the
+// fixture maps and a baseline at merge, whose tree is mergeTree, and
+// serves both artifacts by ID. A merge commit of commit's tree makes the
+// run commit's landed record.
+func (h *hub) landedGH(t *testing.T, commit, merge, mergeTree string, run int64) *hub {
+	t.Helper()
+	head := strings.Repeat("e", 40)
+	h.paths["git/commits/"+commit] = `{"tree":{"sha":"tree-of-` + commit + `"}}`
+	h.paths["git/commits/"+merge] = `{"tree":{"sha":"` + mergeTree + `"}}`
+	h.paths["commits/"+commit+"/pulls"] = `[{"number":5,"merged_at":"2026-12-01T00:00:00Z"}]`
+	h.paths["pulls/5"] = `{"head":{"sha":"` + head + `"}}`
+	h.paths["actions/workflows/"+selection.GateWorkflow+"/runs?event=pull_request&status=success&head_sha="+head+"&per_page=20"] = fmt.Sprintf(
+		`{"workflow_runs":[{"id":%d,"run_number":1,"run_attempt":1,"conclusion":"success"}]}`, run)
+	h.paths[fmt.Sprintf("actions/runs/%d/artifacts?per_page=100", run)] = fmt.Sprintf(
+		`{"artifacts":[{"id":800,"name":"%s%s","expired":false},{"id":801,"name":"%s%s","expired":false}]}`,
+		selection.ArtifactPrefix, merge, selection.BaselinePrefix, merge)
+	h.zips[800] = mapsZip(t, merge)
+	return h
+}

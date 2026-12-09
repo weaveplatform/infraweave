@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,34 +17,51 @@ import (
 // maxArchive bounds the baseline archive Fetch holds in memory.
 const maxArchive = 2 << 30
 
-// Fetch downloads the coverage-baseline-<commit> artifact through gh into
-// out, which must not exist or be empty, and checks that it is commit's. It returns
-// ErrNoBaseline when no unexpired artifact exists for commit.
+// Fetch downloads the coverage baseline of the record of commit through gh
+// into out, which must not exist or be empty, and checks that it is
+// commit's. The record is the coverage-baseline-<commit> artifact main
+// published, or, before the publish workflow finishes, the
+// coverage-baseline-<merge commit> artifact of the landed pull request's
+// run that tested commit's tree, which Fetch rekeys to commit as baseline
+// publish does. It never takes an ancestor's: baseline merge --commit
+// publishes what it merged as the run's own, so another tree's coverage
+// would pass for commit's. It returns ErrNoBaseline when commit has no
+// record.
 func Fetch(ctx context.Context, gh selection.GH, commit, out string) error {
-	name := selection.BaselinePrefix + commit
-	id, err := selection.Artifact(ctx, gh, name)
+	rec, err := selection.Require(ctx, gh, commit)
+	if errors.Is(err, selection.ErrNoRecord) {
+		return fmt.Errorf("%w: %w", ErrNoBaseline, err)
+	}
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrBaseline, err)
 	}
-	if id == 0 {
-		return fmt.Errorf("%w for commit %s: no unexpired %s artifact", ErrNoBaseline, commit, name)
-	}
-	archive, err := gh(ctx, "api", fmt.Sprintf("repos/{owner}/{repo}/actions/artifacts/%d/zip", id))
+	name := selection.BaselinePrefix + rec.Name
+	archive, err := gh(ctx, "api", fmt.Sprintf("repos/{owner}/{repo}/actions/artifacts/%d/zip", rec.Baseline))
 	if err != nil {
 		return fmt.Errorf("%w: download %s: %w", ErrBaseline, name, err)
 	}
-	if err := emptyDir(out); err != nil {
+	dir := out
+	if rec.Landed {
+		if dir, err = os.MkdirTemp("", "landed-baseline-"); err != nil {
+			return fmt.Errorf("%w: %w", ErrBaseline, err)
+		}
+		defer func() { _ = os.RemoveAll(dir) }()
+	}
+	if err := emptyDir(dir); err != nil {
 		return err
 	}
-	if err := unzip(archive, out); err != nil {
+	if err := unzip(archive, dir); err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
-	b, err := Load(out)
+	b, err := Load(dir)
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
-	if b.Commit != commit {
+	if b.Commit != rec.Name {
 		return fmt.Errorf("%w: %s is the baseline of commit %s", ErrBaseline, name, b.Commit)
+	}
+	if rec.Landed {
+		return Publish(dir, out, commit)
 	}
 	return nil
 }

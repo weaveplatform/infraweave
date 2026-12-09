@@ -31,9 +31,12 @@
 // changed since at the file's old line ranges. Expand writes a baseline as
 // one text profile for make cover without them: a parallel job partition
 // the plan skipped covers nothing in a changed package, so they are uncovered statements
-// the tree no longer has. Fetch downloads the coverage-baseline-<commit>
-// artifact main published beside the selection maps, and Publish rekeys a
-// landed run's baseline to the main commit it became. Check reads a
+// the tree no longer has. Fetch downloads the baseline of a commit's
+// record: the coverage-baseline-<commit> artifact main published beside
+// the selection maps, or the landed pull request's run's of the same tree,
+// which it rekeys as Publish does; it refuses a commit without a record
+// with ErrNoBaseline. Publish rekeys a landed run's baseline to the main
+// commit it became. Check reads a
 // baseline back as a coverage gate reads it, so a job that writes one
 // publishes it only when it loads. NewCommand is infraweave-lab baseline,
 // with merge, check, fetch and publish.
@@ -48,7 +51,7 @@
 // repository which files changed since each part's commit; Expand
 // asks the same of every entry's commit and writes
 // <cover>/baseline/coverage.out. Publish copies between directories. Fetch
-// lists and downloads one artifact through gh. The merge command prints
+// looks the record up and downloads one artifact through gh. The merge command prints
 // what came from where as Markdown. Check reads a baseline directory and
 // writes nothing.
 //
@@ -56,5 +59,5 @@
 //
 // cobra for the command; go tool covdata through internal/devtools/lab's
 // command runner; git through the caller's Changed; gh through the plan's
-// maps package, which names the artifact.
+// maps package, which finds the record.
 package baseline
