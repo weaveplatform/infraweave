@@ -147,8 +147,10 @@ func TestUnitGitLabPassesTheProviderContract(t *testing.T) {
 type docker struct {
 	code    int
 	failing string
-	called  func(args []string)
-	specs   []command.Spec
+	// output is what a failing call writes to its standard output.
+	output string
+	called func(args []string)
+	specs  []command.Spec
 }
 
 func (d *docker) Start(s command.Spec) (command.Process, error) {
@@ -159,6 +161,9 @@ func (d *docker) Start(s command.Spec) (command.Process, error) {
 	p := &process{done: make(chan struct{})}
 	if d.failing != "" && slices.Contains(s.Args, d.failing) {
 		p.err = &command.ExitError{Code: 1}
+		if s.Stdout != nil {
+			_, _ = s.Stdout.Write([]byte(d.output))
+		}
 	}
 	if d.code != 0 {
 		p.err = &command.ExitError{Code: d.code}
@@ -351,5 +356,29 @@ func TestUnitGitLabNamesItsContainerForTheTests(t *testing.T) {
 	env, err := gitlab.Provider{}.TestEnv(h, map[string]string{"namespace": "lab", "repository": "a", "other": "b", "host": "https://gitlab.example", "token": "t"})
 	if err != nil || env[hostedvcsproviders.EnvTestContainer] != "iw-lab-gitlab-gitlab" {
 		t.Fatalf("environment %v, %v", env, err)
+	}
+}
+
+func TestUnitGitLabGoesOnToTheSignInPageWhenARestartTimesOut(t *testing.T) {
+	f := newFake()
+	server := httptest.NewServer(f)
+	t.Cleanup(server.Close)
+	d := &docker{failing: "puma", output: "timeout: run: puma: (pid 4321) 31s, got TERM\n"}
+	if err := (gitlab.Provider{Host: server.URL}).Start(t.Context(), host(t, server, d)); err != nil {
+		t.Fatalf("a restart whose wait timed out failed Start: %v", err)
+	}
+	last := d.specs[len(d.specs)-1]
+	if !slices.Contains(last.Args, "sidekiq") {
+		t.Errorf("Start stopped after the timed-out restart; last call %v", last.Args)
+	}
+}
+
+func TestUnitGitLabRefusesARestartThatFailsForAnotherReason(t *testing.T) {
+	server := httptest.NewServer(newFake())
+	t.Cleanup(server.Close)
+	d := &docker{failing: "puma", output: "fail: puma: runsv not running\n"}
+	err := gitlab.Provider{Host: server.URL}.Start(t.Context(), host(t, server, d))
+	if !errors.Is(err, hostedvcsproviders.ErrContainer) || !strings.Contains(err.Error(), "runsv not running") {
+		t.Errorf("a restart that fails without a timeout = %v", err)
 	}
 }

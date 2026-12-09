@@ -37,16 +37,20 @@ func ContainerName(owner, provider string) string { return owner + "-" + provide
 // Docker runs the Docker CLI with args, its standard output to out when
 // set, and env added to the process's environment: a value passed with a
 // bare -e NAME stays out of the arguments, which other processes can read.
+// A failure names the arguments, never env, and ends with the tail of the
+// command's standard error, and of its standard output when out is nil.
 func Docker(ctx context.Context, h Host, bound time.Duration, out *bytes.Buffer, env []string, args ...string) error {
-	spec := command.Spec{Path: h.Docker, Args: args, Bound: bound, Label: "docker " + args[0]}
+	var tail tailWriter
+	spec := command.Spec{Path: h.Docker, Args: args, Bound: bound, Label: "docker " + args[0], Stderr: &tail}
 	if len(env) > 0 {
 		spec.Env = append(os.Environ(), env...)
 	}
+	spec.Stdout = &tail
 	if out != nil {
 		spec.Stdout = out
 	}
 	if err := command.Run(ctx, h.Commands, spec); err != nil {
-		return fmt.Errorf("%w: docker %s: %w", ErrContainer, args[0], err)
+		return fmt.Errorf("%w: docker %s: %w%s", ErrContainer, strings.Join(args, " "), err, tail.suffix())
 	}
 	return nil
 }
@@ -224,4 +228,29 @@ func Trusting(h Host, caFile string) (Host, error) {
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}},
 	}
 	return h, nil
+}
+
+// tailBytes is how much of a failed command's output an error carries:
+// enough for a few lines, not a whole log.
+const tailBytes = 2048
+
+// tailWriter keeps the last tailBytes of what is written to it. The zero
+// value is ready to use; one command writes to it, never two at once.
+type tailWriter struct{ last []byte }
+
+func (w *tailWriter) Write(p []byte) (int, error) {
+	w.last = append(w.last, p...)
+	if len(w.last) > tailBytes {
+		w.last = append([]byte(nil), w.last[len(w.last)-tailBytes:]...)
+	}
+	return len(p), nil
+}
+
+// suffix is the kept output, set off on a line of its own, or empty.
+func (w *tailWriter) suffix() string {
+	tail := strings.TrimSpace(string(w.last))
+	if tail == "" {
+		return ""
+	}
+	return "\n" + tail
 }
