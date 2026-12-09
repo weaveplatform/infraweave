@@ -34,7 +34,7 @@ func runPlan(t *testing.T, dir string, args ...string) (string, error) {
 	return out.String(), err
 }
 
-// --explain names the chain from a selected feature, suite, image or the
+// --explain names the chain from a selected feature, capability profile, image or the
 // FIPS shards to the changed file, and every entry a changed path
 // selected.
 func TestUnitPlanExplain(t *testing.T) {
@@ -54,7 +54,7 @@ func TestUnitPlanExplain(t *testing.T) {
 			"  the features' test binary lists the root, where NOTES.md is added or deleted (recorded)\n",
 		"test/acceptance/features/policies/check.feature": "feature features/policies/check.feature\n" +
 			"  uses step package example.com/fixture/test/acceptance/steps/policies, which links example.com/fixture/internal/base\n",
-		"local-machine/policy-workflows": "suite local-machine/policy-workflows\n  runs selected feature features/policies/check.feature\n" +
+		"local-machine/policy-workflows": "capability-profile local-machine/policy-workflows\n  runs selected feature features/policies/check.feature\n" +
 			"      uses step package example.com/fixture/test/acceptance/steps/policies, which links example.com/fixture/internal/base\n" +
 			"        example.com/fixture/test/acceptance/steps/policies imports example.com/fixture/internal/store\n",
 		"server-image":    "image server-image\n  the server binary links example.com/fixture/internal/base\n",

@@ -264,7 +264,7 @@ func (d *docker) answer(c call) reply {
 
 func ownedLabels() map[string]string {
 	return map[string]string{
-		journal.OwnerLabel: owner, "io.infraweave.lab.suite": "local-machine/kubernetes-worker-execution",
+		journal.OwnerLabel: owner, journal.CapabilityProfileLabel: "local-machine/kubernetes-worker-execution",
 		"io.infraweave.lab.managed-by": "terraform", "io.infraweave.lab.service": "kubernetes",
 	}
 }
@@ -487,7 +487,7 @@ func TestUnitARedirectedAPIEndpointIsRefusedAndReceivesNoCredential(t *testing.T
 }
 
 func TestUnitAContainerOfAnotherOwnerIsRefusedBeforeExport(t *testing.T) {
-	for _, key := range []string{journal.OwnerLabel, "io.infraweave.lab.suite", "io.infraweave.lab.managed-by", "io.infraweave.lab.service"} {
+	for _, key := range []string{journal.OwnerLabel, journal.CapabilityProfileLabel, "io.infraweave.lab.managed-by", "io.infraweave.lab.service"} {
 		for name, value := range map[string]*string{"foreign": new("foreign"), "missing": nil} {
 			t.Run(key+" "+name, func(t *testing.T) {
 				labels := ownedLabels()
