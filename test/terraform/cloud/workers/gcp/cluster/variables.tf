@@ -55,7 +55,7 @@ variable "network" {
 }
 
 variable "node_pool" {
-  description = "The node pool's name, its nodes' service account (workers-identity/google's node_service_account), machine type, disk, zones and autoscaling bounds; see the module's variable."
+  description = "The node pool's name, its nodes' service account (workers-identity/gcp's node_service_account), machine type, disk, zones and autoscaling bounds; see the module's variable."
   type = object({
     name            = string
     service_account = string

@@ -58,10 +58,10 @@ jobs:
       AWS_REGION_NAME: ${{ secrets.OBJECTSTORE_AWS_REGION }}
       AWS_WRITER_ROLE: ${{ secrets.OBJECTSTORE_AWS_WRITER_ROLE }}
       AWS_DELETER_ROLE: ${{ secrets.OBJECTSTORE_AWS_DELETER_ROLE }}
-      GCS_BUCKET: ${{ secrets.OBJECTSTORE_GCS_BUCKET }}
-      GCS_PROVIDER: ${{ secrets.OBJECTSTORE_GCS_WORKLOAD_IDENTITY_PROVIDER }}
-      GCS_WRITER: ${{ secrets.OBJECTSTORE_GCS_WRITER }}
-      GCS_DELETER: ${{ secrets.OBJECTSTORE_GCS_DELETER }}
+      GCS_BUCKET: ${{ secrets.OBJECTSTORE_GCP_BUCKET }}
+      GCS_PROVIDER: ${{ secrets.OBJECTSTORE_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      GCS_WRITER: ${{ secrets.OBJECTSTORE_GCP_WRITER }}
+      GCS_DELETER: ${{ secrets.OBJECTSTORE_GCP_DELETER }}
       AZURE_ACCOUNT_URL: ${{ secrets.OBJECTSTORE_AZURE_ACCOUNT_URL }}
       AZURE_CONTAINER: ${{ secrets.OBJECTSTORE_AZURE_CONTAINER }}
       AZURE_TENANT: ${{ secrets.OBJECTSTORE_AZURE_TENANT_ID }}
@@ -158,14 +158,14 @@ jobs:
         if: ${{ matrix.cloud == 'gcp' }}
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          workload_identity_provider: ${{ secrets.OBJECTSTORE_GCS_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ secrets.OBJECTSTORE_GCS_WRITER }}
+          workload_identity_provider: ${{ secrets.OBJECTSTORE_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.OBJECTSTORE_GCP_WRITER }}
 
       - name: Cloud Storage as the writer
         if: ${{ matrix.cloud == 'gcp' }}
         env:
           INFRAWEAVE_TEST_CLOUD_IDENTITY: writer
-          INFRAWEAVE_TEST_GCS_BUCKET: ${{ secrets.OBJECTSTORE_GCS_BUCKET }}
+          INFRAWEAVE_TEST_GCS_BUCKET: ${{ secrets.OBJECTSTORE_GCP_BUCKET }}
         run: |
           set -o pipefail
           go test -count=1 -v -run '^TestE2EGCSCloud$' ./internal/platform/objectstore/gcs 2>&1 | tee -a cloud.log
@@ -174,14 +174,14 @@ jobs:
         if: ${{ matrix.cloud == 'gcp' }}
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          workload_identity_provider: ${{ secrets.OBJECTSTORE_GCS_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ secrets.OBJECTSTORE_GCS_DELETER }}
+          workload_identity_provider: ${{ secrets.OBJECTSTORE_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.OBJECTSTORE_GCP_DELETER }}
 
       - name: Cloud Storage as the deleter
         if: ${{ matrix.cloud == 'gcp' }}
         env:
           INFRAWEAVE_TEST_CLOUD_IDENTITY: deleter
-          INFRAWEAVE_TEST_GCS_BUCKET: ${{ secrets.OBJECTSTORE_GCS_BUCKET }}
+          INFRAWEAVE_TEST_GCS_BUCKET: ${{ secrets.OBJECTSTORE_GCP_BUCKET }}
         run: |
           set -o pipefail
           go test -count=1 -v -run '^TestE2EGCSCloud$' ./internal/platform/objectstore/gcs 2>&1 | tee -a cloud.log

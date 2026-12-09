@@ -6,7 +6,7 @@ terraform {
   # uses. The key must match this root's key in ../../bootstrap.yaml.
   backend "s3" {
     bucket       = "infraweave-lab-tfstate"
-    key          = "landing-zone/google/terraform.tfstate"
+    key          = "landing-zone/gcp/terraform.tfstate"
     region       = "eu-north-1"
     profile      = "infraweave-lab"
     encrypt      = true

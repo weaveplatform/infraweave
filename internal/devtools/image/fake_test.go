@@ -19,6 +19,12 @@ import (
 // revision is what the fake git rev-parse HEAD prints.
 const revision = "0123456789abcdef0123456789abcdef01234567"
 
+// commitTime is what the fake git show prints.
+const commitTime = "2026-12-01T10:20:30Z"
+
+// builtBytes are the bytes the fake go build writes for arch.
+func builtBytes(arch string) []byte { return []byte("binary for " + arch) }
+
 // call is one command the fake host ran.
 type call struct {
 	name string
@@ -74,6 +80,12 @@ func (h *host) Start(s command.Spec) (command.Process, error) {
 	switch verb {
 	case "git rev-parse":
 		_, _ = fmt.Fprintln(out, revision)
+	case "git show":
+		_, _ = fmt.Fprintln(out, commitTime)
+	case "go build":
+		if err := os.WriteFile(s.Args[slices.Index(s.Args, "-o")+1], builtBytes(environment(s.Env)["GOARCH"]), 0o600); err != nil {
+			return nil, err
+		}
 	case "docker buildx bake --print":
 		if h.print != "" {
 			_, _ = io.WriteString(out, h.print)

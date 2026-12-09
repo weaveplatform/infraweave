@@ -1,4 +1,4 @@
-# What applying and destroying platform/google takes. Its two runtime
+# What applying and destroying platform/gcp takes. Its two runtime
 # service accounts are made here and passed to it as service_accounts, so
 # the CI account acts as, and changes the IAM of, those two alone; every
 # other grant is a project role, since IAM Conditions cannot narrow Cloud

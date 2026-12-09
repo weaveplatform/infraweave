@@ -14,9 +14,17 @@
 // binaries' SHA256SUMS together, which the io.infraweave.recipe label and
 // the provenance verification compare.
 //
+// Binaries builds the binaries the images hold: infraweave for each platform,
+// static, trimmed, with the certified FIPS module and stamped with the version,
+// the commit and the commit's time in UTC, so one commit builds the same bytes
+// anywhere, and writes SHA256SUMS beside them. With Cover it instruments every
+// package of the module for the -cover targets.
+//
 // # Input and output
 //
-// Bake runs git rev-parse HEAD, docker buildx bake --print and docker
+// Binaries runs git rev-parse HEAD, git show and go build in the repository
+// root and writes the binaries and SHA256SUMS to the directory the settings
+// name. Bake runs git rev-parse HEAD, docker buildx bake --print and docker
 // buildx bake in the repository root, and, after a load, docker image
 // inspect. It reads the targets' Dockerfiles and the SHA256SUMS of the
 // binaries' directories, writes bake's metadata to a temporary file it

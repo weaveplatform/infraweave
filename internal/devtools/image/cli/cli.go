@@ -32,7 +32,8 @@ const module = "github.com/weaveplatform/infraweave"
 // Config is every setting, from flag > INFRAWEAVE_IMAGE_* environment >
 // --config file, one section per command, whose keys are its flags.
 type Config struct {
-	Bake image.BakeSettings `mapstructure:"bake"`
+	Bake     image.BakeSettings     `mapstructure:"bake"`
+	Binaries image.BinariesSettings `mapstructure:"binaries"`
 }
 
 // ErrConfig is returned for settings that do not load.
@@ -107,6 +108,7 @@ func newRoot(tools func(*cobra.Command) (image.Tools, error)) *cobra.Command {
 	}
 	root.PersistentFlags().String("config", "", "a YAML file of settings, keyed by command: bake.tag")
 	root.AddCommand(newBake(tools))
+	root.AddCommand(newBinaries(tools))
 	return root
 }
 
@@ -138,7 +140,7 @@ func load(cmd *cobra.Command) (*Config, error) {
 	}
 	var c Config
 	hooks := viper.DecodeHook(mapstructure.ComposeDecodeHookFunc(
-		mapstructure.StringToTimeDurationHookFunc(), stringToMap,
+		mapstructure.StringToTimeDurationHookFunc(), mapstructure.StringToSliceHookFunc(","), stringToMap,
 	))
 	if err := v.UnmarshalExact(&c, hooks); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrConfig, err)

@@ -51,7 +51,7 @@ variable "entra_application_object_id" {
 }
 
 variable "google_service_accounts" {
-  description = "The Google service accounts of infraweave servers hosted on Google Cloud that sign in as entra_application_object_id, by name, as unique IDs: platform/google's identity.unique_id."
+  description = "The Google service accounts of infraweave servers hosted on Google Cloud that sign in as entra_application_object_id, by name, as unique IDs: platform/gcp's identity.unique_id."
   type        = map(string)
   default     = {}
 

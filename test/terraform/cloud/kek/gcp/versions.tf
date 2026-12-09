@@ -6,7 +6,7 @@ terraform {
   # uses. The key must match this root's key in ../../bootstrap.yaml.
   backend "s3" {
     bucket       = "infraweave-lab-tfstate"
-    key          = "budget-alerts/google/terraform.tfstate"
+    key          = "kek/gcp/terraform.tfstate"
     region       = "eu-north-1"
     profile      = "infraweave-lab"
     encrypt      = true
@@ -21,11 +21,6 @@ terraform {
   }
 }
 
-# The Budgets API bills its quota to a project. user_project_override sends
-# the project as the quota project, so the request does not fall back to
-# the quota project of the caller's application default credentials.
 provider "google" {
-  project               = var.project_id
-  billing_project       = var.project_id
-  user_project_override = true
+  project = var.project_id
 }

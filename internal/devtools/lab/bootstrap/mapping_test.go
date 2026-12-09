@@ -75,7 +75,7 @@ func TestUnitEveryOneTimeRootIsMappedWithTheKeyItsBackendNames(t *testing.T) {
 		names = append(names, r.Name)
 	}
 	for _, root := range oneTimeRoots {
-		for _, cloud := range []string{"aws", "azure", "google"} {
+		for _, cloud := range []string{"aws", "azure", "gcp"} {
 			if !slices.Contains(names, root+"/"+cloud) {
 				t.Errorf("%s/%s is not in %s", root, cloud, bootstrap.MappingFile)
 			}
@@ -157,7 +157,7 @@ func TestUnitDecodeMappingRefusesAMappingThatDoesNotHoldTogether(t *testing.T) {
 		"field unknown not found":                      state + "unknown: 1\n",
 		"state.operator is empty":                      "state:\n  bucket: b\n  region: r\n  profile: p\n",
 		"no roots":                                     state,
-		`"kek" is not <root>/<aws|azure|google>`:       state + "roots:\n  - {name: kek, key: k}\n",
+		`"kek" is not <root>/<aws|azure|gcp>`:          state + "roots:\n  - {name: kek, key: k}\n",
 		"kek/aws is listed twice":                      state + "roots:\n  - {name: kek/aws, key: k}\n  - {name: kek/aws, key: k}\n",
 		"kek/aws has no key":                           state + "roots:\n  - {name: kek/aws}\n",
 		"requires dns/aws, which no root before it is": state + "roots:\n  - {name: kek/aws, key: k, requires: [dns/aws]}\n",
@@ -174,5 +174,15 @@ func TestUnitDecodeMappingRefusesAMappingThatDoesNotHoldTogether(t *testing.T) {
 	}
 	if _, err := bootstrap.ReadMapping("testdata/none.yaml"); !errors.Is(err, bootstrap.ErrMapping) {
 		t.Errorf("ReadMapping of no file = %v", err)
+	}
+}
+
+// A root whose directory was renamed but whose backend key was not reads
+// an empty state under the old key and plans to create everything again.
+func TestUnitEveryRootsBackendKeyIsItsMappingKey(t *testing.T) {
+	for _, r := range repositoryMapping(t).Roots {
+		if got := backend(t, path.Join(bootstrap.RootsDirectory, r.Name))["key"]; got != r.Key {
+			t.Errorf("%s: versions.tf key = %q, %s key = %q", r.Name, got, bootstrap.MappingFile, r.Key)
+		}
 	}
 }
