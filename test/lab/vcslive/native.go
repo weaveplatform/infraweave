@@ -28,8 +28,12 @@ var ErrNative = errors.New("vcs lab: native provider verification failed")
 // the served integration independently authenticates through the dedicated App.
 type Native struct {
 	Provider, Host, Namespace, Repository, User string
-	token                                       string
-	client                                      *http.Client
+	// HookURL is the webhook URL of the scenario's integration. On Azure DevOps
+	// it names the service hook subscriptions whose notifications are kept as
+	// failure evidence.
+	HookURL string
+	token   string
+	client  *http.Client
 }
 
 // NativeConfig names one disposable first repository and its existing lab token.
@@ -219,9 +223,11 @@ func (n *Native) commentsPath(number int) string {
 
 // Comment sends ordinary text only. Lab callers do not issue comment commands or
 // requested-action/button events, which remain outside this verification scope.
-func (n *Native) Comment(ctx context.Context, number int, text string) error {
+// On Azure DevOps it returns the time Azure DevOps stamped on the comment, which
+// the notification history is read against; other providers return the zero time.
+func (n *Native) Comment(ctx context.Context, number int, text string) (time.Time, error) {
 	if number <= 0 {
-		return ErrNative
+		return time.Time{}, ErrNative
 	}
 	path := n.commentsPath(number)
 	var body any
@@ -236,5 +242,24 @@ func (n *Native) Comment(ctx context.Context, number int, text string) error {
 		path += "?api-version=7.1"
 		body = map[string]any{"comments": []map[string]any{{"parentCommentId": 0, "content": text, "commentType": 1}}, "status": 1}
 	}
-	return n.send(ctx, http.MethodPost, path, body, nil)
+	if n.Provider != "azure-devops" {
+		return time.Time{}, n.send(ctx, http.MethodPost, path, body, nil)
+	}
+	var thread struct {
+		Published string `json:"publishedDate"`
+		Comments  []struct {
+			Published string `json:"publishedDate"`
+		} `json:"comments"`
+	}
+	if err := n.send(ctx, http.MethodPost, path, body, &thread); err != nil {
+		return time.Time{}, err
+	}
+	stamp := thread.Published
+	if len(thread.Comments) > 0 && thread.Comments[0].Published != "" {
+		stamp = thread.Comments[0].Published
+	}
+	// The comment exists whatever its stamp says, so a stamp that cannot be read
+	// leaves the zero time instead of failing the scenario.
+	created, _ := time.Parse(time.RFC3339Nano, stamp)
+	return created, nil
 }
