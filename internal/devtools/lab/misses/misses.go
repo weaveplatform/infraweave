@@ -34,7 +34,7 @@ const (
 )
 
 // Schema is the format of the misses file Output writes.
-const Schema = 2
+const Schema = 1
 
 // ErrInput is returned for results or a base the report cannot read.
 var ErrInput = errors.New("miss report")
