@@ -16,8 +16,8 @@ variable "cloud" {
   })
 
   validation {
-    condition     = var.cloud.provider == "google"
-    error_message = "cloud.provider must be google."
+    condition     = var.cloud.provider == "gcp"
+    error_message = "cloud.provider must be gcp."
   }
 }
 

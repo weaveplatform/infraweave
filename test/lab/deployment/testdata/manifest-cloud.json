@@ -41,7 +41,7 @@
       ]
     },
     {
-      "provider": "google",
+      "provider": "gcp",
       "owner": "iw-lab-00000000000000000000000000000000",
       "capabilityProfile": "aws/cross-cloud-workers",
       "clusterId": "projects/iw-lab-project/locations/europe-west1/clusters/lab-workers",

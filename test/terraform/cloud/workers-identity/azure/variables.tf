@@ -50,16 +50,16 @@ variable "entra_application_object_id" {
   }
 }
 
-variable "google_service_accounts" {
+variable "gcp_service_accounts" {
   description = "The Google service accounts of infraweave servers hosted on Google Cloud that sign in as entra_application_object_id, by name, as unique IDs: platform/gcp's identity.unique_id."
   type        = map(string)
   default     = {}
 
   validation {
     condition = alltrue([
-      for name, id in var.google_service_accounts : can(regex("^[a-z][a-z0-9-]{0,40}$", name)) && can(regex("^[0-9]{21}$", id))
+      for name, id in var.gcp_service_accounts : can(regex("^[a-z][a-z0-9-]{0,40}$", name)) && can(regex("^[0-9]{21}$", id))
     ])
-    error_message = "google_service_accounts maps lowercase names to 21-digit service account unique IDs."
+    error_message = "gcp_service_accounts maps lowercase names to 21-digit service account unique IDs."
   }
 }
 
