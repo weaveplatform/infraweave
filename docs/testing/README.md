@@ -247,7 +247,7 @@ schema:
 "detail": "..."}`. Without FIPS, `fips` is `{"selected": false,
 "reasons": [], "reason": "..."}`, and so is each Go job it skips.
 `--format text` prints the same, and
-`--explain <feature|suite|image|fips|tests|build|lint|workers|path>`
+`--explain <feature|capability-profile|image|fips|tests|build|lint|workers|path>`
 prints the chain of reasons behind an entry.
 The maps' formats are in [unit.md](unit.md#repository-reads) and
 [acceptance-process.md](acceptance-process.md#selection).

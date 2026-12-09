@@ -512,7 +512,7 @@ and writes nothing.
 | `--head` | `plan.head` | commit to plan, which must be the checked-out one; default the working tree |
 | `--maps` | `plan.maps` | directory of `reads.json` and `features.json`; default fetch the artifact |
 | `--format` | `plan.format` | `json` (default, schema 2, for CI) or `text` (for a reader) |
-| `--explain` | none | print the chain of reasons for one feature, suite, image, `fips`, Go job (`tests`, `build`, `lint`, `workers`) or path instead |
+| `--explain` | none | print the chain of reasons for one feature, capability profile, image, `fips`, Go job (`tests`, `build`, `lint`, `workers`) or path instead |
 
 The plan's JSON and the selection rules are in the
 [README's Selection section](README.md#selection).

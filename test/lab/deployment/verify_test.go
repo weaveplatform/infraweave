@@ -66,7 +66,7 @@ func inspect(m *Manifest) DockerCommand {
 		return json.Marshal([]any{map[string]any{
 			"State": map[string]bool{"Running": true},
 			"Config": map[string]any{"Labels": map[string]string{
-				labelOwner: m.Owner, labelSuite: m.CapabilityProfile, labelManagedBy: "terraform", labelService: service,
+				labelOwner: m.Owner, labelCapabilityProfile: m.CapabilityProfile, labelManagedBy: "terraform", labelService: service,
 			}},
 			"NetworkSettings": map[string]any{"Ports": map[string]any{
 				ports[service] + "/tcp": []any{map[string]string{"HostIp": endpoint.Hostname(), "HostPort": endpoint.Port()}},
@@ -80,7 +80,7 @@ func TestUnitVerifyRequiresTerraformOwnership(t *testing.T) {
 	if err := Verify(t.Context(), m, inspect(m)); err != nil {
 		t.Fatal(err)
 	}
-	for _, label := range []string{labelOwner, labelSuite, labelManagedBy, labelService, "stopped", "malformed", "wrong count", "Docker failure", "foreign endpoint", "missing state", "missing config", "missing network"} {
+	for _, label := range []string{labelOwner, labelCapabilityProfile, labelManagedBy, labelService, "stopped", "malformed", "wrong count", "Docker failure", "foreign endpoint", "missing state", "missing config", "missing network"} {
 		t.Run(label, func(t *testing.T) {
 			run := func(ctx context.Context, args ...string) ([]byte, error) {
 				switch label {

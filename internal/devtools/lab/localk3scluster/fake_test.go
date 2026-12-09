@@ -326,7 +326,7 @@ func (h *host) docker(args []string, out io.Writer) int {
 		_ = json.NewEncoder(out).Encode([]any{map[string]any{
 			"Id": args[1], "State": map[string]any{"Running": d.applied, "Paused": d.paused},
 			"Config": map[string]any{"Labels": map[string]string{
-				journal.OwnerLabel: d.owner(), "io.infraweave.lab.suite": d.suite(),
+				journal.OwnerLabel: d.owner(), journal.CapabilityProfileLabel: d.suite(),
 				"io.infraweave.lab.managed-by": "terraform", "io.infraweave.lab.service": service,
 			}},
 			"NetworkSettings": map[string]any{"Ports": map[string]any{
