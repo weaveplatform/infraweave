@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/ratelimit"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
@@ -59,6 +61,9 @@ type Options struct {
 	// RootCAs are the certificate authorities trusted for an
 	// organization's host; nil is the system's.
 	RootCAs *x509.CertPool
+	// Log receives a line for each call that fails or takes longer than
+	// calllog.Slow; nil logs none.
+	Log *slog.Logger
 }
 
 // Provider is the Azure DevOps provider: port.Source, port.Browse and
@@ -86,7 +91,7 @@ const PATUser = "pat"
 func New(o Options) *Provider {
 	tr := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // the standard library's
 	tr.TLSClientConfig = &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12}
-	return newProvider(tr)
+	return newProvider(calllog.Transport{Provider: "AZURE_DEVOPS", Log: o.Log, Next: tr})
 }
 
 func newProvider(rt http.RoundTripper) *Provider {
@@ -142,10 +147,11 @@ type allowlist struct {
 func (a allowlist) RoundTrip(r *http.Request) (*http.Response, error) {
 	base, _ := r.Context().Value(baseKey{}).(string) //nolint:errcheck // absent is no base
 	rel, ok := strings.CutPrefix(r.URL.EscapedPath(), base)
-	if !ok || !Allowed(r.Method, rel) {
+	op := route(r.Method, rel)
+	if !ok || op == "" {
 		return nil, fmt.Errorf("%w: %s %s", ErrRoute, r.Method, r.URL.EscapedPath())
 	}
-	return a.next.RoundTrip(r) //nolint:wrapcheck // the client wraps it
+	return a.next.RoundTrip(calllog.Name(r, op)) //nolint:wrapcheck // the client wraps it
 }
 
 // repoPath is repo's path under its organization's URL; ErrNoIntegration

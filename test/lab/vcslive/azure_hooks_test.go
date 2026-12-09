@@ -75,7 +75,7 @@ func TestUnitFailureEvidenceKeepsAzureSubscriptionsAndNotificationsForTheListene
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = in.Close(t.Context()) })
-	if err := WriteFailureEvidence(t.Context(), dir, in, azureFake(t, http.StatusOK), "", nil, "leaked-hook-secret", "leaked-token"); err != nil {
+	if err := WriteFailureEvidence(t.Context(), dir, in, azureFake(t, http.StatusOK), "", nil, nil, "leaked-hook-secret", "leaked-token"); err != nil {
 		t.Fatal(err)
 	}
 	report, raw := readAzureReport(t, dir)
@@ -114,7 +114,7 @@ func TestUnitFailureEvidenceRecordsAnAzureListingThatFailsAndKeepsTheOtherFiles(
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = in.Close(t.Context()) })
-	if err := WriteFailureEvidence(t.Context(), dir, in, azureFake(t, http.StatusBadGateway), "", nil); err != nil {
+	if err := WriteFailureEvidence(t.Context(), dir, in, azureFake(t, http.StatusBadGateway), "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	report, _ := readAzureReport(t, dir)
@@ -130,7 +130,7 @@ func TestUnitFailureEvidenceSaysWhenTheAzureListenerURLIsNotNamed(t *testing.T) 
 	n := azureFake(t, http.StatusOK)
 	n.HookURL = ""
 	dir := t.TempDir()
-	if err := WriteFailureEvidence(t.Context(), dir, nil, n, "", nil); err != nil {
+	if err := WriteFailureEvidence(t.Context(), dir, nil, n, "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	report, _ := readAzureReport(t, dir)

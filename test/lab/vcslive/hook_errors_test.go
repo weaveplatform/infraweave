@@ -90,7 +90,7 @@ func readEvidence(t *testing.T, dir, name string) string {
 func TestUnitFailureEvidenceKeepsGitLabsErrorForAnInternalErrorEvent(t *testing.T) {
 	read, calls := containerFake()
 	dir := filepath.Join(t.TempDir(), "scenario")
-	if err := WriteFailureEvidence(t.Context(), dir, nil, gitlabFakeWithInternalError(t), "", read, "leaked-hook-secret"); err != nil {
+	if err := WriteFailureEvidence(t.Context(), dir, nil, gitlabFakeWithInternalError(t), "", read, nil, "leaked-hook-secret"); err != nil {
 		t.Fatal(err)
 	}
 	var report HookErrorsReport
@@ -122,7 +122,7 @@ func TestUnitFailureEvidenceRecordsAFailedContainerReadAndKeepsTheOtherFiles(t *
 		t.Run(name, func(t *testing.T) {
 			read, _ := containerFake(failing...)
 			dir := filepath.Join(t.TempDir(), "scenario")
-			if err := WriteFailureEvidence(t.Context(), dir, nil, gitlabFakeWithInternalError(t), "", read, "leaked-hook-secret"); err != nil {
+			if err := WriteFailureEvidence(t.Context(), dir, nil, gitlabFakeWithInternalError(t), "", read, nil, "leaked-hook-secret"); err != nil {
 				t.Fatal(err)
 			}
 			var report HookErrorsReport
@@ -144,7 +144,7 @@ func TestUnitFailureEvidenceRecordsAFailedContainerReadAndKeepsTheOtherFiles(t *
 
 func TestUnitFailureEvidenceSaysWhenGitLabsContainerIsNotNamed(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "scenario")
-	if err := WriteFailureEvidence(t.Context(), dir, nil, gitlabFakeWithInternalError(t), "", nil); err != nil {
+	if err := WriteFailureEvidence(t.Context(), dir, nil, gitlabFakeWithInternalError(t), "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	var report HookErrorsReport
@@ -159,7 +159,7 @@ func TestUnitFailureEvidenceSaysWhenGitLabsContainerIsNotNamed(t *testing.T) {
 func TestUnitFailureEvidenceWritesNoErrorFileWhenEveryDeliveryWasAnswered(t *testing.T) {
 	read, calls := containerFake()
 	dir := filepath.Join(t.TempDir(), "scenario")
-	if err := WriteFailureEvidence(t.Context(), dir, nil, gitlabFake(t, http.StatusOK), "admin-token", read, "leaked-hook-secret"); err != nil {
+	if err := WriteFailureEvidence(t.Context(), dir, nil, gitlabFake(t, http.StatusOK), "admin-token", read, nil, "leaked-hook-secret"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, HookErrorsFile)); err == nil || len(*calls) != 0 {
@@ -231,7 +231,7 @@ func TestUnitHookErrorsKeepsTheTailsAndTheMetricsWhenTheMessageReadHangs(t *test
 	spent, cancel := context.WithCancel(t.Context())
 	cancel()
 	dir := filepath.Join(t.TempDir(), "scenario")
-	err := WriteFailureEvidence(spent, dir, nil, gitlabFakeWithInternalError(t), "", read, "leaked-hook-secret")
+	err := WriteFailureEvidence(spent, dir, nil, gitlabFakeWithInternalError(t), "", read, nil, "leaked-hook-secret")
 	if err != nil {
 		t.Fatal(err)
 	}

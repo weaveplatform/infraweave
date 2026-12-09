@@ -163,7 +163,10 @@ var (
 var errPanic = errors.New("handler panicked")
 
 // settleTimeout bounds recording an attempt's outcome, which must happen
-// even after the handler's context ended.
+// even after the handler's context ended. It starts when the handler
+// returns, so a handler that spends its whole timeout still has all of it:
+// a deadline shared with the handler would leave a timed-out job running
+// until its lease lapses instead of retrying on its backoff.
 const settleTimeout = 30 * time.Second
 
 // Workers runs the registered kinds' jobs: a pool per logical queue with
@@ -176,6 +179,8 @@ type Workers struct {
 	wake  <-chan notify.Message
 	log   *slog.Logger
 	owner string
+	// settleTimeout is settleTimeout; tests shorten it.
+	settleTimeout time.Duration
 	// waiting, when set, is called each time a queue's pool waits; tests
 	// use it to enqueue only once a pool is idle.
 	waiting func(Name)
@@ -189,7 +194,10 @@ type Workers struct {
 // infraweave_jobs notifications, whose payload is a queue's name; owner
 // names this replica on the jobs it claims.
 func NewWorkers(q *Queue, reg *Registry, cfg Config, ent Entitlements, wake <-chan notify.Message, log *slog.Logger, owner string) *Workers {
-	return &Workers{q: q, reg: reg, cfg: cfg, ent: ent, wake: wake, log: log, owner: owner}
+	return &Workers{
+		q: q, reg: reg, cfg: cfg, ent: ent, wake: wake, log: log, owner: owner,
+		settleTimeout: settleTimeout,
+	}
 }
 
 type pool struct {
@@ -338,20 +346,8 @@ func (w *Workers) Skipped() int64 { return w.skipped.Load() }
 func (w *Workers) run(base context.Context, j Job) {
 	r := w.reg.kinds[j.Kind]
 	log := w.log.With("kind", j.Kind, "job", j.ID, "attempt", j.Attempt)
-	settle, cancel := context.WithTimeout(context.WithoutCancel(base), settleTimeout)
-	defer cancel()
-	if r.feature != "" && !j.Account.IsZero() {
-		ok, err := w.ent.Allowed(base, j.Account, r.feature)
-		if err == nil && !ok {
-			w.skipped.Add(1)
-			log.Info("job skipped: feature outside the account's entitlement", "feature", r.feature)
-			w.record(log, "skipped", w.q.Complete(settle, j))
-			return
-		}
-		if err != nil {
-			w.fail(settle, log, r, j, fmt.Errorf("check entitlement: %w", err))
-			return
-		}
+	if w.withheld(base, log, r, j) {
+		return
 	}
 	hctx, lose := context.WithCancelCause(base)
 	defer lose(nil)
@@ -363,6 +359,8 @@ func (w *Workers) run(base context.Context, j Job) {
 	cause := context.Cause(hctx)
 	stop()
 	<-kept
+	settle, cancel := w.settle(base)
+	defer cancel()
 	switch {
 	case err == nil && j.completed():
 		w.record(log, "succeeded", nil)
@@ -388,6 +386,34 @@ func (w *Workers) run(base context.Context, j Job) {
 			w.fail(settle, log, r, j, err)
 		}
 	}
+}
+
+// withheld settles j without running it when its account's entitlement
+// lacks its kind's feature, or fails it when the entitlement cannot be read.
+func (w *Workers) withheld(base context.Context, log *slog.Logger, r registered, j Job) bool {
+	if r.feature == "" || j.Account.IsZero() {
+		return false
+	}
+	ok, err := w.ent.Allowed(base, j.Account, r.feature)
+	settle, cancel := w.settle(base)
+	defer cancel()
+	switch {
+	case err != nil:
+		w.fail(settle, log, r, j, fmt.Errorf("check entitlement: %w", err))
+	case !ok:
+		w.skipped.Add(1)
+		log.Info("job skipped: feature outside the account's entitlement", "feature", r.feature)
+		w.record(log, "skipped", w.q.Complete(settle, j))
+	default:
+		return false
+	}
+	return true
+}
+
+// settle bounds recording an outcome with a settleTimeout of its own that
+// outlives base, so a replica shutting down still records what it ran.
+func (w *Workers) settle(base context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(base), w.settleTimeout)
 }
 
 // keep renews j's lease every third of it until ctx ends, and ends the

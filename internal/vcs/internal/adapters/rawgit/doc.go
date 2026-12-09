@@ -21,6 +21,7 @@
 // # Dependencies
 //
 // It imports go-git's transport, protocol and object packages,
-// internal/kernel, and the domain's api and port packages. The domain's
-// assembly constructs it.
+// internal/kernel, the domain's api and port packages, and calllog, which
+// logs each call that fails or is slow, named by its smart HTTP route, to
+// the logger in Options. The domain's assembly constructs it.
 package rawgit

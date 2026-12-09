@@ -39,6 +39,7 @@
 // # Dependencies
 //
 // It imports go-github, ghinstallation for App and installation
-// authentication, internal/kernel, and the domain's api and port
-// packages. The domain's assembly constructs it.
+// authentication, internal/kernel, the domain's api and port packages,
+// and calllog, which logs each call that fails or is slow to the logger
+// in Options. The domain's assembly constructs it.
 package github

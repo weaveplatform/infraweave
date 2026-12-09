@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/ratelimit"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
@@ -45,6 +47,9 @@ type Options struct {
 	// RootCAs are the certificate authorities trusted for GitHub's host;
 	// nil is the system's.
 	RootCAs *x509.CertPool
+	// Log receives a line for each call that fails or takes longer than
+	// calllog.Slow; nil logs none.
+	Log *slog.Logger
 }
 
 // Provider is the GitHub provider: port.Source, port.Browse, port.Tester,
@@ -71,7 +76,7 @@ var (
 func New(o Options) *Provider {
 	tr := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // the standard library's
 	tr.TLSClientConfig = &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12}
-	return newProvider(tr)
+	return newProvider(calllog.Transport{Provider: "GITHUB", Log: o.Log, Next: tr})
 }
 
 func newProvider(rt http.RoundTripper) *Provider {

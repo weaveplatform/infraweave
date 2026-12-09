@@ -7,6 +7,8 @@ import (
 	"path"
 	"strings"
 	"sync"
+
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
 )
 
 // ErrRoute is a request to a route the client does not call, which it
@@ -71,13 +73,19 @@ var routes = sync.OnceValue(func() *http.ServeMux {
 // its clean form, such as one with a dot segment, is refused rather than
 // matched after cleaning.
 func Allowed(method, escaped string) bool {
+	return route(method, escaped) != ""
+}
+
+// route is the pattern of the one of Routes a request of method to escaped
+// matches, or "" when Allowed refuses it.
+func route(method, escaped string) string {
 	u, err := url.Parse(escaped)
 	if err != nil || u.Scheme != "" || u.Host != "" || u.RawQuery != "" ||
 		u.Path == "" || path.Clean(u.Path) != u.Path {
-		return false
+		return ""
 	}
 	_, pattern := routes().Handler(&http.Request{Method: method, URL: u})
-	return pattern != ""
+	return pattern
 }
 
 // routeTransport keeps the SDK's requests within the same route inventory
@@ -89,8 +97,9 @@ type routeTransport struct {
 
 func (t routeTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	rel, ok := strings.CutPrefix(r.URL.EscapedPath(), strings.TrimSuffix(t.base.EscapedPath(), "/"))
-	if !ok || r.URL.Scheme != t.base.Scheme || r.URL.Host != t.base.Host || !Allowed(r.Method, rel) {
+	op := route(r.Method, rel)
+	if !ok || r.URL.Scheme != t.base.Scheme || r.URL.Host != t.base.Host || op == "" {
 		return nil, ErrRoute
 	}
-	return t.next.RoundTrip(r) //nolint:wrapcheck // the provider classifies the transport result
+	return t.next.RoundTrip(calllog.Name(r, op)) //nolint:wrapcheck // the provider classifies the transport result
 }
