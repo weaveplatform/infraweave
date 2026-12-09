@@ -126,7 +126,8 @@ func newMatrix() *cobra.Command {
 	cmd.Flags().Bool("fips", false, "Print the matrix of the certified FIPS jobs, with the go-acceptance-packages\n"+
 		"shard first.\n"+
 		"Values: true or false.\n"+
-		"Default: false: the partitions alone, as the non-FIPS accept jobs run them.\n"+
+		"Default: false: the parallel job partitions alone, as the non-FIPS accept jobs run\n"+
+		"them.\n"+
 		"When: where a workflow builds the FIPS jobs; it is the fips setting, so\n"+
 		"INFRAWEAVE_LAB_FIPS or fips in --config sets it too.")
 	cmd.Flags().String("plan", "", "Plan file whose selection the matrix keeps.\n"+

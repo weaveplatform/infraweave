@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
 	tagexpressions "github.com/cucumber/tag-expressions/go/v6"
 	"github.com/spf13/cobra"
@@ -145,13 +146,13 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 		"base, or the newest of its first parents that has one.\n"+
 		"When: offline, in CI after downloading the artifact, or to try maps you recorded.")
 	setting("format", FormatJSON, "Output format.\n"+
-		"Values: json prints the plan, schema 1, for CI to fan out from; text prints the\n"+
+		"Values: json prints the plan, schema "+strconv.Itoa(Schema)+", for CI to fan out from; text prints the\n"+
 		"same entries and reasons for a reader.\n"+
 		"When: text at a terminal, json in CI.")
 	cmd.Flags().String("explain", "", "Print the chain of reasons behind one entry instead of the plan.\n"+
-		"Values: a feature, relative to test/acceptance or to the repository; a suite; an\n"+
-		"image; fips, for the FIPS shards; or any other path, for every entry a change to\n"+
-		"it selected.\n"+
+		"Values: a feature, relative to test/acceptance or to the repository; a capability\n"+
+		"profile; an image; fips, for the FIPS shards; or any other path, for every entry a\n"+
+		"change to it selected.\n"+
 		"Default: none; the plan prints.\n"+
 		"When: to learn why a change selects something. It is no setting, so no variable\n"+
 		"or file key sets it.")

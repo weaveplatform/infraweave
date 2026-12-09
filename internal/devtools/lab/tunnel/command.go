@@ -98,7 +98,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), tool Tool) *cobra.C
 		"Values: the file tunnel install wrote.\n"+
 		"Default: none; it is required.\n"+
 		"When: always.")
-	run.Flags().String("origin", "", "Local origin the tunnel forwards to: the VCS lab's webhook ingress.\n"+
+	run.Flags().String("origin", "", "Local origin the tunnel forwards to: the hosted-vcs-providers webhook ingress.\n"+
 		"Values: http://127.0.0.1:<port> or http://localhost:<port>, with no path; any\n"+
 		"other origin is refused.\n"+
 		"Default: none; it is required.\n"+
