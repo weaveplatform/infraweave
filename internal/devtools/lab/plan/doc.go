@@ -39,8 +39,9 @@
 // of target deployed runs the server image, so it is also selected with
 // server-image, or when internal/devtools/lab/deployedserver is or links a
 // changed package. runner-images follows the paths of deploy/images that
-// build an image; server-image follows deploy/infraweave-image and the
-// packages cmd/infraweave links.
+// build an image; server-image follows deploy/infraweave-image,
+// deploy/docker-bake.hcl, the image tool's tools/infraweave-image and
+// internal/devtools/image, and the packages cmd/infraweave links.
 // FIPS is selected when a changed path belongs to a package whose own code
 // or tests import crypto, crypto/..., golang.org/x/crypto or
 // golang.org/x/crypto/... directly; a dependency change reaches FIPS
@@ -49,8 +50,8 @@
 // directory or one a package of the tree read, as the read map records;
 // the build for a package's source; the lint for a Go file, the depguard
 // fixtures, a lab root or the pinned linter version; and the workers for
-// their build tooling, chart, base image lock or a package cmd/infraweave
-// links.
+// their build tooling, the bake file, the image tool, the chart, the base
+// image lock or a package cmd/infraweave links.
 //
 // Everything is selected, never as an error exit, when a path on the
 // closed list changes (go.mod, go.sum, the Makefile, the workflows, the

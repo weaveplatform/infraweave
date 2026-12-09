@@ -718,8 +718,9 @@ against `chart.digest`, and passes `controller_image` as `controller.image`;
 builds the image without pushing, runs each platform's build, which must report
 its commit and the certified module in FIPS 140-3 mode, and packages and lints
 the chart pinned to a digest. The worker artifacts publish independently of the
-server image; `deploy/infraweave-image/build.py` builds the certified binaries,
-image and checks any infraweave image reuses.
+server image; `deploy/docker-bake.hcl` declares both images, which
+`tools/infraweave-image` builds, and `deploy/infraweave-image/build.py` builds
+the certified binaries and runs the checks any infraweave image reuses.
 
 The detailed [managed Kubernetes hosting contract](worker-hosting-contracts.md)
 defines common typed semantic inputs/outputs, explicit three-cloud identifiers,

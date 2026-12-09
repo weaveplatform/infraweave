@@ -9,9 +9,18 @@
 # scheduler`. The API listens on 8080 and the health probes on
 # server.admin_listen, 9090, their defaults.
 # ref: decision 0020
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS base
 ARG TARGETARCH
 COPY --chmod=0555 infraweave-linux-${TARGETARCH} /usr/local/bin/infraweave
 USER 65532:65532
 EXPOSE 8080 9090
 ENTRYPOINT ["/usr/local/bin/infraweave", "all"]
+
+# The -cover build's image: its binary writes covmeta and covcounters files
+# to GOCOVERDIR as it exits, and /tmp is the one path a read-only root file
+# system leaves writable.
+FROM base AS cover
+ENV GOCOVERDIR=/tmp
+
+# The last stage, so a build that names no stage builds the release image.
+FROM base AS release

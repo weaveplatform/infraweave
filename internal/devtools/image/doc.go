@@ -1,0 +1,32 @@
+// Package image builds infraweave's server and worker images from
+// deploy/docker-bake.hcl, which declares the targets server, server-cover,
+// worker and worker-cover. Bake computes everything a target is but what
+// it cannot read from the repository: the revision, each image's recipe
+// and the directories the binaries are in, which Bake passes as the bake
+// file's BAKE_* variables.
+//
+// Bake refuses loading more than one platform into the daemon, and loading
+// and pushing together. It pushes with max-mode provenance and an SBOM,
+// which a load into the default image store cannot carry, and records what
+// it built in an images.json: after a push, each target's repository
+// pinned by its index digest; after a load, the image ID the daemon holds.
+// Recipe is an image's recipe, the SHA-256 of its Dockerfile and its
+// binaries' SHA256SUMS together, which the io.infraweave.recipe label and
+// the provenance verification compare.
+//
+// # Input and output
+//
+// Bake runs git rev-parse HEAD, docker buildx bake --print and docker
+// buildx bake in the repository root, and, after a load, docker image
+// inspect. It reads the targets' Dockerfiles and the SHA256SUMS of the
+// binaries' directories, writes bake's metadata to a temporary file it
+// removes, and writes the images.json the settings name. A push reaches
+// the registry the tags name through the Docker CLI's credentials.
+//
+// # Dependencies
+//
+// internal/devtools/lab/command starts and bounds the commands, and
+// internal/devtools/lab/evidence carries their heartbeat lines. Docker with
+// the buildx plugin and git are on PATH. internal/devtools/image/cli is
+// the command tree tools/infraweave-image runs.
+package image

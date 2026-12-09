@@ -256,6 +256,14 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 			func(t *testing.T, dir string) { edit(t, dir, "deploy/infraweave-image/server.Dockerfile") },
 			want{suites: []string{"local-machine/deployed-server-journeys"}, images: []string{ServerImage}, goJobs: "workers"},
 		},
+		"bake file": {
+			func(t *testing.T, dir string) { write(t, dir, "deploy/docker-bake.hcl", "target \"server\" {}\n") },
+			want{suites: []string{"local-machine/deployed-server-journeys"}, images: []string{ServerImage}, goJobs: "workers"},
+		},
+		"image tool": {
+			func(t *testing.T, dir string) { write(t, dir, "internal/devtools/image/bake.go", "package image\n") },
+			want{suites: []string{"local-machine/deployed-server-journeys"}, images: []string{ServerImage}, goJobs: "tests build lint workers"},
+		},
 		"server binary": {
 			func(t *testing.T, dir string) { edit(t, dir, "cmd/infraweave/main.go") },
 			want{suites: []string{"local-machine/deployed-server-journeys", "local-machine/kubernetes-worker-execution"}, images: []string{ServerImage}, goJobs: "tests build lint workers"},
@@ -572,10 +580,10 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 	for _, line := range []string{
 		"everything: no\n",
 		"features:\n  core:\n    features/policies/check.feature\n      - covers example.com/fixture/internal/store (recorded)\n",
-		"images:\n  nothing selected: no changed path is under deploy/images or deploy/infraweave-image",
+		"images:\n  nothing selected: no changed path is under deploy/images, deploy/infraweave-image or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl, or is linked by the server binary",
 		"\nfips: not selected: no changed path is in a package that imports a crypto/... or golang.org/x/crypto/... package\n",
 		"\ngo:\n  tests: selected\n    - changed internal/store/store.go in package example.com/fixture/internal/store\n",
-		"  workers: not selected: no changed path is under deploy/infraweave-image or deploy/helm",
+		"  workers: not selected: no changed path is under deploy/infraweave-image or deploy/helm or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl or deploy/images/images.lock.json or deploy/images/imagectl.py, or is linked by the server binary",
 	} {
 		if !strings.Contains(buf.String(), line) {
 			t.Errorf("the text plan lacks %q:\n%s", line, buf.String())

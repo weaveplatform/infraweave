@@ -1778,8 +1778,9 @@ jobs:
   # platform's image run under its own architecture (arm64 under QEMU), and
   # the chart packaged with an image digest as its default and linted,
   # when the plan selects the workers: a change under
-  # deploy/infraweave-image/ or deploy/helm/, to the base image lock, or
-  # to a package cmd/infraweave links.
+  # deploy/infraweave-image/ or deploy/helm/, to deploy/docker-bake.hcl,
+  # to the image tool, to the base image lock, or to a package
+  # cmd/infraweave links.
   # ref: decision 0020
   worker-artifacts:
     name: 'Worker artifacts'
@@ -1805,6 +1806,8 @@ jobs:
         uses: ./.github/actions/go-cache
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
+      - name: Build infraweave-image
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-image" ./tools/infraweave-image
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - name: Set up Helm
@@ -1819,9 +1822,9 @@ jobs:
         run: |
           for platform in linux/amd64 linux/arm64; do
             tag="check-${platform#linux/}"
-            python3 deploy/infraweave-image/build.py build --repository infraweave.test/worker --tag "$tag" \
-              --version 0.0.0-check --context dist --platform "$platform"
-            python3 deploy/infraweave-image/build.py smoke "infraweave.test/worker:$tag" \
+            "$RUNNER_TEMP/bin/infraweave-image" bake worker --registry infraweave.test --tag "$tag" \
+              --version 0.0.0-check --binaries dist --platform "$platform" --load
+            python3 deploy/infraweave-image/build.py smoke "infraweave.test/infraweave-worker:$tag" \
               --platform "$platform" --version 0.0.0-check | tee -a "$GITHUB_STEP_SUMMARY"
           done
       - name: Package the chart pinned to a digest and lint it
@@ -1839,7 +1842,8 @@ jobs:
   # (arm64 under QEMU) started with only --config on a read-only root file
   # system against PostgreSQL, until /readyz answers on the admin port,
   # when the plan selects server-image: a change under
-  # deploy/infraweave-image/ or to a package cmd/infraweave links.
+  # deploy/infraweave-image/, to deploy/docker-bake.hcl, to the image tool
+  # or to a package cmd/infraweave links.
   # ref: decision 0020
   server-image:
     name: 'Server image'
@@ -1865,6 +1869,8 @@ jobs:
         uses: ./.github/actions/go-cache
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
+      - name: Build infraweave-image
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-image" ./tools/infraweave-image
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - name: Build the certified FIPS binaries
@@ -1873,9 +1879,9 @@ jobs:
         run: |
           for platform in linux/amd64 linux/arm64; do
             tag="check-${platform#linux/}"
-            python3 deploy/infraweave-image/build.py build --kind server --repository infraweave.test/server \
-              --tag "$tag" --version 0.0.0-check --context dist --platform "$platform"
-            python3 deploy/infraweave-image/build.py smoke "infraweave.test/server:$tag" --kind server \
+            "$RUNNER_TEMP/bin/infraweave-image" bake server --registry infraweave.test --tag "$tag" \
+              --version 0.0.0-check --binaries dist --platform "$platform" --load
+            python3 deploy/infraweave-image/build.py smoke "infraweave.test/infraweave:$tag" --kind server \
               --platform "$platform" --version 0.0.0-check | tee -a "$GITHUB_STEP_SUMMARY"
           done
 

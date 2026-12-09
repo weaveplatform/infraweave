@@ -31,6 +31,9 @@ const (
 	runnerImagesDir = "deploy/images"
 	// serverImageDir holds the server image's Dockerfile and build tooling.
 	serverImageDir = "deploy/infraweave-image"
+	// bakeFile declares every image; imageToolDirs hold the tool that builds
+	// and checks them.
+	bakeFile = "deploy/docker-bake.hcl"
 	// serverBinaryDir is the package the server image ships.
 	serverBinaryDir = "cmd/infraweave"
 	// platformsDir holds each platform's package, named for the platform,
@@ -40,6 +43,8 @@ const (
 	// server a suite of target deployed runs against.
 	deployedPackage = "deployedserver"
 )
+
+var imageToolDirs = []string{"tools/infraweave-image", "internal/devtools/image"}
 
 var runnerImagesIgnored = []string{
 	"deploy/images/images.lock.json", "deploy/images/upstream.json", "deploy/images/README.md", "deploy/images/IMPLEMENTATION.md",
@@ -499,7 +504,7 @@ func (s *selected) images() {
 		if under(f, runnerImagesDir) && !slices.Contains(runnerImagesIgnored, f) {
 			runner = append(runner, cause{text: "changed " + f, files: []string{f}})
 		}
-		if under(f, serverImageDir) {
+		if under(f, serverImageDir) || imageBuild(f) {
 			server = append(server, cause{text: "changed " + f, files: []string{f}})
 		}
 	}
@@ -516,6 +521,12 @@ func (s *selected) images() {
 	if len(server) > 0 {
 		s.entry(&s.plan.Images, "image:", ServerImage, server)
 	}
+}
+
+// imageBuild reports whether f is the bake file or in the image tool,
+// which build both the server and the worker image.
+func imageBuild(f string) bool {
+	return f == bakeFile || slices.ContainsFunc(imageToolDirs, func(d string) bool { return under(f, d) })
 }
 
 // fips selects the FIPS shards when a changed path belongs to a package
@@ -562,7 +573,7 @@ func (s *selected) goJobs() {
 		if strings.HasSuffix(f, ".go") || slices.Contains(lintFiles, f) || slices.ContainsFunc(lintDirs, func(d string) bool { return under(f, d) }) {
 			lint = append(lint, changed)
 		}
-		if slices.Contains(workerFiles, f) || slices.ContainsFunc(workerDirs, func(d string) bool { return under(f, d) }) {
+		if slices.Contains(workerFiles, f) || slices.ContainsFunc(workerDirs, func(d string) bool { return under(f, d) }) || imageBuild(f) {
 			workers = append(workers, changed)
 		}
 	}
@@ -604,7 +615,8 @@ func (s *selected) emptyReasons() {
 	set(len(s.plan.CapabilityProfiles.Entries) == 0, &s.plan.CapabilityProfiles.Reason,
 		"no runner-local suite runs a selected feature, covers a changed package, or applies a changed root or platform")
 	set(len(s.plan.Images.Entries) == 0, &s.plan.Images.Reason,
-		fmt.Sprintf("no changed path is under %s or %s, or linked by the server binary", runnerImagesDir, serverImageDir))
+		fmt.Sprintf("no changed path is under %s, %s or %s, is %s, or is linked by the server binary",
+			runnerImagesDir, serverImageDir, strings.Join(imageToolDirs, " or "), bakeFile))
 	set(!s.plan.Go.Tests.Selected, &s.plan.Go.Tests.Reason,
 		"no changed path is in a package's directory or read by a package's tests")
 	set(!s.plan.Go.Build.Selected, &s.plan.Go.Build.Reason,
@@ -612,6 +624,6 @@ func (s *selected) emptyReasons() {
 	set(!s.plan.Go.Lint.Selected, &s.plan.Go.Lint.Reason,
 		fmt.Sprintf("no changed path is a Go file, under %s, or %s", strings.Join(lintDirs, " or "), strings.Join(lintFiles, ", ")))
 	set(!s.plan.Go.Workers.Selected, &s.plan.Go.Workers.Reason,
-		fmt.Sprintf("no changed path is under %s, is %s, or is linked by the server binary",
-			strings.Join(workerDirs, " or "), strings.Join(workerFiles, " or ")))
+		fmt.Sprintf("no changed path is under %s or %s, is %s or %s, or is linked by the server binary",
+			strings.Join(workerDirs, " or "), strings.Join(imageToolDirs, " or "), bakeFile, strings.Join(workerFiles, " or ")))
 }
