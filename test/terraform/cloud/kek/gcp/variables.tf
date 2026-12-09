@@ -1,5 +1,5 @@
 variable "project_id" {
-  description = "The dedicated lab project the KEK live tests use: landing-zone/google's project_id output."
+  description = "The dedicated lab project the KEK live tests use: landing-zone/gcp's project_id output."
   type        = string
 }
 

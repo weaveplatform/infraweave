@@ -80,7 +80,7 @@ func (r Root) Expected() []string {
 }
 
 var (
-	rootName   = regexp.MustCompile(`^[a-z][a-z-]*/(aws|azure|google)$`)
+	rootName   = regexp.MustCompile(`^[a-z][a-z-]*/(aws|azure|gcp)$`)
 	secretName = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 	outputPath = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_-]*)*$`)
 )
@@ -125,7 +125,7 @@ func (m *Mapping) validate() error {
 	written := map[string]string{}
 	for _, r := range m.Roots {
 		if !rootName.MatchString(r.Name) {
-			return fmt.Errorf("%w: root %q is not <root>/<aws|azure|google>", ErrMapping, r.Name)
+			return fmt.Errorf("%w: root %q is not <root>/<aws|azure|gcp>", ErrMapping, r.Name)
 		}
 		if seen[r.Name] {
 			return fmt.Errorf("%w: root %s is listed twice", ErrMapping, r.Name)

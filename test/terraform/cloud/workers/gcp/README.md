@@ -4,7 +4,7 @@ The Google Cloud root of the [managed Kubernetes worker hosting contract](../../
 two stages, `cluster/` then `deployment/`, each with its own state, calling the
 shared modules in [`deploy/terraform/modules/workers/google`](../../../../../deploy/terraform/modules/workers/google)
 from this checkout. The workers attach to the platform scenario
-([`platform/google`](../../google) or another cloud's), whose public HTTPS
+([`platform/gcp`](../../gcp) or another cloud's), whose public HTTPS
 endpoint they register with; this root deploys no server.
 
 ## What it creates
@@ -42,14 +42,14 @@ by the resource ID the cluster stage's inventory records.
 ## Identity
 
 Both stages use the caller's own credentials, pinned to the lab project
-that [`landing-zone/google`](../../landing-zone/google) creates: the
+that [`landing-zone/gcp`](../../landing-zone/gcp) creates: the
 coordinator's preflight requires `gcloud projects describe` to answer
 `cloud.identifiers.project_number`, every resource names the project, and
 the cluster module refuses a project whose number differs before it changes
 anything.
 
 - In CI, the cloud run impersonates
-  `workers-identity/google`'s service account through the repository's
+  `workers-identity/gcp`'s service account through the repository's
   OIDC token. Its `roles/container.admin` and `roles/compute.networkAdmin`
   are what these stages need, and it may act as the node service account
   and no other.
@@ -60,7 +60,7 @@ anything.
   gcloud components install gke-gcloud-auth-plugin
   ```
 
-`node_pool.service_account` is `workers-identity/google`'s
+`node_pool.service_account` is `workers-identity/gcp`'s
 `node_service_account` output, which holds only
 `roles/container.defaultNodeServiceAccount`; the module refuses the Compute
 Engine default account, which holds Editor. The deployment stage, and the
@@ -86,7 +86,7 @@ refuses inputs that set them:
     "network": {"mode": "create",
                 "create": {"subnet_cidr": "10.80.0.0/20", "pods_cidr": "10.84.0.0/14", "services_cidr": "10.88.0.0/20"},
                 "api_access": {"private": false, "authorized_cidrs": ["0.0.0.0/0"]}},
-    "node_pool": {"name": "workers", "service_account": "<workers-identity/google's node_service_account>",
+    "node_pool": {"name": "workers", "service_account": "<workers-identity/gcp's node_service_account>",
                   "machine_type": "e2-standard-4", "disk_type": "pd-balanced", "disk_size_gb": 100,
                   "node_locations": ["europe-north1-a", "europe-north1-b"], "total_min_nodes": 1, "total_max_nodes": 3}
   },
@@ -130,7 +130,7 @@ The coordinator sets:
 So the file holds only what stays fixed across commits and publishes: the
 account, sizes and names. When this cloud hosts the batch's platform, the
 file adds a `platform` section holding the variables of the
-[`google`](../../google) platform root. Another cloud's file may have one
+[`google`](../../gcp) platform root. Another cloud's file may have one
 too, which is dropped unread, so one file per cloud serves every run: its own,
 where it hosts the platform, and the other clouds', where it does not.
 
@@ -180,12 +180,12 @@ These roots have no runnable entry point until
 `infraweave-lab run --hosting-environment gcp` exists. By hand, each stage takes the same sequence with its own private paths:
 
 ```sh
-terraform -chdir=test/terraform/cloud/workers/google/cluster init -input=false -lockfile=readonly \
+terraform -chdir=test/terraform/cloud/workers/gcp/cluster init -input=false -lockfile=readonly \
   -backend-config=path="$private/cluster.tfstate"
-terraform -chdir=test/terraform/cloud/workers/google/cluster plan -input=false \
+terraform -chdir=test/terraform/cloud/workers/gcp/cluster plan -input=false \
   -var-file="$private/cluster.tfvars.json" -out="$private/cluster.tfplan"
-terraform -chdir=test/terraform/cloud/workers/google/cluster apply -input=false "$private/cluster.tfplan"
-terraform -chdir=test/terraform/cloud/workers/google/cluster output -json cluster > "$private/cluster.json"
+terraform -chdir=test/terraform/cloud/workers/gcp/cluster apply -input=false "$private/cluster.tfplan"
+terraform -chdir=test/terraform/cloud/workers/gcp/cluster output -json cluster > "$private/cluster.json"
 ```
 
 The deployment stage's variables add `cluster_stage` from that output. A
@@ -197,7 +197,7 @@ Readback after apply:
 ```sh
 gcloud container clusters describe iw-workers-lab --location europe-north1 --project "$project" \
   --format='value(status,currentMasterVersion,autopilot.enabled,privateClusterConfig.enablePrivateNodes)'
-terraform -chdir=test/terraform/cloud/workers/google/deployment output -json node_capacity
+terraform -chdir=test/terraform/cloud/workers/gcp/deployment output -json node_capacity
 kubectl -n iw-workers get workerpools,workers,pods -o wide
 kubectl -n iw-workers get workerpools -o jsonpath='{range .items[*]}{.metadata.name} {.status.poolID} {.status.registered}{"\n"}{end}'
 ```
@@ -208,9 +208,9 @@ their workers, so the deployment stage goes first, then the setup's Secrets
 and namespace, then the cluster stage:
 
 ```sh
-terraform -chdir=test/terraform/cloud/workers/google/deployment destroy -input=false -var-file="$private/deployment.tfvars.json"
+terraform -chdir=test/terraform/cloud/workers/gcp/deployment destroy -input=false -var-file="$private/deployment.tfvars.json"
 kubectl delete namespace iw-workers
-terraform -chdir=test/terraform/cloud/workers/google/cluster destroy -input=false -var-file="$private/cluster.tfvars.json"
+terraform -chdir=test/terraform/cloud/workers/gcp/cluster destroy -input=false -var-file="$private/cluster.tfvars.json"
 gcloud asset search-all-resources --scope=projects/"$project" --query="labels.io_infraweave_lab_owner=$owner"
 gcloud container clusters describe iw-workers-lab --location europe-north1 --project "$project"   # NOT_FOUND
 gcloud compute networks describe iw-workers-lab --project "$project"                                # was not found

@@ -91,7 +91,7 @@ resource "time_sleep" "propagation" {
 # access, the peering Cloud SQL's private IP lives behind. Cloud Run keeps a
 # deleted service's egress addresses reserved in the subnet for one to two
 # hours, so destroying a subnet made here fails until then; a lab batch
-# passes workers-identity/google's lasting network in network instead.
+# passes workers-identity/gcp's lasting network in network instead.
 
 resource "google_compute_network" "platform" {
   count                   = var.network == null ? 1 : 0
@@ -141,7 +141,7 @@ locals {
 # least a role of infraweave all needs.
 #
 # A lab CI identity may act as no service account it did not make, so
-# workers-identity/google makes both of the platform's and passes them in
+# workers-identity/gcp makes both of the platform's and passes them in
 # service_accounts; otherwise the root makes its own.
 resource "google_service_account" "platform" {
   count        = var.service_accounts == null ? 1 : 0

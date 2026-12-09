@@ -27,7 +27,7 @@ variable "domain" {
 }
 
 variable "child_zones" {
-  description = "The name servers of each other cloud's zone below domain, by its first label: dns/azure's and dns/google's name_servers outputs under azure and gcp. Each becomes an NS delegation here, so the registrar holds a single delegation."
+  description = "The name servers of each other cloud's zone below domain, by its first label: dns/azure's and dns/gcp's name_servers outputs under azure and gcp. Each becomes an NS delegation here, so the registrar holds a single delegation."
   type        = map(list(string))
   default     = {}
 

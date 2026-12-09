@@ -38,8 +38,6 @@ var vocabularyPending = []pending{
 	{"docs/testing/", "bare-suite"},                                             // until the testing pages take the test taxonomy
 	{"docs/testing/", "retired-lab"},                                            // until the testing pages take the test taxonomy
 	{"docs/testing/", "retired-profile-name"},                                   // until the testing pages take the test taxonomy
-	{"docs/testing/bootstrap.md", "google-cloud-id"},                            // until the Terraform roots name the cloud gcp
-	{"docs/testing/managed-cloud-platform.md", "google-cloud-id"},               // until the Terraform roots name the cloud gcp
 	{"internal/devtools/lab/", "bare-case"},                                     // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "bare-partition"},                                // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "bare-scenario"},                                 // until infraweave-lab's packages take the test taxonomy

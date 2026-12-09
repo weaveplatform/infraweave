@@ -1,5 +1,5 @@
 output "dns_managed_zone" {
-  description = "platform/google's dns_managed_zone."
+  description = "platform/gcp's dns_managed_zone."
   value       = google_dns_managed_zone.lab.name
 }
 

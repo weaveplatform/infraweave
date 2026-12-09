@@ -10,7 +10,7 @@ at once, whichever cloud hosts it. Each suite names its host:
   KMS).
 - **`workers-azure`:** `cloud/azure` (Container Apps, PostgreSQL
   Flexible Server, Blob Storage, Key Vault).
-- **`workers-gcp`:** `cloud/google` (Cloud Run, Cloud SQL, GCS,
+- **`workers-gcp`:** `cloud/gcp` (Cloud Run, Cloud SQL, GCS,
   Cloud KMS).
 
 Each attaches an EKS, an AKS and a GKE pool. Through the deployed server,
