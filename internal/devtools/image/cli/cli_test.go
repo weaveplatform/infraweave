@@ -207,7 +207,7 @@ func TestUnitHelpNamesEveryCommand(t *testing.T) {
 	if code := Run(t.Context(), []string{"--help"}, &stdout, &bytes.Buffer{}); code != 0 {
 		t.Fatalf("--help exited %d", code)
 	}
-	for _, want := range []string{"infraweave-image", "bake", "INFRAWEAVE_IMAGE_", "--config"} {
+	for _, want := range []string{"infraweave-image", "bake", "binaries", "INFRAWEAVE_IMAGE_", "--config"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("help lacks %q:\n%s", want, stdout.String())
 		}
@@ -270,5 +270,77 @@ func TestUnitExecuteRunsTheProcesssArguments(t *testing.T) {
 	os.Args = []string{"infraweave-image", "--version"}
 	if code := Execute(); code != 0 {
 		t.Errorf("--version exited %d", code)
+	}
+}
+
+func TestUnitBinariesRequiresAVersionAndAnOutputDirectory(t *testing.T) {
+	for name, args := range map[string][]string{
+		"no version": {"binaries", "--out", "dist"},
+		"no out":     {"binaries", "--version", "1.2.3"},
+		"neither":    {"binaries"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			code := Run(t.Context(), args, &bytes.Buffer{}, &stderr)
+			if code != 1 || !strings.HasPrefix(stderr.String(), "infraweave-image: ") || !strings.Contains(stderr.String(), "--version and --out") {
+				t.Errorf("exit %d: %q", code, stderr.String())
+			}
+		})
+	}
+}
+
+func TestUnitBinariesFlagsEnvironmentAndFileSetTheSameSettings(t *testing.T) {
+	want := image.BinariesSettings{
+		Version: "1.2.3", Out: "dist", Platforms: []string{"linux/amd64", "linux/arm64"}, Cover: true, Bound: 5 * time.Minute,
+	}
+	check := func(how string, args []string) {
+		t.Helper()
+		var got image.BinariesSettings
+		root := newRoot(func(*cobra.Command) (image.Tools, error) { return image.Tools{}, nil })
+		cmd, _, _ := root.Find([]string{"binaries"})
+		cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+			c, err := load(cmd)
+			got = c.Binaries
+			return err
+		}
+		root.SetArgs(append([]string{"binaries"}, args...))
+		root.SetOut(&bytes.Buffer{})
+		root.SetErr(&bytes.Buffer{})
+		if err := root.ExecuteContext(t.Context()); err != nil {
+			t.Fatalf("%s: %v", how, err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: settings %+v; want %+v", how, got, want)
+		}
+	}
+	check("flags", []string{
+		"--version", "1.2.3", "--out", "dist", "--platform", "linux/amd64", "--platform", "linux/arm64", "--cover", "--bound", "5m",
+	})
+	file := filepath.Join(t.TempDir(), "settings.yaml")
+	if err := os.WriteFile(file, []byte("binaries:\n  version: 1.2.3\n  out: dist\n  platform: [linux/amd64, linux/arm64]\n  cover: true\n  bound: 5m\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check("file", []string{"--config", file})
+	for k, v := range map[string]string{
+		"VERSION": "1.2.3", "OUT": "dist", "PLATFORM": "linux/amd64,linux/arm64", "COVER": "true", "BOUND": "5m",
+	} {
+		t.Setenv(EnvPrefix+"_BINARIES_"+k, v)
+	}
+	check("environment", nil)
+}
+
+func TestUnitBinariesRunTheGoToolchainInTheRepository(t *testing.T) {
+	r := &recorder{}
+	root := newRoot(func(cmd *cobra.Command) (image.Tools, error) {
+		return image.Tools{Root: t.TempDir(), Runner: r, Git: "git", Go: "go"}, nil
+	})
+	root.SetArgs([]string{"binaries", "--version", "1.2.3", "--out", "dist"})
+	if err := root.ExecuteContext(t.Context()); !errors.Is(err, errStopped) || len(r.calls) != 1 || r.calls[0].Path != "git" {
+		t.Errorf("binaries ran %v and returned %v", r.calls, err)
+	}
+	failing := newRoot(func(*cobra.Command) (image.Tools, error) { return image.Tools{}, errStopped })
+	failing.SetArgs([]string{"binaries", "--version", "1.2.3", "--out", "dist"})
+	if err := failing.ExecuteContext(t.Context()); !errors.Is(err, errStopped) {
+		t.Errorf("tools that cannot be found: %v", err)
 	}
 }

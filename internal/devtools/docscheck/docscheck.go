@@ -105,6 +105,9 @@ func check(repo fs.FS, waiting []pending) ([]Finding, error) {
 	if err := c.packageDocs(); err != nil {
 		return nil, fmt.Errorf("docscheck: %w", err)
 	}
+	if err := c.profilePages(); err != nil {
+		return nil, fmt.Errorf("docscheck: %w", err)
+	}
 	slices.SortFunc(c.found, func(a, b Finding) int {
 		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Line, b.Line),
 			cmp.Compare(a.Message, b.Message))

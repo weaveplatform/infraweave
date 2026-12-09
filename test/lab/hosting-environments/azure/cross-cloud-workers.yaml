@@ -7,7 +7,7 @@ terraformRoots:
   - test/terraform/cloud/azure
   - test/terraform/cloud/workers/aws
   - test/terraform/cloud/workers/azure
-  - test/terraform/cloud/workers/google
+  - test/terraform/cloud/workers/gcp
 gherkinPlacement: cross-cloud-workers
 gherkinFeaturePath: features/workers/cross_cloud_workers.feature
 workerPoolClouds:

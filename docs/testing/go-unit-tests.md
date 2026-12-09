@@ -1,0 +1,195 @@
+# go-unit-tests
+
+## What it proves
+
+Each package's decision logic, parsing, encoding and error paths, without
+anything outside the test process. Unit coverage on three operating
+systems feeds the merged coverage gate.
+
+**Kind.** `TestUnit`: the test needs nothing outside its process.
+
+## Hosting environments
+
+| Hosting environment | Capability profile file | Provisioned test infrastructure | Status |
+|---|---|---|---|
+| none: the runner's own operating system | none: `make test` runs every package | none | runs |
+
+## Run trigger cadence
+
+`pull-request` and `developer-machine`. Nothing reruns them on
+`main-publish` or on a schedule.
+
+## Selection
+
+| Run trigger cadence | What runs |
+|---|---|
+| `pull-request` | every package on ubuntu, macOS and Windows, each on its own system's Go cache from `main`, which skips the packages whose inputs are unchanged |
+| `main-publish`, `nightly-if-changed`, `weekly-if-changed` | nothing |
+| `developer-machine` | `make test` runs every package on the local Go cache; `ALL=1` runs every package with the cache off and the tests shuffled |
+
+Go's test cache is the selector for unit packages. `go test` skips a
+package whose test binary, the files its tests opened and the environment
+variables they read are unchanged since a cached run, and replays its
+result and its coverage profile. A change to a Go file reruns every
+package whose test binary links it; a change to a file a test read reruns
+that package. Build-tagged and OS-suffixed files count as their package.
+The three systems run the same packages, `./...`, each on its own cache.
+A package that reruns can write an output the cache already holds,
+such as the same list of variables read or the same coverage profile, and
+Go leaves that output's time unchanged; `gocache pack` carries it with the
+new entry that names it, so the next pull request replays the package
+([`infraweave-lab gocache pack`](infraweave-lab.md#infraweave-lab-gocache-pack)).
+
+The cache keys an opened file by its size and modification time, not its
+content. CI therefore sets each checked-out file's modification time to
+a time derived from its content before `make test` runs, with
+`infraweave-lab mtimes`; with the checkout's own times, every test that
+opens a file would run again, and with a commit's time, every test that
+opens a file a merge changed would run again on the pull requests after
+it, since a squash merge commits the same content at another time. It sets every directory, `.git` included,
+to one fixed time, so a test that lists a directory, as the test-name and
+documentation checks list the root, runs again only when the entries it
+lists change. Git moves `.git`'s time whenever it takes its index lock,
+and a run's outputs move `cover`'s and `bin`'s, so `make test` restamps
+the root and every directory in it and runs its tests' git commands with
+`GIT_OPTIONAL_LOCKS=0`. Those checks skip `cover`, `bin`, `node_modules`
+and `vendor`, which hold outputs and installed dependencies.
+
+`make test` uses only flags the cache accepts: `-race`, `-run`,
+`-coverprofile` and `-timeout`. `-count=1` or `-shuffle` turn the cache
+off for the whole run, so only the local full runs, `ALL=1` and
+`make gate`, add them, and a full run still shows a test that depends on
+order. CI never shuffles, so the cache stays on.
+
+## Provisioned test infrastructure and prerequisites
+
+Go at the `go.mod` version on `ubuntu-latest`, `macos-latest` and
+`windows-latest`. Nothing else: no Docker, no network.
+
+## Entry point
+
+```sh
+make test            # every package, on the Go cache
+make test ALL=1      # every package, cache off, -count=1 -shuffle=on
+make test FIPS=1     # the same under certified FIPS 140-3, on its own cache
+make test PACKAGES='./internal/x ./pkg/y'   # these packages only
+```
+
+No `infraweave-lab run` command runs it: `go-unit-tests` is no capability
+profile file. In CI, `go-unit-tests · os=<system>` (on `ubuntu-latest`,
+`macos-latest` and `windows-latest`) calls `make test`, and
+`go-unit-tests · fips=true` calls `make test FIPS=1`.
+
+`make test` runs [`infraweave-lab unit`](infraweave-lab.md#infraweave-lab-unit),
+which runs `go test -race -run '^TestUnit'` once per package, a CPU count
+at a time, each with the module-wide `-coverpkg`, and merges their
+profiles into `cover/unit/coverage.out`. One invocation per package keeps
+each package's cache entry keyed on its own test binary; one invocation
+over every package would key each on every package's coverage metadata,
+and a change to one package would rerun them all. A cached package's
+profile is the one Go replays.
+
+## System under test
+
+The package's own code, through its exported and internal functions.
+External APIs are chi fakes beside their clients: `githubfake`,
+`gitlabfake`, `bitbucketcloudfake`, `bitbucketdcfake`, `azuredevopsfake`,
+`awsfake`, `entrafake`, `gcpfake`, `identityfake` and `deliveryfake`. Time
+is an injected clock, and waiting code runs under `testing/synctest`.
+
+### Repository reads
+
+Tests and test-support code read files only through `test/repofiles`:
+`Read`, `Open`, `FS` and `Walk` stand in for `os.ReadFile`, `os.Open`,
+`os.DirFS` and `filepath.WalkDir`, and `Root` returns the module root. A
+relative path is relative to the module root. A test-support helper that
+reads a file, such as `harness.LoadCaptures` or `iactest.Drifted`, takes
+its caller's `testing.TB`, so the read is recorded under the package whose
+test calls it. Acceptance steps read under the `TestAcc` that runs the
+features, whose `testing.T` the harness holds.
+
+A forbidigo rule in `.golangci.yml` rejects `os.ReadFile`, `os.Open` and
+`os.DirFS`, whatever the path, as it cannot see it, in every `_test.go`
+file, every package under `test/`, and every package whose name ends in
+`test`. Production packages are outside it. A temporary file is read
+through the helper too, which passes it through unrecorded. Code that runs
+without a test, an `infraweave-lab` command or a `test/deps` path it
+reaches, and the helper itself keep a direct read with an inline
+`//nolint:forbidigo` that names why; the rule has no path exclusion.
+`make lint-fixtures` proves it fires and where it does not.
+
+When `INFRAWEAVE_TEST_READS` names an absolute directory, as on every
+pull request's unit and native runs, each test binary appends a JSON line
+of `{package, path, kind}` there for each repository read outside its
+package, `kind` being `file` or `dir`. The package is the binary's
+starting directory relative to the module root. A package's own
+directory, testdata included, and its embeds count without a record; a
+subdirectory that holds a package of its own does not. Reads outside the
+module, such as of `t.TempDir()`, are not recorded. `Walk` and a
+directory listed through `FS` record the directory. A listing of the
+module root records `.` with kind `dir`, which stands for the names
+directly at the root and not the tree below, so a `Walk` of the root
+also records each top-level directory it enters. `repofiles.Merge` turns the lines into `reads.json`, and
+main publishes it as the read map. Without the variable the helper only
+reads.
+
+The read map is `reads.json`, strict JSON that the plan refuses, and so
+runs everything, when its `schema` differs or a key is unknown:
+
+```json
+{
+  "schema": 3,
+  "commit": "<the 40-hex commit the run tested>",
+  "reads": {
+    "internal/devtools/docscheck": {"files": ["README.md"], "dirs": [".", "docs"]}
+  }
+}
+```
+
+Each key is a package directory relative to the repository; `files` are
+the files its tests read and `dirs` the directories they walked, so a file
+added under one selects the package too. The directory `.` is the root's
+listing: it selects the package when the change adds, deletes or renames
+a path directly at the root, either side of a rename included. An edit of
+an existing top-level file, or any change below a subdirectory, does not
+match `.`; those match the package's other recorded paths. It is the
+one file of the `selection-maps-<commit>` artifact, and names that
+commit. A run records only the packages it ran; the `maps` job keeps
+`main`'s entries for the packages the cache skipped.
+
+Go's cache already reruns a package when a file its tests read changes,
+so the plan reads the read map only for the acceptance test binary: a
+file it read selects every parallel job partition.
+
+## Evidence
+
+The `go test -json` log and `cover/unit` per system, uploaded as
+`cover-unit-<os>`. The job summary counts the packages that ran and the
+packages the cache skipped, beside the job's queue and run times.
+
+## Cleanup and readback
+
+None: a unit test starts nothing outside its process.
+
+## Pass, skip and fail rules
+
+- Pass: every selected `TestUnit` test passes on all three operating
+  systems.
+- Fail: any test fails, or a top-level `Test` function is not
+  `TestUnit…`, `TestAcc…` or `TestE2E…` (`TestUnitTestNames`).
+- A unit test never skips for a missing dependency.
+
+## Cost and approval
+
+Free GitHub-hosted runners. No approval.
+
+## Owning tickets
+
+- SELECTION-02 ([#1193](https://github.com/weaveplatform/infraweave/issues/1193)):
+  the plan diffs a pull request from its merge base only.
+- SELECTION-03a ([#1227](https://github.com/weaveplatform/infraweave/issues/1227)):
+  the read map keeps every test binary's recorded reads.
+- SELECTION-04 ([#1238](https://github.com/weaveplatform/infraweave/issues/1238)):
+  a documentation-only or release-only change runs only the docs check.
+- SELECTION-11 ([#1249](https://github.com/weaveplatform/infraweave/issues/1249)):
+  the Go cache's transfer time.

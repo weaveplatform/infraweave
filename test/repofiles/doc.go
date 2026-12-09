@@ -21,7 +21,7 @@
 // the commit, and for each package directory the files its tests read and
 // the directories they walked.
 //
-// ref: docs/testing/unit.md
+// ref: docs/testing/go-unit-tests.md
 //
 // # Input and output
 //

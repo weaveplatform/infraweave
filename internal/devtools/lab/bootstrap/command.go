@@ -13,7 +13,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		Use:   "bootstrap <root>/<cloud>",
 		Short: "Apply a one-time cloud root on remote state and write its GitHub environment secrets",
 		Long: "bootstrap applies one of the one-time roots under " + RootsDirectory + ", such as\n" +
-			"landing-zone/aws or objectstore/google, whose state lives in the lab state bucket,\n" +
+			"landing-zone/aws or objectstore/gcp, whose state lives in the lab state bucket,\n" +
 			"and writes the GitHub environment secrets that " + MappingFile + " maps\n" +
 			"from its outputs.\n\n" +
 			"Preflight checks, naming the check that fails, that the root's terraform.tfvars\n" +
@@ -34,7 +34,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			"  infraweave-lab bootstrap objectstore/aws\n\n" +
 			"  # Which mapped secrets do the environments lack?\n" +
 			"  infraweave-lab bootstrap --check\n" +
-			"  infraweave-lab bootstrap --check kek/google",
+			"  infraweave-lab bootstrap --check kek/gcp",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if check, _ := cmd.Flags().GetBool("check"); check {
 				return cobra.MaximumNArgs(1)(cmd, args)

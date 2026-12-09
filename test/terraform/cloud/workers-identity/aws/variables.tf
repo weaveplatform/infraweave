@@ -67,7 +67,7 @@ variable "lab_zone_id" {
 }
 
 variable "google_service_accounts" {
-  description = "The Google service accounts of infraweave processes hosted on Google Cloud, by the name of their role (infraweave-gcp-<name>), as unique IDs: platform/google's identity.unique_id for the server, and the launchers' account. Empty creates no role."
+  description = "The Google service accounts of infraweave processes hosted on Google Cloud, by the name of their role (infraweave-gcp-<name>), as unique IDs: platform/gcp's identity.unique_id for the server, and the launchers' account. Empty creates no role."
   type        = map(string)
   default     = {}
 

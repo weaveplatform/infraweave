@@ -13,7 +13,7 @@
 // which infraweave-lab adds beside them, reports what the published read
 // map lacks.
 //
-// ref: docs/testing/acceptance-process.md
+// ref: docs/testing/product-feature-acceptance.md
 //
 // # Input and output
 //

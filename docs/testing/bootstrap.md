@@ -2,31 +2,31 @@
 
 ## What it proves
 
-That the cloud suites' foundations exist, match the committed roots, and
-feed the suites' secrets. The one-time roots under
+That the cloud capability profiles' foundations exist, match the
+committed roots, and feed their secrets. The one-time roots under
 `test/terraform/cloud` are:
 
 | Root | Creates | Feeds |
 |---|---|---|
-| `state/aws` | the state bucket every other root keeps its state in, and each cloud suite run under `runs/` | every root's backend |
+| `state/aws` | the state bucket every other root keeps its state in, and each cloud run's state under `runs/` | every root's backend |
 | `landing-zone/<cloud>` | the dedicated AWS account in the Organization, Azure subscription or Google project | every other root's account input |
 | `dns/<cloud>` | the DNS zones under `infraweave-lab.weaveplatform.run` | the cloud deployments' zone inputs |
-| `workers-identity/<cloud>` | the CI identity the `workers-cloud` environment federates to and, on AWS, the run-state role | the `WORKERS_*` secrets |
-| `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `objectstore-cloud` |
-| `kek/<cloud>` | the KEK and signing keys | the `kek-cloud` environment's `INFRAWEAVE_TEST_*` secrets |
-| `budget-alerts/<cloud>` | budgets that alert the maintainer on the lab account's spend | nothing reads it |
+| `workers-identity/<cloud>` | the CI identity the `workers-cloud` environment federates to and, on AWS, the run-state role | the `WORKERS_*` secrets | <!-- vocabulary:allow -->
+| `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `objectstore-cloud` | <!-- vocabulary:allow -->
+| `kek/<cloud>` | the KEK and signing keys | the `kek-cloud` environment's `INFRAWEAVE_TEST_*` secrets | <!-- vocabulary:allow -->
+| `budget-alerts/<cloud>` | budgets that alert the maintainer on the dedicated account's spend | nothing reads it |
 
 ## Trigger and cadence
 
 By a maintainer: once per root, and again when a root's configuration
-changes. The weekly and pre-release cloud suites depend on it.
+changes. The weekly and pre-release cloud capability profiles depend on it.
 
 ## Selection
 
 | Where | What runs |
 |---|---|
 | Pull request | `make terraform-validate-cloud-roots`: `terraform validate` of every root against its committed lock file, without its backend; `TestUnit` tests of `internal/devtools/lab/bootstrap` with a fake runner, a fixture root and fake AWS and GitHub APIs on chi |
-| Push to `main`, nightly, weekly | nothing applies; the cloud suites' preflight fails when a root's output or secret is missing |
+| Push to `main`, nightly, weekly | nothing applies; the cloud capability profiles' preflight fails when a root's output or secret is missing |
 
 ## Platform and prerequisites
 
@@ -38,14 +38,14 @@ changes. The weekly and pre-release cloud suites depend on it.
   without TLS. The run-state role from `workers-identity/aws` is admitted
   to `runs/*` alone; there a lifecycle rule expires noncurrent versions
   after 14 days and aborts incomplete uploads after a day, and the cloud
-  suites keep each run's state and journal. Each root's `s3` backend
+  runs keep each run's state and journal. Each root's `s3` backend
   names that bucket, the key
   `<root>/<cloud>/terraform.tfstate`, S3-native locking (`use_lockfile`),
   encryption and the profile `infraweave-lab`, so the backend signs in
   as the operator whatever credentials the root's provider uses. The
   Azure and Google roots keep their state in the same bucket.
 - **Order.** `state/aws` first; then `landing-zone`; then `dns/azure` and
-  `dns/google`, then `dns/aws` with their name servers; then
+  `dns/gcp`, then `dns/aws` with their name servers; then
   `workers-identity`, `objectstore` and `kek` in the account the
   landing zone creates, with `budget-alerts` after the landing zones; then `state/aws` again, with the run-state role's
   ARN from `workers-identity/aws`, so the bucket admits it.
@@ -61,12 +61,12 @@ changes. The weekly and pre-release cloud suites depend on it.
   repository.
 - **GitHub.** The maintainer's `gh` login, with the right to write the
   repository's environment secrets, and the environments
-  `workers-cloud`, `objectstore-cloud` and `kek-cloud`.
+  `workers-cloud`, `objectstore-cloud` and `kek-cloud`. <!-- vocabulary:allow -->
 
 ## Entry point
 
 ```sh
-infraweave-lab bootstrap <root>/<cloud>     # such as landing-zone/aws or objectstore/google
+infraweave-lab bootstrap <root>/<cloud>     # such as landing-zone/aws or objectstore/gcp
 infraweave-lab bootstrap --check [<root>/<cloud>]
 ```
 
@@ -121,7 +121,7 @@ aws iam create-access-key --user-name infraweave-lab-operator   # into the profi
 aws configure --profile infraweave-lab
 ```
 
-Once `landing-zone/aws` exists, give it `assume-lab`, with the dedicated
+Once `landing-zone/aws` exists, give it `assume-lab`, with the dedicated <!-- vocabulary:allow -->
 account's ID from `terraform output account_id`:
 
 ```sh
@@ -167,10 +167,10 @@ with the provider's credentials of each root:
 | `landing-zone/aws` | `AWS_PROFILE=<management administrator>` |
 | `dns/aws`, `workers-identity/aws`, `objectstore/aws`, `kek/aws` | `AWS_PROFILE=infraweave-lab` |
 | `landing-zone/azure`, `dns/azure`, `workers-identity/azure`, `objectstore/azure`, `kek/azure` | `az login` |
-| `landing-zone/google`, `dns/google`, `workers-identity/google`, `objectstore/google`, `kek/google` | `gcloud auth application-default login` |
+| `landing-zone/gcp`, `dns/gcp`, `workers-identity/gcp`, `objectstore/gcp`, `kek/gcp` | `gcloud auth application-default login` |
 
-**4. The environments.** `workers-cloud`, `objectstore-cloud` and
-`kek-cloud` each admit only `main` and name the maintainer as required
+**4. The environments.** `workers-cloud`, `objectstore-cloud` and <!-- vocabulary:allow -->
+`kek-cloud` each admit only `main` and name the maintainer as required <!-- vocabulary:allow -->
 reviewer, so each run is approved once. A maintainer creates each one that
 is missing, then adds the reviewer under the environment's settings:
 
@@ -189,7 +189,7 @@ its credentials above:
 infraweave-lab bootstrap landing-zone/aws --directory ~/infraweave-lab-bootstrap/landing-zone-aws
 infraweave-lab bootstrap budget-alerts/aws --directory ~/infraweave-lab-bootstrap/budget-alerts-aws
 infraweave-lab bootstrap budget-alerts/azure --directory ~/infraweave-lab-bootstrap/budget-alerts-azure
-infraweave-lab bootstrap budget-alerts/google --directory ~/infraweave-lab-bootstrap/budget-alerts-google
+infraweave-lab bootstrap budget-alerts/gcp --directory ~/infraweave-lab-bootstrap/budget-alerts-gcp
 infraweave-lab bootstrap objectstore/aws  --directory ~/infraweave-lab-bootstrap/objectstore-aws
 infraweave-lab bootstrap --check
 ```
@@ -197,12 +197,12 @@ infraweave-lab bootstrap --check
 A root already applied plans no change, skips the prompt and writes the
 same secrets again. `--check` lists what is still missing, such as
 `WORKERS_<CLOUD>_INPUTS`, which is set by hand with `gh secret set
-WORKERS_AWS_INPUTS --env workers-cloud < inputs.json`.
+WORKERS_AWS_INPUTS --env workers-cloud < inputs.json`. <!-- vocabulary:allow -->
 
-`budget-alerts/aws` needs the e-mail addresses in its `terraform.tfvars` (`notification_emails`), which stays out of the repository, and the lab account's `landing_zone_role_arn`. It writes no secret. `--check` also prints, per root, `<root>: applied` or `<root>: not applied (no state at <key>)`, so an unapplied root is visible; it reads the state bucket as the `infraweave-lab` profile.
+`budget-alerts/aws` needs the e-mail addresses in its `terraform.tfvars` (`notification_emails`), which stays out of the repository, and the dedicated account's `landing_zone_role_arn`. It writes no secret. `--check` also prints, per root, `<root>: applied` or `<root>: not applied (no state at <key>)`, so an unapplied root is visible; it reads the state bucket as the `infraweave-lab` profile.
 
-`budget-alerts/azure` needs the same kind of `terraform.tfvars`: `subscription_id`, the lab subscription's `landing-zone/azure` `subscription_id` output, and `notification_emails`; `monthly_limit` is set there too when the subscription bills in another currency. Before the apply, `az account show --subscription <subscription_id> --query name` must name the infraweave lab subscription: the root applies into whatever subscription it is given. It writes no secret. Azure has no daily budget grain, so this monthly budget and the reaper are the Azure backstop.
-`budget-alerts/google` needs `billing_account` (the billing account's ID), `project_id` and `project_number` from `landing-zone/google`'s outputs, and the notification addresses (`notification_emails`, at most five) in its `terraform.tfvars`. The budget is created in the billing account, so the maintainer applies it with `roles/billing.costsManager` on that account. It writes no secret.
+`budget-alerts/azure` needs the same kind of `terraform.tfvars`: `subscription_id`, the dedicated subscription's `landing-zone/azure` `subscription_id` output, and `notification_emails`; `monthly_limit` is set there too when the subscription bills in another currency. Before the apply, `az account show --subscription <subscription_id> --query name` must name the dedicated infraweave subscription: the root applies into whatever subscription it is given. It writes no secret. Azure has no daily budget grain, so this monthly budget and the reaper are the Azure backstop.
+`budget-alerts/gcp` needs `billing_account` (the billing account's ID), `project_id` and `project_number` from `landing-zone/gcp`'s outputs, and the notification addresses (`notification_emails`, at most five) in its `terraform.tfvars`. The budget is created in the billing account, so the maintainer applies it with `roles/billing.costsManager` on that account. It writes no secret.
 
 **Destroying a root.** There is no destroy command. A maintainer
 destroys a root by hand, in the reverse of the order above:
@@ -215,6 +215,96 @@ terraform apply destroy.tfplan
 
 `state/aws` refuses to destroy its bucket (`prevent_destroy`), which
 holds every root's state and its versions.
+
+## Renaming a root's state key
+
+A root's backend key is `<root>/<cloud>/terraform.tfstate`, so renaming a
+root's directory moves its state. A state file does not record its key, so
+copying the object is a complete move; `terraform init -migrate-state` is
+not used because `bootstrap` initializes in a fresh private directory each
+time. The bucket is versioned, so a copy loses nothing. Between the copy
+and the merge the old key is the one `main` reads, and after the merge the
+new one, so no checkout reads a missing state. Do not apply any root under
+its old name from `main` between steps 2 and 6: the copy would go stale.
+
+The example moves the Google Cloud roots to `gcp`. Run it from a checkout
+of the branch that renames them, before the merge, with the `infraweave-lab`
+AWS profile signed in as the operator. `ROOTS` lists the roots in apply
+order.
+
+```sh
+ROOTS="landing-zone dns workers-identity objectstore kek budget-alerts"
+BUCKET=infraweave-lab-tfstate
+AWS="--profile infraweave-lab --region eu-north-1"
+```
+
+1. Move the untracked variables files, which `git mv` does not carry, and
+   remove the emptied old directories:
+
+   ```sh
+   for r in $ROOTS; do
+     mv test/terraform/cloud/$r/google/terraform.tfvars test/terraform/cloud/$r/gcp/terraform.tfvars
+     rmdir test/terraform/cloud/$r/google
+   done
+   ```
+
+2. Copy each state to its new key, leaving the old key in place:
+
+   ```sh
+   for r in $ROOTS; do
+     aws s3 cp s3://$BUCKET/$r/google/terraform.tfstate s3://$BUCKET/$r/gcp/terraform.tfstate $AWS
+   done
+   ```
+
+3. Bootstrap each root under its new name. The printed plan summary must
+   say no changes; if it shows any change, stop, do not type the root's
+   name, and report the summary. Typing the name applies nothing and
+   writes the secrets under their new names:
+
+   ```sh
+   for r in $ROOTS; do infraweave-lab bootstrap $r/gcp; done
+   ```
+
+4. Write the manual secret from the file `WORKERS_GOOGLE_INPUTS` was
+   written from:
+
+   ```sh
+   gh secret set WORKERS_GCP_INPUTS --env workers-cloud < <inputs file>
+   ```
+
+5. Check that no secret is missing:
+
+   ```sh
+   for r in $ROOTS; do infraweave-lab bootstrap $r/gcp --check; done
+   ```
+
+6. Merge the pull request. From here `main` reads only the new keys and
+   the new secrets.
+7. Delete the old secrets:
+
+   ```sh
+   for s in WORKERS_GOOGLE_WORKLOAD_IDENTITY_PROVIDER WORKERS_GOOGLE_SERVICE_ACCOUNT WORKERS_GOOGLE_INPUTS; do
+     gh secret delete $s --env workers-cloud
+   done
+   for s in OBJECTSTORE_GCS_BUCKET OBJECTSTORE_GCS_WORKLOAD_IDENTITY_PROVIDER OBJECTSTORE_GCS_WRITER OBJECTSTORE_GCS_DELETER; do
+     gh secret delete $s --env objectstore-cloud
+   done
+   ```
+
+8. Delete the old state objects and any lock file beside them:
+
+   ```sh
+   for r in $ROOTS; do aws s3 rm s3://$BUCKET/$r/google/ --recursive $AWS; done
+   ```
+
+9. Check once more, and confirm no old key is left:
+
+   ```sh
+   for r in $ROOTS; do infraweave-lab bootstrap $r/gcp --check; done
+   aws s3 ls s3://$BUCKET/ --recursive --profile infraweave-lab | grep '/google/'
+   ```
+
+   The last command prints nothing.
 
 ## System under test
 
@@ -232,7 +322,7 @@ state.
 
 ## Cleanup and readback
 
-None: the one-time roots outlive every suite. A root is destroyed by
+None: the one-time roots outlive every run. A root is destroyed by
 hand, as the runbook says.
 
 ## Pass, skip and fail rules
@@ -249,8 +339,16 @@ the keys. The maintainer confirms every apply.
 
 ## Owning tickets
 
-- #1033: the `test/terraform/cloud` paths.
-- #1028: the cloud suites the one-time roots feed. It is frozen until
-  #1033 has landed and `main` is green. It adds the run-state role to
-  `workers-identity/aws`, and the role's grant and the `runs/` lifecycle
-  rule to `state/aws`.
+- CLOUD-09a ([#1202](https://github.com/weaveplatform/infraweave/issues/1202)):
+  run state admitted to the state bucket through one run-state role.
+- CLOUD-09b ([#1208](https://github.com/weaveplatform/infraweave/issues/1208)):
+  per-run Terraform state kept remotely.
+- CLOUD-27a ([#1184](https://github.com/weaveplatform/infraweave/issues/1184)):
+  the Google Cloud roots, their state keys and their secrets moved to `gcp`.
+- CLOUD-27b ([#1226](https://github.com/weaveplatform/infraweave/issues/1226)):
+  Google Cloud named `gcp` inside the Terraform roots.
+- TAXONOMY-08b ([#1185](https://github.com/weaveplatform/infraweave/issues/1185)):
+  the cloud GitHub environments' names.
+- SAFETY-04 ([#1203](https://github.com/weaveplatform/infraweave/issues/1203)) to
+  SAFETY-06 ([#1205](https://github.com/weaveplatform/infraweave/issues/1205)):
+  the reaper identities.
