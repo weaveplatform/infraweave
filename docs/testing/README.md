@@ -287,10 +287,9 @@ a schedule to look for misses.
 
 ## The gate
 
-A pull request's run is the only gating run. The ruleset requires the
-branch to be up to date with `main`, so that run tests exactly the tree
-that lands; there is no merge queue. A failed required check blocks the
-merge, with no exceptions. A red `main` is fixed before anything else
+A pull request's run is the only gating run. `main` has no ruleset, so
+GitHub blocks no merge; a maintainer merges only when every job of the
+`Quality gate` run is green, with no exceptions. There is no merge queue. A red `main` is fixed before anything else
 merges. A maintainer merges each pull request by squash, dependency
 updates included; nothing merges on its own.
 
@@ -372,20 +371,12 @@ selected.
 
 ### Ruleset
 
-A maintainer sets these by hand on the default branch; no workflow
-changes repository settings.
-
-- Enforcement active, no bypass list.
-- *Restrict deletions* and *Block force pushes* on.
-- *Require a pull request before merging*: allowed merge method squash
-  only.
-- *Require status checks to pass*: `Quality gate` and
-  `✅ Validate PR Title`, both from GitHub Actions, with *Require branches
-  to be up to date before merging* on.
-- *Require merge queue* off.
-
-`Quality gate` reports on `pull_request`. `✅ Validate PR Title` checks
-the title, which the squash commit takes.
+`main` has no ruleset, and the maintainer keeps it off; no workflow
+changes repository settings. Nothing in GitHub requires a check, an
+up-to-date branch or a merge method. By practice a pull request merges
+only when `Quality gate` and `✅ Validate PR Title` have passed on
+`pull_request`, and only by squash: `✅ Validate PR Title` checks the
+title, which the squash commit takes.
 
 ## What runs where
 

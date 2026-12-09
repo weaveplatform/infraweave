@@ -138,7 +138,7 @@ runs everything, when its `schema` differs or a key is unknown:
 
 ```json
 {
-  "schema": 1,
+  "schema": 3,
   "commit": "<the 40-hex commit the run tested>",
   "reads": {
     "internal/devtools/docscheck": {"files": ["README.md"], "dirs": [".", "docs"]}
@@ -159,7 +159,7 @@ commit. A run records only the packages it ran; the `maps` job keeps
 
 Go's cache already reruns a package when a file its tests read changes,
 so the plan reads the read map only for the acceptance test binary: a
-file it read selects every feature.
+file it read selects every parallel job partition.
 
 ## Evidence
 

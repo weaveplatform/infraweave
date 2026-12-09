@@ -103,8 +103,9 @@ infraweave-lab down --directory <the run's directory>
 
 The job
 `local-machine · vcs-provider-integration · version-control-provider=<provider>`
-of `vcs-provider-integration.yml` calls it once per provider, with no shell or
-Python steps of its own; `down` resumes a cleanup a cancelled job left.
+of `vcs-provider-integration.yml` calls it once per provider. Its one other shell step, `Read the pinned
+Terraform release`, reads the Terraform version `test/deps/tools.go` pins
+with `sed` for `hashicorp/setup-terraform`; `down` resumes a cleanup a cancelled job left.
 Each provider is a package under `internal/devtools/lab/hostedvcsproviders`,
 registered in infraweave-lab's registry;
 [infraweave-lab.md](infraweave-lab.md#hosted-vcs-providers) says how to add
