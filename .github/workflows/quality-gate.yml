@@ -77,8 +77,8 @@ jobs:
       parallel-job-partitions: ${{ steps.plan.outputs.parallel-job-partitions }}
       parallel-job-partitions-any: ${{ steps.plan.outputs.parallel-job-partitions-any }}
       fips: ${{ steps.plan.outputs.fips }}
-      fips-partitions: ${{ steps.plan.outputs.fips-partitions }}
-      fips-partitions-any: ${{ steps.plan.outputs.fips-partitions-any }}
+      fips-parallel-job-partitions: ${{ steps.plan.outputs.fips-parallel-job-partitions }}
+      fips-parallel-job-partitions-any: ${{ steps.plan.outputs.fips-parallel-job-partitions-any }}
       capability-profiles: ${{ steps.plan.outputs.capability-profiles }}
       capability-profiles-any: ${{ steps.plan.outputs.capability-profiles-any }}
       deployed-server-journeys: ${{ steps.plan.outputs.deployed-server-journeys }}
@@ -741,10 +741,10 @@ jobs:
   fips-tests:
     name: 'local-machine · ${{ matrix.capabilityProfile }} · fips=true${{ matrix.parallelJobPartition && format('' · parallel-job-partition={0}'', matrix.parallelJobPartition) || '''' }}'
     needs: [plan]
-    if: needs.plan.outputs.fips-partitions-any == 'true'
+    if: needs.plan.outputs.fips-parallel-job-partitions-any == 'true'
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.fips-partitions) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.fips-parallel-job-partitions) }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     steps:
@@ -872,7 +872,7 @@ jobs:
         shell: bash
         env:
           FIPS_CHILDREN: ${{ toJSON(needs) }}
-          FIPS_MATRIX: ${{ needs.plan.outputs.fips-partitions }}
+          FIPS_MATRIX: ${{ needs.plan.outputs.fips-parallel-job-partitions }}
           FIPS_UNIT: ${{ needs.plan.outputs.fips }}
           EVERYTHING: ${{ needs.plan.outputs.everything }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}

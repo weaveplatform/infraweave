@@ -340,7 +340,7 @@ grammar. The Go unit tests are named `go-unit-tests · <dimension>=<value>`.
   and `fips-tests`
   (`local-machine · <capability profile> · fips=true[ · parallel-job-partition=<parallel job partition>]`)
   take the matrices the plan's `parallel-job-partitions` and
-  `fips-partitions` outputs hold;
+  `fips-parallel-job-partitions` outputs hold;
 - `local-machine-capability-profile` (`local-machine · <capability profile>`)
   runs the `local-machine/policy-workflows` and
   `local-machine/kubernetes-worker-execution` capability profiles the

@@ -609,7 +609,7 @@ The plan's JSON, schema 4, and the selection rules are in the
 
 `--format github-output` writes, in this order, `everything`, `maps` (the
 commit the read map was recorded at, or empty), `parallel-job-partitions`
-and `fips-partitions` (matrices, compact JSON), each matrix's `-any`
+and `fips-parallel-job-partitions` (matrices, compact JSON), each matrix's `-any`
 boolean, `fips`, `capability-profiles` (the matrix of the
 `policy-workflows` and `kubernetes-worker-execution` jobs the plan
 selects) and its `-any`, `deployed-server-journeys`, `runner-images`,

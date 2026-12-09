@@ -90,7 +90,7 @@ func TestUnitOutputsFollowTheContract(t *testing.T) {
 	for name, want := range map[string]string{
 		"everything": "false", "maps": "abc123",
 		"parallel-job-partitions":     `{"include":[{"shard":"core","capabilityProfile":"product-feature-acceptance","parallelJobPartition":"core","timeout":75}]}`,
-		"parallel-job-partitions-any": "true", "fips": "false", "fips-partitions": `{"include":[]}`, "fips-partitions-any": "false",
+		"parallel-job-partitions-any": "true", "fips": "false", "fips-parallel-job-partitions": `{"include":[]}`, "fips-parallel-job-partitions-any": "false",
 		"capability-profiles": `{"include":[]}`, "capability-profiles-any": "false", "deployed-server-journeys": "false",
 		"runner-images": "false", "server-image": "false",
 		"go-tests": "true", "go-build": "false", "go-lint": "false", "go-workers": "false",
@@ -140,7 +140,7 @@ func TestUnitOutputsOfAPlanSelectingEverythingAreAllTrueAndComplete(t *testing.T
 	}
 	got := values(t, p)
 	for _, name := range []string{
-		"everything", "parallel-job-partitions-any", "fips", "fips-partitions-any", "capability-profiles-any",
+		"everything", "parallel-job-partitions-any", "fips", "fips-parallel-job-partitions-any", "capability-profiles-any",
 		"deployed-server-journeys", "runner-images", "server-image", "go-tests", "go-build", "go-lint", "go-workers",
 	} {
 		if got[name] != "true" {
@@ -159,8 +159,11 @@ func TestUnitOutputsOfAPlanSelectingEverythingAreAllTrueAndComplete(t *testing.T
 	if n := count("parallel-job-partitions"); n != len(parts.ParallelJobPartitions) {
 		t.Errorf("%d parallel job partitions, want %d", n, len(parts.ParallelJobPartitions))
 	}
-	if n := count("fips-partitions"); n != len(parts.ParallelJobPartitions)+1 || !strings.HasPrefix(got["fips-partitions"], `{"include":[{"shard":"go-acceptance-packages"`) {
-		t.Errorf("fips-partitions lists %d shards: %s", n, got["fips-partitions"])
+	if n := count(
+		"fips-parallel-job-partitions",
+	); n != len(parts.ParallelJobPartitions)+1 ||
+		!strings.HasPrefix(got["fips-parallel-job-partitions"], `{"include":[{"shard":"go-acceptance-packages"`) {
+		t.Errorf("fips-parallel-job-partitions lists %d shards: %s", n, got["fips-parallel-job-partitions"])
 	}
 	if want := `{"include":[{"suite":"local-machine/policy-workflows","capabilityProfile":"policy-workflows"},` +
 		`{"suite":"local-machine/kubernetes-worker-execution","capabilityProfile":"kubernetes-worker-execution"}]}`; got["capability-profiles"] != want {

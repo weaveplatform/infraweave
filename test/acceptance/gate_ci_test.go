@@ -257,11 +257,11 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 	}) {
 		t.Error("FIPS unit suite or catalogue producer is missing")
 	}
-	if suites.Strategy.Matrix.Expression != "${{ fromJSON(needs.plan.outputs.fips-partitions) }}" || suites.Strategy.FailFast {
+	if suites.Strategy.Matrix.Expression != "${{ fromJSON(needs.plan.outputs.fips-parallel-job-partitions) }}" || suites.Strategy.FailFast {
 		t.Error("FIPS matrix must execute every selected catalogue job without cancelling siblings")
 	}
 	samePartitions(t, "FIPS matrix prerequisites", suites.Needs, []string{"plan"})
-	if unit.If != "needs.plan.outputs.fips == 'true'" || suites.If != "needs.plan.outputs.fips-partitions-any == 'true'" {
+	if unit.If != "needs.plan.outputs.fips == 'true'" || suites.If != "needs.plan.outputs.fips-parallel-job-partitions-any == 'true'" {
 		t.Errorf("fips-unit runs under %q and the shards under %q, not as the plan's FIPS verdict selects", unit.If, suites.If)
 	}
 	if !slices.ContainsFunc(suites.Steps, func(step partitionStep) bool {
@@ -281,7 +281,7 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 	if !slices.Contains(workflow.Jobs["gate"].Needs, "fips-only") || !slices.ContainsFunc(aggregate.Steps, func(step partitionStep) bool {
 		return strings.Contains(step.Run, `"$RUNNER_TEMP/bin/infraweave-lab" fips-gate check`) && step.Shell == "bash" &&
 			strings.Contains(step.Run, `--unit="$FIPS_UNIT" --everything="$EVERYTHING"`) &&
-			step.Env["FIPS_CHILDREN"] == "${{ toJSON(needs) }}" && step.Env["FIPS_MATRIX"] == "${{ needs.plan.outputs.fips-partitions }}" &&
+			step.Env["FIPS_CHILDREN"] == "${{ toJSON(needs) }}" && step.Env["FIPS_MATRIX"] == "${{ needs.plan.outputs.fips-parallel-job-partitions }}" &&
 			step.Env["FIPS_UNIT"] == "${{ needs.plan.outputs.fips }}" && step.Env["EVERYTHING"] == "${{ needs.plan.outputs.everything }}"
 	}) {
 		t.Error("Required FIPS gate does not validate child outcomes and complete receipt membership")
