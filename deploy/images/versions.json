@@ -1,7 +1,9 @@
 {
   "base": "alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc",
-  "cohorts": {},
-  "revision": 9,
+  "cohorts": {
+    "pulumi": []
+  },
+  "revision": 10,
   "schema": 1,
   "tools": {
     "ansible": {
@@ -23,10 +25,10 @@
     },
     "pulumi": {
       "sha256": {
-        "pulumi-v3.279.0-linux-arm64.tar.gz": "b7072aee58e0310bcd71cd848f8d2340258199d07b4e65657aa2d22ab598fbd9",
-        "pulumi-v3.279.0-linux-x64.tar.gz": "4aefe85aec249a7bfe6b6e49b89563cad2405b67eae91e2e45c6b1ce735d54b0"
+        "pulumi-v3.280.0-linux-arm64.tar.gz": "8fb82055a68840ff14fa65360817a5b68985bec4c3b0019c1a2cacd0963141d9",
+        "pulumi-v3.280.0-linux-x64.tar.gz": "f964ca7f939b6a991ed69708f8635b873bcebdef5b0e4d01f7fcf50a87d89642"
       },
-      "version": "3.279.0"
+      "version": "3.280.0"
     },
     "terraform": {
       "previous": {

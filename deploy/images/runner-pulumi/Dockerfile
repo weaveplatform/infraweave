@@ -10,11 +10,11 @@ RUN apk add --no-cache bash ca-certificates curl git jq openssh-client procps tz
 ENV PATH="/opt/pulumi:${PATH}" \
     HOME="/home/infraweave"
 RUN case "$TARGETARCH" in \
-      amd64) arch=x64; sum=4aefe85aec249a7bfe6b6e49b89563cad2405b67eae91e2e45c6b1ce735d54b0 ;; \
-      arm64) arch=arm64; sum=b7072aee58e0310bcd71cd848f8d2340258199d07b4e65657aa2d22ab598fbd9 ;; \
+      amd64) arch=x64; sum=f964ca7f939b6a991ed69708f8635b873bcebdef5b0e4d01f7fcf50a87d89642 ;; \
+      arm64) arch=arm64; sum=8fb82055a68840ff14fa65360817a5b68985bec4c3b0019c1a2cacd0963141d9 ;; \
       *) exit 1 ;; \
     esac \
- && curl --fail --location --retry 3 "https://github.com/pulumi/pulumi/releases/download/v3.279.0/pulumi-v3.279.0-linux-${arch}.tar.gz" -o /tmp/pulumi.tar.gz \
+ && curl --fail --location --retry 3 "https://github.com/pulumi/pulumi/releases/download/v3.280.0/pulumi-v3.280.0-linux-${arch}.tar.gz" -o /tmp/pulumi.tar.gz \
  && echo "$sum  /tmp/pulumi.tar.gz" | sha256sum -c - \
  && mkdir /opt/pulumi \
  && tar -xzf /tmp/pulumi.tar.gz --strip-components=1 -C /opt/pulumi \
