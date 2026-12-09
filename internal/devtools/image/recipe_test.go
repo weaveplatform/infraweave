@@ -46,7 +46,8 @@ func TestUnitBothDockerfilesShareOneDigestPinnedBase(t *testing.T) {
 			t.Fatal(err)
 		}
 		var from, external []string
-		for _, line := range strings.Split(string(raw), "\n") {
+		// A Windows checkout ends each line with CRLF.
+		for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
 			if !strings.HasPrefix(line, "FROM ") {
 				continue
 			}
