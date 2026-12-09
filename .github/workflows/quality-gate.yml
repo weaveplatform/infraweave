@@ -57,8 +57,8 @@ jobs:
   # selection maps recorded there or at the newest older commit, and every
   # output narrows to the plan; without maps, or when a run-everything path
   # changed, the plan selects everything. Go packages are not in the plan:
-  # each unit and native job runs every package on the cache restored from
-  # main. The FIPS path's budgets: plan 10, fips-unit 20, a FIPS shard 75
+  # each unit and go-acceptance-packages job runs every package on the cache restored from
+  # main. The FIPS path's budgets: plan 10, fips-unit 40, a FIPS shard 75
   # and fips-only 10.
   plan:
     name: plan
