@@ -9846,7 +9846,7 @@
         {
           "file": "docs/implementation/definition-of-done.md",
           "present": [
-            "From P1b: forbidigo rejects `time.Sleep` in `_test.go` files",
+            "forbidigo rejects `time.Sleep` in `_test.go` files",
             "From P24b: one `cli/<area>.feature` per capability row"
           ]
         }
@@ -11639,7 +11639,7 @@
         {
           "file": "docs/implementation/definition-of-done.md",
           "present": [
-            "From P24c: the `console` job runs `npm ci`, `tsc --strict`",
+            "From P24c: a console job runs `npm ci`, `tsc --strict`",
             "From P18d: `buf breaking` against the last release's `api/proto/flows/app/v1/`",
             "A behaviour change amends the decision record it rests on in place"
           ]
@@ -11647,9 +11647,9 @@
         {
           "file": "docs/implementation/definition-of-done.md",
           "present": [
-            "From P2b: the `fips-only` job runs `make test`",
-            "`postgres-next` (from P2, not required)",
-            "`objectstore-cloud` (from P2b, scheduled nightly, not required)"
+            "The `fips-only` job requires every FIPS job the plan selected to pass: `make test FIPS=1`",
+            "`postgres-next (core)`, `postgres-next (identity)`, `postgres-next (native)`",
+            "`aws · object-storage-drivers`, `gcp · object-storage-drivers`"
           ],
           "absent": [
             "Proposed"
