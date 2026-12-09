@@ -15,7 +15,7 @@ import (
 )
 
 // Schema is the read map's format version, which must match its reader's.
-const Schema = 2
+const Schema = 3
 
 // Map is reads.json.
 type Map struct {

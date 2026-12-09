@@ -50,8 +50,7 @@ type Settings struct {
 	// path.Match's.
 	Paths []string `mapstructure:"paths"`
 	// ParallelJobPartitions are parallel job partitions: a change counts
-	// when the plan from the last pass selects one of their features, or
-	// everything.
+	// when the plan from the last pass selects one of them, or everything.
 	ParallelJobPartitions []string `mapstructure:"parallel-job-partitions"`
 	// Inputs is a file of the job's inputs from outside the repository,
 	// such as the release indexes it reads; it counts when it differs from
@@ -313,8 +312,8 @@ func underTestdata(dirs map[string]bool, p string) bool {
 	return false
 }
 
-// matchPartitions reports whether the plan from base selects a feature of
-// one of the parallel job partitions, or everything.
+// matchPartitions reports whether the plan from base selects one of the
+// parallel job partitions, or everything.
 func matchPartitions(ctx context.Context, planFrom Plan, base string, partitions []string) []string {
 	p, err := planFrom(ctx, base)
 	if err != nil {
@@ -325,8 +324,8 @@ func matchPartitions(ctx context.Context, planFrom Plan, base string, partitions
 	}
 	var reasons []string
 	for _, part := range p.Features.ParallelJobPartitions {
-		if slices.Contains(partitions, part.Name) && len(part.Entries) > 0 {
-			reasons = append(reasons, fmt.Sprintf("the plan from its last pass selects %d features of %s", len(part.Entries), part.Name))
+		if slices.Contains(partitions, part.Name) {
+			reasons = append(reasons, "the plan from its last pass selects parallel job partition "+part.Name)
 		}
 	}
 	return reasons

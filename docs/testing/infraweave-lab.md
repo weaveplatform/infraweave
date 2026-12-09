@@ -320,7 +320,6 @@ writes there is readable by its owner alone.
 | `controls.json` | `controls kubernetes` | the checkout, each failure control that passed, both owners' cleanups and whether all passed |
 | `cleanup.json` | `down`, every `run` that provisioned | what Down destroyed and found remaining |
 | `result.json` | `run` | the outcome: `capabilityProfile` (the capability profile's ID), revision, dirty tree, passed, Terraform version, `parallelJobPartition`, tags, features, FIPS, images, the census (`gherkinFeatureScenarios` and steps), the error and the cleanup; on `hosted-vcs-providers` also `versionControlProvider`, `skipped` and each phase's outcome |
-| `features.json` | `run --record-features` | the feature map fragment ([`maps features`](#infraweave-lab-maps-features)) |
 | `vcs.json`, `provider/`, `hooks/` | `run` on `hosted-vcs-providers` | the provider's journal, its private files and Terraform stage, and the gherkin feature scenarios' hook cleanup journals |
 | `source/`, `sources/`, `webhooks/`, `feedback/` | `run` on `hosted-vcs-providers` | the source contract's log and coverage, and each feature file's run directory |
 | `evidence/` | `run`, a failed `up` | `acceptance.log`, the cucumber report, and redacted diagnostics such as `terraform.log` |
@@ -422,8 +421,7 @@ absence again.
 | [`capability-profile list`](#infraweave-lab-capability-profile-list) | prints every capability profile | no | no | no |
 | [`capability-profile show`](#infraweave-lab-capability-profile-show) | prints one capability profile's file and digest | no | no | no |
 | [`matrix`](#infraweave-lab-matrix) | prints the CI matrix of the parallel job partitions | no | no | no |
-| [`plan`](#infraweave-lab-plan) | prints the features, capability profiles, images, FIPS shards and Go jobs a change selects | no | no | `gh`, for the maps |
-| [`plan measure`](#infraweave-lab-plan-measure) | prints what the plan selects for each of the last product commits, as a markdown table | no | no | `gh`, for the maps |
+| [`plan`](#infraweave-lab-plan) | prints the parallel job partitions, capability profiles, images, FIPS shards and Go jobs a change selects | no | no | `gh`, for the read map |
 | [`unit`](#infraweave-lab-unit) | runs the unit tests, one package at a time on Go's test cache | no | no | no |
 | [`run`](#infraweave-lab-run) | runs a capability profile of a hosting environment | on a provisioning infrastructure | what it provisioned, on every exit | what the gherkin feature scenarios reach |
 | [`up`](#infraweave-lab-up) | provisions a capability profile's infrastructure | yes | what it applied, when it fails | image pulls |
@@ -440,18 +438,17 @@ absence again.
 | [`app restore`](#infraweave-lab-app-restore) | restores the App hook a failed run left leased | no | no | GitHub |
 | [`tls issue`](#infraweave-lab-tls-issue) | writes a TLS fixture | no | no | no |
 | [`password hash`](#infraweave-lab-password-hash) | hashes a password | no | no | no |
-| [`maps features`](#infraweave-lab-maps-features) | joins the recorded feature maps with `main`'s | no | no | no |
 | [`maps reads`](#infraweave-lab-maps-reads) | merges the recorded reads into the read map, with `main`'s for what the cache replayed | no | no | no |
-| [`maps fetch`](#infraweave-lab-maps-fetch) | downloads the maps of one commit | no | no | `gh`, for the maps |
-| [`maps publish`](#infraweave-lab-maps-publish) | rekeys a landed run's maps to `main`'s commit and joins the confirmed misses | no | no | no |
-| [`maps check`](#infraweave-lab-maps-check) | fails when the maps `main` published are stale or incomplete | no | no | `gh`, for the maps |
+| [`maps fetch`](#infraweave-lab-maps-fetch) | downloads the read map of one commit | no | no | `gh`, for the read map |
+| [`maps publish`](#infraweave-lab-maps-publish) | rekeys a landed run's read map to `main`'s commit | no | no | no |
+| [`maps check`](#infraweave-lab-maps-check) | fails when the read map `main` published is stale or incomplete | no | no | `gh`, for the read map |
 | [`misses`](#infraweave-lab-misses) | confirms a pull request's failed features that fail on its base too as selection misses | no | no | no |
 | [`misses rerun`](#infraweave-lab-misses-rerun) | lists the runs the base needs for a pull request's failed features | no | no | no |
 | [`bootstrap`](#infraweave-lab-bootstrap) | applies a one-time cloud root and writes its secrets | the root, after you confirm | no | AWS, the root's cloud and GitHub |
 | [`fips-gate record`](#infraweave-lab-fips-gate-record) | writes a FIPS shard's receipt | no | no | no |
 | [`fips-gate check`](#infraweave-lab-fips-gate-check) | requires every selected FIPS shard to have passed | no | no | no |
 | [`mtimes`](#infraweave-lab-mtimes) | sets each tracked file's modification time to a time derived from its content, and every directory's to one fixed time | no | no | no |
-| [`changed`](#infraweave-lab-changed) | decides whether a scheduled job has something to run | no | no | `gh`, for the job's runs and the maps |
+| [`changed`](#infraweave-lab-changed) | decides whether a scheduled job has something to run | no | no | `gh`, for the job's runs and the read map |
 | [`baseline merge`](#infraweave-lab-baseline-merge) | merges a run's coverage with `main`'s coverage baseline | no | no | no |
 | [`baseline check`](#infraweave-lab-baseline-check) | reads a coverage baseline back as a coverage gate reads it | no | no | no |
 | [`baseline fetch`](#infraweave-lab-baseline-fetch) | downloads the coverage baseline `main` published for a commit | no | no | `gh`, for the baseline |
@@ -547,13 +544,12 @@ prints the FIPS jobs' matrix, which puts the `go-acceptance-packages`
 shard first, whose `capabilityProfile` is `go-acceptance-packages` and
 which names no `parallelJobPartition`.
 
-`--plan <plan.json>` keeps what a plan selects: each
-parallel job partition with a selected feature, whose shard lists those features comma
-separated in `features`, which `run --features` takes, and, under
-`--fips`, `go-acceptance-packages`, which runs on Go's cache. Under
-`--fips`, a plan that does not select FIPS keeps no shard. A plan that
-selects everything keeps every shard, with no `features`; one that
-selects nothing prints `{"include":[]}`, and the workflow starts no job.
+`--plan <plan.json>` keeps what a plan selects: each parallel job
+partition the plan names in `features.parallelJobPartitions`, whose shard
+runs it whole, and, under `--fips`, `go-acceptance-packages`, which runs
+on Go's cache. Under `--fips`, a plan that does not select FIPS keeps no
+shard. A plan that selects everything keeps every shard; one that selects
+nothing prints `{"include":[]}`, and the workflow starts no job.
 It reads the embedded files and the plan alone, and writes nothing.
 
 | Flag | Setting | Does | Values | Default | When |
@@ -568,70 +564,43 @@ infraweave-lab plan > plan.json && infraweave-lab matrix --plan plan.json
 ### `infraweave-lab plan`
 
 Diffs the working tree, or `--head`, against the merge-base of `HEAD` and
-`origin/main`, or `--base`, and prints the features by
-parallel job partition (`features.parallelJobPartitions`), the runner-local capability
+`origin/main`, or `--base`, and prints the parallel job partitions
+(`features.parallelJobPartitions`), the runner-local capability
 profiles (`capabilityProfiles`), the images, whether FIPS is selected and
 which Go jobs run (`tests`, `build`, `lint`, `workers`), each with its
 reasons. Which packages a Go test job runs again is not in the plan: Go's
-test cache restored from `main` decides that. It reads the selection maps
-(`reads.json`, `features.json`) recorded at the base, or at the newest of
-its first parents that has them and a coverage baseline, from the
+test cache restored from `main` decides that. It reads the read map
+(`reads.json`) recorded at the base, or at the newest of its first parents
+that has one and a coverage baseline, from the
 `selection-maps-<commit>` and `coverage-baseline-<commit>` artifacts
-through `gh`, or from `--maps`. Fetched maps older than the base move the
-diff's start to their commit, which the plan's `base` then names: a commit
+through `gh`, or from `--maps`. A fetched read map older than the base
+moves the diff's start to its commit, which the plan's `base` then names: a commit
 between them landed without publishing, so the plan selects for its
 changes as for its own.
 
 A change it cannot attribute selects everything, naming the rule: `base`,
 `head`, `path` (a run-everything path changed), `go-list`, `features` or
-`maps`. None of these is an error: `plan` fails only outside a repository
+`maps`. A parallel job partition is selected whole: the plan names no
+feature. None of these is an error: `plan` fails only outside a repository
 or when the capability profile files do not load. It runs `git`, `go list`
 and `gh`, and writes nothing. `--explain` prints the chain of reasons for
-one feature, capability profile (by ID, such as
-`local-machine/policy-workflows`), image, `fips`, Go job or path instead
-of the plan.
+one parallel job partition, capability profile (by ID, such as
+`local-machine/policy-workflows`), image, `fips`, Go job or path, a
+feature file's included, instead of the plan.
 
-The plan's JSON, schema 2, and the selection rules are in the
+The plan's JSON, schema 3, and the selection rules are in the
 [README's Selection section](README.md#selection).
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
 | `--base` | `plan.base` | Revision to diff from. | any revision git resolves: a commit, a branch or a tag. One that does not resolve selects everything, with rule base. | the merge-base of HEAD and origin/main. | to plan against something other than main, such as a stacked branch's parent. |
-| `--explain` | none | Print the chain of reasons behind one entry instead of the plan. | a feature, relative to test/acceptance or to the repository; a capability profile; an image; fips, for the FIPS shards; or any other path, for every entry a change to it selected. | none; the plan prints. | to learn why a change selects something. It is no setting, so no variable or file key sets it. |
-| `--format` | `plan.format` | Output format. | json prints the plan, schema 2, for CI to fan out from; text prints the same entries and reasons for a reader. | json | text at a terminal, json in CI. |
+| `--explain` | none | Print the chain of reasons behind one entry instead of the plan. | a parallel job partition, such as core; a capability profile; an image; fips, for the FIPS shards; a Go job: tests, build, lint or workers; or any other path, such as a feature file, for every entry a change to it selected. | none; the plan prints. | to learn why a change selects something. It is no setting, so no variable or file key sets it. |
+| `--format` | `plan.format` | Output format. | json prints the plan, schema 3, for CI to fan out from; text prints the same entries and reasons for a reader. | json | text at a terminal, json in CI. |
 | `--head` | `plan.head` | Commit to plan. go list reads the checked-out packages, so it must be HEAD. | a revision that resolves to the checked-out commit; any other selects everything, with rule head. | the working tree, uncommitted changes included. | in CI, so the plan names the commit it planned rather than worktree. |
-| `--maps` | `plan.maps` | Directory holding the selection maps reads.json and features.json. | a directory. Maps that do not load select everything, with rule maps. | none; plan fetches the `selection-maps-<commit>` artifact with gh for the base, or the newest of its first parents that has one. | offline, in CI after downloading the artifact, or to try maps you recorded. |
+| `--maps` | `plan.maps` | Directory holding the read map, reads.json. | a directory. A read map that does not load selects everything, with rule maps. Any other file in the directory is not read. | none; plan fetches the `selection-maps-<commit>` artifact with gh for the base, or the newest of its first parents that has one. | offline, in CI after downloading the artifact, or to try a read map you recorded. |
 
 ```sh
 infraweave-lab plan --explain features/stacks/destroy.feature
-```
-
-### `infraweave-lab plan measure`
-
-Replays the last `--commits` product commits of the first-parent history
-of `--head` against the checked-out import graph and one set of maps, and
-prints markdown: per commit, how many features, parallel job partitions
-and capability profiles the plan selects for its product paths, how many
-features run if selection stops at the parallel job partition, whether
-FIPS is selected, and what its whole diff selects; then the median,
-quartiles and maximum, and `Result: PASS` or `Result: FAIL`. A product
-path is a source of a package in `api`, or under `cmd`, `pkg` or
-`internal` outside `internal/devtools`. The result passes when the median
-share of features selected is at most 50% and the median share at
-parallel job partition grain is at least 15 points above it. It fails
-rather than print a table when go list fails, a feature cannot be placed
-or the maps do not load. It runs `git`, `go list` and `gh`, and writes
-only to standard output; the committed table is
-[selection-measurement.md](../implementation/selection-measurement.md).
-
-| Flag | Setting | Does | Values | Default | When |
-|---|---|---|---|---|---|
-| `--commits` | `plan.measure.commits` | How many product commits to replay. | a number of at least 1. The table has fewer rows when fewer product commits are among the last 400 first parents of --head. | 30. | to widen or narrow the sample the threshold is judged on. |
-| `--head` | `plan.head` | Commit whose first parents are replayed. go list reads the checked-out packages, so it must be HEAD. | a revision that resolves to the checked-out commit; any other fails. | HEAD. | in CI, so the table names the commit it measured. |
-| `--maps` | `plan.maps` | Directory holding the selection maps reads.json and features.json. | a directory. Maps that do not load fail the command. | none; measure fetches the `selection-maps-<commit>` artifact with gh for the merge-base of HEAD and origin/main, or the newest of its first parents that has one. | offline, or to measure maps you recorded. |
-
-```sh
-infraweave-lab plan measure --commits 30 > docs/implementation/selection-measurement.md
 ```
 
 ### `infraweave-lab unit`
@@ -696,17 +665,15 @@ capability profiles.
   cache replays writes no file, and `fips-gate record` needs this run's
   application.
 
-With `--plan`, a capability profile on `local-testcontainers` runs only the
-features the plan selects in its parallel job partition, passed as
-`--features` would pass them. Any other runs only when the plan's
-`capabilityProfiles` section lists it, over those features or, when the
-plan selects none in its parallel job partition, whole: the plan groups
-features by parallel job partition, which such a capability profile never
-is, and lists a capability profile for a changed root with no feature. One
-with nothing selected prints `<capability-profile>: nothing selected:
-<reason>` and exits 0. A plan that selects everything runs the whole
-capability profile, `go-acceptance-packages` always runs whole on Go's
-cache, and `--plan` with `--features` is refused.
+With `--plan`, a capability profile always runs whole. One placed in
+`parallel-job-partitions` runs when the plan names `--parallel-job-partition`
+in `features.parallelJobPartitions`, or, without the flag, when the plan
+names any parallel job partition. Any other runs when the plan's
+`capabilityProfiles` section lists it. One with nothing selected prints
+`<capability-profile>: nothing selected: <reason>` and exits 0. A plan
+that selects everything runs every capability profile,
+`go-acceptance-packages` always runs whole on Go's cache, and `--plan`
+with `--features` is refused.
 
 A run of gherkin feature scenarios passes only when at least one ran and
 every step passed, so a skipped or undefined step fails it, and with
@@ -717,20 +684,8 @@ On `hosted-vcs-providers`, `run` runs the whole of
 [the `hosted-vcs-providers` run](#hosted-vcs-providers) for
 `--version-control-provider`: the source contract and each feature file
 on a deployment of its own. `--tags` narrows every phase beside its
-`@version-control-provider:<provider>` tag, and `--features` and
-`--record-features` are refused, since it runs its three feature files and
-its coverage is the capability profile's entry of `main`'s baseline.
-
-`--record-features` writes `features.json`, keyed by the checked-out
-commit, beside `result.json`; it refuses a working tree that differs from
-the commit and names the changed paths. On `local-testcontainers` it
-records each feature's covered packages and steps, and each feature's
-`GOCOVERDIR` stays below `cover/accept`, where the coverage baseline takes
-one entry per feature from it. On `local-docker-services` and
-`local-k3s-cluster` the deployment's servers are not the harness's
-subprocesses, so it records the capability profile's entry: every package
-that ran in any `GOCOVERDIR` below the run's `coverage` directory, the
-deployed server's `coverage/server` among them.
+`@version-control-provider:<provider>` tag, and `--features` is refused,
+since it runs its three feature files and its coverage is the capability profile's entry of `main`'s baseline.
 
 `run --hosting-environment local-machine --capability-profile
 deployed-server-journeys` builds the pull request's server image with
@@ -755,9 +710,8 @@ inherited ones; the rest of the environment passes through.
 | `--fips` | `fips` | Build and run under the certified FIPS 140-3 module: GOFIPS140=certified and GODEBUG=fips140=only, as the Makefile's FIPS=1 sets. | true or false. | false. | to reproduce a FIPS shard; it is the fips setting, so INFRAWEAVE_LAB_FIPS or fips in --config sets it too. |
 | `--hosting-environment` | `run.hosting-environment` | Platform hosting environment of the capability profile: the directory of test/lab/hosting-environments that holds its file. | local-machine, aws, azure, gcp. | none; it is required. | always, with --capability-profile. |
 | `--parallel-job-partition` | `run.parallel-job-partition` | Pull request parallel job partition whose gherkin feature scenarios the run takes, for a capability profile placed in the parallel job partitions, such as product-feature-acceptance; any other capability profile refuses it. | a parallel job partition of gherkin-placement.yaml, such as core or terraform. | none; the run takes every parallel job partition's gherkin feature scenarios in one go test. | in each pull request job, which runs one parallel job partition; locally, to run the parallel job partition a failing job ran. |
-| `--plan` | `run.plan` | Plan file whose selection the run keeps. | the JSON file infraweave-lab plan printed. A capability profile on local-testcontainers runs the features the plan selects in its parallel job partition. Any other capability profile runs only when the plan lists it, over those features or, without any, whole. A capability profile with nothing selected prints "nothing selected" and exits 0. A plan that selects everything runs the whole capability profile, and go-acceptance-packages always runs: Go's test cache decides its packages. --features with --plan is refused. | none; the capability profile runs whole. | to run only what a change selects. |
+| `--plan` | `run.plan` | Plan file whose selection the run keeps. | the JSON file infraweave-lab plan printed. A capability profile placed in the parallel job partitions runs whole when the plan names its parallel job partition, or any with no --parallel-job-partition; any other runs whole when the plan lists it. One with nothing selected prints "nothing selected" and exits 0. A plan that selects everything runs every capability profile, and go-acceptance-packages always runs: Go's test cache decides its packages. --features with --plan is refused. | none; the capability profile runs whole. | to run only what a change selects. |
 | `--provisioned-test-infrastructure` | `run.provisioned-test-infrastructure` | Provisioned test infrastructure to run the capability profile on, in place of the one its file names. | local-testcontainers provisions nothing, and testcontainers starts what each gherkin feature scenario needs; local-docker-services applies Terraform-owned PostgreSQL, RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those services and a k3s cluster beside them; hosted-vcs-providers, which run alone provisions, starts the provider --version-control-provider names and runs each feature file on services of its own. managed-cloud-platform, which hosts the platform on the cloud of the hosting environment with every cloud's worker pools, is one a capability profile file may name that this build does not provide yet, and is refused. | the capability profile's provisioned test infrastructure. | to run a local-testcontainers capability profile's gherkin feature scenarios against Terraform-owned services, such as product-feature-acceptance on local-docker-services. |
-| `--record-features` | `run.record-features` | Write features.json, the feature map, into the run directory: on local-testcontainers each feature's coverage, from its own GOCOVERDIR below cover/accept; on any other infrastructure the whole run's, as the capability profile's entry. | true or false. A working tree with uncommitted changes is refused, because the map is keyed by the commit. | false. | in every pull request's product-feature-acceptance, local-machine-capability-profile and deployed-server-journeys jobs, whose maps the next plans read. |
 | `--root` | `run.root` | Terraform root the local-docker-services and local-k3s-cluster infrastructures apply; other infrastructures ignore it. | a directory, relative to the repository or absolute. | test/terraform/local-docker-services. | to try a changed copy of the services root. up, verify and down of one deployment must name the same root. |
 | `--stress` | `run.stress` | Host stress the acceptance run applies, as INFRAWEAVE_ACCEPT_STRESS. | `--stress=<list>` of `refuse=<share of signed uploads the object store refuses, 0 to 1>`, `latency=<delay on each object store request>` and `cpus=<CPUs for each run container>`, each optional; --stress alone is refuse=0.2,latency=500ms,cpus=0.5, make accept-stress's default. | none; INFRAWEAVE_ACCEPT_STRESS from the environment, if set, applies. | to reproduce the weekly stress run, or a timing failure on a busy host. |
 | `--summary` | `run.summary` | File to append the run's outcome to, as one Markdown line: passed, failed with what failed, or skipped with why. | a path; the file is created when it does not exist. | none; no summary is written. | in CI, naming $GITHUB_STEP_SUMMARY. |
@@ -1119,45 +1073,17 @@ printf '%s\n' "$password" | infraweave-lab password hash --scheme bcrypt
 
 ### `infraweave-lab maps`
 
-`maps` builds the selection maps `plan` reads; it prints its help. `plan`
-uses the maps at a pull request's merge-base, or the newest older ones,
-and runs everything when none exist. Every pull request's run records
-what it ran and joins it with the maps its plan read for what it skipped,
-into `selection-maps-<merge commit>`; on a push to `main`, the Publish
-workflow (`selection-maps.yml`) rekeys the landed run's maps to the
-pushed commit with `maps publish`.
+`maps` builds the read map `plan` reads; it prints its help. `plan` uses
+the read map at a pull request's merge-base, or the newest older one, and
+runs everything when none exists. Every pull request's run records the
+reads its tests made and joins them with the read map its plan read for
+what Go's cache replayed, into `selection-maps-<merge commit>`, which holds
+`reads.json` alone; on a push to `main`, the Publish workflow
+(`selection-maps.yml`) rekeys the landed run's read map to the pushed
+commit with `maps publish`.
 
 ```sh
 infraweave-lab maps --help
-```
-
-#### `infraweave-lab maps features`
-
-`maps features -o features.json [--commit <commit>] [--base <directory>]
-[<fragment>...]` joins the `features.json` fragments that each
-parallel job partition's and capability profile's `run --record-features` wrote:
-every feature covers the union of the packages and steps its fragments
-record, every capability profile under `capabilityProfiles`, keyed by its
-ID, the union of its packages, and each entry records the run's commit as
-its last pass. It refuses fragments of different commits, or of another
-commit than `--commit`, and a feature or capability profile that covers no
-package. The map is schema 2. With `--base`, the directory of `main`'s
-maps the run's plan read, a feature or capability profile the run did not
-record keeps `main`'s entry, commit included, and a recorded feature keeps
-the paths confirmed misses joined to `main`'s. Only the feature files
-under `test/acceptance/features` and the capability profile files keep an
-entry, so a deleted one drops out and a nested fixture's recording never
-joins. A run that recorded no feature gives no fragment and names its
-commit with `--commit`.
-
-| Flag | Setting | Does | Values | Default | When |
-|---|---|---|---|---|---|
-| `--base` | `maps.base` | Directory of main's maps that the run's plan read, whose features.json fills in what the run did not record. | a directory holding features.json, as maps fetch writes it. | none; the map holds what the run recorded alone. | in CI, whenever the plan read maps. |
-| `--commit` | `maps.commit` | Commit the recorded run tested. | a full 40-hex commit hash; every fragment must record it. | the fragments' commit; with no fragment, the command refuses to run without it. | in CI, $GITHUB_SHA, so a run that recorded no feature still writes its map. |
-| `--output`, `-o` | `maps.output` | File to write the joined features.json to. | a path; its directory must exist, and an existing file is replaced. | none; the command refuses to run without it. | always, naming the file the selection-maps artifact uploads. |
-
-```sh
-infraweave-lab maps features -o features.json --commit "$GITHUB_SHA" --base main-maps run/*/features.json
 ```
 
 #### `infraweave-lab maps reads`
@@ -1181,7 +1107,7 @@ and relative, is refused, and so is a commit that is not a full hash.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--base` | `maps.base` | Directory of main's maps that the run's plan read, whose reads.json fills in what the run did not record. | a directory holding reads.json, as maps fetch writes it. | none; the map holds what the run recorded alone. | in CI, whenever the plan read maps. |
+| `--base` | `maps.base` | Directory of main's read map that the run's plan read, whose reads.json fills in what the run did not record. | a directory holding reads.json, as maps fetch writes it. | none; the map holds what the run recorded alone. | in CI, whenever the plan read a read map. |
 | `--commit` | `maps.commit` | Commit the recorded runs tested, which the map records. | a full 40-hex commit hash; anything else is refused. | none; the command refuses to run without it. | always; in CI, the commit the pull request's run tested, $GITHUB_SHA. |
 | `--output`, `-o` | `maps.output` | File to write the read map reads.json to. | a path; its directory must exist, and an existing file is replaced. | none; the command refuses to run without it. | always, naming the file the selection-maps artifact uploads. |
 
@@ -1193,16 +1119,17 @@ infraweave-lab maps reads -o reads.json --commit "$GITHUB_SHA" --base main-maps 
 
 `maps fetch -o <directory> <commit>` downloads, with `gh`, the
 `selection-maps-<commit>` artifact of the commit or of the newest of its
-50 first parents that has one, as `plan` finds the maps of a merge-base,
-and writes its `reads.json` and `features.json` into the directory, which
-it creates. The `maps` and `misses` jobs fetch the maps of the pull
-request's base this way, even when a run-everything path kept the plan
-from reading them, so a package Go's cache replayed keeps `main`'s reads.
-Finding none, or maps of another schema or commit, fails it.
+50 first parents that has one, as `plan` finds the read map of a
+merge-base, and writes its `reads.json` into the directory, which it
+creates; an artifact that holds any other file is refused. The `maps` job
+fetches the read map of the pull request's base this way, even when a
+run-everything path kept the plan from reading it, so a package Go's
+cache replayed keeps `main`'s reads. Finding none, or a read map of
+another schema or commit, fails it.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--output`, `-o` | `maps.output` | Directory to write reads.json and features.json into. | a path; it is created, and existing maps in it are replaced. | none; the command refuses to run without it. | always. |
+| `--output`, `-o` | `maps.output` | Directory to write reads.json into. | a path; it is created, and an existing read map in it is replaced. | none; the command refuses to run without it. | always. |
 
 ```sh
 infraweave-lab maps fetch -o main-maps "$(jq -r .base plan.json)"
@@ -1210,52 +1137,39 @@ infraweave-lab maps fetch -o main-maps "$(jq -r .base plan.json)"
 
 #### `infraweave-lab maps publish`
 
-`maps publish -o <directory> --commit <commit> [--misses <file>]...
-<maps directory>` publishes the maps a landed pull request's run recorded
-for the `main` commit whose tree that run tested: both maps' commit, and
-each feature's that the run recorded, become `--commit`, while a feature
-the run skipped keeps the commit of its last pass. It then joins each
-confirmed miss of every `--misses` file, as `misses --output` writes it,
-into its feature's entry: the paths changed before the miss. A feature the
-maps no longer hold is skipped, and joining a miss the entry already holds
-changes nothing, so the Publish workflow passes every unexpired
-`selector-misses` artifact on each push.
+`maps publish -o <directory> --commit <commit> <maps directory>`
+publishes the read map a landed pull request's run recorded for the
+`main` commit whose tree that run tested: its commit becomes `--commit`.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--commit` | `maps.commit` | Main's commit the maps are published for. | a full 40-hex commit hash. | none; the command refuses to run without it. | always; in CI, the pushed commit, $GITHUB_SHA. |
-| `--misses` | `maps.misses` | Misses files whose confirmed misses join their features' entries. | files misses --output wrote; repeat the flag or separate them with commas. | none; the maps are rekeyed alone. | in CI, every unexpired selector-misses artifact. |
-| `--output`, `-o` | `maps.output` | Directory to write the published reads.json and features.json into. | a path; it is created, and existing maps in it are replaced. | none; the command refuses to run without it. | always. |
+| `--commit` | `maps.commit` | Main's commit the read map is published for. | a full 40-hex commit hash. | none; the command refuses to run without it. | always; in CI, the pushed commit, $GITHUB_SHA. |
+| `--output`, `-o` | `maps.output` | Directory to write the published reads.json into. | a path; it is created, and an existing read map in it is replaced. | none; the command refuses to run without it. | always. |
 
 ```sh
-infraweave-lab maps publish -o published --commit "$GITHUB_SHA" --misses misses/a.json landed
+infraweave-lab maps publish -o published --commit "$GITHUB_SHA" landed
 ```
 
 #### `infraweave-lab maps check`
 
-`maps check` checks the maps `main` published; the Publish workflow runs
+`maps check` checks the read map `main` published; the Publish workflow runs
 it on every push to `main`, after publishing. It fetches the newest
 `selection-maps-<commit>` artifact of `HEAD` or its 50 first parents with
 `gh`, or reads `--directory`, and fails when:
 
-- the maps' commit is more than `--max-age` older than `HEAD`, which
-  means publishing stopped;
+- the read map's commit is more than `--max-age` older than `HEAD`,
+  which means publishing stopped;
 - a package of `HEAD` with `TestUnit` or `go-acceptance-packages`
-  `TestAcc` go test functions has no entry in `reads.json`;
-- `features.json` has no entry for a feature file under
-  `test/acceptance/features` with a gherkin feature scenario in a
-  parallel job partition, or for a capability profile on `local-docker-services` or
-  `local-k3s-cluster`. A feature whose gherkin feature scenarios all run
-  in capability profile tag groups needs none.
+  `TestAcc` go test functions has no entry in `reads.json`.
 
 It prints the commits it compared and each problem as Markdown, for the
-job summary. With no maps at all it fails too, as a plan without maps
+job summary. With no read map at all it fails too, as a plan without one
 runs everything. It runs `git`, `go list` and `gh`, and writes nothing.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--directory` | `maps.directory` | Directory holding the selection maps reads.json and features.json. | a directory. | none; check fetches the newest `selection-maps-<commit>` artifact of HEAD or its first parents with gh. | to check maps you recorded or downloaded. |
-| `--max-age` | `maps.max-age` | How much older than HEAD the maps' commit may be. | a Go duration, such as 24h or 36h. | 24h0m0s | to tolerate a longer gap, such as after a quiet weekend. |
+| `--directory` | `maps.directory` | Directory holding the read map, reads.json. | a directory. | none; check fetches the newest `selection-maps-<commit>` artifact of HEAD or its first parents with gh. | to check a read map you recorded or downloaded. |
+| `--max-age` | `maps.max-age` | How much older than HEAD the read map's commit may be. | a Go duration, such as 24h or 36h. | 24h0m0s | to tolerate a longer gap, such as after a quiet weekend. |
 
 ```sh
 infraweave-lab maps check --directory selection-maps
@@ -1264,8 +1178,8 @@ infraweave-lab maps check --directory selection-maps
 ### `infraweave-lab misses`
 
 `misses --results <directory> --base-results <directory> --base <commit>`
-confirms selection misses. A pull request runs only the features its plan
-selects, so a feature an earlier change broke without selecting it passes
+confirms selection misses. A pull request runs only the parallel job
+partitions and capability profiles its plan selects, so a feature an earlier change broke without selecting it passes
 unseen until a later plan selects it. When a job of a pull request fails,
 the `misses` job runs each failed feature again on the pull request's
 base, through `infraweave-lab run --hosting-environment
@@ -1277,30 +1191,26 @@ undefined step and whose `result.json` the `capabilityProfile`,
 `parallelJobPartition` and FIPS mode. Every plan selects every package,
 since Go's test cache, not the plan, decides which packages run, so only a
 feature can be a miss. A feature that fails on the base too is a confirmed
-miss of an earlier change: `main` is red. Each confirmed miss names the
-feature and the paths changed between its recorded commit in `main`'s
-maps, its last pass, and the base, through `git diff`; the change that
-broke it is among them. `--output` writes the confirmed misses as JSON,
-which the job uploads as `selector-misses-<run id>` and `maps publish`
-joins into the feature's entry in the next maps `main` publishes, so the
-plan selects the feature when those paths change again. A miss of a
-feature `main`'s maps lack, or whose recorded commit `git` cannot compare,
-lists no path and says why.
+miss of an earlier change: `main` is red, and the selector is to be fixed
+so that the change that broke it selects it. Each confirmed miss names the
+feature and the capability profile, parallel job partition and FIPS mode
+that ran it; `--output` writes them as JSON, from which the `misses` job
+opens or updates a `selector-miss` issue per miss. Nothing joins a miss
+into a map.
 
 It prints the report as Markdown, exits 0 whatever failed, and 1 only
-when it cannot read the results, the maps or the base; the pull request's
+when it cannot read the results or the base; the pull request's
 own jobs decide whether it can merge.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
 | `--base` | `misses.base` | Commit the reruns tested: the pull request's base. | a full 40-hex commit hash. | none; the command refuses to run without it. | always; in CI, the pull request's base commit. |
 | `--base-results` | `misses.base-results` | Directory of the reruns on the base. | a directory laid out as --results, one subdirectory per rerun. | none; the command refuses to run without it. | always. |
-| `--maps` | `misses.maps` | Directory of main's maps the pull request's plan read. | a directory holding features.json, as maps fetch writes it. | none; each confirmed miss then lists no path. | whenever the plan read maps. |
-| `--output` | `misses.output` | File to write the confirmed misses to as JSON. | a path; its directory must exist, and an existing file is replaced. | none; only the Markdown report prints. | in CI, for the selector-miss issues and the maps main publishes next. |
+| `--output` | `misses.output` | File to write the confirmed misses to as JSON. | a path; its directory must exist, and an existing file is replaced. | none; only the Markdown report prints. | in CI, for the selector-miss issue. |
 | `--results` | `misses.results` | Directory of the pull request's results. | a directory with a subdirectory per job, holding its cucumber.json files and the result.json infraweave-lab's run wrote; the subdirectory names where each failure failed. | none; the command refuses to run without it. | always. |
 
 ```sh
-infraweave-lab misses --results results --base-results base --base "$BASE" --maps main-maps --output misses.json
+infraweave-lab misses --results results --base-results base --base "$BASE" --output misses.json
 ```
 
 #### `infraweave-lab misses rerun`
@@ -1501,7 +1411,7 @@ commit to `HEAD` and reports a change when:
   test or embedded file, a Go file added to or deleted from their
   directories, their `testdata`, or `go.mod` and `go.sum`, which pin every
   dependency's version;
-- the plan from the last pass's commit selects a feature of one of
+- the plan from the last pass's commit selects one of
   `--parallel-job-partitions`, or everything;
 - the `--inputs` file differs from the one file of the `inputs-<job>`
   artifact the last pass uploaded, or that pass kept none.
@@ -1532,7 +1442,7 @@ the decision and always runs. The decision needs the full history
 | `--job` | `changed.job` | The job's name in the workflow's runs. | a job's name; a matrix job's legs, named it, a space and more, count as it. | none; required. | always. |
 | `--output` | `changed.output` | File the decision is appended to as `run=<true\|false>` and `last-pass=<commit>`. | a path. | none; only the Markdown line prints. | in Actions, as "$GITHUB_OUTPUT". |
 | `--packages` | `changed.packages` | go list patterns whose main-module dependencies, tests included, the job covers. | patterns, comma-separated or repeated, such as ./internal/.../pg; a change to a source, test or embedded file, a Go file of their directories, their testdata, go.mod or go.sum counts. | none. | for a job that tests packages, such as postgres-next. |
-| `--parallel-job-partitions` | `changed.parallel-job-partitions` | Parallel job partitions whose features the job runs. | parallel job partition names; a change counts when the plan from the last pass selects one of their features, or everything. | none. | for a job that runs acceptance features, such as stress. |
+| `--parallel-job-partitions` | `changed.parallel-job-partitions` | Parallel job partitions the job runs. | parallel job partition names; a change counts when the plan from the last pass selects one of them, or everything. | none. | for a job that runs acceptance features, such as stress. |
 | `--paths` | `changed.paths` | Paths the job covers beyond its packages. | slash-separated patterns relative to the repository: one ending in / matches every path below it, any other is matched as path.Match matches. | none. | for a file no package lists, such as an image reference. |
 | `--workflow` | `changed.workflow` | Workflow file whose runs hold the job's passes. | a file name under .github/workflows, such as nightly.yml. | none; required. | always. |
 
@@ -1546,44 +1456,40 @@ infraweave-lab changed --workflow nightly.yml --job postgres-next \
 `main`'s coverage baseline lets a pull request enforce the coverage gate
 over the whole tree while running only what its change selects. It holds
 one entry per unit system, `unit/<system>`, one for the Go acceptance
-packages, `go-acceptance-packages`, one per feature file,
-`feature/<path>`, one per capability profile,
+packages, `go-acceptance-packages`, one per capability profile,
 `capability-profile/<hosting-environment>/<name>`, and one per
 parallel job partition,
 `capability-profile/local-machine/product-feature-acceptance/<parallel-job-partition>`.
 Unit and `go-acceptance-packages` entries are the text profiles `go test
 -coverprofile` writes, which Go's test cache replays, so every run
 produces them. The other entries are the counters of the `GOCOVERDIR`s a
-recorded parallel job partition and a capability profile write: a
-feature's is its directory below `cover/accept/by-feature`; a
-parallel job partition's is the test binary's own counters and the processes every
-feature shares; a capability profile's is every `GOCOVERDIR` below its
-cover directory. A meta file describes a whole instrumented binary, about
-1.3 MB for `infraweave`, and every feature that ran the binary would hold
-a copy, so a baseline keeps one copy of each in `meta/`, and each covdata
+parallel job partition's and a capability profile's run write: every
+`GOCOVERDIR` below its cover directory, the test binary's and every
+subprocess's. A meta file describes a whole instrumented binary, about
+1.3 MB for `infraweave`, and every entry whose run ran the binary would
+hold a copy, so a baseline keeps one copy of each in `meta/`, and each covdata
 entry only its counters, compacted to one file per binary with `go tool
 covdata merge`.
 
 A capability profile's or parallel job partition's entry holds what its
-test binary and the processes every feature shares covered, which a run
-of some of its features covers only in part. A run that produces such an
+run covered, which a run of some of its features covers only in part. A run that produces such an
 entry keeps `main`'s earlier ones beside it as parts, `<entry>@<commit>`,
 until the others cover every block a part alone covers; a block of a file
 changed since the part's commit no longer counts.
 
 An entry recorded at an older commit holds the blocks of every file
-changed since at the file's old line ranges. A feature the plan skipped
-covers nothing in a changed package, so those blocks are uncovered
+changed since at the file's old line ranges. A parallel job partition
+the plan skipped covers nothing in a changed package, so those blocks are uncovered
 statements the tree no longer has; counted, they would lower their
 package's coverage. The gate leaves out each entry's blocks of the files
 changed between its commit and the checked-out tree.
 
-A baseline directory holds `baseline.json`, schema 2, which names the
+A baseline directory holds `baseline.json`, schema 3, which names the
 commit whose run wrote it and each entry's kind (`profile` or `covdata`)
 and commit, `entries/<entry>/` and `meta/`. The coverage job uploads it as
 the `coverage-baseline-<commit>` artifact; `main` republishes the landed
-run's under its own commit beside the selection maps, and the plan reads
-maps only from a commit that has both.
+run's under its own commit beside the read map, and the plan reads a
+read map only from a commit that has both.
 
 ```sh
 infraweave-lab baseline --help
@@ -1601,8 +1507,7 @@ profiles and parallel job partitions, with each `/` of an ID written `-`:
 |---|---|
 | `cover-unit-<system>/coverage.out` | `unit/<system>` |
 | `cover-local-machine-go-acceptance-packages/coverage.out` | `go-acceptance-packages` |
-| each feature directory below `cover-local-machine-product-feature-acceptance-<parallel-job-partition>/by-feature` | `feature/<path>` |
-| `cover-local-machine-product-feature-acceptance-<parallel-job-partition>`'s own counters and `by-feature-shared` | `capability-profile/local-machine/product-feature-acceptance/<parallel-job-partition>` |
+| every `GOCOVERDIR` below `cover-local-machine-product-feature-acceptance-<parallel-job-partition>` | `capability-profile/local-machine/product-feature-acceptance/<parallel-job-partition>` |
 | every `GOCOVERDIR` below `cover-<hosting-environment>-<capability-profile>` | `capability-profile/<hosting-environment>/<capability-profile>` |
 
 Each entry the run produced replaces `--base`'s, a capability profile's or
@@ -1659,7 +1564,7 @@ infraweave-lab baseline check --commit "$GITHUB_SHA" baseline/
 `baseline fetch -o <directory> <commit>` downloads the newest unexpired
 `coverage-baseline-<commit>` artifact with `gh` and checks that its
 `baseline.json` names that commit. The coverage job passes the plan's
-`maps` commit, whose baseline `main` published with the maps. An archive
+`maps` commit, whose baseline `main` published with the read map. An archive
 name outside the directory, a name the archive repeats and an archive
 over 2 GiB are refused. A commit with no unexpired artifact, as a
 documentation-only or release-only merge leaves, exits 3 naming the
@@ -1813,8 +1718,7 @@ for `plan`, `matrix`, `run`, `tunnel`, `app`, `tls`, `password`, `maps`,
 `misses`, `bootstrap`, `unit`, `fips-gate`, `changed`, `baseline`,
 `gocache` and `issue`, in the order `Config` in
 `internal/devtools/lab` declares them; a section's keys are its
-commands' flag names, and `plan measure`'s `--commits` is
-`plan.measure.commits`. Flags that are no setting are never bound:
+commands' flag names. Flags that are no setting are never bound:
 `--config`, `--help`, `--version`, `plan --explain`, `progress --once` and
 `bootstrap --check`. The App's credentials, the GitHub token and passwords
 are never settings. Each command's flag table gives a setting's values
@@ -1824,10 +1728,9 @@ and default.
 |---|---|---|---|
 | `fips` | `--fips` | `INFRAWEAVE_LAB_FIPS` | `matrix`, `run`, `unit` |
 | `plan.base` | `--base` | `INFRAWEAVE_LAB_PLAN_BASE` | `plan` |
-| `plan.head` | `--head` | `INFRAWEAVE_LAB_PLAN_HEAD` | `plan`, `plan measure` |
-| `plan.maps` | `--maps` | `INFRAWEAVE_LAB_PLAN_MAPS` | `plan`, `plan measure` |
+| `plan.head` | `--head` | `INFRAWEAVE_LAB_PLAN_HEAD` | `plan` |
+| `plan.maps` | `--maps` | `INFRAWEAVE_LAB_PLAN_MAPS` | `plan` |
 | `plan.format` | `--format` | `INFRAWEAVE_LAB_PLAN_FORMAT` | `plan` |
-| `plan.measure.commits` | `--commits` | `INFRAWEAVE_LAB_PLAN_MEASURE_COMMITS` | `plan measure` |
 | `matrix.plan` | `--plan` | `INFRAWEAVE_LAB_MATRIX_PLAN` | `matrix` |
 | `run.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_RUN_HOSTING_ENVIRONMENT` | `capability-profile list`, `capability-profile show`, `run`, `up` |
 | `run.capability-profile` | `--capability-profile` | `INFRAWEAVE_LAB_RUN_CAPABILITY_PROFILE` | `capability-profile show`, `run`, `up` |
@@ -1838,7 +1741,6 @@ and default.
 | `run.stress` | `--stress` | `INFRAWEAVE_LAB_RUN_STRESS` | `run` |
 | `run.directory` | `--directory` | `INFRAWEAVE_LAB_RUN_DIRECTORY` | `controls kubernetes`, `down`, `run`, `up`, `verify` |
 | `run.plan` | `--plan` | `INFRAWEAVE_LAB_RUN_PLAN` | `run` |
-| `run.record-features` | `--record-features` | `INFRAWEAVE_LAB_RUN_RECORD_FEATURES` | `run` |
 | `run.all` | `--all` | `INFRAWEAVE_LAB_RUN_ALL` | `run` |
 | `run.root` | `--root` | `INFRAWEAVE_LAB_RUN_ROOT` | `controls kubernetes`, `down`, `run`, `up`, `verify` |
 | `run.terraform` | `--terraform` | `INFRAWEAVE_LAB_RUN_TERRAFORM` | `controls kubernetes`, `down`, `run`, `up`, `verify` |
@@ -1854,16 +1756,14 @@ and default.
 | `app.journal-directory` | `--journal-directory` | `INFRAWEAVE_LAB_APP_JOURNAL_DIRECTORY` | `app restore` |
 | `tls.directory` | `--directory` | `INFRAWEAVE_LAB_TLS_DIRECTORY` | `tls issue` |
 | `password.scheme` | `--scheme` | `INFRAWEAVE_LAB_PASSWORD_SCHEME` | `password hash` |
-| `maps.output` | `--output`, `-o` | `INFRAWEAVE_LAB_MAPS_OUTPUT` | `maps features`, `maps fetch`, `maps publish`, `maps reads` |
-| `maps.commit` | `--commit` | `INFRAWEAVE_LAB_MAPS_COMMIT` | `maps features`, `maps publish`, `maps reads` |
-| `maps.base` | `--base` | `INFRAWEAVE_LAB_MAPS_BASE` | `maps features`, `maps reads` |
-| `maps.misses` | `--misses` | `INFRAWEAVE_LAB_MAPS_MISSES` | `maps publish` |
+| `maps.output` | `--output`, `-o` | `INFRAWEAVE_LAB_MAPS_OUTPUT` | `maps fetch`, `maps publish`, `maps reads` |
+| `maps.commit` | `--commit` | `INFRAWEAVE_LAB_MAPS_COMMIT` | `maps publish`, `maps reads` |
+| `maps.base` | `--base` | `INFRAWEAVE_LAB_MAPS_BASE` | `maps reads` |
 | `maps.directory` | `--directory` | `INFRAWEAVE_LAB_MAPS_DIRECTORY` | `maps check` |
 | `maps.max-age` | `--max-age` | `INFRAWEAVE_LAB_MAPS_MAX_AGE` | `maps check` |
 | `misses.results` | `--results` | `INFRAWEAVE_LAB_MISSES_RESULTS` | `misses`, `misses rerun` |
 | `misses.base-results` | `--base-results` | `INFRAWEAVE_LAB_MISSES_BASE_RESULTS` | `misses` |
 | `misses.base` | `--base` | `INFRAWEAVE_LAB_MISSES_BASE` | `misses` |
-| `misses.maps` | `--maps` | `INFRAWEAVE_LAB_MISSES_MAPS` | `misses` |
 | `misses.output` | `--output` | `INFRAWEAVE_LAB_MISSES_OUTPUT` | `misses` |
 | `bootstrap.directory` | `--directory` | `INFRAWEAVE_LAB_BOOTSTRAP_DIRECTORY` | `bootstrap` |
 | `bootstrap.repo` | `--repo` | `INFRAWEAVE_LAB_BOOTSTRAP_REPO` | `bootstrap` |
@@ -1945,10 +1845,10 @@ local-machine --capability-profile go-acceptance-packages` run every
 package and Go skips the unchanged. `plan` decides the rest, and `matrix --plan` turns it into jobs: each
 selected parallel job partition runs `run --hosting-environment
 local-machine --capability-profile product-feature-acceptance
---parallel-job-partition <name> --features <features> --record-features`;
+--parallel-job-partition <name>`, the whole parallel job partition;
 each selected runner-local capability profile runs `run
 --hosting-environment local-machine --capability-profile
-<capability-profile> --fips --record-features --directory
+<capability-profile> --fips --directory
 "$RUNNER_TEMP/<directory>"`, `kubernetes-worker-execution` after
 `controls kubernetes`; and the FIPS shards run with `--fips` when the plan
 selects FIPS. A pull request that
@@ -1961,7 +1861,7 @@ directory's evidence. A job that fails runs `misses rerun` and `misses`.
 This run is the only gating run. See [README.md](README.md#what-runs-where).
 
 **Push to `main`.** No acceptance run. The Publish workflow publishes the
-landed run's maps (`maps publish`), coverage baseline (`baseline publish`)
+landed run's read map (`maps publish`), coverage baseline (`baseline publish`)
 and Go caches (`gocache unpack`), and runs `maps check`.
 
 **A scheduled or dispatched run.** Only what pull requests never run.
@@ -1996,12 +1896,12 @@ only path from a deployment manifest to the gherkin feature scenarios.
 
 **Go's cache decides the packages.** Decision 0016, row D-K: the unit and
 `go-acceptance-packages` runs use only flags Go's test cache accepts and
-restore the cache from `main`; `plan` covers features, capability
-profiles, images, FIPS and whether each Go job runs.
+restore the cache from `main`; `plan` covers parallel job partitions,
+capability profiles, images, FIPS and whether each Go job runs.
 
-**A miss widens the maps, never the schedule.** Decision 0016, row D-P.
-No bisection narrows the paths a confirmed miss adds, so a miss may select
-the feature for more changes than the one that broke it.
+**A miss fixes the selector, never the schedule.** Decision 0016, row D-P.
+A confirmed miss opens a `selector-miss` issue; nothing joins it into the
+read map, and no scheduled run reruns unchanged code to look for misses.
 
 **`TestE2E` fails, never skips.** Decision 0016, rows D8 and D27.
 
@@ -2049,14 +1949,6 @@ infraweave's section. When it is present, `test/lab/deployment`'s decoder
 and writer require that infrastructure's sections; when it is absent, the
 capability profile's infrastructure decides. `local-k3s-cluster`'s Attach
 sets it, and `down` and `verify` act through the infrastructure it names.
-
-**Recorded feature maps go beside `result.json`.** `run
---record-features` writes `features.json` beside `result.json` in the run
-directory, keyed by the checked-out commit, and refuses a dirty tree;
-`maps features` joins the fragments into one map, with `main`'s entries
-for the features and capability profiles the run skipped. Each entry
-records the commit whose run recorded it, so a confirmed miss knows the
-feature's last pass.
 
 **The tenants.** The deployed platform's tenants are `accountAdmin`,
 `noRole`, `otherAccount` and `otherOrg`, the keys of the manifest's

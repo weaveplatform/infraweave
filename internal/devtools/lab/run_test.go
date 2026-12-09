@@ -184,10 +184,12 @@ func TestUnitRunSettingsComeFromTheFileAndEnvironment(t *testing.T) {
 	}
 }
 
-// --plan runs the native suite whole, and a containers suite over the
-// features the plan selects in its partition, or not at all without them;
-// a plan that selects everything runs the whole suite.
-func TestUnitRunKeepsWhatAPlanSelects(t *testing.T) {
+// --plan runs go-acceptance-packages whole, and product-feature-acceptance
+// whole when the plan names its parallel job partition, or any with no
+// --parallel-job-partition, with no feature list: the plan selects whole
+// parallel job partitions. A plan that selects everything runs it whole
+// too, and one that names another parallel job partition runs nothing.
+func TestUnitRunWithAPlanRunsAWholeParallelJobPartition(t *testing.T) {
 	repo := repository(t)
 	file := func(body string) string {
 		p := filepath.Join(t.TempDir(), "plan.json")
@@ -196,20 +198,22 @@ func TestUnitRunKeepsWhatAPlanSelects(t *testing.T) {
 		}
 		return p
 	}
-	core := `{"name": "core", "reasons": ["runs selected feature features/a.feature"]}`
-	selected := `{"name": "core", "entries": [{"name": "features/a.feature"}, {"name": "elsewhere/b.feature"}]}`
+	core := `{"name": "core", "reasons": ["changed test/acceptance/features/a.feature, which places a gherkin feature scenario here"]}`
+	runs := `{"name": "runs", "reasons": ["the shipped binary example.com/cmd/infraweave links example.com/internal/runs"]}`
+	partition := []string{"--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}
 	for name, tc := range map[string]struct {
 		plan, out string
 		args      []string
-		// features is the INFRAWEAVE_ACCEPT_FEATURES go test receives;
-		// empty when the suite runs whole, "-" when no test runs.
-		features string
+		// ran is whether go test ran; a run never receives a feature list.
+		ran bool
 	}{
-		"native":            {plan: `{"schema": 2}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "go-acceptance-packages"}},
-		"no features":       {plan: `{"schema": 2, "features": {"parallelJobPartitions": [], "reason": "no changed path is covered"}}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}, out: "local-machine/product-feature-acceptance: nothing selected: no changed path is covered\n", features: "-"},
-		"another partition": {plan: `{"schema": 2, "capabilityProfiles": {"entries": [` + core + `]}, "features": {"parallelJobPartitions": [{"name": "runs", "entries": [{"name": "features/r.feature"}]}]}}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}, out: "local-machine/product-feature-acceptance: nothing selected: the plan selects none of suite local-machine/product-feature-acceptance's features\n", features: "-"},
-		"selected features": {plan: `{"schema": 2, "features": {"parallelJobPartitions": [` + selected + `]}}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}, features: "features/a.feature"},
-		"everything":        {plan: `{"schema": 2, "everything": {"rule": "path", "detail": "changed go.mod"}}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}},
+		"native":           {plan: `{"schema": 3}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "go-acceptance-packages"}, ran: true},
+		"none selected":    {plan: `{"schema": 3, "features": {"parallelJobPartitions": [], "reason": "no changed path is covered"}}`, args: partition, out: "local-machine/product-feature-acceptance: nothing selected: no changed path is covered\n"},
+		"another selected": {plan: `{"schema": 3, "features": {"parallelJobPartitions": [` + runs + `]}}`, args: partition, out: "local-machine/product-feature-acceptance: nothing selected: the plan does not select parallel job partition core\n"},
+		"its own selected": {plan: `{"schema": 3, "features": {"parallelJobPartitions": [` + runs + `, ` + core + `]}}`, args: partition, ran: true},
+		"any, none named":  {plan: `{"schema": 3, "features": {"parallelJobPartitions": [` + runs + `]}}`, args: partition[:4], ran: true},
+		"none, none named": {plan: `{"schema": 3, "features": {"parallelJobPartitions": []}}`, args: partition[:4], out: "local-machine/product-feature-acceptance: nothing selected: the plan selects no parallel job partition\n"},
+		"everything":       {plan: `{"schema": 3, "everything": {"rule": "path", "detail": "changed go.mod"}}`, args: partition, ran: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tl, f := labTools(t, repo)
@@ -218,7 +222,7 @@ func TestUnitRunKeepsWhatAPlanSelects(t *testing.T) {
 			if code != 0 || tc.out != "" && out != tc.out {
 				t.Fatalf("%v: %d %q %s", args, code, out, errOut)
 			}
-			if tc.features == "-" {
+			if !tc.ran {
 				if len(f.tests) != 0 {
 					t.Errorf("%d tests ran", len(f.tests))
 				}
@@ -227,13 +231,8 @@ func TestUnitRunKeepsWhatAPlanSelects(t *testing.T) {
 			if len(f.tests) != 1 {
 				t.Fatalf("%d tests ran: %s", len(f.tests), errOut)
 			}
-			i := slices.IndexFunc(f.tests[0].Env, func(kv string) bool { return strings.HasPrefix(kv, acceptancerun.EnvFeatures+"=") })
-			got := ""
-			if i >= 0 {
-				got = strings.TrimPrefix(f.tests[0].Env[i], acceptancerun.EnvFeatures+"=")
-			}
-			if got != tc.features {
-				t.Errorf("features %q; want %q", got, tc.features)
+			if slices.ContainsFunc(f.tests[0].Env, func(kv string) bool { return strings.HasPrefix(kv, acceptancerun.EnvFeatures+"=") }) {
+				t.Errorf("go test received a feature list: %v", f.tests[0].Env)
 			}
 			// native runs whole, each package go list names on the cache.
 			if name == "native" && (slices.Contains(f.tests[0].Args, "-count=1") ||
@@ -254,7 +253,7 @@ func TestUnitRunKeepsWhatAPlanSelects(t *testing.T) {
 		"--parallel-job-partition",
 		"core",
 		"--plan",
-		file(`{"schema": 2}`),
+		file(`{"schema": 3}`),
 		"--features",
 		"features/a.feature",
 	); code != 1 ||
@@ -277,10 +276,10 @@ func TestUnitRunKeepsWhatAPlanSelects(t *testing.T) {
 	}
 }
 
-// A suite on any infrastructure but local-testcontainers runs only when the plan lists
-// it, over the features the plan selects in its partition, or whole
-// without any.
-func TestUnitPlannedListsSuitesOffContainers(t *testing.T) {
+// A capability profile outside the parallel job partitions runs whole when
+// the plan lists it, whatever parallel job partitions the plan names, and
+// not at all otherwise.
+func TestUnitPlannedListsCapabilityProfilesOutsideTheParallelJobPartitions(t *testing.T) {
 	cat, err := capabilityprofile.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -290,21 +289,19 @@ func TestUnitPlannedListsSuitesOffContainers(t *testing.T) {
 		t.Fatal(err)
 	}
 	listed := plan.Section{Entries: []plan.Entry{{Name: "local-machine/kubernetes-worker-execution"}}}
-	lab := []plan.ParallelJobPartition{{Name: kubernetes.GherkinPlacement, Entries: []plan.Entry{{Name: "features/kube/pods.feature"}, {Name: "other/x.feature"}}}}
+	partitions := plan.FeaturesSection{ParallelJobPartitions: []plan.Entry{{Name: "core"}}}
 	for name, tc := range map[string]struct {
-		plan     plan.Plan
-		features []string
-		reason   string
+		plan   plan.Plan
+		reason string
 	}{
-		"unlisted":            {plan: plan.Plan{CapabilityProfiles: plan.Section{Entries: []plan.Entry{}, Reason: "no runner-local suite"}}, reason: "no runner-local suite"},
-		"another listed":      {plan: plan.Plan{CapabilityProfiles: plan.Section{Entries: []plan.Entry{{Name: "local-machine/policy-workflows"}}}}, reason: "the plan does not list suite local-machine/kubernetes-worker-execution"},
-		"listed for a root":   {plan: plan.Plan{CapabilityProfiles: listed}},
-		"listed with others":  {plan: plan.Plan{CapabilityProfiles: listed, Features: plan.FeaturesSection{ParallelJobPartitions: []plan.ParallelJobPartition{{Name: "core", Entries: []plan.Entry{{Name: "features/a.feature"}}}}}}},
-		"listed with its own": {plan: plan.Plan{CapabilityProfiles: listed, Features: plan.FeaturesSection{ParallelJobPartitions: lab}}, features: []string{"features/kube/pods.feature"}},
+		"unlisted":           {plan: plan.Plan{CapabilityProfiles: plan.Section{Entries: []plan.Entry{}, Reason: "no runner-local capability profile"}}, reason: "no runner-local capability profile"},
+		"another listed":     {plan: plan.Plan{CapabilityProfiles: plan.Section{Entries: []plan.Entry{{Name: "local-machine/policy-workflows"}}}}, reason: "the plan does not list capability profile local-machine/kubernetes-worker-execution"},
+		"unlisted, named":    {plan: plan.Plan{Features: partitions}, reason: "the plan does not list capability profile local-machine/kubernetes-worker-execution"},
+		"listed":             {plan: plan.Plan{CapabilityProfiles: listed}},
+		"listed with others": {plan: plan.Plan{CapabilityProfiles: listed, Features: partitions}},
 	} {
-		features, reason := planned(&tc.plan, kubernetes, "")
-		if !slices.Equal(features, tc.features) || reason != tc.reason {
-			t.Errorf("%s: %v %q; want %v %q", name, features, reason, tc.features, tc.reason)
+		if reason := planned(&tc.plan, kubernetes, ""); reason != tc.reason {
+			t.Errorf("%s: %q; want %q", name, reason, tc.reason)
 		}
 	}
 }

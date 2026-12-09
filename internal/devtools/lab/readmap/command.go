@@ -1,0 +1,309 @@
+package readmap
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
+)
+
+// ErrRecord is returned for a read map that cannot be built, fetched or
+// written.
+var ErrRecord = errors.New("read map")
+
+// Settings are the maps commands' settings, the maps section of
+// infraweave-lab's configuration.
+type Settings struct {
+	// Output is the file the merged read map is written to, or for maps
+	// fetch and maps publish the directory it is written into.
+	Output string `mapstructure:"output"`
+	// Commit is the commit the recorded runs tested, which the read map
+	// names, or for maps publish the main commit it publishes for.
+	Commit string `mapstructure:"commit"`
+	// Base is the directory of main's read map the run's plan read, which
+	// maps reads joins with the run's recordings.
+	Base string `mapstructure:"base"`
+	// Directory and MaxAge are maps check's settings.
+	Directory string        `mapstructure:"directory"`
+	MaxAge    time.Duration `mapstructure:"max-age"`
+}
+
+// Repository is what the maps commands read from the repository and
+// GitHub; a nil function reads nothing, and keeps every entry it would
+// have checked.
+type Repository struct {
+	// Tested returns the directories, relative to the repository, of the
+	// packages whose tests the unit and native runs record.
+	Tested func(ctx context.Context) ([]string, error)
+	// Fetch returns the read map of the selection-maps artifact of commit,
+	// or of the newest of its first parents that has one, as plan finds it.
+	Fetch func(ctx context.Context, commit string) (*selection.Maps, error)
+}
+
+// ErrNoOutput is returned when a maps subcommand names no file to write.
+var ErrNoOutput = errors.New("maps: --output names no file")
+
+// NewCommand returns the maps command with its reads, fetch and publish
+// subcommands; load reads their settings and repo the repository they
+// build for.
+func NewCommand(load func(*cobra.Command) (Settings, error), repo Repository) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "maps",
+		Short: "Build the read map the plan reads",
+		Long: "maps builds the read map, " + selection.ReadsFile + ", that infraweave-lab plan reads to choose\n" +
+			"what a change runs. Each pull request's run merges what its tests recorded with\n" +
+			"main's read map for what Go's test cache replayed into the read map a commit's\n" +
+			"selection-maps artifact carries, and main publishes the landed run's; plan uses\n" +
+			"the read map at a pull request's merge-base, or the newest older one, and runs\n" +
+			"everything when none exists.",
+		Example: "  # Merge the reads the unit and native runs recorded with main's\n" +
+			"  infraweave-lab maps reads -o reads.json --commit \"$GITHUB_SHA\" --base main-maps reads/",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+	}
+	cmd.AddCommand(newReads(load, repo), newFetch(load, repo), newPublish(load))
+	return cmd
+}
+
+// ErrNoCommit is returned when a maps subcommand that needs a commit names
+// none.
+var ErrNoCommit = errors.New("maps: --commit names no commit")
+
+func newReads(load func(*cobra.Command) (Settings, error), repo Repository) *cobra.Command {
+	reads := &cobra.Command{
+		Use:   "reads -o " + selection.ReadsFile + " --commit <commit> [--base <directory>] <recording directory>",
+		Short: "Merge the repository reads recorded runs wrote into the read map",
+		Long: "reads merges the JSON lines each test binary appends to the directory\n" +
+			"INFRAWEAVE_TEST_READS names, one file per binary, into the read map " + selection.ReadsFile + ":\n" +
+			"each package directory with the files its tests read outside it and the\n" +
+			"directories they walked. Recordings of several runs, such as the unit runs on\n" +
+			"three systems and the native run, may share the directory, since each binary's\n" +
+			"file has a name of its own. Every tested package of the working tree gets an\n" +
+			"entry: what it recorded, or with --base the entry of main's map for a package\n" +
+			"whose run Go's test cache replayed, or an empty one; a recording of any other\n" +
+			"package, such as a nested fixture module's, and a deleted package drop out. A\n" +
+			"line that does not decode, or names a path that is not clean and relative, is\n" +
+			"refused.",
+		Example: "  # A pull request's maps job, with every run's recordings downloaded into reads/\n" +
+			"  infraweave-lab maps reads -o reads.json --commit \"$GITHUB_SHA\" --base main-maps reads/",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := load(cmd)
+			if err != nil {
+				return err
+			}
+			if s.Output == "" {
+				return ErrNoOutput
+			}
+			if s.Commit == "" {
+				return ErrNoCommit
+			}
+			m, err := mergeReads(cmd.Context(), repo, args[0], s)
+			if err != nil {
+				return err
+			}
+			raw, err := evidence.MarshalJSON(m)
+			if err != nil {
+				return fmt.Errorf("%w: %w", ErrRecord, err)
+			}
+			if err := evidence.WritePrivate(s.Output, raw); err != nil {
+				return fmt.Errorf("%w: %w", ErrRecord, err)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "merged the reads of %d packages at %s in %s\n", len(m.Reads), m.Commit, s.Output)
+			return err //nolint:wrapcheck // a write to the caller's writer
+		},
+	}
+	reads.Flags().StringP("output", "o", "", "File to write the read map "+selection.ReadsFile+" to.\n"+
+		"Values: a path; its directory must exist, and an existing file is replaced.\n"+
+		"Default: none; the command refuses to run without it.\n"+
+		"When: always, naming the file the selection-maps artifact uploads.")
+	reads.Flags().String("commit", "", "Commit the recorded runs tested, which the map records.\n"+
+		"Values: a full 40-hex commit hash; anything else is refused.\n"+
+		"Default: none; the command refuses to run without it.\n"+
+		"When: always; in CI, the commit the pull request's run tested, $GITHUB_SHA.")
+	reads.Flags().String("base", "", "Directory of main's read map that the run's plan read, whose "+selection.ReadsFile+" fills in\n"+
+		"what the run did not record.\n"+
+		"Values: a directory holding "+selection.ReadsFile+", as maps fetch writes it.\n"+
+		"Default: none; the map holds what the run recorded alone.\n"+
+		"When: in CI, whenever the plan read a read map.")
+	return reads
+}
+
+// mergeReads merges the recordings in dir, then gives every tested
+// package its recorded entry, the base's, or an empty one, and drops any
+// other.
+func mergeReads(ctx context.Context, repo Repository, dir string, s Settings) (*selection.Reads, error) {
+	merged, err := repofiles.Merge(dir, s.Commit)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // repofiles names the recording
+	}
+	raw, err := json.Marshal(merged)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	m, err := selection.ParseReads(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	base := map[string]selection.Read{}
+	if s.Base != "" {
+		raw, err := os.ReadFile(filepath.Join(s.Base, selection.ReadsFile)) //nolint:gosec // main's read map the caller names
+		if err != nil {
+			return nil, fmt.Errorf("%w: main's read map: %w", ErrRecord, err)
+		}
+		b, err := selection.ParseReads(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%w: main's read map: %w", ErrRecord, err)
+		}
+		base = b.Reads
+	}
+	if repo.Tested == nil {
+		for d, r := range base {
+			if _, ok := m.Reads[d]; !ok {
+				m.Reads[d] = r
+			}
+		}
+		return m, nil
+	}
+	tested, err := repo.Tested(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	for d := range m.Reads {
+		if !slices.Contains(tested, d) {
+			delete(m.Reads, d)
+		}
+	}
+	for _, d := range tested {
+		if _, ok := m.Reads[d]; ok {
+			continue
+		}
+		r, ok := base[d]
+		if !ok {
+			r = selection.Read{Files: []string{}, Dirs: []string{}}
+		}
+		m.Reads[d] = r
+	}
+	return m, nil
+}
+
+func newFetch(load func(*cobra.Command) (Settings, error), repo Repository) *cobra.Command {
+	fetch := &cobra.Command{
+		Use:   "fetch -o <directory> <commit>",
+		Short: "Download the read map of a commit or its newest first parent that has one",
+		Long: "fetch downloads, with gh, the selection-maps-<commit> artifact of the commit given\n" +
+			"or of the newest of its 50 first parents that has one, as plan finds the read map\n" +
+			"of a merge-base, and writes its " + selection.ReadsFile + " into --output, which it creates.\n" +
+			"Finding none, or an artifact of another schema or commit or holding any other\n" +
+			"file, fails it.",
+		Example: "  # main's read map for a pull request's base, which its plan read\n" +
+			"  infraweave-lab maps fetch -o main-maps \"$(jq -r .base plan.json)\"",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := load(cmd)
+			if err != nil {
+				return err
+			}
+			if s.Output == "" {
+				return ErrNoOutput
+			}
+			if repo.Fetch == nil {
+				return fmt.Errorf("%w: no GitHub to fetch from", ErrRecord)
+			}
+			m, err := repo.Fetch(cmd.Context(), args[0])
+			if err != nil {
+				return fmt.Errorf("%w: %w", ErrRecord, err)
+			}
+			if err := writeMaps(s.Output, m); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "fetched the read map of %s into %s\n", m.Commit, s.Output)
+			return err //nolint:wrapcheck // a write to the caller's writer
+		},
+	}
+	fetch.Flags().StringP("output", "o", "", "Directory to write "+selection.ReadsFile+" into.\n"+
+		"Values: a path; it is created, and an existing read map in it is replaced.\n"+
+		"Default: none; the command refuses to run without it.\n"+
+		"When: always.")
+	return fetch
+}
+
+func newPublish(load func(*cobra.Command) (Settings, error)) *cobra.Command {
+	publish := &cobra.Command{
+		Use:   "publish -o <directory> --commit <commit> <maps directory>",
+		Short: "Rekey a landed run's read map to main's commit",
+		Long: "publish reads the read map a pull request's run recorded, whose tree main's\n" +
+			"commit now holds, and writes it into --output for that commit: its commit\n" +
+			"becomes --commit.",
+		Example: "  # The landed run's read map in landed/\n" +
+			"  infraweave-lab maps publish -o published --commit \"$GITHUB_SHA\" landed",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := load(cmd)
+			if err != nil {
+				return err
+			}
+			if s.Output == "" {
+				return ErrNoOutput
+			}
+			if s.Commit == "" {
+				return ErrNoCommit
+			}
+			m, err := selection.Load(args[0])
+			if err != nil {
+				return fmt.Errorf("%w: %w", ErrRecord, err)
+			}
+			Rekey(m, s.Commit)
+			if err := writeMaps(s.Output, m); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "published the read map of %s in %s\n", m.Commit, s.Output)
+			return err //nolint:wrapcheck // a write to the caller's writer
+		},
+	}
+	publish.Flags().StringP("output", "o", "", "Directory to write the published "+selection.ReadsFile+" into.\n"+
+		"Values: a path; it is created, and an existing read map in it is replaced.\n"+
+		"Default: none; the command refuses to run without it.\n"+
+		"When: always.")
+	publish.Flags().String("commit", "", "Main's commit the read map is published for.\n"+
+		"Values: a full 40-hex commit hash.\n"+
+		"Default: none; the command refuses to run without it.\n"+
+		"When: always; in CI, the pushed commit, $GITHUB_SHA.")
+	return publish
+}
+
+// Rekey moves the read map m to commit.
+func Rekey(m *selection.Maps, commit string) { m.Commit = commit }
+
+// writeMaps writes the read map m into dir, which it creates, refusing one
+// the plan could not read back.
+func writeMaps(dir string, m *selection.Maps) error {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	reads := &selection.Reads{Schema: selection.Schema, Commit: m.Commit, Reads: m.Reads}
+	raw, err := json.Marshal(reads)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	if _, err := selection.ParseReads(raw); err != nil {
+		return fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	if raw, err = evidence.MarshalJSON(reads); err != nil {
+		return fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	if err := evidence.WritePrivate(filepath.Join(dir, selection.ReadsFile), raw); err != nil {
+		return fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	return nil
+}

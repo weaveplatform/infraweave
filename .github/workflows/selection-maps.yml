@@ -5,10 +5,9 @@ name: go | Publish
 # points at. A push to main runs no test. It finds the landed pull
 # request's last successful quality-gate run whose merge commit has the
 # pushed commit's tree and publishes what that run recorded under the
-# pushed commit: its selection maps, joined with the selection misses
-# confirmed since the last publish, its coverage baseline, and each
-# system's Go build and test cache from the entries its jobs packed. It
-# then checks the newest published maps. A push no such run tested
+# pushed commit: its read map, its coverage baseline, and each system's
+# Go build and test cache from the entries its jobs packed. It then checks
+# the newest published read map. A push no such run tested
 # publishes nothing and says so: the next plans read the newest older maps
 # and diff from their commit, so what landed unpublished stays selected.
 # ref: docs/testing/README.md
@@ -132,60 +131,21 @@ jobs:
           gh run download "$RUN" --name "selection-maps-$MERGE" --dir "$RUNNER_TEMP/landed-maps"
           gh run download "$RUN" --name "coverage-baseline-$MERGE" --dir "$RUNNER_TEMP/landed-baseline"
 
-      # Joining a miss the maps already hold changes nothing, so the misses
-      # of every run since the last successful publish, with a week's
-      # margin for a publish that found no run, are joined, newest
-      # artifacts first, until one is older.
-      - name: Download the selection misses confirmed since the last publish
-        if: needs.find.outputs.run != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          last=$(gh api "repos/$GH_REPO/actions/workflows/selection-maps.yml/runs?branch=main&status=success&per_page=1" \
-            --jq '.workflow_runs[0].created_at // empty')
-          cutoff=$(jq -n --arg last "$last" 'if $last == "" then now - 90 * 86400 else ($last | fromdateiso8601) - 7 * 86400 end | floor')
-          mkdir -p "$RUNNER_TEMP/misses"
-          page=1
-          while :; do
-            json=$(gh api "repos/$GH_REPO/actions/artifacts?per_page=100&page=$page")
-            jq -r --argjson cutoff "$cutoff" '.artifacts[]
-              | select(.name | startswith("selector-misses-")) | select(.expired | not)
-              | select((.created_at | fromdateiso8601) >= $cutoff) | "\(.id) \(.name)"' <<<"$json" |
-              while read -r id name; do
-                gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$RUNNER_TEMP/misses/$name.zip"
-                unzip -q -d "$RUNNER_TEMP/misses/$name" "$RUNNER_TEMP/misses/$name.zip"
-              done
-            oldest=$(jq -r '.artifacts | last | .created_at // empty' <<<"$json")
-            if [ -z "$oldest" ] || [ "$(jq -n --arg t "$oldest" '$t | fromdateiso8601')" -lt "$cutoff" ]; then
-              break
-            fi
-            page=$((page + 1))
-          done
-
       - name: Publish under the pushed commit
         if: needs.find.outputs.run != ''
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
-          shopt -s nullglob
-          misses=()
-          for file in "$RUNNER_TEMP"/misses/*/misses.json; do
-            misses+=(--misses "$file")
-          done
-          "$lab" maps publish -o "$RUNNER_TEMP/selection-maps" --commit "$GITHUB_SHA" "${misses[@]}" "$RUNNER_TEMP/landed-maps"
+          "$lab" maps publish -o "$RUNNER_TEMP/selection-maps" --commit "$GITHUB_SHA" "$RUNNER_TEMP/landed-maps"
           "$lab" baseline publish -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" "$RUNNER_TEMP/landed-baseline"
-          echo "Published the selection maps, joined with ${#misses[@]} misses files, and the coverage baseline." >> "$GITHUB_STEP_SUMMARY"
+          echo "Published the read map and the coverage baseline." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the selection maps
         if: needs.find.outputs.run != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: selection-maps-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/selection-maps/reads.json
-            ${{ runner.temp }}/selection-maps/features.json
+          path: ${{ runner.temp }}/selection-maps/reads.json
           if-no-files-found: error
           retention-days: 90
 
@@ -199,8 +159,8 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      # The newest published maps, these or an older commit's: stale or
-      # incomplete maps fail here, on main, rather than in the next plan.
+      # The newest published read map, this or an older commit's: a stale
+      # or incomplete one fails here, on main, rather than in the next plan.
       - name: Check the published maps
         env:
           GH_TOKEN: ${{ github.token }}

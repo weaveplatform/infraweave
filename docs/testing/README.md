@@ -147,39 +147,38 @@ entries the landed run used or wrote and every output those entries name,
 so a package that reran there replays in the next pull request.
 
 **`infraweave-lab plan` decides the rest.** One selector reads the diff
-and prints one plan for what the cache cannot see: the feature files
-`TestAccFeatures` runs, grouped by partition, the suites, the images and
-FIPS. It also decides whether each Go job runs at all. Each entry carries
+and prints one plan for what the cache cannot see: the parallel job
+partitions `TestAccFeatures` runs, the capability profiles, the images
+and FIPS. It also decides whether each Go job runs at all. Each entry carries
 the reason it was selected. CI fans out from the plan, and a developer
 runs the same command locally.
 
-`infraweave-lab plan measure` replays recent product commits against the plan;
-its result, and whether the feature coverage map earns its keep, is in
-[the selection measurement](../implementation/selection-measurement.md).
-
 - **Base.** The plan diffs the pull request's head against its merge-base
-  with `main`. It reads the maps recorded at that merge-base, or the
-  newest of its 50 first parents that has them.
-- **Features.** Main's runs record each feature's coverage, with one
-  `GOCOVERDIR` per feature. A changed package selects every feature that
-  covers it. A changed feature file or step package selects its features.
-  Selected features run in their partitions' jobs; a partition with
-  nothing selected does not start. A feature whose scenarios all run in
-  labs has no entry, since only a pull request partition's run records
-  features.
+  with `main`. It reads the read map recorded at that merge-base, or the
+  newest of its 50 first parents that has one.
+- **Parallel job partitions.** The plan selects whole parallel job
+  partitions; nothing is recorded per feature. A changed feature file
+  selects each parallel job partition that places one of its gherkin
+  feature scenarios. Every parallel job partition is selected by a change
+  to another file of the features' test binary's directory, to a package
+  the features' test binary links, to a package a shipped binary under
+  `cmd/` links, since the harness builds and runs those binaries, or to a
+  file the features' test binary read, as main's read map records. A
+  package neither binary links selects none. A selected parallel job
+  partition runs whole; one with nothing selected does not start. The
+  grain follows [the selection measurement](../implementation/selection-measurement.md):
+  the median product commit selected every feature at feature grain too.
 - **Suites.** Each suite file declares its `provisionedTestInfrastructure`
   (`local-testcontainers`, `local-docker-services`, `local-k3s-cluster`,
   `hosted-vcs-providers` or `managed-cloud-platform`) and
   the Terraform `roots` it applies. A suite whose infrastructure
   runs on the runner (`local-testcontainers`, `local-docker-services` or
   `local-k3s-cluster`) is
-  selected when it runs a selected feature, or when its suite file, a
+  selected when it runs a changed feature file, or when its suite file, a
   listed root, or its infrastructure's package or a package that one links
-  changes. A suite on `local-docker-services` or `local-k3s-cluster` runs against a
-  deployment whose servers are not the harness's subprocesses, so its
-  coverage has no feature: its run records the suite's own entry, and it
-  is also selected when that entry covers a changed package or the map
-  has none. A suite whose `target` is `deployed` runs the server image,
+  changes. One that runs gherkin feature scenarios is also selected by a
+  change the features' test binary or a shipped binary under `cmd/`
+  links, or the features' test binary read. A suite whose `target` is `deployed` runs the server image,
   so it is also selected when the plan selects `server-image` or
   `internal/devtools/lab/deployedserver`, which deploys that image, or a
   package it links changes. A suite that needs outside infrastructure is
@@ -209,32 +208,32 @@ its result, and whether the feature coverage map earns its keep, is in
 - **Non-Go files.** Tests read repository files only through
   `test/repofiles` (see [unit.md](unit.md#repository-reads)). A package
   whose tests read a changed file runs again through the cache. A file the
-  acceptance test binary read selects every feature, as main's read map
-  records. A diagram-only change reruns docscheck, whose tests read the
+  acceptance test binary read selects every parallel job partition, as
+  main's read map records. A diagram-only change reruns docscheck, whose tests read the
   diagrams. A path nothing reads selects nothing.
 - **Everything.** The plan selects everything when any of these change or
   are missing: `go.mod` or `go.sum`, the `Makefile`, `.github/workflows/`,
   `.golangci.yml`, `.testcoverage.yml`, the capability profile files in
   `test/lab/hosting-environments`, the selector itself (`internal/devtools/lab/plan`,
-  `tools/infraweave-lab`), or the selection maps. Anything the plan
+  `tools/infraweave-lab`), or the read map. Anything the plan
   cannot attribute also selects everything: a base or head that does not
   resolve, a `go list` failure, a feature it cannot parse or place.
-  Everything is every feature, every runner-local suite, every image,
+  Everything is every parallel job partition, every runner-local suite, every image,
   FIPS and every Go job, each with the rule as its reason; Go's cache
   still decides the packages. None of these is an error exit.
 
-The plan is JSON, `schema: 2`; `infraweave-lab` refuses a plan of another
+The plan is JSON, `schema: 3`; `infraweave-lab` refuses a plan of another
 schema:
 
 ```json
 {
-  "schema": 2,
+  "schema": 3,
   "base": "<merge-base commit>",
   "head": "worktree",
-  "maps": "<commit the maps were recorded at, or null>",
+  "maps": "<commit the read map was recorded at, or null>",
   "everything": null,
-  "features": {"parallelJobPartitions": [{"name": "core", "entries": [{"name": "features/<area>/<topic>.feature", "reasons": ["..."]}]}]},
-  "capabilityProfiles": {"entries": [{"name": "local-machine/policy-workflows", "reasons": ["runs selected feature features/..."]}]},
+  "features": {"parallelJobPartitions": [{"name": "core", "reasons": ["the shipped binary ./cmd/infraweave links ..."]}]},
+  "capabilityProfiles": {"entries": [{"name": "local-machine/policy-workflows", "reasons": ["the shipped binary ./cmd/infraweave links ..."]}]},
   "images": {"entries": [{"name": "server-image", "reasons": ["the server binary links ..."]}]},
   "fips": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go, whose package imports crypto/aes, crypto/cipher"]},
   "go": {
@@ -250,10 +249,9 @@ schema:
 "detail": "..."}`. Without FIPS, `fips` is `{"selected": false,
 "reasons": [], "reason": "..."}`, and so is each Go job it skips.
 `--format text` prints the same, and
-`--explain <feature|capability-profile|image|fips|tests|build|lint|workers|path>`
+`--explain <parallel job partition|capability-profile|image|fips|tests|build|lint|workers|path>`
 prints the chain of reasons behind an entry.
-The maps' formats are in [unit.md](unit.md#repository-reads) and
-[acceptance-process.md](acceptance-process.md#selection).
+The read map's format is in [unit.md](unit.md#repository-reads).
 
 A selection miss is a test the plan should have selected and did not.
 When a job of a pull request fails, and no newer push has superseded the
@@ -262,11 +260,11 @@ request's base, in the capability profile, parallel job partition and
 FIPS mode it failed in, and
 `infraweave-lab misses` compares the results. One that fails on the base
 too is a confirmed miss of an earlier change: `main` is red, and is fixed
-before anything else merges. The paths changed since the feature's last
-pass, which hold the change that broke it, join that feature's entry in
-the next maps `main` publishes, so the plan selects it when they change
-again. Each confirmed miss opens a `selector-miss` issue, labelled
-`area:testing` and `bug`, or comments on the open one. Nothing reruns on
+before anything else merges. Every confirmed miss is a bug in the
+selector, fixed in the selector's code so the change that broke it
+selects it; no path joins a map. Each confirmed miss opens a
+`selector-miss` issue, labelled `area:testing` and `bug`, or comments on
+the open one. Nothing reruns on
 a schedule to look for misses.
 
 ## The gate
@@ -315,19 +313,18 @@ grammar. The Go unit tests are named `go-unit-tests · <dimension>=<value>`.
   plan selects everything;
 - `coverage` merges the run's coverage with `main`'s baseline for what the
   run skipped, keyed `unit/<system>`, `go-acceptance-packages`,
-  `feature/<path>` and `capability-profile/<capability profile ID>`, and
+  `capability-profile/<capability profile ID>`, one per capability profile
+  and one per parallel job partition, and
   enforces 95% in total and 90% per package, as `.testcoverage.yml` sets.
 
 A job with nothing selected is skipped. `Quality gate` fails when any job
 it needs failed or was cancelled, and passes a skipped job only when the
 plan selected nothing for it.
 
-Every run records what the next plan reads: its partitions and its
-`local-docker-services` and `local-k3s-cluster` capability profiles run
-with `--record-features`,
-its `unit` and `go-acceptance-packages` jobs set `INFRAWEAVE_TEST_READS`,
-and the `maps` job joins them, with the maps of `main` for what the run
-skipped, into `selection-maps-<merge commit>`. The `coverage` job leaves
+Every run records what the next plan reads: its `unit` and
+`go-acceptance-packages` jobs set `INFRAWEAVE_TEST_READS`, and the `maps`
+job joins the reads, with the read map of `main` for what the cache
+replayed, into `selection-maps-<merge commit>`. The `coverage` job leaves
 the merged coverage as `coverage-baseline-<merge commit>`. A pull
 request's Actions cache is its own, so `unit`, `go-acceptance-packages`, `fips-unit` and
 the FIPS shards age the cache entries restored from `main` before their
@@ -337,14 +334,13 @@ entries name, into `go-cache-<kind>-<system>-<arch>-<job>` at their end
 
 On a push to `main`, `publish` finds the landed pull request's last
 passing run whose tree equals the pushed commit's, and publishes under
-the pushed commit its selection maps, joined with the selection misses
-confirmed since the last publish, its coverage baseline, and each
+the pushed commit its read map, its coverage baseline, and each
 system's Go build and test cache, unpacked from its jobs' packs on a
 runner of that system. It runs no test. It then runs `infraweave-lab maps
-check`, which fails when the newest published maps are stale or lack a
-feature file of `main`'s tree. A push no passing run tested publishes
+check`, which fails when the newest published read map is stale or
+lacks a tested package of `main`'s tree. A push no passing run tested publishes
 nothing and says so in its summary; the next plans read the newest older
-maps and diff from their commit, so what landed unpublished stays
+read map and diff from their commit, so what landed unpublished stays
 selected.
 
 ### Ruleset
@@ -369,7 +365,7 @@ the title, which the squash commit takes.
 | Scenario | Kind | Pull request | Push to `main` | Nightly | Weekly, pre-release, dispatch |
 |---|---|---|---|---|---|
 | [Unit](unit.md), three systems: `go-unit-tests · os=<system>` | `TestUnit` | every package, the cache skipping the unchanged | – | – | – |
-| [Parallel job partitions](acceptance-process.md): `local-machine · product-feature-acceptance · parallel-job-partition=<partition>` | `TestAcc` | selected features | – | – | stress: weekly when changed, and on dispatch; not approved |
+| [Parallel job partitions](acceptance-process.md): `local-machine · product-feature-acceptance · parallel-job-partition=<partition>` | `TestAcc` | selected parallel job partitions, run whole | – | – | stress: weekly when changed, and on dispatch; not approved |
 | [Go acceptance packages](acceptance-process.md): `local-machine · go-acceptance-packages` | `TestAcc` | every package, the cache skipping the unchanged | – | – | – |
 | [FIPS](acceptance-process.md#fips): `go-unit-tests · fips=true`, `local-machine · <capability profile> · fips=true[ · parallel-job-partition=<partition>]` | as above | when the plan selects FIPS | – | – | – |
 | [postgres-next](acceptance-process.md#postgres-next) | `TestAcc` | – | – | `core`, `identity`, native, when their inputs changed | – |
@@ -445,13 +441,13 @@ to the test harness alone:
 - **Deployment manifest.** `acceptance.json`, the one file the
   provisioned test infrastructure hands the gherkin feature scenarios,
   typed in `test/lab/deployment`.
-- **Plan.** `infraweave-lab plan`'s output: the features, platform
-  capability profiles, images and FIPS a change selects, each with its
+- **Plan.** `infraweave-lab plan`'s output: the parallel job partitions,
+  platform capability profiles, images and FIPS a change selects, each with its
   reason.
-- **Selection maps.** `features.json` and `reads.json`, recorded by each
-  pull request's run and published by `main`, which the plan reads.
-- **Coverage baseline.** `main`'s coverage per unit system, feature and
-  platform capability profile, which a pull request's gate merges for what
+- **Selection maps.** `reads.json`, the read map, recorded by each pull
+  request's run and published by `main`, which the plan reads.
+- **Coverage baseline.** `main`'s coverage per unit system, platform
+  capability profile and parallel job partition, which a pull request's gate merges for what
   it skipped.
 - **Selection miss.** A test the plan should have selected and did not,
   confirmed by its failing on `main`.
@@ -472,7 +468,8 @@ vocabulary; the pages above describe what runs today.
   profile files and the Terraform roots.
 - [scheduling-and-selection](../diagrams/test/scheduling-and-selection.drawio.svg):
   when each test dependency kind runs, and what decides each run: the Go
-  cache, the plan's feature map, capability profile selection or FIPS rule,
+  cache, the plan's parallel job partition selection, capability profile
+  selection or FIPS rule,
   or a change since the last pass.
 - [terraform-layout](../diagrams/test/terraform-layout.drawio.svg): the
   `test/terraform` tree, with the one-time roots' remote state.

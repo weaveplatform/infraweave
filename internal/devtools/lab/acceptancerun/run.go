@@ -14,10 +14,8 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/featuremap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/perpackage"
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
@@ -58,12 +56,6 @@ func (l Lab) Run(ctx context.Context, p testinfrastructure.Provisioner, o Option
 		return result, err
 	}
 	result.Revision, result.Dirty = revision, len(changed) > 0
-	if o.RecordFeatures && result.Dirty {
-		// The map is keyed by the commit, so coverage of anything else
-		// would be credited to code the commit does not hold.
-		return result, fmt.Errorf("%w: --record-features records the map of commit %s, and the working tree changes %s",
-			ErrOptions, revision, strings.Join(changed, ", "))
-	}
 	r := testinfrastructure.Run{Suite: o.Suite, Platform: o.Platform, Directory: o.Directory, Owner: journal.NewOwner(), Progress: l.Progress}
 	if r.Platform == "" {
 		r.Platform = o.Suite.ProvisionedTestInfrastructure
@@ -108,8 +100,8 @@ func (l Lab) Run(ctx context.Context, p testinfrastructure.Provisioner, o Option
 }
 
 // scenarios hands the scenarios the deployment of j and runs them, then
-// finishes the run on a platform that is a Finisher, before the feature
-// map is recorded from the run's coverage.
+// finishes the run on a platform that is a Finisher, before the census of
+// its cucumber report is checked.
 func (l Lab) scenarios(ctx context.Context, p testinfrastructure.Provisioner, r testinfrastructure.Run, j journal.Deployment, o Options, result *journal.Result) error {
 	d, err := p.Attach(ctx, j)
 	if err != nil {
@@ -152,22 +144,6 @@ func (l Lab) scenarios(ctx context.Context, p testinfrastructure.Provisioner, r 
 		return err
 	}
 	result.Census = c.Record()
-	file := filepath.Join(o.Directory, selection.FeaturesFile)
-	recorder := featuremap.Recorder{Commands: l.Commands, Go: l.Go, Dir: o.Root}
-	switch {
-	case inv.Record:
-		m, err := recorder.Record(ctx, inv.Cover, result.Revision, file)
-		if err != nil {
-			return err //nolint:wrapcheck // featuremap names the map
-		}
-		l.line(o.Suite.ID(), fmt.Sprintf("recorded %d features in %s", len(m.Features), file))
-	case inv.RecordCapabilityProfile:
-		m, err := recorder.RecordCapabilityProfile(ctx, inv.Cover, o.Suite.ID(), result.Revision, file)
-		if err != nil {
-			return err //nolint:wrapcheck // featuremap names the map
-		}
-		l.line(o.Suite.ID(), fmt.Sprintf("recorded suite %s covering %d packages in %s", o.Suite.ID(), len(m.CapabilityProfiles[o.Suite.ID()].Packages), file))
-	}
 	return nil
 }
 

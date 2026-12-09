@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -147,7 +146,6 @@ func TestUnitBuildRefusesWhatASuiteCannotRun(t *testing.T) {
 		"features for the packages suite":      {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Features: []string{"features/a.feature"}},
 		"the packages suite on a lab":          {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Platform: capabilityprofile.InfrastructureLocalDockerServices},
 		"a manifest for the packages suite":    {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Manifest: "/run/acceptance.json"},
-		"a feature record of packages":         {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), RecordFeatures: true},
 		"all for a features suite":             {Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), All: true},
 		"a feature outside the features":       {Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), Features: []string{"features/../go.mod"}},
 		"a directory":                          {Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), Features: []string{"features/auth"}},
@@ -159,36 +157,6 @@ func TestUnitBuildRefusesWhatASuiteCannotRun(t *testing.T) {
 		if _, err := acceptancerun.Build(o); !errors.Is(err, acceptancerun.ErrOptions) {
 			t.Errorf("%s: %v; want ErrOptions", name, err)
 		}
-	}
-}
-
-func TestUnitARecordedRunAsksTheHarnessForFeatureCoverage(t *testing.T) {
-	o := acceptancerun.Options{
-		Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), ParallelJobPartition: "identity", Root: "/repo", Directory: "/run",
-		Environ: []string{acceptancerun.EnvFeatureCoverage + "=1", "HOME=/home"},
-	}
-	plain, err := acceptancerun.Build(o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if plain.Record || slices.ContainsFunc(plain.Env, func(kv string) bool { return strings.HasPrefix(kv, acceptancerun.EnvFeatureCoverage+"=") }) {
-		t.Errorf("an unrecorded run records features: %+v", plain)
-	}
-	o.RecordFeatures = true
-	recorded, err := acceptancerun.Build(o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !recorded.Record || recorded.RecordCapabilityProfile || !slices.Contains(recorded.Env, acceptancerun.EnvFeatureCoverage+"=1") || !slices.Equal(recorded.Args, plain.Args) {
-		t.Errorf("a recorded run = %+v", recorded)
-	}
-	o.Platform, o.Manifest = capabilityprofile.InfrastructureLocalDockerServices, "/run/acceptance.json"
-	lab, err := acceptancerun.Build(o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if lab.Record || !lab.RecordCapabilityProfile || slices.ContainsFunc(lab.Env, func(kv string) bool { return strings.HasPrefix(kv, acceptancerun.EnvFeatureCoverage+"=") }) {
-		t.Errorf("a recorded lab run = %+v", lab)
 	}
 }
 

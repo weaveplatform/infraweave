@@ -2,7 +2,6 @@ package misses
 
 import (
 	"cmp"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +16,6 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 )
 
 // The files a job's results hold: a features run's cucumber report and
@@ -38,13 +36,8 @@ const (
 // Schema is the format of the misses file Output writes.
 const Schema = 1
 
-// ErrInput is returned for results, maps or a misses file the report
-// cannot read.
+// ErrInput is returned for results or a base the report cannot read.
 var ErrInput = errors.New("miss report")
-
-// Git runs git with args in the repository and returns its standard
-// output.
-type Git func(ctx context.Context, args ...string) (string, error)
 
 // Failure is a feature that failed in a pull request's run.
 type Failure struct {
@@ -65,17 +58,14 @@ type Failure struct {
 }
 
 // Miss is a confirmed selection miss: a feature that failed on the pull
-// request and on its base, so an earlier change broke it unselected.
+// request and on its base, so an earlier change broke it while no plan
+// selected it. It names how the pull request ran it, which the
+// selector-miss issue reports.
 type Miss struct {
-	Feature string `json:"feature"`
-	// Recorded is the commit whose run recorded the feature's entry in
-	// main's maps, its last pass, or empty when the maps hold none.
-	Recorded string `json:"recorded"`
-	// Paths are the paths changed between Recorded and the base, among
-	// them the change that broke the feature.
-	Paths []string `json:"paths"`
-	// Note says why Paths is empty.
-	Note string `json:"note,omitempty"`
+	Feature              string `json:"feature"`
+	CapabilityProfile    string `json:"capabilityProfile"`
+	ParallelJobPartition string `json:"parallelJobPartition,omitempty"`
+	FIPS                 bool   `json:"fips"`
 }
 
 // Output is the misses file: the confirmed misses of a run against Base.
@@ -100,9 +90,6 @@ type Inputs struct {
 	Results, BaseResults string
 	// Base is the commit the reruns tested.
 	Base string
-	// Maps holds main's features.json, which the pull request's plan read;
-	// empty when the plan found no maps.
-	Maps string
 }
 
 // Rerun is one run the base needs: the failed features of a capability
@@ -180,11 +167,8 @@ func Reruns(failures []Failure) []Rerun {
 }
 
 // Build reads the pull request's failures and the base's reruns, and
-// confirms as a miss each feature that failed on both. A miss's paths are
-// those changed between the feature's recorded commit in main's maps and
-// the base, through git; a feature main's maps lack, or a diff git cannot
-// make, leaves them empty with a note.
-func Build(ctx context.Context, git Git, in Inputs) (*Report, error) {
+// confirms as a miss each feature that failed on both.
+func Build(in Inputs) (*Report, error) {
 	if !commitPattern.MatchString(in.Base) {
 		return nil, fmt.Errorf("%w: base %q is not a full commit hash", ErrInput, in.Base)
 	}
@@ -195,18 +179,6 @@ func Build(ctx context.Context, git Git, in Inputs) (*Report, error) {
 	base, err := read(in.BaseResults)
 	if err != nil {
 		return nil, err
-	}
-	var features map[string]selection.Feature
-	if in.Maps != "" {
-		raw, err := os.ReadFile(filepath.Join(in.Maps, selection.FeaturesFile)) //nolint:gosec // the maps the caller names
-		if err != nil {
-			return nil, fmt.Errorf("%w: main's maps: %w", ErrInput, err)
-		}
-		m, err := selection.ParseFeatures(raw)
-		if err != nil {
-			return nil, fmt.Errorf("%w: main's maps: %w", ErrInput, err)
-		}
-		features = m.Features
 	}
 	r := &Report{Base: in.Base, Failures: failures, Misses: []Miss{}}
 	for i, f := range r.Failures {
@@ -222,73 +194,15 @@ func Build(ctx context.Context, git Git, in Inputs) (*Report, error) {
 			}
 		}
 		if r.Failures[i].Base == BaseFailed {
-			r.Misses = append(r.Misses, miss(ctx, git, f.Feature, features, in.Base))
+			r.Misses = append(r.Misses, Miss{Feature: f.Feature, CapabilityProfile: f.CapabilityProfile, ParallelJobPartition: f.ParallelJobPartition, FIPS: f.FIPS})
 		}
 	}
 	return r, nil
 }
 
-// miss confirms feature, with the paths changed since its last pass.
-func miss(ctx context.Context, git Git, feature string, features map[string]selection.Feature, base string) Miss {
-	m := Miss{Feature: feature, Paths: []string{}}
-	entry, ok := features[feature]
-	if !ok {
-		m.Note = "main's maps hold no entry for it, so nothing records its last pass"
-		return m
-	}
-	m.Recorded = entry.Commit
-	out, err := git(ctx, "diff", "--no-renames", "--name-only", "-z", entry.Commit, base)
-	if err != nil {
-		m.Note = fmt.Sprintf("git cannot compare %s with the base: %v", entry.Commit, err)
-		return m
-	}
-	for _, p := range strings.Split(out, "\x00") {
-		if p != "" {
-			m.Paths = append(m.Paths, p)
-		}
-	}
-	slices.Sort(m.Paths)
-	if len(m.Paths) == 0 {
-		m.Note = "no path changed since its last pass"
-	}
-	return m
-}
-
 // Output returns the misses file of r.
 func (r *Report) Output() Output {
 	return Output{Schema: Schema, Base: r.Base, Misses: r.Misses}
-}
-
-// ReadOutput reads and checks a misses file: its schema, a full base
-// commit, and each miss's clean relative feature and paths.
-func ReadOutput(file string) (*Output, error) {
-	raw, err := os.ReadFile(file) //nolint:gosec // a misses file the caller names
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInput, err)
-	}
-	var o Output
-	if err := json.Unmarshal(raw, &o); err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", ErrInput, file, err)
-	}
-	if o.Schema != Schema {
-		return nil, fmt.Errorf("%w: %s has schema %d; this reader decodes %d", ErrInput, file, o.Schema, Schema)
-	}
-	if !commitPattern.MatchString(o.Base) {
-		return nil, fmt.Errorf("%w: %s base %q is not a full commit hash", ErrInput, file, o.Base)
-	}
-	for _, m := range o.Misses {
-		for _, p := range append([]string{m.Feature}, m.Paths...) {
-			if !clean(p) {
-				return nil, fmt.Errorf("%w: %s path %q is not clean and relative", ErrInput, file, p)
-			}
-		}
-	}
-	return &o, nil
-}
-
-func clean(p string) bool {
-	return p != "" && p != "." && path.Clean(p) == p && !path.IsAbs(p) && !strings.HasPrefix(p, "../") && p != ".." &&
-		!strings.Contains(p, "\\")
 }
 
 // outcome is what one source's reports hold: each feature that ran, true
@@ -385,8 +299,9 @@ func features(raw []byte, into map[string]bool) error {
 }
 
 // WriteMarkdown writes the report for a job summary: each failed feature,
-// where it failed and what it did on the base, then each confirmed miss
-// with the paths that join its entry.
+// where it failed and what it did on the base, then each confirmed miss,
+// which makes main red and is a bug the selector's code is to be fixed
+// for.
 func (r *Report) WriteMarkdown(w io.Writer) error {
 	var b strings.Builder
 	b.WriteString("### Miss report\n\n")
@@ -404,21 +319,9 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 			fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", f.Feature, cmp.Or(f.CapabilityProfile, "unknown"), strings.Join(f.Sources, ", "), base)
 		}
 	}
-	const shown = 20
 	for _, m := range r.Misses {
-		fmt.Fprintf(&b, "\n`%s`", m.Feature)
-		if m.Note != "" {
-			fmt.Fprintf(&b, ": %s.\n", m.Note)
-			continue
-		}
-		fmt.Fprintf(&b, ", last passed at %s: %d paths changed since, which join its entry in the next maps main publishes:", m.Recorded, len(m.Paths))
-		for _, p := range m.Paths[:min(len(m.Paths), shown)] {
-			fmt.Fprintf(&b, " `%s`", p)
-		}
-		if len(m.Paths) > shown {
-			fmt.Fprintf(&b, " and %d more", len(m.Paths)-shown)
-		}
-		b.WriteString(".\n")
+		fmt.Fprintf(&b, "\n`%s` fails on the base %s too, so main is red, and no plan selected it for the change that broke it: "+
+			"fix the selector so that change selects it.\n", m.Feature, r.Base)
 	}
 	if _, err := io.WriteString(w, b.String()); err != nil {
 		return fmt.Errorf("print the report: %w", err)

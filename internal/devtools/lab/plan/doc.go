@@ -1,6 +1,7 @@
 // Package plan is infraweave-lab plan: it reads a change and prints the
-// one plan that CI and developers run from, the acceptance features,
-// runner-local suites and images the change selects, whether the FIPS
+// one plan that CI and developers run from, the pull-request parallel job
+// partitions of the product gherkin feature scenarios, the runner-local
+// capability profiles and images the change selects, whether the FIPS
 // shards run and which Go jobs run, each with its reasons, or everything
 // with the rule that forced it. Which packages the unit and native runs
 // test again is not in the plan: Go's test cache restored from main
@@ -11,36 +12,43 @@
 //
 // The change is the diff from the merge-base of HEAD and origin/main, or
 // --base, to the working tree, or to --head when it is the checked-out
-// commit. Fetched maps older than the base move the diff's start to their
-// commit: a commit between them landed without publishing, so its changes
-// are selected as the plan's own. The import graph is the union of go list's over linux, darwin
-// and windows, so OS-suffixed and build-tagged files count as their
-// package, and a changed path belongs to the package of its directory or
-// the nearest one above.
+// commit. A fetched read map older than the base moves the diff's start to
+// its commit: a commit between them landed without publishing, so its
+// changes are selected as the plan's own. The import graph is the union of
+// go list's over linux, darwin and windows, so OS-suffixed and build-tagged
+// files count as their package, and a changed path belongs to the package
+// of its directory or the nearest one above.
 //
-// A feature is selected when its file changes, when the feature map
-// records it covering a changed package, when a step package it uses links
-// one, or when the features' test binary links one outside the step
-// packages or reads a changed path; a feature the map lacks is selected
-// too, unless its scenarios all run in labs, which no pull request
-// partition's run records. The features' test binary is the one package whose recorded reads
-// select features: a file it read, a path below a directory it walked,
-// or, when it listed the root ("."), a path directly at the root that the
-// change adds or deletes, both sides of a rename included. Features are
-// grouped by the pull request partitions their scenarios run in. A suite
-// is selected only when its platform runs on the runner, and then when it
-// runs a selected feature, a root it applies changes, or its platform's
-// package under internal/devtools/lab is or links a changed package; on
-// local-testcontainers that last selects the features the suite runs, as the
-// partitions' jobs run them. A suite on local-docker-services or local-k3s-cluster,
-// whose deployment's servers are not the harness's subprocesses, records
-// its whole run as its own entry in the feature map, and is selected
-// when that entry covers a changed package or the map has none. A suite
-// of target deployed runs the server image, so it is also selected with
-// server-image, or when internal/devtools/lab/deployedserver is or links a
-// changed package. runner-images follows the paths of deploy/images that
-// build an image; server-image follows deploy/infraweave-image and the
-// packages cmd/infraweave links.
+// A pull-request parallel job partition is selected, and then runs whole,
+// when a changed feature file places one of its gherkin feature scenarios
+// there by its tags, and every one is selected when a change reaches what
+// every gherkin feature scenario runs: a file of the features' test
+// binary's directory other than a feature file, a package that binary
+// links with its tests, step packages included, a package a main package
+// under cmd links, since the features run those binaries as subprocesses
+// without linking them, or a path the read map records the features' test
+// binary reading: a file it read, a path below a directory it walked, or,
+// when it listed the root ("."), a path directly at the root that the
+// change adds or deletes, both sides of a rename included. The features'
+// test binary is the one package whose recorded reads select anything
+// beyond the Go tests. A change to the local testcontainers
+// infrastructure's package, or a package it links, selects every parallel
+// job partition too, since the capability profile placed in them runs on
+// it.
+//
+// A capability profile is selected only when its provisioned test
+// infrastructure runs on the runner, and then, when it runs gherkin feature
+// scenarios, for every change that selects every parallel job partition,
+// for a changed feature file one of whose gherkin feature scenarios it
+// runs, and, when it is placed in the parallel job partitions, for each
+// selected one. Any capability profile is also selected when a root it
+// applies changes or its infrastructure's package under
+// internal/devtools/lab is or links a changed package. A capability
+// profile of target deployed runs the server image, so it is also selected
+// with server-image, or when internal/devtools/lab/deployedserver is or
+// links a changed package. runner-images follows the paths of
+// deploy/images that build an image; server-image follows
+// deploy/infraweave-image and the packages cmd/infraweave links.
 // FIPS is selected when a changed path belongs to a package whose own code
 // or tests import crypto, crypto/..., golang.org/x/crypto or
 // golang.org/x/crypto/... directly; a dependency change reaches FIPS
@@ -54,16 +62,16 @@
 //
 // Everything is selected, never as an error exit, when a path on the
 // closed list changes (go.mod, go.sum, the Makefile, the workflows, the
-// lint and coverage configuration, the suite files and the selector
-// itself), the base or head does not resolve, go list fails, a feature
-// cannot be read or placed, or the maps are missing, of another schema,
-// undecodable or of two commits. Every section then lists all its entries,
-// and FIPS and every Go job are selected.
+// lint and coverage configuration, the capability profile files and the
+// selector itself), the base or head does not resolve, go list fails, a
+// feature cannot be read or placed, or the read map is missing, of another
+// schema or undecodable. Every section then lists all its entries, and
+// FIPS and every Go job are selected.
 //
 // # Input and output
 //
 // Plan runs git and go list in the repository, reads the feature files
-// under test/acceptance/features, and reads the maps from --maps or
+// under test/acceptance/features, and reads the read map from --maps or
 // downloads the selection-maps-<commit> artifact of the merge-base, or of
 // the newest of its 50 first-parent ancestors that has one and a
 // coverage-baseline-<commit> artifact beside it, through gh.
@@ -71,17 +79,11 @@
 // of reasons for one entry, fips or a changed path, to standard output.
 // Nothing is written to the repository.
 //
-// Measure, the plan measure command, replays the last product commits of
-// the checked-out history against the current import graph and one set of
-// maps, and prints a markdown table of what the plan selects for each,
-// with a pass or fail verdict on the feature coverage map. It reads the
-// commits with git and writes nothing but the table.
-//
 // # Dependencies
 //
 // cobra for the command, whose settings infraweave-lab loads; the
-// subpackages graph, maps and repo for go list, the maps and git;
-// test/lab/capabilityprofile for the capability profiles and partitions;
-// the gherkin parser and Cucumber tag expressions to place scenarios and
-// match capability profiles' tags.
+// subpackages graph, maps and repo for go list, the read map and git;
+// test/lab/capabilityprofile for the capability profiles and parallel job
+// partitions; the gherkin parser and Cucumber tag expressions to place
+// gherkin feature scenarios and match capability profiles' tags.
 package plan

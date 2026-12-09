@@ -100,8 +100,7 @@ func fixtureMaps(t *testing.T) string {
 	return abs
 }
 
-// names are a section's entry names, or a features section's
-// partition:feature pairs.
+// names are a section's entry names, without the fixture module.
 func names(entries []Entry) []string {
 	out := make([]string, 0, len(entries))
 	for _, e := range entries {
@@ -110,12 +109,5 @@ func names(entries []Entry) []string {
 	return out
 }
 
-func featureNames(f FeaturesSection) []string {
-	out := []string{}
-	for _, q := range f.ParallelJobPartitions {
-		for _, e := range q.Entries {
-			out = append(out, q.Name+":"+e.Name)
-		}
-	}
-	return out
-}
+// partitionNames are the names of the selected parallel job partitions.
+func partitionNames(f FeaturesSection) []string { return names(f.ParallelJobPartitions) }

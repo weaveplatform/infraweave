@@ -14,9 +14,9 @@ import (
 )
 
 // everythingFiles and everythingDirs are the closed run-everything list:
-// the build, the workflows, the lint and coverage gates, the suite files
-// and the selector itself. Every other path selects only what reads,
-// links, covers or applies it.
+// the build, the workflows, the lint and coverage gates, the capability
+// profile files and the selector itself. Every other path selects only what
+// reads, links, places or applies it.
 var (
 	everythingFiles = []string{"go.mod", "go.sum", "Makefile", ".golangci.yml", ".testcoverage.yml"}
 	everythingDirs  = []string{".github/workflows", "test/lab/hosting-environments", "internal/devtools/lab/plan", "tools/infraweave-lab"}
@@ -33,11 +33,14 @@ const (
 	serverImageDir = "deploy/infraweave-image"
 	// serverBinaryDir is the package the server image ships.
 	serverBinaryDir = "cmd/infraweave"
-	// platformsDir holds each platform's package, named for the platform,
-	// which infraweave-lab runs a suite through.
+	// shippedBinariesDir holds the main packages infraweave ships, which the
+	// features' harness builds and runs as subprocesses.
+	shippedBinariesDir = "cmd"
+	// platformsDir holds the package of each provisioned test infrastructure,
+	// named for it, which infraweave-lab runs a capability profile through.
 	platformsDir = "internal/devtools/lab"
 	// deployedPackage is the package below platformsDir that deploys the
-	// server a suite of target deployed runs against.
+	// server a capability profile of target deployed runs against.
 	deployedPackage = "deployedserver"
 )
 
@@ -70,12 +73,12 @@ type cause struct {
 	chain []string
 	// files are the changed paths the cause rests on.
 	files []string
-	// via names the entry whose causes continue this one: a suite's
-	// selected feature.
+	// via names the entry whose causes continue this one: a capability
+	// profile's selected parallel job partition or image.
 	via string
 }
 
-// input is everything selection reads. A nil graph, maps or features
+// input is everything selection reads. A nil graph, read map or features
 // comes with the rule that explains it.
 type input struct {
 	base, head string
@@ -113,8 +116,8 @@ type selected struct {
 	src     map[string][]string
 	own     map[string][]string
 	srcPkgs []string
-	// featured are the selected features, by path.
-	featured map[string]bool
+	// featureRunCauses caches featureRun once computed.
+	featureRunCauses *[]cause
 	// labPackages caches labPackageCauses by package.
 	labPackages map[string][]cause
 }
@@ -149,7 +152,7 @@ var infrastructurePackages = map[capabilityprofile.Infrastructure]string{
 func choose(in input) (*Plan, error) {
 	p := &Plan{
 		Schema: Schema, Base: in.base, Head: in.head,
-		Features: FeaturesSection{ParallelJobPartitions: []ParallelJobPartition{}}, CapabilityProfiles: Section{Entries: []Entry{}},
+		Features: FeaturesSection{ParallelJobPartitions: []Entry{}}, CapabilityProfiles: Section{Entries: []Entry{}},
 		Images: Section{Entries: []Entry{}}, FIPS: Verdict{Reasons: []string{}},
 		Go: Go{
 			Tests: Verdict{Reasons: []string{}}, Build: Verdict{Reasons: []string{}},
@@ -161,8 +164,7 @@ func choose(in input) (*Plan, error) {
 		p.Maps = &in.maps.Commit
 	}
 	s := &selected{
-		in: in, plan: p, src: map[string][]string{}, own: map[string][]string{},
-		featured: map[string]bool{}, labPackages: map[string][]cause{},
+		in: in, plan: p, src: map[string][]string{}, own: map[string][]string{}, labPackages: map[string][]cause{},
 	}
 	for _, rule := range []*Everything{in.revision, pathRule(in.changed), in.goList, in.featErr, in.mapsErr} {
 		if rule != nil {
@@ -172,7 +174,7 @@ func choose(in input) (*Plan, error) {
 		}
 	}
 	s.changes()
-	if err := s.selectFeatures(); err != nil {
+	if err := s.selectParallelJobPartitions(); err != nil {
 		return nil, err
 	}
 	s.images()
@@ -188,12 +190,9 @@ func choose(in input) (*Plan, error) {
 // everything fills every section with all its entries and selects FIPS.
 func (s *selected) everything() {
 	c := cause{text: "everything: " + s.plan.Everything.Rule}
-	for _, f := range s.in.features {
-		s.featured[f.path] = true
-		s.featureEntry(f, []cause{c})
-	}
-	if s.in.features == nil {
-		s.plan.Features.Reason = "the features could not be read; everything runs"
+	for _, q := range s.in.catalog.Placement().ParallelJobPartitions {
+		s.add(partitionPrefix+q.Name, c)
+		s.plan.Features.ParallelJobPartitions = append(s.plan.Features.ParallelJobPartitions, Entry{Name: q.Name, Reasons: []string{c.text}})
 	}
 	for _, st := range s.in.catalog.Definitions() {
 		if st.ProvisionedTestInfrastructure.RunnerLocal() {
@@ -218,22 +217,6 @@ func (s *selected) selectFIPS(cs []cause) {
 	s.add(fipsKey, cs...)
 	s.plan.FIPS.Selected = true
 	s.plan.FIPS.Reasons = append(s.plan.FIPS.Reasons, reasons(cs)...)
-}
-
-func (s *selected) featureEntry(f feature, cs []cause) {
-	s.add("feature:"+f.path, cs...)
-	for _, name := range f.pullRequestPartitions(s.in.catalog.Placement()) {
-		i := slices.IndexFunc(s.plan.Features.ParallelJobPartitions, func(q ParallelJobPartition) bool { return q.Name == name })
-		if i < 0 {
-			s.plan.Features.ParallelJobPartitions = append(s.plan.Features.ParallelJobPartitions, ParallelJobPartition{Name: name})
-			i = len(s.plan.Features.ParallelJobPartitions) - 1
-		}
-		s.plan.Features.ParallelJobPartitions[i].Entries = append(s.plan.Features.ParallelJobPartitions[i].Entries, Entry{Name: f.path, Reasons: reasons(cs)})
-	}
-	order := s.in.catalog.Placement().Names()
-	slices.SortStableFunc(s.plan.Features.ParallelJobPartitions, func(a, b ParallelJobPartition) int {
-		return slices.Index(order, a.Name) - slices.Index(order, b.Name)
-	})
 }
 
 // changes sorts the changed paths by the package that owns them: a source
@@ -285,93 +268,105 @@ func (s *selected) linked(links map[string]string, self, text string) []cause {
 	return cs
 }
 
-// selectFeatures selects each feature whose file changed, that covers a
-// changed package, whose step packages link one, or whose test binary
-// does outside the step packages or reads a changed path. A feature absent
-// from the map is selected, since nothing records what it covers. The
-// features' test binary is the one package whose recorded reads the plan
-// consults: Go's test cache reruns any other package whose tests read a
-// changed file.
-func (s *selected) selectFeatures() error {
-	g, m := s.in.graph, s.in.maps
-	steps := map[string]bool{}
-	for _, f := range m.Features {
-		for _, st := range f.Steps {
-			steps[st] = true
-		}
+// selectParallelJobPartitions selects each pull-request parallel job
+// partition that places a gherkin feature scenario of a changed feature
+// file, and every one for a change that reaches whatever the features run
+// (featureRun) or the local testcontainers infrastructure that a
+// capability profile placed in them runs on. A selected parallel job
+// partition runs whole.
+func (s *selected) selectParallelJobPartitions() error {
+	placement := s.in.catalog.Placement()
+	run := s.featureRun()
+	local, err := s.onLocalTestcontainers()
+	if err != nil {
+		return err
 	}
-	var runner []cause
-	for _, pkg := range g.Packages() {
-		if pkg.Features {
-			for _, f := range s.own[pkg.ImportPath] {
-				// A feature file selects itself alone.
-				if under(f, path.Join(AcceptanceDir, "features")) && strings.HasSuffix(f, ".feature") {
-					continue
-				}
-				runner = append(runner, cause{text: "changed " + f + " of the features' test binary", files: []string{f}})
-			}
-			runner = append(runner, s.linked(g.Links(pkg.ImportPath, true, steps), "", "the features' test binary links ")...)
-			runner = append(runner, s.read(pkg.Dir, "the features' test binary ")...)
-		}
-	}
-	for _, f := range s.in.features {
+	for _, q := range placement.ParallelJobPartitions {
 		var cs []cause
-		if slices.Contains(s.in.changed, f.repoPath()) {
-			cs = append(cs, cause{text: "changed " + f.repoPath(), files: []string{f.repoPath()}})
-		}
-		// A feature whose scenarios all run in labs has no entry: only a
-		// pull request partition's run records features, and the suite
-		// that runs it in the gate records its own entry.
-		mf, ok := m.Features[f.path]
-		if !ok && len(f.pullRequestPartitions(s.in.catalog.Placement())) > 0 {
-			cs = append(cs, cause{text: "absent from the feature map recorded at " + m.Commit})
-		}
-		for _, c := range mf.Packages {
-			if files, ok := s.src[c]; ok {
-				cs = append(cs, cause{text: "covers " + c + " (recorded)", chain: []string{c}, files: files})
+		for _, f := range s.in.features {
+			if s.changedFeature(f) && slices.Contains(f.pullRequestPartitions(placement), q.Name) {
+				cs = append(cs, cause{text: "changed " + f.repoPath() + ", which places a gherkin feature scenario here", files: []string{f.repoPath()}})
 			}
 		}
-		for _, st := range mf.Steps {
-			if g.Package(st) != nil {
-				cs = append(cs, s.linked(g.Links(st, false, nil), st, "uses step package "+st+", which links ")...)
-				if files, ok := s.src[st]; ok {
-					cs = append(cs, cause{text: "uses step package " + st, chain: []string{st}, files: files})
-				}
-			}
-		}
-		for _, p := range mf.Paths {
-			for _, c := range s.in.changed {
-				if under(c, p) {
-					cs = append(cs, cause{text: "changed " + c + ", which a confirmed selection miss joined to its entry (recorded)", files: []string{c}})
-				}
-			}
-		}
-		cs = append(cs, runner...)
-		local, err := s.onLocalTestcontainers(f)
-		if err != nil {
-			return err
-		}
+		cs = append(cs, run...)
 		cs = append(cs, local...)
 		if len(cs) > 0 {
-			s.featured[f.path] = true
-			s.featureEntry(f, cs)
+			s.add(partitionPrefix+q.Name, cs...)
+			s.plan.Features.ParallelJobPartitions = append(s.plan.Features.ParallelJobPartitions, Entry{Name: q.Name, Reasons: reasons(cs)})
 		}
 	}
 	return nil
 }
 
-// onLocalTestcontainers is a cause for each changed package the local
-// testcontainers infrastructure's package is or links, through each
-// capability profile on that infrastructure that runs f: the partitions'
-// jobs, which run f's profile, are what select a local testcontainers
-// profile.
-func (s *selected) onLocalTestcontainers(f feature) ([]cause, error) {
+// changedFeature reports whether f's file is among the changed paths.
+func (s *selected) changedFeature(f feature) bool { return slices.Contains(s.in.changed, f.repoPath()) }
+
+// isFeatureFile reports whether p is a feature file of the features' test
+// binary, which selects only the parallel job partitions that place it.
+func isFeatureFile(p string) bool {
+	return under(p, path.Join(AcceptanceDir, "features")) && strings.HasSuffix(p, ".feature")
+}
+
+// featureRun is a cause for each change that reaches what every gherkin
+// feature scenario runs, so it selects every parallel job partition and
+// every capability profile that runs gherkin feature scenarios: a file of
+// the features' test binary's directory other than a feature file, a
+// package that binary links with its tests, step packages included, a path
+// it read, and a package that a binary under cmd links. The features run
+// those binaries as subprocesses, and in run containers, without linking
+// them, so the import graph of cmd is the only record of what they run.
+// It is computed once.
+func (s *selected) featureRun() []cause {
+	if s.featureRunCauses != nil {
+		return *s.featureRunCauses
+	}
+	g := s.in.graph
 	var cs []cause
-	for _, st := range s.in.catalog.Definitions() {
-		if st.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureLocalTestcontainers || st.Runs == capabilityprofile.RunsGoPackages {
+	for _, pkg := range g.Packages() {
+		if !pkg.Features {
 			continue
 		}
-		if runs, _ := f.runs(st, s.in.catalog.Placement()); !runs {
+		for _, f := range s.own[pkg.ImportPath] {
+			if !isFeatureFile(f) {
+				cs = append(cs, cause{text: "changed " + f + " of the features' test binary", files: []string{f}})
+			}
+		}
+		cs = append(cs, s.linked(g.Links(pkg.ImportPath, true, nil), "", "the features' test binary links ")...)
+		cs = append(cs, s.read(pkg.Dir, "the features' test binary ")...)
+	}
+	for _, bin := range s.shippedBinaries() {
+		if files, ok := s.src[bin.ImportPath]; ok {
+			cs = append(cs, cause{text: "the shipped binary " + bin.ImportPath + " changed", chain: []string{bin.ImportPath}, files: files})
+		}
+		cs = append(cs, s.linked(g.Links(bin.ImportPath, false, nil), bin.ImportPath, "the shipped binary "+bin.ImportPath+" links ")...)
+	}
+	s.featureRunCauses = &cs
+	return cs
+}
+
+// shippedBinaries are the packages under shippedBinariesDir: every main
+// package there, so a binary added later is covered without a list to
+// keep. A package there that is not a main package only widens the
+// selection.
+func (s *selected) shippedBinaries() []*graph.Package {
+	var out []*graph.Package
+	for _, pkg := range s.in.graph.Packages() {
+		if under(pkg.Dir, shippedBinariesDir) {
+			out = append(out, pkg)
+		}
+	}
+	return out
+}
+
+// onLocalTestcontainers is a cause for each changed package the local
+// testcontainers infrastructure's package is or links, through each
+// capability profile on that infrastructure placed in the parallel job
+// partitions: their jobs run its gherkin feature scenarios on it, so they
+// are what select it.
+func (s *selected) onLocalTestcontainers() ([]cause, error) {
+	var cs []cause
+	for _, st := range s.in.catalog.Definitions() {
+		if st.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureLocalTestcontainers || !inParallelJobPartitions(st) {
 			continue
 		}
 		causes, err := s.infrastructureCauses(st.ProvisionedTestInfrastructure)
@@ -379,11 +374,27 @@ func (s *selected) onLocalTestcontainers(f feature) ([]cause, error) {
 			return nil, err
 		}
 		for _, c := range causes {
-			c.text = "suite " + st.ID() + " runs it, and " + c.text
+			c.text = "capability profile " + st.ID() + " runs it, and " + c.text
 			cs = append(cs, c)
 		}
 	}
 	return cs, nil
+}
+
+// PlacedInParallelJobPartitions reports whether st runs the gherkin
+// feature scenarios of the pull-request parallel job partitions, each of
+// which its run takes whole, rather than those of a capability profile tag
+// group or a tag expression.
+func PlacedInParallelJobPartitions(st capabilityprofile.Definition) bool {
+	return st.Runs != capabilityprofile.RunsGoPackages && st.GherkinPlacement == capabilityprofile.PlacementParallelJobPartitions
+}
+
+// inParallelJobPartitions reports whether st may run a gherkin feature
+// scenario of a pull-request parallel job partition: one placed there, or
+// one with no placement, which a tag expression filters from them.
+func inParallelJobPartitions(st capabilityprofile.Definition) bool {
+	return st.Runs != capabilityprofile.RunsGoPackages &&
+		(st.GherkinPlacement == "" || st.GherkinPlacement == capabilityprofile.PlacementParallelJobPartitions)
 }
 
 // infrastructureCauses is a cause for each changed package that the
@@ -415,11 +426,10 @@ func (s *selected) labPackageCauses(name, role string) []cause {
 	return cs
 }
 
-// deployedCauses select a suite of target deployed, which runs the server
-// image the pull request builds and the package that deploys it: the
-// server image's selection, and a change to that package or one it links.
-// Its own coverage, which the suite's map entry records, holds neither the
-// image's definition nor the lab's code.
+// deployedCauses select a capability profile of target deployed, which
+// runs the server image the pull request builds and the package that
+// deploys it: the server image's selection, and a change to that package or
+// one it links.
 func (s *selected) deployedCauses() []cause {
 	var cs []cause
 	if slices.ContainsFunc(s.plan.Images.Entries, func(e Entry) bool { return e.Name == ServerImage }) {
@@ -428,19 +438,11 @@ func (s *selected) deployedCauses() []cause {
 	return append(cs, s.labPackageCauses(deployedPackage, "the deployed server's package ")...)
 }
 
-// RecordsCapabilityProfile reports whether st records its own entry in the feature
-// map: a features suite that runs on the runner against a deployment,
-// whose servers are not the harness's subprocesses, so its run's coverage
-// has no feature. Every other features suite's features are recorded.
-func RecordsCapabilityProfile(st capabilityprofile.Definition) bool {
-	return st.Runs != capabilityprofile.RunsGoPackages && st.ProvisionedTestInfrastructure.RunnerLocal() &&
-		st.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureLocalTestcontainers
-}
-
-// suites selects each runner-local suite that runs a selected feature,
-// applies a changed Terraform root or runs on a platform whose package is
-// or links a changed package, and each that records its own entry when
-// the entry covers a changed package or the map has none.
+// suites selects each runner-local capability profile that a change to
+// what gherkin feature scenarios run reaches (featureRun), that runs a
+// gherkin feature scenario of a changed feature file or a selected
+// parallel job partition, that applies a changed Terraform root, or whose
+// provisioned test infrastructure's package is or links a changed package.
 func (s *selected) suites() error {
 	p := s.in.catalog.Placement()
 	for _, st := range s.in.catalog.Definitions() {
@@ -448,23 +450,20 @@ func (s *selected) suites() error {
 			continue
 		}
 		var cs []cause
-		if RecordsCapabilityProfile(st) {
-			e, ok := s.in.maps.CapabilityProfiles[st.ID()]
-			if !ok {
-				cs = append(cs, cause{text: "absent from the suite map recorded at " + s.in.maps.Commit})
-			}
-			for _, c := range e.Packages {
-				if files, ok := s.src[c]; ok {
-					cs = append(cs, cause{text: "covers " + c + " (recorded)", chain: []string{c}, files: files})
-				}
-			}
+		if st.Runs != capabilityprofile.RunsGoPackages {
+			cs = append(cs, s.featureRun()...)
 		}
 		for _, f := range s.in.features {
-			if !s.featured[f.path] {
+			if !s.changedFeature(f) {
 				continue
 			}
 			if runs, _ := f.runs(st, p); runs {
-				cs = append(cs, cause{text: "runs selected feature " + f.path, via: "feature:" + f.path})
+				cs = append(cs, cause{text: "runs a gherkin feature scenario of changed " + f.repoPath(), files: []string{f.repoPath()}})
+			}
+		}
+		if PlacedInParallelJobPartitions(st) {
+			for _, q := range s.plan.Features.ParallelJobPartitions {
+				cs = append(cs, cause{text: "runs selected parallel job partition " + q.Name, via: partitionPrefix + q.Name})
 			}
 		}
 		for _, r := range st.TerraformRoots {
@@ -474,7 +473,7 @@ func (s *selected) suites() error {
 				}
 			}
 		}
-		if st.Runs != capabilityprofile.RunsGoPackages && st.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureLocalTestcontainers {
+		if st.Runs != capabilityprofile.RunsGoPackages {
 			causes, err := s.infrastructureCauses(st.ProvisionedTestInfrastructure)
 			if err != nil {
 				return err
@@ -584,8 +583,7 @@ func (s *selected) goJobs() {
 	}
 }
 
-// emptyReasons explains each section that selected nothing. A change that
-// touches no path can still select a suite whose entry the map lacks.
+// emptyReasons explains each section that selected nothing.
 func (s *selected) emptyReasons() {
 	none := len(s.in.changed) == 0
 	set := func(empty bool, reason *string, text string) {
@@ -600,9 +598,12 @@ func (s *selected) emptyReasons() {
 	set(!s.plan.FIPS.Selected, &s.plan.FIPS.Reason,
 		"no changed path is in a package that imports a crypto/... or golang.org/x/crypto/... package")
 	set(len(s.plan.Features.ParallelJobPartitions) == 0, &s.plan.Features.Reason,
-		"no changed path is a feature or is covered or linked by one in a pull request partition")
-	set(len(s.plan.CapabilityProfiles.Entries) == 0, &s.plan.CapabilityProfiles.Reason,
-		"no runner-local suite runs a selected feature, covers a changed package, or applies a changed root or platform")
+		"no changed path is a feature file of a pull-request parallel job partition, or in, linked or read by the features' test binary or linked by a binary under cmd")
+	set(
+		len(s.plan.CapabilityProfiles.Entries) == 0,
+		&s.plan.CapabilityProfiles.Reason,
+		"no runner-local capability profile runs a changed feature file or a selected parallel job partition, runs what a change reaches, or applies a changed root or provisioned test infrastructure",
+	)
 	set(len(s.plan.Images.Entries) == 0, &s.plan.Images.Reason,
 		fmt.Sprintf("no changed path is under %s or %s, or linked by the server binary", runnerImagesDir, serverImageDir))
 	set(!s.plan.Go.Tests.Selected, &s.plan.Go.Tests.Reason,

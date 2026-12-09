@@ -1,5 +1,5 @@
 {
-  "schema": 2,
+  "schema": 3,
   "commit": "0123456789abcdef0123456789abcdef01234567",
   "reads": {
     "internal/devtools/docscheck": {

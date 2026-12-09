@@ -75,26 +75,26 @@ func writePlan(t *testing.T, p plan.Plan) string {
 	return file
 }
 
-// --plan keeps each partition with a selected feature, listing those
-// features; under --fips it keeps nothing unless the plan selects FIPS,
-// and then go-acceptance-packages beside those partitions. A plan that selects everything
-// keeps every shard.
-func TestUnitMatrixKeepsWhatThePlanSelects(t *testing.T) {
+// --plan keeps each parallel job partition the plan names, as a shard
+// that runs it whole and lists no features; under --fips it keeps nothing
+// unless the plan selects FIPS, and then go-acceptance-packages beside
+// those parallel job partitions. A plan that selects everything keeps
+// every shard.
+func TestUnitMatrixListsWholeParallelJobPartitions(t *testing.T) {
 	entry := func(name string) plan.Entry { return plan.Entry{Name: name, Reasons: []string{"changed"}} }
-	features := plan.FeaturesSection{ParallelJobPartitions: []plan.ParallelJobPartition{
-		{Name: "core", Entries: []plan.Entry{entry("features/a/one.feature"), entry("features/a/two.feature")}},
-		{Name: "runs", Entries: []plan.Entry{entry("features/runs/r.feature")}},
-		{Name: "identity"},
-	}}
+	features := plan.FeaturesSection{ParallelJobPartitions: []plan.Entry{entry("core"), entry("runs")}}
 	narrow := writePlan(t, plan.Plan{
 		Features: features,
 		FIPS:     plan.Verdict{Selected: true, Reasons: []string{"changed internal/x/x.go, whose package imports crypto/sha256"}},
 	})
 	out, errOut, code := run(t, "matrix", "--plan", narrow)
-	want := `{"include":[{"shard":"runs","capabilityProfile":"product-feature-acceptance","parallelJobPartition":"runs","timeout":75,"features":"features/runs/r.feature"},` +
-		`{"shard":"core","capabilityProfile":"product-feature-acceptance","parallelJobPartition":"core","timeout":75,"features":"features/a/one.feature,features/a/two.feature"}]}` + "\n"
+	want := `{"include":[{"shard":"runs","capabilityProfile":"product-feature-acceptance","parallelJobPartition":"runs","timeout":75},` +
+		`{"shard":"core","capabilityProfile":"product-feature-acceptance","parallelJobPartition":"core","timeout":75}]}` + "\n"
 	if code != 0 || out != want {
 		t.Errorf("matrix --plan = %q (%d, %s); want %q", out, code, errOut, want)
+	}
+	if strings.Contains(out, `"features"`) {
+		t.Errorf("matrix --plan lists features: %q", out)
 	}
 	out, _, _ = run(t, "matrix", "--fips", "--plan", narrow)
 	if !strings.HasPrefix(out, `{"include":[{"shard":"go-acceptance-packages","capabilityProfile":"go-acceptance-packages","timeout":75},{"shard":"runs"`) {
@@ -130,7 +130,7 @@ func TestUnitMatrixKeepsWhatThePlanSelects(t *testing.T) {
 		t.Errorf("matrix --fips with everything = %q", out)
 	}
 	t.Setenv("INFRAWEAVE_LAB_MATRIX_PLAN", narrow)
-	if out, _, _ := run(t, "matrix"); !strings.Contains(out, `"features":"features/runs/r.feature"`) {
+	if out, _, _ := run(t, "matrix"); out != want {
 		t.Errorf("INFRAWEAVE_LAB_MATRIX_PLAN is not matrix.plan: %q", out)
 	}
 	if _, errOut, code := run(t, "matrix", "--plan", filepath.Join(t.TempDir(), "missing.json")); code != 1 || !strings.Contains(errOut, "plan file") {
@@ -362,11 +362,7 @@ func TestUnitTheBaselineTreeKeepsCapabilityProfilesAndPartitions(t *testing.T) {
 			t.Errorf("the tree's parallel job partitions %v lack %s", tree.ParallelJobPartitions, want)
 		}
 	}
-	if slices.ContainsFunc(tree.ParallelJobPartitions, func(id string) bool { return strings.HasSuffix(id, "/vcs-provider-integration") }) ||
-		!slices.Contains(tree.Features, "features/stacks/stacks.feature") {
-		t.Errorf("the tree %+v keeps a capability profile tag group or lacks a feature", tree)
-	}
-	if _, err := baselineTree(t.TempDir()); err == nil {
-		t.Error("a tree without feature files loaded")
+	if slices.ContainsFunc(tree.ParallelJobPartitions, func(id string) bool { return strings.HasSuffix(id, "/vcs-provider-integration") }) {
+		t.Errorf("the tree %+v keeps a capability profile tag group", tree)
 	}
 }

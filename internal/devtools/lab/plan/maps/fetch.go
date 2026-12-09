@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// ArtifactPrefix names the GitHub Actions artifact that holds both maps
+// ArtifactPrefix names the GitHub Actions artifact that holds the read map
 // recorded at a commit: selection-maps-<full commit hash>.
 const ArtifactPrefix = "selection-maps-"
 
@@ -90,16 +90,18 @@ func Artifact(ctx context.Context, gh GH, name string) (int64, error) {
 	return 0, nil
 }
 
-// unpack parses the maps at the root of a zip archive.
+// unpack parses the read map at the root of a zip archive. An archive with
+// any other file is refused: the artifact is reads.json alone, so another
+// file means a writer this reader does not know.
 func unpack(archive []byte) (*Maps, error) {
 	zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrMaps, err)
 	}
-	files := map[string][]byte{}
+	var reads []byte
 	for _, f := range zr.File {
-		if f.Name != ReadsFile && f.Name != FeaturesFile {
-			continue
+		if f.Name != ReadsFile {
+			return nil, fmt.Errorf("%w: the artifact holds %s beside %s", ErrMaps, f.Name, ReadsFile)
 		}
 		rc, err := f.Open()
 		if err != nil {
@@ -110,14 +112,12 @@ func unpack(archive []byte) (*Maps, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s: %w", ErrMaps, f.Name, err)
 		}
-		files[f.Name] = raw
+		reads = raw
 	}
-	for _, name := range []string{ReadsFile, FeaturesFile} {
-		if files[name] == nil {
-			return nil, fmt.Errorf("%w: the artifact has no %s", ErrMaps, name)
-		}
+	if reads == nil {
+		return nil, fmt.Errorf("%w: the artifact has no %s", ErrMaps, ReadsFile)
 	}
-	return Parse(files[ReadsFile], files[FeaturesFile])
+	return Parse(reads)
 }
 
 // Command returns a GH that runs gh on PATH in dir, so {owner}/{repo}
