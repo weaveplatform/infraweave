@@ -1,6 +1,6 @@
 // Package cli is infraweave-image's command tree: bake, which builds the
 // bake file's targets through internal/devtools/image and loads or pushes
-// them. Every setting is a flag, an INFRAWEAVE_IMAGE_* environment
+// them, binaries and chart. Every setting is a flag, an INFRAWEAVE_IMAGE_* environment
 // variable or a key of the --config YAML file, in that order of
 // precedence; a file key that names no setting is refused. A command that
 // fails prints "infraweave-image: <error>" to standard error and exits 1.

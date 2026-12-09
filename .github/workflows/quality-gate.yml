@@ -1709,7 +1709,7 @@ jobs:
       - name: Package the chart pinned to a digest and lint it
         run: |
           image="ghcr.io/weaveplatform/infraweave-worker@sha256:$(sha256sum dist/SHA256SUMS | cut -c1-64)"
-          python3 deploy/infraweave-image/build.py chart --version 0.0.0-check --image "$image" --out charts
+          "$RUNNER_TEMP/bin/infraweave-image" chart --version 0.0.0-check --image "$image" --out charts
           chart=charts/infraweave-workers-0.0.0-check.tgz
           helm lint --strict "$chart" --set clusterID=check --set 'watchNamespaces={workers}'
           helm template check "$chart" --namespace workers --set clusterID=check --set 'watchNamespaces={workers}' \
