@@ -1,4 +1,4 @@
-# The Google Cloud identity of the managed cloud worker batches: one service
+# The Google Cloud identity of the managed cloud worker runs: one service
 # account that only the cloud-hosting-environments workflow, run from main
 # or from a cloud-run/ branch in the repository's managed-cloud-platform
 # environment, can impersonate, through GitHub's OIDC token. It builds GKE

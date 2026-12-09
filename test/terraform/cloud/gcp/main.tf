@@ -10,7 +10,7 @@
 # ref: docs/diagrams/test/cloudplatform/platform-google.drawio
 
 locals {
-  # Every name carries a short digest of the owner, so two batches in the
+  # Every name carries a short digest of the owner, so two runs in the
   # project never collide; the full owner is in the labels. A service
   # account ID allows 30 characters, which the whole owner would exceed.
   suffix = substr(sha256(var.ownership.owner), 0, 8)
@@ -33,7 +33,7 @@ locals {
 
   # Cloud KMS keeps a destroyed CryptoKey's record, labels included, for
   # good; with the owner label the cleanup's search would never read this
-  # batch absent.
+  # run absent.
   kms_labels = { for k, v in local.labels : k => v if k != "io_infraweave_lab_owner" }
 
   public_url = "https://${var.domain_name}"
@@ -68,7 +68,7 @@ resource "google_project_service" "apis" {
     "storage.googleapis.com",
   ], var.dns_managed_zone == null ? [] : ["dns.googleapis.com"]))
   service = each.value
-  # Other roots and batches in the project use the same APIs.
+  # Other roots and runs in the project use the same APIs.
   disable_on_destroy = false
 }
 
@@ -90,7 +90,7 @@ resource "time_sleep" "propagation" {
 # Network: a subnet Cloud Run egresses into directly, and private services
 # access, the peering Cloud SQL's private IP lives behind. Cloud Run keeps a
 # deleted service's egress addresses reserved in the subnet for one to two
-# hours, so destroying a subnet made here fails until then; a lab batch
+# hours, so destroying a subnet made here fails until then; a lab run
 # passes workers-identity/gcp's lasting network in network instead.
 
 resource "google_compute_network" "platform" {

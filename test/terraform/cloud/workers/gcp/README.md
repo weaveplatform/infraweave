@@ -128,13 +128,13 @@ The coordinator sets:
   `worker-artifacts` artifact of a `worker-artifacts.yml` run on `main`.
 
 So the file holds only what stays fixed across commits and publishes: the
-account, sizes and names. When this cloud hosts the batch's platform, the
+account, sizes and names. When this cloud hosts the run's platform, the
 file adds a `platform` section holding the variables of the
 [`google`](../../gcp) platform root. Another cloud's file may have one
 too, which is dropped unread, so one file per cloud serves every run: its own,
 where it hosts the platform, and the other clouds', where it does not.
 
-Three `e2-standard-4` nodes stay within the batch's 16 vCPU bound, and a
+Three `e2-standard-4` nodes stay within the run's 16 vCPU bound, and a
 100 GB `pd-balanced` boot disk leaves each node room for several 12 GiB runs once
 GKE's system and eviction reservations are taken; the deployment stage's
 check and `node_capacity` show the actual figure. The public endpoint must
@@ -228,4 +228,4 @@ While applied, in `europe-north1`: the regional cluster's management fee at
 $0.10 an hour, one to three `e2-standard-4` nodes at about $0.15 an hour each
 with their 100 GB `pd-balanced` disks, and Cloud NAT at a few cents an hour;
 roughly $0.30 to $0.60 an hour in all, before data processing and egress.
-Destroy both stages when the batch ends.
+Destroy both stages when the run ends.

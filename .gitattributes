@@ -43,3 +43,7 @@ internal/devtools/lab/trace/testdata/** -text
 # The run command goldens are compared byte for byte with what the lab
 # builds, LF on every OS.
 internal/devtools/lab/acceptancerun/testdata/** text eol=lf
+
+# The chart command pins the controller image by replacing a block of this file
+# as text, so a CRLF checkout on Windows would not match it.
+deploy/helm/infraweave-workers/values.yaml text eol=lf

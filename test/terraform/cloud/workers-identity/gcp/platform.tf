@@ -73,10 +73,10 @@ resource "google_dns_managed_zone_iam_member" "lab_zone" {
   member       = google_service_account.ci.member
 }
 
-# The platform's network outlives every batch. Cloud Run keeps a deleted
+# The platform's network outlives every run. Cloud Run keeps a deleted
 # service's Direct VPC egress addresses reserved in its subnet for one to
-# two hours, so a subnet made and destroyed per batch fails that batch's
-# destroy with resourceInUseByAnotherResource. Each batch's Cloud SQL
+# two hours, so a subnet made and destroyed per run fails that run's
+# destroy with resourceInUseByAnotherResource. Each run's Cloud SQL
 # instance takes a private IP from the one peering.
 # ref: https://cloud.google.com/run/docs/configuring/vpc-direct-vpc
 resource "google_project_service" "platform_network" {

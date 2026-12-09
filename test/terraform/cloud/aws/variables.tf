@@ -16,17 +16,17 @@ variable "landing_zone_role_arn" {
 }
 
 variable "ownership" {
-  description = "The batch that owns this platform, as the cloud run supplies it to every stage: owner, batch, an RFC 3339 expires_at, and the io.infraweave.lab.* labels every resource is tagged with."
+  description = "The run that owns this platform, as the cloud run supplies it to every stage: owner, hosting_environment, an RFC 3339 expires_at, and the io.infraweave.lab.* labels every resource is tagged with."
   type = object({
-    owner      = string
-    batch      = string
-    expires_at = string
-    labels     = map(string)
+    owner               = string
+    hosting_environment = string
+    expires_at          = string
+    labels              = map(string)
   })
 
   validation {
-    condition     = can(regex("^[A-Za-z0-9._-]{1,63}$", var.ownership.owner)) && var.ownership.batch != ""
-    error_message = "ownership.owner must be 1 to 63 letters, digits, dots, underscores or hyphens, and ownership.batch must be set."
+    condition     = can(regex("^[A-Za-z0-9._-]{1,63}$", var.ownership.owner)) && var.ownership.hosting_environment != ""
+    error_message = "ownership.owner must be 1 to 63 letters, digits, dots, underscores or hyphens, and ownership.hosting_environment must be set."
   }
 
   validation {

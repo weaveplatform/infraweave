@@ -15,19 +15,19 @@ variable "location" {
 }
 
 variable "ownership" {
-  description = "The batch that owns this platform, as the cloud run supplies it to every stage: owner, batch, an RFC 3339 expires_at, and the io.infraweave.lab.* labels every resource is tagged with."
+  description = "The run that owns this platform, as the cloud run supplies it to every stage: owner, hosting_environment, an RFC 3339 expires_at, and the io.infraweave.lab.* labels every resource is tagged with."
   type = object({
-    owner      = string
-    batch      = string
-    expires_at = string
-    labels     = map(string)
+    owner               = string
+    hosting_environment = string
+    expires_at          = string
+    labels              = map(string)
   })
 
   # The owner names the resource group, and resource group names admit
   # these characters; the owner search compares the tag value exactly.
   validation {
-    condition     = can(regex("^[a-z0-9][a-z0-9-]{0,62}$", var.ownership.owner)) && var.ownership.batch != ""
-    error_message = "ownership.owner must be 1 to 63 lower-case letters, digits or hyphens, starting with a letter or digit, and ownership.batch must be set."
+    condition     = can(regex("^[a-z0-9][a-z0-9-]{0,62}$", var.ownership.owner)) && var.ownership.hosting_environment != ""
+    error_message = "ownership.owner must be 1 to 63 lower-case letters, digits or hyphens, starting with a letter or digit, and ownership.hosting_environment must be set."
   }
 
   validation {
@@ -159,7 +159,7 @@ variable "idp" {
 }
 
 variable "resource_group_name" {
-  description = "An existing resource group the platform lives in: workers-identity/azure's platform_resource_group_name, when that root's CI identity applies this one, since it may create nothing outside it. Null creates the group <owner>-platform. An existing group holds one batch's platform at a time, since the platform's resource names are fixed within it."
+  description = "An existing resource group the platform lives in: workers-identity/azure's platform_resource_group_name, when that root's CI identity applies this one, since it may create nothing outside it. Null creates the group <owner>-platform. An existing group holds one run's platform at a time, since the platform's resource names are fixed within it."
   type        = string
   default     = null
 }

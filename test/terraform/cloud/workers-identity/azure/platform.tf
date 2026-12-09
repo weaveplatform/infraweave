@@ -88,7 +88,7 @@ resource "azurerm_role_assignment" "lab_zone" {
 }
 
 # The platform's destroy purges its soft-deleted key vault, so no vault
-# name or key outlives a batch. Deleted vaults belong to the subscription's
+# name or key outlives a run. Deleted vaults belong to the subscription's
 # location, not to any group, so this is the one subscription-wide write.
 resource "azurerm_role_definition" "platform_vault_purge" {
   name        = "infraweave workers platform vault purger"

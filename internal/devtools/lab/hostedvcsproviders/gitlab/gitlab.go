@@ -36,13 +36,7 @@ const (
 )
 
 // omnibus configures the container: the run's certificate, and the
-// services the lab never calls off, which shortens the start. Every
-// GitLab process caches its application settings in memory for
-// application_settings_cache_seconds (60 by default), and the grant runs
-// in a separate process that clears only its own cache. Sidekiq would
-// keep refusing a hook to the runner's local address for up to that long
-// after the grant, and GitLab never retries a refused delivery, so the
-// cache lives one second.
+// services the lab never calls off, which shortens the start.
 const omnibus = `external_url '` + Host + `'
 letsencrypt['enable'] = false
 nginx['ssl_certificate'] = '/lab-ssl/cert.pem'
@@ -50,11 +44,20 @@ nginx['ssl_certificate_key'] = '/lab-ssl/key.pem'
 prometheus_monitoring['enable'] = false
 registry['enable'] = false
 gitlab_kas['enable'] = false
-gitlab_rails['usage_ping_enabled'] = false
-gitlab_rails['application_settings_cache_seconds'] = 1`
+gitlab_rails['usage_ping_enabled'] = false`
 
 // grant lets the container's hooks reach the runner and makes the
 // administrator's token the run made, which it reads from LAB_TOKEN.
+//
+// GitLab reads the local-request allowance from the application_settings
+// row alone: no gitlab.rb setting allows an address. Each Puma and Sidekiq
+// process keeps the row in memory for application_settings_cache_seconds,
+// and the grant runs in a process of its own, which clears only its own
+// copy. A process that read the row before the grant refuses hooks to the
+// runner's address until its copy expires, and GitLab never retries a
+// refused delivery. So Start restarts Puma and Sidekiq after the grant:
+// a process started after the grant has only ever read the allowance as
+// granted, and rereads the row, never defaults, when its copy expires.
 const grant = `ApplicationSetting.current.update!(allow_local_requests_from_web_hooks_and_services: true)
 t = User.find_by_username("root").personal_access_tokens.create!(
   name: "infraweave-lab", scopes: ["api"], expires_at: 2.days.from_now)
@@ -112,7 +115,9 @@ func (Provider) Check(context.Context, hostedvcsproviders.Host) error { return n
 func ca(h hostedvcsproviders.Host) string { return filepath.Join(h.Directory, pkiDirectory, pki.CA) }
 
 // Start issues the run's certificate, starts the container, waits for
-// its sign-in page and makes the administrator's token.
+// its sign-in page, grants the hooks the runner's address, makes the
+// administrator's token, and restarts Puma and Sidekiq so that every
+// process serving the run reads the grant.
 func (p Provider) Start(ctx context.Context, h hostedvcsproviders.Host) error {
 	if err := pki.Issue(filepath.Join(h.Directory, pkiDirectory)); err != nil {
 		return fmt.Errorf("%w: %w", ErrStart, err)
@@ -146,7 +151,26 @@ func (p Provider) Start(ctx context.Context, h hostedvcsproviders.Host) error {
 	if err != nil {
 		return err
 	}
-	err = hostedvcsproviders.Poll(ctx, h, readyBound, readyInterval, "GitLab's sign-in page answered 200", func(ctx context.Context) (bool, string, error) {
+	if err := p.signIn(ctx, h, th, name); err != nil {
+		return err
+	}
+	if err := hostedvcsproviders.Docker(ctx, h, readyBound, nil, []string{"LAB_TOKEN=" + token},
+		"exec", "-e", "LAB_TOKEN", name, "gitlab-rails", "runner", grant); err != nil {
+		return err
+	}
+	// gitlab-ctl restart acts on its first service alone.
+	for _, service := range []string{"puma", "sidekiq"} {
+		if err := hostedvcsproviders.Docker(ctx, h, readyBound, nil, nil,
+			"exec", name, "gitlab-ctl", "restart", service); err != nil {
+			return err
+		}
+	}
+	return p.signIn(ctx, h, th, name)
+}
+
+// signIn waits until GitLab's sign-in page answers 200.
+func (p Provider) signIn(ctx context.Context, h, th hostedvcsproviders.Host, name string) error {
+	err := hostedvcsproviders.Poll(ctx, h, readyBound, readyInterval, "GitLab's sign-in page answered 200", func(ctx context.Context) (bool, string, error) {
 		r := hostedvcsproviders.Request{Method: http.MethodGet, URL: p.host() + "/users/sign_in", Accept: "text/html"}
 		status, err := hostedvcsproviders.Call(ctx, th, r)
 		if err != nil {
@@ -157,8 +181,7 @@ func (p Provider) Start(ctx context.Context, h hostedvcsproviders.Host) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w\n%s", ErrStart, err, hostedvcsproviders.Logs(context.WithoutCancel(ctx), h, name))
 	}
-	return hostedvcsproviders.Docker(ctx, h, readyBound, nil, []string{"LAB_TOKEN=" + token},
-		"exec", "-e", "LAB_TOKEN", name, "gitlab-rails", "runner", grant)
+	return nil
 }
 
 func token(h hostedvcsproviders.Host) (string, error) {

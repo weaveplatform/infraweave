@@ -3,17 +3,17 @@
 # endpoint and its PEM trust anchor.
 output "cluster" {
   value = {
-    schema         = 1
-    kind           = "worker-cluster"
-    owner          = var.ownership.owner
-    batch          = var.ownership.batch
-    provider       = "aws"
-    id             = local.arn
-    name           = var.cluster.name
-    endpoint       = local.endpoint
-    ca_certificate = base64decode(local.ca)
-    owned          = local.create
-    inventory      = local.inventory
+    schema              = 1
+    kind                = "worker-cluster"
+    owner               = var.ownership.owner
+    hosting_environment = var.ownership.hosting_environment
+    provider            = "aws"
+    id                  = local.arn
+    name                = var.cluster.name
+    endpoint            = local.endpoint
+    ca_certificate      = base64decode(local.ca)
+    owned               = local.create
+    inventory           = local.inventory
   }
 }
 

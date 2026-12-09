@@ -1,4 +1,4 @@
-# The AWS identity of the managed cloud worker batches: one role that only a
+# The AWS identity of the managed cloud worker runs: one role that only a
 # job in the repository's managed-cloud-platform environment can assume,
 # through GitHub's OIDC token, for up to four hours. It may create and
 # destroy EKS clusters, node groups, access entries and Pod Identity

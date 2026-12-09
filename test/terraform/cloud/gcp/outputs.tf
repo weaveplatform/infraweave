@@ -2,14 +2,14 @@
 # every caller reaches, and the stores and keys the server uses.
 output "platform" {
   value = {
-    schema     = 1
-    kind       = "platform"
-    provider   = "google"
-    owner      = var.ownership.owner
-    batch      = var.ownership.batch
-    expires_at = var.ownership.expires_at
-    project_id = var.project_id
-    region     = var.region
+    schema              = 1
+    kind                = "platform"
+    provider            = "google"
+    owner               = var.ownership.owner
+    hosting_environment = var.ownership.hosting_environment
+    expires_at          = var.ownership.expires_at
+    project_id          = var.project_id
+    region              = var.region
 
     # server.public_url. Its certificate is Google-managed, so every
     # caller trusts it through the system roots.
