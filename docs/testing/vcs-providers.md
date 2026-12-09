@@ -126,7 +126,8 @@ kind, state, attempt, `run_at`, `lease_until` and last error, and the
 and their `pg_locks` rows; a read that fails is recorded in the file instead.
 A provider call that fails or takes longer than five seconds leaves a
 `provider call slow or failed` line in `server.stdout`, with the provider, the
-route template, the status and the duration, so a report job stalled on a
+route template (for a raw Git repository, its smart HTTP route), the status
+and the duration, so a report job stalled on a
 provider names the call. Every phase
 delivered through the quick tunnel that fails keeps `tunnel-cloudflared.log`
 (cloudflared's redacted, bounded output) and `tunnel-metrics.txt` (one

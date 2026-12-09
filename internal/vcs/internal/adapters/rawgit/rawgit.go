@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
 
@@ -38,6 +40,9 @@ type Options struct {
 	// RootCAs are the certificate authorities trusted for a repository's
 	// host; nil is the system's.
 	RootCAs *x509.CertPool
+	// Log receives a line for each call that fails or takes longer than
+	// calllog.Slow; nil logs none.
+	Log *slog.Logger
 }
 
 // Source is port.Source over Git's smart HTTP protocol, for public
@@ -61,7 +66,30 @@ func New(o Options) *Source {
 	tr := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // the standard library's
 	tr.TLSClientConfig = &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12}
 	tr.ForceAttemptHTTP2 = true
-	return &Source{git: githttp.NewClient(&http.Client{Transport: tr})}
+	return newSource(calllog.Transport{Provider: "GIT", Log: o.Log, Next: tr})
+}
+
+func newSource(rt http.RoundTripper) *Source {
+	return &Source{git: githttp.NewClient(&http.Client{Transport: smartHTTP{next: rt}})}
+}
+
+// smartHTTP names each request by the Git smart HTTP route it calls, with
+// the repository's path left out, so the call log never holds the
+// repository's URL, its user information or its query.
+type smartHTTP struct{ next http.RoundTripper }
+
+func (s smartHTTP) RoundTrip(r *http.Request) (*http.Response, error) {
+	return s.next.RoundTrip(calllog.Name(r, operation(r))) //nolint:wrapcheck // go-git classifies the transport result
+}
+
+// operation is r's method and the smart HTTP route its path ends in.
+func operation(r *http.Request) string {
+	for _, route := range []string{"/info/refs", "/git-upload-pack", "/git-receive-pack"} {
+		if strings.HasSuffix(r.URL.Path, route) {
+			return r.Method + " {repository}" + route
+		}
+	}
+	return r.Method + " {repository}"
 }
 
 // ResolveRef implements port.Source: a full commit SHA as it is, otherwise

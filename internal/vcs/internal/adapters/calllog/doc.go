@@ -15,7 +15,8 @@
 // # Dependencies
 //
 // It uses only the standard library. The GitHub, GitLab, Bitbucket Cloud,
-// Bitbucket Data Center and Azure DevOps adapters put a Transport over
-// their network transport, with the logger VCS assembly hands them, and
-// name each request in their route guards.
+// Bitbucket Data Center, Azure DevOps and raw Git adapters put a Transport
+// over their network transport, with the logger VCS assembly hands them,
+// and name each request: the provider APIs in their route guards, raw Git by
+// its smart HTTP route with the repository's URL left out.
 package calllog

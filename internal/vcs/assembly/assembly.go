@@ -179,7 +179,7 @@ func New(d Deps) (*Domain, error) {
 	})
 	bbdc := bitbucketdc.New(bitbucketdc.Options{RootCAs: roots, Log: d.Log})
 	ado := azuredevops.New(azuredevops.Options{RootCAs: roots, Log: d.Log})
-	git := rawgit.New(rawgit.Options{RootCAs: roots})
+	git := rawgit.New(rawgit.Options{RootCAs: roots, Log: d.Log})
 	clock := d.Now
 	if clock == nil {
 		clock = time.Now
