@@ -245,6 +245,25 @@ func TestUnitDeclaredVCPUsMultipliesNodeCountsBySKUCores(t *testing.T) {
 	}
 }
 
+func TestUnitDeclaredVCPUsReadsNodePoolsFromTheClusterStageOutput(t *testing.T) {
+	output := `{"schema":1,"kind":"worker-cluster","provider":"azure","name":"c","owned":true,"inventory":[],
+		"node_pools":{"system":{"vm_size":"Standard_D2s_v5","node_count":2},"workers":{"vm_size":"Standard_D4s_v5","max_count":3}}}`
+	var cluster map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(output), &cluster); err != nil {
+		t.Fatal(err)
+	}
+	sku := func(name, cores string) string {
+		return fmt.Sprintf(`[{"name":%q,"capabilities":[{"name":"vCPUs","value":%q}]}]`, name, cores)
+	}
+	p := newProvider(t, providertest.NewRecorded(t,
+		rule("az", 0, sku("Standard_D2s_v5", "2"), "", "list-skus", "--size Standard_D2s_v5"),
+		rule("az", 0, sku("Standard_D4s_v5", "4"), "", "list-skus", "--size Standard_D4s_v5")))
+	n, declared, err := p.DeclaredVCPUs(t.Context(), ids, cluster)
+	if err != nil || !declared || n != 2*2+3*4 {
+		t.Errorf("DeclaredVCPUs = %d, %t, %v; want 16, true", n, declared, err)
+	}
+}
+
 func TestUnitDeclaredVCPUsAsksOnceForASizeBothPoolsUse(t *testing.T) {
 	rec := providertest.NewRecorded(t, rule("az", 0, `[{"name":"Standard_D2s_v5","capabilities":[{"name":"vCPUs","value":"2"}]}]`, "", "list-skus"))
 	p := newProvider(t, rec)
