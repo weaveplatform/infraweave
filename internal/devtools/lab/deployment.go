@@ -33,7 +33,7 @@ func setting(cmd *cobra.Command, name, key, usage string) {
 // --provisioned-test-infrastructure: every provisioned test infrastructure,
 // and which of them the Registry provides.
 const infrastructureValues = "Values: local-testcontainers provisions nothing, and testcontainers starts what\n" +
-	"each scenario needs; local-docker-services applies Terraform-owned PostgreSQL,\n" +
+	"each gherkin feature scenario needs; local-docker-services applies Terraform-owned PostgreSQL,\n" +
 	"RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those\n" +
 	"services and a k3s cluster beside them; hosted-vcs-providers, which run alone\n" +
 	"provisions, starts the provider --version-control-provider names and runs each\n" +

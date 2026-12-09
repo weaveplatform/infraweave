@@ -73,8 +73,8 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 		"Values: "+PBKDF2+" is the break-glass hash infraweave auth hash-password prints;\n"+
 		Bcrypt+", at cost "+strconv.Itoa(BcryptCost)+", is the hash of a Dex static password.\n"+
 		"Default: none; it is required.\n"+
-		"When: "+PBKDF2+" for an organization's break-glass credential, "+Bcrypt+" for the lab's\n"+
-		"Dex user.")
+		"When: "+PBKDF2+" for an organization's break-glass credential, "+Bcrypt+" for the static user\n"+
+		"of a deployment's Dex.")
 	cmd.AddCommand(hash)
 	return cmd
 }

@@ -105,15 +105,17 @@ func WriteFailureEvidence(ctx context.Context, dir string, in *Ingress, n *Nativ
 	if n != nil && n.Provider == "gitlab" {
 		hooks, hookErr := n.GitLabHookEvents(ctx)
 		write(HookEventsFile, hooks, hookErr)
-		if report := GitLabHookErrors(ctx, container, hooks); report != nil {
-			write(HookErrorsFile, report, nil)
-		}
 		admin := *n
 		if administrator != "" {
 			admin.token = administrator
 		}
 		sidekiq, sidekiqErr := admin.GitLabSidekiqMetrics(ctx)
 		write(SidekiqMetricsFile, sidekiq, sidekiqErr)
+		// The container reads follow the API reads and carry their own deadlines,
+		// so a slow container never costs the metrics.
+		if report := GitLabHookErrors(ctx, container, hooks); report != nil {
+			write(HookErrorsFile, report, nil)
+		}
 	}
 	if n != nil && n.Provider == "bitbucket-cloud" {
 		hooks, hookErr := n.BitbucketHooks(ctx)

@@ -47,23 +47,24 @@ var selectorUsage = map[string]string{
 var selectorWhen = map[string]string{
 	flagHostingEnvironment:   "When: always, with --capability-profile.",
 	flagCapabilityProfile:    "When: always, with --hosting-environment.",
-	flagParallelJobPartition: "When: in each pull request job, which runs one partition; locally, to run the\npartition a failing job ran.",
+	flagParallelJobPartition: "When: in each pull request job, which runs one parallel job partition; locally, to\nrun the parallel job partition a failing job ran.",
 }
 
 // selectorFlags adds the selector flags names to cmd as run settings. A
 // name in required has no default; any other selects every value.
 func selectorFlags(cmd *cobra.Command, required []string, names ...string) {
 	for _, name := range names {
-		def := "Default: none; it is required."
+		def, when := "Default: none; it is required.", selectorWhen[name]
 		switch {
 		case slices.Contains(required, name):
 		case name == flagParallelJobPartition:
 			def = "Default: none; the run takes every parallel job partition's gherkin feature\nscenarios in one go test."
 		default:
 			def = "Default: none; every one is listed."
+			when = "When: to list one hosting environment's capability profiles alone."
 		}
 		cmd.Flags().String(name, "", "")
-		setting(cmd, name, "run."+name, selectorUsage[name]+def+"\n"+selectorWhen[name])
+		setting(cmd, name, "run."+name, selectorUsage[name]+def+"\n"+when)
 	}
 }
 

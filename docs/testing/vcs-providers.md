@@ -88,7 +88,7 @@ The `vcs-provider-integration.yml` workflow calls it once per provider, with no 
 Python steps of its own; `down` resumes a cleanup a cancelled job left.
 Each provider is a package under `internal/devtools/lab/hostedvcsproviders`,
 registered in infraweave-lab's registry;
-[infraweave-lab.md](infraweave-lab.md#the-vcs-platform) says how to add
+[infraweave-lab.md](infraweave-lab.md#hosted-vcs-providers) says how to add
 one.
 
 ## System under test
@@ -111,9 +111,11 @@ before a request byte arrived, so a connection GitLab dropped differs from one
 it never made), GitLab's hook events and Sidekiq metrics,
 `gitlab-hook-errors.json` (for each hook event GitLab recorded without an HTTP
 status, such as `internal error`: the hook log's `internal_error_message`, read
-in GitLab's container with `gitlab-rails runner`, and the lines of
-`exceptions_json.log` and Sidekiq's log that name a web hook; a read that fails
-is recorded in the file), and Bitbucket Cloud's `bitbucket-hook-requests.json`: each
+in GitLab's database with `gitlab-psql` from `web_hook_logs_daily`, and the
+lines of `exceptions_json.log`, `application_json.log` (`WebHook Error`) and
+Sidekiq's log that name a web hook; each container read has its own deadline,
+so a slow one costs no other, and a read that fails is recorded in the file;
+Sidekiq's metrics are read before the container reads), and Bitbucket Cloud's `bitbucket-hook-requests.json`: each
 hook's URL, state and events. Bitbucket Cloud's REST API serves no hook
 request history, so the file says so; the hook has its history enabled, and
 the repository's webhooks page shows it under View requests. Every phase

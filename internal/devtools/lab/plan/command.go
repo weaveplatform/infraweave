@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
 	tagexpressions "github.com/cucumber/tag-expressions/go/v6"
 	"github.com/spf13/cobra"
@@ -145,7 +146,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 		"When: offline, in CI after downloading the artifact, or to try a read map you\n"+
 		"recorded.")
 	setting("format", FormatJSON, "Output format.\n"+
-		"Values: json prints the plan, schema 3, for CI to fan out from; text prints the\n"+
+		"Values: json prints the plan, schema "+strconv.Itoa(Schema)+", for CI to fan out from; text prints the\n"+
 		"same entries and reasons for a reader.\n"+
 		"When: text at a terminal, json in CI.")
 	cmd.Flags().String("explain", "", "Print the chain of reasons behind one entry instead of the plan.\n"+

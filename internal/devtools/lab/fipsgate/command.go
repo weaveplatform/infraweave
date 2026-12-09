@@ -106,10 +106,10 @@ func newRecord(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Comm
 		"matrix.\n"+
 		"Default: none; it is required.\n"+
 		"When: always.")
-	cmd.Flags().String("status", "", "Outcome of the job's suite step.\n"+
+	cmd.Flags().String("status", "", "Outcome of the job's acceptance run step.\n"+
 		"Values: success, failure, cancelled or skipped, as steps.<id>.outcome gives it.\n"+
 		"Default: none; it is required.\n"+
-		"When: always; record runs even after the suite failed.")
+		"When: always; record runs even after the acceptance run failed.")
 	cmd.Flags().String("started", "", "File holding the Unix time the shard began, in seconds.\n"+
 		"Values: a file date +%s wrote.\n"+
 		"Default: none; it is required.\n"+

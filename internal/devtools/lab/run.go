@@ -205,26 +205,28 @@ func newRun(t tools) *cobra.Command {
 	setting("provisioned-test-infrastructure", "Provisioned test infrastructure to run the capability profile on, in place of the\n"+
 		"one its file names.\n"+infrastructureValues+
 		"Default: the capability profile's provisioned test infrastructure.\n"+
-		"When: to run a local-testcontainers capability profile's scenarios against\n"+
-		"Terraform-owned services, such as product-feature-acceptance on\n"+
+		"When: to run a local-testcontainers capability profile's gherkin feature scenarios\n"+
+		"against Terraform-owned services, such as product-feature-acceptance on\n"+
 		"local-docker-services.")
 	cmd.Flags().String("tags", "", "")
-	setting("tags", "Cucumber tag expression that narrows the suite's scenarios: the run takes the\n"+
-		"scenarios that match both the suite's tags and this expression.\n"+
+	setting("tags", "Cucumber tag expression that narrows the capability profile's gherkin feature\n"+
+		"scenarios: the run takes those that match both the capability profile's tag\n"+
+		"expression and this one.\n"+
 		"Values: a tag expression, such as '@case:success and not @vcs'.\n"+
 		"Default: INFRAWEAVE_ACCEPT_TAGS from the environment, or no narrowing.\n"+
-		"When: to run a few scenarios of a suite while you work on them.")
+		"When: to run a few gherkin feature scenarios of a capability profile while you\n"+
+		"work on them.")
 	cmd.Flags().StringSlice("features", nil, "")
-	setting("features", "Feature files to run instead of the suite's features; the run fails unless\n"+
-		"every scenario came from these files.\n"+
-		"Values: paths relative to test/acceptance below the suite's features, comma\n"+
-		"separated or repeated, such as features/stacks/destroy.feature. A path outside\n"+
-		"the suite's features is refused.\n"+
-		"Default: the suite's features.\n"+
+	setting("features", "Feature files to run instead of the capability profile's features; the run\n"+
+		"fails unless every gherkin feature scenario came from these files.\n"+
+		"Values: paths relative to test/acceptance below the capability profile's feature\n"+
+		"path, comma separated or repeated, such as features/stacks/destroy.feature. A\n"+
+		"path outside the capability profile's feature path is refused.\n"+
+		"Default: the capability profile's features.\n"+
 		"When: to run the feature files a plan selects, or the one you are writing.")
 	cmd.Flags().String("stress", "", "")
 	cmd.Flags().Lookup("stress").NoOptDefVal = acceptancerun.DefaultStress
-	setting("stress", "Host stress the acceptance suite applies, as INFRAWEAVE_ACCEPT_STRESS.\n"+
+	setting("stress", "Host stress the acceptance run applies, as INFRAWEAVE_ACCEPT_STRESS.\n"+
 		"Values: --stress=<list> of refuse=<share of signed uploads the object store\n"+
 		"refuses, 0 to 1>, latency=<delay on each object store request> and\n"+
 		"cpus=<CPUs for each run container>, each optional; --stress alone is\n"+
@@ -252,8 +254,9 @@ func newRun(t tools) *cobra.Command {
 		"Default: none; the capability profile runs whole.\n"+
 		"When: to run only what a change selects.")
 	cmd.Flags().Bool("all", false, "")
-	setting("all", "Turn Go's test cache off and shuffle the native suite's tests: -count=1\n"+
-		"-shuffle=on. A features suite always runs uncached, so it refuses --all.\n"+
+	setting("all", "Turn Go's test cache off and shuffle go-acceptance-packages' tests: -count=1\n"+
+		"-shuffle=on. A capability profile of gherkin feature scenarios always runs\n"+
+		"uncached, so it refuses --all.\n"+
 		"Values: true or false.\n"+
 		"Default: false: the cache replays every unchanged package.\n"+
 		"When: in a local full run, as make accept ALL=1 and make gate do; never in CI.")
