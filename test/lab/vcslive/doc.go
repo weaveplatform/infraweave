@@ -19,7 +19,9 @@
 // the provider dropped from one it never made) and, on GitLab, the repository
 // hooks' recent events, Sidekiq's queue metrics and, for each delivery GitLab
 // recorded without an HTTP status, its own error message and the log lines that
-// name a web hook, read from its container, and, on Bitbucket Cloud,
+// name a web hook (exceptions_json.log, application_json.log and Sidekiq's log),
+// read from its container, each read under its own deadline so a slow one costs
+// no other, and, on Bitbucket Cloud,
 // the repository hooks' URL, state and events with the reason the REST API
 // serves no request history (the hook keeps its history enabled for the
 // repository's webhooks page), beside a failed scenario's evidence, with the
