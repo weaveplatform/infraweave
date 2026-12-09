@@ -197,6 +197,8 @@ jobs:
             ${{ env.RUN_DIRECTORY }}/*/*.json
             ${{ env.RUN_DIRECTORY }}/*/evidence
             ${{ env.RUN_DIRECTORY }}/hooks/terraform-hooks.log
+            # The administrator token a hosted provider's container accepts stays on the runner.
+            !${{ env.RUN_DIRECTORY }}/provider/*-token.json
           if-no-files-found: ignore
           retention-days: 14
 
