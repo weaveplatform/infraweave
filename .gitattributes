@@ -20,6 +20,9 @@ internal/agent/backend/testdata/** text eol=lf
 # The Kubernetes goldens are compared byte for byte with what the lab writes
 # and prints, LF on every OS.
 internal/devtools/lab/kube/testdata/** text eol=lf
+# The gate expression copy is compared byte for byte with what the plan
+# package builds and with the workflow's gate step, LF on every OS.
+test/acceptance/testdata/gate-expression.txt text eol=lf
 # Recorded documents are as each vendor's tool wrote them, with LF endings;
 # a CRLF checkout on Windows would change what the vendors' plan cases parse.
 test/fixtures/vendor-documents/** text eol=lf
