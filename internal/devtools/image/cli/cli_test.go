@@ -142,7 +142,7 @@ func TestUnitAnUnknownConfigKeyIsRefused(t *testing.T) {
 	for name, content := range map[string]string{
 		"unknown key":       "bake:\n  colour: blue\n",
 		"targets":           "bake:\n  targets: [worker]\n",
-		"unknown section":   "chart:\n  version: 1.2.3\n",
+		"unknown section":   "smoke:\n  version: 1.2.3\n",
 		"not YAML":          "bake: [\n",
 		"a label list":      "bake:\n  label: [a]\n",
 		"a bound with unit": "bake:\n  bound: soon\n",
@@ -207,7 +207,7 @@ func TestUnitHelpNamesEveryCommand(t *testing.T) {
 	if code := Run(t.Context(), []string{"--help"}, &stdout, &bytes.Buffer{}); code != 0 {
 		t.Fatalf("--help exited %d", code)
 	}
-	for _, want := range []string{"infraweave-image", "bake", "binaries", "INFRAWEAVE_IMAGE_", "--config"} {
+	for _, want := range []string{"infraweave-image", "bake", "binaries", "chart", "INFRAWEAVE_IMAGE_", "--config"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("help lacks %q:\n%s", want, stdout.String())
 		}
@@ -340,6 +340,77 @@ func TestUnitBinariesRunTheGoToolchainInTheRepository(t *testing.T) {
 	}
 	failing := newRoot(func(*cobra.Command) (image.Tools, error) { return image.Tools{}, errStopped })
 	failing.SetArgs([]string{"binaries", "--version", "1.2.3", "--out", "dist"})
+	if err := failing.ExecuteContext(t.Context()); !errors.Is(err, errStopped) {
+		t.Errorf("tools that cannot be found: %v", err)
+	}
+}
+
+func TestUnitChartRefusalExitsOne(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run(t.Context(), []string{"chart", "--version", "0.1.0", "--image", "x:latest", "--out", t.TempDir()}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "infraweave-image: ") ||
+		!strings.Contains(stderr.String(), "the chart's image must be pinned by digest: x:latest") || stdout.Len() != 0 {
+		t.Errorf("exit %d: stdout %q stderr %q", code, stdout.String(), stderr.String())
+	}
+}
+
+func TestUnitChartFlagsEnvironmentAndFileSetTheSameSettings(t *testing.T) {
+	want := image.ChartSettings{Version: "1.2.3", Image: "r@sha256:" + strings.Repeat("a", 64), Out: "charts"}
+	check := func(how string, args []string) {
+		t.Helper()
+		var got image.ChartSettings
+		root := newRoot(func(*cobra.Command) (image.Tools, error) { return image.Tools{}, nil })
+		cmd, _, _ := root.Find([]string{"chart"})
+		cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+			c, err := load(cmd)
+			got = c.Chart
+			return err
+		}
+		root.SetArgs(append([]string{"chart"}, args...))
+		root.SetOut(&bytes.Buffer{})
+		root.SetErr(&bytes.Buffer{})
+		if err := root.ExecuteContext(t.Context()); err != nil {
+			t.Fatalf("%s: %v", how, err)
+		}
+		if got != want {
+			t.Errorf("%s: settings %+v; want %+v", how, got, want)
+		}
+	}
+	check("flags", []string{"--version", want.Version, "--image", want.Image, "--out", want.Out})
+	file := filepath.Join(t.TempDir(), "settings.yaml")
+	if err := os.WriteFile(file, []byte("chart:\n  version: 1.2.3\n  image: "+want.Image+"\n  out: charts\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check("file", []string{"--config", file})
+	t.Setenv(EnvPrefix+"_CHART_VERSION", want.Version)
+	t.Setenv(EnvPrefix+"_CHART_IMAGE", want.Image)
+	t.Setenv(EnvPrefix+"_CHART_OUT", want.Out)
+	check("environment", nil)
+}
+
+func TestUnitChartRunsHelmInTheRepository(t *testing.T) {
+	root := t.TempDir()
+	chart := filepath.Join(root, filepath.FromSlash(image.ChartDirectory))
+	if err := os.MkdirAll(chart, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	values := "controller:\n  image:\n    repository: ghcr.io/weaveplatform/infraweave-worker\n    digest: \"\"\n"
+	if err := os.WriteFile(filepath.Join(chart, "values.yaml"), []byte(values), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := &recorder{}
+	cmd := newRoot(func(*cobra.Command) (image.Tools, error) {
+		return image.Tools{Root: root, Runner: r, Helm: "helm"}, nil
+	})
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"chart", "--version", "1.2.3", "--out", "charts", "--image", "ghcr.io/weaveplatform/infraweave-worker@sha256:" + strings.Repeat("b", 64)})
+	err := cmd.ExecuteContext(t.Context())
+	if !errors.Is(err, errStopped) || len(r.calls) != 1 || r.calls[0].Path != "helm" {
+		t.Errorf("chart ran %v and returned %v", r.calls, err)
+	}
+	failing := newRoot(func(*cobra.Command) (image.Tools, error) { return image.Tools{}, errStopped })
+	failing.SetArgs([]string{"chart", "--version", "1", "--out", "c", "--image", "r@sha256:" + strings.Repeat("b", 64)})
 	if err := failing.ExecuteContext(t.Context()); !errors.Is(err, errStopped) {
 		t.Errorf("tools that cannot be found: %v", err)
 	}

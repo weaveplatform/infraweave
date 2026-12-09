@@ -34,6 +34,7 @@ const module = "github.com/weaveplatform/infraweave"
 type Config struct {
 	Bake     BakeConfig             `mapstructure:"bake"`
 	Binaries image.BinariesSettings `mapstructure:"binaries"`
+	Chart    image.ChartSettings    `mapstructure:"chart"`
 	Runner   RunnerConfig           `mapstructure:"runner"`
 }
 
@@ -130,6 +131,7 @@ func newRoot(tools func(*cobra.Command) (image.Tools, error)) *cobra.Command {
 	root.PersistentFlags().String("config", "", "a YAML file of settings, keyed by command: bake.tag")
 	root.AddCommand(newBake(tools))
 	root.AddCommand(newBinaries(tools))
+	root.AddCommand(newChart(tools))
 	root.AddCommand(newRunner(tools))
 	return root
 }

@@ -50,6 +50,9 @@ type host struct {
 	// digest, when set, replaces the index digest bake records, and id the
 	// image ID docker image inspect prints.
 	digest, id string
+	// packagedValues is the values.yaml helm package found in the chart
+	// directory it was given.
+	packagedValues string
 }
 
 func newHost(t *testing.T) *host {
@@ -97,6 +100,13 @@ func (h *host) Start(s command.Spec) (command.Process, error) {
 		if err := h.metadata(s); err != nil {
 			return nil, err
 		}
+	case "helm package":
+		raw, err := os.ReadFile(filepath.Join(s.Args[1], "values.yaml")) //nolint:forbidigo // the chart copy helm was given, in a temporary directory
+		if err != nil {
+			return nil, err
+		}
+		h.packagedValues = string(raw)
+		_, _ = fmt.Fprintln(out, "Successfully packaged chart and saved it to: x.tgz")
 	case "docker image inspect":
 		id := h.id
 		if id == "" {
