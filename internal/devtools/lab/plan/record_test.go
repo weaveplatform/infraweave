@@ -1,0 +1,163 @@
+package plan
+
+import (
+	"bytes"
+	"context"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+)
+
+// history commits A, which adds CHANGELOG.md, and on it B, which edits
+// internal/top, a package the server binary links; the working tree then
+// edits CHANGELOG.md alone, as a release pull request on B does. It
+// returns the directory, A and B.
+func history(t *testing.T) (string, string, string) {
+	t.Helper()
+	dir, _ := fixtureRepo(t)
+	write(t, dir, "CHANGELOG.md", "# Changelog\n")
+	git(t, dir, "add", "CHANGELOG.md")
+	git(t, dir, "commit", "-q", "-m", "A")
+	a := git(t, dir, "rev-parse", "HEAD")
+	edit(t, dir, "internal/top/top.go")
+	git(t, dir, "commit", "-q", "-am", "B")
+	b := git(t, dir, "rev-parse", "HEAD")
+	edit(t, dir, "CHANGELOG.md")
+	return dir, a, b
+}
+
+// planWith plans the working tree against base with gh answered by h.
+func planWith(t *testing.T, dir, base string, h *hub) *Plan {
+	t.Helper()
+	pl := planner(t, dir)
+	pl.GH = h.gh
+	p, err := pl.Plan(t.Context(), Settings{Base: base})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// A release pull request opened right after B merged, before the publish
+// workflow finishes: B has no published record, but the run that landed it
+// tested B's tree, so the plan diffs from B and the change to
+// CHANGELOG.md selects nothing.
+func TestUnitPlanDiffsFromTheMergeBaseWhenItsLandedRunRecordedIt(t *testing.T) {
+	dir, a, b := history(t)
+	merge := strings.Repeat("f", 40)
+	h := newHub().publishedGH(t, a).landedGH(t, b, merge, "tree-of-"+b, 90)
+	p := planWith(t, dir, b, h)
+	if p.Base != b || p.Maps == nil || *p.Maps != b || p.Unrecorded != nil {
+		t.Fatalf("plan = base %s, maps %v, unrecorded %v; want B's own record and the diff from B %s", p.Base, p.Maps, p.Unrecorded, b)
+	}
+	want{}.check(t, p)
+	var text bytes.Buffer
+	if err := p.WriteText(&text); err != nil || strings.Contains(text.String(), "no pull request run recorded") {
+		t.Errorf("a plan of a recorded base names an unrecorded one (%v):\n%s", err, text.String())
+	}
+}
+
+// A merge-base no run recorded leaves the plan at the nearest recorded
+// ancestor A, so it also selects what B changed, exactly as a plan from A
+// does, and says why. Each way a commit lands without a record is one
+// case: a direct push, a pull request merged behind main, whose run
+// tested another tree, and one merged with a run that did not succeed.
+func TestUnitPlanDiffsFromTheNearestRecordWhenNoRunTestedTheMergeBase(t *testing.T) {
+	merge := strings.Repeat("f", 40)
+	for name, landed := range map[string]func(t *testing.T, h *hub, b string){
+		"no pull request landed it": func(*testing.T, *hub, string) {},
+		"its run tested another tree": func(t *testing.T, h *hub, b string) {
+			h.landedGH(t, b, merge, "tree-of-an-older-main", 90)
+		},
+		"its run did not succeed": func(t *testing.T, h *hub, b string) {
+			h.landedGH(t, b, merge, "tree-of-"+b, 90)
+			for path := range h.paths {
+				if strings.Contains(path, "/runs?event=pull_request") {
+					h.paths[path] = `{"workflow_runs":[{"id":90,"run_number":1,"run_attempt":1,"conclusion":"failure"},` +
+						`{"id":91,"run_number":2,"run_attempt":1,"conclusion":null}]}`
+				}
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, a, b := history(t)
+			h := newHub().publishedGH(t, a)
+			landed(t, h, b)
+			p := planWith(t, dir, b, h)
+			if p.Everything != nil || p.Base != a || p.Maps == nil || *p.Maps != a || p.Unrecorded == nil || *p.Unrecorded != b {
+				t.Fatalf("plan = everything %v, base %s, maps %v, unrecorded %v; want the diff from A %s naming B %s",
+					p.Everything, p.Base, p.Maps, p.Unrecorded, a, b)
+			}
+			if got := partitionNames(p.Features); !slices.Equal(got, []string{"terraform", "core"}) {
+				t.Errorf("parallel job partitions %v; B changed internal/top, which the server binary links", got)
+			}
+			fromA, err := planner(t, dir).Plan(t.Context(), Settings{Base: a, Maps: fixtureMaps(t)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for section, pair := range map[string][2][]string{
+				"parallel job partitions": {partitionNames(p.Features), partitionNames(fromA.Features)},
+				"capability profiles":     {names(p.CapabilityProfiles.Entries), names(fromA.CapabilityProfiles.Entries)},
+				"images":                  {names(p.Images.Entries), names(fromA.Images.Entries)},
+			} {
+				if !slices.Equal(pair[0], pair[1]) {
+					t.Errorf("%s = %v; a plan from A selects %v", section, pair[0], pair[1])
+				}
+			}
+			if p.FIPS.Selected != fromA.FIPS.Selected || !reflect.DeepEqual(p.Go, fromA.Go) {
+				t.Errorf("fips %v and go %+v; a plan from A: fips %v and go %+v", p.FIPS.Selected, p.Go, fromA.FIPS.Selected, fromA.Go)
+			}
+			line := "no pull request run recorded " + b + "; planning from " + a + "\n"
+			for _, args := range [][]string{{"--format", "text"}, {"--explain", "core"}} {
+				pl := planner(t, dir)
+				pl.GH = h.gh
+				cmd := NewCommand(flags, pl)
+				var out bytes.Buffer
+				cmd.SetOut(&out)
+				cmd.SetArgs(append([]string{"--base", b}, args...))
+				if err := cmd.ExecuteContext(context.Background()); err != nil || !strings.HasPrefix(out.String(), line) {
+					t.Errorf("plan %v (%v):\n%s\nwant first: %s", args, err, out.String(), line)
+				}
+			}
+		})
+	}
+}
+
+// A landed record counts only on the newest LandedDepth commits: further
+// back the publish workflow has long finished, so a commit there without
+// a published record has none, and the plan diffs from the nearest
+// published one.
+func TestUnitPlanReadsALandedRecordOnlyNearTheMergeBase(t *testing.T) {
+	dir, a, b := history(t)
+	git(t, dir, "stash", "-q")
+	base := b
+	for i := range selection.LandedDepth {
+		write(t, dir, "notes.txt", strings.Repeat("x", i+1)+"\n")
+		git(t, dir, "add", "notes.txt")
+		git(t, dir, "commit", "-q", "-m", "after B")
+		base = git(t, dir, "rev-parse", "HEAD")
+	}
+	git(t, dir, "stash", "pop", "-q")
+	h := newHub().publishedGH(t, a).landedGH(t, b, strings.Repeat("f", 40), "tree-of-"+b, 90)
+	p := planWith(t, dir, base, h)
+	if p.Base != a || p.Maps == nil || *p.Maps != a || p.Unrecorded == nil || *p.Unrecorded != base {
+		t.Fatalf("plan = base %s, maps %v, unrecorded %v; want the diff from A %s", p.Base, p.Maps, p.Unrecorded, a)
+	}
+}
+
+// Without any record in the window the plan selects everything, as it
+// does when a lookup fails partway.
+func TestUnitPlanSelectsEverythingWithoutAnyRecord(t *testing.T) {
+	dir, _, b := history(t)
+	failing := newHub()
+	failing.paths["git/commits/"+b] = "<html>"
+	for name, h := range map[string]*hub{"no record": newHub(), "a failing lookup": failing} {
+		p := planWith(t, dir, b, h)
+		if p.Everything == nil || p.Everything.Rule != RuleMaps || p.Unrecorded != nil {
+			t.Errorf("%s: plan = everything %+v, unrecorded %v; want everything by rule %s", name, p.Everything, p.Unrecorded, RuleMaps)
+		}
+	}
+}

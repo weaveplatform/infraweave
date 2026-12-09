@@ -12,9 +12,16 @@
 //
 // The change is the diff from the merge-base of HEAD and origin/main, or
 // --base, to the working tree, or to --head when it is the checked-out
-// commit. A fetched read map older than the base moves the diff's start to
-// its commit: a commit between them landed without publishing, so its
-// changes are selected as the plan's own. The import graph is the union of
+// commit. The read map is that of the base's record: the maps and
+// coverage baseline a run on main published for it, or, on the base and
+// its two first parents while the publish workflow has not finished,
+// those of the landed pull request's run whose merge commit has its tree.
+// The maps and the baseline describe the tree they were recorded on, so
+// when the nearest record is an older first parent, no run tested the
+// base's tree, as for a pull request merged behind main or with a red run,
+// or a direct push: the diff then starts at that parent, its changes since
+// are selected as the plan's own, and the plan names the base as
+// unrecorded. The import graph is the union of
 // go list's over linux, darwin and windows, so OS-suffixed and build-tagged
 // files count as their package, and a changed path belongs to the package
 // of its directory or the nearest one above.
@@ -74,9 +81,8 @@
 //
 // Plan runs git and go list in the repository, reads the feature files
 // under test/acceptance/features, and reads the read map from --maps or
-// downloads the selection-maps-<commit> artifact of the merge-base, or of
-// the newest of its 50 first-parent ancestors that has one and a
-// coverage-baseline-<commit> artifact beside it, through gh.
+// downloads that of the record of the merge-base, or of the newest of its
+// 50 first-parent ancestors that has one, through gh.
 // The command prints the plan as JSON or text, or with --explain the chain
 // of reasons for one entry, fips or a changed path, to standard output.
 // Nothing is written to the repository.

@@ -10,7 +10,7 @@ import (
 )
 
 // Schema is the version of the plan's JSON.
-const Schema = 3
+const Schema = 4
 
 // The rules that select everything, as Everything.Rule names them.
 const (
@@ -44,6 +44,9 @@ type Plan struct {
 	Head string `json:"head"`
 	// Maps is the commit the read map was recorded at, or null without one.
 	Maps *string `json:"maps"`
+	// Unrecorded is the merge-base no run recorded, whose diff the plan
+	// starts at Maps instead, or null when the maps describe the base.
+	Unrecorded *string `json:"unrecorded"`
 	// Everything is set when a rule selects everything: every section then
 	// lists all its entries, each with the rule as its reason, and FIPS
 	// is selected.
@@ -168,8 +171,11 @@ func (p *Plan) WriteJSON(w io.Writer) error {
 
 // WriteText writes the plan for a reader: each section, its entries and
 // their reasons, and "nothing selected" with the reason for an empty one.
+// When no run recorded the base, the first line names it and the older
+// commit the plan diffs from.
 func (p *Plan) WriteText(w io.Writer) error {
 	var b strings.Builder
+	b.WriteString(p.unrecordedLine())
 	maps := "none"
 	if p.Maps != nil {
 		maps = *p.Maps
@@ -219,4 +225,13 @@ func writeEntries(b *strings.Builder, indent string, entries []Entry, reason str
 			fmt.Fprintf(b, "%s  - %s\n", indent, r)
 		}
 	}
+}
+
+// unrecordedLine names the base no run recorded and the commit the plan
+// diffs from instead, or is empty when the maps describe the base.
+func (p *Plan) unrecordedLine() string {
+	if p.Unrecorded == nil {
+		return ""
+	}
+	return fmt.Sprintf("no pull request run recorded %s; planning from %s\n", *p.Unrecorded, p.Base)
 }
