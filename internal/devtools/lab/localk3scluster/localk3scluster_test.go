@@ -150,7 +150,10 @@ func TestUnitDiagnosticsOfAClusterNeverReachedKeepNothing(t *testing.T) {
 	if err := p.Diagnostics(t.Context(), r); err == nil {
 		t.Error("Diagnostics without a journal passed")
 	}
-	if err := journal.Write(r.Directory, &journal.Deployment{Schema: journal.Schema, Owner: r.Owner, Suite: "local-machine/kubernetes-worker-execution"}); err != nil {
+	if err := journal.Write(
+		r.Directory,
+		&journal.Deployment{Schema: journal.Schema, Owner: r.Owner, HostingEnvironment: "local-machine", CapabilityProfile: "local-machine/kubernetes-worker-execution"},
+	); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.Diagnostics(t.Context(), r); err != nil {

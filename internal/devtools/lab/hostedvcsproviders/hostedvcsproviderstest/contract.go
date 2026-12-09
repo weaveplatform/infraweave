@@ -257,13 +257,14 @@ func (f *fixture) platformOf(t *testing.T, cmds *Commands, tun *Tunnels, env map
 			return journal.Result{}, fmt.Errorf("%w: %w", errContract, err)
 		}
 		phases = append(phases, phase{options: o, section: section})
-		return journal.Result{Passed: true, Census: &journal.Census{Scenarios: 1, Steps: 3}}, nil
+		return journal.Result{Passed: true, Census: &journal.Census{GherkinFeatureScenarios: 1, Steps: 3}}, nil
 	}
 	return p, &phases
 }
 
 func vcsSuite(optional []string) capabilityprofile.Definition {
 	return capabilityprofile.Definition{
+		HostingEnvironment:              capabilityprofile.HostingEnvironmentLocalMachine,
 		Name:                            "vcs",
 		Target:                          capabilityprofile.TargetProcess,
 		ProvisionedTestInfrastructure:   capabilityprofile.InfrastructureHostedVCSProviders,
@@ -529,8 +530,8 @@ func (c Contract) run(t *testing.T) {
 	for _, ph := range result.Phases {
 		names = append(names, ph.Name)
 	}
-	if !slices.Equal(names, append([]string{hostedvcsproviders.SourcePhase}, hostedvcsproviders.Phases...)) || result.Provider != spec.Name {
-		t.Errorf("phases %v of %s", names, result.Provider)
+	if !slices.Equal(names, append([]string{hostedvcsproviders.SourcePhase}, hostedvcsproviders.Phases...)) || result.VersionControlProvider != spec.Name {
+		t.Errorf("phases %v of %s", names, result.VersionControlProvider)
 	}
 	if len(*phases) != len(hostedvcsproviders.Phases) {
 		t.Fatalf("%d feature phases ran", len(*phases))

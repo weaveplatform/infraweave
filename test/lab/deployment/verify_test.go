@@ -30,7 +30,7 @@ func local(t *testing.T) *Manifest {
 	if err := os.Mkdir(pki, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	m := &Manifest{Schema: Schema, Owner: "iw-lab-test", Suite: "local-machine/policy-workflows", Services: &Services{}}
+	m := &Manifest{Schema: Schema, Owner: "iw-lab-test", CapabilityProfile: "local-machine/policy-workflows", Services: &Services{}}
 	m.Services.Postgres = Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"}
 	m.Services.ObjectStore = ObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"}
 	m.Services.Gitea = Gitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: filepath.Join(pki, "gitea-ca.pem")}
@@ -66,7 +66,7 @@ func inspect(m *Manifest) DockerCommand {
 		return json.Marshal([]any{map[string]any{
 			"State": map[string]bool{"Running": true},
 			"Config": map[string]any{"Labels": map[string]string{
-				labelOwner: m.Owner, labelSuite: m.Suite, labelManagedBy: "terraform", labelService: service,
+				labelOwner: m.Owner, labelSuite: m.CapabilityProfile, labelManagedBy: "terraform", labelService: service,
 			}},
 			"NetworkSettings": map[string]any{"Ports": map[string]any{
 				ports[service] + "/tcp": []any{map[string]string{"HostIp": endpoint.Hostname(), "HostPort": endpoint.Port()}},
@@ -149,7 +149,7 @@ func TestUnitVerifyProvesDexIsTheOwnersWhenTheRunHasOne(t *testing.T) {
 // owner's annotation, and writes its kubeconfig beside the Gitea CA.
 func cluster(t *testing.T, m *Manifest, owner string) *httptest.Server {
 	t.Helper()
-	m.Suite = "local-machine/kubernetes-worker-execution"
+	m.CapabilityProfile = "local-machine/kubernetes-worker-execution"
 	m.Kubernetes = &Kubernetes{
 		Container:  strings.Repeat("d", 64),
 		Namespace:  KubernetesNamespace(m.Owner),

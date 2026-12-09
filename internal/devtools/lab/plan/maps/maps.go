@@ -16,7 +16,7 @@ import (
 
 // Schema is the map format this reader decodes. A map of another schema
 // counts as missing, so the plan runs everything rather than guess.
-const Schema = 1
+const Schema = 2
 
 // The files of a map directory and of the selection-maps artifact.
 const (
@@ -47,19 +47,19 @@ type Read struct {
 	Dirs  []string `json:"dirs"`
 }
 
-// Features is features.json: what each acceptance feature, and each suite
-// whose platform cannot tell its features' coverage apart, exercised on
+// Features is features.json: what each acceptance feature, and each
+// capability profile whose provisioned test infrastructure cannot tell its features' coverage apart, exercised on
 // the recorded run.
 type Features struct {
 	Schema int    `json:"schema"`
 	Commit string `json:"commit"`
-	// Features maps a feature file, relative to test/acceptance as a suite
-	// file's features are, to what it exercised.
+	// Features maps a feature file, relative to test/acceptance as a
+	// capability profile's features are, to what it exercised.
 	Features map[string]Feature `json:"features"`
-	// Suites maps the name of a suite that runs against a deployment to
-	// what its whole run exercised: the deployment's servers are not the
+	// CapabilityProfiles maps the ID of a capability profile that runs
+	// against a deployment to what its whole run exercised: the deployment's servers are not the
 	// harness's subprocesses, so their coverage has no feature.
-	Suites map[string]Suite `json:"suites,omitempty"`
+	CapabilityProfiles map[string]CapabilityProfile `json:"capabilityProfiles,omitempty"`
 }
 
 // Feature is what one feature exercised.
@@ -78,22 +78,22 @@ type Feature struct {
 	Paths []string `json:"paths,omitempty"`
 }
 
-// Suite is what one suite's run exercised.
-type Suite struct {
+// CapabilityProfile is what one capability profile's run exercised.
+type CapabilityProfile struct {
 	// Packages are the import paths the run covered, its servers' and its
 	// test binary's.
 	Packages []string `json:"packages"`
-	// Commit is the commit whose run recorded the entry, the suite's last
-	// pass; a map without one gives the suite the map's commit.
+	// Commit is the commit whose run recorded the entry, the capability
+	// profile's last pass; a map without one gives it the map's commit.
 	Commit string `json:"commit"`
 }
 
 // Maps are both maps, recorded at Commit.
 type Maps struct {
-	Commit   string
-	Reads    map[string]Read
-	Features map[string]Feature
-	Suites   map[string]Suite
+	Commit             string
+	Reads              map[string]Read
+	Features           map[string]Feature
+	CapabilityProfiles map[string]CapabilityProfile
 }
 
 // RootListing is how reads.json names a listing of the repository root.
@@ -101,10 +101,10 @@ const RootListing = "."
 
 var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-// suiteName is the form of a capability profile's ID,
+// capabilityProfileID is the form of a capability profile's ID,
 // <hosting-environment>/<capability-profile>, as test/lab/capabilityprofile
 // names it.
-var suiteName = regexp.MustCompile(`^[a-z0-9-]+/[a-z0-9-]+$`)
+var capabilityProfileID = regexp.MustCompile(`^[a-z0-9-]+/[a-z0-9-]+$`)
 
 // Parse decodes reads.json and features.json and holds them to one commit.
 func Parse(reads, features []byte) (*Maps, error) {
@@ -119,7 +119,7 @@ func Parse(reads, features []byte) (*Maps, error) {
 	if r.Commit != f.Commit {
 		return nil, fmt.Errorf("%w: %s records commit %s and %s commit %s", ErrMaps, ReadsFile, r.Commit, FeaturesFile, f.Commit)
 	}
-	return &Maps{Commit: r.Commit, Reads: r.Reads, Features: f.Features, Suites: f.Suites}, nil
+	return &Maps{Commit: r.Commit, Reads: r.Reads, Features: f.Features, CapabilityProfiles: f.CapabilityProfiles}, nil
 }
 
 // ParseReads decodes and validates reads.json alone.
@@ -135,8 +135,8 @@ func ParseReads(raw []byte) (*Reads, error) {
 }
 
 // ParseFeatures decodes and validates features.json alone, as a recorded
-// run writes it before the partitions' maps are joined. A feature or suite
-// without a commit takes the map's.
+// run writes it before the partitions' maps are joined. A feature or capability
+// profile without a commit takes the map's.
 func ParseFeatures(raw []byte) (*Features, error) {
 	var f Features
 	if err := decode(FeaturesFile, raw, &f); err != nil {
@@ -240,16 +240,16 @@ func (f *Features) validate() error {
 			}
 		}
 	}
-	for name, s := range f.Suites {
-		if !suiteName.MatchString(name) {
-			return fmt.Errorf("%w: %s suite %q is not a capability profile ID", ErrMaps, FeaturesFile, name)
+	for name, s := range f.CapabilityProfiles {
+		if !capabilityProfileID.MatchString(name) {
+			return fmt.Errorf("%w: %s capability profile %q is not a capability profile ID", ErrMaps, FeaturesFile, name)
 		}
 		if s.Commit == "" {
 			s.Commit = f.Commit
-			f.Suites[name] = s
+			f.CapabilityProfiles[name] = s
 		}
 		if !commitPattern.MatchString(s.Commit) {
-			return fmt.Errorf("%w: %s suite %s commit %q is not a full commit hash", ErrMaps, FeaturesFile, name, s.Commit)
+			return fmt.Errorf("%w: %s capability profile %s commit %q is not a full commit hash", ErrMaps, FeaturesFile, name, s.Commit)
 		}
 	}
 	return nil

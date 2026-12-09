@@ -20,8 +20,8 @@ const cryptoMode = fipsgate.CryptoModePrefix + "1.0.0"
 
 func matrix() fipsgate.Matrix {
 	return fipsgate.Matrix{Include: []fipsgate.Job{
-		{Shard: "native", Partition: "", Timeout: 75},
-		{Shard: "core", Partition: "core", Timeout: 75},
+		{Shard: "go-acceptance-packages", Timeout: 75},
+		{Shard: "core", ParallelJobPartition: "core", Timeout: 75},
 	}}
 }
 
@@ -29,11 +29,11 @@ func children() map[string]string {
 	return map[string]string{"fips-unit": "success", "fips-tests": "success"}
 }
 
-// receipts are passing receipts of unit, native and core on source's
+// receipts are passing receipts of unit, go-acceptance-packages and core on source's
 // latest attempt.
 func receipts() []fipsgate.Receipt {
 	rows := make([]fipsgate.Receipt, 0, 3)
-	for _, shard := range []string{"unit", "native", "core"} {
+	for _, shard := range []string{"unit", "go-acceptance-packages", "core"} {
 		s := source
 		rows = append(rows, fipsgate.Receipt{
 			Schema: 1, Shard: shard, Status: "success", Source: s, Seconds: 1, Scenarios: 3, Steps: 8, CryptoMode: cryptoMode,
@@ -57,7 +57,7 @@ func TestUnitAPartialRerunOfTheSameSourceKeepsAnEarlierSuccess(t *testing.T) {
 		attempts = append(attempts, r.Attempt)
 	}
 	if !slices.Equal(attempts, []int{2, 2, 1}) {
-		t.Errorf("attempts %v, in shard order core, native, unit", attempts)
+		t.Errorf("attempts %v, in shard order core, go-acceptance-packages, unit", attempts)
 	}
 }
 
@@ -120,15 +120,15 @@ func earlierSuccess(status string) func([]fipsgate.Receipt) []fipsgate.Receipt {
 
 func TestUnitTheMatrixCannotDuplicateOrSilentlyReselectWork(t *testing.T) {
 	for name, change := range map[string]func(*fipsgate.Matrix){
-		"duplicate":      func(m *fipsgate.Matrix) { m.Include = append(m.Include, m.Include[1]) },
-		"missing native": func(m *fipsgate.Matrix) { m.Include = m.Include[1:] },
-		"two native":     func(m *fipsgate.Matrix) { m.Include = append(m.Include, m.Include[0]) },
-		"unit":           func(m *fipsgate.Matrix) { m.Include[1].Shard = "unit" },
-		"no shard":       func(m *fipsgate.Matrix) { m.Include[1].Shard, m.Include[1].Partition = "", "" },
-		"selector":       func(m *fipsgate.Matrix) { m.Include[1].Partition = "" },
-		"native's":       func(m *fipsgate.Matrix) { m.Include[0].Partition = "core" },
-		"budget":         func(m *fipsgate.Matrix) { m.Include[1].Timeout = 60 },
-		"over budget":    func(m *fipsgate.Matrix) { m.Include[1].Timeout = 91 },
+		"duplicate":                      func(m *fipsgate.Matrix) { m.Include = append(m.Include, m.Include[1]) },
+		"missing go-acceptance-packages": func(m *fipsgate.Matrix) { m.Include = m.Include[1:] },
+		"two go-acceptance-packages":     func(m *fipsgate.Matrix) { m.Include = append(m.Include, m.Include[0]) },
+		"unit":                           func(m *fipsgate.Matrix) { m.Include[1].Shard = "unit" },
+		"no shard":                       func(m *fipsgate.Matrix) { m.Include[1].Shard, m.Include[1].ParallelJobPartition = "", "" },
+		"selector":                       func(m *fipsgate.Matrix) { m.Include[1].ParallelJobPartition = "" },
+		"go-acceptance-packages's":       func(m *fipsgate.Matrix) { m.Include[0].ParallelJobPartition = "core" },
+		"budget":                         func(m *fipsgate.Matrix) { m.Include[1].Timeout = 60 },
+		"over budget":                    func(m *fipsgate.Matrix) { m.Include[1].Timeout = 91 },
 	} {
 		m := matrix()
 		change(&m)
@@ -136,7 +136,7 @@ func TestUnitTheMatrixCannotDuplicateOrSilentlyReselectWork(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if got, err := fipsgate.Catalogue(matrix(), true, true); err != nil || !slices.Equal(got, []string{"core", "native", "unit"}) {
+	if got, err := fipsgate.Catalogue(matrix(), true, true); err != nil || !slices.Equal(got, []string{"core", "go-acceptance-packages", "unit"}) {
 		t.Errorf("Catalogue = %v, %v", got, err)
 	}
 }
@@ -171,7 +171,7 @@ func TestUnitASelectionRequiresExactlyTheSelectedShards(t *testing.T) {
 		t.Errorf("an empty selection = %+v, %v", nothing, err)
 	}
 	if _, err := fipsgate.Catalogue(core, true, true); !errors.Is(err, fipsgate.ErrGate) {
-		t.Errorf("a run that selects everything without native: %v", err)
+		t.Errorf("a run that selects everything without go-acceptance-packages: %v", err)
 	}
 }
 
@@ -233,16 +233,16 @@ func TestUnitAPartitionReceiptRequiresPassedStepsAndKeepsOnlyCounts(t *testing.T
 func TestUnitANativeReceiptRequiresTheCertifiedCryptoMode(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	root, started := checkout(t, now)
-	if _, err := fipsgate.Record("native", "success", started, root, source, now); !errors.Is(err, fipsgate.ErrGate) {
+	if _, err := fipsgate.Record("go-acceptance-packages", "success", started, root, source, now); !errors.Is(err, fipsgate.ErrGate) {
 		t.Errorf("no crypto mode: %v", err)
 	}
-	mode := filepath.Join(root, "cover", "native", fipsgate.CryptoModeFile)
+	mode := filepath.Join(root, "cover", "go-acceptance-packages", fipsgate.CryptoModeFile)
 	put(t, mode, "FIPS 140-3 mode off\n")
-	if _, err := fipsgate.Record("native", "success", started, root, source, now); !errors.Is(err, fipsgate.ErrGate) {
+	if _, err := fipsgate.Record("go-acceptance-packages", "success", started, root, source, now); !errors.Is(err, fipsgate.ErrGate) {
 		t.Errorf("another crypto mode: %v", err)
 	}
 	put(t, mode, cryptoMode+"\n")
-	if r, err := fipsgate.Record("native", "success", started, root, source, now); err != nil || r.CryptoMode != cryptoMode {
+	if r, err := fipsgate.Record("go-acceptance-packages", "success", started, root, source, now); err != nil || r.CryptoMode != cryptoMode {
 		t.Errorf("Record = %+v, %v", r, err)
 	}
 	if r, err := fipsgate.Record("unit", "success", started, root, source, now); err != nil || r.CryptoMode != "" || r.Scenarios != 0 {

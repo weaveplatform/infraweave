@@ -27,6 +27,10 @@ const (
 	landed = "3333333333333333333333333333333333333333"
 )
 
+// corePartition is the tree's product-feature-acceptance partition whose artifact
+// the tests write.
+var corePartition = []string{"local-machine/product-feature-acceptance/core"}
+
 // testModule copies testdata/cov to a new directory through repofiles, so
 // Go's test cache keys the tests that build it on its files, which only
 // the go build it starts reads otherwise.
@@ -169,18 +173,18 @@ func profiled(t *testing.T, profile string) []string {
 func firstRun(t *testing.T, bin string) string {
 	t.Helper()
 	run := t.TempDir()
-	for _, a := range []string{"cover-unit-ubuntu-latest", "cover-unit-windows-latest", "cover-native"} {
+	for _, a := range []string{"cover-unit-ubuntu-latest", "cover-unit-windows-latest", "cover-local-machine-go-acceptance-packages"} {
 		writeFile(t, filepath.Join(run, a, baseline.ProfileFile), profile)
 	}
-	core := filepath.Join(run, "cover-accept-core")
+	core := filepath.Join(run, "cover-local-machine-product-feature-acceptance-core")
 	runCovered(t, bin, core, "c")
 	runCovered(t, bin, filepath.Join(core, featuremap.FeatureCoverDir, "features", "kept.feature"), "a")
 	runCovered(t, bin, filepath.Join(core, featuremap.FeatureCoverDir, "features", "gone.feature"), "b")
 	runCovered(t, bin, filepath.Join(core, featuremap.SharedCoverDir), "b")
 	writeFile(t, filepath.Join(core, "cucumber.json"), "[]")
-	runCovered(t, bin, filepath.Join(run, "cover-lab-policy-workflows", "server"), "b")
-	runCovered(t, bin, filepath.Join(run, "cover-lab-policy-workflows", "worker"), "c")
-	runCovered(t, bin, filepath.Join(run, "cover-lab-retired-profile", "server"), "c")
+	runCovered(t, bin, filepath.Join(run, "cover-local-machine-policy-workflows", "server"), "b")
+	runCovered(t, bin, filepath.Join(run, "cover-local-machine-policy-workflows", "worker"), "c")
+	runCovered(t, bin, filepath.Join(run, "cover-local-machine-retired-profile", "server"), "c")
 	return run
 }
 
@@ -191,8 +195,9 @@ func options(base, run, commit, out string, tree baseline.Tree) baseline.Options
 func TestUnitMergeReplacesWhatTheRunRanKeepsTheRestAndDropsTheDeleted(t *testing.T) {
 	bin := coverBinary(t)
 	all := baseline.Tree{
-		Features: []string{"features/kept.feature", "features/gone.feature"},
-		Suites:   []string{"core", "local-machine/policy-workflows", "local-machine/retired-profile"},
+		Features:              []string{"features/kept.feature", "features/gone.feature"},
+		CapabilityProfiles:    []string{"local-machine/policy-workflows", "local-machine/retired-profile"},
+		ParallelJobPartitions: corePartition,
 	}
 	base := filepath.Join(t.TempDir(), "base")
 	r, err := baseline.Merge(t.Context(), options("", firstRun(t, bin), first, base, all))
@@ -200,8 +205,9 @@ func TestUnitMergeReplacesWhatTheRunRanKeepsTheRestAndDropsTheDeleted(t *testing
 		t.Fatal(err)
 	}
 	want := []string{
-		"feature/features/gone.feature", "feature/features/kept.feature", "native", "suite/core", "suite/local-machine/policy-workflows",
-		"suite/local-machine/retired-profile", "unit/ubuntu-latest", "unit/windows-latest",
+		"capability-profile/local-machine/policy-workflows", "capability-profile/local-machine/product-feature-acceptance/core",
+		"capability-profile/local-machine/retired-profile", "feature/features/gone.feature", "feature/features/kept.feature",
+		"go-acceptance-packages", "unit/ubuntu-latest", "unit/windows-latest",
 	}
 	if !slices.Equal(r.Ran, want) || len(r.Kept) != 0 || len(r.Dropped) != 0 {
 		t.Fatalf("first merge = %+v", r)
@@ -212,13 +218,13 @@ func TestUnitMergeReplacesWhatTheRunRanKeepsTheRestAndDropsTheDeleted(t *testing
 	}
 	if got := covered(
 		t,
-		filepath.Join(base, baseline.EntriesDir, "suite", "local-machine", "policy-workflows"),
+		filepath.Join(base, baseline.EntriesDir, "capability-profile", "local-machine", "policy-workflows"),
 		filepath.Join(base, baseline.MetaDir),
 	); !slices.Equal(
 		got,
 		[]string{"example.com/cov", "example.com/cov/b", "example.com/cov/c"},
 	) {
-		t.Errorf("suite/local-machine/policy-workflows covers %v; want its server's and worker's packages", got)
+		t.Errorf("capability-profile/local-machine/policy-workflows covers %v; want its server's and worker's packages", got)
 	}
 
 	// The second run ran the unit tests on one system, native and the
@@ -227,26 +233,30 @@ func TestUnitMergeReplacesWhatTheRunRanKeepsTheRestAndDropsTheDeleted(t *testing
 	// and the retired suite are deleted.
 	run := t.TempDir()
 	writeFile(t, filepath.Join(run, "cover-unit-ubuntu-latest", baseline.ProfileFile), profile)
-	writeFile(t, filepath.Join(run, "cover-native", baseline.ProfileFile), profile)
-	core := filepath.Join(run, "cover-accept-core")
+	writeFile(t, filepath.Join(run, "cover-local-machine-go-acceptance-packages", baseline.ProfileFile), profile)
+	core := filepath.Join(run, "cover-local-machine-product-feature-acceptance-core")
 	runCovered(t, bin, filepath.Join(core, featuremap.FeatureCoverDir, "features", "kept.feature"), "c")
 	out := filepath.Join(t.TempDir(), "out")
 	r, err = baseline.Merge(t.Context(), options(base, run, second, out,
-		baseline.Tree{Features: []string{"features/kept.feature"}, Suites: []string{"core", "local-machine/policy-workflows"}}))
+		baseline.Tree{Features: []string{"features/kept.feature"}, CapabilityProfiles: []string{"local-machine/policy-workflows"}, ParallelJobPartitions: corePartition}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(r.Ran, []string{"feature/features/kept.feature", "native", "suite/core", "unit/ubuntu-latest"}) ||
-		!slices.Equal(r.Kept, []string{"suite/core@" + first, "suite/local-machine/policy-workflows", "unit/windows-latest"}) ||
-		!slices.Equal(r.Dropped, []string{"feature/features/gone.feature", "suite/local-machine/retired-profile"}) || len(r.Superseded) != 0 {
+	if !slices.Equal(r.Ran, []string{
+		"capability-profile/local-machine/product-feature-acceptance/core", "feature/features/kept.feature", "go-acceptance-packages", "unit/ubuntu-latest",
+	}) ||
+		!slices.Equal(r.Kept, []string{
+			"capability-profile/local-machine/policy-workflows", "capability-profile/local-machine/product-feature-acceptance/core@" + first, "unit/windows-latest",
+		}) ||
+		!slices.Equal(r.Dropped, []string{"capability-profile/local-machine/retired-profile", "feature/features/gone.feature"}) || len(r.Superseded) != 0 {
 		t.Fatalf("second merge = %+v", r)
 	}
 	b, err := baseline.Load(out)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Commit != second || b.Entries["suite/local-machine/policy-workflows"].Commit != first || b.Entries["feature/features/kept.feature"].Commit != second ||
-		b.Entries["native"].Kind != baseline.KindProfile || b.Entries["suite/core"].Kind != baseline.KindCovdata {
+	if b.Commit != second || b.Entries["capability-profile/local-machine/policy-workflows"].Commit != first || b.Entries["feature/features/kept.feature"].Commit != second ||
+		b.Entries["go-acceptance-packages"].Kind != baseline.KindProfile || b.Entries["capability-profile/local-machine/product-feature-acceptance/core"].Kind != baseline.KindCovdata {
 		t.Errorf("baseline = %+v", b)
 	}
 	if got := covered(
@@ -280,21 +290,36 @@ func TestUnitMergeReplacesWhatTheRunRanKeepsTheRestAndDropsTheDeleted(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Commit != landed || p.Entries["native"].Commit != landed || p.Entries["suite/local-machine/policy-workflows"].Commit != first {
+	if p.Commit != landed || p.Entries["go-acceptance-packages"].Commit != landed || p.Entries["capability-profile/local-machine/policy-workflows"].Commit != first {
 		t.Errorf("published = %+v", p)
 	}
-	if got := covered(t, filepath.Join(published, baseline.EntriesDir, "suite", "local-machine", "policy-workflows"), filepath.Join(published, baseline.MetaDir)); len(got) != 3 {
-		t.Errorf("the published suite/local-machine/policy-workflows covers %v", got)
+	if got := covered(
+		t,
+		filepath.Join(published, baseline.EntriesDir, "capability-profile", "local-machine", "policy-workflows"),
+		filepath.Join(published, baseline.MetaDir),
+	); len(
+		got,
+	) != 3 {
+		t.Errorf("the published capability-profile/local-machine/policy-workflows covers %v", got)
 	}
 }
 
 func TestUnitMergeRefusesWhatItCannotPlace(t *testing.T) {
 	bin := coverBinary(t)
-	tree := baseline.Tree{}
+	tree := baseline.Tree{CapabilityProfiles: []string{"local-machine/policy-workflows"}, ParallelJobPartitions: corePartition}
 	for name, setup := range map[string]func(run string){
 		"an unknown artifact": func(run string) { writeFile(t, filepath.Join(run, "cover-unknown", "x"), "") },
+		"a capability profile the tree lacks": func(run string) {
+			runCovered(t, bin, filepath.Join(run, "cover-local-machine-kubernetes-worker-execution"), "a")
+		},
+		"a partition the tree lacks": func(run string) {
+			runCovered(t, bin, filepath.Join(run, "cover-local-machine-product-feature-acceptance-runs"), "a")
+		},
+		"a capability profile name without its hosting environment": func(run string) {
+			runCovered(t, bin, filepath.Join(run, "cover-policy-workflows"), "a")
+		},
 		"a partition run without per-feature coverage": func(run string) {
-			runCovered(t, bin, filepath.Join(run, "cover-accept-core"), "a")
+			runCovered(t, bin, filepath.Join(run, "cover-local-machine-product-feature-acceptance-core"), "a")
 		},
 		"a unit artifact without its profile": func(run string) {
 			writeFile(t, filepath.Join(run, "cover-unit-ubuntu-latest", "other.out"), profile)
@@ -307,7 +332,7 @@ func TestUnitMergeRefusesWhatItCannotPlace(t *testing.T) {
 		}
 	}
 	run := t.TempDir()
-	writeFile(t, filepath.Join(run, "cover-native", baseline.ProfileFile), profile)
+	writeFile(t, filepath.Join(run, "cover-local-machine-go-acceptance-packages", baseline.ProfileFile), profile)
 	if _, err := baseline.Merge(t.Context(), options("", run, "HEAD", t.TempDir(), tree)); !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("a commit that is no hash: %v", err)
 	}
@@ -323,7 +348,7 @@ func TestUnitMergeRefusesWhatItCannotPlace(t *testing.T) {
 		t.Errorf("a missing run directory: %v", err)
 	}
 	failing := options("", t.TempDir(), first, t.TempDir(), tree)
-	runCovered(t, bin, filepath.Join(failing.Run, "cover-lab-policy-workflows"), "a")
+	runCovered(t, bin, filepath.Join(failing.Run, "cover-local-machine-policy-workflows"), "a")
 	failing.Go = filepath.Join(t.TempDir(), "no-go")
 	if _, err := baseline.Merge(t.Context(), failing); err == nil {
 		t.Error("a failing covdata merge passed")
@@ -332,13 +357,14 @@ func TestUnitMergeRefusesWhatItCannotPlace(t *testing.T) {
 
 func TestUnitLoadRefusesABaselineItDoesNotKnow(t *testing.T) {
 	for name, content := range map[string]string{
-		"another schema":   `{"schema": 2, "commit": "` + first + `", "entries": {}}`,
-		"an unknown key":   `{"schema": 1, "commit": "` + first + `", "entries": {}, "extra": 1}`,
-		"no commit hash":   `{"schema": 1, "commit": "HEAD", "entries": {}}`,
-		"an unknown entry": `{"schema": 1, "commit": "` + first + `", "entries": {"other/x": {"kind": "profile", "commit": "` + first + `"}}}`,
-		"an escaping name": `{"schema": 1, "commit": "` + first + `", "entries": {"feature/../x": {"kind": "profile", "commit": "` + first + `"}}}`,
-		"an unknown kind":  `{"schema": 1, "commit": "` + first + `", "entries": {"native": {"kind": "text", "commit": "` + first + `"}}}`,
-		"an entry commit":  `{"schema": 1, "commit": "` + first + `", "entries": {"native": {"kind": "profile", "commit": "x"}}}`,
+		"another schema":   `{"schema": 1, "commit": "` + first + `", "entries": {"native": {"kind": "profile", "commit": "` + first + `"}}}`,
+		"a suite entry":    `{"schema": 2, "commit": "` + first + `", "entries": {"suite/core": {"kind": "covdata", "commit": "` + first + `"}}}`,
+		"an unknown key":   `{"schema": 2, "commit": "` + first + `", "entries": {}, "extra": 1}`,
+		"no commit hash":   `{"schema": 2, "commit": "HEAD", "entries": {}}`,
+		"an unknown entry": `{"schema": 2, "commit": "` + first + `", "entries": {"other/x": {"kind": "profile", "commit": "` + first + `"}}}`,
+		"an escaping name": `{"schema": 2, "commit": "` + first + `", "entries": {"feature/../x": {"kind": "profile", "commit": "` + first + `"}}}`,
+		"an unknown kind":  `{"schema": 2, "commit": "` + first + `", "entries": {"go-acceptance-packages": {"kind": "text", "commit": "` + first + `"}}}`,
+		"an entry commit":  `{"schema": 2, "commit": "` + first + `", "entries": {"go-acceptance-packages": {"kind": "profile", "commit": "x"}}}`,
 		"undecodable":      `{`,
 	} {
 		dir := t.TempDir()
@@ -348,7 +374,7 @@ func TestUnitLoadRefusesABaselineItDoesNotKnow(t *testing.T) {
 		}
 	}
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, baseline.File), `{"schema": 1, "commit": "`+first+`"}`)
+	writeFile(t, filepath.Join(dir, baseline.File), `{"schema": 2, "commit": "`+first+`"}`)
 	if b, err := baseline.Load(dir); err != nil || b.Entries == nil {
 		t.Errorf("a baseline without entries = %+v, %v", b, err)
 	}
@@ -395,13 +421,13 @@ func artifactGH(commit string, zipped []byte) selection.GH {
 }
 
 func TestUnitFetchDownloadsTheCommitsBaseline(t *testing.T) {
-	index := `{"schema": 1, "commit": "` + landed + `", "entries": {"native": {"kind": "profile", "commit": "` + landed + `"}}}`
-	zipped := archive(t, map[string]string{baseline.File: index, "entries/native/coverage.out": profile, "entries/": ""})
+	index := `{"schema": 2, "commit": "` + landed + `", "entries": {"go-acceptance-packages": {"kind": "profile", "commit": "` + landed + `"}}}`
+	zipped := archive(t, map[string]string{baseline.File: index, "entries/go-acceptance-packages/coverage.out": profile, "entries/": ""})
 	out := filepath.Join(t.TempDir(), "base")
 	if err := baseline.Fetch(t.Context(), artifactGH(landed, zipped), landed, out); err != nil {
 		t.Fatal(err)
 	}
-	if raw, err := repofiles.Read(t, filepath.Join(out, "entries", "native", baseline.ProfileFile)); err != nil || string(raw) != profile {
+	if raw, err := repofiles.Read(t, filepath.Join(out, "entries", "go-acceptance-packages", baseline.ProfileFile)); err != nil || string(raw) != profile {
 		t.Errorf("the native profile = %q, %v", raw, err)
 	}
 	for name, gh := range map[string]selection.GH{
@@ -433,8 +459,8 @@ func TestUnitFetchDownloadsTheCommitsBaseline(t *testing.T) {
 func handmade(t *testing.T, counters map[string][]string, metas ...string) string {
 	t.Helper()
 	dir := t.TempDir()
-	entries := `"native": {"kind": "profile", "commit": "` + first + `"}`
-	writeFile(t, filepath.Join(dir, baseline.EntriesDir, "native", baseline.ProfileFile), profile)
+	entries := `"go-acceptance-packages": {"kind": "profile", "commit": "` + first + `"}`
+	writeFile(t, filepath.Join(dir, baseline.EntriesDir, "go-acceptance-packages", baseline.ProfileFile), profile)
 	for name, files := range counters {
 		entries += `, "` + name + `": {"kind": "covdata", "commit": "` + first + `"}`
 		for _, f := range files {
@@ -444,16 +470,16 @@ func handmade(t *testing.T, counters map[string][]string, metas ...string) strin
 	for _, hash := range metas {
 		writeFile(t, filepath.Join(dir, baseline.MetaDir, "covmeta."+hash), "meta")
 	}
-	writeFile(t, filepath.Join(dir, baseline.File), `{"schema": 1, "commit": "`+first+`", "entries": {`+entries+`}}`)
+	writeFile(t, filepath.Join(dir, baseline.File), `{"schema": 2, "commit": "`+first+`", "entries": {`+entries+`}}`)
 	return dir
 }
 
 func TestUnitABaselineMissingAFileOrClashingFailsWhateverReadsIt(t *testing.T) {
-	whole := handmade(t, map[string][]string{"suite/core": {"covcounters.ab.1.2"}}, "ab")
+	whole := handmade(t, map[string][]string{"capability-profile/local-machine/product-feature-acceptance/core": {"covcounters.ab.1.2"}}, "ab")
 	if err := baseline.Expand(t.Context(), whole, filepath.Join(t.TempDir(), "cover"), layout(nil)); !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("Expand of counters covdata cannot read: %v", err)
 	}
-	noMeta := handmade(t, map[string][]string{"suite/core": {"covcounters.ab.1.2"}})
+	noMeta := handmade(t, map[string][]string{"capability-profile/local-machine/product-feature-acceptance/core": {"covcounters.ab.1.2"}})
 	if err := baseline.Expand(t.Context(), noMeta, filepath.Join(t.TempDir(), "cover"), layout(nil)); !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("Expand without the counters' meta file: %v", err)
 	}
@@ -461,7 +487,7 @@ func TestUnitABaselineMissingAFileOrClashingFailsWhateverReadsIt(t *testing.T) {
 		t.Errorf("Publish without the counters' meta file: %v", err)
 	}
 	noProfile := handmade(t, nil)
-	if err := os.Remove(filepath.Join(noProfile, baseline.EntriesDir, "native", baseline.ProfileFile)); err != nil {
+	if err := os.Remove(filepath.Join(noProfile, baseline.EntriesDir, "go-acceptance-packages", baseline.ProfileFile)); err != nil {
 		t.Fatal(err)
 	}
 	if err := baseline.Expand(t.Context(), noProfile, filepath.Join(t.TempDir(), "cover"), layout(nil)); !errors.Is(err, baseline.ErrBaseline) {
@@ -476,8 +502,8 @@ func TestUnitABaselineMissingAFileOrClashingFailsWhateverReadsIt(t *testing.T) {
 	} {
 		dir := handmade(t, nil)
 		writeFile(t, filepath.Join(dir, baseline.EntriesDir, "unit", "x", baseline.ProfileFile), content)
-		writeFile(t, filepath.Join(dir, baseline.File), `{"schema": 1, "commit": "`+first+`", "entries": {`+
-			`"native": {"kind": "profile", "commit": "`+first+`"}, "unit/x": {"kind": "profile", "commit": "`+first+`"}}}`)
+		writeFile(t, filepath.Join(dir, baseline.File), `{"schema": 2, "commit": "`+first+`", "entries": {`+
+			`"go-acceptance-packages": {"kind": "profile", "commit": "`+first+`"}, "unit/x": {"kind": "profile", "commit": "`+first+`"}}}`)
 		if err := baseline.Expand(t.Context(), dir, filepath.Join(t.TempDir(), "cover"), layout(nil)); !errors.Is(err, baseline.ErrBaseline) {
 			t.Errorf("Expand of %s: %v", name, err)
 		}
@@ -487,7 +513,7 @@ func TestUnitABaselineMissingAFileOrClashingFailsWhateverReadsIt(t *testing.T) {
 		t.Errorf("Expand of a commit the checkout lacks: %v", err)
 	}
 	noEntry := handmade(t, nil)
-	if err := os.RemoveAll(filepath.Join(noEntry, baseline.EntriesDir, "native")); err != nil {
+	if err := os.RemoveAll(filepath.Join(noEntry, baseline.EntriesDir, "go-acceptance-packages")); err != nil {
 		t.Fatal(err)
 	}
 	if err := baseline.Publish(noEntry, filepath.Join(t.TempDir(), "out"), landed); !errors.Is(err, baseline.ErrBaseline) {
@@ -505,11 +531,11 @@ func TestUnitABaselineMissingAFileOrClashingFailsWhateverReadsIt(t *testing.T) {
 	}
 
 	// A stale meta file nothing names goes with the merge.
-	stale := handmade(t, map[string][]string{"suite/core": {"covcounters.ab.1.2"}}, "ab", "cd")
+	stale := handmade(t, map[string][]string{"capability-profile/local-machine/product-feature-acceptance/core": {"covcounters.ab.1.2"}}, "ab", "cd")
 	run := t.TempDir()
-	writeFile(t, filepath.Join(run, "cover-native", baseline.ProfileFile), profile)
+	writeFile(t, filepath.Join(run, "cover-local-machine-go-acceptance-packages", baseline.ProfileFile), profile)
 	out := filepath.Join(t.TempDir(), "out")
-	if _, err := baseline.Merge(t.Context(), options(stale, run, second, out, baseline.Tree{Suites: []string{"core"}})); err != nil {
+	if _, err := baseline.Merge(t.Context(), options(stale, run, second, out, baseline.Tree{ParallelJobPartitions: corePartition})); err != nil {
 		t.Fatal(err)
 	}
 	metas, err := os.ReadDir(filepath.Join(out, baseline.MetaDir))
@@ -518,7 +544,7 @@ func TestUnitABaselineMissingAFileOrClashingFailsWhateverReadsIt(t *testing.T) {
 	}
 	if _, err := baseline.Merge(
 		t.Context(),
-		options(noMeta, run, second, filepath.Join(t.TempDir(), "out"), baseline.Tree{Suites: []string{"core"}}),
+		options(noMeta, run, second, filepath.Join(t.TempDir(), "out"), baseline.Tree{ParallelJobPartitions: corePartition}),
 	); !errors.Is(
 		err,
 		baseline.ErrBaseline,
@@ -563,9 +589,9 @@ func TestUnitExpandDropsTheBlocksOfFilesChangedSinceAnEntrysCommit(t *testing.T)
 		"// Package a is one package a run covers.\npackage a\n\n\n\n// Run returns the package name.\nfunc Run() string { return \"a\" }\n")
 	current := coverBinaryFrom(t, module)
 
-	tree := baseline.Tree{Features: []string{"features/kept.feature", "features/new.feature"}, Suites: []string{"core"}}
+	tree := baseline.Tree{Features: []string{"features/kept.feature", "features/new.feature"}, ParallelJobPartitions: corePartition}
 	run := t.TempDir()
-	core := filepath.Join(run, "cover-accept-core")
+	core := filepath.Join(run, "cover-local-machine-product-feature-acceptance-core")
 	runCovered(t, old, core, "c")
 	runCovered(t, old, filepath.Join(core, featuremap.FeatureCoverDir, "features", "kept.feature"), "b")
 	base := filepath.Join(t.TempDir(), "base")
@@ -573,7 +599,7 @@ func TestUnitExpandDropsTheBlocksOfFilesChangedSinceAnEntrysCommit(t *testing.T)
 		t.Fatal(err)
 	}
 	run = t.TempDir()
-	core = filepath.Join(run, "cover-accept-core")
+	core = filepath.Join(run, "cover-local-machine-product-feature-acceptance-core")
 	runCovered(t, current, core, "c")
 	runCovered(t, current, filepath.Join(core, featuremap.FeatureCoverDir, "features", "new.feature"), "a")
 	out := filepath.Join(t.TempDir(), "out")
@@ -609,10 +635,10 @@ func TestUnitExpandDropsTheBlocksOfFilesChangedSinceAnEntrysCommit(t *testing.T)
 // covers is of a file changed since its commit.
 func TestUnitASuiteKeepsItsEarlierPartsWhileTheyCoverWhatTheNewerLack(t *testing.T) {
 	bin := coverBinary(t)
-	tree := baseline.Tree{Features: []string{"features/x.feature"}, Suites: []string{"core"}}
+	tree := baseline.Tree{Features: []string{"features/x.feature"}, ParallelJobPartitions: corePartition}
 	partition := func(shared ...string) string {
 		run := t.TempDir()
-		core := filepath.Join(run, "cover-accept-core")
+		core := filepath.Join(run, "cover-local-machine-product-feature-acceptance-core")
 		runCovered(t, bin, filepath.Join(core, featuremap.FeatureCoverDir, "features", "x.feature"), "a")
 		runCovered(t, bin, filepath.Join(core, featuremap.SharedCoverDir), shared...)
 		return run
@@ -629,10 +655,10 @@ func TestUnitASuiteKeepsItsEarlierPartsWhileTheyCoverWhatTheNewerLack(t *testing
 	}
 	full, _ := merge("", partition("b", "c"), first, layout(nil))
 	narrow, r := merge(full, partition("b"), second, layout(nil))
-	if !slices.Equal(r.Kept, []string{"suite/core@" + first}) || len(r.Superseded) != 0 {
+	if !slices.Equal(r.Kept, []string{"capability-profile/local-machine/product-feature-acceptance/core@" + first}) || len(r.Superseded) != 0 {
 		t.Fatalf("after a narrower run: %+v", r)
 	}
-	both := []string{"suite/core@" + first, "suite/core@" + second}
+	both := []string{"capability-profile/local-machine/product-feature-acceptance/core@" + first, "capability-profile/local-machine/product-feature-acceptance/core@" + second}
 	if _, r := merge(narrow, partition("b", "c"), landed, layout(nil)); !slices.Equal(slices.Sorted(slices.Values(r.Superseded)), both) || len(r.Kept) != 0 {
 		t.Errorf("after a full run: %+v", r)
 	}
@@ -641,7 +667,7 @@ func TestUnitASuiteKeepsItsEarlierPartsWhileTheyCoverWhatTheNewerLack(t *testing
 	if _, r := merge(narrow, partition("b"), landed, changed); !slices.Equal(slices.Sorted(slices.Values(r.Superseded)), both) || len(r.Kept) != 0 {
 		t.Errorf("after c and main changed: %+v", r)
 	}
-	if b, err := baseline.Load(narrow); err != nil || b.Entries["suite/core@"+first].Commit != first {
+	if b, err := baseline.Load(narrow); err != nil || b.Entries["capability-profile/local-machine/product-feature-acceptance/core@"+first].Commit != first {
 		t.Errorf("the narrow baseline = %+v, %v", b, err)
 	}
 	lost := layout(nil)
@@ -652,13 +678,13 @@ func TestUnitASuiteKeepsItsEarlierPartsWhileTheyCoverWhatTheNewerLack(t *testing
 		t.Errorf("a part whose commit the checkout lacks: %v", err)
 	}
 	dir := handmade(t, nil)
-	writeFile(t, filepath.Join(dir, baseline.File), `{"schema": 1, "commit": "`+first+`", "entries": {`+
-		`"suite/core@`+second+`": {"kind": "covdata", "commit": "`+first+`"}}}`)
+	writeFile(t, filepath.Join(dir, baseline.File), `{"schema": 2, "commit": "`+first+`", "entries": {`+
+		`"capability-profile/local-machine/product-feature-acceptance/core@`+second+`": {"kind": "covdata", "commit": "`+first+`"}}}`)
 	if _, err := baseline.Load(dir); !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("a part naming another commit than its own: %v", err)
 	}
-	writeFile(t, filepath.Join(dir, baseline.File), `{"schema": 1, "commit": "`+first+`", "entries": {`+
-		`"native@`+first+`": {"kind": "profile", "commit": "`+first+`"}}}`)
+	writeFile(t, filepath.Join(dir, baseline.File), `{"schema": 2, "commit": "`+first+`", "entries": {`+
+		`"go-acceptance-packages@`+first+`": {"kind": "profile", "commit": "`+first+`"}}}`)
 	if _, err := baseline.Load(dir); !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("a part of no suite: %v", err)
 	}
@@ -684,11 +710,16 @@ func TestUnitFetchReportsACommitWithoutABaselineApartFromAFailure(t *testing.T) 
 // merge's baseline passes it.
 func TestUnitCheckRefusesWhatAMergeThatCannotReadAPartsHistoryLeaves(t *testing.T) {
 	bin := coverBinary(t)
-	tree := baseline.Tree{Suites: []string{"core", "local-machine/vcs-provider-integration"}}
+	tree := baseline.Tree{CapabilityProfiles: []string{"local-machine/vcs-provider-integration"}, ParallelJobPartitions: corePartition}
 	lab := func() string {
 		run := t.TempDir()
-		runCovered(t, bin, filepath.Join(run, "cover-lab-vcs-provider-integration", "cover-lab-vcs-github", "source", "coverage"), "a")
-		runCovered(t, bin, filepath.Join(run, "cover-lab-vcs-provider-integration", "cover-lab-vcs-azure-devops", "source", "coverage"), "b")
+		runCovered(t, bin, filepath.Join(run, "cover-local-machine-vcs-provider-integration", "cover-local-machine-vcs-provider-integration-github", "source", "coverage"), "a")
+		runCovered(
+			t,
+			bin,
+			filepath.Join(run, "cover-local-machine-vcs-provider-integration", "cover-local-machine-vcs-provider-integration-azure-devops", "source", "coverage"),
+			"b",
+		)
 		return run
 	}
 	main := filepath.Join(t.TempDir(), "main")
@@ -729,13 +760,13 @@ func TestUnitCheckRefusesWhatAMergeThatCannotReadAPartsHistoryLeaves(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(r.Ran, []string{"suite/local-machine/vcs-provider-integration"}) {
+	if !slices.Equal(r.Ran, []string{"capability-profile/local-machine/vcs-provider-integration"}) {
 		t.Errorf("the merge ran %v; want the vcs suite's entry", r.Ran)
 	}
 	if err := baseline.Check(merged, second); err != nil {
 		t.Errorf("Check of the merged baseline: %v", err)
 	}
-	if b, err := baseline.Load(merged); err != nil || b.Entries["suite/local-machine/vcs-provider-integration"].Commit != second {
+	if b, err := baseline.Load(merged); err != nil || b.Entries["capability-profile/local-machine/vcs-provider-integration"].Commit != second {
 		t.Errorf("the merged baseline = %+v, %v; want suite/vcs at %s", b, err, second)
 	}
 	if err := baseline.Check(merged, first); !errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), first) {
@@ -744,25 +775,36 @@ func TestUnitCheckRefusesWhatAMergeThatCannotReadAPartsHistoryLeaves(t *testing.
 }
 
 func TestUnitCheckRefusesABaselineMissingAFileAGateReads(t *testing.T) {
-	if err := baseline.Check(handmade(t, map[string][]string{"suite/core": {"covcounters.ab.1.2", "README"}}, "ab"), first); err != nil {
+	if err := baseline.Check(
+		handmade(t, map[string][]string{"capability-profile/local-machine/product-feature-acceptance/core": {"covcounters.ab.1.2", "README"}}, "ab"),
+		first,
+	); err != nil {
 		t.Errorf("Check of a whole baseline: %v", err)
 	}
-	noMeta := handmade(t, map[string][]string{"suite/core": {"covcounters.ab.1.2"}})
-	if err := baseline.Check(noMeta, first); !errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), "suite/core") {
+	noMeta := handmade(t, map[string][]string{"capability-profile/local-machine/product-feature-acceptance/core": {"covcounters.ab.1.2"}})
+	if err := baseline.Check(
+		noMeta,
+		first,
+	); !errors.Is(err, baseline.ErrBaseline) ||
+		!strings.Contains(err.Error(), "capability-profile/local-machine/product-feature-acceptance/core") {
 		t.Errorf("Check without the counters' meta file: %v", err)
 	}
 	noProfile := handmade(t, nil)
-	if err := os.Remove(filepath.Join(noProfile, baseline.EntriesDir, "native", baseline.ProfileFile)); err != nil {
+	if err := os.Remove(filepath.Join(noProfile, baseline.EntriesDir, "go-acceptance-packages", baseline.ProfileFile)); err != nil {
 		t.Fatal(err)
 	}
-	if err := baseline.Check(noProfile, first); !errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), "native") {
+	if err := baseline.Check(noProfile, first); !errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), "go-acceptance-packages") {
 		t.Errorf("Check without a profile entry's profile: %v", err)
 	}
-	noEntry := handmade(t, map[string][]string{"suite/core": {"covcounters.ab.1.2"}}, "ab")
-	if err := os.RemoveAll(filepath.Join(noEntry, baseline.EntriesDir, "suite", "core")); err != nil {
+	noEntry := handmade(t, map[string][]string{"capability-profile/local-machine/product-feature-acceptance/core": {"covcounters.ab.1.2"}}, "ab")
+	if err := os.RemoveAll(filepath.Join(noEntry, baseline.EntriesDir, "capability-profile", "local-machine", "product-feature-acceptance", "core")); err != nil {
 		t.Fatal(err)
 	}
-	if err := baseline.Check(noEntry, first); !errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), "suite/core") {
+	if err := baseline.Check(
+		noEntry,
+		first,
+	); !errors.Is(err, baseline.ErrBaseline) ||
+		!strings.Contains(err.Error(), "capability-profile/local-machine/product-feature-acceptance/core") {
 		t.Errorf("Check without a covdata entry's directory: %v", err)
 	}
 }

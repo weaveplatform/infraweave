@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -35,7 +36,7 @@ func (w want) check(t *testing.T, p *Plan) {
 		got, want []string
 	}{
 		{"features", featureNames(p.Features), w.features},
-		{"suites", names(p.Suites.Entries), w.suites},
+		{"suites", names(p.CapabilityProfiles.Entries), w.suites},
 		{"images", names(p.Images.Entries), w.images},
 	} {
 		if c.want == nil {
@@ -48,13 +49,13 @@ func (w want) check(t *testing.T, p *Plan) {
 	if p.FIPS.Selected != w.fips || p.FIPS.Selected != (len(p.FIPS.Reasons) > 0) || p.FIPS.Selected == (p.FIPS.Reason != "") {
 		t.Errorf("fips = %+v; want selected %v", p.FIPS, w.fips)
 	}
-	for _, s := range []Section{p.Suites, p.Images} {
+	for _, s := range []Section{p.CapabilityProfiles, p.Images} {
 		if (len(s.Entries) == 0) != (s.Reason != "") {
 			t.Errorf("a section has %d entries and reason %q", len(s.Entries), s.Reason)
 		}
 	}
-	if (len(p.Features.Partitions) == 0) != (p.Features.Reason != "") {
-		t.Errorf("features have %d partitions and reason %q", len(p.Features.Partitions), p.Features.Reason)
+	if (len(p.Features.ParallelJobPartitions) == 0) != (p.Features.Reason != "") {
+		t.Errorf("features have %d partitions and reason %q", len(p.Features.ParallelJobPartitions), p.Features.Reason)
 	}
 	var jobs []string
 	for _, name := range GoJobs {
@@ -327,21 +328,21 @@ func TestUnitPlanAbsencesFromTheMap(t *testing.T) {
 		"no lab feature entries": {
 			`"features/stacks/create.feature":{"packages":["example.com/fixture/internal/top"],"steps":[]},` +
 				`"features/policies/check.feature":{"packages":["example.com/fixture/internal/store"],"steps":[]}},` +
-				`"suites":{"local-machine/deployed-server-journeys":{"packages":["example.com/fixture/cmd/infraweave"]},"local-machine/kubernetes-worker-execution":{"packages":["example.com/fixture/internal/web"]},"local-machine/policy-workflows":{"packages":["example.com/fixture/internal/store"]}}}`,
+				`"capabilityProfiles":{"local-machine/deployed-server-journeys":{"packages":["example.com/fixture/cmd/infraweave"]},"local-machine/kubernetes-worker-execution":{"packages":["example.com/fixture/internal/web"]},"local-machine/policy-workflows":{"packages":["example.com/fixture/internal/store"]}}}`,
 			nil,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, base := fixtureRepo(t)
 			maps := t.TempDir()
-			write(t, maps, "reads.json", `{"schema":1,"commit":"`+commit+`","reads":{}}`)
-			write(t, maps, "features.json", `{"schema":1,"commit":"`+commit+`","features":{`+c.features)
+			write(t, maps, "reads.json", `{"schema":2,"commit":"`+commit+`","reads":{}}`)
+			write(t, maps, "features.json", `{"schema":2,"commit":"`+commit+`","features":{`+c.features)
 			p, err := planner(t, dir).Plan(context.Background(), Settings{Base: base, Maps: maps, Format: FormatJSON})
 			if err != nil {
 				t.Fatal(err)
 			}
 			want{suites: c.suites}.check(t, p)
-			for _, e := range p.Suites.Entries {
+			for _, e := range p.CapabilityProfiles.Entries {
 				if !slices.Equal(e.Reasons, []string{"absent from the suite map recorded at " + commit}) {
 					t.Errorf("suite %s reasons %v", e.Name, e.Reasons)
 				}
@@ -388,8 +389,8 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 		return dir
 	}
 	const commit = "0123456789abcdef0123456789abcdef01234567"
-	features := `{"schema":1,"commit":"` + commit + `","features":{}}`
-	reads := `{"schema":1,"commit":"` + commit + `","reads":{}}`
+	features := `{"schema":2,"commit":"` + commit + `","features":{}}`
+	reads := `{"schema":2,"commit":"` + commit + `","reads":{}}`
 	type setup func(t *testing.T, dir, base string) Settings
 	// pathCase changes name and leaves the module listable, so every
 	// section still fills.
@@ -416,10 +417,14 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 			return Settings{Base: base, Maps: maps(t, reads, "")}
 		}},
 		"foreign schema": {RuleMaps, func(t *testing.T, _, base string) Settings {
-			return Settings{Base: base, Maps: maps(t, strings.Replace(reads, `"schema":1`, `"schema":2`, 1), features)}
+			return Settings{Base: base, Maps: maps(t, strings.Replace(reads, `"schema":2`, `"schema":1`, 1), features)}
+		}},
+		"maps of the schema before capability profiles": {RuleMaps, func(t *testing.T, _, base string) Settings {
+			return Settings{Base: base, Maps: maps(t, `{"schema":1,"commit":"`+commit+`","reads":{}}`,
+				`{"schema":1,"commit":"`+commit+`","features":{},"suites":{"local-machine/policy-workflows":{"packages":["p"]}}}`)}
 		}},
 		"undecodable maps": {RuleMaps, func(t *testing.T, _, base string) Settings {
-			return Settings{Base: base, Maps: maps(t, reads, `{"schema":1,`)}
+			return Settings{Base: base, Maps: maps(t, reads, `{"schema":2,`)}
 		}},
 		"maps of two commits": {RuleMaps, func(t *testing.T, _, base string) Settings {
 			return Settings{Base: base, Maps: maps(t, reads, strings.Replace(features, commit, strings.Repeat("f", 40), 1))}
@@ -472,7 +477,7 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 				t.Fatalf("everything = %+v; want rule %s", p.Everything, c.rule)
 			}
 			if got := names(
-				p.Suites.Entries,
+				p.CapabilityProfiles.Entries,
 			); !slices.Equal(
 				got,
 				[]string{
@@ -495,7 +500,7 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 			if c.rule != RuleFeatures && len(featureNames(p.Features)) != 3 {
 				t.Errorf("features %v", featureNames(p.Features))
 			}
-			for _, e := range append(p.Suites.Entries, p.Images.Entries...) {
+			for _, e := range append(p.CapabilityProfiles.Entries, p.Images.Entries...) {
 				if !slices.Equal(e.Reasons, []string{"everything: " + c.rule}) {
 					t.Errorf("%s reasons %v", e.Name, e.Reasons)
 				}
@@ -552,7 +557,7 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 	if err := json.Unmarshal(buf.Bytes(), &decoded); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"schema", "base", "head", "maps", "everything", "features", "suites", "images", "fips", "go"} {
+	for _, key := range []string{"schema", "base", "head", "maps", "everything", "features", "capabilityProfiles", "images", "fips", "go"} {
 		if _, ok := decoded[key]; !ok {
 			t.Errorf("the JSON plan lacks %s:\n%s", key, buf.String())
 		}
@@ -622,13 +627,32 @@ func TestUnitPlanRead(t *testing.T) {
 		}
 		return f
 	}
-	p, err := Read(write("ok.json", `{"schema":1,"base":"b","head":"h","suites":{"entries":[{"name":"x","reasons":["r"]}]},"fips":{"selected":true,"reasons":["r"]}}`))
-	if err != nil || p.Base != "b" || len(p.Suites.Entries) != 1 || !p.FIPS.Selected {
+	p, err := Read(write("ok.json", `{"schema":2,"base":"b","head":"h","capabilityProfiles":{"entries":[{"name":"x","reasons":["r"]}]},"fips":{"selected":true,"reasons":["r"]}}`))
+	if err != nil || p.Base != "b" || len(p.CapabilityProfiles.Entries) != 1 || !p.FIPS.Selected {
 		t.Errorf("Read = %+v, %v", p, err)
 	}
-	for _, f := range []string{write("v2.json", `{"schema":2}`), write("bad.json", "{"), filepath.Join(dir, "missing.json")} {
+	for _, f := range []string{write("bad.json", "{"), filepath.Join(dir, "missing.json")} {
 		if _, err := Read(f); !errors.Is(err, ErrRead) {
 			t.Errorf("Read(%s) = %v", f, err)
+		}
+	}
+}
+
+// Read refuses a plan of another schema rather than read the sections it
+// keys otherwise as empty.
+func TestUnitReadRefusesAnotherSchema(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"schema 1":  `{"schema":1,"base":"b","head":"h","features":{"partitions":[]},"suites":{"entries":[]}}`,
+		"schema 3":  `{"schema":3}`,
+		"no schema": `{"base":"b"}`,
+	} {
+		f := filepath.Join(dir, strings.ReplaceAll(name, " ", "-")+".json")
+		if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Read(f); !errors.Is(err, ErrRead) || !strings.Contains(fmt.Sprint(err), "want 2") {
+			t.Errorf("Read(%s) = %v; want ErrRead naming schema 2", name, err)
 		}
 	}
 }

@@ -19,20 +19,21 @@ import (
 // of receipts that does not prove every selected shard passed.
 var ErrGate = errors.New("certified FIPS")
 
-// Shards the gate names apart from the matrix's partitions.
+// Shards the gate names apart from the matrix's parallel job partitions.
 const (
 	// Unit is the shard of the fips-unit job, which no matrix lists.
 	Unit = "unit"
-	// Native is the matrix's shard of the native suite.
-	Native = "native"
+	// GoAcceptancePackages is the matrix's shard of the go-acceptance-packages
+	// capability profile.
+	GoAcceptancePackages = "go-acceptance-packages"
 )
 
-// CryptoModePrefix starts the crypto mode the native suite's application
+// CryptoModePrefix starts the crypto mode go-acceptance-packages' application
 // reports under fips140=only.
 const CryptoModePrefix = "FIPS 140-3 mode only, Go Cryptographic Module v"
 
-// CryptoModeFile is the file below cover/native the native suite writes
-// the application's crypto mode to.
+// CryptoModeFile is the file below cover/go-acceptance-packages that
+// go-acceptance-packages writes the application's crypto mode to.
 const CryptoModeFile = "runtime-crypto-mode.txt"
 
 // The budget of a FIPS shard, in minutes. It exceeds the sixty-minute
@@ -93,8 +94,8 @@ func DecodeReceipt(raw []byte) (Receipt, error) {
 
 // Job is one entry of the FIPS matrix infraweave-lab matrix --fips prints.
 type Job struct {
-	Shard     string `json:"shard"`
-	Partition string `json:"partition"`
+	Shard                string `json:"shard"`
+	ParallelJobPartition string `json:"parallelJobPartition,omitempty"`
 	// Timeout is the shard's budget in minutes.
 	Timeout int `json:"timeout"`
 }
@@ -106,9 +107,10 @@ type Matrix struct {
 
 // Catalogue returns the shards a run must pass: the matrix's, and unit
 // when the plan selected unit packages. A pull request's plan may select
-// no unit package, no native package and no partition; a run that selects
-// everything needs unit and native. It refuses a matrix that lists a
-// shard twice, lists unit, or gives a shard another partition or a budget
+// no unit package, no Go acceptance package and no parallel job partition;
+// a run that selects everything needs unit and go-acceptance-packages. It
+// refuses a matrix that lists a shard twice, lists unit, or gives a shard
+// another parallel job partition or a budget
 // outside (60, 90] minutes.
 func Catalogue(m Matrix, unit, everything bool) ([]string, error) {
 	names := make([]string, 0, len(m.Include)+1)
@@ -118,7 +120,7 @@ func Catalogue(m Matrix, unit, everything bool) ([]string, error) {
 			return nil, fmt.Errorf("%w: duplicate FIPS matrix shard", ErrGate)
 		}
 		names = append(names, j.Shard)
-		if j.Shard == Native {
+		if j.Shard == GoAcceptancePackages {
 			natives++
 		}
 	}
@@ -127,10 +129,10 @@ func Catalogue(m Matrix, unit, everything bool) ([]string, error) {
 	}
 	for _, j := range m.Include {
 		want := j.Shard
-		if j.Shard == Native {
+		if j.Shard == GoAcceptancePackages {
 			want = ""
 		}
-		if j.Partition != want || j.Timeout <= minTimeout || j.Timeout > maxTimeout {
+		if j.ParallelJobPartition != want || j.Timeout <= minTimeout || j.Timeout > maxTimeout {
 			return nil, fmt.Errorf("%w: invalid FIPS shard selector or budget", ErrGate)
 		}
 	}
@@ -145,8 +147,9 @@ func Catalogue(m Matrix, unit, everything bool) ([]string, error) {
 // step outcome such as success or failure, in the checkout at root. The
 // started file holds the Unix time the shard began. A successful scenario
 // shard must have run at least one scenario and step, with every step
-// passed, by its cucumber report under cover/accept; a successful native
-// shard must have recorded the certified crypto mode under cover/native.
+// passed, by its cucumber report under cover/accept; a successful
+// go-acceptance-packages shard must have recorded the certified crypto
+// mode under cover/go-acceptance-packages.
 func Record(shard, status, started, root string, src Source, now time.Time) (Receipt, error) {
 	raw, err := os.ReadFile(started) //nolint:gosec // the job's own start time
 	if err != nil {
@@ -162,10 +165,10 @@ func Record(shard, status, started, root string, src Source, now time.Time) (Rec
 	}
 	switch shard {
 	case Unit:
-	case Native:
+	case GoAcceptancePackages:
 		mode, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(acceptancerun.CoverNative), CryptoModeFile)) //nolint:gosec // the suite's own record
 		if err != nil || !strings.HasPrefix(strings.TrimSpace(string(mode)), CryptoModePrefix) {
-			return Receipt{}, fmt.Errorf("%w: the native suite did not verify the application's crypto mode", ErrGate)
+			return Receipt{}, fmt.Errorf("%w: go-acceptance-packages did not verify the application's crypto mode", ErrGate)
 		}
 		r.CryptoMode = strings.TrimSpace(string(mode))
 	default:
@@ -193,7 +196,7 @@ type Summary struct {
 // own and src's source, once per shard and attempt; the greatest attempt
 // of each shard decides it, so a partial rerun keeps an earlier attempt's
 // success. That attempt must have succeeded, with the crypto mode for
-// native and a nonempty census for a partition.
+// go-acceptance-packages and a nonempty census for a partition.
 func Validate(m Matrix, receipts []Receipt, children map[string]string, src Source, unit, everything bool) (Summary, error) {
 	expected, err := Catalogue(m, unit, everything)
 	if err != nil {
@@ -245,9 +248,9 @@ func Validate(m Matrix, receipts []Receipt, children map[string]string, src Sour
 			return Summary{}, fmt.Errorf("%w: the latest execution of shard %s did not succeed", ErrGate, name)
 		}
 		switch {
-		case name == Native && !strings.HasPrefix(r.CryptoMode, CryptoModePrefix):
-			return Summary{}, fmt.Errorf("%w: missing the native application's crypto proof", ErrGate)
-		case name != Native && name != Unit && (r.Scenarios <= 0 || r.Steps <= 0):
+		case name == GoAcceptancePackages && !strings.HasPrefix(r.CryptoMode, CryptoModePrefix):
+			return Summary{}, fmt.Errorf("%w: missing go-acceptance-packages' crypto proof", ErrGate)
+		case name != GoAcceptancePackages && name != Unit && (r.Scenarios <= 0 || r.Steps <= 0):
 			return Summary{}, fmt.Errorf("%w: missing shard %s's scenario execution proof", ErrGate, name)
 		}
 		s.Shards = append(s.Shards, r)

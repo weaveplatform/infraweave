@@ -64,9 +64,10 @@ func TestUnitLoadDecodesTheFixtureMaps(t *testing.T) {
 	if f := m.Features["features/stacks/create.feature"]; f.Commit != commit || !slices.Equal(f.Paths, []string{"docs/runbooks"}) {
 		t.Errorf("an entry with missed paths = %+v", f)
 	}
-	// A suite entry without a commit was recorded by the same run.
-	if s := m.Suites["local-machine/policy-workflows"]; s.Commit != commit || !slices.Equal(s.Packages, []string{"example.com/fixture/internal/store"}) || len(m.Suites) != 3 {
-		t.Errorf("suites = %+v", m.Suites)
+	// A capability profile entry without a commit was recorded by the same run.
+	if s := m.CapabilityProfiles["local-machine/policy-workflows"]; s.Commit != commit || !slices.Equal(s.Packages, []string{"example.com/fixture/internal/store"}) ||
+		len(m.CapabilityProfiles) != 3 {
+		t.Errorf("capability profiles = %+v", m.CapabilityProfiles)
 	}
 }
 
@@ -77,17 +78,17 @@ func TestUnitInvalidMapsAreRefused(t *testing.T) {
 	reads, features := fixture(t)
 	r, f := string(reads), string(features)
 	for name, c := range map[string][2]string{
-		"reads schema":        {strings.Replace(r, `"schema": 1`, `"schema": 2`, 1), f},
-		"features schema":     {r, strings.Replace(f, `"schema": 1`, `"schema": 0`, 1)},
-		"unknown key":         {strings.Replace(r, `"schema": 1`, `"schema": 1, "extra": true`, 1), f},
+		"reads schema":        {strings.Replace(r, `"schema": 2`, `"schema": 1`, 1), f},
+		"features schema":     {r, strings.Replace(f, `"schema": 2`, `"schema": 0`, 1)},
+		"unknown key":         {strings.Replace(r, `"schema": 2`, `"schema": 2, "extra": true`, 1), f},
 		"not JSON":            {"{", f},
-		"wrong type":          {r, strings.Replace(f, `"schema": 1`, `"schema": "1"`, 1)},
+		"wrong type":          {r, strings.Replace(f, `"schema": 2`, `"schema": "2"`, 1)},
 		"two values":          {r + "{}", f},
 		"two commits":         {r, strings.Replace(f, commit, strings.Repeat("a", 40), 1)},
 		"short commit":        {strings.ReplaceAll(r, commit, "abc"), f},
 		"features commit":     {r, strings.ReplaceAll(f, commit, "HEAD")},
-		"no reads":            {`{"schema": 1, "commit": "` + commit + `"}`, f},
-		"no features":         {r, `{"schema": 1, "commit": "` + commit + `"}`},
+		"no reads":            {`{"schema": 2, "commit": "` + commit + `"}`, f},
+		"no features":         {r, `{"schema": 2, "commit": "` + commit + `"}`},
 		"absolute read":       {strings.Replace(r, `"docs/data.json"`, `"/etc/passwd"`, 1), f},
 		"escaping read":       {strings.Replace(r, `"docs/diagrams"`, `"../docs"`, 1), f},
 		"unclean read":        {strings.Replace(r, `"docs/diagrams"`, `"docs//diagrams"`, 1), f},

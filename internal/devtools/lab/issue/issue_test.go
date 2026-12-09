@@ -62,7 +62,7 @@ func getenv(k string) string {
 
 func TestUnitTheBodyNamesEachFailedPhase(t *testing.T) {
 	r := &journal.Result{
-		Suite: "local-machine/vcs-provider-integration", Provider: "github", Revision: "abc",
+		CapabilityProfile: "local-machine/vcs-provider-integration", VersionControlProvider: "github", Revision: "abc",
 		Phases: []journal.Phase{
 			{Name: "source", Passed: true},
 			{Name: "webhooks", Error: "the scenario failed\nstack"},
@@ -85,11 +85,11 @@ func TestUnitTheBodyNamesEachFailedPhase(t *testing.T) {
 }
 
 func TestUnitTheBodyQuotesTheRunsErrorWithoutPhases(t *testing.T) {
-	body := issue.Body(&journal.Result{Suite: "local-machine/vcs-provider-integration", Error: "preflight on vcs: no Docker"}, nil, getenv)
+	body := issue.Body(&journal.Result{CapabilityProfile: "local-machine/vcs-provider-integration", Error: "preflight on vcs: no Docker"}, nil, getenv)
 	if !strings.Contains(body, "The local-machine/vcs-provider-integration run failed") || !strings.Contains(body, "preflight on vcs: no Docker") {
 		t.Errorf("body:\n%s", body)
 	}
-	if body := issue.Body(&journal.Result{Suite: "local-machine/vcs-provider-integration"}, nil, getenv); strings.Contains(body, "Error:") {
+	if body := issue.Body(&journal.Result{CapabilityProfile: "local-machine/vcs-provider-integration"}, nil, getenv); strings.Contains(body, "Error:") {
 		t.Errorf("a result without an error:\n%s", body)
 	}
 	body = issue.Body(nil, errors.New("open result.json: no such file"), getenv)
@@ -142,7 +142,10 @@ func load(cmd *cobra.Command) (issue.Settings, error) {
 func TestUnitTheIssueCommandFilesTheRunsResult(t *testing.T) {
 	dir := t.TempDir()
 	result := filepath.Join(dir, journal.ResultFile)
-	if err := journal.WriteJSON(result, journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "gitlab", Error: "up on vcs: GitLab did not start"}); err != nil {
+	if err := journal.WriteJSON(
+		result,
+		journal.Result{CapabilityProfile: "local-machine/vcs-provider-integration", VersionControlProvider: "gitlab", Error: "up on vcs: GitLab did not start"},
+	); err != nil {
 		t.Fatal(err)
 	}
 	g := &gh{listed: "[]"}

@@ -86,10 +86,12 @@ The run directory's `result.json`, `readiness.json`, `cleanup.json`, the
 reports under `evidence/`, among them a failed `local-k3s-cluster` run's
 `local-k3s-cluster-kubernetes-failure.log` read with `kubectl`, and covered
 profiles under `coverage/`. CI uploads them as
-`terraform-<suite>-lab-evidence` and the coverage as `cover-lab-<suite>`,
+`evidence-local-machine-<capability-profile>` and the coverage as
+`cover-local-machine-<capability-profile>`,
 which merges with the rest of the pull request's coverage for the gate.
 The run, with `--record-features`, also writes the suite's entry in the
-feature map, which CI uploads as `features-lab-<suite>` for the `maps`
+feature map, which CI uploads as
+`features-local-machine-<capability-profile>` for the `maps`
 job.
 Terraform state, plans, private variables and TLS keys never leave the
 runner.

@@ -10,7 +10,7 @@
 // cucumber report and evidence below the run directory.
 // go-acceptance-packages, which runs go-packages, runs every TestAcc but
 // TestAccFeatures in every package, Go's test cache deciding which run
-// again, its coverage in cover/native. make accept and make
+// again, its coverage in cover/go-acceptance-packages. make accept and make
 // accept-go-packages run these capability profiles through infraweave-lab
 // run. A run hands the acceptance suite the selected parallel job
 // partition or the capability profile's reserved group, its tags narrowed

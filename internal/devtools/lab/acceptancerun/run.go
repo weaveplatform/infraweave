@@ -52,7 +52,7 @@ type Lab struct {
 // once Up has provisioned anything. It writes result.json into the run
 // directory, which must exist, and returns the result.
 func (l Lab) Run(ctx context.Context, p testinfrastructure.Provisioner, o Options) (journal.Result, error) {
-	result := journal.Result{Suite: o.Suite.ID()}
+	result := journal.Result{CapabilityProfile: o.Suite.ID()}
 	revision, changed, err := l.Revision(ctx, o.Root)
 	if err != nil {
 		return result, err
@@ -130,7 +130,7 @@ func (l Lab) scenarios(ctx context.Context, p testinfrastructure.Provisioner, r 
 		return err
 	}
 	result.Run = &journal.Run{
-		Features: strings.Join(inv.Features, FeatureSeparator), Tags: inv.Tags, Partition: inv.Partition,
+		Features: strings.Join(inv.Features, FeatureSeparator), Tags: inv.Tags, ParallelJobPartition: inv.Partition,
 		FIPS: o.FIPS, Images: Images(), OPA: strings.TrimSpace(opa),
 	}
 	if err := l.test(ctx, inv, o); err != nil {
@@ -161,12 +161,12 @@ func (l Lab) scenarios(ctx context.Context, p testinfrastructure.Provisioner, r 
 			return err //nolint:wrapcheck // featuremap names the map
 		}
 		l.line(o.Suite.ID(), fmt.Sprintf("recorded %d features in %s", len(m.Features), file))
-	case inv.RecordSuite:
-		m, err := recorder.RecordSuite(ctx, inv.Cover, o.Suite.ID(), result.Revision, file)
+	case inv.RecordCapabilityProfile:
+		m, err := recorder.RecordCapabilityProfile(ctx, inv.Cover, o.Suite.ID(), result.Revision, file)
 		if err != nil {
 			return err //nolint:wrapcheck // featuremap names the map
 		}
-		l.line(o.Suite.ID(), fmt.Sprintf("recorded suite %s covering %d packages in %s", o.Suite.ID(), len(m.Suites[o.Suite.ID()].Packages), file))
+		l.line(o.Suite.ID(), fmt.Sprintf("recorded suite %s covering %d packages in %s", o.Suite.ID(), len(m.CapabilityProfiles[o.Suite.ID()].Packages), file))
 	}
 	return nil
 }

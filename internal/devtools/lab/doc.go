@@ -12,11 +12,13 @@
 //     --capability-profile <capability-profile> prints one definition as
 //     YAML, with its placement's selecting tags and its file's digest;
 //   - matrix prints the acceptance CI matrix as compact JSON, every pull
-//     request partition, with the native shard first under --fips, and
-//     only what a plan selects under --plan, each partition listing its
-//     selected features;
-//   - plan prints the features, suites, images, FIPS shards and Go jobs
-//     a change selects (the subpackage plan);
+//     request partition as a shard naming its capability profile and
+//     parallel job partition, with the go-acceptance-packages shard first
+//     under --fips, and only what a plan selects under --plan, each
+//     partition listing its selected features;
+//   - plan prints the features by parallel job partition, the capability
+//     profiles, images, FIPS shards and Go jobs a change selects, as JSON
+//     of schema 2 (the subpackage plan);
 //   - run --hosting-environment <hosting-environment> --capability-profile
 //     <capability-profile> runs a capability profile on its provisioned test
 //     infrastructure, or on --provisioned-test-infrastructure, and is what make accept and make accept-go-packages
@@ -32,8 +34,9 @@
 //     featuremap), and --fips and --stress set what the
 //     Makefile sets (the subpackage scenario);
 //   - maps features -o features.json [--base <directory>] <fragment>...
-//     joins the partitions' and suites' recorded feature maps into one,
-//     with main's entries for the features and suites the run skipped,
+//     joins the parallel job partitions' and capability profiles' recorded
+//     feature maps into one, with main's entries for the features and
+//     capability profiles the run skipped,
 //     and maps reads -o
 //     reads.json --commit <commit> [--base <directory>] <directory>
 //     merges the reads recorded runs wrote into the read map, with an
@@ -149,7 +152,7 @@
 // plan file --plan names. capability-profile and matrix write nothing; plan runs git, go and gh, and reaches the network to
 // fetch the selection maps. run runs git and go from the repository
 // holding the working directory, writes coverage to cover/accept or
-// cover/native, or below the run directory, and the log and result.json
+// cover/go-acceptance-packages, or below the run directory, and the log and result.json
 // to the run directory, by default
 // test/acceptance/out/lab/<hosting-environment>/<capability-profile>; on a
 // platform that provisions, run, up, down, verify and controls kubernetes run

@@ -123,7 +123,7 @@ func TestUnitRunOneParallelJobPartitionAsMakeAcceptDoes(t *testing.T) {
 			"--tags",
 			"@op:viewer",
 		)
-		if code != 0 || !strings.Contains(out, `"suite":"local-machine/product-feature-acceptance"`) ||
+		if code != 0 || !strings.Contains(out, `"capabilityProfile":"local-machine/product-feature-acceptance"`) ||
 			!strings.Contains(errOut, "local-machine/product-feature-acceptance TestAccFeatures passed") {
 			t.Fatalf("run core: %d\n%s\n%s", code, out, errOut)
 		}
@@ -205,11 +205,11 @@ func TestUnitRunKeepsWhatAPlanSelects(t *testing.T) {
 		// empty when the suite runs whole, "-" when no test runs.
 		features string
 	}{
-		"native":            {plan: `{"schema": 1}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "go-acceptance-packages"}},
-		"no features":       {plan: `{"schema": 1, "features": {"partitions": [], "reason": "no changed path is covered"}}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}, out: "local-machine/product-feature-acceptance: nothing selected: no changed path is covered\n", features: "-"},
-		"another partition": {plan: `{"schema": 1, "suites": {"entries": [` + core + `]}, "features": {"partitions": [{"name": "runs", "entries": [{"name": "features/r.feature"}]}]}}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}, out: "local-machine/product-feature-acceptance: nothing selected: the plan selects none of suite local-machine/product-feature-acceptance's features\n", features: "-"},
-		"selected features": {plan: `{"schema": 1, "features": {"partitions": [` + selected + `]}}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}, features: "features/a.feature"},
-		"everything":        {plan: `{"schema": 1, "everything": {"rule": "path", "detail": "changed go.mod"}}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}},
+		"native":            {plan: `{"schema": 2}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "go-acceptance-packages"}},
+		"no features":       {plan: `{"schema": 2, "features": {"parallelJobPartitions": [], "reason": "no changed path is covered"}}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}, out: "local-machine/product-feature-acceptance: nothing selected: no changed path is covered\n", features: "-"},
+		"another partition": {plan: `{"schema": 2, "capabilityProfiles": {"entries": [` + core + `]}, "features": {"parallelJobPartitions": [{"name": "runs", "entries": [{"name": "features/r.feature"}]}]}}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}, out: "local-machine/product-feature-acceptance: nothing selected: the plan selects none of suite local-machine/product-feature-acceptance's features\n", features: "-"},
+		"selected features": {plan: `{"schema": 2, "features": {"parallelJobPartitions": [` + selected + `]}}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}, features: "features/a.feature"},
+		"everything":        {plan: `{"schema": 2, "everything": {"rule": "path", "detail": "changed go.mod"}}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tl, f := labTools(t, repo)
@@ -254,7 +254,7 @@ func TestUnitRunKeepsWhatAPlanSelects(t *testing.T) {
 		"--parallel-job-partition",
 		"core",
 		"--plan",
-		file(`{"schema": 1}`),
+		file(`{"schema": 2}`),
 		"--features",
 		"features/a.feature",
 	); code != 1 ||
@@ -290,17 +290,17 @@ func TestUnitPlannedListsSuitesOffContainers(t *testing.T) {
 		t.Fatal(err)
 	}
 	listed := plan.Section{Entries: []plan.Entry{{Name: "local-machine/kubernetes-worker-execution"}}}
-	lab := []plan.Partition{{Name: kubernetes.GherkinPlacement, Entries: []plan.Entry{{Name: "features/kube/pods.feature"}, {Name: "other/x.feature"}}}}
+	lab := []plan.ParallelJobPartition{{Name: kubernetes.GherkinPlacement, Entries: []plan.Entry{{Name: "features/kube/pods.feature"}, {Name: "other/x.feature"}}}}
 	for name, tc := range map[string]struct {
 		plan     plan.Plan
 		features []string
 		reason   string
 	}{
-		"unlisted":            {plan: plan.Plan{Suites: plan.Section{Entries: []plan.Entry{}, Reason: "no runner-local suite"}}, reason: "no runner-local suite"},
-		"another listed":      {plan: plan.Plan{Suites: plan.Section{Entries: []plan.Entry{{Name: "local-machine/policy-workflows"}}}}, reason: "the plan does not list suite local-machine/kubernetes-worker-execution"},
-		"listed for a root":   {plan: plan.Plan{Suites: listed}},
-		"listed with others":  {plan: plan.Plan{Suites: listed, Features: plan.FeaturesSection{Partitions: []plan.Partition{{Name: "core", Entries: []plan.Entry{{Name: "features/a.feature"}}}}}}},
-		"listed with its own": {plan: plan.Plan{Suites: listed, Features: plan.FeaturesSection{Partitions: lab}}, features: []string{"features/kube/pods.feature"}},
+		"unlisted":            {plan: plan.Plan{CapabilityProfiles: plan.Section{Entries: []plan.Entry{}, Reason: "no runner-local suite"}}, reason: "no runner-local suite"},
+		"another listed":      {plan: plan.Plan{CapabilityProfiles: plan.Section{Entries: []plan.Entry{{Name: "local-machine/policy-workflows"}}}}, reason: "the plan does not list suite local-machine/kubernetes-worker-execution"},
+		"listed for a root":   {plan: plan.Plan{CapabilityProfiles: listed}},
+		"listed with others":  {plan: plan.Plan{CapabilityProfiles: listed, Features: plan.FeaturesSection{ParallelJobPartitions: []plan.ParallelJobPartition{{Name: "core", Entries: []plan.Entry{{Name: "features/a.feature"}}}}}}},
+		"listed with its own": {plan: plan.Plan{CapabilityProfiles: listed, Features: plan.FeaturesSection{ParallelJobPartitions: lab}}, features: []string{"features/kube/pods.feature"}},
 	} {
 		features, reason := planned(&tc.plan, kubernetes, "")
 		if !slices.Equal(features, tc.features) || reason != tc.reason {
@@ -475,7 +475,14 @@ func TestUnitRunHandsASuiteToThePlatformThatRunsItAndSummarisesIt(t *testing.T) 
 	var r testinfrastructure.Registry
 	r.Register(
 		capabilityprofile.InfrastructureHostedVCSProviders,
-		suiteRunner{result: journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "gitlab", Passed: true, Census: &journal.Census{Scenarios: 4, Steps: 20}}},
+		suiteRunner{
+			result: journal.Result{
+				CapabilityProfile:      "local-machine/vcs-provider-integration",
+				VersionControlProvider: "gitlab",
+				Passed:                 true,
+				Census:                 &journal.Census{GherkinFeatureScenarios: 4, Steps: 20},
+			},
+		},
 	)
 	tl.platforms = func(*Config, string) *testinfrastructure.Registry { return &r }
 	summary := filepath.Join(t.TempDir(), "summary.md")
@@ -492,7 +499,7 @@ func TestUnitRunHandsASuiteToThePlatformThatRunsItAndSummarisesIt(t *testing.T) 
 		"--summary",
 		summary,
 	)
-	if code != 0 || !strings.Contains(out, `"provider":"gitlab"`) {
+	if code != 0 || !strings.Contains(out, `"versionControlProvider":"gitlab"`) {
 		t.Fatalf("run vcs: %d\n%s\n%s", code, out, errOut)
 	}
 	raw, err := repofiles.Read(t, summary)
@@ -501,7 +508,10 @@ func TestUnitRunHandsASuiteToThePlatformThatRunsItAndSummarisesIt(t *testing.T) 
 	}
 	r.Register(
 		capabilityprofile.InfrastructureHostedVCSProviders,
-		suiteRunner{result: journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "github", Error: "up on vcs: start"}, err: acceptancerun.ErrFailed},
+		suiteRunner{
+			result: journal.Result{CapabilityProfile: "local-machine/vcs-provider-integration", VersionControlProvider: "github", Error: "up on vcs: start"},
+			err:    acceptancerun.ErrFailed,
+		},
 	)
 	if _, _, code := runWith(
 		t,
@@ -530,11 +540,11 @@ func TestUnitTheSummaryLineSaysHowTheRunEnded(t *testing.T) {
 		err    error
 		want   string
 	}{
-		{journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "bitbucket-data-center", Skipped: "no licence"}, nil, "- **local-machine/vcs-provider-integration on bitbucket-data-center skipped**, not passed: no licence"},
-		{journal.Result{Suite: "local-machine/product-feature-acceptance", Passed: true}, nil, "- **local-machine/product-feature-acceptance passed**"},
-		{journal.Result{Suite: "local-machine/vcs-provider-integration", Provider: "github", Phases: []journal.Phase{{Name: "source", Passed: true}, {Name: "webhooks"}, {Name: "feedback"}}}, acceptancerun.ErrFailed, "- **local-machine/vcs-provider-integration on github failed**: webhooks, feedback"},
-		{journal.Result{Suite: "local-machine/vcs-provider-integration", Passed: true}, ErrRun, "- **local-machine/vcs-provider-integration failed**"},
-		{journal.Result{Suite: "local-machine/vcs-provider-integration", Error: "first\nsecond"}, ErrRun, "- **local-machine/vcs-provider-integration failed**: first"},
+		{journal.Result{CapabilityProfile: "local-machine/vcs-provider-integration", VersionControlProvider: "bitbucket-data-center", Skipped: "no licence"}, nil, "- **local-machine/vcs-provider-integration on bitbucket-data-center skipped**, not passed: no licence"},
+		{journal.Result{CapabilityProfile: "local-machine/product-feature-acceptance", Passed: true}, nil, "- **local-machine/product-feature-acceptance passed**"},
+		{journal.Result{CapabilityProfile: "local-machine/vcs-provider-integration", VersionControlProvider: "github", Phases: []journal.Phase{{Name: "source", Passed: true}, {Name: "webhooks"}, {Name: "feedback"}}}, acceptancerun.ErrFailed, "- **local-machine/vcs-provider-integration on github failed**: webhooks, feedback"},
+		{journal.Result{CapabilityProfile: "local-machine/vcs-provider-integration", Passed: true}, ErrRun, "- **local-machine/vcs-provider-integration failed**"},
+		{journal.Result{CapabilityProfile: "local-machine/vcs-provider-integration", Error: "first\nsecond"}, ErrRun, "- **local-machine/vcs-provider-integration failed**: first"},
 	} {
 		if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
 			t.Fatal(err)

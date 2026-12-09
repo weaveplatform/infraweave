@@ -58,7 +58,7 @@ func TestUnitBaselineMergesInTheRepositoryAgainstItsHistory(t *testing.T) {
 		t.Fatalf("merge: %s", errOut)
 	}
 	run := t.TempDir()
-	labFile(t, filepath.Join(run, "cover-native", baseline.ProfileFile), profile)
+	labFile(t, filepath.Join(run, "cover-local-machine-go-acceptance-packages", baseline.ProfileFile), profile)
 	cover := filepath.Join(t.TempDir(), "cover")
 	out, errOut, code := runWith(t, tl, "baseline", "merge", "-o", filepath.Join(t.TempDir(), "out"), "--commit", head, "--base", base, "--cover", cover, run)
 	if code != 0 || !strings.Contains(out, "1 entries from this run, 1 kept from main's baseline") {

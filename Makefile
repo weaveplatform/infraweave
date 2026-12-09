@@ -137,7 +137,7 @@ build:
 LAB = $(if $(filter 1,$(FIPS)),env -u GOFIPS140 -u GODEBUG )$(GO) run ./tools/infraweave-lab
 LAB_FIPS = $(if $(filter 1,$(FIPS)),--fips)
 
-## accept: the acceptance suites through infraweave-lab run: make accept CAPABILITY_PROFILE=<name> runs one capability profile of test/lab/hosting-environments/local-machine (scim-protocol-compliance, policy-workflows on Terraform-owned Docker services, ...) in full, and make accept PARALLEL_JOB_PARTITION=<partition> one parallel job partition of product-feature-acceptance (core, identity, ...); with neither, the pull request partitions' features infraweave-lab plan selects for the working tree against origin/main, as a pull request's accept jobs run them, each partition into cover/accept-<partition> with their cucumber.json joined in cover/accept, then go-acceptance-packages, on Go's test cache, into cover/native; ALL=1 runs every partition in full and go-acceptance-packages with the cache off and shuffled, as make gate does (INFRAWEAVE_ACCEPT_TAGS='@a or (@b and not @c)' narrows a run with Cucumber's or, and, not and parentheses, and fails when it selects no scenario)
+## accept: the acceptance suites through infraweave-lab run: make accept CAPABILITY_PROFILE=<name> runs one capability profile of test/lab/hosting-environments/local-machine (scim-protocol-compliance, policy-workflows on Terraform-owned Docker services, ...) in full, and make accept PARALLEL_JOB_PARTITION=<partition> one parallel job partition of product-feature-acceptance (core, identity, ...); with neither, the pull request partitions' features infraweave-lab plan selects for the working tree against origin/main, as a pull request's accept jobs run them, each partition into cover/accept-<partition> with their cucumber.json joined in cover/accept, then go-acceptance-packages, on Go's test cache, into cover/go-acceptance-packages; ALL=1 runs every partition in full and go-acceptance-packages with the cache off and shuffled, as make gate does (INFRAWEAVE_ACCEPT_TAGS='@a or (@b and not @c)' narrows a run with Cucumber's or, and, not and parentheses, and fails when it selects no scenario)
 # The plan goes to cover/plan.json; infraweave-lab plan --format text
 # prints its reasons for a reader. Without gh, or with no maps of main
 # published, the plan selects everything under rule maps, so a local run
@@ -158,9 +158,9 @@ else
 		$(LAB) plan > $(COVER_DIR)/plan.json; \
 		plan=$(COVER_DIR)/plan.json; \
 		jq -r 'if .everything then "make accept: the plan selects everything, under rule \(.everything.rule): \(.everything.detail)" \
-			else "make accept: the plan selects \([.features.partitions[].entries[]] | length) features" end' "$$plan"; \
+			else "make accept: the plan selects \([.features.parallelJobPartitions[].entries[]] | length) features" end' "$$plan"; \
 	fi; \
-	for p in $$($(LAB) matrix $${plan:+--plan "$$plan"} | jq -r '.include[].partition'); do \
+	for p in $$($(LAB) matrix $${plan:+--plan "$$plan"} | jq -r '.include[].parallelJobPartition'); do \
 		$(LAB) run --hosting-environment local-machine --capability-profile product-feature-acceptance \
 			--parallel-job-partition "$$p" $(LAB_FIPS) $${plan:+--plan "$$plan"}; \
 		mv $(COVER_DIR)/accept $(COVER_DIR)/accept-$$p; \

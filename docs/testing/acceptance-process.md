@@ -135,7 +135,7 @@ expression. Each run prints the seed of its scenario order, and
 `infraweave-lab run`, which is the only entry point to the acceptance
 suites. A `run` of a parallel job partition writes coverage and
 `cucumber.json` to `cover/accept`; a `run` of `go-acceptance-packages`
-writes its coverage profile to `cover/native`. Its log and
+writes its coverage profile to `cover/go-acceptance-packages`. Its log and
 `result.json` go to `--directory`, by default
 `test/acceptance/out/lab/<hosting-environment>/<capability-profile>`. `--features` takes feature files
 relative to `test/acceptance`, joined into `INFRAWEAVE_ACCEPT_FEATURES`
@@ -201,7 +201,8 @@ comments on the open one.
 Per partition: `cover/accept` with `cucumber.json`, the scenario count in
 the job summary, and `out/progress.jsonl`. A failed scenario leaves its
 logs, configuration and database dump in `test/acceptance/out/<scenario>/`,
-uploaded as `accept-evidence-<partition>`. Every pull request's run writes
+uploaded as
+`evidence-local-machine-product-feature-acceptance-<partition>`. Every pull request's run writes
 one `GOCOVERDIR` per feature it runs. Each partition's `features.json` is
 joined by `infraweave-lab maps features` into one map whose features
 cover the union of what every partition that runs them recorded, and the

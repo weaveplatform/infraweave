@@ -100,5 +100,5 @@ func (c Census) Check(inv Invocation) error {
 
 // Record is the census as result.json records it.
 func (c Census) Record() *journal.Census {
-	return &journal.Census{Scenarios: c.Scenarios, Steps: c.Steps}
+	return &journal.Census{GherkinFeatureScenarios: c.Scenarios, Steps: c.Steps}
 }

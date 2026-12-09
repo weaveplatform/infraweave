@@ -19,7 +19,7 @@ variable "owner" {
   }
 }
 
-variable "suite" { type = string }
+variable "capability_profile" { type = string }
 variable "pki_directory" { type = string }
 variable "postgres_image" { type = string }
 variable "objectstore_image" { type = string }
@@ -94,7 +94,7 @@ variable "postgres_connections" {
 locals {
   labels = {
     "io.infraweave.lab.owner"      = var.owner
-    "io.infraweave.lab.suite"      = var.suite
+    "io.infraweave.lab.suite"      = var.capability_profile
     "io.infraweave.lab.managed-by" = "terraform"
   }
   kubernetes_namespace = "iw-${substr(sha256(var.owner), 0, 32)}"
@@ -403,9 +403,9 @@ resource "docker_container" "kubernetes" {
 
 output "acceptance" {
   value = merge({
-    schema = 1
-    owner  = var.owner
-    suite  = var.suite
+    schema            = 1
+    owner             = var.owner
+    capabilityProfile = var.capability_profile
     postgres = {
       container = docker_container.service["postgres"].id
       dsn       = "postgres://infraweave:infraweave@127.0.0.1:${docker_container.service["postgres"].ports[0].external}/infraweave?sslmode=disable"

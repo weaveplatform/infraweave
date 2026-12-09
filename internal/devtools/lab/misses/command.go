@@ -36,7 +36,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), git Git) *cobra.Com
 		Use:   "misses --results <directory> --base-results <directory> --base <commit>",
 		Short: "Confirm the pull request's failed features that fail on its base too",
 		Long: "misses reads a pull request's results, a directory per job holding the\n" +
-			"partitions' and suites' cucumber.json and result.json, and the reruns of its\n" +
+			"capability profiles' cucumber.json and result.json, and the reruns of its\n" +
 			"failed features on its base, laid out alike. A feature that failed on the pull\n" +
 			"request and on the base is a confirmed miss: an earlier change broke it while no\n" +
 			"plan selected it, and main is red. For each, misses lists the paths changed\n" +
@@ -104,10 +104,13 @@ func newRerun(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 		Use:   "rerun --results <directory>",
 		Short: "List the runs the base needs for the pull request's failed features",
 		Long: "rerun reads the pull request's results as misses does and prints, as JSON, one run\n" +
-			"per suite and FIPS mode with that suite's failed features:\n" +
-			"[{\"suite\": \"local-machine/product-feature-acceptance\", \"fips\": false, \"features\": [\"features/x.feature\"]}].\n" +
-			"A failure whose result.json is missing names no suite and is left out.",
-		Example: "  # Each run, for infraweave-lab run <suite> --features <features> on the base\n" +
+			"per capability profile, parallel job partition and FIPS mode with its failed\n" +
+			"features:\n" +
+			"[{\"capabilityProfile\": \"local-machine/product-feature-acceptance\",\n" +
+			"  \"parallelJobPartition\": \"core\", \"fips\": false, \"features\": [\"features/x.feature\"]}].\n" +
+			"parallelJobPartition is left out for a capability profile that ran none. A\n" +
+			"failure whose result.json is missing names no capability profile and is left out.",
+		Example: "  # Each run, for infraweave-lab run of its capability profile and features on the base\n" +
 			"  infraweave-lab misses rerun --results results",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

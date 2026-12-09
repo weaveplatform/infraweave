@@ -135,11 +135,14 @@ func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
 	}
 	dir := t.TempDir()
 	owner := journal.NewOwner()
-	if err := journal.Write(dir, &journal.Deployment{Schema: journal.Schema, Owner: owner, Suite: "local-machine/kubernetes-worker-execution"}); err != nil {
+	if err := journal.Write(
+		dir,
+		&journal.Deployment{Schema: journal.Schema, Owner: owner, HostingEnvironment: "local-machine", CapabilityProfile: "local-machine/kubernetes-worker-execution"},
+	); err != nil {
 		t.Fatal(err)
 	}
 	d := localdockerservices.Manifest(localdockerservices.Services{
-		Owner: owner, Suite: "local-machine/kubernetes-worker-execution",
+		Owner: owner, CapabilityProfile: "local-machine/kubernetes-worker-execution",
 		Postgres:    deployment.Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
 		ObjectStore: deployment.ObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
 		Gitea:       deployment.Gitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/lab/pki/gitea-ca.pem"},

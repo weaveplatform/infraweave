@@ -114,10 +114,10 @@ func TestUnitCIPartitionsRunAndCollectEveryRegisteredWorkload(t *testing.T) {
 	for _, artifact := range []struct {
 		job, key, value string
 	}{
-		{"accept", "name", "cover-accept-${{ matrix.partition }}"},
+		{"accept", "name", "cover-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}"},
 		{"accept", "path", "cover/accept"},
 		{"coverage", "pattern", "cover-*"},
-		{"parity", "pattern", "cover-accept-*"},
+		{"parity", "pattern", "cover-local-machine-product-feature-acceptance-*"},
 	} {
 		found := slices.ContainsFunc(quality.Jobs[artifact.job].Steps, func(step partitionStep) bool { return step.With[artifact.key] == artifact.value })
 		if !found {
@@ -152,8 +152,8 @@ func TestUnitCINativeAcceptanceIsRequired(t *testing.T) {
 		}
 	}
 	for _, required := range []struct{ key, value string }{
-		{"name", "cover-native"},
-		{"path", "cover/native"},
+		{"name", "cover-local-machine-go-acceptance-packages"},
+		{"path", "cover/go-acceptance-packages"},
 	} {
 		if !slices.ContainsFunc(quality.Jobs["native"].Steps, func(step partitionStep) bool {
 			return step.With[required.key] == required.value
@@ -249,7 +249,7 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 		return step.ID == "suite" && strings.Contains(step.Run, "args=(run --hosting-environment local-machine --capability-profile go-acceptance-packages --fips") &&
 			strings.Contains(step.Run, `args=(run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition "$PARTITION"`) &&
 			strings.Contains(step.Run, `args+=(--features "$FEATURES")`) &&
-			step.Env["PARTITION"] == "${{ matrix.partition }}" && step.Env["SHARD"] == "${{ matrix.shard }}" &&
+			step.Env["PARTITION"] == "${{ matrix.parallelJobPartition }}" && step.Env["SHARD"] == "${{ matrix.shard }}" &&
 			step.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1" && step.Env["INFRAWEAVE_ACCEPT_PROGRESS"] == "1" &&
 			strings.Contains(step.Run, `"$RUNNER_TEMP/bin/infraweave-lab" progress test/acceptance/out &`)
 	}) {
@@ -303,9 +303,9 @@ func TestUnitCIFIPSUsesCatalogueCompleteSelectorsAndFailClosedAggregate(t *testi
 func TestUnitCIPullRequestReportsConfirmedMisses(t *testing.T) {
 	workflow := partitionWorkflowAt(t, "quality-gate.yml")
 	for job, artifact := range map[string]string{
-		"accept":    "results-accept-${{ matrix.partition }}",
-		"lab-suite": "terraform-${{ matrix.capabilityProfile }}-lab-evidence",
-		"deployed":  "terraform-deployed-lab-evidence",
+		"accept":    "results-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}",
+		"lab-suite": "evidence-local-machine-${{ matrix.capabilityProfile }}",
+		"deployed":  "evidence-local-machine-deployed-server-journeys",
 	} {
 		if !slices.ContainsFunc(workflow.Jobs[job].Steps, func(step partitionStep) bool {
 			return step.With["name"] == artifact && (step.If == "always()" || step.If == "${{ !cancelled() }}") &&
@@ -323,8 +323,10 @@ func TestUnitCIPullRequestReportsConfirmedMisses(t *testing.T) {
 		`gh api "repos/$GH_REPO/pulls/$NUMBER" --jq .head.sha`,
 		"misses rerun --results",
 		`git worktree add --detach "$base" "$BASE"`,
-		`if [ ! -d "$base/test/lab/hosting-environments" ]; then`,
-		"The base predates the capability profile catalogue; no rerun.",
+		`profile=$(jq -r '.capabilityProfile // empty' <<<"$rerun")`,
+		`partition=$(jq -r '.parallelJobPartition // empty' <<<"$rerun")`,
+		"The rerun names no capability profile; no rerun.",
+		`args+=(--parallel-job-partition "$partition")`,
 		`args=(run --hosting-environment "$hosting_environment" --capability-profile "$capability_profile"`,
 		"misses --results",
 		"--base-results",
@@ -493,9 +495,9 @@ func TestUnitCIDeployedJobFeedsTheCoverageGateAndTheMaps(t *testing.T) {
 	}) {
 		t.Error("the deployed job does not remove what a cancelled run left")
 	}
-	// The baseline names a cover-lab- artifact's entry by the capability
-	// profile's ID, so the artifact carries the capability profile's name.
-	for _, artifact := range []string{"cover-lab-deployed-server-journeys", "features-lab-deployed"} {
+	// The baseline resolves a cover- artifact's name exactly against the
+	// capability profiles' IDs, so the artifact carries the deployed one's.
+	for _, artifact := range []string{"cover-local-machine-deployed-server-journeys", "features-local-machine-deployed-server-journeys"} {
 		if !slices.ContainsFunc(deployed.Steps, func(s partitionStep) bool {
 			return s.With["name"] == artifact && s.If == "steps.suite.outcome == 'success'"
 		}) {
@@ -513,8 +515,8 @@ func TestUnitCIDeployedJobFeedsTheCoverageGateAndTheMaps(t *testing.T) {
 		t.Error("the required check passes a skipped deployed job the plan selected")
 	}
 	if !slices.ContainsFunc(workflow.Jobs["plan"].Steps, func(s partitionStep) bool {
-		return s.ID == "plan" && strings.Contains(s.Run, `deployed=$(jq 'any(.suites.entries[]; .name == "local-machine/deployed-server-journeys")' "$plan")`)
+		return s.ID == "plan" && strings.Contains(s.Run, `deployed=$(jq 'any(.capabilityProfiles.entries[]; .name == "local-machine/deployed-server-journeys")' "$plan")`)
 	}) {
-		t.Error("the plan does not decide the deployed job from its suites")
+		t.Error("the plan does not decide the deployed job from its capability profiles")
 	}
 }

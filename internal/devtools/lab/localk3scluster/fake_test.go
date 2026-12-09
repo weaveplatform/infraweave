@@ -200,7 +200,7 @@ func (d *fakeDeployment) owner() string {
 }
 
 func (d *fakeDeployment) suite() string {
-	s, _ := d.variables["suite"].(string)
+	s, _ := d.variables["capability_profile"].(string)
 	return s
 }
 
@@ -233,7 +233,7 @@ func (h *host) output(d *fakeDeployment) map[string]any {
 		d.containers[service] = hex.EncodeToString(sum[:])
 	}
 	return map[string]any{
-		"schema": 1, "owner": d.owner(), "suite": d.suite(),
+		"schema": 1, "owner": d.owner(), "capabilityProfile": d.suite(),
 		"postgres": map[string]any{
 			"container": d.containers["postgres"], "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable",
 		},

@@ -284,7 +284,7 @@ func (t tools) deployed(cmd *cobra.Command) (testinfrastructure.Provisioner, tes
 	if d, err := deployment.Read(filepath.Join(directory, acceptancerun.ManifestFile)); err == nil && d.DeployedOn != "" {
 		on = d.DeployedOn
 	}
-	if j.Platform == string(capabilityprofile.InfrastructureHostedVCSProviders) {
+	if j.ProvisionedTestInfrastructure == string(capabilityprofile.InfrastructureHostedVCSProviders) {
 		on = capabilityprofile.InfrastructureHostedVCSProviders
 	}
 	p, err := t.platforms(c, root).Lookup(on)

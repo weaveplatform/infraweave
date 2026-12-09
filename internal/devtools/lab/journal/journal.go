@@ -19,7 +19,7 @@ import (
 const File = "deployment.json"
 
 // Schema is the journal schema this package reads and writes.
-const Schema = 1
+const Schema = 2
 
 // KindManagedCloudPlatform marks the journal of a run that provisions the
 // managed cloud platform's test infrastructure;
@@ -41,8 +41,8 @@ var ownerPattern = regexp.MustCompile(`^iw-lab-[a-z0-9-]{1,60}$`)
 var (
 	// ErrOwner is returned for an owner outside the owner pattern.
 	ErrOwner = errors.New("invalid deployment owner")
-	// ErrJournal is returned for a journal that does not decode or whose
-	// schema differs from Schema.
+	// ErrJournal is returned for a journal that does not decode, whose
+	// schema differs from Schema or that names no hosting environment.
 	ErrJournal = errors.New("invalid deployment journal")
 )
 
@@ -71,16 +71,21 @@ type Deployment struct {
 	Schema int    `json:"schema"`
 	Kind   string `json:"kind,omitempty"`
 	Owner  string `json:"owner"`
-	// Suite is the suite name.
-	Suite     string `json:"suite"`
-	Terraform string `json:"terraform"`
+	// HostingEnvironment is the platform hosting environment the run
+	// deployed into; every journal names it.
+	HostingEnvironment string `json:"hostingEnvironment"`
+	// CapabilityProfile is the ID of the capability profile the deployment
+	// serves, <hosting-environment>/<name>; empty for a
+	// managed-cloud-platform deployment, which serves several.
+	CapabilityProfile string `json:"capabilityProfile,omitempty"`
+	Terraform         string `json:"terraform"`
 	// DefinitionSHA256 is the suite file's digest.
 	DefinitionSHA256 string `json:"definitionSHA256,omitempty"` //nolint:tagliatelle // the journal's own key, which spells the digest's algorithm in capitals
 	Parallelism      int    `json:"parallelism,omitempty"`
 	CleanupSeconds   int    `json:"cleanupSeconds,omitempty"`
 	// ExpiresAt is in UTC, to the second.
-	ExpiresAt time.Time `json:"expiresAt,omitzero"`
-	Platform  string    `json:"platform,omitempty"`
+	ExpiresAt                     time.Time `json:"expiresAt,omitzero"`
+	ProvisionedTestInfrastructure string    `json:"provisionedTestInfrastructure,omitempty"`
 	// Issuer is the issuer of the runner's Dex that a deployment outside
 	// the runner signs users in through; empty when the run applied none.
 	Issuer string            `json:"issuer,omitempty"`
@@ -114,18 +119,18 @@ func (d *Deployment) Redactor() *evidence.Redactor {
 // Ownership is what every owned resource of a managed cloud suite carries:
 // the Terraform roots' ownership variable.
 type Ownership struct {
-	Owner     string            `json:"owner"`
-	Suite     string            `json:"suite"`
-	ExpiresAt string            `json:"expires_at"` //nolint:tagliatelle // the Terraform roots' ownership variable
-	Labels    map[string]string `json:"labels"`
+	Owner             string            `json:"owner"`
+	CapabilityProfile string            `json:"capability_profile"` //nolint:tagliatelle // the Terraform roots' ownership variable
+	ExpiresAt         string            `json:"expires_at"`         //nolint:tagliatelle // the Terraform roots' ownership variable
+	Labels            map[string]string `json:"labels"`
 }
 
 // Ownership returns the ownership the stages of d pass to their roots.
 func (d *Deployment) Ownership() Ownership {
 	return Ownership{
-		Owner: d.Owner, Suite: d.Suite, ExpiresAt: d.ExpiresAt.UTC().Format(time.RFC3339),
+		Owner: d.Owner, CapabilityProfile: d.CapabilityProfile, ExpiresAt: d.ExpiresAt.UTC().Format(time.RFC3339),
 		Labels: map[string]string{
-			OwnerLabel: d.Owner, "io.infraweave.lab.suite": d.Suite, "io.infraweave.lab.managed-by": "terraform",
+			OwnerLabel: d.Owner, "io.infraweave.lab.suite": d.CapabilityProfile, "io.infraweave.lab.managed-by": "terraform",
 		},
 	}
 }
@@ -159,7 +164,7 @@ func ReadJSON(path string, out any) error {
 }
 
 // Read returns the journal of the suite run in directory, refusing one of
-// another schema or with a malformed owner.
+// another schema, with a malformed owner or without a hosting environment.
 func Read(directory string) (*Deployment, error) {
 	var d Deployment
 	if err := ReadJSON(filepath.Join(directory, File), &d); err != nil {
@@ -168,15 +173,30 @@ func Read(directory string) (*Deployment, error) {
 	if d.Schema != Schema {
 		return nil, fmt.Errorf("%w: schema %d, want %d", ErrJournal, d.Schema, Schema)
 	}
-	if err := CheckOwner(d.Owner); err != nil {
+	if err := check(&d); err != nil {
 		return nil, err
 	}
 	return &d, nil
 }
 
-// Write writes d as the journal of the suite run in directory.
-func Write(directory string, d *Deployment) error {
+// check refuses a journal with a malformed owner or without a hosting
+// environment: a managed-cloud-platform deployment serves several
+// capability profiles and names none, so the hosting environment is what
+// every journal names.
+func check(d *Deployment) error {
 	if err := CheckOwner(d.Owner); err != nil {
+		return err
+	}
+	if d.HostingEnvironment == "" {
+		return fmt.Errorf("%w: it names no hosting environment", ErrJournal)
+	}
+	return nil
+}
+
+// Write writes d as the journal of the suite run in directory, refusing
+// what Read refuses but the schema.
+func Write(directory string, d *Deployment) error {
+	if err := check(d); err != nil {
 		return err
 	}
 	d.ExpiresAt = d.ExpiresAt.UTC().Truncate(time.Second)

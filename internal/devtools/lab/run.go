@@ -167,7 +167,7 @@ func newRun(t tools) *cobra.Command {
 			"    acceptance.json, and the platform removes the deployment and verifies its\n" +
 			"    absence on every exit; the coverage goes to coverage/ in the run directory;\n" +
 			"  - go-acceptance-packages, which runs go-packages, runs every TestAcc test but\n" +
-			"    TestAccFeatures in every package, with the coverage in cover/native; Go's\n" +
+			"    TestAccFeatures in every package, with the coverage in cover/go-acceptance-packages; Go's\n" +
 			"    test cache decides which packages run again.\n\n" +
 			"make accept and make accept-go-packages call run; it is the only entry point to\n" +
 			"the acceptance runs. product-feature-acceptance is placed in the pull request's\n" +
@@ -377,9 +377,9 @@ func (t tools) run(cmd *cobra.Command) error {
 // passed with its census, skipped with why, or failed with the phases or
 // error that failed it.
 func appendSummary(file string, r journal.Result, err error) error {
-	name := r.Suite
-	if r.Provider != "" {
-		name += " on " + r.Provider
+	name := r.CapabilityProfile
+	if r.VersionControlProvider != "" {
+		name += " on " + r.VersionControlProvider
 	}
 	var line string
 	switch {
@@ -388,7 +388,7 @@ func appendSummary(file string, r journal.Result, err error) error {
 	case err == nil && r.Passed:
 		line = fmt.Sprintf("- **%s passed**", name)
 		if r.Census != nil {
-			line += fmt.Sprintf(": %d scenarios, %d steps", r.Scenarios, r.Steps)
+			line += fmt.Sprintf(": %d scenarios, %d steps", r.GherkinFeatureScenarios, r.Steps)
 		}
 	default:
 		var failed []string
@@ -471,15 +471,15 @@ func planned(pl *plan.Plan, s capabilityprofile.Definition, partition string) ([
 	if s.Runs == capabilityprofile.RunsGoPackages || pl.Everything != nil {
 		return nil, ""
 	}
-	listed := slices.ContainsFunc(pl.Suites.Entries, func(e plan.Entry) bool { return e.Name == s.ID() })
+	listed := slices.ContainsFunc(pl.CapabilityProfiles.Entries, func(e plan.Entry) bool { return e.Name == s.ID() })
 	if s.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureLocalTestcontainers && !listed {
-		if pl.Suites.Reason != "" {
-			return nil, pl.Suites.Reason
+		if pl.CapabilityProfiles.Reason != "" {
+			return nil, pl.CapabilityProfiles.Reason
 		}
 		return nil, "the plan does not list suite " + s.ID()
 	}
 	var features []string
-	for _, q := range pl.Features.Partitions {
+	for _, q := range pl.Features.ParallelJobPartitions {
 		switch {
 		case s.GherkinPlacement != capabilityprofile.PlacementParallelJobPartitions:
 			if q.Name != s.GherkinPlacement {

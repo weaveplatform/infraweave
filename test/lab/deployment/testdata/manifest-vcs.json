@@ -1,7 +1,7 @@
 {
-  "schema": 2,
+  "schema": 3,
   "owner": "iw-lab-00000000000000000000000000000000",
-  "suite": "local-machine/vcs-provider-integration",
+  "capabilityProfile": "local-machine/vcs-provider-integration",
   "services": {
     "postgres": {
       "container": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

@@ -10,7 +10,7 @@ import (
 )
 
 // Schema is the version of the plan's JSON.
-const Schema = 1
+const Schema = 2
 
 // The rules that select everything, as Everything.Rule names them.
 const (
@@ -25,7 +25,7 @@ const (
 	// RuleGoList: go list failed, or a package it lists has an error.
 	RuleGoList = "go-list"
 	// RuleFeatures: a feature file does not parse, or a scenario's tags
-	// place it in no partition.
+	// place it in no parallel job partition.
 	RuleFeatures = "features"
 	// RuleMaps: a map is missing, of another schema, undecodable, or the two
 	// were recorded at different commits.
@@ -33,7 +33,7 @@ const (
 )
 
 // Plan is what a change selects: the acceptance features, the
-// runner-local suites, the images, whether the FIPS shards run and which
+// runner-local capability profiles, the images, whether the FIPS shards run and which
 // Go jobs run. Which packages a Go test job reruns is not in it: Go's test
 // cache restored from main decides that. Every section lists entries with
 // the reasons each was selected; an empty section says why it is empty.
@@ -47,12 +47,12 @@ type Plan struct {
 	// Everything is set when a rule selects everything: every section then
 	// lists all its entries, each with the rule as its reason, and FIPS
 	// is selected.
-	Everything *Everything     `json:"everything"`
-	Features   FeaturesSection `json:"features"`
-	Suites     Section         `json:"suites"`
-	Images     Section         `json:"images"`
-	FIPS       Verdict         `json:"fips"`
-	Go         Go              `json:"go"`
+	Everything         *Everything     `json:"everything"`
+	Features           FeaturesSection `json:"features"`
+	CapabilityProfiles Section         `json:"capabilityProfiles"`
+	Images             Section         `json:"images"`
+	FIPS               Verdict         `json:"fips"`
+	Go                 Go              `json:"go"`
 
 	causes map[string][]cause
 }
@@ -70,21 +70,22 @@ type Section struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// Entry is one selected feature, suite or image.
+// Entry is one selected feature, capability profile or image.
 type Entry struct {
 	Name    string   `json:"name"`
 	Reasons []string `json:"reasons"`
 }
 
-// FeaturesSection lists the selected features by the pull request
-// partition whose job runs them; a partition with none is left out.
+// FeaturesSection lists the selected features by the parallel job
+// partition whose job runs them; a parallel job partition with none is
+// left out.
 type FeaturesSection struct {
-	Partitions []Partition `json:"partitions"`
-	Reason     string      `json:"reason,omitempty"`
+	ParallelJobPartitions []ParallelJobPartition `json:"parallelJobPartitions"`
+	Reason                string                 `json:"reason,omitempty"`
 }
 
-// Partition is one partition's selected features.
-type Partition struct {
+// ParallelJobPartition is one parallel job partition's selected features.
+type ParallelJobPartition struct {
 	Name    string  `json:"name"`
 	Entries []Entry `json:"entries"`
 }
@@ -138,7 +139,7 @@ const (
 	goPrefix = "go:"
 )
 
-// ErrRead is returned for a plan file that does not decode as schema 1.
+// ErrRead is returned for a plan file that does not decode as Schema.
 var ErrRead = errors.New("plan file")
 
 // Read decodes the plan file that plan wrote.
@@ -186,14 +187,14 @@ func (p *Plan) WriteText(w io.Writer) error {
 		writeEntries(&b, "  ", s.Entries, s.Reason)
 	}
 	b.WriteString("\nfeatures:\n")
-	if len(p.Features.Partitions) == 0 {
+	if len(p.Features.ParallelJobPartitions) == 0 {
 		fmt.Fprintf(&b, "  nothing selected: %s\n", p.Features.Reason)
 	}
-	for _, q := range p.Features.Partitions {
+	for _, q := range p.Features.ParallelJobPartitions {
 		fmt.Fprintf(&b, "  %s:\n", q.Name)
 		writeEntries(&b, "    ", q.Entries, "")
 	}
-	section("suites", p.Suites)
+	section("capability profiles", p.CapabilityProfiles)
 	section("images", p.Images)
 	verdict := func(indent, name string, v Verdict) {
 		if !v.Selected {

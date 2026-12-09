@@ -20,7 +20,7 @@ fresh:
   -coverpkg=github.com/weaveplatform/infraweave/...
   ./test/acceptance
   -args
-  -test.gocoverdir=/repo/cover/native
+  -test.gocoverdir=/repo/cover/go-acceptance-packages
 env:
   PATH=/usr/bin
   INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1
@@ -30,7 +30,7 @@ env:
   INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT=
   GOFIPS140=certified
   GODEBUG=fips140=only
-cover: /repo/cover/native
+cover: /repo/cover/go-acceptance-packages
 cucumber: 
 log: /run/evidence/acceptance.log
 partition: 

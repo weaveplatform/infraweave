@@ -17,7 +17,7 @@ env:
   GIT_OPTIONAL_LOCKS=0
   GOWORK=off
   INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT=
-cover: /repo/cover/native
+cover: /repo/cover/go-acceptance-packages
 cucumber: 
 log: /run/evidence/acceptance.log
 partition: 

@@ -149,7 +149,7 @@ var infrastructurePackages = map[capabilityprofile.Infrastructure]string{
 func choose(in input) (*Plan, error) {
 	p := &Plan{
 		Schema: Schema, Base: in.base, Head: in.head,
-		Features: FeaturesSection{Partitions: []Partition{}}, Suites: Section{Entries: []Entry{}},
+		Features: FeaturesSection{ParallelJobPartitions: []ParallelJobPartition{}}, CapabilityProfiles: Section{Entries: []Entry{}},
 		Images: Section{Entries: []Entry{}}, FIPS: Verdict{Reasons: []string{}},
 		Go: Go{
 			Tests: Verdict{Reasons: []string{}}, Build: Verdict{Reasons: []string{}},
@@ -197,7 +197,7 @@ func (s *selected) everything() {
 	}
 	for _, st := range s.in.catalog.Definitions() {
 		if st.ProvisionedTestInfrastructure.RunnerLocal() {
-			s.entry(&s.plan.Suites, "suite:", st.ID(), []cause{c})
+			s.entry(&s.plan.CapabilityProfiles, "suite:", st.ID(), []cause{c})
 		}
 	}
 	s.entry(&s.plan.Images, "image:", RunnerImages, []cause{c})
@@ -223,15 +223,15 @@ func (s *selected) selectFIPS(cs []cause) {
 func (s *selected) featureEntry(f feature, cs []cause) {
 	s.add("feature:"+f.path, cs...)
 	for _, name := range f.pullRequestPartitions(s.in.catalog.Placement()) {
-		i := slices.IndexFunc(s.plan.Features.Partitions, func(q Partition) bool { return q.Name == name })
+		i := slices.IndexFunc(s.plan.Features.ParallelJobPartitions, func(q ParallelJobPartition) bool { return q.Name == name })
 		if i < 0 {
-			s.plan.Features.Partitions = append(s.plan.Features.Partitions, Partition{Name: name})
-			i = len(s.plan.Features.Partitions) - 1
+			s.plan.Features.ParallelJobPartitions = append(s.plan.Features.ParallelJobPartitions, ParallelJobPartition{Name: name})
+			i = len(s.plan.Features.ParallelJobPartitions) - 1
 		}
-		s.plan.Features.Partitions[i].Entries = append(s.plan.Features.Partitions[i].Entries, Entry{Name: f.path, Reasons: reasons(cs)})
+		s.plan.Features.ParallelJobPartitions[i].Entries = append(s.plan.Features.ParallelJobPartitions[i].Entries, Entry{Name: f.path, Reasons: reasons(cs)})
 	}
 	order := s.in.catalog.Placement().Names()
-	slices.SortStableFunc(s.plan.Features.Partitions, func(a, b Partition) int {
+	slices.SortStableFunc(s.plan.Features.ParallelJobPartitions, func(a, b ParallelJobPartition) int {
 		return slices.Index(order, a.Name) - slices.Index(order, b.Name)
 	})
 }
@@ -428,11 +428,11 @@ func (s *selected) deployedCauses() []cause {
 	return append(cs, s.labPackageCauses(deployedPackage, "the deployed server's package ")...)
 }
 
-// RecordsSuite reports whether st records its own entry in the feature
+// RecordsCapabilityProfile reports whether st records its own entry in the feature
 // map: a features suite that runs on the runner against a deployment,
 // whose servers are not the harness's subprocesses, so its run's coverage
 // has no feature. Every other features suite's features are recorded.
-func RecordsSuite(st capabilityprofile.Definition) bool {
+func RecordsCapabilityProfile(st capabilityprofile.Definition) bool {
 	return st.Runs != capabilityprofile.RunsGoPackages && st.ProvisionedTestInfrastructure.RunnerLocal() &&
 		st.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureLocalTestcontainers
 }
@@ -448,8 +448,8 @@ func (s *selected) suites() error {
 			continue
 		}
 		var cs []cause
-		if RecordsSuite(st) {
-			e, ok := s.in.maps.Suites[st.ID()]
+		if RecordsCapabilityProfile(st) {
+			e, ok := s.in.maps.CapabilityProfiles[st.ID()]
 			if !ok {
 				cs = append(cs, cause{text: "absent from the suite map recorded at " + s.in.maps.Commit})
 			}
@@ -485,7 +485,7 @@ func (s *selected) suites() error {
 			cs = append(cs, s.deployedCauses()...)
 		}
 		if len(cs) > 0 {
-			s.entry(&s.plan.Suites, "suite:", st.ID(), cs)
+			s.entry(&s.plan.CapabilityProfiles, "suite:", st.ID(), cs)
 		}
 	}
 	return nil
@@ -599,9 +599,9 @@ func (s *selected) emptyReasons() {
 	}
 	set(!s.plan.FIPS.Selected, &s.plan.FIPS.Reason,
 		"no changed path is in a package that imports a crypto/... or golang.org/x/crypto/... package")
-	set(len(s.plan.Features.Partitions) == 0, &s.plan.Features.Reason,
+	set(len(s.plan.Features.ParallelJobPartitions) == 0, &s.plan.Features.Reason,
 		"no changed path is a feature or is covered or linked by one in a pull request partition")
-	set(len(s.plan.Suites.Entries) == 0, &s.plan.Suites.Reason,
+	set(len(s.plan.CapabilityProfiles.Entries) == 0, &s.plan.CapabilityProfiles.Reason,
 		"no runner-local suite runs a selected feature, covers a changed package, or applies a changed root or platform")
 	set(len(s.plan.Images.Entries) == 0, &s.plan.Images.Reason,
 		fmt.Sprintf("no changed path is under %s or %s, or linked by the server binary", runnerImagesDir, serverImageDir))
