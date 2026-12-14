@@ -19,3 +19,14 @@ output "federation_pkcs1_key" {
 output "federation_pss_key" {
   value = "${google_kms_crypto_key.federation["pss"].id}/cryptoKeyVersions/1"
 }
+
+# KEK_GCP_WORKLOAD_IDENTITY_PROVIDER and KEK_GCP_SERVICE_ACCOUNT: what the
+# key-encryption-keys environment's jobs impersonate the CI service account
+# with.
+output "workload_identity_provider" {
+  value = google_iam_workload_identity_pool_provider.github.name
+}
+
+output "service_account" {
+  value = google_service_account.ci.email
+}

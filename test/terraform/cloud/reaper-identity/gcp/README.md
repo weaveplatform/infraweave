@@ -45,6 +45,7 @@ delete:
 - `objectstore/gcp`'s service accounts `objectstore-ci-writer` and
   `objectstore-ci-deleter` and its custom roles
   `infraweaveObjectstoreWriter` and `infraweaveObjectstoreDeleter`;
+- `kek/gcp`'s service account `infraweave-kek-ci`;
 - this root's own service account and custom roles.
 
 None of them carries the owner label, so `infraweave-lab reap` never
