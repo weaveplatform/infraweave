@@ -18,6 +18,9 @@ concurrency:
   group: runner-image-inputs
   cancel-in-progress: false
 
+env:
+  GOWORK: 'off'
+
 jobs:
   refresh:
     if: github.repository == 'weaveplatform/infraweave' && github.ref == 'refs/heads/main'
@@ -32,15 +35,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           token: ${{ steps.app-token.outputs.token }}
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+      - name: Build infraweave-image
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-image" ./tools/infraweave-image
       - name: Discover stable releases and resolve verified build inputs
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REBUILD: ${{ inputs.rebuild || github.event.schedule == '41 7 * * 1' }}
         run: |
           if [ "$REBUILD" = true ]; then
-            python3 tools/runnerimages/refresh.py --rebuild
+            "$RUNNER_TEMP/bin/infraweave-image" runner refresh --rebuild
           else
-            python3 tools/runnerimages/refresh.py
+            "$RUNNER_TEMP/bin/infraweave-image" runner refresh
           fi
       - name: Open or update the single input PR
         env:
@@ -51,5 +62,5 @@ jobs:
 
           Required CI builds each candidate once per platform and executes the actual tool contracts. Publication on main creates signed public indexes; a separate pin PR updates application and acceptance consumers after publication succeeds.
           EOF
-          bash tools/runnerimages/pr.sh deps/runner-image-inputs \
+          "$RUNNER_TEMP/bin/infraweave-image" pull-request deps/runner-image-inputs \
             'chore(images): refresh runner environment inputs' /tmp/image-inputs-body.md deploy/images

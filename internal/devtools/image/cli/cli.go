@@ -66,6 +66,14 @@ type RunnerConfig struct {
 	ValidateRevision struct {
 		Base string `mapstructure:"base"`
 	} `mapstructure:"validate-revision"`
+	Refresh struct {
+		Rebuild         bool `mapstructure:"rebuild"`
+		VerifyUpstreams bool `mapstructure:"verify-upstreams"`
+	} `mapstructure:"refresh"`
+	Contract struct {
+		Platform string `mapstructure:"platform"`
+		Version  string `mapstructure:"version"`
+	} `mapstructure:"contract"`
 }
 
 // ErrConfig is returned for settings that do not load.
@@ -141,6 +149,7 @@ func newRoot(tools func(*cobra.Command) (image.Tools, error)) *cobra.Command {
 	}
 	root.PersistentFlags().String("config", "", "a YAML file of settings, keyed by command: bake.tag")
 	root.AddCommand(newBake(tools))
+	root.AddCommand(newPullRequest(tools))
 	root.AddCommand(newBinaries(tools))
 	root.AddCommand(newChart(tools))
 	root.AddCommand(newRunner(tools))

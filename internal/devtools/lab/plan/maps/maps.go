@@ -11,12 +11,13 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
 // Schema is the map format this reader decodes. A map of another schema
 // counts as missing, so the plan runs everything rather than guess.
-const Schema = 3
+const Schema = 4
 
 // ReadsFile is the one file of a map directory and of the selection-maps
 // artifact.
@@ -39,10 +40,47 @@ type Reads struct {
 // Read is what one package's tests read: files, and directories they
 // walked, so a file added under one later selects the package too. The
 // directory RootListing stands for the names directly at the repository
-// root, not for the tree below it.
+// root, not for the tree below it. Files and Dirs are the union of
+// Sources, which the plan reads; Sources keep each recording job's part
+// apart, so a job whose tests replayed from Go's cache, or did not run,
+// keeps what it last recorded while another job of the same package
+// records anew.
 type Read struct {
 	Files []string `json:"files"`
 	Dirs  []string `json:"dirs"`
+	// Sources maps a recording job, such as unit-linux or a capability
+	// profile's ID, to what its test binaries read for the package.
+	Sources map[string]Source `json:"sources"`
+}
+
+// Source is what one recording job's test binaries read for a package,
+// in Read's form.
+type Source struct {
+	Files []string `json:"files"`
+	Dirs  []string `json:"dirs"`
+}
+
+// Union is the Read of sources: their files, and their directories with
+// one under another walked directory left out, as the outer one covers it;
+// RootListing covers no directory. Both lists are sorted and never nil.
+func Union(sources map[string]Source) Read {
+	files, dirs := map[string]bool{}, map[string]bool{}
+	for _, s := range sources {
+		for _, f := range s.Files {
+			files[f] = true
+		}
+		for _, d := range s.Dirs {
+			dirs[d] = true
+		}
+	}
+	walked := sortedKeys(dirs)
+	outer := slices.DeleteFunc(slices.Clone(walked), func(d string) bool {
+		return slices.ContainsFunc(walked, func(o string) bool { return o != d && o != RootListing && strings.HasPrefix(d, o+"/") })
+	})
+	if sources == nil {
+		sources = map[string]Source{}
+	}
+	return Read{Files: sortedKeys(files), Dirs: outer, Sources: sources}
 }
 
 // Maps is the read map, recorded at Commit.
@@ -120,15 +158,37 @@ func (r *Reads) validate() error {
 		return fmt.Errorf("%w: %s has no reads", ErrMaps, ReadsFile)
 	}
 	for dir, read := range r.Reads {
-		for _, p := range append([]string{dir}, read.Files...) {
-			if !clean(p) {
-				return fmt.Errorf("%w: %s path %q is not clean and relative", ErrMaps, ReadsFile, p)
+		if !clean(dir) {
+			return fmt.Errorf("%w: %s path %q is not clean and relative", ErrMaps, ReadsFile, dir)
+		}
+		for name, s := range read.Sources {
+			if name == "" {
+				return fmt.Errorf("%w: %s package %s has a source without a name", ErrMaps, ReadsFile, dir)
+			}
+			if err := validPaths(s.Files, s.Dirs); err != nil {
+				return err
 			}
 		}
-		for _, p := range read.Dirs {
-			if !clean(p) && p != RootListing {
-				return fmt.Errorf("%w: %s directory %q is not clean and relative", ErrMaps, ReadsFile, p)
-			}
+		// The plan reads the union alone, so a union that lost a source's
+		// path would select less than the sources say.
+		want := Union(read.Sources)
+		if !slices.Equal(read.Files, want.Files) || !slices.Equal(read.Dirs, want.Dirs) {
+			return fmt.Errorf("%w: %s package %s reads files %v and directories %v, not the union of its sources, %v and %v",
+				ErrMaps, ReadsFile, dir, read.Files, read.Dirs, want.Files, want.Dirs)
+		}
+	}
+	return nil
+}
+
+func validPaths(files, dirs []string) error {
+	for _, p := range files {
+		if !clean(p) {
+			return fmt.Errorf("%w: %s path %q is not clean and relative", ErrMaps, ReadsFile, p)
+		}
+	}
+	for _, p := range dirs {
+		if !clean(p) && p != RootListing {
+			return fmt.Errorf("%w: %s directory %q is not clean and relative", ErrMaps, ReadsFile, p)
 		}
 	}
 	return nil
@@ -139,4 +199,13 @@ func (r *Reads) validate() error {
 func clean(p string) bool {
 	return p != "" && p != "." && p != ".." && path.Clean(p) == p && !path.IsAbs(p) &&
 		!strings.HasPrefix(p, "../") && !strings.Contains(p, "\\")
+}
+
+func sortedKeys(set map[string]bool) []string {
+	out := make([]string, 0, len(set))
+	for k := range set {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
 }

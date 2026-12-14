@@ -9,3 +9,14 @@ output "signing_key_arn" {
 output "federation_key_arn" {
   value = aws_kms_key.federation.arn
 }
+
+# KEK_AWS_ROLE, the role the key-encryption-keys environment's jobs
+# assume.
+output "role_arn" {
+  value = aws_iam_role.ci.arn
+}
+
+# KEK_AWS_REGION, the keys' region, which the jobs sign in to.
+output "region" {
+  value = var.region
+}

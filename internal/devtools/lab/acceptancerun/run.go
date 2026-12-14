@@ -161,6 +161,16 @@ func (l Lab) test(ctx context.Context, inv Invocation, o Options) error {
 	if err := os.Mkdir(inv.Cover, 0o750); err != nil {
 		return fmt.Errorf("coverage directory: %w", err)
 	}
+	// An earlier run's recording left in the directory would be taken for
+	// this run's, which replaces what main's read map holds for its job.
+	if inv.Reads != "" {
+		if err := os.RemoveAll(inv.Reads); err != nil {
+			return fmt.Errorf("clear %s: %w", inv.Reads, err)
+		}
+		if err := os.MkdirAll(inv.Reads, 0o750); err != nil {
+			return fmt.Errorf("reads directory: %w", err)
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(inv.Log), 0o700); err != nil {
 		return fmt.Errorf("evidence directory: %w", err)
 	}

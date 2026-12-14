@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -169,5 +170,40 @@ func TestUnitEntryFollowsThePlatform(t *testing.T) {
 		if got := acceptancerun.Entry(p); got != want {
 			t.Errorf("Entry(%s) = %s; want %s", p, got, want)
 		}
+	}
+}
+
+// A run of the features' test binary records the repository files step
+// code opens into its run directory's reads, replacing a recording
+// directory its caller exported; a run of the Go packages keeps the
+// caller's, as the go-acceptance-packages job exports it.
+func TestUnitAFeaturesRunRecordsReads(t *testing.T) {
+	exported := repofiles.EnvVar + "=" + filepath.Join(directory, "exported")
+	want := repofiles.EnvVar + "=" + filepath.Join(directory, acceptancerun.ReadsDirectory)
+	manifest := filepath.Join(directory, acceptancerun.ManifestFile)
+	for name, o := range map[string]acceptancerun.Options{
+		"TestAccFeatures": {Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), ParallelJobPartition: "core"},
+		"TestE2EFeatures": {Suite: suiteNamed(t, "local-machine/policy-workflows"), Manifest: manifest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o.Root, o.Directory, o.Environ = root, directory, append([]string{exported}, inherited...)
+			inv, err := acceptancerun.Build(o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if inv.Entry != name || inv.Reads != filepath.Join(directory, acceptancerun.ReadsDirectory) ||
+				!slices.Contains(inv.Env, want) || slices.Contains(inv.Env, exported) {
+				t.Errorf("%s: reads %q, environment %v; want %s alone", inv.Entry, inv.Reads, inv.Env, want)
+			}
+		})
+	}
+	inv, err := acceptancerun.Build(acceptancerun.Options{
+		Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Root: root, Directory: directory, Environ: append([]string{exported}, inherited...),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inv.Reads != "" || !slices.Contains(inv.Env, exported) {
+		t.Errorf("the Go packages' run: reads %q, environment %v; want the caller's %s", inv.Reads, inv.Env, exported)
 	}
 }

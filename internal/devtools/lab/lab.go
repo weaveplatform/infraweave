@@ -461,6 +461,13 @@ func mapsRepository(checker drift.Checker) readmap.Repository {
 			}
 			return checker.Tested(ctx, r.Root)
 		},
+		Catalogue: func(context.Context) ([]string, error) {
+			tree, err := baselineTree("")
+			if err != nil {
+				return nil, err
+			}
+			return append(tree.CapabilityProfiles, tree.ParallelJobPartitions...), nil
+		},
 		Fetch: func(ctx context.Context, commit string) (*selection.Maps, error) {
 			r, err := open(ctx)
 			if err != nil {

@@ -33,9 +33,11 @@ it creates.
 | `workers-identity/azure` | `cross-cloud-workers` | a resource group for the worker stages; a user-assigned identity, in a resource group of its own, whose federated credential admits only the repository's `managed-cloud-platform` environment, with Contributor on the worker group, the right to assign AKS's roles there to managed identities, and quota, inventory and cluster reads on the subscription; a second group `platform/azure` builds in, where it is Contributor, defines roles and assigns any but the privileged ones, and DNS Zone Contributor on the lab zone; nothing is registered in the tenant's directory; with `entra_application_object_id`, a federated credential on that existing Entra application per Google-hosted server in `google_service_accounts`, per AWS-hosted server role in `aws_roles` under `aws_web_identity_issuer`, and, with `platform_federation_issuer`, one for a server's own `infraweave.server` assertions, so the server signs in as it with no secret |
 | `workers-identity/gcp` | `cross-cloud-workers` | a workload identity pool and provider admitting only the one workflow file its `workflow` variable names, on `main` or a `cloud-run/` branch in the `managed-cloud-platform` environment; a service account with GKE, network, asset inventory and `platform/gcp` roles on the project that may act only as the node service account and the two platform service accounts the root also creates, and DNS admin on the lab zone |
 | `reaper-identity/aws` | the reaper, in the `cloud-cleanup` environment | `infraweave-lab-reaper`, a role assumable only from the repository's `cloud-cleanup` environment through `workers-identity/aws`'s GitHub OIDC provider, for two-hour sessions, that reads the account's inventory, deletes only resources carrying `io.infraweave.lab.owner` in one region (and the few kinds AWS cannot condition on a tag, each scoped by region, `iwlab-*` name or the lab zone instead: [the statements](reaper-identity/aws/README.md)), and assumes the run-state role to read and delete run state under `runs/`; it creates nothing |
-| `kek/gcp` | the `gcpkms` KEK and signing live tests, run by a maintainer | a key ring, `infraweave-ci`, with a symmetric CryptoKey, `kek`, an `EC_SIGN_P256_SHA256` CryptoKey, `signing`, and `RSA_SIGN_PKCS1_3072_SHA256` and `RSA_SIGN_PSS_3072_SHA256` CryptoKeys, `federation-pkcs1` and `federation-pss`, whose versions are destroyed a day after the key is; Cloud KMS never deletes a key ring, so a later apply adopts it |
-| `kek/azure` | the `azurekv` KEK and signing live tests, run by a maintainer | a resource group with a vault that authorizes through Azure RBAC and is purged when destroyed, an RSA key, `kek`, an EC key on P-256, `signing`, an RSA 3072 signing key, `federation`, and Key Vault Crypto Officer on the vault for whoever applies the root |
-| `kek/aws` | the `awskms` signing live test, run by a maintainer | an `ECC_NIST_P256` and an `RSA_3072` KMS key for `SIGN_VERIFY`, each deleted seven days after it is destroyed |
+| `kek/gcp` | the `gcpkms` KEK and signing live tests, run by a maintainer | a key ring, `infraweave-ci`, with a symmetric CryptoKey, `kek`, an `EC_SIGN_P256_SHA256` CryptoKey, `signing`, and `RSA_SIGN_PKCS1_3072_SHA256` and `RSA_SIGN_PSS_3072_SHA256` CryptoKeys, `federation-pkcs1` and `federation-pss`, whose versions are destroyed a day after the key is; Cloud KMS never deletes a key ring, so a later apply adopts it; a workload identity pool and provider admitting only this repository's `key-encryption-keys` environment, whatever its workflow, and a service account, `infraweave-kek-ci`, with Encrypter/Decrypter on `kek` and Signer/Verifier and Public Key Viewer on the three signing keys, and nothing on the key ring or the project |
+| `kek/azure` | the `azurekv` KEK and signing live tests, run by a maintainer | a resource group with a vault that authorizes through Azure RBAC and is purged when destroyed, an RSA key, `kek`, an EC key on P-256, `signing`, an RSA 3072 signing key, `federation`, and Key Vault Crypto Officer on the vault for whoever applies the root; a user-assigned identity, `infraweave-kek-ci`, whose federated credential admits only the repository's `key-encryption-keys` environment, with Key Vault Crypto User on the vault alone |
+| `kek/aws` | the `awskms` signing live test, run by a maintainer | an `ECC_NIST_P256` and an `RSA_3072` KMS key for `SIGN_VERIFY`, each deleted seven days after it is destroyed; a role, `infraweave-kek-ci`, assumable only from the repository's `key-encryption-keys` environment through `workers-identity/aws`'s GitHub OIDC provider, which may sign, verify, read the public key of and describe those two keys alone |
+| `reaper-identity/azure` | the cloud resource reaper, from `main` in the `cloud-cleanup` environment | a user-assigned identity, `infraweave-lab-reaper`, in a resource group of its own, whose federated credential admits only the repository's `cloud-cleanup` environment; Reader on the subscription, a custom role that reads and deletes only in `run_resource_group_names` (`workers-identity/azure`'s worker and platform groups, never a `-ci-rg` group) and never deletes a lock, and a second that deletes only the A, CNAME and TXT record sets of the lab zone; see [its README](reaper-identity/azure/README.md) for why the scope, not the owner tag, is the limit |
+| `reaper-identity/gcp` | the cloud resource reaper, from `main` in the `cloud-cleanup` environment | a workload identity pool and provider admitting only this repository's `cloud-resource-reaper.yml` on `main` in the `cloud-cleanup` environment, and no `cloud-run/` branch; a service account, `infraweave-lab-reaper`, with asset inventory and project reads, get, list and delete of the resource types a run creates, bucket and key version deletes that exclude `protected_bucket_names` and `kek/gcp`'s key ring by name, and record set deletes in the lab zone; no create, update or policy-setting permission but `dns.changes.create`; see [its README](reaper-identity/gcp/README.md) for the one-time resources it could still delete |
 
 Each root signs in with its provider's own credentials (`gcloud auth
 application-default login`, an AWS profile, `az login`) and takes the rest
@@ -68,6 +70,8 @@ bucket and how a root is destroyed.
 | `budget-alerts/azure` | `subscription_id`, `landing-zone/azure`'s `subscription_id`; `notification_emails`; optionally `monthly_limit`, in the subscription's billing currency |
 | `dns/aws` | also `child_zones`: `{ azure = <dns/azure's name_servers>, gcp = <dns/gcp's name_servers> }` |
 | `reaper-identity/aws` | also `lab_zone_id`, `dns/aws`'s `zone_id`, and `run_state_role_arn`, `workers-identity/aws`'s output of that name |
+| `reaper-identity/azure` | also `run_resource_group_names`, `lab_dns_zone_id`, `workers_resource_group_name` and `workers_location`, from `workers-identity/azure`'s and `dns/azure`'s outputs, as [its README](reaper-identity/azure/README.md) lists |
+| `reaper-identity/gcp` | also `project_number`, `landing-zone/gcp`'s output of that name; `lab_dns_managed_zone`, `dns/gcp`'s `dns_managed_zone`; `protected_bucket_names`, `[<objectstore/gcp's bucket>]` |
 
 `budget-alerts/aws` is the spend backstop behind a run's own cleanup: a monthly budget (50 USD) and a daily budget (15 USD) on the lab account that e-mail the addresses in its `terraform.tfvars` at 50, 80 and 100 percent of actual spend and at 100 percent of forecast spend. The daily budget is the one that reports a cluster or NAT gateway left running. Budgets only notify; nothing is stopped or deleted.
 
@@ -198,6 +202,24 @@ environment:
 | | `federation_key_id` | `INFRAWEAVE_TEST_AZUREKV_FEDERATION_KEY` | `TestE2EAzureKVLiveRSA` in `crypt/signer/azurekv` |
 | `kek/aws` | `signing_key_arn` | `INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY` | `TestE2EAWSKMSLive` in `crypt/signer/awskms`, ES256 |
 | | `federation_key_arn` | `INFRAWEAVE_TEST_AWSKMS_FEDERATION_KEY` | `TestE2EAWSKMSLive` in `crypt/signer/awskms`, RS256 and PS256 |
+
+Each `kek` root also creates the environment's CI identity, which only a
+job in `key-encryption-keys` can sign in as and which reaches that root's
+own keys and nothing else: on AWS and Azure through a token subject that
+names the environment, on Google Cloud through a provider condition that
+names the repository ID and the environment and no workflow file. The
+environment's deployment branch rule, `main` and `cloud-run/*`, decides
+the refs. What a workflow signs in with is written as secrets of the
+same environment:
+
+| Root | Output | Secret |
+|---|---|---|
+| `kek/aws` | `role_arn`, `region` | `KEK_AWS_ROLE`, `KEK_AWS_REGION` |
+| `kek/azure` | `client_id`, `tenant_id`, `subscription_id` | `KEK_AZURE_CLIENT_ID`, `KEK_AZURE_TENANT_ID`, `KEK_AZURE_SUBSCRIPTION_ID` |
+| `kek/gcp` | `workload_identity_provider`, `service_account` | `KEK_GCP_WORKLOAD_IDENTITY_PROVIDER`, `KEK_GCP_SERVICE_ACCOUNT` |
+
+`kek/aws` reads the account's GitHub OIDC provider, which
+`workers-identity/aws` owns, so it applies after that root.
 
 With `INFRAWEAVE_TEST_RECORD=1` as well, each Google and Azure live test
 rewrites the recorded fixture its unit test replays, with the project and

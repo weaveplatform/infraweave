@@ -250,8 +250,11 @@ runs the same command locally.
 - **Non-Go files.** Tests read repository files only through
   `test/repofiles` (see [go-unit-tests.md](go-unit-tests.md#repository-reads)). A package
   whose tests read a changed file runs again through the cache. A file the
-  acceptance test binary read selects every parallel job partition, as
-  main's read map records. A diagram-only change reruns docscheck, whose tests read the
+  acceptance test binary read, step code's reads included, selects every
+  parallel job partition, as main's read map records. The read map keeps
+  each recording job's reads apart, so a job whose tests Go's cache
+  replayed, or that did not run, keeps what it last recorded. A
+  diagram-only change reruns docscheck, whose tests read the
   diagrams. A path nothing reads selects nothing.
 - **Everything.** The plan selects everything when any of these change or
   are missing: `go.mod` or `go.sum`, the `Makefile`, `.github/workflows/`,
@@ -374,7 +377,8 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
 - `go-unit-tests · fips=true` and the `fips=true` jobs run when the plan
   selects FIPS, and `fips-only` checks each one's receipt;
 - `Runner image (<candidate>, <platform>)` and `Server image` build the
-  plan's images;
+  plan's images, and each runner image's job holds it to its kind's
+  contract with `infraweave-image runner contract`;
 - `parity`, which needs every parallel job partition's results, runs only
   when the plan selects everything;
 - `Coverage gate (≥95% total, ≥90% per package)` merges the run's
@@ -400,8 +404,13 @@ itself fails, no job is skippable and the gate fails.
 
 Every run records what the next plan reads: its `go-unit-tests · os=<system>`
 and `local-machine · go-acceptance-packages` jobs set
-`INFRAWEAVE_TEST_READS`, and the `selection maps` job joins the reads, with the read map of `main` for what the cache
-replayed, into `selection-maps-<merge commit>`. The `Coverage gate (≥95% total, ≥90% per package)` job leaves
+`INFRAWEAVE_TEST_READS`, and every run of the features' test binary records
+into its run directory's `reads`. Each job uploads its recording as
+`reads-<name>`, the name of its `cover-` artifact with `reads-` for
+`cover-`, and the `selection maps` job joins them, each kept apart as the
+source it records, into `selection-maps-<merge commit>`: a source that
+recorded nothing for a package, as one Go's cache replayed or a job the
+plan skipped, keeps `main`'s read map entry for it. The `Coverage gate (≥95% total, ≥90% per package)` job leaves
 the merged coverage as `coverage-baseline-<merge commit>`. A pull
 request's Actions cache is its own, so `go-unit-tests · os=<system>`,
 `local-machine · go-acceptance-packages`, `go-unit-tests · fips=true` and

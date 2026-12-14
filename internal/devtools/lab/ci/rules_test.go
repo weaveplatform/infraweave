@@ -102,6 +102,18 @@ func TestUnitCheckRecordsCollected(t *testing.T) {
 	}, "coverage needs", "coverage downloads cover-* without waiting for deployed-server-journeys")
 }
 
+func TestUnitCheckReadsCollected(t *testing.T) {
+	holds(t, RuleReadsCollected, []breakage{
+		{
+			"gate.yml",
+			"          name: reads-local-machine-deployed-server-journeys\n",
+			"          name: deployed-server-journeys-reads\n",
+		},
+		{"gate.yml", "          pattern: reads-*\n", "          pattern: reads-*\n          merge-multiple: true\n"},
+	}, "deployed-server-journeys uploads cover-local-machine-deployed-server-journeys and no reads-local-machine-deployed-server-journeys",
+		"maps merges the reads-* artifacts into one directory")
+}
+
 func TestUnitCheckCoverNames(t *testing.T) {
 	holds(t, RuleCoverNames, []breakage{
 		{"gate.yml", "name: cover-local-machine-go-acceptance-packages", "name: cover-native"},
@@ -228,7 +240,7 @@ func TestUnitCheckOneGatingRunRefusesAnAutoMergeWorkflow(t *testing.T) {
 func TestUnitEveryRuleHasATest(t *testing.T) {
 	tested := []string{
 		RuleCapabilityProfilesRun, RuleNoLiteralCatalogue, RuleOutputsDeclared, RuleGateNeeds, RulePlanGated, RuleOneGatingRun,
-		RulePublishLanded, RuleGoCache, RuleTimings, RuleFIPSFailClosed, RuleRecordsCollected, RuleCoverNames, RuleEvidence,
+		RulePublishLanded, RuleGoCache, RuleTimings, RuleFIPSFailClosed, RuleRecordsCollected, RuleReadsCollected, RuleCoverNames, RuleEvidence,
 		RuleProvisionedCleanup, RuleMissReport, RuleScheduledGated, RuleScheduledDerived, RuleJobNames,
 	}
 	if got := Rules(); !slices.Equal(got, tested) {

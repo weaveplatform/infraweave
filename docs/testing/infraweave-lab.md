@@ -1310,18 +1310,25 @@ infraweave-lab maps --help
 <recording directory>` merges the JSON lines each test binary appended to
 the directory `INFRAWEAVE_TEST_READS` named into the read map
 `reads.json`, through `test/repofiles`' merge: each package directory with
-the files its tests read outside it and the directories they walked. Every
-package with `TestUnit` or `go-acceptance-packages` `TestAcc` go test
-functions that `go list` finds gets an entry: what its tests recorded;
-with `--base`, `main`'s entry when Go's test cache replayed the package,
-so its tests recorded nothing; otherwise an empty one, so `maps check` can
-tell a package the map never saw from one that reads nothing. A recording
-of any other package, such as a nested fixture module's test, and a
-deleted package drop out. A pull request's unit runs on three systems and
-its `go-acceptance-packages` run write into separate directories, which
-its `maps` job downloads into one, since each binary's recording has a
-name of its own. A line that does not decode, or a path that is not clean
-and relative, is refused, and so is a commit that is not a full hash.
+the files its tests read outside it and the directories they walked, by
+source, the recording job that read them, and as their union. The
+recording directory holds one subdirectory per recording job's `reads-`
+artifact, as the `maps` job downloads them: `reads-unit-<runner label>`
+is `unit-linux`, `unit-darwin` or `unit-windows`,
+`reads-local-machine-go-acceptance-packages` is `go-acceptance-packages`,
+and `reads-<ID with - for />` is that capability profile or
+parallel job partition ID of the catalogue. Any other entry, a recording file merged
+into the directory itself included, is refused, naming it. Every package
+with `TestUnit` or `go-acceptance-packages` `TestAcc` go test functions
+that `go list` finds gets an entry: for each source, what its tests
+recorded under it; with `--base`, `main`'s entry for a source that
+recorded nothing, because Go's test cache replayed the package or the job
+did not run; otherwise none, and an entry with no source is empty, so
+`maps check` can tell a package the map never saw from one that reads
+nothing. A recording of any other package, such as a nested fixture
+module's test, and a deleted package drop out. A line that does not
+decode, or a path that is not clean and relative, is refused, and so is a
+commit that is not a full hash.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|

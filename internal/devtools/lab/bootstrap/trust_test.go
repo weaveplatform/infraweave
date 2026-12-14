@@ -46,9 +46,14 @@ var cloudTrust = []trustRow{
 	{"objectstore/aws", "object-storage-drivers", subjectOnly},
 	{"objectstore/azure", "object-storage-drivers", subjectOnly},
 	{"objectstore/gcp", "object-storage-drivers", mainAndCloudRun},
+	{"kek/aws", "key-encryption-keys", subjectOnly},
+	{"kek/azure", "key-encryption-keys", subjectOnly},
+	{"kek/gcp", "key-encryption-keys", noWorkflowRef},
 	{"workers-identity/aws", "managed-cloud-platform", subjectOnly},
 	{"workers-identity/azure", "managed-cloud-platform", subjectOnly},
 	{"workers-identity/gcp", "managed-cloud-platform", mainAndCloudRun},
+	{"reaper-identity/azure", "cloud-cleanup", subjectOnly},
+	{"reaper-identity/gcp", "cloud-cleanup", mainOnly},
 	{"reaper-identity/aws", "cloud-cleanup", subjectOnly},
 }
 
@@ -202,8 +207,10 @@ func trustProblems(row trustRow, env string, src trustSource) []string {
 	if strings.Count(src.text, "StringLike") > src.otherStringLike {
 		add("a trust condition compares with StringLike, which admits wildcards")
 	}
-	if workflowRefMember.MatchString(src.text) && row.refs != mainOnly {
-		add("a principalSet member is keyed on attribute.workflow_ref, which a cloud-run/ token never equals")
+	// The provider's condition limits the ref; a member keyed on one exact
+	// workflow_ref refuses every other ref the condition admits.
+	if workflowRefMember.MatchString(src.text) {
+		add("a principalSet member is keyed on attribute.workflow_ref; the provider's condition limits the ref")
 	}
 	if strings.HasSuffix(row.root, "/gcp") {
 		problems = append(problems, conditionProblems(row, src)...)
@@ -369,6 +376,35 @@ func TestUnitCloudTrustCheckRefusesABroaderTrust(t *testing.T) {
 	}
 	if got := trustProblems(row, "other", trustSource{}); len(got) < 2 {
 		t.Errorf("a root bootstrap.yaml gives another environment, without a subject or condition: %q", got)
+	}
+}
+
+func TestUnitCloudTrustCheckRefusesAMainOnlyTrustThatAdmitsMore(t *testing.T) {
+	row := trustRow{"fixture/gcp", "e", mainOnly}
+	check := func(src string) []string {
+		t.Helper()
+		parsed, err := readTrust(map[string][]byte{"main.tf": []byte(src)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return trustProblems(row, "e", parsed)
+	}
+	const both = "(assertion.workflow_ref == '${local.workflow_on_main}' || assertion.workflow_ref.startsWith('${local.workflow_on_run_branches}'))"
+	mainOnlyFixture := strings.Replace(trustFixture, both, "assertion.workflow_ref == '${local.workflow_on_main}'", 1)
+	if got := check(mainOnlyFixture); len(got) != 0 {
+		t.Fatalf("the main-only fixture itself fails: %q", got)
+	}
+	for _, c := range []struct{ name, src, want string }{
+		{"cloud-run branches", trustFixture, "clauses"},
+		{"no ref", strings.Replace(mainOnlyFixture, "    \"assertion.workflow_ref == '${local.workflow_on_main}'\",\n", "", 1), "clauses"},
+		{"one exact ref", strings.Replace(mainOnlyFixture, "attribute.environment/${var.environment}", "attribute.workflow_ref/${local.workflow_on_main}", 1), "attribute.workflow_ref"},
+	} {
+		if c.src == mainOnlyFixture {
+			t.Fatalf("%s: the edit changes nothing", c.name)
+		}
+		if got := check(c.src); !strings.Contains(strings.Join(got, "\n"), c.want) {
+			t.Errorf("%s: problems %q, want one naming %q", c.name, got, c.want)
+		}
 	}
 }
 

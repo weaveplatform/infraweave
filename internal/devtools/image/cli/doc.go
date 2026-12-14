@@ -10,6 +10,13 @@
 // refused. A command that fails prints "infraweave-image: <error>" to
 // standard error and exits 1.
 //
+// runner refresh adds new upstream tool releases to the runner inputs
+// through internal/devtools/image/runnerimage, with the GitHub token of
+// the GH_TOKEN environment variable, a credential rather than a setting,
+// and pull-request opens or updates an automated pull request through
+// internal/devtools/image. runner contract holds a runner image the daemon
+// holds to its kind's contract through internal/devtools/image/runnerimage.
+//
 // # Input and output
 //
 // It reads the arguments, the environment and the --config file, finds the

@@ -115,11 +115,13 @@ roots:
 
   - name: kek/aws
     key: kek/aws/terraform.tfstate
-    requires: [landing-zone/aws]
+    requires: [landing-zone/aws, workers-identity/aws]
     environment: key-encryption-keys
     secrets:
       INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY: signing_key_arn
       INFRAWEAVE_TEST_AWSKMS_FEDERATION_KEY: federation_key_arn
+      KEK_AWS_ROLE: role_arn
+      KEK_AWS_REGION: region
   - name: kek/azure
     key: kek/azure/terraform.tfstate
     requires: [landing-zone/azure]
@@ -128,6 +130,9 @@ roots:
       INFRAWEAVE_TEST_AZUREKV_URL: key_url
       INFRAWEAVE_TEST_AZUREKV_SIGNING_KEY: signing_key_id
       INFRAWEAVE_TEST_AZUREKV_FEDERATION_KEY: federation_key_id
+      KEK_AZURE_CLIENT_ID: client_id
+      KEK_AZURE_TENANT_ID: tenant_id
+      KEK_AZURE_SUBSCRIPTION_ID: subscription_id
   - name: kek/gcp
     key: kek/gcp/terraform.tfstate
     requires: [landing-zone/gcp]
@@ -137,6 +142,26 @@ roots:
       INFRAWEAVE_TEST_GCPKMS_SIGNING_KEY: signing_key
       INFRAWEAVE_TEST_GCPKMS_FEDERATION_PKCS1_KEY: federation_pkcs1_key
       INFRAWEAVE_TEST_GCPKMS_FEDERATION_PSS_KEY: federation_pss_key
+      KEK_GCP_WORKLOAD_IDENTITY_PROVIDER: workload_identity_provider
+      KEK_GCP_SERVICE_ACCOUNT: service_account
+
+  - name: reaper-identity/azure
+    key: reaper-identity/azure/terraform.tfstate
+    requires: [landing-zone/azure, dns/azure, workers-identity/azure]
+    environment: cloud-cleanup
+    secrets:
+      REAPER_AZURE_CLIENT_ID: client_id
+      REAPER_AZURE_TENANT_ID: tenant_id
+      REAPER_AZURE_SUBSCRIPTION_ID: subscription_id
+      REAPER_AZURE_IDENTIFIERS: identifiers
+  - name: reaper-identity/gcp
+    key: reaper-identity/gcp/terraform.tfstate
+    requires: [landing-zone/gcp, dns/gcp, workers-identity/gcp, objectstore/gcp, kek/gcp]
+    environment: cloud-cleanup
+    secrets:
+      REAPER_GCP_WORKLOAD_IDENTITY_PROVIDER: workload_identity_provider
+      REAPER_GCP_SERVICE_ACCOUNT: service_account
+      REAPER_GCP_IDENTIFIERS: identifiers
 
   # The spend backstop: budgets that e-mail the maintainer.
   - name: budget-alerts/aws

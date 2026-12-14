@@ -60,6 +60,12 @@ func TestUnitMapsReadTheRepositoryOfTheirDirectory(t *testing.T) {
 	if tested, err := r.Tested(t.Context()); err != nil || !slices.Equal(tested, []string{"internal/a"}) {
 		t.Errorf("Tested = %v, %v", tested, err)
 	}
+	// The recording jobs that run the features' test binary are named for
+	// the tree's capability profiles and parallel job partitions.
+	if ids, err := r.Catalogue(t.Context()); err != nil || !slices.Contains(ids, "local-machine/policy-workflows") ||
+		!slices.Contains(ids, "local-machine/product-feature-acceptance/core") {
+		t.Errorf("Catalogue = %v, %v", ids, err)
+	}
 	if _, err := r.Fetch(t.Context(), head); !errors.Is(err, selection.ErrMaps) || !slices.Equal(listed, []string{head, parent}) {
 		t.Errorf("Fetch without maps = %v, listing %v", err, listed)
 	}

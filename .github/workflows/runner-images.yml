@@ -18,6 +18,9 @@ concurrency:
   group: runner-images-publish
   cancel-in-progress: false
 
+env:
+  GOWORK: 'off'
+
 jobs:
   catalog:
     if: >-
@@ -60,6 +63,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+      - name: Build infraweave-image
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-image" ./tools/infraweave-image
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Authenticate publisher
@@ -86,7 +97,7 @@ jobs:
           ref="ghcr.io/weaveplatform/infraweave-runner-$KIND@$digest"
           for platform in linux/amd64 linux/arm64; do
             docker pull --platform "$platform" "$ref"
-            python3 deploy/images/imagectl.py smoke "$KIND" "$ref" --platform "$platform" --version "$VERSION"
+            "$RUNNER_TEMP/bin/infraweave-image" runner contract "$KIND" "$ref" --platform "$platform" --version "$VERSION"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -109,6 +120,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+      - name: Build infraweave-image
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-image" ./tools/infraweave-image
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Authenticate publisher
@@ -210,6 +229,6 @@ jobs:
 
           Build inputs remain unchanged. Required PR CI verifies application behavior against these images before this pin update can merge. Previous released digests remain available for rollback.
           EOF
-          bash tools/runnerimages/pr.sh deps/runner-image-pins \
+          "$RUNNER_TEMP/bin/infraweave-image" pull-request deps/runner-image-pins \
             'chore(images): update verified runner digest pins' /tmp/image-pins-body.md \
             deploy/images/images.lock.json internal/platform/runnerimages/images.gen.go

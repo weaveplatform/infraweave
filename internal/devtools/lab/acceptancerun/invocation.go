@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // Module is the module whose packages the runs cover.
@@ -75,9 +76,12 @@ const (
 	CucumberFile     = "cucumber.json"
 	// ProfileFile is the native suite's merged coverage profile in
 	// cover/go-acceptance-packages.
-	ProfileFile  = "coverage.out"
-	LogFile      = "acceptance.log"
-	ManifestFile = "acceptance.json"
+	ProfileFile = "coverage.out"
+	// ReadsDirectory is where, below the run directory, the features'
+	// test binary records its reads.
+	ReadsDirectory = "reads"
+	LogFile        = "acceptance.log"
+	ManifestFile   = "acceptance.json"
 	// FeaturesRoot is the directory feature paths are relative to.
 	FeaturesRoot = "test/acceptance"
 	// DefaultFeatures is the features directory a run reads when it names
@@ -148,6 +152,11 @@ type Invocation struct {
 	// Lab is set for a run against a provisioned infrastructure's deployment, which
 	// reads the deployment manifest instead of starting the services.
 	Lab bool
+	// Reads is the directory the features' test binary records the
+	// repository files it opens into, test/repofiles' EnvVar, which the
+	// run starts empty; empty for a run of kind packages, whose recording
+	// directory is its caller's.
+	Reads string
 }
 
 // owned are the variables a run sets itself; Environ's values are dropped.
@@ -194,6 +203,11 @@ func Build(o Options) (Invocation, error) {
 		Features: features, Listed: listed, Lab: o.Platform != capabilityprofile.InfrastructureLocalTestcontainers,
 	}
 	set := map[string]string{"GOWORK": "off", EnvGherkinPlacement: inv.Partition}
+	// Step code runs in the features' test binary, so its reads are
+	// recorded under test/acceptance. The binary always runs with Go's test
+	// cache off, so the variable never keys a cached result.
+	inv.Reads = filepath.Join(o.Directory, ReadsDirectory)
+	set[repofiles.EnvVar] = inv.Reads
 	if inv.Tags != "" {
 		set[EnvTags] = inv.Tags
 	}

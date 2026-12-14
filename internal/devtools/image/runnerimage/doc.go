@@ -15,6 +15,18 @@
 // deploy/images/images.lock.json. CohortContext is the build context of an
 // approved other version: a rendered copy of the kind's directory.
 //
+// Refresh adds the stable upstream releases of the images' tools that
+// deploy/images/upstream.json has not seen to versions.json, each with its
+// official checksums or, for ansible-core, its dependency lock, which
+// AnsibleLock resolves; VerifyUpstreams checks the default versions
+// against the official checksums without changing a file. Upstream reads
+// the releases and checksums, retrying throttling and server errors.
+//
+// Contract holds a runner image the Docker daemon holds to its kind's
+// contract by running the scripts of deploy/images/tests inside it, which
+// stay shell because they run in the image, and checks the records the
+// Ansible callback wrote for each phase with CheckAnsibleRecord.
+//
 // # Input and output
 //
 // Recipe, ReadInputs, ReadLock and Generate read the files below
@@ -22,10 +34,23 @@
 // runner Dockerfiles and images.gen.go unless it only checks them.
 // RecipeAt and ValidateRevision run git ls-tree and git show in the
 // repository. CohortContext writes a temporary directory its cleanup
-// removes.
+// removes. Upstream GETs GitHub's release downloads, HashiCorp's releases,
+// PyPI's JSON API and Docker Hub's tag list, and POSTs to GitHub's GraphQL
+// API with the token it is given. AnsibleLock runs docker run on the base
+// image, which downloads the wheels with the image's own Python and writes
+// them as a tar to standard output. Refresh also runs docker buildx
+// imagetools inspect, writes versions.json, upstream.json and the Ansible
+// locks below deploy/images once every lookup has finished, and prints
+// what it did to Tools.Stdout; VerifyUpstreams prints a line per tool.
+// Contract runs docker image inspect, docker run with deploy/images
+// bind-mounted read-only, and for the Ansible image docker cp and docker rm
+// on a container it names infraweave-contract-<random>, copying the records
+// to a temporary directory it removes; it prints the scripts' output and
+// its results to Tools.Stdout and Tools.Stderr.
 //
 // # Dependencies
 //
-// internal/devtools/image's Tools run git. go/format formats the
-// generated source, as gofmt does.
+// internal/devtools/image's Tools run git and docker, and
+// internal/devtools/lab/command starts docker with standard input.
+// go/format formats the generated source, as gofmt does.
 package runnerimage
