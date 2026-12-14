@@ -59,7 +59,8 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   ```
 
   Without it `init` asks for the bucket. S3 bucket names are global, so a
-  second, independent lab names its own bucket, and sets that one name in
+  second, independent set of provisioned test infrastructure names its own
+  bucket, and sets that one name in
   two places, because `state/aws` is applied by hand before bootstrap can
   run:
 
@@ -70,8 +71,8 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
      `bootstrap.state-bucket` in the `--config` file.
 
   Every hand-run `init`, `state/aws`'s included, passes
-  `-backend-config=bucket=<name>`. The first lab keeps the default and
-  moves no state.
+  `-backend-config=bucket=<name>`. The existing provisioned test infrastructure keeps the
+  default and moves no state.
 - **Order.** `state/aws` first; then `landing-zone`; then `dns/azure` and
   `dns/gcp`, then `dns/aws` with their name servers; then
   `workers-identity`, `objectstore` and `kek` in the account the

@@ -124,8 +124,8 @@ taggable resource carries `io.infraweave.lab.owner` and <!-- vocabulary:allow --
   `infraweave-lab.weaveplatform.run` to `dns/aws`, whose zone validates
   the deployment's certificate.
 - **Run state.** Each per-run root keeps its state in
-  the state bucket (`infraweave-lab-tfstate` unless the lab names its own;
-  see [bootstrap](bootstrap.md)) under `runs/<run>/<cloud>/<root>`, locked by
+  the state bucket (`infraweave-lab-tfstate` by default; see
+  [bootstrap](bootstrap.md)) under `runs/<run>/<cloud>/<root>`, locked by
   an S3 lockfile, with the run's private journal beside it. Every cloud's
   job reaches the bucket through the run-state role `workers-identity/aws`
   creates, which reads, writes and deletes only `runs/*`. The bucket
