@@ -70,6 +70,9 @@ func execute(t *testing.T, env map[string]string, hooks githubapp.Hooks, args ..
 		if f := c.Flags().Lookup("journal-directory"); f != nil {
 			s.JournalDirectory = f.Value.String()
 		}
+		if f := c.Flags().Lookup("parked"); f != nil {
+			s.Parked = f.Value.String() == "true"
+		}
 		return s, nil
 	}
 	cmd := NewCommand(load, func(name string) string { return env[name] }, hooks)
@@ -219,5 +222,50 @@ func TestUnitAppCommandsStopOnALoadFailure(t *testing.T) {
 	}
 	if _, _, err := execute(t, nil, noHooks(t)); err != nil {
 		t.Errorf("app alone = %v", err)
+	}
+}
+
+func TestUnitRestoreParkedParksTheHookWithoutAJournal(t *testing.T) {
+	f := &hookFixture{current: githubapp.HookConfig{URL: temporaryHook, ContentType: "json", InsecureSSL: "0"}}
+	var appID string
+	hooks := func(id string, _ []byte) (githubapp.AppHooks, error) { appID = id; return f, nil }
+	if _, _, err := execute(t, readyEnv(t), hooks, "restore", "--parked"); err != nil {
+		t.Fatal(err)
+	}
+	want, _ := githubapp.ParkingConfig(parkedURL)
+	if f.current != want || appID != "42" {
+		t.Errorf("the hook is %+v after parking App %q; want %+v", f.current, appID, want)
+	}
+	env := readyEnv(t)
+	env[githubapp.EnvParkedURL] = "http://parked.example.com/hook"
+	if _, _, err := execute(t, env, noHooks(t), "restore", "--parked"); err == nil || !strings.Contains(err.Error(), githubapp.EnvParkedURL) {
+		t.Errorf("an http parked URL = %v", err)
+	}
+	failing := func(string, []byte) (githubapp.AppHooks, error) { return nil, errors.New("no client") }
+	if _, _, err := execute(t, readyEnv(t), failing, "restore", "--parked"); err == nil {
+		t.Error("a failed hook client parked")
+	}
+}
+
+func TestUnitRestoreRequiresExactlyOneOfJournalDirectoryAndParked(t *testing.T) {
+	for _, args := range [][]string{{"restore"}, {"restore", "--parked", "--journal-directory", t.TempDir()}} {
+		_, _, err := execute(t, readyEnv(t), noHooks(t), args...)
+		if !errors.Is(err, githubapp.ErrHook) || !strings.Contains(err.Error(), "--journal-directory") || !strings.Contains(err.Error(), "--parked") {
+			t.Errorf("%v = %v; want both flags named", args, err)
+		}
+	}
+}
+
+func TestUnitRestoreParkedNamesTheUnsetVariable(t *testing.T) {
+	for _, name := range []string{githubapp.EnvAppID, githubapp.EnvAppKey, githubapp.EnvParkedURL} {
+		env := readyEnv(t)
+		delete(env, name)
+		_, _, err := execute(t, env, noHooks(t), "restore", "--parked")
+		if !errors.Is(err, githubapp.ErrHook) || !strings.Contains(err.Error(), name+" is not set") {
+			t.Errorf("without %s: %v", name, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "BEGIN") {
+			t.Errorf("without %s the error carries a key: %v", name, err)
+		}
 	}
 }

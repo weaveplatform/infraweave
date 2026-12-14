@@ -308,6 +308,58 @@ Gitea containers the services root also starts go unused on a cloud run.
 `TestAccIdentityProviderServesDiscoveryThroughItsFront` proves the order
 with a real Dex container and a stand-in tunnel on loopback.
 
+### What every cloud run needs outside the clouds
+
+- **The lab GitHub App of its hosting environment.** Every cloud run
+  clones its source repository through that App, so the App must be set
+  up (`infraweave-lab app check` passes), installed on the lab
+  organization with access to all its repositories, since a run creates
+  its own, and parked: its webhook at its parked URL, leased by no run.
+  Each platform hosting environment has its own App, and so its own
+  webhook and lease: the three cloud hosting environments run at the
+  same time, and only two runs of the same one must never overlap, which
+  the workflow's one concurrency group per hosting environment ensures.
+  The run reads the App from `LAB_GITHUB_APP_ID`,
+  `LAB_GITHUB_APP_PRIVATE_KEY`, `LAB_GITHUB_HOOK_READY` and
+  `LAB_GITHUB_HOOK_PARKED_URL`, which its job sets from the hosting
+  environment's `…_<CLOUD>` secrets; [bootstrap](bootstrap.md#runbook)
+  says how each App is created. Preflight proves the lease free when the
+  run starts; it cannot reserve it.
+- **The gitlab.com token**, `LAB_GITLAB_TOKEN` for the group
+  `LAB_GITLAB_GROUP`, where a selected capability profile uses it; its
+  `environment.yaml` names `gitlab-token` among the prerequisites of the
+  profiles that do.
+
+A prerequisite the environment names with no check is a problem, never
+a pass.
+
+### What a reviewer sees before approving
+
+[`infraweave-lab preflight`](infraweave-lab.md#infraweave-lab-preflight)
+runs before the approval of a billable run and writes `review.json`,
+which the workflow uploads. It names the hosting environment, its
+`environment.yaml` digest and bounds, the release pins (the module
+revision, the worker artifacts' revision and the server image), and the
+verdict of every check: each tool, each worker pool cloud's roots,
+inputs, credentials, vCPU quota and cluster, the run state store, the lab
+zone and each prerequisite, `ok` or the problem, and whether all passed.
+It reports every problem at once and never skips a cloud; a cloud that
+cannot answer is a problem, never a pass. The repository is public, so
+the review carries no account, subscription or project identifier, no
+organization login, no group path and no hook URL: each is replaced by
+its name in brackets.
+
+### When a run's machine dies
+
+A CI machine that dies takes the run directory with it, journals
+included. The reaper takes the run's cloud resources and its source
+repository once the workflow run has ended. Nothing parks the lab
+GitHub App's webhook without a person: the next run's preflight finds
+it leased and prints how to park it. When no run of the same hosting
+environment is in flight, `infraweave-lab app restore --parked`, given
+that App's variables, parks it and reads it back; parking under a live
+run sends that run's deliveries to the parked URL.
+
 ### What the tool asks aws
 
 The `aws` provider issues these commands through the AWS CLI, each with

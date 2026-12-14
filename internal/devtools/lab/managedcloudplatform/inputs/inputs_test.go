@@ -253,7 +253,7 @@ func TestUnitReadRequiresNameAndIDInExistingMode(t *testing.T) {
 	v := fixture(t)
 	existing(v)
 	c, err := parse(t, v, true)
-	if err != nil || c.ClusterName(owner, "iw-workers-") != "iw-workers-lab" {
+	if err != nil || c.ClusterName(owner, "iw-workers-") != "iw-workers-lab" || !c.Existing() {
 		t.Errorf("an existing cluster: %v, %v", c.ClusterName(owner, "iw-workers-"), err)
 	}
 }
@@ -321,7 +321,7 @@ func TestUnitClusterAndDomainNamesDeriveFromTheOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := c.ClusterName(owner, "iw-workers-"); got != "iw-workers-"+shortID {
+	if got := c.ClusterName(owner, "iw-workers-"); got != "iw-workers-"+shortID || c.Existing() {
 		t.Errorf("ClusterName = %q", got)
 	}
 	zone, err := c.Zone()

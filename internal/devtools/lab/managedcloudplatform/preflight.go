@@ -1,0 +1,542 @@
+package managedcloudplatform
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/github"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/inputs"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+	"github.com/weaveplatform/infraweave/test/lab/githubapp"
+)
+
+// ReviewFile is the review preflight writes in the run directory: what a
+// reviewer reads before approving a billable run.
+const ReviewFile = "review.json"
+
+// ClusterNamePrefix starts every worker cluster a run creates.
+const ClusterNamePrefix = "iw-workers-"
+
+// ErrPreflight is returned when a cloud run has a problem before anything
+// is applied.
+var ErrPreflight = errors.New("managed cloud platform preflight failed; nothing was applied")
+
+// OK is a check's verdict when it found no problem.
+const OK = "ok"
+
+// NotChecked is the verdict of a cloud's check that an earlier problem of
+// the same cloud left without the input it needs.
+const NotChecked = "not checked"
+
+// Settings are what a run of the managed cloud platform starts from.
+type Settings struct {
+	// CloudInputs are the <cloud>=<absolute path> inputs files.
+	CloudInputs []string
+	// WorkerArtifacts and ServerImage are the release pins.
+	WorkerArtifacts, ServerImage string
+	// JobTimeoutMinutes is the CI job's timeout.
+	JobTimeoutMinutes int
+	// CapabilityProfiles is the run's selection; empty is every
+	// capability profile the environment lists.
+	CapabilityProfiles []string
+}
+
+// Resolver resolves the lab zone's name servers.
+type Resolver interface {
+	LookupNS(ctx context.Context, name string) ([]*net.NS, error)
+}
+
+// StateProbe proves the run state store accepts the run: it writes, reads
+// and deletes runs/<owner>/preflight.
+type StateProbe interface {
+	Probe(ctx context.Context, owner string) error
+}
+
+// Bounds are the environment's bounds as review.json records them.
+type Bounds struct {
+	Parallelism      int `json:"parallelism"`
+	TTLMinutes       int `json:"ttlMinutes"`
+	VCPUs            int `json:"vcpus"`
+	PoolCapacity     int `json:"poolCapacity"`
+	ProvisionSeconds int `json:"provisionSeconds"`
+	ReadinessSeconds int `json:"readinessSeconds"`
+	CleanupSeconds   int `json:"cleanupSeconds"`
+}
+
+// ReleaseReview is what the run pins, and every problem reading it.
+type ReleaseReview struct {
+	Problems          []string `json:"problems"`
+	ModuleRevision    string   `json:"moduleRevision,omitempty"`
+	ArtifactsRevision string   `json:"artifactsRevision,omitempty"`
+	ServerImage       string   `json:"serverImage,omitempty"`
+}
+
+// CloudReview is one cloud's checks, each OK, NotChecked or its problem,
+// and its problems.
+type CloudReview struct {
+	Roots       string   `json:"roots"`
+	Inputs      string   `json:"inputs"`
+	Credentials string   `json:"credentials"`
+	Quota       string   `json:"quota"`
+	Cluster     string   `json:"cluster"`
+	Problems    []string `json:"problems"`
+}
+
+// Review is review.json: every check of a cloud run and what it found.
+type Review struct {
+	Schema             int    `json:"schema"`
+	HostingEnvironment string `json:"hostingEnvironment"`
+	DefinitionSHA256   string `json:"definitionSHA256"`
+	Bounds             Bounds `json:"bounds"`
+	// Problems are those of the hosting environment itself: no managed
+	// cloud platform, no provider for its cloud, or unusable inputs
+	// arguments.
+	Problems      []string               `json:"problems"`
+	Release       ReleaseReview          `json:"release"`
+	Tools         []string               `json:"tools"`
+	Clouds        map[string]CloudReview `json:"clouds"`
+	RunState      string                 `json:"runState"`
+	Zone          string                 `json:"zone"`
+	Prerequisites map[string]string      `json:"prerequisites"`
+	Passed        bool                   `json:"passed"`
+}
+
+// Lines are r's problems, each prefixed by where it was found, in a
+// stable order.
+func (r Review) Lines() []string {
+	var out []string
+	add := func(where string, problems ...string) {
+		for _, p := range problems {
+			out = append(out, where+": "+p)
+		}
+	}
+	add(r.HostingEnvironment, r.Problems...)
+	add("release", r.Release.Problems...)
+	add("tools", r.Tools...)
+	for _, cloud := range slices.Sorted(maps.Keys(r.Clouds)) {
+		add(cloud, r.Clouds[cloud].Problems...)
+	}
+	if r.RunState != OK {
+		add("run state", r.RunState)
+	}
+	if r.Zone != OK {
+		add("zone", r.Zone)
+	}
+	for _, name := range slices.Sorted(maps.Keys(r.Prerequisites)) {
+		if v := r.Prerequisites[name]; v != OK {
+			add(name, v)
+		}
+	}
+	return out
+}
+
+// found is what a review read on its way: the inputs of every cloud whose
+// file passed, which name what review.json must redact, and the Terraform
+// version.
+type found struct {
+	inputs    map[string]inputs.Cloud
+	terraform string
+}
+
+// Review runs every check of a cloud run of r's hosting environment and
+// reports every problem: it never stops at the first, and never skips a
+// cloud.
+func (p *Platform) Review(ctx context.Context, r testinfrastructure.Run) (Review, error) {
+	rv, _ := p.review(ctx, r)
+	return rv, nil
+}
+
+func (p *Platform) review(ctx context.Context, r testinfrastructure.Run) (Review, found) {
+	rv := Review{
+		Schema: 1, HostingEnvironment: r.Suite.HostingEnvironment, Problems: []string{}, Tools: []string{},
+		Release: ReleaseReview{Problems: []string{}}, Clouds: map[string]CloudReview{}, Prerequisites: map[string]string{},
+		RunState: NotChecked, Zone: NotChecked,
+	}
+	f := found{inputs: map[string]inputs.Cloud{}}
+	env, err := p.environment(r.Suite.HostingEnvironment)
+	if err != nil || env.ManagedCloudPlatform == nil {
+		rv.Problems = append(rv.Problems, "the hosting environment describes no managed cloud platform")
+		return rv, f
+	}
+	m := env.ManagedCloudPlatform
+	rv.DefinitionSHA256 = env.Digest
+	rv.Bounds = Bounds(m.Bounds)
+	if _, err := p.providers().Lookup(r.Suite.HostingEnvironment); err != nil {
+		rv.Problems = append(rv.Problems, "no provider is registered for the hosting environment's cloud")
+	}
+	f.terraform = p.tools(ctx, &rv)
+	p.release(ctx, &rv)
+	p.clouds(ctx, r, m, &rv, f.inputs)
+	p.runState(ctx, r, &rv)
+	p.zone(ctx, r, f.inputs, &rv)
+	p.prerequisites(ctx, m, &rv)
+	rv.Passed = len(rv.Lines()) == 0
+	return rv, f
+}
+
+// environment returns the environment.yaml of the hosting environment
+// name.
+func (p *Platform) environment(name string) (capabilityprofile.Environment, error) {
+	if p.Environment != nil {
+		return p.Environment(name)
+	}
+	c, err := capabilityprofile.Load()
+	if err != nil {
+		return capabilityprofile.Environment{}, fmt.Errorf("the catalogue: %w", err)
+	}
+	return c.Environment(name) //nolint:wrapcheck // the catalogue names the environment
+}
+
+func (p *Platform) providers() *provider.Registry {
+	if p.Providers != nil {
+		return p.Providers
+	}
+	return &provider.Registry{}
+}
+
+func (p *Platform) commands() command.Runner {
+	if p.Commands != nil {
+		return p.Commands
+	}
+	return command.Exec{}
+}
+
+func (p *Platform) terraformPath() string {
+	if p.Terraform != "" {
+		return p.Terraform
+	}
+	return "terraform"
+}
+
+func (p *Platform) getenv() func(string) string {
+	if p.Getenv != nil {
+		return p.Getenv
+	}
+	return os.Getenv
+}
+
+// tools checks the pinned Terraform and every provider's executables on
+// PATH, and returns the Terraform version it found.
+func (p *Platform) tools(ctx context.Context, rv *Review) string {
+	version, err := terraform.Version(ctx, p.commands(), p.terraformPath())
+	switch {
+	case err != nil:
+		rv.Tools = append(rv.Tools, fmt.Sprintf("Terraform %s, the release test/deps pins, could not be run: %v", deps.Terraform.Version, err))
+	case version != deps.Terraform.Version:
+		rv.Tools = append(rv.Tools, fmt.Sprintf("Terraform %s is on PATH; test/deps pins %s", version, deps.Terraform.Version))
+	}
+	lookup := p.Lookup
+	if lookup == nil {
+		lookup = exec.LookPath
+	}
+	seen := map[string]bool{}
+	for _, id := range p.providers().IDs() {
+		pr, err := p.providers().Lookup(id)
+		if err != nil {
+			continue
+		}
+		for _, tool := range pr.Tools() {
+			if seen[tool] {
+				continue
+			}
+			seen[tool] = true
+			if _, err := lookup(tool); err != nil {
+				rv.Tools = append(rv.Tools, fmt.Sprintf("%s, which the %s provider runs, is not on PATH", tool, id))
+			}
+		}
+	}
+	return version
+}
+
+// release reads the run's release pins.
+func (p *Platform) release(ctx context.Context, rv *Review) {
+	git := p.Git
+	if git == "" {
+		git = "git"
+	}
+	rel, err := inputs.ReadRelease(ctx, acceptancerun.Lab{Commands: p.commands(), Git: git}, p.Root, p.Settings.WorkerArtifacts, p.Settings.ServerImage)
+	if err != nil {
+		rv.Release.Problems = append(rv.Release.Problems, err.Error())
+		return
+	}
+	var revision string
+	if err := json.Unmarshal(rel.Artifacts()["revision"], &revision); err != nil {
+		rv.Release.Problems = append(rv.Release.Problems, "the worker artifacts name no revision")
+	}
+	rv.Release.ModuleRevision, rv.Release.ArtifactsRevision, rv.Release.ServerImage = rel.ModuleRevision, revision, rel.ServerImage
+}
+
+// readInputs reads one cloud's inputs file.
+func (p *Platform) readInputs(path, cloud string, hosting bool, keys []provider.Key) (inputs.Cloud, error) {
+	if p.ReadInputs != nil {
+		return p.ReadInputs(path, cloud, hosting, keys)
+	}
+	return inputs.Read(path, cloud, hosting, keys) //nolint:wrapcheck // inputs names the file's problem
+}
+
+// clouds checks every worker pool cloud, the hosting environment's own
+// among them, and records in read the inputs of each whose file passed.
+func (p *Platform) clouds(ctx context.Context, r testinfrastructure.Run, m *capabilityprofile.ManagedCloudPlatform, rv *Review, read map[string]inputs.Cloud) {
+	files, outside, err := cloudFiles(p.Settings.CloudInputs, m.WorkerPoolClouds)
+	if err != nil {
+		rv.Problems = append(rv.Problems, err.Error())
+	}
+	for _, cloud := range outside {
+		rv.Clouds[cloud] = CloudReview{
+			Roots: NotChecked, Inputs: NotChecked, Credentials: NotChecked, Quota: NotChecked, Cluster: NotChecked,
+			Problems: []string{"inputs name a cloud the hosting environment does not use"},
+		}
+	}
+	for _, cloud := range m.WorkerPoolClouds {
+		c := CloudReview{Roots: OK, Inputs: NotChecked, Credentials: NotChecked, Quota: NotChecked, Cluster: NotChecked, Problems: []string{}}
+		hosting := cloud == r.Suite.HostingEnvironment
+		if missing := p.missingLocks(m, cloud, hosting); len(missing) > 0 {
+			c.fail(&c.Roots, "the committed roots lack "+strings.Join(missing, ", "))
+		}
+		if in, ok := p.cloud(ctx, r.Owner, cloud, files[cloud], hosting, m.Bounds, &c); ok {
+			read[cloud] = in
+		}
+		rv.Clouds[cloud] = c
+	}
+}
+
+// fail records problem as field's verdict and among c's problems.
+func (c *CloudReview) fail(field *string, problem string) {
+	*field = problem
+	c.Problems = append(c.Problems, problem)
+}
+
+// cloud checks one worker pool cloud's inputs, then its credentials, then
+// its quota and cluster, and reports whether its inputs file passed.
+func (p *Platform) cloud(ctx context.Context, owner, cloud, path string, hosting bool, b capabilityprofile.Bounds, c *CloudReview) (inputs.Cloud, bool) {
+	pr, err := p.providers().Lookup(cloud)
+	switch {
+	case err != nil:
+		c.fail(&c.Inputs, "no provider is registered for the cloud")
+		return inputs.Cloud{}, false
+	case path == "":
+		c.fail(&c.Inputs, "no private inputs file was supplied")
+		return inputs.Cloud{}, false
+	}
+	in, err := p.readInputs(path, cloud, hosting, pr.IdentifierKeys())
+	if err != nil {
+		c.fail(&c.Inputs, err.Error())
+		return inputs.Cloud{}, false
+	}
+	c.Inputs = OK
+	ids := provider.Identifiers(in.Identifiers)
+	if err := pr.Refresh(ctx); err != nil {
+		c.fail(&c.Credentials, "the credentials could not be renewed: "+err.Error())
+		return in, true
+	}
+	if err := pr.VerifyIdentity(ctx, ids); err != nil {
+		c.fail(&c.Credentials, "the credentials are missing or resolve to another account: "+err.Error())
+		return in, true
+	}
+	c.Credentials = OK
+	available, err := pr.AvailableVCPUs(ctx, ids)
+	switch {
+	case err != nil:
+		c.fail(&c.Quota, "the vCPU quota could not be read: "+err.Error())
+	case available < b.VCPUs:
+		c.fail(&c.Quota, fmt.Sprintf("the vCPU quota headroom is %d, below the bound of %d", available, b.VCPUs))
+	default:
+		c.Quota = OK
+	}
+	state, err := pr.Cluster(ctx, ids, in.ClusterName(owner, ClusterNamePrefix))
+	switch {
+	case err != nil:
+		c.fail(&c.Cluster, "the cluster could not be read: "+err.Error())
+	case in.Existing() && state != provider.ClusterReady:
+		c.fail(&c.Cluster, "the existing cluster the inputs name is not accessible and ready")
+	case !in.Existing() && state != provider.ClusterAbsent:
+		c.fail(&c.Cluster, "a cluster of the run's derived name already exists")
+	default:
+		c.Cluster = OK
+	}
+	return in, true
+}
+
+// cloudFiles maps the inputs arguments of clouds to their files, checked
+// by inputs.ParseArguments, and returns apart the clouds outside clouds an
+// argument names. A cloud no argument names has no file, which its own
+// review reports.
+func cloudFiles(args, clouds []string) (map[string]string, []string, error) {
+	var in, named, outside []string
+	for _, a := range args {
+		cloud, _, _ := strings.Cut(a, "=")
+		if cloud != "" && !slices.Contains(clouds, cloud) {
+			if !slices.Contains(outside, cloud) {
+				outside = append(outside, cloud)
+			}
+			continue
+		}
+		in = append(in, a)
+		if !slices.Contains(named, cloud) {
+			named = append(named, cloud)
+		}
+	}
+	files, err := inputs.ParseArguments(in, named)
+	if err != nil {
+		return map[string]string{}, outside, err //nolint:wrapcheck // inputs names the argument at fault
+	}
+	return files, outside, nil
+}
+
+// missingLocks names the files of cloud's roots, and on the hosting cloud
+// of the roots of no cloud, that are not committed: versions.tf and
+// .terraform.lock.hcl pin what every apply installs.
+func (p *Platform) missingLocks(m *capabilityprofile.ManagedCloudPlatform, cloud string, hosting bool) []string {
+	var missing []string
+	for _, root := range m.Roots {
+		if root.WorkerPoolCloud != cloud && (root.WorkerPoolCloud != "" || !hosting) {
+			continue
+		}
+		for _, name := range []string{"versions.tf", ".terraform.lock.hcl"} {
+			info, err := os.Stat(filepath.Join(p.Root, filepath.FromSlash(root.Path), name))
+			if err != nil || !info.Mode().IsRegular() {
+				missing = append(missing, root.Path+"/"+name)
+			}
+		}
+	}
+	return missing
+}
+
+// runState probes the run state store. A platform with no store
+// configured has nothing to probe.
+func (p *Platform) runState(ctx context.Context, r testinfrastructure.Run, rv *Review) {
+	if p.Store == nil {
+		rv.RunState = OK
+		return
+	}
+	store, err := p.Store(ctx)
+	if err != nil {
+		rv.RunState = "the run state store could not be opened: " + err.Error()
+		return
+	}
+	if err := store.Probe(ctx, r.Owner); err != nil {
+		rv.RunState = "the run state store refused runs/<owner>/preflight: " + err.Error()
+		return
+	}
+	rv.RunState = OK
+}
+
+// zone resolves the lab zone the hosting cloud's inputs name.
+func (p *Platform) zone(ctx context.Context, r testinfrastructure.Run, read map[string]inputs.Cloud, rv *Review) {
+	hosting, ok := read[r.Suite.HostingEnvironment]
+	if !ok {
+		rv.Zone = "the lab zone is unknown until the hosting cloud's inputs pass"
+		return
+	}
+	zone, err := hosting.Zone()
+	if err != nil {
+		rv.Zone = err.Error()
+		return
+	}
+	resolver := p.Resolver
+	if resolver == nil {
+		resolver = net.DefaultResolver
+	}
+	ns, err := resolver.LookupNS(ctx, zone)
+	switch {
+	case err != nil:
+		rv.Zone = "the lab zone does not resolve: " + err.Error()
+	case len(ns) == 0:
+		rv.Zone = "the lab zone has no name server"
+	default:
+		rv.Zone = OK
+	}
+}
+
+// prerequisites checks every prerequisite the selection requires; a name
+// with no implementation is a problem, never a pass.
+func (p *Platform) prerequisites(ctx context.Context, m *capabilityprofile.ManagedCloudPlatform, rv *Review) {
+	registered := p.Prerequisites
+	if registered == nil {
+		registered = New()
+	}
+	for _, name := range m.Required(p.Settings.CapabilityProfiles) {
+		pre, ok := registered[name]
+		if !ok {
+			rv.Prerequisites[name] = "no check is registered for it"
+			continue
+		}
+		if err := pre.Check(ctx, p.getenv()); err != nil {
+			rv.Prerequisites[name] = err.Error()
+			continue
+		}
+		rv.Prerequisites[name] = OK
+	}
+}
+
+// redactedNames are the variables whose values review.json never shows:
+// the lab organization's login, the GitLab group's path and the parked
+// hook URL.
+var redactedNames = []string{github.EnvOrganization, EnvGitLabGroup, githubapp.EnvParkedURL}
+
+// redactor replaces, for every cloud whose inputs were read, the
+// identifiers evidence redacts and the value of each identifier its
+// provider requires: a provider requires the identifier that names the
+// account, whatever its key. It also replaces the values of redactedNames.
+func (p *Platform) redactor(f found) *evidence.Redactor {
+	red := &evidence.Redactor{}
+	for _, cloud := range slices.Sorted(maps.Keys(f.inputs)) {
+		ids := f.inputs[cloud].Identifiers
+		red.Identifiers(ids)
+		pr, err := p.providers().Lookup(cloud)
+		if err != nil {
+			continue
+		}
+		for _, k := range pr.IdentifierKeys() {
+			if !k.Optional && !slices.Contains(evidence.Redacted, k.Name) {
+				red.Secret(ids[k.Name], "["+k.Name+"]")
+			}
+		}
+	}
+	for _, name := range redactedNames {
+		red.Secret(p.getenv()(name), "["+name+"]")
+	}
+	return red
+}
+
+// Preflight reviews r, writes the redacted review.json to r's directory,
+// prints each problem, and fails with ErrPreflight, stating their number,
+// when there is any.
+func (p *Platform) Preflight(ctx context.Context, r testinfrastructure.Run) (testinfrastructure.Prerequisites, error) {
+	rv, f := p.review(ctx, r)
+	red := p.redactor(f)
+	text, err := red.RedactJSON(rv)
+	if err != nil {
+		return testinfrastructure.Prerequisites{}, fmt.Errorf("render %s: %w", ReviewFile, err)
+	}
+	if err := journal.WriteJSON(filepath.Join(r.Directory, ReviewFile), json.RawMessage(text)); err != nil {
+		return testinfrastructure.Prerequisites{}, err //nolint:wrapcheck // journal names the file
+	}
+	lines := rv.Lines()
+	if r.Progress != nil {
+		for _, line := range lines {
+			r.Progress.Line("preflight", red.Redact(line))
+		}
+	}
+	if !rv.Passed {
+		return testinfrastructure.Prerequisites{}, fmt.Errorf("%w: %d problems", ErrPreflight, len(lines))
+	}
+	return testinfrastructure.Prerequisites{TerraformVersion: f.terraform}, nil
+}

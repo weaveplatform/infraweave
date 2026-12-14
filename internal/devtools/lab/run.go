@@ -26,6 +26,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localk3scluster"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localtestcontainers"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
@@ -88,6 +89,11 @@ type RunSettings struct {
 	CloudInputs     []string `mapstructure:"cloud-inputs"`
 	WorkerArtifacts string   `mapstructure:"worker-artifacts"`
 	ServerImage     string   `mapstructure:"server-image"`
+	// CapabilityProfiles is the selection preflight reviews; empty is every
+	// capability profile of the hosting environment's managed cloud platform.
+	CapabilityProfiles []string `mapstructure:"capability-profiles"`
+	// JobTimeoutMinutes is the timeout of the CI job a cloud run runs in.
+	JobTimeoutMinutes int `mapstructure:"job-timeout-minutes"`
 }
 
 // services are the local-docker-services and local-k3s-cluster
@@ -123,6 +129,9 @@ type tools struct {
 	environ func() []string
 	// gh returns gh run in the repository at root; nil is the gh on PATH.
 	gh func(root string) selection.GH
+	// cloudProviders returns the cloud providers preflight checks; nil
+	// registers none.
+	cloudProviders func() *provider.Registry
 }
 
 func defaultTools() tools {

@@ -79,10 +79,14 @@ before a webhook gherkin feature scenario changes `main`.
   own, named after its owner and bound to the runner's loopback, and
   serves a certificate the run issues; the run makes its administrator's
   credentials.
-- **GitHub App.** Before a GitHub run, its preflight checks the App's setup
-  and reads the App's live webhook configuration: one that is not the
-  parked URL fails the run, naming it. The run leases the hook for its
-  gherkin feature scenarios and parks it again from its journals.
+- **GitHub App.** The App is the `local-machine` hosting environment's
+  own lab GitHub App; each cloud hosting environment has another, so this
+  workflow and the cloud runs never contend for one webhook. Before a
+  GitHub run, its preflight checks the App's setup and reads the App's
+  live webhook configuration: one that is not the parked URL fails the
+  run, naming both ways to park it. The run leases the hook for its
+  gherkin feature scenarios and parks it again from its journals; when
+  the journals are gone, `infraweave-lab app restore --parked` parks it.
 - **Webhook path.** GitHub, Bitbucket Cloud and Azure DevOps deliver
   through a pinned, checksum-verified `cloudflared` quick tunnel to
   `127.0.0.1:8765`. trycloudflare.com refuses quick tunnels for a while

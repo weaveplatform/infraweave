@@ -149,6 +149,8 @@ func newRoot(t tools) *cobra.Command {
 			"  - runs a capability profile on its platform (run), or provisions, checks and removes a\n" +
 			"    platform's deployment on its own (up, verify, down), and prints a running\n" +
 			"    suite's progress (progress);\n" +
+			"  - checks everything a cloud run needs before a reviewer approves it, and\n" +
+			"    writes the review (preflight);\n" +
 			"  - prepares the VCS lab's fixtures: its tunnel, its GitHub App, its TLS fixture\n" +
 			"    and its password hashes (tunnel, app, tls, password);\n" +
 			"  - pushes the fixed history to each repository the hosted-vcs-providers roots\n" +
@@ -189,7 +191,9 @@ func newRoot(t tools) *cobra.Command {
 	}
 	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, matrix, unit,\n"+
 		"run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed,\n"+
-		"baseline, gocache and issue, whose keys are their commands' flag names.\n"+
+		"baseline, gocache and issue, whose keys are their commands' flag names; run, up,\n"+
+		"down, verify and preflight read run, and preflight's repeated --capability-profile\n"+
+		"is run.capability-profiles.\n"+
 		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
 		"Default: none; the settings come from flags and INFRAWEAVE_LAB_* variables alone.\n"+
 		"When: to keep settings across commands, such as run.root and run.terraform for\n"+
@@ -201,7 +205,7 @@ func newRoot(t tools) *cobra.Command {
 		}
 		return c.Plan, nil
 	}, plan.Default()),
-		newUnit(t), newRun(t), newUp(t), newDown(t), newVerify(t), newControls(t), newProgress(),
+		newUnit(t), newRun(t), newUp(t), newDown(t), newVerify(t), newControls(t), newProgress(), newPreflight(t),
 		tunnel.NewCommand(section(func(c *Config) tunnel.Settings { return c.Tunnel }), tunnel.Pinned),
 		app.NewCommand(section(func(c *Config) app.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
 		pki.NewCommand(section(func(c *Config) pki.Settings { return c.TLS })),

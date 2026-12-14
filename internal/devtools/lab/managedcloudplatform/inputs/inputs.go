@@ -534,3 +534,7 @@ func hostingZone(hosting map[string]json.RawMessage) (string, error) {
 
 // dnsName is a lower-case DNS name of at least two labels.
 var dnsName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+
+// Existing reports whether the inputs adopt an existing worker cluster
+// rather than create one.
+func (c Cloud) Existing() bool { return c.clusterMode == ClusterExisting }

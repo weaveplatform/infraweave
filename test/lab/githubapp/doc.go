@@ -11,8 +11,10 @@
 // LeaseHook points the App's hook at a run's integration after journaling
 // how to restore it; Restore and RestoreHook put it back, verifying every
 // changed property, and RestoreAll resumes every journal a failed run
-// left. A PATCH never carries a secret, so GitHub's established secret
-// stays.
+// left. Park parks the hook without a journal, reading it back. The App
+// client is also Installations: whether the App is installed on an
+// organization, and on which repositories. A PATCH never carries a
+// secret, so GitHub's established secret stays.
 //
 // # Input and output
 //
@@ -21,8 +23,9 @@
 // LAB_GITHUB_HOOK_PARKED_URL through the getenv it is given. The secret
 // file and the cleanup journals are created new and readable by their
 // owner alone. Only the hook clients reach the network: the App's hook
-// configuration on the GitHub API, with the App's JWT. Errors name what
-// failed, never a credential or a provider response.
+// configuration and its organization installation on the GitHub API,
+// with the App's JWT. Errors name what failed, never a credential or a
+// provider response.
 //
 // # Dependencies
 //

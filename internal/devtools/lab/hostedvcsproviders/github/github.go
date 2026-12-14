@@ -80,21 +80,34 @@ func (p Provider) Check(ctx context.Context, h hostedvcsproviders.Host) error {
 	if err := githubapp.Check(h.Getenv); err != nil {
 		return fmt.Errorf("the App's setup: %w", err)
 	}
-	parked, err := githubapp.ParkingConfig(h.Getenv(githubapp.EnvParkedURL))
-	if err != nil {
-		return fmt.Errorf("the App's parking: %w", err)
-	}
 	client, err := p.hooks()(h.Getenv(githubapp.EnvAppID), []byte(h.Getenv(githubapp.EnvAppKey)))
 	if err != nil {
 		return fmt.Errorf("the App's hook client: %w", err)
+	}
+	return Parked(ctx, client, h.Getenv(githubapp.EnvParkedURL))
+}
+
+// ParkInstruction is how a person parks an App's leased hook; every check
+// that finds one leased prints it.
+const ParkInstruction = "when no run of the same hosting environment is in flight, " +
+	"infraweave-lab app restore --journal-directory <the run's hook journals> parks it, " +
+	"and infraweave-lab app restore --parked, given that App's variables, parks it when the journals are gone"
+
+// Parked fails with ErrHook unless client's live hook is the parked
+// configuration of parkedURL: a hook a run left pointing elsewhere would
+// deliver the next run's events there. It is the one comparison of a live
+// hook with its parked configuration.
+func Parked(ctx context.Context, client githubapp.AppHooks, parkedURL string) error {
+	parked, err := githubapp.ParkingConfig(parkedURL)
+	if err != nil {
+		return fmt.Errorf("the App's parking: %w", err)
 	}
 	live, err := client.Get(ctx)
 	if err != nil {
 		return fmt.Errorf("the App's live hook: %w", err)
 	}
 	if live != parked {
-		return fmt.Errorf("%w: its URL, content type or TLS check differs from %s; infraweave-lab app restore parks it from a run's journals",
-			ErrHook, githubapp.EnvParkedURL)
+		return fmt.Errorf("%w: its URL, content type or TLS check differs from %s; %s", ErrHook, githubapp.EnvParkedURL, ParkInstruction)
 	}
 	return nil
 }

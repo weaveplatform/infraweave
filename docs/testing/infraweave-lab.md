@@ -352,6 +352,7 @@ writes there is readable by its owner alone.
 | `acceptance.json` | `up`, `run` on a provisioning infrastructure | the deployment manifest |
 | `readiness.json` | `local-docker-services` and `local-k3s-cluster` Up | the owned resources and each service's readiness |
 | `verify.json` | `verify` | each control and whether it passed |
+| `review.json` | `preflight` | what a reviewer reads before approving a cloud run, redacted: the hosting environment, its `environment.yaml` digest and bounds, the release pins, every tool problem, each cloud's roots, inputs, credentials, quota and cluster verdicts, the run state, the lab zone, each prerequisite's verdict, and whether all passed |
 | `controls.json` | `controls kubernetes` | the checkout, each failure control that passed, both owners' cleanups and whether all passed |
 | `cleanup.json` | `down`, every `run` that provisioned | what Down destroyed and found remaining |
 | `result.json` | `run` | the outcome: `capabilityProfile` (the capability profile's ID), revision, dirty tree, passed, Terraform version, `parallelJobPartition`, tags, features, FIPS, images, the census (`gherkinFeatureScenarios` and steps), the error and the cleanup; on `hosted-vcs-providers` also `versionControlProvider`, `skipped` and each phase's outcome |
@@ -515,7 +516,7 @@ build's version and `--help` the help of any command.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--config` | none | YAML file of settings: fips at the top, and the sections plan, matrix, unit, run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline, gocache and issue, whose keys are their commands' flag names. | the path of a YAML file. A key that names no setting fails the command. | none; the settings come from flags and INFRAWEAVE_LAB_* variables alone. | to keep settings across commands, such as run.root and run.terraform for up, verify and down; a flag or variable overrides the file. |
+| `--config` | none | YAML file of settings: fips at the top, and the sections plan, matrix, unit, run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline, gocache and issue, whose keys are their commands' flag names; run, up, down, verify and preflight read run, and preflight's repeated --capability-profile is run.capability-profiles. | the path of a YAML file. A key that names no setting fails the command. | none; the settings come from flags and INFRAWEAVE_LAB_* variables alone. | to keep settings across commands, such as run.root and run.terraform for up, verify and down; a flag or variable overrides the file. |
 
 ```sh
 infraweave-lab --config lab.yaml verify
@@ -944,6 +945,59 @@ the same journals as `verify` and refuses any other.
 infraweave-lab down --directory /tmp/policy-workflows
 ```
 
+### `infraweave-lab preflight`
+
+`preflight --hosting-environment <cloud> --directory <directory>` checks
+everything a run of `managed-cloud-platform` needs before a reviewer
+approves it and before anything billable is applied, and reports every
+problem at once: it never stops at the first, and never skips a cloud.
+It checks that the hosting environment's `environment.yaml` has a
+managed cloud platform and its cloud a registered provider; every root's
+committed `versions.tf` and `.terraform.lock.hcl`; the Terraform release
+`test/deps` pins; each provider's tools on the `PATH`; `--cloud-inputs`,
+one private file for each worker pool cloud and none for another, with
+`hosting` on the hosting cloud's alone; the release pins of
+`--worker-artifacts`, `--server-image` and the checkout's `HEAD`; on
+each worker pool cloud its credentials, its vCPU quota against the
+bounds and its cluster, absent in create mode and ready in existing
+mode, where a cloud that cannot answer is a problem, never a pass; the
+run state store; that the lab zone the hosting cloud's inputs name
+resolves; and the prerequisites outside the clouds that the run's
+`--capability-profile` selection requires: `github-app`, the lab GitHub
+App of the hosting environment, set up, installed on the lab
+organization for every repository, and with its webhook parked; and
+`gitlab-token`, the gitlab.com group's token, where a selected
+capability profile uses it. A name in `environment.yaml` with no check
+is a problem.
+
+It writes `review.json`, redacted of account identifiers, the lab
+organization's login, the GitLab group's path and the parked hook URL,
+to the new or empty `--directory`, prints it, prints one line per
+problem on standard error, and exits non-zero on any problem. It mints
+an owner for the derived names, the create-mode cluster's among them,
+and prints it; a later `run` mints its own. `preflight` applies nothing
+and never parks a webhook: a leased one is parked by a person with
+`infraweave-lab app restore`, as the problem says. The registry of cloud
+providers is empty until the adapters are registered, so every cloud
+reports that it has no provider.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--capability-profile` | `run.capability-profiles` | Capability profile of the hosting environment's managed cloud platform the run selects, which decides the prerequisites outside the clouds it needs. | a name the hosting environment's environment.yaml lists under capabilityProfiles, repeated or comma separated. | none; the run selects every listed capability profile and needs every prerequisite. | to review a run of some of the capability profiles alone. |
+| `--cloud-inputs` | `run.cloud-inputs` | Private inputs file of each cloud a run on managed-cloud-platform uses: its identifiers and the variables of its worker cluster, worker pool deployment and, on the hosting cloud, hosting deployment roots. | <cloud>=<absolute path>, repeated or comma separated, once for each of the hosting environment's worker pool clouds; each file readable by its owner alone, as docs/testing/provisioned-test-infrastructure.md describes. | none; any other provisioned test infrastructure refuses it. | in the managed-cloud-platform workflow, naming the files it writes from the WORKERS_<CLOUD>_INPUTS secrets. |
+| `--directory` | `run.directory` | Directory preflight writes review.json to. | a new or empty directory. | none; it is required. | always; the workflow uploads review.json for the reviewer. |
+| `--hosting-environment` | `run.hosting-environment` | Platform hosting environment of the capability profile: the directory of test/lab/hosting-environments that holds its file. | local-machine, aws, azure, gcp. | none; it is required. | always; a hosting environment whose environment.yaml has a managed cloud platform. |
+| `--job-timeout-minutes` | `run.job-timeout-minutes` | Timeout of the CI job that runs the cloud run, in minutes. | a whole number of minutes. | 0, no timeout is stated. | in the managed-cloud-platform workflow, naming the job's timeout-minutes. |
+| `--server-image` | `run.server-image` | Server image the hosting deployment runs. | an image reference pinned by @sha256. | none; any other provisioned test infrastructure refuses it. | with --cloud-inputs, naming the image the run tests. |
+| `--worker-artifacts` | `run.worker-artifacts` | Published worker-artifacts.json whose images and chart the worker pool deployments install. | a path to worker-artifacts.json of schema 1, every image pinned by @sha256 and its chart an oci:// reference. | none; any other provisioned test infrastructure refuses it. | with --cloud-inputs, naming the file worker-artifacts.yml published. |
+
+```sh
+infraweave-lab preflight --hosting-environment aws --directory /tmp/lab-review \
+  --cloud-inputs aws=/secure/aws.json,azure=/secure/azure.json,gcp=/secure/gcp.json \
+  --worker-artifacts /tmp/worker-artifacts.json \
+  --server-image ghcr.io/weaveplatform/infraweave@sha256:<digest>
+```
+
 ### `infraweave-lab controls`
 
 Prints the help of `kubernetes`. `controls` proves an infrastructure's
@@ -1140,12 +1194,28 @@ reads the App ID and key from `INFRAWEAVE_TEST_VCS_USER` and
 credential. The `hosted-vcs-providers` Down restores the hooks of its
 run's journals itself; run it by hand for a run whose directory is gone.
 
+`--parked` parks the hook when no journal survives, as when a cloud run's
+machine died and took its run directory with it: it points the hook of
+the App in `LAB_GITHUB_APP_ID` and `LAB_GITHUB_APP_PRIVATE_KEY` at
+`LAB_GITHUB_HOOK_PARKED_URL` and reads it back, failing unless the live
+hook is parked. Set the three variables to the values of the App whose
+hook is leased; for a cloud run those are the `…_<CLOUD>` secrets of its
+hosting environment. Park only when no run of the same hosting
+environment is in flight: parking under a live run sends its deliveries
+to the parked URL. Each hosting environment has its own App, so runs of
+the others do not matter. Exactly one of `--journal-directory` and
+`--parked` is given. Nothing parks a webhook without a person: neither
+preflight, nor down, nor the reaper.
+
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--journal-directory` | `app.journal-directory` | Private directory of the hook cleanup journals a hosted-vcs-providers run writes. | the run's hook journal directory, which the manifest's vcs.hookJournals names. | none; it is required. | after a github run on hosted-vcs-providers that failed, so the hook returns to its parked URL. |
+| `--journal-directory` | `app.journal-directory` | Private directory of the hook cleanup journals a hosted-vcs-providers run writes. | the run's hook journal directory, which the manifest's vcs.hookJournals names. | none; restore needs it or --parked. | after a github run on hosted-vcs-providers that failed, so the hook returns to its parked URL. |
+| `--parked` | `app.parked` | Park the App's hook at its parked URL without a journal, reading it back. | true or false. The App is the one LAB_GITHUB_APP_ID, LAB_GITHUB_APP_PRIVATE_KEY and LAB_GITHUB_HOOK_PARKED_URL describe; for a cloud run, its hosting environment's. | false: restore from --journal-directory. | a run's machine died, its journals are gone, and no run of the same hosting environment is in flight: parking the hook under a live run sends that run's deliveries to the parked URL. Each hosting environment has its own App, so runs of the others do not matter. |
 
 ```sh
 infraweave-lab app restore --journal-directory "$RUNNER_TEMP/vcs/hooks"
+LAB_GITHUB_APP_ID=<app id> LAB_GITHUB_APP_PRIVATE_KEY="$(cat app.pem)" \
+  LAB_GITHUB_HOOK_PARKED_URL=<parked url> infraweave-lab app restore --parked
 ```
 
 ### `infraweave-lab tls`
@@ -1948,14 +2018,14 @@ and default.
 | `matrix.plan` | `--plan` | `INFRAWEAVE_LAB_MATRIX_PLAN` | `matrix parallel-job-partitions`, `matrix capability-profiles` |
 | `matrix.cadence` | `--cadence` | `INFRAWEAVE_LAB_MATRIX_CADENCE` | `matrix capability-profiles` |
 | `matrix.names` | `--names` | `INFRAWEAVE_LAB_MATRIX_NAMES` | `matrix parallel-job-partitions`, `matrix capability-profiles` |
-| `run.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_RUN_HOSTING_ENVIRONMENT` | `capability-profile list`, `capability-profile show`, `matrix capability-profiles`, `matrix version-control-providers`, `run`, `up` |
+| `run.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_RUN_HOSTING_ENVIRONMENT` | `capability-profile list`, `capability-profile show`, `matrix capability-profiles`, `matrix version-control-providers`, `preflight`, `run`, `up` |
 | `run.capability-profile` | `--capability-profile` | `INFRAWEAVE_LAB_RUN_CAPABILITY_PROFILE` | `capability-profile show`, `matrix version-control-providers`, `run`, `up` |
 | `run.parallel-job-partition` | `--parallel-job-partition` | `INFRAWEAVE_LAB_RUN_PARALLEL_JOB_PARTITION` | `run` |
 | `run.provisioned-test-infrastructure` | `--provisioned-test-infrastructure` | `INFRAWEAVE_LAB_RUN_PROVISIONED_TEST_INFRASTRUCTURE` | `run`, `up` |
 | `run.tags` | `--tags` | `INFRAWEAVE_LAB_RUN_TAGS` | `run` |
 | `run.features` | `--features` | `INFRAWEAVE_LAB_RUN_FEATURES` | `run` |
 | `run.stress` | `--stress` | `INFRAWEAVE_LAB_RUN_STRESS` | `run` |
-| `run.directory` | `--directory` | `INFRAWEAVE_LAB_RUN_DIRECTORY` | `controls kubernetes`, `down`, `run`, `up`, `verify` |
+| `run.directory` | `--directory` | `INFRAWEAVE_LAB_RUN_DIRECTORY` | `controls kubernetes`, `down`, `preflight`, `run`, `up`, `verify` |
 | `run.plan` | `--plan` | `INFRAWEAVE_LAB_RUN_PLAN` | `run` |
 | `run.all` | `--all` | `INFRAWEAVE_LAB_RUN_ALL` | `run` |
 | `run.root` | `--root` | `INFRAWEAVE_LAB_RUN_ROOT` | `controls kubernetes`, `down`, `run`, `up`, `verify` |
@@ -1963,9 +2033,11 @@ and default.
 | `run.docker` | `--docker` | `INFRAWEAVE_LAB_RUN_DOCKER` | `controls kubernetes`, `down`, `run`, `up`, `verify` |
 | `run.version-control-provider` | `--version-control-provider` | `INFRAWEAVE_LAB_RUN_VERSION_CONTROL_PROVIDER` | `run` |
 | `run.summary` | `--summary` | `INFRAWEAVE_LAB_RUN_SUMMARY` | `run` |
-| `run.cloud-inputs` | `--cloud-inputs` | `INFRAWEAVE_LAB_RUN_CLOUD_INPUTS` | `run`, `up` |
-| `run.worker-artifacts` | `--worker-artifacts` | `INFRAWEAVE_LAB_RUN_WORKER_ARTIFACTS` | `run`, `up` |
-| `run.server-image` | `--server-image` | `INFRAWEAVE_LAB_RUN_SERVER_IMAGE` | `run`, `up` |
+| `run.cloud-inputs` | `--cloud-inputs` | `INFRAWEAVE_LAB_RUN_CLOUD_INPUTS` | `preflight`, `run`, `up` |
+| `run.worker-artifacts` | `--worker-artifacts` | `INFRAWEAVE_LAB_RUN_WORKER_ARTIFACTS` | `preflight`, `run`, `up` |
+| `run.server-image` | `--server-image` | `INFRAWEAVE_LAB_RUN_SERVER_IMAGE` | `preflight`, `run`, `up` |
+| `run.capability-profiles` | `--capability-profile` | `INFRAWEAVE_LAB_RUN_CAPABILITY_PROFILES` | `preflight` |
+| `run.job-timeout-minutes` | `--job-timeout-minutes` | `INFRAWEAVE_LAB_RUN_JOB_TIMEOUT_MINUTES` | `preflight` |
 | `tunnel.destination` | `--destination` | `INFRAWEAVE_LAB_TUNNEL_DESTINATION` | `tunnel install` |
 | `tunnel.binary` | `--binary` | `INFRAWEAVE_LAB_TUNNEL_BINARY` | `tunnel run` |
 | `tunnel.origin` | `--origin` | `INFRAWEAVE_LAB_TUNNEL_ORIGIN` | `tunnel run` |
@@ -1973,6 +2045,7 @@ and default.
 | `tunnel.wait` | `--wait` | `INFRAWEAVE_LAB_TUNNEL_WAIT` | `tunnel url` |
 | `app.secret-file` | `--secret-file` | `INFRAWEAVE_LAB_APP_SECRET_FILE` | `app secret` |
 | `app.journal-directory` | `--journal-directory` | `INFRAWEAVE_LAB_APP_JOURNAL_DIRECTORY` | `app restore` |
+| `app.parked` | `--parked` | `INFRAWEAVE_LAB_APP_PARKED` | `app restore` |
 | `tls.directory` | `--directory` | `INFRAWEAVE_LAB_TLS_DIRECTORY` | `tls issue` |
 | `password.scheme` | `--scheme` | `INFRAWEAVE_LAB_PASSWORD_SCHEME` | `password hash` |
 | `maps.output` | `--output`, `-o` | `INFRAWEAVE_LAB_MAPS_OUTPUT` | `maps fetch`, `maps landed`, `maps publish`, `maps reads` |
