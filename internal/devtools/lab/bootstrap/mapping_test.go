@@ -15,8 +15,9 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// oneTimeRoots are the roots bootstrap applies; state/aws is applied by
-// hand, as the runbook says, and is no root of the mapping.
+// oneTimeRoots are the roots bootstrap applies on every cloud. state/aws,
+// on AWS alone, is a root too: the runbook applies it first by hand and
+// bootstrap applies it again once the run-state role exists.
 var oneTimeRoots = []string{"landing-zone", "dns", "workers-identity", "objectstore", "kek"}
 
 func repositoryMapping(t *testing.T) *bootstrap.Mapping {
@@ -85,7 +86,10 @@ func TestUnitEveryOneTimeRootIsMappedWithTheKeyItsBackendNames(t *testing.T) {
 		"region": m.State.Region, "profile": m.State.Profile,
 		"encrypt": "cty.True", "use_lockfile": "cty.True",
 	}
-	for _, r := range append(slices.Clone(m.Roots), bootstrap.Root{Name: "state/aws", Key: "state/aws/terraform.tfstate"}) {
+	if !slices.Contains(names, "state/aws") {
+		t.Errorf("state/aws is not in %s", bootstrap.MappingFile)
+	}
+	for _, r := range m.Roots {
 		got := backend(t, path.Join(bootstrap.RootsDirectory, r.Name))
 		want["key"] = r.Key
 		// A literal bucket names one lab: a hand-run init that leaves out
@@ -111,6 +115,15 @@ func TestUnitEveryOneTimeRootIsMappedWithTheKeyItsBackendNames(t *testing.T) {
 		!strings.Contains(string(main), ":user/"+m.State.Operator+`"`) {
 		t.Errorf("state/aws does not create %s's state.bucket, %s, by default for the operator %s",
 			bootstrap.MappingFile, m.State.Bucket, m.State.Operator)
+	}
+	// The run-state role's grant must name the bucket state/aws creates,
+	// or the role reaches a bucket no run writes to.
+	workers, err := repofiles.Read(t, path.Join(bootstrap.RootsDirectory, "workers-identity/aws/main.tf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(workers), `state_bucket = coalesce(var.state_bucket, yamldecode(file("${path.module}/../../bootstrap.yaml")).state.bucket)`) {
+		t.Errorf("workers-identity/aws's run-state role does not reach %s's state.bucket by default", bootstrap.MappingFile)
 	}
 }
 

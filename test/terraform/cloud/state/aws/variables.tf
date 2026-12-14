@@ -24,3 +24,14 @@ variable "bucket" {
     error_message = "bucket must be an S3 bucket name: 3 to 63 lowercase letters, digits, dots and hyphens, starting and ending with a letter or digit."
   }
 }
+
+variable "run_state_role_arn" {
+  description = "workers-identity/aws's run_state_role_arn: the one role the bucket admits to runs/ alone, for each cloud run's state and journal. Null admits no run state."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.run_state_role_arn == null || can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$", var.run_state_role_arn))
+    error_message = "run_state_role_arn must be an IAM role ARN."
+  }
+}

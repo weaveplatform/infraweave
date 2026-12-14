@@ -49,6 +49,7 @@ var cloudTrust = []trustRow{
 	{"workers-identity/aws", "managed-cloud-platform", subjectOnly},
 	{"workers-identity/azure", "managed-cloud-platform", subjectOnly},
 	{"workers-identity/gcp", "managed-cloud-platform", mainAndCloudRun},
+	{"reaper-identity/aws", "cloud-cleanup", subjectOnly},
 }
 
 type trustRow struct {
@@ -63,11 +64,14 @@ const githubIssuer = "token.actions.githubusercontent.com"
 var workflowRefMember = regexp.MustCompile(`principalSet://[^"]*/attribute\.workflow_ref/`)
 
 // trustSource is a root's .tf files: their text, joined, their variables'
-// defaults and their workload identity providers' evaluated conditions.
+// defaults, their workload identity providers' evaluated conditions, and
+// how many of the text's StringLike are an IAM condition block's test on a
+// literal key outside GitHub's token, such as s3:prefix.
 type trustSource struct {
-	text       string
-	variables  map[string]cty.Value
-	conditions []string
+	text            string
+	variables       map[string]cty.Value
+	conditions      []string
+	otherStringLike int
 }
 
 // readTrust parses files, a root's .tf sources keyed by name, and
@@ -75,17 +79,19 @@ type trustSource struct {
 // defaults; a local that needs anything else is left out.
 func readTrust(files map[string][]byte) (trustSource, error) {
 	var bodies []*hclsyntax.Body
+	otherStringLike := 0
 	var text strings.Builder
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		file, diags := hclsyntax.ParseConfig(files[name], name, hcl.InitialPos)
 		if diags.HasErrors() {
 			return trustSource{}, diags
 		}
-		bodies = append(bodies, file.Body.(*hclsyntax.Body)) //nolint:forcetypeassert // hclsyntax always parses to its own body
+		bodies = append(bodies, file.Body.(*hclsyntax.Body))                 //nolint:forcetypeassert // hclsyntax always parses to its own body
+		otherStringLike += countOtherStringLike(file.Body.(*hclsyntax.Body)) //nolint:forcetypeassert // as above
 		text.Write(files[name])
 		text.WriteByte('\n')
 	}
-	src := trustSource{text: text.String(), variables: map[string]cty.Value{}}
+	src := trustSource{text: text.String(), variables: map[string]cty.Value{}, otherStringLike: otherStringLike}
 	var locals []*hclsyntax.Attribute
 	var conditions []*hclsyntax.Attribute
 	for _, body := range bodies {
@@ -193,7 +199,7 @@ func trustProblems(row trustRow, env string, src trustSource) []string {
 	case !hasSubject && row.refs == subjectOnly:
 		add("its trust is by subject and it has no subject default")
 	}
-	if strings.Contains(src.text, "StringLike") {
+	if strings.Count(src.text, "StringLike") > src.otherStringLike {
 		add("a trust condition compares with StringLike, which admits wildcards")
 	}
 	if workflowRefMember.MatchString(src.text) && row.refs != mainOnly {
@@ -346,6 +352,9 @@ func TestUnitCloudTrustCheckRefusesABroaderTrust(t *testing.T) {
 		{"a ref subject", "repo:o/r:environment:e", "repo:o/r:ref:refs/heads/main", "is not repo:…:environment:e"},
 		{"a wildcard subject", "repo:o/r:environment:e", "repo:o/*:environment:e", "holds a wildcard"},
 		{"a StringLike condition", "locals {", "# StringLike\nlocals {", "StringLike"},
+		{"a StringLike claim condition", "locals {", stringLikePolicy("token.actions.githubusercontent.com:sub") + "locals {", "StringLike"},
+		{"a StringLike beside an admitted one", "locals {", stringLikePolicy("s3:prefix") + "# StringLike\nlocals {", "StringLike"},
+		{"a StringLike principal in a trust", "locals {", stringLikeTrust + "locals {", "StringLike"},
 	} {
 		src := strings.Replace(trustFixture, c.from, c.to, 1)
 		if src == trustFixture {
@@ -355,7 +364,93 @@ func TestUnitCloudTrustCheckRefusesABroaderTrust(t *testing.T) {
 			t.Errorf("%s: problems %q, want one naming %q", c.name, got, c.want)
 		}
 	}
+	if got := check(strings.Replace(trustFixture, "locals {", stringLikePolicy("s3:prefix")+"locals {", 1)); len(got) != 0 {
+		t.Errorf("a StringLike condition on s3:prefix, outside the trust: %q", got)
+	}
 	if got := trustProblems(row, "other", trustSource{}); len(got) < 2 {
 		t.Errorf("a root bootstrap.yaml gives another environment, without a subject or condition: %q", got)
 	}
 }
+
+// countOtherStringLike counts the condition blocks in body, at any depth,
+// whose test is the literal StringLike, whose variable is a literal key
+// that is not one of GitHub's token claims, and that no block with a
+// principals block encloses. Every trust document names principals and no
+// identity policy does, so only an identity policy's StringLike, such as
+// one on s3:prefix, is exempt. Every other StringLike in a trusted root's
+// text, in a trust statement on any key, a jsonencode'd policy, a comment
+// or a claim's condition, stays counted against it.
+func countOtherStringLike(body *hclsyntax.Body) int {
+	return countStringLikeIn(body, false)
+}
+
+func countStringLikeIn(body *hclsyntax.Body, inTrust bool) int {
+	inTrust = inTrust || namesPrincipals(body)
+	n := 0
+	for _, b := range body.Blocks {
+		if !inTrust && b.Type == "condition" && literal(b.Body.Attributes["test"]) == "StringLike" {
+			if v := literal(b.Body.Attributes["variable"]); v != "" && !strings.Contains(v, githubIssuer) {
+				n++
+			}
+		}
+		n += countStringLikeIn(b.Body, inTrust)
+	}
+	return n
+}
+
+// namesPrincipals reports whether body holds a principals block, written
+// out or as a dynamic block.
+func namesPrincipals(body *hclsyntax.Body) bool {
+	for _, b := range body.Blocks {
+		if b.Type == "principals" || b.Type == "not_principals" ||
+			(b.Type == "dynamic" && len(b.Labels) == 1 && (b.Labels[0] == "principals" || b.Labels[0] == "not_principals")) {
+			return true
+		}
+	}
+	return false
+}
+
+// literal is a's value when it is a literal string, and empty otherwise.
+func literal(a *hclsyntax.Attribute) string {
+	if a == nil {
+		return ""
+	}
+	v, d := a.Expr.Value(nil)
+	if d.HasErrors() || v.IsNull() || v.Type() != cty.String {
+		return ""
+	}
+	return v.AsString()
+}
+
+// stringLikePolicy is a policy document whose one condition compares key
+// with StringLike.
+func stringLikePolicy(key string) string {
+	return `data "aws_iam_policy_document" "p" {
+  statement {
+    condition {
+      test     = "StringLike"
+      variable = "` + key + `"
+      values   = ["runs/*"]
+    }
+  }
+}
+`
+}
+
+// stringLikeTrust is a trust statement that admits any role of any account
+// through a StringLike on aws:PrincipalArn, a key outside GitHub's claims.
+const stringLikeTrust = `data "aws_iam_policy_document" "t" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "AWS"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "StringLike"
+      variable = "aws:PrincipalArn"
+      values   = ["arn:aws:iam::*:role/*"]
+    }
+  }
+}
+`
