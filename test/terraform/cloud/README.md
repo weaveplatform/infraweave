@@ -72,10 +72,16 @@ The lab zones are applied once and outlive every run. `dns/azure` and
 delegation, through which the Azure and Google zones resolve too. A
 platform creates and deletes only its own records in its zone.
 
+`bootstrap` applies `landing-zone/aws` first, then the rest in
+`bootstrap.yaml`'s order. It initializes each root in a private
+directory, so `terraform output` in the root's own directory needs an
+`init` there first; its outputs are the next roots' variables:
+
 ```sh
-infraweave-lab bootstrap landing-zone/aws   # then objectstore/aws and the rest
+infraweave-lab bootstrap landing-zone/aws
 cd test/terraform/cloud/landing-zone/aws
-terraform output                            # the next roots' variables
+terraform init -lockfile=readonly
+terraform output
 ```
 
 `landing-zone/aws` creates the Organization, so it runs with a standalone
@@ -94,10 +100,12 @@ no console password and one inline policy, `assume-lab`, allowing only
 `sts:AssumeRole` and `sts:TagSession` on the lab account's
 `OrganizationAccountAccessRole`; it can change nothing in the management
 account. Its one access key lives only in the maintainer's local CLI
-profile, `infraweave-lab`:
+profile, `infraweave-lab`, which `objectstore/aws`, `kek/aws`,
+`workers-identity/aws`, `budget-alerts/aws`, `dns/aws` and `platform/aws`
+run as:
 
 ```sh
-AWS_PROFILE=infraweave-lab terraform plan -out=lab.tfplan   # objectstore/aws, kek/aws, workers-identity/aws, platform/aws
+AWS_PROFILE=infraweave-lab terraform plan -out=lab.tfplan
 ```
 
 An AWS root's provider accepts only credentials that resolve to the
@@ -113,8 +121,8 @@ them again, and what it made in the old account stays behind.
 The `objectstore` roots' outputs are the secrets of `objectstore-cloud.yml`'s
 `object-storage-drivers` environment, which `infraweave-lab bootstrap` writes. None is a credential, but they name the lab's accounts,
 and the public repository's logs mask secrets and print variables. A cloud
-with any of its secrets unset is skipped: its job passes having run
-nothing, and the run's summary names the secrets it lacks.
+with any of its secrets unset fails before it signs in, and the error
+names the secrets it lacks.
 
 | Root | Output | Secret |
 |---|---|---|

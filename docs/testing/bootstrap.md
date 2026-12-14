@@ -101,6 +101,9 @@ manual secrets the environment lacks, and exits 1 when any is missing.
 
 ### Runbook
 
+A first-time walk-through of every step below, command by command, is in
+the [setup guide](../lab/setup.md). <!-- vocabulary:allow -->
+
 These steps stay manual:
 
 - the organization's registrar delegates `infraweave-lab.weaveplatform.run`
@@ -114,11 +117,11 @@ These steps stay manual:
 
 **1. The operator.** In the management account, as its administrator,
 create the user and its key before the state bucket, whose policy names
-it:
+it, and enter the key `create-access-key` prints into the profile:
 
 ```sh
 aws iam create-user --user-name infraweave-lab-operator
-aws iam create-access-key --user-name infraweave-lab-operator   # into the profile:
+aws iam create-access-key --user-name infraweave-lab-operator
 aws configure --profile infraweave-lab
 ```
 
@@ -133,7 +136,9 @@ aws iam put-user-policy --user-name infraweave-lab-operator --policy-name assume
 **2. The state bucket.** `state/aws` applies on a local backend first,
 then moves its state into the bucket it created. `admin_principal_arns`
 names the management account's administrators, wildcards allowed, such
-as `arn:aws:iam::<management account>:role/aws-reserved/sso.amazonaws.com/*/AWSReservedSSO_AdministratorAccess_*`:
+as `arn:aws:iam::<management account>:role/aws-reserved/sso.amazonaws.com/*/AWSReservedSSO_AdministratorAccess_*`.
+`init -migrate-state` offers to copy the local state into the bucket;
+answer yes. The last plan then shows no changes:
 
 ```sh
 cd test/terraform/cloud/state/aws
@@ -143,21 +148,22 @@ AWS_PROFILE=<management administrator> terraform init
 AWS_PROFILE=<management administrator> terraform plan -out=state.tfplan
 AWS_PROFILE=<management administrator> terraform apply state.tfplan
 rm backend_override.tf state.tfplan
-AWS_PROFILE=<management administrator> terraform init -migrate-state   # answer yes: the state moves into the bucket
-AWS_PROFILE=<management administrator> terraform plan                  # No changes.
+AWS_PROFILE=<management administrator> terraform init -migrate-state
+AWS_PROFILE=<management administrator> terraform plan
 rm terraform.tfstate terraform.tfstate.backup
 ```
 
 **3. Moving a root's local state into the bucket.** A root applied on a
 local backend moves its state on the machine that holds its
 `terraform.tfstate`, in the order above. The root's
-backend block makes `init` offer to copy the local state; then the plan
-must show no changes before the local copy goes:
+backend block makes `init` offer to copy the local state; answer yes, and
+the backend signs in as the `infraweave-lab` profile. Then the plan must
+exit 0, with no changes, before the local copy goes:
 
 ```sh
 cd test/terraform/cloud/<root>/<cloud>
-terraform init -migrate-state        # answer yes; the backend signs in as the infraweave-lab profile
-terraform plan -detailed-exitcode    # exit 0: no changes
+terraform init -migrate-state
+terraform plan -detailed-exitcode
 rm terraform.tfstate terraform.tfstate.backup
 ```
 
@@ -166,9 +172,9 @@ with the provider's credentials of each root:
 | Root | Run as |
 |---|---|
 | `landing-zone/aws` | `AWS_PROFILE=<management administrator>` |
-| `dns/aws`, `workers-identity/aws`, `objectstore/aws`, `kek/aws` | `AWS_PROFILE=infraweave-lab` |
-| `landing-zone/azure`, `dns/azure`, `workers-identity/azure`, `objectstore/azure`, `kek/azure` | `az login` |
-| `landing-zone/gcp`, `dns/gcp`, `workers-identity/gcp`, `objectstore/gcp`, `kek/gcp` | `gcloud auth application-default login` |
+| `dns/aws`, `budget-alerts/aws`, `workers-identity/aws`, `objectstore/aws`, `kek/aws` | `AWS_PROFILE=infraweave-lab`, with `landing_zone_role_arn` in the root's `terraform.tfvars`; without it the root plans in the management account as the operator, and fails with `AccessDenied` |
+| `landing-zone/azure`, `dns/azure`, `budget-alerts/azure`, `workers-identity/azure`, `objectstore/azure`, `kek/azure` | `az login` |
+| `landing-zone/gcp`, `dns/gcp`, `budget-alerts/gcp`, `workers-identity/gcp`, `objectstore/gcp`, `kek/gcp` | `gcloud auth application-default login` |
 
 **4. The environments.** `managed-cloud-platform`,
 `object-storage-drivers` and `key-encryption-keys` each admit `main` and
@@ -239,16 +245,15 @@ AWS profile signed in as the operator. `ROOTS` lists the roots in apply
 order.
 
 ```sh
-ROOTS="landing-zone dns workers-identity objectstore kek budget-alerts"
+ROOTS=(landing-zone dns workers-identity objectstore kek budget-alerts)
 BUCKET=infraweave-lab-tfstate
-AWS="--profile infraweave-lab --region eu-north-1"
 ```
 
 1. Move the untracked variables files, which `git mv` does not carry, and
    remove the emptied old directories:
 
    ```sh
-   for r in $ROOTS; do
+   for r in "${ROOTS[@]}"; do
      mv test/terraform/cloud/$r/google/terraform.tfvars test/terraform/cloud/$r/gcp/terraform.tfvars
      rmdir test/terraform/cloud/$r/google
    done
@@ -257,8 +262,8 @@ AWS="--profile infraweave-lab --region eu-north-1"
 2. Copy each state to its new key, leaving the old key in place:
 
    ```sh
-   for r in $ROOTS; do
-     aws s3 cp s3://$BUCKET/$r/google/terraform.tfstate s3://$BUCKET/$r/gcp/terraform.tfstate $AWS
+   for r in "${ROOTS[@]}"; do
+     aws s3 cp s3://$BUCKET/$r/google/terraform.tfstate s3://$BUCKET/$r/gcp/terraform.tfstate --profile infraweave-lab --region eu-north-1
    done
    ```
 
@@ -268,7 +273,7 @@ AWS="--profile infraweave-lab --region eu-north-1"
    writes the secrets under their new names:
 
    ```sh
-   for r in $ROOTS; do infraweave-lab bootstrap $r/gcp; done
+   for r in "${ROOTS[@]}"; do infraweave-lab bootstrap $r/gcp; done
    ```
 
 4. Write the manual secret from the file `WORKERS_GOOGLE_INPUTS` was
@@ -281,7 +286,7 @@ AWS="--profile infraweave-lab --region eu-north-1"
 5. Check that no secret is missing:
 
    ```sh
-   for r in $ROOTS; do infraweave-lab bootstrap $r/gcp --check; done
+   for r in "${ROOTS[@]}"; do infraweave-lab bootstrap $r/gcp --check; done
    ```
 
 6. Merge the pull request. From here `main` reads only the new keys and
@@ -300,13 +305,13 @@ AWS="--profile infraweave-lab --region eu-north-1"
 8. Delete the old state objects and any lock file beside them:
 
    ```sh
-   for r in $ROOTS; do aws s3 rm s3://$BUCKET/$r/google/ --recursive $AWS; done
+   for r in "${ROOTS[@]}"; do aws s3 rm s3://$BUCKET/$r/google/ --recursive --profile infraweave-lab --region eu-north-1; done
    ```
 
 9. Check once more, and confirm no old key is left:
 
    ```sh
-   for r in $ROOTS; do infraweave-lab bootstrap $r/gcp --check; done
+   for r in "${ROOTS[@]}"; do infraweave-lab bootstrap $r/gcp --check; done
    aws s3 ls s3://$BUCKET/ --recursive --profile infraweave-lab | grep '/google/'
    ```
 
