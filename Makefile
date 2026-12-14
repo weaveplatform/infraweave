@@ -219,7 +219,7 @@ bundle:
 # Run from its own module graph rather than as a go.mod tool: built against
 # ours, its dependencies would be upgraded past what it was released with.
 # deps-refresh.yml moves it to the latest release.
-OAPI_CODEGEN := github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.2
+OAPI_CODEGEN := github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
 
 # Run from its own module graph for the same reason as oapi-codegen;
 # deps-refresh.yml moves it to the latest release.

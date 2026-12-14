@@ -16,26 +16,26 @@ import (
 const (
 	// ImageK3s is the Terraform-owned local Kubernetes control-plane
 	// fixture, and the control plane StartKubernetesAPI starts.
-	ImageK3s = "rancher/k3s:v1.37.2-k3s1@sha256:21ea6e0fac4e3930c2ce8aa40ddd41a8b18cb3e9a0222c030dc005e7e88c4332"
+	ImageK3s = "rancher/k3s:v1.37.3-k3s1@sha256:80bfd663457d6bab8f12c97a6023bd681ceca2a3e9de8279e995665a33a2b956"
 	// ImagePostgres serves @postgres: PostgreSQL 18, the version floor.
 	//
 	// ref: decision 0005
-	ImagePostgres = "postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a"
+	ImagePostgres = "postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
 	// ImagePostgresNext is the next major, its beta or release candidate
 	// until it is generally available, which the postgres-next job runs.
 	//
 	// ref: decision 0016
-	ImagePostgresNext = "postgres:19.0@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60"
+	ImagePostgresNext = "postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e"
 	// ImagePostgresBelowFloor is PostgreSQL 17, one major below the version
 	// floor, which every process mode must refuse.
 	//
 	// ref: decision 0005
-	ImagePostgresBelowFloor = "postgres:17.12@sha256:b60e90042aa6b8dbecd58e224b3e36114dbf8ad754465264c2476ad58a86e45c"
+	ImagePostgresBelowFloor = "postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9"
 	// ImageObjectStore serves @objectstore: RustFS, the S3-compatible store
 	// the suite runs the s3 driver against.
 	//
 	// ref: decisions 0010 and 0016
-	ImageObjectStore = "rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a"
+	ImageObjectStore = "rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c"
 	// ObjectStoreReady is ImageObjectStore's readiness path, which answers
 	// 200 once its storage, IAM and locks are connected. /health answers
 	// 200 as soon as the listener is up, while S3 requests still answer
@@ -60,7 +60,7 @@ const (
 	// segments, and its sign-in form takes the subject and claims.
 	//
 	// ref: decision 0016
-	ImageOAuth2Mock = "ghcr.io/navikt/mock-oauth2-server:7.0.1@sha256:eb07a0a65007c34c40c7b849592a47e6299128a514a5c6c582a53451cc6e3390"
+	ImageOAuth2Mock = "ghcr.io/navikt/mock-oauth2-server:8.1.0@sha256:67da92438a93d4a79d5b7104c3bca6c150a12c21d8f5de154269bec741a2d531"
 	// ImageDex is the OpenID Connect provider each cloud lab platform runs
 	// beside the server, so its organization signs in through a real
 	// provider at a public address. A cloud run passes it to the platform
@@ -69,19 +69,19 @@ const (
 	// ImageMoto is the AWS emulator whose KMS the awskms KEK provider's
 	// suite runs against. LocalStack's image needs a licence token to
 	// start, which no public pull request has.
-	ImageMoto = "motoserver/moto:5.2.5@sha256:59a1965d845249b04def37a0e2565f9cc6c44543cb89b68e90f28f344b3b0d1a"
+	ImageMoto = "motoserver/moto:5.2.7@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219"
 	// ImageBitbucketDC is the Bitbucket Data Center the scheduled
 	// vcs-provider-integration job starts with its licence, since Atlassian
 	// hosts none; the job reads the pin from this line.
 	//
 	// ref: decision 0016
-	ImageBitbucketDC = "atlassian/bitbucket:9.4.7@sha256:ecd0fc5337ac1bf479d395ea5129625f829735cdcb81401bac82d2ed7b6c64d1"
+	ImageBitbucketDC = "atlassian/bitbucket:11.0.0@sha256:fa08394eba4cd8a1cafa5309e6e7a36e6e8310ea5726e35106de90139bde1139"
 	// ImageGitLabCE is the GitLab the scheduled vcs-provider-integration job
 	// starts, since GitLab.com offers the group and project access tokens
 	// the lab mints only on paid tiers; the job reads the pin from this line.
 	//
 	// ref: decision 0016
-	ImageGitLabCE = "gitlab/gitlab-ce:19.6.1-ce.0@sha256:d3727f8b1a1ee6de44916bb9113f3dc40339dba2d6a6ad6ef331d0f239004056"
+	ImageGitLabCE = "gitlab/gitlab-ce:19.6.3-ce.0@sha256:e77539eb7fdda954ae9abee29c893656b3e9978e123765bab4c409e742a1bc1e"
 	// ImageSpaceliftRunnerTerraform is Spacelift's public Terraform runner
 	// image, a weekly rebuild of a release, which a stack names as its
 	// runner image to show that an image meeting the runner image contract
@@ -90,7 +90,7 @@ const (
 	// https://github.com/spacelift-io/runner-terraform#docker-repository
 	//
 	// ref: decision 0008 § "Runner images"
-	ImageSpaceliftRunnerTerraform = "ghcr.io/spacelift-io/runner-terraform:v2.5.1_20261116@sha256:b48969aba860b11f7fbfc12acdd3be539d8befeea64edeef544655a50f819a35"
+	ImageSpaceliftRunnerTerraform = "ghcr.io/spacelift-io/runner-terraform:v2.5.1_20261214@sha256:69221b41f8702c0935b276c63d96b5da4c12af8a5de69c433e152931509d09d2"
 )
 
 // ErrPostgresEnv marks a PostgresEnv value that names no image.
