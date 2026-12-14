@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -21,6 +22,35 @@ const (
 	WorkerSigner = "https://github.com/weaveplatform/infraweave/.github/workflows/worker-artifacts.yml@refs/heads/main"
 	ServerSigner = "https://github.com/weaveplatform/infraweave/.github/workflows/server-image.yml@refs/heads/main"
 )
+
+// MainRef is the ref releases and main's previews are signed at.
+const MainRef = "refs/heads/main"
+
+// workflows is where the publishing workflows live; a certificate names
+// one of them at the ref of the run that signed.
+const workflows = "https://github.com/weaveplatform/infraweave/.github/workflows/"
+
+// cloudRunRef is a cloud-run branch, the only ref besides main a
+// publication runs on.
+var cloudRunRef = regexp.MustCompile(`^refs/heads/cloud-run/[^/].*$`)
+
+// SignerAt is the certificate identity of a publication by workflow, a
+// file name under .github/workflows, in a run on ref. It refuses a ref
+// that is neither main nor a cloud-run branch.
+func SignerAt(workflow, ref string) (string, error) {
+	if ref != MainRef && !cloudRunRef.MatchString(ref) {
+		return "", fmt.Errorf("%w: the signing ref must be main or a cloud-run branch: %s", ErrImage, ref)
+	}
+	return workflows + workflow + "@" + ref, nil
+}
+
+// signerRef is ref, or MainRef for the empty ref.
+func signerRef(ref string) string {
+	if ref == "" {
+		return MainRef
+	}
+	return ref
+}
 
 // RunnerLock is the lock of the published runner images, relative to the
 // repository root, whose pins a release's server runs.
@@ -106,6 +136,9 @@ type WorkerArtifacts struct {
 	ChartSource, ChartDigest, ChartPackage string
 	// Lock is the runner image lock whose pins the release's server runs.
 	Lock string
+	// SignerRef is the ref of the run that signed the artifacts; empty is
+	// MainRef.
+	SignerRef string
 }
 
 // DescribeWorker is worker-artifacts.json: the worker artifact contract of
@@ -127,6 +160,10 @@ func DescribeWorker(w WorkerArtifacts) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	signer, err := SignerAt("worker-artifacts.yml", signerRef(w.SignerRef))
+	if err != nil {
+		return nil, err
+	}
 	sum := sha256.Sum256(chart)
 	return map[string]any{
 		"schema": ManifestSchema, "kind": "worker-artifacts", "version": w.Version, "revision": w.Revision,
@@ -137,7 +174,7 @@ func DescribeWorker(w WorkerArtifacts) (map[string]any, error) {
 			"sha256": "sha256:" + hex.EncodeToString(sum[:]),
 		},
 		"runner_images": runners,
-		"signature":     map[string]any{"identity": WorkerSigner, "issuer": Issuer},
+		"signature":     map[string]any{"identity": signer, "issuer": Issuer},
 	}, nil
 }
 
@@ -151,6 +188,9 @@ type ServerImage struct {
 	Platforms map[string]string
 	// Binaries is the directory of the binaries the image holds.
 	Binaries string
+	// SignerRef is the ref of the run that signed the image; empty is
+	// MainRef.
+	SignerRef string
 }
 
 // DescribeServer is server-image.json: the server image contract of one
@@ -168,12 +208,16 @@ func DescribeServer(s ServerImage) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	signer, err := SignerAt("server-image.yml", signerRef(s.SignerRef))
+	if err != nil {
+		return nil, err
+	}
 	return map[string]any{
 		"schema": ManifestSchema, "kind": "server-image", "version": s.Version, "revision": s.Revision,
 		"image": s.Image, "platforms": orEmpty(s.Platforms), "binaries": sums,
 		"user": c.User, "entrypoint": c.Entrypoint, "ports": c.Ports,
 		"fips":      fips(),
-		"signature": map[string]any{"identity": ServerSigner, "issuer": Issuer},
+		"signature": map[string]any{"identity": signer, "issuer": Issuer},
 	}, nil
 }
 
@@ -276,6 +320,9 @@ type ManifestSettings struct {
 	// Revision is the commit the release was built from; empty is the
 	// repository's HEAD.
 	Revision string `mapstructure:"revision"`
+	// SignerRef is the ref of the run that signs the publication, which
+	// the contract records in its signing identity.
+	SignerRef string `mapstructure:"signer-ref"`
 }
 
 // WorkerManifestSettings are what manifest worker records: the image's
@@ -302,6 +349,7 @@ func ManifestWorker(ctx context.Context, t Tools, s WorkerManifestSettings) erro
 		Version: s.Version, Revision: revision, Image: s.Image, Platforms: platforms,
 		Binaries: within(t.Root, s.Binaries), ChartSource: s.ChartSource, ChartDigest: s.ChartDigest,
 		ChartPackage: within(t.Root, s.ChartPackage), Lock: filepath.Join(t.Root, filepath.FromSlash(RunnerLock)),
+		SignerRef: s.SignerRef,
 	})
 	if err != nil {
 		return err
@@ -321,7 +369,7 @@ func ManifestServer(ctx context.Context, t Tools, s ManifestSettings) error {
 	}
 	value, err := DescribeServer(ServerImage{
 		Version: s.Version, Revision: revision, Image: s.Image, Platforms: platforms,
-		Binaries: within(t.Root, s.Binaries),
+		Binaries: within(t.Root, s.Binaries), SignerRef: s.SignerRef,
 	})
 	if err != nil {
 		return err

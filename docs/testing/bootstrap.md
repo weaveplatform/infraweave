@@ -1,4 +1,4 @@
-# Cloud bootstrap
+| `dns/aws`, `workers-identity/aws`, `reaper-identity/aws`, `objectstore/aws`, `kek/aws` |# Cloud bootstrap
 
 ## What it proves
 
@@ -8,10 +8,11 @@ committed roots, and feed their secrets. The one-time roots under
 
 | Root | Creates | Feeds |
 |---|---|---|
-| `state/aws` | the state bucket every other root keeps its state in, and each cloud run's state under `runs/` | every root's backend |
+| `state/aws` | the state bucket every other root keeps its state in, and each cloud run's state under `runs/`; applied first by hand, then by `bootstrap` | every root's backend |
 | `landing-zone/<cloud>` | the dedicated AWS account in the Organization, Azure subscription or Google project | every other root's account input |
 | `dns/<cloud>` | the DNS zones under `infraweave-lab.weaveplatform.run` | the cloud deployments' zone inputs |
 | `workers-identity/<cloud>` | the CI identity the `managed-cloud-platform` environment federates to and, on AWS, the run-state role | the `WORKERS_*` secrets |
+| `reaper-identity/<cloud>` | the reaper's identity, which reads the dedicated account's inventory and deletes only owner-tagged resources, and on AWS assumes the run-state role | the `REAPER_*` secrets of `cloud-cleanup` |
 | `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `object-storage-drivers` |
 | `kek/<cloud>` | the KEK and signing keys | the `key-encryption-keys` environment's `INFRAWEAVE_TEST_*` secrets |
 | `budget-alerts/<cloud>` | budgets that alert the maintainer on the dedicated account's spend | nothing reads it |
@@ -79,8 +80,10 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   landing zone creates, with `budget-alerts` after the landing zones and
   `objectstore/aws` after `workers-identity/aws`, which owns the account's
   GitHub OIDC provider and outputs its ARN as `github_oidc_provider_arn`,
-  `objectstore/aws`'s input of that name; then `state/aws` again, with the run-state role's
-  ARN from `workers-identity/aws`, so the bucket admits it.
+  `objectstore/aws`'s input of that name; then `infraweave-lab bootstrap
+  state/aws`, with `workers-identity/aws`'s `run_state_role_arn` in
+  `state/aws`'s `terraform.tfvars`, so the bucket admits the run-state
+  role to `runs/`.
   `test/terraform/cloud/bootstrap.yaml` lists each
   root's prerequisites, and preflight checks their state is in the
   bucket.
@@ -94,11 +97,12 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   inputs: the maintainer copies each one, such as `workers-identity/aws`'s
   `github_oidc_provider_arn` into `objectstore/aws`'s variables file
   (`terraform output -raw github_oidc_provider_arn` in
-  `workers-identity/aws`).
+  `workers-identity/aws`), and its `run_state_role_arn` into
+  `state/aws`'s.
 - **GitHub.** The maintainer's `gh` login, with the right to write the
   repository's environment secrets, and the environments
-  `managed-cloud-platform`, `object-storage-drivers` and
-  `key-encryption-keys`.
+  `managed-cloud-platform`, `object-storage-drivers`,
+  `key-encryption-keys` and `cloud-cleanup`.
 
 ## Entry point
 
@@ -222,7 +226,16 @@ for b in main 'cloud-run/*'; do
 done
 ```
 
-`cloud-cleanup`, the reaper's environment, admits `main` alone.
+`cloud-cleanup`, the reaper's environment, admits `main` alone and has no
+reviewer, because the reaper runs unattended, which is why its identities
+can only delete:
+
+```sh
+gh api -X PUT repos/weaveplatform/infraweave/environments/cloud-cleanup \
+  -F 'deployment_branch_policy[protected_branches]=false' \
+  -F 'deployment_branch_policy[custom_branch_policies]=true'
+gh api -X POST repos/weaveplatform/infraweave/environments/cloud-cleanup/deployment-branch-policies -f name=main -f type=branch
+```
 
 **5. Applying and writing the secrets.** For each root, in order, with
 its credentials above:
@@ -233,11 +246,24 @@ infraweave-lab bootstrap budget-alerts/aws --directory ~/infraweave-lab-bootstra
 infraweave-lab bootstrap budget-alerts/azure --directory ~/infraweave-lab-bootstrap/budget-alerts-azure
 infraweave-lab bootstrap budget-alerts/gcp --directory ~/infraweave-lab-bootstrap/budget-alerts-gcp
 infraweave-lab bootstrap objectstore/aws  --directory ~/infraweave-lab-bootstrap/objectstore-aws
+AWS_PROFILE=<management administrator> infraweave-lab bootstrap state/aws --directory ~/infraweave-lab-bootstrap/state-aws
+AWS_PROFILE=infraweave-lab infraweave-lab bootstrap reaper-identity/aws --directory ~/infraweave-lab-bootstrap/reaper-identity-aws
 infraweave-lab bootstrap --check
 ```
 
 A root already applied plans no change, skips the prompt and writes the
-same secrets again. `--check` lists what is still missing, such as
+same secrets again.
+
+The run-state role admits only the CI role and the reaper, so no
+maintainer's credentials reach it, and its reach is proved from a CI job
+that assumes it, the reaper's workflow: the job writes and removes
+`runs/probe/x`, and listing `landing-zone/` and reading
+`state/aws/terraform.tfstate` are refused with `AccessDenied`. Until that
+workflow exists, the evidence is `aws iam simulate-principal-policy
+--policy-source-arn <run_state_role_arn>`, which evaluates the role's own
+policy and not the bucket's.
+
+`--check` lists what is still missing, such as
 `WORKERS_<CLOUD>_INPUTS`, which is set by hand with `gh secret set
 WORKERS_AWS_INPUTS --env managed-cloud-platform < inputs.json`.
 
