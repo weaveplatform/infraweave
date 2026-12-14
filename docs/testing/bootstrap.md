@@ -109,7 +109,7 @@ These steps stay manual:
   only `sts:AssumeRole` and `sts:TagSession` on the dedicated AWS account's
   `OrganizationAccountAccessRole`, and its one access key in the
   maintainer's local profile;
-- the four lab GitHub Apps, one for each platform hosting environment: the
+- the four test GitHub Apps, one for each platform hosting environment: the
   `local-machine` one, which the `hosted-vcs-providers` environment holds
   as `VCS_GITHUB_*`, and one each for `aws`, `azure` and `gcp`, which
   step 6 creates;
@@ -213,13 +213,13 @@ WORKERS_AWS_INPUTS --env managed-cloud-platform < inputs.json`.
 `budget-alerts/azure` needs the same kind of `terraform.tfvars`: `subscription_id`, the dedicated subscription's `landing-zone/azure` `subscription_id` output, and `notification_emails`; `monthly_limit` is set there too when the subscription bills in another currency. Before the apply, `az account show --subscription <subscription_id> --query name` must name the dedicated infraweave subscription: the root applies into whatever subscription it is given. It writes no secret. Azure has no daily budget grain, so this monthly budget and the reaper are the Azure backstop.
 `budget-alerts/gcp` needs `billing_account` (the billing account's ID), `project_id` and `project_number` from `landing-zone/gcp`'s outputs, and the notification addresses (`notification_emails`, at most five) in its `terraform.tfvars`. The budget is created in the billing account, so the maintainer applies it with `roles/billing.costsManager` on that account. It writes no secret.
 
-**6. The lab GitHub Apps.** Every cloud run clones its source repository
-through the lab GitHub App of its hosting environment, and an App has one
+**6. The test GitHub Apps.** Every cloud run clones its source repository
+through the test GitHub App of its hosting environment, and an App has one
 webhook URL, so each of `aws`, `azure` and `gcp` has its own App beside
 the `local-machine` one, which stays as it is; nothing is copied from it.
 For each of the three:
 
-1. In the lab organization's settings (Developer settings → GitHub Apps →
+1. In the test organization's settings (Developer settings → GitHub Apps →
    New GitHub App), register an App owned by the organization, named for
    its hosting environment, such as `infraweave-lab-aws` (no code reads
    the name), with exactly the permissions, the event subscriptions and
@@ -236,7 +236,7 @@ For each of the three:
 
 3. Set the App's webhook secret to the file's content, then delete the
    file.
-4. Install the App on the lab organization with access to all
+4. Install the App on the test organization with access to all
    repositories: each run creates its own.
 5. In the environment `managed-cloud-platform`, write the App's four
    secrets below, then, with the four values exported as
@@ -255,7 +255,7 @@ and fourteen in all:
 | `LAB_GITHUB_APP_PRIVATE_KEY_<CLOUD>` | the App's private key | `LAB_GITHUB_APP_PRIVATE_KEY` |
 | `LAB_GITHUB_HOOK_READY_<CLOUD>` | the readiness value `app secret` printed | `LAB_GITHUB_HOOK_READY` |
 | `LAB_GITHUB_HOOK_PARKED_URL_<CLOUD>` | the App's parked webhook URL | `LAB_GITHUB_HOOK_PARKED_URL` |
-| `LAB_GITHUB_ORGANIZATION` | the lab organization's login, shared by the four Apps | `LAB_GITHUB_ORGANIZATION` |
+| `LAB_GITHUB_ORGANIZATION` | the test organization's login, shared by the four Apps | `LAB_GITHUB_ORGANIZATION` |
 | `LAB_GITHUB_ADMIN_TOKEN` | the token that creates and deletes run repositories, which is no App's credential | `LAB_GITHUB_ADMIN_TOKEN` |
 
 A run's job sets the four App variables from its own hosting

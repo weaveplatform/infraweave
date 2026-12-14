@@ -185,7 +185,8 @@ func Parse(raw []byte, cloud string, hosting bool, keys []provider.Key) (Cloud, 
 		return Cloud{}, fmt.Errorf("%w: %s holds private key material; reference a Secret instead", ErrInputs, where)
 	}
 	var top map[string]json.RawMessage
-	if err := decodeObject(raw, &top); err != nil {
+	// JSON null decodes into a map without error and leaves it nil.
+	if err := decodeObject(raw, &top); err != nil || top == nil {
 		return Cloud{}, fmt.Errorf("%w: %s is not a JSON object", ErrInputs, where)
 	}
 	if err := topKeys(top, hosting); err != nil {

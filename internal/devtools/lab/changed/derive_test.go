@@ -322,12 +322,19 @@ func TestUnitDecideRunsWhenTheLastPassRecordedNothing(t *testing.T) {
 func TestUnitDecideSkipsWhenNoDerivedInputChanged(t *testing.T) {
 	w := derivedWorld(t)
 	w.changed = []string{
-		"docs/testing/README.md", "internal/lonely/lonely.go", "test/acceptance/features/a/other.feature",
+		"docs/testing/README.md", "internal/lonely/lonely.go",
 		"test/lab/hosting-environments/local-machine/deployed.yaml", "test/terraform/modules/c/main.tf",
 	}
 	d, err := changed.Decide(t.Context(), derivedSettings("gherkin"), mainPass, w.tools())
 	if err != nil || d.Run || len(d.Reasons) != 0 {
 		t.Errorf("Decide = %+v, %v; want nothing to run", d, err)
+	}
+	// A feature the run does not place still lies in the directory of its
+	// test binary's package, every file of which counts.
+	w.changed = []string{"test/acceptance/features/a/other.feature"}
+	d, err = changed.Decide(t.Context(), derivedSettings("gherkin"), mainPass, w.tools())
+	if err != nil || !d.Run || len(d.Reasons) != 1 || !strings.Contains(d.Reasons[0], changed.RuleTestBinary) {
+		t.Errorf("Decide of an unplaced feature = %+v, %v; want rule 4a", d, err)
 	}
 }
 

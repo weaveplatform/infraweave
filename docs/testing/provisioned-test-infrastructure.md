@@ -310,9 +310,9 @@ with a real Dex container and a stand-in tunnel on loopback.
 
 ### What every cloud run needs outside the clouds
 
-- **The lab GitHub App of its hosting environment.** Every cloud run
+- **The test GitHub App of its hosting environment.** Every cloud run
   clones its source repository through that App, so the App must be set
-  up (`infraweave-lab app check` passes), installed on the lab
+  up (`infraweave-lab app check` passes), installed on the test
   organization with access to all its repositories, since a run creates
   its own, and parked: its webhook at its parked URL, leased by no run.
   Each platform hosting environment has its own App, and so its own
@@ -341,7 +341,7 @@ which the workflow uploads. It names the hosting environment, its
 `environment.yaml` digest and bounds, the release pins (the module
 revision, the worker artifacts' revision and the server image), and the
 verdict of every check: each tool, each worker pool cloud's roots,
-inputs, credentials, vCPU quota and cluster, the run state store, the lab
+inputs, credentials, vCPU quota and cluster, the run state store, the test DNS
 zone and each prerequisite, `ok` or the problem, and whether all passed.
 It reports every problem at once and never skips a cloud; a cloud that
 cannot answer is a problem, never a pass. The repository is public, so
@@ -353,7 +353,7 @@ its name in brackets.
 
 A CI machine that dies takes the run directory with it, journals
 included. The reaper takes the run's cloud resources and its source
-repository once the workflow run has ended. Nothing parks the lab
+repository once the workflow run has ended. Nothing parks the test
 GitHub App's webhook without a person: the next run's preflight finds
 it leased and prints how to park it. When no run of the same hosting
 environment is in flight, `infraweave-lab app restore --parked`, given
