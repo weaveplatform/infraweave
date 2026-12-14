@@ -1,9 +1,0 @@
-name: own
-on:
-  pull_request:
-jobs:
-  own:
-    name: 'local-machine · own'
-    runs-on: ubuntu-latest
-    steps:
-      - run: '"$RUNNER_TEMP/infraweave-lab" run --hosting-environment local-machine --capability-profile own'

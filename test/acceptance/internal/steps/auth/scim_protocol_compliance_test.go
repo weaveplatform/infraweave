@@ -2,19 +2,17 @@ package auth
 
 import (
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 
-// TestUnitSCIMDepartures checks the recorded departures read strictly
-// and cover the failed checks they name alone, and that a report of no
-// check, a failed check no departure covers or a line that is not JSON
-// fails the step.
+// TestUnitSCIMDepartures checks the recorded departures cover the failed
+// checks they name alone, and that a report of no check, a failed check
+// no departure covers or a line that is not JSON fails the step.
 func TestUnitSCIMDepartures(t *testing.T) {
-	departures, err := readDepartures(t, scimDepartures)
+	departures, err := readDepartures(scimDepartures)
 	if err != nil || len(departures) == 0 {
 		t.Fatalf("departures = %v, %v", departures, err)
 	}
@@ -43,10 +41,25 @@ func TestUnitSCIMDepartures(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := readDepartures(t, filepath.Join(t.TempDir(), "none.json")); !errors.Is(err, harness.ErrStep) {
-		t.Errorf("a missing file = %v", err)
-	}
 	if err := judge([]byte(strings.Repeat("x", 2<<20)), departures); !errors.Is(err, harness.ErrStep) {
 		t.Errorf("a line past the bound = %v", err)
+	}
+}
+
+// The embedded departures decode strictly: a member the file format does
+// not know, at the top or in a departure, and bytes that are not JSON fail
+// the step rather than leaving a departure unread.
+func TestUnitReadDeparturesDecodesTheEmbeddedFile(t *testing.T) {
+	if _, err := readDepartures(scimDepartures); err != nil {
+		t.Fatalf("the embedded departures: %v", err)
+	}
+	for name, raw := range map[string]string{
+		"an unknown top member":       `{"departures":[],"extra":true}`,
+		"an unknown departure member": `{"departures":[{"name":"n","reason":"r","resourceType":"User","checks":[],"attributes":[],"note":"x"}]}`,
+		"not JSON":                    `departures`,
+	} {
+		if _, err := readDepartures([]byte(raw)); !errors.Is(err, harness.ErrStep) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

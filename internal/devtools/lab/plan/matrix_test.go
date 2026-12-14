@@ -110,17 +110,14 @@ func TestUnitCapabilityProfileMatrixFiltersByCadenceAndHostingEnvironment(t *tes
 }
 
 // The gate's matrix holds the pull-request capability profiles no other
-// job or workflow runs: today policy-workflows and
-// kubernetes-worker-execution.
+// gate job runs: today kubernetes-worker-execution, policy-workflows and
+// scim-protocol-compliance.
 func TestUnitTheGateMatrixLeavesOutWhatRunsElsewhere(t *testing.T) {
 	m, err := CapabilityProfileMatrix(embedded(t), CapabilityProfileFilter{}, nil)
-	if want := []string{"local-machine/kubernetes-worker-execution", "local-machine/policy-workflows"}; err != nil || !slices.Equal(jobIDs(m), want) {
+	if want := []string{
+		"local-machine/kubernetes-worker-execution", "local-machine/policy-workflows", "local-machine/scim-protocol-compliance",
+	}; err != nil || !slices.Equal(jobIDs(m), want) {
 		t.Errorf("the gate's matrix = %v, %v; want %v", jobIDs(m), err, want)
-	}
-	for id := range OwnWorkflows {
-		if _, err := embedded(t).ByID(id); err != nil {
-			t.Errorf("OwnWorkflows names %s: %v", id, err)
-		}
 	}
 }
 

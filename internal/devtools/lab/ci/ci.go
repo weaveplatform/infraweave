@@ -27,6 +27,9 @@ type Workflow struct {
 	Name string
 	// Triggers are the events of on.
 	Triggers map[string]bool
+	// PullRequestPathFilters are the path filters on.pull_request sets,
+	// paths and paths-ignore, as the file writes them.
+	PullRequestPathFilters []string
 	// Jobs are the jobs in the file's order.
 	Jobs []Job
 	// Raw is the file's text, for references no field holds.
@@ -120,7 +123,10 @@ func parse(name string, raw []byte) (*Workflow, error) {
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
 		return nil, fmt.Errorf("%w: %s: %w", ErrWorkflow, name, err)
 	}
-	wf := &Workflow{File: name, Name: doc.Name, Triggers: triggers(doc.On), Raw: strings.ReplaceAll(string(raw), "\r\n", "\n")}
+	wf := &Workflow{
+		File: name, Name: doc.Name, Triggers: triggers(doc.On), PullRequestPathFilters: pullRequestPathFilters(doc.On),
+		Raw: strings.ReplaceAll(string(raw), "\r\n", "\n"),
+	}
 	if doc.Jobs.Kind != yaml.MappingNode {
 		return nil, fmt.Errorf("%w: %s: jobs is not a mapping", ErrWorkflow, name)
 	}
@@ -185,6 +191,27 @@ func triggers(on yaml.Node) map[string]bool {
 	case yaml.DocumentNode, yaml.AliasNode:
 	}
 	return events
+}
+
+// pullRequestPathFilters are the keys of on.pull_request that filter its
+// runs by the paths a pull request changes.
+func pullRequestPathFilters(on yaml.Node) []string {
+	if on.Kind != yaml.MappingNode {
+		return nil
+	}
+	var out []string
+	for i := 0; i+1 < len(on.Content); i += 2 {
+		if on.Content[i].Value != "pull_request" || on.Content[i+1].Kind != yaml.MappingNode {
+			continue
+		}
+		settings := on.Content[i+1].Content
+		for k := 0; k+1 < len(settings); k += 2 {
+			if key := settings[k].Value; key == "paths" || key == "paths-ignore" {
+				out = append(out, key)
+			}
+		}
+	}
+	return out
 }
 
 // File returns the workflow named file, or nil.

@@ -83,26 +83,14 @@ type CapabilityProfileJob struct {
 	Timeout                       int    `json:"timeout"`
 }
 
-// OwnWorkflows are the pull-request capability profiles that a pull
-// request workflow of their own runs, by ID, with that workflow's file
-// name; the gate's matrix leaves them out.
-var OwnWorkflows = map[string]string{
-	capabilityprofile.HostingEnvironmentLocalMachine + "/scim-protocol-compliance": "scim-protocol-compliance.yml",
-}
-
 // InGateMatrix reports whether the gate workflow's capability-profiles
 // matrix runs d: a pull-request capability profile of gherkin feature
-// scenarios outside the parallel job partitions, whose target is a
-// process and which no workflow of its own runs. The gate runs the
-// parallel job partitions, the Go packages and the deployed target in jobs
-// of their own.
-func InGateMatrix(d capabilityprofile.Definition) bool { return InGateMatrixBeside(d, OwnWorkflows) }
-
-// InGateMatrixBeside is InGateMatrix with own in place of OwnWorkflows.
-func InGateMatrixBeside(d capabilityprofile.Definition, own map[string]string) bool {
-	_, ownWorkflow := own[d.ID()]
+// scenarios outside the parallel job partitions whose target is a
+// process. The gate runs the parallel job partitions, the Go packages and
+// the deployed target in jobs of their own.
+func InGateMatrix(d capabilityprofile.Definition) bool {
 	return d.RunTriggerCadence == capabilityprofile.CadencePullRequest && d.Runs == capabilityprofile.RunsGherkinFeatures &&
-		!PlacedInParallelJobPartitions(d) && d.Target != capabilityprofile.TargetDeployed && !ownWorkflow
+		!PlacedInParallelJobPartitions(d) && d.Target != capabilityprofile.TargetDeployed
 }
 
 // CapabilityProfileFilter narrows the capability-profiles matrix.

@@ -133,3 +133,62 @@ func (t *Tool) Wait(ctx context.Context) (code int, stdout, stderr string, err e
 	}
 	return code, out.String(), errOut.String(), nil
 }
+
+// OneShot is what RunOnce runs: a container of Image, pinned by digest,
+// with its own entrypoint and user, Args as its command, Env, on Network,
+// labelled Scenario.
+type OneShot struct {
+	Scenario, Network, Image string
+	Env, Args                []string
+}
+
+// RunOnce pulls run's image when absent, runs one container of it to its
+// end, and answers its exit code and what it wrote to standard output and
+// to standard error. It removes the container whatever the outcome, so a
+// scenario that runs it many times leaves none behind.
+func (l *Launchers) RunOnce(ctx context.Context, run OneShot) (code int, stdout, stderr string, err error) {
+	if err := l.ensureImage(ctx, run.Image); err != nil {
+		return 0, "", "", err
+	}
+	c, err := l.cli.ContainerCreate(ctx, client.ContainerCreateOptions{
+		Config: &container.Config{
+			Image:  run.Image,
+			Cmd:    run.Args,
+			Env:    run.Env,
+			Labels: map[string]string{LabelScenario: run.Scenario},
+		},
+		HostConfig: &container.HostConfig{NetworkMode: container.NetworkMode(run.Network)},
+	})
+	if err != nil {
+		return 0, "", "", fmt.Errorf("the one-shot container of %s: %w", run.Image, err)
+	}
+	defer func() {
+		_, removeErr := l.cli.ContainerRemove(context.WithoutCancel(ctx), c.ID, client.ContainerRemoveOptions{Force: true})
+		if removeErr != nil {
+			err = errors.Join(err, fmt.Errorf("remove the one-shot container of %s: %w", run.Image, removeErr))
+		}
+	}()
+	if _, err := l.cli.ContainerStart(ctx, c.ID, client.ContainerStartOptions{}); err != nil {
+		return 0, "", "", fmt.Errorf("the one-shot container of %s: %w", run.Image, err)
+	}
+	return (&Tool{cli: l.cli, id: c.ID}).Wait(ctx)
+}
+
+// ensureImage pulls image when the daemon lacks it, once per test binary.
+// Unlike EnsureRunnerImage it takes any image: test/deps pins each one a
+// scenario names.
+func (l *Launchers) ensureImage(ctx context.Context, image string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.ready[image] {
+		return nil
+	}
+	if err := pullRunnerImage(ctx, l.cli, image); err != nil {
+		return err
+	}
+	if l.ready == nil {
+		l.ready = map[string]bool{}
+	}
+	l.ready[image] = true
+	return nil
+}

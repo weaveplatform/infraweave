@@ -27,7 +27,6 @@ a gap deletes its row, under the done rule in
 | `cross-cloud-workers` | proven on three clouds, a disrupted cloud's work never rerouted | not run | CLOUD-18a (#1261) to CLOUD-18d (#1265) |
 | `deployed-server-journeys`, `vcs-provider-integration` on the clouds | run against the cloud deployment; gitlab through a group on gitlab.com | local-machine only | CLOUD-19a (#1266) to CLOUD-19c (#1268), CLOUD-20 (#1269) |
 | `cloud-credential-federation` | all 27 combinations (three credential issuing paths × three worker pool clouds × three run deploys into clouds) proven; none excluded | not built | FEDERATION-01 (#1281) to FEDERATION-13 (#1288) |
-| `scim-protocol-compliance` | selected by the plan; `scim2-cli` from a digest-pinned container | its own path-filtered workflow; `pip install` on the runner | SELECTION-07 (#1229) |
 | Cloud coverage | cloud runs feed `main`'s baseline | none collected; the `-cover` server and worker images a cloud deployment runs come from a preview publication of `server-image.yml` and `worker-artifacts.yml`, and `images.json` in each run's artifact names them | CLOUD-21a (#1270) to CLOUD-21e (#1274) |
 | One-time roots | remote, locked state; `gcp` directories, state keys, secrets and identifiers | local state for some roots; `google` names | CLOUD-09a (#1202), CLOUD-09b (#1208), CLOUD-27a (#1184), CLOUD-27b (#1226) | <!-- vocabulary:allow -->
 | Cleanup without a human | reaper every two hours; budget alerts (50 USD a month on each cloud, 15 USD a day on aws) | the `budget-alerts/<cloud>` roots; no reaper | SAFETY-04 (#1203) to SAFETY-08 (#1222) |
@@ -367,10 +366,12 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
   take the matrices the plan's `parallel-job-partitions` and
   `fips-parallel-job-partitions` outputs hold;
 - `local-machine-capability-profile` (`local-machine · <capability profile>`)
-  runs the `local-machine/policy-workflows` and
-  `local-machine/kubernetes-worker-execution` capability profiles the
-  plan's `capabilityProfiles` lists, as `local-machine · policy-workflows`
-  and `local-machine · kubernetes-worker-execution`, and
+  runs the `local-machine/policy-workflows`,
+  `local-machine/kubernetes-worker-execution` and
+  `local-machine/scim-protocol-compliance` capability profiles the plan's
+  `capabilityProfiles` lists, as `local-machine · policy-workflows`,
+  `local-machine · kubernetes-worker-execution` and
+  `local-machine · scim-protocol-compliance`, and
   `local-machine · deployed-server-journeys` runs
   `local-machine/deployed-server-journeys`, each through
   `infraweave-lab run`;
@@ -449,7 +450,9 @@ A capability profile file's `runTriggerCadence` (`pull-request`,
 Every matrix of capability profiles, parallel job partitions and version
 control providers comes from `infraweave-lab matrix` over those files;
 `ci.TestUnitWorkflowsRunTheCatalogue` holds the workflows to the
-catalogue.
+catalogue. No workflow sets `paths` or `paths-ignore` on its `pull_request`
+trigger, which its `no-pull-request-path-filters` rule holds: what a pull
+request runs is the plan's decision alone.
 
 | Platform capability profile | Kind | Pull request | Push to `main` | Nightly | Weekly, pre-release, dispatch |
 |---|---|---|---|---|---|
@@ -461,7 +464,7 @@ catalogue.
 | Newest tool releases: `vendors-upstream` | `TestAcc` | – | – | when a release index changed | – |
 | [policy-workflows](policy-workflows.md), [kubernetes-worker-execution](kubernetes-worker-execution.md): `local-machine · policy-workflows`, `local-machine · kubernetes-worker-execution` | `TestE2E`, on the runner | when selected | – | – | – |
 | [deployed-server-journeys](deployed-server-journeys.md): `local-machine · deployed-server-journeys` | `TestE2E`, on the runner | when selected | – | – | – |
-| [scim-protocol-compliance](scim-protocol-compliance.md) (`scim-protocol-compliance.yml`): `local-machine · scim-protocol-compliance` | `TestAcc` | when the SCIM service provider changes; informational | – | – | – |
+| [scim-protocol-compliance](scim-protocol-compliance.md): `local-machine · scim-protocol-compliance` | `TestAcc` | when selected | – | – | – |
 | [vcs-provider-integration](vcs-provider-integration.md) (`vcs-provider-integration.yml`): `local-machine · vcs-provider-integration · version-control-provider=<provider>` | `TestE2E`, outside | – | – | all five, when what they cover changed; feeds the baseline | – |
 | [object-storage-drivers](object-storage-drivers.md): `<cloud> · object-storage-drivers` | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
 | [key-encryption-keys](key-encryption-keys.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |

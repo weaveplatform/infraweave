@@ -15,11 +15,9 @@ func TestUnitCheckCapabilityProfilesRun(t *testing.T) {
 	holds(t, RuleCapabilityProfilesRun, []breakage{
 		{"gate.yml", `--capability-profile "$CAPABILITY_PROFILE" --fips --directory lab`, `--capability-profile "$CAPABILITY_PROFILE" --directory lab`},
 		{"gate.yml", "          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'\n          PARTITION", "          PARTITION"},
-		{"own.yml", "--capability-profile own", "--capability-profile other"},
 	},
 		"no job runs local-machine/matrixed as the capability-profiles matrix, under --fips",
-		"the run of local-machine/product-feature-acceptance does not require Docker",
-		"no job of own.yml runs local-machine/own")
+		"the run of local-machine/product-feature-acceptance does not require Docker")
 }
 
 func TestUnitCheckNoLiteralCatalogue(t *testing.T) {
@@ -230,6 +228,17 @@ func TestUnitCheckRecordsCollectedHoldsTheParityPattern(t *testing.T) {
 	}, "no parity job downloads cover-local-machine-product-feature-acceptance-*")
 }
 
+// A pull_request trigger that lists paths, or paths to ignore, decides by
+// hand what runs on a pull request; the valid fixture sets neither.
+func TestUnitCheckNoPullRequestPathFilters(t *testing.T) {
+	holds(t, RuleNoPullRequestPathFilters, []breakage{
+		{"gate.yml", "on:\n  pull_request:\n", "on:\n  pull_request:\n    paths: ['internal/**']\n"},
+		{"filtered.yml", "", "on:\n  pull_request:\n    paths-ignore: ['docs/**']\n  push:\n    paths: ['go.mod']\njobs: {}\n"},
+	},
+		"gate.yml  [no-pull-request-path-filters]: on.pull_request sets paths",
+		"filtered.yml  [no-pull-request-path-filters]: on.pull_request sets paths-ignore")
+}
+
 func TestUnitCheckOneGatingRunRefusesAnAutoMergeWorkflow(t *testing.T) {
 	holds(t, RuleOneGatingRun, []breakage{
 		{"auto-merge.yml", "", "on: workflow_dispatch\njobs: {}\n"},
@@ -241,7 +250,7 @@ func TestUnitEveryRuleHasATest(t *testing.T) {
 	tested := []string{
 		RuleCapabilityProfilesRun, RuleNoLiteralCatalogue, RuleOutputsDeclared, RuleGateNeeds, RulePlanGated, RuleOneGatingRun,
 		RulePublishLanded, RuleGoCache, RuleTimings, RuleFIPSFailClosed, RuleRecordsCollected, RuleReadsCollected, RuleCoverNames, RuleEvidence,
-		RuleProvisionedCleanup, RuleMissReport, RuleScheduledGated, RuleScheduledDerived, RuleJobNames,
+		RuleProvisionedCleanup, RuleMissReport, RuleScheduledGated, RuleScheduledDerived, RuleJobNames, RuleNoPullRequestPathFilters,
 	}
 	if got := Rules(); !slices.Equal(got, tested) {
 		t.Errorf("Rules() = %v; the tests cover %v", got, tested)
@@ -316,7 +325,6 @@ func TestUnitCheckABareGate(t *testing.T) {
 		"gate.yml": {Data: []byte("on: [pull_request, push]\njobs:\n  gate:\n    name: Quality gate\n    steps: []\n")},
 		"publish.yml": {Data: []byte("on:\n  push:\njobs:\n  find:\n    steps:\n      - run: '\"$RUNNER_TEMP/bin/infraweave-lab\" maps landed --commit x'\n" +
 			"  other:\n    needs: [find, plan]\n    steps: []\n")},
-		"own.yml": {Data: []byte("on: pull_request\njobs:\n  own:\n    steps: []\n")},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -324,7 +332,7 @@ func TestUnitCheckABareGate(t *testing.T) {
 	got := check(w, fixtureConfig(t), Rules()...)
 	for _, want := range []string{
 		"the gate workflow has no plan job", "lacks the FIPS shards' matrix job", "the gate workflow has no miss report",
-		"the gate workflow has no coverage job", "the publish workflow saves no Go cache", "no job of own.yml runs local-machine/own",
+		"the gate workflow has no coverage job", "the publish workflow saves no Go cache",
 		"other publishes after [find plan]", "the gate runs under \"\", not always()", "gate job plan does not exist",
 		"no job runs local-machine/product-feature-acceptance as the parallel job partitions' matrix",
 		"no timings job writes", "the gate workflow runs on [pull_request push]",
@@ -332,26 +340,5 @@ func TestUnitCheckABareGate(t *testing.T) {
 		if !slices.ContainsFunc(got, func(f Finding) bool { return strings.Contains(f.String(), want) }) {
 			t.Errorf("no finding says %q", want)
 		}
-	}
-}
-
-// A capability profile a workflow of its own runs needs that workflow, on
-// pull requests.
-func TestUnitCheckOwnWorkflows(t *testing.T) {
-	cfg := fixtureConfig(t)
-	for name, files := range map[string]fstest.MapFS{
-		"which does not exist":              {},
-		"which is no pull request workflow": {"own.yml": {Data: []byte("on: push\njobs: {}\n")}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			files["gate.yml"] = &fstest.MapFile{Data: []byte("on: pull_request\njobs:\n  gate:\n    name: Quality gate\n")}
-			w, err := Load(files)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !slices.ContainsFunc(check(w, cfg, RuleCapabilityProfilesRun), func(f Finding) bool { return strings.Contains(f.Message, name) }) {
-				t.Errorf("no finding says %q", name)
-			}
-		})
 	}
 }
