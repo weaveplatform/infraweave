@@ -16,6 +16,7 @@ import (
 	"github.com/go-git/go-git/v5/storage/memory"
 
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog/calllogtest"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
 
@@ -49,13 +50,7 @@ func TestUnitCallLogNamesSlowAndFailedCalls(t *testing.T) {
 		want []string
 	}{
 		{"fast", git, nil},
-		{"slow", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			select {
-			case <-time.After(100 * time.Millisecond):
-			case <-req.Context().Done():
-			}
-			git.ServeHTTP(w, req)
-		}), []string{
+		{"slow", git, []string{
 			`operation="GET {repository}/info/refs" status=200`,
 			`operation="POST {repository}/git-upload-pack" status=200`,
 		}},
@@ -74,12 +69,17 @@ func TestUnitCallLogNamesSlowAndFailedCalls(t *testing.T) {
 			roots.AddCert(srv.Certificate())
 			tr := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // the standard library's
 			tr.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+			took := time.Duration(0)
+			if c.name == "slow" {
+				took = time.Second
+			}
 			var out callLines
 			src := newSource(calllog.Transport{
 				Provider: "GIT",
 				Log:      slog.New(slog.NewTextHandler(&out, nil)),
 				Next:     tr,
 				Slow:     50 * time.Millisecond,
+				Clock:    calllogtest.Elapsing(took),
 			})
 			_, err := src.ReadFile(t.Context(), port.Repository{URL: srv.URL + "/leaked-token.git"}, r.head, "main.tf")
 			if (err == nil) != (c.name != "failed") {
