@@ -16,7 +16,7 @@ it creates.
 
 | Root | Job | Creates |
 |---|---|---|
-| `state/aws` | every root here | the state bucket `infraweave-lab-tfstate` in the management account: versioned, encrypted, public access blocked, and a policy admitting only the `infraweave-lab-operator` user and the `admin_principal_arns`, over TLS; it keeps its own state too, and is never destroyed |
+| `state/aws` | every root here | the state bucket in the management account, named by `state.bucket` in `bootstrap.yaml` unless its `bucket` input names another: versioned, encrypted, public access blocked, and a policy admitting only the `infraweave-lab-operator` user and the `admin_principal_arns`, over TLS; it keeps its own state too, and is never destroyed |
 | `landing-zone/aws` | every AWS root | the AWS Organization, with all features and no trusted services, which makes the applying account its management account and payer for the lab account; an organizational unit under the organization's root, or `parent_id`, holding one member account, `infraweave-lab`, whose `OrganizationAccountAccessRole` the management account assumes; a destroy closes the account only with `close_on_destroy` |
 | `landing-zone/azure` | every Azure root | nothing: it adopts the existing lab subscription by `subscription_id` and records it and its tenant for the other Azure roots; the subscription holds the cloud tests' resources alone, and a destroy leaves it |
 | `landing-zone/gcp` | every Google root | a project linked to `billing_account`, in `org_id` or `folder_id`, with no default network and the APIs the other roots use enabled; a destroy deletes it only with `delete_on_destroy` |
@@ -41,8 +41,14 @@ application-default login`, an AWS profile, `az login`) and takes the rest
 from a `terraform.tfvars` that stays out of the repository. Its state
 lives in the `state/aws` bucket under `<root>/<cloud>/terraform.tfstate`,
 locked and versioned, which its backend reaches as the `infraweave-lab`
-profile whatever credentials the provider uses; the provider lock files
-are committed, so every machine resolves the same provider builds.
+profile whatever credentials the provider uses. No backend block names
+the bucket, so a lab can name its own: `init` takes it as
+`-backend-config=bucket=<bucket>`, which `bootstrap` passes from its
+`--state-bucket` setting, by default `state.bucket` in `bootstrap.yaml`,
+and which a root run by hand passes too (`terraform init
+-backend-config=bucket=infraweave-lab-tfstate` for this lab). The provider
+lock files are committed, so every machine resolves the same provider
+builds.
 `infraweave-lab bootstrap <root>/<cloud>` applies a root and writes the
 secrets below from its outputs, as `bootstrap.yaml` maps them; the
 [bootstrap runbook](../../../docs/testing/bootstrap.md#runbook) has the
@@ -51,6 +57,7 @@ bucket and how a root is destroyed.
 
 | Root | `terraform.tfvars` |
 |---|---|
+| `state/aws` | `admin_principal_arns`; optionally `bucket`, a second lab's state bucket name |
 | `landing-zone/aws` | `email`, the new account's root user email, unique across AWS; optionally `parent_id` |
 | `landing-zone/azure` | `subscription_id`, the dedicated lab subscription |
 | `landing-zone/gcp` | `project_id`, unique across Google Cloud; `billing_account`; one of `org_id` and `folder_id` |

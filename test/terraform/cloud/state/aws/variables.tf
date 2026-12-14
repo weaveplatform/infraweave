@@ -13,3 +13,14 @@ variable "admin_principal_arns" {
     error_message = "admin_principal_arns must name at least one IAM principal ARN."
   }
 }
+
+variable "bucket" {
+  description = "The state bucket's name, unique across S3, which bootstrap's state-bucket setting and every root's init must name too. Null is state.bucket in ../../bootstrap.yaml."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.bucket == null || can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.bucket))
+    error_message = "bucket must be an S3 bucket name: 3 to 63 lowercase letters, digits, dots and hyphens, starting and ending with a letter or digit."
+  }
+}

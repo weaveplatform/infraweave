@@ -7,6 +7,11 @@
 # environment's secrets a maintainer writes by hand, which bootstrap
 # --check checks and bootstrap never writes. The format and the runbook
 # are in docs/testing/bootstrap.md.
+#
+# state.bucket is the state bucket's default name, and the only file that
+# names it: state/aws's bucket input defaults to it, and bootstrap
+# initializes every root with it unless its state-bucket setting names
+# another lab's bucket.
 state:
   bucket: infraweave-lab-tfstate
   region: eu-north-1

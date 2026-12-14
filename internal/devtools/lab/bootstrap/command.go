@@ -76,6 +76,12 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		"Values: owner/name.\n"+
 		fmt.Sprintf("Default: %s.\n", DefaultRepository)+
 		"When: to bootstrap a fork's environments.")
+	cmd.Flags().String("state-bucket", "", "S3 bucket that holds every one-time root's state: init names it with\n"+
+		"-backend-config=bucket=, and preflight and --check read it.\n"+
+		"Values: an S3 bucket name, the bucket state/aws created.\n"+
+		"Default: state.bucket in "+MappingFile+".\n"+
+		"When: in a second lab, whose state/aws created a bucket of its own name, as S3\n"+
+		"bucket names are global.")
 	cmd.Flags().String("terraform", "", "Terraform executable that applies the root.\n"+
 		"Values: a path, or a name on the PATH.\n"+
 		"Default: terraform on the PATH.\n"+

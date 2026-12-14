@@ -3,9 +3,12 @@ data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}
 
 locals {
-  # Every one-time root's backend block names this bucket literally, as a
-  # backend block takes no variables.
-  bucket = "infraweave-lab-tfstate"
+  # Every one-time root's backend takes this bucket from init's
+  # -backend-config, which bootstrap fills from the same default, the
+  # state.bucket of ../../bootstrap.yaml, so one committed value names the
+  # lab's bucket. S3 bucket names are global, so a second lab sets this
+  # root's bucket input and bootstrap's state-bucket setting to its own name.
+  bucket = coalesce(var.bucket, yamldecode(file("${path.module}/../../bootstrap.yaml")).state.bucket)
   # The IAM user the maintainer's infraweave-lab profile signs in as,
   # created outside Terraform so neither it nor its key is in any state.
   operator_arn = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:user/infraweave-lab-operator"
