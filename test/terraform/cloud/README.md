@@ -35,6 +35,7 @@ it creates.
 | `kek/gcp` | the `gcpkms` KEK and signing live tests, run by a maintainer | a key ring, `infraweave-ci`, with a symmetric CryptoKey, `kek`, an `EC_SIGN_P256_SHA256` CryptoKey, `signing`, and `RSA_SIGN_PKCS1_3072_SHA256` and `RSA_SIGN_PSS_3072_SHA256` CryptoKeys, `federation-pkcs1` and `federation-pss`, whose versions are destroyed a day after the key is; Cloud KMS never deletes a key ring, so a later apply adopts it |
 | `kek/azure` | the `azurekv` KEK and signing live tests, run by a maintainer | a resource group with a vault that authorizes through Azure RBAC and is purged when destroyed, an RSA key, `kek`, an EC key on P-256, `signing`, an RSA 3072 signing key, `federation`, and Key Vault Crypto Officer on the vault for whoever applies the root |
 | `kek/aws` | the `awskms` signing live test, run by a maintainer | an `ECC_NIST_P256` and an `RSA_3072` KMS key for `SIGN_VERIFY`, each deleted seven days after it is destroyed |
+| `reaper-identity/azure` | the cloud resource reaper, from `main` in the `cloud-cleanup` environment | a user-assigned identity, `infraweave-lab-reaper`, in a resource group of its own, whose federated credential admits only the repository's `cloud-cleanup` environment; Reader on the subscription, a custom role that reads and deletes only in `run_resource_group_names` (`workers-identity/azure`'s worker and platform groups, never a `-ci-rg` group) and never deletes a lock, and a second that deletes only the A, CNAME and TXT record sets of the lab zone; see [its README](reaper-identity/azure/README.md) for why the scope, not the owner tag, is the limit |
 
 Each root signs in with its provider's own credentials (`gcloud auth
 application-default login`, an AWS profile, `az login`) and takes the rest
@@ -66,6 +67,7 @@ bucket and how a root is destroyed.
 | Google roots | `project_id`, `landing-zone/gcp`'s `project_id` |
 | `budget-alerts/azure` | `subscription_id`, `landing-zone/azure`'s `subscription_id`; `notification_emails`; optionally `monthly_limit`, in the subscription's billing currency |
 | `dns/aws` | also `child_zones`: `{ azure = <dns/azure's name_servers>, gcp = <dns/gcp's name_servers> }` |
+| `reaper-identity/azure` | also `run_resource_group_names`, `lab_dns_zone_id`, `workers_resource_group_name` and `workers_location`, from `workers-identity/azure`'s and `dns/azure`'s outputs, as [its README](reaper-identity/azure/README.md) lists |
 
 `budget-alerts/aws` is the spend backstop behind a run's own cleanup: a monthly budget (50 USD) and a daily budget (15 USD) on the lab account that e-mail the addresses in its `terraform.tfvars` at 50, 80 and 100 percent of actual spend and at 100 percent of forecast spend. The daily budget is the one that reports a cluster or NAT gateway left running. Budgets only notify; nothing is stopped or deleted.
 

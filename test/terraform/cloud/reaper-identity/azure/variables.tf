@@ -1,0 +1,54 @@
+variable "subscription_id" {
+  description = "The dedicated lab subscription the reaper reads and cleans: landing-zone/azure's subscription_id output. It has no default so the root never applies into a subscription nobody named."
+  type        = string
+}
+
+variable "location" {
+  description = "The region of the reaper identity's own resource group."
+  type        = string
+  default     = "uksouth"
+}
+
+variable "subject" {
+  description = "The token subject that may sign in as the identity: the repository's immutable prefix (owner and repository IDs) and the cloud-cleanup environment, whose deployment branch rule admits main alone."
+  type        = string
+  default     = "repo:weaveplatform@336817058/infraweave@1436683462:environment:cloud-cleanup"
+}
+
+variable "run_resource_group_names" {
+  description = "The resource groups that hold nothing but cloud runs' resources, where the reaper may delete: workers-identity/azure's resource_group_name and platform_resource_group_name outputs."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.run_resource_group_names) > 0
+    error_message = "run_resource_group_names must name at least one resource group."
+  }
+
+  # The one-time roots keep their identities, vaults and accounts in
+  # groups named *-ci-rg; a delete right there would let the reaper
+  # remove what every later run signs in with.
+  validation {
+    condition     = !anytrue([for name in var.run_resource_group_names : endswith(lower(name), "-ci-rg")])
+    error_message = "run_resource_group_names must not name a one-time root's *-ci-rg group."
+  }
+}
+
+variable "lab_dns_zone_id" {
+  description = "The resource ID of dns/azure's zone, whose A, CNAME and TXT record sets the reaper may delete."
+  type        = string
+
+  validation {
+    condition     = can(regex("(?i)^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft\\.Network/dnszones/[^/]+$", var.lab_dns_zone_id))
+    error_message = "lab_dns_zone_id must be the resource ID of a public DNS zone."
+  }
+}
+
+variable "workers_resource_group_name" {
+  description = "The worker stages' resource group, which the reaper's identifiers name: workers-identity/azure's resource_group_name output."
+  type        = string
+}
+
+variable "workers_location" {
+  description = "The worker stages' region, which the reaper's identifiers name: workers-identity/azure's location output."
+  type        = string
+}

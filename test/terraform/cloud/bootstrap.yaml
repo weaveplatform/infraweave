@@ -117,6 +117,16 @@ roots:
       INFRAWEAVE_TEST_GCPKMS_FEDERATION_PKCS1_KEY: federation_pkcs1_key
       INFRAWEAVE_TEST_GCPKMS_FEDERATION_PSS_KEY: federation_pss_key
 
+  - name: reaper-identity/azure
+    key: reaper-identity/azure/terraform.tfstate
+    requires: [landing-zone/azure, dns/azure, workers-identity/azure]
+    environment: cloud-cleanup
+    secrets:
+      REAPER_AZURE_CLIENT_ID: client_id
+      REAPER_AZURE_TENANT_ID: tenant_id
+      REAPER_AZURE_SUBSCRIPTION_ID: subscription_id
+      REAPER_AZURE_IDENTIFIERS: identifiers
+
   # The spend backstop: budgets that e-mail the maintainer.
   - name: budget-alerts/aws
     key: budget-alerts/aws/terraform.tfstate

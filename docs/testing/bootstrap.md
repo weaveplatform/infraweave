@@ -14,6 +14,7 @@ committed roots, and feed their secrets. The one-time roots under
 | `workers-identity/<cloud>` | the CI identity the `managed-cloud-platform` environment federates to and, on AWS, the run-state role | the `WORKERS_*` secrets |
 | `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `object-storage-drivers` |
 | `kek/<cloud>` | the KEK and signing keys | the `key-encryption-keys` environment's `INFRAWEAVE_TEST_*` secrets |
+| `reaper-identity/azure` | the reaper's identity, trusted only by `cloud-cleanup`: Reader on the subscription, deletes only in the run resource groups and the A, CNAME and TXT record sets of the zone | the `REAPER_AZURE_*` secrets of `cloud-cleanup` |
 | `budget-alerts/<cloud>` | budgets that alert the maintainer on the dedicated account's spend | nothing reads it |
 
 ## Trigger and cadence
@@ -245,6 +246,27 @@ WORKERS_AWS_INPUTS --env managed-cloud-platform < inputs.json`.
 
 `budget-alerts/azure` needs the same kind of `terraform.tfvars`: `subscription_id`, the dedicated subscription's `landing-zone/azure` `subscription_id` output, and `notification_emails`; `monthly_limit` is set there too when the subscription bills in another currency. Before the apply, `az account show --subscription <subscription_id> --query name` must name the dedicated infraweave subscription: the root applies into whatever subscription it is given. It writes no secret. Azure has no daily budget grain, so this monthly budget and the reaper are the Azure backstop.
 `budget-alerts/gcp` needs `billing_account` (the billing account's ID), `project_id` and `project_number` from `landing-zone/gcp`'s outputs, and the notification addresses (`notification_emails`, at most five) in its `terraform.tfvars`. The budget is created in the billing account, so the maintainer applies it with `roles/billing.costsManager` on that account. It writes no secret.
+
+`reaper-identity/azure` follows `dns/azure` and `workers-identity/azure`
+and needs the `cloud-cleanup` environment. Its `terraform.tfvars` takes
+`subscription_id`; `run_resource_group_names`, `workers-identity/azure`'s
+`resource_group_name` and `platform_resource_group_name`;
+`lab_dns_zone_id`, the resource ID of `dns/azure`'s zone
+(`az network dns zone show -g <resource group> -n <zone> --query id -o tsv`
+with `dns/azure`'s `dns_zone`); and `workers_resource_group_name` and
+`workers_location`, `workers-identity/azure`'s `resource_group_name` and
+`location`. The maintainer applies it signed in to the subscription as an
+Owner, since it creates role definitions and assignments:
+
+```sh
+infraweave-lab bootstrap reaper-identity/azure --directory ~/infraweave-lab-bootstrap/reaper-identity-azure
+infraweave-lab bootstrap --check reaper-identity/azure
+az role assignment list --assignee <REAPER_AZURE_CLIENT_ID> --all --query '[].{role:roleDefinitionName,scope:scope}' -o tsv
+```
+
+The last command lists `Reader` at the subscription, the delete role at
+each run resource group and the record role at the zone, and nothing
+else.
 
 **Destroying a root.** There is no destroy command. A maintainer
 destroys a root by hand, in the reverse of the order above:
