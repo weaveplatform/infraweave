@@ -190,11 +190,21 @@ func (m smoker) serve(ctx context.Context, reference, platform string, ready tim
 	db := name + "-db"
 	defer func() {
 		cleanup := context.WithoutCancel(ctx)
+		// The smoke test's own failure comes first; a log that cannot be
+		// printed or a container or network that cannot be removed joins
+		// it, and fails a smoke test that otherwise passed, since it would
+		// leave the daemon holding what the next run competes with.
 		if err != nil {
-			m.quiet(cleanup, t.Stderr, "logs", "--tail", logLines, name)
+			if e := m.quiet(cleanup, t.Stderr, "logs", "--tail", logLines, name); e != nil {
+				err = errors.Join(err, fmt.Errorf("%w: print the server's log: %w", ErrImage, e))
+			}
 		}
-		m.quiet(cleanup, nil, "rm", "--force", "--volumes", name, db)
-		m.quiet(cleanup, nil, "network", "rm", name)
+		if e := m.quiet(cleanup, nil, "rm", "--force", "--volumes", name, db); e != nil {
+			err = errors.Join(err, fmt.Errorf("%w: remove containers %s and %s: %w", ErrImage, name, db, e))
+		}
+		if e := m.quiet(cleanup, nil, "network", "rm", name); e != nil {
+			err = errors.Join(err, fmt.Errorf("%w: remove network %s: %w", ErrImage, name, e))
+		}
 	}()
 	if err := writeConfig(dir, "postgres://postgres:"+password+"@"+db+":5432/infraweave?sslmode=disable"); err != nil {
 		return err

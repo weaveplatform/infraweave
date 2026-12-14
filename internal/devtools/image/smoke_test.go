@@ -305,6 +305,33 @@ func TestUnitSmokeServerRefusesANonZeroExitOnSIGTERM(t *testing.T) {
 	cleanedUp(t, lines, true)
 }
 
+func TestUnitSmokeServerReportsACleanupThatFails(t *testing.T) {
+	for name, tc := range map[string]struct {
+		fail, exitCode string
+		want           []string
+	}{
+		"containers left after a pass": {"docker rm", "0", []string{"remove containers infraweave-smoke-"}},
+		"network left after a pass":    {"docker network rm", "0", []string{"remove network infraweave-smoke-"}},
+		"no log after a failure":       {"docker logs", "137", []string{"the server exited 137 on SIGTERM", "print the server's log"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDockerFake(t)
+			d.fail, d.exitCode = tc.fail, tc.exitCode
+			s := &server{issuer: SmokeURL}
+			m := fastSmoker(d.tools(t.TempDir(), nil, nil), s.start(t, d))
+			_, lines, err := failedSmoke(t, t.Context(), d, m, serverSettings())
+			for _, want := range tc.want {
+				if !errors.Is(err, ErrImage) || !strings.Contains(err.Error(), want) {
+					t.Errorf("Smoke = %v; want %q", err, want)
+				}
+			}
+			if countPrefix(lines, "docker rm --force --volumes") != 1 || countPrefix(lines, "docker network rm") != 1 {
+				t.Errorf("a failed step stopped the cleanup:\n%s", strings.Join(lines, "\n"))
+			}
+		})
+	}
+}
+
 func TestUnitServerConfigKeepsTheListenerDefaults(t *testing.T) {
 	dsn := "postgres://u:p@db:5432/infraweave"
 	want := map[string]any{
