@@ -96,7 +96,7 @@ jobs:
         run: |
           for platform in linux/amd64 linux/arm64; do
             docker pull --platform "$platform" "$reference"
-            python3 deploy/infraweave-image/build.py smoke "$reference" --platform "$platform" --version "$VERSION"
+            "$RUNNER_TEMP/bin/infraweave-image" smoke worker "$reference" --platform "$platform" --version "$VERSION"
           done
       - name: Package and push the chart pinned to the image
         env:
@@ -126,7 +126,7 @@ jobs:
             done
             [ "$public" = true ]
           done
-          python3 deploy/infraweave-image/build.py verify "$reference" --context dist
+          "$RUNNER_TEMP/bin/infraweave-image" verify worker "$reference" --binaries dist
       - name: Sign and verify the image and chart with this workflow's OIDC identity
         run: |
           identity="https://github.com/$GITHUB_REPOSITORY/.github/workflows/worker-artifacts.yml@refs/heads/main"
@@ -140,7 +140,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          python3 deploy/infraweave-image/build.py manifest --version "$VERSION" --image "$reference" --context dist \
+          "$RUNNER_TEMP/bin/infraweave-image" manifest worker --version "$VERSION" --image "$reference" --binaries dist \
             --chart-source "$CHARTS/infraweave-workers" --chart-digest "$chart_digest" \
             --chart-package "charts/infraweave-workers-$VERSION.tgz" --out worker-artifacts.json
           cat worker-artifacts.json

@@ -1,0 +1,33 @@
+{
+  "binaries": {
+    "linux/amd64": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "linux/arm64": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "bootstrap_image": "ghcr.io/weaveplatform/infraweave-worker@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "chart": {
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "sha256": "sha256:cc57fc1903e444cf6a726490b43b27ee9f87facc037f86872201847c565b45fb",
+    "source": "oci://ghcr.io/weaveplatform/charts/infraweave-workers",
+    "version": "0.1.0"
+  },
+  "controller_image": "ghcr.io/weaveplatform/infraweave-worker@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "fips": {
+    "build": "GOFIPS140=certified",
+    "default_mode": "on"
+  },
+  "kind": "worker-artifacts",
+  "platforms": {
+    "linux/amd64": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "linux/arm64": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "revision": "abc",
+  "runner_images": {
+    "terraform": "ghcr.io/weaveplatform/infraweave-runner-terraform@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "schema": 1,
+  "signature": {
+    "identity": "https://github.com/weaveplatform/infraweave/.github/workflows/worker-artifacts.yml@refs/heads/main",
+    "issuer": "https://token.actions.githubusercontent.com"
+  },
+  "version": "0.1.0"
+}
