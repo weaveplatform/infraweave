@@ -15,6 +15,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/azuredevops"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog/calllogtest"
 )
 
 type callLines struct {
@@ -40,11 +41,7 @@ func callServer(t *testing.T) (*httptest.Server, *x509.CertPool) {
 	t.Helper()
 	r := chi.NewRouter()
 	r.Get("/org/_apis/projects", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("{}")) })
-	r.Get("/org/Platform/_apis/git/repositories/infra", func(w http.ResponseWriter, req *http.Request) {
-		select {
-		case <-time.After(100 * time.Millisecond):
-		case <-req.Context().Done():
-		}
+	r.Get("/org/Platform/_apis/git/repositories/infra", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("{}"))
 	})
 	r.Get("/org/Platform/_apis/git/repositories/infra/refs", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
@@ -70,12 +67,17 @@ func TestUnitCallLogNamesSlowAndFailedCalls(t *testing.T) {
 		{"failed", "/Platform/_apis/git/repositories/infra/refs", `operation="GET /{project}/_apis/git/repositories/{repository}/refs" status=502`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			took := time.Duration(0)
+			if c.name == "slow" {
+				took = time.Second
+			}
 			var out callLines
 			p := azuredevops.NewOver(calllog.Transport{
 				Provider: "AZURE_DEVOPS",
 				Log:      slog.New(slog.NewTextHandler(&out, nil)),
 				Next:     trusting(pool),
 				Slow:     50 * time.Millisecond,
+				Clock:    calllogtest.Elapsing(took),
 			})
 			_ = p.Send(t.Context(), in, c.rel)
 			got := out.String()

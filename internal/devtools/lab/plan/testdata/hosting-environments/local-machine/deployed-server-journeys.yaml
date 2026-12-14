@@ -1,3 +1,4 @@
+runTriggerCadence: pull-request
 target: deployed
 provisionedTestInfrastructure: local-docker-services
 terraformRoots:

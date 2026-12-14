@@ -10,8 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
@@ -160,12 +162,21 @@ func (p Provider) Start(ctx context.Context, h hostedvcsproviders.Host) error {
 	}
 	// gitlab-ctl restart acts on its first service alone.
 	for _, service := range []string{"puma", "sidekiq"} {
-		if err := hostedvcsproviders.Docker(ctx, h, readyBound, nil, nil,
-			"exec", name, "gitlab-ctl", "restart", service); err != nil {
+		err := hostedvcsproviders.Docker(ctx, h, readyBound, nil, nil,
+			"exec", name, "gitlab-ctl", "restart", service)
+		if err != nil && !restartTimedOut(err) {
 			return err
 		}
 	}
 	return p.signIn(ctx, h, th, name)
+}
+
+// restartTimedOut reports whether err is a gitlab-ctl restart that exited
+// non-zero because runit's wait for the service timed out. runit prints
+// "timeout: run: <service>: (pid N) Ns, got TERM" and exits 1, and the
+// service is still being restarted: signIn bounds the wait for it.
+func restartTimedOut(err error) bool {
+	return errors.Is(err, command.ErrExit) && strings.Contains(err.Error(), "timeout: run: ")
 }
 
 // signIn waits until GitLab's sign-in page answers 200.

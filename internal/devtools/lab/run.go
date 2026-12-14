@@ -137,6 +137,11 @@ func registry(c *Config, root string) *testinfrastructure.Registry {
 	return &r
 }
 
+// VersionControlProviders are the IDs of the providers hosted-vcs-providers
+// reaches, in the registry's order, as each one's
+// @version-control-provider: tag names it.
+func VersionControlProviders() []string { return vcsProviders().Names() }
+
 // vcsProviders are the providers hosted-vcs-providers runs the vcs suite
 // against; a new provider is its package and one line here.
 func vcsProviders() *hostedvcsproviders.Registry {

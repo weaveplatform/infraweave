@@ -157,10 +157,9 @@ else
 		mkdir -p $(COVER_DIR); \
 		$(LAB) plan > $(COVER_DIR)/plan.json; \
 		plan=$(COVER_DIR)/plan.json; \
-		jq -r 'if .everything then "make accept: the plan selects everything, under rule \(.everything.rule): \(.everything.detail)" \
-			else "make accept: the plan selects \(.features.parallelJobPartitions | length) parallel job partitions: \([.features.parallelJobPartitions[].name] | join(", "))" end' "$$plan"; \
+		$(LAB) plan --read "$$plan" --format text; \
 	fi; \
-	for p in $$($(LAB) matrix $${plan:+--plan "$$plan"} | jq -r '.include[].parallelJobPartition'); do \
+	for p in $$($(LAB) matrix parallel-job-partitions --names $${plan:+--plan "$$plan"}); do \
 		$(LAB) run --hosting-environment local-machine --capability-profile product-feature-acceptance \
 			--parallel-job-partition "$$p" $(LAB_FIPS) $${plan:+--plan "$$plan"}; \
 		mv $(COVER_DIR)/accept $(COVER_DIR)/accept-$$p; \

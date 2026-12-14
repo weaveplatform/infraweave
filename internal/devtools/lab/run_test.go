@@ -3,6 +3,7 @@ package lab
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -561,19 +562,46 @@ func TestUnitTheSummaryLineSaysHowTheRunEnded(t *testing.T) {
 // versionControlProviderJob is the part of vcs-provider-integration.yml's
 // vcs-provider-integration job the registry decides.
 type versionControlProviderJob struct {
-	Strategy struct {
-		Matrix struct {
-			VersionControlProvider []string `yaml:"versionControlProvider"`
-		} `yaml:"matrix"`
-	} `yaml:"strategy"`
 	Env map[string]string `yaml:"env"`
 }
 
-// vcs-provider-integration.yml runs a leg for each version control provider
-// the registry lists, in its order, and sets each provider's prerequisites
-// from the hosted-vcs-providers environment's secret, for a credential, or
-// variable that its spec names.
-func TestUnitTheVersionControlProviderMatrixIsTheRegistry(t *testing.T) {
+// matrix version-control-providers prints a run for each version control
+// provider the registry holds, in its order, optional as the capability
+// profile file lists it; vcs-provider-integration.yml's provider job runs
+// that matrix.
+func TestUnitVersionControlProviderMatrixIsTheRegistry(t *testing.T) {
+	out, errOut, code := run(t, "matrix", "version-control-providers", "--hosting-environment", "local-machine",
+		"--capability-profile", "vcs-provider-integration")
+	var m struct {
+		Include []plan.VersionControlProviderJob `json:"include"`
+	}
+	if err := json.Unmarshal([]byte(out), &m); code != 0 || err != nil {
+		t.Fatalf("matrix version-control-providers (%d, %v): %s %s", code, err, out, errOut)
+	}
+	d, err := capabilityprofile.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	vcs, err := d.Definition(capabilityprofile.HostingEnvironmentLocalMachine, "vcs-provider-integration")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(m.Include))
+	for _, j := range m.Include {
+		names = append(names, j.VersionControlProvider)
+		if j.Optional != slices.Contains(vcs.OptionalVersionControlProviders, j.VersionControlProvider) {
+			t.Errorf("%s optional = %t; the capability profile file lists %v", j.VersionControlProvider, j.Optional, vcs.OptionalVersionControlProviders)
+		}
+	}
+	if want := vcsProviders().Names(); !slices.Equal(names, want) {
+		t.Errorf("the matrix runs %v; the registry's providers %v", names, want)
+	}
+}
+
+// vcs-provider-integration.yml's provider job sets each provider's
+// prerequisites from the hosted-vcs-providers environment's secret, for a
+// credential, or variable that its spec names.
+func TestUnitVersionControlProviderJobSetsEveryPrerequisite(t *testing.T) {
 	raw, err := repofiles.Read(t, ".github/workflows/vcs-provider-integration.yml")
 	if err != nil {
 		t.Fatal(err)
@@ -589,9 +617,6 @@ func TestUnitTheVersionControlProviderMatrixIsTheRegistry(t *testing.T) {
 		t.Fatal("vcs-provider-integration.yml has no vcs-provider-integration job")
 	}
 	registry := vcsProviders()
-	if got := job.Strategy.Matrix.VersionControlProvider; !slices.Equal(got, registry.Names()) {
-		t.Errorf("vcs-provider-integration.yml's legs %v; the registry's providers %v", got, registry.Names())
-	}
 	for _, p := range registry.Providers() {
 		for _, q := range p.Spec().Prerequisites {
 			kind := "vars"

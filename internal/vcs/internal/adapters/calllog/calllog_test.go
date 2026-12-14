@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog/calllogtest"
 )
 
 // token is a credential a request carries in its header and query; no
@@ -43,11 +45,7 @@ func provider(t *testing.T) *httptest.Server {
 	r.Get("/repos/{repo}/missing", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) })
 	r.Get("/repos/{repo}/limited", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTooManyRequests) })
 	r.Get("/repos/{repo}/broken", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
-	r.Get("/repos/{repo}/slow", func(w http.ResponseWriter, req *http.Request) {
-		select {
-		case <-time.After(100 * time.Millisecond):
-		case <-req.Context().Done():
-		}
+	r.Get("/repos/{repo}/slow", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
 	srv := httptest.NewServer(r)
@@ -95,12 +93,17 @@ func TestUnitTransportLogsSlowAndFailedCalls(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
+			took := time.Duration(0)
+			if c.name == "slow" {
+				took = time.Second
+			}
 			var out lines
 			tr := Transport{
 				Provider: "BITBUCKET_CLOUD",
 				Log:      slog.New(slog.NewTextHandler(&out, nil)),
 				Next:     http.DefaultTransport,
 				Slow:     50 * time.Millisecond,
+				Clock:    calllogtest.Elapsing(took),
 			}
 			send(t, tr, c.url, c.op)
 			got := out.String()
