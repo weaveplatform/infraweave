@@ -50,14 +50,7 @@ func fixtureConfig(t *testing.T) *config {
 		timingsWorkflows:        []string{"nightly.yml"},
 		versionControlProviders: []string{"github", "gitlab"},
 		testedWorkflows:         []string{"gate.yml", "own.yml", "cloud.yml"},
-		exact: exactValues{
-			coverPaths:        map[string]string{"product-feature-acceptance": "cover/accept", "go-acceptance-packages": "cover/go-acceptance-packages"},
-			runDirectories:    map[string]string{"product-feature-acceptance": `"$RUNNER_TEMP/lab"`, "go-acceptance-packages": `"$RUNNER_TEMP/lab"`, "fips-tests": `"$RUNNER_TEMP/lab"`},
-			packNames:         map[string]string{"unit": "unit", "go-acceptance-packages": "native", "fips-unit": "unit", "fips-tests": "${{ matrix.shard }}"},
-			progressDirectory: "test/acceptance/out",
-			parityPattern:     "cover-local-machine-product-feature-acceptance-*",
-			absentWorkflows:   []string{"auto-merge.yml"},
-		},
+		exact:                   gateExact,
 	}
 }
 
