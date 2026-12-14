@@ -1,4 +1,4 @@
-# Cloud bootstrap
+| `dns/aws`, `workers-identity/aws`, `reaper-identity/aws`, `objectstore/aws`, `kek/aws` |# Cloud bootstrap
 
 ## What it proves
 
@@ -12,6 +12,7 @@ committed roots, and feed their secrets. The one-time roots under
 | `landing-zone/<cloud>` | the dedicated AWS account in the Organization, Azure subscription or Google project | every other root's account input |
 | `dns/<cloud>` | the DNS zones under `infraweave-lab.weaveplatform.run` | the cloud deployments' zone inputs |
 | `workers-identity/<cloud>` | the CI identity the `managed-cloud-platform` environment federates to and, on AWS, the run-state role | the `WORKERS_*` secrets |
+| `reaper-identity/<cloud>` | the reaper's identity, which reads the dedicated account's inventory and deletes only owner-tagged resources, and on AWS assumes the run-state role | the `REAPER_*` secrets of `cloud-cleanup` |
 | `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `object-storage-drivers` |
 | `kek/<cloud>` | the KEK and signing keys | the `key-encryption-keys` environment's `INFRAWEAVE_TEST_*` secrets |
 | `budget-alerts/<cloud>` | budgets that alert the maintainer on the dedicated account's spend | nothing reads it |
@@ -100,8 +101,8 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   `state/aws`'s.
 - **GitHub.** The maintainer's `gh` login, with the right to write the
   repository's environment secrets, and the environments
-  `managed-cloud-platform`, `object-storage-drivers` and
-  `key-encryption-keys`.
+  `managed-cloud-platform`, `object-storage-drivers`,
+  `key-encryption-keys` and `cloud-cleanup`.
 
 ## Entry point
 
@@ -225,7 +226,16 @@ for b in main 'cloud-run/*'; do
 done
 ```
 
-`cloud-cleanup`, the reaper's environment, admits `main` alone.
+`cloud-cleanup`, the reaper's environment, admits `main` alone and has no
+reviewer, because the reaper runs unattended, which is why its identities
+can only delete:
+
+```sh
+gh api -X PUT repos/weaveplatform/infraweave/environments/cloud-cleanup \
+  -F 'deployment_branch_policy[protected_branches]=false' \
+  -F 'deployment_branch_policy[custom_branch_policies]=true'
+gh api -X POST repos/weaveplatform/infraweave/environments/cloud-cleanup/deployment-branch-policies -f name=main
+```
 
 **5. Applying and writing the secrets.** For each root, in order, with
 its credentials above:
@@ -237,6 +247,7 @@ infraweave-lab bootstrap budget-alerts/azure --directory ~/infraweave-lab-bootst
 infraweave-lab bootstrap budget-alerts/gcp --directory ~/infraweave-lab-bootstrap/budget-alerts-gcp
 infraweave-lab bootstrap objectstore/aws  --directory ~/infraweave-lab-bootstrap/objectstore-aws
 AWS_PROFILE=<management administrator> infraweave-lab bootstrap state/aws --directory ~/infraweave-lab-bootstrap/state-aws
+AWS_PROFILE=infraweave-lab infraweave-lab bootstrap reaper-identity/aws --directory ~/infraweave-lab-bootstrap/reaper-identity-aws
 infraweave-lab bootstrap --check
 ```
 

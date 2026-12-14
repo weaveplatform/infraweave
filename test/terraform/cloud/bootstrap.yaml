@@ -71,6 +71,18 @@ roots:
     key: state/aws/terraform.tfstate
     requires: [workers-identity/aws]
 
+  # The reaper's identity, in an environment that admits main alone and
+  # has no reviewer, so the identity can only read and delete.
+  - name: reaper-identity/aws
+    key: reaper-identity/aws/terraform.tfstate
+    requires: [landing-zone/aws, dns/aws, workers-identity/aws]
+    environment: cloud-cleanup
+    secrets:
+      REAPER_AWS_ROLE: role_arn
+      REAPER_AWS_REGION: region
+      REAPER_AWS_IDENTIFIERS: identifiers
+      REAPER_AWS_RUN_STATE_ROLE: run_state_role_arn
+
   - name: objectstore/aws
     key: objectstore/aws/terraform.tfstate
     requires: [landing-zone/aws, workers-identity/aws]

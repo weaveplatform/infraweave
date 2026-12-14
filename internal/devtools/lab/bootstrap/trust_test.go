@@ -49,6 +49,7 @@ var cloudTrust = []trustRow{
 	{"workers-identity/aws", "managed-cloud-platform", subjectOnly},
 	{"workers-identity/azure", "managed-cloud-platform", subjectOnly},
 	{"workers-identity/gcp", "managed-cloud-platform", mainAndCloudRun},
+	{"reaper-identity/aws", "cloud-cleanup", subjectOnly},
 }
 
 type trustRow struct {
