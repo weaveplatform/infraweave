@@ -407,6 +407,7 @@ func TestUnitCloudTrustCheckRefusesAMainOnlyTrustThatAdmitsMore(t *testing.T) {
 		}
 	}
 }
+
 // countOtherStringLike counts the condition blocks in body, at any depth,
 // whose test is the literal StringLike, whose variable is a literal key
 // that is not one of GitHub's token claims, and that no block with a
