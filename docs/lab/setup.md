@@ -648,9 +648,22 @@ per API to add. Type `landing-zone/gcp`.
   `gcloud auth application-default set-quota-project "$GCP_PROJECT_ID"`
   once the project exists, then bootstrap again.
 
+From here on, every Google Cloud root's `project_id` comes from this
+root's output, never from gcloud's default project. When gcloud can reach
+more than one project, a root whose file names the wrong one applies there
+without complaint. Set both values from the state, and confirm the project
+is the one you meant:
+
 ```sh
+export GCP_PROJECT_ID=$(lab_output landing-zone/gcp project_id)
 export GCP_PROJECT_NUMBER=$(lab_output landing-zone/gcp project_number)
+gcloud projects list --format='table(projectId,name,projectNumber)'
+grep -H project_id test/terraform/cloud/*/gcp/terraform.tfvars
 ```
+
+**Expected:** `$GCP_PROJECT_ID` and `$GCP_PROJECT_NUMBER` match one row of
+the list. Every `project_id` the `grep` prints is `$GCP_PROJECT_ID`. Run
+the `grep` again before each Google Cloud root you bootstrap.
 
 ## Phase 4: DNS and budgets
 
@@ -1257,6 +1270,83 @@ account, delete the backup:
 aws s3 rm s3://infraweave-lab-tfstate/objectstore/aws/terraform.tfstate.backup --profile infraweave-lab --region eu-north-1
 ```
 
+### 8.5 Recovering a Google Cloud root applied into the wrong project
+
+**What:** moves aside the state of a Google Cloud root whose resources sit
+in another project, and rebuilds it in the landing zone's project.
+**When:** when a root's resources are in a project other than
+`landing-zone/gcp`'s `project_id`, for example after its
+`terraform.tfvars` named gcloud's default project.
+**Why:** a plan doesn't reveal this. Refresh reads each resource by its
+full ID, which includes the project, so a changed `project_id` doesn't
+show as drift. In `objectstore/gcp`, the plan might show only the two
+`google_storage_bucket_iam_member` adds. The apply then fails with
+`Error 400: Role (projects/<other-project>/roles/...) does not exist in the
+resource's hierarchy`, because a bucket can only be granted custom roles
+from its own project.
+
+**Detect.** List the project and ID of every resource the root's state
+manages. Each one should name `$GCP_PROJECT_ID`:
+
+```sh
+aws s3 cp s3://infraweave-lab-tfstate/objectstore/gcp/terraform.tfstate - --profile infraweave-lab --region eu-north-1 | jq -r '.resources[] | select(.mode == "managed") | "\(.type).\(.name)" as $r | .instances[] | "\($r) \(.attributes.project) \(.attributes.id)"'
+```
+
+**Recover.** Set the wrong project at the top. Replace the value:
+
+```sh
+export WRONG_GCP_PROJECT_ID=example-wrong-project
+```
+
+1. Move the state aside, under a key that names the wrong project:
+
+   ```sh
+   aws s3 mv s3://infraweave-lab-tfstate/objectstore/gcp/terraform.tfstate "s3://infraweave-lab-tfstate/objectstore/gcp/terraform.tfstate.$WRONG_GCP_PROJECT_ID.backup" --profile infraweave-lab --region eu-north-1
+   ```
+
+2. Delete whatever already exists in the right project under the root's
+   fixed names, so the next bootstrap can create it. For `objectstore/gcp`,
+   that is the bucket `$GCP_PROJECT_ID-objectstore-ci`:
+
+   ```sh
+   gcloud storage rm --recursive "gs://$GCP_PROJECT_ID-objectstore-ci"
+   ```
+
+   Run the detect command against the backup to see what else the root
+   left in the right project.
+
+3. Check that the root's `terraform.tfvars` sets `project_id =
+   "$GCP_PROJECT_ID"`, then bootstrap the root again as in Phase 6. With no
+   state, the plan adds everything, this time in the right project.
+
+4. Only after that apply succeeds, delete the old resources in the wrong
+   project by hand: the custom roles, then the service accounts, then the
+   workload identity pool, which takes its provider with it. For
+   `objectstore/gcp`:
+
+   ```sh
+   gcloud iam roles delete infraweaveObjectstoreWriter --project "$WRONG_GCP_PROJECT_ID"
+   gcloud iam roles delete infraweaveObjectstoreDeleter --project "$WRONG_GCP_PROJECT_ID"
+   gcloud iam service-accounts delete "objectstore-ci-writer@$WRONG_GCP_PROJECT_ID.iam.gserviceaccount.com" --project "$WRONG_GCP_PROJECT_ID"
+   gcloud iam service-accounts delete "objectstore-ci-deleter@$WRONG_GCP_PROJECT_ID.iam.gserviceaccount.com" --project "$WRONG_GCP_PROJECT_ID"
+   gcloud iam workload-identity-pools delete infraweave-ci --location global --project "$WRONG_GCP_PROJECT_ID"
+   ```
+
+   Custom roles and workload identity pools are soft-deleted and keep
+   their IDs for a while. That doesn't block the new ones, which live in
+   another project.
+
+5. Delete the backup once nothing is left in the wrong project:
+
+   ```sh
+   aws s3 rm "s3://infraweave-lab-tfstate/objectstore/gcp/terraform.tfstate.$WRONG_GCP_PROJECT_ID.backup" --profile infraweave-lab --region eu-north-1
+   ```
+
+For `kek/gcp`, use the same steps with the key `kek/gcp/terraform.tfstate`.
+Cloud KMS never deletes a key ring or a key. In the wrong project, destroy
+the old keys' versions with `gcloud kms keys versions destroy`, and leave
+the `infraweave-ci` key ring in place.
+
 ## Reference: each root's `terraform.tfvars` and credentials
 
 Every root needs this file, even when it sets nothing that preflight
@@ -1285,6 +1375,10 @@ nothing.
 | `kek/aws` | | `landing_zone_role_arn` | `lab_output landing-zone/aws role_arn` | `AWS_PROFILE=infraweave-lab` |
 | `kek/azure` | `subscription_id` | | `lab_output landing-zone/azure subscription_id` | `az login` |
 | `kek/gcp` | `project_id` | | `lab_output landing-zone/gcp project_id` | application-default credentials |
+
+Every Google Cloud root's `project_id` comes from `landing-zone/gcp`'s
+`project_id` output, never from gcloud's default project. See
+[3.4](#34-landing-zonegcp) and [8.5](#85-recovering-a-google-cloud-root-applied-into-the-wrong-project).
 
 Whatever the provider runs as, every root's backend reads and writes its
 state as the `infraweave-lab` profile, and preflight checks that profile.
