@@ -22,6 +22,7 @@ type front struct {
 	// URL is the public origin, https://127.0.0.1:<port>.
 	URL      string
 	server   *http.Server
+	ln       net.Listener
 	upstream atomic.Pointer[url.URL]
 }
 
@@ -37,7 +38,7 @@ func listen(ctx context.Context, certFile, keyFile string) (*front, error) {
 	if err != nil {
 		return nil, fmt.Errorf("front listener: %w", err)
 	}
-	f := &front{URL: "https://" + ln.Addr().String()}
+	f := &front{URL: "https://" + ln.Addr().String(), ln: ln}
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(f.upstream.Load())
@@ -71,5 +72,10 @@ func (f *front) proxy(address string) {
 }
 
 // close stops the front and every connection it holds; a front already
-// closed stays closed.
-func (f *front) close() { _ = f.server.Close() }
+// closed stays closed. It closes the listener itself: Server.Close closes
+// only listeners Serve has already registered, so a close that beats the
+// serving goroutine would return with the port still accepting.
+func (f *front) close() {
+	_ = f.ln.Close()
+	_ = f.server.Close()
+}
