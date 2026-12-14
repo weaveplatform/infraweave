@@ -1,0 +1,163 @@
+package ci
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+	"github.com/weaveplatform/infraweave/test/repofiles"
+)
+
+// The tests in this file hold the unsettled scheduled workflows, whose
+// runs have no capability profile file yet, to what each run covers.
+
+func repositoryWorkflows(t *testing.T) *Workflows {
+	t.Helper()
+	w, err := Load(repofiles.FS(t, ".github/workflows"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w
+}
+
+// decides finds the changed job's step that runs infraweave-lab changed
+// for job on schedule, returning its command, or "".
+func decides(w *Workflow, job, schedule string) string {
+	for _, s := range w.Job("changed").Steps {
+		if strings.Contains(s.Run, `"$RUNNER_TEMP/bin/infraweave-lab" changed --workflow `+w.File+" --job "+job+" ") &&
+			strings.Contains(s.Run, `--output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"`) &&
+			s.Env["GH_TOKEN"] != "" && (schedule == "" || s.If == "github.event.schedule == '"+schedule+"'") {
+			return s.Run
+		}
+	}
+	return ""
+}
+
+// fullHistory reports whether the changed job checks out every commit,
+// which the diff from the last pass needs.
+func fullHistory(w *Workflow) bool {
+	return slices.ContainsFunc(w.Job("changed").Steps, func(s Step) bool {
+		return strings.HasPrefix(s.Uses, "actions/checkout@") && s.With["fetch-depth"] == "0"
+	})
+}
+
+// postgres-next runs each night and stress each week only when something
+// it covers changed since its last pass, and a dispatched run always runs
+// what it asks for. Stress needs no approval, so it names no environment.
+func TestUnitNightlyJobsRunOnlyWhenWhatTheyCoverChangedSinceTheirLastPass(t *testing.T) {
+	nightly := repositoryWorkflows(t).File("nightly.yml")
+	if !fullHistory(nightly) {
+		t.Error("the change check lacks the history it diffs")
+	}
+	postgres := decides(nightly, "postgres-next", "41 3 * * *")
+	if !strings.Contains(postgres, "--packages ./internal/.../pg") || !strings.Contains(postgres, "--paths test/deps/images.go") {
+		t.Errorf("postgres-next's change check does not cover the store packages and the next major's image: %q", postgres)
+	}
+	stress := decides(nightly, "stress", "17 5 * * 6")
+	partitions := matrixValues(&nightly.Job("stress").Matrix, "partition")
+	if len(partitions) == 0 || !strings.Contains(stress, "--parallel-job-partitions "+strings.Join(partitions, ",")+" ") {
+		t.Errorf("stress's change check does not cover its partitions %v: %q", partitions, stress)
+	}
+	outputs := nightly.Job("changed").Outputs
+	for job, dispatch := range map[string]string{"postgres-next": "!inputs.stress", "stress": "inputs.stress"} {
+		gated := nightly.Job(job)
+		if !slices.Equal(gated.Needs, []string{"changed"}) || gated.If != "needs.changed.outputs."+job+" == 'true'" {
+			t.Errorf("%s runs without the change check: needs %v, if %q", job, gated.Needs, gated.If)
+		}
+		if outputs[job] != "${{ (github.event_name == 'workflow_dispatch' && "+dispatch+") || steps."+job+".outputs.run == 'true' }}" {
+			t.Errorf("%s's decision %q does not run every dispatch", job, outputs[job])
+		}
+	}
+	if nightly.Job("stress").Environment.Kind != 0 {
+		t.Errorf("stress waits for approval in environment %q", nightly.Job("stress").Environment.Value)
+	}
+}
+
+// Nightly runs what pull requests never run: postgres-next and, on
+// Saturdays, stress, after the change check that decides whether each has
+// something to run. Each failure, the change check's included, reaches the
+// issue reporter.
+func TestUnitNightlyRunsOnlyWhatPullRequestsDoNot(t *testing.T) {
+	w := repositoryWorkflows(t)
+	if w.File("quality-gate.yml").Job("postgres-next") != nil {
+		t.Error("the quality gate runs postgres-next, so an upstream PostgreSQL regression fails pull requests")
+	}
+	nightly := w.File("nightly.yml")
+	if got := slices.Sorted(slices.Values(nightly.IDs())); !slices.Equal(got, []string{"changed", "postgres-next", "report", "stress", "timings"}) {
+		t.Errorf("nightly runs %v", got)
+	}
+	if got := slices.Sorted(slices.Values(nightly.Job("report").Needs)); !slices.Equal(got, []string{"changed", "postgres-next", "stress"}) {
+		t.Errorf("the nightly issue reporter needs %v", got)
+	}
+}
+
+// postgres-next runs the parallel job partitions that reach the stores and
+// the Go acceptance packages against the next PostgreSQL major, and keeps
+// the revision it tested.
+func TestUnitNextPostgresPreservesNativeAndIdentityCoverage(t *testing.T) {
+	next := repositoryWorkflows(t).File("nightly.yml").Job("postgres-next")
+	if got := matrixValues(&next.Matrix, "partition"); !slices.Equal(got, []string{"core", "identity", "native"}) {
+		t.Errorf("next PostgreSQL runs partitions %v", got)
+	}
+	if !slices.ContainsFunc(next.Steps, func(s Step) bool {
+		return s.Env["INFRAWEAVE_POSTGRES"] == "next" && s.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1" &&
+			strings.Contains(s.Run, "make accept-go-packages") && strings.Contains(s.Run, "make accept PARALLEL_JOB_PARTITION=")
+	}) {
+		t.Error("next PostgreSQL omits an acceptance workload")
+	}
+	if !slices.ContainsFunc(next.Steps, func(s Step) bool {
+		return s.Shell == "bash" && strings.Contains(s.Run, "git rev-parse HEAD") && strings.Contains(s.Run, "HEAD^{tree}") &&
+			s.Env["PR_HEAD"] != "" && s.Env["PR_BASE"] != ""
+	}) || !slices.ContainsFunc(next.Uploads(), func(s Step) bool {
+		return strings.HasPrefix(s.With["name"], "validation-") && strings.HasSuffix(s.With["path"], "/validation/revision.json")
+	}) {
+		t.Error("postgres-next does not keep the head, base, checkout and tree it tested")
+	}
+}
+
+// Stress runs the parallel job partitions of the workers' Terraform and
+// run paths.
+func TestUnitStressRunsTheWorkerPartitions(t *testing.T) {
+	c, err := capabilityprofile.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, p := range c.Placement().ParallelJobPartitions {
+		if strings.HasPrefix(p.Name, "terraform") || p.Name == "runs" || p.Name == "run-credentials" {
+			want = append(want, p.Name)
+		}
+	}
+	got := matrixValues(&repositoryWorkflows(t).File("nightly.yml").Job("stress").Matrix, "partition")
+	if !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want))) {
+		t.Errorf("stress runs partitions %v, not the workers' %v", got, want)
+	}
+}
+
+// vendors-upstream runs each night only when a release index, as the
+// fixtures trim it, or a reader changed since its last pass; each run
+// keeps the indexes it fetched for the next to compare.
+func TestUnitVendorsUpstreamRunsOnlyWhenAReleaseIndexChanged(t *testing.T) {
+	vendors := repositoryWorkflows(t).File("vendors-upstream.yml")
+	if !fullHistory(vendors) {
+		t.Error("the change check lacks the history it diffs")
+	}
+	check := decides(vendors, "vendors-upstream", "")
+	if !strings.Contains(check, `--inputs "$RUNNER_TEMP/inputs/indexes.json"`) || !strings.Contains(check, "--packages ./internal/vendors/internal/index/...") {
+		t.Errorf("the change check does not compare the indexes and their readers: %q", check)
+	}
+	changed := vendors.Job("changed")
+	if !slices.ContainsFunc(changed.Steps, func(s Step) bool {
+		return strings.Contains(s.Run, `go run ./tools/vendorsfixtures "$RUNNER_TEMP/indexes"`) && strings.Contains(s.Run, "del(.fetched)")
+	}) || !slices.ContainsFunc(changed.Steps, func(s Step) bool {
+		return s.With["name"] == "inputs-vendors-upstream" && s.With["path"] == "${{ runner.temp }}/inputs/indexes.json"
+	}) {
+		t.Error("the run does not keep the indexes it fetched as inputs-vendors-upstream")
+	}
+	contract := vendors.Job("contract")
+	if !slices.Equal(contract.Needs, []string{"changed"}) || contract.If != "needs.changed.outputs.run == 'true'" ||
+		changed.Outputs["run"] != "${{ github.event_name != 'schedule' || steps.fetch.outcome != 'success' || steps.changed.outputs.run == 'true' }}" {
+		t.Errorf("the contract runs without the change check, or skips a dispatch or an unfetchable index: needs %v, if %q", contract.Needs, contract.If)
+	}
+}

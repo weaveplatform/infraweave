@@ -214,6 +214,7 @@ type shown struct {
 	WorkerPoolClouds                []string                  `yaml:"workerPoolClouds,omitempty"`
 	Bounds                          *capabilityprofile.Bounds `yaml:"bounds,omitempty"`
 	OptionalVersionControlProviders []string                  `yaml:"optionalVersionControlProviders,omitempty"`
+	RunTriggerCadence               string                    `yaml:"runTriggerCadence"`
 	Digest                          string                    `yaml:"digest"`
 }
 
@@ -230,7 +231,8 @@ func showCapabilityProfile(cmd *cobra.Command, _ []string) error {
 		HostingEnvironment: d.HostingEnvironment, CapabilityProfile: d.Name, Runs: string(d.Runs), Target: string(d.Target),
 		GherkinPlacement: d.GherkinPlacement, GherkinTagExpression: d.GherkinTagExpression, GherkinFeaturePath: d.GherkinFeaturePath,
 		ProvisionedTestInfrastructure: string(d.ProvisionedTestInfrastructure), TerraformRoots: d.TerraformRoots, WorkerPoolClouds: d.WorkerPoolClouds,
-		Bounds: d.Bounds, OptionalVersionControlProviders: d.OptionalVersionControlProviders, Digest: d.Digest,
+		Bounds: d.Bounds, OptionalVersionControlProviders: d.OptionalVersionControlProviders, RunTriggerCadence: string(d.RunTriggerCadence),
+		Digest: d.Digest,
 	}
 	placement := cat.Placement()
 	for _, p := range placement.Placing() {

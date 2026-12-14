@@ -486,14 +486,15 @@ jobs:
         with:
           name: native
 
-  # The local-machine policy-workflows and kubernetes-worker-execution
-  # capability profiles, each when the plan selects it.
+  # The capability profiles of infraweave-lab matrix capability-profiles,
+  # each when the plan selects it: a step one provisioned test
+  # infrastructure needs runs on that infrastructure's legs alone.
   local-machine-capability-profile:
     name: 'local-machine · ${{ matrix.capabilityProfile }}'
     needs: [plan]
     if: needs.plan.outputs.capability-profiles-any == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.capability-profiles) }}
@@ -536,14 +537,15 @@ jobs:
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
       - name: Prove the cluster's ownership and readiness failure controls
-        if: matrix.suite == 'local-machine/kubernetes-worker-execution'
+        if: matrix.provisionedTestInfrastructure == 'local-k3s-cluster'
         run: '"$RUNNER_TEMP/infraweave-lab" controls kubernetes --directory "$RUNNER_TEMP/infraweave-kubernetes-controls"'
       - name: Run the capability profile on its provisioned test infrastructure
         id: suite
         env:
+          HOSTING_ENVIRONMENT: ${{ matrix.hostingEnvironment }}
           CAPABILITY_PROFILE: ${{ matrix.capabilityProfile }}
         run: |
-          "$RUNNER_TEMP/infraweave-lab" run --hosting-environment local-machine --capability-profile "$CAPABILITY_PROFILE" \
+          "$RUNNER_TEMP/infraweave-lab" run --hosting-environment "$HOSTING_ENVIRONMENT" --capability-profile "$CAPABILITY_PROFILE" \
             --fips --directory "$RUNNER_TEMP/infraweave-lab-$CAPABILITY_PROFILE"
       # A run and the controls remove what they provision on every exit
       # they handle; this removes what a cancelled job left.
@@ -571,6 +573,26 @@ jobs:
             ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/readiness.json
             ${{ runner.temp }}/infraweave-lab-${{ matrix.capabilityProfile }}/cleanup.json
             ${{ runner.temp }}/infraweave-kubernetes-controls/controls.json
+          retention-days: 7
+      - name: Record tested revision
+        if: always()
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/validation"
+          jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
+            --arg checkout "$(git rev-parse HEAD)" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            '{head:$head,base:$base,checkout:$checkout,tree:$tree,run:$run,attempt:$attempt}' \
+            > "$RUNNER_TEMP/validation/revision.json"
+      - name: Upload tested revision
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: validation-local-machine-${{ matrix.capabilityProfile }}
+          path: ${{ runner.temp }}/validation/revision.json
           retention-days: 7
       - name: Upload the capability profile's coverage
         if: steps.suite.outcome == 'success'
@@ -651,6 +673,26 @@ jobs:
             ${{ runner.temp }}/infraweave-deployed/result.json
             ${{ runner.temp }}/infraweave-deployed/readiness.json
             ${{ runner.temp }}/infraweave-deployed/cleanup.json
+          retention-days: 7
+      - name: Record tested revision
+        if: always()
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/validation"
+          jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
+            --arg checkout "$(git rev-parse HEAD)" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            '{head:$head,base:$base,checkout:$checkout,tree:$tree,run:$run,attempt:$attempt}' \
+            > "$RUNNER_TEMP/validation/revision.json"
+      - name: Upload tested revision
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: validation-local-machine-deployed-server-journeys
+          path: ${{ runner.temp }}/validation/revision.json
           retention-days: 7
       - name: Upload deployed-server-journeys' coverage
         if: steps.suite.outcome == 'success'
