@@ -36,8 +36,7 @@ func variablesOf(p *fake.Provider, kind, owner string) map[string]any {
 	case fake.RootHosting:
 		return map[string]any{
 			"ownership": ownership, "provider_name": "fake", "domain_name": "lab.example.test", "operator_keys": []any{},
-			"idp":       map[string]string{"client_id": "c", "client_secret": "s", "user_email": "u", "user_password_bcrypt": "b"},
-			"idp_image": "dex@sha256:aa", "image": "infraweave@sha256:bb",
+			"image": "infraweave@sha256:bb",
 		}
 	case fake.RootCluster:
 		return map[string]any{

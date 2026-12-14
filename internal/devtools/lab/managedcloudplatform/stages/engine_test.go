@@ -13,6 +13,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -272,6 +273,7 @@ func TestUnitApplyRefreshesCredentialsFirst(t *testing.T) {
 func TestUnitApplyHandsTerraformEveryProvidersEnvironmentAndTheBackend(t *testing.T) {
 	r := newRun(t, "east")
 	r.store.backend = func(key, _ string) []string { return []string{"key=" + key + "/terraform.tfstate"} }
+	r.terraform.DeclareBackend(fake.RootCluster, runstate.BackendType)
 	if err := r.apply(t.Context(), clusterStage("east")); err != nil {
 		t.Fatal(err)
 	}

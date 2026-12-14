@@ -139,7 +139,9 @@ func (e *Engine) environment() []string {
 }
 
 // stage creates st's directory and returns the Terraform stage st applies
-// and a teardown destroys, on the backend the store gives it.
+// and a teardown destroys, on the backend the store gives it, whose init
+// refuses a root that declares another: backend "s3" for the S3 store's
+// configuration and backend "local" for the directory store.
 func (e *Engine) stage(st Stage) (*terraform.Stage, error) {
 	if e.Store == nil {
 		return nil, ErrNoStore
@@ -157,6 +159,9 @@ func (e *Engine) stage(st Stage) (*terraform.Stage, error) {
 		return nil, err //nolint:wrapcheck // the caller names the stage
 	}
 	ts.Backend = backend
+	if backend != nil {
+		ts.BackendType = runstate.BackendType
+	}
 	return ts, nil
 }
 

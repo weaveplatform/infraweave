@@ -29,9 +29,9 @@ it creates.
 | `objectstore/gcp` | `object-storage-drivers` | a bucket that deletes objects after a day; a workload identity pool and provider admitting only this repository's `objectstore-cloud.yml` on `main` or a `cloud-run/` branch, in the `object-storage-drivers` environment; writer and deleter service accounts with decision 0020's custom roles |
 | `objectstore/aws` | `object-storage-drivers` | a bucket that deletes objects (and incomplete multipart uploads) after a day; writer and deleter roles with decision 0020's grants, assumable only from the repository's `object-storage-drivers` environment through `workers-identity/aws`'s GitHub OIDC provider |
 | `objectstore/azure` | `object-storage-drivers` | a resource group with a storage account that allows no shared keys and deletes blobs after a day; writer and deleter user-assigned identities with decision 0020's custom roles on the account, whose federated credentials admit only the repository's `object-storage-drivers` environment; nothing is registered in the tenant's directory |
-| `workers-identity/aws` | `cross-cloud-workers` | the account's GitHub OIDC provider, which it alone owns and whose ARN `github_oidc_provider_arn` outputs; a role assumable only from the repository's `managed-cloud-platform` environment, for four-hour sessions, that builds EKS clusters, their VPC networking and log groups, and IAM roles under one path and name prefix that must carry the root's permissions boundary, in one region, and reads the quotas and owner tags preflight and cleanup check; a managed policy lets it apply `platform/aws`'s `iwlab-*` resources, owner-tagged where the service authorizes on tags, and change records in the lab zone; with `google_service_accounts`, an `infraweave-gcp-<name>` role per Google service account of a Google-hosted server or launcher, trusting `accounts.google.com` with that account's unique ID and allowed only to assume `google_assumable_roles`; with `azure_tenant_id`, `azure_application_client_id` and `azure_managed_identities`, an IAM OIDC provider of the tenant's v2.0 issuer listing that application and an `infraweave-azure-<name>` role per managed identity of an Azure-hosted server or launcher, trusting its object ID and allowed only to assume `azure_assumable_roles`; with `entra_web_identity_roles`, the account's outbound identity federation, whose issuer `web_identity_issuer` outputs, and `sts:GetWebIdentityToken` for Entra's audience alone on those roles; and `infraweave-lab-run-state`, the one role that reads, writes and deletes objects under the state bucket's `runs/` prefix and nothing else there, for one-hour sessions, assumable only by the CI role and `infraweave-lab-reaper` |
-| `workers-identity/azure` | `cross-cloud-workers` | a resource group for the worker stages; a user-assigned identity, in a resource group of its own, whose federated credential admits only the repository's `managed-cloud-platform` environment, with Contributor on the worker group, the right to assign AKS's roles there to managed identities, and quota, inventory and cluster reads on the subscription; a second group `platform/azure` builds in, where it is Contributor, defines roles and assigns any but the privileged ones, and DNS Zone Contributor on the lab zone; nothing is registered in the tenant's directory; with `entra_application_object_id`, a federated credential on that existing Entra application per Google-hosted server in `google_service_accounts`, per AWS-hosted server role in `aws_roles` under `aws_web_identity_issuer`, and, with `platform_federation_issuer`, one for a server's own `infraweave.server` assertions, so the server signs in as it with no secret |
-| `workers-identity/gcp` | `cross-cloud-workers` | a workload identity pool and provider admitting only the one workflow file its `workflow` variable names, on `main` or a `cloud-run/` branch in the `managed-cloud-platform` environment; a service account with GKE, network, asset inventory and `platform/gcp` roles on the project that may act only as the node service account and the two platform service accounts the root also creates, and DNS admin on the lab zone |
+| `workers-identity/aws` | `cross-cloud-workers` | the account's GitHub OIDC provider, which it alone owns and whose ARN `github_oidc_provider_arn` outputs; a role assumable only from the repository's `managed-cloud-platform` environment, for four-hour sessions, that builds EKS clusters, their VPC networking and log groups, and IAM roles under one path and name prefix that must carry the root's permissions boundary, in one region, and reads the quotas and owner tags preflight and cleanup check; a managed policy lets it apply `aws`'s `iwlab-*` resources, owner-tagged where the service authorizes on tags, and change records in the lab zone; with `google_service_accounts`, an `infraweave-gcp-<name>` role per Google service account of a Google-hosted server or launcher, trusting `accounts.google.com` with that account's unique ID and allowed only to assume `google_assumable_roles`; with `azure_tenant_id`, `azure_application_client_id` and `azure_managed_identities`, an IAM OIDC provider of the tenant's v2.0 issuer listing that application and an `infraweave-azure-<name>` role per managed identity of an Azure-hosted server or launcher, trusting its object ID and allowed only to assume `azure_assumable_roles`; with `entra_web_identity_roles`, the account's outbound identity federation, whose issuer `web_identity_issuer` outputs, and `sts:GetWebIdentityToken` for Entra's audience alone on those roles; and `infraweave-lab-run-state`, the one role that reads, writes and deletes objects under the state bucket's `runs/` prefix and nothing else there, for one-hour sessions, assumable only by the CI role and `infraweave-lab-reaper` |
+| `workers-identity/azure` | `cross-cloud-workers` | a resource group for the worker stages; a user-assigned identity, in a resource group of its own, whose federated credential admits only the repository's `managed-cloud-platform` environment, with Contributor on the worker group, the right to assign AKS's roles there to managed identities, and quota, inventory and cluster reads on the subscription; a second group `azure` builds in, where it is Contributor, defines roles and assigns any but the privileged ones, and DNS Zone Contributor on the lab zone; nothing is registered in the tenant's directory; with `entra_application_object_id`, a federated credential on that existing Entra application per Google-hosted server in `google_service_accounts`, per AWS-hosted server role in `aws_roles` under `aws_web_identity_issuer`, and, with `platform_federation_issuer`, one for a server's own `infraweave.server` assertions, so the server signs in as it with no secret |
+| `workers-identity/gcp` | `cross-cloud-workers` | a workload identity pool and provider admitting only the one workflow file its `workflow` variable names, on `main` or a `cloud-run/` branch in the `managed-cloud-platform` environment; a service account with GKE, network, asset inventory and `gcp` roles on the project that may act only as the node service account and the platform service account the root also creates, and DNS admin on the lab zone |
 | `reaper-identity/aws` | the reaper, in the `cloud-cleanup` environment | `infraweave-lab-reaper`, a role assumable only from the repository's `cloud-cleanup` environment through `workers-identity/aws`'s GitHub OIDC provider, for two-hour sessions, that reads the account's inventory, deletes only resources carrying `io.infraweave.lab.owner` in one region (and the few kinds AWS cannot condition on a tag, each scoped by region, `iwlab-*` name or the lab zone instead: [the statements](reaper-identity/aws/README.md)), and assumes the run-state role to read and delete run state under `runs/`; it creates nothing |
 | `kek/gcp` | the `gcpkms` KEK and signing live tests, run by a maintainer | a key ring, `infraweave-ci`, with a symmetric CryptoKey, `kek`, an `EC_SIGN_P256_SHA256` CryptoKey, `signing`, and `RSA_SIGN_PKCS1_3072_SHA256` and `RSA_SIGN_PSS_3072_SHA256` CryptoKeys, `federation-pkcs1` and `federation-pss`, whose versions are destroyed a day after the key is; Cloud KMS never deletes a key ring, so a later apply adopts it; a workload identity pool and provider admitting only this repository's `key-encryption-keys` environment, whatever its workflow, and a service account, `infraweave-kek-ci`, with Encrypter/Decrypter on `kek` and Signer/Verifier and Public Key Viewer on the three signing keys, and nothing on the key ring or the project |
 | `kek/azure` | the `azurekv` KEK and signing live tests, run by a maintainer | a resource group with a vault that authorizes through Azure RBAC and is purged when destroyed, an RSA key, `kek`, an EC key on P-256, `signing`, an RSA 3072 signing key, `federation`, and Key Vault Crypto Officer on the vault for whoever applies the root; a user-assigned identity, `infraweave-kek-ci`, whose federated credential admits only the repository's `key-encryption-keys` environment, with Key Vault Crypto User on the vault alone |
@@ -39,9 +39,9 @@ it creates.
 | `reaper-identity/azure` | the cloud resource reaper, from `main` in the `cloud-cleanup` environment | a user-assigned identity, `infraweave-lab-reaper`, in a resource group of its own, whose federated credential admits only the repository's `cloud-cleanup` environment; Reader on the subscription, a custom role that reads and deletes only in `run_resource_group_names` (`workers-identity/azure`'s worker and platform groups, never a `-ci-rg` group) and never deletes a lock, and a second that deletes only the A, CNAME and TXT record sets of the lab zone; see [its README](reaper-identity/azure/README.md) for why the scope, not the owner tag, is the limit |
 | `reaper-identity/gcp` | the cloud resource reaper, from `main` in the `cloud-cleanup` environment | a workload identity pool and provider admitting only this repository's `cloud-resource-reaper.yml` on `main` in the `cloud-cleanup` environment, and no `cloud-run/` branch; a service account, `infraweave-lab-reaper`, with asset inventory and project reads, get, list and delete of the resource types a run creates, bucket and key version deletes that exclude `protected_bucket_names` and `kek/gcp`'s key ring by name, and record set deletes in the lab zone; no create, update or policy-setting permission but `dns.changes.create`; see [its README](reaper-identity/gcp/README.md) for the one-time resources it could still delete |
 
-Each root signs in with its provider's own credentials (`gcloud auth
-application-default login`, an AWS profile, `az login`) and takes the rest
-from a `terraform.tfvars` that stays out of the repository. Its state
+Each one-time root signs in with its provider's own credentials (`gcloud
+auth application-default login`, an AWS profile, `az login`) and takes
+the rest from a `terraform.tfvars` that stays out of the repository. Its state
 lives in the `state/aws` bucket under `<root>/<cloud>/terraform.tfstate`,
 locked and versioned, which its backend reaches as the `infraweave-lab`
 profile whatever credentials the provider uses. No backend block names
@@ -52,6 +52,19 @@ and which a root run by hand passes too (`terraform init
 -backend-config=bucket=infraweave-lab-tfstate` for this lab). The provider
 lock files are committed, so every machine resolves the same provider
 builds.
+
+The nine run roots, `aws`, `azure`, `gcp` and `workers/<cloud>/cluster`
+and `workers/<cloud>/deployment`, declare `backend "s3" {}` too, and only a
+cloud run applies them. `infraweave-lab run` hands each stage, as
+`-backend-config` at `init`, the bucket its `--run-state` names, the key
+`terraform.tfstate` below the stage's `runs/<owner>/hosting/` or
+`runs/<owner>/<cloud>/cluster/` and `pool-deployment/` prefix, the
+region, a lock file beside the state and the role `--run-state-role`
+names, `infraweave-lab-run-state`, the one role that reaches `runs/`. It
+refuses a run root that declares another backend. With a `file:///`
+run-state directory, as the fake cloud's fixture roots use, a root
+declares the local backend.
+
 `infraweave-lab bootstrap <root>/<cloud>` applies a root and writes the
 secrets below from its outputs, as `bootstrap.yaml` maps them; the
 [bootstrap runbook](../../../docs/testing/bootstrap.md#runbook) has the
@@ -110,7 +123,7 @@ account. Its one access key lives only in the maintainer's local CLI
 profile, `infraweave-lab`:
 
 ```sh
-AWS_PROFILE=infraweave-lab terraform plan -out=lab.tfplan   # objectstore/aws, kek/aws, workers-identity/aws, platform/aws
+AWS_PROFILE=infraweave-lab terraform plan -out=lab.tfplan   # objectstore/aws, kek/aws, workers-identity/aws, aws
 ```
 
 An AWS root's provider accepts only credentials that resolve to the
@@ -176,15 +189,15 @@ project roles, and no others, to Kubernetes service accounts through
 Workload Identity Federation for GKE.
 
 The platform roots take the same bounds when the CI identity applies
-them: `platform/aws` takes `stage_scope` as its `role_scope`;
-`platform/azure` takes `platform_resource_group_name` as its
+them: `aws` takes `stage_scope` as its `role_scope`;
+`azure` takes `platform_resource_group_name` as its
 `resource_group_name`, with `register_resource_providers` false;
-`platform/gcp` takes `platform_service_accounts` as its
+`gcp` takes `platform_service_accounts` as its
 `service_accounts` and `platform_network` as its `network`, a network
 that outlives every run because Cloud Run keeps a deleted service's
 egress addresses reserved in its subnet for one to two hours. Each identity changes records only in the zone its
 `lab_zone_id`, `lab_dns_zone_id` or `lab_dns_managed_zone` names, so those
-are set once the `dns/` roots exist. A shared group or pair of accounts
+are set once the `dns/` roots exist. A shared group or service account
 holds one run's platform at a time.
 
 The `kek` roots' outputs are the live tests' variables, which
@@ -249,8 +262,9 @@ identity must match those IDs before mutation. Live applies keep the protected
 environment and maintainer approval requirement from ADR 0020.
 
 A cloud run applies these roots: each cloud's `cluster/` then `deployment/`
-stage under one owner, with private per-stage state, preflight of credentials
-and quota before any apply, and per-cloud cleanup with cloud readback. A run
+stage under one owner, with each stage's state in the S3 backend,
+preflight of credentials and quota before any apply, and per-cloud cleanup
+with cloud readback. A run
 selecting a cloud whose root is not committed here fails preflight rather than
 skipping. The roots have no runnable entry point until
 `infraweave-lab run --hosting-environment <cloud>` exists.

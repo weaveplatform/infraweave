@@ -37,11 +37,10 @@ The residual, the one-time resources in the project the roles can still
 delete:
 
 - `workers-identity/gcp`'s service accounts `infraweave-workers-ci`,
-  `infraweave-workers-node`, `infraweave-workers-platform` and
-  `infraweave-workers-idp`, and its platform network
-  `infraweave-workers-platform`, that network's subnetwork, the global
-  address `infraweave-workers-platform-services` and the private services
-  peering;
+  `infraweave-workers-node` and `infraweave-workers-platform`, and its
+  platform network `infraweave-workers-platform`, that network's
+  subnetwork, the global address `infraweave-workers-platform-services`
+  and the private services peering;
 - `objectstore/gcp`'s service accounts `objectstore-ci-writer` and
   `objectstore-ci-deleter` and its custom roles
   `infraweaveObjectstoreWriter` and `infraweaveObjectstoreDeleter`;

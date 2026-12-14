@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/repofiles"
@@ -161,5 +162,48 @@ func TestUnitJournalIsMirroredBeforeTheFirstApply(t *testing.T) {
 	r.engine.Store = nil
 	if err := r.apply(t.Context(), clusterStage("east")); !errors.Is(err, ErrNoStore) {
 		t.Errorf("applied a stage without a store: %v", err)
+	}
+}
+
+// A stage's root declares the backend its store hands it: backend "s3"
+// for the S3 store's configuration and backend "local" for the directory
+// store. Any other root is refused at init, before it plans or creates
+// anything.
+func TestUnitARunRootMustDeclareTheBackendItsStoreUses(t *testing.T) {
+	remote := func(key, _ string) []string { return []string{"key=" + key + "/terraform.tfstate"} }
+	for _, tc := range []struct {
+		name     string
+		backend  func(key, directory string) []string
+		declared string
+		refused  bool
+	}{
+		{name: "the directory store and backend local", declared: "local"},
+		{name: "the directory store and backend s3", declared: runstate.BackendType, refused: true},
+		{name: "the directory store and no backend", declared: "", refused: true},
+		{name: "the S3 store and backend s3", backend: remote, declared: runstate.BackendType},
+		{name: "the S3 store and backend local", backend: remote, declared: "local", refused: true},
+		{name: "the S3 store and no backend", backend: remote, declared: "", refused: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRun(t, "east")
+			r.store.backend = tc.backend
+			r.terraform.DeclareBackend(fake.RootCluster, tc.declared)
+			err := r.apply(t.Context(), clusterStage("east"))
+			if !tc.refused {
+				if err != nil {
+					t.Fatalf("the root that declares its store's backend was refused: %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, terraform.ErrBackend) {
+				t.Fatalf("Apply = %v, want ErrBackend", err)
+			}
+			if got := r.terraform.Ran(); !slices.Equal(got, []string{"cluster init"}) {
+				t.Errorf("Terraform ran %v, want init alone", got)
+			}
+			if left, err := r.cloud.List(); err != nil || len(left) != 0 {
+				t.Errorf("the refused stage created %v %v", left, err)
+			}
+		})
 	}
 }

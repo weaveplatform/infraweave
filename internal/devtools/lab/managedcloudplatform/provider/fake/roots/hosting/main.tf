@@ -14,11 +14,6 @@ variable "ownership" {
 variable "provider_name" { type = string }
 variable "domain_name" { type = string }
 variable "operator_keys" { type = list(object({ id = string, secret_sha256 = string })) }
-variable "idp" {
-  type      = object({ client_id = string, client_secret = string, user_email = string, user_password_bcrypt = string })
-  sensitive = true
-}
-variable "idp_image" { type = string }
 variable "image" { type = string }
 variable "fake_cloud_directory" { type = string }
 variable "fail" {
@@ -43,11 +38,10 @@ locals {
 
 resource "terraform_data" "platform" {
   input = {
-    tags      = { "io.infraweave.lab.owner" = var.ownership.owner }
-    image     = var.image
-    idp_image = var.idp_image
-    file      = local.file
-    record    = jsonencode(local.record)
+    tags   = { "io.infraweave.lab.owner" = var.ownership.owner }
+    image  = var.image
+    file   = local.file
+    record = jsonencode(local.record)
   }
   provisioner "local-exec" {
     command     = "mkdir -p \"$(dirname \"$FILE\")\" && printf '%s\\n' \"$RECORD\" > \"$FILE\""

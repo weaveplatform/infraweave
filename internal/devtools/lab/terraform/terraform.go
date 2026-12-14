@@ -52,11 +52,12 @@ var (
 	ErrVariablesRemoved = errors.New("state is not empty but its variables were removed")
 	// ErrNotJSON is returned for an output Terraform did not print as JSON.
 	ErrNotJSON = errors.New("the output is not JSON")
-	// ErrBackend is returned for a stage on the local backend whose root
-	// declares no backend "local" block: Terraform then ignores the
-	// stage's state path and keeps the state beside the root, where
-	// Destroy never looks, so a destroy would find nothing to remove.
-	ErrBackend = errors.New(`the root declares no backend "local" block`)
+	// ErrBackend is returned for a stage whose root declares no backend
+	// block of the stage's backend type. Terraform ignores -backend-config
+	// for a root that declares no backend, and keeps the state beside the
+	// root, where Destroy never looks, so a destroy would find nothing to
+	// remove.
+	ErrBackend = errors.New("the root declares no backend block of type")
 	// ErrUnstable is returned for a Terraform that is not a stable release.
 	ErrUnstable = errors.New("the control-plane Terraform must be an official stable release")
 )
@@ -106,6 +107,10 @@ type Stage struct {
 	// key=value or a file; nil is the local backend with its state in
 	// Directory.
 	Backend []string
+	// BackendType, when set, is the type of backend block the root must
+	// declare for Backend, such as s3, which Init checks against the
+	// backend Terraform recorded. A local stage always checks for local.
+	BackendType string
 	// Runner starts Terraform; nil is command.Exec.
 	Runner command.Runner
 	// Progress receives the stage's lines; nil prints none.
@@ -241,9 +246,11 @@ func (s *Stage) run(ctx context.Context, bound time.Duration, capture bool, args
 }
 
 // Init initializes the stage's root against its backend, refusing to
-// change the root's lock file. On the local backend it then reads back
-// the backend Terraform recorded in the stage's data directory and
-// refuses a root whose state would not be kept in the stage's directory.
+// change the root's lock file. It then reads back the backend Terraform
+// recorded in the stage's data directory and refuses a root that declares
+// another backend: on the local backend one whose state would not be kept
+// in the stage's directory, and on a remote backend with a BackendType
+// one whose backend block is of another type.
 func (s *Stage) Init(ctx context.Context) error {
 	args := []string{"init", "-input=false", "-no-color", "-lockfile=readonly"}
 	if s.Backend == nil {
@@ -255,8 +262,8 @@ func (s *Stage) Init(ctx context.Context) error {
 	if _, err := s.run(ctx, s.timeout(), false, args...); err != nil {
 		return err
 	}
-	if s.Backend == nil {
-		return s.verifyLocalBackend()
+	if s.Backend == nil || s.BackendType != "" {
+		return s.verifyBackend()
 	}
 	return nil
 }
@@ -267,9 +274,10 @@ func (s *Stage) Init(ctx context.Context) error {
 // -backend-config for one that does not.
 const BackendFile = "terraform.tfstate"
 
-// verifyLocalBackend fails unless Terraform recorded the local backend
-// with the stage's state file as its path.
-func (s *Stage) verifyLocalBackend() error {
+// verifyBackend fails unless Terraform recorded the stage's backend: the
+// local backend with the stage's state file as its path, or a remote
+// backend of BackendType.
+func (s *Stage) verifyBackend() error {
 	var recorded struct {
 		Backend struct {
 			Type   string `json:"type"`
@@ -287,8 +295,14 @@ func (s *Stage) verifyLocalBackend() error {
 			return fmt.Errorf("%s %s: read the backend init recorded: %w", s.where(), s.name(), err)
 		}
 	}
+	if s.Backend != nil {
+		if recorded.Backend.Type != s.BackendType {
+			return fmt.Errorf("%s %s: %w %q, so Terraform would not keep its state in the backend the stage configures", s.where(), s.name(), ErrBackend, s.BackendType)
+		}
+		return nil
+	}
 	if recorded.Backend.Type != "local" || recorded.Backend.Config.Path != s.path(StateFile) {
-		return fmt.Errorf("%s %s: %w, so Terraform would not keep its state in %s", s.where(), s.name(), ErrBackend, s.path(StateFile))
+		return fmt.Errorf("%s %s: %w %q, so Terraform would not keep its state in %s", s.where(), s.name(), ErrBackend, "local", s.path(StateFile))
 	}
 	return nil
 }
