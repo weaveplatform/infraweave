@@ -32,15 +32,26 @@ func TestUnitMatrixNamesCatalogueCapabilityProfiles(t *testing.T) {
 func cadenceCatalog(t *testing.T) *capabilityprofile.Catalog {
 	t.Helper()
 	const local = "target: process\ngherkinTagExpression: \"@x\"\ngherkinFeaturePath: features\n"
-	const cloud = "target: process\nprovisionedTestInfrastructure: managed-cloud-platform\ngherkinFeaturePath: features\n" +
-		"workerPoolClouds: [aws, azure, gcp]\nbounds: {parallelism: 1, ttlMinutes: 120, vcpus: 2, poolCapacity: 1, " +
-		"provisionSeconds: 60, readinessSeconds: 5, cleanupSeconds: 60}\n"
+	const cloud = "target: process\nprovisionedTestInfrastructure: managed-cloud-platform\ngherkinFeaturePath: features\n"
+	const environment = "managedCloudPlatform:\n  roots:\n" +
+		"    - {role: runner-services, path: test/terraform/local-docker-services}\n" +
+		"    - {role: hosting-deployment, path: test/terraform/cloud/aws}\n" +
+		"    - {role: worker-cluster, workerPoolCloud: aws, path: test/terraform/cloud/workers/aws/cluster}\n" +
+		"    - {role: worker-pool-deployment, workerPoolCloud: aws, path: test/terraform/cloud/workers/aws/deployment}\n" +
+		"    - {role: worker-cluster, workerPoolCloud: azure, path: test/terraform/cloud/workers/azure/cluster}\n" +
+		"    - {role: worker-pool-deployment, workerPoolCloud: azure, path: test/terraform/cloud/workers/azure/deployment}\n" +
+		"    - {role: worker-cluster, workerPoolCloud: gcp, path: test/terraform/cloud/workers/gcp/cluster}\n" +
+		"    - {role: worker-pool-deployment, workerPoolCloud: gcp, path: test/terraform/cloud/workers/gcp/deployment}\n" +
+		"  workerPoolClouds: [aws, azure, gcp]\n" +
+		"  bounds: {parallelism: 1, ttlMinutes: 120, vcpus: 2, poolCapacity: 1, provisionSeconds: 60, readinessSeconds: 5, cleanupSeconds: 60}\n" +
+		"  capabilityProfiles: [nightly-cloud, weekly-cloud]\n  prerequisites: [{name: github-app}]\n"
 	c, err := capabilityprofile.Parse(fstest.MapFS{
 		capabilityprofile.PlacementFile: {Data: []byte("capabilityProfileTags: []\nparallelJobPartitions:\n" +
 			"  - name: core\n    tags: [\"@x\"]\nfallbackParallelJobPartition: core\nnonPlacingTags: {prefixes: [], tags: []}\n")},
 		"local-machine/on-pull-requests.yaml": {Data: []byte("runTriggerCadence: pull-request\nprovisionedTestInfrastructure: local-docker-services\n" + local)},
 		"local-machine/nightly.yaml":          {Data: []byte("runTriggerCadence: nightly-if-changed\nprovisionedTestInfrastructure: hosted-vcs-providers\n" + local)},
 		"local-machine/weekly.yaml":           {Data: []byte("runTriggerCadence: weekly-if-changed\nprovisionedTestInfrastructure: local-k3s-cluster\n" + local)},
+		"aws/environment.yaml":                {Data: []byte(environment)},
 		"aws/nightly-cloud.yaml":              {Data: []byte("runTriggerCadence: nightly-if-changed\n" + cloud)},
 		"aws/weekly-cloud.yaml":               {Data: []byte("runTriggerCadence: weekly-if-changed\n" + cloud)},
 	})

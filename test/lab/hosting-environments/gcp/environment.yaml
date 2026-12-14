@@ -1,0 +1,41 @@
+# The managed cloud platform on gcp: one infraweave deployment and a worker
+# cluster on each worker pool cloud, shared by every capability profile
+# listed here. The bounds cap what a reviewer approves before billable
+# provisioning.
+managedCloudPlatform:
+  roots:
+    - role: runner-services
+      path: test/terraform/local-docker-services
+    - role: hosting-deployment
+      path: test/terraform/cloud/gcp
+    - role: worker-cluster
+      workerPoolCloud: aws
+      path: test/terraform/cloud/workers/aws/cluster
+    - role: worker-pool-deployment
+      workerPoolCloud: aws
+      path: test/terraform/cloud/workers/aws/deployment
+    - role: worker-cluster
+      workerPoolCloud: azure
+      path: test/terraform/cloud/workers/azure/cluster
+    - role: worker-pool-deployment
+      workerPoolCloud: azure
+      path: test/terraform/cloud/workers/azure/deployment
+    - role: worker-cluster
+      workerPoolCloud: gcp
+      path: test/terraform/cloud/workers/gcp/cluster
+    - role: worker-pool-deployment
+      workerPoolCloud: gcp
+      path: test/terraform/cloud/workers/gcp/deployment
+  workerPoolClouds: [aws, azure, gcp]
+  bounds:
+    parallelism: 3
+    ttlMinutes: 300
+    vcpus: 16
+    poolCapacity: 4
+    provisionSeconds: 3600
+    readinessSeconds: 900
+    cleanupSeconds: 3600
+  capabilityProfiles:
+    - cross-cloud-workers
+  prerequisites:
+    - name: github-app      # every run: its source repository is cloned through this hosting environment's lab GitHub App

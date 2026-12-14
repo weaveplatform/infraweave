@@ -2,7 +2,8 @@
 
 What `infraweave-lab` stands up before tests run. Each capability profile
 file names one value in `provisionedTestInfrastructure` and the Terraform
-roots it applies in `terraformRoots`; each value is a package under
+roots it applies in `terraformRoots`, or, for `managed-cloud-platform`,
+its hosting environment's `environment.yaml` names them; each value is a package under
 `internal/devtools/lab`, registered in `infraweave-lab`'s registry. This
 page says, for each value, what it stands up, from which Terraform root,
 and how it is removed. The pages of the capability profiles that run on
@@ -101,12 +102,60 @@ deployment, with the runner's Dex behind the run's tunnel as the
 deployment's identity provider. Not runnable yet: `infraweave-lab`
 registers no provisioner for it.
 
-**Terraform roots.** `test/terraform/cloud/<cloud>` for the hosting
-environment's deployment (`test/terraform/cloud/aws`,
-`test/terraform/cloud/azure`, `test/terraform/cloud/gcp`), then
-`test/terraform/cloud/workers/<cloud>/cluster` and
-`test/terraform/cloud/workers/<cloud>/deployment` for each worker pool
-cloud, and `test/terraform/local-docker-services` for Dex alone.
+**Terraform roots.** In the order a run applies them, each under its
+role in `environment.yaml`: `test/terraform/local-docker-services`
+(`runner-services`, for Dex alone), `test/terraform/cloud/<cloud>` for
+the hosting environment's deployment (`hosting-deployment`:
+`test/terraform/cloud/aws`, `test/terraform/cloud/azure` or
+`test/terraform/cloud/gcp`), then for each worker pool cloud
+`test/terraform/cloud/workers/<cloud>/cluster` (`worker-cluster`) before
+`test/terraform/cloud/workers/<cloud>/deployment`
+(`worker-pool-deployment`).
+
+**Files.** The hosting environment's `environment.yaml` describes the
+one deployment; each capability profile file beside it says only what to
+test, and the catalogue gives it the environment's roots, worker pool
+clouds and bounds
+([format](infraweave-lab.md#hosting-environment-files)):
+
+```yaml
+# test/lab/hosting-environments/aws/environment.yaml
+managedCloudPlatform:
+  roots:
+    - role: runner-services
+      path: test/terraform/local-docker-services
+    - role: hosting-deployment
+      path: test/terraform/cloud/aws
+    - role: worker-cluster
+      workerPoolCloud: aws
+      path: test/terraform/cloud/workers/aws/cluster
+    - role: worker-pool-deployment
+      workerPoolCloud: aws
+      path: test/terraform/cloud/workers/aws/deployment
+    # ... worker-cluster and worker-pool-deployment of azure, then of gcp
+  workerPoolClouds: [aws, azure, gcp]
+  bounds:
+    parallelism: 3
+    ttlMinutes: 300
+    vcpus: 16
+    poolCapacity: 4
+    provisionSeconds: 3600
+    readinessSeconds: 900
+    cleanupSeconds: 3600
+  capabilityProfiles:
+    - cross-cloud-workers
+  prerequisites:
+    - name: github-app
+```
+
+```yaml
+# test/lab/hosting-environments/aws/cross-cloud-workers.yaml
+runTriggerCadence: weekly-if-changed
+target: process
+provisionedTestInfrastructure: managed-cloud-platform
+gherkinPlacement: cross-cloud-workers
+gherkinFeaturePath: features/workers/cross_cloud_workers.feature
+```
 
 **Removed by.** Every exit path, per cloud and in parallel, copies out
 coverage, then destroys `deployment/`, then `cluster/`, then reads back

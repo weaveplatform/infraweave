@@ -21,7 +21,7 @@ a gap deletes its row, under the done rule in
 
 | Component | Target | Today | Closed by |
 |---|---|---|---|
-| Cloud hosting environments | `infraweave-lab run --hosting-environment aws\|azure\|gcp` provisions one deployment and three worker clusters and runs every capability profile | no runnable entry point | CLOUD-01 (#1196) to CLOUD-16 (#1259), CLOUD-23 (#1277), CLOUD-24 (#1278), CLOUD-25 (#1279) |
+| Cloud hosting environments | `infraweave-lab run --hosting-environment aws\|azure\|gcp` provisions one deployment and three worker clusters and runs every capability profile | each cloud hosting environment's `environment.yaml` describes its deployment; nothing runs it until CLOUD-15 (#1258) registers the provisioned test infrastructure | CLOUD-02 (#1209) to CLOUD-16 (#1259), CLOUD-23 (#1277), CLOUD-24 (#1278), CLOUD-25 (#1279) |
 | `object-storage-drivers` | through `infraweave-lab`, weekly-if-changed, one approval per run | `objectstore-cloud.yml` runs `go test -run '^TestE2E…Cloud$'` directly on a nightly cron | CLOUD-17a (#1225), CLOUD-22b (#1276) | <!-- vocabulary:allow -->
 | `key-encryption-keys` | each cloud's KMS and signer `TestE2E…Live` tests run with the hosting environment | no CI path | SAFETY-10 (#1254), CLOUD-17b (#1260) |
 | `cross-cloud-workers` | proven on three clouds, a disrupted cloud's work never rerouted | not run | CLOUD-18a (#1261) to CLOUD-18d (#1265) |
@@ -205,7 +205,9 @@ runs the same command locally.
   `provisionedTestInfrastructure` (`local-testcontainers`,
   `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`,
   `managed-cloud-platform` or `bootstrapped-cloud-resources`) and the
-  Terraform roots it applies, `terraformRoots`. A capability profile whose
+  Terraform roots it applies, `terraformRoots`; a `managed-cloud-platform`
+  capability profile applies the roots of its hosting environment's
+  `environment.yaml`. A capability profile whose
   infrastructure runs on the runner (`local-testcontainers`,
   `local-docker-services` or `local-k3s-cluster`) is selected when it
   runs a changed feature file, or when its capability profile file, a

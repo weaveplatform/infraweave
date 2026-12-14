@@ -47,9 +47,9 @@ one directory of
 
 `--hosting-environment` takes exactly these four names, which
 `capabilityprofile.HostingEnvironments` lists; any other fails, listing
-them. A directory holds capability profile files and nothing else today;
-the hosting environment's own file, `environment.yaml`, comes with
-CLOUD-01 ([#1196](https://github.com/weaveplatform/infraweave/issues/1196)).
+them. A directory holds capability profile files and, for a cloud
+hosting environment, its own file, `environment.yaml`
+([below](#hosting-environment-files)).
 
 ### Capability profiles
 
@@ -69,17 +69,41 @@ them.
 | `runs` | what the capability profile runs | empty: gherkin feature scenarios; `go-packages`: every `TestAcc` go test function beside the code but `TestAccFeatures` (`go-acceptance-packages` alone) |
 | `target` | the infraweave the gherkin feature scenarios run against | `process`: built from the checkout and started by the harness; `deployed`: a server the capability profile deploys; empty for `go-packages` |
 | `provisionedTestInfrastructure` | what `infraweave-lab` provisions before anything runs ([below](#provisioned-test-infrastructure-and-the-registry)); required | `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers` or `managed-cloud-platform`; a cloud hosting environment's files name `managed-cloud-platform` |
-| `terraformRoots` | the Terraform roots the capability profile applies; a change under one selects it | repository paths, such as `test/terraform/local-docker-services` or `test/terraform/cloud/workers/aws` |
+| `terraformRoots` | the Terraform roots the capability profile applies; a change under one selects it. A `managed-cloud-platform` file names none: it applies its hosting environment's `environment.yaml` roots, which `capability-profile show` prints here | repository paths under `test/terraform`, such as `test/terraform/local-docker-services` |
 | `gherkinPlacement` | the placement group whose gherkin feature scenarios it runs ([below](#gherkin-placement-and-parallel-job-partitions)) | a capability profile tag group's name, such as `vcs-provider-integration`; `parallel-job-partitions`, every parallel job partition, one CI job each; empty: every gherkin feature scenario outside the capability profile tag groups |
 | `gherkinTagExpression` | narrows the placement | a Cucumber tag expression, such as `@policy-workflows` or `@target:deployed and not @cross-cloud-workers` |
 | `gherkinFeaturePath` | the feature directory or file | a path relative to `test/acceptance`, such as `features` or `features/workers/cross_cloud_workers.feature` |
-| `workerPoolClouds` | the clouds whose worker pools attach to the platform; set with `bounds` | `aws`, `azure` and `gcp`, every one |
-| `bounds` | the resource, cost and time limits a reviewer approves before billable provisioning; set with `workerPoolClouds` | `parallelism`, `ttlMinutes`, `vcpus`, `poolCapacity`, `provisionSeconds`, `readinessSeconds` and `cleanupSeconds`, each an integer within `capabilityprofile.Limits` |
 | `optionalVersionControlProviders` | version control providers whose missing prerequisites skip their run, reported as skipped, never as passed | provider names, such as `bitbucket-data-center` |
 
 `infraweave-lab capability-profile list` prints them all and
 `capability-profile show` one, with its SHA-256 digest, which a deployment
-journal records.
+journal records. A `managed-cloud-platform` file's digest covers its own
+bytes followed by its `environment.yaml`'s, so a change of the bounds a
+reviewer approved changes the digest a run journals.
+
+### Hosting environment files
+
+Each cloud hosting environment's directory holds `environment.yaml`,
+whose `managedCloudPlatform` key describes the one deployment every
+`managed-cloud-platform` capability profile of the directory runs on.
+`local-machine` has none. The file is strict YAML, and
+`test/lab/capabilityprofile` refuses it, naming the file and the key, when
+any rule below breaks.
+
+| Key, below `managedCloudPlatform` | Meaning | Values |
+|---|---|---|
+| `roots` | the Terraform roots, in the order a run applies them; the capability profiles' `terraformRoots` are their paths | `runner-services` (the runner's Docker services, Dex among them) and `hosting-deployment` once each, without `workerPoolCloud`; then for each worker pool cloud a `worker-cluster` before its `worker-pool-deployment`, each naming the cloud in `workerPoolCloud`; every `path` clean, repository-relative and without `..` |
+| `workerPoolClouds` | the clouds whose worker pools attach to the platform, whichever cloud hosts it | `[aws, azure, gcp]`, in that order |
+| `bounds` | the resource, cost and time limits a reviewer approves before billable provisioning | `parallelism`, `ttlMinutes`, `vcpus`, `poolCapacity`, `provisionSeconds`, `readinessSeconds` and `cleanupSeconds`, each an integer within `capabilityprofile.Limits`; `TestUnitCloudHostingEnvironmentsKeepTheApprovedBounds` pins the committed values |
+| `capabilityProfiles` | the capability profiles that run on the deployment | at least one, none repeated: every `<name>.yaml` of the directory whose infrastructure is `managed-cloud-platform`, and nothing else |
+| `prerequisites` | what a run needs outside the clouds before it starts; `name`, and optionally `capabilityProfiles`, the listed profiles it applies to, every run when empty | `github-app` (every run: the source repository is cloned through the hosting environment's lab GitHub App) or `gitlab-token`, none repeated; `github-app` is required and names no capability profile |
+
+The file names no App and no secret: `github-app` in
+`aws/environment.yaml` means the App of `aws`, which the run's
+credentials select, so the three files carry the same line. A
+`managed-cloud-platform` capability profile file that sets
+`terraformRoots`, `workerPoolClouds` or `bounds` is refused; no other file
+sets the last two either.
 
 ### Gherkin placement and parallel job partitions
 
