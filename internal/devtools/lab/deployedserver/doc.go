@@ -4,9 +4,9 @@
 // services, onboarded through Dex as a customer would.
 //
 // Prepare builds the server binary with -cover over every package of the
-// module, its main package included, from the release build's settings,
-// and the image around it from the released Dockerfile, labelled with the
-// run's owner. It starts the front, an HTTPS listener on loopback under
+// module, its main package included, as internal/devtools/image builds a
+// release, and the image around it from the bake file's server-cover
+// target, labelled with the run's owner. It starts the front, an HTTPS listener on loopback under
 // the certificate the run's CA signs for the server, whose origin is the
 // server's public URL, and writes the root's private inputs: the server's
 // configuration and KEK, and Dex's client secret and user hash. Start
@@ -34,7 +34,8 @@
 //
 // # Dependencies
 //
-// The go and docker executables through internal/devtools/lab/command,
+// internal/devtools/image for the binary and the image, the go and docker
+// executables through internal/devtools/lab/command,
 // internal/devtools/lab/onboard for onboarding, internal/devtools/lab/pki
 // for the front's certificate, test/deps for Dex's image pin and the
 // object store's bucket, and github.com/oklog/ulid/v2 for the operator

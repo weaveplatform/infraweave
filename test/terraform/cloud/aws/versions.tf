@@ -25,9 +25,10 @@ provider "aws" {
     }
   }
 
-  # Every taggable resource carries the batch's ownership labels, which
-  # cleanup's owner tag search reads back after destroy.
+  # Every taggable resource carries the run's ownership labels, which
+  # cleanup's owner tag search reads back after destroy, and the owner's
+  # expiry.
   default_tags {
-    tags = var.ownership.labels
+    tags = merge(var.ownership.labels, { "io.infraweave.lab.expires-at" = var.ownership.expires_at })
   }
 }

@@ -10,7 +10,7 @@ import (
 )
 
 // TestE2EGCSCloud runs the contract against Google Cloud Storage, in the
-// objectstore-cloud job, as the identity its credentials hold, with
+// object-storage-drivers job, as the identity its credentials hold, with
 // production's options: Application Default Credentials, and URLs signed
 // through IAM signBlob.
 func TestE2EGCSCloud(t *testing.T) {

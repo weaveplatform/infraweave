@@ -17,6 +17,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 )
 
+// GoCoverDir is the GOCOVERDIR of a -cover image: the cover stage of
+// both Dockerfiles sets it, and what copies a stopped container's
+// counters out reads it.
+const GoCoverDir = "/tmp"
+
 // ErrImage is returned for an image that cannot be built or recorded, and
 // for settings that name none.
 var ErrImage = errors.New("image")
@@ -41,6 +46,15 @@ var recipeVariables = map[string]string{
 
 // coverTargets are the targets built from the -cover binaries.
 var coverTargets = []string{TargetServerCover, TargetWorkerCover}
+
+// RunnerPrefix starts the name of each runner image's target, runner-<kind>,
+// which the bake file's runner matrix generates; runner alone is the group
+// of them all.
+const RunnerPrefix = "runner-"
+
+// runnerRecipeVariable carries the runner images' recipe, which every
+// runner target shares.
+const runnerRecipeVariable = "BAKE_RECIPE_RUNNER"
 
 // Platforms are the platforms every image is built for; a load names one.
 var Platforms = []string{"linux/amd64", "linux/arm64"}
@@ -79,6 +93,13 @@ type BakeSettings struct {
 	ImagesFile string `mapstructure:"images-file"`
 	// Bound is how long the build may run; zero is unbounded.
 	Bound time.Duration `mapstructure:"bound"`
+	// RunnerRecipe is the runner images' recipe, their io.infraweave.recipe
+	// label, which a runner target needs.
+	RunnerRecipe string `mapstructure:"-"`
+	// Contexts replace the build context of the targets they name with an
+	// absolute directory, such as a runner image rendered for another tool
+	// version.
+	Contexts map[string]string `mapstructure:"-"`
 }
 
 // BakeTarget is one target as bake resolves it.
@@ -89,6 +110,7 @@ type BakeTarget struct {
 	Tags       []string          `json:"tags"`
 	Platforms  []string          `json:"platforms"`
 	Labels     map[string]string `json:"labels"`
+	Args       map[string]string `json:"args"`
 }
 
 // Definition is what docker buildx bake --print prints: every target the
@@ -136,6 +158,11 @@ func Bake(ctx context.Context, t Tools, s BakeSettings) (Images, error) {
 		return Images{}, err
 	}
 	names := slices.Sorted(maps.Keys(def.Target))
+	if s.RunnerRecipe == "" {
+		if i := slices.IndexFunc(names, func(n string) bool { return strings.HasPrefix(n, RunnerPrefix) }); i >= 0 {
+			return Images{}, fmt.Errorf("%w: target %s needs the runner images' recipe", ErrImage, names[i])
+		}
+	}
 	// A group, such as cover, names targets the arguments did not.
 	if err := s.recipes(t.Root, recipes, names); err != nil {
 		return Images{}, err
@@ -212,6 +239,9 @@ func (s BakeSettings) environment(t Tools, revision string, recipes map[string]s
 		env = append(env, "BAKE_REGISTRY="+s.Registry)
 	}
 	env = append(env, "BAKE_REVISION="+revision, "BAKE_BINARIES="+s.Binaries, "BAKE_COVER_BINARIES="+s.CoverBinaries)
+	if s.RunnerRecipe != "" {
+		env = append(env, runnerRecipeVariable+"="+s.RunnerRecipe)
+	}
 	for _, name := range slices.Sorted(maps.Keys(recipes)) {
 		env = append(env, recipeVariables[name]+"="+recipes[name])
 	}
@@ -236,6 +266,9 @@ func (s BakeSettings) build(ctx context.Context, t Tools, env []string, def Defi
 		}
 	}
 	args = append(args, allowed(t.Root, def, names)...)
+	for _, name := range slices.Sorted(maps.Keys(s.Contexts)) {
+		args = append(args, "--set="+name+".context="+s.Contexts[name], "--allow=fs.read="+s.Contexts[name])
+	}
 	args = append(args, names...)
 	var log bytes.Buffer
 	stderr := io.MultiWriter(t.stderr(), &log)

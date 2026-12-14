@@ -1103,7 +1103,7 @@
       "id": "C71",
       "kind": "capture",
       "area": "Workers (report 10)",
-      "question": "How does the GCP autoscaler find its instance group when the GCP worker-pool module sets no `gcp_igm_id` metadata? Settled by infraweave's implementation (`deploy/terraform/modules/workers/google/cluster/main.tf`, `docs/implementation/worker-hosting-contracts.md`), as infraweave's rule with Spacelift parity unverified: infraweave's GCP workers run on a GKE node pool scaled by GKE's own cluster autoscaler. There is no instance-group autoscaler or gcp_igm_id lookup, and no queue-driven autoscaler is in scope",
+      "question": "How does the GCP autoscaler find its instance group when the GCP worker-pool module sets no `gcp_igm_id` metadata? Settled by infraweave's implementation (`deploy/terraform/modules/workers/gcp/cluster/main.tf`, `docs/implementation/worker-hosting-contracts.md`), as infraweave's rule with Spacelift parity unverified: infraweave's GCP workers run on a GKE node pool scaled by GKE's own cluster autoscaler. There is no instance-group autoscaler or gcp_igm_id lookup, and no queue-driven autoscaler is in scope",
       "howToCapture": "Read a later module commit; ask Spacelift",
       "blocks": "GCP autoscaling",
       "reports": [
@@ -3921,7 +3921,7 @@
       "kind": "re-verify",
       "trigger": "The first real-cloud apply of a server or launcher hosted on Google Cloud that assumes an AWS role with its service account's ID token",
       "recheck": "[0020](../research/decisions/0020-reference-deployments-and-packaging.md#hosting-on-google-cloud)",
-      "lookFor": "Which of accounts.google.com:sub, :aud (the token's azp) and :oaud (its aud) STS evaluates for a service account's ID token for sts.amazonaws.com, and whether the trust template's three conditions admit it; amend the template, test/terraform/cloud/workers-identity/aws/google.tf and awsfake's Google provider to match"
+      "lookFor": "Which of accounts.google.com:sub, :aud (the token's azp) and :oaud (its aud) STS evaluates for a service account's ID token for sts.amazonaws.com, and whether the trust template's three conditions admit it; amend the template, test/terraform/cloud/workers-identity/aws/gcp.tf and awsfake's Google provider to match"
     },
     {
       "id": "RV-30",

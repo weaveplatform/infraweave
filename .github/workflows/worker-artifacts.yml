@@ -102,7 +102,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          python3 deploy/infraweave-image/build.py chart --version "$VERSION" --image "$reference" --out charts
+          "$RUNNER_TEMP/bin/infraweave-image" chart --version "$VERSION" --image "$reference" --out charts
           helm push "charts/infraweave-workers-$VERSION.tgz" "$CHARTS" 2>&1 | tee push.log
           digest=$(sed -n 's/^Digest: *\(sha256:[0-9a-f]*\)$/\1/p' push.log)
           test -n "$digest"

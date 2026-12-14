@@ -50,6 +50,9 @@ type host struct {
 	// digest, when set, replaces the index digest bake records, and id the
 	// image ID docker image inspect prints.
 	digest, id string
+	// packagedValues is the values.yaml helm package found in the chart
+	// directory it was given.
+	packagedValues string
 }
 
 func newHost(t *testing.T) *host {
@@ -97,6 +100,13 @@ func (h *host) Start(s command.Spec) (command.Process, error) {
 		if err := h.metadata(s); err != nil {
 			return nil, err
 		}
+	case "helm package":
+		raw, err := os.ReadFile(filepath.Join(s.Args[1], "values.yaml")) //nolint:forbidigo // the chart copy helm was given, in a temporary directory
+		if err != nil {
+			return nil, err
+		}
+		h.packagedValues = string(raw)
+		_, _ = fmt.Fprintln(out, "Successfully packaged chart and saved it to: x.tgz")
 	case "docker image inspect":
 		id := h.id
 		if id == "" {
@@ -120,12 +130,21 @@ func (h *host) definition(s command.Spec) []byte {
 		switch a {
 		case "cover":
 			names = append(names, TargetServerCover, TargetWorkerCover)
+		case "runner":
+			names = append(names, RunnerPrefix+"terraform", RunnerPrefix+"test-support")
 		default:
 			names = append(names, a)
 		}
 	}
 	def := map[string]map[string]any{}
 	for _, n := range names {
+		if kind, ok := strings.CutPrefix(n, RunnerPrefix); ok {
+			def[n] = map[string]any{
+				"context": "deploy/images/" + n, "tags": []string{registry + "/infraweave-runner-" + kind + ":" + env["BAKE_TAG"]},
+				"platforms": Platforms,
+			}
+			continue
+		}
 		repo, suffix, ctx := "infraweave", "", env["BAKE_BINARIES"]
 		if strings.HasPrefix(n, TargetWorker) {
 			repo = "infraweave-worker"

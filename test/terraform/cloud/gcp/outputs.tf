@@ -2,14 +2,14 @@
 # every caller reaches, and the stores and keys the server uses.
 output "platform" {
   value = {
-    schema     = 1
-    kind       = "platform"
-    provider   = "google"
-    owner      = var.ownership.owner
-    batch      = var.ownership.batch
-    expires_at = var.ownership.expires_at
-    project_id = var.project_id
-    region     = var.region
+    schema              = 1
+    kind                = "platform"
+    provider            = "gcp"
+    owner               = var.ownership.owner
+    hosting_environment = var.ownership.hosting_environment
+    expires_at          = var.ownership.expires_at
+    project_id          = var.project_id
+    region              = var.region
 
     # server.public_url. Its certificate is Google-managed, so every
     # caller trusts it through the system roots.
@@ -33,7 +33,7 @@ output "platform" {
     service_account = local.platform_account.email
     # What an AWS role's trust and an Entra federated credential name to
     # admit the server's ID tokens: workers-identity/aws's and
-    # workers-identity/azure's google_service_accounts.
+    # workers-identity/azure's gcp_service_accounts.
     identity = {
       issuer    = "https://accounts.google.com"
       unique_id = local.platform_account.unique_id

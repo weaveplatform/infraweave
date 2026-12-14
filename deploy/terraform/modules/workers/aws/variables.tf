@@ -1,10 +1,10 @@
 variable "ownership" {
-  description = "The lab owner, batch, RFC 3339 expiry and labels, which the hosting output repeats exactly."
+  description = "The lab owner, hosting_environment, RFC 3339 expiry and labels, which the hosting output repeats exactly."
   type = object({
-    owner      = string
-    batch      = string
-    expires_at = string
-    labels     = map(string)
+    owner               = string
+    hosting_environment = string
+    expires_at          = string
+    labels              = map(string)
   })
 }
 
@@ -24,16 +24,16 @@ variable "cloud" {
 variable "cluster_stage" {
   description = "The cluster module's cluster output: the EKS ARN, name, endpoint, CA and ownership the deployment installs into."
   type = object({
-    schema         = number
-    kind           = string
-    owner          = string
-    batch          = string
-    provider       = string
-    id             = string
-    name           = string
-    endpoint       = string
-    ca_certificate = string
-    owned          = bool
+    schema              = number
+    kind                = string
+    owner               = string
+    hosting_environment = string
+    provider            = string
+    id                  = string
+    name                = string
+    endpoint            = string
+    ca_certificate      = string
+    owned               = bool
     inventory = list(object({
       kind      = string
       id        = string

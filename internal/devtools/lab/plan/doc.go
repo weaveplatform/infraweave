@@ -54,7 +54,8 @@
 // profile of target deployed runs the server image, so it is also selected
 // with server-image, or when internal/devtools/lab/deployedserver is or
 // links a changed package. runner-images follows the paths of
-// deploy/images that build an image; server-image follows
+// deploy/images that build an image, the bake file and the image tool;
+// server-image follows
 // deploy/infraweave-image, deploy/docker-bake.hcl, the image tool's
 // tools/infraweave-image and internal/devtools/image, and the packages
 // cmd/infraweave links.

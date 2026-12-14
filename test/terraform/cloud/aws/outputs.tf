@@ -4,12 +4,12 @@
 # roots, as they do the S3 endpoint signed URLs point at.
 output "platform" {
   value = {
-    schema     = 1
-    kind       = "platform"
-    provider   = "aws"
-    owner      = var.ownership.owner
-    batch      = var.ownership.batch
-    expires_at = var.ownership.expires_at
+    schema              = 1
+    kind                = "platform"
+    provider            = "aws"
+    owner               = var.ownership.owner
+    hosting_environment = var.ownership.hosting_environment
+    expires_at          = var.ownership.expires_at
     cloud = {
       account_id = local.account_id
       region     = var.region

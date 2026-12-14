@@ -13,7 +13,7 @@ import (
 )
 
 // TestE2EAzureBlobCloud runs the contract against Azure Blob Storage, in
-// the objectstore-cloud job, as the identity its credentials hold;
+// the object-storage-drivers job, as the identity its credentials hold;
 // azidentity's default chain finds them.
 func TestE2EAzureBlobCloud(t *testing.T) {
 	id, v := objectstoretest.Cloud(t,

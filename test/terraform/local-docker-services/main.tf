@@ -282,8 +282,9 @@ resource "docker_container" "dex" {
 }
 
 # The server runs `infraweave all` with its configuration, its KEK and the
-# run's CA, which verifies Dex and Gitea. Its coverage counters go to
-# GOCOVERDIR, which the platform copies out once it has stopped it.
+# run's CA, which verifies Dex and Gitea. The image sets GOCOVERDIR to /tmp,
+# which the platform copies out once it has stopped the server; the root only
+# keeps /tmp writable.
 resource "docker_container" "server" {
   count        = var.server == null ? 0 : 1
   name         = "${var.owner}-server"
@@ -296,7 +297,6 @@ resource "docker_container" "server" {
     "AWS_ACCESS_KEY_ID=infraweave",
     "AWS_SECRET_ACCESS_KEY=infraweave-secret",
     "AWS_EC2_METADATA_DISABLED=true",
-    "GOCOVERDIR=/tmp",
     "SSL_CERT_FILE=/etc/infraweave/ca.pem",
   ]
   ports {

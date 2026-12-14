@@ -1,5 +1,5 @@
 variable "subscription_id" {
-  description = "The dedicated lab subscription the managed cloud worker batches use: landing-zone/azure's subscription_id output."
+  description = "The dedicated lab subscription the managed cloud worker runs use: landing-zone/azure's subscription_id output."
   type        = string
 }
 
@@ -10,9 +10,9 @@ variable "location" {
 }
 
 variable "subject" {
-  description = "The token subject that may sign in as the identity: the repository's immutable prefix (owner and repository IDs) and the workers-cloud environment, whose branch rule admits only main."
+  description = "The token subject that may sign in as the identity: the repository's immutable prefix (owner and repository IDs) and the managed-cloud-platform environment, whose deployment branch rule admits main and cloud-run/*."
   type        = string
-  default     = "repo:weaveplatform@336817058/infraweave@1436683462:environment:workers-cloud"
+  default     = "repo:weaveplatform@336817058/infraweave@1436683462:environment:managed-cloud-platform"
 }
 
 variable "assignable_roles" {
@@ -50,16 +50,16 @@ variable "entra_application_object_id" {
   }
 }
 
-variable "google_service_accounts" {
+variable "gcp_service_accounts" {
   description = "The Google service accounts of infraweave servers hosted on Google Cloud that sign in as entra_application_object_id, by name, as unique IDs: platform/gcp's identity.unique_id."
   type        = map(string)
   default     = {}
 
   validation {
     condition = alltrue([
-      for name, id in var.google_service_accounts : can(regex("^[a-z][a-z0-9-]{0,40}$", name)) && can(regex("^[0-9]{21}$", id))
+      for name, id in var.gcp_service_accounts : can(regex("^[a-z][a-z0-9-]{0,40}$", name)) && can(regex("^[0-9]{21}$", id))
     ])
-    error_message = "google_service_accounts maps lowercase names to 21-digit service account unique IDs."
+    error_message = "gcp_service_accounts maps lowercase names to 21-digit service account unique IDs."
   }
 }
 

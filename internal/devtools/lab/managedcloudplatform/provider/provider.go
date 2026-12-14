@@ -132,6 +132,14 @@ type Reaper interface {
 	Delete(ctx context.Context, ids Identifiers, r Resource) error
 }
 
+// Unlabelled is what a cloud adds when it cannot label some kinds of
+// resource: an owner search never lists them, so a readback asks Present
+// about each inventory resource of these kinds.
+type Unlabelled interface {
+	// UnlabelledKinds are the kinds, as Resource.Kind names them.
+	UnlabelledKinds() []string
+}
+
 // CheckIdentifiers returns ErrIdentifiers unless every required key of
 // keys is in ids, every present key matches its pattern and ids holds no
 // other key. The error names the keys and never a value, since a value

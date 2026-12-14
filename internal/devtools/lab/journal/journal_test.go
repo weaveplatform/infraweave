@@ -238,17 +238,42 @@ func TestUnitJournalRefusesAnUnknownCloud(t *testing.T) {
 	}
 }
 
-func TestUnitOwnership(t *testing.T) {
+func TestUnitOwnershipCarriesTheWorkflowRunAndHostingEnvironment(t *testing.T) {
 	d := readFixture(t, "journal-cloud.json")
-	d.CapabilityProfile = "aws/cross-cloud-workers"
+	d.WorkflowRun = "12345678901234567890"
 	got, err := json.Marshal(d.Ownership())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"owner":"` + owner + `","capability_profile":"aws/cross-cloud-workers","expires_at":"2026-12-02T12:00:00Z","labels":{` +
-		`"io.infraweave.lab.capability-profile":"aws/cross-cloud-workers","io.infraweave.lab.managed-by":"terraform","io.infraweave.lab.owner":"` + owner + `"}}`
+	want := `{"owner":"` + owner + `","hosting_environment":"` + d.HostingEnvironment + `","expires_at":"2026-12-02T12:00:00Z","labels":{` +
+		`"io.infraweave.lab.hosting-environment":"` + d.HostingEnvironment + `","io.infraweave.lab.managed-by":"terraform","io.infraweave.lab.owner":"` + owner + `",` +
+		`"io.infraweave.lab.workflow-run":"12345678901234567890"}}`
 	if string(got) != want {
 		t.Errorf("ownership %s; want %s", got, want)
+	}
+	if d.CapabilityProfile != "" || strings.Contains(string(got), "capability") {
+		t.Errorf("a managed cloud platform deployment is owned by its hosting environment: %s", got)
+	}
+}
+
+func TestUnitOwnershipOutsideAJobLabelsTheRunLocal(t *testing.T) {
+	d := readFixture(t, "journal-cloud.json")
+	if got := d.Ownership().Labels[journal.WorkflowRunLabel]; got != "local" {
+		t.Errorf("workflow-run label %q; want local", got)
+	}
+}
+
+func TestUnitWorkflowRunIsLocalOutsideAJob(t *testing.T) {
+	for run, want := range map[string]string{"": "local", "not-a-run": "local", "12a": "local", "123456789": "123456789"} {
+		got := journal.WorkflowRun(func(k string) string {
+			if k != "GITHUB_RUN_ID" {
+				t.Errorf("read %s", k)
+			}
+			return run
+		})
+		if got != want {
+			t.Errorf("GITHUB_RUN_ID=%q gave %q; want %q", run, got, want)
+		}
 	}
 }
 

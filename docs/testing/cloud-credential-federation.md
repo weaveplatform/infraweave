@@ -114,7 +114,7 @@ the run owned.
 Billable: the hosting environment's cloud deployment, three clusters and
 the relying parties in all three clouds, for the run's length. A
 maintainer approves each run once in the GitHub environment
-`workers-cloud`. <!-- vocabulary:allow -->
+`managed-cloud-platform`.
 
 ## Owning tickets
 

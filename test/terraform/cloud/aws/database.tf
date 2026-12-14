@@ -46,7 +46,7 @@ resource "aws_db_instance" "platform" {
   publicly_accessible    = false
   multi_az               = false
 
-  # A lab database lives for one batch: no backups, which also shortens
+  # A lab database lives for one run: no backups, which also shortens
   # its creation, and nothing kept when it is destroyed.
   backup_retention_period  = 0
   skip_final_snapshot      = true

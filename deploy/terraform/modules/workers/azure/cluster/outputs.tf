@@ -3,17 +3,17 @@
 # HTTPS endpoint and its PEM trust anchor.
 output "cluster" {
   value = {
-    schema         = 1
-    kind           = "worker-cluster"
-    owner          = var.ownership.owner
-    batch          = var.ownership.batch
-    provider       = "azure"
-    id             = local.id
-    name           = var.cluster.name
-    endpoint       = "https://${local.fqdn}:443"
-    ca_certificate = local.ca
-    owned          = local.create
-    inventory      = local.inventory
+    schema              = 1
+    kind                = "worker-cluster"
+    owner               = var.ownership.owner
+    hosting_environment = var.ownership.hosting_environment
+    provider            = "azure"
+    id                  = local.id
+    name                = var.cluster.name
+    endpoint            = "https://${local.fqdn}:443"
+    ca_certificate      = local.ca
+    owned               = local.create
+    inventory           = local.inventory
   }
 }
 

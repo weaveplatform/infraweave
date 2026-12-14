@@ -28,7 +28,7 @@ const (
 // the managed cloud platform writes them.
 func variablesOf(p *fake.Provider, kind, owner string) map[string]any {
 	ownership := map[string]any{
-		"owner": owner, "batch": "contract", "expires_at": "2026-12-08T12:00:00Z",
+		"owner": owner, "hosting_environment": "contract", "expires_at": "2026-12-08T12:00:00Z",
 		"labels": map[string]string{fake.OwnerLabel: owner, "io.infraweave.lab.workflow-run": "4242"},
 	}
 	cloud := map[string]any{"provider": "fake", "identifiers": ids}

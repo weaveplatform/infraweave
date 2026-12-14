@@ -26,7 +26,7 @@ func TestUnitSectionAccessorsReturnCopies(t *testing.T) {
 	m := fixture(t, "manifest-cloud.json")
 	m.VCS = &VCS{PublicURL: "https://lab.example.test", GitHub: &GitHubApp{Ready: "ready", ParkedURL: "https://parked.example.test"}}
 	hosting, err := m.WorkerHosting()
-	if err != nil || len(hosting) != 3 || hosting[2].Provider != "google" || hosting[2].Pools[0] != "stable" {
+	if err != nil || len(hosting) != 3 || hosting[2].Provider != "gcp" || hosting[2].Pools[0] != "stable" {
 		t.Fatalf("WorkerHosting = %+v, %v", hosting, err)
 	}
 	hosting[0].Provider = "changed"

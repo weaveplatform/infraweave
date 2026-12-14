@@ -34,7 +34,7 @@ roots:
   - name: workers-identity/aws
     key: workers-identity/aws/terraform.tfstate
     requires: [landing-zone/aws, dns/aws]
-    environment: workers-cloud
+    environment: managed-cloud-platform
     secrets:
       WORKERS_AWS_ROLE: role_arn
       WORKERS_AWS_REGION: region
@@ -42,7 +42,7 @@ roots:
   - name: workers-identity/azure
     key: workers-identity/azure/terraform.tfstate
     requires: [landing-zone/azure, dns/azure]
-    environment: workers-cloud
+    environment: managed-cloud-platform
     secrets:
       WORKERS_AZURE_CLIENT_ID: client_id
       WORKERS_AZURE_TENANT_ID: tenant_id
@@ -51,7 +51,7 @@ roots:
   - name: workers-identity/gcp
     key: workers-identity/gcp/terraform.tfstate
     requires: [landing-zone/gcp, dns/gcp]
-    environment: workers-cloud
+    environment: managed-cloud-platform
     secrets:
       WORKERS_GCP_WORKLOAD_IDENTITY_PROVIDER: workload_identity_provider
       WORKERS_GCP_SERVICE_ACCOUNT: service_account
@@ -60,7 +60,7 @@ roots:
   - name: objectstore/aws
     key: objectstore/aws/terraform.tfstate
     requires: [landing-zone/aws]
-    environment: objectstore-cloud
+    environment: object-storage-drivers
     secrets:
       OBJECTSTORE_AWS_BUCKET: bucket
       OBJECTSTORE_AWS_REGION: region
@@ -69,7 +69,7 @@ roots:
   - name: objectstore/azure
     key: objectstore/azure/terraform.tfstate
     requires: [landing-zone/azure]
-    environment: objectstore-cloud
+    environment: object-storage-drivers
     secrets:
       OBJECTSTORE_AZURE_ACCOUNT_URL: account_url
       OBJECTSTORE_AZURE_CONTAINER: container
@@ -80,7 +80,7 @@ roots:
   - name: objectstore/gcp
     key: objectstore/gcp/terraform.tfstate
     requires: [landing-zone/gcp]
-    environment: objectstore-cloud
+    environment: object-storage-drivers
     secrets:
       OBJECTSTORE_GCP_BUCKET: bucket
       OBJECTSTORE_GCP_WORKLOAD_IDENTITY_PROVIDER: workload_identity_provider
@@ -90,14 +90,14 @@ roots:
   - name: kek/aws
     key: kek/aws/terraform.tfstate
     requires: [landing-zone/aws]
-    environment: kek-cloud
+    environment: key-encryption-keys
     secrets:
       INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY: signing_key_arn
       INFRAWEAVE_TEST_AWSKMS_FEDERATION_KEY: federation_key_arn
   - name: kek/azure
     key: kek/azure/terraform.tfstate
     requires: [landing-zone/azure]
-    environment: kek-cloud
+    environment: key-encryption-keys
     secrets:
       INFRAWEAVE_TEST_AZUREKV_URL: key_url
       INFRAWEAVE_TEST_AZUREKV_SIGNING_KEY: signing_key_id
@@ -105,7 +105,7 @@ roots:
   - name: kek/gcp
     key: kek/gcp/terraform.tfstate
     requires: [landing-zone/gcp]
-    environment: kek-cloud
+    environment: key-encryption-keys
     secrets:
       INFRAWEAVE_TEST_GCPKMS_KEY: key_name
       INFRAWEAVE_TEST_GCPKMS_SIGNING_KEY: signing_key

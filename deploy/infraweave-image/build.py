@@ -31,7 +31,6 @@ import importlib.util
 import json
 import re
 import secrets
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -43,7 +42,6 @@ from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-CHART = ROOT / "deploy/helm/infraweave-workers"
 LOCK = ROOT / "deploy/images/images.lock.json"
 PLATFORMS = ("linux/amd64", "linux/arm64")
 BINARY = "/usr/local/bin/infraweave"
@@ -53,8 +51,6 @@ SERVER_SIGNER = "https://github.com/weaveplatform/infraweave/.github/workflows/s
 # The PostgreSQL build the acceptance tests run, which the server's smoke
 # test starts on.
 POSTGRES_SOURCE = ROOT / "test/deps/images.go"
-# The image block of the chart's values.yaml that chart() pins.
-VALUES_IMAGE = '  image:\n    repository: ghcr.io/weaveplatform/infraweave-worker\n    digest: ""\n'
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 
@@ -277,29 +273,6 @@ def verify(args):
         ctl.anonymous(args.reference, platform)
 
 
-def pin_values(text, reference):
-    """values.yaml text with controller.image pinned to reference."""
-    repository, _, digest = reference.partition("@")
-    if not DIGEST.match(digest):
-        raise ValueError("the chart's image must be pinned by digest: " + reference)
-    if text.count(VALUES_IMAGE) != 1:
-        raise ValueError("values.yaml no longer holds the controller image block chart() pins")
-    return text.replace(VALUES_IMAGE, f'  image:\n    repository: {repository}\n    digest: "{digest}"\n')
-
-
-def chart(args):
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="infraweave-workers-chart-") as directory:
-        copy = Path(directory) / "infraweave-workers"
-        shutil.copytree(CHART, copy)
-        values = copy / "values.yaml"
-        values.write_text(pin_values(values.read_text(), args.image))
-        run("helm", "package", str(copy), "--version", args.version, "--app-version", args.version,
-            "--destination", str(out))
-    package = out / f"infraweave-workers-{args.version}.tgz"
-    print(package)
-
 
 def runner_images(lock):
     return {kind: entry["reference"] for kind, entry in json.loads(Path(lock).read_text())["images"].items()}
@@ -371,11 +344,6 @@ def main(argv=None):
     cmd.add_argument("--context", required=True)
     cmd.add_argument("--revision")
     cmd.set_defaults(func=verify)
-    cmd = commands.add_parser("chart")
-    cmd.add_argument("--version", required=True)
-    cmd.add_argument("--image", required=True)
-    cmd.add_argument("--out", required=True)
-    cmd.set_defaults(func=chart)
     cmd = commands.add_parser("manifest")
     cmd.add_argument("--version", required=True)
     cmd.add_argument("--revision")

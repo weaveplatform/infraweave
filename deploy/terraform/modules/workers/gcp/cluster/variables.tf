@@ -1,10 +1,10 @@
 variable "ownership" {
-  description = "The lab owner, batch, RFC 3339 expiry and labels. Every resource that takes labels carries them, with the characters Google labels refuse turned into underscores; the owner names nothing here, so two owners never collide through it."
+  description = "The lab owner, hosting_environment, RFC 3339 expiry and labels. Every resource that takes labels carries them, with the characters Google labels refuse turned into underscores; the owner names nothing here, so two owners never collide through it."
   type = object({
-    owner      = string
-    batch      = string
-    expires_at = string
-    labels     = map(string)
+    owner               = string
+    hosting_environment = string
+    expires_at          = string
+    labels              = map(string)
   })
 
   # Google label values admit only lowercase letters, digits, underscores
@@ -23,8 +23,8 @@ variable "cloud" {
   })
 
   validation {
-    condition     = var.cloud.provider == "google"
-    error_message = "cloud.provider must be google."
+    condition     = var.cloud.provider == "gcp"
+    error_message = "cloud.provider must be gcp."
   }
   validation {
     condition     = can(regex("^[a-z]+-[a-z]+[0-9]$", var.cloud.identifiers.location))
@@ -118,7 +118,7 @@ variable "network" {
 }
 
 variable "node_pool" {
-  description = "The node pool the workers run on. Create mode builds it: machine_type, disk_type and disk_size_gb size each node, node_locations are the region's zones it spans, total_min_nodes and total_max_nodes bound its autoscaler across them, and service_account is the nodes' least-privilege identity (workers-identity/google's node_service_account). Existing mode verifies that the existing cluster holds a pool of this name, machine type and disk."
+  description = "The node pool the workers run on. Create mode builds it: machine_type, disk_type and disk_size_gb size each node, node_locations are the region's zones it spans, total_min_nodes and total_max_nodes bound its autoscaler across them, and service_account is the nodes' least-privilege identity (workers-identity/gcp's node_service_account). Existing mode verifies that the existing cluster holds a pool of this name, machine type and disk."
   type = object({
     name            = string
     service_account = string

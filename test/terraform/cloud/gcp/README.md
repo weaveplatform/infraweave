@@ -10,7 +10,7 @@ draws it.
 ## What it creates
 
 Every name carries `iw-platform-<suffix>` or `iw-<suffix>`, where the
-suffix is the first eight hex digits of the owner's SHA-256, so batches in
+suffix is the first eight hex digits of the owner's SHA-256, so runs in
 the same project never collide.
 
 | Component | Resources |
@@ -67,15 +67,15 @@ is given, so the run's inputs file leaves it out.
 |---|---|---|
 | `project_id` | | `landing-zone/gcp`'s `project_id` |
 | `region` | `us-central1` | every regional resource |
-| `ownership` | | `{owner, batch, expires_at, labels}`, which the cloud run supplies to every stage |
+| `ownership` | | `{owner, hosting_environment, expires_at, labels}`, which the cloud run supplies to every stage |
 | `image` | | the digest-pinned GHCR image |
 | `domain_name` | | the lab domain, `server.public_url`'s host |
 | `dns_managed_zone` | `null` | a Cloud DNS zone in the project holding `domain_name`, `dns/gcp`'s `dns_managed_zone`; null leaves both A records to you |
 | `idp_image` | | Dex on GHCR pinned by digest: `test/deps/images.go`'s `ImageDex` |
-| `idp` | | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which the cloud run generates per batch: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
+| `idp` | | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which the cloud run generates per run: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
 | `operator_keys` | `[]` | `auth.operator.keys`: `{id, secret_sha256}` |
-| `service_accounts` | `null` | `{platform, idp}` emails, `workers-identity/gcp`'s `platform_service_accounts`, when its CI service account applies the root; they hold one batch's platform at a time. Null makes both accounts here |
-| `network` | `null` | `{network, subnetwork}`, `workers-identity/gcp`'s `platform_network`: a network that outlives the root, behind a private services peering. Cloud Run keeps a deleted service's egress addresses reserved in its subnet for one to two hours, so a lab batch passes it for its cleanup to finish. Null makes a network here |
+| `service_accounts` | `null` | `{platform, idp}` emails, `workers-identity/gcp`'s `platform_service_accounts`, when its CI service account applies the root; they hold one run's platform at a time. Null makes both accounts here |
+| `network` | `null` | `{network, subnetwork}`, `workers-identity/gcp`'s `platform_network`: a network that outlives the root, behind a private services peering. Cloud Run keeps a deleted service's egress addresses reserved in its subnet for one to two hours, so a lab run passes it for its cleanup to finish. Null makes a network here |
 | `subnet_cidr` | `10.20.0.0/24` | the Direct VPC egress subnet, `/26` or larger, when `network` is null |
 | `database_tier` | `db-custom-1-3840` | the Cloud SQL machine type |
 
@@ -85,7 +85,7 @@ and value lowercased and other characters than letters, digits, `_` and
 `io_infraweave_lab_owner`, which the cleanup's asset search queries, plus
 `io_infraweave_lab_expires_at`. The KMS keys carry every label but the
 owner's: Cloud KMS keeps a destroyed key, labels included, for good, and
-the owner search would never read the batch absent.
+the owner search would never read the run absent.
 
 ## Outputs
 
@@ -126,7 +126,7 @@ At list prices in `us-central1` the platform costs about $0.25 an hour,
 about $6 a day: two always-allocated 1 vCPU, 1 GiB Cloud Run instances
 about $0.14, the Cloud SQL instance about $0.05, the forwarding rule about
 $0.03, and the rest (KMS key versions, Secret Manager, storage, Artifact
-Registry and egress) cents. Destroy it when the batch ends.
+Registry and egress) cents. Destroy it when the run ends.
 
 ## Destroy
 

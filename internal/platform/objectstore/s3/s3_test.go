@@ -31,7 +31,7 @@ func TestAccS3Contract(t *testing.T) {
 }
 
 // TestE2ES3Cloud runs the contract against Amazon S3, in the
-// objectstore-cloud job, as the identity its credentials hold; the AWS
+// object-storage-drivers job, as the identity its credentials hold; the AWS
 // SDK's default chain finds them.
 func TestE2ES3Cloud(t *testing.T) {
 	id, v := objectstoretest.Cloud(t, "INFRAWEAVE_TEST_S3_BUCKET", "INFRAWEAVE_TEST_S3_REGION")

@@ -1,32 +1,27 @@
 package deployedserver
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/image"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 )
 
-// Module is the module the covered build instruments, every package of it
-// the server links, its main package included.
-const Module = "github.com/weaveplatform/infraweave"
+// ImageRegistry is the registry of a run's image, which is tagged with
+// the run's owner; nothing is pushed to or pulled from it.
+const ImageRegistry = "infraweave.test"
 
-// Dockerfile is the server image's recipe, relative to the repository:
-// the released image's, so the suite runs what a deployment runs.
-const Dockerfile = "deploy/infraweave-image/server.Dockerfile"
-
-// ImageRepository is the repository of a run's image, tagged with the
-// run's owner; nothing is pulled from it.
-const ImageRepository = "infraweave.test/server"
+// RunVersion is the version the run's binary reports.
+const RunVersion = "0.0.0-test"
 
 // The bounds of the image's builds.
 const (
@@ -42,11 +37,11 @@ var imageID = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 // architectures maps what the Docker daemon reports to Go's names.
 var architectures = map[string]string{"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
 
-// build builds the server image for the daemon's architecture from the
-// repository with coverage, labelled with the run's owner, and returns its
-// ID. The binary is the release build's, certified FIPS module and all,
-// with -cover over every package of the module; it leaves the build
-// context, which then holds nothing, as soon as the image holds it.
+// build builds the server-cover target of the bake file for the daemon's
+// architecture, labelled with the run's owner, and returns the image's ID.
+// The binary is the release build's with -cover over every package of the
+// module; it leaves the build context, which then holds nothing, as soon as
+// the image holds it.
 func (s *Server) build(ctx context.Context, r testinfrastructure.Run, dir string) (string, error) {
 	out, err := s.docker(ctx, "info", "--format", "{{.Architecture}}")
 	if err != nil {
@@ -61,38 +56,34 @@ func (s *Server) build(ctx context.Context, r testinfrastructure.Run, dir string
 		return "", fmt.Errorf("%w: build context: %w", ErrImage, err)
 	}
 	defer func() { _ = os.RemoveAll(buildContext) }()
-	binary := filepath.Join(buildContext, "infraweave-linux-"+arch)
-	env := append(s.Environ(), "GOWORK=off", "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+arch, "GOFIPS140=certified")
-	var log bytes.Buffer
-	if err := command.Run(ctx, s.Runner, command.Spec{
-		Path: s.Go, Dir: s.Root, Env: env, Stdout: &log, Stderr: &log, Bound: goBuildBound,
-		Label: "covered server build", Progress: r.Progress, Where: r.Suite.ID(),
-		Args: []string{
-			"build", "-trimpath", "-cover", "-covermode=atomic", "-coverpkg=" + Module + "/...",
-			"-o", binary, "./cmd/infraweave",
-		},
+	tools := image.Tools{
+		Root: s.Root, Runner: s.Runner, Docker: s.Docker, Go: s.Go, Git: "git", Environ: s.Environ,
+		Stdout: io.Discard, Stderr: io.Discard, Progress: r.Progress, Where: r.Suite.ID(),
+	}
+	platform := "linux/" + arch
+	if err := image.Binaries(ctx, tools, image.BinariesSettings{
+		Version: RunVersion, Out: buildContext, Platforms: []string{platform}, Cover: true, Bound: goBuildBound,
 	}); err != nil {
-		return "", fmt.Errorf("%w: %w: %s", ErrImage, err, tail(log.String()))
+		return "", fmt.Errorf("%w: %w", ErrImage, err)
 	}
-	iid := filepath.Join(dir, "image.id")
-	if _, err := s.dockerBound(ctx, dockerBuildBound, "build", "--quiet", "--platform", "linux/"+arch,
-		"--build-arg", "TARGETARCH="+arch, "--label", journal.OwnerLabel+"="+r.Owner,
-		"--tag", ImageRepository+":"+r.Owner, "--iidfile", iid,
-		"--file", filepath.Join(s.Root, Dockerfile), buildContext); err != nil {
-		return "", err
-	}
-	raw, err := os.ReadFile(iid) //nolint:gosec // the run's own file
+	// The bake reads the release binaries' directory too, though only the
+	// -cover target is built; it is the one directory.
+	images, err := image.Bake(ctx, tools, image.BakeSettings{
+		Targets: []string{image.TargetServerCover}, Version: RunVersion, Tag: r.Owner, Registry: ImageRegistry,
+		Binaries: buildContext, CoverBinaries: buildContext, Platform: platform, Load: true,
+		Labels: map[string]string{journal.OwnerLabel: r.Owner}, Bound: dockerBuildBound,
+	})
 	if err != nil {
-		return "", fmt.Errorf("%w: image ID: %w", ErrImage, err)
+		return "", fmt.Errorf("%w: %w", ErrImage, err)
 	}
-	id := strings.TrimSpace(string(raw))
+	id := images.Images[image.TargetServerCover]
 	if !imageID.MatchString(id) {
-		return "", fmt.Errorf("%w: docker build wrote no image ID", ErrImage)
+		return "", fmt.Errorf("%w: the bake wrote no image ID", ErrImage)
 	}
 	return id, nil
 }
 
-// tail is the end of a build's output, which names its failure.
+// tail is the end of a command's output, which names its failure.
 func tail(s string) string {
 	const keep = 4 << 10
 	if len(s) > keep {

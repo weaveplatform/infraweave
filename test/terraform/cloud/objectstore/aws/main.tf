@@ -1,7 +1,7 @@
-# The AWS side of decision 0016's objectstore-cloud job: one test bucket
+# The AWS side of decision 0016's object-storage-drivers job: one test bucket
 # that deletes every object a day after it is written, and two roles with
 # decision 0020's grants for serve (writer) and scheduler (deleter), which
-# only a job in the repository's objectstore-cloud environment can assume,
+# only a job in the repository's object-storage-drivers environment can assume,
 # through GitHub's OIDC token. No access key is created.
 
 data "aws_caller_identity" "current" {}

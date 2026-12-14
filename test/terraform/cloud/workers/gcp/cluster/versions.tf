@@ -16,7 +16,7 @@ terraform {
 # preflight requires the project to resolve to cloud.identifiers'
 # project_number, every resource names the project explicitly, and the
 # module refuses a project whose number differs before it changes anything.
-# The module labels each resource with the batch's ownership and expiry.
+# The module labels each resource with the run's ownership and expiry.
 provider "google" {
   project = var.cloud.identifiers.project_id
   region  = var.cloud.identifiers.location

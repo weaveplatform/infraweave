@@ -1,6 +1,6 @@
-# The zone outlives every batch: platforms borrow it, creating and
+# The zone outlives every run: platforms borrow it, creating and
 # destroying only their own records, so a destroy here is refused while
-# any batch's record remains.
+# any run's record remains.
 resource "aws_route53_zone" "lab" {
   name    = var.domain
   comment = "infraweave cloud lab; platforms create and remove their own records"

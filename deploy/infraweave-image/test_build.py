@@ -14,21 +14,6 @@ spec.loader.exec_module(build)
 DIGEST = "sha256:" + "a" * 64
 
 
-class PinValues(unittest.TestCase):
-    def test_pins_the_chart_values_image(self):
-        text = (build.CHART / "values.yaml").read_text()
-        pinned = build.pin_values(text, "ghcr.io/weaveplatform/infraweave-worker@" + DIGEST)
-        self.assertIn(f'    digest: "{DIGEST}"\n', pinned)
-        self.assertEqual(pinned.count("digest: \"\""), text.count("digest: \"\"") - 1)
-
-    def test_refuses_a_tag_or_a_moved_block(self):
-        text = (build.CHART / "values.yaml").read_text()
-        with self.assertRaises(ValueError):
-            build.pin_values(text, "ghcr.io/weaveplatform/infraweave-worker:latest")
-        with self.assertRaises(ValueError):
-            build.pin_values("controller: {}\n", "ghcr.io/weaveplatform/infraweave-worker@" + DIGEST)
-
-
 class CheckVersion(unittest.TestCase):
     def test_accepts_the_build_in_fips_mode(self):
         out = "infraweave 0.1.0 (commit abc, built 2026-11-23T00:00:00Z)\nFIPS 140-3 mode on, Go Cryptographic Module v1.0.0\n"
@@ -139,12 +124,6 @@ class Server(unittest.TestCase):
             self.assertEqual(value["signature"]["identity"], build.SERVER_SIGNER)
             with self.assertRaises(ValueError):
                 build.describe_server("0.1.0", "abc", "ghcr.io/weaveplatform/infraweave:0.1.0", platforms, context)
-
-
-class Main(unittest.TestCase):
-    def test_a_refusal_exits_nonzero(self):
-        with tempfile.TemporaryDirectory() as directory:
-            self.assertEqual(build.main(["chart", "--version", "0.1.0", "--image", "x:latest", "--out", directory]), 1)
 
 
 if __name__ == "__main__":

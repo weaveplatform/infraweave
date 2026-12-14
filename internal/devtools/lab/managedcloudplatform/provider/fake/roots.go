@@ -42,10 +42,10 @@ var required = map[string][]string{
 // read them.
 type variables struct {
 	Ownership struct {
-		Owner     string            `json:"owner"`
-		Batch     string            `json:"batch"`
-		ExpiresAt string            `json:"expires_at"` //nolint:tagliatelle // the roots' variable
-		Labels    map[string]string `json:"labels"`
+		Owner              string            `json:"owner"`
+		HostingEnvironment string            `json:"hosting_environment"` //nolint:tagliatelle // the roots' variable
+		ExpiresAt          string            `json:"expires_at"`          //nolint:tagliatelle // the roots' variable
+		Labels             map[string]string `json:"labels"`
 	} `json:"ownership"`
 	Cloud         json.RawMessage `json:"cloud"`
 	CloudProvider struct {
@@ -112,7 +112,7 @@ func apply(kind string, v variables) (applied, error) {
 		return applied{Address: "terraform_data.platform", Record: r, Outputs: map[string]any{
 			"platform": map[string]any{
 				"schema": 1, "kind": "platform", "provider": v.ProviderName, "owner": owner,
-				"batch": v.Ownership.Batch, "public_url": "https://" + v.DomainName,
+				"hosting_environment": v.Ownership.HostingEnvironment, "public_url": "https://" + v.DomainName,
 			},
 			"inventory": inventory(r, owner, "deployment"),
 		}}, nil
@@ -120,7 +120,7 @@ func apply(kind string, v variables) (applied, error) {
 		r := Record{Kind: KindCluster, ID: v.ClusterID, Scope: "region", State: ClusterReadyState, Labels: v.labels()}
 		return applied{Address: "terraform_data.cluster", Record: r, Outputs: map[string]any{
 			"cluster": map[string]any{
-				"schema": 1, "kind": "worker-cluster", "owner": owner, "batch": v.Ownership.Batch,
+				"schema": 1, "kind": "worker-cluster", "owner": owner, "hosting_environment": v.Ownership.HostingEnvironment,
 				"provider": v.CloudProvider.Provider, "id": v.ClusterID, "name": v.Name, "endpoint": v.Endpoint,
 				"ca_certificate": v.CACertificate, "owned": true, "inventory": inventory(r, owner, "cluster"),
 			},
@@ -149,7 +149,7 @@ func applyPoolDeployment(v variables) applied {
 	}
 	return applied{Address: "terraform_data.installation", Record: r, Outputs: map[string]any{
 		"hosting": map[string]any{
-			"schema": 1, "kind": "worker-hosting", "batch": v.Ownership.Batch, "expires_at": v.Ownership.ExpiresAt,
+			"schema": 1, "kind": "worker-hosting", "hosting_environment": v.Ownership.HostingEnvironment, "expires_at": v.Ownership.ExpiresAt,
 			"owner": reported, "cloud": v.Cloud,
 			"cluster": map[string]any{
 				"id": v.ClusterStage.ID, "name": v.ClusterStage.Name, "cluster_id": "lab-" + v.CloudProvider.Provider,

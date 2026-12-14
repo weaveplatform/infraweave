@@ -35,13 +35,14 @@ Pulumi/Ansible stack backends retain their separate implementation owners.
 
 `versions.json` holds the pinned base, tested/baked tool versions, artifact
 checksums, historical compatibility cohorts and image revision. Advance
-the revision for a recipe, base or package rebuild. `imagectl.py generate`
-updates Dockerfile pins and shared Go constants; `--check` detects drift.
+the revision for a recipe, base or package rebuild. `infraweave-image runner
+generate` updates Dockerfile pins and shared Go constants; `--check` detects
+drift. The images are the `runner-<kind>` targets of `deploy/docker-bake.hcl`.
 
 ```sh
-python3 deploy/images/imagectl.py generate
-python3 deploy/images/imagectl.py build terraform --platform linux/arm64 --tag local-image-check:terraform
-python3 deploy/images/imagectl.py smoke terraform local-image-check:terraform --platform linux/arm64
+go run ./tools/infraweave-image runner generate
+go run ./tools/infraweave-image bake runner-terraform --registry infraweave.test --tag local-image-check --platform linux/arm64 --load
+python3 deploy/images/imagectl.py smoke terraform infraweave.test/infraweave-runner-terraform:local-image-check --platform linux/arm64
 ```
 
 The required quality gate builds each candidate once per platform in its
@@ -106,7 +107,7 @@ An identical update already present in an open App PR makes no new commit,
 push or CI restart.
 
 To roll back, restore a retained `images.lock.json` and run
-`python3 deploy/images/imagectl.py generate` in a reviewed PR. Warm hosts
+`go run ./tools/infraweave-image runner generate` in a reviewed PR. Warm hosts
 select the restored exact digest. Existing explicit runtime, stack,
 account and launcher image overrides keep their precedence and run-spec
 resume semantics. Released digests/evidence are retained; no registry

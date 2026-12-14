@@ -20,19 +20,19 @@ variable "region" {
 }
 
 variable "ownership" {
-  description = "The batch that owns this platform, as the cloud run supplies it to every stage: owner, batch, an RFC 3339 expires_at, and the io.infraweave.lab.* labels, which every resource that takes labels carries with dots and other characters Google labels refuse turned into underscores."
+  description = "The run that owns this platform, as the cloud run supplies it to every stage: owner, hosting_environment, an RFC 3339 expires_at, and the io.infraweave.lab.* labels, which every resource that takes labels carries with dots and other characters Google labels refuse turned into underscores."
   type = object({
-    owner      = string
-    batch      = string
-    expires_at = string
-    labels     = map(string)
+    owner               = string
+    hosting_environment = string
+    expires_at          = string
+    labels              = map(string)
   })
 
   # Google label values admit only lowercase letters, digits, underscores
   # and hyphens, and the owner search compares the value exactly.
   validation {
-    condition     = can(regex("^[a-z0-9][a-z0-9_-]{0,62}$", var.ownership.owner)) && var.ownership.batch != ""
-    error_message = "ownership.owner must be 1 to 63 lowercase letters, digits, underscores or hyphens, and ownership.batch must be set."
+    condition     = can(regex("^[a-z0-9][a-z0-9_-]{0,62}$", var.ownership.owner)) && var.ownership.hosting_environment != ""
+    error_message = "ownership.owner must be 1 to 63 lowercase letters, digits, underscores or hyphens, and ownership.hosting_environment must be set."
   }
 
   validation {
@@ -134,7 +134,7 @@ variable "idp" {
 }
 
 variable "network" {
-  description = "workers-identity/gcp's platform_network: a network and subnet in region, behind a private services peering, that outlive this root. Cloud Run keeps a deleted service's egress addresses reserved for one to two hours, so a lab batch, whose cleanup must finish, passes it. Null makes a network here, from subnet_cidr."
+  description = "workers-identity/gcp's platform_network: a network and subnet in region, behind a private services peering, that outlive this root. Cloud Run keeps a deleted service's egress addresses reserved for one to two hours, so a lab run, whose cleanup must finish, passes it. Null makes a network here, from subnet_cidr."
   type = object({
     network    = string
     subnetwork = string
@@ -143,7 +143,7 @@ variable "network" {
 }
 
 variable "service_accounts" {
-  description = "workers-identity/gcp's platform_service_accounts, as emails, when that root's CI service account applies this one: the server and the identity provider run as them, since the CI account may act as no other. They hold one batch's platform at a time. Null makes both here."
+  description = "workers-identity/gcp's platform_service_accounts, as emails, when that root's CI service account applies this one: the server and the identity provider run as them, since the CI account may act as no other. They hold one run's platform at a time. Null makes both here."
   type = object({
     platform = string
     idp      = string
@@ -152,7 +152,7 @@ variable "service_accounts" {
 }
 
 variable "cloud_identity" {
-  description = "The clouds the server signs in to as its service account: aws_role_arn, workers-identity/aws's google_role_arns entry for the server, becomes cloud.aws with identity gcp; azure, the tenant and client ID of the Entra application workers-identity/azure gives a federated credential, becomes cloud.azure with identity gcp. Each null leaves that cloud unconfigured."
+  description = "The clouds the server signs in to as its service account: aws_role_arn, workers-identity/aws's gcp_role_arns entry for the server, becomes cloud.aws with identity gcp; azure, the tenant and client ID of the Entra application workers-identity/azure gives a federated credential, becomes cloud.azure with identity gcp. Each null leaves that cloud unconfigured."
   type = object({
     aws_role_arn = optional(string)
     azure = optional(object({

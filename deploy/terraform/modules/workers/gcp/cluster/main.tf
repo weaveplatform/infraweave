@@ -4,7 +4,7 @@
 # which creates nothing. Kubernetes is not touched here, so the deployment
 # module's providers initialize only once the cluster's endpoint exists.
 #
-# The nodes run as the node service account workers-identity/google makes,
+# The nodes run as the node service account workers-identity/gcp makes,
 # which the caller may act as and which holds only the default node role;
 # this module creates no service account and grants no IAM role.
 

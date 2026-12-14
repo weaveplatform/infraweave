@@ -502,12 +502,13 @@ func (s *selected) suites() error {
 	return nil
 }
 
-// images selects the runner images by their definitions, and the server
+// images selects the runner images by their definitions, the bake file and
+// the image tool, which builds them and generates their pins, and the server
 // image by its definition and build tooling or a package its binary links.
 func (s *selected) images() {
 	var runner, server []cause
 	for _, f := range s.in.changed {
-		if under(f, runnerImagesDir) && !slices.Contains(runnerImagesIgnored, f) {
+		if (under(f, runnerImagesDir) && !slices.Contains(runnerImagesIgnored, f)) || imageBuild(f) {
 			runner = append(runner, cause{text: "changed " + f, files: []string{f}})
 		}
 		if under(f, serverImageDir) || imageBuild(f) {
@@ -530,7 +531,7 @@ func (s *selected) images() {
 }
 
 // imageBuild reports whether f is the bake file or in the image tool,
-// which build both the server and the worker image.
+// which build every image.
 func imageBuild(f string) bool {
 	return f == bakeFile || slices.ContainsFunc(imageToolDirs, func(d string) bool { return under(f, d) })
 }

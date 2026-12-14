@@ -1,5 +1,5 @@
 variable "region" {
-  description = "The one region the managed cloud worker batches use; every regional grant is limited to it."
+  description = "The one region the managed cloud worker runs use; every regional grant is limited to it."
   type        = string
   default     = "eu-north-1"
 }
@@ -11,9 +11,9 @@ variable "github_oidc_provider_arn" {
 }
 
 variable "subject" {
-  description = "The token subject that may assume the role: the repository's immutable prefix (owner and repository IDs) and the workers-cloud environment, whose branch rule admits only main."
+  description = "The token subject that may assume the role: the repository's immutable prefix (owner and repository IDs) and the managed-cloud-platform environment, whose deployment branch rule admits main and cloud-run/*."
   type        = string
-  default     = "repo:weaveplatform@336817058/infraweave@1436683462:environment:workers-cloud"
+  default     = "repo:weaveplatform@336817058/infraweave@1436683462:environment:managed-cloud-platform"
 }
 
 variable "name_prefix" {
@@ -39,7 +39,7 @@ variable "iam_path" {
 }
 
 variable "existing_cluster_names" {
-  description = "EKS clusters outside name_prefix that existing-cluster batches deploy onto; the role may manage Pod Identity associations on them and nothing else."
+  description = "EKS clusters outside name_prefix that existing-cluster runs deploy onto; the role may manage Pod Identity associations on them and nothing else."
   type        = list(string)
   default     = []
 }
@@ -66,20 +66,20 @@ variable "lab_zone_id" {
   }
 }
 
-variable "google_service_accounts" {
+variable "gcp_service_accounts" {
   description = "The Google service accounts of infraweave processes hosted on Google Cloud, by the name of their role (infraweave-gcp-<name>), as unique IDs: platform/gcp's identity.unique_id for the server, and the launchers' account. Empty creates no role."
   type        = map(string)
   default     = {}
 
   validation {
     condition = alltrue([
-      for name, id in var.google_service_accounts : can(regex("^[a-z][a-z0-9-]{0,40}$", name)) && can(regex("^[0-9]{21}$", id))
+      for name, id in var.gcp_service_accounts : can(regex("^[a-z][a-z0-9-]{0,40}$", name)) && can(regex("^[0-9]{21}$", id))
     ])
-    error_message = "google_service_accounts maps lowercase role names to 21-digit service account unique IDs."
+    error_message = "gcp_service_accounts maps lowercase role names to 21-digit service account unique IDs."
   }
 }
 
-variable "google_assumable_roles" {
+variable "gcp_assumable_roles" {
   description = "The role ARNs, patterns allowed, that the Google-hosted roles may assume from their sessions: the AWS integrations' roles. Empty allows the lab account's iwlab-* roles."
   type        = list(string)
   default     = []

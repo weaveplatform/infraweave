@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/image"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
@@ -33,7 +34,8 @@ import (
 )
 
 // host stands in for go and the Docker CLI: go build writes the binary,
-// docker build writes the image ID, docker port names the upstream the
+// git, docker buildx bake and docker image inspect answer as a bake of
+// the server-cover target does, docker port names the upstream the
 // test serves, and docker cp writes the coverage the server would.
 type host struct {
 	t  *testing.T
@@ -58,9 +60,11 @@ type host struct {
 	stuck  bool
 	// exited makes docker inspect report a stopped container.
 	exited bool
-	// noID makes docker build write no image ID.
-	noID bool
-	// binary is set when docker build found the binary in its context.
+	// id is what docker image inspect answers; empty is a valid image ID.
+	id string
+	// bakeEnv is the environment of the bake that builds.
+	bakeEnv []string
+	// binary is set when the bake found the binary in its context.
 	binary bool
 }
 
@@ -83,18 +87,43 @@ func (h *host) Start(s command.Spec) (command.Process, error) {
 		out = io.Discard
 	}
 	code := 0
+	if name == "docker" && len(s.Args) > 2 && s.Args[1] == "bake" {
+		verb = "docker buildx bake"
+		if slices.Contains(s.Args, "--print") {
+			verb += " --print"
+		}
+	}
 	switch verb {
+	case "git rev-parse":
+		_, _ = fmt.Fprintln(out, strings.Repeat("1", 40))
+	case "git show":
+		_, _ = fmt.Fprintln(out, "2026-01-02T03:04:05Z")
 	case "go build":
 		h.env = append(h.env, s.Env)
 		code = h.write(flag(s.Args, "-o"), "binary")
 	case "docker info":
 		_, _ = fmt.Fprintln(out, h.arch)
-	case "docker build":
-		_, err := os.Stat(filepath.Join(s.Args[len(s.Args)-1], "infraweave-linux-arm64"))
-		h.binary = err == nil
-		if !h.noID {
-			code = h.write(flag(s.Args, "--iidfile"), "sha256:"+strings.Repeat("a", 64)+"\n")
+	case "docker buildx bake --print":
+		env := envMap(s.Env)
+		def := map[string]any{"target": map[string]any{"server-cover": map[string]any{
+			"context": env["BAKE_COVER_BINARIES"], "tags": []string{env["BAKE_REGISTRY"] + "/infraweave:" + env["BAKE_TAG"] + "-cover"},
+			"platforms": []string{"linux/amd64", "linux/arm64"},
+		}}}
+		raw, err := json.Marshal(def)
+		if err != nil {
+			h.t.Error(err)
 		}
+		_, _ = out.Write(raw)
+	case "docker buildx bake":
+		h.bakeEnv = s.Env
+		_, err := os.Stat(filepath.Join(envMap(s.Env)["BAKE_COVER_BINARIES"], "infraweave-linux-arm64"))
+		h.binary = err == nil
+	case "docker image inspect":
+		id := h.id
+		if id == "" {
+			id = "sha256:" + strings.Repeat("a", 64)
+		}
+		_, _ = fmt.Fprintln(out, id)
 	case "docker port":
 		_, _ = fmt.Fprintf(out, "0.0.0.0:1\n%s\n", h.upstream)
 	case "docker inspect":
@@ -138,6 +167,18 @@ func (h *host) write(path, content string) int {
 	return 0
 }
 
+// call is the arguments of the first command that starts with verb.
+func (h *host) call(verb string) []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, c := range h.calls {
+		if strings.HasPrefix(strings.Join(c, " "), verb) {
+			return c
+		}
+	}
+	return nil
+}
+
 func (h *host) ran(verb string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -147,6 +188,15 @@ func (h *host) ran(verb string) bool {
 		}
 	}
 	return false
+}
+
+func envMap(env []string) map[string]string {
+	m := map[string]string{}
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		m[k] = v
+	}
+	return m
 }
 
 func flag(args []string, name string) string {
@@ -177,6 +227,7 @@ func (p *process) Terminate(time.Duration, time.Duration) error { return nil }
 // fakes of the bucket and of onboarding that record what they were given.
 type fixture struct {
 	h        *host
+	root     string
 	s        *Server
 	r        testinfrastructure.Run
 	progress *bytes.Buffer
@@ -218,7 +269,15 @@ func newFixture(t *testing.T) *fixture {
 		Suite: s, Platform: capabilityprofile.InfrastructureLocalDockerServices, Directory: dir, Owner: journal.NewOwner(),
 		Progress: evidence.NewProgress(f.progress, &evidence.Redactor{}),
 	}
-	f.s = New(localdockerservices.Settings{Docker: "docker"}, "/repo")
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "deploy", "infraweave-image"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, image.ServerDockerfile), []byte("FROM scratch\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.root = root
+	f.s = New(localdockerservices.Settings{Docker: "docker"}, root)
 	f.s.Runner, f.s.Go = f.h, "go"
 	f.s.Environ = func() []string { return []string{"PATH=/bin"} }
 	f.s.bucket = func(_ context.Context, endpoint string) error { f.bucket = endpoint; return nil }

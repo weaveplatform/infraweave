@@ -87,3 +87,9 @@ func tail(s string) string {
 	}
 	return "\n" + s
 }
+
+// GitOutput runs git with args in t.Root and returns its standard output.
+// A failure names the command and carries the end of its standard error.
+func (t Tools) GitOutput(ctx context.Context, args ...string) ([]byte, error) {
+	return t.output(ctx, queryBound, t.Git, nil, args...)
+}

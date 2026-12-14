@@ -1,10 +1,10 @@
 variable "ownership" {
-  description = "Supplied by the lab coordinator: owner, batch, RFC 3339 expires_at and the io.infraweave.lab.* labels."
+  description = "Supplied by the lab coordinator: owner, hosting_environment, RFC 3339 expires_at and the io.infraweave.lab.* labels."
   type = object({
-    owner      = string
-    batch      = string
-    expires_at = string
-    labels     = map(string)
+    owner               = string
+    hosting_environment = string
+    expires_at          = string
+    labels              = map(string)
   })
 
   validation {

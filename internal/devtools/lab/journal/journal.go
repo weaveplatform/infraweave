@@ -34,6 +34,23 @@ const OwnerLabel = "io.infraweave.lab.owner"
 // platform capability profile of the run that created a resource.
 const CapabilityProfileLabel = "io.infraweave.lab.capability-profile"
 
+// HostingEnvironmentLabel is the label that names the platform hosting
+// environment a managed cloud platform deployment runs in.
+const HostingEnvironmentLabel = "io.infraweave.lab.hosting-environment"
+
+// WorkflowRunLabel is the label that names the GitHub Actions workflow run
+// that created a resource, or "local" outside one; the reaper reads it to
+// tell a live run's resources from an abandoned run's.
+const WorkflowRunLabel = "io.infraweave.lab.workflow-run"
+
+// ExpiresAtLabel is the tag or label that carries a resource's expiry, an
+// RFC 3339 timestamp in UTC.
+const ExpiresAtLabel = "io.infraweave.lab.expires-at"
+
+// ManagedByLabel is the label that marks a resource as created by the lab's
+// Terraform roots.
+const ManagedByLabel = "io.infraweave.lab.managed-by"
+
 // GCPOwnerLabel is OwnerLabel as GCP label keys admit it, without
 // dots.
 const GCPOwnerLabel = "io_infraweave_lab_owner"
@@ -82,7 +99,10 @@ type Deployment struct {
 	// serves, <hosting-environment>/<name>; empty for a
 	// managed-cloud-platform deployment, which serves several.
 	CapabilityProfile string `json:"capabilityProfile,omitempty"`
-	Terraform         string `json:"terraform"`
+	// WorkflowRun is the GitHub Actions run ID the deployment was made in, or
+	// "local"; see WorkflowRun.
+	WorkflowRun string `json:"workflowRun,omitempty"`
+	Terraform   string `json:"terraform"`
 	// DefinitionSHA256 is the suite file's digest.
 	DefinitionSHA256 string `json:"definitionSHA256,omitempty"` //nolint:tagliatelle // the journal's own key, which spells the digest's algorithm in capitals
 	Parallelism      int    `json:"parallelism,omitempty"`
@@ -120,23 +140,43 @@ func (d *Deployment) Redactor() *evidence.Redactor {
 	return r
 }
 
-// Ownership is what every owned resource of a managed cloud suite carries:
-// the Terraform roots' ownership variable.
+// Ownership is what every owned resource of a managed cloud platform
+// deployment carries: the Terraform roots' ownership variable. It names the
+// hosting environment, never a capability profile: one deployment serves
+// every profile of its hosting environment.
 type Ownership struct {
-	Owner             string            `json:"owner"`
-	CapabilityProfile string            `json:"capability_profile"` //nolint:tagliatelle // the Terraform roots' ownership variable
-	ExpiresAt         string            `json:"expires_at"`         //nolint:tagliatelle // the Terraform roots' ownership variable
-	Labels            map[string]string `json:"labels"`
+	Owner              string            `json:"owner"`
+	HostingEnvironment string            `json:"hosting_environment"` //nolint:tagliatelle // the Terraform roots' ownership variable
+	ExpiresAt          string            `json:"expires_at"`          //nolint:tagliatelle // the Terraform roots' ownership variable
+	Labels             map[string]string `json:"labels"`
 }
 
 // Ownership returns the ownership the stages of d pass to their roots.
 func (d *Deployment) Ownership() Ownership {
+	run := d.WorkflowRun
+	if run == "" {
+		run = localRun
+	}
 	return Ownership{
-		Owner: d.Owner, CapabilityProfile: d.CapabilityProfile, ExpiresAt: d.ExpiresAt.UTC().Format(time.RFC3339),
+		Owner: d.Owner, HostingEnvironment: d.HostingEnvironment, ExpiresAt: d.ExpiresAt.UTC().Format(time.RFC3339),
 		Labels: map[string]string{
-			OwnerLabel: d.Owner, CapabilityProfileLabel: d.CapabilityProfile, "io.infraweave.lab.managed-by": "terraform",
+			OwnerLabel: d.Owner, HostingEnvironmentLabel: d.HostingEnvironment, ManagedByLabel: "terraform", WorkflowRunLabel: run,
 		},
 	}
+}
+
+// localRun is the workflow-run label's value outside a GitHub Actions job.
+const localRun = "local"
+
+var runIDPattern = regexp.MustCompile(`^[0-9]+$`)
+
+// WorkflowRun returns GITHUB_RUN_ID when it is all digits, so the label is a
+// valid value on every cloud, and "local" otherwise.
+func WorkflowRun(getenv func(string) string) string {
+	if id := getenv("GITHUB_RUN_ID"); runIDPattern.MatchString(id) {
+		return id
+	}
+	return localRun
 }
 
 // WriteJSON writes value to path as indented JSON with a final newline, in

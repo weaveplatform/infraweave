@@ -2,12 +2,12 @@
 # validate_hosting checks field by field before any scenario.
 output "hosting" {
   value = {
-    schema     = 1
-    kind       = "worker-hosting"
-    owner      = var.ownership.owner
-    batch      = var.ownership.batch
-    expires_at = var.ownership.expires_at
-    cloud      = var.cloud
+    schema              = 1
+    kind                = "worker-hosting"
+    owner               = var.ownership.owner
+    hosting_environment = var.ownership.hosting_environment
+    expires_at          = var.ownership.expires_at
+    cloud               = var.cloud
     cluster = {
       id                 = var.cluster_stage.id
       name               = var.cluster_stage.name

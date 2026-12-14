@@ -172,7 +172,7 @@ once readback finds nothing left. Every taggable resource carries
 Billable: the hosting environment's cloud deployment and three clusters,
 one per cloud, for up to 300 minutes per run (`ttlMinutes`); the job
 allows 330, so cleanup finishes after the TTL. The required reviewers of
-the GitHub environment `workers-cloud` approve each run once. <!-- vocabulary:allow -->
+the GitHub environment `managed-cloud-platform` approve each run once.
 
 ## Owning tickets
 

@@ -82,3 +82,26 @@ target "worker-cover" {
     "io.infraweave.recipe" = BAKE_RECIPE_WORKER_COVER
   }
 }
+
+# The runner images. Their pins are in each Dockerfile, which
+# infraweave-image runner generate renders from deploy/images/versions.json:
+# bake cannot read a file. The targets therefore take no args.
+variable "BAKE_RECIPE_RUNNER" { default = "" }
+
+target "_runner" {
+  platforms = ["linux/amd64", "linux/arm64"]
+  labels = {
+    "io.infraweave.recipe"              = BAKE_RECIPE_RUNNER
+    "org.opencontainers.image.revision" = BAKE_REVISION
+  }
+}
+
+target "runner" {
+  name     = "runner-${kind}"
+  inherits = ["_runner"]
+  matrix = {
+    kind = ["terraform", "opentofu", "pulumi", "ansible", "test-support"]
+  }
+  context = "deploy/images/runner-${kind}"
+  tags    = ["${BAKE_REGISTRY}/infraweave-runner-${kind}:${BAKE_TAG}"]
+}

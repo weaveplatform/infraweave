@@ -34,7 +34,7 @@ type Options struct {
 }
 
 // Identity is what the credentials under test may do. The
-// objectstore-cloud job runs the contract as each of a deployment's two
+// object-storage-drivers job runs the contract as each of a deployment's two
 // identities in turn, serve's writer and the scheduler's deleter; an
 // emulator's credentials may do everything.
 //
@@ -101,7 +101,7 @@ func Cases() []Case {
 }
 
 // Gaps are the cases an emulator cannot decide, by driver. Each runs
-// against the real service in the objectstore-cloud job, where Skip is
+// against the real service in the object-storage-drivers job, where Skip is
 // Unbound alone.
 var Gaps = map[string]map[string]string{
 	objectstore.DriverGCS: {
