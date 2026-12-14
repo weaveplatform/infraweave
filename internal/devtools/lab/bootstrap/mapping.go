@@ -32,8 +32,9 @@ type Mapping struct {
 
 // State is the state bucket and how the backends reach it.
 type State struct {
-	// Bucket and Region are the state bucket's, as every backend block
-	// names them.
+	// Bucket is the state bucket's default name, which bootstrap's
+	// state-bucket setting replaces and every backend is initialized with.
+	// Region is the bucket's, as every backend block names it.
 	Bucket string `yaml:"bucket"`
 	Region string `yaml:"region"`
 	// Profile is the AWS profile every backend block signs in with.
@@ -83,6 +84,9 @@ var (
 	rootName   = regexp.MustCompile(`^[a-z][a-z-]*/(aws|azure|gcp)$`)
 	secretName = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 	outputPath = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_-]*)*$`)
+	// bucketName is an S3 general purpose bucket name. The bucket reaches
+	// init as a -backend-config value, so nothing else may pass.
+	bucketName = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 )
 
 // ReadMapping decodes the mapping at path.
@@ -117,6 +121,9 @@ func (m *Mapping) validate() error {
 		if v == "" {
 			return fmt.Errorf("%w: %s is empty", ErrMapping, field)
 		}
+	}
+	if !bucketName.MatchString(m.State.Bucket) {
+		return fmt.Errorf("%w: state.bucket %q is not an S3 bucket name", ErrMapping, m.State.Bucket)
 	}
 	if len(m.Roots) == 0 {
 		return fmt.Errorf("%w: no roots", ErrMapping)

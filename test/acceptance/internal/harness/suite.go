@@ -526,34 +526,40 @@ func (s *Suite) initScenario(sc *godog.ScenarioContext) {
 	// scenario's error and appends whatever a hook returns to it.
 	sc.After(func(ctx context.Context, _ *godog.Scenario, failed error) (context.Context, error) {
 		ctx = context.WithoutCancel(ctx)
-		var err error
-		if w.Dir != "" {
-			err = w.target().end(ctx, w)
-		}
-		if failed != nil && w.Dir != "" {
-			err = w.evidence(ctx)
-		}
-		for _, srv := range w.Servers {
-			err = errors.Join(err, srv.Stop(ctx))
-		}
-		if w.storeRelay != nil {
-			s.mu.Lock()
-			s.refusals = append(s.refusals, scenarioRefusals{w.Name, w.storeRelay.Refusals()})
-			s.mu.Unlock()
-			err = errors.Join(err, w.storeRelay.Close(ctx))
-		}
-		if w.db != nil {
-			err = errors.Join(err, w.db.Drop(ctx))
-		}
-		if w.OwnPG != nil {
-			err = errors.Join(err, w.OwnPG.Terminate(ctx))
-		}
-		for _, f := range w.Fakes {
-			f.Stop()
-		}
-		if w.Dir != "" {
-			err = errors.Join(err, os.RemoveAll(w.Dir))
-		}
-		return ctx, err
+		return ctx, s.endScenario(ctx, w, failed)
 	})
+}
+
+// endScenario removes what the scenario w left, keeping its evidence when
+// failed, and answers every failure of its own, joined.
+func (s *Suite) endScenario(ctx context.Context, w *World, failed error) error {
+	var err error
+	if w.Dir != "" {
+		err = w.target().end(ctx, w)
+	}
+	if failed != nil && w.Dir != "" {
+		err = errors.Join(err, w.evidence(ctx))
+	}
+	for _, srv := range w.Servers {
+		err = errors.Join(err, srv.Stop(ctx))
+	}
+	if w.storeRelay != nil {
+		s.mu.Lock()
+		s.refusals = append(s.refusals, scenarioRefusals{w.Name, w.storeRelay.Refusals()})
+		s.mu.Unlock()
+		err = errors.Join(err, w.storeRelay.Close(ctx))
+	}
+	if w.db != nil {
+		err = errors.Join(err, w.db.Drop(ctx))
+	}
+	if w.OwnPG != nil {
+		err = errors.Join(err, w.OwnPG.Terminate(ctx))
+	}
+	for _, f := range w.Fakes {
+		f.Stop()
+	}
+	if w.Dir != "" {
+		err = errors.Join(err, os.RemoveAll(w.Dir))
+	}
+	return err
 }

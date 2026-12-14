@@ -2,19 +2,10 @@
 # that deletes every object a day after it is written, and two roles with
 # decision 0020's grants for serve (writer) and scheduler (deleter), which
 # only a job in the repository's object-storage-drivers environment can assume,
-# through GitHub's OIDC token. No access key is created.
+# through GitHub's OIDC token and the account's GitHub OIDC provider,
+# which workers-identity/aws owns. No access key is created.
 
 data "aws_caller_identity" "current" {}
-
-resource "aws_iam_openid_connect_provider" "github" {
-  count          = var.github_oidc_provider_arn == null ? 1 : 0
-  url            = "https://token.actions.githubusercontent.com"
-  client_id_list = ["sts.amazonaws.com"]
-}
-
-locals {
-  oidc_provider_arn = coalesce(var.github_oidc_provider_arn, one(aws_iam_openid_connect_provider.github[*].arn))
-}
 
 resource "aws_s3_bucket" "objectstore" {
   bucket        = "infraweave-objectstore-ci-${data.aws_caller_identity.current.account_id}"
@@ -69,7 +60,7 @@ data "aws_iam_policy_document" "trust" {
     actions = ["sts:AssumeRoleWithWebIdentity"]
     principals {
       type        = "Federated"
-      identifiers = [local.oidc_provider_arn]
+      identifiers = [var.github_oidc_provider_arn]
     }
     condition {
       test     = "StringEquals"

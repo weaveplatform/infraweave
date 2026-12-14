@@ -308,7 +308,7 @@ journal whose `kind` is `managed-cloud-platform` leaves `capabilityProfile`
 out, since that deployment serves several, and adds its
 `provisionedTestInfrastructure`, the capability profile file's digest
 (`definitionSHA256`), its bounds' `parallelism` and `cleanupSeconds`, its
-`expiresAt`, Dex's `issuer` and each cloud's stages. `down` and `verify`
+`expiresAt`, Dex's `issuer` and each cloud's stages, each `pending`, then `applying` from just before its apply starts and `applied` once it has passed; a stage that failed or was interrupted stays `applying`, so its teardown reads it back. A stage without a worker pool cloud, such as the hosting deployment, is journalled under the hosting environment's cloud. `down` and `verify`
 take the directory and read the journal, and refuse a journal with a
 `kind`. Every file the tool
 writes there is readable by its owner alone.
@@ -328,6 +328,7 @@ writes there is readable by its owner alone.
 | `coverage/` | `run` on a provisioning infrastructure | the covered profiles; `coverage/server` the deployed server's |
 | `pki/`, the Terraform stage's files, `bootstrap.log` | `local-docker-services` and `local-k3s-cluster` Up; `local-k3s-cluster` adds the cluster's CA, client identity and kubeconfig under `pki/`, and `deployed-server-journeys` Dex's and the server front's certificates | private inputs; Down deletes the keys, the saved plan and the state backup once absence is verified |
 | `server/`, `keys/` | `run` of `deployed-server-journeys` | private inputs: the server's configuration and KEK and Dex's secrets, and the tenants' key files; Down deletes them, and the server image, once absence is verified |
+| `hosting/`, `<cloud>/cluster/`, `<cloud>/pool-deployment/` | `run` on `managed-cloud-platform` | each Terraform stage's private files: the hosting deployment's, and each worker pool cloud's worker cluster and pool deployment; a later root role has `<role>/`, or `<cloud>/<role>/` when it belongs to a worker pool cloud |
 
 `run` on `local-testcontainers` writes its coverage and `cucumber.json` to
 `cover/accept`, and `run` of `go-acceptance-packages` to
@@ -1373,10 +1374,13 @@ infraweave-lab misses rerun --results results
 `test/terraform/cloud`, such as `landing-zone/aws`, whose state lives in
 the state bucket, and writes the GitHub environment secrets that
 `test/terraform/cloud/bootstrap.yaml` maps from its outputs. The mapping
-is strict YAML: the bucket, its region, the backend profile and the
-operator user, then each root's state key, the roots it requires, its
+is strict YAML: the default bucket, its region, the backend profile and
+the operator user, then each root's state key, the roots it requires, its
 environment, `secrets` (secret name to output, then a key path into the
 output's object) and `manual`, the secrets a maintainer writes by hand.
+The roots' backend blocks name no bucket: `init` names it with
+`-backend-config=bucket=<bucket>`, the `--state-bucket` setting, by
+default the mapping's, which preflight and `--check` read too.
 
 It refuses to run when `CI` or `GITHUB_ACTIONS` is set. Preflight then
 fails naming the check: `inputs` (the root's `terraform.tfvars` sets every
@@ -1407,6 +1411,7 @@ values, is deleted when the command ends.
 | `--check` | none | List the mapped secrets each environment lacks and each root whose state is missing, and apply nothing. | with no argument, every environment the mapping names; with `<root>/<cloud>`, that root's environment, secrets and state alone. | off; bootstrap plans and applies the root. | after bootstrapping a root, and before the weekly cloud runs, to prove every secret they read is set. It fails when any is missing. |
 | `--directory` | `bootstrap.directory` | Private directory for the stage's provider data, log, saved plan and bootstrap.json. | a directory, created readable by its owner alone; the saved plan is deleted once applied or refused. | a new private temporary directory, whose path bootstrap prints. | to keep the log and bootstrap.json in a known place as the evidence of an apply. |
 | `--repo` | `bootstrap.repo` | GitHub repository whose environments get the secrets. | owner/name. | weaveplatform/infraweave. | to bootstrap a fork's environments. |
+| `--state-bucket` | `bootstrap.state-bucket` | S3 bucket that holds every one-time root's state: init names it with `-backend-config=bucket=`, and preflight and `--check` read it. | an S3 bucket name, the bucket `state/aws` created. | `state.bucket` in `test/terraform/cloud/bootstrap.yaml`. | for a second set of provisioned test infrastructure, whose `state/aws` created a bucket of its own name, as S3 bucket names are global. |
 | `--terraform` | `bootstrap.terraform` | Terraform executable that applies the root. | a path, or a name on the PATH. | terraform on the PATH. | to use a Terraform other than the one on the PATH, such as the release test/deps pins. |
 
 ```sh
@@ -1909,6 +1914,7 @@ and default.
 | `misses.output` | `--output` | `INFRAWEAVE_LAB_MISSES_OUTPUT` | `misses` |
 | `bootstrap.directory` | `--directory` | `INFRAWEAVE_LAB_BOOTSTRAP_DIRECTORY` | `bootstrap` |
 | `bootstrap.repo` | `--repo` | `INFRAWEAVE_LAB_BOOTSTRAP_REPO` | `bootstrap` |
+| `bootstrap.state-bucket` | `--state-bucket` | `INFRAWEAVE_LAB_BOOTSTRAP_STATE_BUCKET` | `bootstrap` |
 | `bootstrap.terraform` | `--terraform` | `INFRAWEAVE_LAB_BOOTSTRAP_TERRAFORM` | `bootstrap` |
 | `unit.packages` | `--packages` | `INFRAWEAVE_LAB_UNIT_PACKAGES` | `unit` |
 | `unit.profile` | `--profile` | `INFRAWEAVE_LAB_UNIT_PROFILE` | `unit` |

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -48,8 +49,17 @@ func TestUnitCallLogNamesStalledAndFailedCalls(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			l := newLab(t)
 			var out callLines
-			gh := github.New(github.Options{RootCAs: l.srv.Pool(), Log: slog.New(slog.NewTextHandler(&out, nil))})
-			l.fake.Fail(c.fault, time.Hour)
+			log := slog.New(slog.NewTextHandler(&out, nil))
+			entered := make(chan struct{})
+			var gh *github.Provider
+			if c.fault == githubfake.Hang {
+				gh = github.NewOver(calllog.Transport{Provider: "GITHUB", Log: log, Next: &stall{entered: entered}})
+			} else {
+				gh = github.New(github.Options{RootCAs: l.srv.Pool(), Log: log})
+			}
+			if c.fault != githubfake.Hang {
+				l.fake.Fail(c.fault, time.Hour)
+			}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			done := make(chan struct{})
@@ -57,10 +67,13 @@ func TestUnitCallLogNamesStalledAndFailedCalls(t *testing.T) {
 				defer close(done)
 				_ = gh.App(ctx, l.in)
 			}()
-			// The caller gives up once the fake holds the request, not after a
-			// wall-clock bound a slow runner can overrun before the request is sent.
+			// The caller gives up once its request is inside the call log's
+			// transport, which then holds it until the caller's context ends.
 			if c.fault == githubfake.Hang {
-				awaitRequest(l.fake, done)
+				select {
+				case <-entered:
+				case <-done:
+				}
 				cancel()
 			}
 			<-done
@@ -82,13 +95,15 @@ func TestUnitCallLogNamesStalledAndFailedCalls(t *testing.T) {
 	}
 }
 
-// awaitRequest returns once f has received a request or done is closed.
-func awaitRequest(f *githubfake.Fake, done <-chan struct{}) {
-	for f.Requests() == 0 {
-		select {
-		case <-done:
-			return
-		case <-time.After(time.Millisecond):
-		}
-	}
+// stall is a transport that answers nothing: it signals that a request
+// reached it and returns when the request's context ends.
+type stall struct {
+	once    sync.Once
+	entered chan struct{}
+}
+
+func (s *stall) RoundTrip(r *http.Request) (*http.Response, error) {
+	s.once.Do(func() { close(s.entered) })
+	<-r.Context().Done()
+	return nil, r.Context().Err()
 }

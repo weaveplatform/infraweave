@@ -1756,8 +1756,6 @@ jobs:
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v4.3.2
-      - name: Check the build tooling
-        run: python3 -m unittest discover -s deploy/infraweave-image -p 'test_*.py'
       - name: Build the certified FIPS binaries
         run: >-
           "$RUNNER_TEMP/bin/infraweave-image" binaries --version 0.0.0-check --out dist
@@ -1767,7 +1765,7 @@ jobs:
             tag="check-${platform#linux/}"
             "$RUNNER_TEMP/bin/infraweave-image" bake worker --registry infraweave.test --tag "$tag" \
               --version 0.0.0-check --binaries dist --platform "$platform" --load
-            python3 deploy/infraweave-image/build.py smoke "infraweave.test/infraweave-worker:$tag" \
+            "$RUNNER_TEMP/bin/infraweave-image" smoke worker "infraweave.test/infraweave-worker:$tag" \
               --platform "$platform" --version 0.0.0-check | tee -a "$GITHUB_STEP_SUMMARY"
           done
       - name: Package the chart pinned to a digest and lint it
@@ -1825,7 +1823,7 @@ jobs:
             tag="check-${platform#linux/}"
             "$RUNNER_TEMP/bin/infraweave-image" bake server --registry infraweave.test --tag "$tag" \
               --version 0.0.0-check --binaries dist --platform "$platform" --load
-            python3 deploy/infraweave-image/build.py smoke "infraweave.test/infraweave:$tag" --kind server \
+            "$RUNNER_TEMP/bin/infraweave-image" smoke server "infraweave.test/infraweave:$tag" \
               --platform "$platform" --version 0.0.0-check | tee -a "$GITHUB_STEP_SUMMARY"
           done
 

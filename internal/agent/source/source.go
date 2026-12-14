@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-git/go-git/v5/plumbing/transport"
+
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/agent/workspace"
 )
@@ -43,6 +45,10 @@ var (
 	ErrDownload    = errors.New("the download failed")
 	ErrArchive     = errors.New("the archive is refused")
 	ErrProjectRoot = errors.New("the project root is not a directory of the checkout")
+	// ErrRepositoryNotFound is a Git fetch the provider answered 404, as
+	// every provider answers a repository the credential cannot see. A
+	// failed Fetch wraps it, so errors.Is finds it.
+	ErrRepositoryNotFound = transport.ErrRepositoryNotFound
 )
 
 // Fetcher fetches runs' sources into their workspaces.

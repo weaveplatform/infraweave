@@ -30,7 +30,9 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
 
 ## Platform and prerequisites
 
-- **State.** `state/aws` creates the S3 bucket `infraweave-lab-tfstate`
+- **State.** `state/aws` creates the S3 state bucket, named by
+  `state.bucket` in `test/terraform/cloud/bootstrap.yaml`,
+  `infraweave-lab-tfstate`, unless its `bucket` input names another,
   in `eu-north-1`, in the AWS management account: versioned,
   encrypted, with public access blocked, and a policy that denies every
   principal but the `infraweave-lab-operator` user and the
@@ -39,15 +41,45 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   to `runs/*` alone; there a lifecycle rule expires noncurrent versions
   after 14 days and aborts incomplete uploads after a day, and the cloud
   runs keep each run's state and journal. Each root's `s3` backend
-  names that bucket, the key
+  takes that bucket at `init` (below) and names the key
   `<root>/<cloud>/terraform.tfstate`, S3-native locking (`use_lockfile`),
   encryption and the profile `infraweave-lab`, so the backend signs in
   as the operator whatever credentials the root's provider uses. The
   Azure and Google roots keep their state in the same bucket.
+- **The bucket's name.** A backend block takes no variables, so no root's
+  names the bucket: `init` gets it as `-backend-config=bucket=<bucket>`.
+  `bootstrap` passes its `state-bucket` setting (`--state-bucket`, then
+  `INFRAWEAVE_LAB_BOOTSTRAP_STATE_BUCKET`, then `bootstrap.state-bucket` in
+  the `--config` file), by default the mapping's `state.bucket`;
+  preflight and `--check` read the same bucket. A maintainer who runs a
+  root by hand passes the flag too:
+
+  ```sh
+  terraform init -backend-config=bucket=infraweave-lab-tfstate
+  ```
+
+  Without it `init` asks for the bucket. S3 bucket names are global, so a
+  second, independent set of provisioned test infrastructure names its own
+  bucket, and sets that one name in
+  two places, because `state/aws` is applied by hand before bootstrap can
+  run:
+
+  1. `bucket = "<name>"` in `state/aws`'s `terraform.tfvars`, so
+     `state/aws` creates it;
+  2. bootstrap's `state-bucket` setting: `--state-bucket <name>`,
+     `INFRAWEAVE_LAB_BOOTSTRAP_STATE_BUCKET=<name>`, or
+     `bootstrap.state-bucket` in the `--config` file.
+
+  Every hand-run `init`, `state/aws`'s included, passes
+  `-backend-config=bucket=<name>`. The existing provisioned test infrastructure keeps the
+  default and moves no state.
 - **Order.** `state/aws` first; then `landing-zone`; then `dns/azure` and
   `dns/gcp`, then `dns/aws` with their name servers; then
   `workers-identity`, `objectstore` and `kek` in the account the
-  landing zone creates, with `budget-alerts` after the landing zones; then `state/aws` again, with the run-state role's
+  landing zone creates, with `budget-alerts` after the landing zones and
+  `objectstore/aws` after `workers-identity/aws`, which owns the account's
+  GitHub OIDC provider and outputs its ARN as `github_oidc_provider_arn`,
+  `objectstore/aws`'s input of that name; then `state/aws` again, with the run-state role's
   ARN from `workers-identity/aws`, so the bucket admits it.
   `test/terraform/cloud/bootstrap.yaml` lists each
   root's prerequisites, and preflight checks their state is in the
@@ -58,7 +90,11 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   other AWS roots; `az login`; `gcloud auth application-default login`.
   The backend always uses the `infraweave-lab` profile.
 - **Inputs.** Each root's `terraform.tfvars`, which stays out of the
-  repository.
+  repository. Bootstrap passes no output of one root into another's
+  inputs: the maintainer copies each one, such as `workers-identity/aws`'s
+  `github_oidc_provider_arn` into `objectstore/aws`'s variables file
+  (`terraform output -raw github_oidc_provider_arn` in
+  `workers-identity/aws`).
 - **GitHub.** The maintainer's `gh` login, with the right to write the
   repository's environment secrets, and the environments
   `managed-cloud-platform`, `object-storage-drivers` and
@@ -143,7 +179,7 @@ AWS_PROFILE=<management administrator> terraform init
 AWS_PROFILE=<management administrator> terraform plan -out=state.tfplan
 AWS_PROFILE=<management administrator> terraform apply state.tfplan
 rm backend_override.tf state.tfplan
-AWS_PROFILE=<management administrator> terraform init -migrate-state   # answer yes: the state moves into the bucket
+AWS_PROFILE=<management administrator> terraform init -migrate-state -backend-config=bucket=infraweave-lab-tfstate   # answer yes: the state moves into the bucket
 AWS_PROFILE=<management administrator> terraform plan                  # No changes.
 rm terraform.tfstate terraform.tfstate.backup
 ```
@@ -156,7 +192,7 @@ must show no changes before the local copy goes:
 
 ```sh
 cd test/terraform/cloud/<root>/<cloud>
-terraform init -migrate-state        # answer yes; the backend signs in as the infraweave-lab profile
+terraform init -migrate-state -backend-config=bucket=infraweave-lab-tfstate   # answer yes; the backend signs in as the infraweave-lab profile
 terraform plan -detailed-exitcode    # exit 0: no changes
 rm terraform.tfstate terraform.tfstate.backup
 ```
@@ -215,6 +251,7 @@ destroys a root by hand, in the reverse of the order above:
 
 ```sh
 cd test/terraform/cloud/<root>/<cloud>
+terraform init -backend-config=bucket=infraweave-lab-tfstate
 terraform plan -destroy -out=destroy.tfplan
 terraform apply destroy.tfplan
 ```

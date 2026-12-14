@@ -4,8 +4,8 @@
 // serves it as infraweave-lab bootstrap <root>/<cloud>.
 //
 // The mapping, test/terraform/cloud/bootstrap.yaml, decoded strictly,
-// names the state bucket, the AWS profile every backend signs in with and
-// the operator user that profile must be, and each root's state key,
+// names the default state bucket, the AWS profile every backend signs in
+// with and the operator user that profile must be, and each root's state key,
 // prerequisite roots, environment, the secrets written from its outputs
 // and the secrets a maintainer writes by hand. A bootstrap refuses to run
 // in CI, then runs preflight, naming the check that fails: the root's
@@ -14,13 +14,17 @@
 // exist, and the root's environment does. It initializes, plans and
 // prints the plan's redacted summary through the terraform package's
 // Stage, applies only after the maintainer types the root's name, and
-// writes each mapped output to its secret. check lists the mapped secrets
+// writes each mapped output to its secret. The backend blocks name no
+// bucket: init takes it as -backend-config=bucket=, from the state-bucket
+// setting or else the mapping, so a second lab with its own bucket
+// bootstraps from the same checkout. check lists the mapped secrets
 // each environment lacks, then reports per root whether its state is in
 // the state bucket, which needs the state profile.
 //
 // # Input and output
 //
-// It reads the mapping and the root's .tf files and terraform.tfvars
+// It reads its settings (directory, repo, terraform and state-bucket),
+// the mapping and the root's .tf files and terraform.tfvars
 // (variable names only) from the repository, the confirmation from
 // standard input, and prints the summary, the prompt and the secrets'
 // names. Terraform runs in a private directory, by default a new

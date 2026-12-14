@@ -202,6 +202,19 @@ type Bounds struct {
 	CleanupSeconds   int `yaml:"cleanupSeconds"`
 }
 
+// RootRole is what a managed cloud platform's Terraform root stands up.
+type RootRole string
+
+// The managed cloud platform's root roles: the runner's services, the one
+// hosting deployment, and a worker cluster and its pool deployment on each
+// worker pool cloud.
+const (
+	RootRunnerServices       RootRole = "runner-services"
+	RootHostingDeployment    RootRole = "hosting-deployment"
+	RootWorkerCluster        RootRole = "worker-cluster"
+	RootWorkerPoolDeployment RootRole = "worker-pool-deployment"
+)
+
 // Limit is the inclusive range a definition may request for one bound.
 type Limit struct {
 	Bound    string

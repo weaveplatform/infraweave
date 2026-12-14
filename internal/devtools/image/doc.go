@@ -33,6 +33,21 @@
 // controller image pinned to a digest by replacing the image block of a copy's
 // values.yaml as text, so the repository's values.yaml keeps an empty digest.
 //
+// Smoke runs a server or worker image as a deployment does and refuses it
+// unless it keeps its target's Contract (user, entrypoint, exposed ports),
+// reports the version and revision with the certified FIPS 140-3 module,
+// and starts: the worker's controller prints its help, and the server
+// starts with only --config on a read-only root file system against the
+// PostgreSQL the acceptance tests run, reports ready on the admin port,
+// serves its OAuth metadata on the API port and exits 0 on SIGTERM.
+// Verify checks a pushed image as the registry serves it: exactly
+// Platforms, an SPDX SBOM and SLSA provenance recording its recipe and
+// revision, and anonymous pulls. Inspect, PlatformDigests, Attestations and
+// AnonymousPull are those registry checks one by one. ManifestWorker and
+// ManifestServer write worker-artifacts.json and server-image.json, the
+// contracts a release publishes, with WriteJSON's sorted, two-space
+// indented bytes.
+//
 // # Input and output
 //
 // Binaries runs git rev-parse HEAD, git show and go build in the repository
@@ -48,12 +63,25 @@
 // binaries' directories, writes bake's metadata to a temporary file it
 // removes, and writes the images.json the settings name. A push reaches
 // the registry the tags name through the Docker CLI's credentials.
+// Smoke runs docker image inspect, docker run, and for the server docker
+// network, exec, port, inspect, stop, logs and rm on containers and a
+// network it names infraweave-smoke-<random>, and removes them however it
+// ends; it writes the server's configuration to a temporary directory it
+// bind-mounts and removes, GETs the server's published loopback ports and
+// prints its results to Tools.Stdout and a failed server's log to
+// Tools.Stderr. Verify and the registry checks run docker buildx
+// imagetools inspect, and docker pull with an empty temporary Docker
+// configuration. The manifests read the binaries' SHA256SUMS, the chart
+// package and deploy/images/images.lock.json, inspect the image's index
+// and write the file the settings name.
 // Tools.GitOutput runs git in the repository root for other packages.
 //
 // # Dependencies
 //
 // internal/devtools/lab/command starts and bounds the commands, and
 // internal/devtools/lab/evidence carries their heartbeat lines. Docker with
-// the buildx plugin, git and helm are on PATH. internal/devtools/image/cli is
-// the command tree tools/infraweave-image runs.
+// the buildx plugin, git and helm are on PATH. test/deps names the
+// PostgreSQL image the server's smoke test starts, the acceptance tests'
+// pin. internal/devtools/image/cli is the command tree
+// tools/infraweave-image runs.
 package image

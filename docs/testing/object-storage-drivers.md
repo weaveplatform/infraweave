@@ -52,7 +52,11 @@ environment `object-storage-drivers`.
 
 The run takes its cloud identity from those secrets: GitHub's OIDC
 token, issued in that environment, federates to the identities the
-secrets name. No key is stored. The environment admits `main` and
+secrets name. On AWS it federates through the account's one GitHub OIDC
+provider, which `workers-identity/aws` owns; `objectstore/aws` requires
+its ARN as `github_oidc_provider_arn` and creates no provider, so the
+provider has one owner: `workers-identity/aws` is destroyed after
+`objectstore/aws`, never before. No key is stored. The environment admits `main` and
 `cloud-run/*` and names the maintainer as required reviewer. No cloud deployment, cluster
 or root is applied for a run. No cloud is optional.
 

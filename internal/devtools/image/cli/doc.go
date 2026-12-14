@@ -1,8 +1,10 @@
 // Package cli is infraweave-image's command tree: bake, which builds the
 // bake file's targets through internal/devtools/image and loads or pushes
 // them, checking a runner target's generated pins first; binaries; chart;
-// and runner generate, recipe, matrix and validate-revision, which run
-// internal/devtools/image/runnerimage. Every setting is a flag, an
+// runner generate, recipe, matrix and validate-revision, which run
+// internal/devtools/image/runnerimage; and smoke, verify and manifest worker
+// and manifest server, which run an image, check a pushed one and write a
+// release's contract through internal/devtools/image. Every setting is a flag, an
 // INFRAWEAVE_IMAGE_* environment variable or a key of the --config YAML
 // file, in that order of precedence; a file key that names no setting is
 // refused. A command that fails prints "infraweave-image: <error>" to
