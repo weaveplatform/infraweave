@@ -14,8 +14,9 @@ import (
 // build.
 var smokeTargets = []string{image.TargetServer, image.TargetServerCover, image.TargetWorker, image.TargetWorkerCover}
 
-// verifyTargets are the targets verify checks: the published images.
-var verifyTargets = []string{image.TargetServer, image.TargetWorker}
+// verifyTargets are the targets verify checks: every published image,
+// each release image and its -cover build.
+var verifyTargets = []string{image.TargetServer, image.TargetServerCover, image.TargetWorker, image.TargetWorkerCover}
 
 // oneOf returns an Args validator that takes TARGET REFERENCE with TARGET
 // one of targets.
@@ -71,10 +72,11 @@ func newVerify(tools func(*cobra.Command) (image.Tools, error)) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "verify TARGET REFERENCE",
 		Short: "Check a pushed image's platforms, SBOM, provenance and anonymous pulls",
-		Long: "verify checks REFERENCE, pushed from TARGET (server or worker): its index holds\n" +
-			"exactly linux/amd64 and linux/arm64, each with an SPDX SBOM and SLSA provenance\n" +
-			"whose labels record the recipe of TARGET and --binaries and the revision, and\n" +
-			"each platform pulls with an empty Docker configuration.",
+		Long: "verify checks REFERENCE, pushed from TARGET (server, server-cover, worker or\n" +
+			"worker-cover): its index holds exactly linux/amd64 and linux/arm64, each with an\n" +
+			"SPDX SBOM and SLSA provenance whose labels record the recipe of TARGET and\n" +
+			"--binaries and the revision, and each platform pulls with an empty Docker\n" +
+			"configuration.",
 		Example: "  infraweave-image verify server ghcr.io/weaveplatform/infraweave@sha256:<digest> --binaries dist",
 		Args:    oneOf(verifyTargets),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -172,4 +174,5 @@ func manifestFlags(cmd *cobra.Command) {
 	f.String("binaries", "", "the directory of the binaries the image holds and their SHA256SUMS; required")
 	f.String("out", "", "the file to write; required")
 	f.String("revision", "", "the commit the release was built from; empty is the repository's HEAD")
+	f.String("signer-ref", image.MainRef, "the ref of the run that signs the publication: main or a cloud-run branch")
 }

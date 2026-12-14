@@ -1,22 +1,37 @@
 name: images | Publish the server image
 
-# Publishes the infraweave server image of one revision of main:
+# Publishes the infraweave server image of one revision:
 # ghcr.io/weaveplatform/infraweave, whose entrypoint is infraweave all, with
 # the same certified FIPS binaries and build tooling as the worker image.
-# release-please.yml calls it with a release's version; a dispatch on main
-# publishes a preview of main's head. The image is pinned by digest, signed
-# with this workflow's identity on main, and recorded in server-image.json,
-# the contract a deployment's image input reads, such as
-# test/terraform/cloud/<cloud>'s image variable.
+# release-please.yml calls it with a release's version. Without a version, a
+# dispatch or a call from another workflow publishes a preview of the commit
+# the run is on, from main or a cloud-run branch, together with its
+# coverage-instrumented -cover twin for test deployments that collect
+# coverage; images.json names both by digest. Each publication is signed
+# with this workflow's identity at the run's ref, so only a run on main signs
+# as main. A release publishes no instrumented image. The image is pinned by
+# digest and recorded in server-image.json, the contract a deployment's image
+# input reads, such as test/terraform/cloud/<cloud>'s image variable.
 # ref: decision 0020
 
 on:
   workflow_call:
     inputs:
       version:
-        description: The release version, without its v
-        required: true
+        description: The release version, without its v; empty publishes a preview of the calling run's commit
+        required: false
+        default: ''
         type: string
+    outputs:
+      version:
+        description: The version published
+        value: ${{ jobs.publish.outputs.version }}
+      image:
+        description: The image, pinned by digest
+        value: ${{ jobs.publish.outputs.image }}
+      cover-image:
+        description: The coverage-instrumented image, pinned by digest; empty for a release
+        value: ${{ jobs.publish.outputs.cover-image }}
   workflow_dispatch:
 
 permissions:
@@ -31,13 +46,17 @@ env:
 
 jobs:
   publish:
-    if: github.repository == 'weaveplatform/infraweave' && github.ref == 'refs/heads/main'
+    if: github.repository == 'weaveplatform/infraweave' && (github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/heads/cloud-run/') && !inputs.version))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: write
       packages: write
       id-token: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      image: ${{ steps.push.outputs.image }}
+      cover-image: ${{ steps.push.outputs.cover-image }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -65,7 +84,15 @@ jobs:
           RELEASE: ${{ inputs.version }}
         run: |
           revision=$(git rev-parse HEAD)
-          version="${RELEASE:-0.0.0-main.${revision:0:12}}"
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            preview="0.0.0-main.${revision:0:12}"
+          elif [[ "$GITHUB_REF" == refs/heads/cloud-run/* ]]; then
+            preview="0.0.0-cloud-run.${revision:0:12}"
+          else
+            echo "::error::a publication runs on main or on a cloud-run/* branch, not on $GITHUB_REF"
+            exit 1
+          fi
+          version="${RELEASE:-$preview}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - name: Authenticate publisher
@@ -77,13 +104,31 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: >-
           "$RUNNER_TEMP/bin/infraweave-image" binaries --version "$VERSION" --out dist
-      - name: Build and push the image with provenance and SPDX SBOM
+      - name: Build the coverage-instrumented binaries
+        if: ${{ !inputs.version }}
         env:
           VERSION: ${{ steps.version.outputs.version }}
+        run: '"$RUNNER_TEMP/bin/infraweave-image" binaries --cover --version "$VERSION" --out dist-cover'
+      - name: Build and push the image with provenance and SPDX SBOM
+        id: push
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          RELEASE: ${{ inputs.version }}
         run: |
-          "$RUNNER_TEMP/bin/infraweave-image" bake server --version "$VERSION" --binaries dist --push \
-            --images-file images.json
-          echo "reference=$(jq -er '.images.server' images.json)" >> "$GITHUB_ENV"
+          targets=(server)
+          if [ -z "$RELEASE" ]; then targets+=(server-cover); fi
+          "$RUNNER_TEMP/bin/infraweave-image" bake "${targets[@]}" --version "$VERSION" --binaries dist \
+            --cover-binaries dist-cover --push --images-file images.json
+          reference=$(jq -er '.images.server' images.json)
+          cover=$(jq -r '.images["server-cover"] // empty' images.json)
+          {
+            echo "reference=$reference"
+            echo "cover=$cover"
+          } >> "$GITHUB_ENV"
+          {
+            echo "image=$reference"
+            echo "cover-image=$cover"
+          } >> "$GITHUB_OUTPUT"
       - name: Start both platforms' builds on PostgreSQL (ARM64 emulated)
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -91,6 +136,10 @@ jobs:
           for platform in linux/amd64 linux/arm64; do
             docker pull --platform "$platform" "$reference"
             "$RUNNER_TEMP/bin/infraweave-image" smoke server "$reference" --platform "$platform" --version "$VERSION"
+            if [ -n "$cover" ]; then
+              docker pull --platform "$platform" "$cover"
+              "$RUNNER_TEMP/bin/infraweave-image" smoke server-cover "$cover" --platform "$platform" --version "$VERSION"
+            fi
           done
       - name: Verify public visibility, repository association and anonymous pulls
         env:
@@ -110,17 +159,25 @@ jobs:
           done
           [ "$public" = true ]
           "$RUNNER_TEMP/bin/infraweave-image" verify server "$reference" --binaries dist
+          if [ -n "$cover" ]; then
+            "$RUNNER_TEMP/bin/infraweave-image" verify server-cover "$cover" --binaries dist-cover
+          fi
       - name: Sign and verify the image with this workflow's OIDC identity
         run: |
-          cosign sign --yes "$reference"
-          cosign verify --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/server-image.yml@refs/heads/main" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$reference"
+          identity="https://github.com/$GITHUB_REPOSITORY/.github/workflows/server-image.yml@$GITHUB_REF"
+          refs=("$reference")
+          if [ -n "$cover" ]; then refs+=("$cover"); fi
+          for ref in "${refs[@]}"; do
+            cosign sign --yes "$ref"
+            cosign verify --certificate-identity "$identity" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com "$ref"
+          done
       - name: Record the server image contract
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           "$RUNNER_TEMP/bin/infraweave-image" manifest server --version "$VERSION" --image "$reference" \
-            --binaries dist --out server-image.json
+            --binaries dist --signer-ref "$GITHUB_REF" --out server-image.json
           cat server-image.json
       - name: Attach the contract to the release
         if: inputs.version
@@ -131,11 +188,14 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-image
-          path: server-image.json
+          path: |
+            server-image.json
+            images.json
           retention-days: 90
       - name: Publication summary
         run: |
           {
             echo 'Verified server image (anonymous pulls, SPDX, provenance, Sigstore):'
             jq -r '"- image: `\(.image)`"' server-image.json
+            if [ -n "$cover" ]; then echo "- coverage-instrumented image: \`$cover\`"; fi
           } >> "$GITHUB_STEP_SUMMARY"
