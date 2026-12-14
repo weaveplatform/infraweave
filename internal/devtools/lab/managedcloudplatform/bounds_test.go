@@ -19,7 +19,7 @@ import (
 func bounds() capabilityprofile.Bounds {
 	return capabilityprofile.Bounds{
 		Parallelism: 3, TTLMinutes: 300, VCPUs: 16, PoolCapacity: 4,
-		ProvisionSeconds: 3600, ReadinessSeconds: 900, CleanupSeconds: 3600,
+		ProvisionSeconds: 3600, ReadinessSeconds: 900, CleanupSeconds: 1800,
 	}
 }
 
@@ -76,7 +76,7 @@ func TestUnitCheckBoundsRefusesATTLShorterThanItsPhases(t *testing.T) {
 		t.Fatalf("phases that fill the TTL exactly = %q", got)
 	}
 	b.ReadinessSeconds++
-	checkOne(t, b, r, "ttlMinutes:", "total 8101 seconds", "allows at most 8100")
+	checkOne(t, b, r, "ttlMinutes:", "total 6301 seconds", "allows at most 6300")
 }
 
 func TestUnitCheckBoundsRefusesAJobShorterThanTheTTL(t *testing.T) {
@@ -172,8 +172,8 @@ func TestUnitDeadlineLeavesTheCleanupBoundBeforeExpiry(t *testing.T) {
 	if want := start.Add(300 * time.Minute); !expires.Equal(want) {
 		t.Errorf("expiresAt = %v; want %v", expires, want)
 	}
-	if got := expires.Sub(last); got != 3600*time.Second {
-		t.Errorf("the last capability profile starts %v before expiry; want the cleanup bound of 1h", got)
+	if got := expires.Sub(last); got != 30*time.Minute {
+		t.Errorf("the last capability profile starts %v before expiry; want the cleanup bound of 30m", got)
 	}
 }
 
