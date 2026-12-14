@@ -82,12 +82,17 @@ func TestUnitEveryOneTimeRootIsMappedWithTheKeyItsBackendNames(t *testing.T) {
 		}
 	}
 	want := map[string]string{
-		"bucket": m.State.Bucket, "region": m.State.Region, "profile": m.State.Profile,
+		"region": m.State.Region, "profile": m.State.Profile,
 		"encrypt": "cty.True", "use_lockfile": "cty.True",
 	}
 	for _, r := range append(slices.Clone(m.Roots), bootstrap.Root{Name: "state/aws", Key: "state/aws/terraform.tfstate"}) {
 		got := backend(t, path.Join(bootstrap.RootsDirectory, r.Name))
 		want["key"] = r.Key
+		// A literal bucket names one lab: a hand-run init that leaves out
+		// -backend-config would reach it from any other lab's checkout.
+		if b, ok := got["bucket"]; ok {
+			t.Errorf("%s backend names bucket %s; init names it, from bootstrap's state bucket", r.Name, b)
+		}
 		for k, v := range want {
 			if got[k] != v {
 				t.Errorf("%s backend %s = %q, want %q", r.Name, k, got[k], v)
@@ -101,9 +106,11 @@ func TestUnitEveryOneTimeRootIsMappedWithTheKeyItsBackendNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(main), `bucket = "`+m.State.Bucket+`"`) ||
+	defaultBucket := `bucket = coalesce(var.bucket, yamldecode(file("${path.module}/../../bootstrap.yaml")).state.bucket)`
+	if !strings.Contains(string(main), defaultBucket) ||
 		!strings.Contains(string(main), ":user/"+m.State.Operator+`"`) {
-		t.Errorf("state/aws does not create %s for the operator %s", m.State.Bucket, m.State.Operator)
+		t.Errorf("state/aws does not create %s's state.bucket, %s, by default for the operator %s",
+			bootstrap.MappingFile, m.State.Bucket, m.State.Operator)
 	}
 }
 
@@ -152,17 +159,18 @@ func TestUnitTheMappingCoversEverySecretTheCloudWorkflowsRead(t *testing.T) {
 }
 
 func TestUnitDecodeMappingRefusesAMappingThatDoesNotHoldTogether(t *testing.T) {
-	const state = "state:\n  bucket: b\n  region: r\n  profile: p\n  operator: o\n"
+	const state = "state:\n  bucket: bkt\n  region: r\n  profile: p\n  operator: o\n"
 	for want, body := range map[string]string{
-		"field unknown not found":                      state + "unknown: 1\n",
-		"state.operator is empty":                      "state:\n  bucket: b\n  region: r\n  profile: p\n",
-		"no roots":                                     state,
-		`"kek" is not <root>/<aws|azure|gcp>`:          state + "roots:\n  - {name: kek, key: k}\n",
-		"kek/aws is listed twice":                      state + "roots:\n  - {name: kek/aws, key: k}\n  - {name: kek/aws, key: k}\n",
-		"kek/aws has no key":                           state + "roots:\n  - {name: kek/aws}\n",
-		"requires dns/aws, which no root before it is": state + "roots:\n  - {name: kek/aws, key: k, requires: [dns/aws]}\n",
-		"environment without secrets":                  state + "roots:\n  - {name: kek/aws, key: k, environment: e}\n",
-		`"lower" is not a secret name`:                 state + "roots:\n  - {name: kek/aws, key: k, environment: e, manual: [lower]}\n",
+		"field unknown not found": state + "unknown: 1\n",
+		"state.operator is empty": "state:\n  bucket: bkt\n  region: r\n  profile: p\n",
+		"no roots":                state,
+		`state.bucket "Lab_State" is not an S3 bucket name`: "state:\n  bucket: Lab_State\n  region: r\n  profile: p\n  operator: o\n",
+		`"kek" is not <root>/<aws|azure|gcp>`:               state + "roots:\n  - {name: kek, key: k}\n",
+		"kek/aws is listed twice":                           state + "roots:\n  - {name: kek/aws, key: k}\n  - {name: kek/aws, key: k}\n",
+		"kek/aws has no key":                                state + "roots:\n  - {name: kek/aws}\n",
+		"requires dns/aws, which no root before it is":      state + "roots:\n  - {name: kek/aws, key: k, requires: [dns/aws]}\n",
+		"environment without secrets":                       state + "roots:\n  - {name: kek/aws, key: k, environment: e}\n",
+		`"lower" is not a secret name`:                      state + "roots:\n  - {name: kek/aws, key: k, environment: e, manual: [lower]}\n",
 		"e/A is kek/aws's too": state + "roots:\n  - {name: kek/aws, key: k, environment: e, secrets: {A: a}}\n" +
 			"  - {name: kek/azure, key: k2, environment: e, manual: [A]}\n",
 		`A's output "Bad.path" is not output[.key...]`: state + "roots:\n  - {name: kek/aws, key: k, environment: e, secrets: {A: Bad.path}}\n",
