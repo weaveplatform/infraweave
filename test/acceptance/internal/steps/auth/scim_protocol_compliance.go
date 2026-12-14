@@ -4,32 +4,36 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
-	"testing"
 
+	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
-	"github.com/weaveplatform/infraweave/test/repofiles"
+	"github.com/weaveplatform/infraweave/test/deps"
 )
-
-// EnvSCIMTester names the scim2-cli executable the compliance step runs;
-// unset, the step looks for scim2 on PATH.
-const EnvSCIMTester = "INFRAWEAVE_ACCEPT_SCIM_TESTER"
 
 // SCIMComplianceDir is the directory under the suite's output that holds
 // the tester's report: report.jsonl, one JSON object per check, and
 // summary.txt, its counts and the seed that repeats the run.
-const SCIMComplianceDir = "scim-compliance"
+const SCIMComplianceDir = "scim-protocol-compliance"
 
-// scimDepartures is the file, under the repository root, of the checks
-// the service provider fails on purpose, each group with its reason.
-const scimDepartures = "test/scim-compliance/departures.json"
+// scimDepartures are the checks the service provider fails on purpose,
+// each group with its reason. Embedding them makes the file a source of
+// this package, so a change to it selects what a change to the package
+// selects.
+//
+//go:embed scim_departures.json
+var scimDepartures []byte
+
+// scimDeparturesFile is where scimDepartures live, for a failure to name.
+const scimDeparturesFile = "test/acceptance/internal/steps/auth/scim_departures.json"
 
 // scimCheck is one line of the tester's JSON Lines report.
 type scimCheck struct {
@@ -56,69 +60,79 @@ func (d scimDeparture) covers(c scimCheck) bool {
 		slices.Contains(d.Attributes, c.Attribute)
 }
 
-// compliance runs scim2-tester, through scim2-cli, against replica's
-// /scim/v2 with the token tok, and fails when the tester reports no
-// check, or a failed check that no departure of scimDepartures covers.
-// The token reaches the tester through SCIM_CLI_HEADERS rather than its
-// command line, which other users of the host can read.
+// compliance runs scim2-tester, through scim2-cli in a container of
+// deps.ImageSCIM2CLI, against replica's /scim/v2 with the token tok, and
+// fails when the tester reports no check, or a failed check that no
+// departure of scimDepartures covers. The container reaches the replica at
+// the loopback address the scenario reaches it on: Network puts it in the
+// host's network on Linux and behind a forwarder elsewhere. The token
+// reaches the tester through SCIM_CLI_HEADERS rather than its command
+// line, which other users of the host can read.
 //
 // ref: decision 0016
-func (s *scimSteps) compliance(ctx context.Context, replica, tok string) error {
+func (s *scimSteps) compliance(ctx context.Context, replica, tok string) (err error) {
 	token, ok := s.w.Tokens[tok]
 	if !ok {
 		return fmt.Errorf("%w: no token %q", harness.ErrStep, tok)
 	}
-	departures, err := readDepartures(s.w.Suite.T, scimDepartures)
+	departures, err := readDepartures(scimDepartures)
 	if err != nil {
 		return err
 	}
-	tester := os.Getenv(EnvSCIMTester)
-	if tester == "" {
-		tester = "scim2"
+	base := s.w.Base(replica)
+	u, err := url.Parse(base)
+	if err != nil || u.Port() == "" {
+		return fmt.Errorf("%w: replica %s's address %q names no port", harness.ErrStep, replica, base)
 	}
-	path, err := exec.LookPath(tester)
+	l, err := s.w.Suite.Launchers(ctx)
 	if err != nil {
-		return fmt.Errorf("%w: scim2-cli is not installed (set %s): %w", harness.ErrStep, EnvSCIMTester, err)
+		return err
+	}
+	scenario := kernel.NewULID().String()
+	defer func() {
+		err = errors.Join(err, l.Remove(context.WithoutCancel(ctx), harness.LabelScenario, scenario))
+	}()
+	network, err := l.Network(ctx, scenario, u.Port())
+	if err != nil {
+		return err
 	}
 	dir := filepath.Join(s.w.Suite.Out, SCIMComplianceDir)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("the report directory: %w", err)
 	}
-	var report, summary bytes.Buffer
-	cmd := exec.CommandContext(ctx, path, "--url", s.w.Base(replica)+"/scim/v2", "test", "--format", "jsonl")
-	cmd.Env = append(os.Environ(), "SCIM_CLI_HEADERS=Authorization: Bearer "+token)
-	cmd.Stdout, cmd.Stderr = &report, &summary
-	runErr := cmd.Run()
+	code, report, summary, err := l.RunOnce(ctx, harness.OneShot{
+		Scenario: scenario, Network: network, Image: deps.ImageSCIM2CLI,
+		Env:  []string{"SCIM_CLI_HEADERS=Authorization: Bearer " + token},
+		Args: []string{"--url", base + "/scim/v2", "test", "--format", "jsonl"},
+	})
+	if err != nil {
+		return fmt.Errorf("%w: scim2-tester did not run: %w", harness.ErrStep, err)
+	}
 	if err := errors.Join(
-		os.WriteFile(filepath.Join(dir, "report.jsonl"), report.Bytes(), 0o600),
-		os.WriteFile(filepath.Join(dir, "summary.txt"), summary.Bytes(), 0o600),
+		os.WriteFile(filepath.Join(dir, "report.jsonl"), []byte(report), 0o600),
+		os.WriteFile(filepath.Join(dir, "summary.txt"), []byte(summary), 0o600),
 	); err != nil {
 		return fmt.Errorf("write the report: %w", err)
 	}
-	fmt.Printf("acceptance: scim2-tester's report is in %s\n%s", dir, summary.String())
+	fmt.Printf("acceptance: scim2-tester's report is in %s\n%s", dir, summary)
 	// scim2-cli exits 1 when a check fails, which a departure may cover;
-	// any other failure to run is the step's.
-	if exit, ok := errors.AsType[*exec.ExitError](runErr); runErr != nil && (!ok || exit.ExitCode() != 1) {
-		return fmt.Errorf("%w: scim2-tester did not run: %w\n%s", harness.ErrStep, runErr, summary.String())
+	// any other exit is the step's failure.
+	if code != 0 && code != 1 {
+		return fmt.Errorf("%w: scim2-tester exited %d\n%s", harness.ErrStep, code, summary)
 	}
-	return judge(report.Bytes(), departures)
+	return judge([]byte(report), departures)
 }
 
-// readDepartures reads the departures file at path, refusing a member it
-// does not know.
-func readDepartures(tb testing.TB, path string) ([]scimDeparture, error) {
-	tb.Helper()
-	raw, err := repofiles.Read(tb, path)
-	if err != nil {
-		return nil, fmt.Errorf("%w: the SCIM departures: %w", harness.ErrStep, err)
-	}
+// readDepartures decodes the departures file's bytes raw, refusing a
+// member it does not know.
+func readDepartures(raw []byte) ([]scimDeparture, error) {
 	var file struct {
 		Departures []scimDeparture `json:"departures"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&file); err != nil {
-		return nil, fmt.Errorf("%w: the SCIM departures %s: %w", harness.ErrStep, path, err)
+		return nil, fmt.Errorf("%w: the SCIM departures: %w", harness.ErrStep, err)
 	}
 	return file.Departures, nil
 }
@@ -154,7 +168,7 @@ func judge(report []byte, departures []scimDeparture) error {
 		return fmt.Errorf("%w: scim2-tester reported no check", harness.ErrStep)
 	case len(unrecorded) > 0:
 		return fmt.Errorf("%w: %d failed checks are not recorded departures (%s):\n%s", harness.ErrStep,
-			len(unrecorded), scimDepartures, strings.Join(unrecorded, "\n"))
+			len(unrecorded), scimDeparturesFile, strings.Join(unrecorded, "\n"))
 	}
 	return nil
 }

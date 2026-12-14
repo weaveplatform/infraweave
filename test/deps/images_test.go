@@ -33,6 +33,7 @@ func TestUnitImagesPinned(t *testing.T) {
 		{"ImageBitbucketDC", ImageBitbucketDC, ""},
 		{"ImageGitLabCE", ImageGitLabCE, ""},
 		{"ImageSpaceliftRunnerTerraform", ImageSpaceliftRunnerTerraform, ""},
+		{"ImageSCIM2CLI", ImageSCIM2CLI, ""},
 	} {
 		m := pinned.FindStringSubmatch(tc.image)
 		switch {

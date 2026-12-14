@@ -139,19 +139,18 @@ acceptance partition against the certified-FIPS build.
 
 ## `scim2-tester`
 
-Decision 0016 names a `scim2-tester` compliance run as an optional job.
-`go | local-machine · scim-protocol-compliance`
-(`.github/workflows/scim-protocol-compliance.yml`) runs it on
-pull requests that touch the SCIM service provider and on demand; the
-quality gate does not need it. Its `scim-protocol-compliance` capability
-profile starts two `infraweave all` replicas on PostgreSQL, enables the
+Decision 0016 places the `scim2-tester` compliance run in the quality
+gate: the job `local-machine · scim-protocol-compliance` of
+`quality-gate.yml` runs it whenever `infraweave-lab plan` selects the
+`scim-protocol-compliance` capability profile. The capability profile
+starts two `infraweave all` replicas on PostgreSQL, enables the
 accountAdmin organization's OIDC provider, creates its SCIM client, trades the
-client's credentials for a bearer token and runs `scim2-tester` 0.6.6
-through `scim2-cli` 0.8.0, pinned by hash in
-`test/scim-compliance/requirements.txt`, against `/scim/v2`: discovery,
-then create, read, replace, `PATCH` and delete of users and groups. The
-job uploads the tester's JSON Lines report as
-`scim-protocol-compliance-report`.
+client's credentials for a bearer token and runs `scim2-tester` through
+`scim2-cli` 0.8.0, from the image `test/deps/images.go` pins by digest,
+against `/scim/v2`: discovery, then create, read, replace, `PATCH` and
+delete of users and groups. The job uploads the tester's JSON Lines
+report with the run's evidence as
+`evidence-local-machine-scim-protocol-compliance`.
 The [first passing run](https://github.com/weaveplatform/infraweave/actions/runs/46548720526)
 ran on the pull request that adds the job.
 
@@ -168,7 +167,7 @@ fixed, with unit tests and, but the rate limit's, a scenario of
 | `check_remove_required_attribute`: removing `userName` or a group's `displayName` answered `invalidValue` | 400 `mutability`, as RFC 7644 § 3.5.2.2 has it |
 
 Every other check passes but 72, in three deliberate departures that
-`test/scim-compliance/departures.json` records with their reasons; the
+`test/acceptance/internal/steps/auth/scim_departures.json` records with their reasons; the
 step fails on a failed check none of them covers. They depart from what
 RFC 7643 and RFC 7644 let a service provider leave out, not from observed
 Spacelift behavior: no capture of Spacelift's SCIM service provider

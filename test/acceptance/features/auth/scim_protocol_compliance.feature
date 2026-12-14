@@ -3,13 +3,16 @@ Feature: The SCIM service provider passes scim2-tester's compliance checks
   scim2-tester, run through scim2-cli, checks /scim/v2 as a generic SCIM
   client: discovery of the service provider configuration, schemas and
   resource types, then create, read, replace, PATCH and delete of users
-  and groups, each with generated values. It runs with a SCIM client's
-  bearer token from the organization's enabled OIDC provider, and writes
-  its report under the suite's output. Every check passes but those
-  test/scim-compliance/departures.json records, each group with the
-  reason the service provider departs from it. The tester sends its checks
-  back to back, so the servers' standard budget covers them all. The
-  scenario runs in its own optional partition, outside the quality gate.
+  and groups, each with generated values. It runs from a container of the
+  pinned scim2-cli image with a SCIM client's bearer token from the
+  organization's enabled OIDC provider, and writes its report under the
+  suite's output. Every check passes but those the step package's
+  scim_departures.json records, each group with the reason the service
+  provider departs from it. The tester sends its checks back to back, so
+  the servers' standard budget covers them all. The scenario is the
+  scim-protocol-compliance capability profile's, a job of the quality gate
+  that the plan selects when the scenario, what its test binary links or
+  reads, or a shipped binary changes.
   ref: decision 0016
   ref: RFC 7643; RFC 7644
 

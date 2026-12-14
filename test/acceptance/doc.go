@@ -25,7 +25,7 @@
 // only vcs-provider-integration's run provisions, and which every other run
 // excludes; likewise the scim-protocol-compliance group holds the
 // @scim-protocol-compliance scenario, which runs scim2-tester against
-// /scim/v2 in the optional SCIM compliance job.
+// /scim/v2 in the scim-protocol-compliance job of the quality gate.
 // INFRAWEAVE_ACCEPT_TAGS narrows a run further, as the vcs platform does to
 // one provider's @version-control-provider: tag, with a Cucumber tag
 // expression such as

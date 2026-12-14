@@ -388,7 +388,8 @@ every reference.
 | `test/terraform/cloud/<role>/google` | `test/terraform/cloud/<role>/gcp`, with its state key and secrets |
 | `deploy/images/imagectl.py`, `tools/runnerimages/` | `deploy/docker-bake.hcl`, `tools/infraweave-image` over `internal/devtools/image` |
 | `test/scim-compliance/` (the pip-installed client) | deleted; the client runs from a digest-pinned image |
-| `.github/workflows/vcs-lab.yml`, `scim-compliance.yml` | `vcs-provider-integration.yml`, `scim-protocol-compliance.yml` |
+| `.github/workflows/vcs-lab.yml` | `vcs-provider-integration.yml` |
+| `.github/workflows/scim-compliance.yml` | deleted; `scim-protocol-compliance` is a job of `quality-gate.yml` |
 | `.github/workflows/objectstore-cloud.yml` | `cloud-hosting-environments.yml`, with `cloud-resource-reaper.yml` beside it |
 
 Python remains only in `deploy/images/runner-ansible/**` and

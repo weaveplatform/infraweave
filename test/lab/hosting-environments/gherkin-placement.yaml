@@ -8,12 +8,12 @@
 #
 # ref: decision 0016
 
-# Groups outside the pull request's required jobs, each named after the one
+# Groups outside the parallel job partitions, each named after the one
 # capability profile that runs it: the hosted VCS providers' repositories of
 # test/terraform/hosted-vcs-providers, the local k3s cluster, the cross-cloud
 # worker pools, which attach the test/terraform/cloud/workers roots, and the
-# SCIM protocol compliance run, which needs scim2-cli installed. Every
-# parallel job partition, and a run of none, excludes their scenarios.
+# SCIM protocol compliance run. Every parallel job partition, and a run of
+# none, excludes their scenarios.
 capabilityProfileTags:
   - name: vcs-provider-integration
     tags: ["@vcs-provider-integration"]
