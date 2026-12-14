@@ -31,7 +31,7 @@ Reproduce from this source with:
 
 ```sh
 go run ./tools/infraweave-image bake runner-terraform --registry infraweave.test --tag local-cli --platform linux/arm64 --load
-python3 deploy/images/imagectl.py smoke terraform infraweave.test/infraweave-runner-terraform:local-cli --platform linux/arm64
+go run ./tools/infraweave-image runner contract terraform infraweave.test/infraweave-runner-terraform:local-cli --platform linux/arm64
 ```
 
 Use `opentofu` and `linux/amd64` for the other candidates. The required image

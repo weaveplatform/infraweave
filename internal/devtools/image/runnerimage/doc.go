@@ -22,6 +22,11 @@
 // against the official checksums without changing a file. Upstream reads
 // the releases and checksums, retrying throttling and server errors.
 //
+// Contract holds a runner image the Docker daemon holds to its kind's
+// contract by running the scripts of deploy/images/tests inside it, which
+// stay shell because they run in the image, and checks the records the
+// Ansible callback wrote for each phase with CheckAnsibleRecord.
+//
 // # Input and output
 //
 // Recipe, ReadInputs, ReadLock and Generate read the files below
@@ -37,6 +42,11 @@
 // imagetools inspect, writes versions.json, upstream.json and the Ansible
 // locks below deploy/images once every lookup has finished, and prints
 // what it did to Tools.Stdout; VerifyUpstreams prints a line per tool.
+// Contract runs docker image inspect, docker run with deploy/images
+// bind-mounted read-only, and for the Ansible image docker cp and docker rm
+// on a container it names infraweave-contract-<random>, copying the records
+// to a temporary directory it removes; it prints the scripts' output and
+// its results to Tools.Stdout and Tools.Stderr.
 //
 // # Dependencies
 //

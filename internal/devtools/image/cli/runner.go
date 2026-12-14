@@ -20,12 +20,12 @@ var errNoBase = errors.New("validate-revision needs --base")
 func newRunner(tools func(*cobra.Command) (image.Tools, error)) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "runner",
-		Short: "Generate, hash, list and refresh the runner images of deploy/images",
+		Short: "Generate, hash, list, refresh and check the runner images of deploy/images",
 		Long: "runner works on the runner images the bake file's runner-<kind> targets build\n" +
 			"from deploy/images, pinned by deploy/images/versions.json.",
 		Args: cobra.NoArgs,
 	}
-	cmd.AddCommand(newRunnerGenerate(tools), newRunnerRecipe(tools), newRunnerMatrix(tools), newRunnerValidateRevision(tools), newRunnerRefresh(tools))
+	cmd.AddCommand(newRunnerGenerate(tools), newRunnerRecipe(tools), newRunnerMatrix(tools), newRunnerValidateRevision(tools), newRunnerRefresh(tools), newRunnerContract(tools))
 	return cmd
 }
 
@@ -137,5 +137,27 @@ func newRunnerRefresh(tools func(*cobra.Command) (image.Tools, error)) *cobra.Co
 	cmd.Flags().Bool("rebuild", false, "also move the base to the newest Alpine release and advance the revision without a new tool release")
 	cmd.Flags().Bool("verify-upstreams", false, "change no file; check the default versions against the official checksums")
 	cmd.MarkFlagsMutuallyExclusive("rebuild", "verify-upstreams")
+	return cmd
+}
+
+func newRunnerContract(tools func(*cobra.Command) (image.Tools, error)) *cobra.Command {
+	cmd := runnerCommand(tools, "contract KIND REFERENCE", "Hold a runner image the daemon holds to its kind's contract",
+		"contract runs the scripts of deploy/images/tests inside the runner image REFERENCE\n"+
+			"of KIND for --platform, linux/amd64 or linux/arm64, which the Docker daemon holds:\n"+
+			"a tag bake --load wrote or a repository@digest docker pull --platform fetched.\n"+
+			"test-support must run as 1983:1983 in /mnt/workspace without a shell; Terraform\n"+
+			"and OpenTofu plan and apply with their baked tool at --version, the catalogue's\n"+
+			"default when empty, without a network; every other kind runs tests/contract.sh,\n"+
+			"and the Ansible records of its check, apply and fail phases are checked.",
+		func(cmd *cobra.Command, c *Config, t image.Tools) error {
+			args := cmd.Flags().Args()
+			return runnerimage.Contract(cmd.Context(), t, runnerimage.ContractSettings{ //nolint:wrapcheck // runnerimage names the failure
+				Kind: args[0], Reference: args[1], Platform: c.Runner.Contract.Platform, Version: c.Runner.Contract.Version,
+			})
+		})
+	cmd.Args = cobra.ExactArgs(2) //nolint:mnd // a kind and a reference
+	cmd.Example = "  infraweave-image runner contract ansible infraweave.test/infraweave-runner-ansible:local --platform linux/arm64"
+	cmd.Flags().String("platform", "", "the image's platform, linux/amd64 or linux/arm64; required")
+	cmd.Flags().String("version", "", "the image's tool version; empty is deploy/images/versions.json's default")
 	return cmd
 }

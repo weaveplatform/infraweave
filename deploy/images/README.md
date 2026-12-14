@@ -41,8 +41,8 @@ drift. The images are the `runner-<kind>` targets of `deploy/docker-bake.hcl`.
 
 ```sh
 go run ./tools/infraweave-image runner generate
-go run ./tools/infraweave-image bake runner-terraform --registry infraweave.test --tag local-image-check --platform linux/arm64 --load
-python3 deploy/images/imagectl.py smoke terraform infraweave.test/infraweave-runner-terraform:local-image-check --platform linux/arm64
+go run ./tools/infraweave-image bake runner-ansible --registry infraweave.test --tag local --platform linux/arm64 --load
+go run ./tools/infraweave-image runner contract ansible infraweave.test/infraweave-runner-ansible:local --platform linux/arm64
 ```
 
 The required quality gate builds each candidate once per platform in its

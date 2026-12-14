@@ -12,7 +12,8 @@
 // through internal/devtools/image/runnerimage, with the GitHub token of
 // the GH_TOKEN environment variable, a credential rather than a setting,
 // and pull-request opens or updates an automated pull request through
-// internal/devtools/image.
+// internal/devtools/image. runner contract holds a runner image the daemon
+// holds to its kind's contract through internal/devtools/image/runnerimage.
 //
 // # Input and output
 //

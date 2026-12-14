@@ -60,6 +60,10 @@ type RunnerConfig struct {
 		Rebuild         bool `mapstructure:"rebuild"`
 		VerifyUpstreams bool `mapstructure:"verify-upstreams"`
 	} `mapstructure:"refresh"`
+	Contract struct {
+		Platform string `mapstructure:"platform"`
+		Version  string `mapstructure:"version"`
+	} `mapstructure:"contract"`
 }
 
 // ErrConfig is returned for settings that do not load.

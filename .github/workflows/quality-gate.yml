@@ -1709,7 +1709,7 @@ jobs:
           IMAGE_ID: ${{ matrix.candidate.id }}
           PLATFORM: ${{ matrix.platform }}
         run: |
-          python3 deploy/images/imagectl.py smoke "$IMAGE" \
+          "$RUNNER_TEMP/bin/infraweave-image" runner contract "$IMAGE" \
             "infraweave.test/infraweave-runner-$IMAGE:check-$IMAGE_ID-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
             --platform "$PLATFORM" --version "$VERSION"
           echo "$IMAGE ($PLATFORM): real tool contract passed (ARM64 uses QEMU)" >> "$GITHUB_STEP_SUMMARY"
