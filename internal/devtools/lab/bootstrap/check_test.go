@@ -142,3 +142,30 @@ func TestUnitCheckFailsWhenTheStateBucketCannotBeReached(t *testing.T) {
 		t.Errorf("check without a backend = %v, want an error naming the profile", err)
 	}
 }
+
+// A second lab names its own state bucket; check reads the states there,
+// and the mapping's bucket, which that lab does not own, holds none.
+func TestUnitCheckReadsTheStatesOfTheConfiguredStateBucket(t *testing.T) {
+	h := newHarness(t)
+	h.aws.name = secondStateBucket
+	err := h.run(t, "", "--check", "base/aws")
+	if !errors.Is(err, bootstrap.ErrMissing) || h.stdout.String() != "base/aws: not applied (no state at base/aws/terraform.tfstate)\n" {
+		t.Errorf("check of the mapping's bucket = %v, %q", err, h.stdout.String())
+	}
+	h.settings.StateBucket = secondStateBucket
+	if err := h.run(t, "", "--check", "base/aws"); err != nil || h.stdout.String() != "base/aws: applied\n" {
+		t.Errorf("check of %s = %v, %q", secondStateBucket, err, h.stdout.String())
+	}
+}
+
+func TestUnitCheckRefusesAStateBucketThatIsNoS3BucketName(t *testing.T) {
+	h := newHarness(t)
+	h.settings.StateBucket = "Second_Lab"
+	err := h.run(t, "", "--check")
+	if !errors.Is(err, bootstrap.ErrStateBucket) || !strings.Contains(err.Error(), `"Second_Lab" is not an S3 bucket name`) {
+		t.Errorf("check with state bucket Second_Lab = %v", err)
+	}
+	if verbs := h.runner.verbs(); len(verbs) != 0 {
+		t.Errorf("check ran %v before refusing the setting", verbs)
+	}
+}

@@ -1,12 +1,16 @@
 package harness
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
+	"io"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
@@ -23,6 +27,10 @@ type cleanupDaemon struct {
 	filters client.Filters
 	blocked bool
 	result  *container.WaitExitError
+	// stall is the container whose wait never answers.
+	stall string
+	// output is what each container wrote, as the daemon multiplexes it.
+	output map[string]string
 }
 
 func (d *cleanupDaemon) record(op string) error {
@@ -47,7 +55,7 @@ func (d *cleanupDaemon) ContainerKill(_ context.Context, id string, o client.Con
 
 func (d *cleanupDaemon) ContainerWait(_ context.Context, id string, _ client.ContainerWaitOptions) client.ContainerWaitResult {
 	results, failures := make(chan container.WaitResponse, 1), make(chan error, 1)
-	if d.blocked {
+	if d.blocked || id == d.stall {
 		return client.ContainerWaitResult{Result: results, Error: failures}
 	}
 	if err := d.record("wait:" + id); err != nil {
@@ -86,6 +94,22 @@ func (d *cleanupDaemon) ContainerCreate(_ context.Context, o client.ContainerCre
 
 func (d *cleanupDaemon) ContainerStart(_ context.Context, id string, _ client.ContainerStartOptions) (client.ContainerStartResult, error) {
 	return client.ContainerStartResult{}, d.record("start:" + id)
+}
+
+func (d *cleanupDaemon) ContainerLogs(_ context.Context, id string, o client.ContainerLogsOptions) (client.ContainerLogsResult, error) {
+	if err := d.record("logs:" + id); err != nil {
+		return nil, err
+	}
+	if o.Tail != "20" || !o.ShowStdout || !o.ShowStderr {
+		return nil, errors.New("logs asked for other than both streams' tail")
+	}
+	var frame bytes.Buffer
+	if out := d.output[id]; out != "" {
+		frame.Write([]byte{2, 0, 0, 0})
+		_ = binary.Write(&frame, binary.BigEndian, uint32(len(out)))
+		frame.WriteString(out)
+	}
+	return io.NopCloser(&frame), nil
 }
 
 func (d *cleanupDaemon) ContainerRemove(_ context.Context, id string, _ client.ContainerRemoveOptions) (client.ContainerRemoveResult, error) {
@@ -173,5 +197,96 @@ func TestUnitScenarioContainerWaitRefusals(t *testing.T) {
 	d = &cleanupDaemon{blocked: true}
 	if err := waitCleanupContainer(ctx, d, "hand-back", true); !errors.Is(err, context.Canceled) {
 		t.Fatal("canceled wait did not stop without a container response", err)
+	}
+}
+
+func TestUnitScenarioHandBackFailuresNameTheirDockerCall(t *testing.T) {
+	short := func(t *testing.T) context.Context {
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		t.Cleanup(cancel)
+		return ctx
+	}
+	for name, tc := range map[string]struct {
+		d    *cleanupDaemon
+		ctx  func(*testing.T) context.Context
+		want []string
+		is   error
+	}{
+		"a run that outlives its SIGKILL": {
+			d:    &cleanupDaemon{stall: "run", output: map[string]string{"run": "report PREPARING_REPLAN started: 409\n"}},
+			ctx:  short,
+			want: []string{"docker wait run, ", " into the 30s hand-back of run container run: context deadline exceeded", "its output ends:\nreport PREPARING_REPLAN started: 409"},
+			is:   context.DeadlineExceeded,
+		},
+		"a companion that never exits": {
+			d:    &cleanupDaemon{stall: "hand-back"},
+			ctx:  short,
+			want: []string{"docker wait hand-back, ", "context deadline exceeded; it wrote no output"},
+			is:   context.DeadlineExceeded,
+		},
+		"a companion that fails": {
+			d:    &cleanupDaemon{code: 1, output: map[string]string{"hand-back": "chmod denied\n"}},
+			want: []string{"docker wait hand-back, ", "scenario container exited 1; its output ends:\nchmod denied"},
+		},
+		"an output the daemon cannot read": {
+			d:    &cleanupDaemon{code: 1, faults: map[string]error{"logs:hand-back": cerrdefs.ErrUnavailable}},
+			want: []string{"scenario container exited 1; docker logs --tail 20 hand-back: "},
+			is:   cerrdefs.ErrUnavailable,
+		},
+		"a refused kill": {
+			d:    &cleanupDaemon{faults: map[string]error{"kill:run": cerrdefs.ErrUnavailable}},
+			want: []string{"docker kill --signal SIGKILL run, "},
+			is:   cerrdefs.ErrUnavailable,
+		},
+		"a refused inspect": {
+			d:    &cleanupDaemon{faults: map[string]error{"inspect:run": cerrdefs.ErrUnavailable}},
+			want: []string{"docker inspect run, "},
+			is:   cerrdefs.ErrUnavailable,
+		},
+		"a refused create": {
+			d: &cleanupDaemon{faults: map[string]error{"create": cerrdefs.ErrUnavailable}},
+			want: []string{"docker create --volumes-from run --network none --user " + docker.User + " --workdir " + docker.Workspace +
+				" --entrypoint " + docker.BinaryPath + " sha256:runner runner hand-back, "},
+			is: cerrdefs.ErrUnavailable,
+		},
+		"a refused start": {
+			d:    &cleanupDaemon{faults: map[string]error{"start:hand-back": cerrdefs.ErrUnavailable}},
+			want: []string{"docker start hand-back, "},
+			is:   cerrdefs.ErrUnavailable,
+		},
+		"a companion left behind": {
+			d:    &cleanupDaemon{faults: map[string]error{"remove:hand-back": cerrdefs.ErrUnavailable}},
+			want: []string{"docker rm --force hand-back, "},
+			is:   cerrdefs.ErrUnavailable,
+		},
+		"a refused list": {
+			d:    &cleanupDaemon{faults: map[string]error{"list": cerrdefs.ErrUnavailable}},
+			want: []string{"docker ps --all --filter label=" + docker.LabelWorker + "=worker: "},
+			is:   cerrdefs.ErrUnavailable,
+		},
+		"a refused removal": {
+			d:    &cleanupDaemon{faults: map[string]error{"remove:run": cerrdefs.ErrUnavailable}},
+			want: []string{"docker rm --force run: "},
+			is:   cerrdefs.ErrUnavailable,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			if tc.ctx != nil {
+				ctx = tc.ctx(t)
+			}
+			err := removeContainers(ctx, tc.d, docker.LabelWorker, "worker")
+			if err == nil {
+				t.Fatal("a failed cleanup call was accepted", tc.d.calls)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("the failure does not name its call, bound or output %q: %v", want, err)
+				}
+			}
+			if tc.is != nil && !errors.Is(err, tc.is) {
+				t.Fatal("the named failure lost its cause", err)
+			}
+		})
 	}
 }

@@ -187,8 +187,27 @@ func TestUnitAVCSRunNamesATunnelThatDidNotOpen(t *testing.T) {
 	pv := newProvider()
 	r := newRun(t, pv, pv.store)
 	r.tunnels.Fail = errStep
-	if _, err := r.suite(t); !errors.Is(err, errStep) || !strings.Contains(err.Error(), "quick tunnel, which did not open") {
+	if _, err := r.suite(t); !errors.Is(err, errStep) || !strings.Contains(err.Error(), "quick tunnel, which did not open") ||
+		strings.Contains(err.Error(), "cloudflared's log") {
 		t.Errorf("a tunnel that did not open = %v", err)
+	}
+}
+
+// cloudflared's reason for ending stays out of the error and in the run's
+// evidence, redacted, where the error points.
+func TestUnitAVCSRunKeepsTheLogOfATunnelThatDidNotOpen(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	r.tunnels.Fail = errStep
+	r.tunnels.Log = "failed to request quick Tunnel: 429 Too Many Requests hosted-token\n"
+	_, err := r.suite(t)
+	if !errors.Is(err, errStep) || strings.Contains(err.Error(), "429") ||
+		!strings.Contains(err.Error(), "cloudflared's log of the last session is evidence/"+hostedvcsproviders.TunnelLog) {
+		t.Errorf("a tunnel that did not open = %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(r.o.Directory, evidence.Directory, hostedvcsproviders.TunnelLog)) //nolint:forbidigo // the evidence the run just wrote
+	if err != nil || !strings.Contains(string(raw), "429 Too Many Requests") || strings.Contains(string(raw), "hosted-token") {
+		t.Errorf("the kept log = %q, %v", raw, err)
 	}
 }
 

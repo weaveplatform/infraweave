@@ -5,9 +5,13 @@ variable "region" {
 }
 
 variable "github_oidc_provider_arn" {
-  description = "An existing IAM OIDC provider for token.actions.githubusercontent.com; an account holds at most one, so one already there is reused rather than created."
+  description = "The account's IAM OIDC provider for token.actions.githubusercontent.com: workers-identity/aws's github_oidc_provider_arn output. An account holds one provider per issuer, and workers-identity/aws owns it, so this root never creates one."
   type        = string
-  default     = null
+
+  validation {
+    condition     = can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:oidc-provider/token\\.actions\\.githubusercontent\\.com$", var.github_oidc_provider_arn))
+    error_message = "github_oidc_provider_arn must be the ARN of the IAM OIDC provider for token.actions.githubusercontent.com."
+  }
 }
 
 variable "subject" {

@@ -48,6 +48,9 @@ var (
 	// ErrMissing is returned by check when an environment lacks a secret or a
 	// root has no state.
 	ErrMissing = errors.New("secrets or states missing")
+	// ErrStateBucket is returned for a state bucket setting that is not an
+	// S3 bucket name.
+	ErrStateBucket = errors.New("state bucket")
 )
 
 // Settings are bootstrap's settings, the bootstrap section of
@@ -62,6 +65,11 @@ type Settings struct {
 	// Terraform is the Terraform executable; empty is terraform on the
 	// PATH.
 	Terraform string `mapstructure:"terraform"`
+	// StateBucket is the state bucket every root's backend is initialized
+	// with and check and preflight read; empty is the mapping's
+	// state.bucket. S3 bucket names are global, so a second lab names its
+	// own.
+	StateBucket string `mapstructure:"state-bucket"`
 }
 
 // Tools are what bootstrap reaches the world through; tests substitute
@@ -124,6 +132,12 @@ func newSession(s Settings, t Tools, stdin io.Reader, stdout, stderr io.Writer) 
 	m, err := ReadMapping(filepath.Join(repository, MappingFile))
 	if err != nil {
 		return nil, err
+	}
+	if s.StateBucket != "" {
+		if !bucketName.MatchString(s.StateBucket) {
+			return nil, fmt.Errorf("%w: %q is not an S3 bucket name", ErrStateBucket, s.StateBucket)
+		}
+		m.State.Bucket = s.StateBucket
 	}
 	if s.Repo == "" {
 		s.Repo = DefaultRepository
@@ -324,7 +338,7 @@ func (s *session) bootstrap(ctx context.Context, name string) (err error) {
 	_, _ = fmt.Fprintf(s.stderr, "bootstrap %s in %s\n", root.Name, dir)
 	stage := &terraform.Stage{
 		Directory: dir, Root: rootDir, Terraform: s.settings.Terraform, Name: root.Name, Where: "bootstrap",
-		Backend: []string{}, Runner: s.tools.Runner, Progress: evidence.NewProgress(s.stderr, s.redactor), Redactor: s.redactor,
+		Backend: []string{"bucket=" + s.mapping.State.Bucket}, Runner: s.tools.Runner, Progress: evidence.NewProgress(s.stderr, s.redactor), Redactor: s.redactor,
 	}
 	record := Record{Root: root.Name, Environment: root.Environment, Secrets: []string{}}
 	defer func() {

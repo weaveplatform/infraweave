@@ -16,14 +16,21 @@ data "aws_caller_identity" "current" {}
 
 data "aws_partition" "current" {}
 
+# The account's one IAM OIDC provider for GitHub's issuer. This root
+# owns it; objectstore/aws trusts it through github_oidc_provider_arn
+# rather than creating its own, which the account would refuse.
 resource "aws_iam_openid_connect_provider" "github" {
-  count          = var.github_oidc_provider_arn == null ? 1 : 0
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
 }
 
+moved {
+  from = aws_iam_openid_connect_provider.github[0]
+  to   = aws_iam_openid_connect_provider.github
+}
+
 locals {
-  oidc_provider_arn = coalesce(var.github_oidc_provider_arn, one(aws_iam_openid_connect_provider.github[*].arn))
+  oidc_provider_arn = aws_iam_openid_connect_provider.github.arn
 
   account   = data.aws_caller_identity.current.account_id
   partition = data.aws_partition.current.partition
