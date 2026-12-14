@@ -107,7 +107,7 @@ func TestUnitSmokeRefusesAnUnknownTarget(t *testing.T) {
 	for name, args := range map[string][]string{
 		"runner target": {"smoke", "runner-terraform", "r", "--platform", "linux/amd64", "--version", "1"},
 		"no reference":  {"smoke", "server", "--platform", "linux/amd64", "--version", "1"},
-		"verify cover":  {"verify", "server-cover", "r", "--binaries", "dist"},
+		"verify runner": {"verify", "runner-terraform", "r", "--binaries", "dist"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := &recorder{}
@@ -134,6 +134,7 @@ func TestUnitSmokeAndVerifyRunDockerOnTheirSettings(t *testing.T) {
 		"smoke file":   {"smoke", "server-cover", "r", "--config", file},
 		"verify flags": {"verify", "worker", "r@" + digest, "--binaries", "dist"},
 		"verify file":  {"verify", "server", "r@" + digest, "--config", file},
+		"verify cover": {"verify", "server-cover", "r@" + digest, "--binaries", "dist-cover"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := &recorder{}
@@ -208,5 +209,47 @@ func TestUnitManifestServerWritesTheDocument(t *testing.T) {
 	if _, err := runOn(t, root, &registry{}, "manifest", "server", "--config", file, "--image", "x:latest"); err == nil ||
 		!strings.Contains(err.Error(), "the server image must be pinned by digest: x:latest") {
 		t.Errorf("a tagged image: %v", err)
+	}
+}
+
+func TestUnitManifestSignerRefDefaultsToMain(t *testing.T) {
+	root := releaseRoot(t)
+	server := []string{"manifest", "server", "--version", "0.1.0", "--revision", "abc",
+		"--image", "ghcr.io/weaveplatform/infraweave@" + digest, "--binaries", "dist", "--out", "server-image.json"}
+	worker := []string{"manifest", "worker", "--version", "0.1.0", "--revision", "abc",
+		"--image", "ghcr.io/weaveplatform/infraweave-worker@" + digest, "--binaries", "dist",
+		"--chart-source", "oci://ghcr.io/weaveplatform/charts/infraweave-workers", "--chart-digest", digest,
+		"--chart-package", "charts/infraweave-workers-0.1.0.tgz", "--out", "worker-artifacts.json"}
+	identity := func(name string) any {
+		signature, _ := document(t, root, name)["signature"].(map[string]any)
+		return signature["identity"]
+	}
+	for _, c := range []struct {
+		args       []string
+		out, main  string
+		workflow   string
+		envSetting string
+	}{
+		{server, "server-image.json", image.ServerSigner, "server-image.yml", EnvPrefix + "_MANIFEST_SERVER_SIGNER_REF"},
+		{worker, "worker-artifacts.json", image.WorkerSigner, "worker-artifacts.yml", EnvPrefix + "_MANIFEST_WORKER_SIGNER_REF"},
+	} {
+		if _, err := runOn(t, root, &registry{}, c.args...); err != nil {
+			t.Fatal(err)
+		}
+		if got := identity(c.out); got != c.main {
+			t.Errorf("%s without --signer-ref: identity %v; want %s", c.out, got, c.main)
+		}
+		if _, err := runOn(t, root, &registry{}, append(c.args, "--signer-ref", "refs/heads/cloud-run/fix")...); err != nil {
+			t.Fatal(err)
+		}
+		want := "https://github.com/weaveplatform/infraweave/.github/workflows/" + c.workflow + "@refs/heads/cloud-run/fix"
+		if got := identity(c.out); got != want {
+			t.Errorf("%s with --signer-ref: identity %v; want %s", c.out, got, want)
+		}
+		t.Setenv(c.envSetting, "refs/heads/feature")
+		if _, err := runOn(t, root, &registry{}, c.args...); !errors.Is(err, image.ErrImage) ||
+			!strings.Contains(err.Error(), "the signing ref must be main or a cloud-run branch: refs/heads/feature") {
+			t.Errorf("%s with the setting on another ref: %v", c.out, err)
+		}
 	}
 }
