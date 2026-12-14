@@ -15,3 +15,18 @@ output "signing_key_id" {
 output "federation_key_id" {
   value = azurerm_key_vault_key.federation.id
 }
+
+# KEK_AZURE_CLIENT_ID, KEK_AZURE_TENANT_ID and KEK_AZURE_SUBSCRIPTION_ID:
+# what the key-encryption-keys environment's jobs sign in as the CI
+# identity with.
+output "client_id" {
+  value = azurerm_user_assigned_identity.ci.client_id
+}
+
+output "tenant_id" {
+  value = azurerm_user_assigned_identity.ci.tenant_id
+}
+
+output "subscription_id" {
+  value = var.subscription_id
+}

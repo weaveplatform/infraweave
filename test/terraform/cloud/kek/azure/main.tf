@@ -4,8 +4,11 @@
 # against, and an RSA 3072 key it signs the federation keys' RS256 and
 # PS256 with (decision 0006), in a vault that authorizes through Azure RBAC, with
 # Key Vault Crypto Officer, which creates the keys and uses them, for
-# whoever applies this root, who runs the tests. No key material leaves Key
-# Vault, and nothing is registered in the tenant's directory.
+# whoever applies this root, and Key Vault Crypto User, which only uses
+# them, for one identity that only a job in the repository's
+# key-encryption-keys environment can sign in as, through GitHub's OIDC
+# token. No key material leaves Key Vault, and nothing is registered in the
+# tenant's directory.
 
 data "azurerm_client_config" "current" {}
 
@@ -66,4 +69,28 @@ resource "azurerm_key_vault_key" "federation" {
   key_opts     = ["sign", "verify"]
 
   depends_on = [azurerm_role_assignment.caller]
+}
+
+# The key-encryption-keys environment's identity: Key Vault Crypto User on
+# this vault alone, which wraps, unwraps, signs and verifies with its keys
+# and can neither create nor delete one.
+resource "azurerm_user_assigned_identity" "ci" {
+  name                = "infraweave-kek-ci"
+  resource_group_name = azurerm_resource_group.kek.name
+  location            = azurerm_resource_group.kek.location
+}
+
+resource "azurerm_federated_identity_credential" "github" {
+  name                      = "github-key-encryption-keys"
+  user_assigned_identity_id = azurerm_user_assigned_identity.ci.id
+  issuer                    = "https://token.actions.githubusercontent.com"
+  audience                  = ["api://AzureADTokenExchange"]
+  subject                   = var.subject
+}
+
+resource "azurerm_role_assignment" "ci" {
+  scope                = azurerm_key_vault.kek.id
+  role_definition_name = "Key Vault Crypto User"
+  principal_id         = azurerm_user_assigned_identity.ci.principal_id
+  principal_type       = "ServicePrincipal"
 }

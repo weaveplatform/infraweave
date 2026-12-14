@@ -14,7 +14,9 @@ committed roots, and feed their secrets. The one-time roots under
 | `workers-identity/<cloud>` | the CI identity the `managed-cloud-platform` environment federates to and, on AWS, the run-state role | the `WORKERS_*` secrets |
 | `reaper-identity/<cloud>` | the reaper's identity, which reads the dedicated account's inventory and deletes only owner-tagged resources, and on AWS assumes the run-state role | the `REAPER_*` secrets of `cloud-cleanup` |
 | `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `object-storage-drivers` |
-| `kek/<cloud>` | the KEK and signing keys | the `key-encryption-keys` environment's `INFRAWEAVE_TEST_*` secrets |
+| `kek/<cloud>` | the KEK and signing keys, and the CI identity the `key-encryption-keys` environment federates to, with rights on those keys alone | the `key-encryption-keys` environment's `INFRAWEAVE_TEST_*` secrets and `KEK_AWS_ROLE`, `KEK_AWS_REGION`, `KEK_AZURE_CLIENT_ID`, `KEK_AZURE_TENANT_ID`, `KEK_AZURE_SUBSCRIPTION_ID`, `KEK_GCP_WORKLOAD_IDENTITY_PROVIDER` and `KEK_GCP_SERVICE_ACCOUNT` |
+| `reaper-identity/azure` | the reaper's identity, trusted only by `cloud-cleanup`: Reader on the subscription, deletes only in the run resource groups and the A, CNAME and TXT record sets of the zone | the `REAPER_AZURE_*` secrets of `cloud-cleanup` |
+| `reaper-identity/gcp` | the reaper's identity, trusted only by `cloud-resource-reaper.yml` on `main` in `cloud-cleanup`: project reads, deletes of the resource types a run creates except `kek/gcp`'s key ring and the `objectstore/gcp` bucket, and record set deletes in the zone | the `REAPER_GCP_*` secrets of `cloud-cleanup` |
 | `budget-alerts/<cloud>` | budgets that alert the maintainer on the dedicated account's spend | nothing reads it |
 
 ## Trigger and cadence
@@ -271,6 +273,65 @@ WORKERS_AWS_INPUTS --env managed-cloud-platform < inputs.json`.
 
 `budget-alerts/azure` needs the same kind of `terraform.tfvars`: `subscription_id`, the dedicated subscription's `landing-zone/azure` `subscription_id` output, and `notification_emails`; `monthly_limit` is set there too when the subscription bills in another currency. Before the apply, `az account show --subscription <subscription_id> --query name` must name the dedicated infraweave subscription: the root applies into whatever subscription it is given. It writes no secret. Azure has no daily budget grain, so this monthly budget and the reaper are the Azure backstop.
 `budget-alerts/gcp` needs `billing_account` (the billing account's ID), `project_id` and `project_number` from `landing-zone/gcp`'s outputs, and the notification addresses (`notification_emails`, at most five) in its `terraform.tfvars`. The budget is created in the billing account, so the maintainer applies it with `roles/billing.costsManager` on that account. It writes no secret.
+
+Each `kek` root creates the CI identity of `key-encryption-keys`, so the
+maintainer re-runs the three after they change, each with its
+credentials above, and checks them:
+
+```sh
+infraweave-lab bootstrap kek/aws --directory ~/infraweave-lab-bootstrap/kek-aws
+infraweave-lab bootstrap kek/azure --directory ~/infraweave-lab-bootstrap/kek-azure
+infraweave-lab bootstrap kek/gcp --directory ~/infraweave-lab-bootstrap/kek-gcp
+for r in kek/aws kek/azure kek/gcp; do infraweave-lab bootstrap --check $r; done
+```
+
+`kek/aws` reads the account's GitHub OIDC provider, so it follows
+`workers-identity/aws`. The plans add the identities and their grants
+and change no key; the new secrets are `KEK_AWS_ROLE`,
+`KEK_AWS_REGION`, `KEK_AZURE_CLIENT_ID`, `KEK_AZURE_TENANT_ID`,
+`KEK_AZURE_SUBSCRIPTION_ID`, `KEK_GCP_WORKLOAD_IDENTITY_PROVIDER` and
+`KEK_GCP_SERVICE_ACCOUNT`, beside the `INFRAWEAVE_TEST_*` ones.
+
+`reaper-identity/azure` follows `dns/azure` and `workers-identity/azure`
+and needs the `cloud-cleanup` environment. Its `terraform.tfvars` takes
+`subscription_id`; `run_resource_group_names`, `workers-identity/azure`'s
+`resource_group_name` and `platform_resource_group_name`;
+`lab_dns_zone_id`, the resource ID of `dns/azure`'s zone
+(`az network dns zone show -g <resource group> -n <zone> --query id -o tsv`
+with `dns/azure`'s `dns_zone`); and `workers_resource_group_name` and
+`workers_location`, `workers-identity/azure`'s `resource_group_name` and
+`location`. The maintainer applies it signed in to the subscription as an
+Owner, since it creates role definitions and assignments:
+
+```sh
+infraweave-lab bootstrap reaper-identity/azure --directory ~/infraweave-lab-bootstrap/reaper-identity-azure
+infraweave-lab bootstrap --check reaper-identity/azure
+az role assignment list --assignee <REAPER_AZURE_CLIENT_ID> --all --query '[].{role:roleDefinitionName,scope:scope}' -o tsv
+```
+
+The last command lists `Reader` at the subscription, the delete role at
+each run resource group and the record role at the zone, and nothing
+else.
+
+`reaper-identity/gcp` follows `dns/gcp`, `workers-identity/gcp`,
+`objectstore/gcp` and `kek/gcp`. Its `terraform.tfvars` takes
+`project_id` and `project_number`, `landing-zone/gcp`'s outputs;
+`lab_dns_managed_zone`, `dns/gcp`'s `dns_managed_zone`; and
+`protected_bucket_names`, a list holding `objectstore/gcp`'s `bucket`.
+The maintainer applies it as a project owner:
+
+```sh
+infraweave-lab bootstrap reaper-identity/gcp --directory ~/infraweave-lab-bootstrap/reaper-identity-gcp
+infraweave-lab bootstrap --check reaper-identity/gcp
+gcloud kms keys versions destroy 1 --key signing --keyring infraweave-ci --location global \
+  --impersonate-service-account <REAPER_GCP_SERVICE_ACCOUNT>
+```
+
+The last command fails with `PERMISSION_DENIED`. Unlike the cloud
+environments' roots, this root admits no `cloud-run/*` branch: its
+provider's condition names `cloud-resource-reaper.yml` on
+`refs/heads/main` alone. Because the condition names the workflow file,
+renaming the file takes a re-apply of this root.
 
 **Destroying a root.** There is no destroy command. A maintainer
 destroys a root by hand, in the reverse of the order above:
