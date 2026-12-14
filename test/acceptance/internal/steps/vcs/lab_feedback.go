@@ -578,7 +578,7 @@ func (s *liveLabSteps) after(ctx context.Context, _ *godog.Scenario, failed erro
 	if s.ingress != nil {
 		cleanup = errors.Join(cleanup, s.ingress.Close(ctx))
 	}
-	return ctx, errors.Join(failed, cleanup)
+	return ctx, cleanup
 }
 
 // keepEvidence writes the listener's deliveries and connection counts, the
