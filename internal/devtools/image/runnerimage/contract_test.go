@@ -28,8 +28,9 @@ func mountOf(root string) string {
 // tool version; before are the flags ahead of the platform, env the
 // flags after the tool version.
 func scriptLine(root, kind, platform, version, script, before string, env ...string) string {
-	words := []string{"docker run", before, "--platform", platform, "--mount", mountOf(root),
-		"--env RUNNER_KIND=" + kind, "--env RUNNER_TOOL_VERSION=" + version}
+	words := make([]string, 0, 8+len(env)+2)
+	words = append(words, "docker run", before, "--platform", platform, "--mount", mountOf(root),
+		"--env RUNNER_KIND="+kind, "--env RUNNER_TOOL_VERSION="+version)
 	words = append(words, env...)
 	words = append(words, candidate, "sh /opt/image-tests/tests/"+script)
 	return strings.Join(words, " ")
@@ -135,8 +136,9 @@ func (a *ansibleDocker) ran(t *testing.T, root string, then ...string) string {
 	if m == nil {
 		t.Fatalf("the contract ran without a container name: %s", lines[0])
 	}
-	want := []string{scriptLine(root, "ansible", "linux/arm64", "2.21.7", "contract.sh", "--name "+m[1],
-		"--env INFRAWEAVE_ANSIBLE_RECORD_DIR=/tmp/infraweave-ansible-records")}
+	want := make([]string, 0, 1+len(then))
+	want = append(want, scriptLine(root, "ansible", "linux/arm64", "2.21.7", "contract.sh", "--name "+m[1],
+		"--env INFRAWEAVE_ANSIBLE_RECORD_DIR=/tmp/infraweave-ansible-records"))
 	for _, l := range then {
 		want = append(want, strings.ReplaceAll(l, "NAME", m[1]))
 	}

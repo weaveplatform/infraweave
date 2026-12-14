@@ -176,14 +176,22 @@ func TestUnitChecksumsReadBothArchitecturesForEachTool(t *testing.T) {
 		tool, path string
 		want       map[string]string
 	}{
-		{"terraform", "/terraform/1.17.4/terraform_1.17.4_SHA256SUMS",
-			map[string]string{"terraform_1.17.4_linux_amd64.zip": sum, "terraform_1.17.4_linux_arm64.zip": sum}},
-		{"opentofu", "/opentofu/opentofu/releases/download/v1.17.4/tofu_1.17.4_SHA256SUMS",
-			map[string]string{"tofu_1.17.4_linux_amd64.zip": sum, "tofu_1.17.4_linux_arm64.zip": sum}},
-		{"terragrunt", "/gruntwork-io/terragrunt/releases/download/v1.17.4/SHA256SUMS",
-			map[string]string{"terragrunt_linux_amd64": sum, "terragrunt_linux_arm64": sum}},
-		{"pulumi", "/pulumi/pulumi/releases/download/v1.17.4/pulumi-1.17.4-checksums.txt",
-			map[string]string{"pulumi-v1.17.4-linux-x64.tar.gz": sum, "pulumi-v1.17.4-linux-arm64.tar.gz": sum}},
+		{
+			"terraform", "/terraform/1.17.4/terraform_1.17.4_SHA256SUMS",
+			map[string]string{"terraform_1.17.4_linux_amd64.zip": sum, "terraform_1.17.4_linux_arm64.zip": sum},
+		},
+		{
+			"opentofu", "/opentofu/opentofu/releases/download/v1.17.4/tofu_1.17.4_SHA256SUMS",
+			map[string]string{"tofu_1.17.4_linux_amd64.zip": sum, "tofu_1.17.4_linux_arm64.zip": sum},
+		},
+		{
+			"terragrunt", "/gruntwork-io/terragrunt/releases/download/v1.17.4/SHA256SUMS",
+			map[string]string{"terragrunt_linux_amd64": sum, "terragrunt_linux_arm64": sum},
+		},
+		{
+			"pulumi", "/pulumi/pulumi/releases/download/v1.17.4/pulumi-1.17.4-checksums.txt",
+			map[string]string{"pulumi-v1.17.4-linux-x64.tar.gz": sum, "pulumi-v1.17.4-linux-arm64.tar.gz": sum},
+		},
 	} {
 		f := newFakeUpstream(t)
 		lines := make([]string, 0, len(row.want)+3)

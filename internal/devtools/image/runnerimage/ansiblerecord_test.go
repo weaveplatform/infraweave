@@ -28,8 +28,9 @@ func ansibleRecord(t *testing.T, phase string) []byte {
 // records are a record's lines as objects.
 func records(t *testing.T, raw []byte) []map[string]any {
 	t.Helper()
-	var out []map[string]any
-	for _, line := range bytes.Split(bytes.TrimSpace(raw), []byte("\n")) {
+	lines := bytes.Split(bytes.TrimSpace(raw), []byte("\n"))
+	out := make([]map[string]any, 0, len(lines))
+	for _, line := range lines {
 		var m map[string]any
 		if err := json.Unmarshal(line, &m); err != nil {
 			t.Fatal(err)

@@ -70,7 +70,7 @@ func document(t *testing.T, root, rel string) map[string]any {
 // versionsOf are the versions of a document's list of tool entries.
 func versionsOf(v any) []string {
 	list, _ := v.([]any)
-	out := []string{}
+	out := make([]string, 0, len(list))
 	for _, e := range list {
 		entry, _ := e.(map[string]any)
 		out = append(out, versionOf(entry))
