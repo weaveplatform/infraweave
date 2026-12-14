@@ -37,3 +37,10 @@ output "azure_role_arns" {
 output "web_identity_issuer" {
   value = one(aws_iam_outbound_web_identity_federation.this[*].issuer_identifier)
 }
+
+# The account's GitHub OIDC provider, which this root owns: objectstore/aws
+# trusts it through its github_oidc_provider_arn input, because an account
+# holds one provider per issuer.
+output "github_oidc_provider_arn" {
+  value = local.oidc_provider_arn
+}

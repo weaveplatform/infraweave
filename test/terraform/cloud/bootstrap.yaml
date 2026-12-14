@@ -59,7 +59,7 @@ roots:
 
   - name: objectstore/aws
     key: objectstore/aws/terraform.tfstate
-    requires: [landing-zone/aws]
+    requires: [landing-zone/aws, workers-identity/aws]
     environment: object-storage-drivers
     secrets:
       OBJECTSTORE_AWS_BUCKET: bucket
