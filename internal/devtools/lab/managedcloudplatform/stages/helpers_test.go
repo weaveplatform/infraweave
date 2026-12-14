@@ -3,6 +3,7 @@ package stages
 import (
 	"bytes"
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -210,6 +212,7 @@ type run struct {
 	events    *events
 	progress  *syncBuffer
 	stages    []Stage
+	store     *store
 }
 
 func newRun(t *testing.T, clouds ...string) *run {
@@ -221,7 +224,7 @@ func newRun(t *testing.T, clouds ...string) *run {
 	fc := &fake.Cloud{Directory: t.TempDir()}
 	ev := &events{}
 	rec := &recorder{Terraform: &fake.Terraform{Cloud: fc}, events: ev, applies: make(chan string, 16)}
-	r := &run{cloud: fc, terraform: rec, providers: map[string]*fake.Provider{}, events: ev, progress: &syncBuffer{}}
+	r := &run{cloud: fc, terraform: rec, providers: map[string]*fake.Provider{}, events: ev, progress: &syncBuffer{}, store: &store{Directory: runstate.Directory(t.TempDir())}}
 	providers := make([]provider.Provider, 0, len(clouds))
 	r.stages = []Stage{hostingStage()}
 	for _, c := range clouds {
@@ -234,14 +237,14 @@ func newRun(t *testing.T, clouds ...string) *run {
 		Owner: owner, HostingEnvironment: clouds[0], Terraform: "terraform", WorkflowRun: "local",
 		Parallelism: 2, CleanupSeconds: 600, ExpiresAt: time.Now().Add(time.Hour),
 	}
-	j, err := Create(directory, d, r.stages)
+	j, err := Create(t.Context(), directory, d, r.stages, r.store)
 	if err != nil {
 		t.Fatal(err)
 	}
 	redactor := &evidence.Redactor{}
 	r.engine = &Engine{
 		Terraform: "terraform", Root: "repository", Directory: directory,
-		Processes: command.NewProcesses(rec), Journal: j, Providers: providers,
+		Processes: command.NewProcesses(rec), Journal: j, Providers: providers, Store: r.store,
 		Bounds:   capabilityprofile.Bounds{ProvisionSeconds: 1200},
 		Progress: evidence.NewProgress(r.progress, redactor), Redactor: redactor,
 	}
@@ -301,4 +304,59 @@ func (r *run) nextApply(t *testing.T) string {
 		t.Fatal("no apply started")
 		return ""
 	}
+}
+
+// store is the directory store with every Put recorded as an event,
+// "put <key>", once events is set; a Put of a key with the suffix refuse fails, and backend,
+// when set, replaces the directory store's local backend.
+type store struct {
+	runstate.Directory
+	events  *events
+	mu      sync.Mutex
+	refuse  string
+	backend func(key, directory string) []string
+}
+
+var errRefused = errors.New("the store refuses the key")
+
+func (s *store) Put(ctx context.Context, key string, data []byte) error {
+	s.mu.Lock()
+	refuse := s.refuse
+	s.mu.Unlock()
+	if refuse != "" && strings.HasSuffix(key, refuse) {
+		s.event("refused " + key)
+		return errRefused
+	}
+	s.event("put " + key)
+	return s.Directory.Put(ctx, key, data) //nolint:wrapcheck // the directory store's own error
+}
+
+func (s *store) Backend(key, directory string) ([]string, error) {
+	if s.backend != nil {
+		return s.backend(key, directory), nil
+	}
+	return s.Directory.Backend(key, directory) //nolint:wrapcheck // the directory store's own error
+}
+
+// refuseKeys makes every later Put of a key ending in suffix fail.
+func (s *store) refuseKeys(suffix string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refuse = suffix
+}
+
+func (s *store) event(e string) {
+	s.mu.Lock()
+	ev := s.events
+	s.mu.Unlock()
+	if ev != nil {
+		ev.add(e)
+	}
+}
+
+// trace records every later Put among ev.
+func (s *store) trace(ev *events) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.events = ev
 }

@@ -9,17 +9,18 @@
 // one that changed since; PlanSummary names what the plan changes,
 // redacted, and no value; Output reads an output and Outputs every
 // output, keeping the values out of the log; Up runs them in order with
-// the stage's progress lines. Destroy destroys a stage only once
+// the stage's progress lines, writing the variables file before init and
+// calling its hooks around the apply. Destroy destroys a stage only once
 // VerifyStateOwner shows that every owner its state and variables name is
 // the journal's. Version reads Terraform's version and refuses one that
 // is not a stable release.
 //
 // Every command runs within a bound, 600 seconds unless the suite bounds an
-// apply or a destroy, with Terraform's verbose logs off, and appends its
-// output to the stage's log. A command that fails returns a Failure: the
-// first error Terraform printed, with the first sentence of its detail, and
-// the log excerpt around it, redacted, which the stage also prints as a progress
-// line and a log group.
+// apply or a destroy, with Terraform's verbose logs and Go's FIPS-only mode
+// off, and appends its output to the stage's log. A command that fails
+// returns a Failure: the first error Terraform printed, with the first
+// sentence of its detail, and the log excerpt around it, redacted, which
+// the stage also prints as a progress line and a log group.
 //
 // # Input and output
 //
