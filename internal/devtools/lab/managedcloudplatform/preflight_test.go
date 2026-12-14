@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -635,5 +636,93 @@ func TestUnitPreflightFailsOnAnUnregisteredPrerequisite(t *testing.T) {
 	l.platform.Prerequisites = nil
 	if rv := l.review(t); rv.Prerequisites["github-app"] == managedcloudplatform.OK || rv.Prerequisites["github-app"] == "no check is registered for it" {
 		t.Errorf("the registered github-app without its variables = %q", rv.Prerequisites["github-app"])
+	}
+}
+
+// setInputs replaces cloud's inputs file with one mutate changed.
+func (l *lab) setInputs(t *testing.T, cloud string, mutate func(map[string]any)) {
+	t.Helper()
+	for path := range l.files {
+		if filepath.Base(path) == cloud+".json" {
+			l.files[path] = cloudFile(t, cloud, cloud == "aws", mutate)
+		}
+	}
+}
+
+func TestUnitPreflightReportsEveryBoundProblemBesideTheOthers(t *testing.T) {
+	l := newLab(t)
+	b := l.env.ManagedCloudPlatform.Bounds
+	l.setInputs(t, "azure", func(v map[string]any) {
+		pools := v["deployment"].(map[string]any)["pools"].([]any) //nolint:forcetypeassert // the fixture's shape
+		pools[0].(map[string]any)["capacity"] = b.PoolCapacity     //nolint:forcetypeassert // the fixture's shape
+		v["cluster"].(map[string]any)["vcpus"] = b.VCPUs + 8       //nolint:forcetypeassert // the fixture's shape
+	})
+	l.setInputs(t, "gcp", func(v map[string]any) {
+		v["cluster"].(map[string]any)["vcpus"] = b.VCPUs //nolint:forcetypeassert // the fixture's shape
+	})
+	l.platform.Settings.JobTimeoutMinutes = b.TTLMinutes - 30
+	l.resolver.err = errors.New("no such host")
+	rv := l.review(t)
+	for _, want := range []string{
+		"bounds: poolCapacity: azure's pools request a capacity of 6; the bound allows at most 4",
+		"bounds: vcpus: azure's cluster declares 24 vCPUs; the bound allows at most 16",
+		"bounds: ttlMinutes: the job's timeout is 270 minutes",
+		"zone: the lab zone does not resolve",
+	} {
+		if !mentions(rv, want) {
+			t.Errorf("the review does not mention %q: %q", want, rv.Lines())
+		}
+	}
+	if mentions(rv, "gcp's cluster declares") || len(rv.Bounds.Problems) != 3 || rv.Passed {
+		t.Errorf("bounds problems = %q", rv.Bounds.Problems)
+	}
+	req := rv.Bounds.Request
+	if !maps.Equal(req.PoolCapacity, map[string]int{"aws": 3, "azure": 6, "gcp": 3}) ||
+		!maps.Equal(req.DeclaredVCPUs, map[string]int{"azure": 24, "gcp": 16}) || req.JobTimeoutMinutes != 270 || req.InWorkflow ||
+		!slices.Equal(req.WorkerPoolClouds, l.env.ManagedCloudPlatform.WorkerPoolClouds) || rv.Bounds.VCPUs != b.VCPUs {
+		t.Errorf("bounds = %+v", rv.Bounds)
+	}
+
+	l = newLab(t)
+	l.platform.Settings.JobTimeoutMinutes = 0
+	l.variables[managedcloudplatform.EnvGitHubActions] = "true"
+	l.fakes["gcp"].Unavailable("DeclaredVCPUs")
+	rv = l.review(t)
+	if !mentions(rv, "bounds: "+managedcloudplatform.ProblemJobTimeoutRequired) || !mentions(rv, "bounds: vcpus: gcp's declared vCPUs could not be read") ||
+		rv.Passed || !rv.Bounds.Request.InWorkflow {
+		t.Errorf("a workflow job without a timeout and an unreadable declaration = %q", rv.Lines())
+	}
+}
+
+func TestUnitReviewStatesTheConcurrentTotal(t *testing.T) {
+	l := newLab(t)
+	c, err := capabilityprofile.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.platform.Environment = func(name string) (capabilityprofile.Environment, error) {
+		if name == l.env.Name {
+			return l.env, nil
+		}
+		return c.Environment(name) //nolint:wrapcheck // the catalogue names the environment
+	}
+	if _, err := l.platform.Preflight(t.Context(), l.run); err != nil {
+		t.Fatalf("Preflight = %v; the concurrent total is never a problem; progress:\n%s", err, l.progress)
+	}
+	raw, err := repofiles.Read(t, filepath.Join(l.run.Directory, managedcloudplatform.ReviewFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rv managedcloudplatform.Review
+	if err := json.Unmarshal(raw, &rv); err != nil {
+		t.Fatal(err)
+	}
+	if !sameTotal(rv.ConcurrentTotal, wantCommittedTotal()) || !rv.Passed {
+		t.Errorf("review.json concurrentTotal = %+v; want %+v", rv.ConcurrentTotal, wantCommittedTotal())
+	}
+	for _, key := range []string{`"concurrentTotal"`, `"perCloud"`, `"workerClusters"`, `"request"`} {
+		if !bytes.Contains(raw, []byte(key)) {
+			t.Errorf("review.json lacks %s: %s", key, raw)
+		}
 	}
 }

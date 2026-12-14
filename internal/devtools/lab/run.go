@@ -587,6 +587,14 @@ func cloudRunFlags(cmd *cobra.Command) {
 			"Values: an image reference pinned by @sha256.\n"+
 			"Default: none; any other provisioned test infrastructure refuses it.\n"+
 			"When: with --cloud-inputs, naming the image the run tests.")
+	cmd.Flags().Int("job-timeout-minutes", 0, "")
+	setting(cmd, "job-timeout-minutes", "run.job-timeout-minutes",
+		"Timeout of the CI job that runs the cloud run, in minutes; preflight refuses one\n"+
+			"shorter than the hosting environment's ttlMinutes bound.\n"+
+			"Values: a whole number of minutes.\n"+
+			"Default: 0, the run is not in a workflow job; preflight refuses 0 where\n"+
+			"GITHUB_ACTIONS is true.\n"+
+			"When: in the managed-cloud-platform workflow, naming the job's timeout-minutes.")
 }
 
 // cloudRunSettings refuses the managed-cloud-platform settings on another
@@ -598,7 +606,9 @@ func cloudRunSettings(s RunSettings, platform capabilityprofile.Infrastructure) 
 	for _, f := range []struct {
 		flag string
 		set  bool
-	}{{"--cloud-inputs", len(s.CloudInputs) > 0}, {"--worker-artifacts", s.WorkerArtifacts != ""}, {"--server-image", s.ServerImage != ""}} {
+	}{{"--cloud-inputs", len(s.CloudInputs) > 0}, {"--worker-artifacts", s.WorkerArtifacts != ""}, {"--server-image", s.ServerImage != ""},
+		{"--job-timeout-minutes", s.JobTimeoutMinutes != 0},
+	} {
 		if f.set {
 			return fmt.Errorf("%s is for a run on %s; %s reads none of it", f.flag, capabilityprofile.InfrastructureManagedCloudPlatform, platform)
 		}
