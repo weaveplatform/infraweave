@@ -697,7 +697,7 @@ type IdentityFederation struct {
 	ExternalID string `json:"externalID"`
 
 	// ExternalUsername The login the identity provider asserted at the identity's first sign-in, if it asserted one.
-	ExternalUsername *string `json:"externalUsername"`
+	ExternalUsername *string `json:"externalUsername,omitempty"`
 
 	// Provider All supported federation providers.
 	Provider FederationProvider `json:"provider"`
@@ -871,7 +871,7 @@ type User struct {
 	SecurityKeys []SecurityKey `json:"securityKeys"`
 
 	// Since Timestamp of the first login, only populated for human users.
-	Since *int32 `json:"since"`
+	Since *int32 `json:"since,omitempty"`
 
 	// Teams Team names which the user has access to.
 	Teams []string `json:"teams"`
@@ -884,7 +884,7 @@ type User struct {
 type Worker struct {
 	// AvailableAt Unix timestamp when the worker last became available (idle).
 	// Used by autoscalers to determine idle-time for scale-down decisions.
-	AvailableAt *int32 `json:"availableAt"`
+	AvailableAt *int32 `json:"availableAt,omitempty"`
 
 	// Busy Busy indicates whether the Worker is currently processing work (a run or an Intent task).
 	Busy bool `json:"busy"`
@@ -899,7 +899,7 @@ type Worker struct {
 	Id string `json:"id"`
 
 	// Metadata Metadata associated with the worker.
-	Metadata *string      `json:"metadata"`
+	Metadata *string      `json:"metadata,omitempty"`
 	Status   WorkerStatus `json:"status"`
 }
 
@@ -921,11 +921,11 @@ type WorkerPool struct {
 	Deleted bool `json:"deleted"`
 
 	// Description Optional description of the WorkerPool, supports markdown.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// DriftDetectionRunLimit Maximum number of drift detection runs that can be scheduled on this worker pool.
 	// If null or set to negative value, there is no limit.
-	DriftDetectionRunLimit *int32 `json:"driftDetectionRunLimit"`
+	DriftDetectionRunLimit *int32 `json:"driftDetectionRunLimit,omitempty"`
 
 	// Id Globally unique, immutable ID of the WorkerPool.
 	Id string `json:"id"`
@@ -969,7 +969,7 @@ type WorkerPool struct {
 	// default when the pool has no override. When raising this, also raise
 	// the launcher's workspace initialization timeout on the pool's workers, otherwise the worker
 	// stops downloading source before this deadline is reached.
-	PreparingTimeoutSeconds *int32 `json:"preparingTimeoutSeconds"`
+	PreparingTimeoutSeconds *int32 `json:"preparingTimeoutSeconds,omitempty"`
 
 	// Scans List of scans using this WorkerPool.
 	Scans []WorkerPoolScanReference `json:"scans"`
@@ -1016,24 +1016,24 @@ type WorkerPoolCreateRequest struct {
 	CertificateSigningRequest string `json:"certificateSigningRequest"`
 
 	// Description description of the worker pool
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// DriftDetectionRunLimit Limit of how many concurrent drift detection runs are allowed per worker pool
-	DriftDetectionRunLimit *int32 `json:"driftDetectionRunLimit"`
+	DriftDetectionRunLimit *int32 `json:"driftDetectionRunLimit,omitempty"`
 
 	// Identity The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
 	Identity *WorkerPoolIdentity `json:"identity,omitempty"`
-	Labels   *[]string           `json:"labels"`
+	Labels   *[]string           `json:"labels,omitempty"`
 
 	// Management Immutable Kubernetes resource identity; carrying it grants no permission.
 	Management *WorkerPoolManagement `json:"management,omitempty"`
 
 	// Name name of the worker pool
 	Name                    string `json:"name"`
-	PreparingTimeoutSeconds *int32 `json:"preparingTimeoutSeconds"`
+	PreparingTimeoutSeconds *int32 `json:"preparingTimeoutSeconds,omitempty"`
 
 	// Space ID (slug) of the space the worker pool is in
-	Space *string `json:"space"`
+	Space *string `json:"space,omitempty"`
 }
 
 // WorkerPoolIdentity The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
@@ -1077,18 +1077,18 @@ type WorkerPoolScanReference struct {
 
 // WorkerPoolUpdateRequest The arguments of workerPoolUpdate not carried in the path.
 type WorkerPoolUpdateRequest struct {
-	Description            *string `json:"description"`
-	DriftDetectionRunLimit *int32  `json:"driftDetectionRunLimit"`
+	Description            *string `json:"description,omitempty"`
+	DriftDetectionRunLimit *int32  `json:"driftDetectionRunLimit,omitempty"`
 
 	// Identity The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
 	Identity *WorkerPoolIdentity `json:"identity,omitempty"`
-	Labels   *[]string           `json:"labels"`
+	Labels   *[]string           `json:"labels,omitempty"`
 
 	// Management Immutable Kubernetes resource identity; carrying it grants no permission.
 	Management              *WorkerPoolManagement `json:"management,omitempty"`
 	Name                    string                `json:"name"`
-	PreparingTimeoutSeconds *int32                `json:"preparingTimeoutSeconds"`
-	Space                   *string               `json:"space"`
+	PreparingTimeoutSeconds *int32                `json:"preparingTimeoutSeconds,omitempty"`
+	Space                   *string               `json:"space,omitempty"`
 }
 
 // WorkerPoolUser WorkerPoolUser represents a user (module or stacks) of the worker pool.

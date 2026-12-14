@@ -743,7 +743,8 @@ func TestUnitSignedURLRoutes(t *testing.T) {
 // an unknown field, a missing required one or a wrong type, each named by
 // its pointer and reason, and for a body that is empty, and passes a good
 // body with or without a Content-Type; a lenient operation's body is not
-// checked. A declared Content-Type other than the operation's media, strict
+// checked. An optional body that is empty, with or without a Content-Type,
+// reaches the handler, and one that is sent is checked. A declared Content-Type other than the operation's media, strict
 // or lenient, answers 415 unsupported-media-type before the handler, and
 // its parameters are ignored. The served apiKeyCreate is strict, and each
 // served operation's media is JSON, a merge patch for a PATCH, or none.
@@ -787,16 +788,20 @@ func TestUnitStrictBodies(t *testing.T) {
 			AdditionalProperties: openapi3.AdditionalProperties{Has: &no},
 		}),
 	}
+	optional := *strict
+	optional.Required = false
 	runs := 0
 	r := Guarded(discard(), config.Defaults().Server, Operations{
-		"POST /strict":  {Cost: ratelimit.Standard, Public: true, Body: strict, Media: jsonType},
-		"POST /lenient": {Cost: ratelimit.Standard, Public: true, Media: jsonType},
+		"POST /strict":   {Cost: ratelimit.Standard, Public: true, Body: strict, Media: jsonType},
+		"POST /optional": {Cost: ratelimit.Standard, Public: true, Body: &optional, Media: jsonType},
+		"POST /lenient":  {Cost: ratelimit.Standard, Public: true, Media: jsonType},
 	}, memory(config.Defaults().Server), nil, nil, nil)
 	ok := func(w http.ResponseWriter, r *http.Request) {
 		runs++
 		w.WriteHeader(http.StatusOK)
 	}
 	r.Post("/strict", ok)
+	r.Post("/optional", ok)
 	r.Post("/lenient", ok)
 	post := func(path, body, ct string) *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(
@@ -840,6 +845,16 @@ func TestUnitStrictBodies(t *testing.T) {
 	}
 	if rec := post("/lenient", `{"anything":1}`, ""); rec.Code != http.StatusOK || runs != 4 {
 		t.Errorf("a lenient body: %d, %d runs", rec.Code, runs)
+	}
+	for _, ct := range []string{"application/json", ""} {
+		if rec := post("/optional", ``, ct); rec.Code != http.StatusOK {
+			t.Errorf("an omitted optional body with Content-Type %q: %d %s", ct, rec.Code, rec.Body)
+		}
+	}
+	wantRefused(t, post("/optional", `{"name":"k","admin":false}`, "application/json"), "The body",
+		problem.FieldError{Pointer: "/admin", Reason: kernel.ReasonUnknownField})
+	if rec := post("/optional", `{"name":"k"}`, ""); rec.Code != http.StatusOK || runs != 7 {
+		t.Errorf("a good optional body: %d, %d runs", rec.Code, runs)
 	}
 }
 

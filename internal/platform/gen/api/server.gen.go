@@ -3150,19 +3150,19 @@ type AccountSetOAuthRedirectAllowlistRequest struct {
 
 // AccountSetOIDCSubjectTemplateRequest The arguments of accountSetOIDCSubjectTemplate not carried in the path.
 type AccountSetOIDCSubjectTemplateRequest struct {
-	Template *string `json:"template"`
+	Template *string `json:"template,omitempty"`
 }
 
 // AccountSetPersonalApiKeysEnabledRequest The arguments of accountSetPersonalApiKeysEnabled not carried in the path.
 type AccountSetPersonalApiKeysEnabledRequest struct {
-	DisableExistingKeys *bool `json:"disableExistingKeys"`
+	DisableExistingKeys *bool `json:"disableExistingKeys,omitempty"`
 	Enabled             bool  `json:"enabled"`
 }
 
 // AccountToggleDeletionMarkRequest The arguments of accountToggleDeletionMark not carried in the path.
 type AccountToggleDeletionMarkRequest struct {
-	Description *string `json:"description"`
-	Reason      *string `json:"reason"`
+	Description *string `json:"description,omitempty"`
+	Reason      *string `json:"reason,omitempty"`
 }
 
 // AccountType The type of the account's owner, as the reference enumerates GitHub account types. An infraweave account belongs to an organization, so it is always ORG.
@@ -3176,22 +3176,22 @@ type AccountUpdateAuthorizationSchemeRequest struct {
 // AccountUpdateAwarenessSourceSurveyRequest The arguments of accountUpdateAwarenessSourceSurvey not carried in the path.
 type AccountUpdateAwarenessSourceSurveyRequest struct {
 	Completed bool    `json:"completed"`
-	Response  *string `json:"response"`
+	Response  *string `json:"response,omitempty"`
 }
 
 // AccountUpdateDefaultWorkerPoolRunnerImagesRequest The arguments of accountUpdateDefaultWorkerPoolRunnerImages not carried in the path.
 type AccountUpdateDefaultWorkerPoolRunnerImagesRequest struct {
 	// PrivateWorkerPoolRunnerImage The image a run on a private worker pool uses when neither its runtime configuration nor its stack names one. Null or empty takes the launcher's default.
-	PrivateWorkerPoolRunnerImage *string `json:"privateWorkerPoolRunnerImage"`
+	PrivateWorkerPoolRunnerImage *string `json:"privateWorkerPoolRunnerImage,omitempty"`
 
 	// PublicWorkerPoolRunnerImage The image a run on the public worker pool uses when neither its runtime configuration nor its stack names one. Null or empty takes the launcher's default.
-	PublicWorkerPoolRunnerImage *string `json:"publicWorkerPoolRunnerImage"`
+	PublicWorkerPoolRunnerImage *string `json:"publicWorkerPoolRunnerImage,omitempty"`
 }
 
 // AccountUpdateDefaultWorkerPoolRunnerImagesResult defines model for AccountUpdateDefaultWorkerPoolRunnerImagesResult.
 type AccountUpdateDefaultWorkerPoolRunnerImagesResult struct {
-	PrivateWorkerPoolRunnerImage *string `json:"privateWorkerPoolRunnerImage"`
-	PublicWorkerPoolRunnerImage  *string `json:"publicWorkerPoolRunnerImage"`
+	PrivateWorkerPoolRunnerImage *string `json:"privateWorkerPoolRunnerImage,omitempty"`
+	PublicWorkerPoolRunnerImage  *string `json:"publicWorkerPoolRunnerImage,omitempty"`
 }
 
 // AccountUpdateSecurityEmailRequest The arguments of accountUpdateSecurityEmail not carried in the path.
@@ -3202,7 +3202,7 @@ type AccountUpdateSecurityEmailRequest struct {
 // AccountUpdateVCSEventTriggeredRunsLimitRequest The account limit for runs created by a single VCS delivery.
 type AccountUpdateVCSEventTriggeredRunsLimitRequest struct {
 	// Limit A value from 1 through the operator ceiling, or null to clear the account limit.
-	Limit *int32 `json:"limit"`
+	Limit *int32 `json:"limit,omitempty"`
 }
 
 // Action Action represents an action that a user can perform. The values after AI_INTEGRATION_TOGGLE act on the account's API keys, sessions, managed users and groups, which belong to the account rather than to a space, so they are held on the account's top space.
@@ -3264,11 +3264,11 @@ type ApiKey struct {
 	Disabled bool `json:"disabled"`
 
 	// DisabledAt When the API key was disabled. Null while the key is active.
-	DisabledAt *int32 `json:"disabledAt"`
+	DisabledAt *int32 `json:"disabledAt,omitempty"`
 
 	// DisabledReason ApiKeyDisabledReason says who disabled a personal API key.
 	DisabledReason *ApiKeyDisabledReason `json:"disabledReason,omitempty"`
-	ExpiresAt      *int32                `json:"expiresAt"`
+	ExpiresAt      *int32                `json:"expiresAt,omitempty"`
 
 	// Id Globally unique ID of the API key.
 	Id string `json:"id"`
@@ -3280,7 +3280,7 @@ type ApiKey struct {
 	IsPersonal bool `json:"isPersonal"`
 
 	// LastUsedAt Last usage (token generation) timestamp, if any.
-	LastUsedAt *int32 `json:"lastUsedAt"`
+	LastUsedAt *int32 `json:"lastUsedAt,omitempty"`
 
 	// Name Human-readable name of this API key.
 	Name string `json:"name"`
@@ -3289,11 +3289,11 @@ type ApiKey struct {
 	OidcSettings *ApiKeyOIDCSettings `json:"oidcSettings,omitempty"`
 
 	// Owner Login of the user who owns the API key. Null for organization-level keys.
-	Owner *string `json:"owner"`
+	Owner *string `json:"owner,omitempty"`
 
 	// Secret The secret, answered only by create and reset. infraweave stores only its
 	// SHA-256, so save it.
-	Secret *string `json:"secret"`
+	Secret *string `json:"secret,omitempty"`
 
 	// SpaceCount Number of spaces api key was explicitly given permissions to.
 	SpaceCount int32 `json:"spaceCount"`
@@ -3323,17 +3323,17 @@ type ApiKeyEnableNonAdminManagersRequest struct {
 // the key in its creation, under the rules of the managed users' inputs.
 type ApiKeyInput struct {
 	// AccessRules Access rules for api key.
-	AccessRules *[]SpaceAccessRuleInput `json:"accessRules"`
+	AccessRules *[]SpaceAccessRuleInput `json:"accessRules,omitempty"`
 
 	// Description Description of the API key
-	Description *string `json:"description"`
-	ExpiresAt   *int32  `json:"expiresAt"`
-	Machine     *bool   `json:"machine"`
+	Description *string `json:"description,omitempty"`
+	ExpiresAt   *int32  `json:"expiresAt,omitempty"`
+	Machine     *bool   `json:"machine,omitempty"`
 
 	// Name Name of the API key
 	Name         string              `json:"name"`
 	Oidc         *APIKeyInputOIDC    `json:"oidc,omitempty"`
-	RoleBindings *[]RoleBindingInput `json:"roleBindings"`
+	RoleBindings *[]RoleBindingInput `json:"roleBindings,omitempty"`
 	Teams        []string            `json:"teams"`
 }
 
@@ -3448,10 +3448,10 @@ type ApiKeySpaceAccessRoleGrant struct {
 
 // ApiKeyUpdateInput defines model for ApiKeyUpdateInput.
 type ApiKeyUpdateInput struct {
-	Description       *string            `json:"description"`
-	Name              *string            `json:"name"`
+	Description       *string            `json:"description,omitempty"`
+	Name              *string            `json:"name,omitempty"`
 	OidcClaimMappings *ClaimMappingInput `json:"oidcClaimMappings,omitempty"`
-	Teams             *[]string          `json:"teams"`
+	Teams             *[]string          `json:"teams,omitempty"`
 }
 
 // ApiKeyUserRequest The arguments of apiKeyUser not carried in the path.
@@ -3581,7 +3581,7 @@ type AvailableUserGroupsPage struct {
 // AwarenessSourceSurvey defines model for AwarenessSourceSurvey.
 type AwarenessSourceSurvey struct {
 	Completed bool    `json:"completed"`
-	Response  *string `json:"response"`
+	Response  *string `json:"response,omitempty"`
 }
 
 // AwsIntegration AwsIntegration is an integration with AWS
@@ -3597,7 +3597,7 @@ type AwsIntegration struct {
 	AutoattachEnabled bool `json:"autoattachEnabled"`
 
 	// DurationSeconds Duration in seconds for which the assumed role credentials should be valid.
-	DurationSeconds *int32 `json:"durationSeconds"`
+	DurationSeconds *int32 `json:"durationSeconds,omitempty"`
 
 	// ExternalId AWS external ID (only valid when generating credentials in private workers).
 	ExternalId string `json:"externalId"`
@@ -3631,7 +3631,7 @@ type AwsIntegration struct {
 	NotificationCount int32 `json:"notificationCount"`
 
 	// Region AWS region.
-	Region *string `json:"region"`
+	Region *string `json:"region,omitempty"`
 
 	// RoleArn AWS IAM role to assume.
 	RoleArn string `json:"roleArn"`
@@ -3670,13 +3670,13 @@ type AwsIntegrationAttachmentUpdateRequest struct {
 // AwsIntegrationCreateRequest The arguments of awsIntegrationCreate not carried in the path.
 type AwsIntegrationCreateRequest struct {
 	// AutoattachEnabled Enables `autoattach:` labels functionality for this integration.
-	AutoattachEnabled *bool `json:"autoattachEnabled"`
+	AutoattachEnabled *bool `json:"autoattachEnabled,omitempty"`
 
 	// DurationSeconds How long the assumed role's credentials stay valid, in seconds: 900 to 3600 when the server assumes the role, 900 to 43200 with generateCredentialsInWorker. Defaults to 3600.
-	DurationSeconds *int32 `json:"durationSeconds"`
+	DurationSeconds *int32 `json:"durationSeconds,omitempty"`
 
 	// ExternalID A custom external ID the private worker assumes the role with, accepted only with generateCredentialsInWorker and a workerAssumeWith of WORKER_CREDENTIALS. Without one, the generated external ID applies.
-	ExternalID *string `json:"externalID"`
+	ExternalID *string `json:"externalID,omitempty"`
 
 	// GenerateCredentialsInWorker Generate AWS credentials in the private worker. Defaults to `false`.
 	GenerateCredentialsInWorker bool `json:"generateCredentialsInWorker"`
@@ -3688,16 +3688,16 @@ type AwsIntegrationCreateRequest struct {
 	Name string `json:"name"`
 
 	// Region AWS region to select a regional AWS STS endpoint.
-	Region *string `json:"region"`
+	Region *string `json:"region,omitempty"`
 
 	// RoleArn ARN of the AWS IAM role to attach
 	RoleArn string `json:"roleArn"`
 
 	// Space ID (slug) of the space the integration is in; the account's top space when absent.
-	Space *string `json:"space"`
+	Space *string `json:"space,omitempty"`
 
 	// TagAssumeRole Whether role assumption tags the session with the run, the stack and the space. Defaults to `false`.
-	TagAssumeRole *bool `json:"tagAssumeRole"`
+	TagAssumeRole *bool `json:"tagAssumeRole,omitempty"`
 
 	// WorkerAssumeWith The credential a private worker assumes the role with when generateCredentialsInWorker is set. WORKER_CREDENTIALS calls sts:AssumeRole with the worker's own AWS identity, from the AWS SDK's default credential chain, and the external ID. RUN_TOKEN calls sts:AssumeRoleWithWebIdentity with the run's OIDC federation token, needs no worker credentials and takes no external ID, so it refuses a custom externalID, and applies only with generateCredentialsInWorker. Defaults to WORKER_CREDENTIALS; an update that omits it sets WORKER_CREDENTIALS.
 	WorkerAssumeWith *AwsIntegrationWorkerAssumeWith `json:"workerAssumeWith,omitempty"`
@@ -3752,16 +3752,16 @@ type AwsIntegrationStackAttachment struct {
 
 // AwsIntegrationUpdateRequest The arguments of awsIntegrationUpdate not carried in the path.
 type AwsIntegrationUpdateRequest struct {
-	AutoattachEnabled           *bool    `json:"autoattachEnabled"`
+	AutoattachEnabled           *bool    `json:"autoattachEnabled,omitempty"`
 	DurationSeconds             int32    `json:"durationSeconds"`
 	ExternalID                  string   `json:"externalID"`
 	GenerateCredentialsInWorker bool     `json:"generateCredentialsInWorker"`
 	Labels                      []string `json:"labels"`
 	Name                        string   `json:"name"`
-	Region                      *string  `json:"region"`
+	Region                      *string  `json:"region,omitempty"`
 	RoleArn                     string   `json:"roleArn"`
-	Space                       *string  `json:"space"`
-	TagAssumeRole               *bool    `json:"tagAssumeRole"`
+	Space                       *string  `json:"space,omitempty"`
+	TagAssumeRole               *bool    `json:"tagAssumeRole,omitempty"`
 
 	// WorkerAssumeWith The credential a private worker assumes the role with when generateCredentialsInWorker is set. WORKER_CREDENTIALS calls sts:AssumeRole with the worker's own AWS identity, from the AWS SDK's default credential chain, and the external ID. RUN_TOKEN calls sts:AssumeRoleWithWebIdentity with the run's OIDC federation token, needs no worker credentials and takes no external ID, so it refuses a custom externalID, and applies only with generateCredentialsInWorker. Defaults to WORKER_CREDENTIALS; an update that omits it sets WORKER_CREDENTIALS.
 	WorkerAssumeWith *AwsIntegrationWorkerAssumeWith `json:"workerAssumeWith,omitempty"`
@@ -3806,7 +3806,7 @@ type AzureDevOpsRepoIntegrationKind string
 // AzureDevOpsRepoIntegrationCreateRequest The arguments of azureDevOpsRepoIntegrationCreate not carried in the path.
 type AzureDevOpsRepoIntegrationCreateRequest struct {
 	// AccessibleProjects Restrict the integration to specific Azure DevOps projects. Leave empty to allow all projects in the organization.
-	AccessibleProjects *[]string       `json:"accessibleProjects"`
+	AccessibleProjects *[]string       `json:"accessibleProjects,omitempty"`
 	CustomInput        *CustomVCSInput `json:"customInput,omitempty"`
 	OrganizationURL    string          `json:"organizationURL"`
 
@@ -3814,16 +3814,16 @@ type AzureDevOpsRepoIntegrationCreateRequest struct {
 	PersonalAccessToken string `json:"personalAccessToken"`
 
 	// UserFacingHost User facing host URL. Defaults to the organization URL if not set. Set this when using VCS agents.
-	UserFacingHost *string `json:"userFacingHost"`
+	UserFacingHost *string `json:"userFacingHost,omitempty"`
 }
 
 // AzureDevOpsRepoIntegrationUpdateRequest The arguments of azureDevOpsRepoIntegrationUpdate not carried in the path.
 type AzureDevOpsRepoIntegrationUpdateRequest struct {
-	AccessibleProjects  *[]string                `json:"accessibleProjects"`
+	AccessibleProjects  *[]string                `json:"accessibleProjects,omitempty"`
 	CustomInput         CustomVCSUpdateInputBody `json:"customInput"`
 	OrganizationURL     string                   `json:"organizationURL"`
-	PersonalAccessToken *string                  `json:"personalAccessToken"`
-	UserFacingHost      *string                  `json:"userFacingHost"`
+	PersonalAccessToken *string                  `json:"personalAccessToken,omitempty"`
+	UserFacingHost      *string                  `json:"userFacingHost,omitempty"`
 }
 
 // AzureIntegration AzureIntegration represents an integration with an Azure AD tenant.
@@ -3850,7 +3850,7 @@ type AzureIntegration struct {
 	CredentialType AzureIntegrationCredentialType `json:"credentialType"`
 
 	// DefaultSubscriptionId The default subscription ID to use, if one isn't specified at the stack level.
-	DefaultSubscriptionId *string `json:"defaultSubscriptionId"`
+	DefaultSubscriptionId *string `json:"defaultSubscriptionId,omitempty"`
 
 	// DisplayName The display name for the application in Azure. This is automatically generated when the
 	// integration is created, and cannot be changed without deleting and recreating the integration.
@@ -3874,7 +3874,7 @@ type AzureIntegration struct {
 	// ServicePrincipalObjectId The Object ID of the service principal in the customer's Azure AD tenant. This is only
 	// populated after admin consent has been granted. Returns null if admin consent has not been
 	// provided or if the service principal cannot be found.
-	ServicePrincipalObjectId *string `json:"servicePrincipalObjectId"`
+	ServicePrincipalObjectId *string `json:"servicePrincipalObjectId,omitempty"`
 
 	// Space ID of the space this AzureIntegration belongs to.
 	Space string `json:"space"`
@@ -3895,7 +3895,7 @@ type AzureIntegrationAttachRequest struct {
 	Read bool `json:"read"`
 
 	// SubscriptionId The Azure subscription ID the stack's runs use, a GUID; absent, the integration's defaultSubscriptionId applies.
-	SubscriptionId *string `json:"subscriptionId"`
+	SubscriptionId *string `json:"subscriptionId,omitempty"`
 
 	// Write Indicates whether this attachment is used for write operations.
 	Write bool `json:"write"`
@@ -3904,7 +3904,7 @@ type AzureIntegrationAttachRequest struct {
 // AzureIntegrationAttachmentUpdateRequest The arguments of azureIntegrationAttachmentUpdate not carried in the path.
 type AzureIntegrationAttachmentUpdateRequest struct {
 	Read           bool    `json:"read"`
-	SubscriptionId *string `json:"subscriptionId"`
+	SubscriptionId *string `json:"subscriptionId,omitempty"`
 	Write          bool    `json:"write"`
 }
 
@@ -3917,13 +3917,13 @@ type AzureIntegrationConsent struct {
 // AzureIntegrationCreateRequest The arguments of azureIntegrationCreate not carried in the path.
 type AzureIntegrationCreateRequest struct {
 	// AutoattachEnabled Enables `autoattach:` labels functionality for this integration, which needs a defaultSubscriptionId.
-	AutoattachEnabled *bool `json:"autoattachEnabled"`
+	AutoattachEnabled *bool `json:"autoattachEnabled,omitempty"`
 
 	// CredentialType How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A WORKER_IDENTITY gives the application no password either: it holds one federated identity credential for each identity of the worker pools its attached stacks run on, with the pool's issuer and subject and the audience api://AzureADTokenExchange, and Entra lets an application hold 20 of them, beyond which an attachment is refused with 409. Before each phase the worker exchanges its own identity's token at Entra ID for the customer's tenant, which fails the run in preparation with Entra's AADSTS code when the tenant refuses it, and hands the run ARM_USE_OIDC=true and the token in ARM_OIDC_TOKEN, masked; the server never holds a credential. A run whose stack runs on a pool that declares no identity, or on the public pool, fails in preparation naming the pool and the integration. A switch to FEDERATED_CREDENTIAL or WORKER_IDENTITY removes the application's passwords and the other type's credentials; a switch back to CLIENT_SECRET adds a password. An update that omits it keeps the integration's type.
 	CredentialType *AzureIntegrationCredentialType `json:"credentialType,omitempty"`
 
 	// DefaultSubscriptionId The default subscription ID to use, a GUID, if one isn't specified at the stack level.
-	DefaultSubscriptionId *string `json:"defaultSubscriptionId"`
+	DefaultSubscriptionId *string `json:"defaultSubscriptionId,omitempty"`
 
 	// Labels Labels to set on the integration
 	Labels []string `json:"labels"`
@@ -3932,7 +3932,7 @@ type AzureIntegrationCreateRequest struct {
 	Name string `json:"name"`
 
 	// Space ID (slug) of the space the integration is in; the account's top space when absent.
-	Space *string `json:"space"`
+	Space *string `json:"space,omitempty"`
 
 	// TenantID The Entra tenant ID of the customer, a GUID. It cannot change after creation.
 	TenantID string `json:"tenantID"`
@@ -3974,7 +3974,7 @@ type AzureIntegrationStackAttachment struct {
 
 	// SubscriptionId Contains the Azure subscription ID to use with this Stack. Overrides the defaultSubscriptionId
 	// set at the account level.
-	SubscriptionId *string `json:"subscriptionId"`
+	SubscriptionId *string `json:"subscriptionId,omitempty"`
 
 	// Write True if this attachment is used for write operations.
 	Write bool `json:"write"`
@@ -3982,14 +3982,14 @@ type AzureIntegrationStackAttachment struct {
 
 // AzureIntegrationUpdateRequest The arguments of azureIntegrationUpdate not carried in the path.
 type AzureIntegrationUpdateRequest struct {
-	AutoattachEnabled *bool `json:"autoattachEnabled"`
+	AutoattachEnabled *bool `json:"autoattachEnabled,omitempty"`
 
 	// CredentialType How the integration's Entra application authenticates its runs. CLIENT_SECRET, the default, gives the application a password that infraweave stores encrypted, replaces about every 24 hours and keeps valid for 24 hours more after each replacement, and hands runs in ARM_CLIENT_SECRET. FEDERATED_CREDENTIAL gives the application no password: it holds federated identity credentials that trust the runs' own OIDC federation tokens, and runs get ARM_USE_OIDC=true and ARM_OIDC_TOKEN_FILE_PATH, the token's file, instead. Entra matches a token's subject exactly, so the application holds one credential per attached stack, run type and scope, five for a stack attached for read and write, and Entra lets an application hold 20; an attachment that would need more is refused with 409, as is a subject template that names each run's ID. Each credential trusts the installation's federation issuer, the token's subject and the account's audience, and follows the attachments within the hour. A WORKER_IDENTITY gives the application no password either: it holds one federated identity credential for each identity of the worker pools its attached stacks run on, with the pool's issuer and subject and the audience api://AzureADTokenExchange, and Entra lets an application hold 20 of them, beyond which an attachment is refused with 409. Before each phase the worker exchanges its own identity's token at Entra ID for the customer's tenant, which fails the run in preparation with Entra's AADSTS code when the tenant refuses it, and hands the run ARM_USE_OIDC=true and the token in ARM_OIDC_TOKEN, masked; the server never holds a credential. A run whose stack runs on a pool that declares no identity, or on the public pool, fails in preparation naming the pool and the integration. A switch to FEDERATED_CREDENTIAL or WORKER_IDENTITY removes the application's passwords and the other type's credentials; a switch back to CLIENT_SECRET adds a password. An update that omits it keeps the integration's type.
 	CredentialType        *AzureIntegrationCredentialType `json:"credentialType,omitempty"`
-	DefaultSubscriptionId *string                         `json:"defaultSubscriptionId"`
+	DefaultSubscriptionId *string                         `json:"defaultSubscriptionId,omitempty"`
 	Labels                []string                        `json:"labels"`
 	Name                  string                          `json:"name"`
-	Space                 *string                         `json:"space"`
+	Space                 *string                         `json:"space,omitempty"`
 }
 
 // BillingAddon BillingAddon represents an addon that can be bought along with the plan.
@@ -4048,10 +4048,10 @@ type BillingInfo struct {
 	State string `json:"state"`
 
 	// TaxIDType Tax ID type (e.g., eu_vat, us_ein)
-	TaxIDType *string `json:"taxIDType"`
+	TaxIDType *string `json:"taxIDType,omitempty"`
 
 	// TaxIDValue Tax ID value
-	TaxIDValue *string `json:"taxIDValue"`
+	TaxIDValue *string `json:"taxIDValue,omitempty"`
 
 	// ZipCode Zip code
 	ZipCode string `json:"zipCode"`
@@ -4083,10 +4083,10 @@ type BillingSubscription struct {
 	Addons []BillingSubscriptionAddon `json:"addons"`
 
 	// BillingAmount Price amount for the subscription. In cents.
-	BillingAmount *int32 `json:"billingAmount"`
+	BillingAmount *int32 `json:"billingAmount,omitempty"`
 
 	// BillingCycleStart Timestamp of start of the current billing cycle
-	BillingCycleStart *int32 `json:"billingCycleStart"`
+	BillingCycleStart *int32 `json:"billingCycleStart,omitempty"`
 
 	// BillingInfo BillingInfo represents account billing details stored in Stripe
 	BillingInfo *BillingInfo `json:"billingInfo,omitempty"`
@@ -4096,7 +4096,7 @@ type BillingSubscription struct {
 	BillingInterval *BillingCycleInterval `json:"billingInterval,omitempty"`
 
 	// BillingRenewalDate Timestamp of the renewal date of the subscription
-	BillingRenewalDate *int32 `json:"billingRenewalDate"`
+	BillingRenewalDate *int32 `json:"billingRenewalDate,omitempty"`
 
 	// IsActive isActive describes if the account has active (premium) subscription
 	IsActive bool `json:"isActive"`
@@ -4119,7 +4119,7 @@ type BillingSubscriptionAddon struct {
 
 // BillingSubscriptionCreateRequest The arguments of billingSubscriptionCreate not carried in the path.
 type BillingSubscriptionCreateRequest struct {
-	Addons *[]BillingAddonType `json:"addons"`
+	Addons *[]BillingAddonType `json:"addons,omitempty"`
 	Input  SubscriptionInput   `json:"input"`
 
 	// Interval BillingCycleInterval represents the billing cycle interval for a subscription.
@@ -4189,7 +4189,7 @@ type BitbucketCloudIntegrationInput struct {
 
 // BitbucketCloudIntegrationUpdateInputBody defines model for BitbucketCloudIntegrationUpdateInputBody.
 type BitbucketCloudIntegrationUpdateInputBody struct {
-	ApiToken    *string                  `json:"apiToken"`
+	ApiToken    *string                  `json:"apiToken,omitempty"`
 	CustomInput CustomVCSUpdateInputBody `json:"customInput"`
 	Email       string                   `json:"email"`
 }
@@ -4244,16 +4244,16 @@ type BitbucketDatacenterIntegrationCreateRequest struct {
 	UserFacingHost string `json:"userFacingHost"`
 
 	// Username Username which will be used to authenticate requests for cloning repositories
-	Username *string `json:"username"`
+	Username *string `json:"username,omitempty"`
 }
 
 // BitbucketDatacenterIntegrationUpdateRequest The arguments of bitbucketDatacenterIntegrationUpdate not carried in the path.
 type BitbucketDatacenterIntegrationUpdateRequest struct {
-	AccessToken    *string                  `json:"accessToken"`
+	AccessToken    *string                  `json:"accessToken,omitempty"`
 	ApiHost        string                   `json:"apiHost"`
 	CustomInput    CustomVCSUpdateInputBody `json:"customInput"`
 	UserFacingHost string                   `json:"userFacingHost"`
-	Username       *string                  `json:"username"`
+	Username       *string                  `json:"username,omitempty"`
 }
 
 // BlobStorageAuthMethod BlobStorageAuthMethod is how a Blob Storage integration authenticates its reads.
@@ -4419,10 +4419,10 @@ type CloudFormationEntity struct {
 // CloudFormationOutput Metadata for a CloudFormation output.
 type CloudFormationOutput struct {
 	// Description User-provided description of the output.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// Export Optional exported name used for cross-stack references.
-	Export *string `json:"export"`
+	Export *string `json:"export,omitempty"`
 
 	// Kind The concrete type, for union and interface responses.
 	Kind CloudFormationOutputKind `json:"kind"`
@@ -4455,7 +4455,7 @@ type CloudFormationResourceKind string
 // Commit Commit represents a GitHub commit.
 type Commit struct {
 	// AuthorLogin GitHub username of the Commit author (optional).
-	AuthorLogin *string `json:"authorLogin"`
+	AuthorLogin *string `json:"authorLogin,omitempty"`
 
 	// AuthorName Name of the Commit author (required).
 	AuthorName string `json:"authorName"`
@@ -4490,13 +4490,13 @@ type ConfigElement struct {
 	// empty if the element is computed at runtime (eg. by a cloud integration).
 	// Note that config elements are considered immutable, so this value is reset
 	// when the value changes.
-	CreatedAt *int32 `json:"createdAt"`
+	CreatedAt *int32 `json:"createdAt,omitempty"`
 
 	// Description Description of the config element.
 	Description string `json:"description"`
 
 	// FileMode File mode (user/group/other) for the file mount.
-	FileMode *string `json:"fileMode"`
+	FileMode *string `json:"fileMode,omitempty"`
 
 	// Id Environment variable name or file mount relative path.
 	Id string `json:"id"`
@@ -4511,7 +4511,7 @@ type ConfigElement struct {
 
 	// Value Environment variable value, only exposed if the variable is not
 	// marked as write-only.
-	Value *string `json:"value"`
+	Value *string `json:"value,omitempty"`
 
 	// WriteOnly When a variable is marked as write-only, its value is only accessible
 	// to the Run, but not in the API or the UI.
@@ -4525,10 +4525,10 @@ type ConfigElementCategory string
 // ConfigElementInput A config element to create or replace at the ID in the path. An absent value keeps a replaced element's value, so a write-only value need not be sent again; it cannot make a write-only element readable.
 type ConfigElementInput struct {
 	// Description Description of the config element.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// FileMode File mode (user, group and other) of a file mount, in octal.
-	FileMode *string `json:"fileMode"`
+	FileMode *string `json:"fileMode,omitempty"`
 
 	// Type ConfigType is the type of the configuration element.
 	Type ConfigType `json:"type"`
@@ -4556,8 +4556,8 @@ type ConfigElementWithSource struct {
 // ConfigInput Arguments used to create and update an individual ConfigElement.
 type ConfigInput struct {
 	// Description Description of the environment variable
-	Description *string `json:"description"`
-	FileMode    *string `json:"fileMode"`
+	Description *string `json:"description,omitempty"`
+	FileMode    *string `json:"fileMode,omitempty"`
 	Id          string  `json:"id"`
 
 	// Type ConfigType is the type of the configuration element.
@@ -4588,7 +4588,7 @@ type Context struct {
 	CreatedAt int32 `json:"createdAt"`
 
 	// Description Free-form context description for the users, supports Markdown.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// HasAttachedStacks Indicates whether any stacks are attached to this policy, either directly or via auto-attachment.
 	HasAttachedStacks bool `json:"hasAttachedStacks"`
@@ -4633,23 +4633,23 @@ type ContextAttachRequest struct {
 // ContextInput ContextInput represents the data used to configure a Context.
 type ContextInput struct {
 	// ConfigAttachments The context's config elements. A create adds each; an update replaces the context's elements with these only when replaceConfigElements is true, and ignores them otherwise. Two elements with one ID are refused.
-	ConfigAttachments *[]ConfigInput `json:"configAttachments"`
+	ConfigAttachments *[]ConfigInput `json:"configAttachments,omitempty"`
 
 	// Description Free-form context description for users
-	Description *string     `json:"description"`
+	Description *string     `json:"description,omitempty"`
 	Hooks       *HooksInput `json:"hooks,omitempty"`
 
 	// Labels The labels of the context. To leverage the `autoattach` magic label, ensure your label follows the naming convention: `autoattach:<your-label-name>`
-	Labels *[]string `json:"labels"`
+	Labels *[]string `json:"labels,omitempty"`
 
 	// Name Name of the context - should be unique in one account
 	Name string `json:"name"`
 
 	// Space ID (slug) of the space the context is in
-	Space *string `json:"space"`
+	Space *string `json:"space,omitempty"`
 
 	// StackAttachments Stacks a create attaches the context to, each as contextAttach would. An update refuses a non-empty list; contextAttach and contextDetach change an existing context's attachments.
-	StackAttachments *[]ContextStackAttachmentInput `json:"stackAttachments"`
+	StackAttachments *[]ContextStackAttachmentInput `json:"stackAttachments,omitempty"`
 }
 
 // ContextPage One page of a cursor-paginated list.
@@ -4704,7 +4704,7 @@ type ContextUpdateV2Request struct {
 	Input ContextInput `json:"input"`
 
 	// ReplaceConfigElements Whether input.configAttachments replaces the context's config elements. Absent or false leaves them as they are.
-	ReplaceConfigElements *bool `json:"replaceConfigElements"`
+	ReplaceConfigElements *bool `json:"replaceConfigElements,omitempty"`
 }
 
 // ContextsConnection defines model for ContextsConnection.
@@ -4718,13 +4718,13 @@ type ContextsConnection struct {
 // CustomVCSInput defines model for CustomVCSInput.
 type CustomVCSInput struct {
 	// Description Free-form description of the integration.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// IsDefault Whether this integration is its provider's default in the top space. Omitted defaults to false. Creating a non-default integration requires the multiple-vcs-integrations option; existing integrations remain usable after an entitlement change.
-	IsDefault *bool `json:"isDefault"`
+	IsDefault *bool `json:"isDefault,omitempty"`
 
 	// Labels Labels for the integration.
-	Labels *[]string `json:"labels"`
+	Labels *[]string `json:"labels,omitempty"`
 
 	// Name The name of the integration
 	Name string `json:"name"`
@@ -4733,7 +4733,7 @@ type CustomVCSInput struct {
 	SpaceID string `json:"spaceID"`
 
 	// UseGitCheckout Indicates whether the integration should use git checkout. If false source code will be downloaded using the VCS API.
-	UseGitCheckout *bool `json:"useGitCheckout"`
+	UseGitCheckout *bool `json:"useGitCheckout,omitempty"`
 
 	// VcsCheckOptions Input for configuring additional VCS check options.
 	VcsCheckOptions *VCSCheckOptionsInput `json:"vcsCheckOptions,omitempty"`
@@ -4745,17 +4745,17 @@ type CustomVCSInput struct {
 // CustomVCSUpdateInputBody defines model for CustomVCSUpdateInputBody.
 type CustomVCSUpdateInputBody struct {
 	// Description Free-form description of the integration.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// Labels Labels for the integration.
-	Labels *[]string `json:"labels"`
+	Labels *[]string `json:"labels,omitempty"`
 
 	// Space The slug of the space that the integration will belong to after
 	// the update.
 	Space string `json:"space"`
 
 	// UseGitCheckout Indicates whether the integration should use git checkout. If false source code will be downloaded using the VCS API.
-	UseGitCheckout *bool `json:"useGitCheckout"`
+	UseGitCheckout *bool `json:"useGitCheckout,omitempty"`
 
 	// VcsCheckOptions Input for configuring additional VCS check options.
 	VcsCheckOptions *VCSCheckOptionsInput `json:"vcsCheckOptions,omitempty"`
@@ -4822,7 +4822,7 @@ type DriftDetectionIntegration struct {
 
 	// NextSchedule When the next detection run will be scheduled.
 	// Null if detection or reconciliation is in progress.
-	NextSchedule *int32 `json:"nextSchedule"`
+	NextSchedule *int32 `json:"nextSchedule,omitempty"`
 
 	// Reconcile Whether to schedule a reconciliation run when drift has been detected.
 	Reconcile bool `json:"reconcile"`
@@ -4838,7 +4838,7 @@ type DriftDetectionIntegration struct {
 type DriftDetectionIntegrationInput struct {
 	// IgnoreState Whether to ignore stack state when running drift detection.
 	// If False, drift detection only runs on green finished stacks.
-	IgnoreState *bool `json:"ignoreState"`
+	IgnoreState *bool `json:"ignoreState,omitempty"`
 
 	// Reconcile Whether to schedule a reconciliation run when drift has been detected.
 	Reconcile bool `json:"reconcile"`
@@ -4847,7 +4847,7 @@ type DriftDetectionIntegrationInput struct {
 	Schedule []string `json:"schedule"`
 
 	// Timezone Cron schedule expressions will apply for this timezone. Defaults to UTC.
-	Timezone *string `json:"timezone"`
+	Timezone *string `json:"timezone,omitempty"`
 }
 
 // DriftDetectionIntegrationTile defines model for DriftDetectionIntegrationTile.
@@ -4860,10 +4860,10 @@ type DriftDetectionIntegrationTile struct {
 // EffectiveTerragruntVersionResult EffectiveTerragruntVersionResult represents the effective Terragrunt and Terraform versions to be used in a stack.
 type EffectiveTerragruntVersionResult struct {
 	// EffectiveTerraformVersion The release of the tool the stack's Terragrunt drives that its runs use: the newest the version catalogue lists that the stack's terraformVersion, else its Terragrunt settings' terraformVersion, allows, or the newest it lists when neither is set. Null when the catalogue lists none the constraint allows.
-	EffectiveTerraformVersion *string `json:"effectiveTerraformVersion"`
+	EffectiveTerraformVersion *string `json:"effectiveTerraformVersion,omitempty"`
 
 	// EffectiveTerragruntVersion The Terragrunt release the stack's runs use: the newest stable release the version catalogue lists that terragruntVersion allows, or the newest it lists when it is not set. Null when the catalogue lists none the constraint allows.
-	EffectiveTerragruntVersion *string `json:"effectiveTerragruntVersion"`
+	EffectiveTerragruntVersion *string `json:"effectiveTerragruntVersion,omitempty"`
 
 	// Tool TerragruntTool defines the underlying tool run by Terragrunt.
 	Tool TerragruntTool `json:"tool"`
@@ -4901,14 +4901,14 @@ type EntityAttributeChangeForPhaseMetadata struct {
 type EntityChangeCollectionInputV2 struct {
 	// After List the entity changes after this ID
 	// When paginating the PageInfo.endCursor returned contains the next after value
-	After       *string            `json:"after"`
+	After       *string            `json:"after,omitempty"`
 	ChangePhase *EntityChangePhase `json:"changePhase,omitempty"`
 
 	// ChangeType Type of a entity change.
 	ChangeType *EntityChangeType `json:"changeType,omitempty"`
 
 	// First List the first * items
-	First *int32 `json:"first"`
+	First *int32 `json:"first,omitempty"`
 }
 
 // EntityChangeConnectionV2 defines model for EntityChangeConnectionV2.
@@ -5199,7 +5199,7 @@ type ExternalIntegration struct {
 	Deleted bool `json:"deleted"`
 
 	// Description Description of the integration
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// Id Unique identifier for the integration
 	Id string `json:"id"`
@@ -5327,7 +5327,7 @@ type FeaturePreviewFeature struct {
 	DocsUrl string `json:"docsUrl"`
 
 	// ImageUrl A screenshot of the feature, when it has one.
-	ImageUrl *string `json:"imageUrl"`
+	ImageUrl *string `json:"imageUrl,omitempty"`
 
 	// Key The feature's name in the feature catalogue.
 	Key string `json:"key"`
@@ -5375,13 +5375,13 @@ type GitHubAppManifest struct {
 // GitHubAppManifestInput The host and owner of a GitHub App a manifest form creates.
 type GitHubAppManifestInput struct {
 	// ApiHost The API host of the App's host; https://api.github.com when left out.
-	ApiHost *string `json:"apiHost"`
+	ApiHost *string `json:"apiHost,omitempty"`
 
 	// Host The host the App is created on; https://github.com when left out.
-	Host *string `json:"host"`
+	Host *string `json:"host,omitempty"`
 
 	// OwnerName The organization that owns the App; left out for the user who creates it.
-	OwnerName *string `json:"ownerName"`
+	OwnerName *string `json:"ownerName,omitempty"`
 
 	// OwnerType The type of the account's owner, as the reference enumerates GitHub account types. An infraweave account belongs to an organization, so it is always ORG.
 	OwnerType AccountType `json:"ownerType"`
@@ -5437,25 +5437,25 @@ type GithubEnterpriseIntegrationCreateRequest struct {
 	AppID          string          `json:"appID"`
 	CustomInput    *CustomVCSInput `json:"customInput,omitempty"`
 	PrivateKey     string          `json:"privateKey"`
-	UserFacingHost *string         `json:"userFacingHost"`
-	WebhookSecret  *string         `json:"webhookSecret"`
+	UserFacingHost *string         `json:"userFacingHost,omitempty"`
+	WebhookSecret  *string         `json:"webhookSecret,omitempty"`
 }
 
 // GithubEnterpriseIntegrationInstallation GithubEnterpriseIntegrationInstallation represents a single GitHub Enterprise
 // custom app installation.
 type GithubEnterpriseIntegrationInstallation struct {
 	AccountName     string  `json:"accountName"`
-	AccountType     *string `json:"accountType"`
+	AccountType     *string `json:"accountType,omitempty"`
 	InstallationId  string  `json:"installationId"`
-	InstallationUrl *string `json:"installationUrl"`
+	InstallationUrl *string `json:"installationUrl,omitempty"`
 }
 
 // GithubEnterpriseIntegrationUpdateRequest The arguments of githubEnterpriseIntegrationUpdate not carried in the path.
 type GithubEnterpriseIntegrationUpdateRequest struct {
 	ApiHost        string                   `json:"apiHost"`
 	CustomInput    CustomVCSUpdateInputBody `json:"customInput"`
-	PrivateKey     *string                  `json:"privateKey"`
-	UserFacingHost *string                  `json:"userFacingHost"`
+	PrivateKey     *string                  `json:"privateKey,omitempty"`
+	UserFacingHost *string                  `json:"userFacingHost,omitempty"`
 	WebhookSecret  string                   `json:"webhookSecret"`
 }
 
@@ -5496,15 +5496,15 @@ type GitlabIntegrationCreateRequest struct {
 	PrivateToken string `json:"privateToken"`
 
 	// UserFacingHost User facing host URL.
-	UserFacingHost *string `json:"userFacingHost"`
+	UserFacingHost *string `json:"userFacingHost,omitempty"`
 }
 
 // GitlabIntegrationUpdateRequest The arguments of gitlabIntegrationUpdate not carried in the path.
 type GitlabIntegrationUpdateRequest struct {
-	ApiHost        *string                  `json:"apiHost"`
+	ApiHost        *string                  `json:"apiHost,omitempty"`
 	CustomInput    CustomVCSUpdateInputBody `json:"customInput"`
-	PrivateToken   *string                  `json:"privateToken"`
-	UserFacingHost *string                  `json:"userFacingHost"`
+	PrivateToken   *string                  `json:"privateToken,omitempty"`
+	UserFacingHost *string                  `json:"userFacingHost,omitempty"`
 }
 
 // Hooks Hooks represents a collection of hooks extending the standard run lifecycle.
@@ -5573,7 +5573,7 @@ type IdentityFederation struct {
 	ExternalID string `json:"externalID"`
 
 	// ExternalUsername The login the identity provider asserted at the identity's first sign-in, if it asserted one.
-	ExternalUsername *string `json:"externalUsername"`
+	ExternalUsername *string `json:"externalUsername,omitempty"`
 
 	// Provider All supported federation providers.
 	Provider FederationProvider `json:"provider"`
@@ -5701,7 +5701,7 @@ type LogsDownloadURL struct {
 	Ongoing bool `json:"ongoing"`
 
 	// Url Pre-signed URL to download the compacted logs.
-	Url *string `json:"url"`
+	Url *string `json:"url,omitempty"`
 }
 
 // LogsResponse A page of the lines one state of a run logged.
@@ -5725,7 +5725,7 @@ type LogsResponse struct {
 	Messages []LogMessage `json:"messages"`
 
 	// NextToken The token that reads the lines after this page, absent once the page is finished.
-	NextToken *string `json:"nextToken"`
+	NextToken *string `json:"nextToken,omitempty"`
 
 	// Ongoing Whether the run is still in the requested state, so more lines may come.
 	Ongoing bool `json:"ongoing"`
@@ -5839,7 +5839,7 @@ type ManagedEntity struct {
 	Creator *RunRef `json:"creator,omitempty"`
 
 	// Drifted Unix timestamp of when drift was detected on this entity, if ever.
-	Drifted *int32 `json:"drifted"`
+	Drifted *int32 `json:"drifted,omitempty"`
 
 	// Id ID of the ManagedEntity.
 	Id string `json:"id"`
@@ -5858,7 +5858,7 @@ type ManagedEntity struct {
 	StackVendor StackVendor `json:"stackVendor"`
 
 	// ThirdPartyMetadata Custom metadata attached to the entity by a third-party integration.
-	ThirdPartyMetadata *string `json:"thirdPartyMetadata"`
+	ThirdPartyMetadata *string `json:"thirdPartyMetadata,omitempty"`
 
 	// Type ManagedEntity Type.
 	Type string `json:"type"`
@@ -5882,7 +5882,7 @@ type ManagedEntityV2 struct {
 	Creator *RunRef `json:"creator,omitempty"`
 
 	// Drifted Unix timestamp of when drift was detected on this entity, if ever.
-	Drifted *int32 `json:"drifted"`
+	Drifted *int32 `json:"drifted,omitempty"`
 
 	// Id ID of the ManagedEntity, its full address.
 	Id string `json:"id"`
@@ -5894,7 +5894,7 @@ type ManagedEntityV2 struct {
 	Parent string `json:"parent"`
 
 	// ThirdPartyMetadata Custom metadata attached to the entity by a third-party integration.
-	ThirdPartyMetadata *string `json:"thirdPartyMetadata"`
+	ThirdPartyMetadata *string `json:"thirdPartyMetadata,omitempty"`
 
 	// Type ManagedEntity Type.
 	Type string `json:"type"`
@@ -5912,10 +5912,10 @@ type ManagedStateVersion struct {
 	Imported bool `json:"imported"`
 
 	// ImportedTimestamp Unix timestamp of the import, for an imported version and for a rollback to one
-	ImportedTimestamp *int32 `json:"importedTimestamp"`
+	ImportedTimestamp *int32 `json:"importedTimestamp,omitempty"`
 
 	// ImportedUsername The username that initiated the import, for an imported version and for a rollback to one
-	ImportedUsername *string `json:"importedUsername"`
+	ImportedUsername *string `json:"importedUsername,omitempty"`
 
 	// LastModified Unix timestamp of when the version was written
 	LastModified int32 `json:"lastModified"`
@@ -5924,7 +5924,7 @@ type ManagedStateVersion struct {
 	Rollback bool `json:"rollback"`
 
 	// RollbackUsername The username that initiated the rollback
-	RollbackUsername *string `json:"rollbackUsername"`
+	RollbackUsername *string `json:"rollbackUsername,omitempty"`
 
 	// Run A reference to a Run; fetch it with GET /runs/{runId}.
 	Run *RunRef `json:"run,omitempty"`
@@ -5962,10 +5962,10 @@ type ManagedUser struct {
 	Id string `json:"id"`
 
 	// InvitationEmail Email through which user was invited to given account. Can be empty.
-	InvitationEmail *string `json:"invitationEmail"`
+	InvitationEmail *string `json:"invitationEmail,omitempty"`
 
 	// LastLoginTime Unix timestamp (in seconds) at which user has last authenticated.
-	LastLoginTime *int32 `json:"lastLoginTime"`
+	LastLoginTime *int32 `json:"lastLoginTime,omitempty"`
 
 	// LatestGroups Groups in your identity provider that this user was a member of on last login.
 	LatestGroups     []string               `json:"latestGroups"`
@@ -5978,7 +5978,7 @@ type ManagedUser struct {
 	ScimMetadata         *SCIMUserMetadata `json:"scimMetadata,omitempty"`
 
 	// SlackMemberID The Slack member ID that acts with this managed user's permissions through the Slack integration.
-	SlackMemberID *string `json:"slackMemberID"`
+	SlackMemberID *string `json:"slackMemberID,omitempty"`
 
 	// SpaceCount Number of spaces user was explicitly given permissions to.
 	SpaceCount int32      `json:"spaceCount"`
@@ -6004,7 +6004,7 @@ type ManagedUserGroup struct {
 	IdentityProvider IdentityProvider `json:"identityProvider"`
 
 	// LastLoginTime Unix timestamp (in seconds) at which user from this group was last authenticated.
-	LastLoginTime *int32 `json:"lastLoginTime"`
+	LastLoginTime *int32 `json:"lastLoginTime,omitempty"`
 
 	// MemberCount Number of members of this group who logged into this account.
 	MemberCount int32 `json:"memberCount"`
@@ -6020,7 +6020,7 @@ type ManagedUserGroup struct {
 
 // ManagedUserGroupCreateInputV2 defines model for ManagedUserGroupCreateInputV2.
 type ManagedUserGroupCreateInputV2 struct {
-	Description  *string            `json:"description"`
+	Description  *string            `json:"description,omitempty"`
 	GroupName    string             `json:"groupName"`
 	RoleBindings []RoleBindingInput `json:"roleBindings"`
 }
@@ -6040,7 +6040,7 @@ type ManagedUserGroupRef struct {
 
 // ManagedUserGroupUpdateInputV2Body defines model for ManagedUserGroupUpdateInputV2Body.
 type ManagedUserGroupUpdateInputV2Body struct {
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 }
 
 // ManagedUserInvitation defines model for ManagedUserInvitation.
@@ -6049,19 +6049,19 @@ type ManagedUserInvitation struct {
 	CreatedAt int32 `json:"createdAt"`
 
 	// SentAt Unix timestamp (in seconds) at which the invitation was sent. Can be empty for unsent invitations.
-	SentAt *int32 `json:"sentAt"`
+	SentAt *int32 `json:"sentAt,omitempty"`
 }
 
 // ManagedUserInviteInputV2 defines model for ManagedUserInviteInputV2.
 type ManagedUserInviteInputV2 struct {
 	// InvitationEmail Email address of the user to invite.
-	InvitationEmail *string `json:"invitationEmail"`
+	InvitationEmail *string `json:"invitationEmail,omitempty"`
 
 	// RoleBindings Access rules for the user.
 	RoleBindings []RoleBindingInput `json:"roleBindings"`
 
 	// SlackMemberID new slack member ID
-	SlackMemberID *string `json:"slackMemberID"`
+	SlackMemberID *string `json:"slackMemberID,omitempty"`
 
 	// Username Unique identifier of a user within an identity provider.
 	Username string `json:"username"`
@@ -6098,7 +6098,7 @@ type ManagedUserUpdateInputBody struct {
 	AccessRules []SpaceAccessRuleInput `json:"accessRules"`
 
 	// SlackMemberID new slack member ID
-	SlackMemberID *string `json:"slackMemberID"`
+	SlackMemberID *string `json:"slackMemberID,omitempty"`
 }
 
 // MergePatch A JSON Merge Patch (RFC 7396) of an update's input. Each member it names replaces the input's, an object member merges into the input's object, an array replaces the input's whole, and null resets the member to its default. Members it does not name keep their values.
@@ -6139,7 +6139,7 @@ type MetricsInput struct {
 	StartTime int32 `json:"startTime"`
 
 	// Timezone Timezone, e.g. "Europe/Warsaw" or "America/New_York". Defaults to UTC.
-	Timezone *string `json:"timezone"`
+	Timezone *string `json:"timezone,omitempty"`
 }
 
 // ModuleInput ModuleInput represents a single module input variable in ModuleMetadata.
@@ -6280,7 +6280,7 @@ type OpenTofuFeatureCheck struct {
 	Feature OpenTofuFeature `json:"feature"`
 
 	// RequiredVersion The minimum OpenTofu version required for this feature. Null when supported.
-	RequiredVersion *string `json:"requiredVersion"`
+	RequiredVersion *string `json:"requiredVersion,omitempty"`
 
 	// Supported Whether the feature is supported.
 	Supported bool `json:"supported"`
@@ -6304,7 +6304,7 @@ type OpenTofuRuntimeConfig struct {
 
 	// Version The version of OpenTofu used.
 	// If the tool is CUSTOM, it's not defined.
-	Version      *string              `json:"version"`
+	Version      *string              `json:"version,omitempty"`
 	WorkflowTool OpenTofuWorkflowTool `json:"workflowTool"`
 }
 
@@ -6387,7 +6387,7 @@ type OrganizationAccountUsage struct {
 // OrganizationIdentityProvider An identity provider of the organization: an OIDC, SAML or GitHub OAuth sign-in front end. Its secret is never answered. A provider stays disabled until a first sign-in through it succeeds.
 type OrganizationIdentityProvider struct {
 	// AdminLogin The login of the first sign-in that succeeded through the provider, or null while it is disabled.
-	AdminLogin *string `json:"adminLogin"`
+	AdminLogin *string `json:"adminLogin,omitempty"`
 
 	// CreatedAt Unix seconds of the provider's creation.
 	CreatedAt int64 `json:"createdAt"`
@@ -6514,13 +6514,13 @@ type OrganizationKey struct {
 	Disabled bool `json:"disabled"`
 
 	// ExpiresAt Unix seconds after which the key exchanges for no token, or null for never.
-	ExpiresAt *int64 `json:"expiresAt"`
+	ExpiresAt *int64 `json:"expiresAt,omitempty"`
 
 	// Id The key's ID, which POST /auth/token takes with its secret.
 	Id string `json:"id"`
 
 	// LastUsedAt Unix seconds of the key's last exchange, to the minute, or null for never.
-	LastUsedAt *int64 `json:"lastUsedAt"`
+	LastUsedAt *int64 `json:"lastUsedAt,omitempty"`
 
 	// Name The key's name.
 	Name string `json:"name"`
@@ -6532,7 +6532,7 @@ type OrganizationKey struct {
 // OrganizationKeyCreateRequest A new organization key.
 type OrganizationKeyCreateRequest struct {
 	// ExpiresAt Unix seconds after which the key exchanges for no token; absent or null for never.
-	ExpiresAt *int64 `json:"expiresAt"`
+	ExpiresAt *int64 `json:"expiresAt,omitempty"`
 
 	// Name At most 100 characters, not blank.
 	Name string `json:"name"`
@@ -6549,13 +6549,13 @@ type OrganizationKeyPage struct {
 // OrganizationLimit A limit of the feature catalogue as it applies to the organization or to one of its accounts.
 type OrganizationLimit struct {
 	// InUse How much of the limit is in use, or null for a limit nothing counts yet.
-	InUse *int64 `json:"inUse"`
+	InUse *int64 `json:"inUse,omitempty"`
 
 	// Name The limit's name in the feature catalogue, such as seats.
 	Name string `json:"name"`
 
 	// Value The limit, or null for none.
-	Value *int64 `json:"value"`
+	Value *int64 `json:"value,omitempty"`
 }
 
 // OrganizationLimits Every limit of the feature catalogue, pooled across the organization's accounts, in name order. While billing is off no limit applies.
@@ -6662,13 +6662,13 @@ type OrganizationView struct {
 // or credential fields.
 type OriginIntegration struct {
 	// InstallationTarget Slug of the Origin namespace (owner) the app is installed on. Null when unknown.
-	InstallationTarget *string `json:"installationTarget"`
+	InstallationTarget *string `json:"installationTarget,omitempty"`
 
 	// Kind The concrete type, for union and interface responses.
 	Kind OriginIntegrationKind `json:"kind"`
 
 	// RepoSelectionMode Repository selection mode granted at install time ("all" or "selected").
-	RepoSelectionMode *string `json:"repoSelectionMode"`
+	RepoSelectionMode *string `json:"repoSelectionMode,omitempty"`
 
 	// Scopes Scopes granted to the Origin app installation.
 	Scopes []string `json:"scopes"`
@@ -6698,10 +6698,10 @@ type PageInfo struct {
 // PersonalApiKeyInput defines model for PersonalApiKeyInput.
 type PersonalApiKeyInput struct {
 	// Description Free-form description of the key.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// ExpiresAt Unix timestamp after which the key stops working; it must be in the future.
-	ExpiresAt *int32 `json:"expiresAt"`
+	ExpiresAt *int32 `json:"expiresAt,omitempty"`
 
 	// Name Human-readable name of the key.
 	Name string `json:"name"`
@@ -6748,7 +6748,7 @@ type Policy struct {
 	CreatedAt int32 `json:"createdAt"`
 
 	// Description Description of the policy.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// EngineType PolicyEngineType represents a type of policy engine that will be used to evaluate policy
 	EngineType PolicyEngineType `json:"engineType"`
@@ -6828,22 +6828,22 @@ type PolicyCreateInput struct {
 	Body string `json:"body"`
 
 	// Description Description of the policy.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// EngineType The per-policy Rego dialect. Omission intentionally defaults to REGO_V1.
 	EngineType *PolicyEngineType `json:"engineType,omitempty"`
 
 	// Labels User-defined labels for the Policy.
-	Labels *[]string `json:"labels"`
+	Labels *[]string `json:"labels,omitempty"`
 
 	// Name Name of the policy.
 	Name string `json:"name"`
 
 	// PolicyTemplateULID Optional ULID of a template that is used to create the policy.
-	PolicyTemplateULID *string `json:"policyTemplateULID"`
+	PolicyTemplateULID *string `json:"policyTemplateULID,omitempty"`
 
 	// Space ID of the space this Policy will belong to.
-	Space *string `json:"space"`
+	Space *string `json:"space,omitempty"`
 
 	// Type Type of the policy.
 	Type PolicyType `json:"type"`
@@ -7049,7 +7049,7 @@ type PolicyTemplate struct {
 	Body string `json:"body"`
 
 	// Description Description of the policy template.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// EngineType PolicyEngineType represents a type of policy engine that will be used to evaluate policy
 	EngineType PolicyEngineType `json:"engineType"`
@@ -7092,19 +7092,19 @@ type PolicyUpdateInput struct {
 	Body string `json:"body"`
 
 	// Description Description of the policy.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// EngineType Omission preserves the stored engine; an explicit change recompiles the new body.
 	EngineType *PolicyEngineType `json:"engineType,omitempty"`
 
 	// Labels User-defined labels for the Policy.
-	Labels *[]string `json:"labels"`
+	Labels *[]string `json:"labels,omitempty"`
 
 	// Name Name of the policy.
 	Name string `json:"name"`
 
 	// Space ID of the space this Policy will belong to.
-	Space *string `json:"space"`
+	Space *string `json:"space,omitempty"`
 }
 
 // Problem An RFC 9457 problem detail. Every error response uses the status code and this body.
@@ -7172,10 +7172,10 @@ type ProblemFieldErrorReason string
 
 // ProposeWithOverridesRequest The arguments of proposeWithOverrides not carried in the path.
 type ProposeWithOverridesRequest struct {
-	CommitSha *string `json:"commitSha"`
+	CommitSha *string `json:"commitSha,omitempty"`
 
 	// EnvironmentVarsOverrides Environment variables the run sets over the stack's, for this run alone. An override replaces the stack's variable of the same name and stays write-only when that variable is; any other is set in the clear. The variables infraweave sets for a run, TF_VAR_infraweave_* and INFRAWEAVE_*, cannot be overridden. The overrides are kept sealed, and no answer returns them.
-	EnvironmentVarsOverrides *[]EnvironmentVariable `json:"environmentVarsOverrides"`
+	EnvironmentVarsOverrides *[]EnvironmentVariable `json:"environmentVarsOverrides,omitempty"`
 }
 
 // PublicWorkerPool PublicWorkerPool contains details of public worker pool for account.
@@ -7267,7 +7267,7 @@ type PulumiOutput struct {
 	Sensitive bool `json:"sensitive"`
 
 	// Value Value of the output. Only available if it's not marked as sensitive, we don't store it otherwise.
-	Value *string `json:"value"`
+	Value *string `json:"value,omitempty"`
 }
 
 // PulumiOutputKind The concrete type, for union and interface responses.
@@ -7364,7 +7364,7 @@ type RoleInput struct {
 	Actions []Action `json:"actions"`
 
 	// Description Human-readable, free-form description.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// Name Human-readable, free-form name.
 	Name string `json:"name"`
@@ -7386,13 +7386,13 @@ type RoleRef struct {
 // RoleUpdateInput defines model for RoleUpdateInput.
 type RoleUpdateInput struct {
 	// Actions Permissions associated with the role.
-	Actions *[]Action `json:"Actions"`
+	Actions *[]Action `json:"Actions,omitempty"`
 
 	// Description Human-readable, free-form description.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// Name Human-readable, free-form name.
-	Name *string `json:"name"`
+	Name *string `json:"name,omitempty"`
 }
 
 // Run Run represents one execution of a stack.
@@ -7415,7 +7415,7 @@ type Run struct {
 	CanRetry bool `json:"canRetry"`
 
 	// Command Command - only useful for Tasks.
-	Command *string `json:"command"`
+	Command *string `json:"command,omitempty"`
 
 	// Comments Comments on the Run, if any.
 	Comments []RunComment `json:"comments"`
@@ -7428,7 +7428,7 @@ type Run struct {
 	Commits []string `json:"commits"`
 
 	// ConfirmBlocker Returns a message explaining why a run cannot be confirmed.
-	ConfirmBlocker *string `json:"confirmBlocker"`
+	ConfirmBlocker *string `json:"confirmBlocker,omitempty"`
 
 	// CreatedAt Unix timestamp representing Run creation.
 	CreatedAt int32 `json:"createdAt"`
@@ -7450,7 +7450,7 @@ type Run struct {
 
 	// ExpectFailure If the run is a module test case, is the test case expected to fail? This
 	// field will be null for non-module runs.
-	ExpectFailure *bool `json:"expectFailure"`
+	ExpectFailure *bool `json:"expectFailure,omitempty"`
 
 	// Expired Expired run is one that's been waiting for user approval for long enough to
 	// have its pending plan file garbage-collected.
@@ -7505,11 +7505,11 @@ type Run struct {
 	PriorityPreset RunPriorityPreset `json:"priorityPreset"`
 
 	// PromoteBlocker Reason why the run cannot be promoted, if any.
-	PromoteBlocker *string `json:"promoteBlocker"`
+	PromoteBlocker *string `json:"promoteBlocker,omitempty"`
 
 	// RetryBlocker Why the run cannot retry, including a run in FINISHED or a
 	// tracked run no longer on its stack's tracked commit.
-	RetryBlocker *string `json:"retryBlocker"`
+	RetryBlocker *string `json:"retryBlocker,omitempty"`
 
 	// Reviews List of reviews for this run.
 	Reviews []RunReview `json:"reviews"`
@@ -7533,7 +7533,7 @@ type Run struct {
 	Title string `json:"title"`
 
 	// TriggeredBy The user who manually triggered this Run, if any.
-	TriggeredBy *string `json:"triggeredBy"`
+	TriggeredBy *string `json:"triggeredBy,omitempty"`
 
 	// TriggeredRuns Runs on dependent stacks that were triggered as a result of this run finishing.
 	// Does not include runs in the Skipped state.
@@ -7555,7 +7555,7 @@ type Run struct {
 
 // RunCancelRequest The arguments of runCancel not carried in the path.
 type RunCancelRequest struct {
-	Note *string `json:"note"`
+	Note *string `json:"note,omitempty"`
 }
 
 // RunComment RunComment represents a single comment on a Run.
@@ -7578,10 +7578,10 @@ type RunCommentRequest struct {
 
 // RunConfirmRequest The arguments of runConfirm not carried in the path.
 type RunConfirmRequest struct {
-	Note *string `json:"note"`
+	Note *string `json:"note,omitempty"`
 
 	// Run The run to confirm. When absent, the run that holds the stack's lock is confirmed.
-	Run *string `json:"run"`
+	Run *string `json:"run,omitempty"`
 }
 
 // RunConnection RunConnection represents a single run in a page of searchRuns results.
@@ -7625,21 +7625,21 @@ type RunDiscardAll struct {
 
 // RunDiscardAllRequest The arguments of runDiscardAll not carried in the path.
 type RunDiscardAllRequest struct {
-	Note *string `json:"note"`
+	Note *string `json:"note,omitempty"`
 }
 
 // RunDiscardRequest The arguments of runDiscard not carried in the path.
 type RunDiscardRequest struct {
-	Note *string `json:"note"`
+	Note *string `json:"note,omitempty"`
 
 	// Run The run to discard. When absent, the run that holds the stack's lock is discarded.
-	Run *string `json:"run"`
+	Run *string `json:"run,omitempty"`
 }
 
 // RunExternalDependency defines model for RunExternalDependency.
 type RunExternalDependency struct {
 	// CompletedAt when the dependency has been marked as completed.
-	CompletedAt *int32 `json:"completedAt"`
+	CompletedAt *int32 `json:"completedAt,omitempty"`
 
 	// CreatedAt when the dependency has been created.
 	CreatedAt int32 `json:"createdAt"`
@@ -7681,7 +7681,7 @@ type RunIgnoredTrigger struct {
 type RunIgnoredTriggerPolicyAttachments struct {
 	// Policy A reference to a Policy; fetch it with GET /policies/{policyId}.
 	Policy     *PolicyRef `json:"policy,omitempty"`
-	PolicyName *string    `json:"policyName"`
+	PolicyName *string    `json:"policyName,omitempty"`
 }
 
 // RunIgnoredTriggerReasonType Why an event created no run on a stack. RUN_LIMIT_REACHED means the
@@ -7697,7 +7697,7 @@ type RunIgnoredTriggersConnection struct {
 // RunKillRequest The arguments of runKill not carried in the path.
 type RunKillRequest struct {
 	// Note The note of the transition the kill fails the run with, in place of "killed".
-	Note *string `json:"note"`
+	Note *string `json:"note,omitempty"`
 
 	// State RunState represents a discrete state of a Run.
 	State *RunState `json:"state,omitempty"`
@@ -7757,7 +7757,7 @@ type RunPolicyReceipt struct {
 	PolicyName string `json:"policyName"`
 
 	// PolicySlug Slug of the policy that affected the Run.
-	PolicySlug *string `json:"policySlug"`
+	PolicySlug *string `json:"policySlug,omitempty"`
 
 	// PolicyType PolicyType represents a type of policy.
 	PolicyType PolicyType `json:"policyType"`
@@ -7784,7 +7784,7 @@ type RunPrioritySetRequest struct {
 // RunProposeLocalWorkspaceRequest The arguments of runProposeLocalWorkspace not carried in the path.
 type RunProposeLocalWorkspaceRequest struct {
 	// EnvironmentVarsOverrides Environment variables the run sets over the stack's, for this run alone. An override replaces the stack's variable of the same name and stays write-only when that variable is; any other is set in the clear. The variables infraweave sets for a run, TF_VAR_infraweave_* and INFRAWEAVE_*, cannot be overridden. The overrides are kept sealed, and no answer returns them.
-	EnvironmentVarsOverrides *[]EnvironmentVariable `json:"environmentVarsOverrides"`
+	EnvironmentVarsOverrides *[]EnvironmentVariable `json:"environmentVarsOverrides,omitempty"`
 
 	// Workspace The ID of the local workspace's upload.
 	Workspace string `json:"workspace"`
@@ -7820,7 +7820,7 @@ type RunReview struct {
 	Id string `json:"id"`
 
 	// Note Optional note, if any.
-	Note *string `json:"note"`
+	Note *string `json:"note,omitempty"`
 
 	// State RunState represents a discrete state of a Run.
 	State RunState `json:"state"`
@@ -7839,8 +7839,8 @@ type RunReviewDecision string
 type RunReviewRequest struct {
 	// Decision RunReviewDecision values represent available run review decision.
 	Decision     RunReviewDecision `json:"decision"`
-	Note         *string           `json:"note"`
-	Run          *string           `json:"run"`
+	Note         *string           `json:"note,omitempty"`
+	Run          *string           `json:"run,omitempty"`
 	StateVersion *int64            `json:"stateVersion,omitempty"`
 }
 
@@ -7859,7 +7859,7 @@ type RunStateTransition struct {
 	HasLogs bool `json:"hasLogs"`
 
 	// Note Optional note about the state transition.
-	Note *string `json:"note"`
+	Note *string `json:"note,omitempty"`
 
 	// State RunState represents a discrete state of a Run.
 	State RunState `json:"state"`
@@ -7867,7 +7867,7 @@ type RunStateTransition struct {
 	// StateVersion New state version of the Run.
 	// Old runs are not guaranteed to have this value set,
 	// but backend will accept `null` as input where this value is needed.
-	StateVersion *int32 `json:"stateVersion"`
+	StateVersion *int32 `json:"stateVersion,omitempty"`
 
 	// Terminal Whether the transition finishes the run.
 	Terminal bool `json:"terminal"`
@@ -7876,16 +7876,16 @@ type RunStateTransition struct {
 	Timestamp int32 `json:"timestamp"`
 
 	// Until Unix timestamp of the subsequent state transition, if any.
-	Until *int32 `json:"until"`
+	Until *int32 `json:"until,omitempty"`
 
 	// Username GitHub username of the individual who caused the change, if any.
-	Username *string `json:"username"`
+	Username *string `json:"username,omitempty"`
 }
 
 // RunStopRequest The arguments of runStop not carried in the path.
 type RunStopRequest struct {
 	// Note The note of the transition to STOPPED, in place of the runner's account of how the command ended.
-	Note *string `json:"note"`
+	Note *string `json:"note,omitempty"`
 
 	// State RunState represents a discrete state of a Run.
 	State *RunState `json:"state,omitempty"`
@@ -7949,7 +7949,7 @@ type RunTriggerBatchStackInput struct {
 	// CommitSha Commit SHA to use. Defaults to the commit currently tracked by the stack,
 	// or to the HEAD of the tracked branch if the stack is not yet tracking any commit.
 	// The stack's tracked commit is updated to this commit.
-	CommitSha *string `json:"commitSha"`
+	CommitSha *string `json:"commitSha,omitempty"`
 
 	// Stack The stack slug.
 	Stack string `json:"stack"`
@@ -7958,7 +7958,7 @@ type RunTriggerBatchStackInput struct {
 // RunTriggerRequest The arguments of runTrigger not carried in the path.
 type RunTriggerRequest struct {
 	// CommitSha The commit SHA for which to trigger a run.
-	CommitSha *string `json:"commitSha"`
+	CommitSha *string `json:"commitSha,omitempty"`
 
 	// ForceApply ForceApplyMode controls whether a run should force apply even when delta is zero.
 	ForceApply *ForceApplyMode `json:"forceApply,omitempty"`
@@ -7986,7 +7986,7 @@ type RunWithPosition struct {
 	Space     SpaceRef `json:"space"`
 	StackId   string   `json:"stackId"`
 	StackName string   `json:"stackName"`
-	Version   *string  `json:"version"`
+	Version   *string  `json:"version,omitempty"`
 }
 
 // RunWithPositionConnection RunWithPositionConnection represents a single queued run in a page of results.
@@ -8014,8 +8014,8 @@ type RunWithStack struct {
 
 // RunWorkerFinding defines model for RunWorkerFinding.
 type RunWorkerFinding struct {
-	Description    *string `json:"description"`
-	Recommendation *string `json:"recommendation"`
+	Description    *string `json:"description,omitempty"`
+	Recommendation *string `json:"recommendation,omitempty"`
 
 	// Severity RunObservabilitySeverity says how much attention a run's observability data
 	// reports needs.
@@ -8033,7 +8033,7 @@ type RunWorkerFindings struct {
 	// null when not yet available or retrieval failed. Retrieval failures do not
 	// produce GraphQL errors. Multiple findings may share a type; order is not
 	// guaranteed.
-	Findings *[]RunWorkerFinding `json:"findings"`
+	Findings *[]RunWorkerFinding `json:"findings,omitempty"`
 	Outcome  *RunWorkerOutcome   `json:"outcome,omitempty"`
 }
 
@@ -8044,7 +8044,7 @@ type RunWorkerOutcome struct {
 
 	// Description The note on the run's final state transition, such as the reason it
 	// failed. Null when there is no note.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// Title How the run ended, in a few words: "Finished", "Stopped", "Failed
 	// during planning".
@@ -8127,53 +8127,53 @@ type RuntimeConfig struct {
 // RuntimeConfigInput defines model for RuntimeConfigInput.
 type RuntimeConfigInput struct {
 	// AfterApply List of after-apply scripts.
-	AfterApply *[]string `json:"afterApply"`
+	AfterApply *[]string `json:"afterApply,omitempty"`
 
 	// AfterDestroy List of after-destroy scripts.
-	AfterDestroy *[]string `json:"afterDestroy"`
+	AfterDestroy *[]string `json:"afterDestroy,omitempty"`
 
 	// AfterInit List of after-init scripts.
-	AfterInit *[]string `json:"afterInit"`
+	AfterInit *[]string `json:"afterInit,omitempty"`
 
 	// AfterPerform List of after-perform scripts.
-	AfterPerform *[]string `json:"afterPerform"`
+	AfterPerform *[]string `json:"afterPerform,omitempty"`
 
 	// AfterPlan List of after-plan scripts.
-	AfterPlan *[]string `json:"afterPlan"`
+	AfterPlan *[]string `json:"afterPlan,omitempty"`
 
 	// AfterRun List of after-run scripts.
-	AfterRun *[]string `json:"afterRun"`
+	AfterRun *[]string `json:"afterRun,omitempty"`
 
 	// BeforeApply List of before-apply scripts.
-	BeforeApply *[]string `json:"beforeApply"`
+	BeforeApply *[]string `json:"beforeApply,omitempty"`
 
 	// BeforeDestroy List of before-destroy scripts.
-	BeforeDestroy *[]string `json:"beforeDestroy"`
+	BeforeDestroy *[]string `json:"beforeDestroy,omitempty"`
 
 	// BeforeInit List of before-init scripts.
-	BeforeInit *[]string `json:"beforeInit"`
+	BeforeInit *[]string `json:"beforeInit,omitempty"`
 
 	// BeforePerform List of before-perform scripts.
-	BeforePerform *[]string `json:"beforePerform"`
+	BeforePerform *[]string `json:"beforePerform,omitempty"`
 
 	// BeforePlan List of before-plan scripts.
-	BeforePlan *[]string `json:"beforePlan"`
+	BeforePlan *[]string `json:"beforePlan,omitempty"`
 
 	// Environment Environment variables
-	Environment *[]EnvVarInput `json:"environment"`
+	Environment *[]EnvVarInput `json:"environment,omitempty"`
 
 	// GitSparseCheckoutPaths List of paths for git sparse checkout. An empty list uses the stack's paths.
-	GitSparseCheckoutPaths *[]string `json:"gitSparseCheckoutPaths"`
+	GitSparseCheckoutPaths *[]string `json:"gitSparseCheckoutPaths,omitempty"`
 
 	// ProjectRoot Indicates where the root of the Terraform project is.
-	ProjectRoot *string `json:"projectRoot"`
+	ProjectRoot *string `json:"projectRoot,omitempty"`
 
 	// RunnerImage Name of the Docker image used to process the Run.
-	RunnerImage *string `json:"runnerImage"`
+	RunnerImage *string `json:"runnerImage,omitempty"`
 
 	// Yaml One stack's settings in runtime configuration YAML format.
 	// The yaml property, or the other properties must be set, but not both.
-	Yaml *string `json:"yaml"`
+	Yaml *string `json:"yaml,omitempty"`
 }
 
 // SAMLNameIDFormat The format of the NameID the service provider asks the identity provider for.
@@ -8261,14 +8261,14 @@ type SampledPolicyLibrary struct {
 type ScheduledDelete struct {
 	// CronSchedule Apply will be scheduled according to this cron schedule expression if specified.
 	// Either timestampSchedule or cronSchedule must not be empty.
-	CronSchedule *[]string `json:"cronSchedule"`
+	CronSchedule *[]string `json:"cronSchedule,omitempty"`
 
 	// Id Globally unique schedule identifier.
 	Id string `json:"id"`
 
 	// NextSchedule When the next detection run will be scheduled.
 	// Null if done or is in progress.
-	NextSchedule *int32 `json:"nextSchedule"`
+	NextSchedule *int32 `json:"nextSchedule,omitempty"`
 
 	// ShouldDeleteResources Indicates whether this job should delete stack resources as well
 	ShouldDeleteResources bool `json:"shouldDeleteResources"`
@@ -8278,30 +8278,30 @@ type ScheduledDelete struct {
 
 	// TimestampSchedule Apply will be scheduled at this timestamp specified.
 	// Either timestampSchedule or cronSchedule must not be empty.
-	TimestampSchedule *float32 `json:"timestampSchedule"`
+	TimestampSchedule *float32 `json:"timestampSchedule,omitempty"`
 
 	// Timezone Cron schedule expressions will apply for this timezone.
-	Timezone *string `json:"timezone"`
+	Timezone *string `json:"timezone,omitempty"`
 }
 
 // ScheduledDeleteInput defines model for ScheduledDeleteInput.
 type ScheduledDeleteInput struct {
-	CronSchedule *[]string `json:"cronSchedule"`
+	CronSchedule *[]string `json:"cronSchedule,omitempty"`
 
 	// ShouldDeleteResources Indicates whether this job should delete stack resources as well
 	ShouldDeleteResources bool `json:"shouldDeleteResources"`
 
 	// TimestampSchedule Apply will be scheduled at this timestamp specified.
 	// Either timestampSchedule or cronSchedule must not be empty.
-	TimestampSchedule *int32  `json:"timestampSchedule"`
-	Timezone          *string `json:"timezone"`
+	TimestampSchedule *int32  `json:"timestampSchedule,omitempty"`
+	Timezone          *string `json:"timezone,omitempty"`
 }
 
 // ScheduledRun defines model for ScheduledRun.
 type ScheduledRun struct {
 	// CronSchedule Apply will be scheduled according to this cron schedule expression if specified.
 	// Either timestampSchedule or cronSchedule must not be empty.
-	CronSchedule *[]string `json:"cronSchedule"`
+	CronSchedule *[]string `json:"cronSchedule,omitempty"`
 
 	// CustomRuntimeConfig The configuration a run used, fixed when it was first handed to a
 	// worker. Later handovers use the same hooks, settings and tool versions.
@@ -8317,21 +8317,21 @@ type ScheduledRun struct {
 
 	// NextSchedule When the next detection run will be scheduled.
 	// Null if done or is in progress.
-	NextSchedule *int32 `json:"nextSchedule"`
+	NextSchedule *int32 `json:"nextSchedule,omitempty"`
 
 	// TimestampSchedule Apply will be scheduled at this timestamp specified.
 	// Either timestampSchedule or cronSchedule must not be empty.
-	TimestampSchedule *float32 `json:"timestampSchedule"`
+	TimestampSchedule *float32 `json:"timestampSchedule,omitempty"`
 
 	// Timezone Cron schedule expressions will apply for this timezone.
-	Timezone *string `json:"timezone"`
+	Timezone *string `json:"timezone,omitempty"`
 }
 
 // ScheduledRunInput Arguments used to create and update an individual ScheduledRun configuration.
 type ScheduledRunInput struct {
 	// CronSchedule Apply will be scheduled according to this cron schedule expression if specified.
 	// Either timestampSchedule or cronSchedule must not be empty.
-	CronSchedule *[]string `json:"cronSchedule"`
+	CronSchedule *[]string `json:"cronSchedule,omitempty"`
 
 	// Name Name of the scheduled run
 	Name          string              `json:"name"`
@@ -8339,10 +8339,10 @@ type ScheduledRunInput struct {
 
 	// TimestampSchedule Apply will be scheduled at this timestamp specified.
 	// Either timestampSchedule or cronSchedule must not be empty.
-	TimestampSchedule *int32 `json:"timestampSchedule"`
+	TimestampSchedule *int32 `json:"timestampSchedule,omitempty"`
 
 	// Timezone Cron schedule expressions will apply for this timezone.
-	Timezone *string `json:"timezone"`
+	Timezone *string `json:"timezone,omitempty"`
 }
 
 // ScheduledTask defines model for ScheduledTask.
@@ -8352,24 +8352,24 @@ type ScheduledTask struct {
 
 	// CronSchedule Apply will be scheduled according to this cron schedule expression if specified.
 	// Either timestampSchedule or cronSchedule must not be empty.
-	CronSchedule *[]string `json:"cronSchedule"`
+	CronSchedule *[]string `json:"cronSchedule,omitempty"`
 
 	// Id Globally unique schedule identifier.
 	Id string `json:"id"`
 
 	// NextSchedule When the next detection run will be scheduled.
 	// Null if done or is in progress.
-	NextSchedule *int32 `json:"nextSchedule"`
+	NextSchedule *int32 `json:"nextSchedule,omitempty"`
 
 	// Stack Stack that the schedule will be run against
 	Stack string `json:"stack"`
 
 	// TimestampSchedule Apply will be scheduled at this timestamp specified.
 	// Either timestampSchedule or cronSchedule must not be empty.
-	TimestampSchedule *float32 `json:"timestampSchedule"`
+	TimestampSchedule *float32 `json:"timestampSchedule,omitempty"`
 
 	// Timezone Cron schedule expressions will apply for this timezone.
-	Timezone *string `json:"timezone"`
+	Timezone *string `json:"timezone,omitempty"`
 }
 
 // ScheduledTaskInput defines model for ScheduledTaskInput.
@@ -8379,14 +8379,14 @@ type ScheduledTaskInput struct {
 
 	// CronSchedule Apply will be scheduled according to this cron schedule expression if specified.
 	// Either timestampSchedule or cronSchedule must not be empty.
-	CronSchedule *[]string `json:"cronSchedule"`
+	CronSchedule *[]string `json:"cronSchedule,omitempty"`
 
 	// TimestampSchedule Apply will be scheduled at this timestamp specified.
 	// Either timestampSchedule or cronSchedule must not be empty.
-	TimestampSchedule *int32 `json:"timestampSchedule"`
+	TimestampSchedule *int32 `json:"timestampSchedule,omitempty"`
 
 	// Timezone Cron schedule expressions will apply for this timezone.
-	Timezone *string `json:"timezone"`
+	Timezone *string `json:"timezone,omitempty"`
 }
 
 // ScimOauthClient The SCIM client of the organization's sign-in provider: the credentials an identity provider's provisioning trades at accessTokenEndpoint, by the client credentials grant, for an hour's bearer token to the SCIM v2 service provider at connnectorBaseURL.
@@ -8398,7 +8398,7 @@ type ScimOauthClient struct {
 	ClientID string `json:"clientID"`
 
 	// ClientSecret The OAuth2 client secret, answered once, when the client is created or reset; null on every other answer, as only its SHA-256 is kept.
-	ClientSecret *string `json:"clientSecret"`
+	ClientSecret *string `json:"clientSecret,omitempty"`
 
 	// ConnnectorBaseURL The SCIM v2 service provider's base URL.
 	ConnnectorBaseURL string `json:"connnectorBaseURL"`
@@ -8414,19 +8414,19 @@ type SearchContextsOutput struct {
 type SearchInput struct {
 	// After List the entity changes after this ID
 	// When paginating the PageInfo.endCursor returned contains the next cursor value
-	After *string `json:"after"`
+	After *string `json:"after,omitempty"`
 
 	// First List the first * items
-	First *int32 `json:"first"`
+	First *int32 `json:"first,omitempty"`
 
 	// FullTextSearch A full text search phrase.
-	FullTextSearch *string `json:"fullTextSearch"`
+	FullTextSearch *string `json:"fullTextSearch,omitempty"`
 
 	// OrderBy Ordering is unimplemented right now.
-	OrderBy *[]SearchQueryOrder `json:"orderBy"`
+	OrderBy *[]SearchQueryOrder `json:"orderBy,omitempty"`
 
 	// Predicates The list of field predicates to match.
-	Predicates    *[]SearchQueryPredicate   `json:"predicates"`
+	Predicates    *[]SearchQueryPredicate   `json:"predicates,omitempty"`
 	RequestedPage *SearchQueryRequestedPage `json:"requestedPage,omitempty"`
 }
 
@@ -8481,24 +8481,24 @@ type SearchPolicyTemplatesOutput struct {
 // SearchQueryFieldConstraint SearchQueryFieldConstraint constraints the values of a field.
 type SearchQueryFieldConstraint struct {
 	// BooleanEquals booleanEquals constraints the field to be equal to one of the given values.
-	BooleanEquals *[]bool `json:"booleanEquals"`
+	BooleanEquals *[]bool `json:"booleanEquals,omitempty"`
 
 	// EnumEquals enumEquals constraints the field to be equal to one of the given values.
-	EnumEquals    *[]string                                    `json:"enumEquals"`
+	EnumEquals    *[]string                                    `json:"enumEquals,omitempty"`
 	HierarchyNode *SearchQueryFieldConstraintHierarchyNodeList `json:"hierarchyNode,omitempty"`
 
 	// HierarchyNodeValueEquals hierarchyNodeValueEquals constraints the field to be contained in one of the given values
 	// ID fields of SearchSuggestionsPossibleValuesHierarchyNode's are expected here
-	HierarchyNodeValueEquals *[]string `json:"hierarchyNodeValueEquals"`
+	HierarchyNodeValueEquals *[]string `json:"hierarchyNodeValueEquals,omitempty"`
 
 	// StringEquals stringEquals constraints the field to be exactly equal to one of the given values.
 	// Unlike stringMatches this is case-sensitive and supports no wildcards, but it can use an index
 	// on the field, so prefer it whenever an exact value is known (e.g. a slug picked from suggestions).
-	StringEquals *[]string `json:"stringEquals"`
+	StringEquals *[]string `json:"stringEquals,omitempty"`
 
 	// StringMatches stringMatches constraints the field to match one of the given values.
 	// '*' wildcards can be used in the values to indicate arbitrary numbers of arbitrary characters.
-	StringMatches *[]string                              `json:"stringMatches"`
+	StringMatches *[]string                              `json:"stringMatches,omitempty"`
 	TimeInLast    *SearchQueryFieldConstraintTimeInLast  `json:"timeInLast,omitempty"`
 	TimeInRange   *SearchQueryFieldConstraintTimeInRange `json:"timeInRange,omitempty"`
 }
@@ -8524,10 +8524,10 @@ type SearchQueryFieldConstraintTimeInLast string
 // SearchQueryFieldConstraintTimeInRange defines model for SearchQueryFieldConstraintTimeInRange.
 type SearchQueryFieldConstraintTimeInRange struct {
 	// End End of the time range.
-	End *int32 `json:"end"`
+	End *int32 `json:"end,omitempty"`
 
 	// Start Start of the time range.
-	Start *int32 `json:"start"`
+	Start *int32 `json:"start,omitempty"`
 }
 
 // SearchQueryOrder SearchQueryOrder is used to order the results of a search query.
@@ -8548,7 +8548,7 @@ type SearchQueryPredicate struct {
 	Constraint SearchQueryFieldConstraint `json:"constraint"`
 
 	// Exclude exclude indicates whether the predicate should exclude fields values matching the constraint.
-	Exclude *bool `json:"exclude"`
+	Exclude *bool `json:"exclude,omitempty"`
 
 	// Field field is the field name to constraint.
 	Field string `json:"field"`
@@ -8576,7 +8576,7 @@ type SearchRunsOutput struct {
 // SearchRunsRequest The arguments of searchRuns not carried in the path.
 type SearchRunsRequest struct {
 	Input  SearchInput `json:"input"`
-	Offset *int32      `json:"offset"`
+	Offset *int32      `json:"offset,omitempty"`
 }
 
 // SearchSchedulableRunsOutput defines model for SearchSchedulableRunsOutput.
@@ -8624,7 +8624,7 @@ type SearchSpacePoliciesSuggestionsRequest struct {
 // SearchSpacesInput Arguments used to filter spaces.
 type SearchSpacesInput struct {
 	// Actions Optional actions parameter filters spaces where the user can perform ALL specified actions.
-	Actions *[]Action `json:"actions"`
+	Actions *[]Action `json:"actions,omitempty"`
 }
 
 // SearchSpacesOutput defines model for SearchSpacesOutput.
@@ -8661,7 +8661,7 @@ type SearchSuggestionsField struct {
 
 	// PossibleValuesString SearchSuggestionsPossibleValuesString describes possible string values of a field.
 	PossibleValuesString *SearchSuggestionsPossibleValuesString `json:"possibleValuesString,omitempty"`
-	PossibleValuesTime   *bool                                  `json:"possibleValuesTime"`
+	PossibleValuesTime   *bool                                  `json:"possibleValuesTime,omitempty"`
 	Type                 *SearchSuggestionsFieldType            `json:"type,omitempty"`
 }
 
@@ -8672,13 +8672,13 @@ type SearchSuggestionsFieldType string
 type SearchSuggestionsInput struct {
 	// Fields An optional list of fields to get the possible values for.
 	// If a specified field doesn't exist, it will be ignored.
-	Fields *[]string `json:"fields"`
+	Fields *[]string `json:"fields,omitempty"`
 
 	// FullTextSearch A full text search phrase.
-	FullTextSearch *string `json:"fullTextSearch"`
+	FullTextSearch *string `json:"fullTextSearch,omitempty"`
 
 	// Predicates The list of field predicates to match.
-	Predicates *[]SearchQueryPredicate `json:"predicates"`
+	Predicates *[]SearchQueryPredicate `json:"predicates,omitempty"`
 }
 
 // SearchSuggestionsOutput SearchSuggestionsOutput describes fields you can use for searching.
@@ -8693,7 +8693,7 @@ type SearchSuggestionsPossibleValuesBoolean struct {
 	Counts []int32 `json:"counts"`
 
 	// DirectCounts directCounts is always null for non-hierarchical fields (kept for consistency with hierarchy type).
-	DirectCounts *[]int32 `json:"directCounts"`
+	DirectCounts *[]int32 `json:"directCounts,omitempty"`
 
 	// Values values are the possible values of the field.
 	Values []bool `json:"values"`
@@ -8705,7 +8705,7 @@ type SearchSuggestionsPossibleValuesEnum struct {
 	Counts []int32 `json:"counts"`
 
 	// DirectCounts directCounts is always null for non-hierarchical fields (kept for consistency with hierarchy type).
-	DirectCounts *[]int32 `json:"directCounts"`
+	DirectCounts *[]int32 `json:"directCounts,omitempty"`
 
 	// Values values are the possible values of the field.
 	Values []string `json:"values"`
@@ -8722,7 +8722,7 @@ type SearchSuggestionsPossibleValuesHierarchy struct {
 	// - Direct count: directCounts[i]
 	// - Descendant count: counts[i] - directCounts[i]
 	// Only populated for hierarchical fields; null for others.
-	DirectCounts *[]int32 `json:"directCounts"`
+	DirectCounts *[]int32 `json:"directCounts,omitempty"`
 
 	// Values values are the possible values of the field.
 	Values []SearchSuggestionsPossibleValuesHierarchyNode `json:"values"`
@@ -8735,7 +8735,7 @@ type SearchSuggestionsPossibleValuesHierarchyNode struct {
 	Id           string `json:"id"`
 
 	// ParentId ID of the parent; null for the root node
-	ParentId *string `json:"parentId"`
+	ParentId *string `json:"parentId,omitempty"`
 }
 
 // SearchSuggestionsPossibleValuesString SearchSuggestionsPossibleValuesString describes possible string values of a field.
@@ -8744,7 +8744,7 @@ type SearchSuggestionsPossibleValuesString struct {
 	Counts []int32 `json:"counts"`
 
 	// DirectCounts directCounts is always null for non-hierarchical fields (kept for consistency with hierarchy type).
-	DirectCounts *[]int32 `json:"directCounts"`
+	DirectCounts *[]int32 `json:"directCounts,omitempty"`
 
 	// Values values are the possible values of the field.
 	Values []string `json:"values"`
@@ -8935,7 +8935,7 @@ type Space struct {
 	Name string `json:"name"`
 
 	// ParentSpace The slug of the parent space; null for the top space.
-	ParentSpace *string `json:"parentSpace"`
+	ParentSpace *string `json:"parentSpace,omitempty"`
 }
 
 // SpaceAccessGrantVia UserRoleBinding = granted directly to the user; SpaceAccessGroup = granted through that group.
@@ -9041,7 +9041,7 @@ type SpaceInput struct {
 	InheritEntities bool `json:"inheritEntities"`
 
 	// Labels The space's labels; null or absent clears them.
-	Labels *[]string `json:"labels"`
+	Labels *[]string `json:"labels,omitempty"`
 
 	// Name The space's name.
 	Name string `json:"name"`
@@ -9097,7 +9097,7 @@ type Stack struct {
 
 	// ApiHost API host, useful for building links in the GUI. It may be empty if the
 	// Stack's original VCS provider has been removed.
-	ApiHost *string `json:"apiHost"`
+	ApiHost *string `json:"apiHost,omitempty"`
 
 	// AttachedAwsIntegrations Any AWS integrations attached to this stack.
 	AttachedAwsIntegrations []StackAwsIntegrationAttachment `json:"attachedAwsIntegrations"`
@@ -9158,16 +9158,16 @@ type Stack struct {
 	DependsOn []StackDependency `json:"dependsOn"`
 
 	// Description Free-form stack description for the users, supports Markdown.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// DriftDetectedBy ULID of the run that detected drift on this stack.
 	// Only set when isDrifted is true. Returns null otherwise.
-	DriftDetectedBy *string `json:"driftDetectedBy"`
+	DriftDetectedBy *string `json:"driftDetectedBy,omitempty"`
 
 	// EffectiveTerraformVersion When the Terraform version is a version range, this is the highest version
 	// in the range that will be used for the next run. If the version is not a
 	// range, or is not set, this field will be nil.
-	EffectiveTerraformVersion *string `json:"effectiveTerraformVersion"`
+	EffectiveTerraformVersion *string `json:"effectiveTerraformVersion,omitempty"`
 
 	// EnableSensitiveOutputUpload Indicates whether uploading sensitive outputs is enabled for this stack.
 	EnableSensitiveOutputUpload bool `json:"enableSensitiveOutputUpload"`
@@ -9183,7 +9183,7 @@ type Stack struct {
 
 	// GitSparseCheckoutPaths The list of paths that are used for sparse checkout, if any. If empty sparse checkout is not used - whole repository is checked out.
 	// Note: this field is only used if git checkout is enabled.
-	GitSparseCheckoutPaths *[]string `json:"gitSparseCheckoutPaths"`
+	GitSparseCheckoutPaths *[]string `json:"gitSparseCheckoutPaths,omitempty"`
 
 	// GithubActionDeploy Indicates whether the GitHub Checks "Deploy" action is enabled.
 	GithubActionDeploy bool `json:"githubActionDeploy"`
@@ -9219,19 +9219,19 @@ type Stack struct {
 	Labels []string `json:"labels"`
 
 	// LastApplyAt Timestamp of when the last 'apply' state started.
-	LastApplyAt *int32 `json:"lastApplyAt"`
+	LastApplyAt *int32 `json:"lastApplyAt,omitempty"`
 
 	// LocalPreviewEnabled Whether triggering local workspace based Runs on this Stack is enabled.
 	LocalPreviewEnabled bool `json:"localPreviewEnabled"`
 
 	// LockNote Note associated with the lock, if any.
-	LockNote *string `json:"lockNote"`
+	LockNote *string `json:"lockNote,omitempty"`
 
 	// LockedAt Timestamp of the time when the stack was locked, if it is locked.
-	LockedAt *int32 `json:"lockedAt"`
+	LockedAt *int32 `json:"lockedAt,omitempty"`
 
 	// LockedBy Username of the person who locked the Stack for their exclusive use.
-	LockedBy *string `json:"lockedBy"`
+	LockedBy *string `json:"lockedBy,omitempty"`
 
 	// ManagesStateFile Is infraweave responsible for managing the Terraform state file.
 	ManagesStateFile bool `json:"managesStateFile"`
@@ -9259,7 +9259,7 @@ type Stack struct {
 
 	// ProjectRoot Project root is the optional directory relative to the workspace root
 	// containing the entrypoint to the Stack.
-	ProjectRoot *string `json:"projectRoot"`
+	ProjectRoot *string `json:"projectRoot,omitempty"`
 
 	// ProtectFromDeletion Indicates whether deletion protection is currently "on" for the stack.
 	ProtectFromDeletion bool `json:"protectFromDeletion"`
@@ -9280,10 +9280,10 @@ type Stack struct {
 	RepositoryTags []string `json:"repositoryTags"`
 
 	// RepositoryURL Git repository URL tracked by this stack.
-	RepositoryURL *string `json:"repositoryURL"`
+	RepositoryURL *string `json:"repositoryURL,omitempty"`
 
 	// RunnerImage Optional runner image used to process the Run.
-	RunnerImage *string `json:"runnerImage"`
+	RunnerImage *string `json:"runnerImage,omitempty"`
 
 	// RuntimeConfig Resolved environment configuration for runs of this stack, one element
 	// per variable name or file path after precedence across the stack and
@@ -9321,17 +9321,17 @@ type Stack struct {
 	StateIsTerminal bool `json:"stateIsTerminal"`
 
 	// StateSetAt Timestamp of the last change to the Stack state.
-	StateSetAt *int32 `json:"stateSetAt"`
+	StateSetAt *int32 `json:"stateSetAt,omitempty"`
 
 	// StateSetBy ID of the last run that changed the Stack state.
-	StateSetBy *string `json:"stateSetBy"`
+	StateSetBy *string `json:"stateSetBy,omitempty"`
 
 	// TemplateDeployment A reference to a TemplateDeployment; fetch it with GET /templates/{templateId}/deployments/{deploymentId}.
 	TemplateDeployment *TemplateDeploymentRef `json:"templateDeployment,omitempty"`
 
 	// TerraformVersion Terraform version set by the admin (can be a version range) or last used to
 	// apply changes (always a version).
-	TerraformVersion *string `json:"terraformVersion"`
+	TerraformVersion *string `json:"terraformVersion,omitempty"`
 
 	// TrackedBranchHead Commit represents a GitHub commit.
 	TrackedBranchHead *Commit `json:"trackedBranchHead,omitempty"`
@@ -9407,7 +9407,7 @@ type StackAwsIntegrationAttachment struct {
 // StackAzureIntegrationAttachment StackAzureIntegrationAttachment is the Azure integration attachment viewed from the Stack.
 type StackAzureIntegrationAttachment struct {
 	// DefaultSubscriptionId The default Azure subscription to use if none has been specified at the Stack level.
-	DefaultSubscriptionId *string `json:"defaultSubscriptionId"`
+	DefaultSubscriptionId *string `json:"defaultSubscriptionId,omitempty"`
 
 	// Id Globally unique attachment identifier.
 	Id string `json:"id"`
@@ -9431,7 +9431,7 @@ type StackAzureIntegrationAttachment struct {
 	Read bool `json:"read"`
 
 	// SubscriptionId The Azure subscription Id to use for this stack. Overrides the defaultSubscriptionId.
-	SubscriptionId *string `json:"subscriptionId"`
+	SubscriptionId *string `json:"subscriptionId,omitempty"`
 
 	// Write Whether the integration is used for write operations.
 	Write bool `json:"write"`
@@ -9538,7 +9538,7 @@ type StackConfigVendorKubernetesKind string
 // StackConfigVendorKubernetesInput Configuration specific to Kubernetes stacks.
 type StackConfigVendorKubernetesInput struct {
 	// KubectlVersion The version of kubectl to be used.
-	KubectlVersion         *string                 `json:"kubectlVersion"`
+	KubectlVersion         *string                 `json:"kubectlVersion,omitempty"`
 	KubernetesWorkflowTool *KubernetesWorkflowTool `json:"kubernetesWorkflowTool,omitempty"`
 
 	// Namespace The Kubernetes namespace to run kubectl in.
@@ -9555,7 +9555,7 @@ type StackConfigVendorOpenTofu struct {
 	// EffectiveVersion When the version is a version range, this is the highest supported
 	// version in the range that will be used for the next run. If the version
 	// is not a range, or is not set, this field will be null.
-	EffectiveVersion *string `json:"effectiveVersion"`
+	EffectiveVersion *string `json:"effectiveVersion,omitempty"`
 
 	// EnableCPUProfiling When enabled, infraweave captures CPU profiles from the OpenTofu init, plan, apply, destroy and show commands.
 	// Requires OpenTofu 1.11+ at runtime; silently omitted on older versions.
@@ -9575,11 +9575,11 @@ type StackConfigVendorOpenTofu struct {
 	UseSmartSanitization bool `json:"useSmartSanitization"`
 
 	// Version OpenTofu version to use.
-	Version      *string              `json:"version"`
+	Version      *string              `json:"version,omitempty"`
 	WorkflowTool OpenTofuWorkflowTool `json:"workflowTool"`
 
 	// Workspace OpenTofu workspace to select (not compatible with some backends).
-	Workspace *string `json:"workspace"`
+	Workspace *string `json:"workspace,omitempty"`
 }
 
 // StackConfigVendorOpenTofuKind The concrete type, for union and interface responses.
@@ -9591,26 +9591,26 @@ type StackConfigVendorOpenTofuInput struct {
 	// A version constraint that admits a release below 1.7.0 cannot enable it.
 	// A custom workflow reads the same choice as the concisePlan and conciseApply template parameters.
 	// When unset, it is off.
-	Concise *bool `json:"concise"`
+	Concise *bool `json:"concise,omitempty"`
 
 	// EnableCPUProfiling When enabled, infraweave captures CPU profiles from the OpenTofu init, plan, apply, destroy and show commands.
 	// Requires OpenTofu 1.11+ at runtime; silently omitted on older versions.
 	// When unset on create, defaults to true on OpenTofu 1.11+ and to false on older versions.
-	EnableCPUProfiling *bool `json:"enableCPUProfiling"`
+	EnableCPUProfiling *bool `json:"enableCPUProfiling,omitempty"`
 
 	// ExternalStateAccessEnabled Indicates whether you can access the Stack state file from other stacks or outside of infraweave.
-	ExternalStateAccessEnabled *bool `json:"externalStateAccessEnabled"`
+	ExternalStateAccessEnabled *bool `json:"externalStateAccessEnabled,omitempty"`
 
 	// UseSmartSanitization If Smart sanitization should be used for sanitizing plans and resources.
 	// Smart sanitization will only sanitize values that have been marked as sensitive.
-	UseSmartSanitization *bool `json:"useSmartSanitization"`
+	UseSmartSanitization *bool `json:"useSmartSanitization,omitempty"`
 
 	// Version OpenTofu version to use.
-	Version      *string               `json:"version"`
+	Version      *string               `json:"version,omitempty"`
 	WorkflowTool *OpenTofuWorkflowTool `json:"workflowTool,omitempty"`
 
 	// Workspace OpenTofu workspace to select (not compatible with some backends).
-	Workspace *string `json:"workspace"`
+	Workspace *string `json:"workspace,omitempty"`
 }
 
 // StackConfigVendorPulumi Configuration specific to Pulumi stacks.
@@ -9650,11 +9650,11 @@ type StackConfigVendorTerraform struct {
 	UseSmartSanitization bool `json:"useSmartSanitization"`
 
 	// Version Terraform version to use.
-	Version      *string               `json:"version"`
+	Version      *string               `json:"version,omitempty"`
 	WorkflowTool TerraformWorkflowTool `json:"workflowTool"`
 
 	// Workspace Terraform workspace to select (not compatible with some backends).
-	Workspace *string `json:"workspace"`
+	Workspace *string `json:"workspace,omitempty"`
 }
 
 // StackConfigVendorTerraformKind The concrete type, for union and interface responses.
@@ -9663,18 +9663,18 @@ type StackConfigVendorTerraformKind string
 // StackConfigVendorTerraformInput Configuration specific to Terraform stacks.
 type StackConfigVendorTerraformInput struct {
 	// ExternalStateAccessEnabled Indicates whether you can access the Stack state file from other stacks or outside of infraweave.
-	ExternalStateAccessEnabled *bool `json:"externalStateAccessEnabled"`
+	ExternalStateAccessEnabled *bool `json:"externalStateAccessEnabled,omitempty"`
 
 	// UseSmartSanitization If Smart sanitization should be used for sanitizing terraform plans and resources.
 	// Smart sanitization will only sanitize values that terraform has marked as sensitive.
-	UseSmartSanitization *bool `json:"useSmartSanitization"`
+	UseSmartSanitization *bool `json:"useSmartSanitization,omitempty"`
 
 	// Version Terraform version to use.
-	Version      *string                `json:"version"`
+	Version      *string                `json:"version,omitempty"`
 	WorkflowTool *TerraformWorkflowTool `json:"workflowTool,omitempty"`
 
 	// Workspace Terraform workspace to select (not compatible with some backends).
-	Workspace *string `json:"workspace"`
+	Workspace *string `json:"workspace,omitempty"`
 }
 
 // StackConfigVendorTerragrunt Configuration specific to Terragrunt stacks.
@@ -9687,7 +9687,7 @@ type StackConfigVendorTerragrunt struct {
 
 	// PrefixResourceNamesWithModuleName Controls whether module names are prefixed to resource and output keys for non-run-all stacks.
 	// Has no effect when useRunAll is enabled (always prefixes in that case).
-	PrefixResourceNamesWithModuleName *bool `json:"prefixResourceNamesWithModuleName"`
+	PrefixResourceNamesWithModuleName *bool `json:"prefixResourceNamesWithModuleName,omitempty"`
 
 	// SkipReplan If set to true, the apply phase will reuse the plan from the planning phase instead of
 	// re-planning. Successor of skipReplanWhenRunAll, applies to both run-all and non-run-all stacks.
@@ -9698,10 +9698,10 @@ type StackConfigVendorTerragrunt struct {
 	SkipReplan bool `json:"skipReplan"`
 
 	// TerraformVersion Terraform version to use.
-	TerraformVersion *string `json:"terraformVersion"`
+	TerraformVersion *string `json:"terraformVersion,omitempty"`
 
 	// TerragruntVersion Terragrunt version to use.
-	TerragruntVersion *string `json:"terragruntVersion"`
+	TerragruntVersion *string `json:"terragruntVersion,omitempty"`
 
 	// Tool TerragruntTool defines the underlying tool run by Terragrunt.
 	Tool TerragruntTool `json:"tool"`
@@ -9724,7 +9724,7 @@ type StackConfigVendorTerragruntKind string
 type StackConfigVendorTerragruntInput struct {
 	// PrefixResourceNamesWithModuleName Controls whether module names are prefixed to resource and output keys for non-run-all stacks.
 	// Has no effect when useRunAll is enabled (always prefixes in that case).
-	PrefixResourceNamesWithModuleName *bool `json:"prefixResourceNamesWithModuleName"`
+	PrefixResourceNamesWithModuleName *bool `json:"prefixResourceNamesWithModuleName,omitempty"`
 
 	// SkipReplan Whether to skip re-planning during apply by reusing the saved plan. Successor of
 	// skipReplanWhenRunAll, applies to both run-all and non-run-all stacks.
@@ -9732,7 +9732,7 @@ type StackConfigVendorTerragruntInput struct {
 	// WARNING: this means any mocked_outputs referenced during planning will be applied as-is.
 	// Do not enable this together with mocked_outputs unless you fully understand the implications —
 	// your apply may execute against mocked values rather than real ones.
-	SkipReplan *bool `json:"skipReplan"`
+	SkipReplan *bool `json:"skipReplan,omitempty"`
 
 	// SkipReplanWhenRunAll Whether to skip re-planning during apply by reusing the saved plan. Only applies with useRunAll.
 	// Runs with disabled useRunAll reuse the plan by default.
@@ -9742,13 +9742,13 @@ type StackConfigVendorTerragruntInput struct {
 	// your apply may execute against mocked values rather than real ones.
 	//
 	// DEPRECATED: use skipReplan instead, which works for both run-all and non-run-all stacks.
-	SkipReplanWhenRunAll *bool `json:"skipReplanWhenRunAll"`
+	SkipReplanWhenRunAll *bool `json:"skipReplanWhenRunAll,omitempty"`
 
 	// TerraformVersion Terraform version to use.
-	TerraformVersion *string `json:"terraformVersion"`
+	TerraformVersion *string `json:"terraformVersion,omitempty"`
 
 	// TerragruntVersion Terragrunt version to use.
-	TerragruntVersion *string `json:"terragruntVersion"`
+	TerragruntVersion *string `json:"terragruntVersion,omitempty"`
 
 	// Tool TerragruntTool defines the underlying tool run by Terragrunt.
 	Tool *TerragruntTool `json:"tool,omitempty"`
@@ -9761,7 +9761,7 @@ type StackConfigVendorTerragruntInput struct {
 	UseSmartSanitization bool `json:"useSmartSanitization"`
 
 	// UseStateManagement Whether infraweave keeps the state of the stack's units. When set it decides over the create's manageState; when null manageState decides. Only a create reads it: a stack keeps the state management it was created with.
-	UseStateManagement *bool `json:"useStateManagement"`
+	UseStateManagement *bool `json:"useStateManagement,omitempty"`
 }
 
 // StackConnection StackConnection represents a single stack in a page of results.
@@ -9778,7 +9778,7 @@ type StackContextAttachment struct {
 	Config []ConfigElement `json:"config"`
 
 	// ContextDescription Description of the attached context.
-	ContextDescription *string `json:"contextDescription"`
+	ContextDescription *string `json:"contextDescription,omitempty"`
 
 	// ContextHooks Hooks represents a collection of hooks extending the standard run lifecycle.
 	ContextHooks Hooks `json:"contextHooks"`
@@ -9811,10 +9811,10 @@ type StackCreateRequest struct {
 	ManageState bool `json:"manageState"`
 
 	// Slug Allows setting the custom ID (slug) for the stack
-	Slug *string `json:"slug"`
+	Slug *string `json:"slug,omitempty"`
 
 	// StackObjectID The objectId stateUploadUrl answered for a state file the caller uploaded, which becomes the new stack's first state version. It needs the stack's state managed by infraweave, through manageState or a Terragrunt stack's useStateManagement, and STACK_MANAGED_STATE_IMPORT in the stack's space. A missing, foreign or already imported upload, one over 100 MiB, or a file that is neither a JSON state of format version 4 nor an OpenTofu client-encrypted state answers 422 pointing here, and no stack is created.
-	StackObjectID *string `json:"stackObjectID"`
+	StackObjectID *string `json:"stackObjectID,omitempty"`
 }
 
 // StackDependenciesAddReferencesRequest The arguments of stackDependenciesAddReferences not carried in the path.
@@ -9881,7 +9881,7 @@ type StackDependencyInput struct {
 	StackId string `json:"stackId"`
 
 	// TriggerAlways When enabled, the downstream stack will be triggered even if none of the dependency outputs have changed.
-	TriggerAlways *bool `json:"triggerAlways"`
+	TriggerAlways *bool `json:"triggerAlways,omitempty"`
 }
 
 // StackDependencyReference defines model for StackDependencyReference.
@@ -9889,7 +9889,7 @@ type StackDependencyReference struct {
 	// Expression A CEL expression whose result the dependant receives in place of the
 	// output. It reads value, the referenced output, and outputs, the upstream
 	// stack's outputs by name. Absent, the output is passed as it is.
-	Expression *string `json:"expression"`
+	Expression *string `json:"expression,omitempty"`
 
 	// Id ID of the stack dependency reference
 	Id string `json:"id"`
@@ -9915,7 +9915,7 @@ type StackDependencyReferenceInput struct {
 	// output, reading value, the referenced output, and outputs, the upstream
 	// stack's outputs by name. It is type-checked when saved. Absent or null,
 	// the output is passed as it is.
-	Expression *string `json:"expression"`
+	Expression *string `json:"expression,omitempty"`
 
 	// InputName Name of the input of the stack dependency reference
 	InputName string `json:"inputName"`
@@ -9924,7 +9924,7 @@ type StackDependencyReferenceInput struct {
 	OutputName string `json:"outputName"`
 
 	// TriggerAlways Whether the dependents should be triggered even if the value of the reference did not change.
-	TriggerAlways *bool `json:"triggerAlways"`
+	TriggerAlways *bool `json:"triggerAlways,omitempty"`
 
 	// Type ConfigType is the type of the configuration element.
 	Type *ConfigType `json:"type,omitempty"`
@@ -9936,11 +9936,11 @@ type StackDependencyReferenceUpdateInput struct {
 	// output, reading value, the referenced output, and outputs, the upstream
 	// stack's outputs by name. It is type-checked when saved. Absent or null,
 	// the output is passed as it is.
-	Expression    *string `json:"expression"`
+	Expression    *string `json:"expression,omitempty"`
 	Id            string  `json:"id"`
 	InputName     string  `json:"inputName"`
 	OutputName    string  `json:"outputName"`
-	TriggerAlways *bool   `json:"triggerAlways"`
+	TriggerAlways *bool   `json:"triggerAlways,omitempty"`
 
 	// Type ConfigType is the type of the configuration element.
 	Type *ConfigType `json:"type,omitempty"`
@@ -9952,10 +9952,10 @@ type StackDependencyReferenceUpdateInputBody struct {
 	// output, reading value, the referenced output, and outputs, the upstream
 	// stack's outputs by name. It is type-checked when saved. Absent or null,
 	// the output is passed as it is.
-	Expression    *string `json:"expression"`
+	Expression    *string `json:"expression,omitempty"`
 	InputName     string  `json:"inputName"`
 	OutputName    string  `json:"outputName"`
-	TriggerAlways *bool   `json:"triggerAlways"`
+	TriggerAlways *bool   `json:"triggerAlways,omitempty"`
 
 	// Type ConfigType is the type of the configuration element.
 	Type *ConfigType `json:"type,omitempty"`
@@ -9972,96 +9972,96 @@ type StackInput struct {
 	// AdditionalProjectGlobs AdditionalProjectGlobs is a list of globs that when changed trigger a run.
 	// It similar to ProjectRoot but instead of being a concrete path it is a
 	// a list of paths defined using the glob pattern.
-	AdditionalProjectGlobs *[]string `json:"additionalProjectGlobs"`
+	AdditionalProjectGlobs *[]string `json:"additionalProjectGlobs,omitempty"`
 
 	// Administrative Accepted and ignored: a stack manages other stacks through the role bindings its runs act with.
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	Administrative *bool `json:"administrative"`
+	Administrative *bool `json:"administrative,omitempty"`
 
 	// AfterApply Optional list of after-apply scripts.
-	AfterApply *[]string `json:"afterApply"`
+	AfterApply *[]string `json:"afterApply,omitempty"`
 
 	// AfterDestroy Optional list of after-destroy scripts.
-	AfterDestroy *[]string `json:"afterDestroy"`
+	AfterDestroy *[]string `json:"afterDestroy,omitempty"`
 
 	// AfterInit Optional list of after-init scripts.
-	AfterInit *[]string `json:"afterInit"`
+	AfterInit *[]string `json:"afterInit,omitempty"`
 
 	// AfterPerform Optional list of after-perform scripts.
-	AfterPerform *[]string `json:"afterPerform"`
+	AfterPerform *[]string `json:"afterPerform,omitempty"`
 
 	// AfterPlan Optional list of after-plan scripts.
-	AfterPlan *[]string `json:"afterPlan"`
+	AfterPlan *[]string `json:"afterPlan,omitempty"`
 
 	// AfterRun Optional list of after-run scripts.
-	AfterRun *[]string `json:"afterRun"`
+	AfterRun *[]string `json:"afterRun,omitempty"`
 
 	// Autodeploy When set to true, stack will automatically deploy successful plans to
 	// tracked branches.
-	Autodeploy *bool `json:"autodeploy"`
+	Autodeploy *bool `json:"autodeploy,omitempty"`
 
 	// Autoretry When set to true, stack will automatically retry invalidated Pull Request Runs.
-	Autoretry *bool `json:"autoretry"`
+	Autoretry *bool `json:"autoretry,omitempty"`
 
 	// BeforeApply Optional list of before-apply scripts.
-	BeforeApply *[]string `json:"beforeApply"`
+	BeforeApply *[]string `json:"beforeApply,omitempty"`
 
 	// BeforeDestroy Optional list of before-destroy scripts.
-	BeforeDestroy *[]string `json:"beforeDestroy"`
+	BeforeDestroy *[]string `json:"beforeDestroy,omitempty"`
 
 	// BeforeInit Optional list of before-init scripts.
-	BeforeInit *[]string `json:"beforeInit"`
+	BeforeInit *[]string `json:"beforeInit,omitempty"`
 
 	// BeforePerform Optional list of before-perform scripts.
-	BeforePerform *[]string `json:"beforePerform"`
+	BeforePerform *[]string `json:"beforePerform,omitempty"`
 
 	// BeforePlan Optional list of before-plan scripts.
-	BeforePlan *[]string `json:"beforePlan"`
+	BeforePlan *[]string `json:"beforePlan,omitempty"`
 
 	// Branch Name of the branch to track.
 	Branch string `json:"branch"`
 
 	// Description Optional free-form description of the Stack.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// EnableSensitiveOutputUpload Indicates whether runs on the stack will attempt to upload sensitive output potentially needed for stack dependencies
-	EnableSensitiveOutputUpload *bool `json:"enableSensitiveOutputUpload"`
+	EnableSensitiveOutputUpload *bool `json:"enableSensitiveOutputUpload,omitempty"`
 
 	// EnableWellKnownSecretMasking Indicates whether the masking for secret is enabled for this stack.
-	EnableWellKnownSecretMasking *bool `json:"enableWellKnownSecretMasking"`
+	EnableWellKnownSecretMasking *bool `json:"enableWellKnownSecretMasking,omitempty"`
 
 	// GitSparseCheckoutPaths The list of paths that are used for sparse checkout, if any. If empty sparse checkout is not used - whole repository is checked out.
 	// Note: this field is only used if git checkout is enabled.
-	GitSparseCheckoutPaths *[]string `json:"gitSparseCheckoutPaths"`
+	GitSparseCheckoutPaths *[]string `json:"gitSparseCheckoutPaths,omitempty"`
 
 	// GithubActionDeploy When set to true, the "Deploy" action will be enabled on GitHub Checks Run (default: true).
-	GithubActionDeploy *bool `json:"githubActionDeploy"`
+	GithubActionDeploy *bool `json:"githubActionDeploy,omitempty"`
 
 	// IsDisabled When set to true, the stack will not be able to create runs.
-	IsDisabled *bool `json:"isDisabled"`
+	IsDisabled *bool `json:"isDisabled,omitempty"`
 
 	// Labels Optional list of Stack labels.
-	Labels *[]string `json:"labels"`
+	Labels *[]string `json:"labels,omitempty"`
 
 	// LocalPreviewEnabled Whether triggering local workspace based Runs on this Stack is enabled
-	LocalPreviewEnabled *bool `json:"localPreviewEnabled"`
+	LocalPreviewEnabled *bool `json:"localPreviewEnabled,omitempty"`
 
 	// Name Human-friendly, mutable stack name.
 	Name string `json:"name"`
 
 	// Namespace Namespace is the optional namespace which the repository belongs to. If not
 	// provided, the name of the linked GitHub account is used.
-	Namespace *string `json:"namespace"`
+	Namespace *string `json:"namespace,omitempty"`
 
 	// OidcAudiences Audiences the OIDC federation tokens of the stack's runs carry after the account's own, in this order: at most 5, each 1 to 255 characters of printable ASCII with no whitespace, none repeated. With any, the token's aud is a list whose first member is the account's audience; with none, aud is that one string. An update that omits it names none.
-	OidcAudiences *[]string `json:"oidcAudiences"`
+	OidcAudiences *[]string `json:"oidcAudiences,omitempty"`
 
 	// ProjectRoot Project root is the optional directory relative to the workspace root
 	// containing the entrypoint to the Stack.
-	ProjectRoot *string `json:"projectRoot"`
+	ProjectRoot *string `json:"projectRoot,omitempty"`
 
 	// ProtectFromDeletion Indicates whether deletion protection is currently "on" for the stack.
-	ProtectFromDeletion *bool `json:"protectFromDeletion"`
+	ProtectFromDeletion *bool `json:"protectFromDeletion,omitempty"`
 
 	// Provider VCS provider. GITHUB uses the account's GitHub App integration, its default when no integration is named.
 	Provider *VCSProvider `json:"provider,omitempty"`
@@ -10070,30 +10070,30 @@ type StackInput struct {
 	Repository string `json:"repository"`
 
 	// RepositoryURL Optional URL of the repository to track.
-	RepositoryURL *string `json:"repositoryURL"`
+	RepositoryURL *string `json:"repositoryURL,omitempty"`
 
 	// RunnerImage Optional runner image used to process the Run.
-	RunnerImage *string `json:"runnerImage"`
+	RunnerImage *string `json:"runnerImage,omitempty"`
 
 	// SkipVendorBinaryDownload Whether vendor binary downloads should be skipped during runs.
-	SkipVendorBinaryDownload *bool `json:"skipVendorBinaryDownload"`
+	SkipVendorBinaryDownload *bool `json:"skipVendorBinaryDownload,omitempty"`
 
 	// Space ID of the Space this Stack should be in.
-	Space *string `json:"space"`
+	Space *string `json:"space,omitempty"`
 
 	// TerraformVersion Terraform version to use. NOTE: this takes precedence over vendorConfig.terraformVersion
-	TerraformVersion *string `json:"terraformVersion"`
+	TerraformVersion *string `json:"terraformVersion,omitempty"`
 
 	// VcsIntegrationId The ID of the VCS integration used by this stack. This should only be provided if the default (account-level)
 	// integration is not being used (i.e. a space-level integration is being used).
-	VcsIntegrationId *string `json:"vcsIntegrationId"`
+	VcsIntegrationId *string `json:"vcsIntegrationId,omitempty"`
 
 	// VendorConfig Configuration which varies depending on the used vendor.
 	// All but one field should be left empty.
 	VendorConfig *StackConfigVendorInput `json:"vendorConfig,omitempty"`
 
 	// WorkerPool ID of the worker pool for the Stack to use.
-	WorkerPool *string `json:"workerPool"`
+	WorkerPool *string `json:"workerPool,omitempty"`
 }
 
 // StackIntegrationAws AWS integration - with that set up, a Stack can assume an arbitrary AWS IAM
@@ -10110,34 +10110,34 @@ type StackIntegrationAws struct {
 	AssumeRolePolicyStatement string `json:"assumeRolePolicyStatement"`
 
 	// AssumedRoleArn AWS IAM role to assume, if set.
-	AssumedRoleArn *string `json:"assumedRoleArn"`
+	AssumedRoleArn *string `json:"assumedRoleArn,omitempty"`
 
 	// DurationSeconds Duration in seconds for which the assumed role credentials should be valid.
-	DurationSeconds *int32 `json:"durationSeconds"`
+	DurationSeconds *int32 `json:"durationSeconds,omitempty"`
 
 	// ExternalID AWS external ID (works only for private workers).
-	ExternalID *string `json:"externalID"`
+	ExternalID *string `json:"externalID,omitempty"`
 
 	// GenerateCredentialsInWorker AWS credentials will be generated in the private worker.
 	GenerateCredentialsInWorker bool `json:"generateCredentialsInWorker"`
 
 	// Region AWS region.
-	Region *string `json:"region"`
+	Region *string `json:"region,omitempty"`
 }
 
 // StackIntegrationAwsCreateRequest The arguments of stackIntegrationAwsCreate not carried in the path.
 type StackIntegrationAwsCreateRequest struct {
 	// DurationSeconds AWS IAM role session duration in seconds
-	DurationSeconds *int32 `json:"durationSeconds"`
+	DurationSeconds *int32 `json:"durationSeconds,omitempty"`
 
 	// ExternalID Custom external ID (works only for private workers).
-	ExternalID *string `json:"externalID"`
+	ExternalID *string `json:"externalID,omitempty"`
 
 	// GenerateCredentialsInWorker Generate AWS credentials in the private worker. Defaults to `false`.
-	GenerateCredentialsInWorker *bool `json:"generateCredentialsInWorker"`
+	GenerateCredentialsInWorker *bool `json:"generateCredentialsInWorker,omitempty"`
 
 	// Region AWS region to select a regional AWS STS endpoint.
-	Region *string `json:"region"`
+	Region *string `json:"region,omitempty"`
 
 	// RoleArn ARN of the AWS IAM role to attach
 	RoleArn string `json:"roleArn"`
@@ -10160,7 +10160,7 @@ type StackIntegrationGcp struct {
 	// ServiceAccountEmail Email of the Google Cloud service account created for this stack, or the
 	// customer's own service account when generateCredentialsInWorker is
 	// true. Runs and tasks receive a temporary access token for this account.
-	ServiceAccountEmail *string `json:"serviceAccountEmail"`
+	ServiceAccountEmail *string `json:"serviceAccountEmail,omitempty"`
 
 	// TokenScopes The scopes of each run's access token for the service account. It is
 	// empty when the integration is not activated.
@@ -10169,7 +10169,7 @@ type StackIntegrationGcp struct {
 	// WorkloadIdentityProvider The full resource name of the customer's workload identity pool provider
 	// the worker exchanges its pool's identity through; null unless
 	// generateCredentialsInWorker is true.
-	WorkloadIdentityProvider *string `json:"workloadIdentityProvider"`
+	WorkloadIdentityProvider *string `json:"workloadIdentityProvider,omitempty"`
 }
 
 // StackIntegrationGcpCreateRequest The arguments of stackIntegrationGcpCreate not carried in the path.
@@ -10232,7 +10232,7 @@ type StackIntegrations struct {
 
 // StackLockRequest The arguments of stackLock not carried in the path.
 type StackLockRequest struct {
-	Note *string `json:"note"`
+	Note *string `json:"note,omitempty"`
 }
 
 // StackManagedStateImportRequest The arguments of stackManagedStateImport not carried in the path.
@@ -10257,7 +10257,7 @@ type StackMigrateVendorRequest struct {
 // StackOutput StackOutput represents a single stack output field.
 type StackOutput struct {
 	// Description Brief explanation of output's purpose or value.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// Id ID (name) of the output.
 	Id string `json:"id"`
@@ -10268,7 +10268,7 @@ type StackOutput struct {
 
 	// Value String representation of the value of the output. If the output is sensitive,
 	// this field is empty.
-	Value *string `json:"value"`
+	Value *string `json:"value,omitempty"`
 }
 
 // StackPage One page of a cursor-paginated list.
@@ -10427,7 +10427,7 @@ type StackVendor string
 // StackVendorMigrationInput Configuration for vendor migration. Used when migrating stacks between vendor types
 type StackVendorMigrationInput struct {
 	// Labels Labels to set on the stack after migration
-	Labels *[]string `json:"labels"`
+	Labels *[]string `json:"labels,omitempty"`
 
 	// Terragrunt Configuration options specific to Terragrunt vendor migration.
 	Terragrunt *TerragruntMigrationInput `json:"terragrunt,omitempty"`
@@ -10478,7 +10478,7 @@ type StateDownloadUrl struct {
 type StateDownloadUrlInputBody struct {
 	// Version Optional version of the state to download. When not provided, downloads
 	// the latest state. Currently not supported - will return an error if provided.
-	Version *string `json:"version"`
+	Version *string `json:"version,omitempty"`
 }
 
 // StateUploadUrl StateUploadUrl represents a pre-signed URL that can be used to upload an
@@ -10511,7 +10511,7 @@ type SubscriptionInput struct {
 	City string `json:"city"`
 
 	// CompanyName Company name
-	CompanyName *string `json:"companyName"`
+	CompanyName *string `json:"companyName,omitempty"`
 
 	// Country ISO-3166-1 alpha-2 code of the country
 	Country string `json:"country"`
@@ -10523,13 +10523,13 @@ type SubscriptionInput struct {
 	FullName string `json:"fullName"`
 
 	// State State name (US-only)
-	State *string `json:"state"`
+	State *string `json:"state,omitempty"`
 
 	// TaxIDType Tax ID type (e.g., eu_vat, us_ein)
-	TaxIDType *string `json:"taxIDType"`
+	TaxIDType *string `json:"taxIDType,omitempty"`
 
 	// TaxIDValue Tax ID value
-	TaxIDValue *string `json:"taxIDValue"`
+	TaxIDValue *string `json:"taxIDValue,omitempty"`
 
 	// ZipCode Zip code
 	ZipCode string `json:"zipCode"`
@@ -10538,7 +10538,7 @@ type SubscriptionInput struct {
 // SubscriptionUpdateV2Input defines model for SubscriptionUpdateV2Input.
 type SubscriptionUpdateV2Input struct {
 	// Addons addons that the subscription should have (can be ignored because it has not implemented yet).
-	Addons *[]BillingAddonType `json:"addons"`
+	Addons *[]BillingAddonType `json:"addons,omitempty"`
 
 	// Interval BillingCycleInterval represents the billing cycle interval for a subscription.
 	// This only applies to the V4_STARTER tier.
@@ -10552,7 +10552,7 @@ type SubscriptionUpdateV2Input struct {
 type TaskCreateRequest struct {
 	// Command Command that will be run.
 	Command            string `json:"command"`
-	SkipInitialization *bool  `json:"skipInitialization"`
+	SkipInitialization *bool  `json:"skipInitialization,omitempty"`
 }
 
 // TemplateDeploymentRef A reference to a TemplateDeployment; fetch it with GET /templates/{templateId}/deployments/{deploymentId}.
@@ -10590,7 +10590,7 @@ type TerraformOutput struct {
 	Sensitive bool `json:"sensitive"`
 
 	// Value Value of the output. Only available if it's not marked as sensitive, we don't store it otherwise.
-	Value *string `json:"value"`
+	Value *string `json:"value,omitempty"`
 }
 
 // TerraformOutputKind The concrete type, for union and interface responses.
@@ -10627,7 +10627,7 @@ type TerraformResourceKind string
 type TerraformRuntimeConfig struct {
 	// Version The version of the tool used (e.g. OpenTofu or Terraform)
 	// If the tool is CUSTOM, it's not defined.
-	Version      *string               `json:"version"`
+	Version      *string               `json:"version,omitempty"`
 	WorkflowTool TerraformWorkflowTool `json:"workflowTool"`
 }
 
@@ -10644,17 +10644,17 @@ type TerraformWorkflowTool string
 
 // TerragruntMigrationInput Configuration options specific to Terragrunt vendor migration.
 type TerragruntMigrationInput struct {
-	TerragruntVersion *string `json:"terragruntVersion"`
+	TerragruntVersion *string `json:"terragruntVersion,omitempty"`
 }
 
 // TerragruntRuntimeConfig defines model for TerragruntRuntimeConfig.
 type TerragruntRuntimeConfig struct {
 	// PrefixResourceNamesWithModuleName Controls whether module names are prefixed to resource and output keys for non-run-all stacks.
 	// Has no effect when useRunAll is enabled (always prefixes in that case).
-	PrefixResourceNamesWithModuleName *bool `json:"prefixResourceNamesWithModuleName"`
+	PrefixResourceNamesWithModuleName *bool `json:"prefixResourceNamesWithModuleName,omitempty"`
 
 	// TerraformVersion The version of the tool used by Terragrunt (e.g. OpenTofu or Terraform).
-	TerraformVersion *string `json:"terraformVersion"`
+	TerraformVersion *string `json:"terraformVersion,omitempty"`
 
 	// TerragruntVersion The Terragrunt version used.
 	TerragruntVersion string `json:"terragruntVersion"`
@@ -10703,7 +10703,7 @@ type TofuWorkspace struct {
 	IsLocked bool `json:"isLocked"`
 
 	// LockedBy Who triggered the run that holds the workspace's lock, as the run's triggeredBy names them; the oldest holder's while planning runs share the lock. Null while the workspace is free.
-	LockedBy *string `json:"lockedBy"`
+	LockedBy *string `json:"lockedBy,omitempty"`
 
 	// Name Name of the workspace; the stack's default workspace is named default.
 	Name string `json:"name"`
@@ -10773,7 +10773,7 @@ type User struct {
 	SecurityKeys []SecurityKey `json:"securityKeys"`
 
 	// Since Timestamp of the first login, only populated for human users.
-	Since *int32 `json:"since"`
+	Since *int32 `json:"since,omitempty"`
 
 	// Teams Team names which the user has access to.
 	Teams []string `json:"teams"`
@@ -10984,10 +10984,10 @@ type VCSCheckOptions struct {
 // VCSCheckOptionsInput Input for configuring additional VCS check options.
 type VCSCheckOptionsInput struct {
 	// IndividualFailuresOnly When true, individual check runs are only sent when a run reaches a non-success terminal state.
-	IndividualFailuresOnly *bool `json:"individualFailuresOnly"`
+	IndividualFailuresOnly *bool `json:"individualFailuresOnly,omitempty"`
 
 	// IndividualSkipUnchanged When true, individual check runs are only sent for runs that plan changes; runs with no changes are skipped (failures are still sent).
-	IndividualSkipUnchanged *bool `json:"individualSkipUnchanged"`
+	IndividualSkipUnchanged *bool `json:"individualSkipUnchanged,omitempty"`
 }
 
 // VCSDeliveriesOutput defines model for VCSDeliveriesOutput.
@@ -11022,8 +11022,8 @@ type VCSDeliveryConnection struct {
 
 // VCSDeliverySearchInput Search paging in newest-received order. Page size defaults to 20 and is clamped to 1 through 100.
 type VCSDeliverySearchInput struct {
-	After         *string                   `json:"after"`
-	First         *int32                    `json:"first"`
+	After         *string                   `json:"after,omitempty"`
+	First         *int32                    `json:"first,omitempty"`
 	RequestedPage *SearchQueryRequestedPage `json:"requestedPage,omitempty"`
 }
 
@@ -11099,7 +11099,7 @@ type VCSIntegrationTestResultMetadata struct {
 
 	// Permissions Missing permissions by name; reason states each required level.
 	Permissions []string                                  `json:"permissions"`
-	Reason      *string                                   `json:"reason"`
+	Reason      *string                                   `json:"reason,omitempty"`
 	WebHooks    *VCSIntegrationTestResultMetadataWebhooks `json:"webHooks,omitempty"`
 }
 
@@ -11168,7 +11168,7 @@ type Version struct {
 
 	// DownloadLink Link to the source code to download the version. Will only work for ACTIVE
 	// versions.
-	DownloadLink *string `json:"downloadLink"`
+	DownloadLink *string `json:"downloadLink,omitempty"`
 
 	// Id Unique ID of the Version.
 	Id string `json:"id"`
@@ -11176,7 +11176,7 @@ type Version struct {
 	// LastPulledAt LastPulledAt is unix timestamp (in seconds) at which this version was most recently
 	// downloaded. Null if the version has never been pulled. For shared or public modules
 	// this timestamp reflects usage across all consumers, not just the requesting account.
-	LastPulledAt *int32 `json:"lastPulledAt"`
+	LastPulledAt *int32 `json:"lastPulledAt,omitempty"`
 
 	// Metadata ModuleRepositoryMetadata represents the entire module repository metadata.
 	Metadata *ModuleRepositoryMetadata `json:"metadata,omitempty"`
@@ -11188,7 +11188,7 @@ type Version struct {
 	Module VersionModuleInfo `json:"module"`
 
 	// Notes User-provided notes associated with the version.
-	Notes *string `json:"notes"`
+	Notes *string `json:"notes,omitempty"`
 
 	// Number Number of the version conforming to the semantic versioning scheme
 	// (major, minor, patch).
@@ -11204,19 +11204,19 @@ type Version struct {
 	State VersionState `json:"state"`
 
 	// TriggeredBy The user who manually triggered this Version, if any.
-	TriggeredBy *string `json:"triggeredBy"`
+	TriggeredBy *string `json:"triggeredBy,omitempty"`
 
 	// VersionCount Terraform versions tested for this version.
 	VersionCount int32 `json:"versionCount"`
 
 	// YankNote Note associated with the version when it was marked as "bad", if it has
-	YankNote *string `json:"yankNote"`
+	YankNote *string `json:"yankNote,omitempty"`
 
 	// Yanked Indicates whether the version has been marked as "bad".
 	Yanked bool `json:"yanked"`
 
 	// YankedBy Login of the user who marked the version as "bad", if it has been marked
-	YankedBy *string `json:"yankedBy"`
+	YankedBy *string `json:"yankedBy,omitempty"`
 }
 
 // VersionModuleInfo Contains information about the module that a version was created from.
@@ -11263,17 +11263,17 @@ type WebhooksIntegrationInput struct {
 	Endpoint string `json:"endpoint"`
 
 	// RetryOnFailure whether to retry the webhook in case of failure. Defaults to `false`.
-	RetryOnFailure *bool `json:"retryOnFailure"`
+	RetryOnFailure *bool `json:"retryOnFailure,omitempty"`
 
 	// Secret Secret to count SHA1
-	Secret *string `json:"secret"`
+	Secret *string `json:"secret,omitempty"`
 }
 
 // Worker Worker represents a single worker in the WorkerPool.
 type Worker struct {
 	// AvailableAt Unix timestamp when the worker last became available (idle).
 	// Used by autoscalers to determine idle-time for scale-down decisions.
-	AvailableAt *int32 `json:"availableAt"`
+	AvailableAt *int32 `json:"availableAt,omitempty"`
 
 	// Busy Busy indicates whether the Worker is currently processing work (a run or an Intent task).
 	Busy bool `json:"busy"`
@@ -11288,7 +11288,7 @@ type Worker struct {
 	Id string `json:"id"`
 
 	// Metadata Metadata associated with the worker.
-	Metadata *string      `json:"metadata"`
+	Metadata *string      `json:"metadata,omitempty"`
 	Status   WorkerStatus `json:"status"`
 }
 
@@ -11323,11 +11323,11 @@ type WorkerPool struct {
 	Deleted bool `json:"deleted"`
 
 	// Description Optional description of the WorkerPool, supports markdown.
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// DriftDetectionRunLimit Maximum number of drift detection runs that can be scheduled on this worker pool.
 	// If null or set to negative value, there is no limit.
-	DriftDetectionRunLimit *int32 `json:"driftDetectionRunLimit"`
+	DriftDetectionRunLimit *int32 `json:"driftDetectionRunLimit,omitempty"`
 
 	// Id Globally unique, immutable ID of the WorkerPool.
 	Id string `json:"id"`
@@ -11371,7 +11371,7 @@ type WorkerPool struct {
 	// default when the pool has no override. When raising this, also raise
 	// the launcher's workspace initialization timeout on the pool's workers, otherwise the worker
 	// stops downloading source before this deadline is reached.
-	PreparingTimeoutSeconds *int32 `json:"preparingTimeoutSeconds"`
+	PreparingTimeoutSeconds *int32 `json:"preparingTimeoutSeconds,omitempty"`
 
 	// Scans List of scans using this WorkerPool.
 	Scans []WorkerPoolScanReference `json:"scans"`
@@ -11426,24 +11426,24 @@ type WorkerPoolCreateRequest struct {
 	CertificateSigningRequest string `json:"certificateSigningRequest"`
 
 	// Description description of the worker pool
-	Description *string `json:"description"`
+	Description *string `json:"description,omitempty"`
 
 	// DriftDetectionRunLimit Limit of how many concurrent drift detection runs are allowed per worker pool
-	DriftDetectionRunLimit *int32 `json:"driftDetectionRunLimit"`
+	DriftDetectionRunLimit *int32 `json:"driftDetectionRunLimit,omitempty"`
 
 	// Identity The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
 	Identity *WorkerPoolIdentity `json:"identity,omitempty"`
-	Labels   *[]string           `json:"labels"`
+	Labels   *[]string           `json:"labels,omitempty"`
 
 	// Management Immutable Kubernetes resource identity; carrying it grants no permission.
 	Management *WorkerPoolManagement `json:"management,omitempty"`
 
 	// Name name of the worker pool
 	Name                    string `json:"name"`
-	PreparingTimeoutSeconds *int32 `json:"preparingTimeoutSeconds"`
+	PreparingTimeoutSeconds *int32 `json:"preparingTimeoutSeconds,omitempty"`
 
 	// Space ID (slug) of the space the worker pool is in
-	Space *string `json:"space"`
+	Space *string `json:"space,omitempty"`
 }
 
 // WorkerPoolIdentity The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
@@ -11503,18 +11503,18 @@ type WorkerPoolScanReference struct {
 
 // WorkerPoolUpdateRequest The arguments of workerPoolUpdate not carried in the path.
 type WorkerPoolUpdateRequest struct {
-	Description            *string `json:"description"`
-	DriftDetectionRunLimit *int32  `json:"driftDetectionRunLimit"`
+	Description            *string `json:"description,omitempty"`
+	DriftDetectionRunLimit *int32  `json:"driftDetectionRunLimit,omitempty"`
 
 	// Identity The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
 	Identity *WorkerPoolIdentity `json:"identity,omitempty"`
-	Labels   *[]string           `json:"labels"`
+	Labels   *[]string           `json:"labels,omitempty"`
 
 	// Management Immutable Kubernetes resource identity; carrying it grants no permission.
 	Management              *WorkerPoolManagement `json:"management,omitempty"`
 	Name                    string                `json:"name"`
-	PreparingTimeoutSeconds *int32                `json:"preparingTimeoutSeconds"`
-	Space                   *string               `json:"space"`
+	PreparingTimeoutSeconds *int32                `json:"preparingTimeoutSeconds,omitempty"`
+	Space                   *string               `json:"space,omitempty"`
 }
 
 // WorkerPoolUser WorkerPoolUser represents a user (module or stacks) of the worker pool.
@@ -11554,17 +11554,17 @@ type WorkerUsage struct {
 
 	// ConcurrencyAtContractedPercentile Concurrency at the percentile the contract bills on (contractedPercentile).
 	// Null when the contract has no percentile, matching contractedPercentile.
-	ConcurrencyAtContractedPercentile *int32 `json:"concurrencyAtContractedPercentile"`
+	ConcurrencyAtContractedPercentile *int32 `json:"concurrencyAtContractedPercentile,omitempty"`
 
 	// ContractedLimit The account's private worker limit: the lower of the organization's
 	// private-workers limit and the account's own ceiling. Null when neither
 	// bounds it, including while billing is off. Past cycles also use this
 	// current value, which may differ from the limit in effect during that cycle.
-	ContractedLimit *int32 `json:"contractedLimit"`
+	ContractedLimit *int32 `json:"contractedLimit,omitempty"`
 
 	// ContractedPercentile Billed percentile in the current contract, such as 95. Null, since the
 	// private-workers entitlement bills no percentile.
-	ContractedPercentile *int32           `json:"contractedPercentile"`
+	ContractedPercentile *int32           `json:"contractedPercentile,omitempty"`
 	Cycle                WorkerUsageCycle `json:"cycle"`
 
 	// MultiAccountContract True when contractedLimit is the organization's limit rather than this
@@ -11615,7 +11615,7 @@ type WorkerUsageInput struct {
 	// the current cycle to date; 1 selects the most recent completed cycle.
 	// A value that is not the `cyclesAgo` of one of `selectableCycles` is
 	// refused.
-	CyclesAgo *int32 `json:"cyclesAgo"`
+	CyclesAgo *int32 `json:"cyclesAgo,omitempty"`
 }
 
 // Cursor defines model for Cursor.
