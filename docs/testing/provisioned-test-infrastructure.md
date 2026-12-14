@@ -392,19 +392,9 @@ and records what the run requests and every rule it breaks under
 
 | Bound | What is checked | When | On a violation |
 |---|---|---|---|
-| `parallelism` | the stage engine runs at most `min(parallelism, worker pool clouds)` clouds at once; no flag or setting raises it | during the run | cannot occur: nothing asks for more |
-| `ttlMinutes` | `provisionSeconds + readinessSeconds + cleanupSeconds` is at most `ttlMinutes × 60`; `--job-timeout-minutes` is at least `ttlMinutes`, and is required where `GITHUB_ACTIONS` is `true` | preflight | preflight fails; nothing is applied |
+| `ttlMinutes` | `provisionSeconds + readinessSeconds + cleanupSeconds` is at most `ttlMinutes × 60`; `--job-timeout-minutes` is at least `ttlMinutes`, and is required where `GITHUB_ACTIONS` is `true`; the capability-profiles matrix gives the job `ttlMinutes` plus `cleanupSeconds`, rounded up to a minute | preflight | preflight fails; nothing is applied |
 | `vcpus` | the vCPUs each cloud's cluster inputs declare are at most the bound, on every cloud that declares a count (aws declares none); the quota headroom is at least the bound | preflight | preflight fails; nothing is applied |
-| `vcpus` | the vCPUs the run's instances run on each cloud are at most the bound | during the run, once every cluster is ready and after each capability profile | the run fails and tears down as after any failure |
 | `poolCapacity` | the sum of each cloud's pools' capacities is at most the bound | preflight | preflight fails; nothing is applied |
-| `provisionSeconds` | bounds each Terraform stage's apply | during the run | the stage fails and the run tears down |
-| `readinessSeconds` | bounds the wait for the deployment and the clusters to serve | during the run | the run fails and tears down |
-| `cleanupSeconds` | bounds the teardown; the last capability profile starts at least this long before the run expires | during the run | the teardown fails and the reaper takes what remains |
-
-No run composition calls the checks made during the run yet: the stage
-engine applies `provisionSeconds` and the `parallelism` limit, and
-`CheckRunning`, `Deadline` and the readiness and cleanup limits get their
-callers with the run's composition and teardown.
 
 #### Concurrent total
 

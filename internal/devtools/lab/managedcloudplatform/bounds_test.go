@@ -15,11 +15,6 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
-// documentedJobTimeout is the managed-cloud-platform job's timeout that
-// docs/testing/cross-cloud-workers.md states: the TTL with time for the
-// cleanup after it.
-const documentedJobTimeout = 330
-
 // bounds are the committed values of every cloud hosting environment.
 func bounds() capabilityprofile.Bounds {
 	return capabilityprofile.Bounds{
@@ -34,7 +29,7 @@ func within() managedcloudplatform.Request {
 		WorkerPoolClouds:  []string{"aws", "azure", "gcp"},
 		PoolCapacity:      map[string]int{"aws": 4, "azure": 1, "gcp": 3},
 		DeclaredVCPUs:     map[string]int{"azure": 16, "gcp": 8},
-		JobTimeoutMinutes: documentedJobTimeout,
+		JobTimeoutMinutes: bounds().JobTimeoutMinutes(),
 		InWorkflow:        true,
 	}
 }
@@ -124,9 +119,9 @@ func committedEnvironments(t *testing.T) []capabilityprofile.Environment {
 }
 
 // Each committed cloud hosting environment passes its own bounds with the
-// timeout the workflow's capability-profiles matrix gives its job and with
-// the documented one, as a workflow job whose clusters declare the most
-// the bounds allow.
+// timeout the workflow's capability-profiles matrix gives its job, the TTL
+// and then the cleanup bound, as a workflow job whose clusters declare the
+// most the bounds allow.
 func TestUnitCheckBoundsAcceptsTheCommittedHostingEnvironments(t *testing.T) {
 	c, err := capabilityprofile.Load()
 	if err != nil {
@@ -143,14 +138,15 @@ func TestUnitCheckBoundsAcceptsTheCommittedHostingEnvironments(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		timeouts := []int{documentedJobTimeout}
-		for _, job := range matrix["include"] {
-			timeouts = append(timeouts, job.Timeout)
-		}
-		if len(timeouts) == 1 {
+		jobs := matrix["include"]
+		if len(jobs) == 0 {
 			t.Errorf("%s: the matrix lists no job", e.Name)
 		}
-		for _, timeout := range timeouts {
+		for _, job := range jobs {
+			timeout := job.Timeout
+			if want := m.Bounds.TTLMinutes + (m.Bounds.CleanupSeconds+59)/60; timeout != want {
+				t.Errorf("%s: the matrix gives %s a job of %d minutes; want the TTL and the cleanup bound, %d", e.Name, job.CapabilityProfile, timeout, want)
+			}
 			r := managedcloudplatform.Request{
 				WorkerPoolClouds: m.WorkerPoolClouds, PoolCapacity: map[string]int{}, DeclaredVCPUs: map[string]int{},
 				JobTimeoutMinutes: timeout, InWorkflow: true,
