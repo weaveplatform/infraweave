@@ -107,6 +107,8 @@ jobs:
           git status --short
 
       - name: Move the acceptance images to their newest releases
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # pin <image> <Docker Hub repository> <release tag pattern> [tag
