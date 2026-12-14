@@ -607,7 +607,10 @@ func cloudRunSettings(s RunSettings, platform capabilityprofile.Infrastructure) 
 	for _, f := range []struct {
 		flag string
 		set  bool
-	}{{"--cloud-inputs", len(s.CloudInputs) > 0}, {"--worker-artifacts", s.WorkerArtifacts != ""}, {"--server-image", s.ServerImage != ""},
+	}{
+		{"--cloud-inputs", len(s.CloudInputs) > 0},
+		{"--worker-artifacts", s.WorkerArtifacts != ""},
+		{"--server-image", s.ServerImage != ""},
 		{"--job-timeout-minutes", s.JobTimeoutMinutes != 0},
 	} {
 		if f.set {
