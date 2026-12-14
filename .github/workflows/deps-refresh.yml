@@ -253,6 +253,12 @@ jobs:
               "https://github.com/opentofu/opentofu/releases/download/v$previous_tofu/tofu_${previous_tofu}_SHA256SUMS"
           fi
 
+      # A new oapi-codegen, module or tool changes what make generate writes,
+      # and the gate's generated-code check refuses a refresh PR that leaves
+      # the committed output stale.
+      - name: Regenerate the generated code
+        run: make generate
+
       - name: Open or update the refresh PR
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
