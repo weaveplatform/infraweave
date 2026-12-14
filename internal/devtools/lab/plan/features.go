@@ -138,3 +138,36 @@ func (f feature) runs(s capabilityprofile.Definition, p *capabilityprofile.Place
 
 // repoPath is the feature's path relative to the repository.
 func (f feature) repoPath() string { return path.Join(AcceptanceDir, f.path) }
+
+// Features are a checkout's parsed feature files, each gherkin feature
+// scenario placed as the plan places it.
+type Features struct {
+	files     []feature
+	placement *capabilityprofile.Placement
+}
+
+// ReadFeatures parses every feature file under AcceptanceDir/features of
+// the checkout at root and places its gherkin feature scenarios by p.
+func ReadFeatures(root string, p *capabilityprofile.Placement) (*Features, error) {
+	files, err := readFeatures(root, p)
+	if err != nil {
+		return nil, err
+	}
+	return &Features{files: files, placement: p}, nil
+}
+
+// RunBy returns the repository paths of the feature files of which d runs
+// a gherkin feature scenario, in the order they were read.
+func (f *Features) RunBy(d capabilityprofile.Definition) ([]string, error) {
+	var out []string
+	for _, file := range f.files {
+		runs, err := file.runs(d, f.placement)
+		if err != nil {
+			return nil, err
+		}
+		if runs {
+			out = append(out, file.repoPath())
+		}
+	}
+	return out, nil
+}

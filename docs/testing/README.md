@@ -310,6 +310,26 @@ selects it; no path joins a map. Each confirmed miss opens a
 the open one. Nothing reruns on
 a schedule to look for misses.
 
+**A scheduled run decides from its capability profile file.** A
+capability profile that never runs on a pull request runs on its
+schedule only when one of its inputs changed since its last pass on
+`main`; a run from another branch, such as a `cloud-run/` branch, is
+never that pass. `infraweave-lab changed --hosting-environment <name>
+--capability-profile <name>` derives the inputs, so no workflow lists
+them: the capability profile's files (its YAML, its hosting
+environment's `environment.yaml` and the gherkin placement), its
+Terraform roots and the local modules they source, the feature files it
+runs, what its test binaries, its provisioned test infrastructure's
+packages and the binaries it runs link, `go.mod` and `go.sum`, and what
+`main` recorded its test binaries reading. Each reason names the changed
+path and the rule that derived it. The rules over-select: a change to
+anything a shipped binary links runs the job, so "if changed" means that
+nothing that ships and nothing that tests it changed. `ci.Check`'s
+`scheduled-derived` rule holds every scheduled `changed` step to the
+form; only postgres-next, stress and `vendors-upstream`, which have no
+capability profile file, list their inputs by hand. The rules are in
+[infraweave-lab.md](infraweave-lab.md#infraweave-lab-changed).
+
 ## The gate
 
 A pull request's run is the only gating run. `main` has no ruleset, so
@@ -453,8 +473,9 @@ catalogue.
 - **Nightly.** Only what pull requests never run: the VCS providers
   (`vcs-provider-integration.yml`), the newest tool releases (`vendors-upstream.yml`) and
   postgres-next (`nightly.yml`). Each starts only when something it
-  covers changed since its last pass, and otherwise reports that it had
-  nothing to run. The VCS providers' run feeds `main`'s coverage
+  covers changed since its last pass on `main`, and otherwise reports
+  that it had nothing to run. What the VCS providers cover is derived
+  from their capability profile file; the other two list it by hand. The VCS providers' run feeds `main`'s coverage
   baseline.
 - **Weekly, before each release, and on dispatch.** The cloud hosting
   environments' capability profiles: `object-storage-drivers`,
@@ -462,8 +483,8 @@ catalogue.
   `cross-cloud-workers`, and `deployed-server-journeys` and
   `vcs-provider-integration` on the clouds. "Approved" means a maintainer
   approves the run once in its GitHub environment. The weekly run is
-  skipped when nothing a capability profile covers changed since its last
-  pass; a pre-release or dispatched run always runs. Before a release a
+  skipped when no input its capability profile file derives changed
+  since its last pass on `main`; a pre-release or dispatched run always runs. Before a release a
   maintainer dispatches them on `main`; each run posts the commit status
   `cloud/<capability profile>` on the commit it tested, and a
   `release-check` job, not built yet, holds release-please's pull request

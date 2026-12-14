@@ -14,6 +14,9 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/changed"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 const (
@@ -36,6 +39,14 @@ type world struct {
 
 	ghErr, catErr, diffErr, goErr, planErr, artifactsErr, zipErr error
 	ghCalls                                                      []string
+
+	// root, catalog, graph and reads are what a capability profile's
+	// inputs derive from.
+	root                                    string
+	catalog                                 *capabilityprofile.Catalog
+	graph                                   *graph.Graph
+	reads                                   *selection.Maps
+	catalogErr, graphErr, rootErr, readsErr error
 }
 
 func (w *world) tools() changed.Tools {
@@ -74,6 +85,10 @@ func (w *world) tools() changed.Tools {
 			}
 			return w.plan, w.planErr
 		},
+		Catalog:  func() (*capabilityprofile.Catalog, error) { return w.catalog, w.catalogErr },
+		Graph:    func(context.Context) (*graph.Graph, error) { return w.graph, w.graphErr },
+		Checkout: func() (string, error) { return w.root, w.rootErr },
+		Reads:    func(context.Context) (*selection.Maps, error) { return w.reads, w.readsErr },
 	}
 }
 
@@ -82,9 +97,9 @@ func (w *world) tools() changed.Tools {
 func passing() *world {
 	return &world{
 		runs: `{"workflow_runs": [
-			{"id": 30, "head_sha": "3333333333333333333333333333333333333333", "html_url": "https://example.test/runs/30"},
-			{"id": 25, "head_sha": "2222222222222222222222222222222222222222", "html_url": "https://example.test/runs/25"},
-			{"id": 20, "head_sha": "` + passCommit + `", "html_url": "https://example.test/runs/20"}]}`,
+			{"id": 30, "head_branch": "main", "head_sha": "3333333333333333333333333333333333333333", "html_url": "https://example.test/runs/30"},
+			{"id": 25, "head_branch": "main", "head_sha": "2222222222222222222222222222222222222222", "html_url": "https://example.test/runs/25"},
+			{"id": 20, "head_branch": "main", "head_sha": "` + passCommit + `", "html_url": "https://example.test/runs/20"}]}`,
 		jobs: map[int64]string{
 			25: `{"jobs": [{"name": "postgres-next (core)", "conclusion": "success"}, {"name": "postgres-next (native)", "conclusion": "failure"}]}`,
 			20: `{"jobs": [{"name": "changed since the last pass", "conclusion": "success"},
@@ -131,14 +146,14 @@ func TestUnitLastPassIsTheNewestRunInWhichEveryLegOfTheJobPassed(t *testing.T) {
 
 func TestUnitAJobWithNoPassOrNoLookupRuns(t *testing.T) {
 	for name, w := range map[string]*world{
-		"no pass":        {runs: `{"workflow_runs": [{"id": 5}]}`, jobs: map[int64]string{5: `{"jobs": [{"name": "postgres-next (core)", "conclusion": "skipped"}]}`}},
-		"no job":         {runs: `{"workflow_runs": [{"id": 5}]}`, jobs: map[int64]string{5: `{"jobs": []}`}},
+		"no pass":        {runs: `{"workflow_runs": [{"id": 5, "head_branch": "main"}]}`, jobs: map[int64]string{5: `{"jobs": [{"name": "postgres-next (core)", "conclusion": "skipped"}]}`}},
+		"no job":         {runs: `{"workflow_runs": [{"id": 5, "head_branch": "main"}]}`, jobs: map[int64]string{5: `{"jobs": []}`}},
 		"runs fail":      {ghErr: errFake},
 		"runs undecoded": {runs: "not json"},
-		"jobs fail":      {runs: `{"workflow_runs": [{"id": 6}]}`},
-		"jobs undecoded": {runs: `{"workflow_runs": [{"id": 5}]}`, jobs: map[int64]string{5: "not json"}},
+		"jobs fail":      {runs: `{"workflow_runs": [{"id": 6, "head_branch": "main"}]}`},
+		"jobs undecoded": {runs: `{"workflow_runs": [{"id": 5, "head_branch": "main"}]}`, jobs: map[int64]string{5: "not json"}},
 	} {
-		d, err := changed.Decide(t.Context(), settings(), w.tools())
+		d, err := changed.Run(t.Context(), settings(), w.tools())
 		if err != nil || !d.Run || d.Pass != nil || len(d.Reasons) != 1 {
 			t.Errorf("%s: %+v, %v; want a run without a pass", name, d, err)
 		}
@@ -152,7 +167,7 @@ func TestUnitNothingCoveredChangedSinceTheLastPassSkips(t *testing.T) {
 	s := settings()
 	s.Paths = []string{"test/deps/images.go", "deploy/"}
 	s.ParallelJobPartitions = []string{"runs"}
-	d, err := changed.Decide(t.Context(), s, w.tools())
+	d, err := changed.Run(t.Context(), s, w.tools())
 	if err != nil || d.Run || d.Pass == nil || d.Pass.Run != 20 || len(d.Reasons) != 0 {
 		t.Errorf("Decide = %+v, %v; want nothing to run", d, err)
 	}
@@ -188,7 +203,7 @@ func TestUnitEachCoveredChangeRuns(t *testing.T) {
 		if c.edit != nil {
 			c.edit(&s, w)
 		}
-		d, err := changed.Decide(t.Context(), s, w.tools())
+		d, err := changed.Run(t.Context(), s, w.tools())
 		if err != nil || !d.Run || len(d.Reasons) != 1 || !strings.Contains(d.Reasons[0], c.want) {
 			t.Errorf("%s: %+v, %v; want a run naming %q", name, d, err, c.want)
 		}
@@ -210,7 +225,7 @@ func TestUnitPartitionsMatchASelectedParallelJobPartition(t *testing.T) {
 		w.changed = []string{"test/acceptance/features/core/a.feature"}
 		s := settings()
 		s.Packages, s.ParallelJobPartitions = nil, c.partitions
-		d, err := changed.Decide(t.Context(), s, w.tools())
+		d, err := changed.Run(t.Context(), s, w.tools())
 		if err != nil || d.Run != (c.want != nil) || !slices.Equal(d.Reasons, c.want) {
 			t.Errorf("%s: %+v, %v; want reasons %q", name, d, err, c.want)
 		}
@@ -269,7 +284,7 @@ func TestUnitInputsRunOnlyWhenTheyDifferFromTheLastPasss(t *testing.T) {
 			c.w(w)
 		}
 		s := changed.Settings{Workflow: "nightly.yml", Job: "vendors-upstream", Inputs: c.file}
-		d, err := changed.Decide(t.Context(), s, w.tools())
+		d, err := changed.Run(t.Context(), s, w.tools())
 		if err != nil || d.Run != (c.want != "") || c.want != "" && !strings.Contains(strings.Join(d.Reasons, "; "), c.want) {
 			t.Errorf("%s: %+v, %v; want %q", name, d, err, c.want)
 		}
@@ -292,7 +307,7 @@ func TestUnitWhatCannotBeComparedRuns(t *testing.T) {
 		w := passing()
 		s := settings()
 		c.edit(&s, w)
-		d, err := changed.Decide(t.Context(), s, w.tools())
+		d, err := changed.Run(t.Context(), s, w.tools())
 		if err != nil || !d.Run || d.Pass == nil || !strings.Contains(strings.Join(d.Reasons, "; "), c.want) {
 			t.Errorf("%s: %+v, %v; want a run naming %q", name, d, err, c.want)
 		}
@@ -308,7 +323,7 @@ func TestUnitSettingsMustNameAJobAndWhatItCovers(t *testing.T) {
 		"absolute":      {Workflow: "nightly.yml", Job: "stress", Paths: []string{"/etc/"}},
 		"empty pattern": {Workflow: "nightly.yml", Job: "stress", Paths: []string{""}},
 	} {
-		if _, err := changed.Decide(t.Context(), s, passing().tools()); !errors.Is(err, changed.ErrSettings) {
+		if _, err := changed.Run(t.Context(), s, passing().tools()); !errors.Is(err, changed.ErrSettings) {
 			t.Errorf("%s: %v, want ErrSettings", name, err)
 		}
 	}

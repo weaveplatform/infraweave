@@ -41,6 +41,7 @@ const (
 	RuleProvisionedCleanup    = "provisioned-cleanup"
 	RuleMissReport            = "miss-report"
 	RuleScheduledGated        = "scheduled-gated"
+	RuleScheduledDerived      = "scheduled-derived"
 	RuleJobNames              = "job-names"
 )
 
@@ -61,6 +62,9 @@ type config struct {
 	// scheduleExempt are scheduled workflows that run tests without a
 	// changed job: none has a capability profile file yet.
 	scheduleExempt []string
+	// handListed are the scheduled workflows whose changed steps may list
+	// their inputs by hand: their runs have no catalogue row yet.
+	handListed []string
 	// unsettled are workflows whose job names and hand-written lists stay
 	// until the capability profile files give their runs a row.
 	unsettled []string
@@ -126,6 +130,12 @@ var pullRequestWorkflows = []string{"dependency-review.yml", "pr-title-validatio
 // capability profile file. A workflow that goes takes its entry with it.
 var scheduleExempt = []string{"objectstore-cloud.yml"}
 
+// handListed are the scheduled workflows whose changed steps list their
+// inputs by hand, because their runs have no catalogue row: nightly.yml's
+// next-PostgreSQL and stress runs and vendors-upstream.yml's release
+// index run. A workflow whose runs gain a row leaves the list.
+var handListed = []string{"nightly.yml", "vendors-upstream.yml"}
+
 // unsettledWorkflows keep their job names and their hand-written matrices
 // until the catalogue of capability profiles gives their runs a row:
 // nightly.yml's next-PostgreSQL and stress runs and vendors-upstream.yml's
@@ -141,7 +151,7 @@ func defaultConfig(c *capabilityprofile.Catalog) config {
 	return config{
 		catalog: c, gateJobs: plan.GateJobs, planOutputs: append(slices.Clone(plan.OutputNames), "image-matrix"),
 		ownWorkflows: plan.OwnWorkflows, pullRequestWorkflows: pullRequestWorkflows, scheduleExempt: scheduleExempt,
-		unsettled: unsettledWorkflows, timingsWorkflows: []string{scheduledLocalWorkflow},
+		handListed: handListed, unsettled: unsettledWorkflows, timingsWorkflows: []string{scheduledLocalWorkflow},
 		versionControlProviders: lab.VersionControlProviders(), testedWorkflows: testedWorkflows, exact: gateExact,
 	}
 }
@@ -168,6 +178,7 @@ var rules = []rule{
 	{RuleProvisionedCleanup, provisionedCleanup},
 	{RuleMissReport, missReport},
 	{RuleScheduledGated, scheduledGated},
+	{RuleScheduledDerived, scheduledDerived},
 	{RuleJobNames, jobNames},
 }
 
@@ -1409,4 +1420,73 @@ func jobNames(w *Workflows, cfg *config) []Finding {
 var SavedCaches = map[string]string{
 	"go-cache-v1-${{ matrix.kind }}-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}": "${{ steps.unpack.outputs.build }}",
 	"go-modules-v1-${{ runner.os }}-${{ hashFiles('go.sum') }}":                            "${{ steps.unpack.outputs.downloads }}",
+}
+
+var (
+	handListedFlag   = regexp.MustCompile(`--(packages|paths|parallel-job-partitions)\b`)
+	anyProfileFlag   = regexp.MustCompile(`--capability-profile\b`)
+	anyHostingFlag   = regexp.MustCompile(`--hosting-environment\b`)
+	variableSelector = regexp.MustCompile(`--(hosting-environment|capability-profile) "?\$`)
+)
+
+// scheduledDerived holds a scheduled run's changed step to deriving its
+// inputs from the catalogue: a step that names a capability profile names
+// its hosting environment too, a pair the catalogue holds when both are
+// literal, and lists no input by hand. A changed step without the pair is
+// allowed only in a workflow of handListed, each of which must exist and
+// hold one.
+func scheduledDerived(w *Workflows, cfg *config) []Finding {
+	var fs findings
+	handSteps := map[string]bool{}
+	for _, wf := range w.Files {
+		if !wf.Triggers["schedule"] {
+			continue
+		}
+		for _, j := range wf.Jobs {
+			for _, s := range j.Steps {
+				if !labChanged.MatchString(s.Run) {
+					continue
+				}
+				if !anyProfileFlag.MatchString(s.Run) && !anyHostingFlag.MatchString(s.Run) {
+					handSteps[wf.File] = true
+					if !slices.Contains(cfg.handListed, wf.File) {
+						fs.add(wf.File, j.ID, "a changed step lists its inputs by hand, not by --hosting-environment and --capability-profile")
+					}
+					continue
+				}
+				derivedStep(&fs, cfg, wf.File, j.ID, s.Run)
+			}
+		}
+	}
+	for _, file := range cfg.handListed {
+		switch {
+		case w.File(file) == nil:
+			fs.add(file, "", "handListed names %s, which does not exist", file)
+		case !handSteps[file]:
+			fs.add(file, "", "handListed names %s, which holds no scheduled changed step that lists its inputs by hand", file)
+		}
+	}
+	return fs
+}
+
+// derivedStep holds one changed step that names a capability profile.
+func derivedStep(fs *findings, cfg *config, file, job, run string) {
+	if !anyProfileFlag.MatchString(run) || !anyHostingFlag.MatchString(run) {
+		fs.add(file, job, "a changed step names --hosting-environment and --capability-profile together")
+		return
+	}
+	if m := handListedFlag.FindStringSubmatch(run); m != nil {
+		fs.add(file, job, "a changed step that derives its inputs also lists --%s by hand", m[1])
+	}
+	if variableSelector.MatchString(run) {
+		return
+	}
+	hosting, profile := literalHosting.FindStringSubmatch(run), literalProfile.FindStringSubmatch(run)
+	if hosting == nil || profile == nil {
+		fs.add(file, job, "a changed step names a capability profile that is neither literal nor a variable")
+		return
+	}
+	if _, err := cfg.catalog.Definition(hosting[1], profile[1]); err != nil {
+		fs.add(file, job, "a changed step names %s/%s, which the catalogue does not hold", hosting[1], profile[1])
+	}
 }

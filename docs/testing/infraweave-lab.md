@@ -1560,8 +1560,36 @@ job runs only when something it covers changed since its last pass. The
 last pass is the newest of the workflow's newest 100 completed runs on
 `main`, other than the deciding run (`GITHUB_RUN_ID`), in which every job
 of that name, or matrix leg of it (the name, a space and more), concluded
-success; a run that skipped the job is no pass. `changed` diffs that run's
-commit to `HEAD` and reports a change when:
+success; a run that skipped the job is no pass, and so is a run of another
+head branch. `changed` diffs that run's commit to `HEAD`.
+
+A scheduled run of a catalogue capability profile names it with
+`--hosting-environment` and `--capability-profile`, and `changed` derives
+its inputs, refusing `--packages`, `--paths` and
+`--parallel-job-partitions` beside them. A changed path counts when it is:
+
+1. one of its capability profile files: its YAML, its hosting
+   environment's `environment.yaml` when there is one, and
+   `gherkin-placement.yaml` for a profile of gherkin feature scenarios;
+2. under one of its Terraform roots, or under a local module (a literal
+   `source` starting `./` or `../`) a root names, followed transitively; a
+   source that is not a literal or that leaves the repository fails the
+   derivation;
+3. a feature file it runs, as its placement group or tag expression
+   selects them;
+4. an input of a package that (a) its test binary links, `test/acceptance`
+   or each package with a `TestAcc` test; (b) its provisioned test
+   infrastructure's package or any package below it links; (c) a shipped
+   binary under `cmd/` links, for a profile that runs the process; or
+   (d) `cmd/infraweave` links, the binary the server and worker images
+   copy, for a profile that runs against a deployment; and `go.mod` and
+   `go.sum` whenever it has packages;
+5. a path main recorded its test binaries reading, in the recorded reads
+   of the newest first-parent commit of `HEAD` that has them.
+
+Each reason names the changed path and the rule that matched it. Only
+`nightly.yml` and `vendors-upstream.yml`, whose runs have no catalogue
+row, list their inputs by hand, and a change counts when:
 
 - a changed path matches `--paths`;
 - a changed path is an input of the main-module packages `--packages` and
@@ -1575,13 +1603,16 @@ commit to `HEAD` and reports a change when:
   artifact the last pass uploaded, or that pass kept none.
 
 Whatever it cannot establish counts as a change, so the job runs: no pass,
-a commit the checkout lacks, or a `gh`, `git`, `go list` or plan failure.
+a commit the checkout lacks, a `gh`, `git`, `go list` or plan failure, or
+inputs it cannot derive.
 It prints its decision as one Markdown line for the job summary,
 `**<job>** has nothing to run: nothing it covers changed since its last
 pass, ...` or `**<job>** runs: <reasons>. ...`, and appends
-`run=<true|false>` and `last-pass=<commit>` to `--output`. It exits 0
-whatever it decides, and 1 only when the settings name no workflow, no job
-or nothing the job covers, or `--output` cannot be written.
+`<key>=<true|false>` (`run` unless `--key` names another) and
+`last-pass=<commit>` to `--output`. It exits 0 whatever it decides, and 1
+only when the settings name no workflow, no job or nothing the job covers,
+name a capability profile beside a hand list or one selector without the
+other, or `--output` cannot be written.
 
 A workflow runs it in a `changed` job that the scheduled jobs need, so a
 job with nothing to run is skipped and is no pass; a dispatched run skips
@@ -1590,15 +1621,19 @@ the decision and always runs. The decision needs the full history
 
 | Workflow | Job | What it covers |
 |---|---|---|
+| `vcs-provider-integration.yml` | `local-machine · vcs-provider-integration` | `--hosting-environment local-machine --capability-profile vcs-provider-integration`, its derived inputs |
 | `nightly.yml` | `postgres-next` | `--packages` `./internal/.../pg`, `./internal/platform/sql/...` and `./internal/platform/queue/...`, the store packages, and `--paths test/deps/images.go`, the next major's image |
 | `nightly.yml` | `stress`, the weekly run | `--parallel-job-partitions` `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs` |
 | `vendors-upstream.yml` | `vendors-upstream` | `--inputs`: the release indexes as `tools/vendorsfixtures` trims them, without their fetch dates, and `--packages ./internal/vendors/internal/index/...`, their readers |
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
+| `--capability-profile` | `changed.capability-profile` | Capability profile whose inputs the job covers, derived from its files, its roots, its features, what its test binary, its provisioned test infrastructure and the shipped binaries link, and what its test binary read on main. | a capability profile of --hosting-environment. | none. | with --hosting-environment; --packages, --paths and --parallel-job-partitions are refused beside it. |
+| `--hosting-environment` | `changed.hosting-environment` | Hosting environment of the capability profile whose inputs the job covers. | local-machine, aws, azure or gcp. | none. | with --capability-profile, for a scheduled run of a catalogue capability profile. |
 | `--inputs` | `changed.inputs` | File of the job's inputs from outside the repository. | a path; it counts as changed when it differs from the one file of the last pass's `inputs-<job>` artifact, or when that pass kept none. | none. | for a job that reads the network, such as the release indexes vendors-upstream reads; its run uploads the file as `inputs-<job>`. |
 | `--job` | `changed.job` | The job's name in the workflow's runs. | a job's name; a matrix job's legs, named it, a space and more, count as it. | none; required. | always. |
-| `--output` | `changed.output` | File the decision is appended to as `run=<true\|false>` and `last-pass=<commit>`. | a path. | none; only the Markdown line prints. | in Actions, as "$GITHUB_OUTPUT". |
+| `--key` | `changed.key` | Output name the decision is appended to --output under. | a GitHub Actions output name. | run. | when one step writes several decisions. |
+| `--output` | `changed.output` | File the decision is appended to as `<key>=<true\|false>` and `last-pass=<commit>`. | a path. | none; only the Markdown line prints. | in Actions, as "$GITHUB_OUTPUT". |
 | `--packages` | `changed.packages` | go list patterns whose main-module dependencies, tests included, the job covers. | patterns, comma-separated or repeated, such as ./internal/.../pg; a change to a source, test or embedded file, a Go file of their directories, their testdata, go.mod or go.sum counts. | none. | for a job that tests packages, such as postgres-next. |
 | `--parallel-job-partitions` | `changed.parallel-job-partitions` | Parallel job partitions the job runs. | parallel job partition names; a change counts when the plan from the last pass selects one of them, or everything. | none. | for a job that runs acceptance features, such as stress. |
 | `--paths` | `changed.paths` | Paths the job covers beyond its packages. | slash-separated patterns relative to the repository: one ending in / matches every path below it, any other is matched as path.Match matches. | none. | for a file no package lists, such as an image reference. |
@@ -1952,6 +1987,9 @@ and default.
 | `changed.parallel-job-partitions` | `--parallel-job-partitions` | `INFRAWEAVE_LAB_CHANGED_PARALLEL_JOB_PARTITIONS` | `changed` |
 | `changed.inputs` | `--inputs` | `INFRAWEAVE_LAB_CHANGED_INPUTS` | `changed` |
 | `changed.output` | `--output` | `INFRAWEAVE_LAB_CHANGED_OUTPUT` | `changed` |
+| `changed.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_CHANGED_HOSTING_ENVIRONMENT` | `changed` |
+| `changed.capability-profile` | `--capability-profile` | `INFRAWEAVE_LAB_CHANGED_CAPABILITY_PROFILE` | `changed` |
+| `changed.key` | `--key` | `INFRAWEAVE_LAB_CHANGED_KEY` | `changed` |
 | `baseline.output` | `--output`, `-o` | `INFRAWEAVE_LAB_BASELINE_OUTPUT` | `baseline fetch`, `baseline merge`, `baseline publish` |
 | `baseline.commit` | `--commit` | `INFRAWEAVE_LAB_BASELINE_COMMIT` | `baseline check`, `baseline merge`, `baseline publish` |
 | `baseline.base` | `--base` | `INFRAWEAVE_LAB_BASELINE_BASE` | `baseline merge` |
