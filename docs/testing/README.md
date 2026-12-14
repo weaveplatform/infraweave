@@ -352,7 +352,8 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
 - `go-unit-tests · fips=true` and the `fips=true` jobs run when the plan
   selects FIPS, and `fips-only` checks each one's receipt;
 - `Runner image (<candidate>, <platform>)` and `Server image` build the
-  plan's images;
+  plan's images, and each runner image's job holds it to its kind's
+  contract with `infraweave-image runner contract`;
 - `parity`, which needs every parallel job partition's results, runs only
   when the plan selects everything;
 - `Coverage gate (≥95% total, ≥90% per package)` merges the run's

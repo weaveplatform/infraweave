@@ -1,0 +1,8 @@
+{"action": "ansible.builtin.copy", "checkMode": false, "host": "localhost", "playbook": "/opt/image-tests/tests/ansible.yml", "role": "", "status": "ok", "task": "Write sensitive content"}
+{"action": "ansible.builtin.debug", "checkMode": false, "host": "localhost", "playbook": "/opt/image-tests/tests/ansible.yml", "role": "", "status": "ok", "task": "Visible status"}
+{"action": "ansible.builtin.debug", "checkMode": false, "host": "localhost", "playbook": "/opt/image-tests/tests/ansible.yml", "role": "", "status": "skipped", "task": "Skipped status"}
+{"action": "ansible.builtin.command", "checkMode": false, "host": "localhost", "playbook": "/opt/image-tests/tests/ansible.yml", "role": "", "status": "ignored", "task": "Ignored failure"}
+{"action": "ansible.builtin.command", "checkMode": false, "host": "localhost", "playbook": "/opt/image-tests/tests/ansible.yml", "role": "", "status": "rescued", "task": "Rescued failure"}
+{"action": "ansible.builtin.debug", "checkMode": false, "host": "localhost", "playbook": "/opt/image-tests/tests/ansible.yml", "role": "", "status": "ok", "task": "Rescue status"}
+{"action": "ansible.builtin.command", "checkMode": false, "host": "localhost", "playbook": "/opt/image-tests/tests/ansible.yml", "role": "", "status": "failed", "task": "Terminal failure"}
+{"stats": {"changed": {"localhost": 1}, "dark": {}, "failures": {"localhost": 1}, "ignored": {"localhost": 1}, "ok": {"localhost": 4}, "processed": {"localhost": 1}, "rescued": {"localhost": 1}, "skipped": {"localhost": 1}}}

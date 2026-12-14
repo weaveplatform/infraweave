@@ -248,32 +248,6 @@ def attestations(reference, expected=None):
                         raise ValueError(f"{reference}: provenance does not match approved recipe/source on {platform}")
 
 
-def smoke(args):
-    if args.anonymous:
-        anonymous(args.reference, args.platform)
-    if args.kind == "test-support":
-        config = json.loads(run("docker", "image", "inspect", args.reference, capture=True))[0]["Config"]
-        if config["User"] != "1983:1983" or config["WorkingDir"] != "/mnt/workspace":
-            raise ValueError("test-support user/workspace contract")
-        result = subprocess.run(["docker", "run", "--rm", "--platform", args.platform, args.reference, "/bin/sh"],
-                                capture_output=True, text=True)
-        if result.returncode == 0 or "no such file" not in result.stderr.lower():
-            raise ValueError("test-support must have no shell: " + result.stderr)
-        return
-    if args.kind in ("terraform", "opentofu"):
-        # The installed CLI must plan/apply without a mount or network access.
-        run("docker", "run", "--rm", "--network", "none", "--platform", args.platform,
-            "--mount", f"type=bind,src={HERE},dst=/opt/image-tests,readonly",
-            "--env", "RUNNER_KIND=" + args.kind,
-            "--env", "RUNNER_TOOL_VERSION=" + (args.version or inputs()["tools"][args.kind]["version"]),
-            args.reference, "sh", "/opt/image-tests/tests/baked-tools.sh")
-    run("docker", "run", "--rm", "--platform", args.platform,
-        "--mount", f"type=bind,src={HERE},dst=/opt/image-tests,readonly",
-        "--env", "RUNNER_KIND=" + args.kind,
-        "--env", "RUNNER_TOOL_VERSION=" + (args.version or ""),
-        args.reference, "sh", "/opt/image-tests/tests/contract.sh")
-
-
 def registry_tag(reference):
     result = subprocess.run(["docker", "buildx", "imagetools", "inspect", reference, "--format", "{{json .Manifest}}"],
                             capture_output=True, text=True)
@@ -321,12 +295,6 @@ def main():
     b.add_argument("--push", action="store_true")
     b.add_argument("--metadata")
     b.add_argument("--version")
-    s = sub.add_parser("smoke")
-    s.add_argument("kind", choices=KINDS)
-    s.add_argument("reference")
-    s.add_argument("--platform", required=True, choices=PLATFORMS)
-    s.add_argument("--anonymous", action="store_true")
-    s.add_argument("--version")
     r = sub.add_parser("record")
     r.add_argument("directory")
     r.add_argument("--output", required=True)
@@ -349,8 +317,6 @@ def main():
                     raise ValueError("a changed recipe must advance versions.json revision; released tags are immutable")
     elif args.command == "build":
         build(args)
-    elif args.command == "smoke":
-        smoke(args)
     elif args.command == "record":
         record(args)
     elif args.command == "promote":
