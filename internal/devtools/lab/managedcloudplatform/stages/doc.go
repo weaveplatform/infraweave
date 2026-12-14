@@ -1,0 +1,36 @@
+// Package stages applies a managed cloud platform run's Terraform roots as
+// journalled, owner-labelled stages and runs per-cloud work in parallel
+// within the run's bound.
+//
+// Create writes a new run's journal, refusing a directory that holds one,
+// with every stage pending. Engine.Apply renews every provider's
+// credentials, then initializes, plans and applies one Stage from its own
+// directory, recording it in the journal as applying before the apply
+// starts and as applied after it passes; a stage that fails or is
+// interrupted stays applying, so its teardown reads it back. Each runs a
+// function per cloud with at most the bound's parallelism, lets every
+// started cloud finish after another fails and starts none once the run is
+// cancelled. Engine.Interrupt stops every Terraform process group the
+// engine started and refuses later ones; Engine.KeepFresh renews
+// credentials while the run lasts. Engine.Inventory holds a stage's
+// inventory to its shape and to the run's owner.
+//
+// The package names no cloud: each comes from a provider.Provider.
+//
+// # Input and output
+//
+// A stage reads its root below the engine's Root and writes its variables,
+// saved plan, log and, on the local backend, its state in its directory
+// below the run directory: hosting/ for the hosting deployment, and
+// <cloud>/cluster/ and <cloud>/pool-deployment/ for a worker pool cloud.
+// The journal is the run directory's deployment.json. Terraform and the
+// providers' credential renewals reach the clouds; progress lines go to
+// the engine's evidence.Progress.
+//
+// # Dependencies
+//
+// internal/devtools/lab/terraform runs a stage, command tracks and stops
+// its processes, journal records it, evidence prints and redacts its
+// lines, and managedcloudplatform/provider is each cloud; test/lab's
+// capabilityprofile names the root roles and the bounds.
+package stages

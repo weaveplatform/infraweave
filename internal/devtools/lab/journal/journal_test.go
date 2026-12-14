@@ -416,3 +416,46 @@ func TestUnitJournalRefusesADeploymentWithoutAHostingEnvironment(t *testing.T) {
 		}
 	}
 }
+
+func TestUnitJournalNamesItsOwnerAndHostingEnvironment(t *testing.T) {
+	j, err := journal.Create(t.TempDir(), &journal.Deployment{Schema: journal.Schema, Owner: owner, HostingEnvironment: "aws"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j.Owner() != owner || j.HostingEnvironment() != "aws" {
+		t.Errorf("journal of %q on %q", j.Owner(), j.HostingEnvironment())
+	}
+}
+
+func TestUnitWriteReplacesTheJournalWhole(t *testing.T) {
+	dir := t.TempDir()
+	d := &journal.Deployment{Schema: journal.Schema, Owner: owner, HostingEnvironment: "aws"}
+	for _, terraform := range []string{"first", "second"} {
+		d.Terraform = terraform
+		if err := journal.Write(dir, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := journal.Read(dir); err != nil || got.Terraform != "second" {
+		t.Errorf("read back %+v: %v", got, err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+		t.Errorf("the directory holds %v %v, want the journal alone", entries, err)
+	}
+
+	// A directory where the journal belongs refuses the rename, and the
+	// temporary file is removed.
+	held := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(held, journal.File, "held"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.Write(held, d); err == nil {
+		t.Error("replaced a directory with the journal")
+	}
+	if entries, err := os.ReadDir(held); err != nil || len(entries) != 1 {
+		t.Errorf("the directory holds %v %v after a failed write", entries, err)
+	}
+	if err := journal.Write(filepath.Join(held, "missing"), d); err == nil {
+		t.Error("wrote a journal into a directory that does not exist")
+	}
+}

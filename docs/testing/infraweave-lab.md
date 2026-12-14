@@ -308,7 +308,7 @@ journal whose `kind` is `managed-cloud-platform` leaves `capabilityProfile`
 out, since that deployment serves several, and adds its
 `provisionedTestInfrastructure`, the capability profile file's digest
 (`definitionSHA256`), its bounds' `parallelism` and `cleanupSeconds`, its
-`expiresAt`, Dex's `issuer` and each cloud's stages. `down` and `verify`
+`expiresAt`, Dex's `issuer` and each cloud's stages, each `pending`, then `applying` from just before its apply starts and `applied` once it has passed; a stage that failed or was interrupted stays `applying`, so its teardown reads it back. A stage without a worker pool cloud, such as the hosting deployment, is journalled under the hosting environment's cloud. `down` and `verify`
 take the directory and read the journal, and refuse a journal with a
 `kind`. Every file the tool
 writes there is readable by its owner alone.
@@ -328,6 +328,7 @@ writes there is readable by its owner alone.
 | `coverage/` | `run` on a provisioning infrastructure | the covered profiles; `coverage/server` the deployed server's |
 | `pki/`, the Terraform stage's files, `bootstrap.log` | `local-docker-services` and `local-k3s-cluster` Up; `local-k3s-cluster` adds the cluster's CA, client identity and kubeconfig under `pki/`, and `deployed-server-journeys` Dex's and the server front's certificates | private inputs; Down deletes the keys, the saved plan and the state backup once absence is verified |
 | `server/`, `keys/` | `run` of `deployed-server-journeys` | private inputs: the server's configuration and KEK and Dex's secrets, and the tenants' key files; Down deletes them, and the server image, once absence is verified |
+| `hosting/`, `<cloud>/cluster/`, `<cloud>/pool-deployment/` | `run` on `managed-cloud-platform` | each Terraform stage's private files: the hosting deployment's, and each worker pool cloud's worker cluster and pool deployment; a later root role has `<role>/`, or `<cloud>/<role>/` when it belongs to a worker pool cloud |
 
 `run` on `local-testcontainers` writes its coverage and `cucumber.json` to
 `cover/accept`, and `run` of `go-acceptance-packages` to
