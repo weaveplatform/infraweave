@@ -104,19 +104,13 @@ func TestUnitEnvironmentsDescribeTheManagedCloudPlatform(t *testing.T) {
 			t.Errorf("%s: a worker-cluster root of an unlisted cloud", cloud)
 		}
 		for _, r := range m.Roots {
-			// The runner services root declares its terraform block in
-			// main.tf; every cloud root keeps it in versions.tf.
-			declared := "versions.tf"
-			if r.Role == capabilityprofile.RootRunnerServices {
-				declared = "main.tf"
-			}
-			for _, file := range []string{declared, ".terraform.lock.hcl"} {
+			for _, file := range []string{"versions.tf", ".terraform.lock.hcl"} {
 				raw, err := fs.ReadFile(tree, path.Join(r.Path, file))
 				if err != nil {
 					t.Errorf("%s: root %s: %v", cloud, r.Path, err)
 					continue
 				}
-				if file == declared && !strings.Contains(string(raw), "terraform {") {
+				if file == "versions.tf" && !strings.Contains(string(raw), "terraform {") {
 					t.Errorf("%s: root %s: %s declares no terraform block", cloud, r.Path, file)
 				}
 			}
