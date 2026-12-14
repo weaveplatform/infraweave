@@ -94,6 +94,9 @@ type Stage struct {
 	// Timeout bounds every command but an apply or a destroy; zero is
 	// Timeout.
 	Timeout time.Duration
+	// Heartbeat is the interval between a long command's progress lines;
+	// zero is command.HeartbeatInterval.
+	Heartbeat time.Duration
 
 	planSHA256 string
 }
@@ -174,7 +177,7 @@ func (s *Stage) run(ctx context.Context, bound time.Duration, capture bool, args
 	spec := command.Spec{
 		Path: s.Terraform, Args: append([]string{"-chdir=" + s.Root}, args...), Env: s.environment(),
 		Stdout: log, Stderr: log, Bound: bound, Label: s.name() + " " + args[0],
-		Progress: s.Progress, Where: s.where(), ActivityLog: logPath,
+		Progress: s.Progress, Where: s.where(), ActivityLog: logPath, Heartbeat: s.Heartbeat,
 	}
 	if capture {
 		spec.Stdout = &stdout

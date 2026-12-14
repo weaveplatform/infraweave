@@ -247,13 +247,43 @@ func check(d *Deployment) error {
 }
 
 // Write writes d as the journal of the suite run in directory, refusing
-// what Read refuses but the schema.
+// what Read refuses but the schema. It replaces the journal in one rename,
+// so a run killed while it writes leaves the previous journal whole and a
+// cleanup can still read every stage that journal names.
 func Write(directory string, d *Deployment) error {
 	if err := check(d); err != nil {
 		return err
 	}
 	d.ExpiresAt = d.ExpiresAt.UTC().Truncate(time.Second)
-	return WriteJSON(filepath.Join(directory, File), d)
+	raw, err := evidence.MarshalJSON(d)
+	if err != nil {
+		return fmt.Errorf("write the journal: %w", err)
+	}
+	return replace(filepath.Join(directory, File), raw)
+}
+
+// replace writes data beside path, readable by its owner alone, and renames
+// it over path.
+func replace(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	if err != nil {
+		return fmt.Errorf("journal: %w", err)
+	}
+	_, err = tmp.Write(data)
+	if serr := tmp.Sync(); err == nil {
+		err = serr
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+		return fmt.Errorf("journal: %w", err)
+	}
+	return nil
 }
 
 // ErrUnknownCloud is returned for a cloud the journal has no entry for.
@@ -275,6 +305,21 @@ func Create(directory string, d *Deployment) (*Journal, error) {
 		return nil, err
 	}
 	return &Journal{directory: directory, value: d}, nil
+}
+
+// Owner is the owner of the run the journal records; it never changes.
+func (j *Journal) Owner() string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.value.Owner
+}
+
+// HostingEnvironment is the hosting environment of the run the journal
+// records; it never changes.
+func (j *Journal) HostingEnvironment() string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.value.HostingEnvironment
 }
 
 // Record applies change to cloud's entry and writes the journal.
