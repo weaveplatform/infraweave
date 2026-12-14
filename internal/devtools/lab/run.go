@@ -81,6 +81,12 @@ type RunSettings struct {
 	// Summary is a file, such as $GITHUB_STEP_SUMMARY, the run appends
 	// its outcome to as one Markdown line.
 	Summary string `mapstructure:"summary"`
+	// RunState is the run-state store of a managed-cloud-platform run,
+	// s3://<bucket> or file:///<directory>; RunStateRole the role the S3
+	// store assumes, and RunStateRegion its bucket's region.
+	RunState       string `mapstructure:"run-state"`
+	RunStateRole   string `mapstructure:"run-state-role"`
+	RunStateRegion string `mapstructure:"run-state-region"`
 }
 
 // services are the local-docker-services and local-k3s-cluster
@@ -286,6 +292,7 @@ func newRun(t tools) *cobra.Command {
 		"Values: a path; the file is created when it does not exist.\n"+
 		"Default: none; no summary is written.\n"+
 		"When: in CI, naming $GITHUB_STEP_SUMMARY.")
+	runStateFlags(cmd)
 	return cmd
 }
 
@@ -317,6 +324,9 @@ func (t tools) run(cmd *cobra.Command) error {
 	}
 	if !slices.Contains(capabilityprofile.Infrastructures, o.Platform) {
 		return fmt.Errorf("%w: provisioned test infrastructure %q is not one of %v", ErrRun, o.Platform, capabilityprofile.Infrastructures)
+	}
+	if err := checkRunState(o.Platform, c.Run); err != nil {
+		return fmt.Errorf("%w: %w", ErrRun, err)
 	}
 	if c.Run.Plan != "" {
 		if len(c.Run.Features) > 0 {

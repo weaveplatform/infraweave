@@ -123,16 +123,42 @@ taggable resource carries `io.infraweave.lab.owner` and <!-- vocabulary:allow --
   or deletes one. The parent domain delegates
   `infraweave-lab.weaveplatform.run` to `dns/aws`, whose zone validates
   the deployment's certificate.
-- **Run state.** Each per-run root keeps its state in
-  the state bucket (`infraweave-lab-tfstate` by default; see
-  [bootstrap](bootstrap.md)) under `runs/<run>/<cloud>/<root>`, locked by
-  an S3 lockfile, with the run's private journal beside it. Every cloud's
-  job reaches the bucket through the run-state role `workers-identity/aws`
-  creates, which reads, writes and deletes only `runs/*`. The bucket
-  encrypts with SSE-S3; on `runs/`, noncurrent versions expire after 14
-  days and incomplete uploads are aborted after a day.
-- **Terraform.** Runs outside `fips140=only`, whatever the Go test
-  processes use: its S3 backend computes MD5 when it writes state.
+- **Run state.** `--run-state` names the run-state store, and a
+  managed-cloud-platform run fails without one; no bucket is built into
+  the tool. `s3://<bucket>` is the state bucket (bootstrap.yaml's
+  `state.bucket`, `infraweave-lab-tfstate` by default; see
+  [bootstrap](bootstrap.md)), reached with the run's credentials through
+  `--run-state-role`, the run-state role `workers-identity/aws` creates,
+  which reads, writes and deletes only `runs/*`. `file:///<directory>`
+  is a directory store with the same layout, for the fake provider's run.
+  Below `runs/<owner>/` the store keeps:
+
+  | Key | What | Written |
+  | --- | --- | --- |
+  | `journal.json` | the run's journal, `deployment.json` | when the run creates it, before any apply, and at every later write |
+  | `<stage>/variables.tfvars.json` | the stage's variables | after the variables file is written, before `init` |
+  | `<stage>/terraform.tfstate` | the stage's state | by Terraform's S3 backend, locked by `terraform.tfstate.tflock` beside it; on the local backend of a directory store, copied after every apply, passed or failed |
+  | `<stage>/no-state` | an apply on the local backend that left no state file | after that apply |
+  | `preflight` | the probe that proves the store is writable | written, read back and deleted at once |
+
+  `<stage>` is the stage's place in the run directory: `hosting`,
+  `runner-services`, `<cloud>/cluster` and `<cloud>/pool-deployment`. A
+  copy that fails fails its stage, and the run stops while its own
+  directory still holds what cleanup needs. Each stage's
+  `backend.s3.tfbackend` beside its state names the bucket, key, region,
+  encryption, the lockfile and the role. A fresh process with only the
+  owner and the store rebuilds a run directory to destroy from: it refuses
+  a directory that holds anything and a started stage whose variables, or
+  local state without `no-state`, the store lacks, and its journal says
+  `"resumed": true`, which the stored copy never carries. Everything
+  below `runs/<owner>/` is deleted once cleanup's readback finds nothing
+  left. The bucket encrypts with SSE-S3; on `runs/`, noncurrent versions
+  expire after 14 days and incomplete uploads are aborted after a day.
+- **Terraform.** Never runs in Go's FIPS-only mode, whatever the Go test
+  processes use: each stage drops `GOFIPS140` and the `fips140` element of
+  `GODEBUG`, keeping its other settings, because the S3 backend computes
+  MD5 checksums and the provider installer verifies OpenPGP signatures
+  with SHA-1.
 - **Credentials.** GitHub's OIDC token, federated to the
   `workers-identity/<cloud>` identity, in the GitHub environment
   `managed-cloud-platform`, which admits `main` and `cloud-run/*`. No key
