@@ -25,6 +25,7 @@ env:
   INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1
   INFRAWEAVE_ACCEPT_TAGS=(@policy-workflows) and (@policy-check)
   INFRAWEAVE_LAB_MANIFEST=/run/acceptance.json
+  INFRAWEAVE_TEST_READS=/run/reads
 cover: /run/coverage
 cucumber: /run/evidence/cucumber.json
 log: /run/evidence/acceptance.log

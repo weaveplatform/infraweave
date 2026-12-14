@@ -764,8 +764,15 @@ rules. A test whose inputs did not change is not run again.
   `test/repofiles`, which records each read; forbidigo rejects
   `os.ReadFile`, `os.Open` and `os.DirFS` in test code. A package whose
   tests read a changed file runs again through the cache. A file the
-  acceptance test binary read selects every parallel job partition, as
-  the read map records. A diagram-only change reruns docscheck, whose tests read the
+  acceptance test binary read, step code's reads included, selects every
+  parallel job partition, as the read map records. The read map keeps
+  each recording job's reads apart, by source: each unit system,
+  `go-acceptance-packages`, each parallel job partition and each other
+  capability profile job that runs the features' test binary. A source
+  that recorded nothing for a package, because Go's cache replayed its
+  tests or its job did not run, keeps `main`'s entry; one that recorded
+  replaces its own entry alone, and the plan reads their union. A
+  diagram-only change reruns docscheck, whose tests read the
   diagrams. A path nothing reads selects nothing.
 - **Platform capability profiles.** A platform capability profile whose
   provisioned test infrastructure runs on the runner is selected when it

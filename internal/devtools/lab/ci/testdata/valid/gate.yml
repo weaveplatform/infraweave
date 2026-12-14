@@ -96,6 +96,10 @@ jobs:
         with:
           name: cover-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}
           path: cover/accept
+      - uses: actions/upload-artifact@v7
+        with:
+          name: reads-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}
+          path: lab/reads
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
@@ -187,6 +191,11 @@ jobs:
         with:
           name: cover-local-machine-${{ matrix.capabilityProfile }}
           path: lab/coverage
+      - if: steps.suite.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: reads-local-machine-${{ matrix.capabilityProfile }}
+          path: lab/reads
 
   deployed-server-journeys:
     name: 'local-machine · deployed-server-journeys'
@@ -221,6 +230,11 @@ jobs:
         with:
           name: cover-local-machine-deployed-server-journeys
           path: deployed/coverage
+      - if: steps.suite.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: reads-local-machine-deployed-server-journeys
+          path: deployed/reads
 
   fips-unit:
     name: 'go-unit-tests · fips=true'

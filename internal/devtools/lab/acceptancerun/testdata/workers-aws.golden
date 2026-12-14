@@ -23,6 +23,7 @@ env:
   INFRAWEAVE_ACCEPT_OUT=/run/evidence
   INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1
   INFRAWEAVE_LAB_MANIFEST=/run/acceptance.json
+  INFRAWEAVE_TEST_READS=/run/reads
   GOFIPS140=certified
   GODEBUG=fips140=only
 cover: /run/coverage

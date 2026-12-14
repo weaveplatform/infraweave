@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -26,12 +27,26 @@ func fixture(t *testing.T) []byte {
 	return reads
 }
 
-func TestUnitParseDecodesTheRepofilesReadsFixture(t *testing.T) {
-	recorded, err := repofiles.Read(t, "test/repofiles/testdata/reads.json")
+// What test/repofiles merges from one recording job's directory is one
+// source of each package it names, and the read map of those sources
+// decodes with their union.
+func TestUnitParseDecodesARepofilesRecordingAsASource(t *testing.T) {
+	raw, err := repofiles.Read(t, "test/repofiles/testdata/reads.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := Parse(recorded)
+	var recorded repofiles.Map
+	if err := json.Unmarshal(raw, &recorded); err != nil {
+		t.Fatal(err)
+	}
+	r := Reads{Schema: Schema, Commit: commit, Reads: map[string]Read{}}
+	for pkg, p := range recorded.Reads {
+		r.Reads[pkg] = Union(map[string]Source{"unit-linux": {Files: p.Files, Dirs: p.Dirs}})
+	}
+	if raw, err = json.Marshal(r); err != nil {
+		t.Fatal(err)
+	}
+	m, err := Parse(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,6 +54,36 @@ func TestUnitParseDecodesTheRepofilesReadsFixture(t *testing.T) {
 		!slices.Equal(got.Dirs, []string{RootListing, "api", "docs"}) ||
 		!slices.Equal(m.Reads["internal/platform/httpkit/problem"].Files, []string{"docs/data/problems.json"}) {
 		t.Errorf("reads = %+v", m.Reads)
+	}
+}
+
+// The plan reads an entry's union alone, so an entry whose files or
+// directories are not exactly its sources' union is refused: one that
+// lost a source's path would select less than its sources recorded.
+func TestUnitParseReadsRejectsAUnionThatDiffersFromItsSources(t *testing.T) {
+	entry := func(files, dirs, sources string) []byte {
+		return []byte(`{"schema": 4, "commit": "` + commit + `", "reads": {"test/acceptance": {"files": ` + files + `, "dirs": ` + dirs +
+			`, "sources": ` + sources + `}}}`)
+	}
+	sources := `{"unit-linux": {"files": ["a.yml"], "dirs": ["docs"]}, "go-acceptance-packages": {"files": ["b.json"], "dirs": ["docs/data", "."]}}`
+	if _, err := ParseReads(entry(`["a.yml", "b.json"]`, `[".", "docs"]`, sources)); err != nil {
+		t.Fatalf("the union of the sources: %v", err)
+	}
+	for name, raw := range map[string][]byte{
+		"a source's file missing":       entry(`["a.yml"]`, `[".", "docs"]`, sources),
+		"a file no source read":         entry(`["a.yml", "b.json", "c.md"]`, `[".", "docs"]`, sources),
+		"a source's directory missing":  entry(`["a.yml", "b.json"]`, `["docs"]`, sources),
+		"a covered directory kept":      entry(`["a.yml", "b.json"]`, `[".", "docs", "docs/data"]`, sources),
+		"unsorted files":                entry(`["b.json", "a.yml"]`, `[".", "docs"]`, sources),
+		"reads without sources":         entry(`["a.yml"]`, `[]`, `{}`),
+		"a source without a name":       entry(`["a.yml"]`, `[]`, `{"": {"files": ["a.yml"], "dirs": []}}`),
+		"a source's unclean file":       entry(`["a//b.yml"]`, `[]`, `{"unit-linux": {"files": ["a//b.yml"], "dirs": []}}`),
+		"a source's escaping directory": entry(`[]`, `["../x"]`, `{"unit-linux": {"files": [], "dirs": ["../x"]}}`),
+		"a source of another shape":     entry(`["a.yml"]`, `[]`, `{"unit-linux": {"files": ["a.yml"], "dirs": [], "sources": {}}}`),
+	} {
+		if _, err := ParseReads(raw); !errors.Is(err, ErrMaps) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 
@@ -70,14 +115,14 @@ func TestUnitLoadReadsTheReadMapAlone(t *testing.T) {
 func TestUnitInvalidMapsAreRefused(t *testing.T) {
 	r := string(fixture(t))
 	for name, c := range map[string]string{
-		"schema 2":          strings.Replace(r, `"schema": 3`, `"schema": 2`, 1),
-		"unknown key":       strings.Replace(r, `"schema": 3`, `"schema": 3, "extra": true`, 1),
-		"features key":      strings.Replace(r, `"schema": 3`, `"schema": 3, "features": {}`, 1),
+		"schema 3":          strings.Replace(r, `"schema": 4`, `"schema": 3`, 1),
+		"unknown key":       strings.Replace(r, `"schema": 4`, `"schema": 4, "extra": true`, 1),
+		"features key":      strings.Replace(r, `"schema": 4`, `"schema": 4, "features": {}`, 1),
 		"not JSON":          "{",
-		"wrong type":        strings.Replace(r, `"schema": 3`, `"schema": "3"`, 1),
+		"wrong type":        strings.Replace(r, `"schema": 4`, `"schema": "4"`, 1),
 		"two values":        r + "{}",
 		"short commit":      strings.ReplaceAll(r, commit, "abc"),
-		"no reads":          `{"schema": 3, "commit": "` + commit + `"}`,
+		"no reads":          `{"schema": 4, "commit": "` + commit + `"}`,
 		"absolute read":     strings.Replace(r, `"docs/data.json"`, `"/etc/passwd"`, 1),
 		"escaping read":     strings.Replace(r, `"docs/diagrams"`, `"../docs"`, 1),
 		"unclean read":      strings.Replace(r, `"docs/diagrams"`, `"docs//diagrams"`, 1),
@@ -192,7 +237,7 @@ func TestUnitFetchTakesTheNewestRecordedAncestor(t *testing.T) {
 func TestUnitFetchRefusesAnArtifactWithAnotherFile(t *testing.T) {
 	reads := fixture(t)
 	for name, files := range map[string]map[string][]byte{
-		"another map":  {ReadsFile: reads, "other.json": []byte(`{"schema":3}`)},
+		"another map":  {ReadsFile: reads, "other.json": []byte(`{"schema":4}`)},
 		"a stray file": {ReadsFile: reads, "extra.txt": nil},
 	} {
 		var calls []string

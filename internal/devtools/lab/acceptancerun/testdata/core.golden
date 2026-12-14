@@ -20,6 +20,7 @@ env:
   GODEBUG=http2debug=1
   GOWORK=off
   INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT=core
+  INFRAWEAVE_TEST_READS=/run/reads
 cover: /repo/cover/accept
 cucumber: /repo/cover/accept/cucumber.json
 log: /run/evidence/acceptance.log

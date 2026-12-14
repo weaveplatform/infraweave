@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -47,6 +49,10 @@ type Repository struct {
 	// Tested returns the directories, relative to the repository, of the
 	// packages whose tests the unit and native runs record.
 	Tested func(ctx context.Context) ([]string, error)
+	// Catalogue returns the IDs of the tree's capability profiles and
+	// parallel job partitions, which name the recording jobs that run
+	// the features' test binary.
+	Catalogue func(ctx context.Context) ([]string, error)
 	// Fetch returns the read map of the record of commit, or of the newest
 	// of its first parents that has one, as plan finds it.
 	Fetch func(ctx context.Context, commit string) (*selection.Maps, error)
@@ -91,15 +97,19 @@ func newReads(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 		Long: "reads merges the JSON lines each test binary appends to the directory\n" +
 			"INFRAWEAVE_TEST_READS names, one file per binary, into the read map " + selection.ReadsFile + ":\n" +
 			"each package directory with the files its tests read outside it and the\n" +
-			"directories they walked. Recordings of several runs, such as the unit runs on\n" +
-			"three systems and the native run, may share the directory, since each binary's\n" +
-			"file has a name of its own. Every tested package of the working tree gets an\n" +
-			"entry: what it recorded, or with --base the entry of main's map for a package\n" +
-			"whose run Go's test cache replayed, or an empty one; a recording of any other\n" +
-			"package, such as a nested fixture module's, and a deleted package drop out. A\n" +
-			"line that does not decode, or names a path that is not clean and relative, is\n" +
-			"refused.",
-		Example: "  # A pull request's maps job, with every run's recordings downloaded into reads/\n" +
+			"directories they walked, by source, the recording job that read them, and as\n" +
+			"their union. The recording directory holds one subdirectory per recording\n" +
+			"job's reads- artifact: reads-unit-<runner label> for unit-linux, unit-darwin\n" +
+			"and unit-windows, reads-local-machine-go-acceptance-packages for\n" +
+			"go-acceptance-packages, and reads-<capability profile or parallel job\n" +
+			"partition ID with - for /> for that ID; any other entry is refused. Every tested\n" +
+			"package of the working tree gets an entry: for each source, what the run\n" +
+			"recorded under it, or with --base main's entry for that source, which a source\n" +
+			"whose tests Go's test cache replayed or that did not run keeps; a recording of\n" +
+			"any other package, such as a nested fixture module's, and a deleted package\n" +
+			"drop out. A line that does not decode, or names a path that is not clean and\n" +
+			"relative, is refused.",
+		Example: "  # A pull request's maps job, with each reads- artifact downloaded into its own directory under reads/\n" +
 			"  infraweave-lab maps reads -o reads.json --commit \"$GITHUB_SHA\" --base main-maps reads/",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -144,21 +154,90 @@ func newReads(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 	return reads
 }
 
-// mergeReads merges the recordings in dir, then gives every tested
-// package its recorded entry, the base's, or an empty one, and drops any
-// other.
+// The recording jobs whose names do not come from the catalogue: the unit
+// jobs, by the runner label in their reads- artifact's name, and the
+// go-acceptance-packages job.
+var fixedSources = map[string]string{
+	ArtifactPrefix + "unit-ubuntu-latest":                   "unit-linux",
+	ArtifactPrefix + "unit-macos-latest":                    "unit-darwin",
+	ArtifactPrefix + "unit-windows-latest":                  "unit-windows",
+	ArtifactPrefix + "local-machine-go-acceptance-packages": "go-acceptance-packages",
+}
+
+// ArtifactPrefix starts the name of every recording job's artifact: the
+// name of its cover- artifact with reads- for cover-.
+const ArtifactPrefix = "reads-"
+
+// ErrUnknownRecording is returned for a recording directory that names no
+// recording job.
+var ErrUnknownRecording = errors.New("maps: recording directory names no recording job")
+
+// sourceNames maps the name of each recording job's directory to its
+// source: the fixed ones, and reads-<ID with - for /> for each of ids. An
+// artifact name may not hold "/" and the IDs hold "-", so a name resolves
+// by exact match, and two IDs of one name are refused rather than guessed
+// between.
+func sourceNames(ids []string) (map[string]string, error) {
+	out := maps.Clone(fixedSources)
+	for _, id := range ids {
+		name := ArtifactPrefix + strings.ReplaceAll(id, "/", "-")
+		if _, ok := fixedSources[name]; ok {
+			continue
+		}
+		if other, ok := out[name]; ok && other != id {
+			return nil, fmt.Errorf("%w: %s and %s both record as %s", ErrRecord, other, id, name)
+		}
+		out[name] = id
+	}
+	return out, nil
+}
+
+// recordings merges each subdirectory of dir, one per recording job's
+// artifact, into what that job recorded, by source. Any other entry of dir
+// is refused: recordings of several jobs merged into one directory could
+// not be told apart.
+func recordings(ctx context.Context, repo Repository, dir, commit string) (map[string]map[string]repofiles.Paths, error) {
+	var ids []string
+	if repo.Catalogue != nil {
+		var err error
+		if ids, err = repo.Catalogue(ctx); err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrRecord, err)
+		}
+	}
+	names, err := sourceNames(ids)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRecord, err)
+	}
+	out := map[string]map[string]repofiles.Paths{}
+	for _, e := range entries {
+		source, ok := names[e.Name()]
+		if !ok || !e.IsDir() {
+			return nil, fmt.Errorf("%w: %s in %s; each entry is a directory reads-<recording job>", ErrUnknownRecording, e.Name(), dir)
+		}
+		m, err := repofiles.Merge(filepath.Join(dir, e.Name()), commit)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // repofiles names the recording
+		}
+		out[source] = m.Reads
+	}
+	return out, nil
+}
+
+// mergeReads gives every tested package, for each source, what the run
+// recorded under that source or else the base's entry for it, and drops
+// any other package. A test binary that runs, runs all its tests, and a
+// selected parallel job partition runs whole, so a source's recording
+// replaces its base entry; a source that recorded nothing for a package,
+// because Go's test cache replayed it or its job did not run, keeps the
+// base's.
 func mergeReads(ctx context.Context, repo Repository, dir string, s Settings) (*selection.Reads, error) {
-	merged, err := repofiles.Merge(dir, s.Commit)
+	recorded, err := recordings(ctx, repo, dir, s.Commit)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // repofiles names the recording
-	}
-	raw, err := json.Marshal(merged)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrRecord, err)
-	}
-	m, err := selection.ParseReads(raw)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrRecord, err)
+		return nil, err
 	}
 	base := map[string]selection.Read{}
 	if s.Base != "" {
@@ -172,34 +251,42 @@ func mergeReads(ctx context.Context, repo Repository, dir string, s Settings) (*
 		}
 		base = b.Reads
 	}
+	var packages []string
 	if repo.Tested == nil {
-		for d, r := range base {
-			if _, ok := m.Reads[d]; !ok {
-				m.Reads[d] = r
+		set := map[string]bool{}
+		for d := range base {
+			set[d] = true
+		}
+		for _, m := range recorded {
+			for d := range m {
+				set[d] = true
 			}
 		}
-		return m, nil
+		packages = slices.Collect(maps.Keys(set))
+	} else if packages, err = repo.Tested(ctx); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRecord, err)
 	}
-	tested, err := repo.Tested(ctx)
+	out := &selection.Reads{Schema: selection.Schema, Commit: s.Commit, Reads: map[string]selection.Read{}}
+	for _, d := range packages {
+		sources := map[string]selection.Source{}
+		for name, src := range base[d].Sources {
+			sources[name] = src
+		}
+		for name, m := range recorded {
+			if p, ok := m[d]; ok {
+				sources[name] = selection.Source{Files: p.Files, Dirs: p.Dirs}
+			}
+		}
+		out.Reads[d] = selection.Union(sources)
+	}
+	raw, err := json.Marshal(out)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRecord, err)
 	}
-	for d := range m.Reads {
-		if !slices.Contains(tested, d) {
-			delete(m.Reads, d)
-		}
+	if _, err := selection.ParseReads(raw); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRecord, err)
 	}
-	for _, d := range tested {
-		if _, ok := m.Reads[d]; ok {
-			continue
-		}
-		r, ok := base[d]
-		if !ok {
-			r = selection.Read{Files: []string{}, Dirs: []string{}}
-		}
-		m.Reads[d] = r
-	}
-	return m, nil
+	return out, nil
 }
 
 func newFetch(load func(*cobra.Command) (Settings, error), repo Repository) *cobra.Command {

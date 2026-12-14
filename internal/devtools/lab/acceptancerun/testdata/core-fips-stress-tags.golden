@@ -21,6 +21,7 @@ env:
   INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT=core
   INFRAWEAVE_ACCEPT_STRESS=refuse=0.2,latency=500ms,cpus=0.5
   INFRAWEAVE_ACCEPT_TAGS=@op:viewer
+  INFRAWEAVE_TEST_READS=/run/reads
   GOFIPS140=certified
   GODEBUG=fips140=only
 cover: /repo/cover/accept

@@ -1,5 +1,5 @@
 {
-  "schema": 3,
+  "schema": 4,
   "commit": "0123456789abcdef0123456789abcdef01234567",
   "reads": {
     "internal/docscheck": {
@@ -7,19 +7,50 @@
       "dirs": [
         ".",
         "docs/diagrams"
-      ]
+      ],
+      "sources": {
+        "unit-linux": {
+          "files": [],
+          "dirs": [
+            ".",
+            "docs/diagrams"
+          ]
+        }
+      }
     },
     "internal/top": {
       "files": [
         "docs/data.json"
       ],
-      "dirs": []
+      "dirs": [],
+      "sources": {
+        "unit-darwin": {
+          "files": [
+            "docs/data.json"
+          ],
+          "dirs": []
+        },
+        "unit-linux": {
+          "files": [
+            "docs/data.json"
+          ],
+          "dirs": []
+        }
+      }
     },
     "internal/gone": {
       "files": [
         "docs/guide.md"
       ],
-      "dirs": []
+      "dirs": [],
+      "sources": {
+        "go-acceptance-packages": {
+          "files": [
+            "docs/guide.md"
+          ],
+          "dirs": []
+        }
+      }
     },
     "test/acceptance": {
       "files": [
@@ -28,7 +59,23 @@
       "dirs": [
         ".",
         "docs/scenarios"
-      ]
+      ],
+      "sources": {
+        "local-machine/product-feature-acceptance/core": {
+          "files": [],
+          "dirs": [
+            "docs/scenarios"
+          ]
+        },
+        "unit-linux": {
+          "files": [
+            "docs/scenarios.json"
+          ],
+          "dirs": [
+            "."
+          ]
+        }
+      }
     }
   }
 }

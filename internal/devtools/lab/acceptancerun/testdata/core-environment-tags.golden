@@ -21,6 +21,7 @@ env:
   GOWORK=off
   INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT=core
   INFRAWEAVE_ACCEPT_TAGS=@op:viewer
+  INFRAWEAVE_TEST_READS=/run/reads
 cover: /repo/cover/accept
 cucumber: /repo/cover/accept/cucumber.json
 log: /run/evidence/acceptance.log
