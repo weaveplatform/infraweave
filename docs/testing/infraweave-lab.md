@@ -1206,8 +1206,8 @@ recording directory holds one subdirectory per recording job's `reads-`
 artifact, as the `maps` job downloads them: `reads-unit-<runner label>`
 is `unit-linux`, `unit-darwin` or `unit-windows`,
 `reads-local-machine-go-acceptance-packages` is `go-acceptance-packages`,
-and `reads-<ID with - for />` is that capability profile or parallel job
-partition ID of the catalogue. Any other entry, a recording file merged
+and `reads-<ID with - for />` is that capability profile or
+parallel job partition ID of the catalogue. Any other entry, a recording file merged
 into the directory itself included, is refused, naming it. Every package
 with `TestUnit` or `go-acceptance-packages` `TestAcc` go test functions
 that `go list` finds gets an entry: for each source, what its tests
