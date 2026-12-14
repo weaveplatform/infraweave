@@ -98,6 +98,15 @@ jobs:
               go get "$pin"
             done
           fi
+          # kube-openapi tags no releases, so go get -u takes its newest
+          # commit, which can move to a structured-merge-diff major that the
+          # Kubernetes release does not build against. The commit
+          # k8s.io/apimachinery requires is the one each Kubernetes release
+          # is tested with.
+          openapi=$(go mod graph | awk '$1 ~ /^k8s\.io\/apimachinery@/ && $2 ~ /^k8s\.io\/kube-openapi@/ { sub(/.*@/, "", $2); print $2; exit }')
+          if [ -n "$openapi" ]; then
+            go get "k8s.io/kube-openapi@$openapi"
+          fi
           go mod tidy
           gh api repos/golangci/golangci-lint/releases/latest -q .tag_name > .github/golangci-lint-version
           oapi=$(gh api repos/oapi-codegen/oapi-codegen/releases/latest -q .tag_name)
@@ -252,6 +261,12 @@ jobs:
             tool OpenTofuPrevious 'tofu_{version}_linux_{arch}.zip' "$previous_tofu" \
               "https://github.com/opentofu/opentofu/releases/download/v$previous_tofu/tofu_${previous_tofu}_SHA256SUMS"
           fi
+
+      # A new oapi-codegen, module or tool changes what make generate writes,
+      # and the gate's generated-code check refuses a refresh PR that leaves
+      # the committed output stale.
+      - name: Regenerate the generated code
+        run: make generate
 
       - name: Open or update the refresh PR
         env:
