@@ -1184,9 +1184,9 @@ func TestUnitLauncherFetchesAgainARefusedSignature(t *testing.T) {
 	})
 }
 
-// notFound is a provider's answer that a repository the run's new
+// errNotFound is a provider's answer that a repository the run's new
 // credential reads is not there.
-var notFound = fmt.Errorf("fetch commit abc from github.com: %w", source.ErrRepositoryNotFound)
+var errNotFound = fmt.Errorf("fetch commit abc from github.com: %w", source.ErrRepositoryNotFound)
 
 // narrowedRun is a run being prepared whose credential reads its
 // repository alone, minted for it at its handover.
@@ -1206,7 +1206,7 @@ func TestUnitLauncherFetchesAgainARepositoryItsNewCredentialDidNotFind(t *testin
 		w := newWorld(t)
 		r := w.start(t)
 		ws := filepath.Join(w.dir, "workspaces", "run-1")
-		w.sources.errs = []error{notFound}
+		w.sources.errs = []error{errNotFound}
 		w.queue(t, narrowedRun("run-1"))
 		if dirs, _ := w.sources.fetched(); len(dirs) != 1 || len(w.exec.Jobs()) != 0 {
 			t.Fatalf("before the backoff: fetched %v, started %d jobs", dirs, len(w.exec.Jobs()))
@@ -1234,7 +1234,7 @@ func TestUnitLauncherFailsARepositoryNotFoundAfterFourAttempts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		r := w.start(t)
-		w.sources.err = notFound
+		w.sources.err = errNotFound
 		w.queue(t, narrowedRun("run-1"))
 		<-time.After(3500*time.Millisecond - time.Millisecond)
 		synctest.Wait()
@@ -1244,7 +1244,7 @@ func TestUnitLauncherFailsARepositoryNotFoundAfterFourAttempts(t *testing.T) {
 		<-time.After(time.Millisecond)
 		synctest.Wait()
 		reps := w.srv.Reports()
-		if len(reps) != 1 || *reps[0].Report.Details != "after 4 attempts: "+notFound.Error() {
+		if len(reps) != 1 || *reps[0].Report.Details != "after 4 attempts: "+errNotFound.Error() {
 			t.Fatalf("a repository never found: %+v", reps)
 		}
 		if dirs, _ := w.sources.fetched(); len(dirs) != 4 || len(w.exec.Jobs()) != 0 {
@@ -1278,12 +1278,12 @@ func TestUnitLauncherFetchesOnceAnyOtherRefusal(t *testing.T) {
 		}
 		w.answer(wire.PollResult{})
 
-		w.sources.err = notFound
+		w.sources.err = errNotFound
 		lent := narrowedRun("run-2")
 		lent.Spec.Source.Narrowed = false
 		w.queue(t, lent)
 		reps = w.srv.Reports()
-		if len(reps) != 2 || reps[1].Run != "run-2" || *reps[1].Report.Details != notFound.Error() {
+		if len(reps) != 2 || reps[1].Run != "run-2" || *reps[1].Report.Details != errNotFound.Error() {
 			t.Fatalf("the integration's own token not finding the repository: %+v", reps)
 		}
 		if dirs, _ := w.sources.fetched(); len(dirs) != 2 {
