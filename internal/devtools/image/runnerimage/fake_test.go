@@ -70,20 +70,37 @@ func newFakeUpstream(t *testing.T) *fakeUpstream {
 	}
 }
 
-// upstream starts the fake and returns an Upstream of it with token.
+// upstream starts the fake and returns an Upstream of it with token. Each
+// service has a base URL of its own below the one server, so a request
+// the Upstream sends to the wrong service is not served, and a token sent
+// beyond the GitHub API's base URL shows on the other services' requests.
+// The services' routes see the path below their base URL.
 func (f *fakeUpstream) upstream(token string) Upstream {
 	f.t.Helper()
-	r := chi.NewRouter()
-	r.Post("/graphql", f.graphql)
-	r.Get("/pypi/{name}/json", f.project)
-	r.Get("/pypi/{name}/{version}/json", f.wheelsOf)
-	r.Get("/terraform/{version}/{file}", f.file)
-	r.Get("/{owner}/{repo}/releases/download/{tag}/{file}", f.file)
-	r.Get("/v2/repositories/library/alpine/tags", f.tags)
-	srv := httptest.NewServer(f.record(r))
+	services := map[string]func(chi.Router){
+		"/api.github.com": func(r chi.Router) { r.Post("/graphql", f.graphql) },
+		"/github.com": func(r chi.Router) {
+			r.Get("/{owner}/{repo}/releases/download/{tag}/{file}", f.file)
+		},
+		"/releases.hashicorp.com": func(r chi.Router) { r.Get("/terraform/{version}/{file}", f.file) },
+		"/pypi.org": func(r chi.Router) {
+			r.Get("/pypi/{name}/json", f.project)
+			r.Get("/pypi/{name}/{version}/json", f.wheelsOf)
+		},
+		"/hub.docker.com": func(r chi.Router) { r.Get("/v2/repositories/library/alpine/tags", f.tags) },
+	}
+	root := chi.NewRouter()
+	for base, routes := range services {
+		sub := chi.NewRouter()
+		sub.Use(f.record)
+		routes(sub)
+		root.Mount(base, http.StripPrefix(base, sub))
+	}
+	srv := httptest.NewServer(root)
 	f.t.Cleanup(srv.Close)
 	return Upstream{
-		Client: srv.Client(), GitHubAPI: srv.URL, GitHub: srv.URL, HashiCorp: srv.URL, PyPI: srv.URL, DockerHub: srv.URL,
+		Client: srv.Client(), GitHubAPI: srv.URL + "/api.github.com", GitHub: srv.URL + "/github.com",
+		HashiCorp: srv.URL + "/releases.hashicorp.com", PyPI: srv.URL + "/pypi.org", DockerHub: srv.URL + "/hub.docker.com",
 		Token: token, Sleep: func(d time.Duration) {
 			f.mu.Lock()
 			defer f.mu.Unlock()

@@ -10,11 +10,15 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
+// ansibleRecords is the package's testdata/ansible, relative to the module
+// root, which test/repofiles resolves paths against.
+const ansibleRecords = "internal/devtools/image/runnerimage/testdata/ansible/"
+
 // ansibleRecord is testdata/ansible/<phase>.jsonl, the record a real run
 // of the ansible image's contract wrote for phase.
 func ansibleRecord(t *testing.T, phase string) []byte {
 	t.Helper()
-	raw, err := repofiles.Read(t, "testdata/ansible/"+phase+".jsonl")
+	raw, err := repofiles.Read(t, ansibleRecords+phase+".jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
