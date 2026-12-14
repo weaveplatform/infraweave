@@ -354,6 +354,7 @@ func TestUnitCloudTrustCheckRefusesABroaderTrust(t *testing.T) {
 		{"a StringLike condition", "locals {", "# StringLike\nlocals {", "StringLike"},
 		{"a StringLike claim condition", "locals {", stringLikePolicy("token.actions.githubusercontent.com:sub") + "locals {", "StringLike"},
 		{"a StringLike beside an admitted one", "locals {", stringLikePolicy("s3:prefix") + "# StringLike\nlocals {", "StringLike"},
+		{"a StringLike principal in a trust", "locals {", stringLikeTrust + "locals {", "StringLike"},
 	} {
 		src := strings.Replace(trustFixture, c.from, c.to, 1)
 		if src == trustFixture {
@@ -372,21 +373,41 @@ func TestUnitCloudTrustCheckRefusesABroaderTrust(t *testing.T) {
 }
 
 // countOtherStringLike counts the condition blocks in body, at any depth,
-// whose test is the literal StringLike and whose variable is a literal key
-// that is not one of GitHub's token claims. Every other StringLike in a
-// trusted root's text, in a jsonencode'd policy, a comment or a claim's
-// condition, stays counted against it.
+// whose test is the literal StringLike, whose variable is a literal key
+// that is not one of GitHub's token claims, and that no block with a
+// principals block encloses. Every trust document names principals and no
+// identity policy does, so only an identity policy's StringLike, such as
+// one on s3:prefix, is exempt. Every other StringLike in a trusted root's
+// text, in a trust statement on any key, a jsonencode'd policy, a comment
+// or a claim's condition, stays counted against it.
 func countOtherStringLike(body *hclsyntax.Body) int {
+	return countStringLikeIn(body, false)
+}
+
+func countStringLikeIn(body *hclsyntax.Body, inTrust bool) int {
+	inTrust = inTrust || namesPrincipals(body)
 	n := 0
 	for _, b := range body.Blocks {
-		if b.Type == "condition" && literal(b.Body.Attributes["test"]) == "StringLike" {
+		if !inTrust && b.Type == "condition" && literal(b.Body.Attributes["test"]) == "StringLike" {
 			if v := literal(b.Body.Attributes["variable"]); v != "" && !strings.Contains(v, githubIssuer) {
 				n++
 			}
 		}
-		n += countOtherStringLike(b.Body)
+		n += countStringLikeIn(b.Body, inTrust)
 	}
 	return n
+}
+
+// namesPrincipals reports whether body holds a principals block, written
+// out or as a dynamic block.
+func namesPrincipals(body *hclsyntax.Body) bool {
+	for _, b := range body.Blocks {
+		if b.Type == "principals" || b.Type == "not_principals" ||
+			(b.Type == "dynamic" && len(b.Labels) == 1 && (b.Labels[0] == "principals" || b.Labels[0] == "not_principals")) {
+			return true
+		}
+	}
+	return false
 }
 
 // literal is a's value when it is a literal string, and empty otherwise.
@@ -415,3 +436,21 @@ func stringLikePolicy(key string) string {
 }
 `
 }
+
+// stringLikeTrust is a trust statement that admits any role of any account
+// through a StringLike on aws:PrincipalArn, a key outside GitHub's claims.
+const stringLikeTrust = `data "aws_iam_policy_document" "t" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "AWS"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "StringLike"
+      variable = "aws:PrincipalArn"
+      values   = ["arn:aws:iam::*:role/*"]
+    }
+  }
+}
+`
