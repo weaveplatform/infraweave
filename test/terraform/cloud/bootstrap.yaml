@@ -126,6 +126,14 @@ roots:
       REAPER_AZURE_TENANT_ID: tenant_id
       REAPER_AZURE_SUBSCRIPTION_ID: subscription_id
       REAPER_AZURE_IDENTIFIERS: identifiers
+  - name: reaper-identity/gcp
+    key: reaper-identity/gcp/terraform.tfstate
+    requires: [landing-zone/gcp, dns/gcp, workers-identity/gcp, objectstore/gcp, kek/gcp]
+    environment: cloud-cleanup
+    secrets:
+      REAPER_GCP_WORKLOAD_IDENTITY_PROVIDER: workload_identity_provider
+      REAPER_GCP_SERVICE_ACCOUNT: service_account
+      REAPER_GCP_IDENTIFIERS: identifiers
 
   # The spend backstop: budgets that e-mail the maintainer.
   - name: budget-alerts/aws

@@ -15,6 +15,7 @@ committed roots, and feed their secrets. The one-time roots under
 | `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `object-storage-drivers` |
 | `kek/<cloud>` | the KEK and signing keys | the `key-encryption-keys` environment's `INFRAWEAVE_TEST_*` secrets |
 | `reaper-identity/azure` | the reaper's identity, trusted only by `cloud-cleanup`: Reader on the subscription, deletes only in the run resource groups and the A, CNAME and TXT record sets of the zone | the `REAPER_AZURE_*` secrets of `cloud-cleanup` |
+| `reaper-identity/gcp` | the reaper's identity, trusted only by `cloud-resource-reaper.yml` on `main` in `cloud-cleanup`: project reads, deletes of the resource types a run creates except `kek/gcp`'s key ring and the `objectstore/gcp` bucket, and record set deletes in the zone | the `REAPER_GCP_*` secrets of `cloud-cleanup` |
 | `budget-alerts/<cloud>` | budgets that alert the maintainer on the dedicated account's spend | nothing reads it |
 
 ## Trigger and cadence
@@ -267,6 +268,26 @@ az role assignment list --assignee <REAPER_AZURE_CLIENT_ID> --all --query '[].{r
 The last command lists `Reader` at the subscription, the delete role at
 each run resource group and the record role at the zone, and nothing
 else.
+
+`reaper-identity/gcp` follows `dns/gcp`, `workers-identity/gcp`,
+`objectstore/gcp` and `kek/gcp`. Its `terraform.tfvars` takes
+`project_id` and `project_number`, `landing-zone/gcp`'s outputs;
+`lab_dns_managed_zone`, `dns/gcp`'s `dns_managed_zone`; and
+`protected_bucket_names`, a list holding `objectstore/gcp`'s `bucket`.
+The maintainer applies it as a project owner:
+
+```sh
+infraweave-lab bootstrap reaper-identity/gcp --directory ~/infraweave-lab-bootstrap/reaper-identity-gcp
+infraweave-lab bootstrap --check reaper-identity/gcp
+gcloud kms keys versions destroy 1 --key signing --keyring infraweave-ci --location global \
+  --impersonate-service-account <REAPER_GCP_SERVICE_ACCOUNT>
+```
+
+The last command fails with `PERMISSION_DENIED`. Unlike the cloud
+environments' roots, this root admits no `cloud-run/*` branch: its
+provider's condition names `cloud-resource-reaper.yml` on
+`refs/heads/main` alone. Because the condition names the workflow file,
+renaming the file takes a re-apply of this root.
 
 **Destroying a root.** There is no destroy command. A maintainer
 destroys a root by hand, in the reverse of the order above:
