@@ -18,8 +18,8 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// runnerRoot is a copy of the repository's deploy/images and generated
-// pins, a root the runner commands read as they read the repository.
+// runnerRoot is a copy of the repository's deploy/images, bake file and
+// generated pins, a root the runner commands read as they read the repository.
 func runnerRoot(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -45,6 +45,9 @@ func runnerRoot(t *testing.T) string {
 		}
 		return copyFile(filepath.ToSlash(p))
 	})
+	if err == nil {
+		err = copyFile(image.BakeFile)
+	}
 	if err == nil {
 		err = copyFile(runnerimage.Generated)
 	}
@@ -251,5 +254,94 @@ func TestUnitRunnerGenerateRecipeAndValidateRevision(t *testing.T) {
 	}
 	if _, err := runIn(t, root, &recorder{}, "runner", "recipe", "--config", bad); !errors.Is(err, ErrConfig) {
 		t.Errorf("an unknown key: %v", err)
+	}
+}
+
+func TestUnitLockReusablePrintsTrueOrFalse(t *testing.T) {
+	root := runnerRoot(t)
+	lock := filepath.Join(root, filepath.FromSlash(runnerimage.Directory), "images.lock.json")
+	recipe, err := runnerimage.Recipe(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := runnerimage.ReadLock(lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind, e := range l.Images {
+		e.Recipe = recipe
+		l.Images[kind] = e
+	}
+	if err := image.WriteJSON(lock, l); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runIn(t, root, &recorder{}, "runner", "lock-reusable"); err != nil || out != "true\n" {
+		t.Errorf("a lock of the current recipe printed %q, %v", out, err)
+	}
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runIn(t, root, &recorder{}, "runner", "lock-reusable"); err != nil || out != "false\n" {
+		t.Errorf("no lock printed %q, %v", out, err)
+	}
+	if err := os.WriteFile(lock, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runIn(t, root, &recorder{}, "runner", "lock-reusable"); err == nil {
+		t.Error("a malformed lock printed an answer")
+	}
+}
+
+func TestUnitRunnerCommandsNeedTheirArguments(t *testing.T) {
+	root := runnerRoot(t)
+	lock := filepath.Join(root, filepath.FromSlash(runnerimage.Directory), "images.lock.json")
+	for _, args := range [][]string{
+		{"runner", "record"},
+		{"runner", "record", "a", "b", "--output", "x"},
+		{"runner", "verify-candidate"},
+		{"runner", "promote"},
+		{"runner", "accept-promotion"},
+		{"runner", "promote", lock, lock},
+		{"runner", "lock-reusable", lock},
+	} {
+		r := &recorder{}
+		if _, err := runIn(t, root, r, args...); err == nil || len(r.calls) != 0 {
+			t.Errorf("%v ran %v and returned %v", args, r.calls, err)
+		}
+	}
+	r := &recorder{}
+	if _, err := runIn(t, root, r, "runner", "record", "metadata"); !errors.Is(err, errNoOutput) || len(r.calls) != 0 {
+		t.Errorf("record without --output ran %v and returned %v", r.calls, err)
+	}
+	r = &recorder{}
+	if _, err := runIn(t, root, r, "runner", "record", "metadata", "--output", filepath.Join(t.TempDir(), "lock.json")); !errors.Is(err, errStopped) ||
+		len(r.calls) != 1 || r.calls[0].Path != "git" {
+		t.Errorf("record ran %v and returned %v", r.calls, err)
+	}
+	r = &recorder{}
+	if _, err := runIn(t, root, r, "runner", "verify-candidate", lock); !errors.Is(err, errStopped) || len(r.calls) != 1 || r.calls[0].Path != "docker" {
+		t.Errorf("verify-candidate ran %v and returned %v", r.calls, err)
+	}
+	l, err := runnerimage.ReadLock(lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind, e := range l.Images {
+		e.Recipe = strings.Repeat("0", 64)
+		l.Images[kind] = e
+	}
+	if err := image.WriteJSON(lock, l); err != nil {
+		t.Fatal(err)
+	}
+	r = &recorder{}
+	if _, err := runIn(t, root, r, "runner", "promote", lock); err == nil || !strings.Contains(err.Error(), "unapproved recipe/tag") || len(r.calls) != 0 {
+		t.Errorf("promote of another recipe ran %v and returned %v", r.calls, err)
+	}
+	t.Setenv("GITHUB_REPOSITORY", "weaveplatform/infraweave")
+	t.Setenv("GITHUB_REF", "refs/heads/feature")
+	r = &recorder{}
+	if _, err := runIn(t, root, r, "runner", "accept-promotion", lock); err == nil ||
+		!strings.Contains(err.Error(), "restricted to the trusted main publisher") || len(r.calls) != 0 {
+		t.Errorf("accept-promotion off main ran %v and returned %v", r.calls, err)
 	}
 }

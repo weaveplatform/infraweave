@@ -114,9 +114,6 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
-      - name: Check the runner image tooling
-        run: python3 -m unittest discover -s tools/runnerimages -p 'test_*.py'
-
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
