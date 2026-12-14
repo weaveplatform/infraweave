@@ -42,7 +42,7 @@ func fixture(t *testing.T) (root, maps string) {
 	root = t.TempDir()
 	write(t, filepath.Join(root, "test/acceptance/features/a/x.feature"), "Feature: x\n\n  Scenario: x\n    Given x\n")
 	maps = filepath.Join(root, "maps")
-	write(t, filepath.Join(maps, selection.ReadsFile), `{"schema":3,"commit":"`+old+`","reads":{"internal/a":{"files":[],"dirs":[]}}}`)
+	write(t, filepath.Join(maps, selection.ReadsFile), `{"schema":4,"commit":"`+old+`","reads":{"internal/a":{"files":[],"dirs":[],"sources":{}}}}`)
 	return root, maps
 }
 

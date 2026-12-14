@@ -14,10 +14,12 @@ import (
 	"strings"
 )
 
-// Schema is the read map's format version, which must match its reader's.
+// Schema is Map's format version.
 const Schema = 3
 
-// Map is reads.json.
+// Map is what one recording directory's test binaries read, by package:
+// infraweave-lab maps reads takes each recording job's Map as one source
+// of the read map, reads.json.
 type Map struct {
 	Schema int `json:"schema"`
 	// Commit is the 40-hex commit the recorded run tested.

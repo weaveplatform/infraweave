@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/readmap"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -36,6 +37,7 @@ const (
 	RuleTimings               = "timings"
 	RuleFIPSFailClosed        = "fips-fail-closed"
 	RuleRecordsCollected      = "records-collected"
+	RuleReadsCollected        = "reads-collected"
 	RuleCoverNames            = "cover-names"
 	RuleEvidence              = "evidence"
 	RuleProvisionedCleanup    = "provisioned-cleanup"
@@ -163,6 +165,7 @@ var rules = []rule{
 	{RuleTimings, timings},
 	{RuleFIPSFailClosed, fipsFailClosed},
 	{RuleRecordsCollected, recordsCollected},
+	{RuleReadsCollected, readsCollected},
 	{RuleCoverNames, coverNames},
 	{RuleEvidence, evidence},
 	{RuleProvisionedCleanup, provisionedCleanup},
@@ -1134,6 +1137,44 @@ func recordsCollected(w *Workflows, cfg *config) []Finding {
 			if !slices.ContainsFunc(c.Steps, want.ok) {
 				fs.add(g.File, c.ID, "the coverage job no longer %s", want.what)
 			}
+		}
+	}
+	return fs
+}
+
+// readsCollected holds every job the maps job waits for that uploads a
+// cover-<name> artifact to uploading reads-<name> too: the maps job takes
+// each reads- artifact's name for the recording job whose reads it keeps,
+// and a job that covers code without recording its reads would leave the
+// files its tests open out of the read map, so a change to one of them
+// would select nothing. The maps job downloads each artifact into a
+// directory of its own, never merged with another job's.
+func readsCollected(w *Workflows, _ *config) []Finding {
+	var fs findings
+	g, _ := gate(w, &fs)
+	if g == nil {
+		return fs
+	}
+	m := g.Job("maps")
+	if m == nil {
+		fs.add(g.File, "maps", "the gate workflow has no maps job")
+		return fs
+	}
+	for _, id := range m.Needs {
+		j := g.Job(id)
+		if j == nil {
+			continue
+		}
+		for _, u := range j.Uploads() {
+			name, ok := strings.CutPrefix(u.With["name"], "cover-")
+			if ok && !slices.ContainsFunc(j.Uploads(), func(s Step) bool { return s.With["name"] == readmap.ArtifactPrefix+name }) {
+				fs.add(g.File, id, "%s uploads cover-%s and no %s%s, so the read map lacks what its tests read", id, name, readmap.ArtifactPrefix, name)
+			}
+		}
+	}
+	for _, d := range m.Downloads() {
+		if strings.HasPrefix(d.With["pattern"], readmap.ArtifactPrefix) && d.With["merge-multiple"] != "" && d.With["merge-multiple"] != "false" {
+			fs.add(g.File, m.ID, "maps merges the %s artifacts into one directory, where their recording jobs cannot be told apart", d.With["pattern"])
 		}
 	}
 	return fs

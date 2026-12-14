@@ -1,14 +1,19 @@
 // Package maps reads the selection map each pull request's run records and
 // main publishes: reads.json, the read map, what each package's tests read
-// from the repository. It is strict JSON of Schema 3 with the commit it
+// from the repository. It is strict JSON of Schema 4 with the commit it
 // belongs to:
 //
-//	{"schema": 3, "commit": "<40 hex>",
-//	 "reads": {"<package dir>": {"files": ["<path>"], "dirs": ["<dir>"]}}}
+//	{"schema": 4, "commit": "<40 hex>",
+//	 "reads": {"<package dir>": {"files": ["<path>"], "dirs": ["<dir>"],
+//	   "sources": {"<recording job>": {"files": ["<path>"], "dirs": ["<dir>"]}}}}}
 //
 // Paths are relative to the repository. The directory "." is the root's
-// listing: the names directly at the root. A map of another schema, with an
-// unknown key or that does not decode is refused with ErrMaps.
+// listing: the names directly at the root. Each source is what one
+// recording job read for the package, such as unit-linux,
+// go-acceptance-packages or a parallel job partition's ID; files and dirs
+// are their Union, which the plan reads. A map of another schema, with an
+// unknown key, whose union differs from its sources or that does not
+// decode is refused with ErrMaps.
 //
 // # Input and output
 //
