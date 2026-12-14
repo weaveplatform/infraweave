@@ -66,6 +66,8 @@ type kubelet struct {
 	oom        bool
 	deadline   bool
 	failCreate bool
+	failPatch  bool     // every Pod patch, the handoff mark's, is refused
+	early      []string // the Pods marked handed off before their runner's attach read the handoff
 }
 
 func newKubelet(t *testing.T) *kubelet {
@@ -101,6 +103,14 @@ func newKubelet(t *testing.T) *kubelet {
 		}
 		k.volumes[p.Name] = paths
 		k.exits[p.Name] = make(chan int32, 1)
+		return false, nil, nil
+	})
+	k.core.PrependReactor("patch", "pods", func(k8stesting.Action) (bool, runtime.Object, error) {
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		if k.failPatch {
+			return true, nil, apierrors.NewServiceUnavailable("patch refused")
+		}
 		return false, nil, nil
 	})
 	return k
@@ -172,6 +182,11 @@ func (k *kubelet) Attach(ctx context.Context, namespace, pod, container string, 
 	}
 	if container == CommandContainer {
 		return k.command(ctx, pod, stdin, stdout)
+	}
+	if p, err := k.core.CoreV1().Pods(ns).Get(ctx, pod, metav1.GetOptions{}); err == nil && p.Annotations[AnnotationHandoff] != "" {
+		k.mu.Lock()
+		k.early = append(k.early, pod)
+		k.mu.Unlock()
 	}
 	k.mu.Lock()
 	k.handoffs[pod] = []byte{}
@@ -382,6 +397,12 @@ func TestUnitRunPodReceivesItsStreamAndHandoffAndEnds(t *testing.T) {
 	}
 	if p := k.pod(t.Context(), name); p.Annotations[AnnotationHandoff] != handedOff {
 		t.Fatalf("annotations %v", p.Annotations)
+	}
+	k.mu.Lock()
+	early := k.early
+	k.mu.Unlock()
+	if len(early) > 0 {
+		t.Fatalf("marked handed off before the runner read its handoff: %v", early)
 	}
 	k.exit(name, 0)
 	exit, err := c.Wait(t.Context())
@@ -596,6 +617,7 @@ func TestUnitRunPodPreparationFailuresDeleteThePod(t *testing.T) {
 		}, "did not become ready"},
 		"passed deadline": {func(_ *kubelet, j *executor.Job) { j.PreparingDeadline = time.Now().Add(-time.Second) }, "before its Pod was created"},
 		"stream refused":  {func(k *kubelet, _ *executor.Job) { k.arch = "amd64" }, "bootstrap exited 1"},
+		"handoff mark":    {func(k *kubelet, _ *executor.Job) { k.failPatch = true }, "mark run"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			k := newKubelet(t)

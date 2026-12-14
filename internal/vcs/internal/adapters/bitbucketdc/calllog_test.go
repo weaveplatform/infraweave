@@ -15,6 +15,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/bitbucketdc"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog/calllogtest"
 )
 
 type callLines struct {
@@ -40,11 +41,7 @@ func callServer(t *testing.T) (*httptest.Server, *x509.CertPool) {
 	t.Helper()
 	r := chi.NewRouter()
 	r.Get("/rest/api/1.0/repos", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("{}")) })
-	r.Get("/rest/api/1.0/projects/ACME/repos/infra/webhooks", func(w http.ResponseWriter, req *http.Request) {
-		select {
-		case <-time.After(100 * time.Millisecond):
-		case <-req.Context().Done():
-		}
+	r.Get("/rest/api/1.0/projects/ACME/repos/infra/webhooks", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("{}"))
 	})
 	r.Get("/rest/api/1.0/projects/ACME/repos/infra", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
@@ -70,12 +67,17 @@ func TestUnitCallLogNamesSlowAndFailedCalls(t *testing.T) {
 		{"failed", "/projects/ACME/repos/infra", `operation="GET /rest/api/1.0/projects/{projectKey}/repos/{repositorySlug}" status=502`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			took := time.Duration(0)
+			if c.name == "slow" {
+				took = time.Second
+			}
 			var out callLines
 			p := bitbucketdc.NewOver(calllog.Transport{
 				Provider: "BITBUCKET_DATACENTER",
 				Log:      slog.New(slog.NewTextHandler(&out, nil)),
 				Next:     trusting(pool),
 				Slow:     50 * time.Millisecond,
+				Clock:    calllogtest.Elapsing(took),
 			})
 			_ = p.Send(t.Context(), in, c.rel)
 			got := out.String()

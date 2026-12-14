@@ -44,9 +44,10 @@
 // newest Pod after a restart, following its runner's output from then on,
 // and deletes its older ones; it considers only Pods the configured owner,
 // the worker's resource, controls, so it never adopts or deletes a Pod of
-// another worker, pool, namespace or run. A Pod never handed its handoff
-// cannot be resumed and is deleted; one that was is observed as
-// acknowledged.
+// another worker, pool, namespace or run. A Pod is marked handed off
+// only once its runner's standard input has taken the whole handoff, so
+// an unmarked Pod, whose runner may never receive it, cannot be resumed
+// and is deleted; a marked one is observed as acknowledged.
 //
 // Command runs an initialization command's helper in a Pod of its own,
 // labelled for its worker and run with labels no run Pod carries: the

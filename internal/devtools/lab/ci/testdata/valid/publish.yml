@@ -1,0 +1,58 @@
+name: publish
+on:
+  push:
+    branches: [main]
+jobs:
+  find:
+    name: find
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - id: find
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" maps landed --commit "$GITHUB_SHA" --output "$GITHUB_OUTPUT"'
+  maps:
+    name: maps
+    needs: [find]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          "$lab" maps publish --run "$RUN" --commit "$GITHUB_SHA" -o maps
+          "$lab" baseline publish --run "$RUN" --commit "$GITHUB_SHA" -o baseline
+      - run: '"$RUNNER_TEMP/infraweave-lab" maps check'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: selection-maps-${{ github.sha }}
+          path: maps/reads.json
+          retention-days: 90
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-baseline-${{ github.sha }}
+          path: baseline
+          retention-days: 90
+  caches:
+    name: caches
+    needs: [find]
+    strategy:
+      matrix:
+        include:
+          - {os: ubuntu-latest, kind: go}
+          - {os: windows-latest, kind: go}
+          - {os: ubuntu-latest, kind: fips}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: unpack
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          pattern="go-cache-$KIND-$RUNNER_OS-$RUNNER_ARCH-*"
+          GOCACHE="$RUNNER_TEMP/lab-cache" go build -o "$RUNNER_TEMP/lab" ./tools/infraweave-lab
+          "$RUNNER_TEMP/lab" gocache unpack --directory "$build"
+      - uses: actions/cache/save@v5
+        with:
+          path: ${{ steps.unpack.outputs.build }}
+          key: go-cache-v1-${{ matrix.kind }}-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+      - uses: actions/cache/save@v5
+        with:
+          path: ${{ steps.unpack.outputs.downloads }}
+          key: go-modules-v1-${{ runner.os }}-${{ hashFiles('go.sum') }}
