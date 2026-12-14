@@ -195,7 +195,8 @@ func (m *ManagedCloudPlatform) validate(definitions []Definition) error {
 // then each worker pool cloud's worker-cluster before its
 // worker-pool-deployment, each once, at clean repository-relative paths.
 func (m *ManagedCloudPlatform) validateRoots() error {
-	want := []Root{{Role: RootRunnerServices}, {Role: RootHostingDeployment}}
+	want := make([]Root, 0, 2+2*len(m.WorkerPoolClouds))
+	want = append(want, Root{Role: RootRunnerServices}, Root{Role: RootHostingDeployment})
 	for _, c := range m.WorkerPoolClouds {
 		want = append(want, Root{Role: RootWorkerCluster, WorkerPoolCloud: c}, Root{Role: RootWorkerPoolDeployment, WorkerPoolCloud: c})
 	}

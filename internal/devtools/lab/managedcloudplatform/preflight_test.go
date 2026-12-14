@@ -165,7 +165,7 @@ func newLab(t *testing.T) *lab {
 	}
 	registry := &provider.Registry{}
 	inputsDir := t.TempDir()
-	var cloudInputs []string
+	cloudInputs := make([]string, 0, len(l.env.ManagedCloudPlatform.WorkerPoolClouds))
 	for _, cloud := range l.env.ManagedCloudPlatform.WorkerPoolClouds {
 		l.clouds[cloud] = &fake.Cloud{Directory: t.TempDir()}
 		f := fake.New(cloud, l.clouds[cloud])
@@ -257,7 +257,11 @@ func (l *lab) existing(t *testing.T, cloud, name string) {
 		if filepath.Base(path) == cloud+".json" {
 			l.files[path] = cloudFile(t, cloud, cloud == "aws", func(v map[string]any) {
 				for _, stage := range []string{"cluster", "deployment"} {
-					v[stage].(map[string]any)["cluster"] = map[string]any{"mode": "existing", "name": name, "existing_id": "cluster-" + name} //nolint:forcetypeassert // the fixture's shape
+					v[stage].(map[string]any)["cluster"] = map[string]any{
+						"mode":        "existing",
+						"name":        name,
+						"existing_id": "cluster-" + name,
+					} //nolint:forcetypeassert // the fixture's shape
 				}
 			})
 		}
@@ -278,7 +282,7 @@ func (l *lab) putCluster(t *testing.T, cloud, name string, ready bool) {
 }
 
 func clouds(rv managedcloudplatform.Review) []string {
-	var out []string
+	out := make([]string, 0, len(rv.Clouds))
 	for c := range rv.Clouds {
 		out = append(out, c)
 	}

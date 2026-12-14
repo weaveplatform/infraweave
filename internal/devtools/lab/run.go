@@ -335,8 +335,8 @@ func (t tools) run(cmd *cobra.Command) error {
 	if !slices.Contains(capabilityprofile.Infrastructures, o.Platform) {
 		return fmt.Errorf("%w: provisioned test infrastructure %q is not one of %v", ErrRun, o.Platform, capabilityprofile.Infrastructures)
 	}
-	if err := cloudRunSettings(c.Run, o.Platform); err != nil {
-		return fmt.Errorf("%w: %w", ErrRun, err)
+	if refused := cloudRunSettings(c.Run, o.Platform); refused != "" {
+		return fmt.Errorf("%w: %s", ErrRun, refused)
 	}
 	if c.Run.Plan != "" {
 		if len(c.Run.Features) > 0 {
@@ -589,19 +589,20 @@ func cloudRunFlags(cmd *cobra.Command) {
 			"When: with --cloud-inputs, naming the image the run tests.")
 }
 
-// cloudRunSettings refuses the managed-cloud-platform settings on another
-// provisioned test infrastructure, which reads none of them.
-func cloudRunSettings(s RunSettings, platform capabilityprofile.Infrastructure) error {
+// cloudRunSettings names the managed-cloud-platform setting given for
+// another provisioned test infrastructure, which reads none of them, or
+// returns "".
+func cloudRunSettings(s RunSettings, platform capabilityprofile.Infrastructure) string {
 	if platform == capabilityprofile.InfrastructureManagedCloudPlatform {
-		return nil
+		return ""
 	}
 	for _, f := range []struct {
 		flag string
 		set  bool
 	}{{"--cloud-inputs", len(s.CloudInputs) > 0}, {"--worker-artifacts", s.WorkerArtifacts != ""}, {"--server-image", s.ServerImage != ""}} {
 		if f.set {
-			return fmt.Errorf("%s is for a run on %s; %s reads none of it", f.flag, capabilityprofile.InfrastructureManagedCloudPlatform, platform)
+			return fmt.Sprintf("%s is for a run on %s; %s reads none of it", f.flag, capabilityprofile.InfrastructureManagedCloudPlatform, platform)
 		}
 	}
-	return nil
+	return ""
 }

@@ -529,7 +529,8 @@ func TestUnitInputsOfACloudCapabilityProfileReadItsEnvironmentsRoots(t *testing.
 	if env.ManagedCloudPlatform == nil || len(env.ManagedCloudPlatform.Roots) == 0 {
 		t.Fatal("aws/environment.yaml names no managed cloud platform root")
 	}
-	want := []string{"deploy/terraform/modules/workers/aws/", "test/lab/hosting-environments/aws/environment.yaml"}
+	want := make([]string, 0, 2+len(env.ManagedCloudPlatform.Roots))
+	want = append(want, "deploy/terraform/modules/workers/aws/", "test/lab/hosting-environments/aws/environment.yaml")
 	for _, r := range env.ManagedCloudPlatform.Roots {
 		want = append(want, r.Path+"/")
 	}

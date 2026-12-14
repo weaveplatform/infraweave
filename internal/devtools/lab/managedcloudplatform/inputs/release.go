@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 )
@@ -71,9 +72,9 @@ type workerArtifacts struct {
 // through l, the worker-artifacts.json at artifactsPath, and serverImage.
 // It reports every problem it finds together.
 func ReadRelease(ctx context.Context, l acceptancerun.Lab, root, artifactsPath, serverImage string) (Release, error) {
-	var problems []error
+	var problems []string
 	add := func(format string, args ...any) {
-		problems = append(problems, fmt.Errorf(format, args...))
+		problems = append(problems, fmt.Sprintf(format, args...))
 	}
 	r := Release{ServerImage: serverImage}
 	switch raw, err := os.ReadFile(artifactsPath); { //nolint:gosec // the operator names the published file
@@ -93,28 +94,28 @@ func ReadRelease(ctx context.Context, l acceptancerun.Lab, root, artifactsPath, 
 	head, _, err := l.Revision(ctx, root)
 	switch {
 	case err != nil:
-		add("the checkout's HEAD commit could not be read: %w", err)
+		add("the checkout's HEAD commit could not be read: %v", err)
 	case !commit.MatchString(head):
 		add("the checkout's HEAD is not a commit")
 	default:
 		r.ModuleRevision = head
 	}
 	if len(problems) > 0 {
-		return Release{}, fmt.Errorf("%w: %w", ErrRelease, errors.Join(problems...))
+		return Release{}, fmt.Errorf("%w: %s", ErrRelease, strings.Join(problems, "\n"))
 	}
 	return r, nil
 }
 
 // readArtifacts checks worker-artifacts.json and keeps its ArtifactKeys in
 // r, returning each problem it finds.
-func readArtifacts(raw []byte, r *Release) []error {
-	var problems []error
+func readArtifacts(raw []byte, r *Release) []string {
+	var problems []string
 	add := func(format string, args ...any) {
-		problems = append(problems, fmt.Errorf(format, args...))
+		problems = append(problems, fmt.Sprintf(format, args...))
 	}
 	var a workerArtifacts
 	if err := json.Unmarshal(raw, &a); err != nil || json.Unmarshal(raw, &r.artifacts) != nil {
-		return []error{errors.New("--worker-artifacts is not a readable worker-artifacts.json")}
+		return []string{"--worker-artifacts is not a readable worker-artifacts.json"}
 	}
 	if a.Schema == nil || *a.Schema != 1 || a.Kind != "worker-artifacts" {
 		add("--worker-artifacts is not a worker-artifacts.json of schema 1")
