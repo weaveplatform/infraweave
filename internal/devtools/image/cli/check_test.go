@@ -214,12 +214,16 @@ func TestUnitManifestServerWritesTheDocument(t *testing.T) {
 
 func TestUnitManifestSignerRefDefaultsToMain(t *testing.T) {
 	root := releaseRoot(t)
-	server := []string{"manifest", "server", "--version", "0.1.0", "--revision", "abc",
-		"--image", "ghcr.io/weaveplatform/infraweave@" + digest, "--binaries", "dist", "--out", "server-image.json"}
-	worker := []string{"manifest", "worker", "--version", "0.1.0", "--revision", "abc",
+	server := []string{
+		"manifest", "server", "--version", "0.1.0", "--revision", "abc",
+		"--image", "ghcr.io/weaveplatform/infraweave@" + digest, "--binaries", "dist", "--out", "server-image.json",
+	}
+	worker := []string{
+		"manifest", "worker", "--version", "0.1.0", "--revision", "abc",
 		"--image", "ghcr.io/weaveplatform/infraweave-worker@" + digest, "--binaries", "dist",
 		"--chart-source", "oci://ghcr.io/weaveplatform/charts/infraweave-workers", "--chart-digest", digest,
-		"--chart-package", "charts/infraweave-workers-0.1.0.tgz", "--out", "worker-artifacts.json"}
+		"--chart-package", "charts/infraweave-workers-0.1.0.tgz", "--out", "worker-artifacts.json",
+	}
 	identity := func(name string) any {
 		signature, _ := document(t, root, name)["signature"].(map[string]any)
 		return signature["identity"]

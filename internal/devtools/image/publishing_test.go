@@ -42,7 +42,7 @@ type publishingWorkflow struct {
 			Outputs map[string]struct {
 				Value string `yaml:"value"`
 			} `yaml:"outputs"`
-		} `yaml:"workflow_call"`
+		} `yaml:"workflow_call"` //nolint:tagliatelle // GitHub Actions' spelling
 	} `yaml:"on"`
 	Jobs struct {
 		Publish struct {
