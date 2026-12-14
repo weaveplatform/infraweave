@@ -186,7 +186,7 @@ taggable resource carries `io.infraweave.lab.owner` and <!-- vocabulary:allow --
   `managed-cloud-platform`, which admits `main` and `cloud-run/*`. No key
   is stored.
 - **Inputs.** The `WORKERS_<CLOUD>_*` secrets, which name the account and
-  hold no credential.
+  hold no credential; [Inputs](#inputs) gives the inputs file's keys.
 - **Published artifacts.** The worker artifacts and the server image,
   built with `-cover`, from `worker-artifacts.yml` and `server-image.yml`'s
   run of the commit on `main`, or the latest successful one.
@@ -194,6 +194,86 @@ taggable resource carries `io.infraweave.lab.owner` and <!-- vocabulary:allow --
   container, from `test/terraform/local-docker-services`, which the run's
   `cloudflared` tunnel exposes. The cloud deployment trusts that issuer
   for onboarding. No cloud root runs Dex.
+
+### Inputs
+
+Each cloud's inputs file is the secret `WORKERS_<CLOUD>_INPUTS`, which a
+run writes to a file only its owner may read and names with
+`--cloud-inputs <cloud>=<path>`. A run hosted on one cloud reads all
+three: it attaches a worker cluster on each. The file is a JSON object of
+at most 64 KiB, holds no private key, and names accounts but no
+credential. Its keys:
+
+| Key | Holds | The tool refuses or sets |
+|---|---|---|
+| `cloud` | the cloud's identifiers, by the provider's key names (aws: `account_id`, `region`, optionally `lab_zone_id`; azure: `tenant_id`, `subscription_id`, `location`; gcp: `project_id`, `project_number`, `location`, optionally `lab_dns_managed_zone`) | an unknown, missing or malformed identifier, by key |
+| `cluster` | the worker cluster root's variables | sets `ownership`, `cloud` and `cluster_stage` |
+| `deployment` | the worker pool deployment root's variables, with at least one pool of `capacity` 1 or more and mode `Managed`, `Existing` or `Public` | sets `ownership`, `cloud`, `cluster_stage`, `server`, `module_revision` and `artifacts`, and a `Managed` pool's `account` and `space`, which onboarding supplies |
+| `setup` | optional: `pool_credentials`, the absolute path of a private file of at most 16 KiB for each `Existing` and `Public` pool, whose Secret the run creates in `deployment.namespace` | anything else; the controller's key comes from onboarding |
+| `hosting` | on the hosting environment's own cloud alone: the hosting deployment root's variables, and the zone the domain lives in (`zone_name` on aws and gcp, `dns_zone.name` on azure) | sets `ownership`, `operator_keys`, `image`, `domain_name`, `idp` and `idp_image`; refused on every other cloud |
+
+`cluster.cluster` and `deployment.cluster` describe one cluster. In
+`create` mode neither names it: the tool names it `<name prefix><short
+ID>`, the short ID being the first 10 hexadecimal digits of the SHA-256
+of the run's owner. In `existing` mode both name the adopted cluster and
+its `existing_id`. The hosting deployment's domain is `<short ID>.<zone>`.
+Errors name the key and the rule, never a value.
+
+Redacted examples, as each cloud's file looks on the cloud that hosts the
+deployment; on the other clouds the file has no `hosting` key:
+
+```json
+{
+  "cloud": {"account_id": "<account>", "region": "eu-west-1"},
+  "cluster": {
+    "cluster": {"mode": "create", "kubernetes_version": "1.33"},
+    "network": {"mode": "create", "create": {"vpc_cidr": "10.40.0.0/16", "availability_zones": ["eu-west-1a", "eu-west-1b"]},
+                "api_access": {"private": false, "authorized_cidrs": ["0.0.0.0/0"]}},
+    "stage_scope": {"name_prefix": "iw-workers-", "iam_path": "/infraweave-workers/", "permissions_boundary": "<arn>"}
+  },
+  "deployment": {
+    "cluster": {"mode": "create", "kubernetes_version": "1.33"},
+    "namespace": {"name": "infraweave-workers", "setup_owned": true},
+    "pools": [{"resource_name": "stable", "mode": "Managed", "capacity": 1, "credentials_ref": "stable-credentials"}]
+  },
+  "hosting": {"region": "eu-west-1", "route53_zone_id": "<zone ID>", "zone_name": "infraweave-lab.weaveplatform.run",
+              "landing_zone_role_arn": "<arn>"}
+}
+```
+
+```json
+{
+  "cloud": {"tenant_id": "<tenant>", "subscription_id": "<subscription>", "location": "westeurope"},
+  "cluster": {"cluster": {"mode": "create", "kubernetes_version": "1.33"}, "network": {"mode": "create"}},
+  "deployment": {
+    "cluster": {"mode": "create", "kubernetes_version": "1.33"},
+    "pools": [{"resource_name": "stable", "mode": "Managed", "capacity": 1, "credentials_ref": "stable-credentials"}]
+  },
+  "hosting": {"subscription_id": "<subscription>", "location": "westeurope", "resource_group_name": "<group>",
+              "dns_zone": {"name": "<zone name>", "resource_group_name": "<group>"}}
+}
+```
+
+```json
+{
+  "cloud": {"project_id": "<project>", "project_number": "<number>", "location": "europe-west1"},
+  "cluster": {"cluster": {"mode": "create", "kubernetes_version": "1.33"}, "network": {"mode": "create"}},
+  "deployment": {
+    "cluster": {"mode": "create", "kubernetes_version": "1.33"},
+    "pools": [{"resource_name": "stable", "mode": "Managed", "capacity": 1, "credentials_ref": "stable-credentials"}]
+  },
+  "hosting": {"project_id": "<project>", "region": "europe-west1", "dns_managed_zone": "<zone>", "zone_name": "<zone name>"}
+}
+```
+
+A run also pins its release afresh: `--worker-artifacts`, the
+`worker-artifacts.json` that `worker-artifacts.yml` published (schema 1, a
+40-hex `revision`, the controller, bootstrap and runner images pinned by
+`@sha256`, and an `oci://` chart with its version, digest and SHA-256),
+whose `revision`, images and chart the pool deployments take as
+`artifacts`; `--server-image`, the server image pinned by `@sha256`; and
+the checkout's `HEAD`, the pool deployments' `module_revision`. Every
+problem with them is reported together.
 
 ### Identity provider
 

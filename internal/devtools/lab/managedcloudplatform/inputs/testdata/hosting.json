@@ -1,0 +1,18 @@
+{
+  "cloud": {"account_id": "123456789012", "region": "eu-west-1"},
+  "cluster": {
+    "cluster": {"mode": "create", "kubernetes_version": "1.33"},
+    "network": {"mode": "create", "create": {"vpc_cidr": "10.40.0.0/16", "availability_zones": ["eu-west-1a", "eu-west-1b"]},
+                "api_access": {"private": false, "authorized_cidrs": ["0.0.0.0/0"]}}
+  },
+  "deployment": {
+    "cluster": {"mode": "create", "kubernetes_version": "1.33"},
+    "namespace": {"name": "infraweave-workers", "setup_owned": true},
+    "pools": [
+      {"resource_name": "stable", "mode": "Managed", "capacity": 1, "credentials_ref": "stable-credentials"},
+      {"resource_name": "public", "mode": "Public", "capacity": 2, "credentials_ref": "public-credentials"}
+    ]
+  },
+  "setup": {"pool_credentials": {"public": "PUBLIC_CREDENTIALS"}},
+  "hosting": {"zone_name": "lab.example.test", "route53_zone_id": "Z00000000000000000000", "region": "eu-west-1"}
+}

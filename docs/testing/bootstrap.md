@@ -92,9 +92,9 @@ variable, because the public repository's logs print variables and the
 values name the dedicated cloud accounts. `landing-zone` and `dns` write no
 secret; their outputs are the next roots' `terraform.tfvars`, read with
 `terraform output` by hand. `WORKERS_<CLOUD>_INPUTS` is assembled by
-hand from `workers-identity`'s bounds (see
-`test/terraform/cloud/README.md`): `--check`
-checks it, and `bootstrap` never writes it.
+hand from `workers-identity`'s bounds, in the format
+[provisioned-test-infrastructure.md](provisioned-test-infrastructure.md#inputs)
+gives: `--check` checks it, and `bootstrap` never writes it.
 
 `--check` applies nothing. It lists, per environment, the mapped and
 manual secrets the environment lacks, and exits 1 when any is missing.

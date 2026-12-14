@@ -121,6 +121,7 @@ func newUp(t tools) *cobra.Command {
 			"When: to provision Terraform-owned services for a capability profile whose own\n"+
 			"infrastructure is local-testcontainers.")
 	dockerServicesFlags(cmd)
+	cloudRunFlags(cmd)
 	return cmd
 }
 
@@ -197,6 +198,9 @@ func (t tools) up(cmd *cobra.Command) error {
 	}
 	if !slices.Contains(capabilityprofile.Infrastructures, r.Platform) {
 		return fmt.Errorf("%w: provisioned test infrastructure %q is not one of %v", ErrDeployment, r.Platform, capabilityprofile.Infrastructures)
+	}
+	if err := cloudRunSettings(c.Run, r.Platform); err != nil {
+		return fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
 	if s.Target == capabilityprofile.TargetDeployed {
 		// The server's public URL is a front that lives only as long as

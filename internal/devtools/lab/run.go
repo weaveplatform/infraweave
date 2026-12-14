@@ -81,6 +81,13 @@ type RunSettings struct {
 	// Summary is a file, such as $GITHUB_STEP_SUMMARY, the run appends
 	// its outcome to as one Markdown line.
 	Summary string `mapstructure:"summary"`
+	// CloudInputs, WorkerArtifacts and ServerImage are what a run on
+	// managed-cloud-platform starts from: each cloud's private inputs file
+	// as <cloud>=<absolute path>, the published worker-artifacts.json and
+	// the server image pinned by digest.
+	CloudInputs     []string `mapstructure:"cloud-inputs"`
+	WorkerArtifacts string   `mapstructure:"worker-artifacts"`
+	ServerImage     string   `mapstructure:"server-image"`
 }
 
 // services are the local-docker-services and local-k3s-cluster
@@ -286,6 +293,7 @@ func newRun(t tools) *cobra.Command {
 		"Values: a path; the file is created when it does not exist.\n"+
 		"Default: none; no summary is written.\n"+
 		"When: in CI, naming $GITHUB_STEP_SUMMARY.")
+	cloudRunFlags(cmd)
 	return cmd
 }
 
@@ -317,6 +325,9 @@ func (t tools) run(cmd *cobra.Command) error {
 	}
 	if !slices.Contains(capabilityprofile.Infrastructures, o.Platform) {
 		return fmt.Errorf("%w: provisioned test infrastructure %q is not one of %v", ErrRun, o.Platform, capabilityprofile.Infrastructures)
+	}
+	if err := cloudRunSettings(c.Run, o.Platform); err != nil {
+		return fmt.Errorf("%w: %w", ErrRun, err)
 	}
 	if c.Run.Plan != "" {
 		if len(c.Run.Features) > 0 {
@@ -537,4 +548,51 @@ func newProgress() *cobra.Command {
 		"When: in a script that wants the progress as it stands; it is no setting, so no\n"+
 		"variable or file key sets it.")
 	return cmd
+}
+
+// cloudRunFlags adds the settings a run on managed-cloud-platform starts
+// from to cmd.
+func cloudRunFlags(cmd *cobra.Command) {
+	cmd.Flags().StringSlice("cloud-inputs", nil, "")
+	setting(cmd, "cloud-inputs", "run.cloud-inputs",
+		"Private inputs file of each cloud a run on managed-cloud-platform uses: its\n"+
+			"identifiers and the variables of its worker cluster, worker pool deployment\n"+
+			"and, on the hosting cloud, hosting deployment roots.\n"+
+			"Values: <cloud>=<absolute path>, repeated or comma separated, once for each of\n"+
+			"the hosting environment's worker pool clouds; each file readable by its owner\n"+
+			"alone, as docs/testing/provisioned-test-infrastructure.md describes.\n"+
+			"Default: none; any other provisioned test infrastructure refuses it.\n"+
+			"When: in the managed-cloud-platform workflow, naming the files it writes from\n"+
+			"the WORKERS_<CLOUD>_INPUTS secrets.")
+	cmd.Flags().String("worker-artifacts", "", "")
+	setting(cmd, "worker-artifacts", "run.worker-artifacts",
+		"Published worker-artifacts.json whose images and chart the worker pool\n"+
+			"deployments install.\n"+
+			"Values: a path to worker-artifacts.json of schema 1, every image pinned by\n"+
+			"@sha256 and its chart an oci:// reference.\n"+
+			"Default: none; any other provisioned test infrastructure refuses it.\n"+
+			"When: with --cloud-inputs, naming the file worker-artifacts.yml published.")
+	cmd.Flags().String("server-image", "", "")
+	setting(cmd, "server-image", "run.server-image",
+		"Server image the hosting deployment runs.\n"+
+			"Values: an image reference pinned by @sha256.\n"+
+			"Default: none; any other provisioned test infrastructure refuses it.\n"+
+			"When: with --cloud-inputs, naming the image the run tests.")
+}
+
+// cloudRunSettings refuses the managed-cloud-platform settings on another
+// provisioned test infrastructure, which reads none of them.
+func cloudRunSettings(s RunSettings, platform capabilityprofile.Infrastructure) error {
+	if platform == capabilityprofile.InfrastructureManagedCloudPlatform {
+		return nil
+	}
+	for _, f := range []struct {
+		flag string
+		set  bool
+	}{{"--cloud-inputs", len(s.CloudInputs) > 0}, {"--worker-artifacts", s.WorkerArtifacts != ""}, {"--server-image", s.ServerImage != ""}} {
+		if f.set {
+			return fmt.Errorf("%s is for a run on %s; %s reads none of it", f.flag, capabilityprofile.InfrastructureManagedCloudPlatform, platform)
+		}
+	}
+	return nil
 }
