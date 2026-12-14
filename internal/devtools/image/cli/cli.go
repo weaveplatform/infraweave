@@ -36,6 +36,16 @@ type Config struct {
 	Binaries image.BinariesSettings `mapstructure:"binaries"`
 	Chart    image.ChartSettings    `mapstructure:"chart"`
 	Runner   RunnerConfig           `mapstructure:"runner"`
+	Smoke    image.SmokeSettings    `mapstructure:"smoke"`
+	Verify   image.VerifySettings   `mapstructure:"verify"`
+	Manifest ManifestConfig         `mapstructure:"manifest"`
+}
+
+// ManifestConfig is the manifest command's section, one key per
+// subcommand.
+type ManifestConfig struct {
+	Worker image.WorkerManifestSettings `mapstructure:"worker"`
+	Server image.ManifestSettings       `mapstructure:"server"`
 }
 
 // BakeConfig is bake's section: the build's settings and the tool version a
@@ -56,6 +66,14 @@ type RunnerConfig struct {
 	ValidateRevision struct {
 		Base string `mapstructure:"base"`
 	} `mapstructure:"validate-revision"`
+	Refresh struct {
+		Rebuild         bool `mapstructure:"rebuild"`
+		VerifyUpstreams bool `mapstructure:"verify-upstreams"`
+	} `mapstructure:"refresh"`
+	Contract struct {
+		Platform string `mapstructure:"platform"`
+		Version  string `mapstructure:"version"`
+	} `mapstructure:"contract"`
 }
 
 // ErrConfig is returned for settings that do not load.
@@ -115,11 +133,12 @@ func toolsIn(wd func() (string, error)) func(*cobra.Command) (image.Tools, error
 func newRoot(tools func(*cobra.Command) (image.Tools, error)) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "infraweave-image",
-		Short: "Build infraweave's images from deploy/docker-bake.hcl",
+		Short: "Build, check and describe infraweave's images from deploy/docker-bake.hcl",
 		Long: "infraweave-image builds the images deploy/docker-bake.hcl declares and does what\n" +
 			"bake cannot: it sets the revision and each image's recipe label, loads one\n" +
 			"platform into the daemon or pushes every platform with provenance and an SBOM,\n" +
-			"and records what it built in images.json.\n\n" +
+			"and records what it built in images.json. smoke runs an image, verify checks a\n" +
+			"pushed one, and manifest writes the contract a release published.\n\n" +
 			"Every setting is a flag, an INFRAWEAVE_IMAGE_* environment variable or a key of\n" +
 			"the --config YAML file, in that order of precedence: INFRAWEAVE_IMAGE_BAKE_TAG\n" +
 			"and the key bake.tag set bake's --tag. Every command exits 0 when it succeeds\n" +
@@ -130,15 +149,20 @@ func newRoot(tools func(*cobra.Command) (image.Tools, error)) *cobra.Command {
 	}
 	root.PersistentFlags().String("config", "", "a YAML file of settings, keyed by command: bake.tag")
 	root.AddCommand(newBake(tools))
+	root.AddCommand(newPullRequest(tools))
 	root.AddCommand(newBinaries(tools))
 	root.AddCommand(newChart(tools))
 	root.AddCommand(newRunner(tools))
+	root.AddCommand(newSmoke(tools))
+	root.AddCommand(newVerify(tools))
+	root.AddCommand(newManifest(tools))
 	return root
 }
 
 // load reads the settings of cmd: its flags bind the keys below the
-// section of the command's path below the root, so bake's --tag is bake.tag
-// and runner generate's --check runner.generate.check. --config
+// section of the command's path below the root, so bake's --tag is bake.tag,
+// runner generate's --check runner.generate.check and manifest worker's
+// --out manifest.worker.out. --config
 // and --help are no settings, and UnmarshalExact would reject them as
 // unknown keys.
 func load(cmd *cobra.Command) (*Config, error) {

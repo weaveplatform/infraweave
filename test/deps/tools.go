@@ -49,24 +49,24 @@ type Tool struct {
 // Terraform serves @terraform, from HashiCorp's release site.
 var Terraform = Tool{
 	Name:      "terraform",
-	Version:   "1.17.2",
+	Version:   "1.17.3",
 	Download:  "https://releases.hashicorp.com/terraform/%s/",
 	Signature: ".sig",
 	SHA256: map[string]string{
-		"terraform_1.17.2_linux_amd64.zip": "e6f16b2f0b137ee5729caa8c4e79a3bae4ee261acd198a1fcfa8584a6296605b",
-		"terraform_1.17.2_linux_arm64.zip": "858e08c181a76b6b223e8c767a8e983922eebe2d062db949a2de66ce040c368c",
+		"terraform_1.17.3_linux_amd64.zip": "c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510",
+		"terraform_1.17.3_linux_arm64.zip": "f776c79bfd8ab9c2ddef36a2a2c27b8b44f9cd0ab56f7e6ce1e39e5884a985db",
 	},
 }
 
 // OpenTofu serves @tofu, from its GitHub releases.
 var OpenTofu = Tool{
 	Name:      "tofu",
-	Version:   "1.13.9",
+	Version:   "1.13.11",
 	Download:  "https://github.com/opentofu/opentofu/releases/download/v%s/",
 	Signature: ".gpgsig",
 	SHA256: map[string]string{
-		"tofu_1.13.9_linux_amd64.zip": "bc44eb6b06446ba83bd4072114891987f590f66cca712737a7f1147c50c539ce",
-		"tofu_1.13.9_linux_arm64.zip": "04f7c93828b859d420269ed30f923ffebf09157b5d7fb95bf8d88a4d208b7fa3",
+		"tofu_1.13.11_linux_amd64.zip": "3bbd03884e96daa05e11c94ae3d785ba4506d945993c636868eb9b847e3298ba",
+		"tofu_1.13.11_linux_arm64.zip": "9ac9aba534832edfa9d667a818841374ec04c3355dd22d746fc3ca66a50f4c6a",
 	},
 }
 
@@ -75,13 +75,13 @@ var OpenTofu = Tool{
 // bare Linux builds current alongside the infrastructure tools.
 var Cloudflared = Tool{
 	Name:     "cloudflared",
-	Version:  "2026.11.1",
+	Version:  "2026.12.0",
 	Download: "https://github.com/cloudflare/cloudflared/releases/download/%s/",
 	Build:    "cloudflared-linux-{arch}",
 	Bare:     true,
 	SHA256: map[string]string{
-		"cloudflared-linux-amd64": "97bb3b02d23a5980fc9c15a1a270e692da1923f103f920d5b16d4931d5ab55e7",
-		"cloudflared-linux-arm64": "b155cec3e48e489cfb8e5c602769fb8c771083018d8881d68b4d18a791567c5a",
+		"cloudflared-linux-amd64": "55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef",
+		"cloudflared-linux-arm64": "113022beb797eb4bb1fa4a32f451aac7ea013dbfad1a55ee22b59c424bf2d373",
 	},
 }
 
@@ -115,15 +115,15 @@ var OpenTofuPrevious = Tool{
 // are bare binaries listed in one SHA256SUMS.
 var Terragrunt = Tool{
 	Name:      "terragrunt",
-	Version:   "1.2.2",
+	Version:   "1.2.4",
 	Download:  "https://github.com/gruntwork-io/terragrunt/releases/download/v%s/",
 	Signature: ".gpgsig",
 	Build:     "terragrunt_linux_{arch}",
 	SumsFile:  "SHA256SUMS",
 	Bare:      true,
 	SHA256: map[string]string{
-		"terragrunt_linux_amd64": "1ba4ad11cf6ac277e8ba59a3fdceb8576778e22f6a24bedd542e91bad9f36491",
-		"terragrunt_linux_arm64": "a730c7daf2fb7dd13e6e7b016b3a89fd4f546bc81a31f8ff19474866c566b755",
+		"terragrunt_linux_amd64": "333353b0cf5de257062f8794028f6dafe3c321782776b3ae8462954afa740bf7",
+		"terragrunt_linux_arm64": "4dcd248653a7570030e2c8ef9df81473ed0fb22854cc792a39710a43567d5539",
 	},
 }
 

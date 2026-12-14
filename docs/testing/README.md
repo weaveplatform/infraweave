@@ -27,7 +27,7 @@ a gap deletes its row, under the done rule in
 | `cross-cloud-workers` | proven on three clouds, a disrupted cloud's work never rerouted | not run | CLOUD-18a (#1261) to CLOUD-18d (#1265) |
 | `deployed-server-journeys`, `vcs-provider-integration` on the clouds | run against the cloud deployment; gitlab through a group on gitlab.com | local-machine only | CLOUD-19a (#1266) to CLOUD-19c (#1268), CLOUD-20 (#1269) |
 | `cloud-credential-federation` | all 27 combinations (three credential issuing paths × three worker pool clouds × three run deploys into clouds) proven; none excluded | not built | FEDERATION-01 (#1281) to FEDERATION-13 (#1288) |
-| Cloud coverage | cloud runs feed `main`'s baseline | none collected | CLOUD-21a (#1270) to CLOUD-21e (#1274) |
+| Cloud coverage | cloud runs feed `main`'s baseline | none collected; the `-cover` server and worker images a cloud deployment runs come from a preview publication of `server-image.yml` and `worker-artifacts.yml`, and `images.json` in each run's artifact names them | CLOUD-21a (#1270) to CLOUD-21e (#1274) |
 | One-time roots | remote, locked state; `gcp` directories, state keys, secrets and identifiers | local state for some roots; `google` names | CLOUD-09a (#1202), CLOUD-09b (#1208), CLOUD-27a (#1184), CLOUD-27b (#1226) | <!-- vocabulary:allow -->
 | Cleanup without a human | reaper every two hours; budget alerts (50 USD a month on each cloud, 15 USD a day on aws) | the `budget-alerts/<cloud>` roots; no reaper | SAFETY-04 (#1203) to SAFETY-08 (#1222) |
 | Next-PostgreSQL, stress and upstream release index runs | catalogue rows not settled (owner decision 12) | jobs `postgres-next` and `stress` of `nightly.yml`; `vendors-upstream.yml` | a later ticket |
@@ -356,7 +356,8 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
 - `go-unit-tests · fips=true` and the `fips=true` jobs run when the plan
   selects FIPS, and `fips-only` checks each one's receipt;
 - `Runner image (<candidate>, <platform>)` and `Server image` build the
-  plan's images;
+  plan's images, and each runner image's job holds it to its kind's
+  contract with `infraweave-image runner contract`;
 - `parity`, which needs every parallel job partition's results, runs only
   when the plan selects everything;
 - `Coverage gate (≥95% total, ≥90% per package)` merges the run's

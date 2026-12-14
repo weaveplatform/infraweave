@@ -19,9 +19,9 @@ type Tools struct {
 	Root string
 	// Runner starts the commands: command.Exec{} outside tests.
 	Runner command.Runner
-	// Docker, Go, Git and Helm are the executables: "docker", "go", "git"
-	// and "helm" on PATH.
-	Docker, Go, Git, Helm string
+	// Docker, Go, Git, Helm and GH are the executables: "docker", "go",
+	// "git", "helm" and "gh" on PATH.
+	Docker, Go, Git, Helm, GH string
 	// Environ is the environment the commands inherit: os.Environ.
 	Environ func() []string
 	// Stdout and Stderr receive what the tool prints and the build's
@@ -37,7 +37,7 @@ type Tools struct {
 func DefaultTools(root string) Tools {
 	return Tools{
 		Root: root, Runner: command.Exec{},
-		Docker: "docker", Go: "go", Git: "git", Helm: "helm",
+		Docker: "docker", Go: "go", Git: "git", Helm: "helm", GH: "gh",
 		Environ: os.Environ, Stdout: os.Stdout, Stderr: os.Stderr,
 	}
 }
@@ -92,4 +92,11 @@ func tail(s string) string {
 // A failure names the command and carries the end of its standard error.
 func (t Tools) GitOutput(ctx context.Context, args ...string) ([]byte, error) {
 	return t.output(ctx, queryBound, t.Git, nil, args...)
+}
+
+// DockerOutput runs docker with args in t.Root and returns its standard
+// output. A failure names the command and carries the end of its
+// standard error.
+func (t Tools) DockerOutput(ctx context.Context, args ...string) ([]byte, error) {
+	return t.output(ctx, queryBound, t.Docker, nil, args...)
 }

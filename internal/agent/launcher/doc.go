@@ -50,7 +50,11 @@
 // opened with the pool's private key. A source or saved workspace whose
 // signed URL the store refuses is fetched again into a fresh directory,
 // from the specification or the workspace's location asked for again,
-// after a backoff that doubles from 1 to 30 seconds, for ten minutes. It
+// after a backoff that doubles from 1 to 30 seconds, for ten minutes. A
+// source fetched with a narrowed credential that its provider answers
+// with "repository not found" is fetched again into a fresh directory
+// after 0.5, 1 and 2 seconds, four fetches in all, and then fails the run
+// naming the attempts; any other refusal fails it at once. It
 // starts the container with the
 // workspace at /mnt/workspace, each binary mounted read-only at
 // /bin/<tool>, such as /bin/terraform and /bin/terragrunt, and the
@@ -140,7 +144,8 @@
 // scoped extra mounts name. It logs registration, each
 // run's start and what its container executes, signals, drain changes, timeout kills and end, each line of the runner's output
 // as "runner output", each workspace it cannot remove, each failed call
-// with its retry, and each signed URL the store refuses with its retry.
+// with its retry, each signed URL the store refuses with its retry, and each attempt
+// whose narrowed credential found no repository.
 //
 // # Dependencies
 //

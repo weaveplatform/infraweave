@@ -55,7 +55,8 @@ const (
 	// SourceLog is the source contract's log, in its phase's evidence.
 	SourceLog = "source-contract.log"
 	// TunnelLog and TunnelMetrics are the quick tunnel's cloudflared log and
-	// one scrape of its metrics, in the evidence of a failed phase.
+	// one scrape of its metrics, in the evidence of a failed phase; a
+	// tunnel that did not open keeps its log in the run's evidence.
 	TunnelLog     = "tunnel-cloudflared.log"
 	TunnelMetrics = "tunnel-metrics.txt"
 )

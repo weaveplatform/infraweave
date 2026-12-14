@@ -200,12 +200,12 @@ func TestUnitMapsReadsRejectsAnUnknownRecordingDirectory(t *testing.T) {
 			writeFile(t, filepath.Join(recordings, filepath.FromSlash(c.entry)), `{"package":"internal/a","path":"docs/x.md","kind":"file"}`+"\n")
 			repo := readmap.Repository{Catalogue: func(context.Context) ([]string, error) { return c.ids, nil }}
 			_, err := runMapsIn(t, readmap.Settings{Output: filepath.Join(t.TempDir(), selection.ReadsFile), Commit: commit}, repo, "reads", recordings)
-			want := readmap.ErrUnknownRecording
+			want, namesTop := readmap.ErrUnknownRecording, true
 			if name == "an ambiguous name" {
-				want = readmap.ErrRecord
+				want, namesTop = readmap.ErrRecord, false
 			}
 			top, _, _ := strings.Cut(c.entry, "/")
-			if !errors.Is(err, want) || !strings.Contains(err.Error(), top) && want == readmap.ErrUnknownRecording {
+			if !errors.Is(err, want) || namesTop && !strings.Contains(err.Error(), top) {
 				t.Errorf("maps reads = %v, want %v naming %s", err, want, c.entry)
 			}
 		})

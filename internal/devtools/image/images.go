@@ -76,3 +76,37 @@ func (im Images) Write(path string) error {
 	}
 	return nil
 }
+
+// ErrNotPushed reports a target an images.json does not hold as a
+// registry reference.
+var ErrNotPushed = errors.New("image: not a pushed image")
+
+// Pushed returns target's registry reference, <repository>@sha256:<index
+// digest>: what a deployment on another machine pulls. It refuses a
+// target the file does not hold and a local image ID, naming the target.
+func (im Images) Pushed(target string) (string, error) {
+	v, ok := im.Images[target]
+	if !ok {
+		return "", fmt.Errorf("%w: images.json holds no %s", ErrNotPushed, target)
+	}
+	if !pinned.MatchString(v) {
+		return "", fmt.Errorf("%w: %s is a local image ID, not a registry reference", ErrNotPushed, target)
+	}
+	return v, nil
+}
+
+// MergeImages joins files written by separate bakes. It refuses one
+// target with two different values.
+func MergeImages(files ...Images) (Images, error) {
+	merged := Images{Schema: ImagesSchema, Images: map[string]string{}}
+	for _, f := range files {
+		for _, name := range slices.Sorted(maps.Keys(f.Images)) {
+			v := f.Images[name]
+			if had, ok := merged.Images[name]; ok && had != v {
+				return Images{}, fmt.Errorf("%w: %s has two values: %s and %s", ErrImage, name, had, v)
+			}
+			merged.Images[name] = v
+		}
+	}
+	return merged, nil
+}

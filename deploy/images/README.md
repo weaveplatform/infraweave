@@ -41,8 +41,8 @@ drift. The images are the `runner-<kind>` targets of `deploy/docker-bake.hcl`.
 
 ```sh
 go run ./tools/infraweave-image runner generate
-go run ./tools/infraweave-image bake runner-terraform --registry infraweave.test --tag local-image-check --platform linux/arm64 --load
-python3 deploy/images/imagectl.py smoke terraform infraweave.test/infraweave-runner-terraform:local-image-check --platform linux/arm64
+go run ./tools/infraweave-image bake runner-ansible --registry infraweave.test --tag local --platform linux/arm64 --load
+go run ./tools/infraweave-image runner contract ansible infraweave.test/infraweave-runner-ansible:local --platform linux/arm64
 ```
 
 The required quality gate builds each candidate once per platform in its
@@ -98,6 +98,14 @@ revision. Input PRs use `deps/runner-image-inputs`; duplicate discoveries
 produce no change. Failed lookups finish before build inputs are written.
 An unpublished input change blocks another automatic update until its
 publication and pin PR finish.
+
+The workflow runs `infraweave-image runner refresh` (`--rebuild` for the
+weekly rebuild) and then `infraweave-image pull-request`. To check the
+selected versions against the official checksums without changing a file:
+
+```sh
+GH_TOKEN=$(gh auth token) go run ./tools/infraweave-image runner refresh --verify-upstreams
+```
 
 Published output records and digest pins are distinct from build inputs.
 The pin PR cannot trigger a recipe rebuild loop. The App's input and pin

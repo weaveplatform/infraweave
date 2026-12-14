@@ -1,4 +1,4 @@
-# Cloud bootstrap
+| `dns/aws`, `workers-identity/aws`, `reaper-identity/aws`, `objectstore/aws`, `kek/aws` |# Cloud bootstrap
 
 ## What it proves
 
@@ -8,10 +8,11 @@ committed roots, and feed their secrets. The one-time roots under
 
 | Root | Creates | Feeds |
 |---|---|---|
-| `state/aws` | the state bucket every other root keeps its state in, and each cloud run's state under `runs/` | every root's backend |
+| `state/aws` | the state bucket every other root keeps its state in, and each cloud run's state under `runs/`; applied first by hand, then by `bootstrap` | every root's backend |
 | `landing-zone/<cloud>` | the dedicated AWS account in the Organization, Azure subscription or Google project | every other root's account input |
 | `dns/<cloud>` | the DNS zones under `infraweave-lab.weaveplatform.run` | the cloud deployments' zone inputs |
 | `workers-identity/<cloud>` | the CI identity the `managed-cloud-platform` environment federates to and, on AWS, the run-state role | the `WORKERS_*` secrets |
+| `reaper-identity/<cloud>` | the reaper's identity, which reads the dedicated account's inventory and deletes only owner-tagged resources, and on AWS assumes the run-state role | the `REAPER_*` secrets of `cloud-cleanup` |
 | `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `object-storage-drivers` |
 | `kek/<cloud>` | the KEK and signing keys | the `key-encryption-keys` environment's `INFRAWEAVE_TEST_*` secrets |
 | `budget-alerts/<cloud>` | budgets that alert the maintainer on the dedicated account's spend | nothing reads it |
@@ -30,7 +31,9 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
 
 ## Platform and prerequisites
 
-- **State.** `state/aws` creates the S3 bucket `infraweave-lab-tfstate`
+- **State.** `state/aws` creates the S3 state bucket, named by
+  `state.bucket` in `test/terraform/cloud/bootstrap.yaml`,
+  `infraweave-lab-tfstate`, unless its `bucket` input names another,
   in `eu-north-1`, in the AWS management account: versioned,
   encrypted, with public access blocked, and a policy that denies every
   principal but the `infraweave-lab-operator` user and the
@@ -39,16 +42,48 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   to `runs/*` alone; there a lifecycle rule expires noncurrent versions
   after 14 days and aborts incomplete uploads after a day, and the cloud
   runs keep each run's state and journal. Each root's `s3` backend
-  names that bucket, the key
+  takes that bucket at `init` (below) and names the key
   `<root>/<cloud>/terraform.tfstate`, S3-native locking (`use_lockfile`),
   encryption and the profile `infraweave-lab`, so the backend signs in
   as the operator whatever credentials the root's provider uses. The
   Azure and Google roots keep their state in the same bucket.
+- **The bucket's name.** A backend block takes no variables, so no root's
+  names the bucket: `init` gets it as `-backend-config=bucket=<bucket>`.
+  `bootstrap` passes its `state-bucket` setting (`--state-bucket`, then
+  `INFRAWEAVE_LAB_BOOTSTRAP_STATE_BUCKET`, then `bootstrap.state-bucket` in
+  the `--config` file), by default the mapping's `state.bucket`;
+  preflight and `--check` read the same bucket. A maintainer who runs a
+  root by hand passes the flag too:
+
+  ```sh
+  terraform init -backend-config=bucket=infraweave-lab-tfstate
+  ```
+
+  Without it `init` asks for the bucket. S3 bucket names are global, so a
+  second, independent set of provisioned test infrastructure names its own
+  bucket, and sets that one name in
+  two places, because `state/aws` is applied by hand before bootstrap can
+  run:
+
+  1. `bucket = "<name>"` in `state/aws`'s `terraform.tfvars`, so
+     `state/aws` creates it;
+  2. bootstrap's `state-bucket` setting: `--state-bucket <name>`,
+     `INFRAWEAVE_LAB_BOOTSTRAP_STATE_BUCKET=<name>`, or
+     `bootstrap.state-bucket` in the `--config` file.
+
+  Every hand-run `init`, `state/aws`'s included, passes
+  `-backend-config=bucket=<name>`. The existing provisioned test infrastructure keeps the
+  default and moves no state.
 - **Order.** `state/aws` first; then `landing-zone`; then `dns/azure` and
   `dns/gcp`, then `dns/aws` with their name servers; then
   `workers-identity`, `objectstore` and `kek` in the account the
-  landing zone creates, with `budget-alerts` after the landing zones; then `state/aws` again, with the run-state role's
-  ARN from `workers-identity/aws`, so the bucket admits it.
+  landing zone creates, with `budget-alerts` after the landing zones and
+  `objectstore/aws` after `workers-identity/aws`, which owns the account's
+  GitHub OIDC provider and outputs its ARN as `github_oidc_provider_arn`,
+  `objectstore/aws`'s input of that name; then `infraweave-lab bootstrap
+  state/aws`, with `workers-identity/aws`'s `run_state_role_arn` in
+  `state/aws`'s `terraform.tfvars`, so the bucket admits the run-state
+  role to `runs/`.
   `test/terraform/cloud/bootstrap.yaml` lists each
   root's prerequisites, and preflight checks their state is in the
   bucket.
@@ -58,11 +93,16 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   other AWS roots; `az login`; `gcloud auth application-default login`.
   The backend always uses the `infraweave-lab` profile.
 - **Inputs.** Each root's `terraform.tfvars`, which stays out of the
-  repository.
+  repository. Bootstrap passes no output of one root into another's
+  inputs: the maintainer copies each one, such as `workers-identity/aws`'s
+  `github_oidc_provider_arn` into `objectstore/aws`'s variables file
+  (`terraform output -raw github_oidc_provider_arn` in
+  `workers-identity/aws`), and its `run_state_role_arn` into
+  `state/aws`'s.
 - **GitHub.** The maintainer's `gh` login, with the right to write the
   repository's environment secrets, and the environments
-  `managed-cloud-platform`, `object-storage-drivers` and
-  `key-encryption-keys`.
+  `managed-cloud-platform`, `object-storage-drivers`,
+  `key-encryption-keys` and `cloud-cleanup`.
 
 ## Entry point
 
@@ -143,7 +183,7 @@ AWS_PROFILE=<management administrator> terraform init
 AWS_PROFILE=<management administrator> terraform plan -out=state.tfplan
 AWS_PROFILE=<management administrator> terraform apply state.tfplan
 rm backend_override.tf state.tfplan
-AWS_PROFILE=<management administrator> terraform init -migrate-state   # answer yes: the state moves into the bucket
+AWS_PROFILE=<management administrator> terraform init -migrate-state -backend-config=bucket=infraweave-lab-tfstate   # answer yes: the state moves into the bucket
 AWS_PROFILE=<management administrator> terraform plan                  # No changes.
 rm terraform.tfstate terraform.tfstate.backup
 ```
@@ -156,7 +196,7 @@ must show no changes before the local copy goes:
 
 ```sh
 cd test/terraform/cloud/<root>/<cloud>
-terraform init -migrate-state        # answer yes; the backend signs in as the infraweave-lab profile
+terraform init -migrate-state -backend-config=bucket=infraweave-lab-tfstate   # answer yes; the backend signs in as the infraweave-lab profile
 terraform plan -detailed-exitcode    # exit 0: no changes
 rm terraform.tfstate terraform.tfstate.backup
 ```
@@ -186,7 +226,16 @@ for b in main 'cloud-run/*'; do
 done
 ```
 
-`cloud-cleanup`, the reaper's environment, admits `main` alone.
+`cloud-cleanup`, the reaper's environment, admits `main` alone and has no
+reviewer, because the reaper runs unattended, which is why its identities
+can only delete:
+
+```sh
+gh api -X PUT repos/weaveplatform/infraweave/environments/cloud-cleanup \
+  -F 'deployment_branch_policy[protected_branches]=false' \
+  -F 'deployment_branch_policy[custom_branch_policies]=true'
+gh api -X POST repos/weaveplatform/infraweave/environments/cloud-cleanup/deployment-branch-policies -f name=main -f type=branch
+```
 
 **5. Applying and writing the secrets.** For each root, in order, with
 its credentials above:
@@ -197,11 +246,24 @@ infraweave-lab bootstrap budget-alerts/aws --directory ~/infraweave-lab-bootstra
 infraweave-lab bootstrap budget-alerts/azure --directory ~/infraweave-lab-bootstrap/budget-alerts-azure
 infraweave-lab bootstrap budget-alerts/gcp --directory ~/infraweave-lab-bootstrap/budget-alerts-gcp
 infraweave-lab bootstrap objectstore/aws  --directory ~/infraweave-lab-bootstrap/objectstore-aws
+AWS_PROFILE=<management administrator> infraweave-lab bootstrap state/aws --directory ~/infraweave-lab-bootstrap/state-aws
+AWS_PROFILE=infraweave-lab infraweave-lab bootstrap reaper-identity/aws --directory ~/infraweave-lab-bootstrap/reaper-identity-aws
 infraweave-lab bootstrap --check
 ```
 
 A root already applied plans no change, skips the prompt and writes the
-same secrets again. `--check` lists what is still missing, such as
+same secrets again.
+
+The run-state role admits only the CI role and the reaper, so no
+maintainer's credentials reach it, and its reach is proved from a CI job
+that assumes it, the reaper's workflow: the job writes and removes
+`runs/probe/x`, and listing `landing-zone/` and reading
+`state/aws/terraform.tfstate` are refused with `AccessDenied`. Until that
+workflow exists, the evidence is `aws iam simulate-principal-policy
+--policy-source-arn <run_state_role_arn>`, which evaluates the role's own
+policy and not the bucket's.
+
+`--check` lists what is still missing, such as
 `WORKERS_<CLOUD>_INPUTS`, which is set by hand with `gh secret set
 WORKERS_AWS_INPUTS --env managed-cloud-platform < inputs.json`.
 
@@ -215,6 +277,7 @@ destroys a root by hand, in the reverse of the order above:
 
 ```sh
 cd test/terraform/cloud/<root>/<cloud>
+terraform init -backend-config=bucket=infraweave-lab-tfstate
 terraform plan -destroy -out=destroy.tfplan
 terraform apply destroy.tfplan
 ```

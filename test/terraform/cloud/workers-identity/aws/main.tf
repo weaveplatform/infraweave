@@ -16,14 +16,21 @@ data "aws_caller_identity" "current" {}
 
 data "aws_partition" "current" {}
 
+# The account's one IAM OIDC provider for GitHub's issuer. This root
+# owns it; objectstore/aws trusts it through github_oidc_provider_arn
+# rather than creating its own, which the account would refuse.
 resource "aws_iam_openid_connect_provider" "github" {
-  count          = var.github_oidc_provider_arn == null ? 1 : 0
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
 }
 
+moved {
+  from = aws_iam_openid_connect_provider.github[0]
+  to   = aws_iam_openid_connect_provider.github
+}
+
 locals {
-  oidc_provider_arn = coalesce(var.github_oidc_provider_arn, one(aws_iam_openid_connect_provider.github[*].arn))
+  oidc_provider_arn = aws_iam_openid_connect_provider.github.arn
 
   account   = data.aws_caller_identity.current.account_id
   partition = data.aws_partition.current.partition
@@ -523,6 +530,7 @@ locals {
     clusters   = data.aws_iam_policy_document.clusters.json
     identities = data.aws_iam_policy_document.identities.json
     network    = data.aws_iam_policy_document.network.json
+    run_state  = data.aws_iam_policy_document.assume_run_state.json
   }
 }
 
@@ -531,4 +539,73 @@ resource "aws_iam_role_policy" "ci" {
   name     = each.key
   role     = aws_iam_role.ci.id
   policy   = each.value
+}
+
+# The one role that reaches the state bucket, which lives in the
+# management account: it reads, writes and deletes each cloud run's state
+# and journal under runs/ and nothing else there. The bucket's policy
+# admits it on the same prefix and denies it everything else, so neither
+# side alone widens it. The CI role and the reaper assume it; the reaper's
+# role is named in a condition because a trust principal must already
+# exist, and aws:PrincipalArn may name a role that does not yet.
+locals {
+  state_bucket = coalesce(var.state_bucket, yamldecode(file("${path.module}/../../bootstrap.yaml")).state.bucket)
+  reaper_role  = "${local.iam}:role/infraweave-lab-reaper"
+}
+
+data "aws_iam_policy_document" "run_state_trust" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "AWS"
+      identifiers = ["${local.iam}:root"]
+    }
+    condition {
+      test     = "ArnEquals"
+      variable = "aws:PrincipalArn"
+      values   = [aws_iam_role.ci.arn, local.reaper_role]
+    }
+  }
+}
+
+# A chained session lasts at most an hour whatever the role allows.
+resource "aws_iam_role" "run_state" {
+  name                 = "infraweave-lab-run-state"
+  assume_role_policy   = data.aws_iam_policy_document.run_state_trust.json
+  max_session_duration = 3600
+}
+
+# The lock file use_lockfile writes beside each state object is under
+# runs/ too, so the object grant covers locking.
+data "aws_iam_policy_document" "run_state" {
+  statement {
+    sid       = "RunStateObjects"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["arn:${local.partition}:s3:::${local.state_bucket}/runs/*"]
+  }
+
+  statement {
+    sid       = "ListRunState"
+    actions   = ["s3:ListBucket"]
+    resources = ["arn:${local.partition}:s3:::${local.state_bucket}"]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["runs/*"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "run_state" {
+  name   = "run-state"
+  role   = aws_iam_role.run_state.id
+  policy = data.aws_iam_policy_document.run_state.json
+}
+
+data "aws_iam_policy_document" "assume_run_state" {
+  statement {
+    sid       = "AssumeRunState"
+    actions   = ["sts:AssumeRole"]
+    resources = [aws_iam_role.run_state.arn]
+  }
 }

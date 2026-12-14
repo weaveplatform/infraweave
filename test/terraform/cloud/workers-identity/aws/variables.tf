@@ -4,12 +4,6 @@ variable "region" {
   default     = "eu-north-1"
 }
 
-variable "github_oidc_provider_arn" {
-  description = "An existing IAM OIDC provider for token.actions.githubusercontent.com; an account holds at most one, so one already there is reused rather than created."
-  type        = string
-  default     = null
-}
-
 variable "subject" {
   description = "The token subject that may assume the role: the repository's immutable prefix (owner and repository IDs) and the managed-cloud-platform environment, whose deployment branch rule admits main and cloud-run/*."
   type        = string
@@ -130,4 +124,15 @@ variable "entra_web_identity_roles" {
   description = "The names of the roles of infraweave processes hosted on AWS that sign in to Entra ID with their web identity tokens: the server's and the launchers'. Non-empty turns on the account's outbound identity federation."
   type        = list(string)
   default     = []
+}
+
+variable "state_bucket" {
+  description = "The state bucket whose runs/ prefix the run-state role reaches: state/aws's bucket. Null is state.bucket in ../../bootstrap.yaml."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.state_bucket == null || can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.state_bucket))
+    error_message = "state_bucket must be an S3 bucket name: 3 to 63 lowercase letters, digits, dots and hyphens, starting and ending with a letter or digit."
+  }
 }

@@ -247,10 +247,10 @@ on a top-level `Test` function that is not `TestUnit…`, `TestAcc…` or
   they run in the certified FIPS mode.
 - A SCIM compliance run with `scim2-tester` against a subprocess server is
   the `scim-protocol-compliance` capability profile, a job of the quality
-  gate the plan selects like any capability profile of gherkin feature
-  scenarios; `scim2-cli` runs from a container image pinned by digest, and
-  `auth/scim.feature` carries the request sequences of Entra ID and Okta
-  that must pass.
+  gate the plan selects like any capability profile that runs
+  gherkin feature scenarios; `scim2-cli` runs from a container image
+  pinned by digest, and `auth/scim.feature` carries the request sequences
+  of Entra ID and Okta that must pass.
 - SQL is not mocked. Code that talks to PostgreSQL or object storage keeps
   its decision logic in plain functions with unit tests, and its queries
   are covered by the contract tests below.

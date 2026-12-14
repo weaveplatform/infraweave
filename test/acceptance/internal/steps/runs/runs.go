@@ -11,6 +11,7 @@ import (
 
 	"github.com/cucumber/godog"
 
+	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
 )
@@ -250,7 +251,9 @@ func (r *runSteps) first(name string) error {
 }
 
 // eventually reads the run kept as key until it is in state, which the
-// scheduler's job moves it to after the write that queued it commits.
+// scheduler's job moves it to after the write that queued it commits. A
+// run that ends in another terminal state fails the wait at once, naming
+// that state and its last transition's note.
 func (r *runSteps) eventually(ctx context.Context, token, key, state, replica string) error {
 	if slices.Contains(r.w.Tags, "@vcs-provider-integration") {
 		return waitLabRun(ctx, "run "+key+" to be "+state, state, func(ctx context.Context) (harness.Response, error) {
@@ -268,7 +271,8 @@ func (r *runSteps) eventually(ctx context.Context, token, key, state, replica st
 				return false, err
 			}
 			var run struct {
-				State string `json:"state"`
+				State   kernel.RunState `json:"state"`
+				History json.RawMessage `json:"history"`
 			}
 			last := r.w.Last()
 			if err := json.Unmarshal(last.Body, &run); err != nil || last.Status != 200 {
@@ -279,7 +283,10 @@ func (r *runSteps) eventually(ctx context.Context, token, key, state, replica st
 					last.Body,
 				)
 			}
-			return run.State == state, nil
+			if string(run.State) != state && run.State.Terminal() {
+				return false, ended(run.State, terminalNote(run.History))
+			}
+			return string(run.State) == state, nil
 		},
 	)
 }

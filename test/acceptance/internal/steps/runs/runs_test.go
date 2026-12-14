@@ -62,6 +62,15 @@ func TestUnitRunWaitPreservesNonLabBehavior(t *testing.T) {
 		{name: "success", status: 200, body: `{"state":"FINISHED"}`},
 		{name: "timeout", status: 200, body: `{"state":"PREPARING"}`, want: "waiting for run tracked to be FINISHED: timed out"},
 		{name: "bad response", status: 403, body: body, want: "waiting for run tracked to be FINISHED: timed out (last: step failed: no run in 403 " + body + ")"},
+		{
+			name: "ended in another terminal state", status: 200,
+			body: `{"state":"FAILED","history":[{"state":"PREPARING"},{"state":"FAILED","note":"fetch commit abc: repository not found"}]}`,
+			want: `waiting for run tracked to be FINISHED: will not change: the run ended FAILED with the note "fetch commit abc: repository not found"`,
+		},
+		{
+			name: "ended with no note", status: 200, body: `{"state":"CANCELED"}`,
+			want: "waiting for run tracked to be FINISHED: will not change: the run ended CANCELED with no note",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			router := chi.NewRouter()
@@ -112,5 +121,35 @@ func TestUnitLabRunWaitPreservesReplicaAndToken(t *testing.T) {
 	}
 	if err := (&runSteps{w: world}).eventually(t.Context(), "h", "tracked", "FINISHED", "B"); err != nil || calls.Load() != 1 {
 		t.Fatal("the lab success changed replica or request count")
+	}
+}
+
+// A lab run that ends in another terminal state fails the wait on the poll
+// that reads it, with the note of the transition that ended it.
+func TestUnitLabRunWaitFailsOnAnotherTerminalStateWithItsNote(t *testing.T) {
+	const note = "fetch commit abc from github.com: repository not found: Repository not found."
+	router := chi.NewRouter()
+	router.Get("/api/v1/runs/kept-run", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"state":"FAILED","history":[`+
+			`{"state":"PREPARING","terminal":false},`+
+			`{"state":"FAILED","terminal":true,"note":"`+note+`"}]}`)
+	})
+	server := httptest.NewServer(router)
+	defer server.Close()
+	world := &harness.World{
+		Tags:    []string{"@vcs-provider-integration"},
+		Servers: []*harness.Server{{API: strings.TrimPrefix(server.URL, "http://")}},
+		Tokens:  map[string]string{"h": "fixture-token"},
+		IDs:     map[string]string{"tracked": "kept-run"},
+		Answers: map[string][][]byte{},
+	}
+	err := (&runSteps{w: world}).eventually(t.Context(), "h", "tracked", "FINISHED", "A")
+	if !errors.Is(err, errEnded) || !errors.Is(err, deps.ErrPermanent) || errors.Is(err, deps.ErrTimedOut) ||
+		len(world.Sent) != 1 {
+		t.Fatalf("a run that failed = %v after %d polls", err, len(world.Sent))
+	}
+	if !strings.Contains(err.Error(), `the run ended FAILED with the note "`+note+`"`) ||
+		!strings.Contains(err.Error(), `"state":"FAILED"`) {
+		t.Fatalf("the error lost the run's note or its progress: %v", err)
 	}
 }
