@@ -8,11 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/image"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // copyRepository copies the repository's deploy/images, without
-// __pycache__, and its generated pins below dir, which becomes a root
+// __pycache__, its bake file and its generated pins below dir, which becomes a root
 // Generate and Recipe read as they read the repository.
 func copyRepository(t *testing.T, dir string) string {
 	t.Helper()
@@ -36,6 +37,11 @@ func copyRepository(t *testing.T, dir string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	bake, err := repofiles.Read(t, image.BakeFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, image.BakeFile, string(bake))
 	pins, err := repofiles.Read(t, Generated)
 	if err != nil {
 		t.Fatal(err)

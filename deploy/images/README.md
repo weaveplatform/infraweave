@@ -64,6 +64,16 @@ without rebuilding them. A successful release opens `deps/runner-image-pins`
 using the org App, so required CI runs before consumers change. A failed
 gate leaves consumer pins unchanged. Full release tags cannot be replaced.
 
+Each step is an `infraweave-image` command. `runner matrix` lists the
+candidates and `runner lock-reusable` reports whether the committed lock
+already records the current recipe, in which case nothing is rebuilt.
+`bake runner-<kind> --push` builds each candidate, `runner contract` tests
+both platforms of the pushed digest, and `runner record` writes the
+candidate lock. `runner verify-candidate` checks the attestations and
+anonymous pulls, `runner accept-promotion` runs the real-GHCR canary, and
+`runner promote` checks every image before it writes any release tag.
+`runner generate` and `pull-request` open the pin PR.
+
 For a transient verification, promotion or pin-PR failure, rerun the failed
 jobs of the original publication run. Successful build jobs' metadata is
 retained, so the retry uses the same tested digests and cannot replace a

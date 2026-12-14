@@ -19,9 +19,9 @@ type Tools struct {
 	Root string
 	// Runner starts the commands: command.Exec{} outside tests.
 	Runner command.Runner
-	// Docker, Go, Git, Helm and GH are the executables: "docker", "go",
-	// "git", "helm" and "gh" on PATH.
-	Docker, Go, Git, Helm, GH string
+	// Docker, Go, Git, Helm, GH and Cosign are the executables: "docker",
+	// "go", "git", "helm", "gh" and "cosign" on PATH.
+	Docker, Go, Git, Helm, GH, Cosign string
 	// Environ is the environment the commands inherit: os.Environ.
 	Environ func() []string
 	// Stdout and Stderr receive what the tool prints and the build's
@@ -37,7 +37,7 @@ type Tools struct {
 func DefaultTools(root string) Tools {
 	return Tools{
 		Root: root, Runner: command.Exec{},
-		Docker: "docker", Go: "go", Git: "git", Helm: "helm", GH: "gh",
+		Docker: "docker", Go: "go", Git: "git", Helm: "helm", GH: "gh", Cosign: "cosign",
 		Environ: os.Environ, Stdout: os.Stdout, Stderr: os.Stderr,
 	}
 }
