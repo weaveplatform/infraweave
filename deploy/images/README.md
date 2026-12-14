@@ -99,6 +99,14 @@ produce no change. Failed lookups finish before build inputs are written.
 An unpublished input change blocks another automatic update until its
 publication and pin PR finish.
 
+The workflow runs `infraweave-image runner refresh` (`--rebuild` for the
+weekly rebuild) and then `infraweave-image pull-request`. To check the
+selected versions against the official checksums without changing a file:
+
+```sh
+GH_TOKEN=$(gh auth token) go run ./tools/infraweave-image runner refresh --verify-upstreams
+```
+
 Published output records and digest pins are distinct from build inputs.
 The pin PR cannot trigger a recipe rebuild loop. The App's input and pin
 PRs wait for a maintainer and go through the same required quality gate

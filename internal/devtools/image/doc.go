@@ -18,6 +18,11 @@
 // binaries' SHA256SUMS together, which the io.infraweave.recipe label and
 // the provenance verification compare.
 //
+// PullRequest opens or updates the one automated pull request of a branch
+// with the working tree's changes to some paths, committing as the App and
+// pushing with a lease, and makes no commit or push when the branch already
+// holds those changes, so a repeated update does not restart its CI.
+//
 // Binaries builds the binaries the images hold: infraweave for each platform,
 // static, trimmed, with the certified FIPS module and stamped with the version,
 // the commit and the commit's time in UTC, so one commit builds the same bytes
@@ -34,6 +39,10 @@
 // root and writes the binaries and SHA256SUMS to the directory the settings
 // name. Chart runs helm package on a temporary copy of the chart and writes
 // infraweave-workers-<version>.tgz to the directory the settings name.
+// PullRequest runs git diff, ls-files, ls-remote, add, fetch, switch,
+// commit and push and gh pr list and pr create in the repository root,
+// printing what git and gh print.
+// Tools.DockerOutput runs docker in the repository root for other packages.
 // Bake runs git rev-parse HEAD, docker buildx bake --print and docker buildx
 // bake in the repository root, and, after a load, docker image inspect. It reads the targets' Dockerfiles and the SHA256SUMS of the
 // binaries' directories, writes bake's metadata to a temporary file it

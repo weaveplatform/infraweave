@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/spf13/cobra"
 
@@ -19,12 +20,12 @@ var errNoBase = errors.New("validate-revision needs --base")
 func newRunner(tools func(*cobra.Command) (image.Tools, error)) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "runner",
-		Short: "Generate, hash and list the runner images of deploy/images",
+		Short: "Generate, hash, list and refresh the runner images of deploy/images",
 		Long: "runner works on the runner images the bake file's runner-<kind> targets build\n" +
 			"from deploy/images, pinned by deploy/images/versions.json.",
 		Args: cobra.NoArgs,
 	}
-	cmd.AddCommand(newRunnerGenerate(tools), newRunnerRecipe(tools), newRunnerMatrix(tools), newRunnerValidateRevision(tools))
+	cmd.AddCommand(newRunnerGenerate(tools), newRunnerRecipe(tools), newRunnerMatrix(tools), newRunnerValidateRevision(tools), newRunnerRefresh(tools))
 	return cmd
 }
 
@@ -105,5 +106,36 @@ func newRunnerValidateRevision(tools func(*cobra.Command) (image.Tools, error)) 
 			return runnerimage.ValidateRevision(cmd.Context(), t, base) //nolint:wrapcheck // runnerimage names the failure
 		})
 	cmd.Flags().String("base", "", "the Git revision to compare with; required")
+	return cmd
+}
+
+// upstream is where runner refresh reads releases: the public services,
+// with the GitHub token the workflow passes as GH_TOKEN, which GitHub's
+// GraphQL API needs. The token is a credential, not a setting.
+func upstream() runnerimage.Upstream {
+	return runnerimage.Upstream{Token: os.Getenv("GH_TOKEN")}
+}
+
+func newRunnerRefresh(tools func(*cobra.Command) (image.Tools, error)) *cobra.Command {
+	cmd := runnerCommand(tools, "refresh", "Add the stable upstream releases since the last refresh to the runner inputs",
+		"refresh reads the stable Terraform, OpenTofu, Terragrunt, Pulumi and ansible-core\n"+
+			"releases published since deploy/images/upstream.json's boundary that it has not\n"+
+			"seen, with their official checksums and, for ansible-core, the dependency lock\n"+
+			"the base image resolves. The newest becomes its tool's default unless the default\n"+
+			"is newer, and the others are built and released beside it. --rebuild also moves\n"+
+			"the base to the newest Alpine release. Either advances the revision and renders\n"+
+			"the pins; every lookup finishes before a file is written. It changes nothing\n"+
+			"while images.lock.json records another recipe. --verify-upstreams changes no file:\n"+
+			"it reads each tool's releases and refuses a default whose checksums differ.\n"+
+			"GH_TOKEN is the GitHub token the release lookups need.",
+		func(cmd *cobra.Command, c *Config, t image.Tools) error {
+			if c.Runner.Refresh.VerifyUpstreams {
+				return runnerimage.VerifyUpstreams(cmd.Context(), t, upstream(), t.Root) //nolint:wrapcheck // runnerimage names the failure
+			}
+			return runnerimage.Refresh(cmd.Context(), t, upstream(), t.Root, c.Runner.Refresh.Rebuild) //nolint:wrapcheck // runnerimage names the failure
+		})
+	cmd.Flags().Bool("rebuild", false, "also move the base to the newest Alpine release and advance the revision without a new tool release")
+	cmd.Flags().Bool("verify-upstreams", false, "change no file; check the default versions against the official checksums")
+	cmd.MarkFlagsMutuallyExclusive("rebuild", "verify-upstreams")
 	return cmd
 }
