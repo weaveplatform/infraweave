@@ -8,7 +8,7 @@ committed roots, and feed their secrets. The one-time roots under
 
 | Root | Creates | Feeds |
 |---|---|---|
-| `state/aws` | the state bucket every other root keeps its state in, and each cloud run's state under `runs/` | every root's backend |
+| `state/aws` | the state bucket every other root keeps its state in, and each cloud run's state under `runs/`; applied first by hand, then by `bootstrap` | every root's backend |
 | `landing-zone/<cloud>` | the dedicated AWS account in the Organization, Azure subscription or Google project | every other root's account input |
 | `dns/<cloud>` | the DNS zones under `infraweave-lab.weaveplatform.run` | the cloud deployments' zone inputs |
 | `workers-identity/<cloud>` | the CI identity the `managed-cloud-platform` environment federates to and, on AWS, the run-state role | the `WORKERS_*` secrets |
@@ -79,8 +79,10 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   landing zone creates, with `budget-alerts` after the landing zones and
   `objectstore/aws` after `workers-identity/aws`, which owns the account's
   GitHub OIDC provider and outputs its ARN as `github_oidc_provider_arn`,
-  `objectstore/aws`'s input of that name; then `state/aws` again, with the run-state role's
-  ARN from `workers-identity/aws`, so the bucket admits it.
+  `objectstore/aws`'s input of that name; then `infraweave-lab bootstrap
+  state/aws`, with `workers-identity/aws`'s `run_state_role_arn` in
+  `state/aws`'s `terraform.tfvars`, so the bucket admits the run-state
+  role to `runs/`.
   `test/terraform/cloud/bootstrap.yaml` lists each
   root's prerequisites, and preflight checks their state is in the
   bucket.
@@ -94,7 +96,8 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   inputs: the maintainer copies each one, such as `workers-identity/aws`'s
   `github_oidc_provider_arn` into `objectstore/aws`'s variables file
   (`terraform output -raw github_oidc_provider_arn` in
-  `workers-identity/aws`).
+  `workers-identity/aws`), and its `run_state_role_arn` into
+  `state/aws`'s.
 - **GitHub.** The maintainer's `gh` login, with the right to write the
   repository's environment secrets, and the environments
   `managed-cloud-platform`, `object-storage-drivers` and
@@ -233,6 +236,7 @@ infraweave-lab bootstrap budget-alerts/aws --directory ~/infraweave-lab-bootstra
 infraweave-lab bootstrap budget-alerts/azure --directory ~/infraweave-lab-bootstrap/budget-alerts-azure
 infraweave-lab bootstrap budget-alerts/gcp --directory ~/infraweave-lab-bootstrap/budget-alerts-gcp
 infraweave-lab bootstrap objectstore/aws  --directory ~/infraweave-lab-bootstrap/objectstore-aws
+AWS_PROFILE=<management administrator> infraweave-lab bootstrap state/aws --directory ~/infraweave-lab-bootstrap/state-aws
 infraweave-lab bootstrap --check
 ```
 

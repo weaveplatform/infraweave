@@ -43,6 +43,7 @@ roots:
     secrets:
       WORKERS_AWS_ROLE: role_arn
       WORKERS_AWS_REGION: region
+      WORKERS_AWS_RUN_STATE_ROLE: run_state_role_arn
     manual: [WORKERS_AWS_INPUTS]
   - name: workers-identity/azure
     key: workers-identity/azure/terraform.tfstate
@@ -61,6 +62,14 @@ roots:
       WORKERS_GCP_WORKLOAD_IDENTITY_PROVIDER: workload_identity_provider
       WORKERS_GCP_SERVICE_ACCOUNT: service_account
     manual: [WORKERS_GCP_INPUTS]
+
+  # The state bucket again, admitting workers-identity/aws's run-state role
+  # to runs/. Its first apply, which creates the bucket every other root
+  # keeps its state in, is by hand (docs/testing/bootstrap.md, "Runbook");
+  # bootstrap applies its later ones.
+  - name: state/aws
+    key: state/aws/terraform.tfstate
+    requires: [workers-identity/aws]
 
   - name: objectstore/aws
     key: objectstore/aws/terraform.tfstate
