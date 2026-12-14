@@ -558,10 +558,11 @@ func (s *liveLabSteps) ordinaryComment(ctx context.Context) error {
 	return nil
 }
 
+// after leaves the relay's held reports held: releasing one here wakes its
+// runner to exit by itself just as the launcher's teardown kills it and
+// hands its workspace back. The relay releases them as it closes, once
+// their runners are gone.
 func (s *liveLabSteps) after(ctx context.Context, _ *godog.Scenario, failed error) (context.Context, error) {
-	if s.w.Relay != nil {
-		s.w.Relay.Release()
-	}
 	var cleanup error
 	if failed != nil && s.w.Suite != nil {
 		cleanup = s.keepEvidence(ctx)
