@@ -140,7 +140,7 @@ func TestUnitMatrixNeedsASubcommand(t *testing.T) {
 // another cadence's capability profiles by hosting environment.
 func TestUnitCapabilityProfileMatrixCommand(t *testing.T) {
 	out, errOut, code := run(t, "matrix", "capability-profiles", "--names")
-	if code != 0 || out != "kubernetes-worker-execution\npolicy-workflows\n" {
+	if code != 0 || out != "kubernetes-worker-execution\npolicy-workflows\nscim-protocol-compliance\n" {
 		t.Errorf("capability-profiles --names = %q (%d, %s)", out, code, errOut)
 	}
 	selected := writePlan(t, plan.Plan{CapabilityProfiles: plan.Section{Entries: []plan.Entry{{Name: "local-machine/policy-workflows"}}}})

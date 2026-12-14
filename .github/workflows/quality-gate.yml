@@ -552,6 +552,9 @@ jobs:
       - name: Run the capability profile on its provisioned test infrastructure
         id: suite
         env:
+          # A gherkin feature scenario skipped for want of a Docker daemon
+          # would pass unseen.
+          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
           HOSTING_ENVIRONMENT: ${{ matrix.hostingEnvironment }}
           CAPABILITY_PROFILE: ${{ matrix.capabilityProfile }}
         run: |

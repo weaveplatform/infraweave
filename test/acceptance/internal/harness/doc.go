@@ -32,7 +32,8 @@
 // captures.go loads and replays the capture fixtures. Launchers are what a @docker scenario
 // runs in Docker: the minimal runner image, the Linux builds of the
 // launcher's runner, the runner images of deploy/images (Build), and a
-// tool's process (RunTool) in a container of one; RunnerContract holds a
+// tool's process (RunTool) in a container of one, and a pinned image's own
+// entrypoint run once to its end (RunOnce); RunnerContract holds a
 // runner image to deploy/images/contract.sh. A Relay is the worker API and
 // state backend as those containers reach them, recording each call and
 // holding reports, UNLOCK calls or state writes on demand. An IssuerFront

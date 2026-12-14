@@ -173,12 +173,12 @@ func newCapabilityProfileMatrix() *cobra.Command {
 			"budget in minutes, the file's ttlMinutes bound or 30. Of cadence pull-request,\n" +
 			"the default, it lists the quality gate's matrix: each capability profile of\n" +
 			"gherkin feature scenarios outside the parallel job partitions whose target is a\n" +
-			"process and which no workflow of its own runs, and --plan keeps those the plan's\n" +
-			"capability profile section names. Of any other cadence it lists every\n" +
-			"capability profile of that cadence, and refuses --plan, which selects pull\n" +
-			"request runs alone. --hosting-environment keeps one hosting environment's, and\n" +
-			"--names prints each capability profile's name on a line of its own instead. It\n" +
-			"reads the embedded capability profile files and the plan alone, and writes nothing.",
+			"process, and --plan keeps those the plan's capability profile section names.\n" +
+			"Of any other cadence it lists every capability profile of that cadence, and\n" +
+			"refuses --plan, which selects pull request runs alone. --hosting-environment\n" +
+			"keeps one hosting environment's, and --names prints each capability profile's\n" +
+			"name on a line of its own instead. It reads the embedded capability profile\n" +
+			"files and the plan alone, and writes nothing.",
 		Example: "  infraweave-lab matrix capability-profiles --plan plan.json\n" +
 			"  infraweave-lab matrix capability-profiles --cadence weekly-if-changed --hosting-environment aws --names",
 		Args: cobra.NoArgs,

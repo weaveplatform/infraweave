@@ -91,6 +91,11 @@ const (
 	//
 	// ref: decision 0008 § "Runner images"
 	ImageSpaceliftRunnerTerraform = "ghcr.io/spacelift-io/runner-terraform:v2.5.1_20261116@sha256:b48969aba860b11f7fbfc12acdd3be539d8befeea64edeef544655a50f819a35"
+	// ImageSCIM2CLI is scim2-cli, the SCIM compliance tester the
+	// scim-protocol-compliance capability profile runs against /scim/v2 of
+	// the process target. Its entrypoint is scim2, and it writes its report
+	// to standard output, so a run mounts nothing.
+	ImageSCIM2CLI = "ghcr.io/python-scim/scim2-cli:0.8.0@sha256:eeadcd1545f1f5f5eb07f928aa403d9eb949c34f7e7018cf44dd8ba62c42e56a"
 )
 
 // ErrPostgresEnv marks a PostgresEnv value that names no image.

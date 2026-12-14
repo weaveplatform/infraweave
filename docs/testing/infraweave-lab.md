@@ -589,11 +589,11 @@ the file's `runTriggerCadence`, in catalogue order, each as
 the job's budget in minutes is the file's `ttlMinutes` bound, or 30. Of
 cadence `pull-request`, the default, it is the quality gate's matrix:
 each capability profile of gherkin feature scenarios outside the
-parallel job partitions whose target is a process and which no workflow of its own
-runs, today `kubernetes-worker-execution` and `policy-workflows`; the gate
-runs the parallel job partitions, `go-acceptance-packages` and
-`deployed-server-journeys` in jobs of their own, and
-`scim-protocol-compliance.yml` runs `scim-protocol-compliance`. `--plan`
+parallel job partitions whose target is a process, today
+`kubernetes-worker-execution`, `policy-workflows` and
+`scim-protocol-compliance`; the gate runs the parallel job partitions,
+`go-acceptance-packages` and `deployed-server-journeys` in jobs of their
+own. `--plan`
 keeps those the plan's capability profile section names; the gate's
 `plan` job gets the same matrix as its `capability-profiles` output. Of
 `nightly-if-changed` or `weekly-if-changed` it lists every capability
@@ -2001,12 +2001,7 @@ each selected runner-local capability profile runs `run
 <capability-profile> --fips --directory
 "$RUNNER_TEMP/<directory>"`, `kubernetes-worker-execution` after
 `controls kubernetes`; and the FIPS shards run with `--fips` when the plan
-selects FIPS. A pull request that
-changes the SCIM server runs `make accept
-CAPABILITY_PROFILE=scim-protocol-compliance`, which runs `run
---hosting-environment local-machine --capability-profile
-scim-protocol-compliance`, in a workflow of its own, which a dispatch
-runs too. CI uploads each run
+selects FIPS. CI uploads each run
 directory's evidence. A job that fails runs `misses rerun` and `misses`.
 This run is the only gating run. See [README.md](README.md#what-runs-where).
 

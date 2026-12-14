@@ -43,13 +43,12 @@ func fixtureConfig(t *testing.T) *config {
 			plan.OutputFIPS, plan.OutputFIPSPartitions, plan.OutputFIPSPartitionsAny, plan.OutputCapabilityProfiles,
 			plan.OutputCapabilityProfilesAny, plan.OutputDeployedServerJourneys, plan.OutputGoTests, plan.OutputSkippable,
 		},
-		ownWorkflows:            map[string]string{"local-machine/own": "own.yml"},
-		pullRequestWorkflows:    []string{"gate.yml", "own.yml"},
+		pullRequestWorkflows:    []string{"gate.yml"},
 		scheduleExempt:          []string{"cloud.yml"},
 		unsettled:               []string{"unsettled.yml"},
 		timingsWorkflows:        []string{"nightly.yml"},
 		versionControlProviders: []string{"github", "gitlab"},
-		testedWorkflows:         []string{"gate.yml", "own.yml", "cloud.yml"},
+		testedWorkflows:         []string{"gate.yml", "cloud.yml"},
 		exact:                   gateExact,
 	}
 }
