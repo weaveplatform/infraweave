@@ -16,21 +16,21 @@ variable "repository_id" {
 }
 
 variable "workflow" {
-  description = "The one workflow file that may federate, on main."
+  description = "The one workflow file that may federate."
   type        = string
-  default     = ".github/workflows/managed-cloud-workers.yml"
+  default     = ".github/workflows/cloud-hosting-environments.yml"
 }
 
 variable "environment" {
   description = "The GitHub environment the workflow's job runs in."
   type        = string
-  default     = "workers-cloud"
+  default     = "managed-cloud-platform"
 }
 
 variable "subject" {
-  description = "The token subject that may impersonate the service account: the repository's immutable prefix (owner and repository IDs) and the workers-cloud environment, whose branch rule admits only main."
+  description = "The token subject that may impersonate the service account: the repository's immutable prefix (owner and repository IDs) and the managed-cloud-platform environment, whose deployment branch rule admits main and cloud-run/*."
   type        = string
-  default     = "repo:weaveplatform@336817058/infraweave@1436683462:environment:workers-cloud"
+  default     = "repo:weaveplatform@336817058/infraweave@1436683462:environment:managed-cloud-platform"
 }
 
 variable "grantable_roles" {

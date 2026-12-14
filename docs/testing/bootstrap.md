@@ -11,9 +11,9 @@ committed roots, and feed their secrets. The one-time roots under
 | `state/aws` | the state bucket every other root keeps its state in, and each cloud run's state under `runs/` | every root's backend |
 | `landing-zone/<cloud>` | the dedicated AWS account in the Organization, Azure subscription or Google project | every other root's account input |
 | `dns/<cloud>` | the DNS zones under `infraweave-lab.weaveplatform.run` | the cloud deployments' zone inputs |
-| `workers-identity/<cloud>` | the CI identity the `workers-cloud` environment federates to and, on AWS, the run-state role | the `WORKERS_*` secrets | <!-- vocabulary:allow -->
-| `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `objectstore-cloud` | <!-- vocabulary:allow -->
-| `kek/<cloud>` | the KEK and signing keys | the `kek-cloud` environment's `INFRAWEAVE_TEST_*` secrets | <!-- vocabulary:allow -->
+| `workers-identity/<cloud>` | the CI identity the `managed-cloud-platform` environment federates to and, on AWS, the run-state role | the `WORKERS_*` secrets |
+| `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `object-storage-drivers` |
+| `kek/<cloud>` | the KEK and signing keys | the `key-encryption-keys` environment's `INFRAWEAVE_TEST_*` secrets |
 | `budget-alerts/<cloud>` | budgets that alert the maintainer on the dedicated account's spend | nothing reads it |
 
 ## Trigger and cadence
@@ -61,7 +61,8 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   repository.
 - **GitHub.** The maintainer's `gh` login, with the right to write the
   repository's environment secrets, and the environments
-  `workers-cloud`, `objectstore-cloud` and `kek-cloud`. <!-- vocabulary:allow -->
+  `managed-cloud-platform`, `object-storage-drivers` and
+  `key-encryption-keys`.
 
 ## Entry point
 
@@ -169,18 +170,23 @@ with the provider's credentials of each root:
 | `landing-zone/azure`, `dns/azure`, `workers-identity/azure`, `objectstore/azure`, `kek/azure` | `az login` |
 | `landing-zone/gcp`, `dns/gcp`, `workers-identity/gcp`, `objectstore/gcp`, `kek/gcp` | `gcloud auth application-default login` |
 
-**4. The environments.** `workers-cloud`, `objectstore-cloud` and <!-- vocabulary:allow -->
-`kek-cloud` each admit only `main` and name the maintainer as required <!-- vocabulary:allow -->
-reviewer, so each run is approved once. A maintainer creates each one that
-is missing, then adds the reviewer under the environment's settings:
+**4. The environments.** `managed-cloud-platform`,
+`object-storage-drivers` and `key-encryption-keys` each admit `main` and
+`cloud-run/*` and name the maintainer as required reviewer, so each run
+is approved once. A maintainer creates each one that is missing, then
+adds the reviewer under the environment's settings:
 
 ```sh
 gh api -X PUT repos/weaveplatform/infraweave/environments/<environment> \
   -F 'deployment_branch_policy[protected_branches]=false' \
   -F 'deployment_branch_policy[custom_branch_policies]=true'
-gh api -X POST repos/weaveplatform/infraweave/environments/<environment>/deployment-branch-policies \
-  -f name=main -f type=branch
+for b in main 'cloud-run/*'; do
+  gh api -X POST repos/weaveplatform/infraweave/environments/<environment>/deployment-branch-policies \
+    -f name="$b" -f type=branch
+done
 ```
+
+`cloud-cleanup`, the reaper's environment, admits `main` alone.
 
 **5. Applying and writing the secrets.** For each root, in order, with
 its credentials above:
@@ -197,7 +203,7 @@ infraweave-lab bootstrap --check
 A root already applied plans no change, skips the prompt and writes the
 same secrets again. `--check` lists what is still missing, such as
 `WORKERS_<CLOUD>_INPUTS`, which is set by hand with `gh secret set
-WORKERS_AWS_INPUTS --env workers-cloud < inputs.json`. <!-- vocabulary:allow -->
+WORKERS_AWS_INPUTS --env managed-cloud-platform < inputs.json`.
 
 `budget-alerts/aws` needs the e-mail addresses in its `terraform.tfvars` (`notification_emails`), which stays out of the repository, and the dedicated account's `landing_zone_role_arn`. It writes no secret. `--check` also prints, per root, `<root>: applied` or `<root>: not applied (no state at <key>)`, so an unapplied root is visible; it reads the state bucket as the `infraweave-lab` profile.
 
@@ -269,7 +275,7 @@ AWS="--profile infraweave-lab --region eu-north-1"
    written from:
 
    ```sh
-   gh secret set WORKERS_GCP_INPUTS --env workers-cloud < <inputs file>
+   gh secret set WORKERS_GCP_INPUTS --env managed-cloud-platform < <inputs file>
    ```
 
 5. Check that no secret is missing:
@@ -284,10 +290,10 @@ AWS="--profile infraweave-lab --region eu-north-1"
 
    ```sh
    for s in WORKERS_GOOGLE_WORKLOAD_IDENTITY_PROVIDER WORKERS_GOOGLE_SERVICE_ACCOUNT WORKERS_GOOGLE_INPUTS; do
-     gh secret delete $s --env workers-cloud
+     gh secret delete $s --env managed-cloud-platform
    done
    for s in OBJECTSTORE_GCS_BUCKET OBJECTSTORE_GCS_WORKLOAD_IDENTITY_PROVIDER OBJECTSTORE_GCS_WRITER OBJECTSTORE_GCS_DELETER; do
-     gh secret delete $s --env objectstore-cloud
+     gh secret delete $s --env object-storage-drivers
    done
    ```
 
@@ -305,6 +311,40 @@ AWS="--profile infraweave-lab --region eu-north-1"
    ```
 
    The last command prints nothing.
+
+## Renaming an environment
+
+A root's environment is both where `bootstrap` writes its secrets and,
+for AWS and Azure, the token subject its trust admits. Secrets cannot be
+read back from GitHub, so a renamed environment gets its generated
+values only from `bootstrap` and its manual ones only from the
+maintainer. Between the merge and the applies no cloud workflow signs
+in, so the applies follow the merge the same day, in this order:
+
+1. Create the new environment as step 4 of the runbook says, with the
+   old one's required reviewers.
+2. Merge the pull request that renames it.
+3. Bootstrap each root whose `environment:` changed, then check it:
+   `infraweave-lab bootstrap <root>/<cloud>` and
+   `infraweave-lab bootstrap --check <root>/<cloud>`. The plan changes
+   only the trust and the descriptions that name the environment: the
+   AWS roles' trust policies, the Azure federated credentials (replaced,
+   as their name holds the environment) and the Google Cloud workload
+   identity provider and its bindings.
+4. Re-enter the manual secrets: `gh secret list --env <old environment>`
+   compared with the root's `manual:` in `bootstrap.yaml`.
+5. Dispatch the environment's workflow from `main` and approve it.
+6. Delete the old environment.
+
+## Running from a cloud-run branch
+
+A branch named `cloud-run/<anything>` may dispatch a cloud workflow:
+the cloud environments' deployment branch rule admits `main` and
+`cloud-run/*`, and each cloud's trust admits a job in the environment
+from either. The environment's reviewer approves the run as on `main`.
+Anyone with write access can create such a branch, so the approval is
+the control. The reaper's environment, `cloud-cleanup`, runs from
+`main` only.
 
 ## System under test
 

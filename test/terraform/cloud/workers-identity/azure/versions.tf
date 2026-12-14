@@ -25,7 +25,7 @@ terraform {
   }
 }
 
-# The tenant of the signed-in principal, which google.tf changes only
+# The tenant of the signed-in principal, which gcp.tf changes only
 # when entra_application_object_id is set.
 provider "azuread" {}
 

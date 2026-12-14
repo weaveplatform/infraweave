@@ -15,7 +15,7 @@
 // asserting the service refuses its delete, in place of delete; or
 // Deleter, the scheduler's. A run whose credentials may delete removes
 // every key it named once its cases end. Cloud reads the identity and a
-// driver's settings from the environment the objectstore-cloud job sets,
+// driver's settings from the environment the object-storage-drivers job sets,
 // skipping the driver's cloud test without them. Canceled checks that a driver over the network
 // fails every call once its context ends and leaves nothing of a write
 // canceled between its parts. Emulator starts a pinned emulator image,

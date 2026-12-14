@@ -5,13 +5,13 @@ import (
 	"testing"
 )
 
-// IdentityEnv names the identity the objectstore-cloud job's credentials
+// IdentityEnv names the identity the object-storage-drivers job's credentials
 // hold for a run: writer or deleter.
 const IdentityEnv = "INFRAWEAVE_TEST_CLOUD_IDENTITY"
 
 // Cloud returns the identity IdentityEnv names and the values of vars, in
 // order, for a driver's test against its real service. It fails the test
-// unless every one is set, as only the objectstore-cloud job sets them,
+// unless every one is set, as only the object-storage-drivers job sets them,
 // and fails it on an identity other than writer or deleter.
 func Cloud(t *testing.T, vars ...string) (Identity, []string) {
 	t.Helper()

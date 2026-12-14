@@ -386,7 +386,6 @@ every reference.
 | `test/terraform/dockerservices` | `test/terraform/local-docker-services` |
 | `test/terraform/vcs/<provider>` | `test/terraform/hosted-vcs-providers/<provider>`, with `bitbucket-cloud`, `bitbucket-data-center` and `azure-devops` |
 | `test/terraform/cloud/<role>/google` | `test/terraform/cloud/<role>/gcp`, with its state key and secrets |
-| `deploy/terraform/modules/workers/google` | `deploy/terraform/modules/workers/gcp` |
 | `deploy/infraweave-image/build.py`, `deploy/images/imagectl.py`, `tools/runnerimages/` | `deploy/docker-bake.hcl`, `tools/infraweave-image` over `internal/devtools/image` |
 | `test/scim-compliance/` (the pip-installed client) | deleted; the client runs from a digest-pinned image |
 | `.github/workflows/vcs-lab.yml`, `scim-compliance.yml` | `vcs-provider-integration.yml`, `scim-protocol-compliance.yml` |

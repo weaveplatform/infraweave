@@ -2,7 +2,7 @@
 
 The Google Cloud root of the [managed Kubernetes worker hosting contract](../../../../../docs/implementation/worker-hosting-contracts.md):
 two stages, `cluster/` then `deployment/`, each with its own state, calling the
-shared modules in [`deploy/terraform/modules/workers/google`](../../../../../deploy/terraform/modules/workers/google)
+shared modules in [`deploy/terraform/modules/workers/gcp`](../../../../../deploy/terraform/modules/workers/gcp)
 from this checkout. The workers attach to the platform scenario
 ([`platform/gcp`](../../gcp) or another cloud's), whose public HTTPS
 endpoint they register with; this root deploys no server.
@@ -71,7 +71,7 @@ a cluster administrator.
 
 ## Inputs
 
-The coordinator's `--inputs google=/absolute/path` file is private (0600),
+The coordinator's `--inputs gcp=/absolute/path` file is private (0600),
 names the project and holds no credential. The coordinator adds `ownership`,
 `cloud` and, for `deployment/`, `cluster_stage` and the values below, and
 refuses inputs that set them:
@@ -79,7 +79,7 @@ refuses inputs that set them:
 ```json
 {
   "setup": {},
-  "cloud": {"provider": "google",
+  "cloud": {"provider": "gcp",
             "identifiers": {"project_id": "<lab project>", "project_number": "<its number>", "location": "europe-north1"}},
   "cluster": {
     "cluster": {"mode": "create", "name": "iw-workers-lab", "kubernetes_version": "1.36", "release_channel": "REGULAR"},
@@ -91,7 +91,7 @@ refuses inputs that set them:
                   "node_locations": ["europe-north1-a", "europe-north1-b"], "total_min_nodes": 1, "total_max_nodes": 3}
   },
   "deployment": {
-    "cluster": {"mode": "create", "name": "iw-workers-lab", "cluster_id": "lab-google", "kubernetes_version": "1.36",
+    "cluster": {"mode": "create", "name": "iw-workers-lab", "cluster_id": "lab-gcp", "kubernetes_version": "1.36",
                 "node_pool": "workers"},
     "namespace": {"name": "iw-workers", "setup_owned": true},
     "installation": {"release_name": "workers", "crds": "owned"},
@@ -130,7 +130,7 @@ The coordinator sets:
 So the file holds only what stays fixed across commits and publishes: the
 account, sizes and names. When this cloud hosts the run's platform, the
 file adds a `platform` section holding the variables of the
-[`google`](../../gcp) platform root. Another cloud's file may have one
+[`gcp`](../../gcp) platform root. Another cloud's file may have one
 too, which is dropped unread, so one file per cloud serves every run: its own,
 where it hosts the platform, and the other clouds', where it does not.
 

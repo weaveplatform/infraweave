@@ -30,7 +30,6 @@ var vocabularyPending = []pending{
 	{"Makefile", "bare-scenario"},                            // until the make targets run capability profiles
 	{"Makefile", "bare-suite"},                               // until the make targets run capability profiles
 	{"Makefile", "retired-lab"},                              // until the make targets run capability profiles
-	{"Makefile", "retired-profile-name"},                     // until the make targets run capability profiles
 	{"internal/devtools/lab/", "bare-case"},                  // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "bare-partition"},             // until infraweave-lab's packages take the test taxonomy
 	{"internal/devtools/lab/", "bare-scenario"},              // until infraweave-lab's packages take the test taxonomy
@@ -44,7 +43,6 @@ var vocabularyPending = []pending{
 	{"test/lab/", "bare-suite"},                              // until the capability profile files move
 	{"test/lab/", "retired-lab"},                             // until the capability profile files move
 	{"test/lab/", "retired-profile-name"},                    // until the capability profile files move
-	{"test/lab/deployment/", "google-cloud-id"},              // until the worker-hosting contract names the cloud gcp
 	{"test/terraform/", "bare-case"},                         // until the provisioned test infrastructure roots are renamed
 	{"test/terraform/", "bare-scenario"},                     // until the provisioned test infrastructure roots are renamed
 	{"test/terraform/", "bare-suite"},                        // until the provisioned test infrastructure roots are renamed

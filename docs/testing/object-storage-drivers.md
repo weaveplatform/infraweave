@@ -48,12 +48,12 @@ the one-time root `objectstore/<cloud>` in each cloud's dedicated
 account, applied through [bootstrap](bootstrap.md): a bucket that deletes
 objects after a day, and the writer and deleter identities. Bootstrap
 writes its outputs as the `OBJECTSTORE_*` secrets of the GitHub
-environment `objectstore-cloud`. <!-- vocabulary:allow -->
+environment `object-storage-drivers`.
 
 The run takes its cloud identity from those secrets: GitHub's OIDC
 token, issued in that environment, federates to the identities the
-secrets name. No key is stored. The environment admits only `main` and
-names the maintainer as required reviewer. No cloud deployment, cluster
+secrets name. No key is stored. The environment admits `main` and
+`cloud-run/*` and names the maintainer as required reviewer. No cloud deployment, cluster
 or root is applied for a run. No cloud is optional.
 
 ## Entry point

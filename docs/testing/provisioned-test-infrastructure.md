@@ -134,7 +134,8 @@ taggable resource carries `io.infraweave.lab.owner` and <!-- vocabulary:allow --
   processes use: its S3 backend computes MD5 when it writes state.
 - **Credentials.** GitHub's OIDC token, federated to the
   `workers-identity/<cloud>` identity, in the GitHub environment
-  `workers-cloud`, which admits only `main`. No key is stored. <!-- vocabulary:allow -->
+  `managed-cloud-platform`, which admits `main` and `cloud-run/*`. No key
+  is stored.
 - **Inputs.** The `WORKERS_<CLOUD>_*` secrets, which name the account and
   hold no credential.
 - **Published artifacts.** The worker artifacts and the server image,

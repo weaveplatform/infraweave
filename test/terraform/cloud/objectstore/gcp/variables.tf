@@ -1,5 +1,5 @@
 variable "project_id" {
-  description = "The dedicated lab project the objectstore-cloud job uses: landing-zone/gcp's project_id output."
+  description = "The dedicated lab project the object-storage-drivers job uses: landing-zone/gcp's project_id output."
   type        = string
 }
 
@@ -22,7 +22,13 @@ variable "repository_id" {
 }
 
 variable "workflow" {
-  description = "The one workflow file that may federate, on main."
+  description = "The one workflow file that may federate."
   type        = string
   default     = ".github/workflows/objectstore-cloud.yml"
+}
+
+variable "environment" {
+  description = "The GitHub environment the workflow's job runs in, whose deployment branch rule admits main and cloud-run/*."
+  type        = string
+  default     = "object-storage-drivers"
 }

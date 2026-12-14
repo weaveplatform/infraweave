@@ -9,8 +9,8 @@
 # pool's service account when the integration is attached.
 # ref: decision 0020 § "Hosting on Google Cloud"
 
-resource "azuread_application_federated_identity_credential" "google" {
-  for_each       = var.entra_application_object_id == null ? {} : var.google_service_accounts
+resource "azuread_application_federated_identity_credential" "gcp" {
+  for_each       = var.entra_application_object_id == null ? {} : var.gcp_service_accounts
   application_id = "/applications/${var.entra_application_object_id}"
   display_name   = "infraweave-gcp-${each.key}"
   description    = "The infraweave ${each.key} hosted on Google Cloud as the service account ${each.value}."

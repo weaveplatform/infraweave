@@ -29,8 +29,8 @@ output "platform_resource_group_name" {
 }
 
 # The federated credentials Google-hosted servers sign in with, by name.
-output "google_federated_credentials" {
-  value = { for name, c in azuread_application_federated_identity_credential.google : name => c.credential_id }
+output "gcp_federated_credentials" {
+  value = { for name, c in azuread_application_federated_identity_credential.gcp : name => c.credential_id }
 }
 
 # The federated credentials AWS-hosted servers sign in with, by name, and

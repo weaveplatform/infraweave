@@ -32,9 +32,30 @@ const module = "github.com/weaveplatform/infraweave"
 // Config is every setting, from flag > INFRAWEAVE_IMAGE_* environment >
 // --config file, one section per command, whose keys are its flags.
 type Config struct {
-	Bake     image.BakeSettings     `mapstructure:"bake"`
+	Bake     BakeConfig             `mapstructure:"bake"`
 	Binaries image.BinariesSettings `mapstructure:"binaries"`
 	Chart    image.ChartSettings    `mapstructure:"chart"`
+	Runner   RunnerConfig           `mapstructure:"runner"`
+}
+
+// BakeConfig is bake's section: the build's settings and the tool version a
+// runner target is built at.
+type BakeConfig struct {
+	image.BakeSettings `mapstructure:",squash"`
+	// RunnerVersion is the tool version of the one runner target named,
+	// one of versions.json's approved versions; empty is its default.
+	RunnerVersion string `mapstructure:"runner-version"`
+}
+
+// RunnerConfig is the runner command's section, one key per subcommand
+// with flags.
+type RunnerConfig struct {
+	Generate struct {
+		Check bool `mapstructure:"check"`
+	} `mapstructure:"generate"`
+	ValidateRevision struct {
+		Base string `mapstructure:"base"`
+	} `mapstructure:"validate-revision"`
 }
 
 // ErrConfig is returned for settings that do not load.
@@ -111,11 +132,13 @@ func newRoot(tools func(*cobra.Command) (image.Tools, error)) *cobra.Command {
 	root.AddCommand(newBake(tools))
 	root.AddCommand(newBinaries(tools))
 	root.AddCommand(newChart(tools))
+	root.AddCommand(newRunner(tools))
 	return root
 }
 
 // load reads the settings of cmd: its flags bind the keys below the
-// section of the command's name, so bake's --tag is bake.tag. --config
+// section of the command's path below the root, so bake's --tag is bake.tag
+// and runner generate's --check runner.generate.check. --config
 // and --help are no settings, and UnmarshalExact would reject them as
 // unknown keys.
 func load(cmd *cobra.Command) (*Config, error) {
@@ -125,7 +148,7 @@ func load(cmd *cobra.Command) (*Config, error) {
 		if fl.Name == "config" || fl.Name == "help" {
 			return
 		}
-		bindErr = errors.Join(bindErr, v.BindPFlag(cmd.Name()+"."+fl.Name, fl))
+		bindErr = errors.Join(bindErr, v.BindPFlag(section(cmd)+"."+fl.Name, fl))
 	})
 	if bindErr != nil {
 		return nil, fmt.Errorf("%w: bind flags: %w", ErrConfig, bindErr)
@@ -204,4 +227,11 @@ func moduleOf(file string) string {
 		}
 	}
 	return ""
+}
+
+// section is the key of cmd's settings: its path below the root, joined
+// by dots.
+func section(cmd *cobra.Command) string {
+	path := strings.Fields(cmd.CommandPath())
+	return strings.Join(path[1:], ".")
 }

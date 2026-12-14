@@ -98,7 +98,7 @@ func TestUnitCITaxonomyJobNameGrammar(t *testing.T) {
 		"Deployed suite":                         false,
 		"SCIM compliance (scim2-tester)":         false,
 		"local-machine - go-acceptance-packages": false,
-		"objectstore-cloud ${{ matrix.cloud }}":  false,
+		"objectstore ${{ matrix.cloud }}":        false,
 		"cloud · object-storage-drivers":         false,
 	} {
 		if got := taxonomyJobName.MatchString(name); got != want {

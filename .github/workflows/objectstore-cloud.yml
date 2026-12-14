@@ -45,9 +45,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The AWS and Azure trust admits this environment's token subject, and
-    # the environment's branch rule admits only main; Google's admits this
-    # workflow file on main.
-    environment: objectstore-cloud
+    # the environment's deployment branch rule admits main and cloud-run/*;
+    # Google Cloud's also admits only this workflow file, on main or a
+    # cloud-run/ branch.
+    environment: object-storage-drivers
     permissions:
       contents: read
       id-token: write
@@ -106,7 +107,7 @@ jobs:
             [ -n "${!v}" ] || missing="$missing $v"
           done
           if [ -n "$missing" ]; then
-            echo "::error title=objectstore-cloud ${CLOUD} is not configured::the objectstore-cloud environment secrets for ${missing# } are not set; test/terraform/cloud/README.md lists them"
+            echo "::error title=objectstore-cloud ${CLOUD} is not configured::the object-storage-drivers environment secrets for ${missing# } are not set; test/terraform/cloud/README.md lists them"
             exit 1
           fi
 

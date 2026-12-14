@@ -1,13 +1,17 @@
-# The Google Cloud side of decision 0016's objectstore-cloud job: one test
+# The Google Cloud side of decision 0016's object-storage-drivers job: one test
 # bucket that deletes every object a day after it is written, and two
 # service accounts with decision 0020's grants for serve (writer) and
-# scheduler (deleter), which only the job's workflow on main can
-# impersonate, through GitHub's OIDC token. No key is created.
+# scheduler (deleter), which only the job's workflow, run from main or
+# from a cloud-run/ branch in the repository's object-storage-drivers
+# environment, can impersonate, through GitHub's OIDC token. No key is
+# created.
 
 locals {
   # The token's workflow_ref claim names the workflow file and the ref it
-  # ran from, so a pull request or another workflow never matches.
-  workflow_ref = "${var.repository}/${var.workflow}@refs/heads/main"
+  # ran from, so a pull request or another workflow never matches. The
+  # trailing slash keeps a branch such as cloud-runaway out.
+  workflow_on_main         = "${var.repository}/${var.workflow}@refs/heads/main"
+  workflow_on_run_branches = "${var.repository}/${var.workflow}@refs/heads/cloud-run/"
 }
 
 resource "google_project_service" "apis" {
@@ -44,7 +48,7 @@ resource "google_storage_bucket" "objectstore" {
 resource "google_iam_workload_identity_pool" "github" {
   workload_identity_pool_id = "infraweave-ci"
   display_name              = "infraweave CI"
-  description               = "The infraweave objectstore-cloud workflow on main"
+  description               = "The infraweave objectstore-cloud.yml workflow on main or a cloud-run/ branch"
 
   depends_on = [google_project_service.apis]
 }
@@ -57,9 +61,14 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   attribute_mapping = {
     "google.subject"          = "assertion.sub"
     "attribute.repository_id" = "assertion.repository_id"
+    "attribute.environment"   = "assertion.environment"
     "attribute.workflow_ref"  = "assertion.workflow_ref"
   }
-  attribute_condition = "assertion.repository_id == '${var.repository_id}' && assertion.workflow_ref == '${local.workflow_ref}'"
+  attribute_condition = join(" && ", [
+    "assertion.repository_id == '${var.repository_id}'",
+    "assertion.environment == '${var.environment}'",
+    "(assertion.workflow_ref == '${local.workflow_on_main}' || assertion.workflow_ref.startsWith('${local.workflow_on_run_branches}'))",
+  ])
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
@@ -91,7 +100,7 @@ locals {
 resource "google_service_account" "objectstore" {
   for_each     = local.identities
   account_id   = "objectstore-ci-${each.key}"
-  display_name = "infraweave objectstore-cloud ${each.key}"
+  display_name = "infraweave object-storage-drivers ${each.key}"
 }
 
 resource "google_storage_bucket_iam_member" "objectstore" {
@@ -109,9 +118,12 @@ resource "google_service_account_iam_member" "sign_own_urls" {
   member             = google_service_account.objectstore[each.key].member
 }
 
+# The provider's condition already limits the repository, the workflow
+# file and the refs; a principalSet keyed on one exact workflow_ref would
+# refuse every cloud-run/ branch.
 resource "google_service_account_iam_member" "federation" {
   for_each           = local.identities
   service_account_id = google_service_account.objectstore[each.key].name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow_ref/${local.workflow_ref}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.environment/${var.environment}"
 }
