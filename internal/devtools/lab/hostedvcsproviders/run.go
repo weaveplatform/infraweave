@@ -266,7 +266,15 @@ func (p *Provisioner) deliver(ctx context.Context, r testinfrastructure.Run, pv 
 	h.Line(spec.Name + ": opening the quick tunnel")
 	public, stop, err := p.tunnels().Open(ctx, dir, "http://127.0.0.1:"+Listener)
 	if err != nil {
-		return "", "", fmt.Errorf("%s's webhooks reach the run through a quick tunnel, which did not open: %w", spec.Name, err)
+		err = fmt.Errorf("%s's webhooks reach the run through a quick tunnel, which did not open: %w", spec.Name, err)
+		// Why cloudflared ended is in its own output, which the tunnel
+		// keeps out of errors: the run's evidence keeps the last
+		// session's log instead, and the error names where.
+		if log, logErr := tunnel.ReadLog(dir); logErr == nil &&
+			evidence.Publish(r.Directory, TunnelLog, p.redact(log), nil) == nil {
+			err = fmt.Errorf("%w (cloudflared's log of the last session is %s/%s)", err, evidence.Directory, TunnelLog)
+		}
+		return "", "", err
 	}
 	p.mu.Lock()
 	if p.open == nil {

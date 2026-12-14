@@ -19,6 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -462,6 +463,9 @@ type Tunnels struct {
 	Public string
 	// Fail fails Open.
 	Fail error
+	// Log is the cloudflared log a failed Open leaves in its session;
+	// empty leaves none, as a session that never started does.
+	Log string
 
 	mu   sync.Mutex
 	open map[string]bool
@@ -470,6 +474,11 @@ type Tunnels struct {
 // Open opens a tunnel with its session in dir.
 func (t *Tunnels) Open(_ context.Context, dir, _ string) (string, func(context.Context) error, error) {
 	if t.Fail != nil {
+		if t.Log != "" {
+			if err := os.WriteFile(filepath.Join(dir, tunnel.LogFile), []byte(t.Log), 0o600); err != nil {
+				return "", nil, fmt.Errorf("log: %w", err)
+			}
+		}
 		return "", nil, t.Fail
 	}
 	t.mu.Lock()
