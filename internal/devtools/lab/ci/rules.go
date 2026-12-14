@@ -215,8 +215,9 @@ func (fs *findings) add(file, job, format string, args ...any) {
 	*fs = append(*fs, Finding{File: file, Job: job, Message: fmt.Sprintf(format, args...)})
 }
 
-// gateJobName is the display name of the job every merge waits for.
-const gateJobName = "Quality gate"
+// gateJobName is the display name of the job every merge waits for, by
+// which the plan finds the gate workflow too.
+const gateJobName = plan.GateJobName
 
 // gate returns the gate workflow, the one with a job named Quality gate,
 // and its gate job, or adds a finding.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"slices"
@@ -156,4 +157,23 @@ func (r *Repo) Describe(ctx context.Context, commit string) (date, subject strin
 	// A committer date has no space, so the first one ends it.
 	date, subject, _ = strings.Cut(strings.TrimRight(string(out), "\n"), " ")
 	return date, subject, nil
+}
+
+// Show returns the content of the file at p, relative to Root, in commit.
+// A commit without the file fails with an error that wraps
+// fs.ErrNotExist, so the caller can tell a path the commit lacks from a
+// git that failed.
+func (r *Repo) Show(ctx context.Context, commit, p string) ([]byte, error) {
+	listed, err := r.run(ctx, "ls-tree", "-z", "--full-tree", "--end-of-options", commit, "--", p)
+	if err != nil {
+		return nil, fmt.Errorf("list %s in %s: %w", p, commit, err)
+	}
+	if len(listed) == 0 {
+		return nil, fmt.Errorf("%s in %s: %w", p, commit, fs.ErrNotExist)
+	}
+	out, err := r.run(ctx, "cat-file", "blob", commit+":"+p)
+	if err != nil {
+		return nil, fmt.Errorf("show %s in %s: %w", p, commit, err)
+	}
+	return out, nil
 }

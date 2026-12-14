@@ -13,14 +13,27 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
-// everythingFiles and everythingDirs are the closed run-everything list:
-// the build, the workflows, the lint and coverage gates, the capability
-// profile files and the selector itself. Every other path selects only what
-// reads, links, places or applies it.
+// everythingFiles and everythingDirs are the closed run-everything list,
+// with the gate workflow and what it uses, which gateFiles finds: the
+// module's dependencies, the Makefile, which holds every job's flags, the
+// coverage configuration, which decides the verdict of a job that reads
+// every package, and the selector itself, whose defect would under-select
+// without a sign. Every other path selects only what reads, links, places
+// or applies it.
 var (
-	everythingFiles = []string{"go.mod", "go.sum", "Makefile", ".golangci.yml", ".testcoverage.yml"}
-	everythingDirs  = []string{".github/workflows", "test/lab/hosting-environments", "internal/devtools/lab/plan", "tools/infraweave-lab"}
+	everythingFiles = []string{"go.mod", "go.sum", "Makefile", ".testcoverage.yml"}
+	everythingDirs  = []string{"internal/devtools/lab/plan"}
 )
+
+// profileDir holds the capability profile files, the placement file and
+// each hosting environment's settings file. Its package embeds them, so a
+// change to one would count as a source of every package that loads the
+// catalogue; the plan selects by what the file defines instead.
+const profileDir = "test/lab/hosting-environments"
+
+// placementFile places every gherkin feature scenario in a capability
+// profile tag group or a parallel job partition.
+var placementFile = path.Join(profileDir, capabilityprofile.PlacementFile)
 
 // The image families and what selects each.
 const (
@@ -59,8 +72,9 @@ var (
 	// module of their own that make lint-fixtures lints, and the lab roots
 	// make terraform-validate-cloud-roots and terraform-validate-hosted-vcs-providers validate.
 	lintDirs = []string{"test/depguard", "test/terraform"}
-	// lintFiles pins the golangci-lint the lint job installs.
-	lintFiles = []string{".github/golangci-lint-version"}
+	// lintFiles are the version of the golangci-lint the lint job
+	// installs and its configuration.
+	lintFiles = []string{".github/golangci-lint-version", ".golangci.yml"}
 	// workerDirs hold the worker image's build tooling and Dockerfile, the
 	// server image's beside them, and the chart it packages.
 	workerDirs = []string{serverImageDir, "deploy/helm"}
@@ -100,6 +114,10 @@ type input struct {
 	maps        *selection.Maps
 	mapsErr     *Everything
 	catalog     *capabilityprofile.Catalog
+	// gate are the changed paths that are the gate workflow or that it
+	// uses; gateErr is set when the workflows could not be read.
+	gate    []string
+	gateErr *Everything
 
 	// unrecorded is the base no run recorded, when the diff starts at the
 	// older maps instead.
@@ -108,10 +126,13 @@ type input struct {
 
 func under(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
 
-// pathRule returns the run-everything rule a changed path triggers.
-func pathRule(changed []string) *Everything {
+// pathRule returns the run-everything rule a changed path triggers: one
+// on the closed list, or among gate, the changed paths that are the gate
+// workflow or that it uses.
+func pathRule(changed, gate []string) *Everything {
 	for _, p := range changed {
-		if slices.Contains(everythingFiles, p) || slices.ContainsFunc(everythingDirs, func(d string) bool { return under(p, d) }) {
+		if slices.Contains(everythingFiles, p) || slices.ContainsFunc(everythingDirs, func(d string) bool { return under(p, d) }) ||
+			slices.Contains(gate, p) {
 			return &Everything{Rule: RulePath, Detail: "changed " + p}
 		}
 	}
@@ -163,6 +184,7 @@ func choose(in input) (*Plan, error) {
 		Schema: Schema, Base: in.base, Head: in.head,
 		Features: FeaturesSection{ParallelJobPartitions: []Entry{}}, CapabilityProfiles: Section{Entries: []Entry{}},
 		Images: Section{Entries: []Entry{}}, FIPS: Verdict{Reasons: []string{}},
+		Checks: Checks{Workflows: Verdict{Reasons: []string{}}},
 		Go: Go{
 			Tests: Verdict{Reasons: []string{}}, Build: Verdict{Reasons: []string{}},
 			Lint: Verdict{Reasons: []string{}}, Workers: Verdict{Reasons: []string{}},
@@ -178,7 +200,7 @@ func choose(in input) (*Plan, error) {
 	s := &selected{
 		in: in, plan: p, src: map[string][]string{}, own: map[string][]string{}, labPackages: map[string][]cause{},
 	}
-	for _, rule := range []*Everything{in.revision, pathRule(in.changed), in.goList, in.featErr, in.mapsErr} {
+	for _, rule := range []*Everything{in.revision, pathRule(in.changed, in.gate), in.gateErr, in.goList, in.featErr, in.mapsErr} {
 		if rule != nil {
 			p.Everything = rule
 			s.everything()
@@ -195,6 +217,7 @@ func choose(in input) (*Plan, error) {
 	}
 	s.fips()
 	s.goJobs()
+	s.checks()
 	s.emptyReasons()
 	return p, nil
 }
@@ -217,6 +240,7 @@ func (s *selected) everything() {
 	for _, name := range GoJobs {
 		s.selectGo(name, []cause{c})
 	}
+	s.selectCheck(CheckWorkflows, []cause{c})
 }
 
 func (s *selected) entry(sec *Section, kind, name string, cs []cause) {
@@ -233,19 +257,47 @@ func (s *selected) selectFIPS(cs []cause) {
 
 // changes sorts the changed paths by the package that owns them: a source
 // of the package, which changes what it compiles to, or any other file
-// under its directory, such as a test or testdata.
+// under its directory, such as a test or testdata. A YAML file of
+// profileDir, which its package embeds, counts as the package's own file:
+// the catalogue's own tests read it, and for a run it changes only what it
+// defines, which profileFileCauses selects.
 func (s *selected) changes() {
 	for _, f := range s.in.changed {
 		pkg, source := s.in.graph.Owner(f)
 		switch {
 		case pkg == nil:
-		case source:
+		case source && !isProfileFile(f):
 			s.src[pkg.ImportPath] = append(s.src[pkg.ImportPath], f)
 		default:
 			s.own[pkg.ImportPath] = append(s.own[pkg.ImportPath], f)
 		}
 	}
 	s.srcPkgs = slices.Sorted(maps.Keys(s.src))
+}
+
+// isProfileFile reports whether p is a YAML file of profileDir.
+func isProfileFile(p string) bool { return under(p, profileDir) && strings.HasSuffix(p, ".yaml") }
+
+// profileFileCauses is a cause for each changed file of profileDir that
+// defines how st runs: its own capability profile file, the settings file
+// of its hosting environment, and, with placement, when st runs gherkin
+// feature scenarios, the placement file, which decides the gherkin feature
+// scenarios each tag group and parallel job partition holds.
+func (s *selected) profileFileCauses(st capabilityprofile.Definition, placement bool) []cause {
+	own := path.Join(profileDir, st.HostingEnvironment, st.Name+".yaml")
+	environment := path.Join(profileDir, st.HostingEnvironment, capabilityprofile.EnvironmentFile)
+	var cs []cause
+	for _, f := range s.in.changed {
+		switch {
+		case f == own:
+			cs = append(cs, cause{text: "changed " + f, files: []string{f}})
+		case f == environment:
+			cs = append(cs, cause{text: "changed " + f + ", the settings of its hosting environment", files: []string{f}})
+		case f == placementFile && placement && st.Runs != capabilityprofile.RunsGoPackages:
+			cs = append(cs, cause{text: "changed " + f + ", which places the gherkin feature scenarios it runs", files: []string{f}})
+		}
+	}
+	return cs
 }
 
 // read is a cause for each changed path that dir's recorded reads match:
@@ -284,14 +336,30 @@ func (s *selected) linked(links map[string]string, self, text string) []cause {
 // partition that places a gherkin feature scenario of a changed feature
 // file, and every one for a change that reaches whatever the features run
 // (featureRun) or the local testcontainers infrastructure that a
-// capability profile placed in them runs on. A selected parallel job
-// partition runs whole.
+// capability profile placed in them runs on. The placement file, which
+// decides which job runs each gherkin feature scenario, selects every one,
+// and so do the capability profile file and the hosting environment's
+// settings file of a capability profile placed in them, whose run they
+// are. A selected parallel job partition runs whole.
 func (s *selected) selectParallelJobPartitions() error {
 	placement := s.in.catalog.Placement()
 	run := s.featureRun()
 	local, err := s.onLocalTestcontainers()
 	if err != nil {
 		return err
+	}
+	var defined []cause
+	if slices.Contains(s.in.changed, placementFile) {
+		defined = append(defined, cause{text: "changed " + placementFile + ", which places gherkin feature scenarios in jobs", files: []string{placementFile}})
+	}
+	for _, st := range s.in.catalog.Definitions() {
+		if !st.ProvisionedTestInfrastructure.RunnerLocal() || !PlacedInParallelJobPartitions(st) {
+			continue
+		}
+		for _, c := range s.profileFileCauses(st, false) {
+			c.text = "capability profile " + st.ID() + " runs it, and " + c.text
+			defined = append(defined, c)
+		}
 	}
 	for _, q := range placement.ParallelJobPartitions {
 		var cs []cause
@@ -300,6 +368,7 @@ func (s *selected) selectParallelJobPartitions() error {
 				cs = append(cs, cause{text: "changed " + f.repoPath() + ", which places a gherkin feature scenario here", files: []string{f.repoPath()}})
 			}
 		}
+		cs = append(cs, defined...)
 		cs = append(cs, run...)
 		cs = append(cs, local...)
 		if len(cs) > 0 {
@@ -453,15 +522,17 @@ func (s *selected) deployedCauses() []cause {
 // suites selects each runner-local capability profile that a change to
 // what gherkin feature scenarios run reaches (featureRun), that runs a
 // gherkin feature scenario of a changed feature file or a selected
-// parallel job partition, that applies a changed Terraform root, or whose
-// provisioned test infrastructure's package is or links a changed package.
+// parallel job partition, that applies a changed Terraform root, whose
+// provisioned test infrastructure's package is or links a changed package,
+// or whose capability profile file, hosting environment settings or
+// placement changed (profileFileCauses).
 func (s *selected) suites() error {
 	p := s.in.catalog.Placement()
 	for _, st := range s.in.catalog.Definitions() {
 		if !st.ProvisionedTestInfrastructure.RunnerLocal() {
 			continue
 		}
-		var cs []cause
+		cs := s.profileFileCauses(st, true)
 		if st.Runs != capabilityprofile.RunsGoPackages {
 			cs = append(cs, s.featureRun()...)
 		}
@@ -602,6 +673,28 @@ func (s *selected) goJobs() {
 	}
 }
 
+// checks selects the workflow lint for each changed path under
+// workflowsDir or actionsDir, which it checks.
+func (s *selected) checks() {
+	var cs []cause
+	for _, f := range s.in.changed {
+		if isGitHubConfiguration(f) {
+			cs = append(cs, cause{text: "changed " + f, files: []string{f}})
+		}
+	}
+	if len(cs) > 0 {
+		s.selectCheck(CheckWorkflows, cs)
+	}
+}
+
+// selectCheck selects the check named name for cs.
+func (s *selected) selectCheck(name string, cs []cause) {
+	s.add(checkPrefix+name, cs...)
+	v := s.plan.Checks.Check(name)
+	v.Selected = true
+	v.Reasons = append(v.Reasons, reasons(cs)...)
+}
+
 // emptyReasons explains each section that selected nothing.
 func (s *selected) emptyReasons() {
 	none := len(s.in.changed) == 0
@@ -635,4 +728,6 @@ func (s *selected) emptyReasons() {
 	set(!s.plan.Go.Workers.Selected, &s.plan.Go.Workers.Reason,
 		fmt.Sprintf("no changed path is under %s or %s, is %s or %s, or is linked by the server binary",
 			strings.Join(workerDirs, " or "), strings.Join(imageToolDirs, " or "), bakeFile, strings.Join(workerFiles, " or ")))
+	set(!s.plan.Checks.Workflows.Selected, &s.plan.Checks.Workflows.Reason,
+		fmt.Sprintf("no changed path is under %s or %s", workflowsDir, actionsDir))
 }

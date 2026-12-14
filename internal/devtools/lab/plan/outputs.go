@@ -30,6 +30,7 @@ const (
 	OutputGoBuild                  = "go-build"
 	OutputGoLint                   = "go-lint"
 	OutputGoWorkers                = "go-workers"
+	OutputWorkflows                = "workflows"
 	OutputSkippable                = "skippable"
 )
 
@@ -45,7 +46,7 @@ var OutputNames = []string{
 	OutputCapabilityProfiles, OutputCapabilityProfilesAny,
 	OutputDeployedServerJourneys, OutputRunnerImages, OutputServerImage,
 	OutputGoTests, OutputGoBuild, OutputGoLint, OutputGoWorkers,
-	OutputSkippable,
+	OutputWorkflows, OutputSkippable,
 }
 
 // ErrOutput is returned for an output a GitHub output file cannot hold.
@@ -96,6 +97,7 @@ func (p *Plan) Outputs(c *capabilityprofile.Catalog) ([]Output, error) {
 	for _, job := range GoJobs {
 		outs = append(outs, Output{"go-" + job, boolean(p.Go.Job(job).Selected)})
 	}
+	outs = append(outs, Output{OutputWorkflows, boolean(p.Checks.Workflows.Selected)})
 	skippable := map[string]bool{}
 	for _, g := range GateJobs {
 		if g.Output == "" {
@@ -152,7 +154,7 @@ func WriteGitHubOutput(w io.Writer, outs []Output) error {
 
 // WriteGitHubSummary writes the plan's job summary: the rule that selected
 // everything or the commit the maps were recorded at, then one row per
-// section and Go job. outs supply the matrix sizes and the deployed
+// section, Go job and check. outs supply the matrix sizes and the deployed
 // capability profile as the jobs read them.
 func WriteGitHubSummary(w io.Writer, p *Plan, outs []Output) error {
 	value := func(name string) string {
@@ -211,6 +213,7 @@ func WriteGitHubSummary(w io.Writer, p *Plan, outs []Output) error {
 	for _, job := range GoJobs {
 		fmt.Fprintf(&b, "| go %s | %s |\n", job, verdict(*p.Go.Job(job)))
 	}
+	fmt.Fprintf(&b, "| check %s | %s |\n", CheckWorkflows, verdict(p.Checks.Workflows))
 	if _, err := io.WriteString(w, b.String()); err != nil {
 		return fmt.Errorf("print the summary: %w", err)
 	}

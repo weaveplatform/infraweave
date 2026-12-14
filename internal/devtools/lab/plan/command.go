@@ -5,6 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -79,7 +83,7 @@ func Default() Planner {
 func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "plan",
-		Short: "Print the parallel job partitions, capability profiles, images, FIPS shards and Go jobs a change selects",
+		Short: "Print the parallel job partitions, capability profiles, images, FIPS shards, Go jobs and checks a change selects",
 		Long: "plan diffs the working tree, or --head, against the merge-base of HEAD and " + Mainline + ",\n" +
 			"or --base, and prints what the change selects, each entry with its reasons: the\n" +
 			"pull-request parallel job partitions of the product gherkin feature scenarios,\n" +
@@ -87,23 +91,27 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 			"whether the FIPS shards run, which a change to a package that imports crypto\n" +
 			"selects, and which Go jobs run: tests (unit and native), build (cross-compile\n" +
 			"and govulncheck), lint and workers (the worker image and chart), each when one\n" +
-			"of its inputs changed. Which packages the tests run again is not in the plan:\n" +
-			"Go's test cache restored from main decides that. A changed feature file selects\n" +
-			"the parallel job partitions that place its gherkin feature scenarios; a change\n" +
-			"that the features' test binary or a binary under cmd links, or that the features'\n" +
-			"test binary read, selects every one. It reads the read map, reads.json, of the\n" +
-			"base, or of the newest of its first parents that has it, to learn which files\n" +
-			"each package's tests read.\n\n" +
+			"of its inputs changed, and whether the workflow lint runs, which a change under\n" +
+			".github/workflows or .github/actions selects. Which packages the tests run\n" +
+			"again is not in the plan: Go's test cache restored from main decides that. A\n" +
+			"changed feature file selects the parallel job partitions that place its gherkin\n" +
+			"feature scenarios; a change that the features' test binary or a binary under cmd\n" +
+			"links, or that the features' test binary read, selects every one. A changed\n" +
+			"capability profile file selects the capability profile it defines, and the\n" +
+			"placement file every parallel job partition. It reads the read map, reads.json,\n" +
+			"of the base, or of the newest of its first parents that has it, to learn which\n" +
+			"files each package's tests read.\n\n" +
 			"A change it cannot attribute selects everything rather than nothing, naming the\n" +
 			"rule: base or head that does not resolve, a path that forces everything (go.mod,\n" +
-			"the Makefile, the workflows, the capability profile files, the selector itself),\n" +
+			"go.sum, the Makefile, .testcoverage.yml, the selector itself, the workflow with\n" +
+			"the job named Quality gate and the local actions and workflows it uses),\n" +
 			"a go list failure, a feature it cannot place, or a read map it cannot load. None\n" +
 			"of these is an error: plan fails only outside a repository or when the\n" +
 			"capability profile files do not load.\n\n" +
 			"plan runs git and go list, and gh to fetch the read map unless --maps names it.\n" +
 			"It writes nothing and provisions nothing. --explain prints the chain of reasons\n" +
 			"for one parallel job partition, capability profile, image, the FIPS shards, a Go\n" +
-			"job or a changed path instead of the plan.",
+			"job, a check or a changed path instead of the plan.",
 		Example: "  # The plan for the working tree against origin/main, for a reader\n" +
 			"  infraweave-lab plan --format text\n\n" +
 			"  # Why does this change select the core parallel job partition?\n" +
@@ -175,8 +183,9 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 		"outputs and the summary of the plan it just made.")
 	cmd.Flags().String("explain", "", "Print the chain of reasons behind one entry instead of the plan.\n"+
 		"Values: a parallel job partition, such as core; a capability profile; an image;\n"+
-		"fips, for the FIPS shards; a Go job: tests, build, lint or workers; or any other\n"+
-		"path, such as a feature file, for every entry a change to it selected.\n"+
+		"fips, for the FIPS shards; a Go job: tests, build, lint or workers; a check,\n"+
+		"check:workflows; or any other path, such as a feature file, for every entry a\n"+
+		"change to it selected.\n"+
 		"Default: none; the plan prints.\n"+
 		"When: to learn why a change selects something. It is no setting, so no variable\n"+
 		"or file key sets it.")
@@ -234,10 +243,11 @@ func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
 			in.changed, in.rootChanged = changed.Paths, changed.Root
 		}
 	}
-	if in.revision == nil && pathRule(in.changed) == nil && in.goList == nil && in.featErr == nil {
+	gate(ctx, r, &in)
+	if in.revision == nil && pathRule(in.changed, in.gate) == nil && in.gateErr == nil && in.goList == nil && in.featErr == nil {
 		pl.loadMaps(ctx, r, s, &in)
-		if s.Maps == "" {
-			unrecordedBase(ctx, r, head, &in)
+		if s.Maps == "" && unrecordedBase(ctx, r, head, &in) {
+			gate(ctx, r, &in)
 		}
 	}
 	return choose(in)
@@ -284,18 +294,55 @@ func (pl Planner) load(ctx context.Context, s Settings) (input, *repo.Repo, stri
 // would miss what landed since the maps: a test whose reads it changed
 // keeps a stale entry, and the baseline lacks the code it added. Diffing
 // from the maps' commit selects that as the plan's own, and the plan names
-// the base it could not use.
-func unrecordedBase(ctx context.Context, r *repo.Repo, head string, in *input) {
+// the base it could not use. It reports whether the diff moved.
+func unrecordedBase(ctx context.Context, r *repo.Repo, head string, in *input) bool {
 	if in.maps == nil || in.maps.Commit == in.base {
-		return
+		return false
 	}
 	changed, err := r.Changed(ctx, in.maps.Commit, head)
 	if err != nil {
 		in.revision = &Everything{Rule: RuleBase, Detail: err.Error()}
-		return
+		return false
 	}
 	in.unrecorded = in.base
 	in.base, in.changed, in.rootChanged = in.maps.Commit, changed.Paths, changed.Root
+	return true
+}
+
+// gate sets in.gate to the changed paths that are the gate workflow or
+// that it uses, reading each workflow and action from the working tree,
+// which holds the head, or from the base when the change deleted it. A
+// file it cannot read sets in.gateErr, which selects everything: an
+// unreadable workflow may be the gate.
+func gate(ctx context.Context, r *repo.Repo, in *input) {
+	in.gate, in.gateErr = nil, nil
+	if in.revision != nil || !slices.ContainsFunc(in.changed, isGitHubConfiguration) {
+		return
+	}
+	read := func(p string) ([]byte, error) {
+		raw, err := os.ReadFile(filepath.Join(r.Root, filepath.FromSlash(p)))
+		if errors.Is(err, fs.ErrNotExist) {
+			return r.Show(ctx, in.base, p)
+		}
+		return raw, err //nolint:wrapcheck // gateFiles names the file it read
+	}
+	entries, err := os.ReadDir(filepath.Join(r.Root, filepath.FromSlash(workflowsDir)))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		in.gateErr = &Everything{Rule: RulePath, Detail: "list the workflows: " + err.Error()}
+		return
+	}
+	var workflows []string
+	for _, e := range entries {
+		if p := path.Join(workflowsDir, e.Name()); !e.IsDir() && isWorkflow(p) {
+			workflows = append(workflows, p)
+		}
+	}
+	files, err := gateFiles(read, workflows, in.changed)
+	if err != nil {
+		in.gateErr = &Everything{Rule: RulePath, Detail: err.Error()}
+		return
+	}
+	in.gate = files
 }
 
 // revisions resolves the base and head into in, setting the base or head

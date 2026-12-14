@@ -1,0 +1,7 @@
+name: nested
+description: An action the gate workflow reaches through another.
+runs:
+  using: composite
+  steps:
+    - run: echo nested
+      shell: bash

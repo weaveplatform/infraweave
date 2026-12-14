@@ -197,7 +197,12 @@ runs the same command locally.
   the features' test binary links, to a package a shipped binary under
   `cmd/` links, since the harness builds and runs those binaries, or to a
   file the features' test binary read, as main's read map records. A
-  package neither binary links selects none. A selected
+  package neither binary links selects none. Every parallel job partition
+  is also selected by a change to
+  `test/lab/hosting-environments/gherkin-placement.yaml`, which decides
+  the job each gherkin feature scenario runs in, and to the capability
+  profile file or `environment.yaml` of the capability profile placed in
+  them. A selected
   parallel job partition runs whole; one with nothing selected does not start. The
   grain follows [the selection measurement](../implementation/selection-measurement.md):
   the median product commit selected every feature at feature grain too.
@@ -208,11 +213,14 @@ runs the same command locally.
   Terraform roots it applies, `terraformRoots`. A capability profile whose
   infrastructure runs on the runner (`local-testcontainers`,
   `local-docker-services` or `local-k3s-cluster`) is selected when it
-  runs a changed feature file, or when its capability profile file, a
-  listed root, or its infrastructure's package or a package that one
-  links changes. One that runs gherkin feature scenarios is also selected
-  by a change the features' test binary or a shipped binary under `cmd/`
-  links, or the features' test binary read. A capability profile whose
+  runs a changed feature file, or when its capability profile file, its
+  hosting environment's `environment.yaml`, a listed root, or its
+  infrastructure's package or a package that one links changes; a changed
+  capability profile file counts as no source of the packages that embed
+  it. One that runs gherkin feature scenarios is also selected by a change
+  to `gherkin-placement.yaml`, or one the features' test binary or a
+  shipped binary under `cmd/` links, or the features' test binary read. A
+  capability profile whose
   `target` is `deployed` runs the server image, so it is also selected
   when the plan selects `server-image` or
   `internal/devtools/lab/deployedserver`, which deploys that image, or a
@@ -228,14 +236,14 @@ runs the same command locally.
 - **FIPS.** The FIPS shards are selected only when a change touches
   `go.mod` or `go.sum`, a package that imports a `crypto/...` or
   `golang.org/x/crypto/...` package directly, or the build flags (the
-  `Makefile`, the workflows). They then run the same selection as their
-  non-FIPS jobs.
+  `Makefile`, the gate workflow and the actions it uses). They then run
+  the same selection as their non-FIPS jobs.
 - **Go jobs.** A Go job runs only when one of its inputs changed:
   - `tests` (unit on every system, and native): a path in a package's
     directory, or one a package's recorded reads match;
   - `build` (cross-compile, govulncheck): a package's source;
-  - `lint`: a Go file, `test/depguard/`, `test/terraform/` or
-    `.github/golangci-lint-version`;
+  - `lint`: a Go file, `test/depguard/`, `test/terraform/`,
+    `.github/golangci-lint-version` or `.golangci.yml`;
   - `workers` (worker image and chart): `deploy/infraweave-image/`,
     `deploy/docker-bake.hcl`, `tools/infraweave-image/`,
     `internal/devtools/image/`, `deploy/helm/`,
@@ -245,6 +253,11 @@ runs the same command locally.
   Unit and native run together or not at all. When they run, they run
   every package on the cache. A docs change that no test reads runs no Go
   job.
+- **Checks.** `check:workflows`, actionlint over the workflows in the
+  `workflows` job, runs for a change under `.github/workflows/` or
+  `.github/actions/`. A workflow other than the gate workflow, and an
+  action the gate workflow does not use, select that check and, through
+  the read map, the Go tests of the packages that read the file.
 - **Non-Go files.** Tests read repository files only through
   `test/repofiles` (see [go-unit-tests.md](go-unit-tests.md#repository-reads)). A package
   whose tests read a changed file runs again through the cache. A file the
@@ -255,22 +268,30 @@ runs the same command locally.
   diagram-only change reruns docscheck, whose tests read the
   diagrams. A path nothing reads selects nothing.
 - **Everything.** The plan selects everything when any of these change or
-  are missing: `go.mod` or `go.sum`, the `Makefile`, `.github/workflows/`,
-  `.golangci.yml`, `.testcoverage.yml`, the capability profile files in
-  `test/lab/hosting-environments`, the selector itself (`internal/devtools/lab/plan`,
-  `tools/infraweave-lab`), or the read map. Anything the plan
+  are missing: `go.mod` or `go.sum`, the `Makefile`, which holds every
+  job's flags, `.testcoverage.yml`, which decides the verdict of a job
+  that reads every package, the selector itself
+  (`internal/devtools/lab/plan`), whose defect would under-select without
+  a sign, the gate workflow and the local actions and reusable workflows
+  it uses, or the read map. The gate workflow is a changed workflow with a
+  job named `Quality gate`, read at the head, or at the base when the head
+  deleted it, or one that does not parse; what it uses is every
+  `uses: ./…` its jobs and steps reach, through the composite actions and
+  reusable workflows they name. When a workflow or a used action cannot be
+  followed, or no workflow is the gate, every changed workflow and local
+  action counts as used. Anything the plan
   cannot attribute also selects everything: a base or head that does not
   resolve, a `go list` failure, a feature it cannot parse or place.
   Everything is every parallel job partition, every runner-local capability profile, every image,
   FIPS and every Go job, each with the rule as its reason; Go's cache
   still decides the packages. None of these is an error exit.
 
-The plan is JSON, `schema: 4`; `infraweave-lab` refuses a plan of another
+The plan is JSON, `schema: 5`; `infraweave-lab` refuses a plan of another
 schema:
 
 ```json
 {
-  "schema": 4,
+  "schema": 5,
   "base": "<merge-base commit, or the recorded ancestor the diff starts at>",
   "head": "worktree",
   "maps": "<commit the read map was recorded at, or null>",
@@ -285,6 +306,9 @@ schema:
     "build": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go, a source of package .../kek"]},
     "lint": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go"]},
     "workers": {"selected": true, "reasons": ["the server binary links .../kek"]}
+  },
+  "checks": {
+    "workflows": {"selected": false, "reasons": [], "reason": "no changed path is under .github/workflows or .github/actions"}
   }
 }
 ```
@@ -293,7 +317,7 @@ schema:
 "detail": "..."}`. Without FIPS, `fips` is `{"selected": false,
 "reasons": [], "reason": "..."}`, and so is each Go job it skips.
 `--format text` prints the same, and
-`--explain <parallel job partition|capability-profile|image|fips|tests|build|lint|workers|path>`
+`--explain <parallel job partition|capability-profile|image|fips|tests|build|lint|workers|check:workflows|path>`
 prints the chain of reasons behind an entry.
 The read map's format is in [go-unit-tests.md](go-unit-tests.md#repository-reads).
 
@@ -336,6 +360,9 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
   the Go tests;
 - `lint`, `build` and `vuln`, and `worker-artifacts` run when the plan
   selects `lint`, `build` and `workers`;
+- `workflows` (`Workflow lint`) runs `make actionlint` when the plan
+  selects `check:workflows`, for a change under `.github/workflows/` or
+  `.github/actions/`;
 - `reference` (`Spacelift reference up to date`) and `generated`
   (`Generated code up to date`) run on every pull request;
 - `product-feature-acceptance`

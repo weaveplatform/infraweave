@@ -788,12 +788,25 @@ rules. A test whose inputs did not change is not run again.
 - **FIPS (D-N).** The FIPS shards run only when a change touches `go.mod`
   or `go.sum`, a package that imports a `crypto/...` or
   `golang.org/x/crypto/...` package directly, or the build flags (the
-  `Makefile`, the workflows). They then run the same selection as their
-  non-FIPS jobs.
-- **Everything (D1, D17).** `go.mod`, `go.sum`, the `Makefile`, the
-  workflows, `.golangci.yml`, `.testcoverage.yml`, the capability profile
-  files, the selector and the read map select everything when they change
-  or are missing, and so does anything the plan cannot attribute.
+  `Makefile`, the gate workflow and the actions it uses). They then run
+  the same selection as their non-FIPS jobs.
+- **Everything (D1, D17).** The closed list is `go.mod` and `go.sum`; the
+  `Makefile`, which holds every job's flags; `.testcoverage.yml`, which
+  decides the verdict of a job that reads every package; the selector,
+  `internal/devtools/lab/plan`, whose defect would under-select without a
+  sign; and the gate workflow, the workflow with a job named
+  `Quality gate` (or one that does not parse), with every local action and
+  reusable workflow its `uses: ./…` values reach. They and the read map
+  select everything when they change or are missing, and so does anything
+  the plan cannot attribute, a workflow or used action it cannot follow
+  included. Every other path selects what reads, links, places or
+  applies it: another workflow or local action selects the workflow lint
+  (`make actionlint`) and the tests that read it, `.golangci.yml` the Go
+  lint, `tools/infraweave-lab` what any Go package selects, a capability
+  profile file its own capability profile, a hosting environment's
+  `environment.yaml` each of its capability profiles, and
+  `gherkin-placement.yaml` every parallel job partition and every
+  capability profile that runs gherkin feature scenarios.
   Everything is every parallel job partition, every platform capability
   profile whose provisioned test infrastructure runs on the runner, every
   image and every FIPS shard; Go's cache still decides the packages.

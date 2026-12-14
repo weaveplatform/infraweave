@@ -17,10 +17,10 @@ import (
 // hosting environment's directory.
 const PlacementFile = "gherkin-placement.yaml"
 
-// environmentFile is the name a hosting environment's own settings will
-// take. Until its schema exists, Parse refuses it, so no file of that name
-// is read as a capability profile.
-const environmentFile = "environment.yaml"
+// EnvironmentFile is the name a hosting environment's own settings will
+// take, in its directory. Until its schema exists, Parse refuses it, so no
+// file of that name is read as a capability profile.
+const EnvironmentFile = "environment.yaml"
 
 // ErrUnknownDefinition is returned for a capability profile no file
 // defines.
@@ -88,7 +88,7 @@ func (c *Catalog) parseHostingEnvironment(fsys fs.FS, dir string) ([]Definition,
 	for _, e := range entries {
 		file := path.Join(dir, e.Name())
 		name, ok := strings.CutSuffix(e.Name(), ".yaml")
-		if e.IsDir() || !ok || path.Ext(name) != "" || e.Name() == environmentFile {
+		if e.IsDir() || !ok || path.Ext(name) != "" || e.Name() == EnvironmentFile {
 			return nil, fmt.Errorf("%w: %s is not a capability profile file, <hosting-environment>/<capability-profile>.yaml",
 				ErrInvalidDefinition, file)
 		}

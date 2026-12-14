@@ -1,7 +1,7 @@
 // Package repo is the git side of the plan: it resolves the base and head
 // revisions, finds the merge-base, lists the paths a change touches, both
 // sides of a rename included, and those directly at the root it adds or
-// deletes, and lists a commit's first-parent
+// deletes, reads a file as a commit holds it, and lists a commit's first-parent
 // ancestors, whose maps the plan may fall back to.
 //
 // # Input and output
