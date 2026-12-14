@@ -44,3 +44,9 @@ output "web_identity_issuer" {
 output "github_oidc_provider_arn" {
   value = local.oidc_provider_arn
 }
+
+# The one role that reaches the state bucket's runs/ prefix: state/aws's
+# run_state_role_arn input, so the bucket admits it.
+output "run_state_role_arn" {
+  value = aws_iam_role.run_state.arn
+}

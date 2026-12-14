@@ -116,7 +116,17 @@ Listeners:
   `server-image.yml` on `main`, which `release-please.yml` also calls; the
   release's `server-image.json` asset records its digest, platforms,
   entrypoint, ports and the binaries' SHA-256, and is what a deployment pins
-  its image from.
+  its image from. A publication of either workflow without a version, a
+  dispatch or a call from another workflow of this repository on `main` or a
+  `cloud-run/*` branch, publishes a preview of the commit its run is on and
+  also each image's `-cover` twin, `<repository>:<version>-cover`, whose
+  binaries are instrumented for coverage, for test deployments that collect
+  coverage; the run's artifact holds `images.json`, which names both by
+  digest. Each publication is signed with its workflow's identity at its
+  run's ref, so releases and `main`'s previews keep the
+  `…@refs/heads/main` identity, and a branch preview carries its branch's,
+  which its contract records and which never verifies as `main`. A release
+  publishes no instrumented image.
 - **Versioning.** release-please produces one version for the binary, the
   application image, both charts, the modules and the compose file. Runner
   environments release independently when their upstream tools, base or packages

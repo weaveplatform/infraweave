@@ -276,3 +276,57 @@ func TestUnitManifestsRecordTheRegistrysPlatforms(t *testing.T) {
 		t.Errorf("no index: %v", err)
 	}
 }
+
+func TestUnitSignerAtIsTheWorkflowAtTheRunsRef(t *testing.T) {
+	for workflow, want := range map[string]string{"server-image.yml": ServerSigner, "worker-artifacts.yml": WorkerSigner} {
+		if got, err := SignerAt(workflow, MainRef); err != nil || got != want {
+			t.Errorf("SignerAt(%s, %s) = %q, %v; want %q", workflow, MainRef, got, err, want)
+		}
+	}
+	want := "https://github.com/weaveplatform/infraweave/.github/workflows/server-image.yml@refs/heads/cloud-run/fix"
+	if got, err := SignerAt("server-image.yml", "refs/heads/cloud-run/fix"); err != nil || got != want {
+		t.Errorf("SignerAt on a cloud-run branch = %q, %v; want %q", got, err, want)
+	}
+}
+
+func TestUnitSignerAtRefusesAnyOtherRef(t *testing.T) {
+	for _, ref := range []string{"refs/heads/feature", "refs/tags/v1.0.0", "refs/heads/cloud-run/", "refs/heads/cloud-run//x", ""} {
+		if got, err := SignerAt("server-image.yml", ref); !errors.Is(err, ErrImage) ||
+			!strings.Contains(err.Error(), "the signing ref must be main or a cloud-run branch: "+ref) || got != "" {
+			t.Errorf("SignerAt(%q) = %q, %v", ref, got, err)
+		}
+	}
+}
+
+func TestUnitDescribeRecordsTheRefThePublicationSignedAt(t *testing.T) {
+	const ref = "refs/heads/cloud-run/fix"
+	dir := release(t)
+	w := workerArtifacts(dir)
+	w.SignerRef = ref
+	s := ServerImage{
+		Version: "0.1.0", Revision: "abc", Image: "ghcr.io/weaveplatform/infraweave@" + digestOf("a"),
+		Platforms: bothPlatforms(), Binaries: dir, SignerRef: ref,
+	}
+	worker, err := DescribeWorker(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := DescribeServer(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, doc := range map[string]map[string]any{"worker-artifacts.yml": worker, "server-image.yml": server} {
+		signature, _ := doc["signature"].(map[string]any)
+		want := "https://github.com/weaveplatform/infraweave/.github/workflows/" + name + "@" + ref
+		if signature["identity"] != want || signature["issuer"] != Issuer {
+			t.Errorf("%s signature = %v; want identity %s", name, signature, want)
+		}
+	}
+	w.SignerRef, s.SignerRef = "refs/heads/feature", "refs/heads/feature"
+	if _, err := DescribeWorker(w); !errors.Is(err, ErrImage) {
+		t.Errorf("DescribeWorker on another ref: %v", err)
+	}
+	if _, err := DescribeServer(s); !errors.Is(err, ErrImage) {
+		t.Errorf("DescribeServer on another ref: %v", err)
+	}
+}

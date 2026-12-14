@@ -9,7 +9,8 @@ import (
 // VerifySettings name the pushed image Verify checks. The keys are the
 // verify command's flags.
 type VerifySettings struct {
-	// Target is the bake target the image was built from: server or worker.
+	// Target is the bake target the image was built from: server, worker
+	// or either one's -cover build.
 	Target string `mapstructure:"-"`
 	// Reference is the pushed image, pinned by its index digest.
 	Reference string `mapstructure:"-"`
