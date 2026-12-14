@@ -50,9 +50,20 @@ func TestUnitCallLogNamesStalledAndFailedCalls(t *testing.T) {
 			var out callLines
 			gl := gitlab.New(gitlab.Options{RootCAs: l.srv.Pool(), Log: slog.New(slog.NewTextHandler(&out, nil))})
 			l.fake.Fail(c.fault, time.Hour)
-			ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			_, _ = gl.ResolveRef(ctx, l.repo.Repo, "main")
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				_, _ = gl.ResolveRef(ctx, l.repo.Repo, "main")
+			}()
+			// The caller gives up once the fake holds the request, not after a
+			// wall-clock bound a slow runner can overrun before the request is sent.
+			if c.fault == gitlabfake.Hang {
+				awaitRequest(l.fake, done)
+				cancel()
+			}
+			<-done
 			got := out.String()
 			if c.want == "" {
 				if got != "" {
@@ -68,5 +79,16 @@ func TestUnitCallLogNamesStalledAndFailedCalls(t *testing.T) {
 				t.Errorf("the line carries the token or the project: %s", got)
 			}
 		})
+	}
+}
+
+// awaitRequest returns once f has received a request or done is closed.
+func awaitRequest(f *gitlabfake.Fake, done <-chan struct{}) {
+	for f.Requests() == 0 {
+		select {
+		case <-done:
+			return
+		case <-time.After(time.Millisecond):
+		}
 	}
 }

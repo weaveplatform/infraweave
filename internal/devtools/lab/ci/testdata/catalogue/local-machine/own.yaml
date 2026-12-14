@@ -1,0 +1,5 @@
+runTriggerCadence: pull-request
+target: process
+provisionedTestInfrastructure: local-testcontainers
+gherkinTagExpression: "@own"
+gherkinFeaturePath: features

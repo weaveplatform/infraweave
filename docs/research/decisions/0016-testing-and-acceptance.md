@@ -1067,8 +1067,7 @@ its parallel job partition's tags select:
   `run-credentials` and `runs` together hold exactly the previous run
   selection, and that `run-credentials` holds exactly its run
   gherkin feature scenarios that carry `@oidc` or live under `features/cloud/`.
-  `TestUnitCIParallelJobPartitionsRunAndCollectEveryRegisteredWorkload`
-  checks the capability profile files against the
+  `ci.TestUnitWorkflowsRunTheCatalogue` checks the capability profile files against the
   `product-feature-acceptance` and the stress matrices and the aggregate
   artifact gates, so adding a selector without a gating job cannot
   silently lose work.
