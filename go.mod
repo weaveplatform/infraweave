@@ -1,6 +1,6 @@
 module github.com/weaveplatform/infraweave
 
-go 1.27.4
+go 1.27.5
 
 tool (
 	github.com/vladopajic/go-test-coverage/v2
@@ -72,12 +72,12 @@ require (
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/metric v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
-	golang.org/x/crypto v0.60.0
+	golang.org/x/crypto v0.61.0
 	golang.org/x/mod v0.43.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.65.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/time v0.16.0
 	google.golang.org/api v0.317.0
 	google.golang.org/grpc v1.85.0
@@ -88,7 +88,7 @@ require (
 	k8s.io/apimachinery v0.37.3
 	k8s.io/cli-runtime v0.37.3
 	k8s.io/client-go v0.37.3
-	k8s.io/streaming v0.37.3
+	k8s.io/streaming v0.37.4
 	sigs.k8s.io/yaml v1.6.0
 	software.sslmate.com/src/go-pkcs12 v0.8.0
 )
@@ -323,8 +323,8 @@ require (
 	golang.org/x/exp v0.0.0-20261120130654-b6de8d37927a // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/telemetry v0.0.0-20261119160235-508b12de1089 // indirect
-	golang.org/x/term v0.48.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/tools v0.53.0 // indirect
 	golang.org/x/vuln v1.10.0 // indirect
 	google.golang.org/genproto v0.0.0-20261123191846-1e707ab9fbc2 // indirect
