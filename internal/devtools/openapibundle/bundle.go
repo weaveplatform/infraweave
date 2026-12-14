@@ -27,7 +27,7 @@ func BundleAll(srcRoot, outDir string) ([]string, error) {
 			return done, fmt.Errorf("%s: %w", e.Name(), err)
 		}
 		target := filepath.Join(outDir, e.Name()+".openapi.yaml")
-		if err := os.WriteFile(target, out, filePerm); err != nil {
+		if err := os.WriteFile(target, out, filePerm); err != nil { //nolint:gosec // a committed, generated bundle is world-readable like every file in the repository
 			return done, fmt.Errorf("openapibundle: %w", err)
 		}
 		done = append(done, e.Name())

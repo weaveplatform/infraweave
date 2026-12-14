@@ -125,3 +125,14 @@ variable "entra_web_identity_roles" {
   type        = list(string)
   default     = []
 }
+
+variable "state_bucket" {
+  description = "The state bucket whose runs/ prefix the run-state role reaches: state/aws's bucket. Null is state.bucket in ../../bootstrap.yaml."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.state_bucket == null || can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.state_bucket))
+    error_message = "state_bucket must be an S3 bucket name: 3 to 63 lowercase letters, digits, dots and hyphens, starting and ending with a letter or digit."
+  }
+}

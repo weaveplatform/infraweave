@@ -2281,8 +2281,9 @@ order sources, webhooks, feedback.
 nothing prints after it.
 
 **`bootstrap` applies only what the maintainer confirms.** It takes one
-`<root>/<cloud>` and no `--cloud` flag; `state/aws` is no target, and its
-first apply and migration stay in the runbook. It refuses under `CI` or
+`<root>/<cloud>` and no `--cloud` flag. `state/aws` is a target for its
+later applies; its first apply and migration stay in the runbook, as the
+bucket they create holds every root's state. It refuses under `CI` or
 `GITHUB_ACTIONS`, has no `--yes`, applies only after the root's name is
 typed, and skips the prompt for an empty plan. There is no destroy
 command: the runbook destroys a root by hand. Decision 0016, row D15,
