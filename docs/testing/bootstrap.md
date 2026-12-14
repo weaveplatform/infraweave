@@ -234,7 +234,7 @@ can only delete:
 gh api -X PUT repos/weaveplatform/infraweave/environments/cloud-cleanup \
   -F 'deployment_branch_policy[protected_branches]=false' \
   -F 'deployment_branch_policy[custom_branch_policies]=true'
-gh api -X POST repos/weaveplatform/infraweave/environments/cloud-cleanup/deployment-branch-policies -f name=main
+gh api -X POST repos/weaveplatform/infraweave/environments/cloud-cleanup/deployment-branch-policies -f name=main -f type=branch
 ```
 
 **5. Applying and writing the secrets.** For each root, in order, with
@@ -252,7 +252,18 @@ infraweave-lab bootstrap --check
 ```
 
 A root already applied plans no change, skips the prompt and writes the
-same secrets again. `--check` lists what is still missing, such as
+same secrets again.
+
+The run-state role admits only the CI role and the reaper, so no
+maintainer's credentials reach it, and its reach is proved from a CI job
+that assumes it, the reaper's workflow: the job writes and removes
+`runs/probe/x`, and listing `landing-zone/` and reading
+`state/aws/terraform.tfstate` are refused with `AccessDenied`. Until that
+workflow exists, the evidence is `aws iam simulate-principal-policy
+--policy-source-arn <run_state_role_arn>`, which evaluates the role's own
+policy and not the bucket's.
+
+`--check` lists what is still missing, such as
 `WORKERS_<CLOUD>_INPUTS`, which is set by hand with `gh secret set
 WORKERS_AWS_INPUTS --env managed-cloud-platform < inputs.json`.
 
