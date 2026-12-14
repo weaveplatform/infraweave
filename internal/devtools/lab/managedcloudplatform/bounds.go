@@ -29,7 +29,7 @@ type Request struct {
 	PoolCapacity map[string]int `json:"poolCapacity"`
 	// DeclaredVCPUs holds the vCPUs of each cloud whose cluster declares
 	// a count; a cloud whose clusters declare none has no entry.
-	DeclaredVCPUs map[string]int `json:"declaredVCPUs"`
+	DeclaredVCPUs map[string]int `json:"declaredVCPUs"` //nolint:tagliatelle // the camel case of VCPUs is vcpUs, which no reader would recognise
 	// JobTimeoutMinutes is the CI job's timeout; 0 is a run outside a
 	// job.
 	JobTimeoutMinutes int `json:"jobTimeoutMinutes"`

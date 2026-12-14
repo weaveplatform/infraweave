@@ -227,19 +227,22 @@ func TestUnitConcurrentTotalSumsEveryCloudHostingEnvironment(t *testing.T) {
 		want managedcloudplatform.ConcurrentTotal
 	}{
 		{
-			"one", []capabilityprofile.Environment{local, environment("aws", small, "aws", "gcp")},
+			"one",
+			[]capabilityprofile.Environment{local, environment("aws", small, "aws", "gcp")},
 			managedcloudplatform.ConcurrentTotal{Runs: 1, Deployments: 1, WorkerClusters: 2, PerCloud: map[string]managedcloudplatform.CloudTotal{
 				"aws": {WorkerClusters: 1, VCPUs: 8, PoolCapacity: 2}, "gcp": {WorkerClusters: 1, VCPUs: 8, PoolCapacity: 2},
 			}},
 		},
 		{
-			"two", []capabilityprofile.Environment{environment("aws", small, "aws", "gcp"), environment("gcp", large, "gcp")},
+			"two",
+			[]capabilityprofile.Environment{environment("aws", small, "aws", "gcp"), environment("gcp", large, "gcp")},
 			managedcloudplatform.ConcurrentTotal{Runs: 2, Deployments: 2, WorkerClusters: 3, PerCloud: map[string]managedcloudplatform.CloudTotal{
 				"aws": {WorkerClusters: 1, VCPUs: 8, PoolCapacity: 2}, "gcp": {WorkerClusters: 2, VCPUs: 40, PoolCapacity: 6},
 			}},
 		},
 		{
-			"three", []capabilityprofile.Environment{
+			"three",
+			[]capabilityprofile.Environment{
 				environment("aws", small, "aws"), environment("azure", large, "aws", "azure"), local, environment("gcp", small, "azure", "gcp"),
 			},
 			managedcloudplatform.ConcurrentTotal{Runs: 3, Deployments: 3, WorkerClusters: 5, PerCloud: map[string]managedcloudplatform.CloudTotal{

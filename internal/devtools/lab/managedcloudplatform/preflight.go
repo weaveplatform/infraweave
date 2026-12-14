@@ -454,7 +454,8 @@ func (p *Platform) bounds(m *capabilityprofile.ManagedCloudPlatform, declared de
 		req.PoolCapacity[cloud] = in.PoolCapacity()
 	}
 	rv.Bounds.Request = req
-	rv.Bounds.Problems = append(declared.problems, CheckBounds(m.Bounds, req)...)
+	rv.Bounds.Problems = append(rv.Bounds.Problems, declared.problems...)
+	rv.Bounds.Problems = append(rv.Bounds.Problems, CheckBounds(m.Bounds, req)...)
 }
 
 // concurrentTotal is Concurrent of every hosting environment whose
