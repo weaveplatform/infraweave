@@ -84,9 +84,7 @@ func (d *Derived) add(list *[]string, input, rule string) {
 // Inputs derives the inputs of capability profile s of catalogue c from
 // the import graph g, the checkout's feature files and tree fsys, and
 // main's recorded reads.
-func Inputs(c *capabilityprofile.Catalog, g *graph.Graph, features *plan.Features, fsys fs.FS,
-	s capabilityprofile.Definition, reads *selection.Maps,
-) (Derived, error) {
+func Inputs(c *capabilityprofile.Catalog, g *graph.Graph, features *plan.Features, fsys fs.FS, s capabilityprofile.Definition, reads *selection.Maps) (Derived, error) {
 	d := Derived{rules: map[string][]string{}}
 	gherkin := s.Runs == capabilityprofile.RunsGherkinFeatures
 	d.add(&d.Paths, path.Join(catalogueDir, s.HostingEnvironment, s.Name+".yaml"), RuleFiles)
