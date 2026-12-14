@@ -1,6 +1,7 @@
 package image
 
 import (
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -67,5 +68,51 @@ func TestUnitReadImagesRefusesAnUnknownKeyATagOrAnotherSchema(t *testing.T) {
 	}
 	if _, err := ReadImages(filepath.Join(t.TempDir(), "missing.json")); err == nil {
 		t.Error("a missing images.json was read")
+	}
+}
+
+func TestUnitPushedReturnsTheRegistryReference(t *testing.T) {
+	reference := "ghcr.io/weaveplatform/infraweave@sha256:" + strings.Repeat("a", 64)
+	im := Images{Schema: ImagesSchema, Images: map[string]string{TargetServer: reference}}
+	got, err := im.Pushed(TargetServer)
+	if err != nil || got != reference {
+		t.Errorf("Pushed(%s) = %q, %v; want %q", TargetServer, got, err, reference)
+	}
+}
+
+func TestUnitPushedRefusesAMissingTargetAndALocalImageID(t *testing.T) {
+	im := Images{Schema: ImagesSchema, Images: map[string]string{TargetServerCover: "sha256:" + strings.Repeat("a", 64)}}
+	for target, want := range map[string]string{
+		TargetWorkerCover: "images.json holds no " + TargetWorkerCover,
+		TargetServerCover: TargetServerCover + " is a local image ID, not a registry reference",
+	} {
+		got, err := im.Pushed(target)
+		if !errors.Is(err, ErrNotPushed) || !strings.Contains(err.Error(), want) || got != "" {
+			t.Errorf("Pushed(%s) = %q, %v; want ErrNotPushed naming %q", target, got, err, want)
+		}
+	}
+}
+
+func TestUnitMergeImagesJoinsFilesAndRefusesAConflict(t *testing.T) {
+	a := "ghcr.io/weaveplatform/infraweave@sha256:" + strings.Repeat("a", 64)
+	b := "ghcr.io/weaveplatform/infraweave@sha256:" + strings.Repeat("b", 64)
+	w := "ghcr.io/weaveplatform/infraweave-worker@sha256:" + strings.Repeat("c", 64)
+	server := Images{Schema: ImagesSchema, Images: map[string]string{TargetServer: a}}
+	worker := Images{Schema: ImagesSchema, Images: map[string]string{TargetWorker: w}}
+	got, err := MergeImages(server, worker, server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{TargetServer: a, TargetWorker: w}
+	if got.Schema != ImagesSchema || !maps.Equal(got.Images, want) {
+		t.Errorf("MergeImages = %+v; want %v", got, want)
+	}
+	if empty, err := MergeImages(); err != nil || empty.Schema != ImagesSchema || empty.Images == nil || len(empty.Images) != 0 {
+		t.Errorf("MergeImages() = %+v, %v; want an empty set", empty, err)
+	}
+	other := Images{Schema: ImagesSchema, Images: map[string]string{TargetServer: b}}
+	if _, err := MergeImages(server, other); !errors.Is(err, ErrImage) ||
+		!strings.Contains(err.Error(), TargetServer+" has two values: "+a+" and "+b) {
+		t.Errorf("a conflict: %v", err)
 	}
 }
