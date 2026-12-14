@@ -191,7 +191,7 @@ func TestUnitHelpChecksRefuseIncompleteHelp(t *testing.T) {
 	}
 	hash.Example = ""
 	hash.Flags().Lookup("scheme").Usage = "Hash scheme.\nValues: pbkdf2.\nWhen: always."
-	matrix, _, err := root.Find([]string{"matrix"})
+	matrix, _, err := root.Find([]string{"matrix", "parallel-job-partitions"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,9 +203,9 @@ func TestUnitHelpChecksRefuseIncompleteHelp(t *testing.T) {
 		"infraweave-lab password hash has no Example",
 		"infraweave-lab password hash --scheme states no default",
 		"infraweave-lab password hash --scheme does not describe the value bcrypt",
-		"infraweave-lab matrix --fips does not say what it does on its first line",
-		"infraweave-lab matrix --fips has no When: line",
-		"infraweave-lab matrix --fips states no default",
+		"infraweave-lab matrix parallel-job-partitions --fips does not say what it does on its first line",
+		"infraweave-lab matrix parallel-job-partitions --fips has no When: line",
+		"infraweave-lab matrix parallel-job-partitions --fips states no default",
 	} {
 		if !slices.Contains(got, want) {
 			t.Errorf("helpProblems lacks %q: %q", want, got)

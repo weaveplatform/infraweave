@@ -311,22 +311,19 @@ func paths(ts []executor.Tool) []string {
 	return out
 }
 
-// handOff waits for r's runner to run, marks the Pod handed off, and
-// writes j.Handoff to the runner's standard input, whose end closes it.
-// The attach outlives Start: it carries the runner's output to j.Output
-// until the runner ends.
+// handOff waits for r's runner to run, writes j.Handoff to the runner's
+// standard input, whose end closes it, and only then marks the Pod handed
+// off. The mark is what a controller that next leads adopts a Pod by, and
+// a runner whose standard input never received the handoff blocks reading
+// it until the Pod's active deadline: marking first would let a
+// controller killed between the mark and the write leave an adopted Pod
+// that never runs its run. A controller killed after the write but before
+// the mark leaves an unmarked Pod, which the next leader deletes and
+// reports missing. The attach outlives Start: it carries the runner's
+// output to j.Output until the runner ends.
 func (e *Executor) handOff(ctx context.Context, r *run, j executor.Job) error {
 	if err := e.await(ctx, r, running(RunnerContainer)); err != nil {
 		return err
-	}
-	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{
-		"uid": r.uid, "annotations": map[string]string{AnnotationHandoff: handedOff},
-	}})
-	if err != nil {
-		return fmt.Errorf("kubernetes: mark run %s's handoff: %w", r.run, err)
-	}
-	if _, err := e.core.Pods(r.c.Namespace).Patch(ctx, r.name, types.MergePatchType, patch, metav1.PatchOptions{FieldValidation: metav1.FieldValidationStrict}); err != nil {
-		return fmt.Errorf("%w: mark run %s's handoff: %w", ErrPreparation, r.run, err)
 	}
 	actx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	in := &signalled{r: bytesReader(j.Handoff), done: make(chan struct{})}
@@ -350,9 +347,29 @@ func (e *Executor) handOff(ctx context.Context, r *run, j executor.Job) error {
 		<-copied
 		return fmt.Errorf("%w: hand run %s over: %w", ErrPreparation, r.run, context.Cause(ctx))
 	}
+	if err := e.markHandedOff(ctx, r); err != nil {
+		cancel()
+		<-copied
+		return err
+	}
 	r.mu.Lock()
 	r.copied, r.stop = copied, cancel
 	r.mu.Unlock()
+	return nil
+}
+
+// markHandedOff annotates r's Pod, by its UID, as one whose runner holds
+// its handoff.
+func (e *Executor) markHandedOff(ctx context.Context, r *run) error {
+	patch, err := json.Marshal(map[string]any{"metadata": map[string]any{
+		"uid": r.uid, "annotations": map[string]string{AnnotationHandoff: handedOff},
+	}})
+	if err != nil {
+		return fmt.Errorf("kubernetes: mark run %s's handoff: %w", r.run, err)
+	}
+	if _, err := e.core.Pods(r.c.Namespace).Patch(ctx, r.name, types.MergePatchType, patch, metav1.PatchOptions{FieldValidation: metav1.FieldValidationStrict}); err != nil {
+		return fmt.Errorf("%w: mark run %s's handoff: %w", ErrPreparation, r.run, err)
+	}
 	return nil
 }
 
@@ -368,9 +385,9 @@ func (e *Executor) abandon(ctx context.Context, r *run, err error) error {
 // the executor's owner, the worker's resource, is the worker's: a Pod of
 // the same label that another resource controls is neither answered nor
 // deleted. The worker's older Pods, whose removal failed before, are
-// deleted. A Pod that was never handed its handoff cannot be resumed,
-// since only the executor that prepared it held the handoff: it is
-// deleted and answered as a missing container.
+// deleted. A Pod not marked handed off cannot be resumed, since only the
+// executor that prepared it held the handoff and its runner may never
+// have received it: it is deleted and answered as a missing container.
 func (e *Executor) Find(ctx context.Context, worker string, out io.Writer) (executor.Container, bool, error) {
 	c := e.config()
 	if err := e.sweep(ctx, c, worker); err != nil {

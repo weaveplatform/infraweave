@@ -54,44 +54,26 @@ var ErrOutput = errors.New("output")
 // Output is one name=value line of a GitHub output file.
 type Output struct{ Name, Value string }
 
-// capabilityProfileJob is one job of the capability-profiles matrix.
-type capabilityProfileJob struct {
-	Suite             string `json:"suite"`
-	CapabilityProfile string `json:"capabilityProfile"`
-}
-
-// matrixProfiles are the capability profiles whose jobs the
-// capability-profiles matrix lists when the plan selects them, in the
-// order the matrix lists them. The workflow's job reads the two fields as
-// matrix.suite and matrix.capabilityProfile.
-var matrixProfiles = []capabilityProfileJob{
-	{Suite: capabilityprofile.HostingEnvironmentLocalMachine + "/policy-workflows", CapabilityProfile: "policy-workflows"},
-	{Suite: capabilityprofile.HostingEnvironmentLocalMachine + "/kubernetes-worker-execution", CapabilityProfile: "kubernetes-worker-execution"},
-}
-
 // Outputs returns the outputs of the gate workflow's jobs, one per name in
 // OutputNames. A plan that selects everything fills every section, so its
 // booleans are true and its matrices complete without a branch here.
-func (p *Plan) Outputs(parts *capabilityprofile.Placement) ([]Output, error) {
+func (p *Plan) Outputs(c *capabilityprofile.Catalog) ([]Output, error) {
+	parts := c.Placement()
 	maps := ""
 	if p.Maps != nil {
 		maps = *p.Maps
 	}
-	accept, err := compact(Matrix(parts, false, p))
+	accept, err := compact(ParallelJobPartitionMatrix(parts, false, p))
 	if err != nil {
 		return nil, err
 	}
-	fips, err := compact(Matrix(parts, true, p))
+	fips, err := compact(ParallelJobPartitionMatrix(parts, true, p))
 	if err != nil {
 		return nil, err
 	}
-	profiles := struct {
-		Include []capabilityProfileJob `json:"include"`
-	}{Include: []capabilityProfileJob{}}
-	for _, job := range matrixProfiles {
-		if has(p.CapabilityProfiles.Entries, job.Suite) {
-			profiles.Include = append(profiles.Include, job)
-		}
+	profiles, err := CapabilityProfileMatrix(c, CapabilityProfileFilter{}, p)
+	if err != nil {
+		return nil, err
 	}
 	labs, err := compact(profiles)
 	if err != nil {

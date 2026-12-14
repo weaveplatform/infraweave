@@ -324,8 +324,8 @@ each job its part:
 Each test job is named for its platform hosting environment and platform
 capability profile, `<hosting environment> · <capability profile>`, then
 ` · <dimension>=<value>` for each dimension it varies;
-`TestUnitCITestJobNamesFollowTheTaxonomy` holds every test job to that
-grammar. The Go unit tests are named `go-unit-tests · <dimension>=<value>`.
+the `job-names` rule of `ci.TestUnitWorkflowsRunTheCatalogue` holds
+every test job to that grammar. The Go unit tests are named `go-unit-tests · <dimension>=<value>`.
 
 - `unit` (`go-unit-tests · os=<system>`), on three systems, and
   `go-acceptance-packages` (`local-machine · go-acceptance-packages`) run
@@ -412,6 +412,13 @@ only when `Quality gate` and `✅ Validate PR Title` have passed on
 title, which the squash commit takes.
 
 ## What runs where
+
+A capability profile file's `runTriggerCadence` (`pull-request`,
+`nightly-if-changed` or `weekly-if-changed`) places it in a column.
+Every matrix of capability profiles, parallel job partitions and version
+control providers comes from `infraweave-lab matrix` over those files;
+`ci.TestUnitWorkflowsRunTheCatalogue` holds the workflows to the
+catalogue.
 
 | Platform capability profile | Kind | Pull request | Push to `main` | Nightly | Weekly, pre-release, dispatch |
 |---|---|---|---|---|---|

@@ -1,0 +1,5 @@
+runTriggerCadence: pull-request
+target: process
+provisionedTestInfrastructure: local-docker-services
+gherkinTagExpression: "@matrixed"
+gherkinFeaturePath: features

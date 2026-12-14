@@ -48,13 +48,20 @@ type Transport struct {
 	Next http.RoundTripper
 	// Slow, when set, replaces Slow; a test shortens it.
 	Slow time.Duration
+	// Clock, when set, replaces time.Now; a test fixes how long each call
+	// took, so a slow call stays slow and a fast one fast on any machine.
+	Clock func() time.Time
 }
 
 // RoundTrip sends r through Next and logs it when slow or failed.
 func (t Transport) RoundTrip(r *http.Request) (*http.Response, error) {
-	start := time.Now()
+	now := t.Clock
+	if now == nil {
+		now = time.Now
+	}
+	start := now()
 	resp, err := t.Next.RoundTrip(r)
-	took := time.Since(start)
+	took := now().Sub(start)
 	if t.Log == nil {
 		return resp, err //nolint:wrapcheck // the adapter classifies the transport result
 	}

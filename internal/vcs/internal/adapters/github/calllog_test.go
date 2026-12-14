@@ -50,9 +50,20 @@ func TestUnitCallLogNamesStalledAndFailedCalls(t *testing.T) {
 			var out callLines
 			gh := github.New(github.Options{RootCAs: l.srv.Pool(), Log: slog.New(slog.NewTextHandler(&out, nil))})
 			l.fake.Fail(c.fault, time.Hour)
-			ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			_ = gh.App(ctx, l.in)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				_ = gh.App(ctx, l.in)
+			}()
+			// The caller gives up once the fake holds the request, not after a
+			// wall-clock bound a slow runner can overrun before the request is sent.
+			if c.fault == githubfake.Hang {
+				awaitRequest(l.fake, done)
+				cancel()
+			}
+			<-done
 			got := out.String()
 			if c.want == "" {
 				if got != "" {
@@ -68,5 +79,16 @@ func TestUnitCallLogNamesStalledAndFailedCalls(t *testing.T) {
 				t.Errorf("the line carries the App's JWT: %s", got)
 			}
 		})
+	}
+}
+
+// awaitRequest returns once f has received a request or done is closed.
+func awaitRequest(f *githubfake.Fake, done <-chan struct{}) {
+	for f.Requests() == 0 {
+		select {
+		case <-done:
+			return
+		case <-time.After(time.Millisecond):
+		}
 	}
 }
