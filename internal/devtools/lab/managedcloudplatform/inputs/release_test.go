@@ -110,10 +110,14 @@ func TestUnitReadReleaseReportsEveryProblem(t *testing.T) {
 		git       *git
 		want      []string
 	}{
-		"nothing supplied": {func(*testing.T) string { return "" }, "", &git{head: revision},
-			[]string{"no --worker-artifacts", "no --server-image"}},
-		"unreadable": {func(t *testing.T) string { return filepath.Join(t.TempDir(), "missing.json") }, serverImage, &git{head: revision},
-			[]string{"--worker-artifacts is not a readable"}},
+		"nothing supplied": {
+			func(*testing.T) string { return "" }, "", &git{head: revision},
+			[]string{"no --worker-artifacts", "no --server-image"},
+		},
+		"unreadable": {
+			func(t *testing.T) string { return filepath.Join(t.TempDir(), "missing.json") }, serverImage, &git{head: revision},
+			[]string{"--worker-artifacts is not a readable"},
+		},
 		"not json": {func(t *testing.T) string {
 			p := filepath.Join(t.TempDir(), "a.json")
 			if err := os.WriteFile(p, []byte("["), 0o600); err != nil {
@@ -141,8 +145,10 @@ func TestUnitReadReleaseReportsEveryProblem(t *testing.T) {
 		"runner tag": {func(t *testing.T) string {
 			return artifacts(t, func(v map[string]any) { v["runner_images"] = map[string]any{"terraform": "x:latest"} })
 		}, serverImage, &git{head: revision}, []string{"runner_images.terraform must be"}},
-		"git fails": {func(t *testing.T) string { return artifacts(t, nil) }, serverImage, &git{err: errors.New("no git")},
-			[]string{"HEAD commit could not be read"}},
+		"git fails": {
+			func(t *testing.T) string { return artifacts(t, nil) }, serverImage, &git{err: errors.New("no git")},
+			[]string{"HEAD commit could not be read"},
+		},
 	} {
 		_, err := inputs.ReadRelease(t.Context(), lab(c.git), t.TempDir(), c.artifacts(t), c.image)
 		if !errors.Is(err, inputs.ErrRelease) {

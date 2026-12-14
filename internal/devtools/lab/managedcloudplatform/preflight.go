@@ -116,7 +116,7 @@ type CloudReview struct {
 type Review struct {
 	Schema             int    `json:"schema"`
 	HostingEnvironment string `json:"hostingEnvironment"`
-	DefinitionSHA256   string `json:"definitionSHA256"`
+	DefinitionSHA256   string `json:"definitionSha256"`
 	Bounds             Bounds `json:"bounds"`
 	// Problems are those of the hosting environment itself: no managed
 	// cloud platform, no provider for its cloud, or unusable inputs

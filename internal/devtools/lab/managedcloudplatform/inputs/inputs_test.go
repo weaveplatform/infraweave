@@ -246,8 +246,10 @@ func TestUnitReadRequiresNameAndIDInExistingMode(t *testing.T) {
 	refuses(t, true, cases{
 		"no name": {func(v map[string]any) { existing(v); delete(obj(v, "cluster", "cluster"), "name") }, "cluster.cluster.name is missing"},
 		"no id":   {func(v map[string]any) { existing(v); delete(obj(v, "deployment", "cluster"), "existing_id") }, "existing_id is missing"},
-		"bad name": {func(v map[string]any) { existing(v); obj(v, "deployment", "cluster")["name"] = "-x" },
-			"deployment.cluster.name is missing or malformed"},
+		"bad name": {
+			func(v map[string]any) { existing(v); obj(v, "deployment", "cluster")["name"] = "-x" },
+			"deployment.cluster.name is missing or malformed",
+		},
 		"two clusters": {func(v map[string]any) { existing(v); obj(v, "deployment", "cluster")["name"] = "other" }, "different clusters"},
 	})
 	v := fixture(t)

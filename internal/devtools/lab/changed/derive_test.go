@@ -322,12 +322,19 @@ func TestUnitDecideRunsWhenTheLastPassRecordedNothing(t *testing.T) {
 func TestUnitDecideSkipsWhenNoDerivedInputChanged(t *testing.T) {
 	w := derivedWorld(t)
 	w.changed = []string{
-		"docs/testing/README.md", "internal/lonely/lonely.go", "test/acceptance/features/a/other.feature",
+		"docs/testing/README.md", "internal/lonely/lonely.go",
 		"test/lab/hosting-environments/local-machine/deployed.yaml", "test/terraform/modules/c/main.tf",
 	}
 	d, err := changed.Decide(t.Context(), derivedSettings("gherkin"), mainPass, w.tools())
 	if err != nil || d.Run || len(d.Reasons) != 0 {
 		t.Errorf("Decide = %+v, %v; want nothing to run", d, err)
+	}
+	// A feature the run does not place still lies in the directory of its
+	// test binary's package, every file of which counts.
+	w.changed = []string{"test/acceptance/features/a/other.feature"}
+	d, err = changed.Decide(t.Context(), derivedSettings("gherkin"), mainPass, w.tools())
+	if err != nil || !d.Run || len(d.Reasons) != 1 || !strings.Contains(d.Reasons[0], changed.RuleTestBinary) {
+		t.Errorf("Decide of an unplaced feature = %+v, %v; want rule 4a", d, err)
 	}
 }
 
@@ -522,7 +529,8 @@ func TestUnitInputsOfACloudCapabilityProfileReadItsEnvironmentsRoots(t *testing.
 	if env.ManagedCloudPlatform == nil || len(env.ManagedCloudPlatform.Roots) == 0 {
 		t.Fatal("aws/environment.yaml names no managed cloud platform root")
 	}
-	want := []string{"deploy/terraform/modules/workers/aws/", "test/lab/hosting-environments/aws/environment.yaml"}
+	want := make([]string, 0, 2+len(env.ManagedCloudPlatform.Roots))
+	want = append(want, "deploy/terraform/modules/workers/aws/", "test/lab/hosting-environments/aws/environment.yaml")
 	for _, r := range env.ManagedCloudPlatform.Roots {
 		want = append(want, r.Path+"/")
 	}

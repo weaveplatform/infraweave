@@ -80,7 +80,7 @@ before a webhook gherkin feature scenario changes `main`.
   serves a certificate the run issues; the run makes its administrator's
   credentials.
 - **GitHub App.** The App is the `local-machine` hosting environment's
-  own lab GitHub App; each cloud hosting environment has another, so this
+  own test GitHub App; each cloud hosting environment has another, so this
   workflow and the cloud runs never contend for one webhook. Before a
   GitHub run, its preflight checks the App's setup and reads the App's
   live webhook configuration: one that is not the parked URL fails the

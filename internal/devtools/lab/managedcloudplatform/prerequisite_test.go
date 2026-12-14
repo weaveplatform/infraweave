@@ -28,13 +28,12 @@ const (
 
 // app is the App's client as GitHub would answer it.
 type app struct {
-	hook       githubapp.HookConfig
-	found      bool
-	selection  string
-	err        error
-	asked      []string
-	patches    int
-	noInstalls bool
+	hook      githubapp.HookConfig
+	found     bool
+	selection string
+	err       error
+	asked     []string
+	patches   int
 }
 
 func (a *app) Identity() string                                  { return "lab-app" }
@@ -53,8 +52,10 @@ func (a *app) Installation(_ context.Context, org string) (bool, string, error) 
 // hooksOnly is an App client that cannot read installations.
 type hooksOnly struct{ hooks githubapp.AppHooks }
 
-func (h hooksOnly) Identity() string                                      { return h.hooks.Identity() }
+func (h hooksOnly) Identity() string { return h.hooks.Identity() }
+
 func (h hooksOnly) Get(ctx context.Context) (githubapp.HookConfig, error) { return h.hooks.Get(ctx) }
+
 func (h hooksOnly) Patch(ctx context.Context, c githubapp.HookConfig) error {
 	return h.hooks.Patch(ctx, c)
 }
@@ -118,7 +119,12 @@ func TestUnitGitHubAppFailsNamingTheUnsetVariable(t *testing.T) {
 func TestUnitGitHubAppFailsWhenItsKeyAndReadinessDisagree(t *testing.T) {
 	env := appEnv(t)
 	env[githubapp.EnvReady] = "v1:another-key"
-	if err := check(t, parkedApp(t), env); !errors.Is(err, githubapp.ErrNotReady) || !strings.HasPrefix(strings.TrimPrefix(err.Error(), managedcloudplatform.ErrPrerequisite.Error()+": "), appProblem) {
+	if err := check(
+		t,
+		parkedApp(t),
+		env,
+	); !errors.Is(err, githubapp.ErrNotReady) ||
+		!strings.HasPrefix(strings.TrimPrefix(err.Error(), managedcloudplatform.ErrPrerequisite.Error()+": "), appProblem) {
 		t.Errorf("a stale readiness = %v", err)
 	}
 }
@@ -235,7 +241,12 @@ func TestUnitGitLabTokenFailsWhenGitLabRefusesIt(t *testing.T) {
 	if err := checkGitLab(t, gitlab(t, http.StatusOK), env); err == nil {
 		t.Error("a token GitLab does not know passed")
 	}
-	if err := checkGitLab(t, gitlab(t, http.StatusInternalServerError), gitlabEnv()); !errors.Is(err, managedcloudplatform.ErrPrerequisite) || !strings.Contains(err.Error(), "answered 500") {
+	if err := checkGitLab(
+		t,
+		gitlab(t, http.StatusInternalServerError),
+		gitlabEnv(),
+	); !errors.Is(err, managedcloudplatform.ErrPrerequisite) ||
+		!strings.Contains(err.Error(), "answered 500") {
 		t.Errorf("GitLab failing = %v", err)
 	}
 	if err := checkGitLab(t, "http://127.0.0.1:1", gitlabEnv()); !errors.Is(err, managedcloudplatform.ErrPrerequisite) || !strings.Contains(err.Error(), "could not be reached") {
@@ -247,7 +258,7 @@ func TestUnitGitLabTokenFailsWhenGitLabRefusesIt(t *testing.T) {
 }
 
 func TestUnitPrerequisiteProblemsCarryNoSecretOrIdentifier(t *testing.T) {
-	var problems []error
+	problems := make([]error, 0, 8)
 	for _, mutate := range []func(*app, map[string]string){
 		func(_ *app, env map[string]string) { delete(env, github.EnvAdminToken) },
 		func(_ *app, env map[string]string) { env[githubapp.EnvReady] = "v1:" + organization },

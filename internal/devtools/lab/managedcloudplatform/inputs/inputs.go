@@ -185,11 +185,12 @@ func Parse(raw []byte, cloud string, hosting bool, keys []provider.Key) (Cloud, 
 		return Cloud{}, fmt.Errorf("%w: %s holds private key material; reference a Secret instead", ErrInputs, where)
 	}
 	var top map[string]json.RawMessage
-	if err := decodeObject(raw, &top); err != nil {
+	// JSON null decodes into a map without error and leaves it nil.
+	if err := decodeObject(raw, &top); err != nil || top == nil {
 		return Cloud{}, fmt.Errorf("%w: %s is not a JSON object", ErrInputs, where)
 	}
-	if err := topKeys(top, hosting); err != nil {
-		return Cloud{}, fmt.Errorf("%w: %s: %w", ErrInputs, where, err)
+	if err := topKeys(top, hosting, where); err != nil {
+		return Cloud{}, err
 	}
 	sum := sha256.Sum256(raw)
 	c := Cloud{Cloud: cloud, SHA256: hex.EncodeToString(sum[:])}
@@ -201,35 +202,44 @@ func Parse(raw []byte, cloud string, hosting bool, keys []provider.Key) (Cloud, 
 	}
 	var err error
 	if hosting {
-		if c.Hosting, err = variables(top, keyHosting, hostingReserved); err != nil {
-			return Cloud{}, fmt.Errorf("%w: %s: %w", ErrInputs, where, err)
+		if c.Hosting, err = variables(top, keyHosting, hostingReserved, where); err != nil {
+			return Cloud{}, err
 		}
-		if c.zone, err = hostingZone(c.Hosting); err != nil {
-			return Cloud{}, fmt.Errorf("%w: %s: %w", ErrInputs, where, err)
+		if c.zone, err = hostingZone(c.Hosting, where); err != nil {
+			return Cloud{}, err
 		}
 		// No hosting root declares zone_name: the tool reads it and passes
 		// the root the domain inside the zone.
 		delete(c.Hosting, "zone_name")
 	}
-	if c.Cluster, err = variables(top, keyCluster, clusterReserved); err != nil {
-		return Cloud{}, fmt.Errorf("%w: %s: %w", ErrInputs, where, err)
+	if c.Cluster, err = variables(top, keyCluster, clusterReserved, where); err != nil {
+		return Cloud{}, err
 	}
-	if c.Deployment, err = variables(top, keyDeployment, deploymentReserved); err != nil {
-		return Cloud{}, fmt.Errorf("%w: %s: %w", ErrInputs, where, err)
+	if c.Deployment, err = variables(top, keyDeployment, deploymentReserved, where); err != nil {
+		return Cloud{}, err
 	}
-	if err := c.cluster(); err != nil {
-		return Cloud{}, fmt.Errorf("%w: %s: %w", ErrInputs, where, err)
+	if err := c.cluster(where); err != nil {
+		return Cloud{}, err
 	}
-	pools, err := c.pools()
+	pools, err := c.pools(where)
 	if err != nil {
-		return Cloud{}, fmt.Errorf("%w: %s: %w", ErrInputs, where, err)
+		return Cloud{}, err
 	}
 	if setup, ok := top[keySetup]; ok {
-		if c.Setup, err = c.setup(setup, pools); err != nil {
-			return Cloud{}, fmt.Errorf("%w: %s: %w", ErrInputs, where, err)
+		if c.Setup, err = c.setup(setup, pools, where); err != nil {
+			return Cloud{}, err
 		}
 	}
 	return c, nil
+}
+
+// errTrailingData is a JSON value followed by more data.
+var errTrailingData = errors.New("trailing data")
+
+// invalid is problem of the inputs file where names, which Parse returns
+// as it is.
+func invalid(where, problem string) error {
+	return fmt.Errorf("%w: %s: %s", ErrInputs, where, problem)
 }
 
 // decodeObject decodes raw, a JSON object, into v, refusing trailing data.
@@ -239,14 +249,14 @@ func decodeObject(raw []byte, v any) error {
 		return err //nolint:wrapcheck // the caller names the file
 	}
 	if dec.More() {
-		return errors.New("trailing data")
+		return errTrailingData
 	}
 	return nil
 }
 
 // topKeys holds the file to cloud, cluster and deployment, optionally
 // setup, and hosting exactly when hosting.
-func topKeys(top map[string]json.RawMessage, hosting bool) error {
+func topKeys(top map[string]json.RawMessage, hosting bool, where string) error {
 	required := []string{keyCloud, keyCluster, keyDeployment}
 	if hosting {
 		required = append(required, keyHosting)
@@ -267,7 +277,7 @@ func topKeys(top map[string]json.RawMessage, hosting bool) error {
 		}
 	}
 	if len(problems) > 0 {
-		return fmt.Errorf("it must have exactly cloud, cluster and deployment, optionally setup, and hosting on the hosting cloud alone: %s",
+		return invalid(where, "it must have exactly cloud, cluster and deployment, optionally setup, and hosting on the hosting cloud alone: "+
 			strings.Join(problems, "; "))
 	}
 	return nil
@@ -275,10 +285,10 @@ func topKeys(top map[string]json.RawMessage, hosting bool) error {
 
 // variables decodes top's key as an object of a root's variables, none of
 // them in reserved.
-func variables(top map[string]json.RawMessage, key string, reserved []string) (map[string]json.RawMessage, error) {
+func variables(top map[string]json.RawMessage, key string, reserved []string, where string) (map[string]json.RawMessage, error) {
 	var v map[string]json.RawMessage
 	if err := json.Unmarshal(top[key], &v); err != nil || v == nil {
-		return nil, fmt.Errorf("%s must be an object of the root's variables", key)
+		return nil, invalid(where, fmt.Sprintf("%s must be an object of the root's variables", key))
 	}
 	var set []string
 	for _, r := range reserved {
@@ -287,7 +297,7 @@ func variables(top map[string]json.RawMessage, key string, reserved []string) (m
 		}
 	}
 	if len(set) > 0 {
-		return nil, fmt.Errorf("%s may not set %s, which the tool sets", key, strings.Join(set, ", "))
+		return nil, invalid(where, fmt.Sprintf("%s may not set %s, which the tool sets", key, strings.Join(set, ", ")))
 	}
 	return v, nil
 }
@@ -303,7 +313,7 @@ type stageCluster struct {
 // pool deployment stages: create mode derives the name, so it is refused;
 // existing mode adopts the cluster its name and existing_id name. Both
 // stages describe one cluster, so they agree.
-func (c *Cloud) cluster() error {
+func (c *Cloud) cluster(where string) error {
 	var seen []string
 	for _, stage := range []struct {
 		key  string
@@ -311,11 +321,11 @@ func (c *Cloud) cluster() error {
 	}{{keyCluster, c.Cluster}, {keyDeployment, c.Deployment}} {
 		raw, ok := stage.vars["cluster"]
 		if !ok {
-			return fmt.Errorf("%s.cluster is missing", stage.key)
+			return invalid(where, fmt.Sprintf("%s.cluster is missing", stage.key))
 		}
 		var sc stageCluster
 		if err := json.Unmarshal(raw, &sc); err != nil {
-			return fmt.Errorf("%s.cluster must be an object", stage.key)
+			return invalid(where, fmt.Sprintf("%s.cluster must be an object", stage.key))
 		}
 		mode := ""
 		if sc.Mode != nil {
@@ -324,20 +334,20 @@ func (c *Cloud) cluster() error {
 		switch mode {
 		case ClusterCreate:
 			if sc.Name != nil {
-				return fmt.Errorf("%s.cluster.name is derived from the run's owner in create mode; remove it", stage.key)
+				return invalid(where, fmt.Sprintf("%s.cluster.name is derived from the run's owner in create mode; remove it", stage.key))
 			}
 			if sc.ExistingID != nil {
-				return fmt.Errorf("%s.cluster.existing_id is for existing mode alone", stage.key)
+				return invalid(where, fmt.Sprintf("%s.cluster.existing_id is for existing mode alone", stage.key))
 			}
 		case ClusterExisting:
 			if sc.Name == nil || !clusterName.MatchString(*sc.Name) {
-				return fmt.Errorf("%s.cluster.name is missing or malformed; existing mode requires it", stage.key)
+				return invalid(where, fmt.Sprintf("%s.cluster.name is missing or malformed; existing mode requires it", stage.key))
 			}
 			if sc.ExistingID == nil || *sc.ExistingID == "" {
-				return fmt.Errorf("%s.cluster.existing_id is missing; existing mode requires it", stage.key)
+				return invalid(where, fmt.Sprintf("%s.cluster.existing_id is missing; existing mode requires it", stage.key))
 			}
 		default:
-			return fmt.Errorf("%s.cluster.mode must be create or existing", stage.key)
+			return invalid(where, fmt.Sprintf("%s.cluster.mode must be create or existing", stage.key))
 		}
 		name := ""
 		if sc.Name != nil {
@@ -346,7 +356,7 @@ func (c *Cloud) cluster() error {
 		seen = append(seen, mode+"\x00"+name)
 	}
 	if seen[0] != seen[1] {
-		return errors.New("cluster.cluster and deployment.cluster describe different clusters")
+		return invalid(where, "cluster.cluster and deployment.cluster describe different clusters")
 	}
 	c.clusterMode, c.clusterName, _ = strings.Cut(seen[0], "\x00")
 	return nil
@@ -363,28 +373,28 @@ type stagePool struct {
 // pools checks deployment.pools: a non-empty list of pools, each with a
 // whole capacity of at least 1 and a known mode; a Managed pool sets
 // neither account nor space, which onboarding supplies.
-func (c *Cloud) pools() ([]stagePool, error) {
+func (c *Cloud) pools(where string) ([]stagePool, error) {
 	var raws []map[string]json.RawMessage
 	if err := json.Unmarshal(c.Deployment["pools"], &raws); err != nil || len(raws) == 0 {
-		return nil, errors.New("deployment.pools must list the pools, each with an explicit capacity")
+		return nil, invalid(where, "deployment.pools must list the pools, each with an explicit capacity")
 	}
 	out := make([]stagePool, 0, len(raws))
 	for i, raw := range raws {
-		where := fmt.Sprintf("deployment.pools[%d]", i)
+		pool := fmt.Sprintf("deployment.pools[%d]", i)
 		if raw == nil {
-			return nil, fmt.Errorf("%s must be an object", where)
+			return nil, invalid(where, fmt.Sprintf("%s must be an object", pool))
 		}
 		b, _ := json.Marshal(raw) //nolint:errchkjson // a map of raw messages always marshals
 		var p stagePool
 		if err := json.Unmarshal(b, &p); err != nil {
-			return nil, fmt.Errorf("%s has a field of the wrong type", where)
+			return nil, invalid(where, fmt.Sprintf("%s has a field of the wrong type", pool))
 		}
 		var capacity int
 		if err := json.Unmarshal(p.Capacity, &capacity); err != nil || capacity < 1 || bytes.ContainsAny(p.Capacity, ".eE") {
-			return nil, fmt.Errorf("%s.capacity must be a whole number of at least 1", where)
+			return nil, invalid(where, fmt.Sprintf("%s.capacity must be a whole number of at least 1", pool))
 		}
 		if !slices.Contains([]string{PoolManaged, PoolExisting, PoolPublic}, p.Mode) {
-			return nil, fmt.Errorf("%s.mode must be Managed, Existing or Public", where)
+			return nil, invalid(where, fmt.Sprintf("%s.mode must be Managed, Existing or Public", pool))
 		}
 		if p.Mode == PoolManaged {
 			var set []string
@@ -394,7 +404,7 @@ func (c *Cloud) pools() ([]stagePool, error) {
 				}
 			}
 			if len(set) > 0 {
-				return nil, fmt.Errorf("%s: a Managed pool may not set %s; onboarding supplies them", where, strings.Join(set, ", "))
+				return nil, invalid(where, fmt.Sprintf("%s: a Managed pool may not set %s; onboarding supplies them", pool, strings.Join(set, ", ")))
 			}
 		}
 		c.Pools = append(c.Pools, Pool{Name: p.ResourceName, Mode: p.Mode, Capacity: capacity})
@@ -416,14 +426,14 @@ func (c Cloud) PoolCapacity() int {
 // path a file for exactly the Existing and Public pools, each of which
 // names its credentials Secret; and the deployment's namespace, which the
 // Secrets are created in.
-func (c *Cloud) setup(raw json.RawMessage, pools []stagePool) (*Setup, error) {
+func (c *Cloud) setup(raw json.RawMessage, pools []stagePool, where string) (*Setup, error) {
 	var s map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &s); err != nil || s == nil {
-		return nil, errors.New("setup must be an object")
+		return nil, invalid(where, "setup must be an object")
 	}
 	for k := range s {
 		if k != "pool_credentials" {
-			return nil, errors.New("setup takes only pool_credentials; onboarding mints the controller's key")
+			return nil, invalid(where, "setup takes only pool_credentials; onboarding mints the controller's key")
 		}
 	}
 	var ns struct {
@@ -431,29 +441,29 @@ func (c *Cloud) setup(raw json.RawMessage, pools []stagePool) (*Setup, error) {
 		SetupOwned *bool   `json:"setup_owned"` //nolint:tagliatelle // the Terraform variable's name
 	}
 	if err := json.Unmarshal(c.Deployment["namespace"], &ns); err != nil || ns.SetupOwned == nil {
-		return nil, errors.New("setup needs deployment.namespace with setup_owned")
+		return nil, invalid(where, "setup needs deployment.namespace with setup_owned")
 	}
 	if ns.Name == nil || !label.MatchString(*ns.Name) {
-		return nil, errors.New("deployment.namespace.name is missing or not a DNS label")
+		return nil, invalid(where, "deployment.namespace.name is missing or not a DNS label")
 	}
 	files := map[string]string{}
 	if v, ok := s["pool_credentials"]; ok && string(v) != "null" {
 		if err := json.Unmarshal(v, &files); err != nil {
-			return nil, errors.New("setup.pool_credentials must map pool names to paths")
+			return nil, invalid(where, "setup.pool_credentials must map pool names to paths")
 		}
 	}
 	for i, p := range pools {
 		if p.CredentialsRef == nil || !label.MatchString(*p.CredentialsRef) {
-			return nil, fmt.Errorf("deployment.pools[%d].credentials_ref is missing or not a DNS label", i)
+			return nil, invalid(where, fmt.Sprintf("deployment.pools[%d].credentials_ref is missing or not a DNS label", i))
 		}
 		_, named := files[p.ResourceName]
 		if (p.Mode != PoolManaged) != named {
-			return nil, errors.New("setup.pool_credentials names exactly the Existing and Public pools")
+			return nil, invalid(where, "setup.pool_credentials names exactly the Existing and Public pools")
 		}
 	}
 	for name, path := range files {
 		if !filepath.IsAbs(path) {
-			return nil, fmt.Errorf("setup.pool_credentials.%s is not an absolute path", name)
+			return nil, invalid(where, fmt.Sprintf("setup.pool_credentials.%s is not an absolute path", name))
 		}
 	}
 	return &Setup{Namespace: *ns.Name, PoolCredentials: files}, nil
@@ -513,7 +523,7 @@ func (c Cloud) Zone() (string, error) {
 // hostingZone reads the zone's name from hosting.zone_name, for a root
 // whose zone variable holds an ID, or from hosting.dns_zone's name, for one
 // whose zone variable is an object.
-func hostingZone(hosting map[string]json.RawMessage) (string, error) {
+func hostingZone(hosting map[string]json.RawMessage, where string) (string, error) {
 	var name string
 	if raw, ok := hosting["zone_name"]; ok {
 		if err := json.Unmarshal(raw, &name); err != nil {
@@ -527,7 +537,7 @@ func hostingZone(hosting map[string]json.RawMessage) (string, error) {
 	}
 	name = strings.TrimSuffix(name, ".")
 	if !dnsName.MatchString(name) {
-		return "", errors.New("hosting names no DNS zone: set zone_name, or dns_zone.name where the root takes the zone as an object")
+		return "", invalid(where, "hosting names no DNS zone: set zone_name, or dns_zone.name where the root takes the zone as an object")
 	}
 	return name, nil
 }
