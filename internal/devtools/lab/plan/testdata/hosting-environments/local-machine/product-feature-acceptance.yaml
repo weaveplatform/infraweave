@@ -1,3 +1,4 @@
+runTriggerCadence: pull-request
 target: process
 provisionedTestInfrastructure: local-testcontainers
 gherkinPlacement: parallel-job-partitions

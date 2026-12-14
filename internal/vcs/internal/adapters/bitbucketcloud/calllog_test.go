@@ -14,6 +14,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/bitbucketcloud"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog/calllogtest"
 )
 
 type callLines struct {
@@ -40,11 +41,7 @@ func (l *callLines) String() string {
 func TestUnitCallLogNamesSlowAndFailedCalls(t *testing.T) {
 	r := chi.NewRouter()
 	r.Get("/2.0/user", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("{}")) })
-	r.Get("/2.0/repositories/{workspace}/{repo}/hooks", func(w http.ResponseWriter, req *http.Request) {
-		select {
-		case <-time.After(100 * time.Millisecond):
-		case <-req.Context().Done():
-		}
+	r.Get("/2.0/repositories/{workspace}/{repo}/hooks", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"values":[]}`))
 	})
 	r.Get("/2.0/repositories/{workspace}/{repo}/commit/{commit}", func(w http.ResponseWriter, _ *http.Request) {
@@ -61,12 +58,17 @@ func TestUnitCallLogNamesSlowAndFailedCalls(t *testing.T) {
 		{"failed", "/repositories/acme/infra/commit/abc", `operation="GET /repositories/{workspace}/{repo_slug}/commit/{commit}" status=502`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			took := time.Duration(0)
+			if c.name == "slow" {
+				took = time.Second
+			}
 			var out callLines
 			bb := bitbucketcloud.NewOver(calllog.Transport{
 				Provider: "BITBUCKET_CLOUD",
 				Log:      slog.New(slog.NewTextHandler(&out, nil)),
 				Next:     http.DefaultTransport,
 				Slow:     50 * time.Millisecond,
+				Clock:    calllogtest.Elapsing(took),
 			}, srv.URL+"/2.0")
 			_ = bb.Send(t.Context(), in, c.rel)
 			got := out.String()

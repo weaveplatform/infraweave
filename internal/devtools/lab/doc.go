@@ -11,12 +11,19 @@
 //   - capability-profile show --hosting-environment <hosting-environment>
 //     --capability-profile <capability-profile> prints one definition as
 //     YAML, with its placement's selecting tags and its file's digest;
-//   - matrix prints the acceptance CI matrix (plan.Matrix, which the plan's
-//     github-output format shares) as compact JSON, every pull
-//     request partition as a shard naming its capability profile and
-//     parallel job partition, with the go-acceptance-packages shard first
-//     under --fips, and only the parallel job partitions a plan names
-//     under --plan, each run whole;
+//   - matrix prints a GitHub Actions matrix from the capability profile
+//     files as compact JSON, the only source of a workflow's matrices:
+//     matrix parallel-job-partitions (plan.ParallelJobPartitionMatrix,
+//     which the plan's github-output format shares) every pull request
+//     partition as a shard naming its capability profile and parallel job
+//     partition, with the go-acceptance-packages shard first under --fips,
+//     and only the parallel job partitions a plan names under --plan, each
+//     run whole; matrix capability-profiles
+//     (plan.CapabilityProfileMatrix) the capability profiles of one run
+//     trigger cadence, by default the quality gate's; and matrix
+//     version-control-providers (plan.VersionControlProviderMatrix) the
+//     runs of a hosted-vcs-providers capability profile, one per
+//     provider of the registry;
 //   - plan prints the parallel job partitions, capability profiles,
 //     images, FIPS shards and Go jobs a change selects, as JSON of schema
 //     3 (the subpackage plan);

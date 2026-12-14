@@ -166,9 +166,12 @@ var GateJobs = []GateJob{
 // false rather than an error when plan itself failed and wrote no outputs,
 // whose own result clause is already false. Job ids hold hyphens, so
 // skippable is indexed rather than read as a property.
-func GateExpression() string {
-	clauses := make([]string, 0, len(GateJobs))
-	for _, g := range GateJobs {
+func GateExpression() string { return GateExpressionFor(GateJobs) }
+
+// GateExpressionFor is GateExpression over jobs in place of GateJobs.
+func GateExpressionFor(jobs []GateJob) string {
+	clauses := make([]string, 0, len(jobs))
+	for _, g := range jobs {
 		ok := "needs." + g.Job + ".result == 'success'"
 		if g.Output != "" {
 			ok = "(" + ok + " || (needs." + g.Job + ".result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['" + g.Job + "']))"

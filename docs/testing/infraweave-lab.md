@@ -96,7 +96,7 @@ the first that lists one of its tags.
 
 `local-machine/product-feature-acceptance`, whose `gherkinPlacement` is
 `parallel-job-partitions`, runs the parallel job partitions:
-`--parallel-job-partition` selects one, and `matrix` prints them as the
+`--parallel-job-partition` selects one, and `matrix parallel-job-partitions` prints them as the
 CI matrix. [product-feature-acceptance.md](product-feature-acceptance.md) describes them.
 
 ### Provisioned test infrastructure and the registry
@@ -289,9 +289,10 @@ a container. Register it with one line in `vcsProviders` in
 the contract every provider passes. Then add its root under
 `test/terraform/hosted-vcs-providers` with `owner.tf`, its
 `@version-control-provider:<provider>` examples to the three feature
-files, and its leg and secrets to `vcs-provider-integration.yml`'s matrix, which
-`TestUnitTheVersionControlProviderMatrixIsTheRegistry` holds to the
-registry.
+files, and its secrets to `vcs-provider-integration.yml`'s provider job, which
+`TestUnitVersionControlProviderJobSetsEveryPrerequisite` holds to its spec;
+the job's matrix is `matrix version-control-providers`, which
+`TestUnitVersionControlProviderMatrixIsTheRegistry` holds to the registry.
 
 ### The run directory and the journal
 
@@ -422,7 +423,7 @@ absence again.
 |---|---|---|---|---|
 | [`capability-profile list`](#infraweave-lab-capability-profile-list) | prints every capability profile | no | no | no |
 | [`capability-profile show`](#infraweave-lab-capability-profile-show) | prints one capability profile's file and digest | no | no | no |
-| [`matrix`](#infraweave-lab-matrix) | prints the CI matrix of the parallel job partitions | no | no | no |
+| [`matrix`](#infraweave-lab-matrix) | prints a CI matrix of parallel job partitions, capability profiles or version control providers | no | no | no |
 | [`plan`](#infraweave-lab-plan) | prints the parallel job partitions, capability profiles, images, FIPS shards and Go jobs a change selects | no | no | `gh`, for the read map |
 | [`unit`](#infraweave-lab-unit) | runs the unit tests, one package at a time on Go's test cache | no | no | no |
 | [`run`](#infraweave-lab-run) | runs a capability profile of a hosting environment | on a provisioning infrastructure | what it provisioned, on every exit | what the gherkin feature scenarios reach |
@@ -537,10 +538,23 @@ infraweave-lab capability-profile show --hosting-environment local-machine --cap
 
 ### `infraweave-lab matrix`
 
-Prints the GitHub Actions matrix of the parallel job partitions as one
-line of JSON, `{"include": [...]}`: each parallel job partition of
-`gherkin-placement.yaml` in placement order, as a shard with its `shard`
-name, `capabilityProfile` (`product-feature-acceptance`) and
+Prints a GitHub Actions matrix as one line of compact JSON,
+`{"include": [...]}`, from the embedded capability profile files. Every
+matrix of capability profiles, parallel job partitions and version
+control providers in a workflow comes from one of its three
+subcommands, and no workflow names one in a literal list;
+`internal/devtools/lab/ci` holds the workflows to that. `matrix` alone
+fails, naming the subcommands.
+
+```sh
+infraweave-lab matrix capability-profiles --plan plan.json
+```
+
+### `infraweave-lab matrix parallel-job-partitions`
+
+Prints the matrix of the parallel job partitions: each
+parallel job partition of `gherkin-placement.yaml` in placement order, as a shard with
+its `shard` name, `capabilityProfile` (`product-feature-acceptance`) and
 `parallelJobPartition`, each with a 75-minute job budget, so the Go
 deadline of 60 minutes fires first and names the test still running. The
 quality gate's `plan` job gets the same matrix from `plan --format github-output`, as its `parallel-job-partitions` output. `--fips`
@@ -554,15 +568,70 @@ runs it whole, and, under `--fips`, `go-acceptance-packages`, which runs
 on Go's cache. Under `--fips`, a plan that does not select FIPS keeps no
 shard. A plan that selects everything keeps every shard; one that selects
 nothing prints `{"include":[]}`, and the workflow starts no job.
+`--names` prints each parallel job partition's name on a line of its own
+instead, as `make accept` loops over them.
 It reads the embedded files and the plan alone, and writes nothing.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
 | `--fips` | `fips` | Print the matrix of the certified FIPS jobs, with the go-acceptance-packages shard first. | true or false. | false: the parallel job partitions alone, as the non-FIPS accept jobs run them. | where a workflow builds the FIPS jobs; it is the fips setting, so INFRAWEAVE_LAB_FIPS or fips in --config sets it too. |
-| `--plan` | `matrix.plan` | Plan file whose selection the matrix keeps. | the JSON file infraweave-lab plan printed. | none; every shard is kept. | in a pull request's CI, to start only the shards its change selects. |
+| `--names` | `matrix.names` | Print one parallel job partition name per line in place of the JSON matrix. | true or false. | false: the JSON matrix. | in a shell loop over the parallel job partitions, as make accept runs them. |
+| `--plan` | `matrix.plan` | Plan file whose selection the matrix keeps. | the JSON file infraweave-lab plan printed. | none; every job is kept. | in a pull request's CI, to start only the jobs its change selects. |
 
 ```sh
-infraweave-lab plan > plan.json && infraweave-lab matrix --plan plan.json
+infraweave-lab plan > plan.json && infraweave-lab matrix parallel-job-partitions --names --plan plan.json
+```
+
+### `infraweave-lab matrix capability-profiles`
+
+Prints the matrix of the capability profiles of one run trigger cadence,
+the file's `runTriggerCadence`, in catalogue order, each as
+`{"capabilityProfile", "hostingEnvironment", "provisionedTestInfrastructure", "timeout"}`:
+the job's budget in minutes is the file's `ttlMinutes` bound, or 30. Of
+cadence `pull-request`, the default, it is the quality gate's matrix:
+each capability profile of gherkin feature scenarios outside the
+parallel job partitions whose target is a process and which no workflow of its own
+runs, today `kubernetes-worker-execution` and `policy-workflows`; the gate
+runs the parallel job partitions, `go-acceptance-packages` and
+`deployed-server-journeys` in jobs of their own, and
+`scim-protocol-compliance.yml` runs `scim-protocol-compliance`. `--plan`
+keeps those the plan's capability profile section names; the gate's
+`plan` job gets the same matrix as its `capability-profiles` output. Of
+`nightly-if-changed` or `weekly-if-changed` it lists every capability
+profile of that cadence, whatever it runs, and refuses `--plan`, which
+selects pull request runs alone. `--hosting-environment` keeps one hosting
+environment's, and `--names` prints one name per line instead. It reads
+the embedded files and the plan alone, and writes nothing.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--cadence` | `matrix.cadence` | Run trigger cadence whose capability profiles the matrix lists. | pull-request, nightly-if-changed, weekly-if-changed. | pull-request: the quality gate's matrix. | in a scheduled workflow, to list the capability profiles it decides between. |
+| `--hosting-environment` | `run.hosting-environment` | Platform hosting environment of the capability profile: the directory of test/lab/hosting-environments that holds its file. | local-machine, aws, azure, gcp. | none; every one is listed. | to list one hosting environment's capability profiles alone. |
+| `--names` | `matrix.names` | Print one capability profile name per line in place of the JSON matrix. | true or false. | false: the JSON matrix. | in a shell loop over the capability profiles, as a scheduled workflow's changed job runs them. |
+| `--plan` | `matrix.plan` | Plan file whose selection the matrix keeps. | the JSON file infraweave-lab plan printed. | none; every job is kept. | in a pull request's CI, to start only the jobs its change selects. |
+
+```sh
+infraweave-lab matrix capability-profiles --cadence weekly-if-changed --hosting-environment aws --names
+```
+
+### `infraweave-lab matrix version-control-providers`
+
+Prints the matrix of a `hosted-vcs-providers` capability profile's runs:
+one entry per version control provider of the registry, in its order, as
+`{"versionControlProvider", "optional"}`, optional when the capability
+profile file lists the provider under `optionalVersionControlProviders`.
+`vcs-provider-integration.yml`'s `matrix` job prints it for the provider
+job, whose `continue-on-error` reads `matrix.optional`. A capability
+profile on any other infrastructure is refused. It reads the embedded
+files alone, and writes nothing.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--capability-profile` | `run.capability-profile` | Platform capability profile to select within the hosting environment: the base name of its file, such as policy-workflows. | a name capability-profile list prints for the hosting environment; a missing or unknown name fails, listing the hosting environment's capability profiles. | none; it is required. | always, with --hosting-environment. |
+| `--hosting-environment` | `run.hosting-environment` | Platform hosting environment of the capability profile: the directory of test/lab/hosting-environments that holds its file. | local-machine, aws, azure, gcp. | none; it is required. | always, with --capability-profile. |
+
+```sh
+infraweave-lab matrix version-control-providers --hosting-environment local-machine --capability-profile vcs-provider-integration
 ```
 
 ### `infraweave-lab plan`
@@ -611,9 +680,8 @@ The plan's JSON, schema 4, and the selection rules are in the
 `--format github-output` writes, in this order, `everything`, `maps` (the
 commit the read map was recorded at, or empty), `parallel-job-partitions`
 and `fips-parallel-job-partitions` (matrices, compact JSON), each matrix's `-any`
-boolean, `fips`, `capability-profiles` (the matrix of the
-`policy-workflows` and `kubernetes-worker-execution` jobs the plan
-selects) and its `-any`, `deployed-server-journeys`, `runner-images`,
+boolean, `fips`, `capability-profiles` (the matrix `matrix capability-profiles
+--plan` prints) and its `-any`, `deployed-server-journeys`, `runner-images`,
 `server-image`, `go-tests`, `go-build`, `go-lint`, `go-workers` and
 `skippable`.
 
@@ -1352,7 +1420,7 @@ The `fips-only` check: every certified FIPS shard the plan selects must
 have passed on the exact source the run tested. Each FIPS job records its
 shard's receipt; `fips-only` checks every receipt the run's attempts
 uploaded. A shard is `unit`, `go-acceptance-packages` or a
-parallel job partition of the FIPS matrix `matrix --fips` prints.
+parallel job partition of the FIPS matrix `matrix parallel-job-partitions --fips` prints.
 
 ```sh
 infraweave-lab fips-gate --help
@@ -1411,7 +1479,7 @@ seconds and attempt. Give the booleans as `--unit=<value>`.
 |---|---|---|---|---|---|
 | `--directory` | `fips-gate.directory` | Directory holding the receipts of every attempt, at any depth. | a directory; check writes summary.json into it. | none; it is required. | always: where the fips-result-* artifacts were downloaded. |
 | `--everything` | `fips-gate.everything` | Whether the plan selected everything, which needs unit and go-acceptance-packages. | true or false; give it as `--everything=<value>`. | true. | on a pull request whose plan selects less than everything. |
-| `--matrix` | `fips-gate.matrix` | FIPS matrix the plan selected. | the JSON infraweave-lab matrix --fips prints. | none; it is required. | always. |
+| `--matrix` | `fips-gate.matrix` | FIPS matrix the plan selected. | the JSON infraweave-lab matrix parallel-job-partitions --fips prints. | none; it is required. | always. |
 | `--unit` | `fips-gate.unit` | Whether the plan selected unit packages, so fips-unit ran. | true or false; give it as `--unit=<value>`. | true. | on a pull request whose plan selects no unit package. |
 
 ```sh
@@ -1798,15 +1866,17 @@ and default.
 
 | Key | Flag | Environment | Commands |
 |---|---|---|---|
-| `fips` | `--fips` | `INFRAWEAVE_LAB_FIPS` | `matrix`, `run`, `unit` |
+| `fips` | `--fips` | `INFRAWEAVE_LAB_FIPS` | `matrix parallel-job-partitions`, `run`, `unit` |
 | `plan.base` | `--base` | `INFRAWEAVE_LAB_PLAN_BASE` | `plan` |
 | `plan.head` | `--head` | `INFRAWEAVE_LAB_PLAN_HEAD` | `plan` |
 | `plan.maps` | `--maps` | `INFRAWEAVE_LAB_PLAN_MAPS` | `plan` |
 | `plan.format` | `--format` | `INFRAWEAVE_LAB_PLAN_FORMAT` | `plan` |
 | `plan.read` | `--read` | `INFRAWEAVE_LAB_PLAN_READ` | `plan` |
-| `matrix.plan` | `--plan` | `INFRAWEAVE_LAB_MATRIX_PLAN` | `matrix` |
-| `run.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_RUN_HOSTING_ENVIRONMENT` | `capability-profile list`, `capability-profile show`, `run`, `up` |
-| `run.capability-profile` | `--capability-profile` | `INFRAWEAVE_LAB_RUN_CAPABILITY_PROFILE` | `capability-profile show`, `run`, `up` |
+| `matrix.plan` | `--plan` | `INFRAWEAVE_LAB_MATRIX_PLAN` | `matrix parallel-job-partitions`, `matrix capability-profiles` |
+| `matrix.cadence` | `--cadence` | `INFRAWEAVE_LAB_MATRIX_CADENCE` | `matrix capability-profiles` |
+| `matrix.names` | `--names` | `INFRAWEAVE_LAB_MATRIX_NAMES` | `matrix parallel-job-partitions`, `matrix capability-profiles` |
+| `run.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_RUN_HOSTING_ENVIRONMENT` | `capability-profile list`, `capability-profile show`, `matrix capability-profiles`, `matrix version-control-providers`, `run`, `up` |
+| `run.capability-profile` | `--capability-profile` | `INFRAWEAVE_LAB_RUN_CAPABILITY_PROFILE` | `capability-profile show`, `matrix version-control-providers`, `run`, `up` |
 | `run.parallel-job-partition` | `--parallel-job-partition` | `INFRAWEAVE_LAB_RUN_PARALLEL_JOB_PARTITION` | `run` |
 | `run.provisioned-test-infrastructure` | `--provisioned-test-infrastructure` | `INFRAWEAVE_LAB_RUN_PROVISIONED_TEST_INFRASTRUCTURE` | `run`, `up` |
 | `run.tags` | `--tags` | `INFRAWEAVE_LAB_RUN_TAGS` | `run` |
@@ -1915,7 +1985,8 @@ infraweave-lab down --config lab.yaml
 **CI on a pull request.** Go's cache, restored from `main`, decides the
 packages: `make test` on three systems and `run --hosting-environment
 local-machine --capability-profile go-acceptance-packages` run every
-package and Go skips the unchanged. `plan` decides the rest, and `matrix --plan` turns it into jobs: each
+package and Go skips the unchanged. `plan` decides the rest, and its outputs, the matrices `matrix parallel-job-partitions --plan` and
+`matrix capability-profiles --plan` print, turn it into jobs: each
 selected parallel job partition runs `run --hosting-environment
 local-machine --capability-profile product-feature-acceptance
 --parallel-job-partition <name>`, the whole parallel job partition;

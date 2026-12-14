@@ -28,8 +28,8 @@ func run(t *testing.T, args ...string) (string, string, int) {
 // go-acceptance-packages shard before them, byte for byte as the golden files hold them.
 func TestUnitMatrixMatchesTheGoldenFiles(t *testing.T) {
 	for golden, args := range map[string][]string{
-		"matrix-parallel-job-partitions.json": {"matrix"},
-		"matrix-fips.json":                    {"matrix", "--fips"},
+		"matrix-parallel-job-partitions.json": {"matrix", "parallel-job-partitions"},
+		"matrix-fips.json":                    {"matrix", "parallel-job-partitions", "--fips"},
 	} {
 		want, err := repofiles.Read(t, filepath.Join("internal/devtools/lab/testdata", golden))
 		if err != nil {
@@ -69,7 +69,7 @@ func TestUnitMatrixListsWholeParallelJobPartitions(t *testing.T) {
 		Features: features,
 		FIPS:     plan.Verdict{Selected: true, Reasons: []string{"changed internal/x/x.go, whose package imports crypto/sha256"}},
 	})
-	out, errOut, code := run(t, "matrix", "--plan", narrow)
+	out, errOut, code := run(t, "matrix", "parallel-job-partitions", "--plan", narrow)
 	want := `{"include":[{"shard":"runs","capabilityProfile":"product-feature-acceptance","parallelJobPartition":"runs","timeout":75},` +
 		`{"shard":"core","capabilityProfile":"product-feature-acceptance","parallelJobPartition":"core","timeout":75}]}` + "\n"
 	if code != 0 || out != want {
@@ -78,24 +78,24 @@ func TestUnitMatrixListsWholeParallelJobPartitions(t *testing.T) {
 	if strings.Contains(out, `"features"`) {
 		t.Errorf("matrix --plan lists features: %q", out)
 	}
-	out, _, _ = run(t, "matrix", "--fips", "--plan", narrow)
+	out, _, _ = run(t, "matrix", "parallel-job-partitions", "--fips", "--plan", narrow)
 	if !strings.HasPrefix(out, `{"include":[{"shard":"go-acceptance-packages","capabilityProfile":"go-acceptance-packages","timeout":75},{"shard":"runs"`) {
 		t.Errorf("matrix --fips --plan = %q", out)
 	}
 	noFIPS := writePlan(t, plan.Plan{Features: features, FIPS: plan.Verdict{Reasons: []string{}, Reason: "no crypto"}})
-	if out, _, code := run(t, "matrix", "--fips", "--plan", noFIPS); code != 0 || out != `{"include":[]}`+"\n" {
+	if out, _, code := run(t, "matrix", "parallel-job-partitions", "--fips", "--plan", noFIPS); code != 0 || out != `{"include":[]}`+"\n" {
 		t.Errorf("matrix --fips with FIPS not selected = %q (%d)", out, code)
 	}
-	if out, _, _ := run(t, "matrix", "--plan", noFIPS); out != want {
+	if out, _, _ := run(t, "matrix", "parallel-job-partitions", "--plan", noFIPS); out != want {
 		t.Errorf("matrix --plan without FIPS = %q", out)
 	}
 	none := writePlan(t, plan.Plan{FIPS: plan.Verdict{Selected: true, Reasons: []string{"changed"}}})
-	if out, _, code := run(t, "matrix", "--plan", none); code != 0 || out != `{"include":[]}`+"\n" {
+	if out, _, code := run(t, "matrix", "parallel-job-partitions", "--plan", none); code != 0 || out != `{"include":[]}`+"\n" {
 		t.Errorf("matrix --plan of nothing = %q (%d)", out, code)
 	}
 	if out, _, code := run(
 		t,
-		"matrix",
+		"matrix", "parallel-job-partitions",
 		"--fips",
 		"--plan",
 		none,
@@ -108,15 +108,72 @@ func TestUnitMatrixListsWholeParallelJobPartitions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, _, _ := run(t, "matrix", "--fips", "--plan", all); out != string(golden) {
+	if out, _, _ := run(t, "matrix", "parallel-job-partitions", "--fips", "--plan", all); out != string(golden) {
 		t.Errorf("matrix --fips with everything = %q", out)
 	}
 	t.Setenv("INFRAWEAVE_LAB_MATRIX_PLAN", narrow)
-	if out, _, _ := run(t, "matrix"); out != want {
+	if out, _, _ := run(t, "matrix", "parallel-job-partitions"); out != want {
 		t.Errorf("INFRAWEAVE_LAB_MATRIX_PLAN is not matrix.plan: %q", out)
 	}
-	if _, errOut, code := run(t, "matrix", "--plan", filepath.Join(t.TempDir(), "missing.json")); code != 1 || !strings.Contains(errOut, "plan file") {
+	if _, errOut, code := run(t, "matrix", "parallel-job-partitions", "--plan", filepath.Join(t.TempDir(), "missing.json")); code != 1 || !strings.Contains(errOut, "plan file") {
 		t.Errorf("a missing plan: %d %s", code, errOut)
+	}
+}
+
+// matrix alone names its subcommands and fails; --names prints the
+// parallel job partitions a plan keeps, one per line.
+func TestUnitMatrixNeedsASubcommand(t *testing.T) {
+	if _, errOut, code := run(t, "matrix"); code != 1 ||
+		!strings.Contains(errOut, "parallel-job-partitions, capability-profiles, version-control-providers") {
+		t.Errorf("matrix alone: %d %s", code, errOut)
+	}
+	narrow := writePlan(t, plan.Plan{Features: plan.FeaturesSection{ParallelJobPartitions: []plan.Entry{{Name: "core"}, {Name: "runs"}}}})
+	if out, errOut, code := run(t, "matrix", "parallel-job-partitions", "--names", "--plan", narrow); code != 0 || out != "runs\ncore\n" {
+		t.Errorf("--names --plan = %q (%d, %s)", out, code, errOut)
+	}
+	if out, _, _ := run(t, "matrix", "parallel-job-partitions", "--names", "--fips"); strings.Contains(out, "go-acceptance-packages") {
+		t.Errorf("--names --fips lists the go-acceptance-packages shard: %q", out)
+	}
+}
+
+// capability-profiles prints the gate's matrix, a plan's part of it, and
+// another cadence's capability profiles by hosting environment.
+func TestUnitCapabilityProfileMatrixCommand(t *testing.T) {
+	out, errOut, code := run(t, "matrix", "capability-profiles", "--names")
+	if code != 0 || out != "kubernetes-worker-execution\npolicy-workflows\n" {
+		t.Errorf("capability-profiles --names = %q (%d, %s)", out, code, errOut)
+	}
+	selected := writePlan(t, plan.Plan{CapabilityProfiles: plan.Section{Entries: []plan.Entry{{Name: "local-machine/policy-workflows"}}}})
+	out, _, code = run(t, "matrix", "capability-profiles", "--plan", selected)
+	if want := `{"include":[{"capabilityProfile":"policy-workflows","hostingEnvironment":"local-machine",` +
+		`"provisionedTestInfrastructure":"local-docker-services","timeout":30}]}` + "\n"; code != 0 || out != want {
+		t.Errorf("capability-profiles --plan = %q (%d)", out, code)
+	}
+	if out, _, code := run(t, "matrix", "capability-profiles", "--cadence", "nightly-if-changed", "--names"); code != 0 || out != "vcs-provider-integration\n" {
+		t.Errorf("--cadence nightly-if-changed = %q (%d)", out, code)
+	}
+	if out, _, code := run(t, "matrix", "capability-profiles", "--cadence", "weekly-if-changed", "--hosting-environment", "gcp", "--names"); code != 0 ||
+		out != "cross-cloud-workers\n" {
+		t.Errorf("--cadence weekly-if-changed --hosting-environment gcp = %q (%d)", out, code)
+	}
+	if _, errOut, code := run(t, "matrix", "capability-profiles", "--cadence", "weekly-if-changed", "--plan", selected); code != 1 || !strings.Contains(errOut, "matrix") {
+		t.Errorf("--cadence weekly-if-changed --plan: %d %s", code, errOut)
+	}
+	if _, _, code := run(t, "matrix", "capability-profiles", "--plan", filepath.Join(t.TempDir(), "missing.json")); code != 1 {
+		t.Errorf("a missing plan: %d", code)
+	}
+}
+
+// version-control-providers refuses a capability profile off the hosted
+// providers and an unknown selection.
+func TestUnitVersionControlProviderMatrixCommandRefusesOtherProfiles(t *testing.T) {
+	for _, args := range [][]string{
+		{"--hosting-environment", "local-machine", "--capability-profile", "policy-workflows"},
+		{"--hosting-environment", "local-machine", "--capability-profile", "nothing"},
+	} {
+		if _, errOut, code := run(t, append([]string{"matrix", "version-control-providers"}, args...)...); code != 1 {
+			t.Errorf("%v: %d %s", args, code, errOut)
+		}
 	}
 }
 
@@ -200,7 +257,7 @@ func TestUnitHelpAndVersion(t *testing.T) {
 	}
 	saved := os.Args
 	t.Cleanup(func() { os.Args = saved })
-	os.Args = []string{"infraweave-lab", "matrix", "--config", filepath.Join(t.TempDir(), "missing.yaml")}
+	os.Args = []string{"infraweave-lab", "matrix", "parallel-job-partitions", "--config", filepath.Join(t.TempDir(), "missing.yaml")}
 	if code := Execute(); code != 1 {
 		t.Errorf("Execute with a missing config = %d", code)
 	}
@@ -212,15 +269,15 @@ func settings(t *testing.T, args ...string) (*Config, error) {
 	root := NewRoot()
 	var got *Config
 	var loadErr error
-	for _, c := range root.Commands() {
-		if c.Name() == "matrix" {
-			c.RunE = func(cmd *cobra.Command, _ []string) error {
-				got, loadErr = load(cmd)
-				return nil
-			}
-		}
+	c, _, err := root.Find([]string{"matrix", "parallel-job-partitions"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	root.SetArgs(append([]string{"matrix"}, args...))
+	c.RunE = func(cmd *cobra.Command, _ []string) error {
+		got, loadErr = load(cmd)
+		return nil
+	}
+	root.SetArgs(append([]string{"matrix", "parallel-job-partitions"}, args...))
 	root.SetOut(&bytes.Buffer{})
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)

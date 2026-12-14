@@ -1,0 +1,10 @@
+name: cloud
+on:
+  schedule:
+    - cron: '0 3 * * *'
+jobs:
+  cloud:
+    name: 'aws · object-stores'
+    runs-on: ubuntu-latest
+    steps:
+      - run: go test -run '^TestE2E' ./pkg/objectstore/...

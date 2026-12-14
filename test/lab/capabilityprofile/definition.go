@@ -97,6 +97,27 @@ func (i Infrastructure) RunnerLocal() bool {
 	return i == InfrastructureLocalTestcontainers || i == InfrastructureLocalDockerServices || i == InfrastructureLocalK3sCluster
 }
 
+// Cadence is when a capability profile runs: on each pull request whose
+// plan selects it, or on main on a schedule when something it covers
+// changed since its last pass.
+type Cadence string
+
+const (
+	// CadencePullRequest runs on each pull request whose plan selects the
+	// capability profile.
+	CadencePullRequest Cadence = "pull-request"
+	// CadenceNightlyIfChanged runs each night on main when something the
+	// capability profile covers changed since its last pass.
+	CadenceNightlyIfChanged Cadence = "nightly-if-changed"
+	// CadenceWeeklyIfChanged runs each week on main when something the
+	// capability profile covers changed since its last pass.
+	CadenceWeeklyIfChanged Cadence = "weekly-if-changed"
+)
+
+// Cadences are the values of a capability profile file's
+// runTriggerCadence.
+var Cadences = []Cadence{CadencePullRequest, CadenceNightlyIfChanged, CadenceWeeklyIfChanged}
+
 // Definition is one capability profile file,
 // test/lab/hosting-environments/<hosting-environment>/<name>.yaml: what
 // infraweave-lab run --hosting-environment <hosting-environment>
@@ -106,6 +127,10 @@ type Definition struct {
 	HostingEnvironment string `yaml:"-"`
 	// Name is the file's base name without .yaml.
 	Name string `yaml:"-"`
+	// RunTriggerCadence is when the capability profile runs; only one on a
+	// runner-local provisioned test infrastructure may run on a pull
+	// request.
+	RunTriggerCadence Cadence `yaml:"runTriggerCadence"`
 	// Runs is what the definition runs: empty runs gherkin feature
 	// scenarios through the acceptance harness, go-packages the TestAcc
 	// tests beside the code. A definition that runs go-packages names its
@@ -257,6 +282,13 @@ func parseDefinition(hostingEnvironment, name string, raw []byte, p *Placement) 
 }
 
 func (d Definition) validate(p *Placement) error {
+	if !slices.Contains(Cadences, d.RunTriggerCadence) {
+		return fmt.Errorf("%w: runTriggerCadence %q is none of %v", ErrInvalidDefinition, d.RunTriggerCadence, Cadences)
+	}
+	if d.RunTriggerCadence == CadencePullRequest && !d.ProvisionedTestInfrastructure.RunnerLocal() {
+		return fmt.Errorf("%w: runTriggerCadence %s needs a runner-local provisioned test infrastructure, not %q",
+			ErrInvalidDefinition, CadencePullRequest, d.ProvisionedTestInfrastructure)
+	}
 	if !slices.Contains(AllRuns, d.Runs) {
 		return fmt.Errorf("%w: runs %q is neither empty nor %s", ErrInvalidDefinition, d.Runs, RunsGoPackages)
 	}

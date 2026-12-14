@@ -1,6 +1,7 @@
 # The platform hosted on azure, with every managed cloud's worker pools
 # registered with it at once. The bounds cap what a reviewer approves
 # before billable provisioning.
+runTriggerCadence: weekly-if-changed
 target: process
 provisionedTestInfrastructure: managed-cloud-platform
 terraformRoots:
