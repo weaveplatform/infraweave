@@ -4,12 +4,6 @@ variable "region" {
   default     = "eu-north-1"
 }
 
-variable "github_oidc_provider_arn" {
-  description = "An existing IAM OIDC provider for token.actions.githubusercontent.com; an account holds at most one, so one already there is reused rather than created."
-  type        = string
-  default     = null
-}
-
 variable "subject" {
   description = "The token subject that may assume the role: the repository's immutable prefix (owner and repository IDs) and the managed-cloud-platform environment, whose deployment branch rule admits main and cloud-run/*."
   type        = string

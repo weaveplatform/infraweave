@@ -3,9 +3,11 @@ terraform {
 
   # The state bucket that state/aws creates, in the lab management account,
   # reached as the operator's profile whatever credentials the provider
-  # uses. The key must match this root's key in ../../bootstrap.yaml.
+  # uses. The key must match this root's key in ../../bootstrap.yaml. The
+  # bucket is named at init, as a backend block takes no variables:
+  # bootstrap passes -backend-config=bucket=<its state bucket setting>, and
+  # a maintainer who runs the root by hand passes the same flag.
   backend "s3" {
-    bucket       = "infraweave-lab-tfstate"
     key          = "objectstore/gcp/terraform.tfstate"
     region       = "eu-north-1"
     profile      = "infraweave-lab"

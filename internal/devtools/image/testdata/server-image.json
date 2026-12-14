@@ -1,0 +1,32 @@
+{
+  "binaries": {
+    "linux/amd64": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "linux/arm64": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "entrypoint": [
+    "/usr/local/bin/infraweave",
+    "all"
+  ],
+  "fips": {
+    "build": "GOFIPS140=certified",
+    "default_mode": "on"
+  },
+  "image": "ghcr.io/weaveplatform/infraweave@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "kind": "server-image",
+  "platforms": {
+    "linux/amd64": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "linux/arm64": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "ports": {
+    "admin": 9090,
+    "api": 8080
+  },
+  "revision": "abc",
+  "schema": 1,
+  "signature": {
+    "identity": "https://github.com/weaveplatform/infraweave/.github/workflows/server-image.yml@refs/heads/main",
+    "issuer": "https://token.actions.githubusercontent.com"
+  },
+  "user": "65532:65532",
+  "version": "0.1.0"
+}

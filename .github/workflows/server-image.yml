@@ -90,8 +90,7 @@ jobs:
         run: |
           for platform in linux/amd64 linux/arm64; do
             docker pull --platform "$platform" "$reference"
-            python3 deploy/infraweave-image/build.py smoke "$reference" --kind server --platform "$platform" \
-              --version "$VERSION"
+            "$RUNNER_TEMP/bin/infraweave-image" smoke server "$reference" --platform "$platform" --version "$VERSION"
           done
       - name: Verify public visibility, repository association and anonymous pulls
         env:
@@ -110,7 +109,7 @@ jobs:
             sleep 20
           done
           [ "$public" = true ]
-          python3 deploy/infraweave-image/build.py verify "$reference" --kind server --context dist
+          "$RUNNER_TEMP/bin/infraweave-image" verify server "$reference" --binaries dist
       - name: Sign and verify the image with this workflow's OIDC identity
         run: |
           cosign sign --yes "$reference"
@@ -120,8 +119,8 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          python3 deploy/infraweave-image/build.py server-manifest --version "$VERSION" --image "$reference" \
-            --context dist --out server-image.json
+          "$RUNNER_TEMP/bin/infraweave-image" manifest server --version "$VERSION" --image "$reference" \
+            --binaries dist --out server-image.json
           cat server-image.json
       - name: Attach the contract to the release
         if: inputs.version

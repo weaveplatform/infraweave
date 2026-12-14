@@ -31,15 +31,17 @@ import (
 // The values the fakes hold. None may appear in anything bootstrap prints,
 // logs or records.
 const (
-	token        = "gho_fixtureTokenValue0123456789"
-	bucketValue  = "iw-lab-fixture-objects-7f3a"
-	writerValue  = "arn:aws:iam::210987654321:role/iw-lab-fixture-writer"
-	accountID    = "210987654321"
-	operatorARN  = "arn:aws:iam::" + accountID + ":user/infraweave-lab-operator"
-	fixtureRoot  = "fixture/aws"
-	fixtureEnv   = "fixture-cloud"
-	stateBucket  = "iw-lab-fixture-state"
-	terraformBin = "terraform"
+	token       = "gho_fixtureTokenValue0123456789"
+	bucketValue = "iw-lab-fixture-objects-7f3a"
+	writerValue = "arn:aws:iam::210987654321:role/iw-lab-fixture-writer"
+	accountID   = "210987654321"
+	operatorARN = "arn:aws:iam::" + accountID + ":user/infraweave-lab-operator"
+	fixtureRoot = "fixture/aws"
+	fixtureEnv  = "fixture-cloud"
+	stateBucket = "iw-lab-fixture-state"
+	// secondStateBucket is a second lab's state bucket.
+	secondStateBucket = "iw-lab-second-state"
+	terraformBin      = "terraform"
 )
 
 // call is one command the fake runner started.
@@ -175,15 +177,17 @@ func (p *process) Terminate(time.Duration, time.Duration) error { return nil }
 // awsFake is STS's GetCallerIdentity and S3's HeadBucket and HeadObject,
 // path-style, on chi.
 type awsFake struct {
-	mu      sync.Mutex
-	arn     string
+	mu  sync.Mutex
+	arn string
+	// name is the one bucket that exists; every other answers 404.
+	name    string
 	bucket  int
 	objects map[string]bool
 }
 
 func newAWSFake(t *testing.T) (*awsFake, string) {
 	t.Helper()
-	f := &awsFake{arn: operatorARN, bucket: http.StatusOK, objects: map[string]bool{"base/aws/terraform.tfstate": true, "fixture/aws/terraform.tfstate": true}}
+	f := &awsFake{arn: operatorARN, name: stateBucket, bucket: http.StatusOK, objects: map[string]bool{"base/aws/terraform.tfstate": true, "fixture/aws/terraform.tfstate": true}}
 	r := chi.NewRouter()
 	r.Post("/", func(w http.ResponseWriter, req *http.Request) {
 		if req.ParseForm() != nil || req.Form.Get("Action") != "GetCallerIdentity" {
@@ -200,7 +204,7 @@ func newAWSFake(t *testing.T) (*awsFake, string) {
 	r.Head("/{bucket}", func(w http.ResponseWriter, req *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		if chi.URLParam(req, "bucket") != stateBucket {
+		if chi.URLParam(req, "bucket") != f.name {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
@@ -210,6 +214,8 @@ func newAWSFake(t *testing.T) (*awsFake, string) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		switch {
+		case chi.URLParam(req, "bucket") != f.name:
+			w.WriteHeader(http.StatusNotFound)
 		case f.objects[chi.URLParam(req, "*")]:
 			w.WriteHeader(http.StatusOK)
 		case f.bucket != http.StatusOK:
@@ -414,13 +420,15 @@ const fixtureTFVars = "bucket = \"" + bucketValue + "\"\nrole = \"" + writerValu
 
 // harness is one bootstrap command with every fake.
 type harness struct {
-	runner         *runner
-	aws            *awsFake
-	github         *gitHubFake
-	tools          bootstrap.Tools
-	repository     string
-	directory      string
-	env            map[string]string
+	runner     *runner
+	aws        *awsFake
+	github     *gitHubFake
+	tools      bootstrap.Tools
+	repository string
+	directory  string
+	env        map[string]string
+	// settings are the command's; an empty Directory is directory.
+	settings       bootstrap.Settings
 	stdout, stderr bytes.Buffer
 }
 
@@ -456,9 +464,11 @@ func (h *harness) run(t *testing.T, stdin string, args ...string) error {
 	t.Helper()
 	h.stdout.Reset()
 	h.stderr.Reset()
-	cmd := bootstrap.NewCommand(func(*cobra.Command) (bootstrap.Settings, error) {
-		return bootstrap.Settings{Directory: h.directory}, nil
-	}, h.tools)
+	settings := h.settings
+	if settings.Directory == "" {
+		settings.Directory = h.directory
+	}
+	cmd := bootstrap.NewCommand(func(*cobra.Command) (bootstrap.Settings, error) { return settings, nil }, h.tools)
 	cmd.SetArgs(args)
 	cmd.SetIn(strings.NewReader(stdin))
 	cmd.SetOut(&h.stdout)

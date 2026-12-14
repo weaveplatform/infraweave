@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -1178,6 +1179,118 @@ func TestUnitLauncherFetchesAgainARefusedSignature(t *testing.T) {
 		if len(reps) != 2 || reps[1].Run != "run-4" || *reps[1].Report.Details !=
 			"fetch the run's specification: 409 the run is not on a worker" {
 			t.Fatalf("the specification refused on a retry: %+v", reps)
+		}
+		r.stop(t)
+	})
+}
+
+// errNotFound is a provider's answer that a repository the run's new
+// credential reads is not there.
+var errNotFound = fmt.Errorf("fetch commit abc from github.com: %w", source.ErrRepositoryNotFound)
+
+// narrowedRun is a run being prepared whose credential reads its
+// repository alone, minted for it at its handover.
+func narrowedRun(run string) agenttest.Run {
+	r := newRun(run, wire.AssignmentStatePREPARING, "")
+	r.Spec.Source.Narrowed = true
+	r.Secrets.SourceCredential = &wire.RunSpecSourceCredential{Username: "x-access-token", Token: "minted"}
+	return r
+}
+
+// TestUnitLauncherFetchesAgainARepositoryItsNewCredentialDidNotFind checks
+// that a source the provider answered as not found with the run's narrowed
+// credential is fetched again into a fresh workspace 500 ms later, logging
+// the refusal, and the run starts once the repository is found.
+func TestUnitLauncherFetchesAgainARepositoryItsNewCredentialDidNotFind(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		r := w.start(t)
+		ws := filepath.Join(w.dir, "workspaces", "run-1")
+		w.sources.errs = []error{errNotFound}
+		w.queue(t, narrowedRun("run-1"))
+		if dirs, _ := w.sources.fetched(); len(dirs) != 1 || len(w.exec.Jobs()) != 0 {
+			t.Fatalf("before the backoff: fetched %v, started %d jobs", dirs, len(w.exec.Jobs()))
+		}
+		<-time.After(500 * time.Millisecond)
+		synctest.Wait()
+		dirs, _ := w.sources.fetched()
+		if !slices.Equal(dirs, []string{ws, ws}) || len(w.exec.Jobs()) != 1 || len(w.srv.Reports()) != 0 {
+			t.Fatalf("fetched into %v, started %d jobs, reported %+v", dirs, len(w.exec.Jobs()), w.srv.Reports())
+		}
+		if !strings.Contains(w.log.String(),
+			`msg="the provider found no repository for the run's narrowed credential" run=run-1 attempt=1 of=4`) ||
+			!strings.Contains(w.log.String(), "repository not found") {
+			t.Fatalf("no warning of the refused attempt: %s", w.log.String())
+		}
+		r.stop(t)
+	})
+}
+
+// TestUnitLauncherFailsARepositoryNotFoundAfterFourAttempts checks that a
+// repository the provider never finds fails the run after 4 fetches over
+// 3.5 s, naming the attempts, with every attempt logged and no workspace
+// left.
+func TestUnitLauncherFailsARepositoryNotFoundAfterFourAttempts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		r := w.start(t)
+		w.sources.err = errNotFound
+		w.queue(t, narrowedRun("run-1"))
+		<-time.After(3500*time.Millisecond - time.Millisecond)
+		synctest.Wait()
+		if reps := w.srv.Reports(); len(reps) != 0 {
+			t.Fatalf("gave up within 3.5 s: %+v", reps)
+		}
+		<-time.After(time.Millisecond)
+		synctest.Wait()
+		reps := w.srv.Reports()
+		if len(reps) != 1 || *reps[0].Report.Details != "after 4 attempts: "+errNotFound.Error() {
+			t.Fatalf("a repository never found: %+v", reps)
+		}
+		if dirs, _ := w.sources.fetched(); len(dirs) != 4 || len(w.exec.Jobs()) != 0 {
+			t.Fatalf("fetched %v, started %d jobs", dirs, len(w.exec.Jobs()))
+		}
+		for _, attempt := range []string{"attempt=1", "attempt=2", "attempt=3", "attempt=4"} {
+			if !strings.Contains(w.log.String(), attempt+" of=4") {
+				t.Fatalf("no log of %s: %s", attempt, w.log.String())
+			}
+		}
+		if _, err := os.Stat(filepath.Join(w.dir, "workspaces", "run-1")); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("a failed run's workspace: %v", err)
+		}
+		r.stop(t)
+	})
+}
+
+// TestUnitLauncherFetchesOnceAnyOtherRefusal checks that only a narrowed
+// credential's "repository not found" is fetched again: another error, or
+// the integration's own token not finding the repository, fails the run on
+// its first fetch.
+func TestUnitLauncherFetchesOnceAnyOtherRefusal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		r := w.start(t)
+		w.sources.err = errFetch
+		w.queue(t, narrowedRun("run-1"))
+		reps := w.srv.Reports()
+		if len(reps) != 1 || *reps[0].Report.Details != errFetch.Error() {
+			t.Fatalf("another refusal: %+v", reps)
+		}
+		w.answer(wire.PollResult{})
+
+		w.sources.err = errNotFound
+		lent := narrowedRun("run-2")
+		lent.Spec.Source.Narrowed = false
+		w.queue(t, lent)
+		reps = w.srv.Reports()
+		if len(reps) != 2 || reps[1].Run != "run-2" || *reps[1].Report.Details != errNotFound.Error() {
+			t.Fatalf("the integration's own token not finding the repository: %+v", reps)
+		}
+		if dirs, _ := w.sources.fetched(); len(dirs) != 2 {
+			t.Fatalf("fetched %v", dirs)
+		}
+		if strings.Contains(w.log.String(), "narrowed credential") {
+			t.Fatalf("a refusal not fetched again was logged as one: %s", w.log.String())
 		}
 		r.stop(t)
 	})

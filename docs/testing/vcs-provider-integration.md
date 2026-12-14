@@ -88,7 +88,10 @@ before a webhook gherkin feature scenario changes `main`.
   `127.0.0.1:8765`. trycloudflare.com refuses quick tunnels for a while
   once asked for many, as the provider jobs that start together do, so a
   session that ends without opening is started again, up to three
-  sessions. GitLab CE and Bitbucket Data Center call the listener
+  sessions. A tunnel that does not open then fails the run and keeps its
+  last session's `tunnel-cloudflared.log` in the run's `evidence`, where
+  cloudflared says why it ended; the error names the file but repeats none
+  of cloudflared's lines. GitLab CE and Bitbucket Data Center call the listener
   through the Docker bridge gateway.
 - **Optional.** The capability profile file declares Bitbucket Data Center optional.
   Every other provider, its secrets and its tunnel are required.
