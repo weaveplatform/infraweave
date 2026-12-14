@@ -80,7 +80,7 @@ jobs:
           PARTITION: ${{ matrix.parallelJobPartition }}
         run: |
           "$RUNNER_TEMP/bin/infraweave-lab" run --hosting-environment local-machine --capability-profile product-feature-acceptance \
-            --parallel-job-partition "$PARTITION"
+            --parallel-job-partition "$PARTITION" --directory "$RUNNER_TEMP/lab"
       - name: Record tested revision
         if: always()
         shell: bash
@@ -121,7 +121,7 @@ jobs:
           INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
         run: |
           export INFRAWEAVE_TEST_READS="$RUNNER_TEMP/reads"
-          "$RUNNER_TEMP/bin/infraweave-lab" run --hosting-environment local-machine --capability-profile go-acceptance-packages --directory lab
+          "$RUNNER_TEMP/bin/infraweave-lab" run --hosting-environment local-machine --capability-profile go-acceptance-packages --directory "$RUNNER_TEMP/lab"
       - name: Record tested revision
         if: always()
         shell: bash
@@ -290,11 +290,11 @@ jobs:
           SHARD: ${{ matrix.shard }}
           PARTITION: ${{ matrix.parallelJobPartition }}
         run: |
-          "$RUNNER_TEMP/bin/infraweave-lab" progress out &
+          "$RUNNER_TEMP/bin/infraweave-lab" progress test/acceptance/out &
           if [ "$SHARD" = go-acceptance-packages ]; then
-            args=(run --hosting-environment local-machine --capability-profile go-acceptance-packages --fips)
+            args=(run --hosting-environment local-machine --capability-profile go-acceptance-packages --fips --directory "$RUNNER_TEMP/lab")
           else
-            args=(run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition "$PARTITION" --fips)
+            args=(run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition "$PARTITION" --fips --directory "$RUNNER_TEMP/lab")
           fi
           "$RUNNER_TEMP/bin/infraweave-lab" "${args[@]}"
       - name: Record
@@ -336,6 +336,18 @@ jobs:
           FIPS_UNIT: ${{ needs.plan.outputs.fips }}
           EVERYTHING: ${{ needs.plan.outputs.everything }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" fips-gate check --matrix "$FIPS_MATRIX" --unit="$FIPS_UNIT" --everything="$EVERYTHING"'
+
+  parity:
+    name: parity
+    needs: [plan, product-feature-acceptance]
+    if: needs.plan.outputs.everything == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cover-local-machine-product-feature-acceptance-*
+          path: partitions
+      - run: make verify-parity
 
   coverage:
     name: coverage
@@ -403,16 +415,16 @@ jobs:
   gate:
     name: 'Quality gate'
     if: always()
-    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, coverage, maps]
+    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, coverage, maps]
     runs-on: ubuntu-latest
     steps:
       - name: Every gate job passed
-        if: ${{ !(needs.plan.result == 'success' && (needs.unit.result == 'success' || (needs.unit.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['unit'])) && (needs.product-feature-acceptance.result == 'success' || (needs.product-feature-acceptance.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['product-feature-acceptance'])) && (needs.go-acceptance-packages.result == 'success' || (needs.go-acceptance-packages.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['go-acceptance-packages'])) && (needs.local-machine-capability-profile.result == 'success' || (needs.local-machine-capability-profile.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['local-machine-capability-profile'])) && (needs.deployed-server-journeys.result == 'success' || (needs.deployed-server-journeys.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['deployed-server-journeys'])) && needs.fips-only.result == 'success' && needs.coverage.result == 'success' && needs.maps.result == 'success') }}
+        if: ${{ !(needs.plan.result == 'success' && (needs.unit.result == 'success' || (needs.unit.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['unit'])) && (needs.product-feature-acceptance.result == 'success' || (needs.product-feature-acceptance.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['product-feature-acceptance'])) && (needs.go-acceptance-packages.result == 'success' || (needs.go-acceptance-packages.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['go-acceptance-packages'])) && (needs.local-machine-capability-profile.result == 'success' || (needs.local-machine-capability-profile.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['local-machine-capability-profile'])) && (needs.deployed-server-journeys.result == 'success' || (needs.deployed-server-journeys.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['deployed-server-journeys'])) && needs.fips-only.result == 'success' && (needs.parity.result == 'success' || (needs.parity.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['parity'])) && needs.coverage.result == 'success' && needs.maps.result == 'success') }}
         run: exit 1
 
   timings:
     name: timings
-    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-unit, fips-tests, fips-only, coverage, maps, misses, gate]
+    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-unit, fips-tests, fips-only, parity, coverage, maps, misses, gate]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:

@@ -73,6 +73,43 @@ type config struct {
 	// so that a test job the regular expressions stop recognising fails
 	// rather than leaving its name unchecked.
 	testedWorkflows []string
+	// exact are the paths and names other files and tools read from the
+	// gate's jobs, held exactly.
+	exact exactValues
+}
+
+// exactValues are what the gate's jobs must name exactly because a file or
+// tool outside the workflow reads it: .testcoverage.yml and make cover read
+// the coverage directories, make verify-parity reads the merged parallel
+// job partitions, go-cache-pack's name keys the published cache, and the
+// progress reporter tails the acceptance output directory.
+type exactValues struct {
+	// coverPaths are the path each job's cover- upload takes, by job ID.
+	coverPaths map[string]string
+	// runDirectories are the --directory each job's infraweave-lab run
+	// takes, by job ID.
+	runDirectories map[string]string
+	// packNames are the name each job packs its Go cache entries under, by
+	// job ID.
+	packNames map[string]string
+	// progressDirectory is the directory the FIPS shards' progress
+	// reporter reads.
+	progressDirectory string
+	// parityPattern is the cover- pattern the parity job downloads.
+	parityPattern string
+	// absentWorkflows are workflow files that must not exist.
+	absentWorkflows []string
+}
+
+// gateExact are the repository's exact values. auto-merge.yml would merge a
+// pull request no maintainer merged.
+var gateExact = exactValues{
+	coverPaths:        map[string]string{"product-feature-acceptance": "cover/accept", "go-acceptance-packages": "cover/go-acceptance-packages"},
+	runDirectories:    map[string]string{"product-feature-acceptance": `"$RUNNER_TEMP/lab"`, "go-acceptance-packages": `"$RUNNER_TEMP/lab"`, "fips-tests": `"$RUNNER_TEMP/lab"`},
+	packNames:         map[string]string{"unit": "unit", "go-acceptance-packages": "native", "fips-unit": "unit", "fips-tests": "${{ matrix.shard }}"},
+	progressDirectory: "test/acceptance/out",
+	parityPattern:     "cover-local-machine-product-feature-acceptance-*",
+	absentWorkflows:   []string{"auto-merge.yml"},
 }
 
 // testedWorkflows are the settled workflows with jobs that run tests.
@@ -105,7 +142,7 @@ func defaultConfig(c *capabilityprofile.Catalog) config {
 		catalog: c, gateJobs: plan.GateJobs, planOutputs: append(slices.Clone(plan.OutputNames), "image-matrix"),
 		ownWorkflows: plan.OwnWorkflows, pullRequestWorkflows: pullRequestWorkflows, scheduleExempt: scheduleExempt,
 		unsettled: unsettledWorkflows, timingsWorkflows: []string{scheduledLocalWorkflow},
-		versionControlProviders: lab.VersionControlProviders(), testedWorkflows: testedWorkflows,
+		versionControlProviders: lab.VersionControlProviders(), testedWorkflows: testedWorkflows, exact: gateExact,
 	}
 }
 
@@ -363,6 +400,12 @@ func capabilityProfilesRun(w *Workflows, cfg *config) []Finding {
 			continue
 		}
 		runsWhole(&fs, g.File, &g.Jobs[i], d)
+	}
+	for id, dir := range cfg.exact.runDirectories {
+		j := g.Job(id)
+		if j == nil || !slices.ContainsFunc(j.Steps, func(s Step) bool { return labRun.MatchString(s.Run) && strings.Contains(s.Run, "--directory "+dir) }) {
+			fs.add(g.File, id, "%s does not run infraweave-lab with --directory %s", id, dir)
+		}
 	}
 	if m := slices.IndexFunc(g.Jobs, func(j Job) bool { return j.MatrixExpression() == fromPlan(plan.OutputCapabilityProfiles) }); m >= 0 {
 		j := g.Jobs[m]
@@ -645,6 +688,11 @@ func oneGatingRun(w *Workflows, cfg *config) []Finding {
 			fs.add(file, "", "pullRequestWorkflows names %s, which does not exist", file)
 		}
 	}
+	for _, file := range cfg.exact.absentWorkflows {
+		if w.File(file) != nil {
+			fs.add(file, "", "%s exists", file)
+		}
+	}
 	for _, wf := range w.Files {
 		if wf.Triggers["pull_request"] != slices.Contains(cfg.pullRequestWorkflows, wf.File) {
 			fs.add(wf.File, "", "%s runs on pull requests: %t; pullRequestWorkflows lists it: %t",
@@ -829,7 +877,7 @@ func matrixValues(m *yaml.Node, key string) []string {
 // caches in place of setup-go's, so Go's test cache replays what did not
 // change, and the jobs that pack what they used to the order that keeps Go's test
 // cache replaying unchanged packages.
-func goCache(w *Workflows, _ *config) []Finding {
+func goCache(w *Workflows, cfg *config) []Finding {
 	var fs findings
 	g, _ := gate(w, &fs)
 	var goPackers []string
@@ -862,6 +910,9 @@ func goCache(w *Workflows, _ *config) []Finding {
 				continue
 			}
 			packs(&fs, wf.File, &j, kind, pack)
+			if want, ok := cfg.exact.packNames[j.ID]; ok && wf == g && j.Steps[pack].With["name"] != want {
+				fs.add(wf.File, j.ID, "%s packs its Go cache entries as %q, not %q", j.ID, j.Steps[pack].With["name"], want)
+			}
 			if wf == g && kind == "go" {
 				goPackers = append(goPackers, j.ID)
 				if goPackerIf != "" && goPackerIf != j.If {
@@ -978,7 +1029,7 @@ func fipsFailClosed(w *Workflows, cfg *config) []Finding {
 	if !slices.ContainsFunc(s.Steps, func(st Step) bool {
 		named := !slices.ContainsFunc(profiles, func(p string) bool { return !runsProfile(st, p) })
 		return st.ID == "suite" && named && st.Env["SHARD"] == matrixShard && fromMatrix(st, partitionFlag, matrixParallelJobPartition) &&
-			st.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1" && st.Env["INFRAWEAVE_ACCEPT_PROGRESS"] == "1" && strings.Contains(st.Run, `infraweave-lab" progress `) &&
+			st.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1" && st.Env["INFRAWEAVE_ACCEPT_PROGRESS"] == "1" && strings.Contains(st.Run, `infraweave-lab" progress `+cfg.exact.progressDirectory+` &`) &&
 			strings.Contains(st.Run, "--fips") && !narrowsByFeature(st)
 	}) {
 		fs.add(g.File, s.ID, "no step suite runs each shard's capability profile %v, its whole parallel job partition, under --fips with Docker required and progress", profiles)
@@ -1024,11 +1075,14 @@ var recordPrefixes = []string{"cover-", "reads-", "fips-result-"}
 // recordsCollected holds the coverage and maps jobs to every job that
 // records coverage, and every job that merges records to every job that
 // uploads one it downloads.
-func recordsCollected(w *Workflows, _ *config) []Finding {
+func recordsCollected(w *Workflows, cfg *config) []Finding {
 	var fs findings
 	g, _ := gate(w, &fs)
 	if g == nil {
 		return fs
+	}
+	if p := g.Job("parity"); p == nil || !slices.ContainsFunc(p.Downloads(), func(s Step) bool { return s.With["pattern"] == cfg.exact.parityPattern }) {
+		fs.add(g.File, "parity", "no parity job downloads %s", cfg.exact.parityPattern)
 	}
 	var recorders []string
 	for _, j := range g.Jobs {
@@ -1091,6 +1145,13 @@ func recordsCollected(w *Workflows, _ *config) []Finding {
 // after the run it covers passed.
 func coverNames(w *Workflows, cfg *config) []Finding {
 	var fs findings
+	if g, _ := gate(w, &fs); g != nil {
+		for id, path := range cfg.exact.coverPaths {
+			if j := g.Job(id); j == nil || !slices.ContainsFunc(j.Uploads(), func(s Step) bool { return strings.HasPrefix(s.With["name"], "cover-") && s.With["path"] == path }) {
+				fs.add(g.File, id, "%s uploads no cover- artifact from %s", id, path)
+			}
+		}
+	}
 	for _, wf := range w.Files {
 		for _, j := range wf.Jobs {
 			for _, u := range j.Uploads() {

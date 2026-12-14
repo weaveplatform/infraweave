@@ -36,7 +36,7 @@ func TestUnitCheckOutputsDeclared(t *testing.T) {
 
 func TestUnitCheckGateNeeds(t *testing.T) {
 	holds(t, RuleGateNeeds, []breakage{
-		{"gate.yml", "fips-only, coverage, maps]\n    runs-on", "fips-only, coverage]\n    runs-on"},
+		{"gate.yml", "parity, coverage, maps]\n    runs-on", "parity, coverage]\n    runs-on"},
 	}, "not the plan's gate jobs", "the gate passes without maps")
 }
 
@@ -142,6 +142,47 @@ func TestUnitCheckJobNames(t *testing.T) {
 		{"gate.yml", "name: 'local-machine · go-acceptance-packages'", "name: native acceptance"},
 		{"cloud.yml", "go test -run", "go vet -run"},
 	}, `go-acceptance-packages is named "native acceptance"`, "cloud.yml has no job that runs tests")
+}
+
+// The paths and names other files and tools read from the gate's jobs are
+// held exactly, each by the rule of the job that writes it.
+
+func TestUnitCheckCoverNamesHoldsTheCoveragePaths(t *testing.T) {
+	holds(t, RuleCoverNames, []breakage{
+		{"gate.yml", "path: cover/accept", "path: cover/acceptance"},
+		{"gate.yml", "path: cover/go-acceptance-packages", "path: cover/native"},
+	}, "product-feature-acceptance uploads no cover- artifact from cover/accept",
+		"go-acceptance-packages uploads no cover- artifact from cover/go-acceptance-packages")
+}
+
+func TestUnitCheckCapabilityProfilesRunHoldsTheRunDirectory(t *testing.T) {
+	holds(t, RuleCapabilityProfilesRun, []breakage{
+		{"gate.yml", "--capability-profile go-acceptance-packages --directory \"$RUNNER_TEMP/lab\"\n", "--capability-profile go-acceptance-packages --directory lab\n"},
+	}, `go-acceptance-packages does not run infraweave-lab with --directory "$RUNNER_TEMP/lab"`)
+}
+
+func TestUnitCheckGoCacheHoldsThePackNames(t *testing.T) {
+	holds(t, RuleGoCache, []breakage{
+		{"gate.yml", "          name: native\n", "          name: acceptance\n"},
+	}, `go-acceptance-packages packs its Go cache entries as "acceptance", not "native"`)
+}
+
+func TestUnitCheckFIPSFailClosedHoldsTheProgressDirectory(t *testing.T) {
+	holds(t, RuleFIPSFailClosed, []breakage{
+		{"gate.yml", "progress test/acceptance/out &", "progress out &"},
+	}, "no step suite runs each shard's capability profile")
+}
+
+func TestUnitCheckRecordsCollectedHoldsTheParityPattern(t *testing.T) {
+	holds(t, RuleRecordsCollected, []breakage{
+		{"gate.yml", "pattern: cover-local-machine-product-feature-acceptance-*", "pattern: cover-local-machine-product-feature-acceptance-core"},
+	}, "no parity job downloads cover-local-machine-product-feature-acceptance-*")
+}
+
+func TestUnitCheckOneGatingRunRefusesAnAutoMergeWorkflow(t *testing.T) {
+	holds(t, RuleOneGatingRun, []breakage{
+		{"auto-merge.yml", "", "on: workflow_dispatch\njobs: {}\n"},
+	}, "auto-merge.yml exists")
 }
 
 // Every rule has a broken fixture its test checks.
