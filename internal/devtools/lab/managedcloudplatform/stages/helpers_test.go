@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/ciidentity"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
@@ -23,23 +25,74 @@ const owner = "iw-lab-0123456789abcdef0123456789abcdef"
 // in another goroutine; a test that waits this long has failed.
 const wait = 10 * time.Second
 
+// changes broadcasts every change of a value tests wait on: each change
+// closes the channel waiters hold and hands out a new one.
+type changes struct {
+	ch chan struct{}
+}
+
+// changed returns the channel the next change closes; the caller holds
+// the lock of the value it watches.
+func (c *changes) changed() <-chan struct{} {
+	if c.ch == nil {
+		c.ch = make(chan struct{})
+	}
+	return c.ch
+}
+
+// notify closes the channel of the waiters; the caller holds the lock.
+func (c *changes) notify() {
+	if c.ch != nil {
+		close(c.ch)
+		c.ch = nil
+	}
+}
+
+// waitUntil waits for changes of a value until cond, read under lock,
+// holds, failing the test after wait.
+func waitUntil(t *testing.T, what string, mu *sync.Mutex, c *changes, cond func() bool) {
+	t.Helper()
+	timeout := time.After(wait)
+	for {
+		mu.Lock()
+		ok, next := cond(), c.changed()
+		mu.Unlock()
+		if ok {
+			return
+		}
+		select {
+		case <-next:
+		case <-timeout:
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+}
+
 // events is the order in which the run's providers and Terraform acted,
 // shared by the recorder and every counting provider.
 type events struct {
-	mu   sync.Mutex
-	list []string
+	mu      sync.Mutex
+	list    []string
+	changes changes
 }
 
 func (e *events) add(s string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.list = append(e.list, s)
+	e.changes.notify()
 }
 
 func (e *events) all() []string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return append([]string(nil), e.list...)
+}
+
+// waitFor waits until event has happened.
+func (e *events) waitFor(t *testing.T, event string) {
+	t.Helper()
+	waitUntil(t, event, &e.mu, &e.changes, func() bool { return slices.Contains(e.list, event) })
 }
 
 // started is one Terraform command the recorder started: its spec, and
@@ -97,31 +150,40 @@ func (r *recorder) verb(verb string) []started {
 	return out
 }
 
-// counting is a fake provider whose every Refresh is an event.
+// counting is a fake provider whose every Refresh is an event. With hold
+// set, a refresh that succeeds is recorded as started and then waits for
+// its context to end before it is recorded as ended.
 type counting struct {
 	*fake.Provider
 	events *events
+	hold   bool
 }
 
 func (c counting) Refresh(ctx context.Context) error {
 	err := c.Provider.Refresh(ctx)
 	if err != nil {
 		c.events.add("refresh " + c.ID() + " failed")
-	} else {
-		c.events.add("refresh " + c.ID())
+		return err //nolint:wrapcheck // the fake's own error
 	}
-	return err //nolint:wrapcheck // the fake's own error
+	c.events.add("refresh " + c.ID())
+	if c.hold {
+		<-ctx.Done()
+		c.events.add("refresh " + c.ID() + " ended")
+	}
+	return nil
 }
 
 // syncBuffer is the progress output, read while stages write it.
 type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+	mu      sync.Mutex
+	buf     bytes.Buffer
+	changes changes
 }
 
 func (b *syncBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	defer b.changes.notify()
 	return b.buf.Write(p) //nolint:wrapcheck // a buffer's write
 }
 
@@ -131,16 +193,10 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-// eventually waits until cond holds, failing the test after wait.
-func eventually(t *testing.T, what string, cond func() bool) {
+// waitFor waits until the output holds text.
+func (b *syncBuffer) waitFor(t *testing.T, text string) {
 	t.Helper()
-	deadline := time.Now().Add(wait)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
-		}
-		time.Sleep(time.Millisecond)
-	}
+	waitUntil(t, text, &b.mu, &b.changes, func() bool { return strings.Contains(b.buf.String(), text) })
 }
 
 // run is an engine over the fake cloud for the hosting environment
@@ -158,12 +214,15 @@ type run struct {
 
 func newRun(t *testing.T, clouds ...string) *run {
 	t.Helper()
+	// The fake providers fetch a token when a job's token endpoint is set;
+	// these tests never reach it.
+	t.Setenv(ciidentity.RequestURLVariable, "")
 	directory := t.TempDir()
 	fc := &fake.Cloud{Directory: t.TempDir()}
 	ev := &events{}
 	rec := &recorder{Terraform: &fake.Terraform{Cloud: fc}, events: ev, applies: make(chan string, 16)}
 	r := &run{cloud: fc, terraform: rec, providers: map[string]*fake.Provider{}, events: ev, progress: &syncBuffer{}}
-	var providers []provider.Provider
+	providers := make([]provider.Provider, 0, len(clouds))
 	r.stages = []Stage{hostingStage()}
 	for _, c := range clouds {
 		p := fake.New(c, fc)

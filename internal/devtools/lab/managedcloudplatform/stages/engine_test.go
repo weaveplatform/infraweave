@@ -15,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func TestUnitStageKeysFollowTheRunStateLayout(t *testing.T) {
@@ -52,7 +53,7 @@ func TestUnitCreateNeverAdoptsAnExistingDirectory(t *testing.T) {
 	if _, err := Create(directory, d, []Stage{hostingStage()}); !errors.Is(err, ErrAdopt) {
 		t.Fatalf("adopted an existing run directory: %v", err)
 	}
-	if raw, err := os.ReadFile(filepath.Join(directory, journal.File)); err != nil || string(raw) != string(earlier) {
+	if raw, err := repofiles.Read(t, filepath.Join(directory, journal.File)); err != nil || string(raw) != string(earlier) {
 		t.Errorf("the earlier journal changed: %q %v", raw, err)
 	}
 	entries, err := os.ReadDir(directory)
@@ -221,9 +222,7 @@ func TestUnitALongApplyReportsWhatItIsDoing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "a heartbeat naming the resource", func() bool {
-		return strings.Contains(r.progress.String(), "(module.workers.helm_release.workers: still creating)")
-	})
+	r.progress.waitFor(t, "(module.workers.helm_release.workers: still creating)")
 	release()
 	if err := <-done; err != nil {
 		t.Fatal(err)

@@ -34,6 +34,11 @@ func (e *Engine) KeepFresh(ctx context.Context) (stop func()) {
 			case <-ticker.C:
 			}
 			for _, p := range e.Providers {
+				// A tick and stop can be ready together and select picks
+				// either: no renewal starts once stop has been called.
+				if ctx.Err() != nil {
+					return
+				}
 				if err := p.Refresh(ctx); err != nil && ctx.Err() == nil && e.Progress != nil {
 					e.Progress.Line(p.ID(), "credential refresh failed, retried at the next refresh: "+err.Error())
 				}
