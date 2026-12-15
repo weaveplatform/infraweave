@@ -399,7 +399,7 @@ and records what the run requests and every rule it breaks under
 #### Concurrent total
 
 The three cloud hosting environments run at the same time, each behind
-its own approval, its own lab GitHub App and its own concurrency group,
+its own approval, its own test GitHub App and its own concurrency group,
 so three deployments and nine worker clusters can exist together. With
 the committed bounds the totals on each cloud are three times the
 per-run bounds:
