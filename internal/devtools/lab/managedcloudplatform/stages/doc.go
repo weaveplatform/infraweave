@@ -13,7 +13,12 @@
 // stage that fails or is interrupted stays applying, so its teardown
 // reads it back. The store receives the stage's variables before
 // init and, on the local backend, its state after every apply, and a copy
-// that fails fails the stage. Each runs a
+// that fails fails the stage. Engine.Check refuses, before a teardown
+// destroys anything, a stage whose state or variables name another owner,
+// and Engine.Destroy initializes a stage from its directory, which a fresh
+// process rebuilt from the store holds, skips one never applied or empty,
+// destroys the rest once their owner is verified and saves a local
+// stage's state after the destroy. Each runs a
 // function per cloud with at most the bound's parallelism, lets every
 // started cloud finish after another fails and starts none once the run is
 // cancelled. Engine.Output reads another output of an applied stage.
