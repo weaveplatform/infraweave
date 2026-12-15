@@ -48,7 +48,8 @@ its own.
 | `azure` | `test/lab/hosting-environments/azure/cross-cloud-workers.yaml` | `managed-cloud-platform` | not built |
 | `gcp` | `test/lab/hosting-environments/gcp/cross-cloud-workers.yaml` | `managed-cloud-platform` | not built |
 
-The capability profile files exist; `infraweave-lab` registers no
+The capability profile files and each hosting environment's
+`environment.yaml` exist; `infraweave-lab` registers no
 `managed-cloud-platform` provisioner yet, so none of them runs.
 
 ## Run trigger cadence
@@ -85,11 +86,15 @@ parallel job partitions, so no pull request runs them.
 ## Provisioned test infrastructure and prerequisites
 
 [`managed-cloud-platform`](provisioned-test-infrastructure.md#managed-cloud-platform),
-which applies the capability profile file's `terraformRoots`: the
-hosting environment's `test/terraform/cloud/<cloud>` deployment, then the
-three worker pool clouds' `test/terraform/cloud/workers/<cloud>` roots.
-The capability profile file's bounds cap what a reviewer approves before
-billable provisioning:
+which applies the roots of the hosting environment's `environment.yaml`
+in order: `test/terraform/local-docker-services` for the runner's
+services, the hosting environment's `test/terraform/cloud/<cloud>`
+deployment, then each worker pool cloud's
+`test/terraform/cloud/workers/<cloud>/cluster` and `deployment` roots.
+The capability profile file names none of them. The bounds in
+`environment.yaml` cap what a reviewer approves before billable
+provisioning, and
+`TestUnitCloudHostingEnvironmentsKeepTheApprovedBounds` pins them:
 
 | Bound | Value |
 |---|---|

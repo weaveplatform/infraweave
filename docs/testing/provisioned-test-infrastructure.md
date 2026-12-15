@@ -2,7 +2,8 @@
 
 What `infraweave-lab` stands up before tests run. Each capability profile
 file names one value in `provisionedTestInfrastructure` and the Terraform
-roots it applies in `terraformRoots`; each value is a package under
+roots it applies in `terraformRoots`, or, for `managed-cloud-platform`,
+its hosting environment's `environment.yaml` names them; each value is a package under
 `internal/devtools/lab`, registered in `infraweave-lab`'s registry. This
 page says, for each value, what it stands up, from which Terraform root,
 and how it is removed. The pages of the capability profiles that run on
@@ -101,12 +102,60 @@ deployment, with the runner's Dex behind the run's tunnel as the
 deployment's identity provider. Not runnable yet: `infraweave-lab`
 registers no provisioner for it.
 
-**Terraform roots.** `test/terraform/cloud/<cloud>` for the hosting
-environment's deployment (`test/terraform/cloud/aws`,
-`test/terraform/cloud/azure`, `test/terraform/cloud/gcp`), then
-`test/terraform/cloud/workers/<cloud>/cluster` and
-`test/terraform/cloud/workers/<cloud>/deployment` for each worker pool
-cloud, and `test/terraform/local-docker-services` for Dex alone.
+**Terraform roots.** In the order a run applies them, each under its
+role in `environment.yaml`: `test/terraform/local-docker-services`
+(`runner-services`, for Dex alone), `test/terraform/cloud/<cloud>` for
+the hosting environment's deployment (`hosting-deployment`:
+`test/terraform/cloud/aws`, `test/terraform/cloud/azure` or
+`test/terraform/cloud/gcp`), then for each worker pool cloud
+`test/terraform/cloud/workers/<cloud>/cluster` (`worker-cluster`) before
+`test/terraform/cloud/workers/<cloud>/deployment`
+(`worker-pool-deployment`).
+
+**Files.** The hosting environment's `environment.yaml` describes the
+one deployment; each capability profile file beside it says only what to
+test, and the catalogue gives it the environment's roots, worker pool
+clouds and bounds
+([format](infraweave-lab.md#hosting-environment-files)):
+
+```yaml
+# test/lab/hosting-environments/aws/environment.yaml
+managedCloudPlatform:
+  roots:
+    - role: runner-services
+      path: test/terraform/local-docker-services
+    - role: hosting-deployment
+      path: test/terraform/cloud/aws
+    - role: worker-cluster
+      workerPoolCloud: aws
+      path: test/terraform/cloud/workers/aws/cluster
+    - role: worker-pool-deployment
+      workerPoolCloud: aws
+      path: test/terraform/cloud/workers/aws/deployment
+    # ... worker-cluster and worker-pool-deployment of azure, then of gcp
+  workerPoolClouds: [aws, azure, gcp]
+  bounds:
+    parallelism: 3
+    ttlMinutes: 300
+    vcpus: 16
+    poolCapacity: 4
+    provisionSeconds: 3600
+    readinessSeconds: 900
+    cleanupSeconds: 3600
+  capabilityProfiles:
+    - cross-cloud-workers
+  prerequisites:
+    - name: github-app
+```
+
+```yaml
+# test/lab/hosting-environments/aws/cross-cloud-workers.yaml
+runTriggerCadence: weekly-if-changed
+target: process
+provisionedTestInfrastructure: managed-cloud-platform
+gherkinPlacement: cross-cloud-workers
+gherkinFeaturePath: features/workers/cross_cloud_workers.feature
+```
 
 **Removed by.** Every exit path, per cloud and in parallel, copies out
 coverage, then destroys `deployment/`, then `cluster/`, then reads back
@@ -168,7 +217,7 @@ taggable resource carries `io.infraweave.lab.owner` and <!-- vocabulary:allow --
   `managed-cloud-platform`, which admits `main` and `cloud-run/*`. No key
   is stored.
 - **Inputs.** The `WORKERS_<CLOUD>_*` secrets, which name the account and
-  hold no credential.
+  hold no credential; [Inputs](#inputs) gives the inputs file's keys.
 - **Published artifacts.** The worker artifacts and the server image,
   built with `-cover`, from `worker-artifacts.yml` and `server-image.yml`'s
   run of the commit on `main`, or the latest successful one.
@@ -176,6 +225,86 @@ taggable resource carries `io.infraweave.lab.owner` and <!-- vocabulary:allow --
   container, from `test/terraform/local-docker-services`, which the run's
   `cloudflared` tunnel exposes. The cloud deployment trusts that issuer
   for onboarding. No cloud root runs Dex.
+
+### Inputs
+
+Each cloud's inputs file is the secret `WORKERS_<CLOUD>_INPUTS`, which a
+run writes to a file only its owner may read and names with
+`--cloud-inputs <cloud>=<path>`. A run hosted on one cloud reads all
+three: it attaches a worker cluster on each. The file is a JSON object of
+at most 64 KiB, holds no private key, and names accounts but no
+credential. Its keys:
+
+| Key | Holds | The tool refuses or sets |
+|---|---|---|
+| `cloud` | the cloud's identifiers, by the provider's key names (aws: `account_id`, `region`, optionally `lab_zone_id`; azure: `tenant_id`, `subscription_id`, `location`; gcp: `project_id`, `project_number`, `location`, optionally `lab_dns_managed_zone`) | an unknown, missing or malformed identifier, by key |
+| `cluster` | the worker cluster root's variables | sets `ownership`, `cloud` and `cluster_stage` |
+| `deployment` | the worker pool deployment root's variables, with at least one pool of `capacity` 1 or more and mode `Managed`, `Existing` or `Public` | sets `ownership`, `cloud`, `cluster_stage`, `server`, `module_revision` and `artifacts`, and a `Managed` pool's `account` and `space`, which onboarding supplies |
+| `setup` | optional: `pool_credentials`, the absolute path of a private file of at most 16 KiB for each `Existing` and `Public` pool, whose Secret the run creates in `deployment.namespace` | anything else; the controller's key comes from onboarding |
+| `hosting` | on the hosting environment's own cloud alone: the hosting deployment root's variables, and the zone the domain lives in (`zone_name` on aws and gcp, `dns_zone.name` on azure) | sets `ownership`, `operator_keys`, `image`, `domain_name`, `idp` and `idp_image`; refused on every other cloud |
+
+`cluster.cluster` and `deployment.cluster` describe one cluster. In
+`create` mode neither names it: the tool names it `<name prefix><short
+ID>`, the short ID being the first 10 hexadecimal digits of the SHA-256
+of the run's owner. In `existing` mode both name the adopted cluster and
+its `existing_id`. The hosting deployment's domain is `<short ID>.<zone>`.
+Errors name the key and the rule, never a value.
+
+Redacted examples, as each cloud's file looks on the cloud that hosts the
+deployment; on the other clouds the file has no `hosting` key:
+
+```json
+{
+  "cloud": {"account_id": "<account>", "region": "eu-west-1"},
+  "cluster": {
+    "cluster": {"mode": "create", "kubernetes_version": "1.33"},
+    "network": {"mode": "create", "create": {"vpc_cidr": "10.40.0.0/16", "availability_zones": ["eu-west-1a", "eu-west-1b"]},
+                "api_access": {"private": false, "authorized_cidrs": ["0.0.0.0/0"]}},
+    "stage_scope": {"name_prefix": "iw-workers-", "iam_path": "/infraweave-workers/", "permissions_boundary": "<arn>"}
+  },
+  "deployment": {
+    "cluster": {"mode": "create", "kubernetes_version": "1.33"},
+    "namespace": {"name": "infraweave-workers", "setup_owned": true},
+    "pools": [{"resource_name": "stable", "mode": "Managed", "capacity": 1, "credentials_ref": "stable-credentials"}]
+  },
+  "hosting": {"region": "eu-west-1", "route53_zone_id": "<zone ID>", "zone_name": "infraweave-lab.weaveplatform.run",
+              "landing_zone_role_arn": "<arn>"}
+}
+```
+
+```json
+{
+  "cloud": {"tenant_id": "<tenant>", "subscription_id": "<subscription>", "location": "westeurope"},
+  "cluster": {"cluster": {"mode": "create", "kubernetes_version": "1.33"}, "network": {"mode": "create"}},
+  "deployment": {
+    "cluster": {"mode": "create", "kubernetes_version": "1.33"},
+    "pools": [{"resource_name": "stable", "mode": "Managed", "capacity": 1, "credentials_ref": "stable-credentials"}]
+  },
+  "hosting": {"subscription_id": "<subscription>", "location": "westeurope", "resource_group_name": "<group>",
+              "dns_zone": {"name": "<zone name>", "resource_group_name": "<group>"}}
+}
+```
+
+```json
+{
+  "cloud": {"project_id": "<project>", "project_number": "<number>", "location": "europe-west1"},
+  "cluster": {"cluster": {"mode": "create", "kubernetes_version": "1.33"}, "network": {"mode": "create"}},
+  "deployment": {
+    "cluster": {"mode": "create", "kubernetes_version": "1.33"},
+    "pools": [{"resource_name": "stable", "mode": "Managed", "capacity": 1, "credentials_ref": "stable-credentials"}]
+  },
+  "hosting": {"project_id": "<project>", "region": "europe-west1", "dns_managed_zone": "<zone>", "zone_name": "<zone name>"}
+}
+```
+
+A run also pins its release afresh: `--worker-artifacts`, the
+`worker-artifacts.json` that `worker-artifacts.yml` published (schema 1, a
+40-hex `revision`, the controller, bootstrap and runner images pinned by
+`@sha256`, and an `oci://` chart with its version, digest and SHA-256),
+whose `revision`, images and chart the pool deployments take as
+`artifacts`; `--server-image`, the server image pinned by `@sha256`; and
+the checkout's `HEAD`, the pool deployments' `module_revision`. Every
+problem with them is reported together.
 
 ### Identity provider
 
@@ -209,6 +338,58 @@ teardown destroys the services root. The PostgreSQL, object store and
 Gitea containers the services root also starts go unused on a cloud run.
 `TestAccIdentityProviderServesDiscoveryThroughItsFront` proves the order
 with a real Dex container and a stand-in tunnel on loopback.
+
+### What every cloud run needs outside the clouds
+
+- **The test GitHub App of its hosting environment.** Every cloud run
+  clones its source repository through that App, so the App must be set
+  up (`infraweave-lab app check` passes), installed on the test
+  organization with access to all its repositories, since a run creates
+  its own, and parked: its webhook at its parked URL, leased by no run.
+  Each platform hosting environment has its own App, and so its own
+  webhook and lease: the three cloud hosting environments run at the
+  same time, and only two runs of the same one must never overlap, which
+  the workflow's one concurrency group per hosting environment ensures.
+  The run reads the App from `LAB_GITHUB_APP_ID`,
+  `LAB_GITHUB_APP_PRIVATE_KEY`, `LAB_GITHUB_HOOK_READY` and
+  `LAB_GITHUB_HOOK_PARKED_URL`, which its job sets from the hosting
+  environment's `…_<CLOUD>` secrets; [bootstrap](bootstrap.md#runbook)
+  says how each App is created. Preflight proves the lease free when the
+  run starts; it cannot reserve it.
+- **The gitlab.com token**, `LAB_GITLAB_TOKEN` for the group
+  `LAB_GITLAB_GROUP`, where a selected capability profile uses it; its
+  `environment.yaml` names `gitlab-token` among the prerequisites of the
+  profiles that do.
+
+A prerequisite the environment names with no check is a problem, never
+a pass.
+
+### What a reviewer sees before approving
+
+[`infraweave-lab preflight`](infraweave-lab.md#infraweave-lab-preflight)
+runs before the approval of a billable run and writes `review.json`,
+which the workflow uploads. It names the hosting environment, its
+`environment.yaml` digest and bounds, the release pins (the module
+revision, the worker artifacts' revision and the server image), and the
+verdict of every check: each tool, each worker pool cloud's roots,
+inputs, credentials, vCPU quota and cluster, the run state store, the test DNS
+zone and each prerequisite, `ok` or the problem, and whether all passed.
+It reports every problem at once and never skips a cloud; a cloud that
+cannot answer is a problem, never a pass. The repository is public, so
+the review carries no account, subscription or project identifier, no
+organization login, no group path and no hook URL: each is replaced by
+its name in brackets.
+
+### When a run's machine dies
+
+A CI machine that dies takes the run directory with it, journals
+included. The reaper takes the run's cloud resources and its source
+repository once the workflow run has ended. Nothing parks the test
+GitHub App's webhook without a person: the next run's preflight finds
+it leased and prints how to park it. When no run of the same hosting
+environment is in flight, `infraweave-lab app restore --parked`, given
+that App's variables, parks it and reads it back; parking under a live
+run sends that run's deliveries to the parked URL.
 
 ### What the tool asks aws
 

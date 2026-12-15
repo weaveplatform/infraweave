@@ -154,11 +154,14 @@ type Definition struct {
 	ProvisionedTestInfrastructure Infrastructure `yaml:"provisionedTestInfrastructure"`
 	// TerraformRoots are the Terraform root directories, relative to the
 	// repository, that the run applies; a change under one selects the
-	// definition.
+	// definition. A managed cloud platform profile's file names none: the
+	// catalogue fills them, every root path of its environment.yaml in
+	// order.
 	TerraformRoots []string `yaml:"terraformRoots,omitempty"`
-	// WorkerPoolClouds and Bounds are set together, by a managed cloud
-	// definition only, whose worker pool clouds are every cloud: each one's
-	// pools attach to the platform, whichever cloud hosts it.
+	// WorkerPoolClouds and Bounds are those of a managed cloud platform
+	// profile's environment.yaml, which the catalogue fills; no capability
+	// profile file names them, so the keys exist only to refuse them with
+	// a reason.
 	WorkerPoolClouds []string `yaml:"workerPoolClouds,omitempty"`
 	Bounds           *Bounds  `yaml:"bounds,omitempty"`
 	// OptionalVersionControlProviders names the providers whose missing
@@ -166,7 +169,10 @@ type Definition struct {
 	// provider is required. A provider is named as its
 	// @version-control-provider: tag's suffix, such as bitbucket-data-center.
 	OptionalVersionControlProviders []string `yaml:"optionalVersionControlProviders,omitempty"`
-	// Digest is the SHA-256 of the file, which a deployment journal records.
+	// Digest is the SHA-256 of the file, which a deployment journal
+	// records. A managed cloud platform profile's digest covers its file's
+	// bytes followed by its environment.yaml's, so a change of the bounds a
+	// reviewer approved changes the digest a run journals.
 	Digest string `yaml:"-"`
 }
 
@@ -190,8 +196,8 @@ func SplitID(id string) (hostingEnvironment, name string) {
 	return "", id
 }
 
-// Bounds are the resource, cost and time limits of a managed cloud
-// definition.
+// Bounds are the resource, cost and time limits of a hosting
+// environment's managed cloud platform.
 type Bounds struct {
 	Parallelism      int `yaml:"parallelism"`
 	TTLMinutes       int `yaml:"ttlMinutes"`
@@ -202,20 +208,8 @@ type Bounds struct {
 	CleanupSeconds   int `yaml:"cleanupSeconds"`
 }
 
-// RootRole is what a managed cloud platform's Terraform root stands up.
-type RootRole string
-
-// The managed cloud platform's root roles: the runner's services, the one
-// hosting deployment, and a worker cluster and its pool deployment on each
-// worker pool cloud.
-const (
-	RootRunnerServices       RootRole = "runner-services"
-	RootHostingDeployment    RootRole = "hosting-deployment"
-	RootWorkerCluster        RootRole = "worker-cluster"
-	RootWorkerPoolDeployment RootRole = "worker-pool-deployment"
-)
-
-// Limit is the inclusive range a definition may request for one bound.
+// Limit is the inclusive range an environment.yaml may request for one
+// bound.
 type Limit struct {
 	Bound    string
 	Low      int
@@ -311,20 +305,23 @@ func (d Definition) validate(p *Placement) error {
 	if err := distinct("optional version control provider", d.OptionalVersionControlProviders, providerName); err != nil {
 		return err
 	}
-	if err := d.validateRoots(); err != nil {
-		return err
-	}
-	return d.validateClouds()
+	return d.validateRoots()
 }
 
 // validateInfrastructure holds the provisioned test infrastructure to the
-// hosting environment and the worker pool clouds: a managed cloud platform
-// runs in a cloud hosting environment with worker pools on every cloud, so
-// a profile proves its host with pools on all of them; every other
-// infrastructure runs on the local machine with none.
+// hosting environment: a managed cloud platform runs in a cloud hosting
+// environment, whose environment.yaml supplies its roots, worker pool
+// clouds and bounds, and every other infrastructure runs on the local
+// machine. No capability profile file names worker pool clouds or bounds:
+// they are what a reviewer approves for the hosting environment's one
+// deployment, which every profile on it shares.
 func (d Definition) validateInfrastructure() error {
 	if !slices.Contains(Infrastructures, d.ProvisionedTestInfrastructure) {
 		return fmt.Errorf("%w: provisionedTestInfrastructure %q is not a provisioned test infrastructure", ErrInvalidDefinition, d.ProvisionedTestInfrastructure)
+	}
+	if len(d.WorkerPoolClouds) > 0 || d.Bounds != nil {
+		return fmt.Errorf("%w: workerPoolClouds and bounds belong to a cloud hosting environment's %s, not a capability profile file",
+			ErrInvalidDefinition, EnvironmentFile)
 	}
 	if d.ProvisionedTestInfrastructure != InfrastructureManagedCloudPlatform {
 		if d.HostingEnvironment != HostingEnvironmentLocalMachine {
@@ -334,14 +331,6 @@ func (d Definition) validateInfrastructure() error {
 				d.ProvisionedTestInfrastructure,
 				HostingEnvironmentLocalMachine,
 				d.HostingEnvironment,
-			)
-		}
-		if len(d.WorkerPoolClouds) != 0 {
-			return fmt.Errorf(
-				"%w: provisionedTestInfrastructure %s does not match worker pool clouds %v",
-				ErrInvalidDefinition,
-				d.ProvisionedTestInfrastructure,
-				d.WorkerPoolClouds,
 			)
 		}
 		return nil
@@ -354,8 +343,9 @@ func (d Definition) validateInfrastructure() error {
 			d.HostingEnvironment,
 		)
 	}
-	if !slices.Equal(d.WorkerPoolClouds, WorkerPoolClouds) {
-		return fmt.Errorf("%w: provisionedTestInfrastructure %s does not match worker pool clouds %v", ErrInvalidDefinition, d.ProvisionedTestInfrastructure, d.WorkerPoolClouds)
+	if len(d.TerraformRoots) > 0 {
+		return fmt.Errorf("%w: terraformRoots of provisionedTestInfrastructure %s are the roots of %s",
+			ErrInvalidDefinition, d.ProvisionedTestInfrastructure, EnvironmentFile)
 	}
 	return nil
 }
@@ -386,10 +376,10 @@ func (d Definition) validatePlacement(p *Placement) error {
 
 // validatePackages holds a definition that runs go-packages to its
 // provisioned test infrastructure alone: the packages run on the runner's
-// Docker, and no placement, tag, feature, root or cloud selects them.
+// Docker, and no placement, tag, feature or root selects them.
 func (s Definition) validatePackages() error {
 	selected := s.Target != "" || s.GherkinPlacement != "" || s.GherkinTagExpression != "" || s.GherkinFeaturePath != "" ||
-		len(s.TerraformRoots) > 0 || len(s.WorkerPoolClouds) > 0 || s.Bounds != nil || len(s.OptionalVersionControlProviders) > 0
+		len(s.TerraformRoots) > 0 || len(s.OptionalVersionControlProviders) > 0
 	if s.ProvisionedTestInfrastructure != InfrastructureLocalTestcontainers || selected {
 		return fmt.Errorf(
 			"%w: a definition that runs %s names provisionedTestInfrastructure %s and nothing else",
@@ -410,26 +400,6 @@ func (s Definition) validateRoots() error {
 	for i, r := range s.TerraformRoots {
 		if path.Clean(r) != r || !strings.HasPrefix(r, TerraformRootsDirectory+"/") || slices.Contains(s.TerraformRoots[:i], r) {
 			return fmt.Errorf("%w: root %q is not a distinct, clean directory under %s", ErrInvalidDefinition, r, TerraformRootsDirectory)
-		}
-	}
-	return nil
-}
-
-// validateClouds holds a managed cloud platform profile's bounds to Limits;
-// validateInfrastructure has already held its clouds to every cloud.
-func (s Definition) validateClouds() error {
-	if len(s.WorkerPoolClouds) == 0 {
-		if s.Bounds != nil {
-			return fmt.Errorf("%w: bounds belong to a suite with clouds", ErrInvalidDefinition)
-		}
-		return nil
-	}
-	if s.Bounds == nil {
-		return fmt.Errorf("%w: a suite with clouds declares every resource, cost and time bound", ErrInvalidDefinition)
-	}
-	for _, l := range Limits {
-		if v := l.selected(s.Bounds); v < l.Low || v > l.High {
-			return fmt.Errorf("%w: bound %s is %d, outside %d..%d", ErrInvalidDefinition, l.Bound, v, l.Low, l.High)
 		}
 	}
 	return nil

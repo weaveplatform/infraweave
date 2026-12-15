@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -256,5 +257,39 @@ func TestUnitAppHookCannotAcquireAnotherTemporaryOwner(t *testing.T) {
 	got, err := repofiles.Read(t, prior)
 	if err != nil || string(got) != string(original) {
 		t.Fatal("acquisition changed the prior owner's journal")
+	}
+}
+
+// stuckHooks accepts every Patch and keeps its configuration.
+type stuckHooks struct{ hookFixture }
+
+func (s *stuckHooks) Patch(_ context.Context, v HookConfig) error {
+	s.patches = append(s.patches, v)
+	return nil
+}
+
+func TestUnitParkPatchesTheHookAndReadsItBack(t *testing.T) {
+	f := &hookFixture{current: HookConfig{URL: temporaryHook, ContentType: "json", InsecureSSL: "0"}}
+	if err := Park(t.Context(), f, parkedHook); err != nil || f.current != parkedHook || len(f.patches) != 1 {
+		t.Fatalf("Park = %v; the hook is %+v after %d patches", err, f.current, len(f.patches))
+	}
+	if err := Park(t.Context(), f, HookConfig{URL: "http://parked.example.com/hook", ContentType: "json", InsecureSSL: "0"}); !errors.Is(err, ErrHook) || len(f.patches) != 1 {
+		t.Errorf("an invalid parked configuration: %v after %d patches", err, len(f.patches))
+	}
+	f.lose = true
+	if err := Park(t.Context(), f, parkedHook); err == nil {
+		t.Error("a failed Patch parks")
+	}
+	f.getErr = true
+	if err := Park(t.Context(), f, parkedHook); err == nil {
+		t.Error("an unread hook parks")
+	}
+}
+
+func TestUnitParkFailsWhenTheLiveHookStillDiffers(t *testing.T) {
+	s := &stuckHooks{hookFixture{current: HookConfig{URL: temporaryHook, ContentType: "json", InsecureSSL: "0"}}}
+	err := Park(t.Context(), s, parkedHook)
+	if !errors.Is(err, ErrHook) || !strings.Contains(err.Error(), "still differs") || len(s.patches) != 1 {
+		t.Errorf("Park = %v after %d patches", err, len(s.patches))
 	}
 }

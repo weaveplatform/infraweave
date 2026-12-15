@@ -333,6 +333,8 @@ func TestUnitRunRefusesWhatCannotStart(t *testing.T) {
 		{outside, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}, "holds the go.mod of " + acceptancerun.Module},
 		{tl, []string{"run"}, `--hosting-environment "" is none of the hosting environments local-machine, aws, azure, gcp`},
 		{tl, []string{"run", "core"}, "unknown command \"core\""},
+		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--server-image", "x@sha256:" + strings.Repeat("a", 64)}, "--server-image is for a run on managed-cloud-platform; local-testcontainers reads none of it"},
+		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--cloud-inputs", "aws=/a.json"}, "--cloud-inputs is for a run on managed-cloud-platform"},
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--config", filepath.Join(t.TempDir(), "missing.yaml")}, "config"},
 	} {
 		if _, errOut, code := runWith(t, tc.tools, tc.args...); code != 1 || !strings.Contains(errOut, tc.want) {

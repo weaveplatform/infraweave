@@ -18,9 +18,16 @@
 // non-placing is an error (TestUnitEveryGherkinTagIsPlaced). Every
 // definition placed in a capability profile tag group carries its name.
 // Each definition names its target, its platform, the Terraform roots it
-// applies, its gherkin placement and tag expression, its feature path, and
-// for a cross-cloud workers definition its worker pool clouds and bounds
-// within Limits. The placement parallel-job-partitions runs every
+// applies, its gherkin placement and tag expression and its feature path.
+// A cloud hosting environment's environment.yaml is an Environment: its
+// ManagedCloudPlatform holds the roots by RootRole in the order a run
+// applies them, the worker pool clouds, the bounds within Limits, the
+// capability profiles that run on its one deployment, every
+// managed-cloud-platform file of its directory, and the Prerequisites a
+// run needs outside the clouds, github-app for every run. A
+// managed-cloud-platform file names no roots, clouds or bounds: the
+// catalogue fills them from its environment, and its Digest covers both
+// files. The placement parallel-job-partitions runs every
 // parallel job partition, one CI job each. A platform that runs entirely on
 // the runner (local-testcontainers, local-docker-services, local-k3s-cluster) is runner-local: only
 // such a definition runs on a pull request. A definition that runs

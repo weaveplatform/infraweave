@@ -15,6 +15,27 @@
 // issuer, and Stop stops the tunnel and the front; the run's teardown
 // destroys the services root.
 //
+// Preflight is the managed cloud platform's preflight: Review runs every
+// check of a run before anything billable is applied and reports every
+// problem at once, never skipping a cloud. It checks that the hosting
+// environment's environment.yaml has a managed cloud platform and its
+// cloud a provider; every root's committed versions.tf and
+// .terraform.lock.hcl below Root; the Terraform release test/deps pins
+// and each provider's tools on the PATH; the release pins; each worker
+// pool cloud's inputs, then its credentials, then its vCPU quota against
+// the bounds and its cluster, absent in create mode and ready in
+// existing mode; the run state store; the lab zone of the hosting cloud's
+// inputs; and every prerequisite outside the clouds the selected
+// capability profiles require. A provider that cannot answer is a
+// problem, never a pass. Preflight writes the review, redacted, as
+// review.json, prints each problem and fails with ErrPreflight.
+//
+// The prerequisites are GitHubApp, the hosting environment's lab GitHub
+// App: set up, installed on the lab organization for every repository,
+// and with its webhook parked, compared by the hosted github provider's
+// Parked; and GitLabToken, the gitlab.com group's token. Neither ever
+// parks a webhook: a leased one is a person's to park.
+//
 // # Input and output
 //
 // Below the run directory it writes tunnel/, the quick tunnel's session,
@@ -24,11 +45,25 @@
 // its owner alone. The front listens on a free loopback port; discovery
 // is read over HTTPS through the tunnel.
 //
+// Preflight reads the environment.yaml of the run's hosting environment,
+// the private inputs files and worker-artifacts.json its Settings name,
+// the checkout's HEAD through git, and the prerequisites' variables
+// through Getenv: LAB_GITHUB_ORGANIZATION, LAB_GITHUB_ADMIN_TOKEN,
+// LAB_GITHUB_APP_ID, LAB_GITHUB_APP_PRIVATE_KEY, LAB_GITHUB_HOOK_READY,
+// LAB_GITHUB_HOOK_PARKED_URL, LAB_GITLAB_GROUP and LAB_GITLAB_TOKEN. It
+// reaches each cloud through its provider, the GitHub API as the App, the
+// GitLab API with the token and DNS for the zone, and writes review.json
+// in the run directory. The review and every problem it prints carry no
+// account identifier, organization login, group path or hook URL.
+//
 // # Dependencies
 //
 // internal/devtools/lab's localdockerservices for the services root,
 // tunnel for the quick tunnel, pki for the run's CA, command for the
-// runner of Terraform and Docker, evidence for private files, and
-// deployedserver for the lab's Dex client and user; test/deps for Dex's
-// image pin.
+// runner of Terraform and Docker, evidence for private files and
+// redaction, and deployedserver for the lab's Dex client and user;
+// inputs, provider, terraform, journal and acceptancerun for preflight's
+// checks, hostedvcsproviders/github for the lease comparison, and
+// test/lab/githubapp and test/lab/capabilityprofile for the App and the
+// environment; test/deps for Dex's image and Terraform's pins.
 package managedcloudplatform

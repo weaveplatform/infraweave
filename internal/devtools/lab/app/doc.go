@@ -1,7 +1,7 @@
 // Package app is infraweave-lab's app command: the operator's one-time
 // setup of the GitHub lab's dedicated App, the check a run makes before it
 // provisions anything, and the restore of every hook a failed run left
-// leased.
+// leased, from its journals or, when none survive, by parking it.
 //
 // NewCommand returns app with its secret, check and restore subcommands,
 // each a call into test/lab/githubapp. Every error a subcommand returns is
@@ -15,9 +15,10 @@
 // App ID and private key from INFRAWEAVE_TEST_VCS_USER and
 // INFRAWEAVE_TEST_VCS_TOKEN, and check reads LAB_GITHUB_APP_ID,
 // LAB_GITHUB_APP_PRIVATE_KEY, LAB_GITHUB_HOOK_READY and
-// LAB_GITHUB_HOOK_PARKED_URL. secret writes a new private file and prints
-// public metadata; restore reaches the GitHub API through the client
-// hooks builds.
+// LAB_GITHUB_HOOK_PARKED_URL; restore --parked reads LAB_GITHUB_APP_ID,
+// LAB_GITHUB_APP_PRIVATE_KEY and LAB_GITHUB_HOOK_PARKED_URL. secret
+// writes a new private file and prints public metadata; restore reaches
+// the GitHub API through the client hooks builds.
 //
 // # Dependencies
 //

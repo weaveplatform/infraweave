@@ -1,25 +1,8 @@
 # The platform hosted on gcp, with every managed cloud's worker pools
-# registered with it at once. The bounds cap what a reviewer approves
-# before billable provisioning.
+# registered with it at once. Its roots, worker pool clouds and bounds are
+# those of environment.yaml beside it.
 runTriggerCadence: weekly-if-changed
 target: process
 provisionedTestInfrastructure: managed-cloud-platform
-terraformRoots:
-  - test/terraform/cloud/gcp
-  - test/terraform/cloud/workers/aws
-  - test/terraform/cloud/workers/azure
-  - test/terraform/cloud/workers/gcp
 gherkinPlacement: cross-cloud-workers
 gherkinFeaturePath: features/workers/cross_cloud_workers.feature
-workerPoolClouds:
-  - aws
-  - azure
-  - gcp
-bounds:
-  parallelism: 3
-  ttlMinutes: 300
-  vcpus: 16
-  poolCapacity: 4
-  provisionSeconds: 3600
-  readinessSeconds: 900
-  cleanupSeconds: 3600

@@ -1,9 +1,11 @@
 name: go | local-machine · vcs-provider-integration
 
 # Each night on main, every version control provider against its real
-# service, when something vcs-provider-integration covers changed since
-# the last nightly pass: a covered package, a @vcs-provider-integration
-# feature, the capability profile file or a provider's root. A dispatched
+# service, when an input of vcs-provider-integration changed since the
+# last nightly pass: infraweave-lab changed derives them from the
+# capability profile file, its providers' roots, the features it runs,
+# what its test binary, its provisioned test infrastructure and the
+# shipped binaries link, and what main recorded it reading. A dispatched
 # run always runs. Each version control provider is one leg calling
 # infraweave-lab run --hosting-environment local-machine
 # --capability-profile vcs-provider-integration --version-control-provider
@@ -90,9 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/bin/infraweave-lab" changed --workflow vcs-provider-integration.yml --job 'local-machine · vcs-provider-integration' \
-            --packages ./internal/vcs/... --packages ./internal/devtools/lab/hostedvcsproviders/... \
-            --packages ./test/acceptance/internal/steps/vcs/... --packages ./test/lab/vcslive/... \
-            --paths test/acceptance/features/vcs/,test/lab/hosting-environments/local-machine/vcs-provider-integration.yaml,test/terraform/hosted-vcs-providers/ \
+            --hosting-environment local-machine --capability-profile vcs-provider-integration \
             --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The provider job's matrix: one leg per version control provider the

@@ -733,3 +733,11 @@ func TestUnitThePasswordFormIsTheFirstForm(t *testing.T) {
 		}
 	}
 }
+
+// The organization's slug is iwlab- and the owner's short ID, as every
+// earlier run created it, so offboarding still finds it.
+func TestUnitOrganizationSlugIsTheOwnersShortID(t *testing.T) {
+	if got := OrganizationSlug(testOwner); got != "iwlab-4f27ed7b8e" {
+		t.Errorf("OrganizationSlug = %q, want iwlab-4f27ed7b8e", got)
+	}
+}

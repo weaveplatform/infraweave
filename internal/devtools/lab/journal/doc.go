@@ -6,9 +6,11 @@
 //
 // NewOwner makes a run's owner, iw-lab- and 32 hexadecimal digits, and
 // CheckOwner refuses any other shape before an owner reaches a cleanup
-// filter. Journal serialises a managed cloud run's concurrent stage
-// updates and writes each at once, sending each to its Mirror when one
-// is set. Decode reads a journal a run-state store kept.
+// filter. ShortID, the first 10 hexadecimal digits of the owner's SHA-256,
+// names what a run derives from its owner. Journal serialises a managed
+// cloud run's concurrent stage updates and writes each at once, sending
+// each to its Mirror when one is set. Decode reads a journal a run-state
+// store kept.
 //
 // # Input and output
 //
