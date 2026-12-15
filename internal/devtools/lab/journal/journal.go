@@ -374,6 +374,26 @@ func Create(directory string, d *Deployment) (*Journal, error) {
 	return &Journal{directory: directory, value: d}, nil
 }
 
+// Open returns the journal in directory, refusing what Read refuses, for
+// updates, such as a teardown's record of what it removed.
+func Open(directory string) (*Journal, error) {
+	d, err := Read(directory)
+	if err != nil {
+		return nil, err
+	}
+	return &Journal{directory: directory, value: d}, nil
+}
+
+// Value is a copy of the journal as it stands, for reading.
+func (j *Journal) Value() *Deployment {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	raw, _ := json.Marshal(j.value) //nolint:errchkjson // a journal Write accepted always encodes
+	var d Deployment
+	_ = json.Unmarshal(raw, &d)
+	return &d
+}
+
 // Owner is the owner of the run the journal records; it never changes.
 func (j *Journal) Owner() string {
 	j.mu.Lock()

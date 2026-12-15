@@ -78,25 +78,45 @@ func (r Resources) Absent() bool {
 
 // Cleanup is cleanup.json: what a run's cleanup found before and after,
 // and whether it verified that nothing it owned remains. A local platform
-// records its resources and state; a managed cloud suite records each
-// cloud's outcome and its local platform's cleanup; a vcs run records
-// each deployment's cleanup and its provider's. A cleanup that could not
-// run records only Passed false and Error.
+// records its resources and state; a managed cloud platform records each
+// cloud's outcome, the platform's offboarding, what it read back outside
+// the clouds and the runner's services' cleanup; a vcs run records each
+// deployment's cleanup and its provider's. A cleanup that could not run
+// records only Passed false and Error.
 type Cleanup struct {
 	Owner string `json:"owner,omitempty"`
 	// Phases are the cleanups of a vcs run's deployments, by phase.
 	Phases map[string]Cleanup `json:"phases,omitempty"`
 	// VCS is what a vcs run's cleanup did to its provider: hooks,
 	// Terraform, readback, tunnel and container.
-	VCS                  json.RawMessage            `json:"vcs,omitempty"`
-	Before               *Resources                 `json:"before,omitempty"`
-	After                *Resources                 `json:"after,omitempty"`
-	EmptyState           *bool                      `json:"emptyState,omitempty"`
-	Clouds               map[string]json.RawMessage `json:"clouds,omitempty"`
-	Platform             *Cleanup                   `json:"platform,omitempty"`
-	Passed               bool                       `json:"passed"`
-	Error                string                     `json:"error,omitempty"`
-	PrivateInputsRemoved bool                       `json:"privateInputsRemoved,omitempty"`
+	VCS        json.RawMessage            `json:"vcs,omitempty"`
+	Before     *Resources                 `json:"before,omitempty"`
+	After      *Resources                 `json:"after,omitempty"`
+	EmptyState *bool                      `json:"emptyState,omitempty"`
+	Clouds     map[string]json.RawMessage `json:"clouds,omitempty"`
+	// Platform is the platform's own cleanup: a managed cloud platform's
+	// offboarding of the run's organizations.
+	Platform *Cleanup `json:"platform,omitempty"`
+	// Offboarding is how the platform's offboarding ended: offboarded,
+	// never-onboarded, unreachable, skipped-resumed or failed.
+	Offboarding string `json:"offboarding,omitempty"`
+	// Externals are what the run owns outside every cloud, each read back.
+	Externals []External `json:"externals,omitempty"`
+	// Runner is the cleanup of the services a managed cloud platform ran
+	// on the runner's Docker.
+	Runner               *Cleanup `json:"runner,omitempty"`
+	Passed               bool     `json:"passed"`
+	Error                string   `json:"error,omitempty"`
+	PrivateInputsRemoved bool     `json:"privateInputsRemoved,omitempty"`
+}
+
+// External is one resource a run owns outside every cloud, as its
+// readback found it: absent, present or unknown.
+type External struct {
+	Kind    string `json:"kind"`
+	ID      string `json:"id"`
+	Outcome string `json:"outcome"`
+	Error   string `json:"error,omitempty"`
 }
 
 // MarshalJSON writes an empty list for each kind without resources, so an
