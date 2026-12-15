@@ -31,7 +31,6 @@ a gap deletes its row, under the done rule in
 | One-time roots | remote, locked state; `gcp` directories, state keys, secrets and identifiers | local state for some roots; `google` names | CLOUD-09a (#1202), CLOUD-09b (#1208), CLOUD-27a (#1184), CLOUD-27b (#1226) | <!-- vocabulary:allow -->
 | Cleanup without a human | reaper every two hours; budget alerts (50 USD a month on each cloud, 15 USD a day on aws) | the `budget-alerts/<cloud>` roots; no reaper | SAFETY-04 (#1203) to SAFETY-08 (#1222) |
 | Next-PostgreSQL, stress and upstream release index runs | catalogue rows not settled (owner decision 12) | jobs `postgres-next` and `stress` of `nightly.yml`; `vendors-upstream.yml` | a later ticket |
-| Python in test tooling | none outside the allowlist, which a test guards | only the allowlist's `deploy/images/runner-ansible/` and `deploy/images/tests/pulumi.py`; no test guards it | IMAGES-10 (#1250) |
 
 ## Names today and their targets
 
@@ -420,6 +419,28 @@ up-to-date branch or a merge method. By practice a pull request merges
 only when `Quality gate` and `✅ Validate PR Title` have passed on
 `pull_request`, and only by squash: `✅ Validate PR Title` checks the
 title, which the squash commit takes.
+
+## Python allowlist
+
+Python runs only where a runner image needs it.
+`pythonallowlist.TestUnitTheRepositoryKeepsThePythonAllowlist`
+(`internal/devtools/pythonallowlist`), a Go unit test, reads every tracked
+file and fails on a Python source file, a `requirements*.txt` or
+`requirements*.in` file, or a line that starts Python or pip,
+sets up Python in a workflow or has Dependabot keep pip pins, outside the
+allowlist that `Default` in that package holds, each entry with its
+reason. It also fails on an entry that no longer allows anything, so the
+pull request that removes the last use of an entry deletes the entry.
+
+Python source and requirements files are allowed in
+`deploy/images/runner-ansible/`, whose callback plugin Ansible loads, and
+`deploy/images/tests/pulumi.py`, the program the Pulumi runner image's
+contract runs. Lines that start Python or pip are allowed in
+`deploy/images/runner-ansible/`, `deploy/images/runner-pulumi/Dockerfile`,
+`deploy/images/tests/pulumi.sh`, `test/fixtures/vendor-documents/ansible/`,
+`docs/research/`, the image build diagram's scim2-cli tile,
+`internal/devtools/image/runnerimage/ansiblelock.go` and the guard's own
+package.
 
 ## What runs where
 
