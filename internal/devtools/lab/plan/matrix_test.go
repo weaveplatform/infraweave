@@ -43,7 +43,7 @@ func cadenceCatalog(t *testing.T) *capabilityprofile.Catalog {
 		"    - {role: worker-cluster, workerPoolCloud: gcp, path: test/terraform/cloud/workers/gcp/cluster}\n" +
 		"    - {role: worker-pool-deployment, workerPoolCloud: gcp, path: test/terraform/cloud/workers/gcp/deployment}\n" +
 		"  workerPoolClouds: [aws, azure, gcp]\n" +
-		"  bounds: {parallelism: 1, ttlMinutes: 120, vcpus: 2, poolCapacity: 1, provisionSeconds: 60, readinessSeconds: 5, cleanupSeconds: 60}\n" +
+		"  bounds: {parallelism: 1, ttlMinutes: 120, vcpus: 2, poolCapacity: 1, provisionSeconds: 60, readinessSeconds: 930, cleanupSeconds: 60}\n" +
 		"  capabilityProfiles: [nightly-cloud, weekly-cloud]\n  prerequisites: [{name: github-app}]\n"
 	c, err := capabilityprofile.Parse(fstest.MapFS{
 		capabilityprofile.PlacementFile: {Data: []byte("capabilityProfileTags: []\nparallelJobPartitions:\n" +

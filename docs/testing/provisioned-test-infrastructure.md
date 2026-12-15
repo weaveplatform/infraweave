@@ -140,7 +140,7 @@ managedCloudPlatform:
     vcpus: 16
     poolCapacity: 4
     provisionSeconds: 3600
-    readinessSeconds: 900
+    readinessSeconds: 1200
     cleanupSeconds: 3600
   capabilityProfiles:
     - cross-cloud-workers
@@ -241,7 +241,7 @@ credential. Its keys:
 | `cluster` | the worker cluster root's variables | sets `ownership`, `cloud` and `cluster_stage` |
 | `deployment` | the worker pool deployment root's variables, with at least one pool of `capacity` 1 or more and mode `Managed`, `Existing` or `Public` | sets `ownership`, `cloud`, `cluster_stage`, `server`, `module_revision` and `artifacts`, and a `Managed` pool's `account` and `space`, which onboarding supplies |
 | `setup` | optional: `pool_credentials`, the absolute path of a private file of at most 16 KiB for each `Existing` and `Public` pool, whose Secret the run creates in `deployment.namespace` | anything else; the controller's key comes from onboarding |
-| `hosting` | on the hosting environment's own cloud alone: the hosting deployment root's variables, and the zone the domain lives in (`zone_name` on aws and gcp, `dns_zone.name` on azure) | sets `ownership`, `operator_keys`, `image`, `domain_name`, `idp` and `idp_image`; refused on every other cloud |
+| `hosting` | on the hosting environment's own cloud alone: the hosting deployment root's variables, and the zone the domain lives in (`zone_name` on aws and gcp, `dns_zone.name` on azure) | sets `ownership`, `operator_keys`, `image` and `domain_name`; refused on every other cloud |
 
 `cluster.cluster` and `deployment.cluster` describe one cluster. In
 `create` mode neither names it: the tool names it `<name prefix><short
@@ -369,8 +369,11 @@ The hosting deployment comes up and is onboarded in seven steps:
    is journalled as `platformInventory`.
 6. **Readiness.** The deployment's and Dex's discovery documents must both
    answer through TLS the system's roots verify, within the hosting
-   environment's `readinessSeconds`. A name not resolving yet is asked
-   again until that deadline.
+   environment's `readinessSeconds`, 1200 on each cloud. A name not
+   resolving yet is asked again until that deadline. The catalogue refuses
+   a `readinessSeconds` below 930: a resolver may cache the new name as
+   absent for 900 seconds on Route 53 and 300 on the Azure and Google
+   zones.
 7. **Onboarding.** Onboarding signs in through the tunnel's issuer and
    writes each tenant's key into `<run>/onboarding`; the journal records
    the onboarding record each time it grows, so a failed onboarding is

@@ -151,7 +151,7 @@ func newHosting(t *testing.T) *hosting {
 		Terraform: "terraform", Root: "repository", Directory: r.Directory,
 		Processes: command.NewProcesses(&fake.Terraform{Cloud: &fake.Cloud{Directory: t.TempDir()}}),
 		Journal:   j, Store: store, Redactor: redactor, Progress: evidence.NewProgress(&out, redactor),
-		Bounds: capabilityprofile.Bounds{ProvisionSeconds: 60, ReadinessSeconds: 900},
+		Bounds: capabilityprofile.Bounds{ProvisionSeconds: 60, ReadinessSeconds: 1200},
 	}
 	raw, err := json.Marshal(map[string]any{
 		"cloud":   map[string]string{fake.AccountKey: "lab-account"},
