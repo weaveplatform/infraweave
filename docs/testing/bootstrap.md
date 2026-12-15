@@ -144,7 +144,7 @@ manual secrets the environment lacks, and exits 1 when any is missing.
 ### Runbook
 
 A first-time walk-through of every step below, command by command, is in
-the [setup guide](../lab/setup.md). <!-- vocabulary:allow -->
+the [setup guide](bootstrap-setup.md).
 
 These steps stay manual:
 
