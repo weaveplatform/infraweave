@@ -48,6 +48,17 @@
 // problem, never a pass. Preflight writes the review, redacted, as
 // review.json, prints each problem and fails with ErrPreflight.
 //
+// CheckBounds holds what a run requests to its hosting environment's
+// bounds: the TTL covers the provision, readiness and cleanup bounds and
+// the CI job lasts at least the TTL, a timeout a workflow job must state;
+// each cloud's declared vCPUs and pool capacity stay within theirs.
+// Preflight records the request and its problems beside the bounds, and
+// Concurrent, what every cloud hosting environment holds when they run at
+// once, as the review's concurrentTotal, which never fails it. Deadline is
+// when a run expires and the last moment a capability profile may start;
+// CheckRunning fails with ErrBounds when the instances a run owns on a
+// cloud run more vCPUs than the bound.
+//
 // The prerequisites are GitHubApp, the hosting environment's lab GitHub
 // App: set up, installed on the lab organization for every repository,
 // and with its webhook parked, compared by the hosted github provider's

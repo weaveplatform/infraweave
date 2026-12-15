@@ -208,6 +208,14 @@ type Bounds struct {
 	CleanupSeconds   int `yaml:"cleanupSeconds"`
 }
 
+// JobTimeoutMinutes is the timeout of the CI job a run of these bounds
+// runs in: the TTL and then the cleanup bound, rounded up to a minute, so
+// a run that expires still has its whole cleanup before the job is
+// killed.
+func (b Bounds) JobTimeoutMinutes() int {
+	return b.TTLMinutes + (b.CleanupSeconds+59)/60
+}
+
 // Limit is the inclusive range an environment.yaml may request for one
 // bound.
 type Limit struct {

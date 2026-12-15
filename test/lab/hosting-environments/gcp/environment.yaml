@@ -34,7 +34,7 @@ managedCloudPlatform:
     poolCapacity: 4
     provisionSeconds: 3600
     readinessSeconds: 1200
-    cleanupSeconds: 3600
+    cleanupSeconds: 1800
   capabilityProfiles:
     - cross-cloud-workers
   prerequisites:

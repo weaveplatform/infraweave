@@ -141,7 +141,7 @@ managedCloudPlatform:
     poolCapacity: 4
     provisionSeconds: 3600
     readinessSeconds: 1200
-    cleanupSeconds: 3600
+    cleanupSeconds: 1800
   capabilityProfiles:
     - cross-cloud-workers
   prerequisites:
@@ -410,7 +410,9 @@ a pass.
 [`infraweave-lab preflight`](infraweave-lab.md#infraweave-lab-preflight)
 runs before the approval of a billable run and writes `review.json`,
 which the workflow uploads. It names the hosting environment, its
-`environment.yaml` digest and bounds, the release pins (the module
+`environment.yaml` digest and bounds, what the run requests of the
+bounds and every rule it breaks, the concurrent total of the cloud
+hosting environments, the release pins (the module
 revision, the worker artifacts' revision and the server image), and the
 verdict of every check: each tool, each worker pool cloud's roots,
 inputs, credentials, vCPU quota and cluster, the run state store, the test DNS
@@ -420,6 +422,40 @@ cannot answer is a problem, never a pass. The repository is public, so
 the review carries no account, subscription or project identifier, no
 organization login, no group path and no hook URL: each is replaced by
 its name in brackets.
+
+### Bounds
+
+Each cloud hosting environment's `environment.yaml` sets the bounds of
+its runs, within the ranges the capability profile file package allows.
+Preflight refuses a run that asks for more before anything is applied,
+and records what the run requests and every rule it breaks under
+`bounds` in `review.json`, beside the seven values.
+
+| Bound | What is checked | When | On a violation |
+|---|---|---|---|
+| `ttlMinutes` | `provisionSeconds + readinessSeconds + cleanupSeconds` is at most `ttlMinutes × 60`; `--job-timeout-minutes` is at least `ttlMinutes`, and is required where `GITHUB_ACTIONS` is `true`; the capability-profiles matrix gives the job `ttlMinutes` plus `cleanupSeconds`, rounded up to a minute | preflight | preflight fails; nothing is applied |
+| `vcpus` | the vCPUs each cloud's cluster inputs declare are at most the bound, on every cloud that declares a count (aws declares none); the quota headroom is at least the bound | preflight | preflight fails; nothing is applied |
+| `poolCapacity` | the sum of each cloud's pools' capacities is at most the bound | preflight | preflight fails; nothing is applied |
+
+#### Concurrent total
+
+The three cloud hosting environments run at the same time, each behind
+its own approval, its own test GitHub App and its own concurrency group,
+so three deployments and nine worker clusters can exist together. With
+the committed bounds the totals on each cloud are three times the
+per-run bounds:
+
+| Cloud | Worker clusters | vCPUs | Pool capacity |
+|---|---|---|---|
+| `aws` | 3 | 48 | 12 |
+| `azure` | 3 | 48 | 12 |
+| `gcp` | 3 | 48 | 12 |
+
+Each cloud's quotas are requested for that total, because preflight's
+quota check is per run: three runs that start together each see the
+same headroom and none sees the others'. `review.json` states the total
+as `concurrentTotal`, which never fails a review. The bounds a run is
+refused on and the budget alerts are per run and unchanged.
 
 ### When a run's machine dies
 

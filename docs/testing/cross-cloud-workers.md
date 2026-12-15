@@ -104,7 +104,7 @@ provisioning, and
 | `poolCapacity` | 4 |
 | `provisionSeconds` | 3600 |
 | `readinessSeconds` | 1200 |
-| `cleanupSeconds` | 3600 |
+| `cleanupSeconds` | 1800 |
 
 The one-time roots it depends on come from [bootstrap](bootstrap.md).
 Nothing is optional: every cloud is required.

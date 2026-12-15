@@ -36,7 +36,7 @@ const environmentFixture = `managedCloudPlatform:
     poolCapacity: 4
     provisionSeconds: 3600
     readinessSeconds: 1200
-    cleanupSeconds: 3600
+    cleanupSeconds: 1800
   capabilityProfiles: [cross-cloud-workers]
   prerequisites:
     - name: github-app
@@ -46,7 +46,7 @@ const environmentFixture = `managedCloudPlatform:
 // environment's billable provisioning.
 var approvedBounds = capabilityprofile.Bounds{
 	Parallelism: 3, TTLMinutes: 300, VCPUs: 16, PoolCapacity: 4,
-	ProvisionSeconds: 3600, ReadinessSeconds: 1200, CleanupSeconds: 3600,
+	ProvisionSeconds: 3600, ReadinessSeconds: 1200, CleanupSeconds: 1800,
 }
 
 // cloudFS is a catalogue whose aws directory holds env as its
@@ -273,7 +273,7 @@ func TestUnitManagedCloudProfileRefusesRootsCloudsAndBounds(t *testing.T) {
 	for key, extra := range map[string]string{
 		"terraformRoots":   "terraformRoots: [test/terraform/cloud/aws]\n",
 		"workerPoolClouds": "workerPoolClouds: [aws, azure, gcp]\n",
-		"bounds":           "bounds: {parallelism: 3, ttlMinutes: 300, vcpus: 16, poolCapacity: 4, provisionSeconds: 3600, readinessSeconds: 1200, cleanupSeconds: 3600}\n",
+		"bounds":           "bounds: {parallelism: 3, ttlMinutes: 300, vcpus: 16, poolCapacity: 4, provisionSeconds: 3600, readinessSeconds: 1200, cleanupSeconds: 1800}\n",
 	} {
 		_, err := capabilityprofile.Parse(cloudFS(t, environmentFixture, map[string]string{"cross-cloud-workers": cloudProfile + extra}))
 		if !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), "aws/cross-cloud-workers") ||
