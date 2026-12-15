@@ -64,14 +64,18 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   Without it `init` asks for the bucket. S3 bucket names are global, so a
   second, independent set of provisioned test infrastructure names its own
   bucket, and sets that one name in
-  two places, because `state/aws` is applied by hand before bootstrap can
-  run:
+  three places, because `state/aws` is applied by hand before bootstrap can
+  run and `workers-identity/aws` scopes the run-state role to the bucket's
+  `runs/` prefix:
 
   1. `bucket = "<name>"` in `state/aws`'s `terraform.tfvars`, so
      `state/aws` creates it;
   2. bootstrap's `state-bucket` setting: `--state-bucket <name>`,
      `INFRAWEAVE_LAB_BOOTSTRAP_STATE_BUCKET=<name>`, or
-     `bootstrap.state-bucket` in the `--config` file.
+     `bootstrap.state-bucket` in the `--config` file;
+  3. `state_bucket = "<name>"` in `workers-identity/aws`'s
+     `terraform.tfvars`; left unset it is `bootstrap.yaml`'s `state.bucket`,
+     and the run-state role reaches the other bucket.
 
   Every hand-run `init`, `state/aws`'s included, passes
   `-backend-config=bucket=<name>`. The existing provisioned test infrastructure keeps the
