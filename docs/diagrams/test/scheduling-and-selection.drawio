@@ -1,10 +1,10 @@
 <mxfile host="localhost">
   <diagram id="scheduling-and-selection" name="Test scheduling and selection">
-    <mxGraphModel dx="2740" dy="1370" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1760" pageHeight="1380" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="2727" dy="1657" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1760" pageHeight="1380" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=25;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="Test scheduling by dependency kind, with selection overlaid" vertex="1">
+        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=25;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="Test scheduling by dependency kind, with selection overlaid · target state" vertex="1">
           <mxGeometry height="40" width="1300" x="40" y="20" as="geometry" />
         </mxCell>
         <mxCell id="subtitle" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#9aa0b4;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="Rows are test dependency kinds and their capability profiles; columns are run trigger cadences. A box&#39;s colour is what decides whether it runs. The pull-request run is the only gating run; a documentation-only or release-only change runs only the plan, the docs check and the gate job." vertex="1">
