@@ -562,7 +562,7 @@ func split(out string) []string {
 
 // isLeg reports whether the run's job named name is the job or a leg of
 // it. A name that leads with the capability profile, such as
-// "local-machine · core · postgres=next", is one job across several
+// "local-machine · go-acceptance-packages · postgres=next", is one job across several
 // profiles, so the dimension names it as one part of the name.
 func isLeg(name, job string) bool {
 	return name == job || strings.HasPrefix(name, job+" ") || slices.Contains(strings.Split(name, " · "), job)
