@@ -146,3 +146,63 @@ func TestUnitWriteReadsAFileOrStandardInput(t *testing.T) {
 type failing struct{}
 
 func (failing) Write([]byte) (int, error) { return 0, errors.New("closed") }
+
+func step(name, started, completed string) jobtimings.Step {
+	return jobtimings.Step{Name: name, StartedAt: started, CompletedAt: completed}
+}
+
+func cachingJobs() []jobtimings.Job {
+	unit := job("unit (windows-latest)", "success", "2026-12-03T10:00:09Z", "2026-12-03T10:00:10Z", "2026-12-03T10:10:10Z", "completed")
+	unit.Steps = []jobtimings.Step{
+		step("Set up job", "2026-12-03T10:00:10Z", "2026-12-03T10:00:12Z"),
+		step("Restore Go's caches from main", "2026-12-03T10:00:12Z", "2026-12-03T10:01:52Z"),
+		step("Download Go modules", "2026-12-03T10:01:52Z", "2026-12-03T10:03:02Z"),
+		step("Vet", "2026-12-03T10:03:02Z", "2026-12-03T10:03:32Z"),
+		step("Unit tests (race, coverage, on the cache)", "2026-12-03T10:03:32Z", "2026-12-03T10:08:32Z"),
+		step("Pack the cache entries this job used", "2026-12-03T10:08:32Z", "2026-12-03T10:10:02Z"),
+	}
+	plain := job("lint", "success", "2026-12-03T10:00:05Z", "2026-12-03T10:00:10Z", "2026-12-03T10:00:50Z", "completed")
+	plain.Steps = []jobtimings.Step{step("Lint", "2026-12-03T10:00:10Z", "2026-12-03T10:00:50Z")}
+	tool := job("plan", "in_progress", "2026-12-03T10:00:01Z", "2026-12-03T10:00:03Z", "", "in_progress")
+	tool.Steps = []jobtimings.Step{
+		step("Restore Go's caches from main", "2026-12-03T10:00:03Z", "2026-12-03T10:00:08Z"),
+		step("Build infraweave-lab", "2026-12-03T10:00:08Z", ""),
+	}
+	return []jobtimings.Job{unit, plain, tool}
+}
+
+func TestUnitMarkdownListsCacheTransferPerJob(t *testing.T) {
+	out := jobtimings.Markdown(cachingJobs())
+	for _, want := range []string{
+		"### Cache transfer\n\n| Job | Restore | Download | Tests | Pack | Total |\n|---|---|---|---|---|---|\n",
+		"| unit (windows-latest) | 1m 40s | 1m 10s | 5m 0s | 1m 30s | 10m 0s |\n",
+		"| plan | 5s | – | – | – | – |\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "| lint | 1m") || strings.Count(out, "| Job | Restore") != 1 {
+		t.Errorf("a job that restores no cache has a row, or the table repeats:\n%s", out)
+	}
+	if strings.Index(out, "| plan | 5s") > strings.Index(out, "| unit (windows-latest) | 1m 40s") {
+		t.Errorf("plan, created first, is not first:\n%s", out)
+	}
+}
+
+func TestUnitMarkdownHasNoCacheTransferTableWithoutARestore(t *testing.T) {
+	if out := jobtimings.Markdown(jobs()); strings.Contains(out, "Cache transfer") {
+		t.Errorf("a run that restores no cache has the table:\n%s", out)
+	}
+}
+
+func TestUnitDecodeReadsSteps(t *testing.T) {
+	raw := `{"jobs":[{"name":"plan","steps":[{"name":"Restore Go's caches from main","started_at":"2026-12-03T10:00:03Z","completed_at":"2026-12-03T10:00:08Z","number":2}]}]}`
+	got, err := jobtimings.Decode([]byte(raw))
+	if err != nil || len(got) != 1 || len(got[0].Steps) != 1 {
+		t.Fatalf("Decode = %+v, %v", got, err)
+	}
+	if s := got[0].Steps[0]; s.Name != "Restore Go's caches from main" || s.StartedAt != "2026-12-03T10:00:03Z" || s.CompletedAt != "2026-12-03T10:00:08Z" {
+		t.Errorf("step = %+v", s)
+	}
+}
