@@ -1,10 +1,10 @@
 <mxfile host="localhost">
   <diagram id="cross-cloud-workers" name="cross-cloud-workers">
-    <mxGraphModel dx="1877" dy="1121" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1770" pageHeight="1050" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="3272" dy="1988" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1770" pageHeight="1050" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="cross-cloud-workers: worker pools on all three clouds in every hosting environment run, one dedicated account per cloud, two stages per cluster" vertex="1">
+        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="cross-cloud-workers: worker pools on all three clouds in every hosting environment run, one dedicated account per cloud, two stages per cluster · target state" vertex="1">
           <mxGeometry height="24" width="1710" x="30" y="24" as="geometry" />
         </mxCell>
         <mxCell id="sub" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Every infraweave-lab run --hosting-environment &amp;lt;cloud&amp;gt; applies the hosting deployment root cloud/&amp;lt;cloud&amp;gt;, then, in all three worker pool clouds in parallel, the cloud/workers cluster/ stage, verifies the cluster&#39;s TLS endpoint, and applies its deployment/ stage; it destroys them in reverse, the hosting deployment last. Each cloud&#39;s identity applies its own stages and the hosting environment&#39;s identity also applies the hosting deployment root. Every root keeps its state under runs/&amp;lt;owner&amp;gt;/ in the remote state bucket and receives the injected ownership, cloud and cluster_stage variables. A maintainer applies landing-zone, dns and workers-identity once per cloud through infraweave-lab bootstrap. Controllers and Pods reach the hosting deployment over public HTTPS." vertex="1">

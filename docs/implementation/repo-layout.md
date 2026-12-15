@@ -93,7 +93,10 @@ infraweave/
 │   │   │                          setup, TLS fixture and password hashes of the hosted version control
 │   │   │                          providers); bootstrap/ and onboard/, the one-time cloud roots and the
 │   │   │                          tenants a run signs in to; ciidentity/, the CI machine's token for each
-│   │   │                          cloud; reap/, the reaper of expired cloud runs
+│   │   │                          cloud; command/ (bounded external commands), terraform/ (one owned
+│   │   │                          Terraform stage), kube/ (a cluster's kubeconfig and cleanup), trace/
+│   │   │                          (acceptance progress traces) and issue/ (the issue a scheduled job's
+│   │   │                          failures open)
 │   │   │   └── managedcloudplatform/  one infraweave on a cloud's managed services with worker clusters on
 │   │   │                          all three: provider/ (the interface, fake/, providertest/, aws/, azure/,
 │   │   │                          gcp/), inputs/, stages/ and runstate/
@@ -101,6 +104,11 @@ infraweave/
 │   │   │                          tests, registry checks, manifests and the chart; runnerimage/ (recipes,
 │   │   │                          promotion, the upstream refresh) and cli/ (the command tree)
 │   │   ├── pythonallowlist/       the Python allowlist and the test that holds the tree to it
+│   │   ├── gomoddownload/         downloads the Go modules a CI job builds from, retrying a dropped connection
+│   │   ├── jobtimings/            each job's queue and run time as the table of a workflow run's summary
+│   │   ├── sigcheck/              keeps a Go function signature that fits one line on one line
+│   │   ├── vendorsfixtures/       records the vendors' release indexes as the index readers' fixtures
+│   │   ├── workerchart/           keeps the worker chart's values schema in step with its WorkerPool CRD
 │   │   └── docscheck/             links, report headers, decision statuses, plan structure ← internal/docscheck
 │   ├── kernel/                    value types shared by domain APIs; parsing only, no I/O
 │   │   ├── ids.go                 ULID, Slug, UUID (Flows)
@@ -263,20 +271,26 @@ infraweave/
 │   ├── acceptance/                godog features, steps and the harness; ubuntu only
 │   │   ├── features/              <area>/<topic>.feature, tagged with dependencies and @op:<operationId>
 │   │   ├── internal/harness/      runs the gherkin feature scenarios: World, servers, requests, tenants, captures; places them by test/lab/capabilityprofile
-│   │   ├── internal/vcslab/       verification-only live-provider ingress, repository hooks and native feedback
 │   │   ├── internal/steps/<area>/ the area's steps; Register adds them to every gherkin feature scenario
 │   │   └── out/<scenario>/        logs and database dump of a failed gherkin feature scenario; CI artefact, not committed
 │   ├── deps/                      starts the Docker dependencies of every TestAcc test; images.go pins each by digest
 │   ├── lab/
-│   │   ├── hosting-environments/  <hosting-environment>/<capability-profile>.yaml, each environment's
-│   │   │                          environment.yaml and gherkin-placement.yaml, embedded; the one definition
-│   │   │                          of what runs where
+│   │   ├── hosting-environments/  <hosting-environment>/<capability-profile>.yaml and each environment's
+│   │   │                          environment.yaml, with the one gherkin-placement.yaml, embedded; the one
+│   │   │                          definition of what runs where
 │   │   ├── capabilityprofile/     public reader of hosting-environments/: the harness places gherkin feature
 │   │   │                          scenarios by it, infraweave-lab runs capability profiles by it
 │   │   ├── deployment/            the deployment manifest's type and validation, the Kubernetes namespace rule,
 │   │   │                          owner-label verification and the worker-hosting schema
-│   │   └── githubapp/             the GitHub App client infraweave-lab and the VCS steps share
+│   │   ├── githubapp/             the GitHub App client infraweave-lab and the VCS steps share
+│   │   └── vcslive/               the gherkin feature scenarios' reach into a live version control provider:
+│   │                              webhook ingress, repository hooks, Git pushes and native feedback
 │   ├── depguard/                  a module of its own breaking each depguard rule once; make lint-fixtures
+│   ├── buildinputs/               makes Go's test cache key a test on the files of a program the test builds
+│   ├── repofiles/                 how tests read repository files: Read, Open, FS and Walk, Root
+│   ├── specref/                   the Spacelift Deploy reference generator tools/specref and the acceptance suite share
+│   ├── openapibundle/             the OpenAPI fragment bundler tools/openapi-bundle and the acceptance suite share
+│   ├── planfixtures/              records Terraform's and OpenTofu's plans as internal/iac/plan's fixtures
 │   ├── fixtures/                  Terraform and OpenTofu projects, Git repositories, policy corpus (P9)
 │   │   ├── captures/<behavior>/    meta.yaml, request.graphql, response.json, expect.yaml (report 30 captures; P1c)
 │   │   ├── policy-inputs/         policy inputs and decisions Spacelift evaluated, redacted; read by P13's contract test
@@ -284,11 +298,9 @@ infraweave/
 │   └── terraform/
 │       ├── README.md              how a run provisions, verifies and removes the local deployments
 │       ├── <resource>/            provider acceptance configurations, translated from Spacelift's (P24)
-│       ├── cloud/                 the cloud roots, <role>/<cloud> with aws, azure and gcp: the hosting
-│       │                          deployment, worker clusters, credential-federation/ (the relying parties a
-│       │                          run ends up holding) and the one-time roots (landing zone, DNS, identities,
-│       │                          the object storage buckets, the key-encryption keys, budget-alerts/,
-│       │                          reaper-identity/)
+│       ├── cloud/                 the cloud roots: aws, azure and gcp, the hosting deployment of each cloud, and
+│       │                          <role>/<cloud> for the rest: workers (the worker clusters), workers-identity,
+│       │                          landing-zone, dns, objectstore, kek, budget-alerts, reaper-identity and state
 │       ├── local-docker-services/ the Docker services, Dex and k3s of local-docker-services and
 │       │                          local-k3s-cluster
 │       └── hosted-vcs-providers/<provider>/
@@ -301,7 +313,12 @@ infraweave/
 │   ├── openapi-bundle/
 │   ├── infraweave-lab/            over internal/devtools/lab
 │   ├── infraweave-image/          over internal/devtools/image
+│   ├── gomoddownload/             over internal/devtools/gomoddownload
 │   ├── jobtimings/                each job's queue and run time in a workflow run's summary
+│   ├── planfixtures/              over test/planfixtures
+│   ├── sigcheck/                  over internal/devtools/sigcheck
+│   ├── vendorsfixtures/           over internal/devtools/vendorsfixtures
+│   ├── workerchart/               over internal/devtools/workerchart
 │   ├── stubgen/
 │   └── dataview/
 ├── deploy/                        decision 0020's packaging and reference deployments (P27)
@@ -335,69 +352,12 @@ images of their own, one per app version, built on `pkg/flows/appsdk` and
 listed in infraweave's first-party app registry
 ([0020](../research/decisions/0020-reference-deployments-and-packaging.md)).
 
-## Where today's packages go
-
-From option 5's
-[package mapping](../research/architecture-options/5-modular-monolith.md#package-mapping).
-[P1b](plan.md#p1b-domain-layout-and-depguard) does the moves in one pull request
-with no behaviour change.
-
-| Today | Target | What else changes |
-|---|---|---|
-| `cmd/` (`README.md` only) | `cmd/infraweave`, then `cmd/infraweavectl` (P3b) | one file per process mode |
-| `api`, `api/reference/spacelift` | unchanged | |
-| `api/src/deploy` | `api/src/api` | grows one `paths-<family>.yaml` per family, Deploy and Flows |
-| `api/deploy.openapi.yaml` | `api/api.openapi.yaml` | bundled from `api/src/api`; `api/doc.go` embeds it |
-| `api/oapi-server-deploy.yaml`, `api/oapi-client-deploy.yaml` | `api/oapi-server-api.yaml`, `api/oapi-client-api.yaml` | `output: internal/platform/gen/api/server.gen.go`, package `api`; the client's output `pkg/client/api` |
-| `api/parity-baseline.json` | `api/parity-baseline.deploy.json` | `TestUnitDeployParity` and `TestUnitDeployParityChecks` become `TestUnitAPIParity` and `TestUnitAPIParityChecks`, which read it |
-| `api/deploy_test.go` | `api/api_test.go` | `TestUnitDeployBundleCurrent`, `TestUnitDeployConventionComponents` and `TestUnitDeployProblemTypes` become `TestUnitAPI…` |
-| `internal/buildinfo` | `internal/platform/buildinfo` | `LDFLAGS` paths in `Makefile` |
-| `internal/server/gen/deploy` | `internal/platform/gen/api` | regenerated by `make generate`, not moved by hand; `api.StrictServerInterface`, `api.UnimplementedStrict` |
-| `internal/server/problem` | `internal/platform/httpkit/problem` | every domain's HTTP adapter imports it |
-| `internal/server/{ratelimit,idempotency}` | `internal/platform/httpkit/middleware/{ratelimit,idempotency}` | beside recovery and the `404` and `405` problem handlers from `internal/server`, in `internal/platform/httpkit/middleware` |
-| `internal/server/pagination` | `internal/platform/httpkit/page` | encodes `internal/kernel`'s cursor and page |
-| `internal/server` listener and drain | `internal/platform/httpkit/serve` | the agent process modes share it from P8 |
-| `internal/server` `GET /livez` | `internal/platform/observe` | |
-| `internal/server` routing and `operations.go` | `internal/app/router.go`, `internal/app/operations.go` | `apiServer` composition and its assertion |
-| `internal/app/config.go` | `internal/app/config` | keys, flags and strictness unchanged |
-| `internal/specref` | `internal/devtools/specref` | `tools/specref` import path |
-| `internal/openapibundle` | `internal/devtools/openapibundle` | `tools/openapi-bundle` import path |
-| `internal/stubgen` | `internal/devtools/stubgen` | `tools/stubgen` import path; `make generate` stub input path |
-| `internal/docscheck` | `internal/devtools/docscheck` | `make docs-check` package path |
-| `internal/dataview` | `internal/devtools/dataview` | `tools/dataview` import path |
-| `pkg/client/deploy` | `pkg/client/api` | regenerated by `make generate` |
-| `tools/openapi-bundle`, `tools/specref`, `tools/stubgen`, `tools/dataview` | unchanged | library import paths |
-| `test/acceptance` | unchanged | runs the built binary as a subprocess from P1c |
-| `Makefile` | unchanged path | `generate` and `verify-generate` paths, `LDFLAGS`, `docs-check` path |
-| `.golangci.yml` | unchanged path | depguard enabled with option 5's rules |
-| `.testcoverage.yml` | unchanged path | `^internal/platform/gen/` and `^internal/agent/wire/` replace `^internal/server/gen/` |
-
-### Test tooling
-
-The [test harness plan](test-harness-plan.md) names every test run by its
-platform hosting environment and platform capability profile, and moves the
-test tooling to those names. Each move is one pull request that also updates
-every reference.
-
-| Today | Target |
-|---|---|
-| `test/lab/hosting-environments/partitions.yaml` | `test/lab/hosting-environments/gherkin-placement.yaml` |
-| `test/acceptance/*_ci_test.go` | `internal/devtools/lab/ci` |
-| `test/terraform/lab/` (`cloudlab.py`, `onboard.py`, the batch files) | deleted; `internal/devtools/lab/managedcloudplatform` and `internal/devtools/lab/onboard` |
-| `test/terraform/dockerservices` | `test/terraform/local-docker-services` |
-| `test/terraform/vcs/<provider>` | `test/terraform/hosted-vcs-providers/<provider>`, with `bitbucket-cloud`, `bitbucket-data-center` and `azure-devops` |
-| `test/terraform/cloud/<role>/google` | `test/terraform/cloud/<role>/gcp`, with its state key and secrets |
-| `test/scim-compliance/` (the pip-installed client) | deleted; the client runs from a digest-pinned image |
-| `.github/workflows/vcs-lab.yml` | `vcs-provider-integration.yml` |
-| `.github/workflows/scim-compliance.yml` | deleted; `scim-protocol-compliance` is a job of `quality-gate.yml` |
-| `.github/workflows/objectstore-cloud.yml` | `cloud-hosting-environments.yml`, with `cloud-resource-reaper.yml` beside it |
-
 Python remains only in `deploy/images/runner-ansible/**` and
 `deploy/images/tests/pulumi.py`, which run inside an image;
 `internal/devtools/pythonallowlist` fails on any other Python file and on
 any line outside its allowlist that starts Python or pip.
 
-### Package names in the decision records
+## Package names in the decision records
 
 Decisions 0005 to 0024 name packages by responsibility. Decision 0004 places
 them; read a record's package name through this table.
@@ -530,13 +490,17 @@ option 5's
 | Captures | `TestAccCaptures`, `TestUnitCaptureRedaction` | `test/fixtures/captures/<behavior>/` | ubuntu; redaction everywhere |
 | Provider | `TestAccProvider` | `test/terraform/<resource>/` | ubuntu |
 | CLI | `TestAccFeatures` | `test/acceptance/features/cli/<area>.feature`, one per row of report 06 section 8 | ubuntu |
-| Live service | `TestE2E<Name>` | beside the adapter: the object storage drivers, the key-encryption and signing keys, and each version control provider's `source_contract_test.go` | ubuntu, where a capability profile or a workflow names it |
+| Live object store | `TestE2E<Driver>Cloud` (`TestE2ES3Cloud`, `TestE2EGCSCloud`, `TestE2EAzureBlobCloud`) | beside the driver in `internal/platform/objectstore/{s3,gcs,azureblob}` | ubuntu, against a real cloud's bucket: `objectstore-cloud.yml` on a nightly cron |
+| Live keys and signers | `TestE2E<Driver>Live` | beside the driver in `internal/platform/crypt/kek/{gcpkms,azurekv}` and `internal/platform/crypt/signer/{awskms,azurekv,gcpkms}` | ubuntu, against a real cloud's key service, run by a maintainer; no CI workflow runs them |
+| Version control provider source contract | `TestE2E<Provider>SourceContract` | `source_contract_test.go` beside each adapter in `internal/vcs/internal/adapters/<provider>` | ubuntu, as the first step of `infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration --version-control-provider <provider>`, which `vcs-provider-integration.yml` runs |
+| Deployed acceptance | `TestE2EFeatures` | `test/acceptance`, over the feature files of `test/acceptance/features` | ubuntu, in every capability profile whose provisioned test infrastructure is not `local-testcontainers`; it fails when the deployment manifest is missing |
 | Console unit | Vitest | beside the code in `web/console/` | ubuntu |
 | Console journeys | Playwright | `web/console/e2e/`, against a real `infraweave all` | ubuntu |
 
-- **Test dependency kind by name.** The kind belongs to the go test function,
-  not the package: `TestUnit…` needs nothing outside the test process,
-  `TestAcc…` needs only Docker on the machine, and `TestE2E…` needs
+- **Test dependency kind by name.** The test dependency kind is what a go test
+  function needs in order to run, carried by its name prefix, so it belongs to
+  the function, not the package: `TestUnit` needs nothing outside the test
+  process, `TestAcc` needs only Docker on the machine, and `TestE2E` needs
   provisioned or live infrastructure and fails, never skips, when a
   prerequisite is missing. A top-level `Test` function with none of the three
   prefixes fails `TestUnitTestNames`.
@@ -586,7 +550,11 @@ only refuses more.
 | `acceptance-areas` (rule 12) | `**/test/acceptance/internal/**` | deny | `$m/test/acceptance/internal/steps`: an area's steps share a gherkin feature scenario only through `harness.World`, and the root of `test/acceptance` alone registers the areas |
 | `test-deps` (rule 13) | `**/test/deps/**` | deny | `$m/test/acceptance` and `$m/test/lab`: `test/deps` only starts dependencies |
 | `lab` (rule 14) | `**/internal/devtools/lab/**` | lax: deny, then allow | deny `$m/test`; allow `$m/test/deps$`, `$m/test/lab/`, `$m/test/repofiles$` and `$m/internal/app$`: infraweave-lab reads the capability profile files through `test/lab/capabilityprofile`, hands the acceptance tests their deployment through `test/lab/deployment`, drives the GitHub App through `test/lab/githubapp`, and prints the break-glass hash through `internal/app`, the only product wiring it imports |
-| `lab-data` (rule 15) | `**/test/lab/**` | deny | `$m/test/acceptance` and `$m/internal`: the capability profile definitions the harness and infraweave-lab share import neither. The compiler already stops any import of `test/acceptance/internal/...` from outside `test/acceptance` |
+| `lab-data` (rule 15) | `**/test/lab/**`, except `**/test/lab/githubapp/**` and `**/test/lab/vcslive/**` | deny | `$m/test/acceptance` and `$m/internal`: the capability profile definitions the harness and infraweave-lab share import neither. The compiler already stops any import of `test/acceptance/internal/...` from outside `test/acceptance` |
+| `lab-githubapp` | `**/test/lab/githubapp/**` | lax: deny, then allow | deny `$m/test/acceptance` and `$m/internal`; allow `$m/internal/platform/private$`: the App client keeps its owner-only files through the platform's private package |
+| `lab-vcslive` | `**/test/lab/vcslive/**` | lax: deny, then allow | deny `$m/test/acceptance` and `$m/internal`; allow `$m/internal/platform/private$`: the live provider helpers keep their hook files through the same package |
+| `test-repofiles` | `**/test/repofiles/**` | deny | `$m/internal` and `$m/test/acceptance`: any package's tests may import it, so it imports none of them |
+| `test-specs` | `**/test/specref/**`, `**/test/openapibundle/**` | deny | `$m/internal` and `$m/test/acceptance`: the generator and the bundler serve the acceptance suite and the developer tooling alike |
 
 Rule 2 is the declared graph below: one rule per domain, which allows
 `$m/internal/platform/`, `kernel` and `iac`, its own tree and the `api/`
@@ -617,7 +585,13 @@ break each rule once, and break the compiler's `internal` rule and the
 `time.Sleep` ban; a stub module in `stub/pgx` stands in for the driver, so
 the `pgx` denials fire without its dependencies. The target fails unless the
 findings, reduced to file, rule and import, are exactly `test/depguard/expected.txt`. Deleting any rule,
-or dropping the `$` from `$m/internal/platform/outbox$`, fails it.
+or dropping the `$` from `$m/internal/platform/outbox$`, fails it. Of the
+rules on the test tree, the fixtures break `acceptance-areas`, `devtools` (from
+the acceptance steps) and `lab` (infraweave-lab importing
+`test/acceptance`), and the `forbidigo` bans on `time.Sleep` and on
+`os.ReadFile`, `os.Open` and `os.DirFS`; `test-deps`, `lab-data`,
+`lab-githubapp`, `lab-vcslive`, `test-repofiles` and `test-specs` have no
+fixture.
 
 ### Declared graph
 

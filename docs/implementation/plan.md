@@ -494,7 +494,7 @@ with a clean run over the whole tree.
 
 **Tasks**
 1. Move per option 5's [package mapping](../research/architecture-options/5-modular-monolith.md#package-mapping)
-   and the [repo layout](repo-layout.md#where-todays-packages-go):
+   and the [repo layout](repo-layout.md):
    `internal/buildinfo` to `internal/platform/buildinfo`,
    `internal/server/problem` to `internal/platform/httpkit/problem`,
    `internal/server/{ratelimit,idempotency,pagination}` to
