@@ -103,7 +103,7 @@ provisioning, and
 | `vcpus` | 16 |
 | `poolCapacity` | 4 |
 | `provisionSeconds` | 3600 |
-| `readinessSeconds` | 900 |
+| `readinessSeconds` | 1200 |
 | `cleanupSeconds` | 1800 |
 
 The one-time roots it depends on come from [bootstrap](bootstrap.md).

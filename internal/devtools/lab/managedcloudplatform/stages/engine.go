@@ -256,6 +256,20 @@ func (e *Engine) Apply(ctx context.Context, st Stage, variables any) (json.RawMe
 	return raw, nil
 }
 
+// Output returns the output name of st, a stage Apply applied, read from
+// the stage's state on its backend.
+func (e *Engine) Output(ctx context.Context, st Stage, name string) (json.RawMessage, error) {
+	ts, err := e.stage(st)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", e.name(st), err)
+	}
+	raw, err := ts.Output(ctx, name)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", e.name(st), err)
+	}
+	return raw, nil
+}
+
 // Interrupt refuses every later Terraform command with
 // command.ErrInterrupted and stops every running one's process group,
 // SIGTERM and then SIGKILL after its graces, returning once each has

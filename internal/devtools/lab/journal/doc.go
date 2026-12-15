@@ -9,8 +9,9 @@
 // filter. ShortID, the first 10 hexadecimal digits of the owner's SHA-256,
 // names what a run derives from its owner. Journal serialises a managed
 // cloud run's concurrent stage updates and writes each at once, sending
-// each to its Mirror when one is set. Decode reads a journal a run-state
-// store kept.
+// each to its Mirror when one is set; RecordIssuer writes the issuer of
+// the runner's Dex with the stage that runs it in one write. Decode
+// reads a journal a run-state store kept.
 //
 // # Input and output
 //

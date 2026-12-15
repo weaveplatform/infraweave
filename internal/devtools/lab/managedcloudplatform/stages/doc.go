@@ -16,7 +16,8 @@
 // that fails fails the stage. Each runs a
 // function per cloud with at most the bound's parallelism, lets every
 // started cloud finish after another fails and starts none once the run is
-// cancelled. Engine.Interrupt stops every Terraform process group the
+// cancelled. Engine.Output reads another output of an applied stage.
+// Engine.Interrupt stops every Terraform process group the
 // engine started and refuses later ones; Engine.KeepFresh renews
 // credentials while the run lasts. Engine.Inventory holds a stage's
 // inventory to its shape and to the run's owner.

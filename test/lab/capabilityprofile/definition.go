@@ -225,6 +225,13 @@ type Limit struct {
 	selected func(*Bounds) int
 }
 
+// MinReadinessSeconds is the least readinessSeconds an environment.yaml
+// may request: 930 seconds outlasts the Route 53 zone's negative TTL of
+// 900 seconds, the longest a resolver may cache the deployment's new name
+// as absent, which readiness must ride out before it fails the run. The
+// Azure and Google zones cache an absent name for 300 seconds.
+const MinReadinessSeconds = 930
+
 // Limits cap what a reviewer approves before billable provisioning.
 var Limits = []Limit{
 	{"parallelism", 1, 3, func(b *Bounds) int { return b.Parallelism }},
@@ -232,7 +239,7 @@ var Limits = []Limit{
 	{"vcpus", 2, 64, func(b *Bounds) int { return b.VCPUs }},
 	{"poolCapacity", 1, 4, func(b *Bounds) int { return b.PoolCapacity }},
 	{"provisionSeconds", 60, 5400, func(b *Bounds) int { return b.ProvisionSeconds }},
-	{"readinessSeconds", 5, 1800, func(b *Bounds) int { return b.ReadinessSeconds }},
+	{"readinessSeconds", MinReadinessSeconds, 1800, func(b *Bounds) int { return b.ReadinessSeconds }},
 	{"cleanupSeconds", 60, 5400, func(b *Bounds) int { return b.CleanupSeconds }},
 }
 

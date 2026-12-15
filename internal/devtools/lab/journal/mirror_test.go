@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/test/repofiles"
@@ -92,5 +93,42 @@ func TestUnitDecodeRefusesWhatReadRefuses(t *testing.T) {
 	d, err := journal.Decode([]byte(`{"schema":2,"owner":"` + owner + `","hostingEnvironment":"aws"}`))
 	if err != nil || d.Owner != owner {
 		t.Errorf("Decode = %+v %v", d, err)
+	}
+}
+
+// RecordIssuer writes the issuer and the cloud's change in one write,
+// which the mirror receives, and refuses an unknown cloud.
+func TestUnitRecordIssuerWritesTheIssuerWithItsStage(t *testing.T) {
+	dir := t.TempDir()
+	expires := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	d := &journal.Deployment{Schema: journal.Schema, Owner: owner, HostingEnvironment: "aws", ExpiresAt: expires, Clouds: map[string]*journal.Cloud{"aws": {}}}
+	j, err := journal.Create(dir, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent [][]byte
+	if err := j.Mirror(func(data []byte) error { sent = append(sent, data); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.RecordIssuer("other", "https://issuer.example.test", func(*journal.Cloud) {}); !errors.Is(err, journal.ErrUnknownCloud) {
+		t.Errorf("recorded an issuer under an unknown cloud: %v", err)
+	}
+	if err := j.RecordIssuer("aws", "https://issuer.example.test", func(c *journal.Cloud) {
+		c.Stages = map[string]string{"runner-services": "applied"}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 2 {
+		t.Fatalf("mirrored %d writes, want 2", len(sent))
+	}
+	if got, err := journal.Decode(sent[1]); err != nil || got.Issuer != "https://issuer.example.test" || got.Clouds["aws"].Stages["runner-services"] != "applied" {
+		t.Errorf("the mirror holds %+v %v", got, err)
+	}
+	local, err := journal.Read(dir)
+	if err != nil || local.Issuer != "https://issuer.example.test" || local.Clouds["aws"].Stages["runner-services"] != "applied" {
+		t.Errorf("the local journal holds %+v %v", local, err)
+	}
+	if o := j.Ownership(); o.Owner != owner || o.HostingEnvironment != "aws" || o.ExpiresAt != "2026-12-02T12:00:00Z" {
+		t.Errorf("the journal's ownership %+v", o)
 	}
 }

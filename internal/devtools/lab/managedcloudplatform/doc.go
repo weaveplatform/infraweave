@@ -15,6 +15,24 @@
 // issuer, and Stop stops the tunnel and the front; the run's teardown
 // destroys the services root.
 //
+// host brings up the hosting deployment and onboards it. It generates the
+// run's credentials into secrets.json, hashing the break-glass password
+// with PBKDF2 and the test user's with bcrypt in process, and adds every
+// secret to the run's redactor; starts that Dex with the deployment's
+// callback as its redirect URI; and journals the services root's issuer
+// and status under the hosting environment. It applies the
+// hosting-deployment root with the inputs' hosting object, the run's
+// ownership, the pinned server image, the domain derived from the owner
+// and the operator key's SHA-256, never a secret; holds the platform
+// output to schema 1, the run's owner and hosting environment and a
+// public URL that is exactly https:// and that domain; and journals it
+// and the root's inventory. It then waits up to the readiness bound for
+// the deployment's and Dex's discovery documents, reached as the internet
+// reaches them, and onboards the run through the Onboarder, the onboard
+// package unless replaced, journalling each partial record so a failed
+// onboarding is offboarded. On a failure after Dex started, what it
+// returns still carries Dex for the caller's teardown.
+//
 // Preflight is the managed cloud platform's preflight: Review runs every
 // check of a run before anything billable is applied and reports every
 // problem at once, never skipping a cloud. It checks that the hosting
@@ -56,6 +74,14 @@
 // its owner alone. The front listens on a free loopback port; discovery
 // is read over HTTPS through the tunnel.
 //
+// host writes secrets.json, the run's credentials, and onboarding/, the
+// key of each tenant onboarding mints, both readable by their owner
+// alone, and the hosting stage below the run directory. It records the
+// platform output, its inventory, the onboarding record, Dex's issuer and
+// the services root's status in the run's journal, and reaches the
+// deployment's public URL and Dex's issuer over HTTPS with the system's
+// roots.
+//
 // Preflight reads the environment.yaml of the run's hosting environment,
 // the private inputs files and worker-artifacts.json its Settings name,
 // the checkout's HEAD through git, and the prerequisites' variables
@@ -72,7 +98,9 @@
 // internal/devtools/lab's localdockerservices for the services root,
 // tunnel for the quick tunnel, pki for the run's CA, command for the
 // runner of Terraform and Docker, evidence for private files and
-// redaction, and deployedserver for the lab's Dex client and user;
+// redaction, deployedserver for the lab's Dex client and user and the
+// server's callback, password for the in-process hashes, onboard for
+// readiness and onboarding, and stages for the hosting stage;
 // inputs, provider, terraform, journal and acceptancerun for preflight's
 // checks, hostedvcsproviders/github for the lease comparison, and
 // test/lab/githubapp and test/lab/capabilityprofile for the App and the

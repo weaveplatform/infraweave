@@ -140,7 +140,7 @@ managedCloudPlatform:
     vcpus: 16
     poolCapacity: 4
     provisionSeconds: 3600
-    readinessSeconds: 900
+    readinessSeconds: 1200
     cleanupSeconds: 1800
   capabilityProfiles:
     - cross-cloud-workers
@@ -241,7 +241,7 @@ credential. Its keys:
 | `cluster` | the worker cluster root's variables | sets `ownership`, `cloud` and `cluster_stage` |
 | `deployment` | the worker pool deployment root's variables, with at least one pool of `capacity` 1 or more and mode `Managed`, `Existing` or `Public` | sets `ownership`, `cloud`, `cluster_stage`, `server`, `module_revision` and `artifacts`, and a `Managed` pool's `account` and `space`, which onboarding supplies |
 | `setup` | optional: `pool_credentials`, the absolute path of a private file of at most 16 KiB for each `Existing` and `Public` pool, whose Secret the run creates in `deployment.namespace` | anything else; the controller's key comes from onboarding |
-| `hosting` | on the hosting environment's own cloud alone: the hosting deployment root's variables, and the zone the domain lives in (`zone_name` on aws and gcp, `dns_zone.name` on azure) | sets `ownership`, `operator_keys`, `image`, `domain_name`, `idp` and `idp_image`; refused on every other cloud |
+| `hosting` | on the hosting environment's own cloud alone: the hosting deployment root's variables, and the zone the domain lives in (`zone_name` on aws and gcp, `dns_zone.name` on azure) | sets `ownership`, `operator_keys`, `image` and `domain_name`; refused on every other cloud |
 
 `cluster.cluster` and `deployment.cluster` describe one cluster. In
 `create` mode neither names it: the tool names it `<name prefix><short
@@ -338,6 +338,47 @@ teardown destroys the services root. The PostgreSQL, object store and
 Gitea containers the services root also starts go unused on a cloud run.
 `TestAccIdentityProviderServesDiscoveryThroughItsFront` proves the order
 with a real Dex container and a stand-in tunnel on loopback.
+
+### Bring-up
+
+The hosting deployment comes up and is onboarded in seven steps:
+
+1. **Secrets.** The run generates its credentials into `<run>/secrets.json`,
+   readable by its owner alone and written once: an operator key (a ULID
+   and a secret), the break-glass password and its PBKDF2 hash, and Dex's
+   client secret, its test user's password and that password's bcrypt
+   hash. Each secret is 32 random bytes in base64url, and
+   both hashes are computed in process. Every secret is added to the
+   run's redactor; a failed hash names its scheme, never the password.
+2. **Dex.** The runner's Dex starts behind the tunnel, as
+   [Identity provider](#identity-provider) describes, with the redirect
+   URI `https://<domain>/auth/oidc/callback`. The run's journal records
+   Dex's issuer and the `runner-services` stage: `applied` once its
+   `readiness.json` passed, `applying` while what it applied may remain.
+3. **Variables.** The hosting root takes the inputs' `hosting` object, the
+   run's `ownership`, the pinned server `image`, `domain_name`, the owner's
+   short ID in the test DNS zone, and `operator_keys`, the operator key's
+   ID and the hex SHA-256 of its secret. No secret, password or hash of a
+   password reaches a Terraform variable.
+4. **Apply.** The `hosting-deployment` stage applies, and its `platform`
+   output must be schema 1 of kind `platform`, name the run's owner and
+   hosting environment, and give `public_url` as exactly
+   `https://<domain>`, with no path, query or credentials. The journal
+   records it as the hosting environment's `platform`.
+5. **Inventory.** The root's `inventory` output, held to the run's owner,
+   is journalled as `platformInventory`.
+6. **Readiness.** The deployment's and Dex's discovery documents must both
+   answer through TLS the system's roots verify, within the hosting
+   environment's `readinessSeconds`, 1200 on each cloud. A name not
+   resolving yet is asked again until that deadline. The catalogue refuses
+   a `readinessSeconds` below 930: a resolver may cache the new name as
+   absent for 900 seconds on Route 53 and 300 on the Azure and Google
+   zones.
+7. **Onboarding.** Onboarding signs in through the tunnel's issuer and
+   writes each tenant's key into `<run>/onboarding`; the journal records
+   the onboarding record each time it grows, so a failed onboarding is
+   still offboarded. Dex keeps running after a failure, for offboarding's
+   sign-in.
 
 ### What every cloud run needs outside the clouds
 

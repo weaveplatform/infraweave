@@ -211,7 +211,7 @@ func TestUnitReadRefusesTheWrongKeys(t *testing.T) {
 func TestUnitReadRefusesReservedVariables(t *testing.T) {
 	c := cases{}
 	for section, names := range map[string][]string{
-		"hosting":    {"ownership", "operator_keys", "image", "domain_name", "idp", "idp_image"},
+		"hosting":    {"ownership", "operator_keys", "image", "domain_name"},
 		"cluster":    {"ownership", "cloud", "cluster_stage"},
 		"deployment": {"ownership", "cloud", "cluster_stage", "server", "module_revision", "artifacts"},
 	} {

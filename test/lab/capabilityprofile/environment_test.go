@@ -35,7 +35,7 @@ const environmentFixture = `managedCloudPlatform:
     vcpus: 16
     poolCapacity: 4
     provisionSeconds: 3600
-    readinessSeconds: 900
+    readinessSeconds: 1200
     cleanupSeconds: 1800
   capabilityProfiles: [cross-cloud-workers]
   prerequisites:
@@ -46,7 +46,7 @@ const environmentFixture = `managedCloudPlatform:
 // environment's billable provisioning.
 var approvedBounds = capabilityprofile.Bounds{
 	Parallelism: 3, TTLMinutes: 300, VCPUs: 16, PoolCapacity: 4,
-	ProvisionSeconds: 3600, ReadinessSeconds: 900, CleanupSeconds: 1800,
+	ProvisionSeconds: 3600, ReadinessSeconds: 1200, CleanupSeconds: 1800,
 }
 
 // cloudFS is a catalogue whose aws directory holds env as its
@@ -273,7 +273,7 @@ func TestUnitManagedCloudProfileRefusesRootsCloudsAndBounds(t *testing.T) {
 	for key, extra := range map[string]string{
 		"terraformRoots":   "terraformRoots: [test/terraform/cloud/aws]\n",
 		"workerPoolClouds": "workerPoolClouds: [aws, azure, gcp]\n",
-		"bounds":           "bounds: {parallelism: 3, ttlMinutes: 300, vcpus: 16, poolCapacity: 4, provisionSeconds: 3600, readinessSeconds: 900, cleanupSeconds: 1800}\n",
+		"bounds":           "bounds: {parallelism: 3, ttlMinutes: 300, vcpus: 16, poolCapacity: 4, provisionSeconds: 3600, readinessSeconds: 1200, cleanupSeconds: 1800}\n",
 	} {
 		_, err := capabilityprofile.Parse(cloudFS(t, environmentFixture, map[string]string{"cross-cloud-workers": cloudProfile + extra}))
 		if !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), "aws/cross-cloud-workers") ||
@@ -338,5 +338,25 @@ func TestUnitManagedCloudProfileTakesRootsCloudsAndBoundsFromItsEnvironment(t *t
 	if err != nil || local.Bounds != nil || len(local.WorkerPoolClouds) != 0 ||
 		!slices.Equal(local.TerraformRoots, []string{"test/terraform/local-docker-services"}) {
 		t.Errorf("a local-machine profile = %+v, %v; want its own roots and no clouds or bounds", local, err)
+	}
+}
+
+// Readiness must outlast the 900 seconds a resolver may cache the
+// deployment's name as absent, so a bound of 929 seconds is refused and
+// 930 accepted.
+func TestUnitEnvironmentRefusesAReadinessBoundBelowTheNegativeCache(t *testing.T) {
+	profiles := map[string]string{"cross-cloud-workers": cloudProfile}
+	for seconds, accepted := range map[string]bool{"929": false, "930": true, "1800": true, "1801": false} {
+		data := strings.Replace(environmentFixture, "readinessSeconds: 1200", "readinessSeconds: "+seconds, 1)
+		_, err := capabilityprofile.Parse(cloudFS(t, data, profiles))
+		if accepted && err != nil {
+			t.Errorf("readinessSeconds %s refused: %v", seconds, err)
+		}
+		if !accepted && (!errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), "managedCloudPlatform.bounds.readinessSeconds")) {
+			t.Errorf("readinessSeconds %s: %v; want a refusal naming the bound", seconds, err)
+		}
+	}
+	if capabilityprofile.MinReadinessSeconds != 930 {
+		t.Errorf("MinReadinessSeconds %d; readiness must outlast Route 53's 900-second negative cache", capabilityprofile.MinReadinessSeconds)
 	}
 }
