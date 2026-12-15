@@ -65,7 +65,7 @@ The sections below apply them; a section cites a decision by its label.
 | D1 | Anything the plan cannot attribute selects everything. |
 | D4 | One selector, `infraweave-lab plan`, prints one plan with a reason for each entry. CI and developers use the same command. |
 | D5 | After a merge, `main` runs release-please and publishing, and no test. |
-| D6 | There is no documentation rule: a non-Go file selects what reads it. The repository-wide documentation and naming assertions run once, in the docs check, on every pull request, and record no reads. |
+| D6 | There is no documentation rule: a non-Go file selects what reads it. The repository-wide documentation and naming assertions run once, in the docs check, on every pull request, and record no reads. A release pull request changes only `CHANGELOG.md` and `.release-please-manifest.json`, neither a test input, so it runs the plan, the docs check and the gate: publishing stamps the release's version into the worker chart when it packages it, so release-please leaves the chart alone. |
 | D7 | `deployed-server-journeys` on `local-machine` runs on the pull requests the plan selects it for. The cloud hosting environments' platform capability profiles run on D-Z's cadence. |
 | D8 | A missing prerequisite fails a platform capability profile unless its capability profile file declares that version control provider optional; an optional version control provider's skip is reported as skipped, never as passed. `bitbucket-data-center` is the one optional version control provider. |
 | D9 | Tests read repository files only through `test/repofiles`, which records each read for the read map. |

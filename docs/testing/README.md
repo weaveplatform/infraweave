@@ -194,15 +194,18 @@ runs the same command locally.
   tested the tree that lands.
 - **Change classes.** The plan labels a change by its paths, as `class`:
   `release-only` when every changed path is one of release-please's files
-  (`CHANGELOG.md`, `.release-please-manifest.json`,
-  `deploy/helm/infraweave-workers/Chart.yaml`), `documentation-only` when
-  every one is a release-please file, a path under `docs/` or a `*.md`
-  file at the root, and none otherwise. It also says whether the pull
-  request is release-please's, by its head branch, `release-please--*`.
-  Nothing selects by either: they are reported for the jobs that run on
-  release-please's pull request alone. A documentation change that no
-  test reads selects nothing, and its run is `plan`, the docs check and
-  the gate.
+  (`CHANGELOG.md`, `.release-please-manifest.json`), `documentation-only`
+  when every one is a release-please file, a path under `docs/` or a
+  `*.md` file at the root, and none otherwise. It also says whether the
+  pull request is release-please's, by its head branch,
+  `release-please--*`. Nothing selects by either: they are reported for
+  the jobs that run on release-please's pull request alone. A release
+  pull request changes only `CHANGELOG.md` and
+  `.release-please-manifest.json`, neither a test input, so it runs
+  `plan`, the docs check and the gate; the worker chart's `version` and
+  `appVersion` stay `0.0.0` in the tree, and publishing stamps the
+  release's version into both when it packages the chart. A documentation
+  change that no test reads selects nothing, and its run is the same.
 - **Parallel job partitions.** The plan selects whole
   parallel job partitions; nothing is recorded per feature. A changed
   feature file selects each parallel job partition that places one of its

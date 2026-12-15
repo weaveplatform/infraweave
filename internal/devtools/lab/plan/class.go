@@ -5,11 +5,11 @@ import (
 	"strings"
 )
 
-// releaseFiles are the files release-please edits on its pull request:
-// the changelog and manifest of release type go, and the worker chart
-// whose $.version and $.appVersion release-please-config.json names as
-// extra files.
-var releaseFiles = []string{"CHANGELOG.md", ".release-please-manifest.json", "deploy/helm/infraweave-workers/Chart.yaml"}
+// releaseFiles are the files release-please edits on its pull request,
+// the changelog and manifest of release type go; no test records reading
+// either. The worker chart's version is stamped when it is packaged,
+// so release-please leaves the chart alone.
+var releaseFiles = []string{"CHANGELOG.md", ".release-please-manifest.json"}
 
 // docsDir holds the documentation tree.
 const docsDir = "docs"

@@ -18,17 +18,16 @@ func TestUnitClassOf(t *testing.T) {
 		changed []string
 		want    string
 	}{
-		"release-please's files": {
-			[]string{".release-please-manifest.json", "CHANGELOG.md", "deploy/helm/infraweave-workers/Chart.yaml"}, ClassReleaseOnly,
-		},
-		"the changelog alone":                {[]string{"CHANGELOG.md"}, ClassReleaseOnly},
-		"documentation and a root readme":    {[]string{"README.md", "docs/testing/README.md"}, ClassDocumentationOnly},
-		"documentation and the changelog":    {[]string{"CHANGELOG.md", "docs/x.md"}, ClassDocumentationOnly},
-		"documentation and Go code":          {[]string{"docs/x.md", "internal/a/a.go"}, ""},
-		"markdown below the root, not docs/": {[]string{"deploy/README.md"}, ""},
-		"a root file that is not markdown":   {[]string{"docs/x.md", "go.mod"}, ""},
-		"a path named like docs":             {[]string{"docsite/x.md"}, ""},
-		"no path":                            {nil, ""},
+		"release-please's files":              {[]string{".release-please-manifest.json", "CHANGELOG.md"}, ClassReleaseOnly},
+		"the worker chart is no release file": {[]string{"CHANGELOG.md", "deploy/helm/infraweave-workers/Chart.yaml"}, ""},
+		"the changelog alone":                 {[]string{"CHANGELOG.md"}, ClassReleaseOnly},
+		"documentation and a root readme":     {[]string{"README.md", "docs/testing/README.md"}, ClassDocumentationOnly},
+		"documentation and the changelog":     {[]string{"CHANGELOG.md", "docs/x.md"}, ClassDocumentationOnly},
+		"documentation and Go code":           {[]string{"docs/x.md", "internal/a/a.go"}, ""},
+		"markdown below the root, not docs/":  {[]string{"deploy/README.md"}, ""},
+		"a root file that is not markdown":    {[]string{"docs/x.md", "go.mod"}, ""},
+		"a path named like docs":              {[]string{"docsite/x.md"}, ""},
+		"no path":                             {nil, ""},
 	} {
 		if got := classOf(c.changed); got != c.want {
 			t.Errorf("%s: classOf(%v) = %q, want %q", name, c.changed, got, c.want)
