@@ -537,7 +537,7 @@ func (p *Provisioner) environment(ctx context.Context) ([]string, error) {
 
 // Attach returns the services section of the deployment manifest for the
 // journal Up returned, and on vcs the vcs section VCS reads.
-func (p *Provisioner) Attach(_ context.Context, j journal.Deployment) (deployment.Manifest, error) {
+func (p *Provisioner) Attach(_ context.Context, _ testinfrastructure.Run, j journal.Deployment) (deployment.Manifest, error) {
 	p.mu.Lock()
 	s, ok := p.services[j.Owner]
 	section, deployed := p.platforms[j.Owner]

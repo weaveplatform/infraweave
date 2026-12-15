@@ -59,6 +59,26 @@
 // holds the hosting output to the run, the cluster stage, the release and
 // the requested pools before it journals the inventory.
 //
+// Attach builds the deployment manifest from the run and its journal: the
+// services section the run's Dex-only services root reported, with Dex's
+// issuer the journalled tunnel URL; one workers entry for each worker
+// pool cloud of the capability profile, named by the cloud ID, from the
+// journalled cluster and the hosting record provision keeps (namespace,
+// its UID and the pool names); and the platform section with the
+// onboarded organization, account and run space and the key files in the
+// run directory's onboarding directory. It returns the manifest only once
+// verifyManifest holds it to the journal: the journal's owner, one workers
+// entry for each journalled cloud naming its cluster, the journalled
+// public URL, and key files that exist and that only their owner can
+// read. The services section is the one this process started, so Attach
+// fails in another process.
+//
+// Verify checks a finished run in its directory without changing it, in
+// order: acceptance.json is the journal's, each cloud's provider reports
+// its worker cluster ready, and the deployment and Dex answer their
+// discovery documents within ReadyBound. It writes verify.json and stops
+// at the first control that fails with ErrControl.
+//
 // Down tears a run down from its directory, and DownWith with
 // DownOptions: Resumed for a directory Resume rebuilt, which skips
 // offboarding, and AbandonSetup, which destroys a cluster whose setup
@@ -141,8 +161,13 @@
 // directory, and reads the onboarded controller key from onboarding/. It
 // reaches each cluster's API over TLS and runs kubectl through Kube, each
 // Secret on standard input alone, so no key reaches a command line, the
-// journal or a file. It records each cloud's cluster, inventory and setup
-// in the journal.
+// journal or a file. It records each cloud's cluster, inventory, setup
+// and hosting in the journal.
+//
+// Attach reads the modes of the key files in the run directory's
+// onboarding directory; Verify reads deployment.json and acceptance.json, reaches each cloud
+// through its provider, and reaches the deployment and Dex over HTTPS,
+// then writes verify.json.
 //
 // Down reads the run's journal, secrets.json, each stage's directory and
 // <cloud>/kubeconfig.json, which it writes from the cluster stage's output
@@ -177,6 +202,7 @@
 // inputs, provider, terraform, journal and acceptancerun for preflight's
 // checks, hostedvcsproviders/github for the lease comparison, and
 // test/lab/githubapp and test/lab/capabilityprofile for the App and the
-// environment; runstate for the run-state store and hostedvcsproviders
-// for the repository readback; test/deps for Dex's image and Terraform's pins.
+// environment; test/lab/deployment for the manifest; runstate for the
+// run-state store and hostedvcsproviders for the repository readback;
+// test/deps for Dex's image and Terraform's pins.
 package managedcloudplatform

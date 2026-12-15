@@ -203,7 +203,7 @@ func TestUnitAForeignManifestNeverAttaches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := p.Attach(t.Context(), j)
+	d, err := p.Attach(t.Context(), r, j)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,7 +23,7 @@ func deployed(t *testing.T, h *host, p *localdockerservices.Provisioner) testinf
 		t.Skip("Windows reports no owner-only mode, so no manifest is read there")
 	}
 	r := up(t, h, p)
-	d, err := p.Attach(t.Context(), journal.Deployment{Owner: r.Owner})
+	d, err := p.Attach(t.Context(), r, journal.Deployment{Owner: r.Owner})
 	if err != nil {
 		t.Fatal(err)
 	}

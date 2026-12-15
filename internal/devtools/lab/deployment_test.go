@@ -57,7 +57,7 @@ func (s *services) Up(_ context.Context, r testinfrastructure.Run) (journal.Depl
 	return j, s.step("up")
 }
 
-func (s *services) Attach(_ context.Context, j journal.Deployment) (deployment.Manifest, error) {
+func (s *services) Attach(_ context.Context, _ testinfrastructure.Run, j journal.Deployment) (deployment.Manifest, error) {
 	return localdockerservices.Manifest(localdockerservices.Services{
 		Owner: j.Owner, CapabilityProfile: j.CapabilityProfile,
 		Postgres:    deployment.Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
@@ -220,7 +220,6 @@ func TestUnitDownRefusesWhatItDoesNotRemove(t *testing.T) {
 		{[]string{"down"}, "--directory is required"},
 		{[]string{"down", "--directory", t.TempDir()}, "deployment.json"},
 		{[]string{"down", "--directory", managed}, "--run-state is required for managed-cloud-platform"},
-		{[]string{"verify", "--directory", managed}, "of kind managed-cloud-platform, which verify does not read"},
 	} {
 		if _, errOut, code := runWith(t, deploymentTools(t, &services{}), tc.args...); code != 1 || !strings.Contains(errOut, tc.want) {
 			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)
@@ -416,5 +415,20 @@ func TestUnitDownTearsACloudRunDownFromItsDirectory(t *testing.T) {
 	}
 	if _, found, err := runstate.Directory(store).Get(t.Context(), runstate.JournalKey(owner)); err != nil || !found {
 		t.Errorf("the journal was not mirrored to the store: %t %v", found, err)
+	}
+}
+
+func TestUnitVerifyReadsAManagedCloudPlatformJournalThroughItsManifest(t *testing.T) {
+	dir := t.TempDir()
+	owner := journal.NewOwner()
+	if err := journal.Write(dir, &journal.Deployment{
+		Schema: journal.Schema, Kind: journal.KindManagedCloudPlatform, Owner: owner, HostingEnvironment: "aws", Terraform: "terraform",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	out, errOut, code := runWith(t, deploymentTools(t, &services{}), "verify", "--directory", dir)
+	if code != 1 || !strings.Contains(out, owner) || !strings.Contains(out, `"name":"manifest"`) || !strings.Contains(out, `"passed":false`) ||
+		!strings.Contains(errOut, "control failed: manifest") {
+		t.Errorf("verify of a managed cloud platform journal: %d\n%s\n%s", code, out, errOut)
 	}
 }

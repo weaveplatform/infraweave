@@ -196,12 +196,17 @@ func (p *Platform) provision(ctx context.Context, e *stages.Engine, cloud string
 	if err != nil {
 		return err
 	}
+	installation, err := hostingRecord(out)
+	if err != nil {
+		return err
+	}
 	_, hostingEntries, err := e.Inventory(hostingInventory)
 	if err != nil {
 		return fmt.Errorf("%w: the %s hosting output: %w", ErrWorkers, cloud, err)
 	}
 	if err := e.Journal.Record(cloud, func(j *journal.Cloud) {
 		j.Inventory = append(slices.Clone(clusterEntries), hostingEntries...)
+		j.Hosting = installation
 	}); err != nil {
 		return fmt.Errorf("%w: %w", ErrWorkers, err)
 	}

@@ -14,6 +14,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -270,7 +272,7 @@ func provision(ctx context.Context, p testinfrastructure.Provisioner, r testinfr
 	}
 	var d deployment.Manifest
 	if err == nil {
-		d, err = p.Attach(ctx, j)
+		d, err = p.Attach(ctx, r, j)
 	}
 	if err == nil {
 		err = deployment.Write(filepath.Join(r.Directory, acceptancerun.ManifestFile), &d)
@@ -343,17 +345,21 @@ func (t tools) deployed(cmd *cobra.Command, c *Config) (remover, testinfrastruct
 }
 
 func (t tools) verify(cmd *cobra.Command) error {
-	c, err := load(cmd)
+	v, r, err := t.managedDeployment(cmd)
+	if v == nil && err == nil {
+		var c *Config
+		if c, err = load(cmd); err == nil {
+			var p remover
+			if p, r, err = t.deployed(cmd, c); err == nil {
+				var ok bool
+				if v, ok = p.(verifier); !ok {
+					err = fmt.Errorf("%w: infrastructure %s has no controls to verify", ErrDeployment, r.Platform)
+				}
+			}
+		}
+	}
 	if err != nil {
 		return err
-	}
-	p, r, err := t.deployed(cmd, c)
-	if err != nil {
-		return err
-	}
-	v, ok := p.(verifier)
-	if !ok {
-		return fmt.Errorf("%w: infrastructure %s has no controls to verify", ErrDeployment, r.Platform)
 	}
 	result, err := v.Verify(cmd.Context(), r)
 	if perr := printJSON(cmd, result); err == nil {
@@ -396,4 +402,32 @@ func printJSON(cmd *cobra.Command, value any) error {
 	}
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), string(raw))
 	return nil
+}
+
+// managedDeployment returns the managed cloud platform and the run of the
+// deployment in the directory cmd names when its journal is a managed
+// cloud platform's, and a nil platform otherwise, so deployed reports
+// every other case. The platform is not registered for up: it is built
+// here with the cloud providers verify reads clusters through.
+func (t tools) managedDeployment(cmd *cobra.Command) (verifier, testinfrastructure.Run, error) {
+	c, err := load(cmd)
+	if err != nil || c.Run.Directory == "" {
+		return nil, testinfrastructure.Run{}, nil
+	}
+	directory, err := filepath.Abs(c.Run.Directory)
+	if err != nil {
+		return nil, testinfrastructure.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
+	}
+	j, err := journal.Read(directory)
+	if err != nil || j.Kind != journal.KindManagedCloudPlatform {
+		return nil, testinfrastructure.Run{}, nil
+	}
+	providers := &provider.Registry{}
+	if t.cloudProviders != nil {
+		providers = t.cloudProviders()
+	}
+	return &managedcloudplatform.Platform{Commands: t.commands, Providers: providers}, testinfrastructure.Run{
+		Platform: capabilityprofile.InfrastructureManagedCloudPlatform, Directory: directory, Owner: j.Owner,
+		Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{}),
+	}, nil
 }

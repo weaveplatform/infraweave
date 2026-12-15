@@ -68,7 +68,7 @@ func TestUnitIdentityProviderAppliesDexWithoutAServer(t *testing.T) {
 	if err != nil || recorded.Issuer != idp.issuer {
 		t.Errorf("the written journal = %+v, %v", recorded, err)
 	}
-	m, err := p.Attach(t.Context(), j)
+	m, err := p.Attach(t.Context(), r, j)
 	if err != nil || m.Services.Dex == nil || m.Services.Dex.Issuer != idp.issuer || m.Platform != nil {
 		t.Errorf("manifest %+v, %v", m, err)
 	}

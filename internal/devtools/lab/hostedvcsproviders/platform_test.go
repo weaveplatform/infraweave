@@ -437,7 +437,7 @@ func TestUnitTheVCSPlatformOnlyRunsSuites(t *testing.T) {
 	if _, err := r.p.Up(t.Context(), testinfrastructure.Run{}); !errors.Is(err, hostedvcsproviders.ErrPlatform) {
 		t.Errorf("Up = %v", err)
 	}
-	if _, err := r.p.Attach(t.Context(), journal.Deployment{}); !errors.Is(err, hostedvcsproviders.ErrPlatform) {
+	if _, err := r.p.Attach(t.Context(), testinfrastructure.Run{}, journal.Deployment{}); !errors.Is(err, hostedvcsproviders.ErrPlatform) {
 		t.Errorf("Attach = %v", err)
 	}
 	if hostedvcsproviders.FeatureFile("sources") != "features/vcs/sources.feature" {
