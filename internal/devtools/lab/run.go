@@ -94,6 +94,12 @@ type RunSettings struct {
 	CapabilityProfiles []string `mapstructure:"capability-profiles"`
 	// JobTimeoutMinutes is the timeout of the CI job a cloud run runs in.
 	JobTimeoutMinutes int `mapstructure:"job-timeout-minutes"`
+	// RunState is the run-state store of a managed-cloud-platform run,
+	// s3://<bucket> or file:///<directory>; RunStateRole the role the S3
+	// store assumes, and RunStateRegion its bucket's region.
+	RunState       string `mapstructure:"run-state"`
+	RunStateRole   string `mapstructure:"run-state-role"`
+	RunStateRegion string `mapstructure:"run-state-region"`
 }
 
 // services are the local-docker-services and local-k3s-cluster
@@ -303,6 +309,7 @@ func newRun(t tools) *cobra.Command {
 		"Default: none; no summary is written.\n"+
 		"When: in CI, naming $GITHUB_STEP_SUMMARY.")
 	cloudRunFlags(cmd)
+	runStateFlags(cmd)
 	return cmd
 }
 
@@ -337,6 +344,9 @@ func (t tools) run(cmd *cobra.Command) error {
 	}
 	if refused := cloudRunSettings(c.Run, o.Platform); refused != "" {
 		return fmt.Errorf("%w: %s", ErrRun, refused)
+	}
+	if err := checkRunState(o.Platform, c.Run); err != nil {
+		return fmt.Errorf("%w: %w", ErrRun, err)
 	}
 	if c.Run.Plan != "" {
 		if len(c.Run.Features) > 0 {

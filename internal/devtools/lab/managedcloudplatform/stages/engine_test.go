@@ -13,6 +13,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
@@ -50,7 +51,7 @@ func TestUnitCreateNeverAdoptsAnExistingDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := &journal.Deployment{Owner: owner, HostingEnvironment: "east"}
-	if _, err := Create(directory, d, []Stage{hostingStage()}); !errors.Is(err, ErrAdopt) {
+	if _, err := Create(t.Context(), directory, d, []Stage{hostingStage()}, runstate.Directory(t.TempDir())); !errors.Is(err, ErrAdopt) {
 		t.Fatalf("adopted an existing run directory: %v", err)
 	}
 	if raw, err := repofiles.Read(t, filepath.Join(directory, journal.File)); err != nil || string(raw) != string(earlier) {
@@ -71,7 +72,7 @@ func TestUnitCreateJournalsEveryStagePendingUnderItsCloud(t *testing.T) {
 		Clouds: map[string]*journal.Cloud{"west": {Identifiers: map[string]string{"account": "west-account"}}},
 	}
 	stages := []Stage{hostingStage(), clusterStage("east"), clusterStage("west")}
-	if _, err := Create(directory, d, stages); err != nil {
+	if _, err := Create(t.Context(), directory, d, stages, runstate.Directory(t.TempDir())); err != nil {
 		t.Fatal(err)
 	}
 	got, err := journal.Read(directory)
@@ -98,7 +99,7 @@ func TestUnitCreateJournalsEveryStagePendingUnderItsCloud(t *testing.T) {
 }
 
 func TestUnitCreateRefusesAJournalWithoutAnOwner(t *testing.T) {
-	if _, err := Create(t.TempDir(), &journal.Deployment{HostingEnvironment: "east"}, nil); !errors.Is(err, journal.ErrOwner) {
+	if _, err := Create(t.Context(), t.TempDir(), &journal.Deployment{HostingEnvironment: "east"}, nil, runstate.Directory(t.TempDir())); !errors.Is(err, journal.ErrOwner) {
 		t.Errorf("created a journal without an owner: %v", err)
 	}
 }
@@ -270,7 +271,7 @@ func TestUnitApplyRefreshesCredentialsFirst(t *testing.T) {
 
 func TestUnitApplyHandsTerraformEveryProvidersEnvironmentAndTheBackend(t *testing.T) {
 	r := newRun(t, "east")
-	r.engine.Backend = func(st Stage) []string { return []string{"key=" + st.Key(owner) + "/terraform.tfstate"} }
+	r.store.backend = func(key, _ string) []string { return []string{"key=" + key + "/terraform.tfstate"} }
 	if err := r.apply(t.Context(), clusterStage("east")); err != nil {
 		t.Fatal(err)
 	}
@@ -370,7 +371,11 @@ func TestUnitACancelledRunLeavesEveryStartedStageDestroyable(t *testing.T) {
 		if got[cloud][string(st.Role)] == StatusPending {
 			continue
 		}
-		d, err := teardown.stage(st).Destroy(t.Context(), owner, time.Minute)
+		ts, err := teardown.stage(st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := ts.Destroy(t.Context(), owner, time.Minute)
 		if err != nil {
 			t.Fatalf("destroy %s: %v", teardown.name(st), err)
 		}

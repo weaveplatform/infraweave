@@ -30,7 +30,9 @@ available for rollback. The project does not consume mutable aliases.
 
 Publication must verify the recipe identity, both platforms' real tool
 contracts, repository association, anonymous pulls, signatures, SPDX SBOMs
-and provenance before promotion. Bootstrap is restricted to the approved
+and provenance before promotion. `infraweave-image runner verify-candidate`,
+`runner accept-promotion` and `runner promote` perform those checks.
+Bootstrap is restricted to the approved
 maintainer branch; that trigger is removed before merge. Main promotes
 the verified bootstrap digests without rebuilding.
 

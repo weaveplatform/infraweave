@@ -31,7 +31,7 @@ a gap deletes its row, under the done rule in
 | One-time roots | remote, locked state; `gcp` directories, state keys, secrets and identifiers | local state for some roots; `google` names | CLOUD-09a (#1202), CLOUD-09b (#1208), CLOUD-27a (#1184), CLOUD-27b (#1226) | <!-- vocabulary:allow -->
 | Cleanup without a human | reaper every two hours; budget alerts (50 USD a month on each cloud, 15 USD a day on aws) | the `budget-alerts/<cloud>` roots; no reaper | SAFETY-04 (#1203) to SAFETY-08 (#1222) |
 | Next-PostgreSQL, stress and upstream release index runs | catalogue rows not settled (owner decision 12) | jobs `postgres-next` and `stress` of `nightly.yml`; `vendors-upstream.yml` | a later ticket |
-| Python in test tooling | none outside the allowlist | `tools/runnerimages`, `deploy/images/*.py` | IMAGES-01 (#1239) to IMAGES-10 (#1250) |
+| Python in test tooling | none outside the allowlist, which a test guards | only the allowlist's `deploy/images/runner-ansible/` and `deploy/images/tests/pulumi.py`; no test guards it | IMAGES-10 (#1250) |
 
 ## Names today and their targets
 
@@ -240,8 +240,8 @@ runs the same command locally.
   - `workers` (worker image and chart): `deploy/infraweave-image/`,
     `deploy/docker-bake.hcl`, `tools/infraweave-image/`,
     `internal/devtools/image/`, `deploy/helm/`,
-    `deploy/images/images.lock.json` or `imagectl.py`, or a package
-    `cmd/infraweave` links.
+    `deploy/images/images.lock.json`, the bake file or the image tool, or a
+    package `cmd/infraweave` links.
 
   Unit and native run together or not at all. When they run, they run
   every package on the cache. A docs change that no test reads runs no Go

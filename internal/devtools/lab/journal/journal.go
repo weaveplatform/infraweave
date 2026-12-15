@@ -1,6 +1,7 @@
 package journal
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -123,6 +124,11 @@ type Deployment struct {
 	// the runner signs users in through; empty when the run applied none.
 	Issuer string            `json:"issuer,omitempty"`
 	Clouds map[string]*Cloud `json:"clouds,omitempty"`
+	// Resumed marks a journal a fresh process rebuilt from the run-state
+	// store rather than the run that wrote it. It is set only in memory
+	// and in the local copy: Mirror never sends it, so the store keeps
+	// the provisioning run's journal.
+	Resumed bool `json:"resumed,omitempty"`
 }
 
 // Cloud is one cloud's entry in a managed cloud journal. The stage values
@@ -223,13 +229,30 @@ func Read(directory string) (*Deployment, error) {
 	if err := ReadJSON(filepath.Join(directory, File), &d); err != nil {
 		return nil, err
 	}
+	return validate(&d)
+}
+
+// Decode returns the journal raw holds, refusing what Read refuses.
+func Decode(raw []byte) (*Deployment, error) {
+	var d Deployment
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&d); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrJournal, err)
+	}
+	return validate(&d)
+}
+
+// validate refuses a journal of another schema, with a malformed owner or
+// without a hosting environment.
+func validate(d *Deployment) (*Deployment, error) {
 	if d.Schema != Schema {
 		return nil, fmt.Errorf("%w: schema %d, want %d", ErrJournal, d.Schema, Schema)
 	}
-	if err := check(&d); err != nil {
+	if err := check(d); err != nil {
 		return nil, err
 	}
-	return &d, nil
+	return d, nil
 }
 
 // check refuses a journal with a malformed owner or without a hosting
@@ -251,15 +274,31 @@ func check(d *Deployment) error {
 // so a run killed while it writes leaves the previous journal whole and a
 // cleanup can still read every stage that journal names.
 func Write(directory string, d *Deployment) error {
-	if err := check(d); err != nil {
+	raw, err := encode(d)
+	if err != nil {
 		return err
+	}
+	return replace(filepath.Join(directory, File), raw)
+}
+
+// encode checks d as Write does and returns the bytes Write writes.
+func encode(d *Deployment) ([]byte, error) {
+	if err := check(d); err != nil {
+		return nil, err
 	}
 	d.ExpiresAt = d.ExpiresAt.UTC().Truncate(time.Second)
 	raw, err := evidence.MarshalJSON(d)
 	if err != nil {
-		return fmt.Errorf("write the journal: %w", err)
+		return nil, fmt.Errorf("write the journal: %w", err)
 	}
-	return replace(filepath.Join(directory, File), raw)
+	return raw, nil
+}
+
+// mirrored is the copy of d a Mirror receives: d without Resumed.
+func mirrored(d *Deployment) ([]byte, error) {
+	c := *d
+	c.Resumed = false
+	return encode(&c)
 }
 
 // replace writes data beside path, readable by its owner alone, and renames
@@ -296,6 +335,34 @@ type Journal struct {
 	mu        sync.Mutex
 	directory string
 	value     *Deployment
+	mirror    func([]byte) error
+}
+
+// Mirror sends the journal, without Resumed, to put now and after every
+// later write, under the journal's lock, so the copies arrive in the
+// order they were written. A write whose mirror fails returns put's
+// error with the local journal already written: the run then stops while
+// its own directory still records every stage.
+func (j *Journal) Mirror(put func(data []byte) error) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.mirror = put
+	return j.send()
+}
+
+// send mirrors the journal; the caller holds the lock.
+func (j *Journal) send() error {
+	if j.mirror == nil {
+		return nil
+	}
+	raw, err := mirrored(j.value)
+	if err != nil {
+		return err
+	}
+	if err := j.mirror(raw); err != nil {
+		return fmt.Errorf("mirror the journal: %w", err)
+	}
+	return nil
 }
 
 // Create writes d as the journal of the suite run in directory and returns
@@ -322,7 +389,8 @@ func (j *Journal) HostingEnvironment() string {
 	return j.value.HostingEnvironment
 }
 
-// Record applies change to cloud's entry and writes the journal.
+// Record applies change to cloud's entry, writes the journal and sends it
+// to the mirror, if one is set.
 func (j *Journal) Record(cloud string, change func(*Cloud)) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -331,7 +399,10 @@ func (j *Journal) Record(cloud string, change func(*Cloud)) error {
 		return fmt.Errorf("%w: %s", ErrUnknownCloud, cloud)
 	}
 	change(entry)
-	return Write(j.directory, j.value)
+	if err := Write(j.directory, j.value); err != nil {
+		return err
+	}
+	return j.send()
 }
 
 // Stage sets cloud's stage to status, applies change when it is not nil,

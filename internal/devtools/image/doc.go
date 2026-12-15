@@ -74,7 +74,8 @@
 // configuration. The manifests read the binaries' SHA256SUMS, the chart
 // package and deploy/images/images.lock.json, inspect the image's index
 // and write the file the settings name.
-// Tools.GitOutput runs git in the repository root for other packages.
+// Tools.GitOutput runs git in the repository root for other packages, and
+// Tools.Cosign names the cosign other packages sign and verify with.
 //
 // # Dependencies
 //

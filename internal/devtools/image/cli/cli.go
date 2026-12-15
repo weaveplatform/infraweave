@@ -74,6 +74,9 @@ type RunnerConfig struct {
 		Platform string `mapstructure:"platform"`
 		Version  string `mapstructure:"version"`
 	} `mapstructure:"contract"`
+	Record struct {
+		Output string `mapstructure:"output"`
+	} `mapstructure:"record"`
 }
 
 // ErrConfig is returned for settings that do not load.

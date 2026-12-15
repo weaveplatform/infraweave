@@ -65,6 +65,29 @@ var (
 // can print credentials and request bodies.
 var unloggedEnv = []string{"TF_LOG", "TF_LOG_CORE", "TF_LOG_PROVIDER", "TF_LOG_PATH"}
 
+// Terraform never starts in Go's FIPS-only mode, which a lab run under
+// --fips sets for itself: Terraform's S3 backend computes MD5 checksums
+// and its provider installer verifies OpenPGP signatures with SHA-1, and
+// FIPS-only mode refuses both. GOFIPS140 is dropped and the fips140
+// element is removed from GODEBUG, whose other settings stay.
+const (
+	fipsModeEnv = "GOFIPS140"
+	goDebugEnv  = "GODEBUG"
+)
+
+// withoutFIPS is the GODEBUG value setting without its fips140 elements.
+func withoutFIPS(setting string) string {
+	kept := make([]string, 0, strings.Count(setting, ",")+1)
+	for element := range strings.SplitSeq(setting, ",") {
+		name, _, _ := strings.Cut(strings.TrimSpace(element), "=")
+		if name == "fips140" || strings.TrimSpace(element) == "" {
+			continue
+		}
+		kept = append(kept, element)
+	}
+	return strings.Join(kept, ",")
+}
+
 // Stage is one owned Terraform stage: a committed root applied from a
 // private directory that holds its provider data, variables, saved plan,
 // log and, on the local backend, its state.
@@ -137,8 +160,9 @@ func (s *Stage) line(message string) {
 
 func (s *Stage) path(file string) string { return filepath.Join(s.Directory, file) }
 
-// environment is Env without Terraform's verbose logging, in automation,
-// with input refused and the stage's own provider directory.
+// environment is Env without Terraform's verbose logging or Go's FIPS-only
+// mode, in automation, with input refused and the stage's own provider
+// directory.
 func (s *Stage) environment() []string {
 	base := s.Env
 	if base == nil {
@@ -147,9 +171,16 @@ func (s *Stage) environment() []string {
 	set := map[string]string{"TF_IN_AUTOMATION": "1", "TF_INPUT": "0", "TF_DATA_DIR": s.path(DataDirectory)}
 	env := make([]string, 0, len(base)+len(set))
 	for _, kv := range base {
-		key, _, _ := strings.Cut(kv, "=")
-		if _, ok := set[key]; ok || slices.Contains(unloggedEnv, key) {
+		key, value, _ := strings.Cut(kv, "=")
+		if _, ok := set[key]; ok || slices.Contains(unloggedEnv, key) || key == fipsModeEnv {
 			continue
+		}
+		if key == goDebugEnv {
+			value = withoutFIPS(value)
+			if value == "" {
+				continue
+			}
+			kv = key + "=" + value
 		}
 		env = append(env, kv)
 	}
@@ -265,12 +296,27 @@ func (s *Stage) verifyLocalBackend() error {
 // Plan writes variables, when not nil, as the stage's private variables
 // file, and writes the saved plan that Apply applies.
 func (s *Stage) Plan(ctx context.Context, variables any) error {
+	if variables != nil {
+		if err := s.writeVariables(variables); err != nil {
+			return err
+		}
+	}
+	return s.plan(ctx, variables != nil)
+}
+
+func (s *Stage) writeVariables(variables any) error {
+	if err := journal.WriteJSON(s.path(VariablesFile), variables); err != nil {
+		return fmt.Errorf("terraform variables: %w", err)
+	}
+	return nil
+}
+
+// plan writes the saved plan, from the stage's variables file when
+// withVariables is set.
+func (s *Stage) plan(ctx context.Context, withVariables bool) error {
 	s.planSHA256 = ""
 	args := []string{"plan", "-input=false", "-no-color"}
-	if variables != nil {
-		if err := journal.WriteJSON(s.path(VariablesFile), variables); err != nil {
-			return fmt.Errorf("terraform variables: %w", err)
-		}
+	if withVariables {
 		args = append(args, "-var-file="+s.path(VariablesFile))
 	}
 	if _, err := s.run(ctx, s.timeout(), false, append(args, "-out="+s.path(PlanFile))...); err != nil {
@@ -338,19 +384,36 @@ type Up struct {
 	Bound time.Duration
 	// Output is the output Up returns.
 	Output string
+	// Written runs once the variables file is written and before init, so
+	// a copy of the variables can be kept before Terraform reaches a
+	// cloud.
+	Written func() error
 	// Applying runs before the apply, so a cleanup after any partial apply
-	// reads the stage back; Applied runs after it. Either may be nil.
-	Applying, Applied func() error
+	// reads the stage back; Applied runs after it passed. Attempted runs
+	// after every apply, passed or failed, so the state a failed apply
+	// left can be kept. Any of them may be nil.
+	Applying, Applied, Attempted func() error
 }
 
-// Up initializes, plans and applies the stage, then returns its output u.Output.
+// Up writes the stage's variables file, then initializes, plans and
+// applies the stage and returns its output u.Output.
 func (s *Stage) Up(ctx context.Context, u Up) (json.RawMessage, error) {
 	started := time.Now()
+	if u.Variables != nil {
+		if err := s.writeVariables(u.Variables); err != nil {
+			return nil, err
+		}
+	}
+	if u.Written != nil {
+		if err := u.Written(); err != nil {
+			return nil, err
+		}
+	}
 	s.line(s.name() + ": init and plan")
 	if err := s.Init(ctx); err != nil {
 		return nil, err
 	}
-	if err := s.Plan(ctx, u.Variables); err != nil {
+	if err := s.plan(ctx, u.Variables != nil); err != nil {
 		return nil, err
 	}
 	if u.Applying != nil {
@@ -359,7 +422,13 @@ func (s *Stage) Up(ctx context.Context, u Up) (json.RawMessage, error) {
 		}
 	}
 	s.line(s.name() + ": apply (bound " + evidence.Duration(u.Bound) + ")")
-	if err := s.Apply(ctx, u.Bound); err != nil {
+	err := s.Apply(ctx, u.Bound)
+	if u.Attempted != nil {
+		if aerr := u.Attempted(); aerr != nil {
+			err = errors.Join(err, aerr)
+		}
+	}
+	if err != nil {
 		return nil, err
 	}
 	if u.Applied != nil {

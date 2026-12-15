@@ -5,8 +5,9 @@
 // ReadInputs reads deploy/images/versions.json, the reviewed pins every
 // image is built from, and Matrix lists each image to build with its
 // release tag: each kind at its default version, then each approved other
-// version. Recipe hashes what builds the images, which each published
-// image carries as its io.infraweave.recipe label; ValidateRevision
+// version. Recipe hashes what builds the images, the files below
+// deploy/images and the runner blocks of deploy/docker-bake.hcl, which each
+// published image carries as its io.infraweave.recipe label; ValidateRevision
 // refuses a changed recipe whose revision, the suffix of every release
 // tag, does not advance, since a published tag is immutable. Generate
 // renders the pins into each runner Dockerfile, as bake cannot read
@@ -26,6 +27,14 @@
 // contract by running the scripts of deploy/images/tests inside it, which
 // stay shell because they run in the image, and checks the records the
 // Ansible callback wrote for each phase with CheckAnsibleRecord.
+//
+// Record writes the lock of the candidates a publication pushed, and
+// LockReusable reports whether the committed lock already records the
+// current recipe. VerifyCandidate checks each locked image's attestations
+// and anonymous pulls; Promote copies the locked indexes to their
+// immutable release tags once every image passes every check, refusing a
+// tag RegistryTag finds at another digest; and AcceptPromotion proves
+// Promote and its refusals against the real registry with preview tags.
 //
 // # Input and output
 //
@@ -47,10 +56,19 @@
 // on a container it names infraweave-contract-<random>, copying the records
 // to a temporary directory it removes; it prints the scripts' output and
 // its results to Tools.Stdout and Tools.Stderr.
+// Record runs git rev-parse and docker buildx imagetools inspect, reads
+// images.json files and writes the lock. VerifyCandidate, Promote and
+// AcceptPromotion run docker buildx imagetools inspect and docker pull with
+// an empty configuration; Promote and AcceptPromotion also run docker
+// buildx imagetools create, which writes tags to the registry, and
+// AcceptPromotion runs cosign sign and cosign verify, writes its proposals
+// to a temporary directory it removes and prints its results to
+// Tools.Stdout.
 //
 // # Dependencies
 //
-// internal/devtools/image's Tools run git and docker, and
+// internal/devtools/image's Tools run git, docker and cosign, and
 // internal/devtools/lab/command starts docker with standard input.
 // go/format formats the generated source, as gofmt does.
+// hashicorp/hcl/v2/hclsyntax parses the bake file for its runner blocks.
 package runnerimage
