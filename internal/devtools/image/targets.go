@@ -197,7 +197,7 @@ func inherited(b *hclsyntax.Block, name string, blocks map[string]*hclsyntax.Blo
 		return "", nil
 	}
 	v, diags := attr.Expr.Value(&hcl.EvalContext{Variables: vars})
-	if diags.HasErrors() || !(v.Type().IsTupleType() || v.Type().IsListType()) {
+	if diags.HasErrors() || (!v.Type().IsTupleType() && !v.Type().IsListType()) {
 		return "", fmt.Errorf("%w: %s: target %q: inherits: not a list of target names", ErrImage, BakeFile, label)
 	}
 	for _, parent := range v.AsValueSlice() {

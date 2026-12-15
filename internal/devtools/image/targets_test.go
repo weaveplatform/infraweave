@@ -26,12 +26,13 @@ func TestUnitTargetsListTheBakeFilesTargets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []image.Target{
-		{Name: image.TargetServer, Dockerfile: image.ServerDockerfile, Context: "dist"},
-		{Name: image.TargetServerCover, Dockerfile: image.ServerDockerfile, Context: "dist-cover"},
-		{Name: image.TargetWorker, Dockerfile: image.WorkerDockerfile, Context: "dist"},
-		{Name: image.TargetWorkerCover, Dockerfile: image.WorkerDockerfile, Context: "dist-cover"},
-	}
+	want := make([]image.Target, 0, 4+len(runnerimage.Kinds))
+	want = append(want,
+		image.Target{Name: image.TargetServer, Dockerfile: image.ServerDockerfile, Context: "dist"},
+		image.Target{Name: image.TargetServerCover, Dockerfile: image.ServerDockerfile, Context: "dist-cover"},
+		image.Target{Name: image.TargetWorker, Dockerfile: image.WorkerDockerfile, Context: "dist"},
+		image.Target{Name: image.TargetWorkerCover, Dockerfile: image.WorkerDockerfile, Context: "dist-cover"},
+	)
 	for _, kind := range runnerimage.Kinds {
 		dir := runnerimage.Directory + "/" + image.RunnerPrefix + kind
 		want = append(want, image.Target{Name: image.RunnerPrefix + kind, Dockerfile: dir + "/Dockerfile", Context: dir})
