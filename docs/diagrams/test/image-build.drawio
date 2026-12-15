@@ -1,10 +1,10 @@
 <mxfile host="localhost">
   <diagram id="image-build" name="Image build">
-    <mxGraphModel dx="2727" dy="1657" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1960" pageHeight="1050" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1636" dy="994" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1960" pageHeight="1050" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=25;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="Container images · one bake file, one small Go tool · target state" vertex="1">
+        <mxCell id="title" parent="1" style="text;fontFamily=Helvetica;fontSize=25;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="Container images · one bake file, one small Go tool · target state" vertex="1">
           <mxGeometry height="34" width="1880" x="40" y="28" as="geometry" />
         </mxCell>
         <mxCell id="subtitle" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;fontStyle=0;" value="Every image is declared in &lt;b&gt;deploy/docker-bake.hcl&lt;/b&gt; and built with &lt;b&gt;docker buildx bake&lt;/b&gt;. &lt;b&gt;tools/infraweave-image&lt;/b&gt; starts bake and does what bake cannot. Python remains only where an image must prove something about Python." vertex="1">
@@ -205,71 +205,38 @@
         <mxCell id="py1-i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXBhY2thZ2UiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iI2E3OGJmYSIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0xMSAyMS43M2EyIDIgMCAwIDAgMiAwbDctNEEyIDIgMCAwIDAgMjEgMTZWOGEyIDIgMCAwIDAtMS0xLjczbC03LTRhMiAyIDAgMCAwLTIgMGwtNyA0QTIgMiAwIDAgMCAzIDh2OGEyIDIgMCAwIDAgMSAxLjczeiIgLz4KICA8cGF0aCBkPSJNMTIgMjJWMTIiIC8+CiAgPHBhdGggZD0ibTMuMyA3IDcuNzAzIDQuNzM0YTIgMiAwIDAgMCAxLjk5NCAwTDIwLjcgNyIgLz4KICA8cGF0aCBkPSJtNy41IDQuMjcgOSA1LjE1IiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="24" width="24" x="1612" y="756" as="geometry" />
         </mxCell>
-        <mxCell id="h5" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="DELETED, EACH BY THE CHANGE THAT REPLACES IT" vertex="1">
-          <mxGeometry height="18" width="1200" x="40" y="900" as="geometry" />
-        </mxCell>
-        <mxCell id="gone0" parent="1" style="rounded=1;arcSize=50;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#fb7185;align=center;verticalAlign=middle;spacing=2;" value="deploy/infraweave-image/build.py" vertex="1">
-          <mxGeometry height="22" width="226" x="40" y="928" as="geometry" />
-        </mxCell>
-        <mxCell id="gone1" parent="1" style="rounded=1;arcSize=50;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#fb7185;align=center;verticalAlign=middle;spacing=2;" value="deploy/images/imagectl.py" vertex="1">
-          <mxGeometry height="22" width="183" x="276" y="928" as="geometry" />
-        </mxCell>
-        <mxCell id="gone2" parent="1" style="rounded=1;arcSize=50;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#fb7185;align=center;verticalAlign=middle;spacing=2;" value="tools/runnerimages/*" vertex="1">
-          <mxGeometry height="22" width="152" x="469" y="928" as="geometry" />
-        </mxCell>
-        <mxCell id="gone3" parent="1" style="rounded=1;arcSize=50;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#fb7185;align=center;verticalAlign=middle;spacing=2;" value="deploy/images/tests/verify-ansible.py → Go" vertex="1">
-          <mxGeometry height="22" width="288" x="631" y="928" as="geometry" />
-        </mxCell>
-        <mxCell id="gone4" parent="1" style="rounded=1;arcSize=50;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#fb7185;align=center;verticalAlign=middle;spacing=2;" value="test/terraform/vcs/seed.sh → Go" vertex="1">
-          <mxGeometry height="22" width="220" x="929" y="928" as="geometry" />
-        </mxCell>
-        <mxCell id="gone5" parent="1" style="rounded=1;arcSize=50;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#fb7185;align=center;verticalAlign=middle;spacing=2;" value="the go-mod-download action&#39;s shell script → Go" vertex="1">
-          <mxGeometry height="22" width="325" x="1159" y="928" as="geometry" />
-        </mxCell>
-        <mxCell id="gone6" parent="1" style="rounded=1;arcSize=50;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#fb7185;align=center;verticalAlign=middle;spacing=2;" value="test/terraform/lab/cloudlab.py, onboard.py" vertex="1">
-          <mxGeometry height="22" width="288" x="1494" y="928" as="geometry" />
-        </mxCell>
-        <mxCell id="gone7" parent="1" style="rounded=1;arcSize=50;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#fb7185;align=center;verticalAlign=middle;spacing=2;" value="pip install scim2-cli → pinned container" vertex="1">
-          <mxGeometry height="22" width="276" x="40" y="958" as="geometry" />
-        </mxCell>
-        <mxCell id="legend-h" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="Colours" vertex="1">
-          <mxGeometry height="20" width="70" x="40" y="1004" as="geometry" />
+        <mxCell id="legend-h" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="Colours" vertex="1">
+          <mxGeometry height="20" width="70" x="40" y="900" as="geometry" />
         </mxCell>
         <mxCell id="legend-s0" parent="1" style="rounded=1;arcSize=30;fillColor=#352b1b;strokeColor=#fbbf24;strokeWidth=1.5;" value="" vertex="1">
-          <mxGeometry height="14" width="14" x="106" y="1007" as="geometry" />
+          <mxGeometry height="14" width="14" x="106" y="903" as="geometry" />
         </mxCell>
-        <mxCell id="legend-t0" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="declared images and cloud runs" vertex="1">
-          <mxGeometry height="20" width="201" x="128" y="1004" as="geometry" />
+        <mxCell id="legend-t0" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;whiteSpace=wrap;html=1;" value="declared images and cloud runs" vertex="1">
+          <mxGeometry height="20" width="201" x="128" y="900" as="geometry" />
         </mxCell>
         <mxCell id="legend-s1" parent="1" style="rounded=1;arcSize=30;fillColor=#1d263b;strokeColor=#60a5fa;strokeWidth=1.5;" value="" vertex="1">
-          <mxGeometry height="14" width="14" x="341" y="1007" as="geometry" />
+          <mxGeometry height="14" width="14" x="341" y="903" as="geometry" />
         </mxCell>
-        <mxCell id="legend-t1" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="the tool" vertex="1">
-          <mxGeometry height="20" width="62" x="363" y="1004" as="geometry" />
+        <mxCell id="legend-t1" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;whiteSpace=wrap;html=1;" value="the tool" vertex="1">
+          <mxGeometry height="20" width="62" x="363" y="900" as="geometry" />
         </mxCell>
         <mxCell id="legend-s2" parent="1" style="rounded=1;arcSize=30;fillColor=#17332b;strokeColor=#34d399;strokeWidth=1.5;" value="" vertex="1">
-          <mxGeometry height="14" width="14" x="437" y="1007" as="geometry" />
+          <mxGeometry height="14" width="14" x="437" y="903" as="geometry" />
         </mxCell>
-        <mxCell id="legend-t2" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="publishing" vertex="1">
-          <mxGeometry height="20" width="75" x="459" y="1004" as="geometry" />
+        <mxCell id="legend-t2" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;whiteSpace=wrap;html=1;" value="publishing" vertex="1">
+          <mxGeometry height="20" width="75" x="459" y="900" as="geometry" />
         </mxCell>
         <mxCell id="legend-s3" parent="1" style="rounded=1;arcSize=30;fillColor=#251f38;strokeColor=#a78bfa;strokeWidth=1.5;" value="" vertex="1">
-          <mxGeometry height="14" width="14" x="546" y="1007" as="geometry" />
+          <mxGeometry height="14" width="14" x="546" y="903" as="geometry" />
         </mxCell>
-        <mxCell id="legend-t3" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="the infraweave under test, and Python that stays" vertex="1">
-          <mxGeometry height="20" width="314" x="568" y="1004" as="geometry" />
-        </mxCell>
-        <mxCell id="legend-s4" parent="1" style="rounded=1;arcSize=30;fillColor=#3a1f24;strokeColor=#fb7185;strokeWidth=1.5;" value="" vertex="1">
-          <mxGeometry height="14" width="14" x="894" y="1007" as="geometry" />
-        </mxCell>
-        <mxCell id="legend-t4" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="deleted" vertex="1">
-          <mxGeometry height="20" width="56" x="916" y="1004" as="geometry" />
+        <mxCell id="legend-t3" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;whiteSpace=wrap;html=1;" value="the infraweave under test, and Python that stays" vertex="1">
+          <mxGeometry height="20" width="314" x="568" y="900" as="geometry" />
         </mxCell>
         <mxCell id="legend-s5" parent="1" style="rounded=1;arcSize=30;fillColor=#252a35;strokeColor=#94a3b8;strokeWidth=1.5;" value="" vertex="1">
-          <mxGeometry height="14" width="14" x="984" y="1007" as="geometry" />
+          <mxGeometry height="14" width="14" x="894" y="903" as="geometry" />
         </mxCell>
-        <mxCell id="legend-t5" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="CI and inputs" vertex="1">
-          <mxGeometry height="20" width="93" x="1006" y="1004" as="geometry" />
+        <mxCell id="legend-t5" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;whiteSpace=wrap;html=1;" value="CI and inputs" vertex="1">
+          <mxGeometry height="20" width="93" x="916" y="900" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
