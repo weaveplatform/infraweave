@@ -1,10 +1,10 @@
 <mxfile host="localhost">
   <diagram id="test-taxonomy" name="Test taxonomy">
-    <mxGraphModel dx="2347" dy="1402" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1960" pageHeight="1250" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="2727" dy="1657" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1960" pageHeight="1250" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=25;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="Test taxonomy · one term, one meaning" vertex="1">
+        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=25;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="Test taxonomy · one term, one meaning · target state" vertex="1">
           <mxGeometry height="34" width="1880" x="40" y="28" as="geometry" />
         </mxCell>
         <mxCell id="subtitle" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;fontStyle=0;" value="A test run is named by where the infraweave under test is hosted (&lt;b&gt;platform hosting environment&lt;/b&gt;) and by the capability it proves there (&lt;b&gt;platform capability profile&lt;/b&gt;). A named dimension multiplies a capability profile. The words suite, cell, case, batch, substrate and partition are never used on their own; scenario means only a gherkin feature scenario." vertex="1">

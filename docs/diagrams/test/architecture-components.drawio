@@ -1,10 +1,10 @@
 <mxfile host="localhost">
   <diagram id="architecture-components" name="Test architecture components">
-    <mxGraphModel dx="4384" dy="2192" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1740" pageHeight="1620" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="2727" dy="1657" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1740" pageHeight="1620" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontSize=18;fontStyle=1;" value="Test architecture: components" vertex="1">
+        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontSize=18;fontStyle=1;" value="Test architecture: components · target state" vertex="1">
           <mxGeometry height="24" width="1600" x="30" y="24" as="geometry" />
         </mxCell>
         <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;fontSize=11;fontStyle=0;" value="The parts of the target test architecture and how they connect. make test runs the unit tests; infraweave-lab is the only acceptance entry point, and the Makefile&#39;s accept targets call it. infraweave-lab stands up a capability profile&#39;s provisioned test infrastructure through Terraform roots, writes one typed deployment manifest and runs its gherkin feature scenarios through godog, whose harness reaches the infraweave under test as local processes or as a deployed server." vertex="1">
@@ -496,7 +496,7 @@
         <mxCell id="sched-i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXdvcmtmbG93IgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM2NDc0OGIiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiB4PSIzIiB5PSIzIiByeD0iMiIgLz4KICA8cGF0aCBkPSJNNyAxMXY0YTIgMiAwIDAgMCAyIDJoNCIgLz4KICA8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiB4PSIxMyIgeT0iMTMiIHJ4PSIyIiAvPgo8L3N2Zz4K;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="1586" y="174" as="geometry" />
         </mxCell>
-        <mxCell id="sched-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="local-machine-scheduled.yml" vertex="1">
+        <mxCell id="sched-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="nightly.yml" vertex="1">
           <mxGeometry height="22" width="172" x="1514" y="224" as="geometry" />
         </mxCell>
         <mxCell id="sched-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="nightly-if-changed: postgres=next · weekly, if changed: stress=true · vendors-upstream.yml: newest tool releases" vertex="1">

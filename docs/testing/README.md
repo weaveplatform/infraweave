@@ -623,26 +623,47 @@ to the test harness alone:
 
 ## Diagrams
 
-The diagrams show the target state of the
+Diagrams marked target state show the target of the
 [test harness plan](../implementation/test-harness-plan.md), in its
-vocabulary; the pages above describe what runs today.
+vocabulary, and name parts not yet built; the pages above describe what
+runs today. The [diagram index](../diagrams/README.md#test) describes each
+one.
 
-- [taxonomy](../diagrams/test/taxonomy.drawio.svg): the terms and their
-  values.
+- [taxonomy](../diagrams/test/taxonomy.drawio.svg): target state: the
+  terms and their values.
 - [architecture-matrix](../diagrams/test/architecture-matrix.drawio.svg):
-  each kind of run's cadence, entry point, provisioned test infrastructure,
-  tests and system under test.
+  target state: each kind of run's cadence, entry point, provisioned test
+  infrastructure, tests and infraweave under test.
 - [architecture-components](../diagrams/test/architecture-components.drawio.svg):
-  the triggers, entry points, `infraweave-lab`'s packages, the capability
-  profile files and the Terraform roots.
+  target state: the triggers, entry points, `infraweave-lab`'s packages,
+  the capability profile files and the Terraform roots.
 - [scheduling-and-selection](../diagrams/test/scheduling-and-selection.drawio.svg):
-  when each test dependency kind runs, and what decides each run: the Go
-  cache, the plan's parallel job partition selection, capability profile
-  selection or FIPS rule,
-  or a change since the last pass.
-- [terraform-layout](../diagrams/test/terraform-layout.drawio.svg): the
-  `test/terraform` tree, with the one-time roots' remote state.
-- [image-build](../diagrams/test/image-build.drawio.svg): the bake file,
-  the image tool and the publishing workflows.
-- One folder for each provisioned test infrastructure, listed in the
-  [diagram index](../diagrams/README.md#test).
+  target state: when each test dependency kind runs, and what decides each
+  run: the Go cache, the plan's parallel job partition selection,
+  capability profile selection or FIPS rule, or a change since the last
+  pass.
+- [terraform-layout](../diagrams/test/terraform-layout.drawio.svg): target
+  state: the `test/terraform` tree, with the one-time roots' remote state.
+- [image-build](../diagrams/test/image-build.drawio.svg): target state: the
+  bake file, the image tool and the publishing workflows.
+- [local-k3s-cluster/kubernetes-worker-execution](../diagrams/test/local-k3s-cluster/kubernetes-worker-execution.drawio.svg):
+  `kubernetes-worker-execution` on `local-docker-services` and
+  `local-k3s-cluster`.
+- [hosted-vcs-providers/version-control-providers](../diagrams/test/hosted-vcs-providers/version-control-providers.drawio.svg):
+  `vcs-provider-integration` on the five version control providers.
+- [bootstrapped-cloud-resources/object-storage-and-keys](../diagrams/test/bootstrapped-cloud-resources/object-storage-and-keys.drawio.svg):
+  target state: `object-storage-drivers` and `key-encryption-keys` in each
+  cloud.
+- [managed-cloud-platform/hosting-environment-run](../diagrams/test/managed-cloud-platform/hosting-environment-run.drawio.svg):
+  target state: one cloud hosting environment run.
+- [managed-cloud-platform/hosting-environment-aws](../diagrams/test/managed-cloud-platform/hosting-environment-aws.drawio.svg),
+  [hosting-environment-azure](../diagrams/test/managed-cloud-platform/hosting-environment-azure.drawio.svg)
+  and
+  [hosting-environment-gcp](../diagrams/test/managed-cloud-platform/hosting-environment-gcp.drawio.svg):
+  target state: the hosting deployment on each cloud.
+- [managed-cloud-platform/cross-cloud-workers](../diagrams/test/managed-cloud-platform/cross-cloud-workers.drawio.svg):
+  target state: the worker pools on all three clouds.
+- [managed-cloud-platform/cloud-credential-federation](../diagrams/test/managed-cloud-platform/cloud-credential-federation.drawio.svg):
+  target state: the three credential issuing paths.
+- [managed-cloud-platform/cost-safety](../diagrams/test/managed-cloud-platform/cost-safety.drawio.svg):
+  target state: the guards between a cloud run and a bill.
