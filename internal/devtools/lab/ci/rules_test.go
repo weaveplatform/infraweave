@@ -395,6 +395,9 @@ func TestUnitCheckABareGate(t *testing.T) {
 	}
 }
 
+// coverageSteps follows the coverage job's runner in the valid gate fixture.
+const coverageSteps = "\n    steps:\n      - uses: actions/checkout@v7\n        with:\n          fetch-depth: 0\n      - uses: actions/setup-go"
+
 func TestUnitCheckGoCacheHoldsTheToolsCacheToJobsThatRunNoTest(t *testing.T) {
 	holds(t, RuleGoCache, []breakage{
 		{"gate.yml", "      - run: make cover\n", "      - run: make cover\n      - run: make test\n"},
@@ -404,8 +407,7 @@ func TestUnitCheckGoCacheHoldsTheToolsCacheToJobsThatRunNoTest(t *testing.T) {
 		{"gate.yml", "          kind: tools\n", "          kind: tool\n"},
 	}, `go-cache restores kind "tool", which nothing publishes`)
 	holds(t, RuleGoCache, []breakage{
-		{"gate.yml", "  coverage:\n    name: coverage\n    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys]\n    if: ${{ needs.plan.outputs.records-coverage == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}\n    runs-on: ubuntu-latest",
-			"  coverage:\n    name: coverage\n    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys]\n    if: ${{ needs.plan.outputs.records-coverage == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}\n    runs-on: macos-latest"},
+		{"gate.yml", "ubuntu-latest" + coverageSteps, "macos-latest" + coverageSteps},
 	}, `coverage restores the tools cache on "macos-latest"; it is built on ubuntu-latest alone`)
 }
 
