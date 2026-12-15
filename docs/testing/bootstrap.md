@@ -336,11 +336,16 @@ The maintainer applies it as a project owner:
 ```sh
 infraweave-lab bootstrap reaper-identity/gcp --directory ~/infraweave-lab-bootstrap/reaper-identity-gcp
 infraweave-lab bootstrap --check reaper-identity/gcp
-gcloud kms keys versions destroy 1 --key signing --keyring infraweave-ci --location global \
-  --impersonate-service-account <REAPER_GCP_SERVICE_ACCOUNT>
+gcloud policy-intelligence troubleshoot-policy iam \
+  //cloudkms.googleapis.com/projects/<project>/locations/global/keyRings/infraweave-ci/cryptoKeys/signing \
+  --principal-email=<REAPER_GCP_SERVICE_ACCOUNT> \
+  --permission=cloudkms.cryptoKeyVersions.destroy
 ```
 
-The last command fails with `PERMISSION_DENIED`. Unlike the cloud
+The last command, Policy Troubleshooter, needs no grant on the reaper's
+account and changes no IAM. It reports the access state as not granted
+(`ACCESS_STATE_NOT_GRANTED`, shown as `NOT_GRANTED`); an unknown state
+proves nothing. Unlike the cloud
 environments' roots, this root admits no `cloud-run/*` branch: its
 provider's condition names `cloud-resource-reaper.yml` on
 `refs/heads/main` alone. Because the condition names the workflow file,

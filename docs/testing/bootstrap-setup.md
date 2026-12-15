@@ -1452,16 +1452,19 @@ az role assignment list --assignee "$REAPER_AZURE_CLIENT_ID" --all --query '[].{
 resource group and the record role at the test DNS zone, and nothing else.
 
 The Google Cloud reaper can't destroy a key version in `kek/gcp`'s key
-ring:
+ring. Policy Troubleshooter checks this against the key's effective allow
+and deny policies; it needs no grant on the reaper's account and changes
+no IAM:
 
 ```sh
 export REAPER_GCP_SERVICE_ACCOUNT=$(root_output reaper-identity/gcp service_account)
-gcloud kms keys versions destroy 1 --key signing --keyring infraweave-ci --location global --project "$GCP_PROJECT_ID" --impersonate-service-account "$REAPER_GCP_SERVICE_ACCOUNT"
+gcloud policy-intelligence troubleshoot-policy iam "//cloudkms.googleapis.com/projects/$GCP_PROJECT_ID/locations/global/keyRings/infraweave-ci/cryptoKeys/signing" --principal-email="$REAPER_GCP_SERVICE_ACCOUNT" --permission=cloudkms.cryptoKeyVersions.destroy
 ```
 
-**Expected:** `PERMISSION_DENIED` on the key version. An error about
-`iam.serviceAccounts.getAccessToken` instead means you can't impersonate
-the reaper's account, and the command proved nothing about its grants.
+**Expected:** the overall access state is not granted
+(`ACCESS_STATE_NOT_GRANTED`, shown as `NOT_GRANTED`). `GRANTED` is a
+finding. A state that is unknown, such as a conditional binding the
+Troubleshooter can't evaluate, proves nothing about the grant.
 
 ### 8.3 The first workflow run
 
