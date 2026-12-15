@@ -10,7 +10,7 @@ import (
 )
 
 // Schema is the version of the plan's JSON.
-const Schema = 5
+const Schema = 6
 
 // The rules that select everything, as Everything.Rule names them.
 const (
@@ -62,20 +62,37 @@ type Plan struct {
 	causes map[string][]cause
 }
 
-// Checks are the jobs that check the repository's configuration rather
-// than its Go code, each run when a file it checks changed.
+// Checks are the jobs that check the repository's configuration or its
+// generated files rather than its Go code, each run when a file it checks,
+// or a package its tools link, changed.
 type Checks struct {
 	// Workflows is actionlint over the workflows, which a change under
 	// .github/workflows or .github/actions selects.
 	Workflows Verdict `json:"workflows"`
+	// Reference is make verify-reference, which a change to the references,
+	// the specs they compare, the inventories, the action catalogue or a
+	// package specref links selects.
+	Reference Verdict `json:"reference"`
+	// Generated is make verify-generate, which a change to what make
+	// generate reads or writes, or to a package one of its generators
+	// links, selects.
+	Generated Verdict `json:"generated"`
 }
 
-// The checks as --explain names them, after checkPrefix.
-const CheckWorkflows = "workflows"
+// The checks as --explain names them, after checkPrefix, and as the plan
+// output of each is named.
+const (
+	CheckWorkflows = "workflows"
+	CheckReference = "reference"
+	CheckGenerated = "generated"
+)
 
-// Check returns the verdict of the check named name.
+// CheckNames are the checks in the order the plan prints them.
+var CheckNames = []string{CheckWorkflows, CheckReference, CheckGenerated}
+
+// Check returns the verdict of the check named name, one of CheckNames.
 func (c *Checks) Check(name string) *Verdict {
-	return map[string]*Verdict{CheckWorkflows: &c.Workflows}[name]
+	return map[string]*Verdict{CheckWorkflows: &c.Workflows, CheckReference: &c.Reference, CheckGenerated: &c.Generated}[name]
 }
 
 // Everything names the rule that selected everything.
@@ -166,8 +183,8 @@ var GateJobs = []GateJob{
 	{"deployed-server-journeys", OutputDeployedServerJourneys},
 	{"fips-only", ""},
 	{"parity", OutputEverything},
-	{"reference", ""},
-	{"generated", ""},
+	{"reference", OutputReference},
+	{"generated", OutputGenerated},
 	{"lint", OutputGoLint},
 	{"workflows", OutputWorkflows},
 	{"vuln", OutputGoBuild},
@@ -281,7 +298,9 @@ func (p *Plan) WriteText(w io.Writer) error {
 		verdict("  ", name, *p.Go.Job(name))
 	}
 	b.WriteString("\nchecks:\n")
-	verdict("  ", CheckWorkflows, p.Checks.Workflows)
+	for _, name := range CheckNames {
+		verdict("  ", name, *p.Checks.Check(name))
+	}
 	if _, err := io.WriteString(w, b.String()); err != nil {
 		return fmt.Errorf("print the plan: %w", err)
 	}

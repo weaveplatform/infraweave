@@ -21,8 +21,8 @@ type want struct {
 	fips                       bool
 	// goJobs are the Go jobs selected, space separated, in GoJobs' order.
 	goJobs string
-	// workflows is whether the workflow lint runs.
-	workflows bool
+	// workflows, reference and generated are whether each check runs.
+	workflows, reference, generated bool
 }
 
 func (w want) check(t *testing.T, p *Plan) {
@@ -71,8 +71,10 @@ func (w want) check(t *testing.T, p *Plan) {
 	if got := strings.Join(jobs, " "); got != w.goJobs {
 		t.Errorf("go jobs = %q; want %q", got, w.goJobs)
 	}
-	if v := p.Checks.Workflows; v.Selected != w.workflows || v.Selected != (len(v.Reasons) > 0) || v.Selected == (v.Reason != "") {
-		t.Errorf("check workflows = %+v; want selected %v", v, w.workflows)
+	for name, selected := range map[string]bool{CheckWorkflows: w.workflows, CheckReference: w.reference, CheckGenerated: w.generated} {
+		if v := p.Checks.Check(name); v.Selected != selected || v.Selected != (len(v.Reasons) > 0) || v.Selected == (v.Reason != "") {
+			t.Errorf("check %s = %+v; want selected %v", name, *v, selected)
+		}
 	}
 }
 
@@ -278,7 +280,7 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"runner image": {
 			func(t *testing.T, dir string) { edit(t, dir, "deploy/images/runner-terraform/Dockerfile") },
-			want{images: []string{RunnerImages}},
+			want{images: []string{RunnerImages}, generated: true},
 		},
 		"runner image notes": {
 			func(t *testing.T, dir string) { edit(t, dir, "deploy/images/README.md") },
@@ -595,7 +597,8 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 			}
 			for name, v := range map[string]Verdict{
 				"fips": p.FIPS, GoTests: p.Go.Tests, GoBuild: p.Go.Build, GoLint: p.Go.Lint, GoWorkers: p.Go.Workers,
-				checkPrefix + CheckWorkflows: p.Checks.Workflows,
+				checkPrefix + CheckWorkflows: p.Checks.Workflows, checkPrefix + CheckReference: p.Checks.Reference,
+				checkPrefix + CheckGenerated: p.Checks.Generated,
 			} {
 				if !v.Selected || !slices.Equal(v.Reasons, []string{"everything: " + c.rule}) || v.Reason != "" {
 					t.Errorf("%s %+v", name, v)
@@ -678,6 +681,8 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 		"\ngo:\n  tests: selected\n    - changed internal/store/store.go in package example.com/fixture/internal/store\n",
 		"  workers: not selected: no changed path is under deploy/infraweave-image or deploy/helm or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl or deploy/images/images.lock.json, or is linked by the server binary",
 		"\nchecks:\n  workflows: not selected: no changed path is under .github/workflows or .github/actions\n",
+		"  reference: not selected: no changed path is under api, docs/data, docs/research/reference, internal/access/api or the tool tools/specref, or in a package it links\n",
+		"  generated: not selected: no changed path is under api, docs/data,",
 	} {
 		if !strings.Contains(buf.String(), line) {
 			t.Errorf("the text plan lacks %q:\n%s", line, buf.String())
@@ -691,7 +696,7 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 	for _, line := range []string{
 		"maps: none\n", "everything: maps (missing)\n", "\nfips: selected\n  - everything: maps\n",
 		"  lint: selected\n    - everything: maps\n",
-		"\nchecks:\n  workflows: selected\n    - everything: maps\n",
+		"\nchecks:\n  workflows: selected\n    - everything: maps\n  reference: selected\n    - everything: maps\n  generated: selected\n    - everything: maps\n",
 		"parallel job partitions:\n  terraform\n    - everything: maps\n  core\n    - everything: maps\n",
 	} {
 		if !strings.Contains(buf.String(), line) {
@@ -730,7 +735,7 @@ func TestUnitPlanRead(t *testing.T) {
 		}
 		return f
 	}
-	p, err := Read(write("ok.json", `{"schema":5,"base":"b","head":"h","capabilityProfiles":{"entries":[{"name":"x","reasons":["r"]}]},"fips":{"selected":true,"reasons":["r"]}}`))
+	p, err := Read(write("ok.json", `{"schema":6,"base":"b","head":"h","capabilityProfiles":{"entries":[{"name":"x","reasons":["r"]}]},"fips":{"selected":true,"reasons":["r"]}}`))
 	if err != nil || p.Base != "b" || len(p.CapabilityProfiles.Entries) != 1 || !p.FIPS.Selected {
 		t.Errorf("Read = %+v, %v", p, err)
 	}
@@ -750,14 +755,15 @@ func TestUnitReadRefusesAnotherSchema(t *testing.T) {
 		"schema 2":  `{"schema":2,"base":"b","head":"h","features":{"parallelJobPartitions":[{"name":"core","entries":[]}]}}`,
 		"schema 3":  `{"schema":3,"base":"b","head":"h","maps":"m"}`,
 		"schema 4":  `{"schema":4,"base":"b","head":"h","maps":"m","go":{"tests":{"selected":false,"reasons":[]}}}`,
+		"schema 5":  `{"schema":5,"base":"b","head":"h","maps":"m","checks":{"workflows":{"selected":false,"reasons":[]}}}`,
 		"no schema": `{"base":"b"}`,
 	} {
 		f := filepath.Join(dir, strings.ReplaceAll(name, " ", "-")+".json")
 		if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Read(f); !errors.Is(err, ErrRead) || !strings.Contains(fmt.Sprint(err), "want 5") {
-			t.Errorf("Read(%s) = %v; want ErrRead naming schema 5", name, err)
+		if _, err := Read(f); !errors.Is(err, ErrRead) || !strings.Contains(fmt.Sprint(err), "want 6") {
+			t.Errorf("Read(%s) = %v; want ErrRead naming schema 6", name, err)
 		}
 	}
 }
