@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -337,13 +338,19 @@ func newLanded(load func(*cobra.Command) (Settings, error), repo Repository) *co
 		Use:   "landed --commit <commit> --output <file>",
 		Short: "Find the pull-request run that tested the tree a main commit holds",
 		Long: "landed finds, with gh, the successful pull-request run of the quality gate of the\n" +
-			"pull request that landed as --commit whose merge commit has --commit's tree, and\n" +
-			"appends run=<run id> and merge=<merge commit> to --output, as the publish\n" +
-			"workflow's outputs, for that workflow to publish the run's selection-maps and\n" +
-			"coverage-baseline artifacts under --commit. A commit no pull request landed, or\n" +
-			"whose pull request no successful run tested on that tree, as one merged behind\n" +
-			"main or with a red run, appends nothing, says so and exits 0: the plans after\n" +
-			"it then diff from the newest older record. A failed lookup exits 1.",
+			"pull request that landed as --commit whose plan artifact names a merge commit with\n" +
+			"--commit's tree, and appends run=<run id>, merge=<merge commit> and\n" +
+			"packs=<true or false> to --output, as the publish workflow's outputs, for that\n" +
+			"workflow to publish the run's selection-maps and coverage-baseline artifacts and\n" +
+			"its Go cache packs under --commit. A run whose plan was not due to record the read\n" +
+			"map or the coverage uploads no such artifact; --commit's tree then has what its\n" +
+			"first parent's record holds, and landed appends maps-from=<parent> or\n" +
+			"baseline-from=<parent> for the workflow to fetch and republish. packs is false\n" +
+			"when the run ran only the packages that read a changed file, which packs no\n" +
+			"cache. A commit no pull request landed, or whose pull request no successful run\n" +
+			"tested on that tree, as one merged behind main or with a red run, or whose run\n" +
+			"lacks an artifact it was due to upload, appends nothing, says so and exits 0: the\n" +
+			"plans after it then diff from the newest older record. A failed lookup exits 1.",
 		Example: "  # The publish workflow's find job\n" +
 			"  infraweave-lab maps landed --commit \"$GITHUB_SHA\" --output \"$GITHUB_OUTPUT\"",
 		Args: cobra.NoArgs,
@@ -372,7 +379,7 @@ func newLanded(load func(*cobra.Command) (Settings, error), repo Repository) *co
 			if err := appendOutputs(s.Output, rec); err != nil {
 				return err
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Publishing for %s what run %d recorded at %s, of the same tree.\n", s.Commit, rec.Run, rec.Name)
+			_, err = fmt.Fprint(cmd.OutOrStdout(), publishing(s.Commit, rec))
 			return err //nolint:wrapcheck // a write to the caller's writer
 		},
 	}
@@ -380,21 +387,48 @@ func newLanded(load func(*cobra.Command) (Settings, error), repo Repository) *co
 		"Values: a full 40-hex commit hash.\n"+
 		"Default: none; the command refuses to run without it.\n"+
 		"When: always; in CI, the pushed commit, $GITHUB_SHA.")
-	landed.Flags().StringP("output", "o", "", "File to append run=<run id> and merge=<merge commit> to.\n"+
+	landed.Flags().StringP("output", "o", "", "File to append run=, merge=, packs= and any maps-from= and baseline-from= to.\n"+
 		"Values: a path; it is created when missing, and its lines are kept.\n"+
 		"Default: none; the command refuses to run without it.\n"+
 		"When: always; in CI, $GITHUB_OUTPUT.")
 	return landed
 }
 
-// appendOutputs appends the run and merge commit of rec to file as
+// publishing says what the publish workflow publishes for commit from rec,
+// naming the ancestor each artifact the run did not upload comes from.
+func publishing(commit string, rec *selection.Record) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Publishing for %s what run %d recorded at %s, of the same tree.\n", commit, rec.Run, rec.Merge)
+	for _, a := range []struct {
+		what string
+		from string
+	}{{"read map", rec.Maps.From}, {"coverage baseline", rec.Baseline.From}} {
+		if a.from != "" {
+			fmt.Fprintf(&b, "The run recorded no %s: republishing %s's, the record of its first parent.\n", a.what, a.from)
+		}
+	}
+	if !rec.Packs {
+		b.WriteString("The run packed no Go cache: main's caches stay as they are.\n")
+	}
+	return b.String()
+}
+
+// appendOutputs appends the run, merge commit and packs of rec, and the
+// commit each artifact comes from when it is an ancestor's, to file as
 // key=value lines, the GitHub Actions output format.
 func appendOutputs(file string, rec *selection.Record) error {
 	f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // the output file the caller names
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrRecord, err)
 	}
-	_, err = fmt.Fprintf(f, "run=%d\nmerge=%s\n", rec.Run, rec.Name)
+	lines := fmt.Sprintf("run=%d\nmerge=%s\npacks=%t\n", rec.Run, rec.Merge, rec.Packs)
+	if rec.Maps.From != "" {
+		lines += "maps-from=" + rec.Maps.From + "\n"
+	}
+	if rec.Baseline.From != "" {
+		lines += "baseline-from=" + rec.Baseline.From + "\n"
+	}
+	_, err = io.WriteString(f, lines)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

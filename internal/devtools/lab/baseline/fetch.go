@@ -18,15 +18,16 @@ import (
 const maxArchive = 2 << 30
 
 // Fetch downloads the coverage baseline of the record of commit through gh
-// into out, which must not exist or be empty, and checks that it is
-// commit's. The record is the coverage-baseline-<commit> artifact main
+// into out, which must not exist or be empty, and checks that it is the
+// artifact's. The record is the coverage-baseline-<commit> artifact main
 // published, or, before the publish workflow finishes, the
 // coverage-baseline-<merge commit> artifact of the landed pull request's
 // run that tested commit's tree, which Fetch rekeys to commit as baseline
-// publish does. It never takes an ancestor's: baseline merge --commit
-// publishes what it merged as the run's own, so another tree's coverage
-// would pass for commit's. It returns ErrNoBaseline when commit has no
-// record.
+// publish does. It takes an ancestor's only where the landed record does,
+// when that run recorded no coverage, so commit's tree has its first
+// parent's: baseline merge --commit publishes what it merged as the
+// run's own, so another tree's coverage would otherwise pass for
+// commit's. It returns ErrNoBaseline when commit has no record.
 func Fetch(ctx context.Context, gh selection.GH, commit, out string) error {
 	rec, err := selection.Require(ctx, gh, commit)
 	if errors.Is(err, selection.ErrNoRecord) {
@@ -35,13 +36,14 @@ func Fetch(ctx context.Context, gh selection.GH, commit, out string) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrBaseline, err)
 	}
-	name := selection.BaselinePrefix + rec.Name
-	archive, err := gh(ctx, "api", fmt.Sprintf("repos/{owner}/{repo}/actions/artifacts/%d/zip", rec.Baseline))
+	name := selection.BaselinePrefix + rec.Baseline.Name
+	archive, err := gh(ctx, "api", fmt.Sprintf("repos/{owner}/{repo}/actions/artifacts/%d/zip", rec.Baseline.ID))
 	if err != nil {
 		return fmt.Errorf("%w: download %s: %w", ErrBaseline, name, err)
 	}
 	dir := out
-	if rec.Landed {
+	rekey := rec.Baseline.Name != commit
+	if rekey {
 		if dir, err = os.MkdirTemp("", "landed-baseline-"); err != nil {
 			return fmt.Errorf("%w: %w", ErrBaseline, err)
 		}
@@ -57,10 +59,10 @@ func Fetch(ctx context.Context, gh selection.GH, commit, out string) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
-	if b.Commit != rec.Name {
+	if b.Commit != rec.Baseline.Name {
 		return fmt.Errorf("%w: %s is the baseline of commit %s", ErrBaseline, name, b.Commit)
 	}
-	if rec.Landed {
+	if rekey {
 		return Publish(dir, out, commit)
 	}
 	return nil

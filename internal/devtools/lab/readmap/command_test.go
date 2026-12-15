@@ -388,7 +388,10 @@ func landedRepository(merge string) readmap.Repository {
 	return readmap.Repository{Landed: func(_ context.Context, c string) (*selection.Record, error) {
 		switch c {
 		case commit:
-			return &selection.Record{Commit: c, Name: merge, Run: 42, Maps: 1, Baseline: 2, Landed: true}, nil
+			return &selection.Record{
+				Commit: c, Merge: merge, Run: 42, Landed: true, Packs: true,
+				Maps: selection.Artifact{ID: 1, Name: merge}, Baseline: selection.Artifact{ID: 2, Name: merge},
+			}, nil
 		case "broken":
 			return nil, errors.New("HTTP 502")
 		}
@@ -406,7 +409,7 @@ func TestUnitMapsLandedWritesTheRunAndItsMergeCommit(t *testing.T) {
 	if err != nil || out != "Publishing for "+commit+" what run 42 recorded at "+merge+", of the same tree.\n" {
 		t.Fatalf("maps landed = %q, %v", out, err)
 	}
-	if raw, err := repofiles.Read(t, output); err != nil || string(raw) != "earlier=1\nrun=42\nmerge="+merge+"\n" {
+	if raw, err := repofiles.Read(t, output); err != nil || string(raw) != "earlier=1\nrun=42\nmerge="+merge+"\npacks=true\n" {
 		t.Errorf("output = %q, %v", raw, err)
 	}
 	for name, c := range map[string]struct {
@@ -437,5 +440,33 @@ func TestUnitMapsLandedWithoutARunPublishesNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(output); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the output was written: %v", err)
+	}
+}
+
+// A landed run whose plan recorded nothing takes its first parent's
+// artifacts: maps landed names that parent for each, for the publish
+// workflow to fetch and republish under the pushed commit, and says the
+// run packed no cache.
+func TestUnitMapsLandedNamesTheAncestorToRepublish(t *testing.T) {
+	merge, parent := strings.Repeat("d", 40), strings.Repeat("f", 40)
+	repo := readmap.Repository{Landed: func(_ context.Context, c string) (*selection.Record, error) {
+		return &selection.Record{
+			Commit: c, Merge: merge, Run: 42, Landed: true,
+			Maps:     selection.Artifact{ID: 7, Name: parent, From: parent},
+			Baseline: selection.Artifact{ID: 8, Name: parent, From: parent},
+		}, nil
+	}}
+	output := filepath.Join(t.TempDir(), "github-output")
+	out, err := runMapsIn(t, readmap.Settings{Output: output, Commit: commit}, repo, "landed")
+	want := "Publishing for " + commit + " what run 42 recorded at " + merge + ", of the same tree.\n" +
+		"The run recorded no read map: republishing " + parent + "'s, the record of its first parent.\n" +
+		"The run recorded no coverage baseline: republishing " + parent + "'s, the record of its first parent.\n" +
+		"The run packed no Go cache: main's caches stay as they are.\n"
+	if err != nil || out != want {
+		t.Fatalf("maps landed = %q, %v; want %q", out, err, want)
+	}
+	if raw, err := repofiles.Read(t, output); err != nil ||
+		string(raw) != "run=42\nmerge="+merge+"\npacks=false\nmaps-from="+parent+"\nbaseline-from="+parent+"\n" {
+		t.Errorf("output = %q, %v", raw, err)
 	}
 }

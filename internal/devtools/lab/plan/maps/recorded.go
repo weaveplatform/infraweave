@@ -1,19 +1,24 @@
 package maps
 
 import (
+	"archive/zip"
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 )
 
 // LandedDepth is how many first-parent commits, the merge-base first,
-// Fetch looks up a landed record for. A landed record stands in for a
-// published one only while the publish workflow has not finished, which
-// is minutes, so only the newest commits of main can need one.
+// Fetch looks up a landed record for, and how many parents deep a landed
+// record looks for the artifacts its run was not due to upload. A landed
+// record stands in for a published one only while the publish workflow
+// has not finished, which is minutes, so only the newest commits of main
+// can need one.
 const LandedDepth = 3
 
 // Mainline is the branch whose runs publish records.
@@ -22,6 +27,14 @@ const Mainline = "main"
 // GateWorkflow is the workflow whose pull-request runs record the maps and
 // the coverage baseline of their merge commit.
 const GateWorkflow = "quality-gate.yml"
+
+// PlanArtifact is the artifact each gate run uploads its plan in, as
+// PlanFile; the plan names the merge commit the run tested and what the
+// run was due to record.
+const (
+	PlanArtifact = "plan"
+	PlanFile     = "plan.json"
+)
 
 // ErrNoRecord is returned for a commit no run recorded: no run on main
 // published its artifacts, and no successful pull-request run tested its
@@ -33,17 +46,32 @@ var ErrNoRecord = errors.New("no record")
 type Record struct {
 	// Commit is the main commit described.
 	Commit string
-	// Name is the commit the artifacts' names carry: Commit when main
-	// published them, the pull request's merge commit when they are
-	// landed.
-	Name string
-	// Run is the workflow run that uploaded the maps artifact.
+	// Run is the workflow run that recorded Commit: the run on main that
+	// uploaded the maps artifact, or the landed pull request's run.
 	Run int64
-	// Maps and Baseline are the artifacts' IDs.
-	Maps, Baseline int64
-	// Landed is true for the artifacts of the pull-request run that
-	// tested the tree Commit holds.
+	// Merge is the merge commit a landed record's run tested, whose tree
+	// is Commit's; empty for a published record.
+	Merge string
+	// Maps and Baseline are the two artifacts.
+	Maps, Baseline Artifact
+	// Landed is true for the record of the pull-request run that tested
+	// the tree Commit holds.
 	Landed bool
+	// Packs reports whether a landed record's run packed Go cache entries,
+	// which it does when every package's tests ran.
+	Packs bool
+}
+
+// Artifact is one artifact of a record.
+type Artifact struct {
+	ID int64
+	// Name is the commit the artifact's name carries: Commit when main
+	// published it, a merge commit when a pull request's run uploaded it.
+	Name string
+	// From is the first parent of Commit whose record holds the artifact,
+	// when the run that landed Commit recorded nothing for it, or empty
+	// for an artifact of Commit's own run.
+	From string
 }
 
 // artifact is an entry of the GitHub artifact listings.
@@ -88,7 +116,10 @@ func Published(ctx context.Context, gh GH, commit string) (*Record, error) {
 	if err != nil || baseline == nil {
 		return nil, err
 	}
-	return &Record{Commit: commit, Name: commit, Run: maps.WorkflowRun.ID, Maps: maps.ID, Baseline: baseline.ID}, nil
+	return &Record{
+		Commit: commit, Run: maps.WorkflowRun.ID,
+		Maps: Artifact{ID: maps.ID, Name: commit}, Baseline: Artifact{ID: baseline.ID, Name: commit},
+	}, nil
 }
 
 // published returns the newest unexpired artifact called name that a run
@@ -118,17 +149,26 @@ func published(ctx context.Context, gh GH, name string) (*artifact, error) {
 }
 
 // Landed returns the record of the pull request that landed as commit:
-// the selection-maps-<M> and coverage-baseline-<M> artifacts of its
-// newest successful quality-gate run whose merge commit M has the tree of
-// commit. The run's maps are its recordings joined with the maps its plan
-// read, which is exactly what the publish workflow rekeys and publishes
-// under commit, so they are the record of commit before that workflow
-// finishes; Fetch rekeys them in memory. It returns nil without an error
-// when no merged pull request landed commit, as for a direct push, or no
-// successful run tested its tree, as for a pull request merged behind
-// main or with a red or unfinished run.
+// that of its newest successful quality-gate run whose plan artifact names
+// a merge commit M with the tree of commit. The run's selection-maps-<M>
+// and coverage-baseline-<M> artifacts are its recordings joined with what
+// its plan read, which is exactly what the publish workflow rekeys and
+// publishes under commit, so they are the record of commit before that
+// workflow finishes; Fetch rekeys them in memory. A run whose plan was not
+// due to record one of them uploads none, and commit's tree then has what
+// the record of its first parent holds, which the record takes, at most
+// LandedDepth parents deep. It returns nil without an error when no merged
+// pull request landed commit, as for a direct push, when no successful run
+// tested its tree, as for a pull request merged behind main or with a red
+// or unfinished run, or when an artifact that was due is missing.
 func Landed(ctx context.Context, gh GH, commit string) (*Record, error) {
-	tree, err := treeOf(ctx, gh, commit)
+	return landed(ctx, gh, commit, 0)
+}
+
+// landed is Landed for a commit depth first parents below the one whose
+// record is sought.
+func landed(ctx context.Context, gh GH, commit string, depth int) (*Record, error) {
+	c, err := commitOf(ctx, gh, commit)
 	if err != nil {
 		return nil, err
 	}
@@ -153,15 +193,43 @@ func Landed(ctx context.Context, gh GH, commit string) (*Record, error) {
 		return nil, err
 	}
 	for _, run := range runs {
-		rec, err := recordOf(ctx, gh, run, tree)
-		if err != nil || rec != nil {
-			if rec != nil {
-				rec.Commit = commit
-			}
-			return rec, err
+		rec, err := recordOf(ctx, gh, run, c.Tree.SHA)
+		if err != nil {
+			return nil, err
+		}
+		if rec != nil {
+			rec.Commit = commit
+			return carry(ctx, gh, rec, c, depth)
 		}
 	}
 	return nil, nil //nolint:nilnil // no successful run tested the tree
+}
+
+// carry fills each artifact rec's run was not due to upload from the
+// record of c's first parent, or returns nil when it has none within
+// LandedDepth.
+func carry(ctx context.Context, gh GH, rec *Record, c gitCommit, depth int) (*Record, error) {
+	if rec.Maps.ID != 0 && rec.Baseline.ID != 0 {
+		return rec, nil
+	}
+	if depth >= LandedDepth || len(c.Parents) == 0 {
+		return nil, nil //nolint:nilnil // no parent within reach to carry from
+	}
+	parent := c.Parents[0].SHA
+	prev, err := Published(ctx, gh, parent)
+	if err == nil && prev == nil {
+		prev, err = landed(ctx, gh, parent, depth+1)
+	}
+	if err != nil || prev == nil {
+		return nil, err
+	}
+	if rec.Maps.ID == 0 {
+		rec.Maps = Artifact{ID: prev.Maps.ID, Name: prev.Maps.Name, From: parent}
+	}
+	if rec.Baseline.ID == 0 {
+		rec.Baseline = Artifact{ID: prev.Baseline.ID, Name: prev.Baseline.Name, From: parent}
+	}
+	return rec, nil
 }
 
 // passedRuns lists the successful pull-request runs of the gate workflow
@@ -191,12 +259,76 @@ func passedRuns(ctx context.Context, gh GH, head string) ([]int64, error) {
 // job and system, so a run with more holds its record on a later page.
 const artifactPage = 100
 
-// recordOf returns the record run left when its merge commit has tree:
-// its unexpired selection-maps-<M> and coverage-baseline-<M> artifacts,
-// read page by page until both are found or a page is not full.
+// storedPlan is what a record reads of a run's plan: the merge commit it
+// planned, what the run was due to record, and the Go tests' mode. A plan
+// without records, of an older schema, was due to record both, and its
+// run packed whenever its tests ran.
+type storedPlan struct {
+	Head    string `json:"head"`
+	Records *struct {
+		Coverage bool `json:"coverage"`
+		Reads    bool `json:"reads"`
+	} `json:"records"`
+	Go struct {
+		Tests struct {
+			Mode string `json:"mode"`
+		} `json:"tests"`
+	} `json:"go"`
+}
+
+// testsAll is the plan's Go tests mode in which every package runs, the
+// one mode whose run packs Go cache entries.
+const testsAll = "all"
+
+// recordOf returns the record run left when the merge commit its plan
+// names has tree: its unexpired selection-maps-<M> and
+// coverage-baseline-<M> artifacts, read page by page, where an artifact
+// the plan was not due to record may be missing and then has ID 0. A run
+// without a plan artifact, whose plan tested another tree, or that lacks
+// an artifact it was due to upload, left no record of tree.
 func recordOf(ctx context.Context, gh GH, run int64, tree string) (*Record, error) {
+	ids, err := runArtifacts(ctx, gh, run)
+	if err != nil || ids[PlanArtifact] == 0 {
+		return nil, err
+	}
+	p, err := downloadPlan(ctx, gh, ids[PlanArtifact])
+	if err != nil {
+		return nil, err
+	}
+	if !commitPattern.MatchString(p.Head) {
+		return nil, nil //nolint:nilnil // the plan planned the working tree, not a merge commit
+	}
+	c, err := commitOf(ctx, gh, p.Head)
+	if err != nil {
+		return nil, err
+	}
+	if c.Tree.SHA != tree {
+		return nil, nil //nolint:nilnil // the run tested another tree
+	}
+	dueMaps, dueBaseline := true, true
+	if p.Records != nil {
+		dueMaps, dueBaseline = p.Records.Reads, p.Records.Coverage
+	}
+	rec := &Record{
+		Run: run, Merge: p.Head, Landed: true, Packs: p.Records == nil || p.Go.Tests.Mode == testsAll,
+		Maps: Artifact{ID: ids[ArtifactPrefix+p.Head], Name: p.Head}, Baseline: Artifact{ID: ids[BaselinePrefix+p.Head], Name: p.Head},
+	}
+	if rec.Maps.ID == 0 && dueMaps || rec.Baseline.ID == 0 && dueBaseline {
+		return nil, nil //nolint:nilnil // an artifact the run was due to upload is missing
+	}
+	if rec.Maps.ID == 0 {
+		rec.Maps.Name = ""
+	}
+	if rec.Baseline.ID == 0 {
+		rec.Baseline.Name = ""
+	}
+	return rec, nil
+}
+
+// runArtifacts returns the IDs of run's unexpired artifacts by name, read
+// page by page until a page is not full.
+func runArtifacts(ctx context.Context, gh GH, run int64) (map[string]int64, error) {
 	ids := map[string]int64{}
-	var names []string
 	for page := 1; ; page++ {
 		var listing struct {
 			Artifacts []artifact `json:"artifacts"`
@@ -206,53 +338,71 @@ func recordOf(ctx context.Context, gh GH, run int64, tree string) (*Record, erro
 			return nil, err
 		}
 		for _, a := range listing.Artifacts {
-			if a.Expired {
-				continue
+			if !a.Expired {
+				ids[a.Name] = a.ID
 			}
-			ids[a.Name] = a.ID
-			if merge, ok := strings.CutPrefix(a.Name, ArtifactPrefix); ok && commitPattern.MatchString(merge) {
-				names = append(names, merge)
-			}
-		}
-		merge := slices.IndexFunc(names, func(m string) bool { return ids[BaselinePrefix+m] != 0 })
-		if merge >= 0 {
-			return matchTree(ctx, gh, run, tree, names[merge], ids)
 		}
 		if len(listing.Artifacts) < artifactPage {
-			return nil, nil //nolint:nilnil // the run left no record
+			return ids, nil
 		}
 	}
 }
 
-// matchTree returns the record of run's artifacts of merge when merge has
-// tree.
-func matchTree(ctx context.Context, gh GH, run int64, tree, merge string, ids map[string]int64) (*Record, error) {
-	mergeTree, err := treeOf(ctx, gh, merge)
+// downloadPlan downloads the plan artifact id and decodes its PlanFile.
+func downloadPlan(ctx context.Context, gh GH, id int64) (*storedPlan, error) {
+	archive, err := gh(ctx, "api", fmt.Sprintf("repos/{owner}/{repo}/actions/artifacts/%d/zip", id))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: download the %s artifact: %w", ErrMaps, PlanArtifact, err)
 	}
-	if mergeTree != tree {
-		return nil, nil //nolint:nilnil // the run tested another tree
+	zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		return nil, fmt.Errorf("%w: the %s artifact: %w", ErrMaps, PlanArtifact, err)
 	}
-	return &Record{Name: merge, Run: run, Maps: ids[ArtifactPrefix+merge], Baseline: ids[BaselinePrefix+merge], Landed: true}, nil
+	for _, f := range zr.File {
+		if f.Name != PlanFile {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s: %w", ErrMaps, PlanFile, err)
+		}
+		raw, err := io.ReadAll(rc)
+		_ = rc.Close()
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s: %w", ErrMaps, PlanFile, err)
+		}
+		var p storedPlan
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, fmt.Errorf("%w: %s: %w", ErrMaps, PlanFile, err)
+		}
+		return &p, nil
+	}
+	return nil, fmt.Errorf("%w: the %s artifact has no %s", ErrMaps, PlanArtifact, PlanFile)
 }
 
-// treeOf returns the tree of commit through the API: a pull request's
-// merge commit is in no local clone.
-func treeOf(ctx context.Context, gh GH, commit string) (string, error) {
-	var c struct {
-		Tree struct {
-			SHA string `json:"sha"`
-		} `json:"tree"`
-	}
+// gitCommit is what the API's commit holds of a commit: its tree and its
+// parents, the first parent first.
+type gitCommit struct {
+	Tree struct {
+		SHA string `json:"sha"`
+	} `json:"tree"`
+	Parents []struct {
+		SHA string `json:"sha"`
+	} `json:"parents"`
+}
+
+// commitOf returns commit's tree and parents through the API: a pull
+// request's merge commit is in no local clone.
+func commitOf(ctx context.Context, gh GH, commit string) (gitCommit, error) {
+	var c gitCommit
 	path := "repos/{owner}/{repo}/git/commits/" + commit
 	if err := api(ctx, gh, path, &c); err != nil {
-		return "", err
+		return c, err
 	}
 	if c.Tree.SHA == "" {
-		return "", fmt.Errorf("%w: %s names no tree", ErrMaps, path)
+		return c, fmt.Errorf("%w: %s names no tree", ErrMaps, path)
 	}
-	return c.Tree.SHA, nil
+	return c, nil
 }
 
 // Recorded returns the record of commit: the published one, else, when
@@ -266,9 +416,10 @@ func Recorded(ctx context.Context, gh GH, commit string, landed bool) (*Record, 
 }
 
 // Require returns the record of commit, published or landed, and
-// ErrNoRecord when there is none. It never substitutes an ancestor's: a
-// caller that republishes what it fetched under commit would otherwise
-// publish another tree's coverage as commit's.
+// ErrNoRecord when there is none. It substitutes an ancestor's artifact
+// only where Landed does, for one the run that landed commit was not due
+// to record; a caller that republishes what it fetched under commit would
+// otherwise publish another tree's coverage as commit's.
 func Require(ctx context.Context, gh GH, commit string) (*Record, error) {
 	rec, err := Recorded(ctx, gh, commit, true)
 	if err != nil {
@@ -281,12 +432,12 @@ func Require(ctx context.Context, gh GH, commit string) (*Record, error) {
 }
 
 // Download returns the read map of rec's maps artifact, keyed by rec's
-// commit. The artifact must name rec.Name: a landed record's maps name
-// the merge commit its run tested, and Rekey moves them to the main
+// commit. The artifact must name rec.Maps.Name: a landed record's maps
+// name the merge commit its run tested, and Rekey moves them to the main
 // commit of the same tree.
 func Download(ctx context.Context, gh GH, rec *Record) (*Maps, error) {
-	name := ArtifactPrefix + rec.Name
-	archive, err := gh(ctx, "api", fmt.Sprintf("repos/{owner}/{repo}/actions/artifacts/%d/zip", rec.Maps))
+	name := ArtifactPrefix + rec.Maps.Name
+	archive, err := gh(ctx, "api", fmt.Sprintf("repos/{owner}/{repo}/actions/artifacts/%d/zip", rec.Maps.ID))
 	if err != nil {
 		return nil, fmt.Errorf("%w: download %s: %w", ErrMaps, name, err)
 	}
@@ -294,7 +445,7 @@ func Download(ctx context.Context, gh GH, rec *Record) (*Maps, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	if m.Commit != rec.Name {
+	if m.Commit != rec.Maps.Name {
 		return nil, fmt.Errorf("%w: %s records commit %s", ErrMaps, name, m.Commit)
 	}
 	Rekey(m, rec.Commit)

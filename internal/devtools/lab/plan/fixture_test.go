@@ -208,8 +208,27 @@ func (h *hub) landedGH(t *testing.T, commit, merge, mergeTree string, run int64)
 	h.paths["actions/workflows/"+selection.GateWorkflow+"/runs?event=pull_request&status=success&head_sha="+head+"&per_page=20"] = fmt.Sprintf(
 		`{"workflow_runs":[{"id":%d,"run_number":1,"run_attempt":1,"conclusion":"success"}]}`, run)
 	h.paths[fmt.Sprintf("actions/runs/%d/artifacts?per_page=100&page=1", run)] = fmt.Sprintf(
-		`{"artifacts":[{"id":800,"name":"%s%s","expired":false},{"id":801,"name":"%s%s","expired":false}]}`,
-		selection.ArtifactPrefix, merge, selection.BaselinePrefix, merge)
+		`{"artifacts":[{"id":802,"name":"%s","expired":false},{"id":800,"name":"%s%s","expired":false},{"id":801,"name":"%s%s","expired":false}]}`,
+		selection.PlanArtifact, selection.ArtifactPrefix, merge, selection.BaselinePrefix, merge)
 	h.zips[800] = mapsZip(t, merge)
+	h.zips[802] = zipOf(t, selection.PlanFile, []byte(`{"schema":7,"head":"`+merge+`","records":{"coverage":true,"reads":true},"go":{"tests":{"mode":"all"}}}`))
 	return h
+}
+
+// zipOf is an artifact holding one file, name, of content.
+func zipOf(t *testing.T, name string, content []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(content); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
 }

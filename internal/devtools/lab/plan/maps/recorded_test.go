@@ -67,11 +67,15 @@ func landedSite(t *testing.T, newerTree string) *site {
 		`{"id":11,"run_number":7,"run_attempt":2,"conclusion":"success"}]}`
 	s.paths["actions/runs/10/artifacts?per_page=100&page=1"] = `{"artifacts":[` +
 		`{"id":20,"name":"cover-unit-linux","expired":false},` +
+		`{"id":23,"name":"` + PlanArtifact + `","expired":false},` +
 		`{"id":21,"name":"` + ArtifactPrefix + mergeCommit + `","expired":false},` +
 		`{"id":22,"name":"` + BaselinePrefix + mergeCommit + `","expired":false}]}`
 	s.paths["actions/runs/11/artifacts?per_page=100&page=1"] = `{"artifacts":[` +
+		`{"id":33,"name":"` + PlanArtifact + `","expired":false},` +
 		`{"id":31,"name":"` + ArtifactPrefix + rerunMerge + `","expired":false},` +
 		`{"id":32,"name":"` + BaselinePrefix + rerunMerge + `","expired":false}]}`
+	s.zips[23] = planZip(t, mergeCommit, `{"coverage":true,"reads":true}`, "all")
+	s.zips[33] = planZip(t, rerunMerge, `{"coverage":true,"reads":true}`, "all")
 	s.zips[21] = archive(t, map[string][]byte{ReadsFile: []byte(strings.ReplaceAll(string(fixture(t)), commit, mergeCommit))})
 	return s
 }
@@ -98,7 +102,7 @@ func TestUnitPublishedIgnoresArtifactsOfOtherBranchesAndForks(t *testing.T) {
 		`{"id":4,"name":"` + maps + `","expired":true,"created_at":"2026-12-04T00:00:00Z",` + run(54, "main", 1) + `}]}`
 	s.paths[listing(base)] = `{"artifacts":[` + entry(9, base, "2026-12-01T00:00:00Z", run(52, "main", 1)) + `]}`
 	rec, err := Published(t.Context(), s.gh, commit)
-	if err != nil || rec == nil || *rec != (Record{Commit: commit, Name: commit, Run: 53, Maps: 3, Baseline: 9}) {
+	if err != nil || rec == nil || *rec != (Record{Commit: commit, Run: 53, Maps: Artifact{ID: 3, Name: commit}, Baseline: Artifact{ID: 9, Name: commit}}) {
 		t.Fatalf("Published = %+v, %v; want the newest unexpired artifacts of main's runs", rec, err)
 	}
 	s.paths[listing(base)] = `{"artifacts":[` + entry(9, base, "2026-12-01T00:00:00Z", run(59, "feature", 1)) + `]}`
@@ -116,7 +120,10 @@ func TestUnitPublishedIgnoresArtifactsOfOtherBranchesAndForks(t *testing.T) {
 func TestUnitLandedMatchesTheRunByTree(t *testing.T) {
 	s := landedSite(t, "a-newer-main's-tree")
 	rec, err := Landed(t.Context(), s.gh, landedCommit)
-	want := Record{Commit: landedCommit, Name: mergeCommit, Run: 10, Maps: 21, Baseline: 22, Landed: true}
+	want := Record{
+		Commit: landedCommit, Run: 10, Merge: mergeCommit, Landed: true, Packs: true,
+		Maps: Artifact{ID: 21, Name: mergeCommit}, Baseline: Artifact{ID: 22, Name: mergeCommit},
+	}
 	if err != nil || rec == nil || *rec != want {
 		t.Fatalf("Landed = %+v, %v; want %+v", rec, err, want)
 	}
@@ -125,7 +132,7 @@ func TestUnitLandedMatchesTheRunByTree(t *testing.T) {
 		t.Errorf("Download = %+v, %v; want the merge commit's maps rekeyed to %s", m, err, landedCommit)
 	}
 	s = landedSite(t, "landed-tree")
-	if rec, err := Landed(t.Context(), s.gh, landedCommit); err != nil || rec == nil || rec.Run != 11 || rec.Name != rerunMerge {
+	if rec, err := Landed(t.Context(), s.gh, landedCommit); err != nil || rec == nil || rec.Run != 11 || rec.Merge != rerunMerge {
 		t.Errorf("Landed with both runs on the tree = %+v, %v; want the newest attempt, run 11", rec, err)
 	}
 	s = landedSite(t, "a-newer-main's-tree")
@@ -236,11 +243,11 @@ func TestUnitRequireRefusesACommitWithoutARecord(t *testing.T) {
 // download that fails.
 func TestUnitDownloadRefusesMapsOfAnotherCommit(t *testing.T) {
 	s := landedSite(t, "a-newer-main's-tree")
-	rec := &Record{Commit: landedCommit, Name: rerunMerge, Maps: 21, Landed: true}
+	rec := &Record{Commit: landedCommit, Maps: Artifact{ID: 21, Name: rerunMerge}, Landed: true}
 	if _, err := Download(t.Context(), s.gh, rec); !errors.Is(err, ErrMaps) || !strings.Contains(err.Error(), "records commit "+mergeCommit) {
 		t.Errorf("Download of another commit's maps: %v", err)
 	}
-	rec.Maps = 99
+	rec.Maps.ID = 99
 	if _, err := Download(t.Context(), s.gh, rec); !errors.Is(err, ErrMaps) {
 		t.Errorf("a failing download: %v", err)
 	}
@@ -257,9 +264,10 @@ func TestUnitLandedReadsTheRunsArtifactsPageByPage(t *testing.T) {
 	}
 	first = append(first, `{"id":22,"name":"`+BaselinePrefix+mergeCommit+`","expired":false}`)
 	s.paths["actions/runs/10/artifacts?per_page=100&page=1"] = `{"artifacts":[` + strings.Join(first, ",") + `]}`
-	s.paths["actions/runs/10/artifacts?per_page=100&page=2"] = `{"artifacts":[{"id":21,"name":"` + ArtifactPrefix + mergeCommit + `","expired":false}]}`
+	s.paths["actions/runs/10/artifacts?per_page=100&page=2"] = `{"artifacts":[` +
+		`{"id":23,"name":"` + PlanArtifact + `","expired":false},{"id":21,"name":"` + ArtifactPrefix + mergeCommit + `","expired":false}]}`
 	rec, err := Landed(t.Context(), s.gh, landedCommit)
-	if err != nil || rec == nil || rec.Maps != 21 || rec.Baseline != 22 || rec.Name != mergeCommit {
+	if err != nil || rec == nil || rec.Maps.ID != 21 || rec.Baseline.ID != 22 || rec.Merge != mergeCommit {
 		t.Fatalf("Landed with the selection-maps artifact on page 2 = %+v, %v", rec, err)
 	}
 	s.paths["actions/runs/10/artifacts?per_page=100&page=2"] = `{"artifacts":[]}`
@@ -268,5 +276,123 @@ func TestUnitLandedReadsTheRunsArtifactsPageByPage(t *testing.T) {
 	}
 	if !slices.Contains(s.calls, "actions/runs/10/artifacts?per_page=100&page=2") || slices.Contains(s.calls, "actions/runs/10/artifacts?per_page=100&page=3") {
 		t.Errorf("pages read: %q; want pages 1 and 2 of run 10", s.calls)
+	}
+}
+
+// planZip is a run's plan artifact: the plan of head, with records as its
+// JSON, or none when records is empty, and the Go tests' mode.
+func planZip(t *testing.T, head, records, mode string) []byte {
+	t.Helper()
+	plan := `{"schema":7,"head":"` + head + `","go":{"tests":{"mode":"` + mode + `"}}`
+	if records != "" {
+		plan += `,"records":` + records
+	}
+	return archive(t, map[string][]byte{PlanFile: []byte(plan + "}")})
+}
+
+const parentCommit = "5555555555555555555555555555555555555555"
+
+// recordless makes run 10 of landedSite a run whose plan recorded what
+// records says and that uploaded only uploads, run 11 a run of another
+// tree, and landedCommit's first parent parentCommit, whose record main
+// published as artifacts 41 and 42.
+func recordless(t *testing.T, records string, uploads ...string) *site {
+	t.Helper()
+	s := landedSite(t, "a-newer-main's-tree")
+	s.paths["git/commits/"+landedCommit] = `{"tree":{"sha":"landed-tree"},"parents":[{"sha":"` + parentCommit + `"}]}`
+	entries := []string{`{"id":23,"name":"` + PlanArtifact + `","expired":false}`}
+	for i, prefix := range []string{ArtifactPrefix, BaselinePrefix} {
+		if slices.Contains(uploads, prefix) {
+			entries = append(entries, fmt.Sprintf(`{"id":%d,"name":"%s%s","expired":false}`, 21+i, prefix, mergeCommit))
+		}
+	}
+	s.paths["actions/runs/10/artifacts?per_page=100&page=1"] = `{"artifacts":[` + strings.Join(entries, ",") + `]}`
+	s.zips[23] = planZip(t, mergeCommit, records, "packages")
+	main := `"workflow_run":{"id":70,"repository_id":1,"head_repository_id":1,"head_branch":"main"}`
+	for i, prefix := range []string{ArtifactPrefix, BaselinePrefix} {
+		s.paths[listing(prefix+parentCommit)] = fmt.Sprintf(`{"artifacts":[{"id":%d,"name":"%s%s","expired":false,"created_at":"2026-12-01T00:00:00Z",%s}]}`,
+			41+i, prefix, parentCommit, main)
+	}
+	s.zips[41] = archive(t, map[string][]byte{ReadsFile: []byte(strings.ReplaceAll(string(fixture(t)), commit, parentCommit))})
+	return s
+}
+
+// A run whose plan recorded neither the read map nor the coverage uploads
+// neither: the landed commit's tree then has its first parent's record,
+// which Landed takes for each, naming the parent, and the maps download
+// rekeyed to the landed commit. A run that recorded reads alone keeps its
+// own maps and takes the parent's baseline.
+func TestUnitLandedCarriesTheParentsRecordWhenTheRunRecordedNothing(t *testing.T) {
+	s := recordless(t, `{"coverage":false,"reads":false}`)
+	rec, err := Landed(t.Context(), s.gh, landedCommit)
+	want := Record{
+		Commit: landedCommit, Run: 10, Merge: mergeCommit, Landed: true,
+		Maps:     Artifact{ID: 41, Name: parentCommit, From: parentCommit},
+		Baseline: Artifact{ID: 42, Name: parentCommit, From: parentCommit},
+	}
+	if err != nil || rec == nil || *rec != want {
+		t.Fatalf("Landed = %+v, %v; want %+v", rec, err, want)
+	}
+	if m, err := Download(t.Context(), s.gh, rec); err != nil || m.Commit != landedCommit || len(m.Reads) == 0 {
+		t.Errorf("Download = %+v, %v; want the parent's maps rekeyed to %s", m, err, landedCommit)
+	}
+
+	s = recordless(t, `{"coverage":false,"reads":true}`, ArtifactPrefix)
+	rec, err = Landed(t.Context(), s.gh, landedCommit)
+	if err != nil || rec == nil || rec.Maps != (Artifact{ID: 21, Name: mergeCommit}) ||
+		rec.Baseline != (Artifact{ID: 42, Name: parentCommit, From: parentCommit}) {
+		t.Errorf("Landed of a run that recorded reads alone = %+v, %v; want its own maps and the parent's baseline", rec, err)
+	}
+
+	// The parent has no published record but a landed one, whose own run
+	// recorded nothing either: the chain ends LandedDepth parents deep.
+	s = recordless(t, `{"coverage":false,"reads":false}`)
+	chain := []string{landedCommit}
+	for i := range LandedDepth + 1 {
+		chain = append(chain, strings.Repeat(string(rune('a'+i)), 40))
+	}
+	for i, c := range chain[1:] {
+		s.paths["git/commits/"+chain[i]] = `{"tree":{"sha":"landed-tree"},"parents":[{"sha":"` + c + `"}]}`
+		s.paths["commits/"+c+"/pulls"] = `[{"number":4,"merged_at":"2026-12-01T00:00:00Z"}]`
+	}
+	s.paths["git/commits/"+chain[len(chain)-1]] = `{"tree":{"sha":"landed-tree"},"parents":[{"sha":"` + parentCommit + `"}]}`
+	for _, c := range chain[1:] {
+		s.paths[listing(ArtifactPrefix+c)] = `{"artifacts":[]}`
+	}
+	if rec, err := Landed(t.Context(), s.gh, landedCommit); err != nil || rec != nil {
+		t.Errorf("Landed through %d recordless parents = %+v, %v; want none", LandedDepth+1, rec, err)
+	}
+}
+
+// An artifact the plan was due to record and the run did not upload, as
+// one that expired or a job that failed to upload, leaves no record: the
+// parent's would pass for a tree it does not describe. A plan of an older
+// schema, without records, was due to record both, and a run without a
+// plan artifact is no record at all.
+func TestUnitLandedReportsNoRecordWhenADueArtifactIsMissing(t *testing.T) {
+	for name, s := range map[string]*site{
+		"maps due":           recordless(t, `{"coverage":false,"reads":true}`),
+		"baseline due":       recordless(t, `{"coverage":true,"reads":true}`, ArtifactPrefix),
+		"no records written": recordless(t, ""),
+	} {
+		if rec, err := Landed(t.Context(), s.gh, landedCommit); err != nil || rec != nil {
+			t.Errorf("%s: Landed = %+v, %v; want none", name, rec, err)
+		}
+	}
+	s := landedSite(t, "a-newer-main's-tree")
+	s.zips[23] = planZip(t, mergeCommit, "", "")
+	if rec, err := Landed(t.Context(), s.gh, landedCommit); err != nil || rec == nil || !rec.Packs || rec.Maps.ID != 21 {
+		t.Errorf("Landed of an older plan's run with both artifacts = %+v, %v; want its own record, packed", rec, err)
+	}
+	s.paths["actions/runs/10/artifacts?per_page=100&page=1"] = `{"artifacts":[` +
+		`{"id":21,"name":"` + ArtifactPrefix + mergeCommit + `","expired":false},` +
+		`{"id":22,"name":"` + BaselinePrefix + mergeCommit + `","expired":false}]}`
+	if rec, err := Landed(t.Context(), s.gh, landedCommit); err != nil || rec != nil {
+		t.Errorf("Landed of a run without a plan artifact = %+v, %v; want none", rec, err)
+	}
+	s.zips[23] = archive(t, map[string][]byte{"other.json": []byte("{}")})
+	s.paths["actions/runs/10/artifacts?per_page=100&page=1"] = `{"artifacts":[{"id":23,"name":"` + PlanArtifact + `","expired":false}]}`
+	if _, err := Landed(t.Context(), s.gh, landedCommit); !errors.Is(err, ErrMaps) {
+		t.Errorf("Landed of a plan artifact without %s: %v", PlanFile, err)
 	}
 }
