@@ -259,6 +259,25 @@ runs the same command locally.
   `.github/actions/`. A workflow other than the gate workflow, and an
   action the gate workflow does not use, select that check and, through
   the read map, the Go tests of the packages that read the file.
+  `check:reference`, `make verify-reference` in the `reference` job, runs
+  for a change under `api/`, `docs/data/`, `docs/research/reference/` or
+  `internal/access/api/`, under `tools/specref/`, or to a package
+  `tools/specref` links. `check:generated`, `make verify-generate` in the
+  `generated` job, runs for a change to what `make generate` reads or
+  writes: under `api/`, `docs/data/`, `internal/platform/gen/`,
+  `internal/agent/wire/`, `pkg/client/` or
+  `internal/platform/runnerimages/`; `docs/implementation/tiers.md`,
+  `internal/features/catalogue.gen.go`, `internal/access/api/actions.yaml`
+  and `actions.gen.go`; the worker chart's `crds/workerpools.yaml`,
+  `values.yaml` and `values.schema.json`; and `deploy/images/versions.json`,
+  `images.lock.json`, `runner-ansible/requirements.lock` and each runner
+  image's `Dockerfile`; and for a change under, or to a package linked by,
+  one of the generators `make generate` and `make bundle` run
+  (`tools/openapi-bundle`, `tools/stubgen`, `tools/specref`,
+  `tools/dataview`, `tools/workerchart`, `tools/infraweave-image`).
+  `oapi-codegen`'s version is in the `Makefile`, which selects everything.
+  Tests in `internal/devtools/lab/plan` hold the lists to the `Makefile`'s
+  recipes, to `specref`'s products and to the tree.
 - **Non-Go files.** Tests read repository files only through
   `test/repofiles` (see [go-unit-tests.md](go-unit-tests.md#repository-reads)). A package
   whose tests read a changed file runs again through the cache. A file the
@@ -284,15 +303,15 @@ runs the same command locally.
   cannot attribute also selects everything: a base or head that does not
   resolve, a `go list` failure, a feature it cannot parse or place.
   Everything is every parallel job partition, every runner-local capability profile, every image,
-  FIPS and every Go job, each with the rule as its reason; Go's cache
+  FIPS, every Go job and every check, each with the rule as its reason; Go's cache
   still decides the packages. None of these is an error exit.
 
-The plan is JSON, `schema: 5`; `infraweave-lab` refuses a plan of another
+The plan is JSON, `schema: 6`; `infraweave-lab` refuses a plan of another
 schema:
 
 ```json
 {
-  "schema": 5,
+  "schema": 6,
   "base": "<merge-base commit, or the recorded ancestor the diff starts at>",
   "head": "worktree",
   "maps": "<commit the read map was recorded at, or null>",
@@ -309,7 +328,9 @@ schema:
     "workers": {"selected": true, "reasons": ["the server binary links .../kek"]}
   },
   "checks": {
-    "workflows": {"selected": false, "reasons": [], "reason": "no changed path is under .github/workflows or .github/actions"}
+    "workflows": {"selected": false, "reasons": [], "reason": "no changed path is under .github/workflows or .github/actions"},
+    "reference": {"selected": false, "reasons": [], "reason": "no changed path is under api, docs/data, ..."},
+    "generated": {"selected": false, "reasons": [], "reason": "no changed path is under api, docs/data, ..."}
   }
 }
 ```
@@ -318,7 +339,7 @@ schema:
 "detail": "..."}`. Without FIPS, `fips` is `{"selected": false,
 "reasons": [], "reason": "..."}`, and so is each Go job it skips.
 `--format text` prints the same, and
-`--explain <parallel job partition|capability-profile|image|fips|tests|build|lint|workers|check:workflows|path>`
+`--explain <parallel job partition|capability-profile|image|fips|tests|build|lint|workers|check:workflows|check:reference|check:generated|path>`
 prints the chain of reasons behind an entry.
 The read map's format is in [go-unit-tests.md](go-unit-tests.md#repository-reads).
 
@@ -384,8 +405,10 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
 - `workflows` (`Workflow lint`) runs `make actionlint` when the plan
   selects `check:workflows`, for a change under `.github/workflows/` or
   `.github/actions/`;
-- `reference` (`Spacelift reference up to date`) and `generated`
-  (`Generated code up to date`) run on every pull request;
+- `reference` (`Spacelift reference up to date`) runs
+  `make verify-reference` when the plan selects `check:reference`, and
+  `generated` (`Generated code up to date`) runs `make verify-generate`
+  when it selects `check:generated`;
 - `product-feature-acceptance`
   (`local-machine · product-feature-acceptance · parallel-job-partition=<parallel job partition>`)
   and `fips-tests`
@@ -601,26 +624,47 @@ to the test harness alone:
 
 ## Diagrams
 
-The diagrams show the target state of the
+Diagrams marked target state show the target of the
 [test harness plan](../implementation/test-harness-plan.md), in its
-vocabulary; the pages above describe what runs today.
+vocabulary, and name parts not yet built; the pages above describe what
+runs today. The [diagram index](../diagrams/README.md#test) describes each
+one.
 
-- [taxonomy](../diagrams/test/taxonomy.drawio.svg): the terms and their
-  values.
+- [taxonomy](../diagrams/test/taxonomy.drawio.svg): target state: the
+  terms and their values.
 - [architecture-matrix](../diagrams/test/architecture-matrix.drawio.svg):
-  each kind of run's cadence, entry point, provisioned test infrastructure,
-  tests and system under test.
+  target state: each kind of run's cadence, entry point, provisioned test
+  infrastructure, tests and infraweave under test.
 - [architecture-components](../diagrams/test/architecture-components.drawio.svg):
-  the triggers, entry points, `infraweave-lab`'s packages, the capability
-  profile files and the Terraform roots.
+  target state: the triggers, entry points, `infraweave-lab`'s packages,
+  the capability profile files and the Terraform roots.
 - [scheduling-and-selection](../diagrams/test/scheduling-and-selection.drawio.svg):
-  when each test dependency kind runs, and what decides each run: the Go
-  cache, the plan's parallel job partition selection, capability profile
-  selection or FIPS rule,
-  or a change since the last pass.
-- [terraform-layout](../diagrams/test/terraform-layout.drawio.svg): the
-  `test/terraform` tree, with the one-time roots' remote state.
-- [image-build](../diagrams/test/image-build.drawio.svg): the bake file,
-  the image tool and the publishing workflows.
-- One folder for each provisioned test infrastructure, listed in the
-  [diagram index](../diagrams/README.md#test).
+  target state: when each test dependency kind runs, and what decides each
+  run: the Go cache, the plan's parallel job partition selection,
+  capability profile selection or FIPS rule, or a change since the last
+  pass.
+- [terraform-layout](../diagrams/test/terraform-layout.drawio.svg): target
+  state: the `test/terraform` tree, with the one-time roots' remote state.
+- [image-build](../diagrams/test/image-build.drawio.svg): target state: the
+  bake file, the image tool and the publishing workflows.
+- [local-k3s-cluster/kubernetes-worker-execution](../diagrams/test/local-k3s-cluster/kubernetes-worker-execution.drawio.svg):
+  `kubernetes-worker-execution` on `local-docker-services` and
+  `local-k3s-cluster`.
+- [hosted-vcs-providers/version-control-providers](../diagrams/test/hosted-vcs-providers/version-control-providers.drawio.svg):
+  `vcs-provider-integration` on the five version control providers.
+- [bootstrapped-cloud-resources/object-storage-and-keys](../diagrams/test/bootstrapped-cloud-resources/object-storage-and-keys.drawio.svg):
+  target state: `object-storage-drivers` and `key-encryption-keys` in each
+  cloud.
+- [managed-cloud-platform/hosting-environment-run](../diagrams/test/managed-cloud-platform/hosting-environment-run.drawio.svg):
+  target state: one cloud hosting environment run.
+- [managed-cloud-platform/hosting-environment-aws](../diagrams/test/managed-cloud-platform/hosting-environment-aws.drawio.svg),
+  [hosting-environment-azure](../diagrams/test/managed-cloud-platform/hosting-environment-azure.drawio.svg)
+  and
+  [hosting-environment-gcp](../diagrams/test/managed-cloud-platform/hosting-environment-gcp.drawio.svg):
+  target state: the hosting deployment on each cloud.
+- [managed-cloud-platform/cross-cloud-workers](../diagrams/test/managed-cloud-platform/cross-cloud-workers.drawio.svg):
+  target state: the worker pools on all three clouds.
+- [managed-cloud-platform/cloud-credential-federation](../diagrams/test/managed-cloud-platform/cloud-credential-federation.drawio.svg):
+  target state: the three credential issuing paths.
+- [managed-cloud-platform/cost-safety](../diagrams/test/managed-cloud-platform/cost-safety.drawio.svg):
+  target state: the guards between a cloud run and a bill.

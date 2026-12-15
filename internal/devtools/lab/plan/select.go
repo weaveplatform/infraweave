@@ -83,6 +83,48 @@ var (
 	workerFiles = []string{"deploy/images/images.lock.json"}
 )
 
+// What the reference and generated checks read and write beyond the Go
+// packages their tools link. A directory selects for any path below it, so
+// a file added there selects without a change here.
+var (
+	// generatedDirs: make generate bundles api/src into api/*.openapi.yaml,
+	// runs oapi-codegen from api/oapi-*.yaml and stubgen into
+	// internal/platform/gen, internal/agent/wire and pkg/client, renders
+	// docs/data through dataview, and writes internal/platform/runnerimages;
+	// make verify-generate diffs each output directory.
+	generatedDirs = []string{"api", "docs/data", "internal/platform/gen", "internal/agent/wire", "pkg/client", "internal/platform/runnerimages"}
+	// generatedFiles: the single files make generate reads or writes: the
+	// dataview outputs, specref actions' catalogue and output, the worker
+	// chart's CRD that workerchart reads, its values and the schema it
+	// writes, and what infraweave-image runner generate reads (versions.json,
+	// the image lock, the Ansible dependency lock) and renders (each runner
+	// Dockerfile).
+	generatedFiles = []string{
+		"docs/implementation/tiers.md", "internal/features/catalogue.gen.go",
+		"internal/access/api/actions.yaml", "internal/access/api/actions.gen.go",
+		"deploy/helm/infraweave-workers/crds/workerpools.yaml", "deploy/helm/infraweave-workers/values.yaml",
+		"deploy/helm/infraweave-workers/values.schema.json",
+		"deploy/images/versions.json", "deploy/images/images.lock.json", "deploy/images/runner-ansible/requirements.lock",
+		"deploy/images/runner-terraform/Dockerfile", "deploy/images/runner-opentofu/Dockerfile",
+		"deploy/images/runner-pulumi/Dockerfile", "deploy/images/runner-ansible/Dockerfile",
+		"deploy/images/runner-test-support/Dockerfile",
+	}
+	// generatorTools are the main packages make generate and make bundle
+	// run with go run.
+	generatorTools = []string{
+		"tools/openapi-bundle", "tools/stubgen", "tools/specref", "tools/dataview", "tools/workerchart", "tools/infraweave-image",
+	}
+	// referenceDirs: make verify-reference reads each product's reference
+	// directory and parity baseline and the bundled specs under api, its
+	// inventory registers under docs/data and its report under
+	// docs/research/reference, and the action catalogue and its generated
+	// Go under internal/access/api.
+	referenceDirs = []string{"api", "docs/data", "docs/research/reference", "internal/access/api"}
+	// referenceTools are the main packages make verify-reference runs with
+	// go run.
+	referenceTools = []string{"tools/specref"}
+)
+
 // cause is one reason an entry was selected, with what --explain prints
 // below it.
 type cause struct {
@@ -206,7 +248,7 @@ func choose(in input) (*Plan, error) {
 		Schema: Schema, Base: in.base, Head: in.head,
 		Features: FeaturesSection{ParallelJobPartitions: []Entry{}}, CapabilityProfiles: Section{Entries: []Entry{}},
 		Images: Section{Entries: []Entry{}}, FIPS: Verdict{Reasons: []string{}},
-		Checks: Checks{Workflows: Verdict{Reasons: []string{}}},
+		Checks: Checks{Workflows: Verdict{Reasons: []string{}}, Reference: Verdict{Reasons: []string{}}, Generated: Verdict{Reasons: []string{}}},
 		Go: Go{
 			Tests: Verdict{Reasons: []string{}}, Build: Verdict{Reasons: []string{}},
 			Lint: Verdict{Reasons: []string{}}, Workers: Verdict{Reasons: []string{}},
@@ -262,7 +304,9 @@ func (s *selected) everything() {
 	for _, name := range GoJobs {
 		s.selectGo(name, []cause{c})
 	}
-	s.selectCheck(CheckWorkflows, []cause{c})
+	for _, name := range CheckNames {
+		s.selectCheck(name, []cause{c})
+	}
 }
 
 func (s *selected) entry(sec *Section, kind, name string, cs []cause) {
@@ -699,17 +743,54 @@ func (s *selected) goJobs() {
 }
 
 // checks selects the workflow lint for each changed path under
-// workflowsDir or actionsDir, which it checks.
+// workflowsDir or actionsDir, which it checks, and the reference and
+// generated checks for each changed path their lists hold and each
+// changed package their tools are or link.
 func (s *selected) checks() {
-	var cs []cause
+	var workflows, reference, generated []cause
 	for _, f := range s.in.changed {
+		changed := cause{text: "changed " + f, files: []string{f}}
 		if isGitHubConfiguration(f) {
-			cs = append(cs, cause{text: "changed " + f, files: []string{f}})
+			workflows = append(workflows, changed)
+		}
+		if listed(f, referenceDirs, nil) {
+			reference = append(reference, changed)
+		}
+		if listed(f, generatedDirs, generatedFiles) {
+			generated = append(generated, changed)
 		}
 	}
-	if len(cs) > 0 {
-		s.selectCheck(CheckWorkflows, cs)
+	reference = append(reference, s.toolCauses(referenceTools)...)
+	generated = append(generated, s.toolCauses(generatorTools)...)
+	for name, cs := range map[string][]cause{CheckWorkflows: workflows, CheckReference: reference, CheckGenerated: generated} {
+		if len(cs) > 0 {
+			s.selectCheck(name, cs)
+		}
 	}
+}
+
+// listed reports whether p is one of files or under one of dirs.
+func listed(p string, dirs, files []string) bool {
+	return slices.Contains(files, p) || slices.ContainsFunc(dirs, func(d string) bool { return under(p, d) })
+}
+
+// toolCauses is a cause for each changed path under the directory of one
+// of tools, which covers a tool deleted from the graph, and for each
+// changed package a tool links.
+func (s *selected) toolCauses(tools []string) []cause {
+	var cs []cause
+	for _, dir := range tools {
+		name := path.Base(dir)
+		for _, f := range s.in.changed {
+			if under(f, dir) {
+				cs = append(cs, cause{text: "changed " + f + " of the tool " + name, files: []string{f}})
+			}
+		}
+		if pkg := s.in.graph.InDir(dir); pkg != nil {
+			cs = append(cs, s.linked(s.in.graph.Links(pkg.ImportPath, false, nil), pkg.ImportPath, "the tool "+name+" links ")...)
+		}
+	}
+	return cs
 }
 
 // selectCheck selects the check named name for cs.
@@ -755,4 +836,10 @@ func (s *selected) emptyReasons() {
 			strings.Join(workerDirs, " or "), strings.Join(imageToolDirs, " or "), bakeFile, strings.Join(workerFiles, " or ")))
 	set(!s.plan.Checks.Workflows.Selected, &s.plan.Checks.Workflows.Reason,
 		fmt.Sprintf("no changed path is under %s or %s", workflowsDir, actionsDir))
+	set(!s.plan.Checks.Reference.Selected, &s.plan.Checks.Reference.Reason,
+		fmt.Sprintf("no changed path is under %s or the tool %s, or in a package it links",
+			strings.Join(referenceDirs, ", "), strings.Join(referenceTools, ", ")))
+	set(!s.plan.Checks.Generated.Selected, &s.plan.Checks.Generated.Reason,
+		fmt.Sprintf("no changed path is under %s, is one of the %d files make generate reads or writes, or is under the tools %s or in a package they link",
+			strings.Join(generatedDirs, ", "), len(generatedFiles), strings.Join(generatorTools, ", ")))
 }

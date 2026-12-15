@@ -78,7 +78,13 @@
 // configuration; and the workers for
 // their build tooling, the bake file, the image tool, the chart, the base
 // image lock or a package cmd/infraweave links. The workflow lint runs for
-// a change under .github/workflows or .github/actions.
+// a change under .github/workflows or .github/actions. The reference check
+// (make verify-reference) runs for a change to a reference, a spec it
+// compares, an inventory or the action catalogue, or under or linked by
+// tools/specref; the generated check (make verify-generate) for a change
+// to a file make generate reads or writes, or under or linked by one of
+// the generators it runs. Their lists are held to the Makefile, to
+// specref's products and to the tree by this package's tests.
 //
 // Everything is selected, never as an error exit, when a path on the
 // closed list changes (go.mod, go.sum, the Makefile, .testcoverage.yml and
@@ -92,8 +98,8 @@
 // and reusable workflows they name in turn. When a workflow, a used action
 // or a used reusable workflow cannot be followed, or no workflow is the
 // gate, every changed workflow and local action counts as used by it.
-// Every section then lists all its entries, and FIPS, every Go job and the
-// workflow lint are selected.
+// Every section then lists all its entries, and FIPS, every Go job and
+// every check are selected.
 //
 // # Input and output
 //

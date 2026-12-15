@@ -804,7 +804,11 @@ rules. A test whose inputs did not change is not run again.
   the plan cannot attribute, a workflow or used action it cannot follow
   included. Every other path selects what reads, links, places or
   applies it: another workflow or local action selects the workflow lint
-  (`make actionlint`) and the tests that read it, `.golangci.yml` the Go
+  (`make actionlint`) and the tests that read it, a reference, a spec it
+  compares, an inventory, the action catalogue or a package `tools/specref`
+  links the reference check (`make verify-reference`), a file
+  `make generate` reads or writes or a package one of its generators links
+  the generated check (`make verify-generate`), `.golangci.yml` the Go
   lint, `tools/infraweave-lab` what any Go package selects, a capability
   profile file its own capability profile, a hosting environment's
   `environment.yaml` each of its capability profiles, and
@@ -835,7 +839,8 @@ What runs where and when, for each platform capability profile, is in
   red `Quality gate` blocks the merge, with no exceptions, and a red
   `main` is fixed before anything else merges. A maintainer merges each pull
   request by squash, dependency updates included; nothing merges on its
-  own.
+  own. Every gate job but `plan`, `fips-only`, `coverage` and `maps`
+  runs only when the plan selects it, and the gate accepts its skip then.
 - **A push to `main`** runs no tests. It runs release-please and the
   publishing it calls, and `publish`, which takes the landed pull
   request's last passing run on a tree equal to the pushed commit's and

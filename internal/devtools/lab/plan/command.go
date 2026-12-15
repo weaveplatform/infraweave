@@ -91,16 +91,18 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 			"whether the FIPS shards run, which a change to a package that imports crypto\n" +
 			"selects, and which Go jobs run: tests (unit and native), build (cross-compile\n" +
 			"and govulncheck), lint and workers (the worker image and chart), each when one\n" +
-			"of its inputs changed, and whether the workflow lint runs, which a change under\n" +
-			".github/workflows or .github/actions selects. Which packages the tests run\n" +
-			"again is not in the plan: Go's test cache restored from main decides that. A\n" +
-			"changed feature file selects the parallel job partitions that place its gherkin\n" +
-			"feature scenarios; a change that the features' test binary or a binary under cmd\n" +
-			"links, or that the features' test binary read, selects every one. A changed\n" +
-			"capability profile file selects the capability profile it defines, and the\n" +
-			"placement file every parallel job partition. It reads the read map, reads.json,\n" +
-			"of the base, or of the newest of its first parents that has it, to learn which\n" +
-			"files each package's tests read.\n\n" +
+			"of its inputs changed, and which checks run: the workflow lint, which a change\n" +
+			"under .github/workflows or .github/actions selects, and the reference and\n" +
+			"generated checks (make verify-reference and make verify-generate), which a change\n" +
+			"to a file they read or write, or to a package their tools link, selects. Which\n" +
+			"packages the tests run again is not in the plan: Go's test cache restored from\n" +
+			"main decides that. A changed feature file selects the parallel job partitions\n" +
+			"that place its gherkin feature scenarios; a change that the features' test\n" +
+			"binary or a binary under cmd links, or that the features' test binary read,\n" +
+			"selects every one. A changed capability profile file selects the capability\n" +
+			"profile it defines, and the placement file every parallel job partition. It\n" +
+			"reads the read map, reads.json, of the base, or of the newest of its first\n" +
+			"parents that has it, to learn which files each package's tests read.\n\n" +
 			"A change it cannot attribute selects everything rather than nothing, naming the\n" +
 			"rule: base or head that does not resolve, a path that forces everything (go.mod,\n" +
 			"go.sum, the Makefile, .testcoverage.yml, the selector itself, the workflow with\n" +
@@ -183,9 +185,9 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 		"outputs and the summary of the plan it just made.")
 	cmd.Flags().String("explain", "", "Print the chain of reasons behind one entry instead of the plan.\n"+
 		"Values: a parallel job partition, such as core; a capability profile; an image;\n"+
-		"fips, for the FIPS shards; a Go job: tests, build, lint or workers; a check,\n"+
-		"check:workflows; or any other path, such as a feature file, for every entry a\n"+
-		"change to it selected.\n"+
+		"fips, for the FIPS shards; a Go job: tests, build, lint or workers; a check:\n"+
+		"check:workflows, check:reference or check:generated; or any other path, such as\n"+
+		"a feature file, for every entry a change to it selected.\n"+
 		"Default: none; the plan prints.\n"+
 		"When: to learn why a change selects something. It is no setting, so no variable\n"+
 		"or file key sets it.")

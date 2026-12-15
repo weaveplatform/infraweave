@@ -1,10 +1,10 @@
 <mxfile host="localhost">
   <diagram id="hosting-environment-aws" name="Hosting environment aws">
-    <mxGraphModel dx="1877" dy="1121" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1640" pageHeight="1010" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="3272" dy="1988" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1640" pageHeight="1010" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="Platform hosting environment aws" vertex="1">
+        <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="Platform hosting environment aws · target state" vertex="1">
           <mxGeometry height="24" width="1580" x="30" y="24" as="geometry" />
         </mxCell>
         <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="infraweave-lab run --hosting-environment aws stands up one infraweave in the dedicated AWS account, behind public HTTPS: two ECS Fargate tasks running infraweave all, RDS for PostgreSQL, S3 and KMS. Worker clusters on all three clouds attach to it; deployed-server-journeys, cross-cloud-workers, cloud-credential-federation and vcs-provider-integration share this one deployment, and the GitHub runner drives their gherkin feature scenarios against its public endpoint." vertex="1">
