@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/image"
+	"github.com/weaveplatform/infraweave/internal/devtools/image/runnerimage"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -35,19 +37,9 @@ const profileDir = "test/lab/hosting-environments"
 // profile tag group or a parallel job partition.
 var placementFile = path.Join(profileDir, capabilityprofile.PlacementFile)
 
-// The image families and what selects each.
 const (
-	RunnerImages = "runner-images"
-	ServerImage  = "server-image"
-	// runnerImagesDir holds the runner images' definitions; the files of
-	// runnerImagesIgnored describe or pin them and build nothing.
-	runnerImagesDir = "deploy/images"
-	// serverImageDir holds the server image's Dockerfile and build tooling.
-	serverImageDir = "deploy/infraweave-image"
-	// bakeFile declares every image; imageToolDirs hold the tool that builds
-	// and checks them.
-	bakeFile = "deploy/docker-bake.hcl"
-	// serverBinaryDir is the package the server image ships.
+	// serverBinaryDir is the main package the server and worker images
+	// copy.
 	serverBinaryDir = "cmd/infraweave"
 	// shippedBinariesDir holds the main packages infraweave ships, which the
 	// features' harness builds and runs as subprocesses.
@@ -60,12 +52,6 @@ const (
 	deployedPackage = "deployedserver"
 )
 
-var imageToolDirs = []string{"tools/infraweave-image", "internal/devtools/image"}
-
-var runnerImagesIgnored = []string{
-	"deploy/images/images.lock.json", "deploy/images/upstream.json", "deploy/images/README.md", "deploy/images/IMPLEMENTATION.md",
-}
-
 // What the Go jobs read beyond the main module's packages.
 var (
 	// lintDirs are the lint job's other inputs: the depguard fixtures, a
@@ -75,12 +61,6 @@ var (
 	// lintFiles are the version of the golangci-lint the lint job
 	// installs and its configuration.
 	lintFiles = []string{".github/golangci-lint-version", ".golangci.yml"}
-	// workerDirs hold the worker image's build tooling and Dockerfile, the
-	// server image's beside them, and the chart it packages.
-	workerDirs = []string{serverImageDir, "deploy/helm"}
-	// workerFiles are the runner image files the worker build reads: the
-	// lock of the published runner images.
-	workerFiles = []string{"deploy/images/images.lock.json"}
 )
 
 // What the reference and generated checks read and write beyond the Go
@@ -169,6 +149,14 @@ type input struct {
 	// head branch is release-please's.
 	class              string
 	releasePullRequest bool
+
+	// root is the repository's root, which holds the head's versions.json.
+	root string
+	// targets are the bake file's targets at the head, and versions the
+	// cause, when there is one, that versions.json changed beyond its
+	// revision.
+	targets  []image.Target
+	versions []cause
 }
 
 func under(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
@@ -253,11 +241,11 @@ func choose(in input) (*Plan, error) {
 		Schema: Schema, Base: in.base, Head: in.head,
 		Class: in.class, ReleasePullRequest: in.releasePullRequest,
 		Features: FeaturesSection{ParallelJobPartitions: []Entry{}}, CapabilityProfiles: Section{Entries: []Entry{}},
-		Images: Section{Entries: []Entry{}}, FIPS: Verdict{Reasons: []string{}},
+		Images: Section{Entries: []Entry{}}, RunnerImages: []runnerimage.Candidate{}, FIPS: Verdict{Reasons: []string{}},
 		Checks: Checks{Workflows: Verdict{Reasons: []string{}}, Reference: Verdict{Reasons: []string{}}, Generated: Verdict{Reasons: []string{}}},
 		Go: Go{
 			Tests: Tests{Mode: TestsNone, Packages: []string{}, Systems: []string{}, Reasons: []string{}},
-			Build: Verdict{Reasons: []string{}}, Lint: Verdict{Reasons: []string{}}, Workers: Verdict{Reasons: []string{}},
+			Build: Verdict{Reasons: []string{}}, Lint: Verdict{Reasons: []string{}},
 		},
 		causes: map[string][]cause{},
 	}
@@ -275,6 +263,9 @@ func choose(in input) (*Plan, error) {
 			p.Everything = rule
 			s.everything()
 			s.records()
+			if err := s.runnerMatrix(); err != nil {
+				return nil, err
+			}
 			return p, nil
 		}
 	}
@@ -282,7 +273,9 @@ func choose(in input) (*Plan, error) {
 	if err := s.selectParallelJobPartitions(); err != nil {
 		return nil, err
 	}
-	s.images()
+	if err := s.images(); err != nil {
+		return nil, err
+	}
 	if err := s.suites(); err != nil {
 		return nil, err
 	}
@@ -325,11 +318,12 @@ func (s *selected) everything() {
 			s.entry(&s.plan.CapabilityProfiles, "capability-profile:", st.ID(), []cause{c})
 		}
 	}
-	s.entry(&s.plan.Images, "image:", RunnerImages, []cause{c})
-	s.entry(&s.plan.Images, "image:", ServerImage, []cause{c})
+	for _, row := range imageRows() {
+		s.entry(&s.plan.Images, "image:", row.target, []cause{c})
+	}
 	s.selectFIPS([]cause{c})
 	s.selectTests(TestsAll, nil, []cause{c})
-	for _, name := range []string{GoBuild, GoLint, GoWorkers} {
+	for _, name := range []string{GoBuild, GoLint} {
 		s.selectGo(name, []cause{c})
 	}
 	for _, name := range CheckNames {
@@ -610,8 +604,8 @@ func (s *selected) labPackageCauses(name, role string) []cause {
 // one it links.
 func (s *selected) deployedCauses() []cause {
 	var cs []cause
-	if slices.ContainsFunc(s.plan.Images.Entries, func(e Entry) bool { return e.Name == ServerImage }) {
-		cs = append(cs, cause{text: "runs the selected server image", via: "image:" + ServerImage})
+	if has(s.plan.Images.Entries, image.TargetServer) {
+		cs = append(cs, cause{text: "runs the selected server image", via: "image:" + image.TargetServer})
 	}
 	return append(cs, s.labPackageCauses(deployedPackage, "the deployed server's package ")...)
 }
@@ -668,40 +662,6 @@ func (s *selected) suites() error {
 		}
 	}
 	return nil
-}
-
-// images selects the runner images by their definitions, the bake file and
-// the image tool, which builds them and generates their pins, and the server
-// image by its definition and build tooling or a package its binary links.
-func (s *selected) images() {
-	var runner, server []cause
-	for _, f := range s.in.changed {
-		if (under(f, runnerImagesDir) && !slices.Contains(runnerImagesIgnored, f)) || imageBuild(f) {
-			runner = append(runner, cause{text: "changed " + f, files: []string{f}})
-		}
-		if under(f, serverImageDir) || imageBuild(f) {
-			server = append(server, cause{text: "changed " + f, files: []string{f}})
-		}
-	}
-	if bin := s.in.graph.InDir(serverBinaryDir); bin != nil {
-		links := s.in.graph.Links(bin.ImportPath, false, nil)
-		if files, ok := s.src[bin.ImportPath]; ok {
-			server = append(server, cause{text: "the server binary " + bin.ImportPath + " changed", chain: []string{bin.ImportPath}, files: files})
-		}
-		server = append(server, s.linked(links, bin.ImportPath, "the server binary links ")...)
-	}
-	if len(runner) > 0 {
-		s.entry(&s.plan.Images, "image:", RunnerImages, runner)
-	}
-	if len(server) > 0 {
-		s.entry(&s.plan.Images, "image:", ServerImage, server)
-	}
-}
-
-// imageBuild reports whether f is the bake file or in the image tool,
-// which build every image.
-func imageBuild(f string) bool {
-	return f == bakeFile || slices.ContainsFunc(imageToolDirs, func(d string) bool { return under(f, d) })
 }
 
 // fips selects the FIPS shards when a changed path belongs to a package
@@ -770,10 +730,10 @@ func packagePattern(dir string) string {
 // path only a package's recorded reads match changes no package's code, so
 // it runs the tests of the reading packages alone, in mode packages; a
 // package the tree no longer has reads nothing. The build reads the
-// packages' sources, the lint every Go file, in the main module or not,
-// and the worker build the server binary's packages and its own tooling.
+// packages' sources, and the lint every Go file, in the main module or
+// not.
 func (s *selected) goJobs() {
-	var owned, build, lint, workers []cause
+	var owned, build, lint []cause
 	for _, f := range s.in.changed {
 		changed := cause{text: "changed " + f, files: []string{f}}
 		if pkg, source := s.in.graph.Owner(f); pkg != nil {
@@ -784,9 +744,6 @@ func (s *selected) goJobs() {
 		}
 		if strings.HasSuffix(f, ".go") || slices.Contains(lintFiles, f) || slices.ContainsFunc(lintDirs, func(d string) bool { return under(f, d) }) {
 			lint = append(lint, changed)
-		}
-		if slices.Contains(workerFiles, f) || slices.ContainsFunc(workerDirs, func(d string) bool { return under(f, d) }) || imageBuild(f) {
-			workers = append(workers, changed)
 		}
 	}
 	var readers []string
@@ -805,13 +762,7 @@ func (s *selected) goJobs() {
 	case len(read) > 0:
 		s.selectTests(TestsPackages, readers, read)
 	}
-	if bin := s.in.graph.InDir(serverBinaryDir); bin != nil {
-		if files, ok := s.src[bin.ImportPath]; ok {
-			workers = append(workers, cause{text: "the server binary " + bin.ImportPath + " changed", chain: []string{bin.ImportPath}, files: files})
-		}
-		workers = append(workers, s.linked(s.in.graph.Links(bin.ImportPath, false, nil), bin.ImportPath, "the server binary links ")...)
-	}
-	for name, cs := range map[string][]cause{GoBuild: build, GoLint: lint, GoWorkers: workers} {
+	for name, cs := range map[string][]cause{GoBuild: build, GoLint: lint} {
 		if len(cs) > 0 {
 			s.selectGo(name, cs)
 		}
@@ -899,17 +850,15 @@ func (s *selected) emptyReasons() {
 		"no runner-local capability profile runs a changed feature file or a selected parallel job partition, runs what a change reaches, or applies a changed root or provisioned test infrastructure",
 	)
 	set(len(s.plan.Images.Entries) == 0, &s.plan.Images.Reason,
-		fmt.Sprintf("no changed path is under %s, %s or %s, is %s, or is linked by the server binary",
-			runnerImagesDir, serverImageDir, strings.Join(imageToolDirs, " or "), bakeFile))
+		fmt.Sprintf("no changed path is an image's Dockerfile or in its build context, %s, a runner image's contract, "+
+			"tests or versions.json beyond its revision, the worker's chart or %s, or a source of %s, %s or a package they link",
+			image.BakeFile, image.RunnerLock, serverBinaryDir, imageToolDir))
 	set(s.plan.Go.Tests.Mode == TestsNone, &s.plan.Go.Tests.Reason,
 		"no changed path is in a package's directory or read by a package's tests")
 	set(!s.plan.Go.Build.Selected, &s.plan.Go.Build.Reason,
 		"no changed path is a source of a package")
 	set(!s.plan.Go.Lint.Selected, &s.plan.Go.Lint.Reason,
 		fmt.Sprintf("no changed path is a Go file, under %s, or %s", strings.Join(lintDirs, " or "), strings.Join(lintFiles, ", ")))
-	set(!s.plan.Go.Workers.Selected, &s.plan.Go.Workers.Reason,
-		fmt.Sprintf("no changed path is under %s or %s, is %s or %s, or is linked by the server binary",
-			strings.Join(workerDirs, " or "), strings.Join(imageToolDirs, " or "), bakeFile, strings.Join(workerFiles, " or ")))
 	set(!s.plan.Checks.Workflows.Selected, &s.plan.Checks.Workflows.Reason,
 		fmt.Sprintf("no changed path is under %s or %s", workflowsDir, actionsDir))
 	set(!s.plan.Checks.Reference.Selected, &s.plan.Checks.Reference.Reason,

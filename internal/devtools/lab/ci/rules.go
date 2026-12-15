@@ -149,7 +149,7 @@ const scheduledLocalWorkflow = "nightly.yml"
 // defaultConfig is the repository's configuration over c.
 func defaultConfig(c *capabilityprofile.Catalog) config {
 	return config{
-		catalog: c, gateJobs: plan.GateJobs, planOutputs: append(slices.Clone(plan.OutputNames), "image-matrix"),
+		catalog: c, gateJobs: plan.GateJobs, planOutputs: plan.OutputNames,
 		pullRequestWorkflows: pullRequestWorkflows, scheduleExempt: scheduleExempt,
 		handListed: handListed, unsettled: unsettledWorkflows, timingsWorkflows: []string{scheduledLocalWorkflow},
 		versionControlProviders: lab.VersionControlProviders(), testedWorkflows: testedWorkflows, exact: gateExact,

@@ -12,6 +12,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/image"
+	"github.com/weaveplatform/infraweave/internal/devtools/image/runnerimage"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -40,7 +42,7 @@ func nothingPlan() *Plan {
 		Go: Go{
 			Tests: Tests{Mode: TestsNone, Packages: []string{}, Systems: []string{}, Reasons: reasons, Reason: "no input"},
 			Build: Verdict{Reasons: reasons, Reason: "no input"},
-			Lint:  Verdict{Reasons: reasons, Reason: "no input"}, Workers: Verdict{Reasons: reasons, Reason: "no input"},
+			Lint:  Verdict{Reasons: reasons, Reason: "no input"},
 		},
 		Features: FeaturesSection{ParallelJobPartitions: []Entry{}, Reason: "no feature"},
 		Checks: Checks{
@@ -99,8 +101,8 @@ func TestUnitOutputsFollowTheContract(t *testing.T) {
 		"parallel-job-partitions":     `{"include":[{"shard":"core","capabilityProfile":"product-feature-acceptance","parallelJobPartition":"core","timeout":75}]}`,
 		"parallel-job-partitions-any": "true", "fips": "false", "fips-parallel-job-partitions": `{"include":[]}`, "fips-parallel-job-partitions-any": "false",
 		"capability-profiles": `{"include":[]}`, "capability-profiles-any": "false", "deployed-server-journeys": "false",
-		"runner-images": "false", "server-image": "false",
-		"go-tests": "true", "go-build": "false", "go-lint": "false", "go-workers": "false",
+		"runner-images": `{"include":[]}`, "runner-images-any": "false", "server-image": "false", "worker-image": "false",
+		"go-tests": "true", "go-build": "false", "go-lint": "false",
 		"go-tests-mode": "all", "go-tests-packages": "./...", "unit-systems": `["ubuntu-latest","macos-latest","windows-latest"]`, "go-acceptance": "true",
 		"workflows": "false", "reference": "false", "generated": "false",
 		"records-coverage": "true", "records-reads": "true", "class": "", "release-pull-request": "false",
@@ -118,7 +120,7 @@ func TestUnitOutputsFollowTheContract(t *testing.T) {
 	s := skippable(t, got["skippable"])
 	for job, want := range map[string]bool{
 		"unit": false, "go-acceptance-packages": false, "product-feature-acceptance": false, "lint": true, "workflows": true, "reference": true,
-		"generated": true, "parity": true, "images": true, "coverage": false, "maps": false, "fips-only": true,
+		"generated": true, "parity": true, "images": true, "worker-artifacts": true, "server-image": true, "coverage": false, "maps": false, "fips-only": true,
 	} {
 		if s[job] != want {
 			t.Errorf("skippable[%s] = %v, want %v", job, s[job], want)
@@ -165,6 +167,29 @@ func TestUnitOutputsFollowTheContract(t *testing.T) {
 		}
 	}
 
+	built := nothingPlan()
+	built.Images.Entries = selects(image.TargetWorker, image.RunnerPrefix+"pulumi")
+	built.RunnerImages = []runnerimage.Candidate{
+		{Kind: "pulumi", Tag: "3.280.0-r4", ID: "pulumi", Version: "3.280.0"},
+		{Kind: "pulumi", Tag: "3.200.0-r4", ID: "pulumi-3.200.0", Version: "3.200.0"},
+	}
+	got = values(t, built)
+	for name, want := range map[string]string{
+		"runner-images": `{"include":[{"kind":"pulumi","tag":"3.280.0-r4","id":"pulumi","version":"3.280.0"},` +
+			`{"kind":"pulumi","tag":"3.200.0-r4","id":"pulumi-3.200.0","version":"3.200.0"}]}`,
+		"runner-images-any": "true", "server-image": "false", "worker-image": "true",
+	} {
+		if got[name] != want {
+			t.Errorf("images: %s = %q, want %q", name, got[name], want)
+		}
+	}
+	s = skippable(t, got["skippable"])
+	for job, want := range map[string]bool{"images": false, "worker-artifacts": false, "server-image": true} {
+		if s[job] != want {
+			t.Errorf("images: skippable[%s] = %v, want %v", job, s[job], want)
+		}
+	}
+
 	other := nothingPlan()
 	other.Go.Tests = Tests{Mode: TestsPackages, Packages: []string{"./api"}, Systems: []string{"plan9"}, Reasons: []string{"reads"}}
 	if _, err := other.Outputs(embedded(t)); !errors.Is(err, ErrOutput) {
@@ -199,10 +224,11 @@ func TestUnitOutputsOfAPlanSelectingEverythingAreAllTrueAndComplete(t *testing.T
 		"local-machine/policy-workflows", "local-machine/kubernetes-worker-execution", "local-machine/deployed-server-journeys",
 		"local-machine/scim-protocol-compliance",
 	)
-	p.Images.Entries = selects(RunnerImages, ServerImage)
+	p.Images.Entries = selects(allImages()...)
+	p.RunnerImages = []runnerimage.Candidate{{Kind: "terraform", Tag: "1.17.3-r13", ID: "terraform", Version: "1.17.3"}}
 	p.FIPS = Verdict{Selected: true}
 	p.Go.Tests = Tests{Mode: TestsAll, Packages: []string{"./..."}, Systems: []string{"linux", "darwin", "windows"}, Acceptance: true}
-	for _, j := range []string{GoBuild, GoLint, GoWorkers} {
+	for _, j := range []string{GoBuild, GoLint} {
 		p.Go.verdict(j).Selected = true
 	}
 	for _, c := range CheckNames {
@@ -212,7 +238,7 @@ func TestUnitOutputsOfAPlanSelectingEverythingAreAllTrueAndComplete(t *testing.T
 	got := values(t, p)
 	for _, name := range []string{
 		"everything", "parallel-job-partitions-any", "fips", "fips-parallel-job-partitions-any", "capability-profiles-any",
-		"deployed-server-journeys", "runner-images", "server-image", "go-tests", "go-build", "go-lint", "go-workers", "workflows",
+		"deployed-server-journeys", "runner-images-any", "server-image", "worker-image", "go-tests", "go-build", "go-lint", "workflows",
 		"reference", "generated", "go-acceptance", "records-coverage", "records-reads",
 	} {
 		if got[name] != "true" {
@@ -227,6 +253,9 @@ func TestUnitOutputsOfAPlanSelectingEverythingAreAllTrueAndComplete(t *testing.T
 			t.Fatal(err)
 		}
 		return len(m.Include)
+	}
+	if n := count("runner-images"); n != len(p.RunnerImages) {
+		t.Errorf("%d runner images, want %d", n, len(p.RunnerImages))
 	}
 	if n := count("parallel-job-partitions"); n != len(parts.ParallelJobPartitions) {
 		t.Errorf("%d parallel job partitions, want %d", n, len(parts.ParallelJobPartitions))
@@ -281,7 +310,7 @@ func TestUnitGitHubSummaryPrintsEverySection(t *testing.T) {
 	p.Maps = &maps
 	p.Features.ParallelJobPartitions = selects("core", "runs")
 	p.CapabilityProfiles.Entries = selects("local-machine/deployed-server-journeys")
-	p.Images.Entries = selects(ServerImage)
+	p.Images.Entries = selects(image.TargetServer)
 	p.Go.Lint = Verdict{Selected: true, Reasons: []string{"changed"}}
 	p.Go.Tests = Tests{Mode: TestsPackages, Packages: []string{"./api"}, Systems: []string{"linux"}, Reasons: []string{"reads"}}
 	p.Records = Records{Coverage: true, Reads: true}
@@ -297,11 +326,11 @@ func TestUnitGitHubSummaryPrintsEverySection(t *testing.T) {
 	for _, want := range []string{
 		"### Plan\n\nMaps recorded at abc123.\n\n| Section | Selected |\n|---|---|\n",
 		"| parallel job partitions | core, runs |\n", "| capability profiles | local-machine/deployed-server-journeys |\n",
-		"| images | server-image |\n", "| FIPS | not selected: no crypto |\n",
+		"| images | server |\n", "| FIPS | not selected: no crypto |\n",
 		"| parallel job partition jobs | 2 |\n", "| FIPS shards | 0 |\n", "| local-machine capability profile jobs | 0 |\n",
 		"| deployed-server-journeys | true |\n",
 		"| go tests | selected |\n", "| go tests mode | packages: ./api on [\"ubuntu-latest\"] |\n", "| go-acceptance-packages | false |\n",
-		"| go lint | selected |\n", "| go workers | not selected: no input |\n",
+		"| go lint | selected |\n",
 		"| check workflows | not selected: no workflow |\n",
 		"| check reference | not selected: no reference |\n", "| check generated | not selected: no generated input |\n",
 		"| records | coverage true, reads true |\n", "| class | release-only |\n", "| release pull request | false |\n",

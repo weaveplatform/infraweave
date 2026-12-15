@@ -8,10 +8,12 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/image/runnerimage"
 )
 
 // Schema is the version of the plan's JSON.
-const Schema = 7
+const Schema = 8
 
 // The rules that select everything, as Everything.Rule names them.
 const (
@@ -62,10 +64,15 @@ type Plan struct {
 	Everything         *Everything     `json:"everything"`
 	Features           FeaturesSection `json:"features"`
 	CapabilityProfiles Section         `json:"capabilityProfiles"`
-	Images             Section         `json:"images"`
-	FIPS               Verdict         `json:"fips"`
-	Go                 Go              `json:"go"`
-	Checks             Checks          `json:"checks"`
+	// Images are the bake targets of the images a gate job builds on its
+	// own: server, worker and runner-<kind>.
+	Images Section `json:"images"`
+	// RunnerImages is the runner image build matrix: each candidate of
+	// versions.json whose kind's image is selected, in its matrix order.
+	RunnerImages []runnerimage.Candidate `json:"runnerImages"`
+	FIPS         Verdict                 `json:"fips"`
+	Go           Go                      `json:"go"`
+	Checks       Checks                  `json:"checks"`
 	// Records are what the run records for main, so that a stored plan
 	// says whether a missing artifact was due.
 	Records Records `json:"records"`
@@ -174,8 +181,6 @@ type Go struct {
 	// Lint is golangci-lint, its fixtures, the signatures and the lab
 	// roots' terraform validate.
 	Lint Verdict `json:"lint"`
-	// Workers is the worker image and chart build.
-	Workers Verdict `json:"workers"`
 }
 
 // Tests is the Go tests' verdict. In mode TestsAll every package runs on
@@ -221,14 +226,13 @@ func (t *Tests) Verdict() Verdict {
 
 // The Go jobs as --explain names them.
 const (
-	GoTests   = "tests"
-	GoBuild   = "build"
-	GoLint    = "lint"
-	GoWorkers = "workers"
+	GoTests = "tests"
+	GoBuild = "build"
+	GoLint  = "lint"
 )
 
 // GoJobs are the Go jobs in the order the plan prints them.
-var GoJobs = []string{GoTests, GoBuild, GoLint, GoWorkers}
+var GoJobs = []string{GoTests, GoBuild, GoLint}
 
 // Job returns the verdict of the Go job named name, one of GoJobs.
 func (g *Go) Job(name string) Verdict {
@@ -240,7 +244,7 @@ func (g *Go) Job(name string) Verdict {
 
 // verdict is the verdict of the Go job named name other than the tests.
 func (g *Go) verdict(name string) *Verdict {
-	return map[string]*Verdict{GoBuild: &g.Build, GoLint: &g.Lint, GoWorkers: &g.Workers}[name]
+	return map[string]*Verdict{GoBuild: &g.Build, GoLint: &g.Lint}[name]
 }
 
 // GateJob is a job of the Quality gate: Output names the plan output that
@@ -273,9 +277,9 @@ var GateJobs = []GateJob{
 	{"build", OutputGoBuild},
 	{"coverage", OutputRecordsCoverage},
 	{"maps", OutputRecordsReads},
-	{"images", OutputRunnerImages},
-	{"worker-artifacts", OutputGoWorkers},
-	{"server-image", OutputServerImage},
+	{runnerImagesJob, OutputRunnerImagesAny},
+	{workerArtifactsJob, OutputWorkerImage},
+	{serverImageJob, OutputServerImage},
 }
 
 // GateExpression is the condition under which the Quality gate fails: some

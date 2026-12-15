@@ -77,13 +77,25 @@
 // capability profile placed in the parallel job partitions, select every
 // parallel job partition. A capability
 // profile of target deployed runs the server image, so it is also selected
-// with server-image, or when internal/devtools/lab/deployedserver is or
-// links a changed package. runner-images follows the paths of
-// deploy/images that build an image, the bake file and the image tool;
-// server-image follows
-// deploy/infraweave-image, deploy/docker-bake.hcl, the image tool's
-// tools/infraweave-image and internal/devtools/image, and the packages
-// cmd/infraweave links.
+// with the server image, or when internal/devtools/lab/deployedserver is
+// or links a changed package.
+//
+// The images are the bake file's targets that a gate job builds on its
+// own, each named by its target: server, worker and runner-<kind> for
+// each runner image; the -cover targets have none. internal/devtools/image
+// lists the targets from deploy/docker-bake.hcl without Docker, and a
+// table here gives each its gate job and its inputs: the server's
+// Dockerfile; the worker's Dockerfile, deploy/helm and the runner image
+// lock; both the sources of cmd/infraweave, which they copy, and of every
+// package it links; a runner image's build context, deploy/images/contract.sh,
+// deploy/images/tests and versions.json when a key other than its revision
+// differs from the base's, or the base lacks it or it does not decode.
+// Every image also follows the bake file and the sources of
+// tools/infraweave-image and the packages it links. A selected runner image
+// puts each of its candidates of versions.json, at its default version and
+// its approved other versions, in the plan's runner image matrix, which
+// the gate's runner image job builds.
+//
 // FIPS is selected when a changed path belongs to a package whose own code
 // or tests import crypto, crypto/..., golang.org/x/crypto or
 // golang.org/x/crypto/... directly; a dependency change reaches FIPS
@@ -93,9 +105,7 @@
 // records;
 // the build for a package's source; the lint for a Go file, the depguard
 // fixtures, a lab root or the pinned linter version or its
-// configuration; and the workers for
-// their build tooling, the bake file, the image tool, the chart, the base
-// image lock or a package cmd/infraweave links. The workflow lint runs for
+// configuration. The workflow lint runs for
 // a change under .github/workflows or .github/actions. The reference check
 // (make verify-reference) runs for a change to a reference, a spec it
 // compares, an inventory or the action catalogue, or under or linked by
@@ -117,14 +127,18 @@
 // or a used reusable workflow cannot be followed, or no workflow is the
 // gate, every changed workflow and local action counts as used by it.
 // Every section then lists all its entries, and FIPS, every Go job and
-// every check are selected.
+// every check are selected. A bake file whose targets cannot be listed,
+// or a versions.json that does not read when a runner image is selected,
+// fails the plan: the images and their matrix are named by those files.
 //
 // # Input and output
 //
 // Plan runs git and go list in the repository, reads the feature files
-// under test/acceptance/features, and reads the read map from --maps or
-// downloads that of the record of the merge-base, or of the newest of its
-// 50 first-parent ancestors that has one, through gh.
+// under test/acceptance/features, the bake file and
+// deploy/images/versions.json in the working tree and versions.json at the
+// base through git, and reads the read map from --maps or downloads that
+// of the record of the merge-base, or of the newest of its 50 first-parent
+// ancestors that has one, through gh.
 // The command prints the plan as JSON or text, or with --explain the chain
 // of reasons for one entry, fips or a changed path, to standard output.
 // --read renders a stored plan instead of planning, and the formats
@@ -138,6 +152,9 @@
 //
 // cobra for the command, whose settings infraweave-lab loads; the
 // subpackages graph, maps and repo for go list, the read map and git;
+// internal/devtools/image for the bake file's targets and their names,
+// and internal/devtools/image/runnerimage for the runner kinds and the
+// candidates of versions.json;
 // test/lab/capabilityprofile for the capability profiles and parallel job
 // partitions; the gherkin parser and Cucumber tag expressions to place
 // gherkin feature scenarios and match capability profiles' tags.

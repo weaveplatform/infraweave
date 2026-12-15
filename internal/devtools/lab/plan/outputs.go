@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/image"
+	"github.com/weaveplatform/infraweave/internal/devtools/image/runnerimage"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
@@ -27,7 +29,9 @@ const (
 	OutputCapabilityProfilesAny    = "capability-profiles-any"
 	OutputDeployedServerJourneys   = "deployed-server-journeys"
 	OutputRunnerImages             = "runner-images"
+	OutputRunnerImagesAny          = "runner-images-any"
 	OutputServerImage              = "server-image"
+	OutputWorkerImage              = "worker-image"
 	OutputGoTests                  = "go-tests"
 	OutputGoTestsMode              = "go-tests-mode"
 	OutputGoTestsPackages          = "go-tests-packages"
@@ -35,7 +39,6 @@ const (
 	OutputGoAcceptance             = "go-acceptance"
 	OutputGoBuild                  = "go-build"
 	OutputGoLint                   = "go-lint"
-	OutputGoWorkers                = "go-workers"
 	OutputWorkflows                = CheckWorkflows
 	OutputReference                = CheckReference
 	OutputGenerated                = CheckGenerated
@@ -71,8 +74,8 @@ var OutputNames = []string{
 	OutputParallelJobPartitions, OutputParallelJobPartitionsAny,
 	OutputFIPS, OutputFIPSPartitions, OutputFIPSPartitionsAny,
 	OutputCapabilityProfiles, OutputCapabilityProfilesAny,
-	OutputDeployedServerJourneys, OutputRunnerImages, OutputServerImage,
-	OutputGoTests, OutputGoBuild, OutputGoLint, OutputGoWorkers,
+	OutputDeployedServerJourneys, OutputRunnerImages, OutputRunnerImagesAny, OutputServerImage, OutputWorkerImage,
+	OutputGoTests, OutputGoBuild, OutputGoLint,
 	OutputGoTestsMode, OutputGoTestsPackages, OutputUnitSystems, OutputGoAcceptance,
 	OutputWorkflows, OutputReference, OutputGenerated,
 	OutputRecordsCoverage, OutputRecordsReads, OutputClass, OutputReleasePullRequest, OutputSkippable,
@@ -109,6 +112,14 @@ func (p *Plan) Outputs(c *capabilityprofile.Catalog) ([]Output, error) {
 	if err != nil {
 		return nil, err
 	}
+	candidates := p.RunnerImages
+	if candidates == nil {
+		candidates = []runnerimage.Candidate{}
+	}
+	runners, err := compact(map[string][]runnerimage.Candidate{"include": candidates})
+	if err != nil {
+		return nil, err
+	}
 	outs := []Output{
 		{OutputEverything, boolean(p.Everything != nil)},
 		{OutputMaps, maps},
@@ -120,8 +131,10 @@ func (p *Plan) Outputs(c *capabilityprofile.Catalog) ([]Output, error) {
 		{OutputCapabilityProfiles, labs},
 		{OutputCapabilityProfilesAny, boolean(!emptyMatrix(labs))},
 		{OutputDeployedServerJourneys, boolean(has(p.CapabilityProfiles.Entries, deployedServerJourneysProfileKey))},
-		{OutputRunnerImages, boolean(has(p.Images.Entries, RunnerImages))},
-		{OutputServerImage, boolean(has(p.Images.Entries, ServerImage))},
+		{OutputRunnerImages, runners},
+		{OutputRunnerImagesAny, boolean(!emptyMatrix(runners))},
+		{OutputServerImage, boolean(has(p.Images.Entries, image.TargetServer))},
+		{OutputWorkerImage, boolean(has(p.Images.Entries, image.TargetWorker))},
 	}
 	for _, job := range GoJobs {
 		outs = append(outs, Output{"go-" + job, boolean(p.Go.Job(job).Selected)})

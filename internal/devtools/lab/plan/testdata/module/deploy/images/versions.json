@@ -1,0 +1,13 @@
+{
+  "base": "alpine:3.25.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "cohorts": {
+    "pulumi": [{"version": "3.200.0"}],
+    "terraform": [{"version": "1.6.6"}, {"version": "1.9.8"}]
+  },
+  "revision": 4,
+  "schema": 1,
+  "tools": {
+    "pulumi": {"version": "3.280.0"},
+    "terraform": {"version": "1.17.3"}
+  }
+}

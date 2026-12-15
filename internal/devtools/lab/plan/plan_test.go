@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/image"
 )
 
 // want is what a change selects: the parallel job partitions, capability
@@ -131,11 +133,11 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 	}{
 		"linked by the server binary": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/leaf/leaf.go") },
-			every("tests build lint workers", ServerImage),
+			every("tests build lint", image.TargetServer, image.TargetWorker),
 		},
 		"widely imported": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/base/base.go") },
-			every("tests build lint workers", ServerImage),
+			every("tests build lint", image.TargetServer, image.TargetWorker),
 		},
 		"test file only": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/mid/mid_test.go") },
@@ -269,7 +271,7 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"embedded file": {
 			func(t *testing.T, dir string) { edit(t, dir, "internal/web/static/app.css") },
-			every("tests build workers", ServerImage),
+			every("tests build", image.TargetServer, image.TargetWorker),
 		},
 		"runner-local root": {
 			func(t *testing.T, dir string) { edit(t, dir, "test/terraform/local-docker-services/main.tf") },
@@ -281,7 +283,7 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"runner image": {
 			func(t *testing.T, dir string) { edit(t, dir, "deploy/images/runner-terraform/Dockerfile") },
-			want{images: []string{RunnerImages}, generated: true},
+			want{images: []string{image.RunnerPrefix + "terraform"}, generated: true},
 		},
 		"runner image notes": {
 			func(t *testing.T, dir string) { edit(t, dir, "deploy/images/README.md") },
@@ -289,19 +291,19 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 		},
 		"server image": {
 			func(t *testing.T, dir string) { edit(t, dir, "deploy/infraweave-image/server.Dockerfile") },
-			want{suites: []string{"local-machine/deployed-server-journeys"}, images: []string{ServerImage}, goJobs: "workers"},
+			want{suites: []string{"local-machine/deployed-server-journeys"}, images: []string{image.TargetServer}},
 		},
 		"bake file": {
-			func(t *testing.T, dir string) { write(t, dir, "deploy/docker-bake.hcl", "target \"server\" {}\n") },
-			want{suites: []string{"local-machine/deployed-server-journeys"}, images: []string{RunnerImages, ServerImage}, goJobs: "workers"},
+			func(t *testing.T, dir string) { edit(t, dir, "deploy/docker-bake.hcl") },
+			want{suites: []string{"local-machine/deployed-server-journeys"}, images: allImages()},
 		},
 		"image tool": {
 			func(t *testing.T, dir string) { write(t, dir, "internal/devtools/image/bake.go", "package image\n") },
-			want{suites: []string{"local-machine/deployed-server-journeys"}, images: []string{RunnerImages, ServerImage}, goJobs: "tests build lint workers"},
+			want{suites: []string{"local-machine/deployed-server-journeys"}, images: allImages(), goJobs: "tests build lint", generated: true},
 		},
 		"server binary": {
 			func(t *testing.T, dir string) { edit(t, dir, "cmd/infraweave/main.go") },
-			every("tests build lint workers", ServerImage),
+			every("tests build lint", image.TargetServer, image.TargetWorker),
 		},
 		"deployed server's package": {
 			func(t *testing.T, dir string) {
@@ -466,7 +468,7 @@ func TestUnitPlanAbsencesFromTheReadMap(t *testing.T) {
 		want   want
 	}{
 		"a file the recorded run read":     {func(t *testing.T, dir string) { edit(t, dir, "docs/scenarios.json") }, want{}},
-		"a package a shipped binary links": {func(t *testing.T, dir string) { edit(t, dir, "internal/mid/mid.go") }, every("tests build lint workers", ServerImage)},
+		"a package a shipped binary links": {func(t *testing.T, dir string) { edit(t, dir, "internal/mid/mid.go") }, every("tests build lint", image.TargetServer, image.TargetWorker)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, base := fixtureRepo(t)
@@ -601,11 +603,11 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 			) {
 				t.Errorf("suites %v; want every runner-local suite", got)
 			}
-			if got := names(p.Images.Entries); !slices.Equal(got, []string{RunnerImages, ServerImage}) {
+			if got := names(p.Images.Entries); !slices.Equal(got, allImages()) {
 				t.Errorf("images %v", got)
 			}
 			for name, v := range map[string]Verdict{
-				"fips": p.FIPS, GoTests: p.Go.Tests.Verdict(), GoBuild: p.Go.Build, GoLint: p.Go.Lint, GoWorkers: p.Go.Workers,
+				"fips": p.FIPS, GoTests: p.Go.Tests.Verdict(), GoBuild: p.Go.Build, GoLint: p.Go.Lint,
 				checkPrefix + CheckWorkflows: p.Checks.Workflows, checkPrefix + CheckReference: p.Checks.Reference,
 				checkPrefix + CheckGenerated: p.Checks.Generated,
 			} {
@@ -639,7 +641,7 @@ func TestUnitPlanDefaultBaseAndHead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	every("tests build lint workers", ServerImage).check(t, p)
+	every("tests build lint", image.TargetServer, image.TargetWorker).check(t, p)
 	if p.Base != base || p.Head != head {
 		t.Errorf("base %s head %s; want %s %s", p.Base, p.Head, base, head)
 	}
@@ -674,7 +676,7 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, key := range []string{
-		"schema", "base", "head", "maps", "class", "releasePullRequest", "everything", "features", "capabilityProfiles", "images", "fips", "go", "checks", "records",
+		"schema", "base", "head", "maps", "class", "releasePullRequest", "everything", "features", "capabilityProfiles", "images", "runnerImages", "fips", "go", "checks", "records",
 	} {
 		if _, ok := decoded[key]; !ok {
 			t.Errorf("the JSON plan lacks %s:\n%s", key, buf.String())
@@ -690,12 +692,13 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 	for _, line := range []string{
 		"everything: no\n",
 		"parallel job partitions:\n  terraform\n    - the features' test binary links example.com/fixture/internal/store\n  core\n",
-		"images:\n  nothing selected: no changed path is under deploy/images, deploy/infraweave-image or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl, or is linked by the server binary",
+		"images:\n  nothing selected: no changed path is an image's Dockerfile or in its build context, deploy/docker-bake.hcl, " +
+			"a runner image's contract, tests or versions.json beyond its revision, the worker's chart or deploy/images/images.lock.json, " +
+			"or a source of cmd/infraweave, tools/infraweave-image or a package they link\n",
 		"\nfips: not selected: no changed path is in a package that imports a crypto/... or golang.org/x/crypto/... package\n",
 		"everything: no\nclass: none\nrelease pull request: false\n",
 		"\ngo:\n  tests: selected\n    - changed internal/store/store.go in package example.com/fixture/internal/store\n    mode all: ./... on linux, darwin, windows; go-acceptance-packages true\n",
 		"\nrecords: coverage true, reads true\n",
-		"  workers: not selected: no changed path is under deploy/infraweave-image or deploy/helm or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl or deploy/images/images.lock.json, or is linked by the server binary",
 		"\nchecks:\n  workflows: not selected: no changed path is under .github/workflows or .github/actions\n",
 		"  reference: not selected: no changed path is under api, docs/data, docs/research/reference, internal/access/api or the tool tools/specref, or in a package it links\n",
 		"  generated: not selected: no changed path is under api, docs/data,",
@@ -704,7 +707,13 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 			t.Errorf("the text plan lacks %q:\n%s", line, buf.String())
 		}
 	}
-	empty, _ := choose(input{base: "b", head: "worktree", catalog: mustCatalog(t), revision: nil, mapsErr: &Everything{Rule: RuleMaps, Detail: "missing"}})
+	empty, err := choose(input{
+		base: "b", head: "worktree", catalog: mustCatalog(t), root: filepath.Join("testdata", "module"),
+		mapsErr: &Everything{Rule: RuleMaps, Detail: "missing"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	buf.Reset()
 	if err := empty.WriteText(&buf); err != nil {
 		t.Fatal(err)
@@ -752,7 +761,7 @@ func TestUnitPlanRead(t *testing.T) {
 		}
 		return f
 	}
-	p, err := Read(write("ok.json", `{"schema":7,"base":"b","head":"h","capabilityProfiles":{"entries":[{"name":"x","reasons":["r"]}]},"fips":{"selected":true,"reasons":["r"]}}`))
+	p, err := Read(write("ok.json", `{"schema":8,"base":"b","head":"h","capabilityProfiles":{"entries":[{"name":"x","reasons":["r"]}]},"fips":{"selected":true,"reasons":["r"]}}`))
 	if err != nil || p.Base != "b" || len(p.CapabilityProfiles.Entries) != 1 || !p.FIPS.Selected {
 		t.Errorf("Read = %+v, %v", p, err)
 	}
@@ -775,14 +784,15 @@ func TestUnitReadRefusesAnotherSchema(t *testing.T) {
 		"schema 4":  `{"schema":4,"base":"b","head":"h","maps":"m","go":{"tests":{"selected":false,"reasons":[]}}}`,
 		"schema 5":  `{"schema":5,"base":"b","head":"h","maps":"m","checks":{"workflows":{"selected":false,"reasons":[]}}}`,
 		"schema 6":  `{"schema":6,"base":"b","head":"h","maps":"m","go":{"tests":{"selected":true,"reasons":["r"]}}}`,
+		"schema 7":  `{"schema":7,"base":"b","head":"h","maps":"m","go":{"workers":{"selected":true,"reasons":["r"]}}}`,
 		"no schema": `{"base":"b"}`,
 	} {
 		f := filepath.Join(dir, strings.ReplaceAll(name, " ", "-")+".json")
 		if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Read(f); !errors.Is(err, ErrRead) || !strings.Contains(fmt.Sprint(err), "want 7") {
-			t.Errorf("Read(%s) = %v; want ErrRead naming schema 7", name, err)
+		if _, err := Read(f); !errors.Is(err, ErrRead) || !strings.Contains(fmt.Sprint(err), "want 8") {
+			t.Errorf("Read(%s) = %v; want ErrRead naming schema 8", name, err)
 		}
 	}
 }
