@@ -178,16 +178,6 @@ func Default() Allowlist {
 				Reason: "research notes quote other products' commands",
 			},
 			{
-				Path:   "docs/diagrams/test/image-build.drawio",
-				Lines:  "pip install scim2-cli",
-				Reason: "the image build diagram names the pip install that a digest-pinned scim2-cli container replaces",
-			},
-			{
-				Path:   "docs/diagrams/test/image-build.drawio.svg",
-				Lines:  "pip install scim2-cli",
-				Reason: "the image build diagram's export carries the same tile as its source",
-			},
-			{
 				Path:   "internal/devtools/image/runnerimage/ansiblelock.go",
 				Reason: "the Ansible lock is resolved by pip on the image's own Alpine Python, inside a container",
 			},
