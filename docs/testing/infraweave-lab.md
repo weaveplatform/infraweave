@@ -923,8 +923,9 @@ names, and refuses any other journal. The two-owner controls are
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--directory` | `run.directory` | Directory of the deployment that up provisioned, or of a run on hosted-vcs-providers. | a directory holding the journal of a local-docker-services, local-k3s-cluster or hosted-vcs-providers deployment, deployment.json, and its manifest, acceptance.json, whose deployedOn names the infrastructure to act through; a hosted-vcs-providers run's journal names it, and down removes its phases, its provider's repositories, hooks, tunnel and container. Any other journal is refused. | none; it is required. | always: name the directory you passed to up or run. |
+| `--directory` | `run.directory` | Directory of the deployment that up provisioned, or of a run on hosted-vcs-providers or managed-cloud-platform. | a directory holding the journal of a local-docker-services, local-k3s-cluster or hosted-vcs-providers deployment, deployment.json, and its manifest, acceptance.json, whose deployedOn names the infrastructure to act through; a hosted-vcs-providers run's journal names it, and down removes its phases, its provider's repositories, hooks, tunnel and container; a managed-cloud-platform run's journal names it too, and down tears its clouds down through --run-state. Any other journal is refused. With --owner, a new or empty directory that down rebuilds the run into. | none; it is required. | always: name the directory you passed to up or run, or a fresh one with --owner. |
 | `--docker` | `run.docker` | Docker CLI the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires it to reach a daemon. | a path, or a name looked up on the PATH. | docker on the PATH. | when the Docker CLI is not on your PATH. |
+| `--owner` | `run.owner` | Owner of a managed-cloud-platform run to tear down from the run-state store alone. | the run's owner, as its deployment.json and its owner label name it. | none; down then reads the journal in --directory. | when the run's directory is gone, such as after its runner died; it needs --run-state. |
 | `--root` | `run.root` | Terraform root the local-docker-services and local-k3s-cluster infrastructures apply; other infrastructures ignore it. | a directory, relative to the repository or absolute. | test/terraform/local-docker-services. | to try a changed copy of the services root. up, verify and down of one deployment must name the same root. |
 | `--terraform` | `run.terraform` | Terraform executable the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires the release test/deps pins, and fails naming both versions when it differs. | a path, or a name looked up on the PATH. | terraform on the PATH. | when the terraform on your PATH is not the pinned release. |
 
@@ -945,8 +946,27 @@ when anything the run owned remains, keeping the journal. Run again, it
 verifies absence again. On a `hosted-vcs-providers` run directory, whose
 journal names it, it resumes the run's own cleanup from `vcs.json`: each
 phase's deployment, the hooks, the root, the readback, the tunnel and the
-container, recording each in `cleanup.json`'s `phases` and `vcs`. It reads
-the same journals as `verify` and refuses any other.
+container, recording each in `cleanup.json`'s `phases` and `vcs`. On a
+`managed-cloud-platform` run directory it tears the run's clouds down
+through the `--run-state` store it was applied with, as
+[provisioned test infrastructure](provisioned-test-infrastructure.md#teardown)
+describes. With `--owner`, it first rebuilds such a run's directory from
+the run-state store alone into a new or empty `--directory`, for a run
+whose directory is gone, and skips offboarding. It refuses any other
+journal.
+
+A managed-cloud-platform `cleanup.json` records:
+
+| Field | What |
+|---|---|
+| `clouds.<cloud>.stages.<role>` | each stage's outcome: `state` (`never-applied`, `empty` or `destroyed`) and `emptyState` |
+| `clouds.<cloud>.setup` | the setup's removal: `state` (`removed`, `abandoned-with-cluster` or `none`), `namespace`, `namespaceOwned`, `secrets` and any `error` |
+| `clouds.<cloud>.readback` | `checks` (`owner-search`, `cluster`, `unlabelled`, or `readback` for an answer the cloud could not give), each `absent`, `present` or `unknown` with what `remaining`; `inventory`, each journalled entry `absent`, `present` or `borrowed`; `passed` and the `reason` it did not |
+| `clouds.<cloud>.passed`, `.error` | whether the cloud's teardown passed, and why not |
+| `platform.offboarding` | `offboarded`, `never-onboarded`, `unreachable`, `skipped-resumed` or `failed` |
+| `externals` | `[{kind, id, outcome}]` of what the run owned outside the clouds, the run's source repository included, with any `error` |
+| `runner` | the runner's services' cleanup |
+| `privateInputsRemoved` | whether the private files and the run state went, which only a passed cleanup does |
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
@@ -960,6 +980,8 @@ the same journals as `verify` and refuses any other.
 
 ```sh
 infraweave-lab down --directory /tmp/policy-workflows
+infraweave-lab down --owner iw-lab-0123456789abcdef0123456789abcdef \
+  --run-state s3://infraweave-lab-tfstate --directory /tmp/cloud-cleanup
 ```
 
 ### `infraweave-lab preflight`
@@ -2014,7 +2036,6 @@ infraweave-lab issue --title "local-machine · vcs-provider-integration failed o
 | `infraweave-lab pki` | `tls issue` writes the TLS fixture |
 | `infraweave-lab preflight` | CLOUD-07 ([#1223](https://github.com/weaveplatform/infraweave/issues/1223)) adds it |
 | `infraweave-lab reap` | SAFETY-07a ([#1214](https://github.com/weaveplatform/infraweave/issues/1214)) adds it |
-| `infraweave-lab down --owner … --run-state …` | CLOUD-13 ([#1213](https://github.com/weaveplatform/infraweave/issues/1213)) adds it |
 | `infraweave-lab controls managed-cloud-platform` | CLOUD-15 ([#1258](https://github.com/weaveplatform/infraweave/issues/1258)) adds it |
 
 ## Settings
@@ -2072,6 +2093,7 @@ and default.
 | `run.run-state` | `--run-state` | `INFRAWEAVE_LAB_RUN_RUN_STATE` | `down`, `run`, `up` |
 | `run.run-state-role` | `--run-state-role` | `INFRAWEAVE_LAB_RUN_RUN_STATE_ROLE` | `down`, `run`, `up` |
 | `run.run-state-region` | `--run-state-region` | `INFRAWEAVE_LAB_RUN_RUN_STATE_REGION` | `down`, `run`, `up` |
+| `run.owner` | `--owner` | `INFRAWEAVE_LAB_RUN_OWNER` | `down` |
 | `tunnel.destination` | `--destination` | `INFRAWEAVE_LAB_TUNNEL_DESTINATION` | `tunnel install` |
 | `tunnel.binary` | `--binary` | `INFRAWEAVE_LAB_TUNNEL_BINARY` | `tunnel run` |
 | `tunnel.origin` | `--origin` | `INFRAWEAVE_LAB_TUNNEL_ORIGIN` | `tunnel run` |

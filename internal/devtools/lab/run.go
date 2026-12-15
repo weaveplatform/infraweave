@@ -100,6 +100,9 @@ type RunSettings struct {
 	RunState       string `mapstructure:"run-state"`
 	RunStateRole   string `mapstructure:"run-state-role"`
 	RunStateRegion string `mapstructure:"run-state-region"`
+	// Owner is the owner of a managed-cloud-platform run down rebuilds
+	// from the run-state store alone.
+	Owner string `mapstructure:"owner"`
 }
 
 // services are the local-docker-services and local-k3s-cluster

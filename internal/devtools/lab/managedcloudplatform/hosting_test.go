@@ -59,14 +59,18 @@ type onboardCall struct {
 
 // recordingOnboarder records what the run asked of onboarding. Onboard
 // journals each of partial, then fails with fail or returns the last one
-// onboarded.
+// onboarded; Offboard fails with offboardErr, and records an event in
+// events when it is set.
 type recordingOnboarder struct {
-	mu        sync.Mutex
-	ready     []readyCall
-	onboarded []onboardCall
-	readyErr  error
-	partial   []onboard.Record
-	fail      error
+	mu          sync.Mutex
+	ready       []readyCall
+	onboarded   []onboardCall
+	offboarded  []offboardCall
+	readyErr    error
+	partial     []onboard.Record
+	fail        error
+	offboardErr error
+	events      *events
 }
 
 func (o *recordingOnboarder) WaitReady(_ context.Context, c onboard.Config, deadline time.Time) error {
@@ -95,8 +99,34 @@ func (o *recordingOnboarder) Onboard(_ context.Context, c onboard.Config, owner,
 	return last, j(last)
 }
 
-func (o *recordingOnboarder) Offboard(context.Context, onboard.Config, onboard.Record) (onboard.Offboarded, error) {
-	return onboard.Offboarded{}, nil
+// offboardCall is one Offboard the recording onboarder answered.
+type offboardCall struct {
+	config onboard.Config
+	record onboard.Record
+}
+
+func (o *recordingOnboarder) Offboard(_ context.Context, c onboard.Config, record onboard.Record) (onboard.Offboarded, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.offboarded = append(o.offboarded, offboardCall{config: c, record: record})
+	if o.events != nil {
+		o.events.add("offboard")
+	}
+	if o.offboardErr != nil {
+		return onboard.Offboarded{}, o.offboardErr
+	}
+	var done onboard.Offboarded
+	for _, org := range record.Organizations {
+		done.Absent = append(done.Absent, "organization "+org.Slug)
+	}
+	return done, nil
+}
+
+// offboards are the Offboards the recording onboarder answered.
+func (o *recordingOnboarder) offboards() []offboardCall {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return append([]offboardCall(nil), o.offboarded...)
 }
 
 // hosting is a run of the aws hosting environment's managed cloud

@@ -59,6 +59,34 @@
 // holds the hosting output to the run, the cluster stage, the release and
 // the requested pools before it journals the inventory.
 //
+// Down tears a run down from its directory, and DownWith with
+// DownOptions: Resumed for a directory Resume rebuilt, which skips
+// offboarding, and AbandonSetup, which destroys a cluster whose setup
+// removal cannot be verified. Every wait shares one deadline, the
+// journal's cleanup bound or the hosting environment's. It refuses a
+// journal of another owner, then every destroy unless every stage's
+// variables and state name the journal's owner, before it mirrors the
+// journal to RunState. It destroys the stages of roles added after the
+// four a run applies, last applied first; then, for each worker pool
+// cloud at most the bounds' parallelism at once, the pool deployment,
+// the setup, verified gone through kubectl, and the cluster, which is kept
+// when the setup's removal cannot be verified, before it reads the cloud
+// back; then it offboards, destroys the hosting deployment and reads the
+// hosting cloud back. A stage pending without state is never applied, and
+// one whose state lists nothing is empty and is not destroyed. A readback
+// polls every ReadbackInterval until the owner search, an owned cluster
+// and every unlabelled inventory entry are absent; an answer the cloud
+// cannot give is unknown at once and never a pass, and inventory the run
+// does not own is borrowed and never counted. What the run owns outside
+// the clouds is read back through Externals, githubRepository unless
+// replaced, together with the run's source repository by name; an entry
+// of such a kind is seen present before its stage is destroyed, and an
+// owned kind nothing reads fails the cleanup. Last it stops the
+// identity provider this process started and removes the runner's
+// services. Only a passed cleanup removes the private files and the run
+// state. It always writes cleanup.json and fails with ErrCleanup when
+// anything remains or cannot be read.
+//
 // Preflight is the managed cloud platform's preflight: Review runs every
 // check of a run before anything billable is applied and reports every
 // problem at once, never skipping a cloud. It checks that the hosting
@@ -116,6 +144,16 @@
 // journal or a file. It records each cloud's cluster, inventory and setup
 // in the journal.
 //
+// Down reads the run's journal, secrets.json, each stage's directory and
+// <cloud>/kubeconfig.json, which it writes from the cluster stage's output
+// when missing, and writes cleanup.json: each cloud's stages, setup and
+// readback, the platform's offboarding, the externals and the runner. It
+// records the setup's removal and the offboarding in the journal,
+// mirrors the journal to RunState, reaches each cloud through its
+// provider and the GitHub API with LAB_GITHUB_ORGANIZATION and
+// LAB_GITHUB_ADMIN_TOKEN, and deletes the run's private files and
+// RunState's run only once everything passed.
+//
 // Preflight reads the environment.yaml of the run's hosting environment,
 // the private inputs files and worker-artifacts.json its Settings name,
 // the checkout's HEAD through git, and the prerequisites' variables
@@ -139,5 +177,6 @@
 // inputs, provider, terraform, journal and acceptancerun for preflight's
 // checks, hostedvcsproviders/github for the lease comparison, and
 // test/lab/githubapp and test/lab/capabilityprofile for the App and the
-// environment; test/deps for Dex's image and Terraform's pins.
+// environment; runstate for the run-state store and hostedvcsproviders
+// for the repository readback; test/deps for Dex's image and Terraform's pins.
 package managedcloudplatform

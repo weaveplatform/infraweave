@@ -4,12 +4,14 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/inputs"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
@@ -70,6 +72,17 @@ type Platform struct {
 	// ClusterReachBound bounds the wait for a verified TLS handshake with
 	// each worker cluster's API; zero is ClusterReachBound.
 	ClusterReachBound time.Duration
+	// RunState is the run-state store a teardown destroys through: it
+	// gives each stage its backend and keeps the state each destroy
+	// leaves. Down fails without one.
+	RunState runstate.Store
+	// Externals read back what a run owns outside the clouds; nil is the
+	// GitHub repository reader.
+	Externals []External
+
+	// running holds, by owner, the identity provider each run this
+	// process hosted started, which its teardown stops.
+	running sync.Map
 }
 
 // The defaults of the Platform's bounds.
