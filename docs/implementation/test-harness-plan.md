@@ -118,9 +118,9 @@ Three runs that exist today have no row yet: the acceptance tests on the next
 PostgreSQL version, the stress run, and the test that reads the upstream
 release indexes. The maintainer wants them placed under two themes kept apart
 — tests of database behaviour, and tests of dependencies moving to a newer
-version. Until that is designed, `postgres-next`, `stress` and
-`vendors-upstream.yml` stay as they are and no ticket of this backlog renames
-them.
+version. Until that is designed, the job ids `postgres-next` and `stress` and
+`vendors-upstream.yml` stay as they are, and the two nightly jobs are named by
+their `postgres=next` and `stress=true` dimensions.
 
 ### How a run is named
 

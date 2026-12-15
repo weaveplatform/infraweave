@@ -328,3 +328,38 @@ func TestUnitSettingsMustNameAJobAndWhatItCovers(t *testing.T) {
 		}
 	}
 }
+
+// A job named by its hosting environment, capability profile and
+// dimension is one job across profiles: postgres=next finds the newest
+// run in which every such leg passed, and a run recorded under the names
+// that led with the job's id does not count.
+func TestUnitLastPassFindsAJobByTheDimensionInItsName(t *testing.T) {
+	const (
+		core   = "local-machine · product-feature-acceptance · postgres=next · parallel-job-partition=core"
+		native = "local-machine · go-acceptance-packages · postgres=next"
+	)
+	w := &world{
+		runs: `{"workflow_runs": [
+			{"id": 40, "head_branch": "main", "head_sha": "4444444444444444444444444444444444444444", "html_url": "https://example.test/runs/40"},
+			{"id": 30, "head_branch": "main", "head_sha": "3333333333333333333333333333333333333333", "html_url": "https://example.test/runs/30"},
+			{"id": 20, "head_branch": "main", "head_sha": "` + passCommit + `", "html_url": "https://example.test/runs/20"}]}`,
+		jobs: map[int64]string{
+			40: `{"jobs": [{"name": "` + core + `", "conclusion": "success"}, {"name": "` + native + `", "conclusion": "failure"}]}`,
+			30: `{"jobs": [{"name": "changed since the last pass", "conclusion": "success"},
+				{"name": "` + core + `", "conclusion": "success"}, {"name": "` + native + `", "conclusion": "success"},
+				{"name": "local-machine · product-feature-acceptance · stress=true · parallel-job-partition=runs", "conclusion": "failure"}]}`,
+			20: `{"jobs": [{"name": "postgres-next (core)", "conclusion": "success"}, {"name": "postgres-next (native)", "conclusion": "success"}]}`,
+		},
+	}
+	pass, err := changed.LastPass(t.Context(), w.tools().GH, "nightly.yml", "postgres=next", "")
+	if err != nil || pass == nil || pass.Run != 30 {
+		t.Fatalf("LastPass(postgres=next) = %+v, %v; want run 30, the newest in which every leg passed", pass, err)
+	}
+	w.jobs[30] = `{"jobs": []}`
+	if pass, err := changed.LastPass(t.Context(), w.tools().GH, "nightly.yml", "postgres=next", ""); err != nil || pass != nil {
+		t.Errorf("LastPass(postgres=next) = %+v, %v; want none, as the run under the former names holds no leg named by the dimension", pass, err)
+	}
+	if pass, err := changed.LastPass(t.Context(), w.tools().GH, "nightly.yml", "postgres-next", ""); err != nil || pass == nil || pass.Run != 20 {
+		t.Errorf("LastPass(postgres-next) = %+v, %v; want run 20", pass, err)
+	}
+}
