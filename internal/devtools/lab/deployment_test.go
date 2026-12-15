@@ -54,7 +54,7 @@ func (s *services) Up(_ context.Context, r testinfrastructure.Run) (journal.Depl
 	return j, s.step("up")
 }
 
-func (s *services) Attach(_ context.Context, j journal.Deployment) (deployment.Manifest, error) {
+func (s *services) Attach(_ context.Context, _ testinfrastructure.Run, j journal.Deployment) (deployment.Manifest, error) {
 	return localdockerservices.Manifest(localdockerservices.Services{
 		Owner: j.Owner, CapabilityProfile: j.CapabilityProfile,
 		Postgres:    deployment.Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
@@ -295,5 +295,20 @@ func TestUnitVerifyPrintsItsControlsAndFailsWithThem(t *testing.T) {
 	}
 	if _, errOut, code := runWith(t, tl, "verify", "--directory", dir); code != 1 || !strings.Contains(errOut, "no controls to verify") {
 		t.Errorf("verify on a platform without controls: %d %s", code, errOut)
+	}
+}
+
+func TestUnitVerifyReadsAManagedCloudPlatformJournalThroughItsManifest(t *testing.T) {
+	dir := t.TempDir()
+	owner := journal.NewOwner()
+	if err := journal.Write(dir, &journal.Deployment{
+		Schema: journal.Schema, Kind: journal.KindManagedCloudPlatform, Owner: owner, HostingEnvironment: "aws", Terraform: "terraform",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	out, errOut, code := runWith(t, deploymentTools(t, &services{}), "verify", "--directory", dir)
+	if code != 1 || !strings.Contains(out, owner) || !strings.Contains(out, `"name":"manifest"`) || !strings.Contains(out, `"passed":false`) ||
+		!strings.Contains(errOut, "control failed: manifest") {
+		t.Errorf("verify of a managed cloud platform journal: %d\n%s\n%s", code, out, errOut)
 	}
 }

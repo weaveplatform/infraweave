@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
@@ -12,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
 // Platform is the managed cloud platform: what a run that hosts the
@@ -70,6 +72,11 @@ type Platform struct {
 	// ClusterReachBound bounds the wait for a verified TLS handshake with
 	// each worker cluster's API; zero is ClusterReachBound.
 	ClusterReachBound time.Duration
+
+	mu sync.Mutex
+	// attached holds the services section of each run whose identity
+	// provider this process started, by owner, for Attach.
+	attached map[string]deployment.Services
 }
 
 // The defaults of the Platform's bounds.
@@ -121,4 +128,22 @@ func (p *Platform) poll() time.Duration {
 // mkdirPrivate creates directory, readable by its owner alone.
 func mkdirPrivate(directory string) error {
 	return os.Mkdir(directory, 0o700) //nolint:wrapcheck // the error names the directory
+}
+
+// attach records the services section of the run owner, which Attach
+// builds the manifest's services from.
+func (p *Platform) attach(owner string, s deployment.Services) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.attached == nil {
+		p.attached = map[string]deployment.Services{}
+	}
+	p.attached[owner] = s
+}
+
+func (p *Platform) attachedServices(owner string) (deployment.Services, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, ok := p.attached[owner]
+	return s, ok
 }

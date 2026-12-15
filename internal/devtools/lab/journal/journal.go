@@ -144,6 +144,9 @@ type Cloud struct {
 	PlatformInventory []json.RawMessage `json:"platformInventory,omitempty"`
 	Onboarding        json.RawMessage   `json:"onboarding,omitempty"`
 	Setup             json.RawMessage   `json:"setup,omitempty"`
+	// Hosting is the worker installation the cloud's worker pool
+	// deployment reported: its namespace and pool names.
+	Hosting json.RawMessage `json:"hosting,omitempty"`
 }
 
 // Redactor redacts the account identifiers of every cloud of d.

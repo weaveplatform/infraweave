@@ -964,3 +964,21 @@ func TestUnitSetupMakesExistingPoolSecretsFromTheirPrivateFiles(t *testing.T) {
 		t.Errorf("credentials with another key: %v", err)
 	}
 }
+
+func TestUnitProvisionJournalsTheHostingTheManifestNames(t *testing.T) {
+	a := newAttachment(t)
+	if err := a.provision(t, "aws"); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := a.journal(t)
+	var got HostingRecord
+	if err := json.Unmarshal(d.Clouds["aws"].Hosting, &got); err != nil {
+		t.Fatalf("the journal's hosting %s: %v", d.Clouds["aws"].Hosting, err)
+	}
+	if got.Namespace != "iw-workers" || got.NamespaceUID == "" || !slices.Equal(got.Pools, []string{"stable"}) {
+		t.Errorf("hosting %+v", got)
+	}
+	if d.Clouds["azure"].Hosting != nil {
+		t.Error("a cloud that was not attached has a hosting record")
+	}
+}

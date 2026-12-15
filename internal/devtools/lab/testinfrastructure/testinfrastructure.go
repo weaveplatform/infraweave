@@ -44,9 +44,11 @@ type Provisioner interface {
 	// then calls neither Diagnostics nor Down.
 	Up(ctx context.Context, r Run) (journal.Deployment, error)
 	// Attach returns the deployment manifest the scenarios read for the
-	// journal j. A manifest of schema 0 hands them nothing, and they start
-	// their own dependencies.
-	Attach(ctx context.Context, j journal.Deployment) (deployment.Manifest, error)
+	// journal j of the run r. A platform reads the run's directory and
+	// capability profile from r when its manifest needs them. A manifest of
+	// schema 0 hands the scenarios nothing, and they start their own
+	// dependencies.
+	Attach(ctx context.Context, r Run, j journal.Deployment) (deployment.Manifest, error)
 	// Diagnostics retains the evidence of a failed run.
 	Diagnostics(ctx context.Context, r Run) error
 	// Down removes everything the run owns and verifies its absence.

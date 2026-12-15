@@ -103,7 +103,7 @@ func (l Lab) Run(ctx context.Context, p testinfrastructure.Provisioner, o Option
 // finishes the run on a platform that is a Finisher, before the census of
 // its cucumber report is checked.
 func (l Lab) scenarios(ctx context.Context, p testinfrastructure.Provisioner, r testinfrastructure.Run, j journal.Deployment, o Options, result *journal.Result) error {
-	d, err := p.Attach(ctx, j)
+	d, err := p.Attach(ctx, r, j)
 	if err != nil {
 		return fmt.Errorf("attach: %w", err)
 	}

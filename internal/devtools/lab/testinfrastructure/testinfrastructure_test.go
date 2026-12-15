@@ -23,7 +23,7 @@ func (named) Up(context.Context, testinfrastructure.Run) (journal.Deployment, er
 	return journal.Deployment{}, nil
 }
 
-func (named) Attach(context.Context, journal.Deployment) (deployment.Manifest, error) {
+func (named) Attach(context.Context, testinfrastructure.Run, journal.Deployment) (deployment.Manifest, error) {
 	return deployment.Manifest{}, nil
 }
 func (named) Diagnostics(context.Context, testinfrastructure.Run) error { return nil }

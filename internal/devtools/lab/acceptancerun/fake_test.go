@@ -103,7 +103,7 @@ func (l *lab) Up(_ context.Context, r testinfrastructure.Run) (journal.Deploymen
 	return j, l.step("up")
 }
 
-func (l *lab) Attach(context.Context, journal.Deployment) (deployment.Manifest, error) {
+func (l *lab) Attach(context.Context, testinfrastructure.Run, journal.Deployment) (deployment.Manifest, error) {
 	return l.manifest, l.step("attach")
 }
 

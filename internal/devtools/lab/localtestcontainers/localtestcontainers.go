@@ -28,7 +28,7 @@ func (Provisioner) Up(context.Context, testinfrastructure.Run) (journal.Deployme
 }
 
 // Attach hands the scenarios no manifest.
-func (Provisioner) Attach(context.Context, journal.Deployment) (deployment.Manifest, error) {
+func (Provisioner) Attach(context.Context, testinfrastructure.Run, journal.Deployment) (deployment.Manifest, error) {
 	return deployment.Manifest{}, nil
 }
 

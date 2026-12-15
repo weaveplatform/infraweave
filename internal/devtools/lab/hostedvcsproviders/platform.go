@@ -344,7 +344,7 @@ func (p *Provisioner) Up(context.Context, testinfrastructure.Run) (journal.Deplo
 }
 
 // Attach refuses, as Up does.
-func (p *Provisioner) Attach(context.Context, journal.Deployment) (deployment.Manifest, error) {
+func (p *Provisioner) Attach(context.Context, testinfrastructure.Run, journal.Deployment) (deployment.Manifest, error) {
 	return deployment.Manifest{}, fmt.Errorf("%w hands each feature file's deployment its own manifest", ErrPlatform)
 }
 

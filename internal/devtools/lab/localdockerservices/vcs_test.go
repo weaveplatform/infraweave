@@ -42,7 +42,7 @@ func TestUnitAVCSMakesThePlatformVCS(t *testing.T) {
 	if h.variables["kubernetes_enabled"] != false {
 		t.Errorf("variables %v", h.variables)
 	}
-	d, err := p.Attach(t.Context(), journal.Deployment{Owner: r.Owner})
+	d, err := p.Attach(t.Context(), r, journal.Deployment{Owner: r.Owner})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestUnitAVCSMakesThePlatformVCS(t *testing.T) {
 		}
 	}
 	p.VCS = section{err: errSection}
-	if _, err := p.Attach(t.Context(), journal.Deployment{Owner: r.Owner}); !errors.Is(err, errSection) {
+	if _, err := p.Attach(t.Context(), r, journal.Deployment{Owner: r.Owner}); !errors.Is(err, errSection) {
 		t.Errorf("Attach with an unreadable section = %v", err)
 	}
 }
