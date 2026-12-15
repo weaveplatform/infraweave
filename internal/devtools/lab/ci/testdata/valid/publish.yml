@@ -57,3 +57,17 @@ jobs:
         with:
           path: ${{ steps.unpack.outputs.downloads }}
           key: go-modules-v1-${{ runner.os }}-${{ hashFiles('go.sum') }}
+  tool-cache:
+    name: tool cache
+    needs: [find]
+    runs-on: ubuntu-latest
+    steps:
+      - id: build
+        run: |
+          cache="$RUNNER_TEMP/tools-cache"
+          GOCACHE="$cache" go build ./tools/...
+          echo "build=$cache" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v5
+        with:
+          path: ${{ steps.build.outputs.build }}
+          key: go-cache-v1-tools-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}

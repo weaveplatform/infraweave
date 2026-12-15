@@ -14,6 +14,7 @@ name: go | Publish
 # request merged behind main or with a red run, or a direct push,
 # publishes nothing and says so: the next plans diff from the newest
 # recorded ancestor, so what landed unrecorded stays selected.
+# Every push also saves the tools cache, built from the pushed commit alone.
 # ref: docs/testing/README.md
 
 on:
@@ -64,6 +65,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          kind: tools
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -112,6 +115,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          kind: tools
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -269,3 +274,53 @@ jobs:
         with:
           path: ${{ steps.unpack.outputs.downloads }}
           key: go-modules-v1-${{ runner.os }}-${{ hashFiles('go.sum') }}
+
+  # The cache of the tools under tools/, built on a Linux runner into a
+  # clean build cache and saved under the key go-cache restores for kind
+  # tools. Jobs that only build a tool restore it in place of the whole
+  # cache. It does not depend on the landed run: a pushed commit's tools
+  # build the same whether or not a pull request's run tested it. A pull
+  # request cannot save into main's cache scope, so it is built here.
+  tool-cache:
+    name: Publish Go's tools cache
+    needs: [find]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      # A clean GOCACHE, so the saved directory holds the tools' entries
+      # alone, not the module download's or an earlier build's.
+      - name: Build the tools
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache="$RUNNER_TEMP/tools-cache"
+          GOCACHE="$cache" go build ./tools/...
+          echo "build=$cache" >> "$GITHUB_OUTPUT"
+
+      - name: Save the tools cache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.build.outputs.build }}
+          key: go-cache-v1-tools-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
