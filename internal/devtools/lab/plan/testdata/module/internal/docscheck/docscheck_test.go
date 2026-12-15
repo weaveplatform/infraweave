@@ -2,4 +2,4 @@ package docscheck
 
 import "testing"
 
-func TestUnitDocs(t *testing.T) { Check() }
+func TestUnitRepositoryDocs(t *testing.T) { Check() }

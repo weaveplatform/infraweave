@@ -65,7 +65,7 @@ func (w want) check(t *testing.T, p *Plan) {
 			jobs = append(jobs, name)
 		}
 		if v.Selected != (len(v.Reasons) > 0) || v.Selected == (v.Reason != "") {
-			t.Errorf("go %s = %+v", name, *v)
+			t.Errorf("go %s = %+v", name, v)
 		}
 	}
 	if got := strings.Join(jobs, " "); got != w.goJobs {
@@ -596,7 +596,7 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 				t.Errorf("images %v", got)
 			}
 			for name, v := range map[string]Verdict{
-				"fips": p.FIPS, GoTests: p.Go.Tests, GoBuild: p.Go.Build, GoLint: p.Go.Lint, GoWorkers: p.Go.Workers,
+				"fips": p.FIPS, GoTests: p.Go.Tests.Verdict(), GoBuild: p.Go.Build, GoLint: p.Go.Lint, GoWorkers: p.Go.Workers,
 				checkPrefix + CheckWorkflows: p.Checks.Workflows, checkPrefix + CheckReference: p.Checks.Reference,
 				checkPrefix + CheckGenerated: p.Checks.Generated,
 			} {
@@ -661,7 +661,9 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 	if err := json.Unmarshal(buf.Bytes(), &decoded); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"schema", "base", "head", "maps", "everything", "features", "capabilityProfiles", "images", "fips", "go", "checks"} {
+	for _, key := range []string{
+		"schema", "base", "head", "maps", "class", "releasePullRequest", "everything", "features", "capabilityProfiles", "images", "fips", "go", "checks", "records",
+	} {
 		if _, ok := decoded[key]; !ok {
 			t.Errorf("the JSON plan lacks %s:\n%s", key, buf.String())
 		}
@@ -678,7 +680,9 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 		"parallel job partitions:\n  terraform\n    - the features' test binary links example.com/fixture/internal/store\n  core\n",
 		"images:\n  nothing selected: no changed path is under deploy/images, deploy/infraweave-image or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl, or is linked by the server binary",
 		"\nfips: not selected: no changed path is in a package that imports a crypto/... or golang.org/x/crypto/... package\n",
-		"\ngo:\n  tests: selected\n    - changed internal/store/store.go in package example.com/fixture/internal/store\n",
+		"everything: no\nclass: none\nrelease pull request: false\n",
+		"\ngo:\n  tests: selected\n    - changed internal/store/store.go in package example.com/fixture/internal/store\n    mode all: ./... on linux, darwin, windows; go-acceptance-packages true\n",
+		"\nrecords: coverage true, reads true\n",
 		"  workers: not selected: no changed path is under deploy/infraweave-image or deploy/helm or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl or deploy/images/images.lock.json, or is linked by the server binary",
 		"\nchecks:\n  workflows: not selected: no changed path is under .github/workflows or .github/actions\n",
 		"  reference: not selected: no changed path is under api, docs/data, docs/research/reference, internal/access/api or the tool tools/specref, or in a package it links\n",
@@ -735,7 +739,7 @@ func TestUnitPlanRead(t *testing.T) {
 		}
 		return f
 	}
-	p, err := Read(write("ok.json", `{"schema":6,"base":"b","head":"h","capabilityProfiles":{"entries":[{"name":"x","reasons":["r"]}]},"fips":{"selected":true,"reasons":["r"]}}`))
+	p, err := Read(write("ok.json", `{"schema":7,"base":"b","head":"h","capabilityProfiles":{"entries":[{"name":"x","reasons":["r"]}]},"fips":{"selected":true,"reasons":["r"]}}`))
 	if err != nil || p.Base != "b" || len(p.CapabilityProfiles.Entries) != 1 || !p.FIPS.Selected {
 		t.Errorf("Read = %+v, %v", p, err)
 	}
@@ -756,14 +760,15 @@ func TestUnitReadRefusesAnotherSchema(t *testing.T) {
 		"schema 3":  `{"schema":3,"base":"b","head":"h","maps":"m"}`,
 		"schema 4":  `{"schema":4,"base":"b","head":"h","maps":"m","go":{"tests":{"selected":false,"reasons":[]}}}`,
 		"schema 5":  `{"schema":5,"base":"b","head":"h","maps":"m","checks":{"workflows":{"selected":false,"reasons":[]}}}`,
+		"schema 6":  `{"schema":6,"base":"b","head":"h","maps":"m","go":{"tests":{"selected":true,"reasons":["r"]}}}`,
 		"no schema": `{"base":"b"}`,
 	} {
 		f := filepath.Join(dir, strings.ReplaceAll(name, " ", "-")+".json")
 		if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Read(f); !errors.Is(err, ErrRead) || !strings.Contains(fmt.Sprint(err), "want 6") {
-			t.Errorf("Read(%s) = %v; want ErrRead naming schema 6", name, err)
+		if _, err := Read(f); !errors.Is(err, ErrRead) || !strings.Contains(fmt.Sprint(err), "want 7") {
+			t.Errorf("Read(%s) = %v; want ErrRead naming schema 7", name, err)
 		}
 	}
 }

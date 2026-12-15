@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,14 +28,26 @@ const (
 	OutputRunnerImages             = "runner-images"
 	OutputServerImage              = "server-image"
 	OutputGoTests                  = "go-tests"
+	OutputGoTestsMode              = "go-tests-mode"
+	OutputGoTestsPackages          = "go-tests-packages"
+	OutputUnitSystems              = "unit-systems"
+	OutputGoAcceptance             = "go-acceptance"
 	OutputGoBuild                  = "go-build"
 	OutputGoLint                   = "go-lint"
 	OutputGoWorkers                = "go-workers"
 	OutputWorkflows                = CheckWorkflows
 	OutputReference                = CheckReference
 	OutputGenerated                = CheckGenerated
+	OutputRecordsCoverage          = "records-coverage"
+	OutputRecordsReads             = "records-reads"
+	OutputClass                    = "class"
+	OutputReleasePullRequest       = "release-pull-request"
 	OutputSkippable                = "skippable"
 )
+
+// runnerLabels are the GitHub-hosted runner labels of the unit jobs, by
+// the GOOS each runs.
+var runnerLabels = map[string]string{"linux": "ubuntu-latest", "darwin": "macos-latest", "windows": "windows-latest"}
 
 // deployedServerJourneysProfileKey is the entry name of the capability
 // profile that runs the server image.
@@ -48,7 +61,9 @@ var OutputNames = []string{
 	OutputCapabilityProfiles, OutputCapabilityProfilesAny,
 	OutputDeployedServerJourneys, OutputRunnerImages, OutputServerImage,
 	OutputGoTests, OutputGoBuild, OutputGoLint, OutputGoWorkers,
-	OutputWorkflows, OutputReference, OutputGenerated, OutputSkippable,
+	OutputGoTestsMode, OutputGoTestsPackages, OutputUnitSystems, OutputGoAcceptance,
+	OutputWorkflows, OutputReference, OutputGenerated,
+	OutputRecordsCoverage, OutputRecordsReads, OutputClass, OutputReleasePullRequest, OutputSkippable,
 }
 
 // ErrOutput is returned for an output a GitHub output file cannot hold.
@@ -99,9 +114,33 @@ func (p *Plan) Outputs(c *capabilityprofile.Catalog) ([]Output, error) {
 	for _, job := range GoJobs {
 		outs = append(outs, Output{"go-" + job, boolean(p.Go.Job(job).Selected)})
 	}
+	systems := make([]string, 0, len(p.Go.Tests.Systems))
+	for _, goos := range p.Go.Tests.Systems {
+		label, ok := runnerLabels[goos]
+		if !ok {
+			return nil, fmt.Errorf("%w: the tests run on %q, which no runner label runs", ErrOutput, goos)
+		}
+		systems = append(systems, label)
+	}
+	unitSystems, err := compact(systems)
+	if err != nil {
+		return nil, err
+	}
+	outs = append(outs,
+		Output{OutputGoTestsMode, p.Go.Tests.Mode},
+		Output{OutputGoTestsPackages, strings.Join(p.Go.Tests.Packages, " ")},
+		Output{OutputUnitSystems, unitSystems},
+		Output{OutputGoAcceptance, boolean(p.Go.Tests.Acceptance)},
+	)
 	for _, name := range CheckNames {
 		outs = append(outs, Output{name, boolean(p.Checks.Check(name).Selected)})
 	}
+	outs = append(outs,
+		Output{OutputRecordsCoverage, boolean(p.Records.Coverage)},
+		Output{OutputRecordsReads, boolean(p.Records.Reads)},
+		Output{OutputClass, p.Class},
+		Output{OutputReleasePullRequest, boolean(p.ReleasePullRequest)},
+	)
 	skippable := map[string]bool{}
 	for _, g := range GateJobs {
 		if g.Output == "" {
@@ -215,11 +254,18 @@ func WriteGitHubSummary(w io.Writer, p *Plan, outs []Output) error {
 	fmt.Fprintf(&b, "| local-machine capability profile jobs | %d |\n", size(OutputCapabilityProfiles))
 	fmt.Fprintf(&b, "| deployed-server-journeys | %s |\n", value(OutputDeployedServerJourneys))
 	for _, job := range GoJobs {
-		fmt.Fprintf(&b, "| go %s | %s |\n", job, verdict(*p.Go.Job(job)))
+		fmt.Fprintf(&b, "| go %s | %s |\n", job, verdict(p.Go.Job(job)))
+	}
+	if t := p.Go.Tests; t.Mode != TestsNone {
+		fmt.Fprintf(&b, "| go tests mode | %s: %s on %s |\n", t.Mode, strings.Join(t.Packages, " "), value(OutputUnitSystems))
+		fmt.Fprintf(&b, "| go-acceptance-packages | %t |\n", t.Acceptance)
 	}
 	for _, name := range CheckNames {
 		fmt.Fprintf(&b, "| check %s | %s |\n", name, verdict(*p.Checks.Check(name)))
 	}
+	fmt.Fprintf(&b, "| records | coverage %t, reads %t |\n", p.Records.Coverage, p.Records.Reads)
+	fmt.Fprintf(&b, "| class | %s |\n", cmp.Or(p.Class, "none"))
+	fmt.Fprintf(&b, "| release pull request | %t |\n", p.ReleasePullRequest)
 	if _, err := io.WriteString(w, b.String()); err != nil {
 		return fmt.Errorf("print the summary: %w", err)
 	}

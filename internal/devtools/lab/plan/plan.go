@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,7 +11,7 @@ import (
 )
 
 // Schema is the version of the plan's JSON.
-const Schema = 6
+const Schema = 7
 
 // The rules that select everything, as Everything.Rule names them.
 const (
@@ -35,9 +36,10 @@ const (
 // Plan is what a change selects: the pull-request parallel job partitions
 // of the product gherkin feature scenarios, the runner-local capability
 // profiles, the images, whether the FIPS shards run, which Go jobs run and
-// which checks run. Which packages a Go test job reruns is not in it: Go's test
-// cache restored from main decides that. Every section lists entries with
-// the reasons each was selected; an empty section says why it is empty.
+// which checks run. Which packages a Go test job reruns in mode all is not
+// in it: Go's test cache restored from main decides that. Every section
+// lists entries with the reasons each was selected; an empty section says
+// why it is empty.
 type Plan struct {
 	Schema int    `json:"schema"`
 	Base   string `json:"base"`
@@ -48,6 +50,12 @@ type Plan struct {
 	// Unrecorded is the merge-base no run recorded, whose diff the plan
 	// starts at Maps instead, or null when the maps describe the base.
 	Unrecorded *string `json:"unrecorded"`
+	// Class labels the change by its paths, ClassReleaseOnly,
+	// ClassDocumentationOnly or empty. It is reported and selects nothing.
+	Class string `json:"class"`
+	// ReleasePullRequest is true when the pull request's head branch is
+	// one release-please opens. It is reported and selects nothing here.
+	ReleasePullRequest bool `json:"releasePullRequest"`
 	// Everything is set when a rule selects everything: every section then
 	// lists all its entries, each with the rule as its reason, and FIPS,
 	// every Go job and every check are selected.
@@ -58,8 +66,29 @@ type Plan struct {
 	FIPS               Verdict         `json:"fips"`
 	Go                 Go              `json:"go"`
 	Checks             Checks          `json:"checks"`
+	// Records are what the run records for main, so that a stored plan
+	// says whether a missing artifact was due.
+	Records Records `json:"records"`
 
 	causes map[string][]cause
+}
+
+// The classes a change's paths give it.
+const (
+	// ClassReleaseOnly: every changed path is one of releaseFiles.
+	ClassReleaseOnly = "release-only"
+	// ClassDocumentationOnly: not release-only, and every changed path is
+	// one of releaseFiles, under docsDir, or a markdown file at the root.
+	ClassDocumentationOnly = "documentation-only"
+)
+
+// Records says what a run of the plan records for main: coverage, which
+// the coverage job merges into the baseline, and reads, which the maps job
+// merges into the read map. A run that records neither leaves main's
+// record of its base standing for its merge commit.
+type Records struct {
+	Coverage bool `json:"coverage"`
+	Reads    bool `json:"reads"`
 }
 
 // Checks are the jobs that check the repository's configuration or its
@@ -137,10 +166,9 @@ type Verdict struct {
 // the coverage baseline, the selection maps and the Go cache main
 // published stand in for its results.
 type Go struct {
-	// Tests are the unit tests on every system and the native suite, which
-	// run every package on Go's test cache or are skipped together, so a
-	// system's published cache is never packed from a part of its jobs.
-	Tests Verdict `json:"tests"`
+	// Tests are the unit tests and the native suite: which packages they
+	// run, on which systems.
+	Tests Tests `json:"tests"`
 	// Build is the cross-compile of every cmd binary and govulncheck.
 	Build Verdict `json:"build"`
 	// Lint is golangci-lint, its fixtures, the signatures and the lab
@@ -148,6 +176,47 @@ type Go struct {
 	Lint Verdict `json:"lint"`
 	// Workers is the worker image and chart build.
 	Workers Verdict `json:"workers"`
+}
+
+// Tests is the Go tests' verdict. In mode TestsAll every package runs on
+// Go's test cache on every system and the native suite runs, so each
+// system's published cache is packed from all its jobs. In mode
+// TestsPackages no Go code changed, so every package but those whose
+// recorded reads a change matches would replay from the cache: only those
+// run, on Linux, and the run packs no cache and uploads no unit coverage,
+// whose profile would hold the listed packages alone.
+type Tests struct {
+	// Mode is TestsAll, TestsPackages or TestsNone.
+	Mode string `json:"mode"`
+	// Packages are the go list patterns run: ./... in mode all, ./<dir> of
+	// each reading package in mode packages, none in mode none.
+	Packages []string `json:"packages"`
+	// Systems are the GOOS values whose unit jobs run.
+	Systems []string `json:"systems"`
+	// Acceptance is whether the go-acceptance-packages job runs: always
+	// in mode all, and in mode packages when a listed package has TestAcc
+	// tests.
+	Acceptance bool `json:"acceptance"`
+	// Reasons say why the tests run; empty in mode none.
+	Reasons []string `json:"reasons"`
+	// Reason says why they do not run.
+	Reason string `json:"reason,omitempty"`
+}
+
+// The modes of Tests.
+const (
+	TestsAll      = "all"
+	TestsPackages = "packages"
+	TestsNone     = "none"
+)
+
+// allPackages is mode all's pattern, every package of the module.
+const allPackages = "./..."
+
+// Verdict returns the tests as a verdict: selected unless their mode is
+// none.
+func (t *Tests) Verdict() Verdict {
+	return Verdict{Selected: t.Mode != TestsNone, Reasons: t.Reasons, Reason: t.Reason}
 }
 
 // The Go jobs as --explain names them.
@@ -162,8 +231,16 @@ const (
 var GoJobs = []string{GoTests, GoBuild, GoLint, GoWorkers}
 
 // Job returns the verdict of the Go job named name, one of GoJobs.
-func (g *Go) Job(name string) *Verdict {
-	return map[string]*Verdict{GoTests: &g.Tests, GoBuild: &g.Build, GoLint: &g.Lint, GoWorkers: &g.Workers}[name]
+func (g *Go) Job(name string) Verdict {
+	if name == GoTests {
+		return g.Tests.Verdict()
+	}
+	return *g.verdict(name)
+}
+
+// verdict is the verdict of the Go job named name other than the tests.
+func (g *Go) verdict(name string) *Verdict {
+	return map[string]*Verdict{GoBuild: &g.Build, GoLint: &g.Lint, GoWorkers: &g.Workers}[name]
 }
 
 // GateJob is a job of the Quality gate: Output names the plan output that
@@ -174,14 +251,19 @@ type GateJob struct{ Job, Output string }
 // GateJobs are the jobs the Quality gate waits for, in the order of its
 // needs. A job registers here to be counted: the gate's expression and the
 // skippable output are built from this list alone.
+//
+// Only plan and docs run on every pull request, so a change that selects
+// nothing runs those two and the gate. The docs job holds the
+// repository-wide tests, which read the whole tree.
 var GateJobs = []GateJob{
 	{"plan", ""},
+	{"docs", ""},
 	{"unit", OutputGoTests},
 	{"product-feature-acceptance", OutputParallelJobPartitionsAny},
-	{"go-acceptance-packages", OutputGoTests},
+	{"go-acceptance-packages", OutputGoAcceptance},
 	{"local-machine-capability-profile", OutputCapabilityProfilesAny},
 	{"deployed-server-journeys", OutputDeployedServerJourneys},
-	{"fips-only", ""},
+	{"fips-only", OutputFIPS},
 	{"parity", OutputEverything},
 	{"reference", OutputReference},
 	{"generated", OutputGenerated},
@@ -189,8 +271,8 @@ var GateJobs = []GateJob{
 	{"workflows", OutputWorkflows},
 	{"vuln", OutputGoBuild},
 	{"build", OutputGoBuild},
-	{"coverage", ""},
-	{"maps", ""},
+	{"coverage", OutputRecordsCoverage},
+	{"maps", OutputRecordsReads},
 	{"images", OutputRunnerImages},
 	{"worker-artifacts", OutputGoWorkers},
 	{"server-image", OutputServerImage},
@@ -274,6 +356,7 @@ func (p *Plan) WriteText(w io.Writer) error {
 	} else {
 		b.WriteString("everything: no\n")
 	}
+	fmt.Fprintf(&b, "class: %s\nrelease pull request: %t\n", cmp.Or(p.Class, "none"), p.ReleasePullRequest)
 	section := func(name string, s Section) {
 		fmt.Fprintf(&b, "\n%s:\n", name)
 		writeEntries(&b, "  ", s.Entries, s.Reason)
@@ -295,12 +378,18 @@ func (p *Plan) WriteText(w io.Writer) error {
 	verdict("", "fips", p.FIPS)
 	b.WriteString("\ngo:\n")
 	for _, name := range GoJobs {
-		verdict("  ", name, *p.Go.Job(name))
+		verdict("  ", name, p.Go.Job(name))
+		if name == GoTests && p.Go.Tests.Mode != TestsNone {
+			t := p.Go.Tests
+			fmt.Fprintf(&b, "    mode %s: %s on %s; go-acceptance-packages %t\n",
+				t.Mode, strings.Join(t.Packages, " "), strings.Join(t.Systems, ", "), t.Acceptance)
+		}
 	}
 	b.WriteString("\nchecks:\n")
 	for _, name := range CheckNames {
 		verdict("  ", name, *p.Checks.Check(name))
 	}
+	fmt.Fprintf(&b, "\nrecords: coverage %t, reads %t\n", p.Records.Coverage, p.Records.Reads)
 	if _, err := io.WriteString(w, b.String()); err != nil {
 		return fmt.Errorf("print the plan: %w", err)
 	}
