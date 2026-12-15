@@ -380,6 +380,67 @@ The hosting deployment comes up and is onboarded in seven steps:
    still offboarded. Dex keeps running after a failure, for offboarding's
    sign-in.
 
+### Worker pools
+
+Once the deployment is onboarded, each worker pool cloud attaches its
+pools to it, at most `parallelism` clouds at once. A cloud that fails
+stops alone; the others run to their end, so each cloud that may own
+resources reaches a state its teardown reads. Each cloud runs this chain:
+
+1. **Cluster.** The `worker-cluster` stage applies the inputs' `cluster`
+   object with the run's `ownership`, `cloud` (the provider's Terraform
+   name and the identifiers) and, in create mode, `cluster.name`: `iw-workers-`
+   and the owner's short ID. Its `cluster` output is refused unless it has
+   exactly the keys `schema`, `kind`, `owner`, `hosting_environment`,
+   `provider`, `id`, `name`, `endpoint`, `ca_certificate`, `owned` and
+   `inventory`; is schema 1 of kind `worker-cluster`; names the run's owner,
+   hosting environment and provider; gives the ID the provider derives
+   from the name; has an `https` origin as its endpoint and a PEM
+   certificate as its CA; and is `owned` exactly in create mode. Its
+   inventory is held to the run's owner. The journal records the
+   cluster's ID, name, endpoint and ownership, never its CA, and the
+   inventory.
+2. **Reach.** A TLS handshake with the endpoint must verify the server
+   against the output's CA and nothing else within 60 seconds. A
+   certificate the CA does not verify fails at once; an API that does not
+   answer is asked again until the bound. Either is an untrusted cluster
+   API, and the cloud stops before anything touches the cluster.
+3. **Kubeconfig.** `<run>/<cloud>/kubeconfig.json`, readable by its owner
+   alone, trusts only the output's CA and takes its token from the
+   provider's credential plugin on each connection.
+4. **Setup**, when the inputs have a `setup` key. The journal records the
+   namespace, whether setup owns it, the name of every Secret and the
+   status `creating` before the first object is applied, and `created`
+   after the last, so a teardown removes a half-made setup. kubectl
+   server-side applies, as `infraweave-lab`, the namespace of
+   `deployment.namespace`, labelled with the ownership labels, unless
+   `setup_owned` is false, when the namespace must already be readable;
+   the Secret `deployment.management_credentials_ref` names, holding the
+   onboarded worker-pool controller key; and each pool's
+   `credentials_ref` Secret, holding a `Managed` pool's P-256 private key,
+   generated in process as PKCS#8 PEM, or an `Existing` or `Public` pool's
+   `token` and `privateKey` from its private file. Every Secret reaches
+   kubectl on standard input alone; no key reaches a command line, the
+   journal or a file, and `openssl` is not needed.
+5. **Pool deployment.** The `worker-pool-deployment` stage applies the
+   inputs' `deployment` object with `ownership`, `cloud`, the cluster
+   output verbatim as `cluster_stage`, `server` (the deployment's public
+   URL, trusted through the system roots), the release's
+   `module_revision` and `artifacts`, and each `Managed` pool's onboarded
+   `account` and run `space`. Its `hosting` output is refused unless it
+   has exactly the keys `schema`, `kind`, `owner`, `hosting_environment`,
+   `expires_at`, `cloud`, `cluster`, `namespace`, `installation`,
+   `artifacts`, `pools`, `resources` and `inventory`, and each section
+   exactly its own; is schema 1 of kind `worker-hosting`; carries the
+   run's owner, hosting environment and expiry and the cloud it was
+   given; names the cluster stage's cluster ID, name and ownership; gives
+   the release's module revision and images; lists exactly the requested
+   pools, each with its requested mode and capacity, a ULID pool ID for
+   an `Existing` or `Public` pool and none for a `Managed` one, within
+   `poolCapacity`; and holds no private key. Its inventory is journalled
+   after the cluster's. A mismatch fails the run before any capability
+   profile starts.
+
 ### What every cloud run needs outside the clouds
 
 - **The test GitHub App of its hosting environment.** Every cloud run

@@ -33,6 +33,32 @@
 // onboarding is offboarded. On a failure after Dex started, what it
 // returns still carries Dex for the caller's teardown.
 //
+// attachPools attaches every worker pool cloud of the hosting environment
+// to the deployment, at most the bounds' parallelism at once; a cloud
+// that fails stops alone. For each, provision applies the worker cluster
+// root with the inputs' cluster object, the run's ownership, the cloud's
+// provider and identifiers and, in create mode, the name derived from the
+// owner; holds the cluster output to exactly its keys, schema 1 of kind
+// worker-cluster, the run's owner, hosting environment and provider, the
+// ID the provider derives from the name, an https origin, a PEM CA and
+// owned exactly in create mode; and journals the cluster, without its CA,
+// and its inventory. It then completes a TLS handshake with the cluster's
+// API that the output's CA alone verifies, within ClusterReachBound, or
+// fails with ErrUntrustedCluster and attaches nothing; writes the
+// cluster's kubeconfig; and, when the inputs ask for a setup, server-side
+// applies through kubectl the namespace, unless the inputs delegate it,
+// labelled with the ownership labels, the management Secret holding the
+// onboarded worker-pool controller key, and each pool's Secret: a Managed
+// pool's P-256 key generated in process, or an Existing or Public pool's
+// credentials from its private file. The setup is journalled as creating
+// before its first object and created after its last. Last, it applies
+// the worker pool deployment root with the inputs' deployment object, the
+// cluster output as cluster_stage, the deployment's public URL as the
+// server the controller dials, the release's module revision and
+// artifacts, and each Managed pool's onboarded account and run space, and
+// holds the hosting output to the run, the cluster stage, the release and
+// the requested pools before it journals the inventory.
+//
 // Preflight is the managed cloud platform's preflight: Review runs every
 // check of a run before anything billable is applied and reports every
 // problem at once, never skipping a cloud. It checks that the hosting
@@ -82,6 +108,14 @@
 // deployment's public URL and Dex's issuer over HTTPS with the system's
 // roots.
 //
+// attachPools writes each worker pool cloud's stages and
+// <cloud>/kubeconfig.json, readable by its owner alone, below the run
+// directory, and reads the onboarded controller key from onboarding/. It
+// reaches each cluster's API over TLS and runs kubectl through Kube, each
+// Secret on standard input alone, so no key reaches a command line, the
+// journal or a file. It records each cloud's cluster, inventory and setup
+// in the journal.
+//
 // Preflight reads the environment.yaml of the run's hosting environment,
 // the private inputs files and worker-artifacts.json its Settings name,
 // the checkout's HEAD through git, and the prerequisites' variables
@@ -100,7 +134,8 @@
 // runner of Terraform and Docker, evidence for private files and
 // redaction, deployedserver for the lab's Dex client and user and the
 // server's callback, password for the in-process hashes, onboard for
-// readiness and onboarding, and stages for the hosting stage;
+// readiness and onboarding, stages for the hosting and worker stages, and
+// kube for the worker clusters' kubeconfig and kubectl;
 // inputs, provider, terraform, journal and acceptancerun for preflight's
 // checks, hostedvcsproviders/github for the lease comparison, and
 // test/lab/githubapp and test/lab/capabilityprofile for the App and the

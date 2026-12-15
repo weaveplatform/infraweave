@@ -53,7 +53,7 @@ var (
 	deploymentReserved = []string{"ownership", "cloud", "cluster_stage", "server", "module_revision", "artifacts"}
 	// managedPoolReserved are a Managed pool's fields onboarding supplies:
 	// the account the controller compares with its management key's, and
-	// its top space.
+	// the run space the pool serves.
 	managedPoolReserved = []string{"account", "space"}
 )
 

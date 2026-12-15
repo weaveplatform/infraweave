@@ -65,6 +65,11 @@ type Platform struct {
 	// Onboarder waits for, onboards and offboards the hosting deployment;
 	// nil is the onboard package.
 	Onboarder Onboarder
+	// Kube starts kubectl against each worker cluster; nil is Commands.
+	Kube command.Runner
+	// ClusterReachBound bounds the wait for a verified TLS handshake with
+	// each worker cluster's API; zero is ClusterReachBound.
+	ClusterReachBound time.Duration
 }
 
 // The defaults of the Platform's bounds.
