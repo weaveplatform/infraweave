@@ -86,6 +86,7 @@ func skippable(t *testing.T, raw string) map[string]bool {
 }
 
 func TestUnitOutputsFollowTheContract(t *testing.T) {
+	t.Parallel()
 	one := nothingPlan()
 	one.Features.ParallelJobPartitions = selects("core")
 	one.Go.Tests = Tests{Mode: TestsAll, Packages: []string{"./..."}, Systems: []string{"linux", "darwin", "windows"}, Acceptance: true, Reasons: []string{"changed"}}
@@ -174,6 +175,7 @@ func TestUnitOutputsFollowTheContract(t *testing.T) {
 // Only plan and the docs check run on every pull request: a gate job added
 // without an output would run on a documentation-only pull request too.
 func TestUnitOnlyThePlanAndTheDocsCheckAlwaysRun(t *testing.T) {
+	t.Parallel()
 	var always []string
 	for _, g := range GateJobs {
 		if g.Output == "" {
@@ -186,6 +188,7 @@ func TestUnitOnlyThePlanAndTheDocsCheckAlwaysRun(t *testing.T) {
 }
 
 func TestUnitOutputsOfAPlanSelectingEverythingAreAllTrueAndComplete(t *testing.T) {
+	t.Parallel()
 	parts := embedded(t).Placement()
 	p := nothingPlan()
 	p.Everything = &Everything{Rule: RulePath, Detail: "go.mod changed"}
@@ -259,6 +262,7 @@ func TestUnitOutputsRefuseAGateJobWithNoOutput(t *testing.T) {
 }
 
 func TestUnitWriteGitHubOutputRefusesANewline(t *testing.T) {
+	t.Parallel()
 	var b bytes.Buffer
 	if err := WriteGitHubOutput(&b, []Output{{"a", "1"}, {"b", "x"}}); err != nil || b.String() != "a=1\nb=x\n" {
 		t.Errorf("WriteGitHubOutput = %q, %v", b.String(), err)
@@ -271,6 +275,7 @@ func TestUnitWriteGitHubOutputRefusesANewline(t *testing.T) {
 }
 
 func TestUnitGitHubSummaryPrintsEverySection(t *testing.T) {
+	t.Parallel()
 	p := nothingPlan()
 	maps := "abc123"
 	p.Maps = &maps
@@ -327,6 +332,7 @@ func TestUnitGitHubSummaryPrintsEverySection(t *testing.T) {
 }
 
 func TestUnitGateExpressionNamesEveryGateJob(t *testing.T) {
+	t.Parallel()
 	expr := GateExpression()
 	if !strings.HasPrefix(expr, "!(") || !strings.HasSuffix(expr, ")") {
 		t.Fatalf("expression %q", expr)
@@ -381,6 +387,7 @@ func storedPlan(t *testing.T, p *Plan) string {
 }
 
 func TestUnitPlanReadRendersAStoredPlan(t *testing.T) {
+	t.Parallel()
 	p := nothingPlan()
 	p.Features.ParallelJobPartitions = selects("core")
 	file := storedPlan(t, p)
@@ -402,6 +409,7 @@ func TestUnitPlanReadRendersAStoredPlan(t *testing.T) {
 }
 
 func TestUnitPlanReadRefusesPlanningFlags(t *testing.T) {
+	t.Parallel()
 	file := storedPlan(t, nothingPlan())
 	for _, flag := range []string{"base", "head", "maps", "explain"} {
 		_, err := runRead(t, "--read", file, "--"+flag, "x")

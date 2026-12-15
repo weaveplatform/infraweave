@@ -16,6 +16,7 @@ import (
 // so a change to it selects what runs on it; only the managed cloud
 // platform, which a pull request never runs, has none.
 func TestUnitEveryRegisteredInfrastructureNamesItsPackage(t *testing.T) {
+	t.Parallel()
 	packages := repofiles.FS(t, platformsDir)
 	for infrastructure, name := range infrastructurePackages {
 		if info, err := fs.Stat(packages, name); err != nil || !info.IsDir() {
@@ -30,6 +31,7 @@ func TestUnitEveryRegisteredInfrastructureNamesItsPackage(t *testing.T) {
 }
 
 func TestUnitAnInfrastructureWithoutAPackageFailsThePlan(t *testing.T) {
+	t.Parallel()
 	s := &selected{labPackages: map[string][]cause{}}
 	_, err := s.infrastructureCauses(capabilityprofile.InfrastructureManagedCloudPlatform)
 	if !errors.Is(err, ErrUnknownInfrastructure) {
@@ -40,6 +42,7 @@ func TestUnitAnInfrastructureWithoutAPackageFailsThePlan(t *testing.T) {
 // Every infrastructure, the managed cloud platform included, has a package
 // directory a scheduled run's inputs start from; an unknown one fails.
 func TestUnitEveryInfrastructureHasAPackageDirectory(t *testing.T) {
+	t.Parallel()
 	packages := repofiles.FS(t, ".")
 	for _, infrastructure := range capabilityprofile.Infrastructures {
 		dir, err := InfrastructurePackageDir(infrastructure)
@@ -59,6 +62,7 @@ func TestUnitEveryInfrastructureHasAPackageDirectory(t *testing.T) {
 // The feature files a capability profile runs are those its placement
 // group places, as repository paths.
 func TestUnitFeaturesRunByAPlacedCapabilityProfile(t *testing.T) {
+	t.Parallel()
 	c, err := catalog(t)
 	if err != nil {
 		t.Fatal(err)

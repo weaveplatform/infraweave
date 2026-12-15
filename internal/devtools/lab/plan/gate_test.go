@@ -36,6 +36,7 @@ const gone = "\x00gone"
 // workflows and composite actions included. What it cannot read counts as
 // used by the gate.
 func TestUnitGateFilesFollowsUses(t *testing.T) {
+	t.Parallel()
 	all := []string{".github/workflows/gate.yml", ".github/workflows/other.yml", ".github/workflows/reusable.yml"}
 	for name, c := range map[string]struct {
 		changed   []string
@@ -138,6 +139,7 @@ func TestUnitGateFilesFollowsUses(t *testing.T) {
 // A workflow that cannot be read fails gateFiles, which the plan turns
 // into everything; a change outside .github reads nothing.
 func TestUnitGateFilesFailsOnAnUnreadableWorkflow(t *testing.T) {
+	t.Parallel()
 	broken := errors.New("disk")
 	read := func(p string) ([]byte, error) {
 		if p == ".github/workflows/gate.yml" {
@@ -169,6 +171,7 @@ func TestUnitGateFilesFailsOnAnUnreadableWorkflow(t *testing.T) {
 // In the repository, the gate workflow and the actions it uses are gate
 // files, and the scheduled VCS workflow is not.
 func TestUnitGateFilesOfTheRepository(t *testing.T) {
+	t.Parallel()
 	entries, err := fs.ReadDir(repofiles.FS(t, workflowsDir), ".")
 	if err != nil {
 		t.Fatal(err)

@@ -14,6 +14,7 @@ import (
 )
 
 func TestUnitClassOf(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		changed []string
 		want    string
@@ -101,6 +102,7 @@ func planWithMaps(t *testing.T, maps string, change func(t *testing.T, dir strin
 // feature, no capability profile and no check, and the run records
 // nothing: the docs check, which always runs, is all it runs.
 func TestUnitPlanSelectsNothingForDocumentation(t *testing.T) {
+	t.Parallel()
 	maps := readMaps(t, map[string]selection.Source{
 		"internal/docscheck": {Files: []string{}, Dirs: []string{}},
 		"internal/top":       {Files: []string{"docs/data.json"}, Dirs: []string{}},
@@ -144,6 +146,7 @@ func TestUnitPlanSelectsNothingForDocumentation(t *testing.T) {
 // every package on every system. The unsafe direction is a reading
 // package left out, or a change to Go code narrowed to readers.
 func TestUnitPlanRunsOnlyThePackagesThatReadAChangedFile(t *testing.T) {
+	t.Parallel()
 	maps := readMaps(t, map[string]selection.Source{
 		"internal/docscheck": {Files: []string{}, Dirs: []string{"docs/diagrams"}},
 		"internal/top":       {Files: []string{"docs/data.json"}, Dirs: []string{}},
