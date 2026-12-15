@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -18,6 +19,8 @@ type Settings struct {
 	SecretFile string `mapstructure:"secret-file"`
 	// JournalDirectory holds the cleanup journals app restore resumes.
 	JournalDirectory string `mapstructure:"journal-directory"`
+	// Parked parks the App's hook without a journal.
+	Parked bool `mapstructure:"parked"`
 }
 
 // NewCommand returns the app command and its secret, check and restore
@@ -83,21 +86,30 @@ func NewCommand(load func(*cobra.Command) (Settings, error), getenv func(string)
 	}
 	restore := &cobra.Command{
 		Use:   "restore",
-		Short: "Restore the App hook of every cleanup journal a failed run left",
+		Short: "Restore the App hook of every cleanup journal a failed run left, or park it",
 		Long: "restore reads every hook cleanup journal in --journal-directory and, through the\n" +
 			"GitHub API with the App's JWT, points the App's hook back where the journal says\n" +
 			"it was, verifying every property it changed. It reads the App ID and key from\n" +
 			labrepo.EnvUser + " and " + labrepo.EnvToken + ", and fails naming every hook it cannot\n" +
-			"restore. A directory without journals restores nothing and needs no credential.",
-		Example: "  infraweave-lab app restore --journal-directory test/acceptance/out/lab/vcs/hooks",
-		Args:    cobra.NoArgs,
+			"restore. A directory without journals restores nothing and needs no credential.\n\n" +
+			"restore --parked parks the hook when no journal survives, such as after a cloud\n" +
+			"run's machine died: it points the hook of the App in " + githubapp.EnvAppID + " and\n" +
+			githubapp.EnvAppKey + " at " + githubapp.EnvParkedURL + " and reads it back. Exactly one\n" +
+			"of --journal-directory and --parked is given.",
+		Example: "  infraweave-lab app restore --journal-directory test/acceptance/out/lab/vcs/hooks\n" +
+			"  " + githubapp.EnvAppID + "=<app id> " + githubapp.EnvAppKey + "=\"$(cat app.pem)\" \\\n" +
+			"    " + githubapp.EnvParkedURL + "=<parked url> infraweave-lab app restore --parked",
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)
 			if err != nil {
 				return err
 			}
-			if s.JournalDirectory == "" {
-				return fmt.Errorf("%w: --journal-directory is required", githubapp.ErrHook)
+			if (s.JournalDirectory == "") == !s.Parked {
+				return fmt.Errorf("%w: give exactly one of --journal-directory and --parked", githubapp.ErrHook)
+			}
+			if s.Parked {
+				return scrub(getenv, park(cmd.Context(), getenv, hooks))
 			}
 			return scrub(getenv, githubapp.RestoreAll(cmd.Context(), s.JournalDirectory, hooks, getenv(labrepo.EnvUser), []byte(getenv(labrepo.EnvToken))))
 		},
@@ -105,9 +117,17 @@ func NewCommand(load func(*cobra.Command) (Settings, error), getenv func(string)
 	restore.Flags().String("journal-directory", "", "Private directory of the hook cleanup journals a hosted-vcs-providers run writes.\n"+
 		"Values: the run's hook journal directory, which the manifest's vcs.hookJournals\n"+
 		"names.\n"+
-		"Default: none; it is required.\n"+
+		"Default: none; restore needs it or --parked.\n"+
 		"When: after a github run on hosted-vcs-providers that failed, so the hook returns\n"+
 		"to its parked URL.")
+	restore.Flags().Bool("parked", false, "Park the App's hook at its parked URL without a journal, reading it back.\n"+
+		"Values: true or false. The App is the one "+githubapp.EnvAppID+", "+githubapp.EnvAppKey+" and\n"+
+		githubapp.EnvParkedURL+" describe; for a cloud run, its hosting environment's.\n"+
+		"Default: false: restore from --journal-directory.\n"+
+		"When: a run's machine died, its journals are gone, and no run of the same hosting\n"+
+		"environment is in flight: parking the hook under a live run sends that run's\n"+
+		"deliveries to the parked URL. Each hosting environment has its own App, so runs of\n"+
+		"the others do not matter.")
 	cmd.AddCommand(secret, check, restore)
 	return cmd
 }
@@ -127,4 +147,22 @@ func scrub(getenv func(string) string, err error) error {
 		}
 	}
 	return r.ScrubError(err) //nolint:wrapcheck // the message is err's, scrubbed
+}
+
+// park parks the hook of the App getenv names at its parked URL.
+func park(ctx context.Context, getenv func(string) string, hooks githubapp.Hooks) error {
+	for _, name := range []string{githubapp.EnvAppID, githubapp.EnvAppKey, githubapp.EnvParkedURL} {
+		if getenv(name) == "" {
+			return fmt.Errorf("%w: %s is not set", githubapp.ErrHook, name)
+		}
+	}
+	parked, err := githubapp.ParkingConfig(getenv(githubapp.EnvParkedURL))
+	if err != nil {
+		return fmt.Errorf("%s: %w", githubapp.EnvParkedURL, err)
+	}
+	client, err := hooks(getenv(githubapp.EnvAppID), []byte(getenv(githubapp.EnvAppKey)))
+	if err != nil {
+		return err //nolint:wrapcheck // the hook client names the failure
+	}
+	return githubapp.Park(ctx, client, parked) //nolint:wrapcheck // Park names the failure
 }

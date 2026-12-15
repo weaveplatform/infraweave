@@ -2,11 +2,12 @@
 // applied from a private directory that holds the stage's provider data,
 // variables, saved plan, log and, on the local backend, its state. Init
 // initializes the root against the local backend or a remote backend's
-// configuration without changing its lock file, and refuses, on the local
-// backend, a root that declares no backend "local" block, whose state
-// Terraform would keep outside the stage's directory; Plan writes the
-// variables and a saved plan; Apply applies exactly that plan, refusing
-// one that changed since; PlanSummary names what the plan changes,
+// configuration without changing its lock file, and refuses a root that
+// declares no backend block of the stage's type: on the local backend
+// one whose state Terraform would keep outside the stage's directory,
+// and on a remote backend one of another type than its BackendType;
+// Plan writes the variables and a saved plan; Apply applies exactly that
+// plan, refusing one that changed since; PlanSummary names what the plan changes,
 // redacted, and no value; Output reads an output and Outputs every
 // output, keeping the values out of the log; Up runs them in order with
 // the stage's progress lines, writing the variables file before init and

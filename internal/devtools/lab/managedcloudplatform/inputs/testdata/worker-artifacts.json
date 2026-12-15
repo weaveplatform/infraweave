@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "kind": "worker-artifacts",
+  "version": "0.0.0-main.0123456789ab",
+  "revision": "0123456789abcdef0123456789abcdef01234567",
+  "controller_image": "ghcr.io/weaveplatform/fixture@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "bootstrap_image": "ghcr.io/weaveplatform/fixture@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "platforms": ["linux/amd64", "linux/arm64"],
+  "binaries": {},
+  "fips": {},
+  "runner_images": {"terraform": "ghcr.io/weaveplatform/fixture@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+  "chart": {
+    "source": "oci://ghcr.io/weaveplatform/charts/infraweave-workers",
+    "version": "0.0.0-main.0123456789ab",
+    "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "sha256": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "signature": {"identity": "worker-artifacts.yml", "issuer": "https://token.actions.githubusercontent.com"}
+}

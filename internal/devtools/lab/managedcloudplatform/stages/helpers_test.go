@@ -265,7 +265,7 @@ func (r *run) variables(st Stage) map[string]any {
 	if st.Role == capabilityprofile.RootHostingDeployment {
 		return map[string]any{
 			"ownership": ownership, "provider_name": "fake", "domain_name": "lab.example.test",
-			"operator_keys": []string{}, "idp": map[string]any{}, "idp_image": "dex", "image": "server",
+			"operator_keys": []string{}, "image": "server",
 		}
 	}
 	return map[string]any{

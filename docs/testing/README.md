@@ -21,17 +21,15 @@ a gap deletes its row, under the done rule in
 
 | Component | Target | Today | Closed by |
 |---|---|---|---|
-| Cloud hosting environments | `infraweave-lab run --hosting-environment aws\|azure\|gcp` provisions one deployment and three worker clusters and runs every capability profile | no runnable entry point | CLOUD-01 (#1196) to CLOUD-16 (#1259), CLOUD-23 (#1277), CLOUD-24 (#1278), CLOUD-25 (#1279) |
+| Cloud hosting environments | `infraweave-lab run --hosting-environment aws\|azure\|gcp` provisions one deployment and three worker clusters and runs every capability profile | each cloud hosting environment's `environment.yaml` describes its deployment; nothing runs it until CLOUD-15 (#1258) registers the provisioned test infrastructure | CLOUD-02 (#1209) to CLOUD-16 (#1259), CLOUD-23 (#1277), CLOUD-24 (#1278), CLOUD-25 (#1279) |
 | `object-storage-drivers` | through `infraweave-lab`, weekly-if-changed, one approval per run | `objectstore-cloud.yml` runs `go test -run '^TestE2E…Cloud$'` directly on a nightly cron | CLOUD-17a (#1225), CLOUD-22b (#1276) | <!-- vocabulary:allow -->
 | `key-encryption-keys` | each cloud's KMS and signer `TestE2E…Live` tests run with the hosting environment | no CI path | SAFETY-10 (#1254), CLOUD-17b (#1260) |
 | `cross-cloud-workers` | proven on three clouds, a disrupted cloud's work never rerouted | not run | CLOUD-18a (#1261) to CLOUD-18d (#1265) |
 | `deployed-server-journeys`, `vcs-provider-integration` on the clouds | run against the cloud deployment; gitlab through a group on gitlab.com | local-machine only | CLOUD-19a (#1266) to CLOUD-19c (#1268), CLOUD-20 (#1269) |
 | `cloud-credential-federation` | all 27 combinations (three credential issuing paths × three worker pool clouds × three run deploys into clouds) proven; none excluded | not built | FEDERATION-01 (#1281) to FEDERATION-13 (#1288) |
 | Cloud coverage | cloud runs feed `main`'s baseline | none collected; the `-cover` server and worker images a cloud deployment runs come from a preview publication of `server-image.yml` and `worker-artifacts.yml`, and `images.json` in each run's artifact names them | CLOUD-21a (#1270) to CLOUD-21e (#1274) |
-| One-time roots | remote, locked state; `gcp` directories, state keys, secrets and identifiers | local state for some roots; `google` names | CLOUD-09a (#1202), CLOUD-09b (#1208), CLOUD-27a (#1184), CLOUD-27b (#1226) | <!-- vocabulary:allow -->
 | Cleanup without a human | reaper every two hours; budget alerts (50 USD a month on each cloud, 15 USD a day on aws) | the `budget-alerts/<cloud>` roots; no reaper | SAFETY-04 (#1203) to SAFETY-08 (#1222) |
 | Next-PostgreSQL, stress and upstream release index runs | catalogue rows not settled (owner decision 12) | jobs `postgres-next` and `stress` of `nightly.yml`; `vendors-upstream.yml` | a later ticket |
-| Python in test tooling | none outside the allowlist, which a test guards | only the allowlist's `deploy/images/runner-ansible/` and `deploy/images/tests/pulumi.py`; no test guards it | IMAGES-10 (#1250) |
 
 ## Names today and their targets
 
@@ -209,7 +207,9 @@ runs the same command locally.
   `provisionedTestInfrastructure` (`local-testcontainers`,
   `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`,
   `managed-cloud-platform` or `bootstrapped-cloud-resources`) and the
-  Terraform roots it applies, `terraformRoots`. A capability profile whose
+  Terraform roots it applies, `terraformRoots`; a `managed-cloud-platform`
+  capability profile applies the roots of its hosting environment's
+  `environment.yaml`. A capability profile whose
   infrastructure runs on the runner (`local-testcontainers`,
   `local-docker-services` or `local-k3s-cluster`) is selected when it
   runs a changed feature file, or when its capability profile file, its
@@ -334,6 +334,26 @@ selects it; no path joins a map. Each confirmed miss opens a
 the open one. Nothing reruns on
 a schedule to look for misses.
 
+**A scheduled run decides from its capability profile file.** A
+capability profile that never runs on a pull request runs on its
+schedule only when one of its inputs changed since its last pass on
+`main`; a run from another branch, such as a `cloud-run/` branch, is
+never that pass. `infraweave-lab changed --hosting-environment <name>
+--capability-profile <name>` derives the inputs, so no workflow lists
+them: the capability profile's files (its YAML, its hosting
+environment's `environment.yaml` and the gherkin placement), its
+Terraform roots and the local modules they source, the feature files it
+runs, what its test binaries, its provisioned test infrastructure's
+packages and the binaries it runs link, `go.mod` and `go.sum`, and what
+`main` recorded its test binaries reading. Each reason names the changed
+path and the rule that derived it. The rules over-select: a change to
+anything a shipped binary links runs the job, so "if changed" means that
+nothing that ships and nothing that tests it changed. `ci.Check`'s
+`scheduled-derived` rule holds every scheduled `changed` step to the
+form; only postgres-next, stress and `vendors-upstream`, which have no
+capability profile file, list their inputs by hand. The rules are in
+[infraweave-lab.md](infraweave-lab.md#infraweave-lab-changed).
+
 ## The gate
 
 A pull request's run is the only gating run. `main` has no ruleset, so
@@ -448,6 +468,28 @@ only when `Quality gate` and `✅ Validate PR Title` have passed on
 `pull_request`, and only by squash: `✅ Validate PR Title` checks the
 title, which the squash commit takes.
 
+## Python allowlist
+
+Python runs only where a runner image needs it.
+`pythonallowlist.TestUnitTheRepositoryKeepsThePythonAllowlist`
+(`internal/devtools/pythonallowlist`), a Go unit test, reads every tracked
+file and fails on a Python source file, a `requirements*.txt` or
+`requirements*.in` file, or a line that starts Python or pip,
+sets up Python in a workflow or has Dependabot keep pip pins, outside the
+allowlist that `Default` in that package holds, each entry with its
+reason. It also fails on an entry that no longer allows anything, so the
+pull request that removes the last use of an entry deletes the entry.
+
+Python source and requirements files are allowed in
+`deploy/images/runner-ansible/`, whose callback plugin Ansible loads, and
+`deploy/images/tests/pulumi.py`, the program the Pulumi runner image's
+contract runs. Lines that start Python or pip are allowed in
+`deploy/images/runner-ansible/`, `deploy/images/runner-pulumi/Dockerfile`,
+`deploy/images/tests/pulumi.sh`, `test/fixtures/vendor-documents/ansible/`,
+`docs/research/`, the image build diagram's scim2-cli tile,
+`internal/devtools/image/runnerimage/ansiblelock.go` and the guard's own
+package.
+
 ## What runs where
 
 A capability profile file's `runTriggerCadence` (`pull-request`,
@@ -490,8 +532,9 @@ request runs is the plan's decision alone.
 - **Nightly.** Only what pull requests never run: the VCS providers
   (`vcs-provider-integration.yml`), the newest tool releases (`vendors-upstream.yml`) and
   postgres-next (`nightly.yml`). Each starts only when something it
-  covers changed since its last pass, and otherwise reports that it had
-  nothing to run. The VCS providers' run feeds `main`'s coverage
+  covers changed since its last pass on `main`, and otherwise reports
+  that it had nothing to run. What the VCS providers cover is derived
+  from their capability profile file; the other two list it by hand. The VCS providers' run feeds `main`'s coverage
   baseline.
 - **Weekly, before each release, and on dispatch.** The cloud hosting
   environments' capability profiles: `object-storage-drivers`,
@@ -499,8 +542,8 @@ request runs is the plan's decision alone.
   `cross-cloud-workers`, and `deployed-server-journeys` and
   `vcs-provider-integration` on the clouds. "Approved" means a maintainer
   approves the run once in its GitHub environment. The weekly run is
-  skipped when nothing a capability profile covers changed since its last
-  pass; a pre-release or dispatched run always runs. Before a release a
+  skipped when no input its capability profile file derives changed
+  since its last pass on `main`; a pre-release or dispatched run always runs. Before a release a
   maintainer dispatches them on `main`; each run posts the commit status
   `cloud/<capability profile>` on the commit it tested, and a
   `release-check` job, not built yet, holds release-please's pull request

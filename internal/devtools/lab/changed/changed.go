@@ -16,10 +16,14 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 // ErrSettings is returned for settings that name no workflow, no job or
-// nothing the job covers, or a path pattern that does not parse.
+// nothing the job covers, a path pattern that does not parse, or a
+// capability profile beside hand-listed inputs.
 var ErrSettings = errors.New("changed settings")
 
 // Branch is the branch whose runs count as a job's passes.
@@ -33,6 +37,9 @@ const Window = 100
 // tested: inputs-<job>.
 const InputsPrefix = "inputs-"
 
+// DefaultKey is the output name the decision is appended under.
+const DefaultKey = "run"
+
 // Settings are changed's settings, the changed section of
 // infraweave-lab's configuration.
 type Settings struct {
@@ -42,6 +49,12 @@ type Settings struct {
 	// Job is the job's name; a matrix job's legs, named the job's name
 	// and a space and more, count as the job.
 	Job string `mapstructure:"job"`
+	// HostingEnvironment and CapabilityProfile name the capability
+	// profile whose inputs the catalogue, the import graph and main's
+	// recorded reads give, in place of hand-listed packages, paths and
+	// parallel job partitions. They come together or not at all.
+	HostingEnvironment string `mapstructure:"hosting-environment"`
+	CapabilityProfile  string `mapstructure:"capability-profile"`
 	// Packages are go list patterns: a change to a file of a main-module
 	// package they or their tests depend on counts.
 	Packages []string `mapstructure:"packages"`
@@ -56,9 +69,11 @@ type Settings struct {
 	// such as the release indexes it reads; it counts when it differs from
 	// the file the last pass uploaded as inputs-<job>.
 	Inputs string `mapstructure:"inputs"`
-	// Output is a file the decision is appended to as run=<true|false>
+	// Output is a file the decision is appended to as <key>=<true|false>
 	// and last-pass=<commit>, such as $GITHUB_OUTPUT; empty writes none.
 	Output string `mapstructure:"output"`
+	// Key is the output name of the decision; empty is DefaultKey.
+	Key string `mapstructure:"key"`
 }
 
 // GH runs gh with args in the repository and returns its standard output.
@@ -80,16 +95,28 @@ type Tools struct {
 	Git  Git
 	Go   Go
 	Plan Plan
+	// Catalog is the capability profile catalogue of the checkout.
+	Catalog func() (*capabilityprofile.Catalog, error)
+	// Graph is the checkout's import graph.
+	Graph func(ctx context.Context) (*graph.Graph, error)
+	// Checkout is the repository's root directory.
+	Checkout func() (string, error)
+	// Reads are main's recorded reads, those of the newest first-parent
+	// commit of HEAD that has a record.
+	Reads func(ctx context.Context) (*selection.Maps, error)
 	// RunID is the run deciding, GITHUB_RUN_ID, which is never its own
 	// last pass; empty outside Actions.
 	RunID string
 }
 
-// Pass is the run in which the job last passed.
+// Pass is the commit at which the job last passed and, when a workflow
+// run is that pass, the run. No derived rule reads a run's artifacts, so
+// a pass without a run decides every capability profile; only --inputs
+// needs the run.
 type Pass struct {
-	Run    int64  `json:"id"`
-	Commit string `json:"head_sha"` //nolint:tagliatelle // GitHub's field
-	URL    string `json:"html_url"` //nolint:tagliatelle // GitHub's field
+	Commit string
+	Run    int64
+	URL    string
 }
 
 // Decision is whether the job has something to run, and why.
@@ -101,13 +128,28 @@ type Decision struct {
 	Reasons []string
 }
 
-// check holds s to naming a workflow, a job and something the job covers.
+// derived reports whether s names a capability profile.
+func (s Settings) derived() bool { return s.HostingEnvironment != "" || s.CapabilityProfile != "" }
+
+// check holds s to naming a workflow, a job and something the job covers:
+// a capability profile, whose inputs are derived, or hand-listed ones.
 func (s Settings) check() error {
 	if s.Workflow == "" || s.Job == "" {
 		return fmt.Errorf("%w: --workflow and --job are required", ErrSettings)
 	}
+	if s.derived() {
+		if s.HostingEnvironment == "" || s.CapabilityProfile == "" {
+			return fmt.Errorf("%w: --hosting-environment and --capability-profile come together", ErrSettings)
+		}
+		if len(s.Packages) > 0 || len(s.Paths) > 0 || len(s.ParallelJobPartitions) > 0 {
+			return fmt.Errorf("%w: --capability-profile %s/%s derives its inputs; --packages, --paths and --parallel-job-partitions list them by hand",
+				ErrSettings, s.HostingEnvironment, s.CapabilityProfile)
+		}
+		return nil
+	}
 	if len(s.Packages) == 0 && len(s.Paths) == 0 && len(s.ParallelJobPartitions) == 0 && s.Inputs == "" {
-		return fmt.Errorf("%w: name what %s covers with --packages, --paths, --parallel-job-partitions or --inputs", ErrSettings, s.Job)
+		return fmt.Errorf("%w: name what %s covers with --hosting-environment and --capability-profile, or with --packages, --paths, --parallel-job-partitions or --inputs",
+			ErrSettings, s.Job)
 	}
 	for _, p := range s.Paths {
 		if _, err := path.Match(strings.TrimSuffix(p, "/"), ""); err != nil || p == "" || path.IsAbs(p) {
@@ -117,12 +159,10 @@ func (s Settings) check() error {
 	return nil
 }
 
-// Decide finds the job's last pass and reports whether anything s names
-// changed since. Whatever it cannot establish counts as a change, so the
-// job runs rather than skips: no pass among the newest Window runs, a gh,
-// git or go failure, or a pass whose commit the checkout lacks. Only
-// settings that name nothing to compare fail it.
-func Decide(ctx context.Context, s Settings, t Tools) (Decision, error) {
+// Run finds the job's last pass in the workflow's runs and decides from
+// it. A last pass that cannot be looked up counts as none, so the job
+// runs; only settings that name nothing to compare fail it.
+func Run(ctx context.Context, s Settings, t Tools) (Decision, error) {
 	if err := s.check(); err != nil {
 		return Decision{}, err
 	}
@@ -133,7 +173,19 @@ func Decide(ctx context.Context, s Settings, t Tools) (Decision, error) {
 	if pass == nil {
 		return Decision{Run: true, Reasons: []string{fmt.Sprintf("none of the newest %d completed runs of %s on %s passed it", Window, s.Workflow, Branch)}}, nil
 	}
-	d := Decision{Pass: pass}
+	return Decide(ctx, s, *pass, t)
+}
+
+// Decide reports whether anything s names changed since pass. Whatever it
+// cannot establish counts as a change, so the job runs rather than skips:
+// a gh, git or go failure, inputs that cannot be derived, or a pass whose
+// commit the checkout lacks. Only settings that name nothing to compare
+// fail it.
+func Decide(ctx context.Context, s Settings, pass Pass, t Tools) (Decision, error) {
+	if err := s.check(); err != nil {
+		return Decision{}, err
+	}
+	d := Decision{Pass: &pass}
 	if _, err := t.Git(ctx, "cat-file", "-e", pass.Commit+"^{commit}"); err != nil {
 		d.Reasons = append(d.Reasons, fmt.Sprintf("the checkout lacks its last pass's commit %s: %v", pass.Commit, err))
 		d.Run = true
@@ -146,6 +198,9 @@ func Decide(ctx context.Context, s Settings, t Tools) (Decision, error) {
 		return d, nil
 	}
 	paths := split(changed)
+	if s.derived() {
+		d.Reasons = append(d.Reasons, matchDerived(ctx, s, t, paths)...)
+	}
 	d.Reasons = append(d.Reasons, matchPaths(s.Paths, paths)...)
 	if len(s.Packages) > 0 {
 		d.Reasons = append(d.Reasons, matchPackages(ctx, t.Go, s.Packages, paths)...)
@@ -162,7 +217,10 @@ func Decide(ctx context.Context, s Settings, t Tools) (Decision, error) {
 
 // LastPass returns the newest of the workflow's newest Window completed
 // runs on Branch, other than runID, in which every job named job, or a
-// matrix leg of it, concluded success, and nil when none did.
+// matrix leg of it, concluded success, and nil when none did. A returned
+// run of another head branch, such as a cloud-run/ branch's, is never a
+// pass: it proved a fix before it merged, and main's own last pass still
+// stands.
 func LastPass(ctx context.Context, gh GH, workflow, job, runID string) (*Pass, error) {
 	out, err := gh(ctx, "api", "--method", "GET", "repos/{owner}/{repo}/actions/workflows/"+workflow+"/runs",
 		"-f", "branch="+Branch, "-f", "status=completed", "-f", "per_page="+strconv.Itoa(Window))
@@ -170,18 +228,23 @@ func LastPass(ctx context.Context, gh GH, workflow, job, runID string) (*Pass, e
 		return nil, fmt.Errorf("list the runs of %s: %w", workflow, err)
 	}
 	var runs struct {
-		Runs []Pass `json:"workflow_runs"` //nolint:tagliatelle // GitHub's field
+		Runs []struct {
+			ID         int64  `json:"id"`
+			HeadSHA    string `json:"head_sha"`    //nolint:tagliatelle // GitHub's field
+			HTMLURL    string `json:"html_url"`    //nolint:tagliatelle // GitHub's field
+			HeadBranch string `json:"head_branch"` //nolint:tagliatelle // GitHub's field
+		} `json:"workflow_runs"` //nolint:tagliatelle // GitHub's field
 	}
 	if err := json.Unmarshal(out, &runs); err != nil {
 		return nil, fmt.Errorf("the runs of %s: %w", workflow, err)
 	}
 	for _, r := range runs.Runs {
-		if strconv.FormatInt(r.Run, 10) == runID {
+		if strconv.FormatInt(r.ID, 10) == runID || r.HeadBranch != Branch {
 			continue
 		}
-		out, err := gh(ctx, "api", "--method", "GET", fmt.Sprintf("repos/{owner}/{repo}/actions/runs/%d/jobs", r.Run), "-f", "per_page=100")
+		out, err := gh(ctx, "api", "--method", "GET", fmt.Sprintf("repos/{owner}/{repo}/actions/runs/%d/jobs", r.ID), "-f", "per_page=100")
 		if err != nil {
-			return nil, fmt.Errorf("list the jobs of run %d: %w", r.Run, err)
+			return nil, fmt.Errorf("list the jobs of run %d: %w", r.ID, err)
 		}
 		var jobs struct {
 			Jobs []struct {
@@ -190,7 +253,7 @@ func LastPass(ctx context.Context, gh GH, workflow, job, runID string) (*Pass, e
 			} `json:"jobs"`
 		}
 		if err := json.Unmarshal(out, &jobs); err != nil {
-			return nil, fmt.Errorf("the jobs of run %d: %w", r.Run, err)
+			return nil, fmt.Errorf("the jobs of run %d: %w", r.ID, err)
 		}
 		legs, passed := 0, true
 		for _, j := range jobs.Jobs {
@@ -201,10 +264,86 @@ func LastPass(ctx context.Context, gh GH, workflow, job, runID string) (*Pass, e
 			passed = passed && j.Conclusion == "success"
 		}
 		if legs > 0 && passed {
-			return &r, nil
+			return &Pass{Commit: r.HeadSHA, Run: r.ID, URL: r.HTMLURL}, nil
 		}
 	}
 	return nil, nil //nolint:nilnil // no pass is no error
+}
+
+// matchDerived reports, for each rule, the changed paths that are inputs
+// of the capability profile s names, as Inputs derives them from the
+// checkout. A derivation that cannot be completed counts as a change.
+func matchDerived(ctx context.Context, s Settings, t Tools, changed []string) []string {
+	id := s.HostingEnvironment + "/" + s.CapabilityProfile
+	fail := func(what string, err error) []string {
+		return []string{fmt.Sprintf("the inputs of %s could not be derived: %s: %v", id, what, err)}
+	}
+	c, err := t.Catalog()
+	if err != nil {
+		return fail("the catalogue", err)
+	}
+	def, err := c.Definition(s.HostingEnvironment, s.CapabilityProfile)
+	if err != nil {
+		return fail("the catalogue", err)
+	}
+	g, err := t.Graph(ctx)
+	if err != nil {
+		return fail("the import graph", err)
+	}
+	root, err := t.Checkout()
+	if err != nil {
+		return fail("the checkout", err)
+	}
+	features, err := plan.ReadFeatures(root, c.Placement())
+	if err != nil {
+		return fail("the feature files", err)
+	}
+	reads, err := t.Reads(ctx)
+	if err != nil {
+		return fail("main's recorded reads", err)
+	}
+	in, err := Inputs(c, g, features, os.DirFS(root), def, reads)
+	if err != nil {
+		return fail("the derivation", err)
+	}
+	return in.match(g, changed)
+}
+
+// match reports, rule by rule in the order the rules are numbered, the
+// changed paths that are inputs, naming the first few.
+func (d Derived) match(g *graph.Graph, changed []string) []string {
+	hits := map[string][]string{}
+	hit := func(rules []string, p string) {
+		for _, r := range rules {
+			if !slices.Contains(hits[r], p) {
+				hits[r] = append(hits[r], p)
+			}
+		}
+	}
+	for _, p := range changed {
+		for _, in := range d.Paths {
+			if p == in || strings.HasSuffix(in, "/") && strings.HasPrefix(p, in) {
+				hit(d.rules[in], p)
+			}
+		}
+		if pkg, source := g.Owner(p); pkg != nil {
+			if slices.Contains(d.TestBinaries, pkg.ImportPath) || source && slices.Contains(d.Packages, pkg.ImportPath) {
+				hit(d.rules[pkg.ImportPath], p)
+			}
+		}
+		if slices.Contains(d.Reads.Files, p) || slices.ContainsFunc(d.Reads.Dirs, func(dir string) bool {
+			return dir == selection.RootListing && !strings.Contains(p, "/") || strings.HasPrefix(p, dir+"/")
+		}) {
+			hit([]string{RuleReads}, p)
+		}
+	}
+	var reasons []string
+	for _, r := range []string{RuleFiles, RuleRoots, RuleFeatures, RuleTestBinary, RuleModules, RuleInfrastructure, RuleShipped, RuleImages, RuleReads} {
+		if len(hits[r]) > 0 {
+			reasons = append(reasons, "changed "+sample(hits[r])+" ("+r+")")
+		}
+	}
+	return reasons
 }
 
 // matchPaths reports the changed paths the patterns match.

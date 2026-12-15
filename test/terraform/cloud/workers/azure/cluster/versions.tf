@@ -1,8 +1,8 @@
 terraform {
   required_version = ">= 1.16.0"
 
-  # The lab coordinator supplies an owner-private state path.
-  backend "local" {}
+  # infraweave-lab supplies the bucket, key, region, lock and role at init.
+  backend "s3" {}
 
   required_providers {
     azurerm = {

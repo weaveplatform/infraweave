@@ -100,6 +100,7 @@ infraweave/
 │   │   ├── image/                 infraweave-image: the bake wrapper, images.json, release binaries, smoke
 │   │   │                          tests, registry checks, manifests and the chart; runnerimage/ (recipes,
 │   │   │                          promotion, the upstream refresh) and cli/ (the command tree)
+│   │   ├── pythonallowlist/       the Python allowlist and the test that holds the tree to it
 │   │   └── docscheck/             links, report headers, decision statuses, plan structure ← internal/docscheck
 │   ├── kernel/                    value types shared by domain APIs; parsing only, no I/O
 │   │   ├── ids.go                 ULID, Slug, UUID (Flows)
@@ -392,8 +393,9 @@ every reference.
 | `.github/workflows/objectstore-cloud.yml` | `cloud-hosting-environments.yml`, with `cloud-resource-reaper.yml` beside it |
 
 Python remains only in `deploy/images/runner-ansible/**` and
-`deploy/images/tests/pulumi.py`, which run inside an image; a guard in the
-image tool's tests fails on any other Python file.
+`deploy/images/tests/pulumi.py`, which run inside an image;
+`internal/devtools/pythonallowlist` fails on any other Python file and on
+any line outside its allowlist that starts Python or pip.
 
 ### Package names in the decision records
 

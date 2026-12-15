@@ -27,16 +27,16 @@ var testSecrets = Secrets{
 }
 
 const (
-	testOwner      = "iw-lab-0123456789abcdef0123456789abcdef"
-	operatorJWT    = "op-jwt"
-	sessionName    = "__Host-infraweave_session"
-	requestName    = "__Host-infraweave_oidc"
-	viewerLogin    = "oidc::lab-user"
-	otherLogin     = "oidc::other"
-	authorizeCode  = "c0de"
-	idpRequest     = "req1"
-	failureSecret  = "s3cret in a problem body"
-	runSpaceParent = "lab"
+	testOwner       = "iw-lab-0123456789abcdef0123456789abcdef"
+	operatorJWT     = "op-jwt"
+	sessionName     = "__Host-infraweave_session"
+	requestName     = "__Host-infraweave_oidc"
+	viewerLogin     = "oidc::lab-user"
+	otherLogin      = "oidc::other"
+	authorizeCode   = "c0de"
+	providerRequest = "req1"
+	failureSecret   = "s3cret in a problem body"
+	runSpaceParent  = "lab"
 )
 
 type fakeAccount struct {
@@ -79,7 +79,7 @@ type fake struct {
 	t        *testing.T
 	mu       sync.Mutex
 	platform *httptest.Server
-	idp      *httptest.Server
+	provider *httptest.Server
 
 	orgs     map[string]*fakeOrg
 	accounts map[string]*fakeAccount // by slug, which is unique across the installation
@@ -112,7 +112,7 @@ func newFake(t *testing.T) *fake {
 		fail: map[string]int{},
 	}
 	f.platform = tlsServer(t, f.platformRoutes())
-	f.idp = tlsServer(t, f.idpRoutes())
+	f.provider = tlsServer(t, f.providerRoutes())
 	return f
 }
 
@@ -131,8 +131,8 @@ func tlsServer(t *testing.T, h http.Handler) *httptest.Server {
 func (f *fake) config() Config {
 	pool := x509.NewCertPool()
 	pool.AddCert(f.platform.Certificate())
-	pool.AddCert(f.idp.Certificate())
-	return Config{Platform: Platform{PublicURL: f.platform.URL, Issuer: f.idp.URL}, Secrets: testSecrets, RootCAs: pool}
+	pool.AddCert(f.provider.Certificate())
+	return Config{Platform: Platform{PublicURL: f.platform.URL, Issuer: f.provider.URL}, Secrets: testSecrets, RootCAs: pool}
 }
 
 func (f *fake) next(prefix string) string {
@@ -336,14 +336,14 @@ func (f *fake) oidcCreate(w http.ResponseWriter, r *http.Request) {
 	s := f.session(r)
 	var body map[string]string
 	if s == nil || s.kind != "glass" || !f.writeOrigin(r) || r.Header.Get("Idempotency-Key") == "" || !decodeBody(r, &body) ||
-		body["identityProviderHost"] != f.idp.URL || body["clientId"] != testSecrets.ClientID ||
+		body["identityProviderHost"] != f.provider.URL || body["clientId"] != testSecrets.ClientID ||
 		body["clientCredentials"] != testSecrets.ClientSecret {
 		f.answer(w, http.StatusForbidden, nil)
 		return
 	}
 	f.seq++
 	f.orgs[s.org].provider = ulidOf("PRV", f.seq)
-	f.answer(w, http.StatusCreated, map[string]string{"identityProviderHost": f.idp.URL})
+	f.answer(w, http.StatusCreated, map[string]string{"identityProviderHost": f.provider.URL})
 }
 
 func (f *fake) providers(w http.ResponseWriter, r *http.Request) {
@@ -385,7 +385,7 @@ func (f *fake) signInStart(w http.ResponseWriter, r *http.Request) {
 		"code_challenge": {"challenge"}, "code_challenge_method": {"S256"},
 	}
 	http.SetCookie(w, &http.Cookie{Name: requestName, Value: state, Path: "/", Secure: true})
-	w.Header().Set("Location", f.idp.URL+"/auth?"+query.Encode())
+	w.Header().Set("Location", f.provider.URL+"/auth?"+query.Encode())
 	w.WriteHeader(http.StatusFound)
 }
 
@@ -654,15 +654,15 @@ func (f *fake) keyDelete(w http.ResponseWriter, r *http.Request) {
 	f.answer(w, http.StatusOK, map[string]string{"id": id})
 }
 
-func (f *fake) idpRoutes() http.Handler {
+func (f *fake) providerRoutes() http.Handler {
 	r := chi.NewRouter()
-	r.Use(f.middleware("idp"))
+	r.Use(f.middleware("provider"))
 	r.Get("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
-		f.answer(w, http.StatusOK, map[string]string{"issuer": f.idp.URL})
+		f.answer(w, http.StatusOK, map[string]string{"issuer": f.provider.URL})
 	})
 	r.Get("/auth", func(w http.ResponseWriter, r *http.Request) {
 		f.authorize = r.URL.Query()
-		w.Header().Set("Location", "/auth/local/login?back=&state="+idpRequest)
+		w.Header().Set("Location", "/auth/local/login?back=&state="+providerRequest)
 		w.WriteHeader(http.StatusFound)
 	})
 	r.Get("/auth/local/login", func(w http.ResponseWriter, _ *http.Request) {
@@ -671,19 +671,19 @@ func (f *fake) idpRoutes() http.Handler {
 			_, _ = w.Write([]byte("<html>no form</html>"))
 			return
 		}
-		_, _ = w.Write([]byte(`<html><form method="post" action="/auth/local/login?back=&amp;state=` + idpRequest + `">` +
+		_, _ = w.Write([]byte(`<html><form method="post" action="/auth/local/login?back=&amp;state=` + providerRequest + `">` +
 			`<input name="login"/><input type="password" name="password"/><input type="hidden" name="req" value="` +
-			idpRequest + `"></form><form action="/elsewhere"><input name="other"></form></html>`))
+			providerRequest + `"></form><form action="/elsewhere"><input name="other"></form></html>`))
 	})
 	r.Post("/auth/local/login", func(w http.ResponseWriter, r *http.Request) {
 		if r.ParseForm() != nil || r.PostForm.Get("login") != testSecrets.UserEmail ||
-			r.PostForm.Get("password") != testSecrets.UserPassword || r.PostForm.Get("req") != idpRequest ||
-			r.URL.Query().Get("state") != idpRequest {
+			r.PostForm.Get("password") != testSecrets.UserPassword || r.PostForm.Get("req") != providerRequest ||
+			r.URL.Query().Get("state") != providerRequest {
 			w.Header().Set("Content-Type", "text/html")
 			_, _ = w.Write([]byte("<html>Invalid Email Address and password</html>"))
 			return
 		}
-		w.Header().Set("Location", "/approval?req="+idpRequest)
+		w.Header().Set("Location", "/approval?req="+providerRequest)
 		w.WriteHeader(http.StatusSeeOther)
 	})
 	r.Get("/approval", func(w http.ResponseWriter, _ *http.Request) {

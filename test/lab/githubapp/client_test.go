@@ -80,3 +80,41 @@ func TestUnitAppHooksClientReadsAndPatchesTheAppHook(t *testing.T) {
 		t.Errorf("NewAppHooks = %v", err)
 	}
 }
+
+func TestUnitInstallationReadsTheOrganizationsInstallation(t *testing.T) {
+	var auth []string
+	r := chi.NewRouter()
+	r.Get("/orgs/{org}/installation", func(w http.ResponseWriter, req *http.Request) {
+		auth = append(auth, req.Header.Get("Authorization"))
+		switch chi.URLParam(req, "org") {
+		case "lab":
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": 7, "repository_selection": "selected"})
+		case "elsewhere":
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	})
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+	hooks, err := newAppHooks("42", syntheticKey(t), srv.URL+"/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := hooks.(Installations) //nolint:forcetypeassert // the App client reads installations
+	if found, selection, err := client.Installation(t.Context(), "lab"); err != nil || !found || selection != "selected" {
+		t.Errorf("Installation(lab) = %v, %q, %v", found, selection, err)
+	}
+	if found, _, err := client.Installation(t.Context(), "elsewhere"); err != nil || found {
+		t.Errorf("Installation(elsewhere) = %v, %v; want not installed", found, err)
+	}
+	if _, _, err := client.Installation(t.Context(), "broken"); !errors.Is(err, ErrInstallation) {
+		t.Errorf("Installation(broken) = %v; want ErrInstallation", err)
+	}
+	for _, a := range auth {
+		if !strings.HasPrefix(a, "Bearer ") {
+			t.Errorf("a request carried no App JWT: %q", a)
+		}
+	}
+}

@@ -14,14 +14,18 @@ const (
 	catalogueDir = "test/lab/hosting-environments"
 	// profilePagesDir holds one page per platform capability profile name.
 	profilePagesDir = "docs/testing"
+	// environmentFile is a cloud hosting environment's own file, beside
+	// its capability profile files.
+	environmentFile = "environment.yaml"
 )
 
 // profilePages checks that every capability profile file,
 // <hosting-environment>/<capability-profile>.yaml under the catalogue, has
 // its page, docs/testing/<capability-profile>.md. A capability profile that
 // runs on several hosting environments shares one page. YAML files at the
-// catalogue's root, such as the gherkin placement, are no capability
-// profile. Without the catalogue there is nothing to check.
+// catalogue's root, such as the gherkin placement, and a hosting
+// environment's own environment.yaml are no capability profile. Without the
+// catalogue there is nothing to check.
 func (c *checker) profilePages() error {
 	err := fs.WalkDir(c.repo, catalogueDir, func(p string, d fs.DirEntry, err error) error {
 		switch {
@@ -29,7 +33,8 @@ func (c *checker) profilePages() error {
 			return fs.SkipDir
 		case err != nil:
 			return err
-		case d.IsDir() || path.Ext(p) != ".yaml" || strings.Count(strings.TrimPrefix(p, catalogueDir+"/"), "/") != 1:
+		case d.IsDir() || path.Ext(p) != ".yaml" || path.Base(p) == environmentFile ||
+			strings.Count(strings.TrimPrefix(p, catalogueDir+"/"), "/") != 1:
 			return nil
 		}
 		page := path.Join(profilePagesDir, strings.TrimSuffix(path.Base(p), ".yaml")+".md")

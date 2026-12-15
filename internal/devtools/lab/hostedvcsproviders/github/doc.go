@@ -5,9 +5,12 @@
 // restores.
 //
 // Check requires the App's setup as infraweave-lab app check does and its
-// live hook parked, Sweep pages the organization's repositories, and
-// Remaining reads back the run's two by name. Section hands the scenarios
-// the App's parking, and Restore parks the hook from the run's journals.
+// live hook parked, through Parked: the one comparison of a live hook with
+// its parked configuration, which a cloud run's preflight shares, failing
+// with ParkInstruction, how a person parks it. Sweep pages the
+// organization's repositories, and Remaining reads back the run's two by
+// name. Section hands the scenarios the App's parking, and Restore parks
+// the hook from the run's journals.
 //
 // # Input and output
 //

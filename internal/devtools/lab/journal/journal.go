@@ -3,6 +3,7 @@ package journal
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -75,6 +76,14 @@ func NewOwner() string {
 	// crypto/rand.Read never returns an error.
 	_, _ = rand.Read(b)
 	return "iw-lab-" + hex.EncodeToString(b)
+}
+
+// ShortID is the first 10 hexadecimal digits of the SHA-256 of owner: short
+// enough for a DNS label or a cluster name beside a prefix, and the same
+// on every machine that knows the owner.
+func ShortID(owner string) string {
+	sum := sha256.Sum256([]byte(owner))
+	return hex.EncodeToString(sum[:])[:10]
 }
 
 // CheckOwner returns ErrOwner unless owner matches the owner pattern, so a

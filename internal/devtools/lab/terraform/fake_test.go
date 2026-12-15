@@ -73,7 +73,7 @@ func (f *fake) record(s command.Spec) error {
 			path = v
 		}
 	}
-	if f.recorded == "none" || path == "" {
+	if f.recorded == "none" || (path == "" && f.recorded == "") {
 		return nil
 	}
 	body := f.recorded

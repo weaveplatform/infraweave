@@ -11,7 +11,7 @@ jobs:
       run: ${{ steps.changed.outputs.run }}
     steps:
       - id: changed
-        run: '"$RUNNER_TEMP/infraweave-lab" changed --capability-profile providers'
+        run: '"$RUNNER_TEMP/infraweave-lab" changed --hosting-environment local-machine --capability-profile providers'
   matrix:
     name: matrix
     needs: [changed]

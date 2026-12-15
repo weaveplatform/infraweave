@@ -1,9 +1,10 @@
 # What applying and destroying platform/aws takes beyond the cluster
-# stages: its ECS services, load balancer, certificate, RDS instance,
-# bucket, KMS keys, secrets and log group, every one named iwlab-*, and its
-# records in the lab zone. Creates must carry the owner tag, and changes
-# and deletes need it on the resource, wherever the service authorizes on
-# tags; the rest is limited to iwlab-* names. Its two roles are stage
+# stages: its ECS service, load balancer, certificate, RDS instance and
+# the master password secret RDS manages for it, bucket, KMS keys and log
+# group, every one named iwlab-*, and its records in the lab zone.
+# Creates must carry the owner tag, and changes and deletes need it on the
+# resource, wherever the service authorizes on tags; the rest is limited
+# to iwlab-* names. Its two roles are stage
 # roles, created through identities, since platform/aws takes stage_scope
 # as its role_scope.
 #
@@ -44,8 +45,6 @@ data "aws_iam_policy_document" "platform" {
       "kms:GetKeyRotationStatus",
       "kms:ListAliases",
       "kms:ListResourceTags",
-      "secretsmanager:DescribeSecret",
-      "secretsmanager:GetResourcePolicy",
       "logs:ListTagsForResource",
       "logs:ListTagsLogGroup",
     ]
@@ -66,13 +65,11 @@ data "aws_iam_policy_document" "platform" {
       "elasticloadbalancing:CreateLoadBalancer",
       "elasticloadbalancing:CreateTargetGroup",
       "elasticloadbalancing:CreateListener",
-      "elasticloadbalancing:CreateRule",
       "acm:RequestCertificate",
       "rds:CreateDBInstance",
       "rds:CreateDBSubnetGroup",
       "rds:CreateDBParameterGroup",
       "kms:CreateKey",
-      "secretsmanager:CreateSecret",
     ]
     resources = ["*"]
     condition {
@@ -111,8 +108,6 @@ data "aws_iam_policy_document" "platform" {
       "elasticloadbalancing:ModifyListener",
       "elasticloadbalancing:ModifyListenerAttributes",
       "elasticloadbalancing:DeleteListener",
-      "elasticloadbalancing:ModifyRule",
-      "elasticloadbalancing:DeleteRule",
       "elasticloadbalancing:AddTags",
       "elasticloadbalancing:RemoveTags",
       "acm:DeleteCertificate",
@@ -134,12 +129,6 @@ data "aws_iam_policy_document" "platform" {
       "kms:GetPublicKey",
       "kms:TagResource",
       "kms:UntagResource",
-      "secretsmanager:PutSecretValue",
-      "secretsmanager:GetSecretValue",
-      "secretsmanager:UpdateSecret",
-      "secretsmanager:DeleteSecret",
-      "secretsmanager:TagResource",
-      "secretsmanager:UntagResource",
     ]
     resources = ["*"]
     condition {
@@ -162,7 +151,6 @@ data "aws_iam_policy_document" "platform" {
       "acm:AddTagsToCertificate",
       "rds:AddTagsToResource",
       "kms:TagResource",
-      "secretsmanager:TagResource",
     ]
     resources = ["*"]
     condition {

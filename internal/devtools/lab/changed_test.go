@@ -24,7 +24,7 @@ func (p *passedOnce) Start(s command.Spec) (command.Process, error) {
 	case s.Path == "gh":
 		_, _ = io.WriteString(
 			s.Stdout,
-			`{"workflow_runs": [{"id": 30}, {"id": 20, "head_sha": "1111111111111111111111111111111111111111", "html_url": "https://example.test/runs/20"}]}`,
+			`{"workflow_runs": [{"id": 30}, {"id": 20, "head_branch": "main", "head_sha": "1111111111111111111111111111111111111111", "html_url": "https://example.test/runs/20"}]}`,
 		)
 	case s.Path == "go":
 		_, _ = io.WriteString(s.Stdout, `{"Dir": "/repo/internal/store/pg", "Module": {"Main": true, "Dir": "/repo"}, "GoFiles": ["pg.go"]}`)

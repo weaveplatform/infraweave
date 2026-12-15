@@ -173,6 +173,7 @@ func TestUnitUpRefusesWhatItCannotProvision(t *testing.T) {
 		{[]string{"down", "--directory", t.TempDir(), "--run-state", "gs://iw-lab-state-fixture"}, "invalid run-state URI"},
 		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--directory", t.TempDir()}, "infrastructure local-testcontainers provisions nothing"},
 		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--directory", used}, "is not empty"},
+		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--worker-artifacts", "worker-artifacts.json", "--directory", t.TempDir()}, "--worker-artifacts is for a run on managed-cloud-platform; local-docker-services reads none of it"},
 		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "deployed-server-journeys", "--directory", t.TempDir()}, "runs a deployed server, whose front lives only as long as the run; use infraweave-lab run"},
 	} {
 		p := &services{}

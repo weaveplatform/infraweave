@@ -408,7 +408,7 @@ func TestUnitTheIdentityProviderMustAcceptTheUserAndReturnToTheCallback(t *testi
 			"a callback that sets no session", func(f *fake, _ *Config) { f.fail["GET /auth/oidc/callback"] = http.StatusFound },
 			"sign-in session failed",
 		},
-		{"the provider on the platform's host", func(f *fake, c *Config) { c.Platform.PublicURL = f.idp.URL }, ""},
+		{"the provider on the platform's host", func(f *fake, c *Config) { c.Platform.PublicURL = f.provider.URL }, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFake(t)
@@ -453,10 +453,10 @@ func TestUnitAnUntrustedOrUnreadyPlatformIsRefused(t *testing.T) {
 // still verifies the issuer's name.
 func TestUnitDialReachesAnIssuerAtItsRootOrBelowAPathByItsOwnName(t *testing.T) {
 	f := newFake(t)
-	nested := tlsServer(t, http.StripPrefix("/dex", f.idpRoutes()))
-	for name, idp := range map[string]string{"root": f.idp.Listener.Addr().String(), "path": nested.Listener.Addr().String()} {
+	nested := tlsServer(t, http.StripPrefix("/dex", f.providerRoutes()))
+	for name, issuer := range map[string]string{"root": f.provider.Listener.Addr().String(), "path": nested.Listener.Addr().String()} {
 		t.Run(name, func(t *testing.T) {
-			_, port, err := net.SplitHostPort(idp)
+			_, port, err := net.SplitHostPort(issuer)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -472,7 +472,7 @@ func TestUnitDialReachesAnIssuerAtItsRootOrBelowAPathByItsOwnName(t *testing.T) 
 			c.Dial = func(ctx context.Context, network, address string) (net.Conn, error) {
 				dialed = append(dialed, address)
 				if address == "example.com:"+port {
-					address = idp
+					address = issuer
 				}
 				return (&net.Dialer{}).DialContext(ctx, network, address)
 			}
@@ -731,5 +731,13 @@ func TestUnitThePasswordFormIsTheFirstForm(t *testing.T) {
 		if _, _, got := passwordForm([]byte(page)); got != ok {
 			t.Errorf("%s: %v", page, got)
 		}
+	}
+}
+
+// The organization's slug is iwlab- and the owner's short ID, as every
+// earlier run created it, so offboarding still finds it.
+func TestUnitOrganizationSlugIsTheOwnersShortID(t *testing.T) {
+	if got := OrganizationSlug(testOwner); got != "iwlab-4f27ed7b8e" {
+		t.Errorf("OrganizationSlug = %q, want iwlab-4f27ed7b8e", got)
 	}
 }

@@ -210,7 +210,7 @@ func TestUnitCapabilityProfileShowPrintsTheDefinition(t *testing.T) {
 	for _, want := range []string{
 		"hostingEnvironment: aws\ncapabilityProfile: cross-cloud-workers\n", "target: process\n",
 		"gherkinPlacement: cross-cloud-workers\n", "gherkinPlacementTags:\n  - '@cross-cloud-workers'\n",
-		"provisionedTestInfrastructure: managed-cloud-platform\n", "terraformRoots:\n  - test/terraform/cloud/aws\n",
+		"provisionedTestInfrastructure: managed-cloud-platform\n", "terraformRoots:\n  - test/terraform/local-docker-services\n  - test/terraform/cloud/aws\n",
 		"workerPoolClouds:\n  - aws\n  - azure\n  - gcp\n", "  ttlMinutes: 300\n", "digest: ",
 	} {
 		if code != 0 || !strings.Contains(out, want) {

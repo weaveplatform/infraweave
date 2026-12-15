@@ -147,6 +147,45 @@ func TestUnitCheckScheduledGated(t *testing.T) {
 	}, "providers runs tests on a schedule without a changed job's verdict")
 }
 
+// A scheduled changed step derives its inputs from a capability profile
+// the catalogue holds and lists none by hand, unless its workflow is one
+// of handListed, each of which exists and holds such a step.
+func TestUnitCheckScheduledDerived(t *testing.T) {
+	const step = "changed --hosting-environment local-machine --capability-profile providers"
+	holds(t, RuleScheduledDerived, []breakage{
+		{"nightly.yml", step, "changed --capability-profile providers"},
+	}, "names --hosting-environment and --capability-profile together")
+	holds(t, RuleScheduledDerived, []breakage{
+		{"nightly.yml", step, step + " --paths test/"},
+	}, "also lists --paths by hand")
+	holds(t, RuleScheduledDerived, []breakage{
+		{"nightly.yml", step, "changed --hosting-environment aws --capability-profile providers"},
+	}, "names aws/providers, which the catalogue does not hold")
+	holds(t, RuleScheduledDerived, []breakage{
+		{"nightly.yml", step, "changed --packages ./internal/..."},
+	}, "lists its inputs by hand, not by --hosting-environment and --capability-profile")
+	holds(t, RuleScheduledDerived, []breakage{
+		{"nightly.yml", step, "changed --hosting-environment local-machine --capability-profile \"$PROFILE\""},
+		{"derived.yml", "", "on:\n  schedule: []\njobs:\n  c:\n    steps:\n      - run: 'infraweave-lab changed --hosting-environment x --capability-profile'\n"},
+	}, "neither literal nor a variable")
+
+	cfg := fixtureConfig(t)
+	cfg.handListed = []string{"nightly.yml", "gone.yml"}
+	got := check(fixture(t), cfg, RuleScheduledDerived)
+	for _, want := range []string{
+		"handListed names nightly.yml, which holds no scheduled changed step that lists its inputs by hand",
+		"handListed names gone.yml, which does not exist",
+	} {
+		if !slices.ContainsFunc(got, func(f Finding) bool { return contains(f.String(), want) }) {
+			t.Errorf("no finding says %q: %v", want, got)
+		}
+	}
+	cfg.handListed = []string{"nightly.yml"}
+	if got := check(fixture(t, breakage{"nightly.yml", step, "changed --packages ./internal/..."}), cfg, RuleScheduledDerived); len(got) != 0 {
+		t.Errorf("a hand-listed workflow's hand-listed step: %v", got)
+	}
+}
+
 func TestUnitCheckJobNames(t *testing.T) {
 	holds(t, RuleJobNames, []breakage{
 		{"gate.yml", "name: 'local-machine · go-acceptance-packages'", "name: native acceptance"},
@@ -211,7 +250,7 @@ func TestUnitEveryRuleHasATest(t *testing.T) {
 	tested := []string{
 		RuleCapabilityProfilesRun, RuleNoLiteralCatalogue, RuleOutputsDeclared, RuleGateNeeds, RulePlanGated, RuleOneGatingRun,
 		RulePublishLanded, RuleGoCache, RuleTimings, RuleFIPSFailClosed, RuleRecordsCollected, RuleReadsCollected, RuleCoverNames, RuleEvidence,
-		RuleProvisionedCleanup, RuleMissReport, RuleScheduledGated, RuleJobNames, RuleNoPullRequestPathFilters,
+		RuleProvisionedCleanup, RuleMissReport, RuleScheduledGated, RuleScheduledDerived, RuleJobNames, RuleNoPullRequestPathFilters,
 	}
 	if got := Rules(); !slices.Equal(got, tested) {
 		t.Errorf("Rules() = %v; the tests cover %v", got, tested)

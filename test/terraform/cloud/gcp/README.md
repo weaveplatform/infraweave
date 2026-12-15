@@ -16,9 +16,8 @@ the same project never collide.
 | Component | Resources |
 |---|---|
 | Network | A VPC and subnet with Private Google Access; Cloud Run reaches it through Direct VPC egress, for private ranges only. Private services access (a reserved `/20` and the Service Networking peering) holds Cloud SQL's private IP. |
-| Load balancer | A global external Application Load Balancer (`EXTERNAL_MANAGED`): a global address, a forwarding rule on 443, a target HTTPS proxy with a Google-managed certificate for `domain_name` and `idp.<domain_name>`, a URL map whose host rule sends `idp.<domain_name>` to the identity provider and every other host to the server, and a backend service on a serverless NEG to each Cloud Run service. With `dns_managed_zone`, both names' A records in that Cloud DNS zone. |
+| Load balancer | A global external Application Load Balancer (`EXTERNAL_MANAGED`): a global address, a forwarding rule on 443, a target HTTPS proxy with a Google-managed certificate for `domain_name`, a URL map that sends every host to the server, and a backend service on a serverless NEG to the Cloud Run service. With `dns_managed_zone`, the name's A record in that Cloud DNS zone. |
 | Cloud Run | A service running `infraweave all`, reachable only through the load balancer, its run.app URL disabled. CPU is always allocated and the instance count is fixed at two, because the scheduler runs in the background of each instance. |
-| Identity provider | A second Cloud Run service running Dex (`idp_image`), behind the same load balancer, at exactly one instance, since Dex keeps codes in memory. Its own service account reads only its configuration, a Secret Manager secret mounted as the file Dex serves, which holds the client secret and the user's bcrypt hash. |
 | Artifact Registry | A remote Docker repository proxying `https://ghcr.io`, since Cloud Run cannot pull from GHCR. Cloud Run pulls the pinned digest through it. |
 | Cloud SQL | PostgreSQL 18, Enterprise edition, zonal, private IP only, TLS required, IAM database authentication on. The database `infraweave` and the service account's IAM user, a member of `cloudsqlsuperuser`. |
 | GCS | A bucket with uniform access and public access prevention, emptied on destroy. |
@@ -71,10 +70,8 @@ is given, so the run's inputs file leaves it out.
 | `image` | | the digest-pinned GHCR image |
 | `domain_name` | | the lab domain, `server.public_url`'s host |
 | `dns_managed_zone` | `null` | a Cloud DNS zone in the project holding `domain_name`, `dns/gcp`'s `dns_managed_zone`; null leaves both A records to you |
-| `idp_image` | | Dex on GHCR pinned by digest: `test/deps/images.go`'s `ImageDex` |
-| `idp` | | `{client_id, client_secret, user_email, user_password_bcrypt}`, sensitive, which the cloud run generates per run: Dex's one client, whose redirect URI is `<public_url>/auth/oidc/callback`, and its one static user |
 | `operator_keys` | `[]` | `auth.operator.keys`: `{id, secret_sha256}` |
-| `service_accounts` | `null` | `{platform, idp}` emails, `workers-identity/gcp`'s `platform_service_accounts`, when its CI service account applies the root; they hold one run's platform at a time. Null makes both accounts here |
+| `service_accounts` | `null` | `{platform}`, an email, `workers-identity/gcp`'s `platform_service_accounts`, when its CI service account applies the root; it holds one run's platform at a time. Null makes the account here |
 | `network` | `null` | `{network, subnetwork}`, `workers-identity/gcp`'s `platform_network`: a network that outlives the root, behind a private services peering. Cloud Run keeps a deleted service's egress addresses reserved in its subnet for one to two hours, so a lab run passes it for its cleanup to finish. Null makes a network here |
 | `subnet_cidr` | `10.20.0.0/24` | the Direct VPC egress subnet, `/26` or larger, when `network` is null |
 | `database_tier` | `db-custom-1-3840` | the Cloud SQL machine type |
@@ -105,16 +102,20 @@ the owner search would never read the run absent.
 
 ```sh
 cd test/terraform/cloud/gcp
-terraform init
+terraform init -backend-config=backend.s3.tfbackend
 terraform plan -out=lab.tfplan
 terraform apply lab.tfplan
 terraform output platform
 ```
 
-The certificate provisions only once the A records of `domain_name` and
-`idp.<domain_name>` hold `load_balancer_ip`; without `dns_managed_zone`,
-create both after the first apply. Until the certificate is `ACTIVE`,
-HTTPS to either name fails.
+The root keeps its state in the S3 backend. A cloud run writes
+`backend.s3.tfbackend`, the bucket, key, region, lock and role, in the
+stage's directory and passes it at `init`; an apply by hand passes a file
+of the same settings.
+
+The certificate provisions only once the A record of `domain_name` holds
+`load_balancer_ip`; without `dns_managed_zone`, create it after the first
+apply. Until the certificate is `ACTIVE`, HTTPS to the name fails.
 
 ### Time and cost
 

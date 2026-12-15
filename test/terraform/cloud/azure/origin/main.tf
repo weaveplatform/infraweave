@@ -2,7 +2,7 @@
 # certificate validates through it and the CNAME, and the Azure CLI binds
 # them. Each step changes the app's environment, which takes one change at
 # a time and refuses another while one is in progress ("modification is in
-# progress"), so the root applies one origin after the other.
+# progress"), so a root with several origins applies them one after the other.
 
 terraform {
   required_providers {

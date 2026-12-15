@@ -11,7 +11,8 @@ import (
 // TestUnitEveryCapabilityProfileHasItsPage checks that a capability profile
 // file without docs/testing/<capability-profile>.md is a finding on the
 // file, that a capability profile on several hosting environments needs one
-// page, and that the catalogue's root files are no capability profile.
+// page, and that the catalogue's root files and an environment.yaml are no
+// capability profile.
 func TestUnitEveryCapabilityProfileHasItsPage(t *testing.T) {
 	catalogue := func() fstest.MapFS {
 		return fstest.MapFS{
@@ -20,6 +21,7 @@ func TestUnitEveryCapabilityProfileHasItsPage(t *testing.T) {
 			catalogueDir + "/local-machine/policy-workflows.yaml": file("x: 1\n"),
 			catalogueDir + "/aws/cross-cloud-workers.yaml":        file("x: 1\n"),
 			catalogueDir + "/gcp/cross-cloud-workers.yaml":        file("x: 1\n"),
+			catalogueDir + "/gcp/environment.yaml":                file("x: 1\n"),
 			catalogueDir + "/gcp/notes/deeper.yaml":               file("x: 1\n"),
 			profilePagesDir + "/policy-workflows.md":              file("# Policy workflows\n"),
 			profilePagesDir + "/cross-cloud-workers.md":           file("# Cross-cloud workers\n"),

@@ -32,6 +32,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/readmap"
@@ -148,6 +149,8 @@ func newRoot(t tools) *cobra.Command {
 			"  - runs a capability profile on its platform (run), or provisions, checks and removes a\n" +
 			"    platform's deployment on its own (up, verify, down), and prints a running\n" +
 			"    suite's progress (progress);\n" +
+			"  - checks everything a cloud run needs before a reviewer approves it, and\n" +
+			"    writes the review (preflight);\n" +
 			"  - prepares the VCS lab's fixtures: its tunnel, its GitHub App, its TLS fixture\n" +
 			"    and its password hashes (tunnel, app, tls, password);\n" +
 			"  - pushes the fixed history to each repository the hosted-vcs-providers roots\n" +
@@ -188,7 +191,9 @@ func newRoot(t tools) *cobra.Command {
 	}
 	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, matrix, unit,\n"+
 		"run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed,\n"+
-		"baseline, gocache and issue, whose keys are their commands' flag names.\n"+
+		"baseline, gocache and issue, whose keys are their commands' flag names; run, up,\n"+
+		"down, verify and preflight read run, and preflight's repeated --capability-profile\n"+
+		"is run.capability-profiles.\n"+
 		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
 		"Default: none; the settings come from flags and INFRAWEAVE_LAB_* variables alone.\n"+
 		"When: to keep settings across commands, such as run.root and run.terraform for\n"+
@@ -200,7 +205,7 @@ func newRoot(t tools) *cobra.Command {
 		}
 		return c.Plan, nil
 	}, plan.Default()),
-		newUnit(t), newRun(t), newUp(t), newDown(t), newVerify(t), newControls(t), newProgress(),
+		newUnit(t), newRun(t), newUp(t), newDown(t), newVerify(t), newControls(t), newProgress(), newPreflight(t),
 		tunnel.NewCommand(section(func(c *Config) tunnel.Settings { return c.Tunnel }), tunnel.Pinned),
 		app.NewCommand(section(func(c *Config) app.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
 		pki.NewCommand(section(func(c *Config) pki.Settings { return c.TLS })),
@@ -271,7 +276,10 @@ func newBaseline(t tools) *cobra.Command {
 // newChanged returns changed, which runs gh, git and go list in the
 // repository holding the working directory, each query within gitBound,
 // and plans from the last pass's commit to HEAD, the plan finding the
-// repository itself; GITHUB_RUN_ID names the deciding run.
+// repository itself; GITHUB_RUN_ID names the deciding run. A capability
+// profile's inputs come from the embedded catalogue, the checkout's import
+// graph and feature files, and the recorded reads of the newest
+// first-parent commit of HEAD that has a record.
 func newChanged(t tools) *cobra.Command {
 	pl := plan.Default()
 	if t.dir != "" {
@@ -295,6 +303,14 @@ func newChanged(t tools) *cobra.Command {
 		},
 		Plan: func(ctx context.Context, base string) (*plan.Plan, error) {
 			return pl.Plan(ctx, plan.Settings{Base: base, Head: "HEAD"}) //nolint:wrapcheck // plan names the failure
+		},
+		Catalog:  capabilityprofile.Load,
+		Checkout: root,
+		Graph:    func(ctx context.Context) (*graph.Graph, error) { return t.importGraph(ctx, root) },
+		Reads: func(ctx context.Context) (*selection.Maps, error) {
+			return t.mainReads(ctx, pl.Git, root, func(ctx context.Context, args ...string) ([]byte, error) {
+				return query(ctx, "gh", args, t.environ())
+			})
 		},
 		RunID: t.getenv("GITHUB_RUN_ID"),
 	})
@@ -471,4 +487,49 @@ func mapsRepository(checker drift.Checker) readmap.Repository {
 			return selection.Landed(ctx, checker.GH(r.Root), commit) //nolint:wrapcheck // maps names the failure
 		},
 	}
+}
+
+// importGraph lists the import graph of the repository root names, each
+// go list within gitBound.
+func (t tools) importGraph(ctx context.Context, root func() (string, error)) (*graph.Graph, error) {
+	dir, err := root()
+	if err != nil {
+		return nil, err
+	}
+	g, err := graph.Load(ctx, func(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
+		var out bytes.Buffer
+		err := command.Run(ctx, t.commands, command.Spec{
+			Path: t.goTool, Args: args, Dir: dir, Env: append(t.environ(), env...), Stdout: &out, Bound: gitBound,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("go list: %w", err)
+		}
+		return out.Bytes(), nil
+	}, dir)
+	if err != nil {
+		return nil, fmt.Errorf("the import graph: %w", err)
+	}
+	return g, nil
+}
+
+// mainReads are the recorded reads of the newest of HEAD and its
+// first-parent ancestors that has a record: main's, for a scheduled run.
+func (t tools) mainReads(ctx context.Context, git repo.Git, root func() (string, error), gh selection.GH) (*selection.Maps, error) {
+	dir, err := root()
+	if err != nil {
+		return nil, err
+	}
+	r, err := repo.Open(ctx, git, dir)
+	if err != nil {
+		return nil, fmt.Errorf("main's recorded reads: %w", err)
+	}
+	commits, err := r.FirstParents(ctx, "HEAD", selection.Window)
+	if err != nil {
+		return nil, fmt.Errorf("main's recorded reads: %w", err)
+	}
+	m, err := selection.Fetch(ctx, gh, commits)
+	if err != nil {
+		return nil, fmt.Errorf("main's recorded reads: %w", err)
+	}
+	return m, nil
 }

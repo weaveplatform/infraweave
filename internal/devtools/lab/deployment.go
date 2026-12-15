@@ -121,6 +121,7 @@ func newUp(t tools) *cobra.Command {
 			"When: to provision Terraform-owned services for a capability profile whose own\n"+
 			"infrastructure is local-testcontainers.")
 	dockerServicesFlags(cmd)
+	cloudRunFlags(cmd)
 	runStateFlags(cmd)
 	return cmd
 }
@@ -199,6 +200,9 @@ func (t tools) up(cmd *cobra.Command) error {
 	}
 	if !slices.Contains(capabilityprofile.Infrastructures, r.Platform) {
 		return fmt.Errorf("%w: provisioned test infrastructure %q is not one of %v", ErrDeployment, r.Platform, capabilityprofile.Infrastructures)
+	}
+	if refused := cloudRunSettings(c.Run, r.Platform); refused != "" {
+		return fmt.Errorf("%w: %s", ErrDeployment, refused)
 	}
 	if err := checkRunState(r.Platform, c.Run); err != nil {
 		return fmt.Errorf("%w: %w", ErrDeployment, err)

@@ -63,7 +63,7 @@ func variables(st stages.Stage) map[string]any {
 	if st.Role == capabilityprofile.RootHostingDeployment {
 		return map[string]any{
 			"ownership": ownership, "provider_name": "fake", "domain_name": "lab.example.test",
-			"operator_keys": []string{}, "idp": map[string]any{}, "idp_image": "dex", "image": "server",
+			"operator_keys": []string{}, "image": "server",
 		}
 	}
 	return map[string]any{
@@ -156,6 +156,9 @@ func TestUnitResumeFromS3WritesEachStagesBackend(t *testing.T) {
 	_, url := newS3Fake(t)
 	s := openS3(t, url, role)
 	f := newFixture(t, s)
+	for _, kind := range []string{fake.RootHosting, fake.RootCluster} {
+		f.terraform.DeclareBackend(kind, runstate.BackendType)
+	}
 	applied := f.apply(t)
 	if err := os.RemoveAll(applied); err != nil {
 		t.Fatal(err)

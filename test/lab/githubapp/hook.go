@@ -171,3 +171,23 @@ func RestoreHook(ctx context.Context, client AppHooks, journal string) error {
 	}
 	return (&HookLease{client: client, original: config.Original, target: config.Target, journal: journal, identity: config.Identity}).Restore(ctx)
 }
+
+// Park points the App's hook at parked and reads it back, failing with
+// ErrHook unless the live configuration is parked. It sends no secret, as
+// every AppHooks Patch.
+func Park(ctx context.Context, client AppHooks, parked HookConfig) error {
+	if !parked.valid() {
+		return fmt.Errorf("%w: invalid parked App configuration", ErrHook)
+	}
+	if err := client.Patch(ctx, parked); err != nil {
+		return err
+	}
+	live, err := client.Get(ctx)
+	if err != nil {
+		return err
+	}
+	if live != parked {
+		return fmt.Errorf("%w: the App's live hook still differs from its parked configuration", ErrHook)
+	}
+	return nil
+}

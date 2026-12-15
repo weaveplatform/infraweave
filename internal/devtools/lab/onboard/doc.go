@@ -40,6 +40,7 @@
 // # Dependencies
 //
 // pkg/client/api and pkg/client/operator for the platform's API,
+// internal/devtools/lab/journal for the owner's short ID,
 // golang.org/x/net/html for the provider's sign-in form, and the standard
 // library. test/deps for the deployment manifest's platform section.
 package onboard
