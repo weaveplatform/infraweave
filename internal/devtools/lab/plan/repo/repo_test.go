@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -175,5 +176,28 @@ func TestUnitDescribe(t *testing.T) {
 	}
 	if _, _, err := r.Describe(ctx, "no-such-rev"); err == nil {
 		t.Error("Describe of a missing revision passed")
+	}
+}
+
+// Show reads a file as the commit holds it, whatever the working tree
+// holds, and tells a path the commit lacks from a revision that fails.
+func TestUnitShowReadsAFileOfACommit(t *testing.T) {
+	r, base := repository(t)
+	write(t, r.Root, "edit.txt", "changed\n")
+	got, err := r.Show(context.Background(), base, "edit.txt")
+	if err != nil || string(got) != "a\n" {
+		t.Errorf("Show(edit.txt) = %q, %v", got, err)
+	}
+	if got, err := r.Show(context.Background(), base, "sub/keep.txt"); err != nil || string(got) != "d\n" {
+		t.Errorf("Show(sub/keep.txt) = %q, %v", got, err)
+	}
+	if _, err := r.Show(context.Background(), base, "missing.txt"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Show(missing.txt) = %v; want fs.ErrNotExist", err)
+	}
+	if _, err := r.Show(context.Background(), base, "sub"); err == nil || errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Show(sub) = %v; want a failure that is not fs.ErrNotExist", err)
+	}
+	if _, err := r.Show(context.Background(), "no-such-commit", "edit.txt"); err == nil || errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Show of an unknown commit = %v", err)
 	}
 }

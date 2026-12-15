@@ -10,7 +10,7 @@ import (
 )
 
 // Schema is the version of the plan's JSON.
-const Schema = 4
+const Schema = 5
 
 // The rules that select everything, as Everything.Rule names them.
 const (
@@ -34,7 +34,8 @@ const (
 
 // Plan is what a change selects: the pull-request parallel job partitions
 // of the product gherkin feature scenarios, the runner-local capability
-// profiles, the images, whether the FIPS shards run and which Go jobs run. Which packages a Go test job reruns is not in it: Go's test
+// profiles, the images, whether the FIPS shards run, which Go jobs run and
+// which checks run. Which packages a Go test job reruns is not in it: Go's test
 // cache restored from main decides that. Every section lists entries with
 // the reasons each was selected; an empty section says why it is empty.
 type Plan struct {
@@ -48,16 +49,33 @@ type Plan struct {
 	// starts at Maps instead, or null when the maps describe the base.
 	Unrecorded *string `json:"unrecorded"`
 	// Everything is set when a rule selects everything: every section then
-	// lists all its entries, each with the rule as its reason, and FIPS
-	// is selected.
+	// lists all its entries, each with the rule as its reason, and FIPS,
+	// every Go job and every check are selected.
 	Everything         *Everything     `json:"everything"`
 	Features           FeaturesSection `json:"features"`
 	CapabilityProfiles Section         `json:"capabilityProfiles"`
 	Images             Section         `json:"images"`
 	FIPS               Verdict         `json:"fips"`
 	Go                 Go              `json:"go"`
+	Checks             Checks          `json:"checks"`
 
 	causes map[string][]cause
+}
+
+// Checks are the jobs that check the repository's configuration rather
+// than its Go code, each run when a file it checks changed.
+type Checks struct {
+	// Workflows is actionlint over the workflows, which a change under
+	// .github/workflows or .github/actions selects.
+	Workflows Verdict `json:"workflows"`
+}
+
+// The checks as --explain names them, after checkPrefix.
+const CheckWorkflows = "workflows"
+
+// Check returns the verdict of the check named name.
+func (c *Checks) Check(name string) *Verdict {
+	return map[string]*Verdict{CheckWorkflows: &c.Workflows}[name]
 }
 
 // Everything names the rule that selected everything.
@@ -151,6 +169,7 @@ var GateJobs = []GateJob{
 	{"reference", ""},
 	{"generated", ""},
 	{"lint", OutputGoLint},
+	{"workflows", OutputWorkflows},
 	{"vuln", OutputGoBuild},
 	{"build", OutputGoBuild},
 	{"coverage", ""},
@@ -182,11 +201,13 @@ func GateExpressionFor(jobs []GateJob) string {
 }
 
 // fipsKey is the FIPS verdict's key among the causes --explain reads,
-// goPrefix the prefix of a Go job's and partitionPrefix the prefix of a
+// goPrefix the prefix of a Go job's, checkPrefix the prefix of a check's,
+// which --explain takes whole, and partitionPrefix the prefix of a
 // parallel job partition's.
 const (
 	fipsKey         = "fips:shards"
 	goPrefix        = "go:"
+	checkPrefix     = "check:"
 	partitionPrefix = "parallel-job-partition:"
 )
 
@@ -259,6 +280,8 @@ func (p *Plan) WriteText(w io.Writer) error {
 	for _, name := range GoJobs {
 		verdict("  ", name, *p.Go.Job(name))
 	}
+	b.WriteString("\nchecks:\n")
+	verdict("  ", CheckWorkflows, p.Checks.Workflows)
 	if _, err := io.WriteString(w, b.String()); err != nil {
 		return fmt.Errorf("print the plan: %w", err)
 	}

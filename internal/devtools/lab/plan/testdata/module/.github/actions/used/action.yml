@@ -1,0 +1,6 @@
+name: used
+description: An action the gate workflow uses.
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/nested

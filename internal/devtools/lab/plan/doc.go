@@ -2,8 +2,8 @@
 // one plan that CI and developers run from, the pull-request parallel job
 // partitions of the product gherkin feature scenarios, the runner-local
 // capability profiles and images the change selects, whether the FIPS
-// shards run and which Go jobs run, each with its reasons, or everything
-// with the rule that forced it. Which packages the unit and native runs
+// shards run, which Go jobs run and whether the workflow lint runs, each
+// with its reasons, or everything with the rule that forced it. Which packages the unit and native runs
 // test again is not in the plan: Go's test cache restored from main
 // reruns a package whose test binary, opened files or read environment
 // changed. The plan decides only whether those runs start: a change to no
@@ -50,7 +50,15 @@
 // runs, and, when it is placed in the parallel job partitions, for each
 // selected one. Any capability profile is also selected when a root it
 // applies changes or its infrastructure's package under
-// internal/devtools/lab is or links a changed package. A capability
+// internal/devtools/lab is or links a changed package, and when its
+// capability profile file, its hosting environment's settings file,
+// environment.yaml, or, for one that runs gherkin feature scenarios, the
+// placement file changes. Those files lie in test/lab/hosting-environments,
+// whose package embeds them; a change to one selects by what it defines,
+// never as a source of the packages that link the catalogue. The placement
+// file, and the capability profile file and settings file of the
+// capability profile placed in the parallel job partitions, select every
+// parallel job partition. A capability
 // profile of target deployed runs the server image, so it is also selected
 // with server-image, or when internal/devtools/lab/deployedserver is or
 // links a changed package. runner-images follows the paths of
@@ -66,17 +74,26 @@
 // when an input of it changed: the tests for a path in a package's
 // directory or one a package of the tree read, as the read map records;
 // the build for a package's source; the lint for a Go file, the depguard
-// fixtures, a lab root or the pinned linter version; and the workers for
+// fixtures, a lab root or the pinned linter version or its
+// configuration; and the workers for
 // their build tooling, the bake file, the image tool, the chart, the base
-// image lock or a package cmd/infraweave links.
+// image lock or a package cmd/infraweave links. The workflow lint runs for
+// a change under .github/workflows or .github/actions.
 //
 // Everything is selected, never as an error exit, when a path on the
-// closed list changes (go.mod, go.sum, the Makefile, the workflows, the
-// lint and coverage configuration, the capability profile files and the
-// selector itself), the base or head does not resolve, go list fails, a
-// feature cannot be read or placed, or the read map is missing, of another
-// schema or undecodable. Every section then lists all its entries, and
-// FIPS and every Go job are selected.
+// closed list changes (go.mod, go.sum, the Makefile, .testcoverage.yml and
+// the selector itself), when the gate workflow or what it uses changes,
+// the base or head does not resolve, go list fails, a feature cannot be
+// read or placed, or the read map is missing, of another schema or
+// undecodable. The gate workflow is a changed workflow that has a job
+// named Quality gate at the head, or at the base when the head deleted it,
+// or that does not parse; what it uses are the local actions and reusable
+// workflows its uses: ./... values reach, through the composite actions
+// and reusable workflows they name in turn. When a workflow, a used action
+// or a used reusable workflow cannot be followed, or no workflow is the
+// gate, every changed workflow and local action counts as used by it.
+// Every section then lists all its entries, and FIPS, every Go job and the
+// workflow lint are selected.
 //
 // # Input and output
 //

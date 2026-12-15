@@ -1,0 +1,13 @@
+name: Gate
+on: pull_request
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/used
+  gate:
+    name: 'Quality gate'
+    needs: [build]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo gate

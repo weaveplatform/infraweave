@@ -674,7 +674,8 @@ Diffs the working tree, or `--head`, against the merge-base of `HEAD` and
 `origin/main`, or `--base`, and prints the parallel job partitions
 (`features.parallelJobPartitions`), the runner-local capability
 profiles (`capabilityProfiles`), the images, whether FIPS is selected and
-which Go jobs run (`tests`, `build`, `lint`, `workers`), each with its
+which Go jobs run (`tests`, `build`, `lint`, `workers`) and whether the
+workflow lint runs (`checks.workflows`), each with its
 reasons. Which packages a Go test job runs again is not in the plan: Go's
 test cache restored from `main` decides that. It reads the read map
 (`reads.json`) of the record of the base, or of the newest of its first
@@ -696,31 +697,33 @@ feature. None of these is an error: `plan` fails only outside a repository
 or when the capability profile files do not load. It runs `git`, `go list`
 and `gh`, and writes nothing. `--explain` prints the chain of reasons for
 one parallel job partition, capability profile (by ID, such as
-`local-machine/policy-workflows`), image, `fips`, Go job or path, a
-feature file's included, instead of the plan.
+`local-machine/policy-workflows`), image, `fips`, Go job, check
+(`check:workflows`) or path, a feature file's included, instead of the
+plan.
 
-The plan's JSON, schema 4, and the selection rules are in the
+The plan's JSON, schema 5, and the selection rules are in the
 [README's Selection section](README.md#selection).
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
 | `--base` | `plan.base` | Revision to diff from. | any revision git resolves: a commit, a branch or a tag. One that does not resolve selects everything, with rule base. | the merge-base of HEAD and origin/main. | to plan against something other than main, such as a stacked branch's parent. |
-| `--explain` | none | Print the chain of reasons behind one entry instead of the plan. | a parallel job partition, such as core; a capability profile; an image; fips, for the FIPS shards; a Go job: tests, build, lint or workers; or any other path, such as a feature file, for every entry a change to it selected. | none; the plan prints. | to learn why a change selects something. It is no setting, so no variable or file key sets it. |
-| `--format` | `plan.format` | Output format. | json prints the plan, schema 4, for CI to fan out from; text prints the same entries and reasons for a reader; github-output prints one name=value line per output the gate workflow's jobs read, for a GITHUB_OUTPUT file; github-summary prints the plan's table for a GITHUB_STEP_SUMMARY file. | json | text at a terminal, json in CI, the github formats in the workflow's plan job. |
+| `--explain` | none | Print the chain of reasons behind one entry instead of the plan. | a parallel job partition, such as core; a capability profile; an image; fips, for the FIPS shards; a Go job: tests, build, lint or workers; a check, check:workflows; or any other path, such as a feature file, for every entry a change to it selected. | none; the plan prints. | to learn why a change selects something. It is no setting, so no variable or file key sets it. |
+| `--format` | `plan.format` | Output format. | json prints the plan, schema 5, for CI to fan out from; text prints the same entries and reasons for a reader; github-output prints one name=value line per output the gate workflow's jobs read, for a GITHUB_OUTPUT file; github-summary prints the plan's table for a GITHUB_STEP_SUMMARY file. | json | text at a terminal, json in CI, the github formats in the workflow's plan job. |
 | `--head` | `plan.head` | Commit to plan. go list reads the checked-out packages, so it must be HEAD. | a revision that resolves to the checked-out commit; any other selects everything, with rule head. | the working tree, uncommitted changes included. | in CI, so the plan names the commit it planned rather than worktree. |
 | `--maps` | `plan.maps` | Directory holding the read map, reads.json. | a directory. A read map that does not load selects everything, with rule maps. Any other file in the directory is not read. | none; plan fetches the `selection-maps-<commit>` artifact with gh for the base, or the newest of its first parents that has one. | offline, in CI after downloading the artifact, or to try a read map you recorded. |
-| `--read` | `plan.read` | Plan file to render instead of planning. | the JSON file infraweave-lab plan printed, of schema 4. It cannot be combined with --base, --head, --maps or --explain, which plan. | none; plan plans the change. | to render a stored plan in another format, as CI does to write the outputs and the summary of the plan it just made. |
+| `--read` | `plan.read` | Plan file to render instead of planning. | the JSON file infraweave-lab plan printed, of schema 5. It cannot be combined with --base, --head, --maps or --explain, which plan. | none; plan plans the change. | to render a stored plan in another format, as CI does to write the outputs and the summary of the plan it just made. |
 
 `--format github-output` writes, in this order, `everything`, `maps` (the
 commit the read map was recorded at, or empty), `parallel-job-partitions`
 and `fips-parallel-job-partitions` (matrices, compact JSON), each matrix's `-any`
 boolean, `fips`, `capability-profiles` (the matrix `matrix capability-profiles
 --plan` prints) and its `-any`, `deployed-server-journeys`, `runner-images`,
-`server-image`, `go-tests`, `go-build`, `go-lint`, `go-workers` and
-`skippable`.
+`server-image`, `go-tests`, `go-build`, `go-lint`, `go-workers`,
+`workflows` and `skippable`.
 
 ```sh
 infraweave-lab plan --explain features/stacks/destroy.feature
+infraweave-lab plan --explain check:workflows
 infraweave-lab plan --head "$GITHUB_SHA" > plan.json
 infraweave-lab plan --read plan.json --format github-output
 ```

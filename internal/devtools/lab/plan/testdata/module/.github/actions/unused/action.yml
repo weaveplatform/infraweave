@@ -1,0 +1,7 @@
+name: unused
+description: An action no workflow uses.
+runs:
+  using: composite
+  steps:
+    - run: echo unused
+      shell: bash

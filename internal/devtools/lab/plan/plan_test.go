@@ -21,6 +21,8 @@ type want struct {
 	fips                       bool
 	// goJobs are the Go jobs selected, space separated, in GoJobs' order.
 	goJobs string
+	// workflows is whether the workflow lint runs.
+	workflows bool
 }
 
 func (w want) check(t *testing.T, p *Plan) {
@@ -68,6 +70,9 @@ func (w want) check(t *testing.T, p *Plan) {
 	}
 	if got := strings.Join(jobs, " "); got != w.goJobs {
 		t.Errorf("go jobs = %q; want %q", got, w.goJobs)
+	}
+	if v := p.Checks.Workflows; v.Selected != w.workflows || v.Selected != (len(v.Reasons) > 0) || v.Selected == (v.Reason != "") {
+		t.Errorf("check workflows = %+v; want selected %v", v, w.workflows)
 	}
 }
 
@@ -485,6 +490,10 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 	// section still fills.
 	pathCase := func(name string) setup {
 		return func(t *testing.T, dir, base string) Settings {
+			if strings.HasPrefix(name, ".github/") {
+				edit(t, dir, name)
+				return Settings{Base: base, Maps: fixtureMaps(t)}
+			}
 			content := "changed\n"
 			switch {
 			case name == "go.mod":
@@ -537,10 +546,20 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 			write(t, dir, "test/acceptance/features/bad.feature", "@nowhere\nFeature: Bad\n  Scenario: x\n    Given y\n")
 			return Settings{Base: base, Maps: fixtureMaps(t)}
 		}},
+		"path .github/workflows/gate.yml deleted": {RulePath, func(t *testing.T, dir, base string) Settings {
+			if err := os.Remove(filepath.Join(dir, ".github", "workflows", "gate.yml")); err != nil {
+				t.Fatal(err)
+			}
+			return Settings{Base: base, Maps: fixtureMaps(t)}
+		}},
+		"path .github/workflows/other.yml unparsable": {RulePath, func(t *testing.T, dir, base string) Settings {
+			write(t, dir, ".github/workflows/other.yml", "jobs: [\n")
+			return Settings{Base: base, Maps: fixtureMaps(t)}
+		}},
 	}
 	for _, f := range []string{
-		"go.mod", "go.sum", "Makefile", ".github/workflows/gate.yml", ".golangci.yml", ".testcoverage.yml",
-		"test/lab/hosting-environments/local-machine/product-feature-acceptance.yaml", "internal/devtools/lab/plan/plan.go", "tools/infraweave-lab/main.go",
+		"go.mod", "go.sum", "Makefile", ".testcoverage.yml", "internal/devtools/lab/plan/plan.go",
+		".github/workflows/gate.yml", ".github/actions/used/action.yml", ".github/actions/nested/action.yml",
 	} {
 		cases["path "+f] = struct {
 			rule  string
@@ -574,7 +593,10 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 			if got := names(p.Images.Entries); !slices.Equal(got, []string{RunnerImages, ServerImage}) {
 				t.Errorf("images %v", got)
 			}
-			for name, v := range map[string]Verdict{"fips": p.FIPS, GoTests: p.Go.Tests, GoBuild: p.Go.Build, GoLint: p.Go.Lint, GoWorkers: p.Go.Workers} {
+			for name, v := range map[string]Verdict{
+				"fips": p.FIPS, GoTests: p.Go.Tests, GoBuild: p.Go.Build, GoLint: p.Go.Lint, GoWorkers: p.Go.Workers,
+				checkPrefix + CheckWorkflows: p.Checks.Workflows,
+			} {
 				if !v.Selected || !slices.Equal(v.Reasons, []string{"everything: " + c.rule}) || v.Reason != "" {
 					t.Errorf("%s %+v", name, v)
 				}
@@ -636,7 +658,7 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 	if err := json.Unmarshal(buf.Bytes(), &decoded); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"schema", "base", "head", "maps", "everything", "features", "capabilityProfiles", "images", "fips", "go"} {
+	for _, key := range []string{"schema", "base", "head", "maps", "everything", "features", "capabilityProfiles", "images", "fips", "go", "checks"} {
 		if _, ok := decoded[key]; !ok {
 			t.Errorf("the JSON plan lacks %s:\n%s", key, buf.String())
 		}
@@ -655,6 +677,7 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 		"\nfips: not selected: no changed path is in a package that imports a crypto/... or golang.org/x/crypto/... package\n",
 		"\ngo:\n  tests: selected\n    - changed internal/store/store.go in package example.com/fixture/internal/store\n",
 		"  workers: not selected: no changed path is under deploy/infraweave-image or deploy/helm or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl or deploy/images/images.lock.json, or is linked by the server binary",
+		"\nchecks:\n  workflows: not selected: no changed path is under .github/workflows or .github/actions\n",
 	} {
 		if !strings.Contains(buf.String(), line) {
 			t.Errorf("the text plan lacks %q:\n%s", line, buf.String())
@@ -668,6 +691,7 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 	for _, line := range []string{
 		"maps: none\n", "everything: maps (missing)\n", "\nfips: selected\n  - everything: maps\n",
 		"  lint: selected\n    - everything: maps\n",
+		"\nchecks:\n  workflows: selected\n    - everything: maps\n",
 		"parallel job partitions:\n  terraform\n    - everything: maps\n  core\n    - everything: maps\n",
 	} {
 		if !strings.Contains(buf.String(), line) {
@@ -706,7 +730,7 @@ func TestUnitPlanRead(t *testing.T) {
 		}
 		return f
 	}
-	p, err := Read(write("ok.json", `{"schema":4,"base":"b","head":"h","capabilityProfiles":{"entries":[{"name":"x","reasons":["r"]}]},"fips":{"selected":true,"reasons":["r"]}}`))
+	p, err := Read(write("ok.json", `{"schema":5,"base":"b","head":"h","capabilityProfiles":{"entries":[{"name":"x","reasons":["r"]}]},"fips":{"selected":true,"reasons":["r"]}}`))
 	if err != nil || p.Base != "b" || len(p.CapabilityProfiles.Entries) != 1 || !p.FIPS.Selected {
 		t.Errorf("Read = %+v, %v", p, err)
 	}
@@ -725,14 +749,165 @@ func TestUnitReadRefusesAnotherSchema(t *testing.T) {
 		"schema 1":  `{"schema":1,"base":"b","head":"h","features":{"partitions":[]},"suites":{"entries":[]}}`,
 		"schema 2":  `{"schema":2,"base":"b","head":"h","features":{"parallelJobPartitions":[{"name":"core","entries":[]}]}}`,
 		"schema 3":  `{"schema":3,"base":"b","head":"h","maps":"m"}`,
+		"schema 4":  `{"schema":4,"base":"b","head":"h","maps":"m","go":{"tests":{"selected":false,"reasons":[]}}}`,
 		"no schema": `{"base":"b"}`,
 	} {
 		f := filepath.Join(dir, strings.ReplaceAll(name, " ", "-")+".json")
 		if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Read(f); !errors.Is(err, ErrRead) || !strings.Contains(fmt.Sprint(err), "want 4") {
-			t.Errorf("Read(%s) = %v; want ErrRead naming schema 4", name, err)
+		if _, err := Read(f); !errors.Is(err, ErrRead) || !strings.Contains(fmt.Sprint(err), "want 5") {
+			t.Errorf("Read(%s) = %v; want ErrRead naming schema 5", name, err)
 		}
+	}
+}
+
+// A workflow other than the gate workflow selects the workflow lint, and
+// the Go tests through internal/docscheck, whose recorded reads walk
+// .github/workflows; nothing it changes runs in a parallel job partition,
+// a capability profile, an image, a FIPS shard or the Go lint.
+func TestUnitPlanSelectsTheWorkflowLintForAnotherWorkflow(t *testing.T) {
+	for name, c := range map[string]struct {
+		file   string
+		change func(t *testing.T, dir string)
+	}{
+		"edited": {".github/workflows/other.yml", func(t *testing.T, dir string) { edit(t, dir, ".github/workflows/other.yml") }},
+		"deleted": {".github/workflows/other.yml", func(t *testing.T, dir string) {
+			if err := os.Remove(filepath.Join(dir, ".github", "workflows", "other.yml")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"added": {".github/workflows/new.yml", func(t *testing.T, dir string) {
+			write(t, dir, ".github/workflows/new.yml", "on: workflow_dispatch\njobs:\n  new:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo new\n")
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := planFor(t, c.change)
+			want{workflows: true, goJobs: "tests"}.check(t, p)
+			if got, want := p.Go.Tests.Reasons, []string{"package example.com/fixture/internal/docscheck reads " + c.file + " (recorded)"}; !slices.Equal(got, want) {
+				t.Errorf("go tests reasons = %v; want %v", got, want)
+			}
+			if got, want := p.Checks.Workflows.Reasons, []string{"changed " + c.file}; !slices.Equal(got, want) {
+				t.Errorf("workflow lint reasons = %v; want %v", got, want)
+			}
+			var b bytes.Buffer
+			if err := p.Explain(&b, "check:workflows"); err != nil || b.String() != "check workflows\n  changed "+c.file+"\n" {
+				t.Errorf("--explain check:workflows (%v):\n%s", err, b.String())
+			}
+		})
+	}
+}
+
+// An action no workflow of the gate uses selects the workflow lint alone:
+// no recorded read holds .github/actions.
+func TestUnitPlanSelectsTheWorkflowLintForAnUnusedAction(t *testing.T) {
+	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, ".github/actions/unused/action.yml") })
+	want{workflows: true}.check(t, p)
+	var b bytes.Buffer
+	if err := p.Explain(&b, "check:workflows"); err != nil || !strings.Contains(b.String(), "changed .github/actions/unused/action.yml") {
+		t.Errorf("--explain check:workflows (%v):\n%s", err, b.String())
+	}
+	b.Reset()
+	if err := (&Plan{causes: map[string][]cause{}}).Explain(&b, "check:workflows"); err != nil || b.String() != "check:workflows: not selected\n" {
+		t.Errorf("--explain of an unselected check (%v):\n%s", err, b.String())
+	}
+}
+
+// The linter configuration is the Go lint's input alone.
+func TestUnitPlanLintsForTheLinterConfiguration(t *testing.T) {
+	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, ".golangci.yml") })
+	want{goJobs: "lint"}.check(t, p)
+	if got, want := p.Go.Lint.Reasons, []string{"changed .golangci.yml"}; !slices.Equal(got, want) {
+		t.Errorf("go lint reasons = %v; want %v", got, want)
+	}
+}
+
+// tools/infraweave-lab is a shim over internal/devtools/lab, and selects
+// as any other package does.
+func TestUnitPlanTreatsTheToolShimAsAnyPackage(t *testing.T) {
+	p := planFor(t, func(t *testing.T, dir string) {
+		write(t, dir, "tools/infraweave-lab/main.go", "package main\n\nfunc main() {}\n")
+	})
+	want{goJobs: "tests build lint"}.check(t, p)
+}
+
+// A capability profile file selects the runner-local capability profile it
+// defines, and every parallel job partition when that capability profile
+// runs them; a hosting environment's settings file selects each runner-local
+// capability profile of its directory. The catalogue's package embeds the
+// files, and its tests and build read them: no package that links it is
+// treated as changed.
+func TestUnitPlanSelectsTheCapabilityProfileWhoseFileChanged(t *testing.T) {
+	const dir = "test/lab/hosting-environments/"
+	for name, c := range map[string]struct {
+		change  func(t *testing.T, root string)
+		want    want
+		reasons map[string][]string
+	}{
+		"a capability profile file": {
+			func(t *testing.T, root string) { edit(t, root, dir+"local-machine/policy-workflows.yaml") },
+			want{suites: []string{"local-machine/policy-workflows"}, goJobs: "tests build"},
+			map[string][]string{"local-machine/policy-workflows": {"changed " + dir + "local-machine/policy-workflows.yaml"}},
+		},
+		"the file of the capability profile the parallel job partitions run": {
+			func(t *testing.T, root string) { edit(t, root, dir+"local-machine/product-feature-acceptance.yaml") },
+			want{partitions: []string{"terraform", "core"}, suites: []string{"local-machine/product-feature-acceptance"}, goJobs: "tests build"},
+			map[string][]string{
+				"terraform": {"capability profile local-machine/product-feature-acceptance runs it, and changed " + dir + "local-machine/product-feature-acceptance.yaml"},
+			},
+		},
+		"a capability profile file of a cloud hosting environment": {
+			func(t *testing.T, root string) { edit(t, root, dir+"aws/cross-cloud-workers.yaml") },
+			want{goJobs: "tests build"},
+			nil,
+		},
+		"a capability profile file outside the runner": {
+			func(t *testing.T, root string) {
+				write(t, root, dir+"local-machine/vcs-provider-integration.yaml", "# fixture\n")
+			},
+			want{goJobs: "tests build"},
+			nil,
+		},
+		"a hosting environment's settings": {
+			func(t *testing.T, root string) { write(t, root, dir+"local-machine/environment.yaml", "# fixture\n") },
+			want{partitions: []string{"terraform", "core"}, suites: gherkinProfiles, goJobs: "tests build"},
+			map[string][]string{
+				"local-machine/policy-workflows": {"changed " + dir + "local-machine/environment.yaml, the settings of its hosting environment"},
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := planFor(t, c.change)
+			c.want.check(t, p)
+			entries := slices.Concat(p.Features.ParallelJobPartitions, p.CapabilityProfiles.Entries)
+			for entry, want := range c.reasons {
+				i := slices.IndexFunc(entries, func(e Entry) bool { return e.Name == entry })
+				if i < 0 {
+					t.Errorf("%s is not selected", entry)
+					continue
+				}
+				if !slices.Equal(entries[i].Reasons, want) {
+					t.Errorf("%s reasons = %v; want %v", entry, entries[i].Reasons, want)
+				}
+			}
+		})
+	}
+}
+
+// The placement file decides which job runs each gherkin feature scenario,
+// so it selects every pull-request parallel job partition, and every
+// runner-local capability profile that runs gherkin feature scenarios.
+func TestUnitPlanSelectsEveryParallelJobPartitionWhenPlacementChanges(t *testing.T) {
+	const file = "test/lab/hosting-environments/gherkin-placement.yaml"
+	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, file) })
+	want{partitions: []string{"terraform", "core"}, suites: gherkinProfiles, goJobs: "tests build"}.check(t, p)
+	for _, name := range []string{"terraform", "core"} {
+		if got, want := reasonsOf(t, p, name), []string{"changed " + file + ", which places gherkin feature scenarios in jobs"}; !slices.Equal(got, want) {
+			t.Errorf("%s reasons = %v; want %v", name, got, want)
+		}
+	}
+	i := slices.IndexFunc(p.CapabilityProfiles.Entries, func(e Entry) bool { return e.Name == "local-machine/kubernetes-worker-execution" })
+	if i < 0 || !slices.Equal(p.CapabilityProfiles.Entries[i].Reasons, []string{"changed " + file + ", which places the gherkin feature scenarios it runs"}) {
+		t.Errorf("capability profiles = %+v", p.CapabilityProfiles.Entries)
 	}
 }

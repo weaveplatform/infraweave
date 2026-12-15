@@ -9,8 +9,9 @@ import (
 )
 
 // Explain writes the chain of reasons for target: a parallel job partition,
-// a capability profile, an image, fips for the FIPS shards, or a Go job:
-// tests, build, lint or workers. Any other target, a feature file
+// a capability profile, an image, fips for the FIPS shards, a Go job:
+// tests, build, lint or workers, or a check by its key, check:workflows.
+// Any other target, a feature file
 // included, is a changed path, and Explain writes every entry that path
 // selected directly. When no run recorded the base, the explanation starts
 // by naming it and the older commit the plan diffs from.
@@ -37,6 +38,12 @@ func (p *Plan) explained(target string) []string {
 	if target == "fips" {
 		if _, ok := p.causes[fipsKey]; ok {
 			return []string{fipsKey}
+		}
+		return nil
+	}
+	if strings.HasPrefix(target, checkPrefix) {
+		if _, ok := p.causes[target]; ok {
+			return []string{target}
 		}
 		return nil
 	}

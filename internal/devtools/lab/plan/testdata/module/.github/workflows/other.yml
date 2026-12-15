@@ -1,0 +1,8 @@
+name: Other
+on: workflow_dispatch
+jobs:
+  other:
+    name: other
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo other

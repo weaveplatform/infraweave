@@ -13,8 +13,9 @@ name: go | Quality gate
 # from the plan, each job starting only when the plan selects something
 # for it. A change the plan cannot attribute selects everything. The
 # generated code and reference checks run on every pull request; vet runs
-# in the unit job, and lint, govulncheck, the cross-compile and the worker
-# artifacts run when the plan selects their Go job.
+# in the unit job, lint, govulncheck, the cross-compile and the worker
+# artifacts run when the plan selects their Go job, and the workflow lint
+# when a workflow or local action changed.
 #
 # Every run records what the next plan reads and what main publishes when
 # the pull request lands: the Go unit tests and go-acceptance-packages
@@ -88,6 +89,7 @@ jobs:
       go-build: ${{ steps.plan.outputs.go-build }}
       go-lint: ${{ steps.plan.outputs.go-lint }}
       go-workers: ${{ steps.plan.outputs.go-workers }}
+      workflows: ${{ steps.plan.outputs.workflows }}
       skippable: ${{ steps.plan.outputs.skippable }}
       image-matrix: ${{ steps.plan.outputs.image-matrix }}
     steps:
@@ -1120,11 +1122,6 @@ jobs:
       - name: Lint fixtures
         run: make lint-fixtures
 
-      # ubuntu-latest ships shellcheck, which actionlint runs over each run
-      # script; the target fails rather than lint without it.
-      - name: Workflows
-        run: make actionlint
-
       # golines wraps a line longer than its max-len but never joins one, so
       # sig-check keeps each signature that fits on one line there.
       - name: Signatures
@@ -1150,6 +1147,43 @@ jobs:
       # VCS jobs apply, against its committed lock file.
       - name: Validate the provisioned test infrastructure roots
         run: make terraform-validate-cloud-roots terraform-validate-hosted-vcs-providers
+
+  # actionlint over every workflow, when the plan selects it: a change
+  # under .github/workflows or .github/actions. A change to the gate
+  # workflow or an action it uses selects everything, this job included.
+  workflows:
+    name: 'Workflow lint'
+    needs: [plan]
+    if: needs.plan.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      # ubuntu-latest ships shellcheck, which actionlint runs over each run
+      # script; the target fails rather than lint without it.
+      - name: Workflows
+        run: make actionlint
 
   vuln:
     name: 'govulncheck'
@@ -1854,11 +1888,12 @@ jobs:
 
 
   # A job may be skipped only when the plan selects nothing for it; plan,
-  # unit, native, coverage, maps and the checks run on every pull request.
+  # unit, native, coverage, maps and the generated code and reference
+  # checks run on every pull request.
   gate:
     name: 'Quality gate'
     if: always()
-    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, images, worker-artifacts, server-image]
+    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, reference, generated, lint, workflows, vuln, build, coverage, maps, images, worker-artifacts, server-image]
     runs-on: ubuntu-latest
     steps:
       - name: Gate job results
@@ -1866,7 +1901,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: echo "$NEEDS"
       - name: Every gate job passed
-        if: ${{ !(needs.plan.result == 'success' && (needs.unit.result == 'success' || (needs.unit.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['unit'])) && (needs.product-feature-acceptance.result == 'success' || (needs.product-feature-acceptance.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['product-feature-acceptance'])) && (needs.go-acceptance-packages.result == 'success' || (needs.go-acceptance-packages.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['go-acceptance-packages'])) && (needs.local-machine-capability-profile.result == 'success' || (needs.local-machine-capability-profile.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['local-machine-capability-profile'])) && (needs.deployed-server-journeys.result == 'success' || (needs.deployed-server-journeys.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['deployed-server-journeys'])) && needs.fips-only.result == 'success' && (needs.parity.result == 'success' || (needs.parity.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['parity'])) && needs.reference.result == 'success' && needs.generated.result == 'success' && (needs.lint.result == 'success' || (needs.lint.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['lint'])) && (needs.vuln.result == 'success' || (needs.vuln.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['vuln'])) && (needs.build.result == 'success' || (needs.build.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['build'])) && needs.coverage.result == 'success' && needs.maps.result == 'success' && (needs.images.result == 'success' || (needs.images.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['images'])) && (needs.worker-artifacts.result == 'success' || (needs.worker-artifacts.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['worker-artifacts'])) && (needs.server-image.result == 'success' || (needs.server-image.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['server-image']))) }}
+        if: ${{ !(needs.plan.result == 'success' && (needs.unit.result == 'success' || (needs.unit.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['unit'])) && (needs.product-feature-acceptance.result == 'success' || (needs.product-feature-acceptance.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['product-feature-acceptance'])) && (needs.go-acceptance-packages.result == 'success' || (needs.go-acceptance-packages.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['go-acceptance-packages'])) && (needs.local-machine-capability-profile.result == 'success' || (needs.local-machine-capability-profile.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['local-machine-capability-profile'])) && (needs.deployed-server-journeys.result == 'success' || (needs.deployed-server-journeys.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['deployed-server-journeys'])) && needs.fips-only.result == 'success' && (needs.parity.result == 'success' || (needs.parity.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['parity'])) && needs.reference.result == 'success' && needs.generated.result == 'success' && (needs.lint.result == 'success' || (needs.lint.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['lint'])) && (needs.workflows.result == 'success' || (needs.workflows.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['workflows'])) && (needs.vuln.result == 'success' || (needs.vuln.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['vuln'])) && (needs.build.result == 'success' || (needs.build.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['build'])) && needs.coverage.result == 'success' && needs.maps.result == 'success' && (needs.images.result == 'success' || (needs.images.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['images'])) && (needs.worker-artifacts.result == 'success' || (needs.worker-artifacts.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['worker-artifacts'])) && (needs.server-image.result == 'success' || (needs.server-image.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['server-image']))) }}
         run: |
           echo "a gate job did not succeed"
           exit 1
@@ -1875,7 +1910,7 @@ jobs:
   # after every other job, whatever its result.
   timings:
     name: timings
-    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
+    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, workflows, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
