@@ -45,8 +45,16 @@ go run ./tools/infraweave-image bake runner-ansible --registry infraweave.test -
 go run ./tools/infraweave-image runner contract ansible infraweave.test/infraweave-runner-ansible:local --platform linux/arm64
 ```
 
-The required quality gate builds each candidate once per platform in its
-own daemon job, then runs the actual tool contract in that candidate.
+On a pull request the required quality gate builds only the runner images
+the change selects, each when its own `runner-<kind>/` directory,
+`contract.sh`, `tests/`, the bake file, the image tool or `versions.json`
+in a key other than `revision` changes: a tool version can ship in
+several images, so a change to it builds them all, while the `revision`
+every recipe change advances builds none of its own.
+`infraweave-lab plan` prints the matrix of the selected images'
+candidates. The gate
+builds each candidate once per platform in its own daemon job, then runs
+the actual tool contract in that candidate.
 ARM64 on an AMD64 host uses QEMU. Normal acceptance suites pull missing
 committed digest pins, reuse cached images and remove owned containers.
 Closing one suite retains the shared image cache for the next suite.
