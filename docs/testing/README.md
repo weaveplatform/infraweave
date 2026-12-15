@@ -141,7 +141,7 @@ named after it, which `make docs-check` holds.
 A test whose inputs did not change is not run again. Two mechanisms
 decide what changed.
 
-**Go's test cache decides packages.** Every CI job restores Go's build
+**Go's test cache decides packages.** Every CI job that runs a test restores Go's build
 and test cache from `main`, for its own operating system. `go test` skips
 a package whose test binary, the files its tests opened and the
 environment variables they read are unchanged, and replays its result and
@@ -443,6 +443,22 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
   `make verify-reference` when the plan selects `check:reference`, and
   `generated` (`Generated code up to date`) runs `make verify-generate`
   when it selects `check:generated`;
+- the jobs that only build a tool and run no test (`plan`, `workflows`,
+  `reference`, `generated`, `fips-only`, the coverage gate, `selection maps`
+  and the publish workflow's `Find the landed run` and
+  `Publish the selection maps and coverage baseline`) restore the tools
+  cache, `go-cache-v1-tools-<system>-<arch>-<main commit>`, in place of the
+  whole Go cache. `Publish Go's tools cache` builds `./tools/...` on Linux
+  into a clean build cache on every push to `main` and saves it; a pull
+  request cannot write `main`'s cache scope. A pull request that changes a
+  tool's sources still builds correctly from it, since Go's build cache is
+  content-addressed and a miss costs compile time alone. The `go-cache`
+  rule of `ci.TestUnitWorkflowsRunTheCatalogue` allows `kind: tools` only
+  to a Linux job with no `go test`, `make test` or `infraweave-lab`
+  `run`/`unit` step. The run summary's `Cache transfer` table lists the
+  seconds each such job spends restoring, downloading modules, running its
+  longest other step and packing. The `docs` job restores the module
+  downloads alone;
 - `product-feature-acceptance`
   (`local-machine · product-feature-acceptance · parallel-job-partition=<parallel job partition>`)
   and `fips-tests`
