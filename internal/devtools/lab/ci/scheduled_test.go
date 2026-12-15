@@ -5,9 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
-	"gopkg.in/yaml.v3"
 )
 
 // The tests in this file hold the unsettled scheduled workflows, whose
