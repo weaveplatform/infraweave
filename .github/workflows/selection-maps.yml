@@ -5,8 +5,12 @@ name: go | Publish
 # successful quality-gate run whose merge commit has the pushed commit's
 # tree, and this workflow publishes what that run recorded under the
 # pushed commit: its read map, its coverage baseline, and each system's Go
-# build and test cache from the entries its jobs packed. It then checks
-# the newest published read map. A push no such run tested, as a pull
+# build and test cache from the entries its jobs packed. A run whose plan
+# was not due to record the read map or the coverage, as one that changed
+# only documentation, uploads neither: the pushed commit then has its first
+# parent's, which the maps job fetches and republishes, and a run that ran
+# only the packages reading a changed file packs no cache, so main's stay
+# as they are. It then checks the newest published read map. A push no such run tested, as a pull
 # request merged behind main or with a red run, or a direct push,
 # publishes nothing and says so: the next plans diff from the newest
 # recorded ancestor, so what landed unrecorded stays selected.
@@ -38,6 +42,9 @@ jobs:
     outputs:
       run: ${{ steps.find.outputs.run }}
       merge: ${{ steps.find.outputs.merge }}
+      packs: ${{ steps.find.outputs.packs }}
+      maps-from: ${{ steps.find.outputs.maps-from }}
+      baseline-from: ${{ steps.find.outputs.baseline-from }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -112,6 +119,9 @@ jobs:
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
+      # Each artifact comes from the landed run, or, when that run was not
+      # due to record it, from the record of the first parent maps landed
+      # names, whose tree holds the same of it.
       - name: Download the landed run's maps and baseline
         if: needs.find.outputs.run != ''
         env:
@@ -119,10 +129,23 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN: ${{ needs.find.outputs.run }}
           MERGE: ${{ needs.find.outputs.merge }}
+          MAPS_FROM: ${{ needs.find.outputs.maps-from }}
+          BASELINE_FROM: ${{ needs.find.outputs.baseline-from }}
         run: |
           set -euo pipefail
-          gh run download "$RUN" --name "selection-maps-$MERGE" --dir "$RUNNER_TEMP/landed-maps"
-          gh run download "$RUN" --name "coverage-baseline-$MERGE" --dir "$RUNNER_TEMP/landed-baseline"
+          lab="$RUNNER_TEMP/bin/infraweave-lab"
+          if [ -n "$MAPS_FROM" ]; then
+            "$lab" maps fetch -o "$RUNNER_TEMP/landed-maps" "$MAPS_FROM"
+            echo "The landed run recorded no read map: republishing $MAPS_FROM's." >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh run download "$RUN" --name "selection-maps-$MERGE" --dir "$RUNNER_TEMP/landed-maps"
+          fi
+          if [ -n "$BASELINE_FROM" ]; then
+            "$lab" baseline fetch -o "$RUNNER_TEMP/landed-baseline" "$BASELINE_FROM"
+            echo "The landed run recorded no coverage: republishing $BASELINE_FROM's baseline." >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh run download "$RUN" --name "coverage-baseline-$MERGE" --dir "$RUNNER_TEMP/landed-baseline"
+          fi
 
       - name: Publish under the pushed commit
         if: needs.find.outputs.run != ''
@@ -162,11 +185,12 @@ jobs:
   # Each system's cache is saved on a runner of that system, under the
   # path go-cache restores it to there, from the entries the landed run's
   # jobs of that system and kind packed. infraweave-lab builds into a
-  # cache of its own, so the saved cache holds the packed entries alone.
+  # cache of its own, so the saved cache holds the packed entries alone. A
+  # run that ran only the packages reading a changed file packed nothing.
   caches:
     name: Publish Go's ${{ matrix.kind }} cache (${{ matrix.os }})
     needs: [find]
-    if: needs.find.outputs.run != ''
+    if: needs.find.outputs.run != '' && needs.find.outputs.packs == 'true'
     strategy:
       fail-fast: false
       matrix:

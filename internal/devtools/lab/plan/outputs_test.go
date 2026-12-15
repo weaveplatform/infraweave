@@ -108,6 +108,9 @@ func TestUnitOutputsFollowTheContract(t *testing.T) {
 			t.Errorf("%s = %q, want %q", name, got[name], want)
 		}
 	}
+	if all, err := json.Marshal(UnitSystems()); err != nil || got["unit-systems"] != string(all) {
+		t.Errorf("unit-systems of a plan running every package = %s; UnitSystems, which the publish workflow saves caches for, = %s, %v", got["unit-systems"], all, err)
+	}
 	if strings.Contains(got["parallel-job-partitions"], "features") {
 		t.Error("a shard lists features")
 	}

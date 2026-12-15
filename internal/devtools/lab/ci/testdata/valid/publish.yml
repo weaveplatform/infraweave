@@ -38,6 +38,7 @@ jobs:
         include:
           - {os: ubuntu-latest, kind: go}
           - {os: windows-latest, kind: go}
+          - {os: macos-latest, kind: go}
           - {os: ubuntu-latest, kind: fips}
     runs-on: ${{ matrix.os }}
     steps:

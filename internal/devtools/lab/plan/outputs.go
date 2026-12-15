@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -48,6 +49,17 @@ const (
 // runnerLabels are the GitHub-hosted runner labels of the unit jobs, by
 // the GOOS each runs.
 var runnerLabels = map[string]string{"linux": "ubuntu-latest", "darwin": "macos-latest", "windows": "windows-latest"}
+
+// UnitSystems are the runner labels of every system the unit tests run on
+// when every package runs, in graph.GOOS order: the systems the unit job
+// packs a Go cache for.
+func UnitSystems() []string {
+	out := make([]string, 0, len(graph.GOOS))
+	for _, goos := range graph.GOOS {
+		out = append(out, runnerLabels[goos])
+	}
+	return out
+}
 
 // deployedServerJourneysProfileKey is the entry name of the capability
 // profile that runs the server image.

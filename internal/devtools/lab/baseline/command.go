@@ -221,9 +221,10 @@ func newFetch(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 			selection.BaselinePrefix + "<commit> artifact main published, or, before the publish\n" +
 			"workflow finishes, the one the landed pull request's run uploaded for its merge\n" +
 			"commit of the same tree, rekeyed to the commit as baseline publish does. The plan\n" +
-			"names the commit: the one whose maps it read. It never takes an ancestor's\n" +
-			"baseline: it exits " + fmt.Sprint(ExitNoBaseline) + " for a commit without a record, and 1 on any other\n" +
-			"failure.",
+			"names the commit: the one whose maps it read. It takes an ancestor's baseline only\n" +
+			"where the landed record does, when that run recorded no coverage and the commit\n" +
+			"holds its first parent's: it exits " + fmt.Sprint(ExitNoBaseline) + " for a commit without a record, and 1\n" +
+			"on any other failure.",
 		Example: "  infraweave-lab baseline fetch -o base \"$(jq -r .maps plan.json)\"",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

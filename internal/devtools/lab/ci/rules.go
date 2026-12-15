@@ -46,6 +46,7 @@ const (
 	RuleScheduledDerived         = "scheduled-derived"
 	RuleJobNames                 = "job-names"
 	RuleNoPullRequestPathFilters = "no-pull-request-path-filters"
+	RuleDocsAlways               = "docs-always"
 )
 
 // config is what the rules hold the workflows to besides the workflows
@@ -181,6 +182,7 @@ var rules = []rule{
 	{RuleScheduledDerived, scheduledDerived},
 	{RuleJobNames, jobNames},
 	{RuleNoPullRequestPathFilters, noPullRequestPathFilters},
+	{RuleDocsAlways, docsAlways},
 }
 
 // Rules are the rule names, in the order Check applies them.
@@ -247,6 +249,26 @@ func fromPlan(output string) string { return "${{ fromJSON(needs.plan.outputs." 
 
 // planVerdict is the if of a job the plan output decides.
 func planVerdict(output string) string { return "needs.plan.outputs." + output + " == 'true'" }
+
+// collecting is the if of a job that merges what the jobs it needs
+// recorded, when the plan output says the run records it: after every job
+// it needs passed or was skipped.
+func collecting(output string) string {
+	return "${{ " + planVerdict(output) + " && !cancelled() && !contains(needs.*.result, 'failure') }}"
+}
+
+// afterAny is the if of a job the plan output decides that runs whatever
+// the result of the jobs it needs.
+func afterAny(output string) string { return "${{ always() && " + planVerdict(output) + " }}" }
+
+// modeAll is the if of a step that runs only when the Go tests run every
+// package: vetting, packing the Go cache and uploading unit coverage.
+var modeAll = "needs.plan.outputs." + plan.OutputGoTestsMode + " == '" + plan.TestsAll + "'"
+
+// gateTimings is the if of the gate workflow's timings job: a run of the
+// plan, the docs check and the gate alone records nothing and has no time
+// worth reporting.
+var gateTimings = "${{ !cancelled() && " + planVerdict(plan.OutputRecordsReads) + " }}"
 
 const (
 	matrixCapabilityProfile    = "${{ matrix.capabilityProfile }}"
@@ -378,9 +400,9 @@ func capabilityProfilesRun(w *Workflows, cfg *config) []Finding {
 					})
 			}
 		case d.Runs == capabilityprofile.RunsGoPackages:
-			kind = "a job under the plan's " + plan.OutputGoTests + " verdict"
+			kind = "a job under the plan's " + plan.OutputGoAcceptance + " verdict"
 			found = func(j *Job) bool {
-				return strings.Contains(j.If, "needs.plan.outputs."+plan.OutputGoTests+" ") && slices.ContainsFunc(j.Steps, func(s Step) bool {
+				return strings.Contains(j.If, "needs.plan.outputs."+plan.OutputGoAcceptance+" ") && slices.ContainsFunc(j.Steps, func(s Step) bool {
 					return runsProfile(s, d.Name) && !strings.Contains(s.Run, "--plan") && strings.Contains(s.Run, "INFRAWEAVE_TEST_READS")
 				})
 			}
@@ -606,22 +628,40 @@ func gateNeeds(w *Workflows, cfg *config) []Finding {
 	return fs
 }
 
+// collectors are the gate jobs that merge what other jobs recorded, which
+// run after every job they need passed or was skipped, and afterFailures
+// the one that checks every FIPS job's receipt whatever its result.
+var (
+	collectors    = []string{"coverage", "maps"}
+	afterFailures = "fips-only"
+)
+
 // planGated holds each gate job the plan may leave out to the plan's
-// verdict for it: it needs plan, runs under that output alone, and needs
-// nothing else but the jobs whose artifacts it downloads.
+// verdict for it: it needs plan, runs under that output alone, after the
+// jobs it collects for a collector, or after any result for fips-only, and
+// needs nothing else but the jobs whose artifacts it downloads.
 func planGated(w *Workflows, cfg *config) []Finding {
 	var fs findings
 	g, _ := gate(w, &fs)
 	if g == nil {
 		return fs
 	}
+	gated := map[string]bool{}
 	for _, gjob := range cfg.gateJobs {
 		j := g.Job(gjob.Job)
 		if gjob.Output == "" || j == nil {
 			continue
 		}
-		if !slices.Contains(j.Needs, "plan") || j.If != planVerdict(gjob.Output) {
-			fs.add(g.File, j.ID, "%s runs under %q after %v, not under the plan's %s", j.ID, j.If, j.Needs, gjob.Output)
+		gated[j.ID] = true
+		want := planVerdict(gjob.Output)
+		switch {
+		case slices.Contains(collectors, j.ID):
+			want = collecting(gjob.Output)
+		case j.ID == afterFailures:
+			want = afterAny(gjob.Output)
+		}
+		if !slices.Contains(j.Needs, "plan") || j.If != want {
+			fs.add(g.File, j.ID, "%s runs under %q after %v, not under %q, the plan's %s", j.ID, j.If, j.Needs, want, gjob.Output)
 		}
 		for _, n := range j.Needs {
 			if n == "plan" {
@@ -634,11 +674,11 @@ func planGated(w *Workflows, cfg *config) []Finding {
 	}
 	// A job outside the gate's list decides its own run only by the plan
 	// or by the results of the jobs it collects.
-	fixed := map[string]string{"coverage": passedCondition, "maps": passedCondition, "misses": failedCondition, "timings": "${{ !cancelled() }}"}
+	fixed := map[string]string{"misses": failedCondition, "timings": gateTimings}
 	for _, j := range g.Jobs {
 		want, ok := fixed[j.ID]
 		switch {
-		case j.If == "" || j.Name == gateJobName || j.ID == "fips-only":
+		case j.If == "" || j.Name == gateJobName || gated[j.ID]:
 		case ok && j.If != want:
 			fs.add(g.File, j.ID, "%s runs under %q, not %q", j.ID, j.If, want)
 		case !ok && !strings.HasPrefix(j.If, "needs.plan.outputs."):
@@ -857,6 +897,10 @@ func packedSystems(g *Workflow) []string {
 		systems := []string{j.RunsOn}
 		if j.RunsOn == "${{ matrix.os }}" {
 			systems = matrixValues(&j.Matrix, "os")
+			// The plan's systems are every one whenever the job packs.
+			if slices.Equal(systems, []string{fromPlan(plan.OutputUnitSystems)}) {
+				systems = plan.UnitSystems()
+			}
 		}
 		for _, os := range systems {
 			out = append(out, os+" "+kind)
@@ -921,11 +965,11 @@ func goCache(w *Workflows, cfg *config) []Finding {
 			}
 			if wf == g && kind == "go" {
 				goPackers = append(goPackers, j.ID)
-				if goPackerIf != "" && goPackerIf != j.If {
+				if packIf := j.Steps[pack].If; len(goPackers) > 1 && goPackerIf != packIf {
 					fs.add(wf.File, j.ID, "%s packs main's go cache under %q; %v pack it under %q: a system's cache is packed from all its jobs or none",
-						j.ID, j.If, goPackers[:len(goPackers)-1], goPackerIf)
+						j.ID, packIf, goPackers[:len(goPackers)-1], goPackerIf)
 				}
-				goPackerIf = j.If
+				goPackerIf = j.Steps[pack].If
 			}
 		}
 	}
@@ -935,7 +979,9 @@ func goCache(w *Workflows, cfg *config) []Finding {
 // packs holds a job that packs the cache entries it used: aged straight
 // after the module downloads, each file stamped with its content's time
 // before the first test, every package tested, packed under its kind as
-// the last step.
+// the last step. A test step may narrow its packages only when the pack
+// runs in mode all alone, where the plan lists every package: a cache
+// packed from some packages would replace main's, which holds them all.
 func packs(fs *findings, file string, j *Job, kind string, pack int) {
 	steps := j.Steps
 	download := slices.IndexFunc(steps, func(s Step) bool { return s.Uses == "./.github/actions/go-mod-download" })
@@ -953,7 +999,8 @@ func packs(fs *findings, file string, j *Job, kind string, pack int) {
 		fs.add(file, j.ID, "the tests run before each file is stamped with its content's time: checkout %d, mtimes %d, tests %d", checkout, stamp, tests)
 	}
 	for _, s := range steps {
-		if testCommand.MatchString(s.Run) && (s.Env["PACKAGES"] != "" || strings.Contains(s.Run, "--plan")) {
+		narrows := strings.Contains(s.Run, "--plan") || s.Env["PACKAGES"] != "" && steps[pack].If != modeAll
+		if testCommand.MatchString(s.Run) && narrows {
 			fs.add(file, j.ID, "step %q narrows the packages it tests on the cache it packs", s.Name)
 		}
 	}
@@ -987,8 +1034,12 @@ func timings(w *Workflows, cfg *config) []Finding {
 			continue
 		}
 		t := wf.Job("timings")
-		if t == nil || !slices.ContainsFunc(t.Steps, func(s Step) bool { return s.Uses == jobTimingsAction }) || t.If != "${{ !cancelled() }}" {
-			fs.add(wf.File, "timings", "no timings job writes the jobs' queue and run times whatever their result")
+		want := "${{ !cancelled() }}"
+		if wf == g {
+			want = gateTimings
+		}
+		if t == nil || !slices.ContainsFunc(t.Steps, func(s Step) bool { return s.Uses == jobTimingsAction }) || t.If != want {
+			fs.add(wf.File, "timings", "no timings job writes the jobs' queue and run times whatever their result, under %q", want)
 			continue
 		}
 		others := slices.DeleteFunc(wf.IDs(), func(id string) bool { return id == "timings" })
@@ -1055,11 +1106,12 @@ func fipsFailClosed(w *Workflows, cfg *config) []Finding {
 	return fs
 }
 
-// fipsOnly holds fips-only to running after any result of the FIPS jobs
-// and failing unless each selected one left its receipt.
+// fipsOnly holds fips-only to running, when the plan selects FIPS, after
+// any result of the FIPS jobs, and failing unless each selected one left
+// its receipt.
 func fipsOnly(fs *findings, file string, only, u, s *Job) {
-	if only.If != "always()" {
-		fs.add(file, only.ID, "fips-only runs under %q, not after failures and skips", only.If)
+	if want := afterAny(plan.OutputFIPS); only.If != want {
+		fs.add(file, only.ID, "fips-only runs under %q, not %q: after failures and skips when FIPS is selected", only.If, want)
 	}
 	if got, want := slices.Sorted(slices.Values(only.Needs)), slices.Sorted(slices.Values([]string{"plan", u.ID, s.ID})); !slices.Equal(got, want) {
 		fs.add(file, only.ID, "fips-only needs %v, not %v", got, want)
@@ -1522,4 +1574,36 @@ func derivedStep(fs *findings, cfg *config, file, job, run string) {
 	if _, err := cfg.catalog.Definition(hosting[1], profile[1]); err != nil {
 		fs.add(file, job, "a changed step names %s/%s, which the catalogue does not hold", hosting[1], profile[1])
 	}
+}
+
+var makeDocsCheck = regexp.MustCompile(`\bmake docs-check\b`)
+
+// docsAlways holds the gate workflow to the docs check on every pull
+// request: a job that runs make docs-check on ubuntu-latest from the run's
+// start, with no needs and no condition, in a step that always runs, and
+// that the gate needs as a job the plan never skips. It is the floor of a
+// documentation change's run.
+func docsAlways(w *Workflows, cfg *config) []Finding {
+	var fs findings
+	g, gj := gate(w, &fs)
+	if g == nil {
+		return fs
+	}
+	i := slices.IndexFunc(g.Jobs, func(j Job) bool { return j.Runs(makeDocsCheck) })
+	if i < 0 {
+		fs.add(g.File, "", "no job of the gate workflow runs make docs-check")
+		return fs
+	}
+	j := &g.Jobs[i]
+	if len(j.Needs) != 0 || j.If != "" || j.RunsOn != "ubuntu-latest" {
+		fs.add(g.File, j.ID, "%s runs on %q after %v under %q, not on ubuntu-latest from the run's start on every pull request", j.ID, j.RunsOn, j.Needs, j.If)
+	}
+	if slices.ContainsFunc(j.Steps, func(s Step) bool { return makeDocsCheck.MatchString(s.Run) && s.If != "" }) {
+		fs.add(g.File, j.ID, "%s runs make docs-check under a condition", j.ID)
+	}
+	k := slices.IndexFunc(cfg.gateJobs, func(gjob plan.GateJob) bool { return gjob.Job == j.ID })
+	if k < 0 || cfg.gateJobs[k].Output != "" || !slices.Contains(gj.Needs, j.ID) {
+		fs.add(g.File, j.ID, "the gate does not need %s as a job the plan never skips", j.ID)
+	}
+	return fs
 }

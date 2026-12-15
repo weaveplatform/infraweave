@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 )
 
 // Each test below breaks the valid fixture the way a workflow edit could
@@ -15,9 +17,11 @@ func TestUnitCheckCapabilityProfilesRun(t *testing.T) {
 	holds(t, RuleCapabilityProfilesRun, []breakage{
 		{"gate.yml", `--capability-profile "$CAPABILITY_PROFILE" --fips --directory lab`, `--capability-profile "$CAPABILITY_PROFILE" --directory lab`},
 		{"gate.yml", "          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'\n          PARTITION", "          PARTITION"},
+		{"gate.yml", "    if: needs.plan.outputs.go-acceptance == 'true'", "    if: needs.plan.outputs.go-tests == 'true'"},
 	},
 		"no job runs local-machine/matrixed as the capability-profiles matrix, under --fips",
-		"the run of local-machine/product-feature-acceptance does not require Docker")
+		"the run of local-machine/product-feature-acceptance does not require Docker",
+		"no job runs local-machine/go-acceptance-packages as a job under the plan's go-acceptance verdict")
 }
 
 func TestUnitCheckNoLiteralCatalogue(t *testing.T) {
@@ -41,12 +45,18 @@ func TestUnitCheckGateNeeds(t *testing.T) {
 func TestUnitCheckPlanGated(t *testing.T) {
 	holds(t, RulePlanGated, []breakage{
 		{"gate.yml", "if: needs.plan.outputs.deployed-server-journeys == 'true'", "if: needs.plan.outputs.go-tests == 'true'"},
+		{"gate.yml", "    if: ${{ needs.plan.outputs.records-coverage == 'true' && !cancelled()", "    if: ${{ always()"},
 		{
 			"gate.yml",
-			"deployed-server-journeys]\n    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout",
-			"deployed-server-journeys]\n    if: always()\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout",
+			"    if: ${{ needs.plan.outputs.records-reads == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/download-artifact@v8\n        with:\n          pattern: reads-*",
+			"    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/download-artifact@v8\n        with:\n          pattern: reads-*",
 		},
-	}, "deployed-server-journeys runs under \"needs.plan.outputs.go-tests == 'true'\"", `coverage runs under "always()"`)
+		{"gate.yml", "    if: ${{ !cancelled() && needs.plan.outputs.records-reads == 'true' }}", "    if: ${{ !cancelled() }}"},
+	},
+		"deployed-server-journeys runs under \"needs.plan.outputs.go-tests == 'true'\"",
+		`coverage runs under "${{ always() && !contains(needs.*.result, 'failure') }}"`,
+		`maps runs under "${{ !cancelled() && !contains(needs.*.result, 'failure') }}" after`,
+		`timings runs under "${{ !cancelled() }}", not "${{ !cancelled() && needs.plan.outputs.records-reads == 'true' }}"`)
 }
 
 func TestUnitCheckOneGatingRun(t *testing.T) {
@@ -59,7 +69,7 @@ func TestUnitCheckPublishLanded(t *testing.T) {
 	holds(t, RulePublishLanded, []breakage{
 		{"publish.yml", "          - {os: ubuntu-latest, kind: fips}\n", ""},
 		{"publish.yml", "path: maps/reads.json\n          retention-days: 90", "path: maps/reads.json\n          retention-days: 30"},
-	}, "no job uploads selection-maps-${{ github.sha }} for 90 days", "saves the Go caches of [ubuntu-latest go windows-latest go]")
+	}, "no job uploads selection-maps-${{ github.sha }} for 90 days", "saves the Go caches of [macos-latest go ubuntu-latest go windows-latest go]")
 }
 
 func TestUnitCheckGoCache(t *testing.T) {
@@ -77,17 +87,30 @@ func TestUnitCheckGoCache(t *testing.T) {
 	}, "unit [go-cache]: setup-go restores its own cache", `the job named "go-unit-tests · fips=true" restores main's go cache`)
 }
 
+// The unit job narrows its packages in mode packages, so only a run of
+// every package may pack the cache main's replaces; and the jobs that
+// pack main's go cache pack it under one condition.
+func TestUnitCheckGoCacheHoldsANarrowedRunToNoPack(t *testing.T) {
+	holds(t, RuleGoCache, []breakage{
+		{"gate.yml", "      - if: needs.plan.outputs.go-tests-mode == 'all'\n        uses: ./.github/actions/go-cache-pack\n        with:\n          name: unit", "      - uses: ./.github/actions/go-cache-pack\n        with:\n          name: unit"},
+	}, `unit [go-cache]: step "" narrows the packages it tests on the cache it packs`,
+		`go-acceptance-packages packs main's go cache under "needs.plan.outputs.go-tests-mode == 'all'"; [unit] pack it under ""`)
+}
+
 func TestUnitCheckTimings(t *testing.T) {
 	holds(t, RuleTimings, []breakage{
 		{"gate.yml", "coverage, maps, misses, gate]", "coverage, maps, misses]"},
 	}, "timings needs")
+	holds(t, RuleTimings, []breakage{
+		{"gate.yml", "    if: ${{ !cancelled() && needs.plan.outputs.records-reads == 'true' }}", "    if: ${{ !cancelled() }}"},
+	}, `gate.yml timings [timings]: no timings job writes the jobs' queue and run times whatever their result, under "${{ !cancelled() && needs.plan.outputs.records-reads == 'true' }}"`)
 }
 
 func TestUnitCheckFIPSFailClosed(t *testing.T) {
 	holds(t, RuleFIPSFailClosed, []breakage{
 		{"gate.yml", "      fail-fast: false\n", ""},
-		{"gate.yml", "name: fips-only\n    if: always()", "name: fips-only\n    if: success()"},
-	}, "not every selected shard runs", "fips-only runs under \"success()\"")
+		{"gate.yml", "name: fips-only\n    if: ${{ always() && needs.plan.outputs.fips == 'true' }}", "name: fips-only\n    if: always()"},
+	}, "not every selected shard runs", `fips-only runs under "always()", not "${{ always() && needs.plan.outputs.fips == 'true' }}"`)
 }
 
 func TestUnitCheckRecordsCollected(t *testing.T) {
@@ -239,6 +262,26 @@ func TestUnitCheckNoPullRequestPathFilters(t *testing.T) {
 		"filtered.yml  [no-pull-request-path-filters]: on.pull_request sets paths-ignore")
 }
 
+// The docs check starts with the run and runs whatever the plan says: a
+// job that waits for the plan, a step under a condition, or a gate that
+// does not need it would let a documentation change pass unchecked.
+func TestUnitCheckDocsAlways(t *testing.T) {
+	holds(t, RuleDocsAlways, []breakage{
+		{"gate.yml", "    name: Docs check\n    runs-on: ubuntu-latest", "    name: Docs check\n    needs: [plan]\n    runs-on: ubuntu-latest"},
+		{"gate.yml", "      - run: make docs-check", "      - if: needs.plan.outputs.everything == 'true'\n        run: make docs-check"},
+		{"gate.yml", "    needs: [plan, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, coverage, maps]", "    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, coverage, maps]"},
+	}, `docs runs on "ubuntu-latest" after [plan] under ""`, "docs runs make docs-check under a condition", "the gate does not need docs as a job the plan never skips")
+	cfg := fixtureConfig(t)
+	cfg.gateJobs = slices.DeleteFunc(slices.Clone(cfg.gateJobs), func(g plan.GateJob) bool { return g.Job == "docs" })
+	if got := check(fixture(t), cfg, RuleDocsAlways); len(got) != 1 || !contains(got[0].Message, "the gate does not need docs") {
+		t.Errorf("a docs job outside the plan's gate jobs: %v", got)
+	}
+	w := fixture(t, breakage{"gate.yml", "      - run: make docs-check", "      - run: make check-docs"})
+	if got := check(w, fixtureConfig(t), RuleDocsAlways); len(got) != 1 || !contains(got[0].Message, "no job of the gate workflow runs make docs-check") {
+		t.Errorf("a gate workflow without the docs check: %v", got)
+	}
+}
+
 func TestUnitCheckOneGatingRunRefusesAnAutoMergeWorkflow(t *testing.T) {
 	holds(t, RuleOneGatingRun, []breakage{
 		{"auto-merge.yml", "", "on: workflow_dispatch\njobs: {}\n"},
@@ -251,6 +294,7 @@ func TestUnitEveryRuleHasATest(t *testing.T) {
 		RuleCapabilityProfilesRun, RuleNoLiteralCatalogue, RuleOutputsDeclared, RuleGateNeeds, RulePlanGated, RuleOneGatingRun,
 		RulePublishLanded, RuleGoCache, RuleTimings, RuleFIPSFailClosed, RuleRecordsCollected, RuleReadsCollected, RuleCoverNames, RuleEvidence,
 		RuleProvisionedCleanup, RuleMissReport, RuleScheduledGated, RuleScheduledDerived, RuleJobNames, RuleNoPullRequestPathFilters,
+		RuleDocsAlways,
 	}
 	if got := Rules(); !slices.Equal(got, tested) {
 		t.Errorf("Rules() = %v; the tests cover %v", got, tested)
