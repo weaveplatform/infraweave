@@ -3,96 +3,10 @@ package pythonallowlist
 import (
 	"bytes"
 	"fmt"
-	"io/fs"
-	"os"
-	"os/exec"
-	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
-
-// tracked returns the files git tracks under root, and every directory
-// above one, or nil sets when root is no git checkout: then every walked
-// file counts.
-func tracked(t *testing.T, root string) (files, dirs map[string]bool) {
-	t.Helper()
-	if _, err := os.Stat(filepath.Join(root, ".git")); err != nil {
-		return nil, nil
-	}
-	out, err := exec.CommandContext(t.Context(), "git", "-C", root, "ls-files", "-z").Output()
-	if err != nil {
-		t.Fatalf("git ls-files: %v", err)
-	}
-	files, dirs = map[string]bool{}, map[string]bool{}
-	for p := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
-		files[p] = true
-		for d := path.Dir(p); d != "."; d = path.Dir(d) {
-			dirs[d] = true
-		}
-	}
-	return files, dirs
-}
-
-// repositoryFiles reads every tracked regular file through repofiles, so
-// that Go's test cache and the selection maps see each listing and file the
-// guard depends on. Untracked directories are not entered.
-func repositoryFiles(t *testing.T) []File {
-	t.Helper()
-	trackedFiles, trackedDirs := tracked(t, repofiles.Root(t))
-	var files []File
-	err := repofiles.Walk(t, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if p != "." && (d.Name() == ".git" || trackedDirs != nil && !trackedDirs[p]) {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if !d.Type().IsRegular() || trackedFiles != nil && !trackedFiles[p] {
-			return nil
-		}
-		content, err := repofiles.Read(t, p)
-		if err != nil {
-			return err
-		}
-		files = append(files, File{Path: p, Content: content})
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return files
-}
-
-// shown keeps a violation's line readable: a diagram export is one line of
-// a hundred kilobytes.
-func shown(text string) string {
-	const limit = 200
-	if r := []rune(text); len(r) > limit {
-		return string(r[:limit]) + "…"
-	}
-	return text
-}
-
-func TestUnitTheRepositoryKeepsThePythonAllowlist(t *testing.T) {
-	files := repositoryFiles(t)
-	if len(files) == 0 {
-		t.Fatal("read no files from the repository")
-	}
-	violations, unused := Scan(files, Default())
-	for _, v := range violations {
-		t.Errorf("%s:%d: %s", v.Path, v.Line, shown(v.Text))
-	}
-	for _, e := range unused {
-		t.Errorf("allowlist entry %s allows nothing; delete it", e.Path)
-	}
-}
 
 func TestUnitScanFlagsPythonSourceAndRequirementsFiles(t *testing.T) {
 	files := []File{

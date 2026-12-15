@@ -301,10 +301,11 @@ func TestUnitVocabularyRejectsAMarkerThatHidesNothing(t *testing.T) {
 	}
 }
 
-// TestUnitVocabularyNamesGoogleCloudGCPInProductCode runs the check over
-// the repository, whose pending entries are the only trees that still name
-// the cloud google.
-func TestUnitVocabularyNamesGoogleCloudGCPInProductCode(t *testing.T) {
+// TestUnitRepositoryNamesGoogleCloudGCPInProductCode runs the vocabulary
+// check over the repository, whose pending entries are the only trees that
+// still name the cloud google. It reads the whole tree, so it runs in make
+// docs-check alone.
+func TestUnitRepositoryNamesGoogleCloudGCPInProductCode(t *testing.T) {
 	for _, f := range vocabularyFindings(t, repofiles.FS(t, "."), vocabularyPending) {
 		if strings.Contains(f, "google-cloud-id") {
 			t.Error(f)

@@ -1,4 +1,4 @@
-package api_test
+package docscheck
 
 import (
 	"go/ast"
@@ -155,7 +155,9 @@ func hasKind(name string) bool {
 	return false
 }
 
-func TestUnitTestNames(t *testing.T) {
+// TestUnitRepositoryTestNames holds every test of the module to a test
+// kind. It reads the whole tree, so it runs in make docs-check alone.
+func TestUnitRepositoryTestNames(t *testing.T) {
 	got, err := testNameProblems(repofiles.FS(t, "."))
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +165,9 @@ func TestUnitTestNames(t *testing.T) {
 	for _, p := range got {
 		t.Error(p)
 	}
+}
 
+func TestUnitTestNameProblems(t *testing.T) {
 	tree := fstest.MapFS{
 		"go.mod": {},
 		"a/a_test.go": {Data: []byte(`package a
@@ -195,7 +199,7 @@ func (s) TestNotTopLevel(t *testing.T) {}
 	}
 	broken := tree["broken/broken_test.go"]
 	delete(tree, "broken/broken_test.go")
-	got, err = testNameProblems(tree)
+	got, err := testNameProblems(tree)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +219,10 @@ func (s) TestNotTopLevel(t *testing.T) {}
 	}
 }
 
-func TestUnitE2ETestsNeverSkip(t *testing.T) {
+// TestUnitRepositoryE2ETestsNeverSkip holds every TestE2E test of the
+// module to failing on a missing prerequisite. It reads the whole tree, so
+// it runs in make docs-check alone.
+func TestUnitRepositoryE2ETestsNeverSkip(t *testing.T) {
 	got, err := e2eSkipProblems(repofiles.FS(t, "."))
 	if err != nil {
 		t.Fatal(err)
@@ -223,7 +230,9 @@ func TestUnitE2ETestsNeverSkip(t *testing.T) {
 	for _, p := range got {
 		t.Error(p)
 	}
+}
 
+func TestUnitE2ESkipProblems(t *testing.T) {
 	tree := fstest.MapFS{
 		"go.mod": {},
 		"a/a_test.go": {Data: []byte(`package a
@@ -252,7 +261,7 @@ func TestUnitMayName(t *testing.T) {
 }
 `)},
 	}
-	got, err = e2eSkipProblems(tree)
+	got, err := e2eSkipProblems(tree)
 	if err != nil {
 		t.Fatal(err)
 	}
