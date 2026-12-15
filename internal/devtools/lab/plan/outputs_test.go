@@ -173,7 +173,9 @@ func TestUnitOutputsOfAPlanSelectingEverythingAreAllTrueAndComplete(t *testing.T
 	if want := `{"include":[{"capabilityProfile":"kubernetes-worker-execution","hostingEnvironment":"local-machine",` +
 		`"provisionedTestInfrastructure":"local-k3s-cluster","timeout":30},` +
 		`{"capabilityProfile":"policy-workflows","hostingEnvironment":"local-machine",` +
-		`"provisionedTestInfrastructure":"local-docker-services","timeout":30}]}`; got["capability-profiles"] != want {
+		`"provisionedTestInfrastructure":"local-docker-services","timeout":30},` +
+		`{"capabilityProfile":"scim-protocol-compliance","hostingEnvironment":"local-machine",` +
+		`"provisionedTestInfrastructure":"local-testcontainers","timeout":30}]}`; got["capability-profiles"] != want {
 		t.Errorf("capability-profiles = %s, want %s", got["capability-profiles"], want)
 	}
 	for job, ok := range skippable(t, got["skippable"]) {

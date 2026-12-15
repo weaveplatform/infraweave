@@ -676,7 +676,7 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 		"images:\n  nothing selected: no changed path is under deploy/images, deploy/infraweave-image or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl, or is linked by the server binary",
 		"\nfips: not selected: no changed path is in a package that imports a crypto/... or golang.org/x/crypto/... package\n",
 		"\ngo:\n  tests: selected\n    - changed internal/store/store.go in package example.com/fixture/internal/store\n",
-		"  workers: not selected: no changed path is under deploy/infraweave-image or deploy/helm or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl or deploy/images/images.lock.json or deploy/images/imagectl.py, or is linked by the server binary",
+		"  workers: not selected: no changed path is under deploy/infraweave-image or deploy/helm or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl or deploy/images/images.lock.json, or is linked by the server binary",
 		"\nchecks:\n  workflows: not selected: no changed path is under .github/workflows or .github/actions\n",
 	} {
 		if !strings.Contains(buf.String(), line) {

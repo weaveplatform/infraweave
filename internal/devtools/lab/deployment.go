@@ -121,6 +121,7 @@ func newUp(t tools) *cobra.Command {
 			"When: to provision Terraform-owned services for a capability profile whose own\n"+
 			"infrastructure is local-testcontainers.")
 	dockerServicesFlags(cmd)
+	runStateFlags(cmd)
 	return cmd
 }
 
@@ -142,6 +143,7 @@ func newDown(t tools) *cobra.Command {
 	cmd.Flags().String("directory", "", "")
 	setting(cmd, "directory", "run.directory", deploymentDirectory)
 	dockerServicesFlags(cmd)
+	runStateFlags(cmd)
 	return cmd
 }
 
@@ -197,6 +199,9 @@ func (t tools) up(cmd *cobra.Command) error {
 	}
 	if !slices.Contains(capabilityprofile.Infrastructures, r.Platform) {
 		return fmt.Errorf("%w: provisioned test infrastructure %q is not one of %v", ErrDeployment, r.Platform, capabilityprofile.Infrastructures)
+	}
+	if err := checkRunState(r.Platform, c.Run); err != nil {
+		return fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
 	if s.Target == capabilityprofile.TargetDeployed {
 		// The server's public URL is a front that lives only as long as
@@ -264,6 +269,9 @@ func (t tools) deployed(cmd *cobra.Command) (testinfrastructure.Provisioner, tes
 	}
 	if c.Run.Directory == "" {
 		return nil, testinfrastructure.Run{}, fmt.Errorf("%w: --directory is required", ErrDeployment)
+	}
+	if err := checkRunState("", c.Run); err != nil {
+		return nil, testinfrastructure.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
 	directory, err := filepath.Abs(c.Run.Directory)
 	if err != nil {

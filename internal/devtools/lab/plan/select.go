@@ -79,8 +79,8 @@ var (
 	// server image's beside them, and the chart it packages.
 	workerDirs = []string{serverImageDir, "deploy/helm"}
 	// workerFiles are the runner image files the worker build reads: the
-	// lock of the base images and the tool that reads it.
-	workerFiles = []string{"deploy/images/images.lock.json", "deploy/images/imagectl.py"}
+	// lock of the published runner images.
+	workerFiles = []string{"deploy/images/images.lock.json"}
 )
 
 // cause is one reason an entry was selected, with what --explain prints

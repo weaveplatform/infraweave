@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
@@ -38,6 +39,10 @@ var (
 	ErrInventory = errors.New("invalid stage inventory")
 	// ErrNoOutput is returned for a stage whose role has no output name.
 	ErrNoOutput = errors.New("the stage's role has no output")
+	// ErrNoStore is returned for a run without a run-state store: a run
+	// whose state lives only in its own directory cannot be cleaned up
+	// from another process.
+	ErrNoStore = errors.New("the run has no run-state store")
 )
 
 // Lifecycles are the lifecycles an inventory entry may name.
@@ -58,30 +63,15 @@ type Stage struct {
 	Root  string
 }
 
-// relative is the stage's place in a run, as slash-separated path
-// elements: hosting/ for the hosting deployment, <cloud>/cluster/ and
-// <cloud>/pool-deployment/ for a worker pool cloud's stages, and the
-// role's own name, below its cloud when it has one, for any other role.
-func (s Stage) relative() string {
-	switch s.Role {
-	case capabilityprofile.RootHostingDeployment:
-		return "hosting"
-	case capabilityprofile.RootWorkerCluster:
-		return path.Join(s.Cloud, "cluster")
-	case capabilityprofile.RootWorkerPoolDeployment:
-		return path.Join(s.Cloud, "pool-deployment")
-	}
-	return path.Join(s.Cloud, string(s.Role))
-}
-
-// Directory is the stage's private directory in the run directory run.
+// Directory is the stage's private directory in the run directory run,
+// at its runstate.StagePath.
 func (s Stage) Directory(run string) string {
-	return filepath.Join(run, filepath.FromSlash(s.relative()))
+	return filepath.Join(run, filepath.FromSlash(runstate.StagePath(s.Cloud, string(s.Role))))
 }
 
 // Key is the prefix of the stage's files in the run-state store, below
 // runs/<owner>/ in the same layout as Directory.
-func (s Stage) Key(owner string) string { return path.Join("runs", owner, s.relative()) }
+func (s Stage) Key(owner string) string { return runstate.StageKey(owner, s.Cloud, string(s.Role)) }
 
 // Output is the name of the output the stage's root prints its result as,
 // or empty for a role whose output this package does not know.
@@ -116,9 +106,10 @@ type Engine struct {
 	// Progress receives the stages' lines; Redactor redacts their failures.
 	Progress *evidence.Progress
 	Redactor *evidence.Redactor
-	// Backend returns a stage's -backend-config values; nil keeps every
-	// stage's state on the local backend in its own directory.
-	Backend func(Stage) []string
+	// Store keeps each stage's variables, its local state and the journal
+	// outside the run directory, and gives each stage its backend. Create
+	// took the same store.
+	Store runstate.Store
 
 	// heartbeat and refreshInterval are zero in a run, which takes
 	// command.HeartbeatInterval and RefreshInterval.
@@ -147,17 +138,64 @@ func (e *Engine) environment() []string {
 	return env
 }
 
-// stage is the Terraform stage st applies and a teardown destroys.
-func (e *Engine) stage(st Stage) *terraform.Stage {
+// stage creates st's directory and returns the Terraform stage st applies
+// and a teardown destroys, on the backend the store gives it.
+func (e *Engine) stage(st Stage) (*terraform.Stage, error) {
+	if e.Store == nil {
+		return nil, ErrNoStore
+	}
 	ts := &terraform.Stage{
 		Directory: st.Directory(e.Directory), Root: filepath.Join(e.Root, filepath.FromSlash(st.Root)),
 		Terraform: e.Terraform, Name: e.name(st), Where: e.cloud(st), Runner: e.Processes,
 		Progress: e.Progress, Redactor: e.Redactor, Env: e.environment(), Heartbeat: e.heartbeat,
 	}
-	if e.Backend != nil {
-		ts.Backend = e.Backend(st)
+	if err := os.MkdirAll(ts.Directory, 0o700); err != nil {
+		return nil, err //nolint:wrapcheck // the caller names the stage
 	}
-	return ts
+	backend, err := e.Store.Backend(st.Key(e.Journal.Owner()), ts.Directory)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the caller names the stage
+	}
+	ts.Backend = backend
+	return ts, nil
+}
+
+// saveTimeout bounds each copy of a stage's file to the store.
+const saveTimeout = 2 * time.Minute
+
+// save copies the stage's file below the store's key. It outlives a
+// cancelled run, whose teardown needs the copy, within saveTimeout.
+func (e *Engine) save(ctx context.Context, key, directory, file string) error {
+	data, err := os.ReadFile(filepath.Join(directory, file)) //nolint:gosec // the stage's own file
+	if err != nil {
+		return fmt.Errorf("save %s: %w", file, err)
+	}
+	return put(ctx, e.Store, path.Join(key, file), data)
+}
+
+// put writes data at key in store within saveTimeout, even once ctx is
+// cancelled.
+func put(ctx context.Context, store runstate.Store, key string, data []byte) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
+	defer cancel()
+	if err := store.Put(ctx, key, data); err != nil {
+		return fmt.Errorf("save %s: %w", key, err)
+	}
+	return nil
+}
+
+// saveState copies a local backend's state file after an apply. A stage
+// whose apply left no state file is recorded with runstate.NoStateObject
+// instead, so a resumed run tells it from a stage whose copy never
+// arrived. A stage on a remote backend has its state kept by Terraform.
+func (e *Engine) saveState(ctx context.Context, key string, ts *terraform.Stage) error {
+	if ts.Backend != nil {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(ts.Directory, terraform.StateFile)); errors.Is(err, os.ErrNotExist) {
+		return put(ctx, e.Store, path.Join(key, runstate.NoStateObject), []byte{})
+	}
+	return e.save(ctx, key, ts.Directory, terraform.StateFile)
 }
 
 // refresh renews every provider's credentials.
@@ -173,9 +211,12 @@ func (e *Engine) refresh(ctx context.Context) error {
 
 // Apply renews every provider's credentials, then initializes, plans and
 // applies st with variables within Bounds.ProvisionSeconds and returns
-// its output. The journal records the stage as applying before the apply
-// starts and as applied once it has passed; a stage that fails stays
-// applying, so its teardown reads it back.
+// its output. The store receives the stage's variables before init and,
+// on the local backend, its state after the apply, passed or failed; a
+// copy that fails fails the stage, which then stops while its directory
+// still holds what a teardown needs. The journal records the stage as
+// applying before the apply starts and as applied once it has passed; a
+// stage that fails stays applying, so its teardown reads it back.
 func (e *Engine) Apply(ctx context.Context, st Stage, variables any) (json.RawMessage, error) {
 	name := e.name(st)
 	output := st.Output()
@@ -185,17 +226,24 @@ func (e *Engine) Apply(ctx context.Context, st Stage, variables any) (json.RawMe
 	if err := e.refresh(ctx); err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	ts := e.stage(st)
-	if err := os.MkdirAll(ts.Directory, 0o700); err != nil {
+	ts, err := e.stage(st)
+	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	cloud, role := e.cloud(st), string(st.Role)
+	cloud, role, key := e.cloud(st), string(st.Role), st.Key(e.Journal.Owner())
 	raw, err := ts.Up(ctx, terraform.Up{
 		Variables: variables,
 		Bound:     time.Duration(e.Bounds.ProvisionSeconds) * time.Second,
 		Output:    output,
+		Written: func() error {
+			if variables == nil {
+				return nil
+			}
+			return e.save(ctx, key, ts.Directory, terraform.VariablesFile)
+		},
 		Applying:  func() error { return e.Journal.Stage(cloud, role, StatusApplying, nil) },
 		Applied:   func() error { return e.Journal.Stage(cloud, role, StatusApplied, nil) },
+		Attempted: func() error { return e.saveState(ctx, key, ts) },
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
@@ -287,8 +335,12 @@ func decodeEntry(item json.RawMessage) (Entry, error) {
 // identifiers, with the schema, the managed cloud platform's kind and
 // every one of stages pending under its cloud's entry; a stage without a
 // cloud is journalled under the hosting environment's entry, as Apply
-// records it.
-func Create(directory string, d *journal.Deployment, stages []Stage) (*journal.Journal, error) {
+// records it. The journal is mirrored to store at runs/<owner>/journal.json
+// now, before any apply, and at every later write.
+func Create(ctx context.Context, directory string, d *journal.Deployment, stages []Stage, store runstate.Store) (*journal.Journal, error) {
+	if store == nil {
+		return nil, ErrNoStore
+	}
 	if _, err := os.Lstat(filepath.Join(directory, journal.File)); !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("%w: %s", ErrAdopt, directory)
 	}
@@ -313,6 +365,10 @@ func Create(directory string, d *journal.Deployment, stages []Stage) (*journal.J
 	}
 	j, err := journal.Create(directory, d)
 	if err != nil {
+		return nil, fmt.Errorf("deployment journal: %w", err)
+	}
+	key := runstate.JournalKey(d.Owner)
+	if err := j.Mirror(func(data []byte) error { return put(ctx, store, key, data) }); err != nil {
 		return nil, fmt.Errorf("deployment journal: %w", err)
 	}
 	return j, nil

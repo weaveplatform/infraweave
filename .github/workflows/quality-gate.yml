@@ -116,9 +116,6 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
-      - name: Check the runner image tooling
-        run: python3 -m unittest discover -s tools/runnerimages -p 'test_*.py'
-
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
@@ -554,6 +551,9 @@ jobs:
       - name: Run the capability profile on its provisioned test infrastructure
         id: suite
         env:
+          # A gherkin feature scenario skipped for want of a Docker daemon
+          # would pass unseen.
+          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
           HOSTING_ENVIRONMENT: ${{ matrix.hostingEnvironment }}
           CAPABILITY_PROFILE: ${{ matrix.capabilityProfile }}
         run: |

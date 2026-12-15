@@ -27,7 +27,7 @@ go.work.sum
 # The Terraform plugin cache make terraform-validate-cloud-roots and terraform-validate-hosted-vcs-providers share
 /.terraform.d/
 
-# Runner-image tooling
+# Python bytecode
 __pycache__/
 *.pyc
 

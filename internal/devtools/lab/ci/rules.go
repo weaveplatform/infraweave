@@ -26,24 +26,25 @@ func (f Finding) String() string {
 
 // The rules, by the name a finding carries.
 const (
-	RuleCapabilityProfilesRun = "capability-profiles-run"
-	RuleNoLiteralCatalogue    = "no-literal-catalogue"
-	RuleOutputsDeclared       = "outputs-declared"
-	RuleGateNeeds             = "gate-needs"
-	RulePlanGated             = "plan-gated"
-	RuleOneGatingRun          = "one-gating-run"
-	RulePublishLanded         = "publish-landed"
-	RuleGoCache               = "go-cache"
-	RuleTimings               = "timings"
-	RuleFIPSFailClosed        = "fips-fail-closed"
-	RuleRecordsCollected      = "records-collected"
-	RuleReadsCollected        = "reads-collected"
-	RuleCoverNames            = "cover-names"
-	RuleEvidence              = "evidence"
-	RuleProvisionedCleanup    = "provisioned-cleanup"
-	RuleMissReport            = "miss-report"
-	RuleScheduledGated        = "scheduled-gated"
-	RuleJobNames              = "job-names"
+	RuleCapabilityProfilesRun    = "capability-profiles-run"
+	RuleNoLiteralCatalogue       = "no-literal-catalogue"
+	RuleOutputsDeclared          = "outputs-declared"
+	RuleGateNeeds                = "gate-needs"
+	RulePlanGated                = "plan-gated"
+	RuleOneGatingRun             = "one-gating-run"
+	RulePublishLanded            = "publish-landed"
+	RuleGoCache                  = "go-cache"
+	RuleTimings                  = "timings"
+	RuleFIPSFailClosed           = "fips-fail-closed"
+	RuleRecordsCollected         = "records-collected"
+	RuleReadsCollected           = "reads-collected"
+	RuleCoverNames               = "cover-names"
+	RuleEvidence                 = "evidence"
+	RuleProvisionedCleanup       = "provisioned-cleanup"
+	RuleMissReport               = "miss-report"
+	RuleScheduledGated           = "scheduled-gated"
+	RuleJobNames                 = "job-names"
+	RuleNoPullRequestPathFilters = "no-pull-request-path-filters"
 )
 
 // config is what the rules hold the workflows to besides the workflows
@@ -54,9 +55,6 @@ type config struct {
 	gateJobs []plan.GateJob
 	// planOutputs are the plan job's outputs.
 	planOutputs []string
-	// ownWorkflows are the pull-request capability profiles a workflow of
-	// their own runs, by ID, with its file name.
-	ownWorkflows map[string]string
 	// pullRequestWorkflows are exactly the workflows a pull request
 	// triggers.
 	pullRequestWorkflows []string
@@ -115,13 +113,12 @@ var gateExact = exactValues{
 }
 
 // testedWorkflows are the settled workflows with jobs that run tests.
-var testedWorkflows = []string{"quality-gate.yml", "vcs-provider-integration.yml", "scim-protocol-compliance.yml", "objectstore-cloud.yml"}
+var testedWorkflows = []string{"quality-gate.yml", "vcs-provider-integration.yml", "objectstore-cloud.yml"}
 
 // pullRequestWorkflows are the workflows a pull request triggers: the
-// gate, the title and dependency checks, and the SCIM protocol compliance
-// run, which runs its capability profile on the pull requests that touch
-// it. A workflow that goes takes its entry with it.
-var pullRequestWorkflows = []string{"dependency-review.yml", "pr-title-validation.yml", "quality-gate.yml", "scim-protocol-compliance.yml"}
+// gate and the title and dependency checks. A workflow that goes takes its
+// entry with it.
+var pullRequestWorkflows = []string{"dependency-review.yml", "pr-title-validation.yml", "quality-gate.yml"}
 
 // scheduleExempt are the scheduled workflows that run tests with no
 // changed job: the object store drivers' cloud run, which has no
@@ -142,7 +139,7 @@ const scheduledLocalWorkflow = "nightly.yml"
 func defaultConfig(c *capabilityprofile.Catalog) config {
 	return config{
 		catalog: c, gateJobs: plan.GateJobs, planOutputs: append(slices.Clone(plan.OutputNames), "image-matrix"),
-		ownWorkflows: plan.OwnWorkflows, pullRequestWorkflows: pullRequestWorkflows, scheduleExempt: scheduleExempt,
+		pullRequestWorkflows: pullRequestWorkflows, scheduleExempt: scheduleExempt,
 		unsettled: unsettledWorkflows, timingsWorkflows: []string{scheduledLocalWorkflow},
 		versionControlProviders: lab.VersionControlProviders(), testedWorkflows: testedWorkflows, exact: gateExact,
 	}
@@ -172,6 +169,7 @@ var rules = []rule{
 	{RuleMissReport, missReport},
 	{RuleScheduledGated, scheduledGated},
 	{RuleJobNames, jobNames},
+	{RuleNoPullRequestPathFilters, noPullRequestPathFilters},
 }
 
 // Rules are the rule names, in the order Check applies them.
@@ -287,7 +285,7 @@ func fromMatrix(s Step, re *regexp.Regexp, value string) bool {
 func (cfg *config) gateMatrix() []capabilityprofile.Definition {
 	var out []capabilityprofile.Definition
 	for _, d := range cfg.catalog.Definitions() {
-		if plan.InGateMatrixBeside(d, cfg.ownWorkflows) {
+		if plan.InGateMatrix(d) {
 			out = append(out, d)
 		}
 	}
@@ -343,8 +341,8 @@ func narrowsByFeature(s Step) bool {
 	return strings.Contains(s.Run, "-features") || s.Env["FEATURES"] != "" || strings.HasPrefix(s.With["name"], "features-")
 }
 
-// capabilityProfilesRun holds each pull-request capability profile to a
-// job that runs it: its own workflow's, or the gate's job for its kind.
+// capabilityProfilesRun holds each pull-request capability profile to the
+// gate's job for its kind.
 func capabilityProfilesRun(w *Workflows, cfg *config) []Finding {
 	var fs findings
 	g, _ := gate(w, &fs)
@@ -353,10 +351,6 @@ func capabilityProfilesRun(w *Workflows, cfg *config) []Finding {
 	}
 	for _, d := range cfg.catalog.Definitions() {
 		if d.RunTriggerCadence != capabilityprofile.CadencePullRequest {
-			continue
-		}
-		if file, own := cfg.ownWorkflows[d.ID()]; own {
-			ownWorkflowRuns(w, cfg, &fs, d, file)
 			continue
 		}
 		var (
@@ -388,7 +382,7 @@ func capabilityProfilesRun(w *Workflows, cfg *config) []Finding {
 			}
 		default:
 			kind = "the capability-profiles matrix, under --fips"
-			if !plan.InGateMatrixBeside(d, cfg.ownWorkflows) {
+			if !plan.InGateMatrix(d) {
 				fs.add(g.File, "", "no job runs %s: it is no capability profile of the gate's matrix", d.ID())
 				continue
 			}
@@ -423,23 +417,6 @@ func capabilityProfilesRun(w *Workflows, cfg *config) []Finding {
 		}
 	}
 	return fs
-}
-
-// ownWorkflowRuns holds d to the pull request workflow file that runs it.
-func ownWorkflowRuns(w *Workflows, cfg *config, fs *findings, d capabilityprofile.Definition, file string) {
-	wf := w.File(file)
-	switch {
-	case wf == nil:
-		fs.add(file, "", "%s runs in %s, which does not exist", d.ID(), file)
-	case !slices.Contains(cfg.pullRequestWorkflows, file) || !wf.Triggers["pull_request"]:
-		fs.add(file, "", "%s runs in %s, which is no pull request workflow", d.ID(), file)
-	case !slices.ContainsFunc(wf.Jobs, func(j Job) bool {
-		return slices.ContainsFunc(j.Steps, func(s Step) bool {
-			return runsProfile(s, d.Name) || strings.Contains(s.Run, "CAPABILITY_PROFILE="+d.Name)
-		})
-	}):
-		fs.add(file, "", "no job of %s runs %s", file, d.ID())
-	}
 }
 
 // runsWhole holds the job running d to a whole run: no feature narrowing,
@@ -716,6 +693,20 @@ func oneGatingRun(w *Workflows, cfg *config) []Finding {
 					fs.add(wf.File, j.ID, "a push runs tests in step %q: the pull request's run tested the tree", s.Name)
 				}
 			}
+		}
+	}
+	return fs
+}
+
+// noPullRequestPathFilters refuses a workflow whose pull_request trigger
+// filters by the paths a pull request changes: what runs on a pull request
+// is the plan's decision alone, and a path list written by hand misses an
+// input the import graph and the read map would select.
+func noPullRequestPathFilters(w *Workflows, _ *config) []Finding {
+	var fs findings
+	for _, wf := range w.Files {
+		for _, key := range wf.PullRequestPathFilters {
+			fs.add(wf.File, "", "on.pull_request sets %s: the plan decides what runs on a pull request", key)
 		}
 	}
 	return fs

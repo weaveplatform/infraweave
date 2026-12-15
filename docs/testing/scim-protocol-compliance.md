@@ -7,13 +7,14 @@ compliance checks. scim2-tester, through scim2-cli, checks `/scim/v2`:
 discovery of the service provider configuration, schemas and resource
 types, then create, read, replace, PATCH and delete of users and groups,
 each with generated values. Every check passes but those
-`test/scim-compliance/departures.json` records, each group with the <!-- vocabulary:allow -->
-reason the service provider departs from it.
+`test/acceptance/internal/steps/auth/scim_departures.json` records, each
+group with the reason the service provider departs from it. The step
+package embeds the file.
 
 **Kind.** `TestAcc`: `TestAccFeatures` runs the
 `@scim-protocol-compliance` gherkin feature scenario,
-`features/auth/scim_compliance.feature`, against the process target, and
-needs Docker and scim2-cli on the runner.
+`features/auth/scim_protocol_compliance.feature`, against the process
+target, and needs Docker on the runner.
 
 ## Hosting environments
 
@@ -23,34 +24,35 @@ needs Docker and scim2-cli on the runner.
 
 ## Run trigger cadence
 
-`pull-request`, when a path the workflow lists changes, `manual-dispatch`
-and `developer-machine`.
+`pull-request`, when the plan selects it, and `developer-machine`.
+`main-publish` runs no tests.
 
 ## Selection
 
 | Run trigger cadence | What runs |
 |---|---|
-| `pull-request` | `scim-protocol-compliance.yml`, when the pull request changes the SCIM server adapter (`internal/access/internal/adapters/scimserver/`), the SCIM core (`internal/access/internal/core/scim/`), the SCIM store files and migrations, the feature file, its steps, `test/scim-compliance/` or the workflow itself | <!-- vocabulary:allow -->
-| `manual-dispatch` | the same, always |
+| `pull-request` | `local-machine/scim-protocol-compliance` when `infraweave-lab plan` selects it: a package the features' test binary or a shipped binary under `cmd/` links, among them the SCIM server adapter, the SCIM core, the SCIM store and the step package with its embedded departures, a file the features' test binary read, the feature file, or the `local-testcontainers` package changes |
 | `main-publish`, `nightly-if-changed`, `weekly-if-changed` | nothing |
 
-The workflow's own path filter selects it; `infraweave-lab plan` does not.
-The `scim-protocol-compliance` tag group of the gherkin placement places
-the gherkin feature scenario before the parallel job partitions, so no
-parallel job partition of
+No path filter selects it. The `scim-protocol-compliance` tag group of
+the gherkin placement places the gherkin feature scenario before the
+parallel job partitions, so no parallel job partition of
 [`product-feature-acceptance`](product-feature-acceptance.md) runs it.
 
 ## Provisioned test infrastructure and prerequisites
 
 [`local-testcontainers`](provisioned-test-infrastructure.md#local-testcontainers)
 on `ubuntu-latest` with Docker: PostgreSQL and the in-process OIDC
-issuer the gherkin feature scenario's tags name. scim2-cli and
-scim2-tester are installed into a virtual environment from
-`test/scim-compliance/requirements.txt`, which pins them and every <!-- vocabulary:allow -->
-dependency by hash, so a changed or substituted package fails the
-install. `INFRAWEAVE_ACCEPT_SCIM_TESTER` names the `scim2` executable;
-unset, the step looks for `scim2` on `PATH`, and without one the step
-fails, naming the variable.
+issuer the gherkin feature scenario's tags name. scim2-cli runs from
+`deps.ImageSCIM2CLI`, the `ghcr.io/python-scim/scim2-cli` image
+`test/deps/images.go` pins by the digest of its multi-platform index and
+`deps-refresh.yml` moves to its newest release; nothing is installed on
+the runner. The step pulls the image when absent and runs one container
+of it on the network `Launchers.Network` answers: the host's on Linux, a
+forwarder's elsewhere, so the replica's loopback address reaches it
+unchanged. The bearer token travels in the container's environment as
+`SCIM_CLI_HEADERS`, never on its command line, and the report is read
+from its standard output, so nothing is mounted.
 
 ## Entry point
 
@@ -59,9 +61,9 @@ infraweave-lab run --hosting-environment local-machine --capability-profile scim
 make accept CAPABILITY_PROFILE=scim-protocol-compliance
 ```
 
-In CI, the job `local-machine · scim-protocol-compliance` of
-`scim-protocol-compliance.yml` calls
-`make accept CAPABILITY_PROFILE=scim-protocol-compliance`.
+In CI, the `quality-gate.yml` job `local-machine · scim-protocol-compliance`
+of the capability-profiles matrix runs the first command with `--fips`,
+as its matrix siblings do.
 
 ## System under test
 
@@ -75,23 +77,28 @@ covers them all.
 ## Evidence
 
 The tester's `report.jsonl`, one JSON line per check, and `summary.txt`,
-uploaded whatever the outcome as `scim-protocol-compliance-report` and
-kept 30 days. The job summary counts the checks by outcome and lists the
-failed ones. After a failure, `test/acceptance/out` is uploaded as
-`scim-protocol-compliance-evidence`.
+under `evidence/scim-protocol-compliance/` of the run directory, with the
+run's `result.json`, `readiness.json` and `cleanup.json`. CI uploads them
+whatever the outcome as `evidence-local-machine-scim-protocol-compliance`,
+the coverage as `cover-local-machine-scim-protocol-compliance` and the
+recorded reads as `reads-local-machine-scim-protocol-compliance`. The
+step's output prints the tester's summary and the line
+`scim2-tester ran N checks; M failed as recorded departures`.
 
 ## Cleanup and readback
 
-The run's one go test invocation removes its own containers; a runner's
-containers end with the runner.
+The step removes the tester's container and its forwarder whatever the
+outcome, and the run's one go test invocation removes its own
+containers.
 
 ## Pass, skip and fail rules
 
-- Pass: every check passes, or fails only where `departures.json`
+- Pass: every check passes, or fails only where `scim_departures.json`
   records a departure.
-- Fail: any other failed check, a missing scim2-cli, or a failed step.
-- The job is informational: the quality gate does not need it, so a
-  failing check shows on the pull request without blocking its merge.
+- Fail: any other failed check, a report of no check, a tester exit other
+  than 0 or 1, an image that does not pull, or a failed step.
+- The job is a job of the quality gate, which needs it whenever the plan
+  selects it.
 
 ## Cost and approval
 
@@ -100,4 +107,5 @@ Free GitHub-hosted runners. No approval.
 ## Owning tickets
 
 - SELECTION-07 ([#1229](https://github.com/weaveplatform/infraweave/issues/1229)):
-  selected through the plan, with scim2-cli from a pinned container.
+  selected through the plan as a job of the quality gate, with scim2-cli
+  from a digest-pinned container.
