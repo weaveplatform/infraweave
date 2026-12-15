@@ -70,7 +70,7 @@ func TestUnitUnitRunsEachPackageOnTheCacheAndMergesTheProfiles(t *testing.T) {
 		t.Errorf("profile %s: %v", raw, err)
 	}
 	test := u.specs[1]
-	if !slices.Equal(test.Args[:4], []string{"test", "-race", "-run", "^TestUnit"}) || test.Dir != repo ||
+	if !slices.Equal(test.Args[:6], []string{"test", "-race", "-run", "^TestUnit", "-skip", "^TestUnitRepository"}) || test.Dir != repo ||
 		!slices.Contains(test.Env, "GOWORK=off") || !slices.Contains(test.Env, acceptancerun.EnvNoGitLocks) ||
 		slices.Contains(test.Env, acceptancerun.FIPSEnv[0]) {
 		t.Errorf("go %v in %s with %v", test.Args, test.Dir, test.Env)
@@ -94,7 +94,7 @@ func TestUnitUnitAllTurnsTheCacheOffAndFIPSSetsTheModule(t *testing.T) {
 		t.Fatalf("unit: %d\n%s\n%s", code, out, errOut)
 	}
 	test := u.specs[1]
-	if !slices.Equal(test.Args[:6], []string{"test", "-count=1", "-shuffle=on", "-race", "-run", "^TestUnit"}) ||
+	if !slices.Equal(test.Args[:8], []string{"test", "-count=1", "-shuffle=on", "-race", "-run", "^TestUnit", "-skip", "^TestUnitRepository"}) ||
 		!slices.Contains(test.Env, acceptancerun.FIPSEnv[0]) || !slices.Contains(test.Env, acceptancerun.FIPSEnv[1]) {
 		t.Errorf("go %v with %v", test.Args, test.Env)
 	}

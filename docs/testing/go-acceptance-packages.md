@@ -28,7 +28,7 @@ file yet.
 
 | Run trigger cadence | What runs |
 |---|---|
-| `pull-request` | every package on Go's cache from `main`, which skips the packages whose inputs are unchanged, when the plan selects the Go tests; the FIPS job when the plan selects FIPS |
+| `pull-request` | every package on Go's cache from `main`, which skips the packages whose inputs are unchanged, when the plan's `go-acceptance` is true: the Go tests run every package, or a package that read a changed file has `TestAcc` tests; the FIPS job when the plan selects FIPS |
 | `main-publish` | nothing |
 | `nightly-if-changed` | postgres=next (`nightly.yml`), when the store packages or the next major's image changed |
 

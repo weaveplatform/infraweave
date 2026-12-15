@@ -23,7 +23,7 @@ systems feeds the merged coverage gate.
 
 | Run trigger cadence | What runs |
 |---|---|
-| `pull-request` | every package on ubuntu, macOS and Windows, each on its own system's Go cache from `main`, which skips the packages whose inputs are unchanged |
+| `pull-request` | every package on ubuntu, macOS and Windows, each on its own system's Go cache from `main`, which skips the packages whose inputs are unchanged, when Go code changed; the packages whose recorded reads match a changed file, on ubuntu alone, when nothing else did; nothing for a change no test reads |
 | `main-publish`, `nightly-if-changed`, `weekly-if-changed` | nothing |
 | `developer-machine` | `make test` runs every package on the local Go cache; `ALL=1` runs every package with the cache off and the tests shuffled |
 
@@ -33,7 +33,12 @@ variables they read are unchanged since a cached run, and replays its
 result and its coverage profile. A change to a Go file reruns every
 package whose test binary links it; a change to a file a test read reruns
 that package. Build-tagged and OS-suffixed files count as their package.
-The three systems run the same packages, `./...`, each on its own cache.
+The three systems run the same packages, `./...`, each on its own cache,
+when the plan's Go tests mode is `all`. In mode `packages` no Go code
+changed, so every other package would replay: only the listed packages
+run, on ubuntu, and the job vets nothing, packs no cache and uploads no
+coverage. The repository-wide `TestUnitRepository…` tests of
+`internal/devtools/docscheck` run in the docs check alone.
 A package that reruns can write an output the cache already holds,
 such as the same list of variables read or the same coverage profile, and
 Go leaves that output's time unchanged; `gocache pack` carries it with the
@@ -77,11 +82,15 @@ make test PACKAGES='./internal/x ./pkg/y'   # these packages only
 
 No `infraweave-lab run` command runs it: `go-unit-tests` is no capability
 profile file. In CI, `go-unit-tests · os=<system>` (on `ubuntu-latest`,
-`macos-latest` and `windows-latest`) calls `make test`, and
-`go-unit-tests · fips=true` calls `make test FIPS=1`.
+`macos-latest` and `windows-latest`) calls `make test` with the plan's
+`go-tests-packages`: every package on the three systems when Go code
+changed, and the packages that read a changed file on `ubuntu-latest`
+alone when nothing else did. `go-unit-tests · fips=true` calls
+`make test FIPS=1`.
 
 `make test` runs [`infraweave-lab unit`](infraweave-lab.md#infraweave-lab-unit),
-which runs `go test -race -run '^TestUnit'` once per package, a CPU count
+which runs `go test -race -run '^TestUnit' -skip '^TestUnitRepository'` once
+per package, a CPU count
 at a time, each with the module-wide `-coverpkg`, and merges their
 profiles into `cover/unit/coverage.out`. One invocation per package keeps
 each package's cache entry keyed on its own test binary; one invocation
@@ -200,7 +209,8 @@ None: a unit test starts nothing outside its process.
 - Pass: every selected `TestUnit` test passes on all three operating
   systems.
 - Fail: any test fails, or a top-level `Test` function is not
-  `TestUnit…`, `TestAcc…` or `TestE2E…` (`TestUnitTestNames`).
+  `TestUnit…`, `TestAcc…` or `TestE2E…` (`TestUnitRepositoryTestNames`,
+  in the docs check).
 - A unit test never skips for a missing dependency.
 
 ## Cost and approval

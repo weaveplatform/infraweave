@@ -46,6 +46,7 @@ func planWith(t *testing.T, dir, base string, h *hub) *Plan {
 // tested B's tree, so the plan diffs from B and the change to
 // CHANGELOG.md selects nothing.
 func TestUnitPlanDiffsFromTheMergeBaseWhenItsLandedRunRecordedIt(t *testing.T) {
+	t.Parallel()
 	dir, a, b := history(t)
 	merge := strings.Repeat("f", 40)
 	h := newHub().publishedGH(t, a).landedGH(t, b, merge, "tree-of-"+b, 90)
@@ -66,6 +67,7 @@ func TestUnitPlanDiffsFromTheMergeBaseWhenItsLandedRunRecordedIt(t *testing.T) {
 // case: a direct push, a pull request merged behind main, whose run
 // tested another tree, and one merged with a run that did not succeed.
 func TestUnitPlanDiffsFromTheNearestRecordWhenNoRunTestedTheMergeBase(t *testing.T) {
+	t.Parallel()
 	merge := strings.Repeat("f", 40)
 	for name, landed := range map[string]func(t *testing.T, h *hub, b string){
 		"no pull request landed it": func(*testing.T, *hub, string) {},
@@ -131,6 +133,7 @@ func TestUnitPlanDiffsFromTheNearestRecordWhenNoRunTestedTheMergeBase(t *testing
 // a published record has none, and the plan diffs from the nearest
 // published one.
 func TestUnitPlanReadsALandedRecordOnlyNearTheMergeBase(t *testing.T) {
+	t.Parallel()
 	dir, a, b := history(t)
 	git(t, dir, "stash", "-q")
 	base := b
@@ -151,6 +154,7 @@ func TestUnitPlanReadsALandedRecordOnlyNearTheMergeBase(t *testing.T) {
 // Without any record in the window the plan selects everything, as it
 // does when a lookup fails partway.
 func TestUnitPlanSelectsEverythingWithoutAnyRecord(t *testing.T) {
+	t.Parallel()
 	dir, _, b := history(t)
 	failing := newHub()
 	failing.paths["git/commits/"+b] = "<html>"

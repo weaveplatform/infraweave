@@ -34,8 +34,9 @@
 // the tree no longer has. Fetch downloads the baseline of a commit's
 // record: the coverage-baseline-<commit> artifact main published beside
 // the selection maps, or the landed pull request's run's of the same tree,
-// which it rekeys as Publish does; it refuses a commit without a record
-// with ErrNoBaseline. Publish rekeys a landed run's baseline to the main
+// which it rekeys as Publish does, or, when that run recorded no
+// coverage, the first parent's the landed record names; it refuses a
+// commit without a record with ErrNoBaseline. Publish rekeys a landed run's baseline to the main
 // commit it became. Check reads a
 // baseline back as a coverage gate reads it, so a job that writes one
 // publishes it only when it loads. NewCommand is infraweave-lab baseline,

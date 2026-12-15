@@ -4,27 +4,32 @@ name: go | Quality gate
 # queue. Each test job is named for its platform hosting environment and
 # platform capability profile, then any dimension it varies, as
 # `local-machine · product-feature-acceptance · parallel-job-partition=core`.
-# The plan job runs infraweave-lab plan against the merge-base; the Go unit
-# tests on Linux, macOS and Windows and local-machine ·
-# go-acceptance-packages run every package on the Go cache restored from
-# main, and product-feature-acceptance's parallel job partitions, their
+# The plan job runs infraweave-lab plan against the merge-base, and the
+# docs check runs beside it on every pull request. The Go unit tests run
+# every package on Linux, macOS and Windows on the Go cache restored from
+# main when Go code or a run-everything path changed, and only the
+# packages that read a changed file, on Linux, when nothing else did;
+# local-machine · go-acceptance-packages runs when either selects a
+# package with TestAcc tests. product-feature-acceptance's parallel job partitions, their
 # FIPS 140-only twins, the policy-workflows and kubernetes-worker-execution
 # capability profiles, deployed-server-journeys and the images fan out
 # from the plan, each job starting only when the plan selects something
 # for it. A change the plan cannot attribute selects everything. The
-# generated code and reference checks run on every pull request; vet runs
-# in the unit job, lint, govulncheck, the cross-compile and the worker
-# artifacts run when the plan selects their Go job, and the workflow lint
-# when a workflow or local action changed.
+# generated code and reference checks run when the plan selects them; vet
+# runs in the unit job when every package runs, lint, govulncheck, the
+# cross-compile and the worker artifacts run when the plan selects their
+# Go job, and the workflow lint when a workflow or local action changed.
 #
-# Every run records what the next plan reads and what main publishes when
-# the pull request lands: the Go unit tests and go-acceptance-packages
-# record the repository files their tests read, the maps job joins them
-# with main's read map for what the run skipped, the coverage job
-# merges the run's coverage with main's baseline and enforces >=95% total
-# and >=90% per package, and the jobs that build on the cache pack what they used of it.
-# selection-maps.yml publishes all of it on the push to main and runs no
-# test. The job named `Quality gate` is the gate: it fails when a job it
+# A run that tests records what the next plan reads and what main
+# publishes when the pull request lands: the Go unit tests and
+# go-acceptance-packages record the repository files their tests read, the
+# maps job joins them with main's read map for what the run skipped, the
+# coverage job merges the run's coverage with main's baseline and enforces
+# >=95% total and >=90% per package, and the jobs that run every package
+# on the cache pack what they used of it. The plan says what the run is
+# due to record: a change of documentation alone records nothing, and its
+# run is the plan, the docs check and the gate. selection-maps.yml
+# publishes what was recorded on the push to main and runs no test. The job named `Quality gate` is the gate: it fails when a job it
 # needs failed or was cancelled, and passes a skipped job only when the
 # plan selected nothing for it. A failed parallel job partition or
 # local-machine capability profile also runs the miss report. The timings
@@ -57,10 +62,10 @@ jobs:
   # the merge commit against its merge-base with main, reading the
   # selection maps recorded there or at the newest older commit, and every
   # output narrows to the plan; without maps, or when a run-everything path
-  # changed, the plan selects everything. Go packages are not in the plan:
-  # each unit and go-acceptance-packages job runs every package on the cache restored from
-  # main. The FIPS path's budgets: plan 10, fips-unit 40, a FIPS shard 75
-  # and fips-only 10.
+  # changed, the plan selects everything. The Go tests' mode says whether
+  # the unit jobs run every package on the cache restored from main or the
+  # listed packages that read a changed file. The FIPS path's budgets: plan
+  # 10, fips-unit 40, a FIPS shard 75 and fips-only 10.
   plan:
     name: plan
     runs-on: ubuntu-latest
@@ -89,9 +94,17 @@ jobs:
       go-build: ${{ steps.plan.outputs.go-build }}
       go-lint: ${{ steps.plan.outputs.go-lint }}
       go-workers: ${{ steps.plan.outputs.go-workers }}
+      go-tests-mode: ${{ steps.plan.outputs.go-tests-mode }}
+      go-tests-packages: ${{ steps.plan.outputs.go-tests-packages }}
+      unit-systems: ${{ steps.plan.outputs.unit-systems }}
+      go-acceptance: ${{ steps.plan.outputs.go-acceptance }}
       workflows: ${{ steps.plan.outputs.workflows }}
       reference: ${{ steps.plan.outputs.reference }}
       generated: ${{ steps.plan.outputs.generated }}
+      records-coverage: ${{ steps.plan.outputs.records-coverage }}
+      records-reads: ${{ steps.plan.outputs.records-reads }}
+      class: ${{ steps.plan.outputs.class }}
+      release-pull-request: ${{ steps.plan.outputs.release-pull-request }}
       skippable: ${{ steps.plan.outputs.skippable }}
       image-matrix: ${{ steps.plan.outputs.image-matrix }}
     steps:
@@ -154,16 +167,60 @@ jobs:
             "$RUNNER_TEMP/bin/infraweave-image" runner validate-revision --base "$BASE"
           fi
 
+      # maps landed reads the landed run's plan for the merge commit it
+      # tested and what it was due to record, so the plan lives as long as
+      # the selection-maps and coverage-baseline artifacts it describes.
       - name: Upload the plan
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plan
           path: ${{ runner.temp }}/plan/plan.json
-          retention-days: 7
+          retention-days: 90
 
-  # Every package on each system, on the cache restored from main, which
-  # replays the packages whose inputs did not change, when the plan selects
-  # the Go tests. The tests that run record each repository file they read
+  # The repository-wide tests, TestUnitRepository* of
+  # internal/devtools/docscheck: the documentation tree, the test names,
+  # the vocabulary and the Python allowlist. They read the whole tree, so
+  # they run once, here, on every pull request, with no plan to wait for,
+  # and record no reads; the unit jobs skip them.
+  # ref: docs/testing/README.md
+  docs:
+    name: 'Docs check'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+        with:
+          build: 'false'
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Docs check
+        run: make docs-check
+
+  # In mode all, every package on each system, on the cache restored from
+  # main, which replays the packages whose inputs did not change; in mode
+  # packages, only the packages that read a changed file, on Linux, where
+  # nothing is vetted, packed or uploaded as coverage: no Go code changed,
+  # and a profile of the listed packages alone must not replace the
+  # baseline's. The tests that run record each repository file they read
   # outside their package, for the read map.
   # ref: docs/testing/go-unit-tests.md
   unit:
@@ -173,7 +230,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(needs.plan.outputs.unit-systems) }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Harden Runner
@@ -202,6 +259,7 @@ jobs:
         uses: ./.github/actions/go-cache-age
 
       - name: Vet
+        if: needs.plan.outputs.go-tests-mode == 'all'
         run: go vet ./...
 
       # Go's test cache keys a file a test opens by its size and
@@ -212,13 +270,16 @@ jobs:
         run: go run ./tools/infraweave-lab mtimes
 
       # The variable's value is an input of every test that records, so it
-      # names the same directory on every run of a system.
+      # names the same directory on every run of a system. PACKAGES is ./...
+      # in mode all and the listed package directories in mode packages.
       - name: Unit tests (race, coverage, on the cache)
         shell: bash
+        env:
+          PACKAGES: ${{ needs.plan.outputs.go-tests-packages }}
         run: |
           export INFRAWEAVE_TEST_READS="$RUNNER_TEMP/reads"
           mkdir -p "$INFRAWEAVE_TEST_READS"
-          make test
+          make test PACKAGES="$PACKAGES"
 
       - name: Record tested revision
         if: always()
@@ -243,6 +304,7 @@ jobs:
           retention-days: 7
 
       - name: Upload unit coverage
+        if: needs.plan.outputs.go-tests-mode == 'all'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cover-unit-${{ matrix.os }}
@@ -258,6 +320,7 @@ jobs:
           retention-days: 7
 
       - name: Pack the cache entries this job used
+        if: needs.plan.outputs.go-tests-mode == 'all'
         uses: ./.github/actions/go-cache-pack
         with:
           name: unit
@@ -395,10 +458,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Every TestAcc package, on the cache, when the Go tests run every
+  # package or the packages that read a changed file include one with
+  # TestAcc tests. Only a run of every package packs its cache entries and
+  # uploads its coverage.
   go-acceptance-packages:
     name: 'local-machine · go-acceptance-packages'
     needs: [plan]
-    if: needs.plan.outputs.go-tests == 'true'
+    if: needs.plan.outputs.go-acceptance == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -477,7 +544,7 @@ jobs:
           retention-days: 7
 
       - name: Upload native coverage and capture reports
-        if: always()
+        if: ${{ always() && needs.plan.outputs.go-tests-mode == 'all' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cover-local-machine-go-acceptance-packages
@@ -493,6 +560,7 @@ jobs:
           retention-days: 7
 
       - name: Pack the cache entries this job used
+        if: needs.plan.outputs.go-tests-mode == 'all'
         uses: ./.github/actions/go-cache-pack
         with:
           name: native
@@ -911,7 +979,7 @@ jobs:
 
   fips-only:
     name: fips-only
-    if: always()
+    if: ${{ always() && needs.plan.outputs.fips == 'true' }}
     needs: [plan, fips-unit, fips-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1258,16 +1326,17 @@ jobs:
       - name: Build every cmd/* binary for every release platform (CGO disabled)
         run: make build
 
-  # The gate over the whole tree on every pull request: the coverage this
-  # run produced, merged with main's baseline at the commit whose maps the
-  # plan read for everything the run skipped. The merged baseline is the
+  # The gate over the whole tree on every pull request whose run records
+  # coverage: the coverage this run produced, merged with main's baseline
+  # at the commit whose maps the plan read for everything the run skipped.
+  # A run that records none leaves main's baseline as it is. The merged baseline is the
   # one publish makes main's when the pull request lands, so the retention
   # covers a pull request whose last run is weeks older than its merge.
   # ref: docs/testing/README.md
   coverage:
     name: 'Coverage gate (≥95% total, ≥90% per package)'
     needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
+    if: ${{ needs.plan.outputs.records-coverage == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -1355,7 +1424,8 @@ jobs:
   # The run's read map: the reads the Go unit tests and
   # go-acceptance-packages recorded, merged into reads.json, keyed by the
   # merge commit and joined with main's read map at the base for the
-  # packages Go's cache replayed. It runs whenever every job it needs passed, so the
+  # packages Go's cache replayed. It runs whenever the run records reads
+  # and every job it needs passed, so the
   # last run of a pull request leaves the maps that selection-maps.yml
   # publishes under the main commit it lands as; the retention covers a
   # pull request whose last run is weeks older than its merge.
@@ -1363,7 +1433,7 @@ jobs:
   maps:
     name: selection maps
     needs: [plan, unit, go-acceptance-packages, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
+    if: ${{ needs.plan.outputs.records-reads == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1898,31 +1968,38 @@ jobs:
           done
 
 
-  # A job may be skipped only when the plan selects nothing for it; plan,
-  # unit, native, coverage, maps and the generated code and reference
-  # checks run on every pull request.
+  # A job may be skipped only when the plan selects nothing for it, as
+  # coverage and the maps are when the run records nothing and fips-only
+  # when nothing of FIPS is selected; plan and the docs check run on every
+  # pull request. The log names the change's class and whether it is
+  # release-please's pull request.
   gate:
     name: 'Quality gate'
     if: always()
-    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, reference, generated, lint, workflows, vuln, build, coverage, maps, images, worker-artifacts, server-image]
+    needs: [plan, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, reference, generated, lint, workflows, vuln, build, coverage, maps, images, worker-artifacts, server-image]
     runs-on: ubuntu-latest
     steps:
       - name: Gate job results
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: echo "$NEEDS"
+          CLASS: ${{ needs.plan.outputs.class }}
+          RELEASE_PULL_REQUEST: ${{ needs.plan.outputs.release-pull-request }}
+        run: |
+          echo "class: ${CLASS:-none}; release pull request: $RELEASE_PULL_REQUEST"
+          echo "$NEEDS"
       - name: Every gate job passed
-        if: ${{ !(needs.plan.result == 'success' && (needs.unit.result == 'success' || (needs.unit.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['unit'])) && (needs.product-feature-acceptance.result == 'success' || (needs.product-feature-acceptance.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['product-feature-acceptance'])) && (needs.go-acceptance-packages.result == 'success' || (needs.go-acceptance-packages.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['go-acceptance-packages'])) && (needs.local-machine-capability-profile.result == 'success' || (needs.local-machine-capability-profile.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['local-machine-capability-profile'])) && (needs.deployed-server-journeys.result == 'success' || (needs.deployed-server-journeys.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['deployed-server-journeys'])) && needs.fips-only.result == 'success' && (needs.parity.result == 'success' || (needs.parity.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['parity'])) && (needs.reference.result == 'success' || (needs.reference.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['reference'])) && (needs.generated.result == 'success' || (needs.generated.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['generated'])) && (needs.lint.result == 'success' || (needs.lint.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['lint'])) && (needs.workflows.result == 'success' || (needs.workflows.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['workflows'])) && (needs.vuln.result == 'success' || (needs.vuln.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['vuln'])) && (needs.build.result == 'success' || (needs.build.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['build'])) && needs.coverage.result == 'success' && needs.maps.result == 'success' && (needs.images.result == 'success' || (needs.images.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['images'])) && (needs.worker-artifacts.result == 'success' || (needs.worker-artifacts.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['worker-artifacts'])) && (needs.server-image.result == 'success' || (needs.server-image.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['server-image']))) }}
+        if: ${{ !(needs.plan.result == 'success' && needs.docs.result == 'success' && (needs.unit.result == 'success' || (needs.unit.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['unit'])) && (needs.product-feature-acceptance.result == 'success' || (needs.product-feature-acceptance.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['product-feature-acceptance'])) && (needs.go-acceptance-packages.result == 'success' || (needs.go-acceptance-packages.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['go-acceptance-packages'])) && (needs.local-machine-capability-profile.result == 'success' || (needs.local-machine-capability-profile.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['local-machine-capability-profile'])) && (needs.deployed-server-journeys.result == 'success' || (needs.deployed-server-journeys.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['deployed-server-journeys'])) && (needs.fips-only.result == 'success' || (needs.fips-only.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['fips-only'])) && (needs.parity.result == 'success' || (needs.parity.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['parity'])) && (needs.reference.result == 'success' || (needs.reference.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['reference'])) && (needs.generated.result == 'success' || (needs.generated.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['generated'])) && (needs.lint.result == 'success' || (needs.lint.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['lint'])) && (needs.workflows.result == 'success' || (needs.workflows.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['workflows'])) && (needs.vuln.result == 'success' || (needs.vuln.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['vuln'])) && (needs.build.result == 'success' || (needs.build.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['build'])) && (needs.coverage.result == 'success' || (needs.coverage.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['coverage'])) && (needs.maps.result == 'success' || (needs.maps.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['maps'])) && (needs.images.result == 'success' || (needs.images.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['images'])) && (needs.worker-artifacts.result == 'success' || (needs.worker-artifacts.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['worker-artifacts'])) && (needs.server-image.result == 'success' || (needs.server-image.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['server-image']))) }}
         run: |
           echo "a gate job did not succeed"
           exit 1
 
   # Each job's wait for a runner and running time, in the run's summary,
-  # after every other job, whatever its result.
+  # after every other job, whatever its result, when the run tests: a run
+  # of the plan, the docs check and the gate alone has no time to report.
   timings:
     name: timings
-    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, workflows, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
-    if: ${{ !cancelled() }}
+    needs: [plan, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, workflows, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
+    if: ${{ !cancelled() && needs.plan.outputs.records-reads == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

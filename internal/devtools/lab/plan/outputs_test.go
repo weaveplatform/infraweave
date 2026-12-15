@@ -3,6 +3,7 @@ package plan
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -37,8 +38,9 @@ func nothingPlan() *Plan {
 		Schema: Schema, Base: "base", Head: "head",
 		FIPS: Verdict{Reasons: reasons, Reason: "no crypto"},
 		Go: Go{
-			Tests: Verdict{Reasons: reasons, Reason: "no input"}, Build: Verdict{Reasons: reasons, Reason: "no input"},
-			Lint: Verdict{Reasons: reasons, Reason: "no input"}, Workers: Verdict{Reasons: reasons, Reason: "no input"},
+			Tests: Tests{Mode: TestsNone, Packages: []string{}, Systems: []string{}, Reasons: reasons, Reason: "no input"},
+			Build: Verdict{Reasons: reasons, Reason: "no input"},
+			Lint:  Verdict{Reasons: reasons, Reason: "no input"}, Workers: Verdict{Reasons: reasons, Reason: "no input"},
 		},
 		Features: FeaturesSection{ParallelJobPartitions: []Entry{}, Reason: "no feature"},
 		Checks: Checks{
@@ -84,9 +86,11 @@ func skippable(t *testing.T, raw string) map[string]bool {
 }
 
 func TestUnitOutputsFollowTheContract(t *testing.T) {
+	t.Parallel()
 	one := nothingPlan()
 	one.Features.ParallelJobPartitions = selects("core")
-	one.Go.Tests = Verdict{Selected: true, Reasons: []string{"changed"}}
+	one.Go.Tests = Tests{Mode: TestsAll, Packages: []string{"./..."}, Systems: []string{"linux", "darwin", "windows"}, Acceptance: true, Reasons: []string{"changed"}}
+	one.Records = Records{Coverage: true, Reads: true}
 	maps := "abc123"
 	one.Maps = &maps
 	got := values(t, one)
@@ -97,19 +101,50 @@ func TestUnitOutputsFollowTheContract(t *testing.T) {
 		"capability-profiles": `{"include":[]}`, "capability-profiles-any": "false", "deployed-server-journeys": "false",
 		"runner-images": "false", "server-image": "false",
 		"go-tests": "true", "go-build": "false", "go-lint": "false", "go-workers": "false",
+		"go-tests-mode": "all", "go-tests-packages": "./...", "unit-systems": `["ubuntu-latest","macos-latest","windows-latest"]`, "go-acceptance": "true",
 		"workflows": "false", "reference": "false", "generated": "false",
+		"records-coverage": "true", "records-reads": "true", "class": "", "release-pull-request": "false",
 	} {
 		if got[name] != want {
 			t.Errorf("%s = %q, want %q", name, got[name], want)
 		}
 	}
+	if all, err := json.Marshal(UnitSystems()); err != nil || got["unit-systems"] != string(all) {
+		t.Errorf("unit-systems of a plan running every package = %s; UnitSystems, which the publish workflow saves caches for, = %s, %v", got["unit-systems"], all, err)
+	}
 	if strings.Contains(got["parallel-job-partitions"], "features") {
 		t.Error("a shard lists features")
 	}
 	s := skippable(t, got["skippable"])
-	for job, want := range map[string]bool{"unit": false, "go-acceptance-packages": false, "product-feature-acceptance": false, "lint": true, "workflows": true, "reference": true, "generated": true, "parity": true, "images": true} {
+	for job, want := range map[string]bool{
+		"unit": false, "go-acceptance-packages": false, "product-feature-acceptance": false, "lint": true, "workflows": true, "reference": true,
+		"generated": true, "parity": true, "images": true, "coverage": false, "maps": false, "fips-only": true,
+	} {
 		if s[job] != want {
 			t.Errorf("skippable[%s] = %v, want %v", job, s[job], want)
+		}
+	}
+	if _, ok := s["docs"]; ok {
+		t.Error("the docs check may be skipped")
+	}
+
+	read := nothingPlan()
+	read.Go.Tests = Tests{Mode: TestsPackages, Packages: []string{"./api", "./pkg/sdk"}, Systems: []string{"linux"}, Reasons: []string{"reads"}}
+	read.Records = Records{Reads: true}
+	read.Class, read.ReleasePullRequest = ClassDocumentationOnly, true
+	got = values(t, read)
+	for name, want := range map[string]string{
+		"go-tests": "true", "go-tests-mode": "packages", "go-tests-packages": "./api ./pkg/sdk", "unit-systems": `["ubuntu-latest"]`,
+		"go-acceptance": "false", "records-coverage": "false", "records-reads": "true", "class": "documentation-only", "release-pull-request": "true",
+	} {
+		if got[name] != want {
+			t.Errorf("packages: %s = %q, want %q", name, got[name], want)
+		}
+	}
+	s = skippable(t, got["skippable"])
+	for job, want := range map[string]bool{"unit": false, "go-acceptance-packages": true, "coverage": true, "maps": false} {
+		if s[job] != want {
+			t.Errorf("packages: skippable[%s] = %v, want %v", job, s[job], want)
 		}
 	}
 
@@ -117,6 +152,8 @@ func TestUnitOutputsFollowTheContract(t *testing.T) {
 	for name, want := range map[string]string{
 		"everything": "false", "maps": "", "parallel-job-partitions": `{"include":[]}`, "parallel-job-partitions-any": "false",
 		"go-tests": "false", "capability-profiles": `{"include":[]}`,
+		"go-tests-mode": "none", "go-tests-packages": "", "unit-systems": "[]", "go-acceptance": "false",
+		"records-coverage": "false", "records-reads": "false",
 	} {
 		if none[name] != want {
 			t.Errorf("nothing: %s = %q, want %q", name, none[name], want)
@@ -127,9 +164,31 @@ func TestUnitOutputsFollowTheContract(t *testing.T) {
 			t.Errorf("a plan selecting nothing does not let %s be skipped", job)
 		}
 	}
+
+	other := nothingPlan()
+	other.Go.Tests = Tests{Mode: TestsPackages, Packages: []string{"./api"}, Systems: []string{"plan9"}, Reasons: []string{"reads"}}
+	if _, err := other.Outputs(embedded(t)); !errors.Is(err, ErrOutput) {
+		t.Errorf("tests on a system no runner label runs: %v", err)
+	}
+}
+
+// Only plan and the docs check run on every pull request: a gate job added
+// without an output would run on a documentation-only pull request too.
+func TestUnitOnlyThePlanAndTheDocsCheckAlwaysRun(t *testing.T) {
+	t.Parallel()
+	var always []string
+	for _, g := range GateJobs {
+		if g.Output == "" {
+			always = append(always, g.Job)
+		}
+	}
+	if !slices.Equal(always, []string{"plan", "docs"}) {
+		t.Errorf("the gate jobs that always run are %v, not plan and docs", always)
+	}
 }
 
 func TestUnitOutputsOfAPlanSelectingEverythingAreAllTrueAndComplete(t *testing.T) {
+	t.Parallel()
 	parts := embedded(t).Placement()
 	p := nothingPlan()
 	p.Everything = &Everything{Rule: RulePath, Detail: "go.mod changed"}
@@ -142,17 +201,19 @@ func TestUnitOutputsOfAPlanSelectingEverythingAreAllTrueAndComplete(t *testing.T
 	)
 	p.Images.Entries = selects(RunnerImages, ServerImage)
 	p.FIPS = Verdict{Selected: true}
-	for _, j := range GoJobs {
-		p.Go.Job(j).Selected = true
+	p.Go.Tests = Tests{Mode: TestsAll, Packages: []string{"./..."}, Systems: []string{"linux", "darwin", "windows"}, Acceptance: true}
+	for _, j := range []string{GoBuild, GoLint, GoWorkers} {
+		p.Go.verdict(j).Selected = true
 	}
 	for _, c := range CheckNames {
 		p.Checks.Check(c).Selected = true
 	}
+	p.Records = Records{Coverage: true, Reads: true}
 	got := values(t, p)
 	for _, name := range []string{
 		"everything", "parallel-job-partitions-any", "fips", "fips-parallel-job-partitions-any", "capability-profiles-any",
 		"deployed-server-journeys", "runner-images", "server-image", "go-tests", "go-build", "go-lint", "go-workers", "workflows",
-		"reference", "generated",
+		"reference", "generated", "go-acceptance", "records-coverage", "records-reads",
 	} {
 		if got[name] != "true" {
 			t.Errorf("%s = %q, want true", name, got[name])
@@ -201,6 +262,7 @@ func TestUnitOutputsRefuseAGateJobWithNoOutput(t *testing.T) {
 }
 
 func TestUnitWriteGitHubOutputRefusesANewline(t *testing.T) {
+	t.Parallel()
 	var b bytes.Buffer
 	if err := WriteGitHubOutput(&b, []Output{{"a", "1"}, {"b", "x"}}); err != nil || b.String() != "a=1\nb=x\n" {
 		t.Errorf("WriteGitHubOutput = %q, %v", b.String(), err)
@@ -213,6 +275,7 @@ func TestUnitWriteGitHubOutputRefusesANewline(t *testing.T) {
 }
 
 func TestUnitGitHubSummaryPrintsEverySection(t *testing.T) {
+	t.Parallel()
 	p := nothingPlan()
 	maps := "abc123"
 	p.Maps = &maps
@@ -220,6 +283,9 @@ func TestUnitGitHubSummaryPrintsEverySection(t *testing.T) {
 	p.CapabilityProfiles.Entries = selects("local-machine/deployed-server-journeys")
 	p.Images.Entries = selects(ServerImage)
 	p.Go.Lint = Verdict{Selected: true, Reasons: []string{"changed"}}
+	p.Go.Tests = Tests{Mode: TestsPackages, Packages: []string{"./api"}, Systems: []string{"linux"}, Reasons: []string{"reads"}}
+	p.Records = Records{Coverage: true, Reads: true}
+	p.Class = ClassReleaseOnly
 	outs, err := p.Outputs(embedded(t))
 	if err != nil {
 		t.Fatal(err)
@@ -234,9 +300,11 @@ func TestUnitGitHubSummaryPrintsEverySection(t *testing.T) {
 		"| images | server-image |\n", "| FIPS | not selected: no crypto |\n",
 		"| parallel job partition jobs | 2 |\n", "| FIPS shards | 0 |\n", "| local-machine capability profile jobs | 0 |\n",
 		"| deployed-server-journeys | true |\n",
-		"| go tests | not selected: no input |\n", "| go lint | selected |\n", "| go workers | not selected: no input |\n",
+		"| go tests | selected |\n", "| go tests mode | packages: ./api on [\"ubuntu-latest\"] |\n", "| go-acceptance-packages | false |\n",
+		"| go lint | selected |\n", "| go workers | not selected: no input |\n",
 		"| check workflows | not selected: no workflow |\n",
 		"| check reference | not selected: no reference |\n", "| check generated | not selected: no generated input |\n",
+		"| records | coverage true, reads true |\n", "| class | release-only |\n", "| release pull request | false |\n",
 	} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("the summary lacks %q:\n%s", want, b.String())
@@ -264,6 +332,7 @@ func TestUnitGitHubSummaryPrintsEverySection(t *testing.T) {
 }
 
 func TestUnitGateExpressionNamesEveryGateJob(t *testing.T) {
+	t.Parallel()
 	expr := GateExpression()
 	if !strings.HasPrefix(expr, "!(") || !strings.HasSuffix(expr, ")") {
 		t.Fatalf("expression %q", expr)
@@ -318,6 +387,7 @@ func storedPlan(t *testing.T, p *Plan) string {
 }
 
 func TestUnitPlanReadRendersAStoredPlan(t *testing.T) {
+	t.Parallel()
 	p := nothingPlan()
 	p.Features.ParallelJobPartitions = selects("core")
 	file := storedPlan(t, p)
@@ -339,6 +409,7 @@ func TestUnitPlanReadRendersAStoredPlan(t *testing.T) {
 }
 
 func TestUnitPlanReadRefusesPlanningFlags(t *testing.T) {
+	t.Parallel()
 	file := storedPlan(t, nothingPlan())
 	for _, flag := range []string{"base", "head", "maps", "explain"} {
 		_, err := runRead(t, "--read", file, "--"+flag, "x")

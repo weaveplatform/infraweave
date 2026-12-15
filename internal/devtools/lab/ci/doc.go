@@ -5,8 +5,9 @@
 // capability profile no job runs, a matrix that lists the catalogue by
 // hand, a job the gate passes without, a job that runs outside the plan's
 // verdict, a Go job off main's cache, a record collected before its
-// writer finished, a test job named outside the test taxonomy, and the
-// rest that Rules lists.
+// writer finished, a test job named outside the test taxonomy, a docs
+// check that does not run on every pull request, and the rest that Rules
+// lists.
 //
 // # Input and output
 //

@@ -19,6 +19,7 @@ func flags(cmd *cobra.Command) (Settings, error) {
 	s.Head, _ = cmd.Flags().GetString("head")
 	s.Maps, _ = cmd.Flags().GetString("maps")
 	s.Format, _ = cmd.Flags().GetString("format")
+	s.HeadRef, _ = cmd.Flags().GetString("head-ref")
 	return s, nil
 }
 
@@ -37,6 +38,7 @@ func runPlan(t *testing.T, dir string, args ...string) (string, error) {
 // capability profile, image or the FIPS shards to the changed file, and
 // every entry a changed path, a feature file included, selected.
 func TestUnitPlanExplain(t *testing.T) {
+	t.Parallel()
 	dir, base := fixtureRepo(t)
 	edit(t, dir, "internal/base/base.go")
 	edit(t, dir, "docs/diagrams/flow.drawio.svg")
@@ -68,6 +70,7 @@ func TestUnitPlanExplain(t *testing.T) {
 // changed file, and a capability profile placed in the parallel job
 // partitions continues into each selected one's chain.
 func TestUnitPlanExplainsAParallelJobPartition(t *testing.T) {
+	t.Parallel()
 	dir, base := fixtureRepo(t)
 	edit(t, dir, "internal/mid/mid.go")
 	edit(t, dir, "test/acceptance/features/policies/check.feature")
@@ -109,6 +112,7 @@ func TestUnitPlanExplainsAParallelJobPartition(t *testing.T) {
 }
 
 func TestUnitPlanCommand(t *testing.T) {
+	t.Parallel()
 	dir, base := fixtureRepo(t)
 	edit(t, dir, "internal/leaf/leaf.go")
 	maps := fixtureMaps(t)
@@ -147,6 +151,7 @@ func TestUnitPlanCommand(t *testing.T) {
 }
 
 func TestUnitDefaultRunsGitGoAndGH(t *testing.T) {
+	t.Parallel()
 	d := Default()
 	if d.Git == nil || d.Go == nil || d.GH == nil || d.GH(".") == nil || d.Catalog == nil || d.Dir != "." {
 		t.Errorf("Default() = %+v", d)

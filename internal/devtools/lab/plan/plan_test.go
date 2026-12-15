@@ -65,7 +65,7 @@ func (w want) check(t *testing.T, p *Plan) {
 			jobs = append(jobs, name)
 		}
 		if v.Selected != (len(v.Reasons) > 0) || v.Selected == (v.Reason != "") {
-			t.Errorf("go %s = %+v", name, *v)
+			t.Errorf("go %s = %+v", name, v)
 		}
 	}
 	if got := strings.Join(jobs, " "); got != w.goJobs {
@@ -124,6 +124,7 @@ func reasonsOf(t *testing.T, p *Plan, name string) []string {
 // and FIPS when it is in a package that imports crypto. No other package's
 // recorded reads select anything: Go's test cache reruns those.
 func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		change func(t *testing.T, dir string)
 		want   want
@@ -355,6 +356,7 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 // cmd/infraweave through internal/top, and by neither the features' test
 // binary nor a step package.
 func TestUnitPlanSelectsEveryParallelJobPartitionForAPackageAShippedBinaryLinks(t *testing.T) {
+	t.Parallel()
 	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, "internal/mid/mid.go") })
 	if got := partitionNames(p.Features); !slices.Equal(got, []string{"terraform", "core"}) {
 		t.Fatalf("parallel job partitions = %v; want terraform and core", got)
@@ -370,6 +372,7 @@ func TestUnitPlanSelectsEveryParallelJobPartitionForAPackageAShippedBinaryLinks(
 // The features' test binary links internal/base through steps/policies and
 // internal/store: a step package's links count.
 func TestUnitPlanSelectsEveryParallelJobPartitionForAPackageTheFeaturesTestBinaryLinks(t *testing.T) {
+	t.Parallel()
 	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, "internal/base/base.go") })
 	if got := partitionNames(p.Features); !slices.Equal(got, []string{"terraform", "core"}) {
 		t.Fatalf("parallel job partitions = %v; want terraform and core", got)
@@ -383,6 +386,7 @@ func TestUnitPlanSelectsEveryParallelJobPartitionForAPackageTheFeaturesTestBinar
 
 // docs/scenarios.json is in the read map's entry for test/acceptance.
 func TestUnitPlanSelectsEveryParallelJobPartitionForAFileTheFeaturesTestBinaryRead(t *testing.T) {
+	t.Parallel()
 	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, "docs/scenarios.json") })
 	if got := partitionNames(p.Features); !slices.Equal(got, []string{"terraform", "core"}) {
 		t.Fatalf("parallel job partitions = %v; want terraform and core", got)
@@ -399,6 +403,7 @@ func TestUnitPlanSelectsEveryParallelJobPartitionForAFileTheFeaturesTestBinaryRe
 // place one of its gherkin feature scenarios: check.feature's one is tagged
 // @postgres, create.feature has one in each.
 func TestUnitPlanSelectsTheParallelJobPartitionsOfAChangedFeatureFile(t *testing.T) {
+	t.Parallel()
 	for file, partitions := range map[string][]string{
 		"test/acceptance/features/policies/check.feature": {"core"},
 		"test/acceptance/features/stacks/create.feature":  {"terraform", "core"},
@@ -419,6 +424,7 @@ func TestUnitPlanSelectsTheParallelJobPartitionsOfAChangedFeatureFile(t *testing
 // internal/lonely is linked by neither the features' test binary nor a
 // binary under cmd, so no gherkin feature scenario runs it.
 func TestUnitPlanSelectsNoParallelJobPartitionForAPackageNoFeatureRunLinks(t *testing.T) {
+	t.Parallel()
 	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, "internal/lonely/lonely.go") })
 	if len(p.Features.ParallelJobPartitions) != 0 {
 		t.Fatalf("parallel job partitions = %v; want none", partitionNames(p.Features))
@@ -434,6 +440,7 @@ func TestUnitPlanSelectsNoParallelJobPartitionForAPackageNoFeatureRunLinks(t *te
 // deployment run the same binaries, so a package a shipped binary links
 // selects them too.
 func TestUnitPlanSelectsAGherkinCapabilityProfileForAPackageAShippedBinaryLinks(t *testing.T) {
+	t.Parallel()
 	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, "internal/mid/mid.go") })
 	const reason = "the shipped binary example.com/fixture/cmd/infraweave links example.com/fixture/internal/mid"
 	for _, id := range []string{"local-machine/policy-workflows", "local-machine/kubernetes-worker-execution"} {
@@ -452,6 +459,7 @@ func TestUnitPlanSelectsAGherkinCapabilityProfileForAPackageAShippedBinaryLinks(
 // nothing through reads, and the import graph still selects every
 // parallel job partition.
 func TestUnitPlanAbsencesFromTheReadMap(t *testing.T) {
+	t.Parallel()
 	const commit = "0123456789abcdef0123456789abcdef01234567"
 	for name, c := range map[string]struct {
 		change func(t *testing.T, dir string)
@@ -477,6 +485,7 @@ func TestUnitPlanAbsencesFromTheReadMap(t *testing.T) {
 // Each run-everything rule selects everything, names itself, fills every
 // section and selects FIPS; none fails the command.
 func TestUnitPlanEverythingRules(t *testing.T) {
+	t.Parallel()
 	maps := func(t *testing.T, reads string) string {
 		t.Helper()
 		dir := t.TempDir()
@@ -596,7 +605,7 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 				t.Errorf("images %v", got)
 			}
 			for name, v := range map[string]Verdict{
-				"fips": p.FIPS, GoTests: p.Go.Tests, GoBuild: p.Go.Build, GoLint: p.Go.Lint, GoWorkers: p.Go.Workers,
+				"fips": p.FIPS, GoTests: p.Go.Tests.Verdict(), GoBuild: p.Go.Build, GoLint: p.Go.Lint, GoWorkers: p.Go.Workers,
 				checkPrefix + CheckWorkflows: p.Checks.Workflows, checkPrefix + CheckReference: p.Checks.Reference,
 				checkPrefix + CheckGenerated: p.Checks.Generated,
 			} {
@@ -619,6 +628,7 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 // The default base is the merge-base of HEAD and origin/main, and --head
 // names the checked-out commit.
 func TestUnitPlanDefaultBaseAndHead(t *testing.T) {
+	t.Parallel()
 	dir, base := fixtureRepo(t)
 	git(t, dir, "update-ref", "refs/remotes/origin/main", base)
 	edit(t, dir, "internal/top/top.go")
@@ -636,6 +646,7 @@ func TestUnitPlanDefaultBaseAndHead(t *testing.T) {
 }
 
 func TestUnitPlanOutsideARepository(t *testing.T) {
+	t.Parallel()
 	if _, err := planner(t, t.TempDir()).Plan(context.Background(), Settings{}); err == nil {
 		t.Error("a plan outside a repository did not fail")
 	}
@@ -647,6 +658,7 @@ func TestUnitPlanOutsideARepository(t *testing.T) {
 }
 
 func TestUnitPlanJSONAndText(t *testing.T) {
+	t.Parallel()
 	dir, base := fixtureRepo(t)
 	edit(t, dir, "internal/store/store.go")
 	p, err := planner(t, dir).Plan(context.Background(), Settings{Base: base, Maps: fixtureMaps(t)})
@@ -661,7 +673,9 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 	if err := json.Unmarshal(buf.Bytes(), &decoded); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"schema", "base", "head", "maps", "everything", "features", "capabilityProfiles", "images", "fips", "go", "checks"} {
+	for _, key := range []string{
+		"schema", "base", "head", "maps", "class", "releasePullRequest", "everything", "features", "capabilityProfiles", "images", "fips", "go", "checks", "records",
+	} {
 		if _, ok := decoded[key]; !ok {
 			t.Errorf("the JSON plan lacks %s:\n%s", key, buf.String())
 		}
@@ -678,7 +692,9 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 		"parallel job partitions:\n  terraform\n    - the features' test binary links example.com/fixture/internal/store\n  core\n",
 		"images:\n  nothing selected: no changed path is under deploy/images, deploy/infraweave-image or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl, or is linked by the server binary",
 		"\nfips: not selected: no changed path is in a package that imports a crypto/... or golang.org/x/crypto/... package\n",
-		"\ngo:\n  tests: selected\n    - changed internal/store/store.go in package example.com/fixture/internal/store\n",
+		"everything: no\nclass: none\nrelease pull request: false\n",
+		"\ngo:\n  tests: selected\n    - changed internal/store/store.go in package example.com/fixture/internal/store\n    mode all: ./... on linux, darwin, windows; go-acceptance-packages true\n",
+		"\nrecords: coverage true, reads true\n",
 		"  workers: not selected: no changed path is under deploy/infraweave-image or deploy/helm or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl or deploy/images/images.lock.json, or is linked by the server binary",
 		"\nchecks:\n  workflows: not selected: no changed path is under .github/workflows or .github/actions\n",
 		"  reference: not selected: no changed path is under api, docs/data, docs/research/reference, internal/access/api or the tool tools/specref, or in a package it links\n",
@@ -727,6 +743,7 @@ func (failing) Write([]byte) (int, error) { return 0, os.ErrClosed }
 // Read decodes what WriteJSON wrote, and refuses another schema, a file
 // that is no JSON and a missing file.
 func TestUnitPlanRead(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	write := func(name, body string) string {
 		f := filepath.Join(dir, name)
@@ -735,7 +752,7 @@ func TestUnitPlanRead(t *testing.T) {
 		}
 		return f
 	}
-	p, err := Read(write("ok.json", `{"schema":6,"base":"b","head":"h","capabilityProfiles":{"entries":[{"name":"x","reasons":["r"]}]},"fips":{"selected":true,"reasons":["r"]}}`))
+	p, err := Read(write("ok.json", `{"schema":7,"base":"b","head":"h","capabilityProfiles":{"entries":[{"name":"x","reasons":["r"]}]},"fips":{"selected":true,"reasons":["r"]}}`))
 	if err != nil || p.Base != "b" || len(p.CapabilityProfiles.Entries) != 1 || !p.FIPS.Selected {
 		t.Errorf("Read = %+v, %v", p, err)
 	}
@@ -749,6 +766,7 @@ func TestUnitPlanRead(t *testing.T) {
 // Read refuses a plan of another schema rather than read the sections it
 // keys otherwise as empty.
 func TestUnitReadRefusesAnotherSchema(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	for name, body := range map[string]string{
 		"schema 1":  `{"schema":1,"base":"b","head":"h","features":{"partitions":[]},"suites":{"entries":[]}}`,
@@ -756,14 +774,15 @@ func TestUnitReadRefusesAnotherSchema(t *testing.T) {
 		"schema 3":  `{"schema":3,"base":"b","head":"h","maps":"m"}`,
 		"schema 4":  `{"schema":4,"base":"b","head":"h","maps":"m","go":{"tests":{"selected":false,"reasons":[]}}}`,
 		"schema 5":  `{"schema":5,"base":"b","head":"h","maps":"m","checks":{"workflows":{"selected":false,"reasons":[]}}}`,
+		"schema 6":  `{"schema":6,"base":"b","head":"h","maps":"m","go":{"tests":{"selected":true,"reasons":["r"]}}}`,
 		"no schema": `{"base":"b"}`,
 	} {
 		f := filepath.Join(dir, strings.ReplaceAll(name, " ", "-")+".json")
 		if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Read(f); !errors.Is(err, ErrRead) || !strings.Contains(fmt.Sprint(err), "want 6") {
-			t.Errorf("Read(%s) = %v; want ErrRead naming schema 6", name, err)
+		if _, err := Read(f); !errors.Is(err, ErrRead) || !strings.Contains(fmt.Sprint(err), "want 7") {
+			t.Errorf("Read(%s) = %v; want ErrRead naming schema 7", name, err)
 		}
 	}
 }
@@ -773,6 +792,7 @@ func TestUnitReadRefusesAnotherSchema(t *testing.T) {
 // .github/workflows; nothing it changes runs in a parallel job partition,
 // a capability profile, an image, a FIPS shard or the Go lint.
 func TestUnitPlanSelectsTheWorkflowLintForAnotherWorkflow(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		file   string
 		change func(t *testing.T, dir string)
@@ -807,6 +827,7 @@ func TestUnitPlanSelectsTheWorkflowLintForAnotherWorkflow(t *testing.T) {
 // An action no workflow of the gate uses selects the workflow lint alone:
 // no recorded read holds .github/actions.
 func TestUnitPlanSelectsTheWorkflowLintForAnUnusedAction(t *testing.T) {
+	t.Parallel()
 	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, ".github/actions/unused/action.yml") })
 	want{workflows: true}.check(t, p)
 	var b bytes.Buffer
@@ -821,6 +842,7 @@ func TestUnitPlanSelectsTheWorkflowLintForAnUnusedAction(t *testing.T) {
 
 // The linter configuration is the Go lint's input alone.
 func TestUnitPlanLintsForTheLinterConfiguration(t *testing.T) {
+	t.Parallel()
 	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, ".golangci.yml") })
 	want{goJobs: "lint"}.check(t, p)
 	if got, want := p.Go.Lint.Reasons, []string{"changed .golangci.yml"}; !slices.Equal(got, want) {
@@ -831,6 +853,7 @@ func TestUnitPlanLintsForTheLinterConfiguration(t *testing.T) {
 // tools/infraweave-lab is a shim over internal/devtools/lab, and selects
 // as any other package does.
 func TestUnitPlanTreatsTheToolShimAsAnyPackage(t *testing.T) {
+	t.Parallel()
 	p := planFor(t, func(t *testing.T, dir string) {
 		write(t, dir, "tools/infraweave-lab/main.go", "package main\n\nfunc main() {}\n")
 	})
@@ -844,6 +867,7 @@ func TestUnitPlanTreatsTheToolShimAsAnyPackage(t *testing.T) {
 // files, and its tests and build read them: no package that links it is
 // treated as changed.
 func TestUnitPlanSelectsTheCapabilityProfileWhoseFileChanged(t *testing.T) {
+	t.Parallel()
 	const dir = "test/lab/hosting-environments/"
 	for name, c := range map[string]struct {
 		change  func(t *testing.T, root string)
@@ -904,6 +928,7 @@ func TestUnitPlanSelectsTheCapabilityProfileWhoseFileChanged(t *testing.T) {
 // so it selects every pull-request parallel job partition, and every
 // runner-local capability profile that runs gherkin feature scenarios.
 func TestUnitPlanSelectsEveryParallelJobPartitionWhenPlacementChanges(t *testing.T) {
+	t.Parallel()
 	const file = "test/lab/hosting-environments/gherkin-placement.yaml"
 	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, file) })
 	want{partitions: []string{"terraform", "core"}, suites: gherkinProfiles, goJobs: "tests build"}.check(t, p)

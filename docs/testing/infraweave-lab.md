@@ -696,14 +696,24 @@ which Go jobs run (`tests`, `build`, `lint`, `workers`) and which checks
 run: the workflow lint (`checks.workflows`), the reference check
 (`checks.reference`, `make verify-reference`) and the generated check
 (`checks.generated`, `make verify-generate`), each with its reasons.
-Which packages a Go test job runs again is not in the plan: Go's test
-cache restored from `main` decides that. It reads the read map
+The Go tests carry a mode: `all`, every package on the three systems,
+when a path lies in a package's directory or a run-everything rule
+fired; `packages`, the packages whose recorded reads match a changed
+path, on Linux, when none does; `none` otherwise; with the packages, the
+systems and whether `go-acceptance-packages` runs. Which of those
+packages run again is Go's test cache's decision. The plan also labels
+the change's `class` (`release-only`, `documentation-only` or empty),
+says whether the pull request is release-please's
+(`releasePullRequest`, from `--head-ref`), and says what the run is due
+to record (`records`: `coverage` and `reads`). It reads the read map
 (`reads.json`) of the record of the base, or of the newest of its first
 parents that has one, through `gh`, or from `--maps`. A commit's record is
 its `selection-maps-<commit>` and `coverage-baseline-<commit>` artifacts
 that a run on `main` published, or, on the base and its two first
 parents, before the Publish workflow finishes, those the landed pull
-request's run uploaded for its merge commit of the same tree. A record
+request's run uploaded for the merge commit its `plan` artifact names,
+of the same tree; an artifact that run was not due to record is the
+commit's first parent's. A record
 older than the base moves the diff's start to its commit, which the
 plan's `base` then names, and `unrecorded` and the first line of the text
 plan and of `--explain` name the base: no run tested the base's tree, as
@@ -721,17 +731,18 @@ one parallel job partition, capability profile (by ID, such as
 (`check:workflows`, `check:reference`, `check:generated`) or path, a
 feature file's included, instead of the plan.
 
-The plan's JSON, schema 6, and the selection rules are in the
+The plan's JSON, schema 7, and the selection rules are in the
 [README's Selection section](README.md#selection).
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
 | `--base` | `plan.base` | Revision to diff from. | any revision git resolves: a commit, a branch or a tag. One that does not resolve selects everything, with rule base. | the merge-base of HEAD and origin/main. | to plan against something other than main, such as a stacked branch's parent. |
 | `--explain` | none | Print the chain of reasons behind one entry instead of the plan. | a parallel job partition, such as core; a capability profile; an image; fips, for the FIPS shards; a Go job: tests, build, lint or workers; a check: check:workflows, check:reference or check:generated; or any other path, such as a feature file, for every entry a change to it selected. | none; the plan prints. | to learn why a change selects something. It is no setting, so no variable or file key sets it. |
-| `--format` | `plan.format` | Output format. | json prints the plan, schema 6, for CI to fan out from; text prints the same entries and reasons for a reader; github-output prints one name=value line per output the gate workflow's jobs read, for a GITHUB_OUTPUT file; github-summary prints the plan's table for a GITHUB_STEP_SUMMARY file. | json | text at a terminal, json in CI, the github formats in the workflow's plan job. |
+| `--format` | `plan.format` | Output format. | json prints the plan, schema 7, for CI to fan out from; text prints the same entries and reasons for a reader; github-output prints one name=value line per output the gate workflow's jobs read, for a GITHUB_OUTPUT file; github-summary prints the plan's table for a GITHUB_STEP_SUMMARY file. | json | text at a terminal, json in CI, the github formats in the workflow's plan job. |
 | `--head` | `plan.head` | Commit to plan. go list reads the checked-out packages, so it must be HEAD. | a revision that resolves to the checked-out commit; any other selects everything, with rule head. | the working tree, uncommitted changes included. | in CI, so the plan names the commit it planned rather than worktree. |
+| `--head-ref` | `plan.head-ref` | Head branch of the pull request planned, which marks release-please's. | a branch name; one that starts release-please-- sets the plan's releasePullRequest and the output release-pull-request. It selects nothing. | $GITHUB_HEAD_REF, which GitHub Actions sets on a pull request. | to plan a release-please pull request outside its run. |
 | `--maps` | `plan.maps` | Directory holding the read map, reads.json. | a directory. A read map that does not load selects everything, with rule maps. Any other file in the directory is not read. | none; plan fetches the `selection-maps-<commit>` artifact with gh for the base, or the newest of its first parents that has one. | offline, in CI after downloading the artifact, or to try a read map you recorded. |
-| `--read` | `plan.read` | Plan file to render instead of planning. | the JSON file infraweave-lab plan printed, of schema 6. It cannot be combined with --base, --head, --maps or --explain, which plan. | none; plan plans the change. | to render a stored plan in another format, as CI does to write the outputs and the summary of the plan it just made. |
+| `--read` | `plan.read` | Plan file to render instead of planning. | the JSON file infraweave-lab plan printed, of schema 7. It cannot be combined with --base, --head, --maps or --explain, which plan. | none; plan plans the change. | to render a stored plan in another format, as CI does to write the outputs and the summary of the plan it just made. |
 
 `--format github-output` writes, in this order, `everything`, `maps` (the
 commit the read map was recorded at, or empty), `parallel-job-partitions`
@@ -739,7 +750,11 @@ and `fips-parallel-job-partitions` (matrices, compact JSON), each matrix's `-any
 boolean, `fips`, `capability-profiles` (the matrix `matrix capability-profiles
 --plan` prints) and its `-any`, `deployed-server-journeys`, `runner-images`,
 `server-image`, `go-tests`, `go-build`, `go-lint`, `go-workers`,
-`workflows`, `reference`, `generated` and `skippable`.
+`go-tests-mode` (`all`, `packages` or `none`), `go-tests-packages` (the
+package patterns, space-separated), `unit-systems` (the unit jobs'
+runner labels, a JSON list), `go-acceptance`, `workflows`, `reference`,
+`generated`, `records-coverage`, `records-reads`, `class`,
+`release-pull-request` and `skippable`.
 
 ```sh
 infraweave-lab plan --explain features/stacks/destroy.feature
@@ -750,7 +765,8 @@ infraweave-lab plan --read plan.json --format github-output
 
 ### `infraweave-lab unit`
 
-`make test` runs it. It runs `go test -race -run '^TestUnit'` once per
+`make test` runs it. It runs
+`go test -race -run '^TestUnit' -skip '^TestUnitRepository'` once per
 package of `--packages`, a CPU count at a time, each with the module-wide
 `-coverpkg` and `-covermode=atomic`, and merges their coverage profiles
 into `--profile`. One invocation per package keeps each package's cache
@@ -763,7 +779,9 @@ package no test links runs on its own and adds its blocks at zero, so the
 profile counts every module package. Each package's output prints whole as
 it finishes, then one line: `unit: <n> packages, <c> replayed from the
 cache, <f> failed`. Every package runs whatever fails; `unit` then fails
-naming the failed ones.
+naming the failed ones. The repository-wide tests, `TestUnitRepository…`
+of `internal/devtools/docscheck`, read the whole tree, so they run once,
+in `make docs-check`, and record no reads.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
@@ -1408,21 +1426,28 @@ infraweave-lab maps fetch -o main-maps "$(jq -r .base plan.json)"
 
 `maps landed --commit <commit> --output <file>` finds, with `gh`, the
 pull request that landed as the `main` commit and its newest successful
-quality-gate run whose merge commit has the commit's tree and whose
+quality-gate run whose `plan` artifact names a merge commit with the
+commit's tree, and appends `run=<run id>`, `merge=<merge commit>` and
+`packs=<true or false>` to the file. The run's unexpired
 `selection-maps-<merge commit>` and `coverage-baseline-<merge commit>`
-artifacts have not expired, and appends `run=<run id>` and
-`merge=<merge commit>` to the file. The Publish workflow's `find` job runs
-it with `$GITHUB_OUTPUT`, and its other jobs publish what that run
-recorded under the pushed commit; `plan`, `maps fetch` and
+artifacts are the record; one the run's plan was not due to record, as
+for a documentation change, it did not upload, and the commit's tree
+then holds its first parent's, at most 3 parents deep, which `landed`
+appends as `maps-from=<parent>` or `baseline-from=<parent>`. `packs` is
+false for a run in mode `packages`, which packed no Go cache. The
+Publish workflow's `find` job runs it with `$GITHUB_OUTPUT`, and its
+other jobs publish what that run recorded, or fetch and republish the
+parent's, under the pushed commit; `plan`, `maps fetch` and
 `baseline fetch` make the same lookup while the Publish workflow has not
 finished. A commit no pull request landed, or whose pull request no
 successful run tested on that tree, as one merged behind `main` or with a
-red run, appends nothing, prints that nothing is published and exits 0.
+red run, or whose run lacks an artifact it was due to upload, appends
+nothing, prints that nothing is published and exits 0.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
 | `--commit` | `maps.commit` | Main commit to find the landed run of. | a full 40-hex commit hash. | none; the command refuses to run without it. | always; in CI, the pushed commit, $GITHUB_SHA. |
-| `--output`, `-o` | `maps.output` | File to append run=<run id> and merge=<merge commit> to. | a path; it is created when missing, and its lines are kept. | none; the command refuses to run without it. | always; in CI, $GITHUB_OUTPUT. |
+| `--output`, `-o` | `maps.output` | File to append run=, merge=, packs= and any maps-from= and baseline-from= to. | a path; it is created when missing, and its lines are kept. | none; the command refuses to run without it. | always; in CI, $GITHUB_OUTPUT. |
 
 ```sh
 infraweave-lab maps landed --commit "$GITHUB_SHA" --output "$GITHUB_OUTPUT"
@@ -1903,9 +1928,11 @@ the commit as `baseline publish` does. The coverage job passes the plan's
 `maps` commit, whose record the plan read. An archive name outside the
 directory, a name the archive repeats and an archive over 2 GiB are
 refused. A commit without a record exits 3 with `no record of <commit>:
-no pull-request run tested its tree`, and never gets an ancestor's
-baseline, which `baseline merge --commit` would publish as the commit's;
-every other failure exits 1.
+no pull-request run tested its tree`. It gets an ancestor's baseline
+only where the landed record takes one, when the landed run recorded no
+coverage and the commit holds its first parent's; any other ancestor's
+`baseline merge --commit` would publish as the commit's. Every other
+failure exits 1.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
@@ -2066,6 +2093,7 @@ and default.
 | `fips` | `--fips` | `INFRAWEAVE_LAB_FIPS` | `matrix parallel-job-partitions`, `run`, `unit` |
 | `plan.base` | `--base` | `INFRAWEAVE_LAB_PLAN_BASE` | `plan` |
 | `plan.head` | `--head` | `INFRAWEAVE_LAB_PLAN_HEAD` | `plan` |
+| `plan.head-ref` | `--head-ref` | `INFRAWEAVE_LAB_PLAN_HEAD_REF` | `plan` |
 | `plan.maps` | `--maps` | `INFRAWEAVE_LAB_PLAN_MAPS` | `plan` |
 | `plan.format` | `--format` | `INFRAWEAVE_LAB_PLAN_FORMAT` | `plan` |
 | `plan.read` | `--read` | `INFRAWEAVE_LAB_PLAN_READ` | `plan` |

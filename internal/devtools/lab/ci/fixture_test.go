@@ -18,15 +18,16 @@ const testdata = "internal/devtools/lab/ci/testdata"
 // fixtureGateJobs are the gate jobs of testdata/valid/gate.yml.
 var fixtureGateJobs = []plan.GateJob{
 	{Job: "plan"},
+	{Job: "docs"},
 	{Job: "unit", Output: plan.OutputGoTests},
 	{Job: "product-feature-acceptance", Output: plan.OutputParallelJobPartitionsAny},
-	{Job: "go-acceptance-packages", Output: plan.OutputGoTests},
+	{Job: "go-acceptance-packages", Output: plan.OutputGoAcceptance},
 	{Job: "local-machine-capability-profile", Output: plan.OutputCapabilityProfilesAny},
 	{Job: "deployed-server-journeys", Output: plan.OutputDeployedServerJourneys},
-	{Job: "fips-only"},
+	{Job: "fips-only", Output: plan.OutputFIPS},
 	{Job: "parity", Output: plan.OutputEverything},
-	{Job: "coverage"},
-	{Job: "maps"},
+	{Job: "coverage", Output: plan.OutputRecordsCoverage},
+	{Job: "maps", Output: plan.OutputRecordsReads},
 }
 
 // fixtureConfig holds testdata/valid to testdata/catalogue.
@@ -41,7 +42,9 @@ func fixtureConfig(t *testing.T) *config {
 		planOutputs: []string{
 			plan.OutputEverything, plan.OutputMaps, plan.OutputParallelJobPartitions, plan.OutputParallelJobPartitionsAny,
 			plan.OutputFIPS, plan.OutputFIPSPartitions, plan.OutputFIPSPartitionsAny, plan.OutputCapabilityProfiles,
-			plan.OutputCapabilityProfilesAny, plan.OutputDeployedServerJourneys, plan.OutputGoTests, plan.OutputSkippable,
+			plan.OutputCapabilityProfilesAny, plan.OutputDeployedServerJourneys, plan.OutputGoTests, plan.OutputGoTestsMode,
+			plan.OutputGoTestsPackages, plan.OutputUnitSystems, plan.OutputGoAcceptance, plan.OutputRecordsCoverage,
+			plan.OutputRecordsReads, plan.OutputSkippable,
 		},
 		pullRequestWorkflows:    []string{"gate.yml"},
 		scheduleExempt:          []string{"cloud.yml"},

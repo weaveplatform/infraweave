@@ -14,8 +14,9 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// TestUnitDocs is the check make docs-check runs over this repository.
-func TestUnitDocs(t *testing.T) {
+// TestUnitRepositoryDocs is the check make docs-check runs over this
+// repository. It reads the whole tree, so it runs there alone.
+func TestUnitRepositoryDocs(t *testing.T) {
 	found, err := Check(repofiles.FS(t, "."))
 	if err != nil {
 		t.Fatal(err)

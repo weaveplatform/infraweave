@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="architecture-components" name="Test architecture components">
-    <mxGraphModel dx="2727" dy="1657" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1740" pageHeight="1620" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="2045" dy="1243" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1740" pageHeight="1620" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -37,7 +37,7 @@
         <mxCell id="qg-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="quality-gate.yml" vertex="1">
           <mxGeometry height="22" width="125" x="367.5" y="224" as="geometry" />
         </mxCell>
-        <mxCell id="qg-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="pull-request, the only gating run: make test and cover; infraweave-lab plan, then run for what the plan selects" vertex="1">
+        <mxCell id="qg-c" parent="1" style="text;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;whiteSpace=wrap;html=1;" value="pull-request, the only gating run: infraweave-lab plan, then make test, cover and run for what it selects" vertex="1">
           <mxGeometry height="56" width="160" x="350" y="252" as="geometry" />
         </mxCell>
         <mxCell id="vcsw" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
@@ -91,7 +91,7 @@
         <mxCell id="aff-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="infraweave-lab plan" vertex="1">
           <mxGeometry height="22" width="145" x="57.5" y="454" as="geometry" />
         </mxCell>
-        <mxCell id="aff-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="parallel job partitions, capability profiles, images and FIPS a diff selects, with reasons; unit tests take no plan" vertex="1">
+        <mxCell id="aff-c" parent="1" style="text;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;whiteSpace=wrap;html=1;" value="parallel job partitions, capability profiles, images, FIPS and the unit tests&#39; packages and systems, with reasons" vertex="1">
           <mxGeometry height="56" width="160" x="50" y="482" as="geometry" />
         </mxCell>
         <mxCell id="make" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#34d399;strokeWidth=1.5;" value="" vertex="1">

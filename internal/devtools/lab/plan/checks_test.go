@@ -44,6 +44,7 @@ func planCheck(t *testing.T, name string, c checkCase) *Plan {
 // writes, or to a package one of its generators links, and for nothing
 // else.
 func TestUnitPlanSelectsTheGeneratedCheck(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]checkCase{
 		"an API fragment":  {"api/src/api/info.yaml", "info: {}\n", true, "changed api/src/api/info.yaml"},
 		"a data file":      {"docs/data/features.json", "[]\n", true, "changed docs/data/features.json"},
@@ -64,6 +65,7 @@ func TestUnitPlanSelectsTheGeneratedCheck(t *testing.T) {
 // compares, an inventory, the action catalogue or a package specref links,
 // and for nothing else.
 func TestUnitPlanSelectsTheReferenceCheck(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]checkCase{
 		"a reference": {"api/reference/spacelift/coverage.md", "# Coverage\n", true, "changed api/reference/spacelift/coverage.md"},
 		"the data-model inventory": {
@@ -85,6 +87,7 @@ func TestUnitPlanSelectsTheReferenceCheck(t *testing.T) {
 // --explain names the chain from a generator to the changed package it
 // links.
 func TestUnitPlanExplainsTheGeneratedCheck(t *testing.T) {
+	t.Parallel()
 	p := planCheck(t, CheckGenerated, checkCase{
 		"internal/devtools/specref/specref.go", "package specref\n\n// Check checks.\nfunc Check() error { return nil }\n",
 		true, "the tool specref links example.com/fixture/internal/devtools/specref",
@@ -163,6 +166,7 @@ func (m makefile) recipe(t *testing.T, target string) []string {
 // Every path make verify-generate diffs is under generatedDirs or one of
 // generatedFiles, so a change to a generated output selects the check.
 func TestUnitGeneratedInputsCoverTheMakefilesOutputs(t *testing.T) {
+	t.Parallel()
 	m := readMakefile(t)
 	var diffed []string
 	for _, line := range m.recipe(t, "verify-generate") {
@@ -186,6 +190,7 @@ func TestUnitGeneratedInputsCoverTheMakefilesOutputs(t *testing.T) {
 // Every runner image's Dockerfile, which infraweave-image runner generate
 // renders, is one of generatedFiles.
 func TestUnitGeneratedInputsCoverTheRunnerImages(t *testing.T) {
+	t.Parallel()
 	for _, kind := range runnerimage.Kinds {
 		if f := runnerimage.Directory + "/runner-" + kind + "/Dockerfile"; !slices.Contains(generatedFiles, f) {
 			t.Errorf("generatedFiles lacks %s", f)
@@ -197,6 +202,7 @@ func TestUnitGeneratedInputsCoverTheRunnerImages(t *testing.T) {
 // report, and the action catalogue and its generated Go, which make
 // verify-reference reads, are under referenceDirs.
 func TestUnitReferenceInputsCoverSpecrefsProducts(t *testing.T) {
+	t.Parallel()
 	products := specref.Products()
 	paths := make([]string, 0, 2+4*len(products))
 	paths = append(paths, specref.ActionCatalogue, specref.ActionsGo)
@@ -214,6 +220,7 @@ func TestUnitReferenceInputsCoverSpecrefsProducts(t *testing.T) {
 // one of generatorTools or referenceTools, so a package it links selects
 // its check.
 func TestUnitGeneratorToolsAreTheMakefilesTools(t *testing.T) {
+	t.Parallel()
 	m := readMakefile(t)
 	for target, tools := range map[string][]string{"generate": generatorTools, "bundle": generatorTools, "verify-reference": referenceTools} {
 		var run []string
@@ -236,6 +243,7 @@ func TestUnitGeneratorToolsAreTheMakefilesTools(t *testing.T) {
 // Every listed input and tool exists, so a change that deletes or moves
 // one changes its entry too.
 func TestUnitGeneratedInputsExist(t *testing.T) {
+	t.Parallel()
 	root := repofiles.FS(t, ".")
 	for _, list := range [][]string{generatedDirs, generatedFiles, referenceDirs, generatorTools, referenceTools} {
 		for _, p := range list {

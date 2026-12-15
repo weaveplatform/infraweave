@@ -13,6 +13,7 @@ import (
 // defines them: one that runs the Go acceptance packages and one placed in
 // the parallel job partitions.
 func TestUnitMatrixNamesCatalogueCapabilityProfiles(t *testing.T) {
+	t.Parallel()
 	c, err := capabilityprofile.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -73,6 +74,7 @@ func jobIDs(m map[string][]CapabilityProfileJob) []string {
 // pull-request by default, optionally of one hosting environment; a plan
 // narrows pull-request runs alone, and is refused beside another cadence.
 func TestUnitCapabilityProfileMatrixFiltersByCadenceAndHostingEnvironment(t *testing.T) {
+	t.Parallel()
 	c := cadenceCatalog(t)
 	for _, tc := range []struct {
 		filter CapabilityProfileFilter
@@ -113,6 +115,7 @@ func TestUnitCapabilityProfileMatrixFiltersByCadenceAndHostingEnvironment(t *tes
 // gate job runs: today kubernetes-worker-execution, policy-workflows and
 // scim-protocol-compliance.
 func TestUnitTheGateMatrixLeavesOutWhatRunsElsewhere(t *testing.T) {
+	t.Parallel()
 	m, err := CapabilityProfileMatrix(embedded(t), CapabilityProfileFilter{}, nil)
 	if want := []string{
 		"local-machine/kubernetes-worker-execution", "local-machine/policy-workflows", "local-machine/scim-protocol-compliance",
@@ -125,6 +128,7 @@ func TestUnitTheGateMatrixLeavesOutWhatRunsElsewhere(t *testing.T) {
 // given, optional as the file says, for a hosted-vcs-providers profile
 // alone.
 func TestUnitVersionControlProviderMatrixMarksTheOptionalProviders(t *testing.T) {
+	t.Parallel()
 	d := capabilityprofile.Definition{
 		HostingEnvironment: "local-machine", Name: "vcs", ProvisionedTestInfrastructure: capabilityprofile.InfrastructureHostedVCSProviders,
 		OptionalVersionControlProviders: []string{"b"},

@@ -609,7 +609,8 @@ passing success, denial and failure scenarios.
 
 **Tasks**
 1. Test names: rename every top-level test to `TestUnit...` or `TestAcc...`;
-   `api/testnames_test.go` (`TestUnitTestNames`) fails on any other name.
+   `internal/devtools/docscheck/testnames_test.go` (`TestUnitRepositoryTestNames`)
+   fails on any other name.
    `make test` selects `-run '^TestUnit'` across all packages and
    `make accept` selects `-run '^TestAcc'`, so store and domain suites beside
    the code run in the acceptance job.

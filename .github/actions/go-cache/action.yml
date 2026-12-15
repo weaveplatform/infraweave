@@ -14,6 +14,13 @@ inputs:
       go, or fips for the certified FIPS 140-3 builds of fips-unit and the
       FIPS shards, whose cache is kept apart.
     default: go
+  build:
+    description: >-
+      false to restore the module downloads alone, for a job that builds
+      one package's tests and runs them with -count=1: it replays no test,
+      and building that package costs less than downloading main's build
+      and test cache.
+    default: 'true'
 
 runs:
   using: composite
@@ -34,6 +41,7 @@ runs:
         echo "modules=go-modules-v1-${RUNNER_OS}-" >> "$GITHUB_OUTPUT"
 
     - name: Restore the build and test cache
+      if: inputs.build != 'false'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.name.outputs.build }}

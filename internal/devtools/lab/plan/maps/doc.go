@@ -26,14 +26,18 @@
 // uploaded; an artifact of the same name from another branch or a fork is
 // never read. Landed finds, before the publish workflow has rekeyed them,
 // the selection-maps-<M> and coverage-baseline-<M> artifacts of the landed
-// pull request's successful run whose merge commit M has the commit's tree.
-// A commit merged behind main or with a red run, and a direct push, have
-// neither. Fetch takes the record of the first of a first-parent chain
-// that has one, a landed one only among the first LandedDepth, downloads
-// its maps and rekeys them to that commit; Require refuses a commit
-// without a record with ErrNoRecord rather than take an ancestor's. An
-// artifact that holds any file but reads.json is refused. Every lookup
-// goes through gh api; nothing is written.
+// pull request's successful run whose plan artifact names a merge commit M
+// with the commit's tree. A run whose plan was not due to record one of
+// them uploads none, and the record takes that of the commit's first
+// parent, at most LandedDepth parents deep; one that was due and is
+// missing leaves no record. A commit merged behind main or with a red
+// run, and a direct push, have neither. Fetch takes the record of the
+// first of a first-parent chain that has one, a landed one only among the
+// first LandedDepth, downloads its maps and rekeys them to that commit;
+// Require refuses a commit without a record with ErrNoRecord rather than
+// take an ancestor's beyond what Landed takes. An artifact that holds any
+// file but reads.json is refused. Every lookup goes through gh api;
+// nothing is written.
 //
 // # Dependencies
 //

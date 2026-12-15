@@ -65,6 +65,7 @@ func protocolComplianceCatalog(t *testing.T) *capabilityprofile.Catalog {
 // profile. internal/base is linked through steps/policies, internal/mid by
 // cmd/infraweave alone, and internal/lonely by neither.
 func TestUnitPlanSelectsAPullRequestCapabilityProfileWithoutParallelJobPartitions(t *testing.T) {
+	t.Parallel()
 	cat := protocolComplianceCatalog(t)
 	for name, c := range map[string]struct{ file, reason string }{
 		"its feature file": {protocolComplianceFeature, "runs a gherkin feature scenario of changed " + protocolComplianceFeature},

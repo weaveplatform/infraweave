@@ -61,7 +61,14 @@ type Settings struct {
 	Format string `mapstructure:"format"`
 	// Read is a plan file to render instead of planning; empty plans.
 	Read string `mapstructure:"read"`
+	// HeadRef is the pull request's head branch, which says whether
+	// release-please opened it; empty is GITHUB_HEAD_REF.
+	HeadRef string `mapstructure:"head-ref"`
 }
+
+// headRefVariable is the variable GitHub Actions sets to a pull request's
+// head branch.
+const headRefVariable = "GITHUB_HEAD_REF"
 
 // Planner runs the commands a plan reads: git, go and gh. The suite
 // catalog is the embedded one unless Catalog replaces it.
@@ -131,6 +138,9 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 			if !slices.Contains(formats, s.Format) {
 				return fmt.Errorf("%w %q is not one of %s", ErrFormat, s.Format, strings.Join(formats, ", "))
 			}
+			if s.HeadRef == "" {
+				s.HeadRef = os.Getenv(headRefVariable)
+			}
 			explain, _ := cmd.Flags().GetString("explain")
 			p, err := pl.planOrRead(cmd.Context(), s, explain)
 			if err != nil {
@@ -183,6 +193,11 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 		"Default: none; plan plans the change.\n"+
 		"When: to render a stored plan in another format, as CI does to write the\n"+
 		"outputs and the summary of the plan it just made.")
+	setting("head-ref", "", "Head branch of the pull request planned, which marks release-please's.\n"+
+		"Values: a branch name; one that starts "+releaseBranchPrefix+" sets the plan's\n"+
+		"releasePullRequest and the output release-pull-request. It selects nothing.\n"+
+		"Default: $"+headRefVariable+", which GitHub Actions sets on a pull request.\n"+
+		"When: to plan a release-please pull request outside its run.")
 	cmd.Flags().String("explain", "", "Print the chain of reasons behind one entry instead of the plan.\n"+
 		"Values: a parallel job partition, such as core; a capability profile; an image;\n"+
 		"fips, for the FIPS shards; a Go job: tests, build, lint or workers; a check:\n"+
@@ -199,7 +214,9 @@ var formats = []string{FormatJSON, FormatText, FormatGitHubOutput, FormatGitHubS
 
 // planOrRead returns the plan s.Read stores, or plans the change s names.
 // Reading a plan takes no planning input, so one given with it is a
-// mistake rather than something to ignore.
+// mistake rather than something to ignore. The head ref is left out: it
+// defaults to a variable GitHub Actions sets in every step of a pull
+// request's run, the one that reads the stored plan included.
 func (pl Planner) planOrRead(ctx context.Context, s Settings, explain string) (*Plan, error) {
 	if s.Read == "" {
 		return pl.Plan(ctx, s)
@@ -252,6 +269,7 @@ func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
 			gate(ctx, r, &in)
 		}
 	}
+	in.class, in.releasePullRequest = classOf(in.changed), isReleasePullRequest(s.HeadRef)
 	return choose(in)
 }
 

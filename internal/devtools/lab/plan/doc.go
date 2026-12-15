@@ -3,19 +3,36 @@
 // partitions of the product gherkin feature scenarios, the runner-local
 // capability profiles and images the change selects, whether the FIPS
 // shards run, which Go jobs run and whether the workflow lint runs, each
-// with its reasons, or everything with the rule that forced it. Which packages the unit and native runs
-// test again is not in the plan: Go's test cache restored from main
-// reruns a package whose test binary, opened files or read environment
-// changed. The plan decides only whether those runs start: a change to no
-// package's directory and to nothing a package's tests read starts
-// neither.
+// with its reasons, or everything with the rule that forced it. The Go
+// tests take a mode: all, every package on linux, darwin and windows, for
+// a path in a package's directory or a run-everything rule; packages, the
+// packages whose recorded reads match a changed path, on linux alone, when
+// no path lies in a package's directory, since no Go code changed and
+// every other package would replay; none otherwise. The mode, the
+// packages, the systems and whether go-acceptance-packages runs, which it
+// does in mode all or when a listed package has TestAcc tests, are the
+// plan's; which of those packages run again is Go's test cache's. A change
+// to no package's directory and to nothing a package's tests read starts
+// neither run.
+//
+// The plan also labels the change's class by its paths, release-only for
+// release-please's files alone and documentation-only for those, paths
+// under docs and Markdown files at the root, marks release-please's pull
+// request by its head branch, and says what the run is due to record:
+// coverage when the Go tests' mode is all or a parallel job partition or
+// capability profile is selected, reads when the Go tests run at all or
+// one of those is. Neither label selects anything; a run due to record
+// nothing skips the coverage and maps jobs, and the commit it lands as
+// keeps its first parent's record.
 //
 // The change is the diff from the merge-base of HEAD and origin/main, or
 // --base, to the working tree, or to --head when it is the checked-out
 // commit. The read map is that of the base's record: the maps and
 // coverage baseline a run on main published for it, or, on the base and
 // its two first parents while the publish workflow has not finished,
-// those of the landed pull request's run whose merge commit has its tree.
+// those of the landed pull request's run whose plan artifact names a merge
+// commit with its tree, with its first parent's for an artifact the run
+// was not due to record.
 // The maps and the baseline describe the tree they were recorded on, so
 // when the nearest record is an older first parent, no run tested the
 // base's tree, as for a pull request merged behind main or with a red run,
@@ -71,8 +88,9 @@
 // or tests import crypto, crypto/..., golang.org/x/crypto or
 // golang.org/x/crypto/... directly; a dependency change reaches FIPS
 // through go.mod and go.sum, which select everything. Each Go job runs
-// when an input of it changed: the tests for a path in a package's
-// directory or one a package of the tree read, as the read map records;
+// when an input of it changed: the tests, in the mode above, for a path in
+// a package's directory or one a package of the tree read, as the read map
+// records;
 // the build for a package's source; the lint for a Go file, the depguard
 // fixtures, a lab root or the pinned linter version or its
 // configuration; and the workers for

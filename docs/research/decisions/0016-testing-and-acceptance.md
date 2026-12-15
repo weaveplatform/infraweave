@@ -45,10 +45,10 @@ The sections below apply them; a section cites a decision by its label.
 | D-A | A failed `Quality gate` blocks a merge by practice, with no exceptions. A red `main` is fixed before anything else merges. Pull requests merge by squash only. |
 | D-L | There is no merge queue. `main` has no ruleset, and the maintainer keeps it off: GitHub requires no check, no up-to-date branch and no merge method, and merges follow the `Quality gate` check by practice. A pull request's run is the only gating run. A push to `main` runs no tests: it publishes the landed run's read map, coverage baseline and Go caches, and checks the read map. |
 | D-P | Nothing reruns unchanged code on a schedule. A confirmed selection miss is fixed in the selector's code; it adds no rerun. The nightly keeps only what pull requests never run (the version control providers, the newest tool releases and postgres-next), each only when something it covers changed. What a scheduled run of a capability profile covers is derived from its capability profile file, never listed by hand: its files, its Terraform roots and their local modules, the feature files it runs, what its test binaries, its provisioned test infrastructure and the binaries it runs link, and what `main` recorded its test binaries reading. Its last pass is a run on `main`; a run from another branch never is. |
-| D-K | Every CI job restores Go's build and test cache from `main`, and `go test` skips any package whose code, files read and environment are unchanged. `infraweave-lab plan` covers what the cache cannot see: gherkin feature scenarios, platform capability profiles, images and FIPS. It also decides whether each Go job runs at all. A Go job none of whose inputs changed is skipped, and `main`'s baseline, maps and cache stand in for it. |
-| D-M | The coverage gate (95% in total, 90% per package) runs on every pull request. It merges the coverage of what the run ran with `main`'s baseline for everything it skipped. |
+| D-K | Every CI job restores Go's build and test cache from `main`, and `go test` skips any package whose code, files read and environment are unchanged. `infraweave-lab plan` covers what the cache cannot see: gherkin feature scenarios, platform capability profiles, images and FIPS. It also decides whether each Go job runs at all. A Go job none of whose inputs changed is skipped, and `main`'s baseline, maps and cache stand in for it. A run that runs only the packages reading a changed file publishes no Go cache. |
+| D-M | The coverage gate (95% in total, 90% per package) runs on every pull request whose run records coverage. It merges the coverage of what the run ran with `main`'s baseline for everything it skipped. A run that records no coverage leaves `main`'s baseline unchanged: the commit it lands as takes its first parent's. |
 | D-N | The FIPS shards run only when a change touches `go.mod` or `go.sum`, a package that imports a cryptographic package, or the build flags. |
-| D-O | The Windows and macOS unit jobs run the same packages as Linux, each on its own system's cache from `main`. |
+| D-O | The Windows and macOS unit jobs run the same packages as Linux, each on its own system's cache from `main`. A change that only matches recorded reads runs the reading packages on Linux alone. |
 | D-R | The server and worker images are built with `-cover`. Each provisioned test infrastructure copies `GOCOVERDIR` out of its containers and pods before Down. `deployed-server-journeys` on `local-machine` feeds a pull request's gate; the cloud hosting environments' runs and `vcs-provider-integration`'s nightly run feed `main`'s baseline when they run. |
 | D-E | One harness path per target. `TestAccFeatures` serves provisioned test infrastructure `local-testcontainers` only and refuses `INFRAWEAVE_LAB_MANIFEST`; every run against a deployment manifest goes through `TestE2EFeatures`. `infraweave-lab` is the only acceptance entry point, and `make accept` calls `infraweave-lab run`. |
 | D-G | Dex is used only by onboarding: it signs the test user in to create the organization and the account, as a customer would. Gherkin feature scenarios on a deployed target authenticate with tenant key files only. Dex is a container in the `test/terraform/local-docker-services` root. |
@@ -65,7 +65,7 @@ The sections below apply them; a section cites a decision by its label.
 | D1 | Anything the plan cannot attribute selects everything. |
 | D4 | One selector, `infraweave-lab plan`, prints one plan with a reason for each entry. CI and developers use the same command. |
 | D5 | After a merge, `main` runs release-please and publishing, and no test. |
-| D6 | There is no documentation rule: a non-Go file selects what reads it. |
+| D6 | There is no documentation rule: a non-Go file selects what reads it. The repository-wide documentation and naming assertions run once, in the docs check, on every pull request, and record no reads. A release pull request changes only `CHANGELOG.md` and `.release-please-manifest.json`, neither a test input, so it runs the plan, the docs check and the gate: publishing stamps the release's version into the worker chart when it packages it, so release-please leaves the chart alone. |
 | D7 | `deployed-server-journeys` on `local-machine` runs on the pull requests the plan selects it for. The cloud hosting environments' platform capability profiles run on D-Z's cadence. |
 | D8 | A missing prerequisite fails a platform capability profile unless its capability profile file declares that version control provider optional; an optional version control provider's skip is reported as skipped, never as passed. `bitbucket-data-center` is the one optional version control provider. |
 | D9 | Tests read repository files only through `test/repofiles`, which records each read for the read map. |
@@ -159,12 +159,12 @@ A go test function's test dependency kind is what it needs to run (D27):
 
 | Kind | Name | Needs | Runs on | On a pull request |
 |---|---|---|---|---|
-| Unit | `TestUnit<Name>` | nothing outside the test process | ubuntu, macOS and Windows | every package, on Go's test cache from `main`, which skips a package whose inputs are unchanged |
+| Unit | `TestUnit<Name>` | nothing outside the test process | ubuntu, macOS and Windows | every package, on Go's test cache from `main`, which skips a package whose inputs are unchanged, when Go code changed; the packages that read a changed file, on ubuntu, when nothing else did (D-O); the repository-wide `TestUnitRepository<Name>` tests in the docs check (D6) |
 | Acceptance | `TestAcc<Name>` | only Docker on the runner: containers through testcontainers-go, the binary built from the checkout, and emulators | ubuntu only | native packages as unit packages are, on the cache; `TestAccFeatures`, on `local-testcontainers`, per parallel job partition the plan selects |
 | End-to-end | `TestE2E<Name>` | infrastructure `infraweave-lab` provisions, or a live service | ubuntu only | only a platform capability profile whose provisioned test infrastructure runs entirely on the runner, when the plan selects it |
 
 The kind belongs to the go test function, not the package. A guard go
-test function, `TestUnitTestNames`, parses every `_test.go` file and fails
+test function, `TestUnitRepositoryTestNames`, parses every `_test.go` file and fails
 on a top-level `Test` function that is not `TestUnit…`, `TestAcc…` or
 `TestE2E…`, so `make test` can select `-run '^TestUnit'`, `make accept`
 `-run '^TestAcc'` and an end-to-end platform capability profile
@@ -662,7 +662,11 @@ coverage it would contribute is not waived.
   `-coverprofile`, which Go's test cache replays for a package it skips;
   parallel job partitions and the other capability profiles write
   `GOCOVERDIR`.
-- **On every pull request (D-M).** `coverage` merges what the run
+- **On every pull request that records coverage (D-M).** A run records
+  coverage when every package's tests run or a parallel job partition or
+  capability profile is selected; one that records none, as a
+  documentation change's, skips `coverage`, and the commit it lands as
+  takes its first parent's baseline. `coverage` merges what the run
   produced with `main`'s baseline for everything the run skipped: each
   parallel job partition and capability profile the plan left out keeps
   the coverage it recorded when it last ran. `make cover` merges them with
@@ -722,8 +726,11 @@ rules. A test whose inputs did not change is not run again.
   hold.
 - **Go jobs the change cannot reach are skipped (D-K).** The plan gives
   each Go job a verdict with its reasons:
-  - `tests` (unit on three systems and `go-acceptance-packages`): a path in a package's
-    directory, or one a package's recorded reads match;
+  - `tests` (unit and `go-acceptance-packages`): mode `all`, every
+    package on three systems, for a path in a package's directory or a
+    run-everything rule; mode `packages`, the packages whose recorded
+    reads match a changed path, on Linux (D-O), when no path lies in a
+    package's directory; mode `none` otherwise;
   - `build` (the cross-compile and govulncheck): a package's source;
   - `lint` (golangci-lint, its fixtures, the signatures and the Terraform
     roots' validation): a Go file, `test/depguard/`, `test/terraform/` or
@@ -732,12 +739,18 @@ rules. A test whose inputs did not change is not run again.
     `deploy/helm/`, the base image lock, or a package `cmd/infraweave`
     links.
 
-  A job with nothing selected is skipped. Unit and
-  `go-acceptance-packages` run together or not at all, so a system's published cache is never packed from only
-  some of its jobs. When they run, they run every package, and Go's
-  cache decides which run again. When they are skipped, `main`'s
-  coverage baseline and read map stand in for them. A docs change that
-  no test reads runs no Go job.
+  A job with nothing selected is skipped. In mode `all`, unit and
+  `go-acceptance-packages` run together, every package, Go's cache
+  deciding which run again, and both pack their cache entries, so a
+  system's published cache is never packed from only some of its jobs.
+  In mode `packages`, no Go code changed, so every other package would
+  replay from the cache: the unit job runs the listed packages on Linux,
+  `go-acceptance-packages` runs when one of them has `TestAcc` tests, and
+  neither vets, packs the cache or uploads coverage, since a profile of
+  the listed packages alone must not replace the baseline's (D-K, D-M).
+  When they are skipped, `main`'s coverage baseline and read map stand in
+  for them. A docs change that no test reads runs no Go job: its run is
+  the plan, the docs check and the gate (D6).
 - **One selector for the rest (D4).** `infraweave-lab plan` covers what
   the cache cannot see: the parallel job partitions `TestAccFeatures`
   runs, the platform capability profiles, the images and FIPS. It diffs
@@ -774,9 +787,11 @@ rules. A test whose inputs did not change is not run again.
   capability profile job that runs the features' test binary. A source
   that recorded nothing for a package, because Go's cache replayed its
   tests or its job did not run, keeps `main`'s entry; one that recorded
-  replaces its own entry alone, and the plan reads their union. A
-  diagram-only change reruns docscheck, whose tests read the
-  diagrams. A path nothing reads selects nothing.
+  replaces its own entry alone, and the plan reads their union. The
+  repository-wide tests, docscheck's `TestUnitRepository*`, read the
+  whole tree, so they run once, in the docs check on every pull request,
+  outside the unit jobs, and record no reads: a diagram-only change
+  selects nothing else. A path nothing reads selects nothing.
 - **Platform capability profiles.** A platform capability profile whose
   provisioned test infrastructure runs on the runner is selected when it
   runs a changed feature file, or when its capability profile file, a
@@ -839,13 +854,18 @@ What runs where and when, for each platform capability profile, is in
   red `Quality gate` blocks the merge, with no exceptions, and a red
   `main` is fixed before anything else merges. A maintainer merges each pull
   request by squash, dependency updates included; nothing merges on its
-  own. Every gate job but `plan`, `fips-only`, `coverage` and `maps`
-  runs only when the plan selects it, and the gate accepts its skip then.
+  own. Every gate job but `plan` and `docs` runs only when the plan
+  selects it, and the gate accepts its skip then: `coverage` and `maps`
+  when the run records nothing, `fips-only` when nothing of FIPS is
+  selected. A documentation change's run is `plan`, `docs` and the gate.
 - **A push to `main`** runs no tests. It runs release-please and the
   publishing it calls, and `publish`, which takes the landed pull
   request's last passing run on a tree equal to the pushed commit's and
   publishes, keyed by that commit: the read map, the coverage
-  baseline and the Go build and test caches of each system (D5, D-L).
+  baseline and the Go build and test caches of each system (D5, D-L). A
+  run whose plan recorded no read map or no coverage leaves the commit
+  its first parent's, which `publish` republishes, and a run in mode
+  `packages` packed no cache, so `main`'s caches stay as they are.
   It then runs `infraweave-lab maps check` on the read map it published.
 
 A job that runs a platform capability profile is named
@@ -856,21 +876,22 @@ its own here.
 | Job | Runner | Runs | Pull request | Gates a merge |
 |---|---|---|---|---|
 | `plan` | `ubuntu-latest` | `infraweave-lab plan --head <merge commit>`: the parallel job partitions, platform capability profiles, images, FIPS and Go jobs the change selects | always | yes |
-| `unit` | `ubuntu-latest`, `macos-latest`, `windows-latest` | `make test` on the system's cache from `main`, as `go-unit-tests · os=<os>` | every package when the plan selects the Go tests; the cache skips the unchanged | yes |
+| `docs` | `ubuntu-latest` | `make docs-check`, as `Docs check`: the repository-wide tests, docscheck's `TestUnitRepository*` (the documentation tree, the test names, the vocabulary and the Python allowlist), from the run's start | always | yes |
+| `unit` | `ubuntu-latest`, `macos-latest`, `windows-latest` | `make test` on the system's cache from `main`, as `go-unit-tests · os=<os>`, every `TestUnit` test but the repository-wide ones | in mode `all`, every package on the three systems, the cache skipping the unchanged; in mode `packages`, the packages that read a changed file, on `ubuntu-latest` | yes |
 | `product-feature-acceptance` | `ubuntu-latest` | `infraweave-lab run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition <parallel-job-partition>` for the parallel job partitions `core`, `identity`, `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials`, `runs` and `integrations`, each as `local-machine · product-feature-acceptance · parallel-job-partition=<parallel-job-partition>` | selected parallel job partitions, each run whole | yes |
-| `go-acceptance-packages` | `ubuntu-latest` | `infraweave-lab run --hosting-environment local-machine --capability-profile go-acceptance-packages`, the platform capability profile of kind `packages`: every `TestAcc` but `TestAccFeatures`, captures and contract tests included, on the cache | every package when the plan selects the Go tests; the cache skips the unchanged | yes |
+| `go-acceptance-packages` | `ubuntu-latest` | `infraweave-lab run --hosting-environment local-machine --capability-profile go-acceptance-packages`, the platform capability profile of kind `packages`: every `TestAcc` but `TestAccFeatures`, captures and contract tests included, on the cache | in mode `all`, or in mode `packages` when a listed package has `TestAcc` tests; the cache skips the unchanged | yes |
 | `local-machine-capability-profile` | `ubuntu-latest` | `infraweave-lab run --hosting-environment local-machine` with `--capability-profile policy-workflows` on `local-docker-services` and `--capability-profile kubernetes-worker-execution` on `local-k3s-cluster`: `TestE2EFeatures` against servers from the build | when selected | yes |
 | `deployed-server-journeys` | `ubuntu-latest` | `infraweave-lab run --hosting-environment local-machine --capability-profile deployed-server-journeys`: `TestE2EFeatures` runs the `@target:deployed` features against the server image on `local-docker-services` | when selected | yes |
 | `provider-parity` | `ubuntu-latest` | `specref provider-parity` and `TestAccProvider`; the job joins the gate when the provider exists in `weaveplatform/terraform-provider-infraweave` ([0001](0001-rest-first-spacelift-surface.md)) | when selected | yes |
 | `parity` | `ubuntu-latest` | `make verify-parity` and the state check | when the plan selects everything | yes |
 | `fips-unit` and `fips-tests` | `ubuntu-latest` | the same tests with the binary under test built with `GOFIPS140=certified` and every process run with `GODEBUG=fips140=only` ([0013](0013-secrets-at-rest.md#fips-140-3)), as `go-unit-tests · fips=true` and `local-machine · <capability-profile> · fips=true[ · parallel-job-partition=<parallel-job-partition>]`, the latter for `go-acceptance-packages` and for each parallel job partition | when the plan selects FIPS, as the non-FIPS selection | yes, through `fips-only` |
-| `fips-only` | `ubuntu-latest` | stable gating aggregate: every FIPS shard the plan names must pass on the exact tested source | yes | yes |
+| `fips-only` | `ubuntu-latest` | stable gating aggregate: every FIPS shard the plan names must pass on the exact tested source | when the plan selects FIPS | yes |
 | `console` | `ubuntu-latest` | `npm ci`, `tsc --strict`, ESLint, Vitest with its coverage thresholds and the production build in `web/console/`; the job joins the gate when `web/console/` exists ([0023](0023-console.md)) | when selected | yes |
 | `console-e2e` | `ubuntu-latest` | the Playwright journeys against a real `infraweave all` built with `-cover`; the job joins the gate when `web/console/` exists ([0023](0023-console.md)) | when selected | yes |
-| `coverage` | `ubuntu-latest` | `make cover` over every job above except `fips-only` and `console`, whose TypeScript coverage has its own thresholds, merged with `main`'s baseline for what the run skipped | yes | yes |
+| `coverage` | `ubuntu-latest` | `make cover` over every job above except `fips-only` and `console`, whose TypeScript coverage has its own thresholds, merged with `main`'s baseline for what the run skipped | when the run records coverage | yes |
 | `release-check` | `ubuntu-latest` | on release-please's pull request: passes when the diff touches only release-please's files and the base commit carries `success` in `cloud/<hosting-environment>/<capability-profile>` for every platform capability profile of the cloud platform hosting environments, and otherwise fails, naming what is missing; on any other pull request it passes without checking | yes | yes, through `Quality gate` |
 | miss report | `ubuntu-latest`, in a pull request run with a failed job | `infraweave-lab misses`: each failed feature or platform capability profile run again on the base; a confirmed miss in the job summary and as a `selector-miss` issue | when a job fails | no |
-| `timings` | `ubuntu-latest`, last in `quality-gate.yml` and `nightly.yml` | each job's queue and run time, in the run's summary | yes | no |
+| `timings` | `ubuntu-latest`, last in `quality-gate.yml` and `nightly.yml` | each job's queue and run time, in the run's summary | when the run records reads | no |
 | `publish` | `ubuntu-latest`, on a push to `main` | the landed run's read map, coverage baseline and Go caches, keyed by the commit; then `infraweave-lab maps check` on what it published | no | no |
 | `postgres-next` | `ubuntu-latest`, nightly when the store packages or the next major's image changed | the `sqltest` contract tests, `queuetest`, and the `core` and `identity` parallel job partitions on the next PostgreSQL major, its beta or release candidate until it is generally available ([0005](0005-persistence-postgresql.md#engine-and-versions)), selected by `INFRAWEAVE_POSTGRES=next` | no | no |
 | `vendors-upstream` | `ubuntu-latest`, nightly when a release index changed | `indextest` against HashiCorp's, OpenTofu's, Terragrunt's and kubectl's real release indexes, which every pull request runs against fixtures recorded from them | no | no |
@@ -1321,7 +1342,7 @@ keeps fixes in one open PR through acceptance.
   workflow. That tag is the capability profile's placement tag, so those
   examples run only in `vcs-provider-integration`; Bitbucket Data Center is
   skipped, with a named reason, when no licence is configured.
-- `TestUnitTestNames`, `TestUnitEveryGherkinTagIsPlaced` and
+- `TestUnitRepositoryTestNames`, `TestUnitEveryGherkinTagIsPlaced` and
   `TestUnitCaptureRedaction` guard the rules above.
 - `test/acceptance/features/selftest/harness.feature` proves the harness
   itself: a gherkin feature scenario skipped without Docker, a failure with

@@ -164,6 +164,11 @@ type input struct {
 	// unrecorded is the base no run recorded, when the diff starts at the
 	// older maps instead.
 	unrecorded string
+
+	// class is the class of the diff, and releasePullRequest whether the
+	// head branch is release-please's.
+	class              string
+	releasePullRequest bool
 }
 
 func under(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
@@ -246,12 +251,13 @@ func InfrastructurePackageDir(i capabilityprofile.Infrastructure) (string, error
 func choose(in input) (*Plan, error) {
 	p := &Plan{
 		Schema: Schema, Base: in.base, Head: in.head,
+		Class: in.class, ReleasePullRequest: in.releasePullRequest,
 		Features: FeaturesSection{ParallelJobPartitions: []Entry{}}, CapabilityProfiles: Section{Entries: []Entry{}},
 		Images: Section{Entries: []Entry{}}, FIPS: Verdict{Reasons: []string{}},
 		Checks: Checks{Workflows: Verdict{Reasons: []string{}}, Reference: Verdict{Reasons: []string{}}, Generated: Verdict{Reasons: []string{}}},
 		Go: Go{
-			Tests: Verdict{Reasons: []string{}}, Build: Verdict{Reasons: []string{}},
-			Lint: Verdict{Reasons: []string{}}, Workers: Verdict{Reasons: []string{}},
+			Tests: Tests{Mode: TestsNone, Packages: []string{}, Systems: []string{}, Reasons: []string{}},
+			Build: Verdict{Reasons: []string{}}, Lint: Verdict{Reasons: []string{}}, Workers: Verdict{Reasons: []string{}},
 		},
 		causes: map[string][]cause{},
 	}
@@ -268,6 +274,7 @@ func choose(in input) (*Plan, error) {
 		if rule != nil {
 			p.Everything = rule
 			s.everything()
+			s.records()
 			return p, nil
 		}
 	}
@@ -283,7 +290,27 @@ func choose(in input) (*Plan, error) {
 	s.goJobs()
 	s.checks()
 	s.emptyReasons()
+	s.records()
 	return p, nil
+}
+
+// records sets what the run records: coverage when every package's unit
+// tests run, which replaces the unit entries of main's baseline, or when
+// an acceptance job runs, and reads when any recording job runs. Mode
+// packages records reads alone: its unit profile would hold only the
+// packages it lists.
+func (s *selected) records() {
+	p := s.plan
+	acceptance := len(p.Features.ParallelJobPartitions) > 0 || slices.ContainsFunc(p.CapabilityProfiles.Entries, func(e Entry) bool {
+		if e.Name == deployedServerJourneysProfileKey {
+			return true
+		}
+		return slices.ContainsFunc(s.in.catalog.Definitions(), func(d capabilityprofile.Definition) bool { return d.ID() == e.Name && InGateMatrix(d) })
+	})
+	p.Records = Records{
+		Coverage: p.Go.Tests.Mode == TestsAll || acceptance,
+		Reads:    p.Go.Tests.Mode != TestsNone || acceptance,
+	}
 }
 
 // everything fills every section with all its entries and selects FIPS.
@@ -301,7 +328,8 @@ func (s *selected) everything() {
 	s.entry(&s.plan.Images, "image:", RunnerImages, []cause{c})
 	s.entry(&s.plan.Images, "image:", ServerImage, []cause{c})
 	s.selectFIPS([]cause{c})
-	for _, name := range GoJobs {
+	s.selectTests(TestsAll, nil, []cause{c})
+	for _, name := range []string{GoBuild, GoLint, GoWorkers} {
 		s.selectGo(name, []cause{c})
 	}
 	for _, name := range CheckNames {
@@ -693,26 +721,63 @@ func (s *selected) fips() {
 	}
 }
 
-// selectGo selects the Go job named name for cs.
+// selectGo selects the Go job named name, other than the tests, for cs.
 func (s *selected) selectGo(name string, cs []cause) {
 	s.add(goPrefix+name, cs...)
-	v := s.plan.Go.Job(name)
+	v := s.plan.Go.verdict(name)
 	v.Selected = true
 	v.Reasons = append(v.Reasons, reasons(cs)...)
 }
 
-// goJobs selects each Go job an input of which changed. The test jobs run
-// for a path in a package's directory, which its code, tests or testdata
-// hold, and for a path a package's recorded reads match; a package the
-// tree no longer has reads nothing. The build reads the packages' sources,
-// the lint every Go file, in the main module or not, and the worker build
-// the server binary's packages and its own tooling.
+// linuxOnly are the systems of mode packages. No Go code changed, so what
+// a test does with a changed file does not depend on the system's build.
+var linuxOnly = []string{"linux"}
+
+// selectTests selects the Go tests in mode for cs: in mode all every
+// package on every system with the native suite, in mode packages the
+// packages of dirs on Linux, with the native suite when one of them has
+// TestAcc tests.
+func (s *selected) selectTests(mode string, dirs []string, cs []cause) {
+	s.add(goPrefix+GoTests, cs...)
+	t := &s.plan.Go.Tests
+	t.Mode = mode
+	t.Reasons = append(t.Reasons, reasons(cs)...)
+	if mode == TestsAll {
+		t.Packages, t.Systems, t.Acceptance = []string{allPackages}, slices.Clone(graph.GOOS), true
+		return
+	}
+	t.Systems = slices.Clone(linuxOnly)
+	for _, d := range dirs {
+		t.Packages = append(t.Packages, packagePattern(d))
+		if pkg := s.in.graph.InDir(d); pkg != nil && pkg.Acc {
+			t.Acceptance = true
+		}
+	}
+}
+
+// packagePattern is the go list pattern of the package in dir, relative
+// to the module root.
+func packagePattern(dir string) string {
+	if dir == "." {
+		return dir
+	}
+	return "./" + dir
+}
+
+// goJobs selects each Go job an input of which changed. The tests run in
+// mode all for a path in a package's directory, which its code, tests or
+// testdata hold: Go's test cache then reruns what that path reaches. A
+// path only a package's recorded reads match changes no package's code, so
+// it runs the tests of the reading packages alone, in mode packages; a
+// package the tree no longer has reads nothing. The build reads the
+// packages' sources, the lint every Go file, in the main module or not,
+// and the worker build the server binary's packages and its own tooling.
 func (s *selected) goJobs() {
-	var tests, build, lint, workers []cause
+	var owned, build, lint, workers []cause
 	for _, f := range s.in.changed {
 		changed := cause{text: "changed " + f, files: []string{f}}
 		if pkg, source := s.in.graph.Owner(f); pkg != nil {
-			tests = append(tests, cause{text: "changed " + f + " in package " + pkg.ImportPath, files: []string{f}})
+			owned = append(owned, cause{text: "changed " + f + " in package " + pkg.ImportPath, files: []string{f}})
 			if source {
 				build = append(build, cause{text: "changed " + f + ", a source of package " + pkg.ImportPath, files: []string{f}})
 			}
@@ -724,10 +789,21 @@ func (s *selected) goJobs() {
 			workers = append(workers, changed)
 		}
 	}
+	var readers []string
+	var read []cause
 	for _, dir := range slices.Sorted(maps.Keys(s.in.maps.Reads)) {
 		if pkg := s.in.graph.InDir(dir); pkg != nil {
-			tests = append(tests, s.read(dir, "package "+pkg.ImportPath+" ")...)
+			if cs := s.read(dir, "package "+pkg.ImportPath+" "); len(cs) > 0 {
+				readers = append(readers, dir)
+				read = append(read, cs...)
+			}
 		}
+	}
+	switch {
+	case len(owned) > 0:
+		s.selectTests(TestsAll, nil, append(owned, read...))
+	case len(read) > 0:
+		s.selectTests(TestsPackages, readers, read)
 	}
 	if bin := s.in.graph.InDir(serverBinaryDir); bin != nil {
 		if files, ok := s.src[bin.ImportPath]; ok {
@@ -735,7 +811,7 @@ func (s *selected) goJobs() {
 		}
 		workers = append(workers, s.linked(s.in.graph.Links(bin.ImportPath, false, nil), bin.ImportPath, "the server binary links ")...)
 	}
-	for name, cs := range map[string][]cause{GoTests: tests, GoBuild: build, GoLint: lint, GoWorkers: workers} {
+	for name, cs := range map[string][]cause{GoBuild: build, GoLint: lint, GoWorkers: workers} {
 		if len(cs) > 0 {
 			s.selectGo(name, cs)
 		}
@@ -825,7 +901,7 @@ func (s *selected) emptyReasons() {
 	set(len(s.plan.Images.Entries) == 0, &s.plan.Images.Reason,
 		fmt.Sprintf("no changed path is under %s, %s or %s, is %s, or is linked by the server binary",
 			runnerImagesDir, serverImageDir, strings.Join(imageToolDirs, " or "), bakeFile))
-	set(!s.plan.Go.Tests.Selected, &s.plan.Go.Tests.Reason,
+	set(s.plan.Go.Tests.Mode == TestsNone, &s.plan.Go.Tests.Reason,
 		"no changed path is in a package's directory or read by a package's tests")
 	set(!s.plan.Go.Build.Selected, &s.plan.Go.Build.Reason,
 		"no changed path is a source of a package")
