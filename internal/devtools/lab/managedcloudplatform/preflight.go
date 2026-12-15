@@ -69,15 +69,28 @@ type StateProbe interface {
 	Probe(ctx context.Context, owner string) error
 }
 
-// Bounds are the environment's bounds as review.json records them.
+// Bounds are the environment's bounds as review.json records them, what
+// the run requests of them and every rule the request breaks.
 type Bounds struct {
-	Parallelism      int `json:"parallelism"`
-	TTLMinutes       int `json:"ttlMinutes"`
-	VCPUs            int `json:"vcpus"`
-	PoolCapacity     int `json:"poolCapacity"`
-	ProvisionSeconds int `json:"provisionSeconds"`
-	ReadinessSeconds int `json:"readinessSeconds"`
-	CleanupSeconds   int `json:"cleanupSeconds"`
+	Parallelism      int      `json:"parallelism"`
+	TTLMinutes       int      `json:"ttlMinutes"`
+	VCPUs            int      `json:"vcpus"`
+	PoolCapacity     int      `json:"poolCapacity"`
+	ProvisionSeconds int      `json:"provisionSeconds"`
+	ReadinessSeconds int      `json:"readinessSeconds"`
+	CleanupSeconds   int      `json:"cleanupSeconds"`
+	Request          Request  `json:"request"`
+	Problems         []string `json:"problems"`
+}
+
+// reviewBounds are b as review.json records them, before the request is
+// checked.
+func reviewBounds(b capabilityprofile.Bounds) Bounds {
+	return Bounds{
+		Parallelism: b.Parallelism, TTLMinutes: b.TTLMinutes, VCPUs: b.VCPUs, PoolCapacity: b.PoolCapacity,
+		ProvisionSeconds: b.ProvisionSeconds, ReadinessSeconds: b.ReadinessSeconds, CleanupSeconds: b.CleanupSeconds,
+		Problems: []string{},
+	}
 }
 
 // ReleaseReview is what the run pins, and every problem reading it.
@@ -115,7 +128,11 @@ type Review struct {
 	RunState      string                 `json:"runState"`
 	Zone          string                 `json:"zone"`
 	Prerequisites map[string]string      `json:"prerequisites"`
-	Passed        bool                   `json:"passed"`
+	// ConcurrentTotal is what every cloud hosting environment holds when
+	// they run at once, which each cloud's quotas must allow; it is never
+	// a problem, since the bounds a run is refused on are per run.
+	ConcurrentTotal ConcurrentTotal `json:"concurrentTotal"`
+	Passed          bool            `json:"passed"`
 }
 
 // Lines are r's problems, each prefixed by where it was found, in a
@@ -128,6 +145,7 @@ func (r Review) Lines() []string {
 		}
 	}
 	add(r.HostingEnvironment, r.Problems...)
+	add("bounds", r.Bounds.Problems...)
 	add("release", r.Release.Problems...)
 	add("tools", r.Tools...)
 	for _, cloud := range slices.Sorted(maps.Keys(r.Clouds)) {
@@ -167,7 +185,7 @@ func (p *Platform) review(ctx context.Context, r testinfrastructure.Run) (Review
 	rv := Review{
 		Schema: 1, HostingEnvironment: r.Suite.HostingEnvironment, Problems: []string{}, Tools: []string{},
 		Release: ReleaseReview{Problems: []string{}}, Clouds: map[string]CloudReview{}, Prerequisites: map[string]string{},
-		RunState: NotChecked, Zone: NotChecked,
+		RunState: NotChecked, Zone: NotChecked, Bounds: Bounds{Problems: []string{}}, ConcurrentTotal: p.concurrentTotal(),
 	}
 	f := found{inputs: map[string]inputs.Cloud{}}
 	env, err := p.environment(r.Suite.HostingEnvironment)
@@ -177,13 +195,14 @@ func (p *Platform) review(ctx context.Context, r testinfrastructure.Run) (Review
 	}
 	m := env.ManagedCloudPlatform
 	rv.DefinitionSHA256 = env.Digest
-	rv.Bounds = Bounds(m.Bounds)
+	rv.Bounds = reviewBounds(m.Bounds)
 	if _, err := p.providers().Lookup(r.Suite.HostingEnvironment); err != nil {
 		rv.Problems = append(rv.Problems, "no provider is registered for the hosting environment's cloud")
 	}
 	f.terraform = p.tools(ctx, &rv)
 	p.release(ctx, &rv)
-	p.clouds(ctx, r, m, &rv, f.inputs)
+	declared := p.clouds(ctx, r, m, &rv, f.inputs)
+	p.bounds(m, declared, f.inputs, &rv)
 	p.runState(ctx, r, &rv)
 	p.zone(ctx, r, f.inputs, &rv)
 	p.prerequisites(ctx, m, &rv)
@@ -291,9 +310,18 @@ func (p *Platform) readInputs(path, cloud string, hosting bool, keys []provider.
 	return inputs.Read(path, cloud, hosting, keys) //nolint:wrapcheck // inputs names the file's problem
 }
 
+// declaredVCPUs are the vCPUs the cluster inputs of each worker pool cloud
+// declare, and every problem reading them.
+type declaredVCPUs struct {
+	vcpus    map[string]int
+	problems []string
+}
+
 // clouds checks every worker pool cloud, the hosting environment's own
-// among them, and records in read the inputs of each whose file passed.
-func (p *Platform) clouds(ctx context.Context, r testinfrastructure.Run, m *capabilityprofile.ManagedCloudPlatform, rv *Review, read map[string]inputs.Cloud) {
+// among them, records in read the inputs of each whose file passed, and
+// returns the vCPUs their clusters declare.
+func (p *Platform) clouds(ctx context.Context, r testinfrastructure.Run, m *capabilityprofile.ManagedCloudPlatform, rv *Review, read map[string]inputs.Cloud) declaredVCPUs {
+	declared := declaredVCPUs{vcpus: map[string]int{}}
 	files, outside, err := cloudFiles(p.Settings.CloudInputs, m.WorkerPoolClouds)
 	if err != nil {
 		rv.Problems = append(rv.Problems, err.Error())
@@ -310,11 +338,12 @@ func (p *Platform) clouds(ctx context.Context, r testinfrastructure.Run, m *capa
 		if missing := p.missingLocks(m, cloud, hosting); len(missing) > 0 {
 			c.fail(&c.Roots, "the committed roots lack "+strings.Join(missing, ", "))
 		}
-		if in, ok := p.cloud(ctx, r.Owner, cloud, files[cloud], hosting, m.Bounds, &c); ok {
+		if in, ok := p.cloud(ctx, r.Owner, cloud, files[cloud], hosting, m.Bounds, &c, &declared); ok {
 			read[cloud] = in
 		}
 		rv.Clouds[cloud] = c
 	}
+	return declared
 }
 
 // fail records problem as field's verdict and among c's problems.
@@ -324,8 +353,9 @@ func (c *CloudReview) fail(field *string, problem string) {
 }
 
 // cloud checks one worker pool cloud's inputs, then its credentials, then
-// its quota and cluster, and reports whether its inputs file passed.
-func (p *Platform) cloud(ctx context.Context, owner, cloud, path string, hosting bool, b capabilityprofile.Bounds, c *CloudReview) (inputs.Cloud, bool) {
+// its quota, cluster and the vCPUs its cluster inputs declare, recorded
+// in d, and reports whether its inputs file passed.
+func (p *Platform) cloud(ctx context.Context, owner, cloud, path string, hosting bool, b capabilityprofile.Bounds, c *CloudReview, d *declaredVCPUs) (inputs.Cloud, bool) {
 	pr, err := p.providers().Lookup(cloud)
 	switch {
 	case err != nil:
@@ -351,6 +381,12 @@ func (p *Platform) cloud(ctx context.Context, owner, cloud, path string, hosting
 		return in, true
 	}
 	c.Credentials = OK
+	switch n, ok, err := pr.DeclaredVCPUs(ctx, ids, in.Cluster); {
+	case err != nil:
+		d.problems = append(d.problems, fmt.Sprintf("vcpus: %s's declared vCPUs could not be read: %v", cloud, err))
+	case ok:
+		d.vcpus[cloud] = n
+	}
 	available, err := pr.AvailableVCPUs(ctx, ids)
 	switch {
 	case err != nil:
@@ -398,6 +434,37 @@ func cloudFiles(args, clouds []string) (map[string]string, []string, error) {
 		return map[string]string{}, outside, err //nolint:wrapcheck // inputs names the argument at fault
 	}
 	return files, outside, nil
+}
+
+// EnvGitHubActions is true in a GitHub Actions job.
+const EnvGitHubActions = "GITHUB_ACTIONS"
+
+// bounds records what the run requests of m's bounds, from the inputs
+// read and the vCPUs their clusters declare, and every rule it breaks.
+func (p *Platform) bounds(m *capabilityprofile.ManagedCloudPlatform, declared declaredVCPUs, read map[string]inputs.Cloud, rv *Review) {
+	req := Request{
+		WorkerPoolClouds: slices.Clone(m.WorkerPoolClouds), PoolCapacity: map[string]int{}, DeclaredVCPUs: declared.vcpus,
+		JobTimeoutMinutes: p.Settings.JobTimeoutMinutes, InWorkflow: p.getenv()(EnvGitHubActions) == "true",
+	}
+	for cloud, in := range read {
+		req.PoolCapacity[cloud] = in.PoolCapacity()
+	}
+	rv.Bounds.Request = req
+	rv.Bounds.Problems = append(rv.Bounds.Problems, declared.problems...)
+	rv.Bounds.Problems = append(rv.Bounds.Problems, CheckBounds(m.Bounds, req)...)
+}
+
+// concurrentTotal is Concurrent of every hosting environment whose
+// environment.yaml can be read; one that cannot has no managed cloud
+// platform to add.
+func (p *Platform) concurrentTotal() ConcurrentTotal {
+	var envs []capabilityprofile.Environment
+	for _, name := range capabilityprofile.HostingEnvironments {
+		if e, err := p.environment(name); err == nil {
+			envs = append(envs, e)
+		}
+	}
+	return Concurrent(envs)
 }
 
 // missingLocks names the files of cloud's roots, and on the hosting cloud

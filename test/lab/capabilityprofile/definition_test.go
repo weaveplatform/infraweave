@@ -448,3 +448,14 @@ func TestUnitDefinitionRequiresARunTriggerCadence(t *testing.T) {
 		}
 	}
 }
+
+// A job outlives the TTL by the cleanup bound, rounded up to a whole
+// minute, so a run that expires is never killed during its cleanup.
+func TestUnitJobTimeoutLeavesTheCleanupBoundAfterTheTTL(t *testing.T) {
+	for _, tc := range []struct{ ttl, cleanup, want int }{{300, 1800, 330}, {300, 3600, 360}, {120, 60, 121}, {120, 61, 122}, {30, 5400, 120}} {
+		b := capabilityprofile.Bounds{TTLMinutes: tc.ttl, CleanupSeconds: tc.cleanup}
+		if got := b.JobTimeoutMinutes(); got != tc.want {
+			t.Errorf("ttlMinutes %d and cleanupSeconds %d give a job of %d minutes; want %d", tc.ttl, tc.cleanup, got, tc.want)
+		}
+	}
+}

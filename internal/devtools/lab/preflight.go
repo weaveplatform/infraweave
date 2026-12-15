@@ -29,7 +29,8 @@ func newPreflight(t tools) *cobra.Command {
 			"--hosting-environment names before anything billable is applied: every root's\n" +
 			"committed versions.tf and .terraform.lock.hcl, the pinned Terraform, every cloud\n" +
 			"provider's tools, each worker pool cloud's inputs, credentials, vCPU quota and\n" +
-			"cluster, the release pins, the run state store, the lab zone, and what the run\n" +
+			"cluster, the environment's bounds against the pools, the declared vCPUs and\n" +
+			"--job-timeout-minutes, the release pins, the run state store, the lab zone, and what the run\n" +
 			"needs outside the clouds: the lab GitHub App of the hosting environment, installed\n" +
 			"for every repository with its webhook parked, and the gitlab.com token where a\n" +
 			"selected capability profile uses it. It reports every problem at once and never\n" +
@@ -62,12 +63,6 @@ func newPreflight(t tools) *cobra.Command {
 		"Values: a new or empty directory.\n"+
 		"Default: none; it is required.\n"+
 		"When: always; the workflow uploads review.json for the reviewer.")
-	cmd.Flags().Int("job-timeout-minutes", 0, "")
-	setting(cmd, "job-timeout-minutes", "run.job-timeout-minutes",
-		"Timeout of the CI job that runs the cloud run, in minutes.\n"+
-			"Values: a whole number of minutes.\n"+
-			"Default: 0, no timeout is stated.\n"+
-			"When: in the managed-cloud-platform workflow, naming the job's timeout-minutes.")
 	cloudRunFlags(cmd)
 	return cmd
 }

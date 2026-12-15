@@ -43,7 +43,7 @@ func cadenceCatalog(t *testing.T) *capabilityprofile.Catalog {
 		"    - {role: worker-cluster, workerPoolCloud: gcp, path: test/terraform/cloud/workers/gcp/cluster}\n" +
 		"    - {role: worker-pool-deployment, workerPoolCloud: gcp, path: test/terraform/cloud/workers/gcp/deployment}\n" +
 		"  workerPoolClouds: [aws, azure, gcp]\n" +
-		"  bounds: {parallelism: 1, ttlMinutes: 120, vcpus: 2, poolCapacity: 1, provisionSeconds: 60, readinessSeconds: 5, cleanupSeconds: 60}\n" +
+		"  bounds: {parallelism: 1, ttlMinutes: 120, vcpus: 2, poolCapacity: 1, provisionSeconds: 60, readinessSeconds: 5, cleanupSeconds: 90}\n" +
 		"  capabilityProfiles: [nightly-cloud, weekly-cloud]\n  prerequisites: [{name: github-app}]\n"
 	c, err := capabilityprofile.Parse(fstest.MapFS{
 		capabilityprofile.PlacementFile: {Data: []byte("capabilityProfileTags: []\nparallelJobPartitions:\n" +
@@ -91,8 +91,8 @@ func TestUnitCapabilityProfileMatrixFiltersByCadenceAndHostingEnvironment(t *tes
 		}
 	}
 	m, _ := CapabilityProfileMatrix(c, CapabilityProfileFilter{Cadence: capabilityprofile.CadenceWeeklyIfChanged, HostingEnvironment: "aws"}, nil)
-	if j := m["include"][0]; j.Timeout != 120 || j.ProvisionedTestInfrastructure != "managed-cloud-platform" {
-		t.Errorf("a bounded capability profile's job is %+v; want its ttlMinutes as the timeout", j)
+	if j := m["include"][0]; j.Timeout != 122 || j.ProvisionedTestInfrastructure != "managed-cloud-platform" {
+		t.Errorf("a bounded capability profile's job is %+v; want its ttlMinutes and its cleanupSeconds rounded up to a minute, 122, as the timeout", j)
 	}
 	plan := nothingPlan()
 	if m, err := CapabilityProfileMatrix(c, CapabilityProfileFilter{}, plan); err != nil || len(m["include"]) != 0 {

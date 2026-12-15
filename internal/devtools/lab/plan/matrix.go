@@ -133,7 +133,7 @@ func CapabilityProfileMatrix(c *capabilityprofile.Catalog, f CapabilityProfileFi
 		}
 		timeout := CapabilityProfileJobBudget
 		if d.Bounds != nil {
-			timeout = d.Bounds.TTLMinutes
+			timeout = d.Bounds.JobTimeoutMinutes()
 		}
 		jobs = append(jobs, CapabilityProfileJob{
 			CapabilityProfile: d.Name, HostingEnvironment: d.HostingEnvironment,
