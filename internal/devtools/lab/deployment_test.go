@@ -322,7 +322,7 @@ func TestUnitDownByOwnerResumesFromTheRunState(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(t.TempDir(), "cleanup")
-	out, errOut, code := runWith(t, deploymentTools(t, &services{}), "down", "--owner", owner, "--run-state", "file://"+store, "--directory", dir)
+	out, errOut, code := runWith(t, deploymentTools(t, &services{}), "down", "--owner", owner, "--run-state", runStateURI(store), "--directory", dir)
 	// No organization is set, so the run's source repository cannot be
 	// read back and the cleanup fails, as it must, after the teardown.
 	if code != 1 || !strings.Contains(out, `"offboarding":"skipped-resumed"`) || !strings.Contains(errOut, "LAB_GITHUB_ORGANIZATION is not set") {
@@ -335,7 +335,7 @@ func TestUnitDownByOwnerResumesFromTheRunState(t *testing.T) {
 	if err := journal.ReadJSON(filepath.Join(dir, journal.CleanupFile), &c); err != nil || c.Owner != owner {
 		t.Errorf("cleanup.json %+v %v", c, err)
 	}
-	if _, _, code := runWith(t, deploymentTools(t, &services{}), "down", "--owner", owner, "--run-state", "file://"+store, "--directory", dir); code != 1 {
+	if _, _, code := runWith(t, deploymentTools(t, &services{}), "down", "--owner", owner, "--run-state", runStateURI(store), "--directory", dir); code != 1 {
 		t.Error("down --owner adopted a directory with a run in it")
 	}
 	if _, errOut, code := runWith(
@@ -345,7 +345,7 @@ func TestUnitDownByOwnerResumesFromTheRunState(t *testing.T) {
 		"--owner",
 		journal.NewOwner(),
 		"--run-state",
-		"file://"+store,
+		runStateURI(store),
 		"--directory",
 		t.TempDir(),
 	); code != 1 ||
@@ -361,8 +361,8 @@ func TestUnitDownByOwnerRequiresARunState(t *testing.T) {
 		want string
 	}{
 		{[]string{"down", "--owner", owner, "--directory", t.TempDir()}, "--run-state is required for managed-cloud-platform"},
-		{[]string{"down", "--owner", owner, "--run-state", "file://" + t.TempDir()}, "--directory is required"},
-		{[]string{"down", "--owner", "someone", "--run-state", "file://" + t.TempDir(), "--directory", t.TempDir()}, "--owner"},
+		{[]string{"down", "--owner", owner, "--run-state", runStateURI(t.TempDir())}, "--directory is required"},
+		{[]string{"down", "--owner", "someone", "--run-state", runStateURI(t.TempDir()), "--directory", t.TempDir()}, "--owner"},
 		{[]string{"down", "--owner", owner, "--run-state", "ftp://bucket", "--directory", t.TempDir()}, "invalid run-state URI"},
 	} {
 		if _, errOut, code := runWith(t, deploymentTools(t, &services{}), tc.args...); code != 1 || !strings.Contains(errOut, tc.want) {
@@ -378,7 +378,7 @@ func TestUnitDownByOwnerRequiresARunState(t *testing.T) {
 		"--owner",
 		owner,
 		"--run-state",
-		"file://"+t.TempDir(),
+		runStateURI(t.TempDir()),
 		"--directory",
 		t.TempDir(),
 	); code != 1 ||
@@ -406,7 +406,7 @@ func TestUnitDownTearsACloudRunDownFromItsDirectory(t *testing.T) {
 		return &provider.Registry{}
 	}
 	store := t.TempDir()
-	out, errOut, code := runWith(t, tl, "down", "--directory", dir, "--run-state", "file://"+store)
+	out, errOut, code := runWith(t, tl, "down", "--directory", dir, "--run-state", runStateURI(store))
 	if code != 1 || !strings.Contains(out, `"offboarding":"never-onboarded"`) || !strings.Contains(errOut, "LAB_GITHUB_ORGANIZATION is not set") {
 		t.Errorf("down: %d\n%s\n%s", code, out, errOut)
 	}
@@ -431,4 +431,15 @@ func TestUnitVerifyReadsAManagedCloudPlatformJournalThroughItsManifest(t *testin
 		!strings.Contains(errOut, "control failed: manifest") {
 		t.Errorf("verify of a managed cloud platform journal: %d\n%s\n%s", code, out, errOut)
 	}
+}
+
+// runStateURI is the file URI of the run-state directory dir. A Windows
+// path, C:\dir, takes the slash a file URI's path starts with, so the
+// drive letter is not read as a host and port.
+func runStateURI(dir string) string {
+	p := filepath.ToSlash(dir)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return "file://" + p
 }
