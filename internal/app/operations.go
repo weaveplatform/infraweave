@@ -1,8 +1,10 @@
 package app
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"maps"
 	"mime"
@@ -1006,7 +1008,9 @@ func (o Operation) access() accessapi.Access {
 // field, a missing required one or a wrong type before the handler decodes
 // it. An operation's semantic-body policy promotes only its named fields'
 // type and unknown-field refusals to 422 validation-failed. A body with no Content-Type is checked as the operation's one media
-// type, JSON or a merge patch, as the generated handler decodes it.
+// type, JSON or a merge patch, as the generated handler decodes it. An
+// empty body of an operation whose body is optional is an omitted one and
+// reaches the handler unchecked.
 //
 // ref: decision 0022
 func strictBodies(operation func(*http.Request) Operation) func(http.Handler) http.Handler {
@@ -1022,6 +1026,22 @@ func strictBodies(operation func(*http.Request) Operation) func(http.Handler) ht
 			if rb == nil {
 				next.ServeHTTP(w, r)
 				return
+			}
+			if !rb.Required {
+				// kin-openapi decodes an empty body that declares a documented
+				// media type, and refuses it with EOF; the generated handler
+				// reads an empty body as an omitted one, so an empty optional
+				// body passes unchecked whatever its Content-Type.
+				data, err := io.ReadAll(r.Body)
+				if err != nil {
+					problem.BodyError(w, err)
+					return
+				}
+				r.Body = io.NopCloser(bytes.NewReader(data))
+				if len(data) == 0 {
+					next.ServeHTTP(w, r)
+					return
+				}
 			}
 			if r.Header.Get("Content-Type") == "" {
 				for typ := range rb.Content {

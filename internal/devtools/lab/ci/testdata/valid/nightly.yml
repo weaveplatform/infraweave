@@ -1,0 +1,45 @@
+name: nightly
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+jobs:
+  changed:
+    name: changed
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+    steps:
+      - id: changed
+        run: '"$RUNNER_TEMP/infraweave-lab" changed --hosting-environment local-machine --capability-profile providers'
+  matrix:
+    name: matrix
+    needs: [changed]
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      providers: ${{ steps.matrix.outputs.providers }}
+    steps:
+      - id: matrix
+        run: '"$RUNNER_TEMP/infraweave-lab" matrix version-control-providers --hosting-environment local-machine --capability-profile providers'
+  providers:
+    name: 'local-machine · providers · version-control-provider=${{ matrix.versionControlProvider }}'
+    needs: [changed, matrix]
+    if: needs.changed.outputs.run == 'true'
+    continue-on-error: ${{ matrix.optional }}
+    strategy:
+      matrix: ${{ fromJSON(needs.matrix.outputs.providers) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run
+        run: '"$RUNNER_TEMP/infraweave-lab" run --hosting-environment local-machine --capability-profile providers --version-control-provider "${{ matrix.versionControlProvider }}"'
+      - name: Clean up
+        if: always()
+        run: '"$RUNNER_TEMP/infraweave-lab" down --directory lab'
+  timings:
+    name: timings
+    needs: [changed, matrix, providers]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/job-timings

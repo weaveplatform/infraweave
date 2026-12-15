@@ -210,3 +210,22 @@ func TestUnitLabRunWaitPreservesPermanentFailureWithoutItsCause(t *testing.T) {
 		}
 	})
 }
+
+// A run whose history does not read still fails the wait once it ends in
+// another terminal state, with no note to quote.
+func TestUnitLabRunWaitFailsOnAnEndedRunWhoseHistoryDoesNotRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		calls := 0
+		err := waitLabRun(t.Context(), "run to finish", "FINISHED", func(context.Context) (harness.Response, error) {
+			calls++
+			return harness.Response{Status: 200, Body: []byte(`{"state":"DISCARDED","history":{"note":"x"}}`)}, nil
+		})
+		if !errors.Is(err, errEnded) || calls != 1 || !strings.Contains(err.Error(), "the run ended DISCARDED with no note") ||
+			!strings.Contains(err.Error(), `"request":"invalid_history"`) {
+			t.Fatalf("an ended run with unreadable history = %v after %d polls", err, calls)
+		}
+		if terminalNote([]byte(`[]`)) != nil {
+			t.Fatal("an empty history has a note")
+		}
+	})
+}

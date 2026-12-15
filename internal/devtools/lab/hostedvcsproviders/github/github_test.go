@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -174,7 +175,7 @@ func TestUnitGitHubNamesWhatItCannotReachOfTheApp(t *testing.T) {
 		t.Errorf("a live hook that cannot be read = %v", err)
 	}
 	e[githubapp.EnvParkedURL] = "http://parked.example.test"
-	if err := p.Check(t.Context(), host(e)); err == nil {
+	if err := provider("", parkedHooks()).Check(t.Context(), host(e)); err == nil {
 		t.Error("an http parked URL passed")
 	}
 }
@@ -205,5 +206,24 @@ func TestUnitGitHubTestsSignInAsTheApp(t *testing.T) {
 	}
 	if _, err := (github.Provider{}).TestEnv(host(e), map[string]string{}); !errors.Is(err, hostedvcsproviders.ErrOutputs) {
 		t.Errorf("no outputs = %v", err)
+	}
+}
+
+// A leased hook's error names both ways a person parks it: from the
+// run's journals, and without them.
+func TestUnitCheckNamesBothWaysToParkALeasedHook(t *testing.T) {
+	h := parkedHooks()
+	h.config.URL = "https://left.trycloudflare.com/webhooks/1"
+	err := provider("", h).Check(t.Context(), host(env(t)))
+	for _, want := range []string{
+		"infraweave-lab app restore --journal-directory <the run's hook journals> parks it",
+		"infraweave-lab app restore --parked, given that App's variables, parks it when the journals are gone",
+	} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Check = %v; want it to say %q", err, want)
+		}
+	}
+	if err == nil || !strings.Contains(err.Error(), github.ParkInstruction) {
+		t.Errorf("Check = %v; want github.ParkInstruction", err)
 	}
 }

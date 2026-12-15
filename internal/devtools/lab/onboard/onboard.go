@@ -2,9 +2,7 @@ package onboard
 
 import (
 	"context"
-	"crypto/sha256"
 	"crypto/x509"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +14,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/pkg/client/api"
 	"github.com/weaveplatform/infraweave/pkg/client/operator"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
@@ -174,8 +173,7 @@ func (r Record) Evidence() Evidence {
 // OrganizationSlug is the run's organization, derived from its owner so a
 // retried offboarding finds the organization a failed onboarding created.
 func OrganizationSlug(owner string) string {
-	sum := sha256.Sum256([]byte(owner))
-	return "iwlab-" + hex.EncodeToString(sum[:])[:10]
+	return "iwlab-" + journal.ShortID(owner)
 }
 
 // OtherOrganizationSlug is the run's second organization.

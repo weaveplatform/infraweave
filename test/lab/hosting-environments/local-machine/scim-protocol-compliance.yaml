@@ -1,5 +1,7 @@
-# The @scim-protocol-compliance scenario, which runs scim2-cli against
-# /scim/v2 of the process target the harness starts on the runner.
+# The @scim-protocol-compliance scenario, which runs scim2-cli from its
+# digest-pinned image against /scim/v2 of the process target the harness
+# starts on the runner.
+runTriggerCadence: pull-request
 target: process
 provisionedTestInfrastructure: local-testcontainers
 gherkinPlacement: scim-protocol-compliance

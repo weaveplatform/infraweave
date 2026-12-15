@@ -1,0 +1,5 @@
+runTriggerCadence: pull-request
+target: deployed
+provisionedTestInfrastructure: local-docker-services
+gherkinTagExpression: "@target:deployed"
+gherkinFeaturePath: features

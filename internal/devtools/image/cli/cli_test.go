@@ -142,7 +142,8 @@ func TestUnitAnUnknownConfigKeyIsRefused(t *testing.T) {
 	for name, content := range map[string]string{
 		"unknown key":       "bake:\n  colour: blue\n",
 		"targets":           "bake:\n  targets: [worker]\n",
-		"unknown section":   "smoke:\n  version: 1.2.3\n",
+		"unknown section":   "publish:\n  version: 1.2.3\n",
+		"another's key":     "manifest:\n  server:\n    chart-source: oci://x\n",
 		"not YAML":          "bake: [\n",
 		"a label list":      "bake:\n  label: [a]\n",
 		"a bound with unit": "bake:\n  bound: soon\n",
@@ -207,7 +208,7 @@ func TestUnitHelpNamesEveryCommand(t *testing.T) {
 	if code := Run(t.Context(), []string{"--help"}, &stdout, &bytes.Buffer{}); code != 0 {
 		t.Fatalf("--help exited %d", code)
 	}
-	for _, want := range []string{"infraweave-image", "bake", "binaries", "chart", "INFRAWEAVE_IMAGE_", "--config"} {
+	for _, want := range []string{"infraweave-image", "bake", "binaries", "chart", "smoke", "verify", "manifest", "INFRAWEAVE_IMAGE_", "--config"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("help lacks %q:\n%s", want, stdout.String())
 		}

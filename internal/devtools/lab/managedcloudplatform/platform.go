@@ -1,13 +1,17 @@
 package managedcloudplatform
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/inputs"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 // Platform is the managed cloud platform: what a run that hosts the
@@ -34,6 +38,30 @@ type Platform struct {
 	DiscoveryBound time.Duration
 	// Poll is the interval between discovery requests; zero is Poll.
 	Poll time.Duration
+	// Git is the git executable that reads the module revision; empty is
+	// git on the PATH.
+	Git string
+	// Providers are the cloud providers, one per cloud; nil registers
+	// none, so every cloud reports that it has no provider.
+	Providers *provider.Registry
+	// Settings are the run's inputs and release pins.
+	Settings Settings
+	// Environment returns a hosting environment's environment.yaml; nil
+	// reads the committed catalogue.
+	Environment func(name string) (capabilityprofile.Environment, error)
+	// ReadInputs reads one cloud's inputs file; nil is inputs.Read.
+	ReadInputs func(path, cloud string, hosting bool, keys []provider.Key) (inputs.Cloud, error)
+	// Resolver resolves the lab zone; nil is net.DefaultResolver.
+	Resolver Resolver
+	// Store opens the run state store; nil means no store is configured,
+	// and the run state check has nothing to probe.
+	Store func(ctx context.Context) (StateProbe, error)
+	// Lookup finds an executable on the PATH; nil is exec.LookPath.
+	Lookup func(name string) (string, error)
+	// Prerequisites are the prerequisites by name; nil is New().
+	Prerequisites map[string]Prerequisite
+	// Getenv reads the run's environment; nil is os.Getenv.
+	Getenv func(string) string
 }
 
 // The defaults of the Platform's bounds.

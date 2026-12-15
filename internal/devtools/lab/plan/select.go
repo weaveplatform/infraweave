@@ -65,8 +65,8 @@ var (
 	// server image's beside them, and the chart it packages.
 	workerDirs = []string{serverImageDir, "deploy/helm"}
 	// workerFiles are the runner image files the worker build reads: the
-	// lock of the base images and the tool that reads it.
-	workerFiles = []string{"deploy/images/images.lock.json", "deploy/images/imagectl.py"}
+	// lock of the published runner images.
+	workerFiles = []string{"deploy/images/images.lock.json"}
 )
 
 // cause is one reason an entry was selected, with what --explain prints
@@ -155,6 +155,28 @@ var infrastructurePackages = map[capabilityprofile.Infrastructure]string{
 	capabilityprofile.InfrastructureLocalDockerServices: "localdockerservices",
 	capabilityprofile.InfrastructureLocalK3sCluster:     "localk3scluster",
 	capabilityprofile.InfrastructureHostedVCSProviders:  "hostedvcsproviders",
+}
+
+// managedCloudPlatformPackage provisions the managed cloud platform, which
+// a pull request never runs, so the plan's infrastructure causes leave it
+// out; a scheduled run's derived inputs read it.
+const managedCloudPlatformPackage = "managedcloudplatform"
+
+// ImageBinaryDir is the main package the server and worker images both
+// copy as /usr/local/bin/infraweave.
+const ImageBinaryDir = serverBinaryDir
+
+// InfrastructurePackageDir returns the directory, relative to the
+// repository, of the package that provisions infrastructure i.
+func InfrastructurePackageDir(i capabilityprofile.Infrastructure) (string, error) {
+	name, ok := infrastructurePackages[i]
+	if i == capabilityprofile.InfrastructureManagedCloudPlatform {
+		name, ok = managedCloudPlatformPackage, true
+	}
+	if !ok {
+		return "", fmt.Errorf("%w: %q", ErrUnknownInfrastructure, i)
+	}
+	return path.Join(platformsDir, name), nil
 }
 
 // choose builds the plan of in.
@@ -356,13 +378,16 @@ func (s *selected) featureRun() []cause {
 	return cs
 }
 
-// shippedBinaries are the packages under shippedBinariesDir: every main
-// package there, so a binary added later is covered without a list to
-// keep. A package there that is not a main package only widens the
+func (s *selected) shippedBinaries() []*graph.Package { return ShippedBinaries(s.in.graph) }
+
+// ShippedBinaries are the packages of g under shippedBinariesDir, cmd:
+// every main package infraweave ships, which the features' harness builds
+// and runs as subprocesses, so a binary added later is covered without a
+// list to keep. A package there that is not a main package only widens the
 // selection.
-func (s *selected) shippedBinaries() []*graph.Package {
+func ShippedBinaries(g *graph.Graph) []*graph.Package {
 	var out []*graph.Package
-	for _, pkg := range s.in.graph.Packages() {
+	for _, pkg := range g.Packages() {
 		if under(pkg.Dir, shippedBinariesDir) {
 			out = append(out, pkg)
 		}

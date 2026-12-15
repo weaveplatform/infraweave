@@ -25,8 +25,8 @@ const Sums = "SHA256SUMS"
 
 // Recipe is an image's recipe: sha256: and the hex SHA-256 of its
 // Dockerfile followed by its binaries' SHA256SUMS. The io.infraweave.recipe
-// label carries it, and build.py verify computes the same digest to check
-// the label a pushed image's provenance records.
+// label carries it, and Verify computes the same digest to check the
+// label a pushed image's provenance records.
 func Recipe(dockerfile, sums []byte) string {
 	h := sha256.New()
 	h.Write(dockerfile)

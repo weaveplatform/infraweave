@@ -52,11 +52,12 @@ var (
 	ErrVariablesRemoved = errors.New("state is not empty but its variables were removed")
 	// ErrNotJSON is returned for an output Terraform did not print as JSON.
 	ErrNotJSON = errors.New("the output is not JSON")
-	// ErrBackend is returned for a stage on the local backend whose root
-	// declares no backend "local" block: Terraform then ignores the
-	// stage's state path and keeps the state beside the root, where
-	// Destroy never looks, so a destroy would find nothing to remove.
-	ErrBackend = errors.New(`the root declares no backend "local" block`)
+	// ErrBackend is returned for a stage whose root declares no backend
+	// block of the stage's backend type. Terraform ignores -backend-config
+	// for a root that declares no backend, and keeps the state beside the
+	// root, where Destroy never looks, so a destroy would find nothing to
+	// remove.
+	ErrBackend = errors.New("the root declares no backend block of type")
 	// ErrUnstable is returned for a Terraform that is not a stable release.
 	ErrUnstable = errors.New("the control-plane Terraform must be an official stable release")
 )
@@ -64,6 +65,29 @@ var (
 // unloggedEnv are the variables Terraform's verbose logs read; those logs
 // can print credentials and request bodies.
 var unloggedEnv = []string{"TF_LOG", "TF_LOG_CORE", "TF_LOG_PROVIDER", "TF_LOG_PATH"}
+
+// Terraform never starts in Go's FIPS-only mode, which a lab run under
+// --fips sets for itself: Terraform's S3 backend computes MD5 checksums
+// and its provider installer verifies OpenPGP signatures with SHA-1, and
+// FIPS-only mode refuses both. GOFIPS140 is dropped and the fips140
+// element is removed from GODEBUG, whose other settings stay.
+const (
+	fipsModeEnv = "GOFIPS140"
+	goDebugEnv  = "GODEBUG"
+)
+
+// withoutFIPS is the GODEBUG value setting without its fips140 elements.
+func withoutFIPS(setting string) string {
+	kept := make([]string, 0, strings.Count(setting, ",")+1)
+	for element := range strings.SplitSeq(setting, ",") {
+		name, _, _ := strings.Cut(strings.TrimSpace(element), "=")
+		if name == "fips140" || strings.TrimSpace(element) == "" {
+			continue
+		}
+		kept = append(kept, element)
+	}
+	return strings.Join(kept, ",")
+}
 
 // Stage is one owned Terraform stage: a committed root applied from a
 // private directory that holds its provider data, variables, saved plan,
@@ -83,6 +107,10 @@ type Stage struct {
 	// key=value or a file; nil is the local backend with its state in
 	// Directory.
 	Backend []string
+	// BackendType, when set, is the type of backend block the root must
+	// declare for Backend, such as s3, which Init checks against the
+	// backend Terraform recorded. A local stage always checks for local.
+	BackendType string
 	// Runner starts Terraform; nil is command.Exec.
 	Runner command.Runner
 	// Progress receives the stage's lines; nil prints none.
@@ -94,6 +122,9 @@ type Stage struct {
 	// Timeout bounds every command but an apply or a destroy; zero is
 	// Timeout.
 	Timeout time.Duration
+	// Heartbeat is the interval between a long command's progress lines;
+	// zero is command.HeartbeatInterval.
+	Heartbeat time.Duration
 
 	planSHA256 string
 }
@@ -134,8 +165,9 @@ func (s *Stage) line(message string) {
 
 func (s *Stage) path(file string) string { return filepath.Join(s.Directory, file) }
 
-// environment is Env without Terraform's verbose logging, in automation,
-// with input refused and the stage's own provider directory.
+// environment is Env without Terraform's verbose logging or Go's FIPS-only
+// mode, in automation, with input refused and the stage's own provider
+// directory.
 func (s *Stage) environment() []string {
 	base := s.Env
 	if base == nil {
@@ -144,9 +176,16 @@ func (s *Stage) environment() []string {
 	set := map[string]string{"TF_IN_AUTOMATION": "1", "TF_INPUT": "0", "TF_DATA_DIR": s.path(DataDirectory)}
 	env := make([]string, 0, len(base)+len(set))
 	for _, kv := range base {
-		key, _, _ := strings.Cut(kv, "=")
-		if _, ok := set[key]; ok || slices.Contains(unloggedEnv, key) {
+		key, value, _ := strings.Cut(kv, "=")
+		if _, ok := set[key]; ok || slices.Contains(unloggedEnv, key) || key == fipsModeEnv {
 			continue
+		}
+		if key == goDebugEnv {
+			value = withoutFIPS(value)
+			if value == "" {
+				continue
+			}
+			kv = key + "=" + value
 		}
 		env = append(env, kv)
 	}
@@ -174,7 +213,7 @@ func (s *Stage) run(ctx context.Context, bound time.Duration, capture bool, args
 	spec := command.Spec{
 		Path: s.Terraform, Args: append([]string{"-chdir=" + s.Root}, args...), Env: s.environment(),
 		Stdout: log, Stderr: log, Bound: bound, Label: s.name() + " " + args[0],
-		Progress: s.Progress, Where: s.where(), ActivityLog: logPath,
+		Progress: s.Progress, Where: s.where(), ActivityLog: logPath, Heartbeat: s.Heartbeat,
 	}
 	if capture {
 		spec.Stdout = &stdout
@@ -207,9 +246,11 @@ func (s *Stage) run(ctx context.Context, bound time.Duration, capture bool, args
 }
 
 // Init initializes the stage's root against its backend, refusing to
-// change the root's lock file. On the local backend it then reads back
-// the backend Terraform recorded in the stage's data directory and
-// refuses a root whose state would not be kept in the stage's directory.
+// change the root's lock file. It then reads back the backend Terraform
+// recorded in the stage's data directory and refuses a root that declares
+// another backend: on the local backend one whose state would not be kept
+// in the stage's directory, and on a remote backend with a BackendType
+// one whose backend block is of another type.
 func (s *Stage) Init(ctx context.Context) error {
 	args := []string{"init", "-input=false", "-no-color", "-lockfile=readonly"}
 	if s.Backend == nil {
@@ -221,8 +262,8 @@ func (s *Stage) Init(ctx context.Context) error {
 	if _, err := s.run(ctx, s.timeout(), false, args...); err != nil {
 		return err
 	}
-	if s.Backend == nil {
-		return s.verifyLocalBackend()
+	if s.Backend == nil || s.BackendType != "" {
+		return s.verifyBackend()
 	}
 	return nil
 }
@@ -233,9 +274,10 @@ func (s *Stage) Init(ctx context.Context) error {
 // -backend-config for one that does not.
 const BackendFile = "terraform.tfstate"
 
-// verifyLocalBackend fails unless Terraform recorded the local backend
-// with the stage's state file as its path.
-func (s *Stage) verifyLocalBackend() error {
+// verifyBackend fails unless Terraform recorded the stage's backend: the
+// local backend with the stage's state file as its path, or a remote
+// backend of BackendType.
+func (s *Stage) verifyBackend() error {
 	var recorded struct {
 		Backend struct {
 			Type   string `json:"type"`
@@ -253,8 +295,14 @@ func (s *Stage) verifyLocalBackend() error {
 			return fmt.Errorf("%s %s: read the backend init recorded: %w", s.where(), s.name(), err)
 		}
 	}
+	if s.Backend != nil {
+		if recorded.Backend.Type != s.BackendType {
+			return fmt.Errorf("%s %s: %w %q, so Terraform would not keep its state in the backend the stage configures", s.where(), s.name(), ErrBackend, s.BackendType)
+		}
+		return nil
+	}
 	if recorded.Backend.Type != "local" || recorded.Backend.Config.Path != s.path(StateFile) {
-		return fmt.Errorf("%s %s: %w, so Terraform would not keep its state in %s", s.where(), s.name(), ErrBackend, s.path(StateFile))
+		return fmt.Errorf("%s %s: %w %q, so Terraform would not keep its state in %s", s.where(), s.name(), ErrBackend, "local", s.path(StateFile))
 	}
 	return nil
 }
@@ -262,12 +310,27 @@ func (s *Stage) verifyLocalBackend() error {
 // Plan writes variables, when not nil, as the stage's private variables
 // file, and writes the saved plan that Apply applies.
 func (s *Stage) Plan(ctx context.Context, variables any) error {
+	if variables != nil {
+		if err := s.writeVariables(variables); err != nil {
+			return err
+		}
+	}
+	return s.plan(ctx, variables != nil)
+}
+
+func (s *Stage) writeVariables(variables any) error {
+	if err := journal.WriteJSON(s.path(VariablesFile), variables); err != nil {
+		return fmt.Errorf("terraform variables: %w", err)
+	}
+	return nil
+}
+
+// plan writes the saved plan, from the stage's variables file when
+// withVariables is set.
+func (s *Stage) plan(ctx context.Context, withVariables bool) error {
 	s.planSHA256 = ""
 	args := []string{"plan", "-input=false", "-no-color"}
-	if variables != nil {
-		if err := journal.WriteJSON(s.path(VariablesFile), variables); err != nil {
-			return fmt.Errorf("terraform variables: %w", err)
-		}
+	if withVariables {
 		args = append(args, "-var-file="+s.path(VariablesFile))
 	}
 	if _, err := s.run(ctx, s.timeout(), false, append(args, "-out="+s.path(PlanFile))...); err != nil {
@@ -335,19 +398,36 @@ type Up struct {
 	Bound time.Duration
 	// Output is the output Up returns.
 	Output string
+	// Written runs once the variables file is written and before init, so
+	// a copy of the variables can be kept before Terraform reaches a
+	// cloud.
+	Written func() error
 	// Applying runs before the apply, so a cleanup after any partial apply
-	// reads the stage back; Applied runs after it. Either may be nil.
-	Applying, Applied func() error
+	// reads the stage back; Applied runs after it passed. Attempted runs
+	// after every apply, passed or failed, so the state a failed apply
+	// left can be kept. Any of them may be nil.
+	Applying, Applied, Attempted func() error
 }
 
-// Up initializes, plans and applies the stage, then returns its output u.Output.
+// Up writes the stage's variables file, then initializes, plans and
+// applies the stage and returns its output u.Output.
 func (s *Stage) Up(ctx context.Context, u Up) (json.RawMessage, error) {
 	started := time.Now()
+	if u.Variables != nil {
+		if err := s.writeVariables(u.Variables); err != nil {
+			return nil, err
+		}
+	}
+	if u.Written != nil {
+		if err := u.Written(); err != nil {
+			return nil, err
+		}
+	}
 	s.line(s.name() + ": init and plan")
 	if err := s.Init(ctx); err != nil {
 		return nil, err
 	}
-	if err := s.Plan(ctx, u.Variables); err != nil {
+	if err := s.plan(ctx, u.Variables != nil); err != nil {
 		return nil, err
 	}
 	if u.Applying != nil {
@@ -356,7 +436,13 @@ func (s *Stage) Up(ctx context.Context, u Up) (json.RawMessage, error) {
 		}
 	}
 	s.line(s.name() + ": apply (bound " + evidence.Duration(u.Bound) + ")")
-	if err := s.Apply(ctx, u.Bound); err != nil {
+	err := s.Apply(ctx, u.Bound)
+	if u.Attempted != nil {
+		if aerr := u.Attempted(); aerr != nil {
+			err = errors.Join(err, aerr)
+		}
+	}
+	if err != nil {
 		return nil, err
 	}
 	if u.Applied != nil {

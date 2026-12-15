@@ -194,32 +194,26 @@ func TestUnitGoAcceptancePackagesRunsGoPackages(t *testing.T) {
 	}
 }
 
-const cloudProfile = `target: process
+const cloudProfile = `runTriggerCadence: weekly-if-changed
+target: process
 provisionedTestInfrastructure: managed-cloud-platform
 gherkinPlacement: cross-cloud-workers
 gherkinFeaturePath: features/workers/cross_cloud_workers.feature
-workerPoolClouds: [aws, azure, gcp]
-bounds:
-  parallelism: 3
-  ttlMinutes: 300
-  vcpus: 16
-  poolCapacity: 4
-  provisionSeconds: 3600
-  readinessSeconds: 900
-  cleanupSeconds: 3600
 `
 
-const localProfile = "target: process\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n"
+const localProfile = "runTriggerCadence: pull-request\ntarget: process\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n"
 
 // A capability profile file that breaks the schema is refused, naming the
-// file: an unknown key, a bound outside its limit or missing, worker pool
-// clouds other than every cloud in order, infrastructure outside its
-// hosting environment, and a malformed target, infrastructure, root, runs,
-// placement, feature path or optional provider.
+// file: an unknown key, infrastructure outside its hosting environment,
+// worker pool clouds or bounds, and a malformed target, infrastructure,
+// root, runs, placement, feature path or optional provider.
 func TestUnitInvalidDefinitionsAreRefused(t *testing.T) {
 	disk := onDisk(t)
 	valid := func(file, data string) fstest.MapFS {
 		fsys := fstest.MapFS{capabilityprofile.PlacementFile: disk[capabilityprofile.PlacementFile]}
+		if dir := path.Dir(file); slices.Contains(capabilityprofile.WorkerPoolClouds, dir) {
+			fsys[dir+"/"+capabilityprofile.EnvironmentFile] = &fstest.MapFile{Data: []byte(environmentFixture)}
+		}
 		fsys[file] = &fstest.MapFile{Data: []byte(data)}
 		return fsys
 	}
@@ -244,22 +238,10 @@ func TestUnitInvalidDefinitionsAreRefused(t *testing.T) {
 		}
 	}
 	for name, data := range map[string]string{
-		"unknown-key":      cloudProfile + "region: eu-west-1\n",
-		"unknown-bound":    strings.Replace(cloudProfile, "  vcpus: 16", "  vcpus: 16\n  gpus: 1", 1),
-		"unbounded":        strings.Replace(cloudProfile, "vcpus: 16", "vcpus: 1000", 1),
-		"missing-bound":    strings.Replace(cloudProfile, "  ttlMinutes: 300\n", "", 1),
-		"no-bounds":        strings.SplitN(cloudProfile, "bounds:", 2)[0],
-		"unknown-cloud":    strings.Replace(cloudProfile, "gcp]", "other]", 1),
-		"duplicate-cloud":  strings.Replace(cloudProfile, "gcp]", "aws]", 1),
-		"own-cloud-only":   strings.Replace(cloudProfile, "[aws, azure, gcp]", "[aws]", 1),
-		"missing-cloud":    strings.Replace(cloudProfile, "[aws, azure, gcp]", "[aws, azure]", 1),
-		"reordered-clouds": strings.Replace(cloudProfile, "[aws, azure, gcp]", "[azure, aws, gcp]", 1),
-		"parallelism":      strings.Replace(cloudProfile, "parallelism: 3", "parallelism: 4", 1),
-		"boolean-bound":    strings.Replace(cloudProfile, "parallelism: 3", "parallelism: true", 1),
-		"host-key":         cloudProfile + "hostCloud: gcp\n",
-		"old-key":          strings.Replace(cloudProfile, "workerPoolClouds:", "clouds:", 1),
-		"multicloud":       strings.Replace(cloudProfile, "provisionedTestInfrastructure: managed-cloud-platform", "provisionedTestInfrastructure: multicloud", 1),
-		"runner-on-cloud":  localProfile,
+		"unknown-key":     cloudProfile + "region: eu-west-1\n",
+		"old-key":         cloudProfile + "clouds: [aws, azure, gcp]\n",
+		"multicloud":      strings.Replace(cloudProfile, "provisionedTestInfrastructure: managed-cloud-platform", "provisionedTestInfrastructure: multicloud", 1),
+		"runner-on-cloud": localProfile,
 	} {
 		_, err := capabilityprofile.Parse(valid(cloudFile, data))
 		if !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), "aws/cross-cloud-workers") ||
@@ -269,26 +251,26 @@ func TestUnitInvalidDefinitionsAreRefused(t *testing.T) {
 	}
 	for name, data := range map[string]string{
 		"cloud-on-local":       cloudProfile,
-		"bounds-no-clouds":     strings.Replace(strings.Replace(strings.Replace(cloudProfile, "workerPoolClouds: [aws, azure, gcp]\n", "", 1), "gherkinPlacement: cross-cloud-workers\n", "", 1), "provisionedTestInfrastructure: managed-cloud-platform", "provisionedTestInfrastructure: hosted-vcs-providers", 1),
-		"unknown-target":       "target: cloud\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n",
-		"no-target":            "provisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n",
-		"no-platform":          "target: process\ngherkinFeaturePath: features\n",
-		"unknown-platform":     "target: process\nprovisionedTestInfrastructure: laptop\ngherkinFeaturePath: features\n",
-		"old-platform-key":     "target: process\nplatform: local-testcontainers\ngherkinFeaturePath: features\n",
-		"clouds-on-runner":     strings.Replace(cloudProfile, "provisionedTestInfrastructure: managed-cloud-platform", "provisionedTestInfrastructure: local-docker-services", 1),
-		"root-outside":         "target: process\nprovisionedTestInfrastructure: local-docker-services\nterraformRoots: [deploy/terraform]\ngherkinFeaturePath: features\n",
-		"root-unclean":         "target: process\nprovisionedTestInfrastructure: local-docker-services\nterraformRoots: [test/terraform/hosted-vcs-providers/../vcs]\ngherkinFeaturePath: features\n",
-		"root-twice":           "target: process\nprovisionedTestInfrastructure: local-docker-services\nterraformRoots: [test/terraform/hosted-vcs-providers, test/terraform/hosted-vcs-providers]\ngherkinFeaturePath: features\n",
-		"unknown-runs":         "runs: scripts\ntarget: process\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n",
-		"old-kind":             "kind: packages\nprovisionedTestInfrastructure: local-testcontainers\n",
-		"packages-target":      "runs: go-packages\ntarget: process\nprovisionedTestInfrastructure: local-testcontainers\n",
-		"packages-features":    "runs: go-packages\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n",
-		"packages-placement":   "runs: go-packages\nprovisionedTestInfrastructure: local-testcontainers\ngherkinPlacement: parallel-job-partitions\n",
-		"packages-platform":    "runs: go-packages\nprovisionedTestInfrastructure: local-docker-services\n",
+		"bounds-on-local":      "runTriggerCadence: weekly-if-changed\ntarget: process\nprovisionedTestInfrastructure: hosted-vcs-providers\ngherkinFeaturePath: features\nbounds: {parallelism: 1}\n",
+		"unknown-target":       "runTriggerCadence: pull-request\ntarget: cloud\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n",
+		"no-target":            "runTriggerCadence: pull-request\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n",
+		"no-platform":          "runTriggerCadence: pull-request\ntarget: process\ngherkinFeaturePath: features\n",
+		"unknown-platform":     "runTriggerCadence: pull-request\ntarget: process\nprovisionedTestInfrastructure: laptop\ngherkinFeaturePath: features\n",
+		"old-platform-key":     "runTriggerCadence: pull-request\ntarget: process\nplatform: local-testcontainers\ngherkinFeaturePath: features\n",
+		"clouds-on-runner":     localProfile + "workerPoolClouds: [aws, azure, gcp]\n",
+		"root-outside":         "runTriggerCadence: pull-request\ntarget: process\nprovisionedTestInfrastructure: local-docker-services\nterraformRoots: [deploy/terraform]\ngherkinFeaturePath: features\n",
+		"root-unclean":         "runTriggerCadence: pull-request\ntarget: process\nprovisionedTestInfrastructure: local-docker-services\nterraformRoots: [test/terraform/hosted-vcs-providers/../vcs]\ngherkinFeaturePath: features\n",
+		"root-twice":           "runTriggerCadence: pull-request\ntarget: process\nprovisionedTestInfrastructure: local-docker-services\nterraformRoots: [test/terraform/hosted-vcs-providers, test/terraform/hosted-vcs-providers]\ngherkinFeaturePath: features\n",
+		"unknown-runs":         "runTriggerCadence: pull-request\nruns: scripts\ntarget: process\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n",
+		"old-kind":             "runTriggerCadence: pull-request\nkind: packages\nprovisionedTestInfrastructure: local-testcontainers\n",
+		"packages-target":      "runTriggerCadence: pull-request\nruns: go-packages\ntarget: process\nprovisionedTestInfrastructure: local-testcontainers\n",
+		"packages-features":    "runTriggerCadence: pull-request\nruns: go-packages\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features\n",
+		"packages-placement":   "runTriggerCadence: pull-request\nruns: go-packages\nprovisionedTestInfrastructure: local-testcontainers\ngherkinPlacement: parallel-job-partitions\n",
+		"packages-platform":    "runTriggerCadence: pull-request\nruns: go-packages\nprovisionedTestInfrastructure: local-docker-services\n",
 		"unknown-placement":    localProfile + "gherkinPlacement: everything\n",
 		"pull-request-placing": localProfile + "gherkinPlacement: core\n",
-		"outside-features":     "target: process\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: ../features\n",
-		"unclean-features":     "target: process\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features/./core\n",
+		"outside-features":     "runTriggerCadence: pull-request\ntarget: process\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: ../features\n",
+		"unclean-features":     "runTriggerCadence: pull-request\ntarget: process\nprovisionedTestInfrastructure: local-testcontainers\ngherkinFeaturePath: features/./core\n",
 		"optional-twice":       localProfile + "optionalVersionControlProviders: [gitlab, gitlab]\n",
 		"optional-shape":       localProfile + "optionalVersionControlProviders: [Bitbucket DC]\n",
 		"optional-hyphens":     localProfile + "optionalVersionControlProviders: [bitbucket--dc]\n",
@@ -423,3 +405,46 @@ func TestUnitInvalidPlacementsAreRefused(t *testing.T) {
 type failingFS struct{}
 
 func (failingFS) Open(string) (fs.File, error) { return nil, fs.ErrPermission }
+
+// Every capability profile file states when it runs: a file without
+// runTriggerCadence, with another value, or with pull-request on
+// infrastructure outside the runner is refused, and each file on disk
+// states one of the three.
+func TestUnitDefinitionRequiresARunTriggerCadence(t *testing.T) {
+	disk := onDisk(t)
+	parse := func(file, data string) error {
+		fsys := fstest.MapFS{
+			capabilityprofile.PlacementFile: disk[capabilityprofile.PlacementFile],
+			file:                            {Data: []byte(data)},
+		}
+		if strings.HasPrefix(file, "aws/") {
+			fsys["aws/"+capabilityprofile.EnvironmentFile] = &fstest.MapFile{Data: []byte(environmentFixture)}
+		}
+		_, err := capabilityprofile.Parse(fsys)
+		return err
+	}
+	withoutCadence := strings.Replace(localProfile, "runTriggerCadence: pull-request\n", "", 1)
+	for name, data := range map[string]string{
+		"missing": withoutCadence,
+		"other":   "runTriggerCadence: hourly\n" + withoutCadence,
+		"vcs-on-pull-requests": "runTriggerCadence: pull-request\ntarget: process\nprovisionedTestInfrastructure: hosted-vcs-providers\n" +
+			"gherkinFeaturePath: features\n",
+	} {
+		if err := parse("local-machine/"+name+".yaml", data); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) ||
+			!strings.Contains(err.Error(), "runTriggerCadence") {
+			t.Errorf("%s: %v; want a refusal naming runTriggerCadence", name, err)
+		}
+	}
+	for _, cadence := range capabilityprofile.Cadences {
+		data := strings.Replace(cloudProfile, "runTriggerCadence: weekly-if-changed", "runTriggerCadence: "+string(cadence), 1)
+		err := parse("aws/cross-cloud-workers.yaml", data)
+		if (err == nil) != (cadence != capabilityprofile.CadencePullRequest) {
+			t.Errorf("a managed cloud profile of cadence %s: %v", cadence, err)
+		}
+	}
+	for _, d := range catalog(t).Definitions() {
+		if !slices.Contains(capabilityprofile.Cadences, d.RunTriggerCadence) {
+			t.Errorf("%s runs %q", d.ID(), d.RunTriggerCadence)
+		}
+	}
+}

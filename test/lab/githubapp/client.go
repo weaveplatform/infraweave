@@ -2,6 +2,7 @@ package githubapp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -68,4 +69,29 @@ func (c *appClient) Patch(ctx context.Context, config HookConfig) error {
 		return fmt.Errorf("%w: update App hook", ErrHook)
 	}
 	return nil
+}
+
+// Installations reads where an App is installed, authenticated as the App.
+type Installations interface {
+	// Installation reports whether the App is installed on organization
+	// and, when it is, its repository selection: all or selected.
+	Installation(ctx context.Context, organization string) (found bool, repositorySelection string, err error)
+}
+
+var _ Installations = (*appClient)(nil)
+
+// ErrInstallation is returned when an App's installation cannot be read.
+var ErrInstallation = errors.New("the GitHub App's installation could not be read")
+
+// Installation reads GET /orgs/<organization>/installation: 200 is
+// installed, with its repository selection, and 404 is not installed.
+func (c *appClient) Installation(ctx context.Context, organization string) (bool, string, error) {
+	inst, resp, err := c.client.Apps.GetOrganizationInstallation(ctx, organization)
+	if resp != nil && resp.StatusCode == http.StatusNotFound {
+		return false, "", nil
+	}
+	if err != nil || inst == nil {
+		return false, "", fmt.Errorf("%w: read the organization's installation", ErrInstallation)
+	}
+	return true, inst.GetRepositorySelection(), nil
 }

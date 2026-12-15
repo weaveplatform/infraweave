@@ -119,7 +119,8 @@ reaches, and the helper itself keep a direct read with an inline
 `make lint-fixtures` proves it fires and where it does not.
 
 When `INFRAWEAVE_TEST_READS` names an absolute directory, as on every
-pull request's unit and native runs, each test binary appends a JSON line
+pull request's unit and native runs and every run of the features' test
+binary, which `infraweave-lab run` points at its run directory's `reads`, each test binary appends a JSON line
 of `{package, path, kind}` there for each repository read outside its
 package, `kind` being `file` or `dir`. The package is the binary's
 starting directory relative to the module root. A package's own
@@ -129,19 +130,26 @@ module, such as of `t.TempDir()`, are not recorded. `Walk` and a
 directory listed through `FS` record the directory. A listing of the
 module root records `.` with kind `dir`, which stands for the names
 directly at the root and not the tree below, so a `Walk` of the root
-also records each top-level directory it enters. `repofiles.Merge` turns the lines into `reads.json`, and
-main publishes it as the read map. Without the variable the helper only
-reads.
+also records each top-level directory it enters. `repofiles.Merge` turns one recording job's lines into what
+it read, `infraweave-lab maps reads` joins the jobs into `reads.json`,
+and main publishes it as the read map. Without the variable the helper
+only reads.
 
 The read map is `reads.json`, strict JSON that the plan refuses, and so
 runs everything, when its `schema` differs or a key is unknown:
 
 ```json
 {
-  "schema": 3,
+  "schema": 4,
   "commit": "<the 40-hex commit the run tested>",
   "reads": {
-    "internal/devtools/docscheck": {"files": ["README.md"], "dirs": [".", "docs"]}
+    "internal/devtools/docscheck": {
+      "files": ["README.md"], "dirs": [".", "docs"],
+      "sources": {
+        "unit-linux": {"files": ["README.md"], "dirs": ["."]},
+        "unit-windows": {"files": [], "dirs": ["docs"]}
+      }
+    }
   }
 }
 ```
@@ -154,8 +162,24 @@ a path directly at the root, either side of a rename included. An edit of
 an existing top-level file, or any change below a subdirectory, does not
 match `.`; those match the package's other recorded paths. It is the
 one file of the `selection-maps-<commit>` artifact, and names that
-commit. A run records only the packages it ran; the `maps` job keeps
-`main`'s entries for the packages the cache skipped.
+commit.
+
+`sources` keeps apart what each recording job read for the package:
+`unit-linux`, `unit-darwin` and `unit-windows`, `go-acceptance-packages`,
+each parallel job partition by its ID
+(`local-machine/product-feature-acceptance/<parallel job partition>`), and
+each other capability profile job that runs the features' test binary by
+its capability profile's ID. `files` and `dirs` are their union, a
+directory under another walked one left out, and the plan reads the
+union alone; a map whose union differs from its sources is refused. Each
+job uploads its recording as `reads-<name>`, the name of its `cover-`
+artifact with `reads-` for `cover-`, and the `maps` job downloads each
+into a directory of its own. For each package and source, a recording
+replaces `main`'s entry for that source: a test binary that runs, runs all
+its tests, and a selected parallel job partition runs whole. A source
+that recorded nothing for the package, because Go's cache replayed its
+tests or its job did not run, keeps `main`'s entry; a package the tree no
+longer tests drops out.
 
 Go's cache already reruns a package when a file its tests read changes,
 so the plan reads the read map only for the acceptance test binary: a

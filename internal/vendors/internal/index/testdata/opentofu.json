@@ -1,14 +1,14 @@
 {
   "source": "https://get.opentofu.org/tofu/api.json",
-  "fetched": "2026-11-14",
+  "fetched": "2026-12-14",
   "body": {
     "versions": [
       {
         "files": [
-          "tofu_1.13.9_386.apk",
-          "tofu_1.13.9_386.apk.gpgsig"
+          "tofu_1.13.11_386.apk",
+          "tofu_1.13.11_386.apk.gpgsig"
         ],
-        "id": "1.13.9"
+        "id": "1.13.11"
       },
       {
         "files": [

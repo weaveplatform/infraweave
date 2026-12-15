@@ -1,0 +1,12 @@
+name: unsettled
+on:
+  workflow_dispatch:
+jobs:
+  stress:
+    name: stress (${{ matrix.parallelJobPartition }})
+    strategy:
+      matrix:
+        parallelJobPartition: [core, runs]
+    runs-on: ubuntu-latest
+    steps:
+      - run: make accept

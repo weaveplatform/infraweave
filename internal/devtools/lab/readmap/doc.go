@@ -4,9 +4,12 @@
 // entry, every parallel job partition.
 //
 // NewCommand is infraweave-lab maps. Its reads subcommand merges the
-// recordings test/repofiles writes under INFRAWEAVE_TEST_READS into the
-// read map for --commit, with main's entries for the tested packages the
-// run did not record; fetch downloads the read map of the record of a
+// recordings test/repofiles writes under INFRAWEAVE_TEST_READS, one
+// directory per recording job's reads- artifact, into the read map for
+// --commit, each job kept as a source of its own: for every tested package
+// and source, the run's recording, or main's entry for a source that
+// recorded nothing, as one whose tests Go's test cache replayed or whose
+// job did not run; fetch downloads the read map of the record of a
 // commit or its newest first parent that has one; landed finds the
 // pull-request run that tested the tree a main commit holds; and publish
 // rekeys that run's read map to the main commit it landed as. maps check,
@@ -18,7 +21,8 @@
 // # Input and output
 //
 // maps reads reads the recording directory and main's read map under
-// --base, maps fetch the artifact and maps landed the run listings through
+// --base, and the catalogue's capability profile and parallel job
+// partition IDs, which name the recording jobs, through the Repository; maps fetch the artifact and maps landed the run listings through
 // the Repository, and maps publish the maps directory. Each but landed
 // writes --output, readable by its owner alone; landed appends its outputs
 // to it. The tested packages, the fetched read map and the landed run

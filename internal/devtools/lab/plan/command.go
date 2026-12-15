@@ -208,7 +208,7 @@ func (pl Planner) writeGitHub(w io.Writer, format string, p *Plan) error {
 	if err != nil {
 		return fmt.Errorf("suite files: %w", err)
 	}
-	outs, err := p.Outputs(catalog.Placement())
+	outs, err := p.Outputs(catalog)
 	if err != nil {
 		return err
 	}

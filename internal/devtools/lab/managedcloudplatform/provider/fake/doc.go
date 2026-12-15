@@ -18,7 +18,10 @@
 // real roots' shapes, and create and remove the same resource files with
 // terraform_data and local-exec provisioners, which need a POSIX shell.
 // Provider.Environment hands them the Cloud's directory as
-// TF_VAR_fake_cloud_directory.
+// TF_VAR_fake_cloud_directory. Environment turns a hosting environment's
+// environment.yaml into one whose hosting-deployment, worker-cluster and
+// worker-pool-deployment roots are these, keeping the real runner-services
+// root.
 //
 // # Input and output
 //
@@ -32,6 +35,7 @@
 // internal/devtools/lab/managedcloudplatform/provider for the interface,
 // internal/devtools/lab/ciidentity for the token endpoint,
 // internal/devtools/lab/command for the runner, internal/devtools/lab/kube
-// for the cluster credential and internal/devtools/lab/journal for the
-// owner label.
+// for the cluster credential, internal/devtools/lab/journal for the owner
+// label and test/lab/capabilityprofile for the environment.yaml it swaps
+// roots in.
 package fake

@@ -41,8 +41,8 @@ drift. The images are the `runner-<kind>` targets of `deploy/docker-bake.hcl`.
 
 ```sh
 go run ./tools/infraweave-image runner generate
-go run ./tools/infraweave-image bake runner-terraform --registry infraweave.test --tag local-image-check --platform linux/arm64 --load
-python3 deploy/images/imagectl.py smoke terraform infraweave.test/infraweave-runner-terraform:local-image-check --platform linux/arm64
+go run ./tools/infraweave-image bake runner-ansible --registry infraweave.test --tag local --platform linux/arm64 --load
+go run ./tools/infraweave-image runner contract ansible infraweave.test/infraweave-runner-ansible:local --platform linux/arm64
 ```
 
 The required quality gate builds each candidate once per platform in its
@@ -63,6 +63,16 @@ those exact indexes to readable tags
 without rebuilding them. A successful release opens `deps/runner-image-pins`
 using the org App, so required CI runs before consumers change. A failed
 gate leaves consumer pins unchanged. Full release tags cannot be replaced.
+
+Each step is an `infraweave-image` command. `runner matrix` lists the
+candidates and `runner lock-reusable` reports whether the committed lock
+already records the current recipe, in which case nothing is rebuilt.
+`bake runner-<kind> --push` builds each candidate, `runner contract` tests
+both platforms of the pushed digest, and `runner record` writes the
+candidate lock. `runner verify-candidate` checks the attestations and
+anonymous pulls, `runner accept-promotion` runs the real-GHCR canary, and
+`runner promote` checks every image before it writes any release tag.
+`runner generate` and `pull-request` open the pin PR.
 
 For a transient verification, promotion or pin-PR failure, rerun the failed
 jobs of the original publication run. Successful build jobs' metadata is
@@ -98,6 +108,14 @@ revision. Input PRs use `deps/runner-image-inputs`; duplicate discoveries
 produce no change. Failed lookups finish before build inputs are written.
 An unpublished input change blocks another automatic update until its
 publication and pin PR finish.
+
+The workflow runs `infraweave-image runner refresh` (`--rebuild` for the
+weekly rebuild) and then `infraweave-image pull-request`. To check the
+selected versions against the official checksums without changing a file:
+
+```sh
+GH_TOKEN=$(gh auth token) go run ./tools/infraweave-image runner refresh --verify-upstreams
+```
 
 Published output records and digest pins are distinct from build inputs.
 The pin PR cannot trigger a recipe rebuild loop. The App's input and pin

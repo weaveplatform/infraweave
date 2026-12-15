@@ -71,13 +71,61 @@ func TestUnitMapsAloneHelpsAndFailsOnItsSettings(t *testing.T) {
 	}
 }
 
-// maps reads merges every recording in the directory into one read map
-// for the commit, and refuses a missing output, commit or recording.
+// catalogue names the recording jobs of the features' test binary in
+// these tests.
+func catalogue(context.Context) ([]string, error) {
+	return []string{
+		"local-machine/go-acceptance-packages", "local-machine/policy-workflows", "local-machine/product-feature-acceptance",
+		"local-machine/product-feature-acceptance/core", "local-machine/product-feature-acceptance/terraform",
+	}, nil
+}
+
+// record writes one recording line per path of pkg into the recording
+// job's directory under recordings; a path ending in / is a walked
+// directory.
+func record(t *testing.T, recordings, job, pkg string, paths ...string) {
+	t.Helper()
+	var b strings.Builder
+	for _, p := range paths {
+		kind := "file"
+		if d, ok := strings.CutSuffix(p, "/"); ok {
+			p, kind = d, "dir"
+		}
+		b.WriteString(`{"package":"` + pkg + `","path":"` + p + `","kind":"` + kind + `"}` + "\n")
+	}
+	writeFile(t, filepath.Join(recordings, job, strings.ReplaceAll(pkg, "/", "-")+"-1.jsonl"), b.String())
+}
+
+// mergeWith runs maps reads over recordings with base as main's read map
+// and returns the merged map.
+func mergeWith(t *testing.T, repo readmap.Repository, base, recordings string) *selection.Maps {
+	t.Helper()
+	dir := t.TempDir()
+	baseDir := ""
+	if base != "" {
+		baseDir = filepath.Join(dir, "main")
+		writeFile(t, filepath.Join(baseDir, selection.ReadsFile), base)
+	}
+	output := filepath.Join(dir, selection.ReadsFile)
+	if _, err := runMapsIn(t, readmap.Settings{Output: output, Commit: commit, Base: baseDir}, repo, "reads", recordings); err != nil {
+		t.Fatal(err)
+	}
+	m, err := selection.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// maps reads merges each recording job's directory into one read map for
+// the commit, by source, and refuses a missing output, commit or
+// recording.
 func TestUnitMapsReadsMergesTheRecordings(t *testing.T) {
 	dir := t.TempDir()
 	recordings := filepath.Join(dir, "reads")
-	writeFile(t, filepath.Join(recordings, "a-1.jsonl"), `{"package":"internal/a","path":"docs/x.md","kind":"file"}`+"\n")
-	writeFile(t, filepath.Join(recordings, "b-2.jsonl"), `{"package":"internal/b","path":"docs","kind":"dir"}`+"\n")
+	record(t, recordings, "reads-unit-ubuntu-latest", "internal/a", "docs/x.md")
+	record(t, recordings, "reads-unit-windows-latest", "internal/a", "docs/w.md")
+	record(t, recordings, "reads-local-machine-go-acceptance-packages", "internal/b", "docs/")
 	output := filepath.Join(dir, selection.ReadsFile)
 	out, err := runMapsWith(t, readmap.Settings{Output: output, Commit: commit}, "reads", recordings)
 	if err != nil || !strings.Contains(out, "merged the reads of 2 packages") {
@@ -87,7 +135,10 @@ func TestUnitMapsReadsMergesTheRecordings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a := m.Reads["internal/a"]; !slices.Equal(a.Files, []string{"docs/x.md"}) || !slices.Equal(m.Reads["internal/b"].Dirs, []string{"docs"}) {
+	a := m.Reads["internal/a"]
+	if !slices.Equal(a.Files, []string{"docs/w.md", "docs/x.md"}) || !slices.Equal(a.Sources["unit-linux"].Files, []string{"docs/x.md"}) ||
+		!slices.Equal(a.Sources["unit-windows"].Files, []string{"docs/w.md"}) || len(a.Sources) != 2 ||
+		!slices.Equal(m.Reads["internal/b"].Sources["go-acceptance-packages"].Dirs, []string{"docs"}) {
 		t.Errorf("reads = %+v", m.Reads)
 	}
 	tested := func(context.Context) ([]string, error) { return []string{"internal/a", "internal/quiet"}, nil }
@@ -97,28 +148,67 @@ func TestUnitMapsReadsMergesTheRecordings(t *testing.T) {
 	// internal/b recorded reads but is no tested package, as a nested
 	// fixture module's test is not, so it drops out.
 	if m, err = selection.Load(dir); err != nil || len(m.Reads) != 2 || len(m.Reads["internal/quiet"].Files) != 0 ||
-		!slices.Equal(m.Reads["internal/a"].Files, []string{"docs/x.md"}) {
+		len(m.Reads["internal/quiet"].Sources) != 0 || !slices.Equal(m.Reads["internal/a"].Files, []string{"docs/w.md", "docs/x.md"}) {
 		t.Errorf("reads with the tested packages = %+v, %v", m, err)
 	}
 	failing := func(context.Context) ([]string, error) { return nil, errors.New("go list failed") }
 	if _, err := runMapsTested(t, readmap.Settings{Output: output, Commit: commit}, failing, "reads", recordings); !errors.Is(err, readmap.ErrRecord) {
 		t.Errorf("a failing package list: %v", err)
 	}
+	broken := filepath.Join(dir, "broken")
+	writeFile(t, filepath.Join(broken, "reads-unit-ubuntu-latest", "a-1.jsonl"), `{"package":`)
 	for name, c := range map[string]struct {
 		s    readmap.Settings
 		arg  string
 		want error
 	}{
-		"no output":       {readmap.Settings{Commit: commit}, recordings, readmap.ErrNoOutput},
-		"no commit":       {readmap.Settings{Output: output}, recordings, readmap.ErrNoCommit},
-		"short commit":    {readmap.Settings{Output: output, Commit: "abc"}, recordings, nil},
-		"missing records": {readmap.Settings{Output: output, Commit: commit}, filepath.Join(dir, "none"), nil},
-		"unwritable":      {readmap.Settings{Output: filepath.Join(dir, "none", "reads.json"), Commit: commit}, recordings, readmap.ErrRecord},
+		"no output":          {readmap.Settings{Commit: commit}, recordings, readmap.ErrNoOutput},
+		"no commit":          {readmap.Settings{Output: output}, recordings, readmap.ErrNoCommit},
+		"short commit":       {readmap.Settings{Output: output, Commit: "abc"}, recordings, repofiles.ErrRecording},
+		"missing records":    {readmap.Settings{Output: output, Commit: commit}, filepath.Join(dir, "none"), readmap.ErrRecord},
+		"a broken recording": {readmap.Settings{Output: output, Commit: commit}, broken, repofiles.ErrRecording},
+		"unwritable":         {readmap.Settings{Output: filepath.Join(dir, "none", "reads.json"), Commit: commit}, recordings, readmap.ErrRecord},
 	} {
 		_, err := runMapsWith(t, c.s, "reads", c.arg)
 		if err == nil || c.want != nil && !errors.Is(err, c.want) {
 			t.Errorf("%s: maps reads = %v, want %v", name, err, c.want)
 		}
+	}
+	if _, err := runMapsIn(t, readmap.Settings{Output: output, Commit: commit},
+		readmap.Repository{Catalogue: func(context.Context) ([]string, error) { return nil, errors.New("catalogue") }},
+		"reads", recordings); !errors.Is(err, readmap.ErrRecord) {
+		t.Errorf("a failing catalogue: %v", err)
+	}
+}
+
+// Each directory of the recording directory is one recording job's
+// artifact; a name no job records as, a recording file merged into the
+// directory itself, and two IDs of one artifact name are refused, so
+// recordings of different jobs are never merged unseen.
+func TestUnitMapsReadsRejectsAnUnknownRecordingDirectory(t *testing.T) {
+	for name, c := range map[string]struct {
+		entry string
+		ids   []string
+	}{
+		"an unknown job":            {"reads-unit-plan9-latest/a-1.jsonl", nil},
+		"a catalogue job not known": {"reads-local-machine-policy-workflows/a-1.jsonl", nil},
+		"merged recordings":         {"a-1.jsonl", nil},
+		"an ambiguous name":         {"reads-unit-ubuntu-latest/a-1.jsonl", []string{"local-machine/a-b", "local-machine/a/b"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			recordings := t.TempDir()
+			writeFile(t, filepath.Join(recordings, filepath.FromSlash(c.entry)), `{"package":"internal/a","path":"docs/x.md","kind":"file"}`+"\n")
+			repo := readmap.Repository{Catalogue: func(context.Context) ([]string, error) { return c.ids, nil }}
+			_, err := runMapsIn(t, readmap.Settings{Output: filepath.Join(t.TempDir(), selection.ReadsFile), Commit: commit}, repo, "reads", recordings)
+			want, namesTop := readmap.ErrUnknownRecording, true
+			if name == "an ambiguous name" {
+				want, namesTop = readmap.ErrRecord, false
+			}
+			top, _, _ := strings.Cut(c.entry, "/")
+			if !errors.Is(err, want) || namesTop && !strings.Contains(err.Error(), top) {
+				t.Errorf("maps reads = %v, want %v naming %s", err, want, c.entry)
+			}
+		})
 	}
 }
 
@@ -128,30 +218,19 @@ func TestUnitMapsReadsMergesTheRecordings(t *testing.T) {
 func TestUnitMapsJoinTheRunsRecordingsWithMainsMaps(t *testing.T) {
 	dir := t.TempDir()
 	main := strings.Repeat("a", 40)
-	base := filepath.Join(dir, "main")
-	writeFile(t, filepath.Join(base, selection.ReadsFile), `{"schema": 3, "commit": "`+main+`", "reads": {
-		"internal/replayed": {"files": ["docs/old.md"], "dirs": []},
-		"internal/recorded": {"files": ["docs/stale.md"], "dirs": []},
-		"internal/deleted": {"files": ["docs/x.md"], "dirs": []}}}`)
+	base := `{"schema": 4, "commit": "` + main + `", "reads": {
+		"internal/replayed": {"files": ["docs/old.md"], "dirs": [], "sources": {"unit-linux": {"files": ["docs/old.md"], "dirs": []}}},
+		"internal/recorded": {"files": ["docs/stale.md"], "dirs": [], "sources": {"unit-linux": {"files": ["docs/stale.md"], "dirs": []}}},
+		"internal/deleted": {"files": ["docs/x.md"], "dirs": [], "sources": {"unit-linux": {"files": ["docs/x.md"], "dirs": []}}}}}`
 	recordings := filepath.Join(dir, "reads")
-	writeFile(t, filepath.Join(recordings, "a-1.jsonl"), `{"package":"internal/recorded","path":"docs/new.md","kind":"file"}`+"\n"+
-		`{"package":"fixture","path":"go.mod","kind":"file"}`+"\n")
+	record(t, recordings, "reads-unit-ubuntu-latest", "internal/recorded", "docs/new.md")
+	record(t, recordings, "reads-unit-ubuntu-latest", "fixture", "go.mod")
 	repo := readmap.Repository{
 		Tested: func(context.Context) ([]string, error) {
 			return []string{"internal/replayed", "internal/recorded", "internal/new"}, nil
 		},
 	}
-	reads := filepath.Join(dir, "out", selection.ReadsFile)
-	if err := os.MkdirAll(filepath.Dir(reads), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := runMapsIn(t, readmap.Settings{Output: reads, Commit: commit, Base: base}, repo, "reads", recordings); err != nil {
-		t.Fatal(err)
-	}
-	m, err := selection.Load(filepath.Dir(reads))
-	if err != nil {
-		t.Fatal(err)
-	}
+	m := mergeWith(t, repo, base, recordings)
 	wantReads := map[string][]string{"internal/replayed": {"docs/old.md"}, "internal/recorded": {"docs/new.md"}, "internal/new": {}}
 	if len(m.Reads) != len(wantReads) || m.Commit != commit {
 		t.Errorf("reads = %+v at %s, want %v at %s", m.Reads, m.Commit, wantReads, commit)
@@ -160,6 +239,10 @@ func TestUnitMapsJoinTheRunsRecordingsWithMainsMaps(t *testing.T) {
 		if got := m.Reads[d].Files; !slices.Equal(got, files) {
 			t.Errorf("%s reads %v, want %v", d, got, files)
 		}
+	}
+	reads := filepath.Join(dir, "out", selection.ReadsFile)
+	if err := os.MkdirAll(filepath.Dir(reads), 0o750); err != nil {
+		t.Fatal(err)
 	}
 	for name, s := range map[string]readmap.Settings{
 		"reads without main's map": {Output: reads, Commit: commit, Base: filepath.Join(dir, "none")},
@@ -174,11 +257,56 @@ func TestUnitMapsJoinTheRunsRecordingsWithMainsMaps(t *testing.T) {
 	}
 	// Without a package list, main's entries fill in every package the
 	// run did not record.
-	if _, err := runMapsWith(t, readmap.Settings{Output: reads, Commit: commit, Base: base}, "reads", recordings); err != nil {
-		t.Fatal(err)
+	if m := mergeWith(t, readmap.Repository{}, base, recordings); len(m.Reads["internal/deleted"].Files) != 1 {
+		t.Errorf("reads without a package list = %+v", m)
 	}
-	if m, err = selection.Load(filepath.Dir(reads)); err != nil || len(m.Reads["internal/deleted"].Files) != 1 {
-		t.Errorf("reads without a package list = %+v, %v", m, err)
+}
+
+// A source that recorded nothing for a package, because Go's test cache
+// replayed its tests, keeps main's entry for that source; one that
+// recorded replaces its own entry alone.
+func TestUnitMergeReadsKeepsASourceThatDidNotRecord(t *testing.T) {
+	base := `{"schema": 4, "commit": "` + strings.Repeat("a", 40) + `", "reads": {"test/acceptance": {
+		"files": [".github/workflows/a.yml", "docs/data/x.json"], "dirs": [], "sources": {
+			"unit-linux": {"files": [".github/workflows/a.yml"], "dirs": []},
+			"go-acceptance-packages": {"files": ["docs/data/x.json"], "dirs": []}}}}}`
+	recordings := t.TempDir()
+	record(t, recordings, "reads-local-machine-go-acceptance-packages", "test/acceptance", "docs/data/y.json")
+	repo := readmap.Repository{
+		Tested:    func(context.Context) ([]string, error) { return []string{"test/acceptance"}, nil },
+		Catalogue: catalogue,
+	}
+	got := mergeWith(t, repo, base, recordings).Reads["test/acceptance"]
+	if !slices.Equal(got.Files, []string{".github/workflows/a.yml", "docs/data/y.json"}) {
+		t.Errorf("test/acceptance reads %v, want a.yml from unit-linux and y.json from go-acceptance-packages, not x.json", got.Files)
+	}
+	if !slices.Equal(got.Sources["unit-linux"].Files, []string{".github/workflows/a.yml"}) ||
+		!slices.Equal(got.Sources["go-acceptance-packages"].Files, []string{"docs/data/y.json"}) {
+		t.Errorf("test/acceptance's sources = %+v", got.Sources)
+	}
+}
+
+// A parallel job partition the plan did not select keeps main's entry,
+// and one that ran, ran whole, so its recording replaces its own.
+func TestUnitMergeReadsKeepsAParallelJobPartitionThatDidNotRun(t *testing.T) {
+	const core, terraform = "local-machine/product-feature-acceptance/core", "local-machine/product-feature-acceptance/terraform"
+	base := `{"schema": 4, "commit": "` + strings.Repeat("a", 40) + `", "reads": {"test/acceptance": {
+		"files": ["docs/core-old.md", "docs/terraform.md"], "dirs": ["test/lab"], "sources": {
+			"` + core + `": {"files": ["docs/core-old.md"], "dirs": []},
+			"` + terraform + `": {"files": ["docs/terraform.md"], "dirs": ["test/lab"]}}}}}`
+	recordings := t.TempDir()
+	record(t, recordings, "reads-local-machine-product-feature-acceptance-core", "test/acceptance", "docs/core-new.md", "test/lab/hosting-environments/")
+	repo := readmap.Repository{
+		Tested:    func(context.Context) ([]string, error) { return []string{"test/acceptance"}, nil },
+		Catalogue: catalogue,
+	}
+	got := mergeWith(t, repo, base, recordings).Reads["test/acceptance"]
+	if !slices.Equal(got.Files, []string{"docs/core-new.md", "docs/terraform.md"}) {
+		t.Errorf("test/acceptance reads %v, want terraform's base files and core's recorded ones, not core's base ones", got.Files)
+	}
+	// core's walk of a directory under terraform's is covered by it.
+	if !slices.Equal(got.Dirs, []string{"test/lab"}) || !slices.Equal(got.Sources[core].Dirs, []string{"test/lab/hosting-environments"}) {
+		t.Errorf("test/acceptance walks %v, sources %+v", got.Dirs, got.Sources)
 	}
 }
 

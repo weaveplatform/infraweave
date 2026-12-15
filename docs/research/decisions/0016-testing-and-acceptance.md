@@ -44,7 +44,7 @@ The sections below apply them; a section cites a decision by its label.
 |---|---|
 | D-A | A failed `Quality gate` blocks a merge by practice, with no exceptions. A red `main` is fixed before anything else merges. Pull requests merge by squash only. |
 | D-L | There is no merge queue. `main` has no ruleset, and the maintainer keeps it off: GitHub requires no check, no up-to-date branch and no merge method, and merges follow the `Quality gate` check by practice. A pull request's run is the only gating run. A push to `main` runs no tests: it publishes the landed run's read map, coverage baseline and Go caches, and checks the read map. |
-| D-P | Nothing reruns unchanged code on a schedule. A confirmed selection miss is fixed in the selector's code; it adds no rerun. The nightly keeps only what pull requests never run (the version control providers, the newest tool releases and postgres-next), each only when something it covers changed. |
+| D-P | Nothing reruns unchanged code on a schedule. A confirmed selection miss is fixed in the selector's code; it adds no rerun. The nightly keeps only what pull requests never run (the version control providers, the newest tool releases and postgres-next), each only when something it covers changed. What a scheduled run of a capability profile covers is derived from its capability profile file, never listed by hand: its files, its Terraform roots and their local modules, the feature files it runs, what its test binaries, its provisioned test infrastructure and the binaries it runs link, and what `main` recorded its test binaries reading. Its last pass is a run on `main`; a run from another branch never is. |
 | D-K | Every CI job restores Go's build and test cache from `main`, and `go test` skips any package whose code, files read and environment are unchanged. `infraweave-lab plan` covers what the cache cannot see: gherkin feature scenarios, platform capability profiles, images and FIPS. It also decides whether each Go job runs at all. A Go job none of whose inputs changed is skipped, and `main`'s baseline, maps and cache stand in for it. |
 | D-M | The coverage gate (95% in total, 90% per package) runs on every pull request. It merges the coverage of what the run ran with `main`'s baseline for everything it skipped. |
 | D-N | The FIPS shards run only when a change touches `go.mod` or `go.sum`, a package that imports a cryptographic package, or the build flags. |
@@ -246,8 +246,11 @@ on a top-level `Test` function that is not `TestUnit…`, `TestAcc…` or
   through Playwright. Both sign with P-256 or RSA-2048 under SHA-256, so
   they run in the certified FIPS mode.
 - A SCIM compliance run with `scim2-tester` against a subprocess server is
-  an optional job; it does not block merges, and `auth/scim.feature`
-  carries the request sequences of Entra ID and Okta that must pass.
+  the `scim-protocol-compliance` capability profile, a job of the quality
+  gate the plan selects like any capability profile that runs
+  gherkin feature scenarios; `scim2-cli` runs from a container image
+  pinned by digest, and `auth/scim.feature` carries the request sequences
+  of Entra ID and Okta that must pass.
 - SQL is not mocked. Code that talks to PostgreSQL or object storage keeps
   its decision logic in plain functions with unit tests, and its queries
   are covered by the contract tests below.
@@ -764,8 +767,15 @@ rules. A test whose inputs did not change is not run again.
   `test/repofiles`, which records each read; forbidigo rejects
   `os.ReadFile`, `os.Open` and `os.DirFS` in test code. A package whose
   tests read a changed file runs again through the cache. A file the
-  acceptance test binary read selects every parallel job partition, as
-  the read map records. A diagram-only change reruns docscheck, whose tests read the
+  acceptance test binary read, step code's reads included, selects every
+  parallel job partition, as the read map records. The read map keeps
+  each recording job's reads apart, by source: each unit system,
+  `go-acceptance-packages`, each parallel job partition and each other
+  capability profile job that runs the features' test binary. A source
+  that recorded nothing for a package, because Go's cache replayed its
+  tests or its job did not run, keeps `main`'s entry; one that recorded
+  replaces its own entry alone, and the plan reads their union. A
+  diagram-only change reruns docscheck, whose tests read the
   diagrams. A path nothing reads selects nothing.
 - **Platform capability profiles.** A platform capability profile whose
   provisioned test infrastructure runs on the runner is selected when it
@@ -1067,8 +1077,7 @@ its parallel job partition's tags select:
   `run-credentials` and `runs` together hold exactly the previous run
   selection, and that `run-credentials` holds exactly its run
   gherkin feature scenarios that carry `@oidc` or live under `features/cloud/`.
-  `TestUnitCIParallelJobPartitionsRunAndCollectEveryRegisteredWorkload`
-  checks the capability profile files against the
+  `ci.TestUnitWorkflowsRunTheCatalogue` checks the capability profile files against the
   `product-feature-acceptance` and the stress matrices and the aggregate
   artifact gates, so adding a selector without a gating job cannot
   silently lose work.

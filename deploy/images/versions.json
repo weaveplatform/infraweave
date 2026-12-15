@@ -3,7 +3,7 @@
   "cohorts": {
     "pulumi": []
   },
-  "revision": 10,
+  "revision": 12,
   "schema": 1,
   "tools": {
     "ansible": {

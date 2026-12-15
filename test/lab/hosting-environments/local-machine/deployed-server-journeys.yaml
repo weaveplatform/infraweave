@@ -3,6 +3,7 @@
 # services and Dex the local Terraform root applies on the runner, and
 # onboarded through Dex as a customer would. The cross-cloud workers'
 # scenarios need the cloud worker pools.
+runTriggerCadence: pull-request
 target: deployed
 provisionedTestInfrastructure: local-docker-services
 terraformRoots:

@@ -1,4 +1,4 @@
-# Cloud bootstrap
+| `dns/aws`, `workers-identity/aws`, `reaper-identity/aws`, `objectstore/aws`, `kek/aws` |# Cloud bootstrap
 
 ## What it proves
 
@@ -8,12 +8,15 @@ committed roots, and feed their secrets. The one-time roots under
 
 | Root | Creates | Feeds |
 |---|---|---|
-| `state/aws` | the state bucket every other root keeps its state in, and each cloud run's state under `runs/` | every root's backend |
+| `state/aws` | the state bucket every other root keeps its state in, and each cloud run's state under `runs/`; applied first by hand, then by `bootstrap` | every root's backend |
 | `landing-zone/<cloud>` | the dedicated AWS account in the Organization, Azure subscription or Google project | every other root's account input |
 | `dns/<cloud>` | the DNS zones under `infraweave-lab.weaveplatform.run` | the cloud deployments' zone inputs |
 | `workers-identity/<cloud>` | the CI identity the `managed-cloud-platform` environment federates to and, on AWS, the run-state role | the `WORKERS_*` secrets |
+| `reaper-identity/<cloud>` | the reaper's identity, which reads the dedicated account's inventory and deletes only owner-tagged resources, and on AWS assumes the run-state role | the `REAPER_*` secrets of `cloud-cleanup` |
 | `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `object-storage-drivers` |
-| `kek/<cloud>` | the KEK and signing keys | the `key-encryption-keys` environment's `INFRAWEAVE_TEST_*` secrets |
+| `kek/<cloud>` | the KEK and signing keys, and the CI identity the `key-encryption-keys` environment federates to, with rights on those keys alone | the `key-encryption-keys` environment's `INFRAWEAVE_TEST_*` secrets and `KEK_AWS_ROLE`, `KEK_AWS_REGION`, `KEK_AZURE_CLIENT_ID`, `KEK_AZURE_TENANT_ID`, `KEK_AZURE_SUBSCRIPTION_ID`, `KEK_GCP_WORKLOAD_IDENTITY_PROVIDER` and `KEK_GCP_SERVICE_ACCOUNT` |
+| `reaper-identity/azure` | the reaper's identity, trusted only by `cloud-cleanup`: Reader on the subscription, deletes only in the run resource groups and the A, CNAME and TXT record sets of the zone | the `REAPER_AZURE_*` secrets of `cloud-cleanup` |
+| `reaper-identity/gcp` | the reaper's identity, trusted only by `cloud-resource-reaper.yml` on `main` in `cloud-cleanup`: project reads, deletes of the resource types a run creates except `kek/gcp`'s key ring and the `objectstore/gcp` bucket, and record set deletes in the zone | the `REAPER_GCP_*` secrets of `cloud-cleanup` |
 | `budget-alerts/<cloud>` | budgets that alert the maintainer on the dedicated account's spend | nothing reads it |
 
 ## Trigger and cadence
@@ -30,7 +33,9 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
 
 ## Platform and prerequisites
 
-- **State.** `state/aws` creates the S3 bucket `infraweave-lab-tfstate`
+- **State.** `state/aws` creates the S3 state bucket, named by
+  `state.bucket` in `test/terraform/cloud/bootstrap.yaml`,
+  `infraweave-lab-tfstate`, unless its `bucket` input names another,
   in `eu-north-1`, in the AWS management account: versioned,
   encrypted, with public access blocked, and a policy that denies every
   principal but the `infraweave-lab-operator` user and the
@@ -39,16 +44,48 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   to `runs/*` alone; there a lifecycle rule expires noncurrent versions
   after 14 days and aborts incomplete uploads after a day, and the cloud
   runs keep each run's state and journal. Each root's `s3` backend
-  names that bucket, the key
+  takes that bucket at `init` (below) and names the key
   `<root>/<cloud>/terraform.tfstate`, S3-native locking (`use_lockfile`),
   encryption and the profile `infraweave-lab`, so the backend signs in
   as the operator whatever credentials the root's provider uses. The
   Azure and Google roots keep their state in the same bucket.
+- **The bucket's name.** A backend block takes no variables, so no root's
+  names the bucket: `init` gets it as `-backend-config=bucket=<bucket>`.
+  `bootstrap` passes its `state-bucket` setting (`--state-bucket`, then
+  `INFRAWEAVE_LAB_BOOTSTRAP_STATE_BUCKET`, then `bootstrap.state-bucket` in
+  the `--config` file), by default the mapping's `state.bucket`;
+  preflight and `--check` read the same bucket. A maintainer who runs a
+  root by hand passes the flag too:
+
+  ```sh
+  terraform init -backend-config=bucket=infraweave-lab-tfstate
+  ```
+
+  Without it `init` asks for the bucket. S3 bucket names are global, so a
+  second, independent set of provisioned test infrastructure names its own
+  bucket, and sets that one name in
+  two places, because `state/aws` is applied by hand before bootstrap can
+  run:
+
+  1. `bucket = "<name>"` in `state/aws`'s `terraform.tfvars`, so
+     `state/aws` creates it;
+  2. bootstrap's `state-bucket` setting: `--state-bucket <name>`,
+     `INFRAWEAVE_LAB_BOOTSTRAP_STATE_BUCKET=<name>`, or
+     `bootstrap.state-bucket` in the `--config` file.
+
+  Every hand-run `init`, `state/aws`'s included, passes
+  `-backend-config=bucket=<name>`. The existing provisioned test infrastructure keeps the
+  default and moves no state.
 - **Order.** `state/aws` first; then `landing-zone`; then `dns/azure` and
   `dns/gcp`, then `dns/aws` with their name servers; then
   `workers-identity`, `objectstore` and `kek` in the account the
-  landing zone creates, with `budget-alerts` after the landing zones; then `state/aws` again, with the run-state role's
-  ARN from `workers-identity/aws`, so the bucket admits it.
+  landing zone creates, with `budget-alerts` after the landing zones and
+  `objectstore/aws` after `workers-identity/aws`, which owns the account's
+  GitHub OIDC provider and outputs its ARN as `github_oidc_provider_arn`,
+  `objectstore/aws`'s input of that name; then `infraweave-lab bootstrap
+  state/aws`, with `workers-identity/aws`'s `run_state_role_arn` in
+  `state/aws`'s `terraform.tfvars`, so the bucket admits the run-state
+  role to `runs/`.
   `test/terraform/cloud/bootstrap.yaml` lists each
   root's prerequisites, and preflight checks their state is in the
   bucket.
@@ -58,11 +95,16 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   other AWS roots; `az login`; `gcloud auth application-default login`.
   The backend always uses the `infraweave-lab` profile.
 - **Inputs.** Each root's `terraform.tfvars`, which stays out of the
-  repository.
+  repository. Bootstrap passes no output of one root into another's
+  inputs: the maintainer copies each one, such as `workers-identity/aws`'s
+  `github_oidc_provider_arn` into `objectstore/aws`'s variables file
+  (`terraform output -raw github_oidc_provider_arn` in
+  `workers-identity/aws`), and its `run_state_role_arn` into
+  `state/aws`'s.
 - **GitHub.** The maintainer's `gh` login, with the right to write the
   repository's environment secrets, and the environments
-  `managed-cloud-platform`, `object-storage-drivers` and
-  `key-encryption-keys`.
+  `managed-cloud-platform`, `object-storage-drivers`,
+  `key-encryption-keys` and `cloud-cleanup`.
 
 ## Entry point
 
@@ -92,9 +134,9 @@ variable, because the public repository's logs print variables and the
 values name the dedicated cloud accounts. `landing-zone` and `dns` write no
 secret; their outputs are the next roots' `terraform.tfvars`, read with
 `terraform output` by hand. `WORKERS_<CLOUD>_INPUTS` is assembled by
-hand from `workers-identity`'s bounds (see
-`test/terraform/cloud/README.md`): `--check`
-checks it, and `bootstrap` never writes it.
+hand from `workers-identity`'s bounds, in the format
+[provisioned-test-infrastructure.md](provisioned-test-infrastructure.md#inputs)
+gives: `--check` checks it, and `bootstrap` never writes it.
 
 `--check` applies nothing. It lists, per environment, the mapped and
 manual secrets the environment lacks, and exits 1 when any is missing.
@@ -112,7 +154,10 @@ These steps stay manual:
   only `sts:AssumeRole` and `sts:TagSession` on the dedicated AWS account's
   `OrganizationAccountAccessRole`, and its one access key in the
   maintainer's local profile;
-- the GitHub App of the VCS test organization;
+- the four test GitHub Apps, one for each platform hosting environment: the
+  `local-machine` one, which the `hosted-vcs-providers` environment holds
+  as `VCS_GITHUB_*`, and one each for `aws`, `azure` and `gcp`, which
+  step 6 creates;
 - the GitHub environments and their required reviewers.
 
 **1. The operator.** In the management account, as its administrator,
@@ -148,7 +193,7 @@ AWS_PROFILE=<management administrator> terraform init
 AWS_PROFILE=<management administrator> terraform plan -out=state.tfplan
 AWS_PROFILE=<management administrator> terraform apply state.tfplan
 rm backend_override.tf state.tfplan
-AWS_PROFILE=<management administrator> terraform init -migrate-state
+AWS_PROFILE=<management administrator> terraform init -migrate-state -backend-config=bucket=infraweave-lab-tfstate
 AWS_PROFILE=<management administrator> terraform plan
 rm terraform.tfstate terraform.tfstate.backup
 ```
@@ -162,7 +207,7 @@ exit 0, with no changes, before the local copy goes:
 
 ```sh
 cd test/terraform/cloud/<root>/<cloud>
-terraform init -migrate-state
+terraform init -migrate-state -backend-config=bucket=infraweave-lab-tfstate
 terraform plan -detailed-exitcode
 rm terraform.tfstate terraform.tfstate.backup
 ```
@@ -192,7 +237,16 @@ for b in main 'cloud-run/*'; do
 done
 ```
 
-`cloud-cleanup`, the reaper's environment, admits `main` alone.
+`cloud-cleanup`, the reaper's environment, admits `main` alone and has no
+reviewer, because the reaper runs unattended, which is why its identities
+can only delete:
+
+```sh
+gh api -X PUT repos/weaveplatform/infraweave/environments/cloud-cleanup \
+  -F 'deployment_branch_policy[protected_branches]=false' \
+  -F 'deployment_branch_policy[custom_branch_policies]=true'
+gh api -X POST repos/weaveplatform/infraweave/environments/cloud-cleanup/deployment-branch-policies -f name=main -f type=branch
+```
 
 **5. Applying and writing the secrets.** For each root, in order, with
 its credentials above:
@@ -203,11 +257,24 @@ infraweave-lab bootstrap budget-alerts/aws --directory ~/infraweave-lab-bootstra
 infraweave-lab bootstrap budget-alerts/azure --directory ~/infraweave-lab-bootstrap/budget-alerts-azure
 infraweave-lab bootstrap budget-alerts/gcp --directory ~/infraweave-lab-bootstrap/budget-alerts-gcp
 infraweave-lab bootstrap objectstore/aws  --directory ~/infraweave-lab-bootstrap/objectstore-aws
+AWS_PROFILE=<management administrator> infraweave-lab bootstrap state/aws --directory ~/infraweave-lab-bootstrap/state-aws
+AWS_PROFILE=infraweave-lab infraweave-lab bootstrap reaper-identity/aws --directory ~/infraweave-lab-bootstrap/reaper-identity-aws
 infraweave-lab bootstrap --check
 ```
 
 A root already applied plans no change, skips the prompt and writes the
-same secrets again. `--check` lists what is still missing, such as
+same secrets again.
+
+The run-state role admits only the CI role and the reaper, so no
+maintainer's credentials reach it, and its reach is proved from a CI job
+that assumes it, the reaper's workflow: the job writes and removes
+`runs/probe/x`, and listing `landing-zone/` and reading
+`state/aws/terraform.tfstate` are refused with `AccessDenied`. Until that
+workflow exists, the evidence is `aws iam simulate-principal-policy
+--policy-source-arn <run_state_role_arn>`, which evaluates the role's own
+policy and not the bucket's.
+
+`--check` lists what is still missing, such as
 `WORKERS_<CLOUD>_INPUTS`, which is set by hand with `gh secret set
 WORKERS_AWS_INPUTS --env managed-cloud-platform < inputs.json`.
 
@@ -216,11 +283,121 @@ WORKERS_AWS_INPUTS --env managed-cloud-platform < inputs.json`.
 `budget-alerts/azure` needs the same kind of `terraform.tfvars`: `subscription_id`, the dedicated subscription's `landing-zone/azure` `subscription_id` output, and `notification_emails`; `monthly_limit` is set there too when the subscription bills in another currency. Before the apply, `az account show --subscription <subscription_id> --query name` must name the dedicated infraweave subscription: the root applies into whatever subscription it is given. It writes no secret. Azure has no daily budget grain, so this monthly budget and the reaper are the Azure backstop.
 `budget-alerts/gcp` needs `billing_account` (the billing account's ID), `project_id` and `project_number` from `landing-zone/gcp`'s outputs, and the notification addresses (`notification_emails`, at most five) in its `terraform.tfvars`. The budget is created in the billing account, so the maintainer applies it with `roles/billing.costsManager` on that account. It writes no secret.
 
+Each `kek` root creates the CI identity of `key-encryption-keys`, so the
+maintainer re-runs the three after they change, each with its
+credentials above, and checks them:
+
+```sh
+infraweave-lab bootstrap kek/aws --directory ~/infraweave-lab-bootstrap/kek-aws
+infraweave-lab bootstrap kek/azure --directory ~/infraweave-lab-bootstrap/kek-azure
+infraweave-lab bootstrap kek/gcp --directory ~/infraweave-lab-bootstrap/kek-gcp
+for r in kek/aws kek/azure kek/gcp; do infraweave-lab bootstrap --check $r; done
+```
+
+`kek/aws` reads the account's GitHub OIDC provider, so it follows
+`workers-identity/aws`. The plans add the identities and their grants
+and change no key; the new secrets are `KEK_AWS_ROLE`,
+`KEK_AWS_REGION`, `KEK_AZURE_CLIENT_ID`, `KEK_AZURE_TENANT_ID`,
+`KEK_AZURE_SUBSCRIPTION_ID`, `KEK_GCP_WORKLOAD_IDENTITY_PROVIDER` and
+`KEK_GCP_SERVICE_ACCOUNT`, beside the `INFRAWEAVE_TEST_*` ones.
+
+`reaper-identity/azure` follows `dns/azure` and `workers-identity/azure`
+and needs the `cloud-cleanup` environment. Its `terraform.tfvars` takes
+`subscription_id`; `run_resource_group_names`, `workers-identity/azure`'s
+`resource_group_name` and `platform_resource_group_name`;
+`lab_dns_zone_id`, the resource ID of `dns/azure`'s zone
+(`az network dns zone show -g <resource group> -n <zone> --query id -o tsv`
+with `dns/azure`'s `dns_zone`); and `workers_resource_group_name` and
+`workers_location`, `workers-identity/azure`'s `resource_group_name` and
+`location`. The maintainer applies it signed in to the subscription as an
+Owner, since it creates role definitions and assignments:
+
+```sh
+infraweave-lab bootstrap reaper-identity/azure --directory ~/infraweave-lab-bootstrap/reaper-identity-azure
+infraweave-lab bootstrap --check reaper-identity/azure
+az role assignment list --assignee <REAPER_AZURE_CLIENT_ID> --all --query '[].{role:roleDefinitionName,scope:scope}' -o tsv
+```
+
+The last command lists `Reader` at the subscription, the delete role at
+each run resource group and the record role at the zone, and nothing
+else.
+
+`reaper-identity/gcp` follows `dns/gcp`, `workers-identity/gcp`,
+`objectstore/gcp` and `kek/gcp`. Its `terraform.tfvars` takes
+`project_id` and `project_number`, `landing-zone/gcp`'s outputs;
+`lab_dns_managed_zone`, `dns/gcp`'s `dns_managed_zone`; and
+`protected_bucket_names`, a list holding `objectstore/gcp`'s `bucket`.
+The maintainer applies it as a project owner:
+
+```sh
+infraweave-lab bootstrap reaper-identity/gcp --directory ~/infraweave-lab-bootstrap/reaper-identity-gcp
+infraweave-lab bootstrap --check reaper-identity/gcp
+gcloud kms keys versions destroy 1 --key signing --keyring infraweave-ci --location global \
+  --impersonate-service-account <REAPER_GCP_SERVICE_ACCOUNT>
+```
+
+The last command fails with `PERMISSION_DENIED`. Unlike the cloud
+environments' roots, this root admits no `cloud-run/*` branch: its
+provider's condition names `cloud-resource-reaper.yml` on
+`refs/heads/main` alone. Because the condition names the workflow file,
+renaming the file takes a re-apply of this root.
+
+**6. The test GitHub Apps.** Every cloud run clones its source repository
+through the test GitHub App of its hosting environment, and an App has one
+webhook URL, so each of `aws`, `azure` and `gcp` has its own App beside
+the `local-machine` one, which stays as it is; nothing is copied from it.
+For each of the three:
+
+1. In the test organization's settings (Developer settings → GitHub Apps →
+   New GitHub App), register an App owned by the organization, named for
+   its hosting environment, such as `infraweave-lab-aws` (no code reads
+   the name), with exactly the permissions, the event subscriptions and
+   the parked webhook URL of the `local-machine` App, read from that App's
+   settings page, and generate a private key.
+2. On a trusted machine, with the new App's ID in
+   `INFRAWEAVE_TEST_VCS_USER` and its private key in
+   `INFRAWEAVE_TEST_VCS_TOKEN`, derive the webhook secret and keep the
+   readiness value it prints:
+
+   ```sh
+   infraweave-lab app secret --secret-file <a file that does not exist>
+   ```
+
+3. Set the App's webhook secret to the file's content, then delete the
+   file.
+4. Install the App on the test organization with access to all
+   repositories: each run creates its own.
+5. In the environment `managed-cloud-platform`, write the App's four
+   secrets below, then, with the four values exported as
+   `LAB_GITHUB_APP_ID`, `LAB_GITHUB_APP_PRIVATE_KEY`,
+   `LAB_GITHUB_HOOK_READY` and `LAB_GITHUB_HOOK_PARKED_URL`, check that
+   `infraweave-lab app check` exits 0 and that
+   `infraweave-lab app restore --parked` reads the hook back as parked.
+
+Once, for all three, write the two shared secrets. All are secrets, never
+variables; `<CLOUD>` is `AWS`, `AZURE` or `GCP`, twelve per-cloud secrets
+and fourteen in all:
+
+| Secret in `managed-cloud-platform` | Holds | The run reads it as |
+|---|---|---|
+| `LAB_GITHUB_APP_ID_<CLOUD>` | the App's ID | `LAB_GITHUB_APP_ID` |
+| `LAB_GITHUB_APP_PRIVATE_KEY_<CLOUD>` | the App's private key | `LAB_GITHUB_APP_PRIVATE_KEY` |
+| `LAB_GITHUB_HOOK_READY_<CLOUD>` | the readiness value `app secret` printed | `LAB_GITHUB_HOOK_READY` |
+| `LAB_GITHUB_HOOK_PARKED_URL_<CLOUD>` | the App's parked webhook URL | `LAB_GITHUB_HOOK_PARKED_URL` |
+| `LAB_GITHUB_ORGANIZATION` | the test organization's login, shared by the four Apps | `LAB_GITHUB_ORGANIZATION` |
+| `LAB_GITHUB_ADMIN_TOKEN` | the token that creates and deletes run repositories, which is no App's credential | `LAB_GITHUB_ADMIN_TOKEN` |
+
+A run's job sets the four App variables from its own hosting
+environment's secrets, so the tool never chooses an App, and
+`infraweave-lab preflight` fails naming the App when one is not set up,
+not installed for every repository, or leased.
+
 **Destroying a root.** There is no destroy command. A maintainer
 destroys a root by hand, in the reverse of the order above:
 
 ```sh
 cd test/terraform/cloud/<root>/<cloud>
+terraform init -backend-config=bucket=infraweave-lab-tfstate
 terraform plan -destroy -out=destroy.tfplan
 terraform apply destroy.tfplan
 ```

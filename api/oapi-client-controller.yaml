@@ -6,6 +6,15 @@ generate:
   models: true
   client: true
 output-options:
+  # The default json and form templates write an optional nullable
+  # property that is nil as null; these omit it, as an unset optional
+  # property is left out of every body, like any other optional one.
+  struct-tags:
+    tags:
+      - name: json
+        template: "{{.FieldName}}{{if or .OmitEmpty .IsOptional}},omitempty{{end}}{{if .OmitZero}},omitzero{{end}}"
+      - name: form
+        template: "{{if .NeedsFormTag}}{{.FieldName}}{{if or .OmitEmpty .IsOptional}},omitempty{{end}}{{end}}"
   include-operation-ids:
     - apiKeyUser
     - id

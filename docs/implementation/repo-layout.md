@@ -100,6 +100,7 @@ infraweave/
 │   │   ├── image/                 infraweave-image: the bake wrapper, images.json, release binaries, smoke
 │   │   │                          tests, registry checks, manifests and the chart; runnerimage/ (recipes,
 │   │   │                          promotion, the upstream refresh) and cli/ (the command tree)
+│   │   ├── pythonallowlist/       the Python allowlist and the test that holds the tree to it
 │   │   └── docscheck/             links, report headers, decision statuses, plan structure ← internal/docscheck
 │   ├── kernel/                    value types shared by domain APIs; parsing only, no I/O
 │   │   ├── ids.go                 ULID, Slug, UUID (Flows)
@@ -386,14 +387,15 @@ every reference.
 | `test/terraform/dockerservices` | `test/terraform/local-docker-services` |
 | `test/terraform/vcs/<provider>` | `test/terraform/hosted-vcs-providers/<provider>`, with `bitbucket-cloud`, `bitbucket-data-center` and `azure-devops` |
 | `test/terraform/cloud/<role>/google` | `test/terraform/cloud/<role>/gcp`, with its state key and secrets |
-| `deploy/infraweave-image/build.py`, `deploy/images/imagectl.py`, `tools/runnerimages/` | `deploy/docker-bake.hcl`, `tools/infraweave-image` over `internal/devtools/image` |
 | `test/scim-compliance/` (the pip-installed client) | deleted; the client runs from a digest-pinned image |
-| `.github/workflows/vcs-lab.yml`, `scim-compliance.yml` | `vcs-provider-integration.yml`, `scim-protocol-compliance.yml` |
+| `.github/workflows/vcs-lab.yml` | `vcs-provider-integration.yml` |
+| `.github/workflows/scim-compliance.yml` | deleted; `scim-protocol-compliance` is a job of `quality-gate.yml` |
 | `.github/workflows/objectstore-cloud.yml` | `cloud-hosting-environments.yml`, with `cloud-resource-reaper.yml` beside it |
 
 Python remains only in `deploy/images/runner-ansible/**` and
-`deploy/images/tests/pulumi.py`, which run inside an image; a guard in the
-image tool's tests fails on any other Python file.
+`deploy/images/tests/pulumi.py`, which run inside an image;
+`internal/devtools/pythonallowlist` fails on any other Python file and on
+any line outside its allowlist that starts Python or pip.
 
 ### Package names in the decision records
 

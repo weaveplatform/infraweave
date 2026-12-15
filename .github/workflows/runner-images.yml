@@ -18,6 +18,9 @@ concurrency:
   group: runner-images-publish
   cancel-in-progress: false
 
+env:
+  GOWORK: 'off'
+
 jobs:
   catalog:
     if: >-
@@ -31,19 +34,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+      - name: Build infraweave-image
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-image" ./tools/infraweave-image
       - id: catalog
         run: |
-          echo "matrix=$(python3 deploy/images/imagectl.py matrix)" >> "$GITHUB_OUTPUT"
-          python3 - <<'PY'
-          import importlib.util, json, os, pathlib
-          spec = importlib.util.spec_from_file_location('imagectl', 'deploy/images/imagectl.py')
-          ctl = importlib.util.module_from_spec(spec)
-          spec.loader.exec_module(ctl)
-          path = pathlib.Path('deploy/images/images.lock.json')
-          reuse = path.exists() and all(e['recipe'] == ctl.recipe() for e in json.loads(path.read_text())['images'].values())
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-              output.write('reuse=' + str(reuse).lower() + '\n')
-          PY
+          echo "matrix=$("$RUNNER_TEMP/bin/infraweave-image" runner matrix)" >> "$GITHUB_OUTPUT"
+          echo "reuse=$("$RUNNER_TEMP/bin/infraweave-image" runner lock-reusable)" >> "$GITHUB_OUTPUT"
 
   build:
     needs: catalog
@@ -60,6 +62,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+      - name: Build infraweave-image
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-image" ./tools/infraweave-image
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Authenticate publisher
@@ -72,21 +82,19 @@ jobs:
           VERSION: ${{ matrix.version }}
           IMAGE_ID: ${{ matrix.id }}
         run: |
-          python3 deploy/images/imagectl.py build "$KIND" \
-            --platform linux/amd64,linux/arm64 --push \
-            --tag "ghcr.io/weaveplatform/infraweave-runner-$KIND:preview-$IMAGE_ID-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
-            --version "$VERSION" --metadata "$IMAGE_ID.json"
+          "$RUNNER_TEMP/bin/infraweave-image" bake "runner-$KIND" --push \
+            --tag "preview-$IMAGE_ID-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --runner-version "$VERSION" --images-file "$IMAGE_ID.json"
       - name: Execute both platform contracts (ARM64 emulated)
         env:
           KIND: ${{ matrix.kind }}
           VERSION: ${{ matrix.version }}
           IMAGE_ID: ${{ matrix.id }}
         run: |
-          digest=$(jq -r '.["containerimage.digest"]' "$IMAGE_ID.json")
-          ref="ghcr.io/weaveplatform/infraweave-runner-$KIND@$digest"
+          ref=$(jq -er --arg t "runner-$KIND" '.images[$t]' "$IMAGE_ID.json")
           for platform in linux/amd64 linux/arm64; do
             docker pull --platform "$platform" "$ref"
-            python3 deploy/images/imagectl.py smoke "$KIND" "$ref" --platform "$platform" --version "$VERSION"
+            "$RUNNER_TEMP/bin/infraweave-image" runner contract "$KIND" "$ref" --platform "$platform" --version "$VERSION"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -109,6 +117,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+      - name: Build infraweave-image
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-image" ./tools/infraweave-image
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Authenticate publisher
@@ -128,7 +144,7 @@ jobs:
           if [ "$REUSE" = true ]; then
             cp deploy/images/images.lock.json candidate-lock.json
           else
-            python3 deploy/images/imagectl.py record metadata --output candidate-lock.json
+            "$RUNNER_TEMP/bin/infraweave-image" runner record metadata --output candidate-lock.json
           fi
       - name: Verify public visibility, repository association and anonymous pulls
         env:
@@ -150,16 +166,7 @@ jobs:
             done
             [ "$public" = true ]
           done
-          python3 - <<'PY'
-          import importlib.util, json
-          spec = importlib.util.spec_from_file_location('imagectl', 'deploy/images/imagectl.py')
-          ctl = importlib.util.module_from_spec(spec)
-          spec.loader.exec_module(ctl)
-          for entry in list(json.load(open('candidate-lock.json'))['images'].values()) + json.load(open('candidate-lock.json')).get('releases', []):
-              ctl.attestations(entry['reference'], entry)
-              for platform in ctl.PLATFORMS:
-                  ctl.anonymous(entry['reference'], platform)
-          PY
+          "$RUNNER_TEMP/bin/infraweave-image" runner verify-candidate candidate-lock.json
       - name: Sign and verify exact indexes with this workflow's OIDC identity
         run: |
           identity="https://github.com/$GITHUB_REPOSITORY/.github/workflows/runner-images.yml@$GITHUB_REF"
@@ -169,10 +176,10 @@ jobs:
               --certificate-oidc-issuer https://token.actions.githubusercontent.com "$ref"
           done
       - name: Verify real GHCR promotion, duplicate and failure contracts
-        run: python3 tools/runnerimages/accept_promotion.py candidate-lock.json
+        run: '"$RUNNER_TEMP/bin/infraweave-image" runner accept-promotion candidate-lock.json'
       - name: Promote main's verified recipes without rebuilding
         if: github.ref == 'refs/heads/main'
-        run: python3 deploy/images/imagectl.py promote candidate-lock.json
+        run: '"$RUNNER_TEMP/bin/infraweave-image" runner promote candidate-lock.json'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: runner-images-lock
@@ -204,12 +211,12 @@ jobs:
           chmod 700 "$askpass"
           export GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0
           cp candidate-lock.json deploy/images/images.lock.json
-          python3 deploy/images/imagectl.py generate
+          "$RUNNER_TEMP/bin/infraweave-image" runner generate
           cat > /tmp/image-pins-body.md <<'EOF'
           Update product defaults and acceptance harnesses to the exact runner indexes that passed real tool execution on AMD64 and ARM64, anonymous GHCR pulls, SPDX/provenance checks and Sigstore signature verification.
 
           Build inputs remain unchanged. Required PR CI verifies application behavior against these images before this pin update can merge. Previous released digests remain available for rollback.
           EOF
-          bash tools/runnerimages/pr.sh deps/runner-image-pins \
+          "$RUNNER_TEMP/bin/infraweave-image" pull-request deps/runner-image-pins \
             'chore(images): update verified runner digest pins' /tmp/image-pins-body.md \
             deploy/images/images.lock.json internal/platform/runnerimages/images.gen.go

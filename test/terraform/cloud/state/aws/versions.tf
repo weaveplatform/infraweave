@@ -3,9 +3,10 @@ terraform {
 
   # The bucket this root creates holds its own state too. The first apply
   # runs on a local backend_override.tf, then init -migrate-state moves the
-  # state in (docs/testing/bootstrap.md, "Runbook").
+  # state in (docs/testing/bootstrap.md, "Runbook"). The bucket is named at
+  # init with -backend-config=bucket=<name>, as a backend block takes no
+  # variables.
   backend "s3" {
-    bucket       = "infraweave-lab-tfstate"
     key          = "state/aws/terraform.tfstate"
     region       = "eu-north-1"
     profile      = "infraweave-lab"

@@ -1,0 +1,71 @@
+# reaper-identity/gcp
+
+The Google Cloud identity of the cloud resource reaper: a service
+account, `infraweave-lab-reaper`, that only
+`.github/workflows/cloud-resource-reaper.yml` run from `main` in this
+repository's `cloud-cleanup` environment can impersonate. The workload
+identity pool `infraweave-reaper` has one provider, `github`, whose
+condition names the repository ID, the environment and the workflow on
+`refs/heads/main`, and no `cloud-run/*` branch. The service account admits
+the pool's tokens of that environment. Renaming the workflow file takes a
+re-apply of this root, since the condition names it.
+
+| Grant | Where | What it allows |
+|---|---|---|
+| `roles/cloudasset.viewer`, `roles/browser` | the project | the owner search (`gcloud asset search-all-resources`) and the project's metadata |
+| `infraweaveLabReaper` | the project | get, list and delete of GKE clusters, VPC networks, subnetworks and routers, the load balancer's parts, global addresses, Cloud Run services, Cloud SQL instances, Secret Manager secrets, Artifact Registry repositories, service accounts and custom roles; removing a network's peering; the operation reads a delete waits on |
+| `infraweaveLabReaperBuckets` | the project, except each bucket in `protected_bucket_names` | get, list and delete of buckets and their objects |
+| `infraweaveLabReaperKeys` | the project, except the key ring `protected_key_ring` | get and list of keys, and list and destroy of key versions |
+| `infraweaveLabReaperRecords` | the zone `lab_dns_managed_zone` | list and delete of record sets through a change; never the zone |
+
+No role holds a permission on workload identity pools or providers, the
+project, managed zones, service account keys or any IAM policy, and none
+holds a create or update permission but `dns.changes.create`, through
+which Cloud DNS deletes a record set.
+
+## Why the limit is the project and the names
+
+IAM conditions cannot test a resource's labels, and resource-name
+conditions exist for Cloud Storage and Cloud KMS but not for GKE, Cloud
+Run, IAM service accounts or custom roles. So the identity is limited by
+the dedicated project, the permission list, the two name exclusions and
+`infraweave-lab reap`'s own check of the owner label before every
+delete. Cloud KMS never deletes a key ring and keeps a destroyed key's
+record, so the reaper never counts a key ring or a key as remaining.
+
+The residual, the one-time resources in the project the roles can still
+delete:
+
+- `workers-identity/gcp`'s service accounts `infraweave-workers-ci`,
+  `infraweave-workers-node` and `infraweave-workers-platform`, and its
+  platform network `infraweave-workers-platform`, that network's
+  subnetwork, the global address `infraweave-workers-platform-services`
+  and the private services peering;
+- `objectstore/gcp`'s service accounts `objectstore-ci-writer` and
+  `objectstore-ci-deleter` and its custom roles
+  `infraweaveObjectstoreWriter` and `infraweaveObjectstoreDeleter`;
+- `kek/gcp`'s service account `infraweave-kek-ci`;
+- this root's own service account and custom roles.
+
+None of them carries the owner label, so `infraweave-lab reap` never
+deletes one; re-applying its root restores any of them.
+
+## Inputs
+
+`terraform.tfvars`, which stays out of the repository:
+
+| Variable | From |
+|---|---|
+| `project_id`, `project_number` | `landing-zone/gcp`'s outputs of those names |
+| `lab_dns_managed_zone` | `dns/gcp`'s `dns_managed_zone` |
+| `protected_bucket_names` | `[<objectstore/gcp's bucket>]` |
+
+Apply it as a project owner:
+
+```sh
+infraweave-lab bootstrap reaper-identity/gcp
+```
+
+It writes `REAPER_GCP_WORKLOAD_IDENTITY_PROVIDER`,
+`REAPER_GCP_SERVICE_ACCOUNT` and `REAPER_GCP_IDENTIFIERS` as secrets of
+`cloud-cleanup`.

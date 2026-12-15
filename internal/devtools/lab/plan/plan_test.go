@@ -457,7 +457,7 @@ func TestUnitPlanAbsencesFromTheReadMap(t *testing.T) {
 			dir, base := fixtureRepo(t)
 			c.change(t, dir)
 			maps := t.TempDir()
-			write(t, maps, "reads.json", `{"schema":3,"commit":"`+commit+`","reads":{}}`)
+			write(t, maps, "reads.json", `{"schema":4,"commit":"`+commit+`","reads":{}}`)
 			p, err := planner(t, dir).Plan(context.Background(), Settings{Base: base, Maps: maps, Format: FormatJSON})
 			if err != nil {
 				t.Fatal(err)
@@ -479,7 +479,7 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 		return dir
 	}
 	const commit = "0123456789abcdef0123456789abcdef01234567"
-	reads := `{"schema":3,"commit":"` + commit + `","reads":{}}`
+	reads := `{"schema":4,"commit":"` + commit + `","reads":{}}`
 	type setup func(t *testing.T, dir, base string) Settings
 	// pathCase changes name and leaves the module listable, so every
 	// section still fills.
@@ -505,11 +505,11 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 		"missing read map": {RuleMaps, func(t *testing.T, _, base string) Settings {
 			return Settings{Base: base, Maps: maps(t, "")}
 		}},
-		"read map of the schema with a feature map": {RuleMaps, func(t *testing.T, _, base string) Settings {
-			return Settings{Base: base, Maps: maps(t, strings.Replace(reads, `"schema":3`, `"schema":2`, 1))}
+		"read map of the schema without sources": {RuleMaps, func(t *testing.T, _, base string) Settings {
+			return Settings{Base: base, Maps: maps(t, strings.Replace(reads, `"schema":4`, `"schema":3`, 1))}
 		}},
 		"undecodable read map": {RuleMaps, func(t *testing.T, _, base string) Settings {
-			return Settings{Base: base, Maps: maps(t, `{"schema":3,`)}
+			return Settings{Base: base, Maps: maps(t, `{"schema":4,`)}
 		}},
 		"no maps to fetch": {RuleMaps, func(_ *testing.T, _, base string) Settings { return Settings{Base: base} }},
 		"unresolvable base": {RuleBase, func(t *testing.T, _, _ string) Settings {
@@ -654,7 +654,7 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 		"images:\n  nothing selected: no changed path is under deploy/images, deploy/infraweave-image or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl, or is linked by the server binary",
 		"\nfips: not selected: no changed path is in a package that imports a crypto/... or golang.org/x/crypto/... package\n",
 		"\ngo:\n  tests: selected\n    - changed internal/store/store.go in package example.com/fixture/internal/store\n",
-		"  workers: not selected: no changed path is under deploy/infraweave-image or deploy/helm or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl or deploy/images/images.lock.json or deploy/images/imagectl.py, or is linked by the server binary",
+		"  workers: not selected: no changed path is under deploy/infraweave-image or deploy/helm or tools/infraweave-image or internal/devtools/image, is deploy/docker-bake.hcl or deploy/images/images.lock.json, or is linked by the server binary",
 	} {
 		if !strings.Contains(buf.String(), line) {
 			t.Errorf("the text plan lacks %q:\n%s", line, buf.String())

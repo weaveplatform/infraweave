@@ -1,5 +1,6 @@
 # The @kubernetes-worker-execution scenarios against the Docker services and
 # the k3s cluster the local Terraform root applies on the runner.
+runTriggerCadence: pull-request
 target: process
 provisionedTestInfrastructure: local-k3s-cluster
 terraformRoots:

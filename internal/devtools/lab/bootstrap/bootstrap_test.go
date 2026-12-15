@@ -375,3 +375,28 @@ func TestUnitTheSettingsLoaderFailureEndsTheCommand(t *testing.T) {
 		t.Errorf("execute = %v", err)
 	}
 }
+
+// The backend blocks name no bucket, so init names it: the mapping's by
+// default, and the configured one in its place, which preflight checks too.
+func TestUnitBootstrapInitializesTheBackendWithTheStateBucket(t *testing.T) {
+	for bucket, settings := range map[string]bootstrap.Settings{
+		stateBucket:       {},
+		secondStateBucket: {StateBucket: secondStateBucket},
+	} {
+		h := newHarness(t)
+		h.aws.name, h.settings = bucket, settings
+		h.runner.applied = map[string]any{"id": "base-0123456789"}
+		if err := h.run(t, "base/aws\n", "base/aws"); err != nil {
+			t.Fatalf("bootstrap with bucket %s: %v", bucket, err)
+		}
+		var initArgs []string
+		for _, c := range h.runner.calls {
+			if c.path == terraformBin && c.args[1] == "init" {
+				initArgs = c.args
+			}
+		}
+		if !slices.Contains(initArgs, "-backend-config=bucket="+bucket) {
+			t.Errorf("init = %v, want -backend-config=bucket=%s", initArgs, bucket)
+		}
+	}
+}

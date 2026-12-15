@@ -1,4 +1,4 @@
-# Generated pins: deploy/images/imagectl.py generate reads versions.json.
+# Generated pins: infraweave-image runner generate renders them from versions.json.
 # /bin/tofu can be replaced by the launcher's read-only per-run tool mount.
 FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 ARG TARGETARCH

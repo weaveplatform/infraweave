@@ -1,9 +1,11 @@
 name: go | local-machine · vcs-provider-integration
 
 # Each night on main, every version control provider against its real
-# service, when something vcs-provider-integration covers changed since
-# the last nightly pass: a covered package, a @vcs-provider-integration
-# feature, the capability profile file or a provider's root. A dispatched
+# service, when an input of vcs-provider-integration changed since the
+# last nightly pass: infraweave-lab changed derives them from the
+# capability profile file, its providers' roots, the features it runs,
+# what its test binary, its provisioned test infrastructure and the
+# shipped binaries link, and what main recorded it reading. A dispatched
 # run always runs. Each version control provider is one leg calling
 # infraweave-lab run --hosting-environment local-machine
 # --capability-profile vcs-provider-integration --version-control-provider
@@ -90,21 +92,65 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/bin/infraweave-lab" changed --workflow vcs-provider-integration.yml --job 'local-machine · vcs-provider-integration' \
-            --packages ./internal/vcs/... --packages ./internal/devtools/lab/hostedvcsproviders/... \
-            --packages ./test/acceptance/internal/steps/vcs/... --packages ./test/lab/vcslive/... \
-            --paths test/acceptance/features/vcs/,test/lab/hosting-environments/local-machine/vcs-provider-integration.yaml,test/terraform/hosted-vcs-providers/ \
+            --hosting-environment local-machine --capability-profile vcs-provider-integration \
             --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # One leg per version control provider the hosted-vcs-providers registry
-  # lists; its name is its @version-control-provider: tag's suffix.
+  # The provider job's matrix: one leg per version control provider the
+  # registry holds, optional as the capability profile file lists it. It
+  # reads no secret, so it names no environment.
+  matrix:
+    name: version control providers
+    needs: [changed]
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      providers: ${{ steps.matrix.outputs.providers }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      - name: Print the version control providers' matrix
+        id: matrix
+        run: |
+          set -euo pipefail
+          providers=$("$RUNNER_TEMP/bin/infraweave-lab" matrix version-control-providers \
+            --hosting-environment local-machine --capability-profile vcs-provider-integration)
+          echo "providers=$providers" | tee -a "$GITHUB_OUTPUT"
+
+  # One leg per version control provider of the matrix job; its name is
+  # its @version-control-provider: tag's suffix. An optional provider's
+  # failure leaves the run green.
   vcs-provider-integration:
     name: 'local-machine · vcs-provider-integration · version-control-provider=${{ matrix.versionControlProvider }}'
-    needs: [changed]
+    needs: [changed, matrix]
     if: needs.changed.outputs.run == 'true'
     strategy:
       fail-fast: false
-      matrix:
-        versionControlProvider: [github, gitlab, bitbucket-cloud, azure-devops, bitbucket-data-center]
+      matrix: ${{ fromJSON(needs.matrix.outputs.providers) }}
+    continue-on-error: ${{ matrix.optional }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     # The environment's branch rule admits only main.
@@ -201,6 +247,28 @@ jobs:
             !${{ env.RUN_DIRECTORY }}/provider/*-token.json
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Record tested revision
+        if: always()
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/validation"
+          jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
+            --arg checkout "$(git rev-parse HEAD)" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            '{head:$head,base:$base,checkout:$checkout,tree:$tree,run:$run,attempt:$attempt}' \
+            > "$RUNNER_TEMP/validation/revision.json"
+
+      - name: Upload tested revision
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: validation-local-machine-vcs-provider-integration-${{ matrix.versionControlProvider }}
+          path: ${{ runner.temp }}/validation/revision.json
+          retention-days: 7
 
       - name: Upload the run's coverage
         if: steps.run.outcome == 'success'

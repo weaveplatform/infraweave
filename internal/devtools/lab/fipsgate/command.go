@@ -162,7 +162,7 @@ func newCheck(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Comma
 		"Default: none; it is required.\n"+
 		"When: always: where the fips-result-* artifacts were downloaded.")
 	cmd.Flags().String("matrix", "", "FIPS matrix the plan selected.\n"+
-		"Values: the JSON infraweave-lab matrix --fips prints.\n"+
+		"Values: the JSON infraweave-lab matrix parallel-job-partitions --fips prints.\n"+
 		"Default: none; it is required.\n"+
 		"When: always.")
 	cmd.Flags().Bool("unit", true, "Whether the plan selected unit packages, so fips-unit ran.\n"+

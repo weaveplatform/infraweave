@@ -96,7 +96,7 @@ Listeners:
 | Release archives | `infraweave` for `linux`, `darwin` and `windows` on `amd64` and `arm64` (the Makefile's `PLATFORMS`), `SHA256SUMS`, a Sigstore bundle per file | GitHub release assets |
 | Server image | `infraweave` built with `GOFIPS140=certified` at `/usr/local/bin/infraweave` on the worker image's base, `gcr.io/distroless/static-debian13:nonroot` pinned by digest, whose system CA roots verify TLS to the database and cloud services; user `65532`, read-only root file system, no shell; `ENTRYPOINT ["/usr/local/bin/infraweave", "all"]`, so a single-node deployment passes only `--config`, and a deployment of `serve` and `scheduler` apart, such as the `infraweave` chart's, replaces the entrypoint per process mode; exposes `server.listen`'s and `server.admin_listen`'s defaults, 8080 and 9090; built from `deploy/docker-bake.hcl` with the worker image's binaries | `ghcr.io/weaveplatform/infraweave:<version>`, multi-arch |
 | Worker image | `infraweave` built with `GOFIPS140=certified` at `/usr/local/bin/infraweave` on `gcr.io/distroless/static-debian13:nonroot` pinned by digest, user `1983`, no shell; the worker controller's image and each run Pod's bootstrap image, built from `deploy/docker-bake.hcl` | `ghcr.io/weaveplatform/infraweave-worker:<version>`, multi-arch |
-| Runner images | Built from the repository's runner image definitions under `deploy/images/`, one per vendor, whose contents decision 0008 defines: the tools a phase's shell needs and pinned verified Terraform/OpenTofu CLIs. The application and acceptance harness consume the same published immutable digests; explicit requested versions retain signed verified acquisition and read-only overrides (0016) | `ghcr.io/weaveplatform/infraweave-runner-<vendor>:<version>` |
+| Runner images | Built from the repository's runner image definitions under `deploy/images/` as the `runner-<kind>` targets of `deploy/docker-bake.hcl`, one per vendor, whose contents decision 0008 defines: the tools a phase's shell needs and pinned verified Terraform/OpenTofu CLIs. `infraweave-image runner` records, verifies and promotes them. The application and acceptance harness consume the same published immutable digests; explicit requested versions retain signed verified acquisition and read-only overrides (0016) | `ghcr.io/weaveplatform/infraweave-runner-<vendor>:<version>` |
 | First-party Flows apps | One OCI image per app version, a Go program on `pkg/flows/appsdk` that serves the `App` service ([0018](0018-flows-runtime.md)) | Multi-arch images under `ghcr.io/weaveplatform`, listed in infraweave's first-party app registry |
 | Helm chart | `infraweave` (`serve` and `scheduler`) and `infraweave-workers` (`infraweave worker-controller`) | `oci://ghcr.io/weaveplatform/charts/<chart>:<version>` |
 | Terraform modules | `deploy/terraform/modules/<cloud>` (see reference deployments) | Git source in this repository at the release tag |
@@ -116,7 +116,17 @@ Listeners:
   `server-image.yml` on `main`, which `release-please.yml` also calls; the
   release's `server-image.json` asset records its digest, platforms,
   entrypoint, ports and the binaries' SHA-256, and is what a deployment pins
-  its image from.
+  its image from. A publication of either workflow without a version, a
+  dispatch or a call from another workflow of this repository on `main` or a
+  `cloud-run/*` branch, publishes a preview of the commit its run is on and
+  also each image's `-cover` twin, `<repository>:<version>-cover`, whose
+  binaries are instrumented for coverage, for test deployments that collect
+  coverage; the run's artifact holds `images.json`, which names both by
+  digest. Each publication is signed with its workflow's identity at its
+  run's ref, so releases and `main`'s previews keep the
+  `…@refs/heads/main` identity, and a branch preview carries its branch's,
+  which its contract records and which never verifies as `main`. A release
+  publishes no instrumented image.
 - **Versioning.** release-please produces one version for the binary, the
   application image, both charts, the modules and the compose file. Runner
   environments release independently when their upstream tools, base or packages

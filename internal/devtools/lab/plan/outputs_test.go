@@ -12,16 +12,15 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-func placement(t *testing.T) *capabilityprofile.Placement {
+func embedded(t *testing.T) *capabilityprofile.Catalog {
 	t.Helper()
 	c, err := capabilityprofile.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c.Placement()
+	return c
 }
 
 func selects(names ...string) []Entry {
@@ -47,7 +46,7 @@ func nothingPlan() *Plan {
 
 func values(t *testing.T, p *Plan) map[string]string {
 	t.Helper()
-	outs, err := p.Outputs(placement(t))
+	outs, err := p.Outputs(embedded(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,13 +125,16 @@ func TestUnitOutputsFollowTheContract(t *testing.T) {
 }
 
 func TestUnitOutputsOfAPlanSelectingEverythingAreAllTrueAndComplete(t *testing.T) {
-	parts := placement(t)
+	parts := embedded(t).Placement()
 	p := nothingPlan()
 	p.Everything = &Everything{Rule: RulePath, Detail: "go.mod changed"}
 	for _, q := range parts.ParallelJobPartitions {
 		p.Features.ParallelJobPartitions = append(p.Features.ParallelJobPartitions, Entry{Name: q.Name})
 	}
-	p.CapabilityProfiles.Entries = selects("local-machine/policy-workflows", "local-machine/kubernetes-worker-execution", "local-machine/deployed-server-journeys")
+	p.CapabilityProfiles.Entries = selects(
+		"local-machine/policy-workflows", "local-machine/kubernetes-worker-execution", "local-machine/deployed-server-journeys",
+		"local-machine/scim-protocol-compliance",
+	)
 	p.Images.Entries = selects(RunnerImages, ServerImage)
 	p.FIPS = Verdict{Selected: true}
 	for _, j := range GoJobs {
@@ -165,8 +167,12 @@ func TestUnitOutputsOfAPlanSelectingEverythingAreAllTrueAndComplete(t *testing.T
 		!strings.HasPrefix(got["fips-parallel-job-partitions"], `{"include":[{"shard":"go-acceptance-packages"`) {
 		t.Errorf("fips-parallel-job-partitions lists %d shards: %s", n, got["fips-parallel-job-partitions"])
 	}
-	if want := `{"include":[{"suite":"local-machine/policy-workflows","capabilityProfile":"policy-workflows"},` +
-		`{"suite":"local-machine/kubernetes-worker-execution","capabilityProfile":"kubernetes-worker-execution"}]}`; got["capability-profiles"] != want {
+	if want := `{"include":[{"capabilityProfile":"kubernetes-worker-execution","hostingEnvironment":"local-machine",` +
+		`"provisionedTestInfrastructure":"local-k3s-cluster","timeout":30},` +
+		`{"capabilityProfile":"policy-workflows","hostingEnvironment":"local-machine",` +
+		`"provisionedTestInfrastructure":"local-docker-services","timeout":30},` +
+		`{"capabilityProfile":"scim-protocol-compliance","hostingEnvironment":"local-machine",` +
+		`"provisionedTestInfrastructure":"local-testcontainers","timeout":30}]}`; got["capability-profiles"] != want {
 		t.Errorf("capability-profiles = %s, want %s", got["capability-profiles"], want)
 	}
 	for job, ok := range skippable(t, got["skippable"]) {
@@ -180,7 +186,7 @@ func TestUnitOutputsRefuseAGateJobWithNoOutput(t *testing.T) {
 	old := GateJobs
 	t.Cleanup(func() { GateJobs = old })
 	GateJobs = append(slices.Clone(old), GateJob{"cloud-controls", "no-such-output"})
-	if _, err := nothingPlan().Outputs(placement(t)); err == nil {
+	if _, err := nothingPlan().Outputs(embedded(t)); err == nil {
 		t.Error("a gate job reading an output the plan does not write passed")
 	}
 }
@@ -205,7 +211,7 @@ func TestUnitGitHubSummaryPrintsEverySection(t *testing.T) {
 	p.CapabilityProfiles.Entries = selects("local-machine/deployed-server-journeys")
 	p.Images.Entries = selects(ServerImage)
 	p.Go.Lint = Verdict{Selected: true, Reasons: []string{"changed"}}
-	outs, err := p.Outputs(placement(t))
+	outs, err := p.Outputs(embedded(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,18 +273,6 @@ func TestUnitGateExpressionNamesEveryGateJob(t *testing.T) {
 	}
 	if n := strings.Count(expr, " && "); n < len(GateJobs)-1 {
 		t.Errorf("%d joins for %d jobs", n, len(GateJobs))
-	}
-}
-
-// The workflow test reads this copy because test/ may not import
-// internal/devtools.
-func TestUnitGateExpressionMatchesTheCheckedInCopy(t *testing.T) {
-	raw, err := repofiles.Read(t, "test/acceptance/testdata/gate-expression.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.TrimSuffix(string(raw), "\n"); got != GateExpression() {
-		t.Errorf("test/acceptance/testdata/gate-expression.txt is\n%s\nwant\n%s", got, GateExpression())
 	}
 }
 

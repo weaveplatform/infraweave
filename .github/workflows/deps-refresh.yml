@@ -98,6 +98,15 @@ jobs:
               go get "$pin"
             done
           fi
+          # kube-openapi tags no releases, so go get -u takes its newest
+          # commit, which can move to a structured-merge-diff major that the
+          # Kubernetes release does not build against. The commit
+          # k8s.io/apimachinery requires is the one each Kubernetes release
+          # is tested with.
+          openapi=$(go mod graph | awk '$1 ~ /^k8s\.io\/apimachinery@/ && $2 ~ /^k8s\.io\/kube-openapi@/ { sub(/.*@/, "", $2); print $2; exit }')
+          if [ -n "$openapi" ]; then
+            go get "k8s.io/kube-openapi@$openapi"
+          fi
           go mod tidy
           gh api repos/golangci/golangci-lint/releases/latest -q .tag_name > .github/golangci-lint-version
           oapi=$(gh api repos/oapi-codegen/oapi-codegen/releases/latest -q .tag_name)
@@ -107,10 +116,12 @@ jobs:
           git status --short
 
       - name: Move the acceptance images to their newest releases
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # pin <image> <Docker Hub repository> <release tag pattern> [tag
-          # prefix] rewrites the pins of the image whose tag starts with the
+          # prefix] [pages] rewrites the pins of the image whose tag starts with the
           # prefix to the newest tag matching the pattern, at the digest of
           # its multi-platform index so the pin pulls on any host.
           # PostgreSQL keeps one pin per major: 18, the version floor that
@@ -118,19 +129,36 @@ jobs:
           # test refuses, and 19, the next major the postgres-next job runs.
           # The prefix, without its backslashes, also filters the tag listing
           # by name, since a major's tags can be older than the 100 most
-          # recently updated.
+          # recently updated. A repository that republishes every release
+          # under several variant suffixes (atlassian/bitbucket) buries its
+          # plain release tags past the first page, so pin takes a page
+          # count as its fifth argument; Docker Hub refuses pages past the
+          # thousandth tag, so the count stays at 10 or below.
           # ref: decision 0005
           tags() {
-            curl -fsS "https://hub.docker.com/v2/repositories/$1/tags?page_size=100&ordering=last_updated&name=${2//\\/}" \
-              | jq -r '.results[].name'
+            local page
+            for ((page = 1; page <= ${3:-1}; page++)); do
+              curl -fsS "https://hub.docker.com/v2/repositories/$1/tags?page_size=100&ordering=last_updated&name=${2//\\/}&page=$page" \
+                | jq -r '.results[].name' || break
+            done
           }
-          # repin <image> <tag> [tag prefix] moves the pin to tag.
+          # repin <image> <tag> [tag prefix] [query] moves the pin to tag; query
+          # says what produced the tag. An empty tag reaches docker as "image:" and fails with "invalid reference
+          # format" without naming the image, so it is refused here.
           repin() {
+            if [ -z "$2" ]; then
+              echo "ERROR: no newest tag found for $1: ${4:-its release lookup} returned none" >&2
+              exit 1
+            fi
             digest=$(docker buildx imagetools inspect "$1:$2" --format '{{json .Manifest}}' | jq -r .digest)
+            if [ -z "$digest" ] || [ "$digest" = null ]; then
+              echo "ERROR: no digest found for $1:$2: docker buildx imagetools inspect returned none" >&2
+              exit 1
+            fi
             sed -i -E "s#\"$1:${3:-}[^@\"]*@sha256:[0-9a-f]{64}\"#\"$1:$2@$digest\"#" test/deps/images.go
           }
           pin() {
-            repin "$1" "$(tags "$2" "${4:-}" | grep -E "$3" | sort -V | tail -1)" "${4:-}"
+            repin "$1" "$(tags "$2" "${4:-}" "${5:-}" | grep -E "$3" | sort -V | tail -1)" "${4:-}" "Docker Hub $2 tags matching $3"
           }
           pin postgres library/postgres '^18\.[0-9]+$' '18\.'
           pin postgres library/postgres '^17\.[0-9]+$' '17\.'
@@ -148,22 +176,23 @@ jobs:
           pin hashicorp/vault hashicorp/vault '^[0-9]+\.[0-9]+\.[0-9]+$'
           pin motoserver/moto motoserver/moto '^[0-9]+\.[0-9]+\.[0-9]+$'
           pin gitea/gitea gitea/gitea '^[0-9]+\.[0-9]+\.[0-9]+$'
-          pin atlassian/bitbucket atlassian/bitbucket '^[0-9]+\.[0-9]+\.[0-9]+$'
+          pin atlassian/bitbucket atlassian/bitbucket '^[0-9]+\.[0-9]+\.[0-9]+$' '' 10
           pin gitlab/gitlab-ce gitlab/gitlab-ce '^[0-9]+\.[0-9]+\.[0-9]+-ce\.0$'
-          repin ghcr.io/navikt/mock-oauth2-server "$(gh api repos/navikt/mock-oauth2-server/releases/latest -q .tag_name)"
-          repin ghcr.io/dexidp/dex "$(gh api repos/dexidp/dex/releases/latest -q .tag_name)"
+          repin ghcr.io/navikt/mock-oauth2-server "$(gh api repos/navikt/mock-oauth2-server/releases/latest -q .tag_name)" "" "releases/latest of navikt/mock-oauth2-server"
+          repin ghcr.io/dexidp/dex "$(gh api repos/dexidp/dex/releases/latest -q .tag_name)" "" "releases/latest of dexidp/dex"
+          repin ghcr.io/python-scim/scim2-cli "$(gh api repos/python-scim/scim2-cli/releases/latest -q .tag_name)" "" "releases/latest of python-scim/scim2-cli"
           k3s=$(gh api repos/k3s-io/k3s/releases/latest -q .tag_name)
-          repin rancher/k3s "${k3s/+/-}"
+          repin rancher/k3s "${k3s/+/-}" "" "releases/latest of k3s-io/k3s"
           # Azurite publishes to the Microsoft Artifact Registry, not
           # Docker Hub.
           repin mcr.microsoft.com/azure-storage/azurite "$(curl -fsS https://mcr.microsoft.com/v2/azure-storage/azurite/tags/list \
-            | jq -r '.tags[]' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+            | jq -r '.tags[]' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)" "" "mcr.microsoft.com azurite tags/list"
           # Spacelift's official GHCR backup publishes the same weekly release
           # images without ECR Public's anonymous data allowance on shared CI.
           ghcr=$(curl -fsS "https://ghcr.io/token?service=ghcr.io&scope=repository:spacelift-io/runner-terraform:pull" | jq -r .token)
           repin ghcr.io/spacelift-io/runner-terraform "$(curl -fsS -H "Authorization: Bearer $ghcr" \
             "https://ghcr.io/v2/spacelift-io/runner-terraform/tags/list?n=1000" \
-            | jq -r '.tags[]' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+_[0-9]{8}$' | sort -V | tail -1)"
+            | jq -r '.tags[]' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+_[0-9]{8}$' | sort -V | tail -1)" "" "ghcr.io spacelift-io/runner-terraform tags/list"
           git diff --stat test/deps/images.go
 
       - name: Move the acceptance tools to their newest releases
@@ -233,6 +262,12 @@ jobs:
             tool OpenTofuPrevious 'tofu_{version}_linux_{arch}.zip' "$previous_tofu" \
               "https://github.com/opentofu/opentofu/releases/download/v$previous_tofu/tofu_${previous_tofu}_SHA256SUMS"
           fi
+
+      # A new oapi-codegen, module or tool changes what make generate writes,
+      # and the gate's generated-code check refuses a refresh PR that leaves
+      # the committed output stale.
+      - name: Regenerate the generated code
+        run: make generate
 
       - name: Open or update the refresh PR
         env:

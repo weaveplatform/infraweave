@@ -43,7 +43,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			if err != nil {
 				return err
 			}
-			d, err := Decide(cmd.Context(), s, t)
+			d, err := Run(cmd.Context(), s, t)
 			if err != nil {
 				return err
 			}
@@ -53,7 +53,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			if s.Output == "" {
 				return nil
 			}
-			return appendOutput(s.Output, d)
+			return appendOutput(s.Output, s.Key, d)
 		},
 	}
 	cmd.Flags().String("workflow", "", "Workflow file whose runs hold the job's passes.\n"+
@@ -64,6 +64,18 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		"Values: a job's name; a matrix job's legs, named it, a space and more, count as it.\n"+
 		"Default: none; required.\n"+
 		"When: always.")
+	cmd.Flags().String("hosting-environment", "", "Hosting environment of the capability profile whose inputs the job covers.\n"+
+		"Values: local-machine, aws, azure or gcp.\n"+
+		"Default: none.\n"+
+		"When: with --capability-profile, for a scheduled run of a catalogue capability profile.")
+	cmd.Flags().String("capability-profile", "", "Capability profile whose inputs the job covers, derived from its files, its\n"+
+		"Terraform roots and the local modules they name, the feature files it runs, what\n"+
+		"its test binary, its provisioned test infrastructure and the shipped binaries\n"+
+		"link, and what its test binary read on main.\n"+
+		"Values: a capability profile of --hosting-environment.\n"+
+		"Default: none.\n"+
+		"When: with --hosting-environment; --packages, --paths and\n"+
+		"--parallel-job-partitions are refused beside it.")
 	cmd.Flags().StringSlice("packages", nil, "go list patterns whose main-module dependencies, tests included, the job covers.\n"+
 		"Values: patterns, comma-separated or repeated, such as ./internal/.../pg; a change\n"+
 		"to a source, test or embedded file, a Go file of their directories, their testdata,\n"+
@@ -86,10 +98,14 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		"Default: none.\n"+
 		"When: for a job that reads the network, such as the release indexes\n"+
 		"vendors-upstream reads; its run uploads the file as inputs-<job>.")
-	cmd.Flags().String("output", "", "File the decision is appended to as run=<true|false> and last-pass=<commit>.\n"+
+	cmd.Flags().String("output", "", "File the decision is appended to as <key>=<true|false> and last-pass=<commit>.\n"+
 		"Values: a path.\n"+
 		"Default: none; only the Markdown line prints.\n"+
 		"When: in Actions, as \"$GITHUB_OUTPUT\".")
+	cmd.Flags().String("key", "", "Output name the decision is appended to --output under.\n"+
+		"Values: a GitHub Actions output name.\n"+
+		"Default: run.\n"+
+		"When: when one step writes several decisions.")
 	return cmd
 }
 
@@ -108,8 +124,12 @@ func Write(w io.Writer, job string, d Decision) error {
 	return err //nolint:wrapcheck // a write to the command's output
 }
 
-// appendOutput appends d to file in GITHUB_OUTPUT's name=value form.
-func appendOutput(file string, d Decision) error {
+// appendOutput appends d to file in GITHUB_OUTPUT's name=value form,
+// the decision under key.
+func appendOutput(file, key string, d Decision) error {
+	if key == "" {
+		key = DefaultKey
+	}
 	pass := ""
 	if d.Pass != nil {
 		pass = d.Pass.Commit
@@ -118,7 +138,7 @@ func appendOutput(file string, d Decision) error {
 	if err != nil {
 		return fmt.Errorf("output: %w", err)
 	}
-	_, werr := fmt.Fprintf(f, "run=%t\nlast-pass=%s\n", d.Run, pass)
+	_, werr := fmt.Fprintf(f, "%s=%t\nlast-pass=%s\n", key, d.Run, pass)
 	if err := f.Close(); werr == nil && err != nil {
 		werr = err
 	}

@@ -1,0 +1,10 @@
+capabilityProfileTags:
+  - name: providers
+    tags: ["@providers"]
+parallelJobPartitions:
+  - name: core
+    tags: ["@core"]
+  - name: runs
+    tags: ["@runs"]
+fallbackParallelJobPartition: core
+nonPlacingTags: {prefixes: [], tags: []}

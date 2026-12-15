@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -48,11 +49,34 @@ func TestUnitCallLogNamesStalledAndFailedCalls(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			l := newLab(t)
 			var out callLines
-			gl := gitlab.New(gitlab.Options{RootCAs: l.srv.Pool(), Log: slog.New(slog.NewTextHandler(&out, nil))})
-			l.fake.Fail(c.fault, time.Hour)
-			ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+			log := slog.New(slog.NewTextHandler(&out, nil))
+			entered := make(chan struct{})
+			var gl *gitlab.Provider
+			if c.fault == gitlabfake.Hang {
+				gl = gitlab.NewOver(calllog.Transport{Provider: "GITLAB", Log: log, Next: &stall{entered: entered}})
+			} else {
+				gl = gitlab.New(gitlab.Options{RootCAs: l.srv.Pool(), Log: log})
+			}
+			if c.fault != gitlabfake.Hang {
+				l.fake.Fail(c.fault, time.Hour)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			_, _ = gl.ResolveRef(ctx, l.repo.Repo, "main")
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				_, _ = gl.ResolveRef(ctx, l.repo.Repo, "main")
+			}()
+			// The caller gives up once its request is inside the call log's
+			// transport, which then holds it until the caller's context ends.
+			if c.fault == gitlabfake.Hang {
+				select {
+				case <-entered:
+				case <-done:
+				}
+				cancel()
+			}
+			<-done
 			got := out.String()
 			if c.want == "" {
 				if got != "" {
@@ -69,4 +93,17 @@ func TestUnitCallLogNamesStalledAndFailedCalls(t *testing.T) {
 			}
 		})
 	}
+}
+
+// stall is a transport that answers nothing: it signals that a request
+// reached it and returns when the request's context ends.
+type stall struct {
+	once    sync.Once
+	entered chan struct{}
+}
+
+func (s *stall) RoundTrip(r *http.Request) (*http.Response, error) {
+	s.once.Do(func() { close(s.entered) })
+	<-r.Context().Done()
+	return nil, r.Context().Err()
 }
