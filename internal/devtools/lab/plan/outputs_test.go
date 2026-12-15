@@ -41,7 +41,10 @@ func nothingPlan() *Plan {
 			Lint: Verdict{Reasons: reasons, Reason: "no input"}, Workers: Verdict{Reasons: reasons, Reason: "no input"},
 		},
 		Features: FeaturesSection{ParallelJobPartitions: []Entry{}, Reason: "no feature"},
-		Checks:   Checks{Workflows: Verdict{Reasons: reasons, Reason: "no workflow"}},
+		Checks: Checks{
+			Workflows: Verdict{Reasons: reasons, Reason: "no workflow"}, Reference: Verdict{Reasons: reasons, Reason: "no reference"},
+			Generated: Verdict{Reasons: reasons, Reason: "no generated input"},
+		},
 	}
 }
 
@@ -94,7 +97,7 @@ func TestUnitOutputsFollowTheContract(t *testing.T) {
 		"capability-profiles": `{"include":[]}`, "capability-profiles-any": "false", "deployed-server-journeys": "false",
 		"runner-images": "false", "server-image": "false",
 		"go-tests": "true", "go-build": "false", "go-lint": "false", "go-workers": "false",
-		"workflows": "false",
+		"workflows": "false", "reference": "false", "generated": "false",
 	} {
 		if got[name] != want {
 			t.Errorf("%s = %q, want %q", name, got[name], want)
@@ -104,7 +107,7 @@ func TestUnitOutputsFollowTheContract(t *testing.T) {
 		t.Error("a shard lists features")
 	}
 	s := skippable(t, got["skippable"])
-	for job, want := range map[string]bool{"unit": false, "go-acceptance-packages": false, "product-feature-acceptance": false, "lint": true, "workflows": true, "parity": true, "images": true} {
+	for job, want := range map[string]bool{"unit": false, "go-acceptance-packages": false, "product-feature-acceptance": false, "lint": true, "workflows": true, "reference": true, "generated": true, "parity": true, "images": true} {
 		if s[job] != want {
 			t.Errorf("skippable[%s] = %v, want %v", job, s[job], want)
 		}
@@ -142,11 +145,14 @@ func TestUnitOutputsOfAPlanSelectingEverythingAreAllTrueAndComplete(t *testing.T
 	for _, j := range GoJobs {
 		p.Go.Job(j).Selected = true
 	}
-	p.Checks.Workflows.Selected = true
+	for _, c := range CheckNames {
+		p.Checks.Check(c).Selected = true
+	}
 	got := values(t, p)
 	for _, name := range []string{
 		"everything", "parallel-job-partitions-any", "fips", "fips-parallel-job-partitions-any", "capability-profiles-any",
 		"deployed-server-journeys", "runner-images", "server-image", "go-tests", "go-build", "go-lint", "go-workers", "workflows",
+		"reference", "generated",
 	} {
 		if got[name] != "true" {
 			t.Errorf("%s = %q, want true", name, got[name])
@@ -230,6 +236,7 @@ func TestUnitGitHubSummaryPrintsEverySection(t *testing.T) {
 		"| deployed-server-journeys | true |\n",
 		"| go tests | not selected: no input |\n", "| go lint | selected |\n", "| go workers | not selected: no input |\n",
 		"| check workflows | not selected: no workflow |\n",
+		"| check reference | not selected: no reference |\n", "| check generated | not selected: no generated input |\n",
 	} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("the summary lacks %q:\n%s", want, b.String())

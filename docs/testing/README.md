@@ -257,6 +257,25 @@ runs the same command locally.
   `.github/actions/`. A workflow other than the gate workflow, and an
   action the gate workflow does not use, select that check and, through
   the read map, the Go tests of the packages that read the file.
+  `check:reference`, `make verify-reference` in the `reference` job, runs
+  for a change under `api/`, `docs/data/`, `docs/research/reference/` or
+  `internal/access/api/`, under `tools/specref/`, or to a package
+  `tools/specref` links. `check:generated`, `make verify-generate` in the
+  `generated` job, runs for a change to what `make generate` reads or
+  writes: under `api/`, `docs/data/`, `internal/platform/gen/`,
+  `internal/agent/wire/`, `pkg/client/` or
+  `internal/platform/runnerimages/`; `docs/implementation/tiers.md`,
+  `internal/features/catalogue.gen.go`, `internal/access/api/actions.yaml`
+  and `actions.gen.go`; the worker chart's `crds/workerpools.yaml`,
+  `values.yaml` and `values.schema.json`; and `deploy/images/versions.json`,
+  `images.lock.json`, `runner-ansible/requirements.lock` and each runner
+  image's `Dockerfile`; and for a change under, or to a package linked by,
+  one of the generators `make generate` and `make bundle` run
+  (`tools/openapi-bundle`, `tools/stubgen`, `tools/specref`,
+  `tools/dataview`, `tools/workerchart`, `tools/infraweave-image`).
+  `oapi-codegen`'s version is in the `Makefile`, which selects everything.
+  Tests in `internal/devtools/lab/plan` hold the lists to the `Makefile`'s
+  recipes, to `specref`'s products and to the tree.
 - **Non-Go files.** Tests read repository files only through
   `test/repofiles` (see [go-unit-tests.md](go-unit-tests.md#repository-reads)). A package
   whose tests read a changed file runs again through the cache. A file the
@@ -282,15 +301,15 @@ runs the same command locally.
   cannot attribute also selects everything: a base or head that does not
   resolve, a `go list` failure, a feature it cannot parse or place.
   Everything is every parallel job partition, every runner-local capability profile, every image,
-  FIPS and every Go job, each with the rule as its reason; Go's cache
+  FIPS, every Go job and every check, each with the rule as its reason; Go's cache
   still decides the packages. None of these is an error exit.
 
-The plan is JSON, `schema: 5`; `infraweave-lab` refuses a plan of another
+The plan is JSON, `schema: 6`; `infraweave-lab` refuses a plan of another
 schema:
 
 ```json
 {
-  "schema": 5,
+  "schema": 6,
   "base": "<merge-base commit, or the recorded ancestor the diff starts at>",
   "head": "worktree",
   "maps": "<commit the read map was recorded at, or null>",
@@ -307,7 +326,9 @@ schema:
     "workers": {"selected": true, "reasons": ["the server binary links .../kek"]}
   },
   "checks": {
-    "workflows": {"selected": false, "reasons": [], "reason": "no changed path is under .github/workflows or .github/actions"}
+    "workflows": {"selected": false, "reasons": [], "reason": "no changed path is under .github/workflows or .github/actions"},
+    "reference": {"selected": false, "reasons": [], "reason": "no changed path is under api, docs/data, ..."},
+    "generated": {"selected": false, "reasons": [], "reason": "no changed path is under api, docs/data, ..."}
   }
 }
 ```
@@ -316,7 +337,7 @@ schema:
 "detail": "..."}`. Without FIPS, `fips` is `{"selected": false,
 "reasons": [], "reason": "..."}`, and so is each Go job it skips.
 `--format text` prints the same, and
-`--explain <parallel job partition|capability-profile|image|fips|tests|build|lint|workers|check:workflows|path>`
+`--explain <parallel job partition|capability-profile|image|fips|tests|build|lint|workers|check:workflows|check:reference|check:generated|path>`
 prints the chain of reasons behind an entry.
 The read map's format is in [go-unit-tests.md](go-unit-tests.md#repository-reads).
 
@@ -382,8 +403,10 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
 - `workflows` (`Workflow lint`) runs `make actionlint` when the plan
   selects `check:workflows`, for a change under `.github/workflows/` or
   `.github/actions/`;
-- `reference` (`Spacelift reference up to date`) and `generated`
-  (`Generated code up to date`) run on every pull request;
+- `reference` (`Spacelift reference up to date`) runs
+  `make verify-reference` when the plan selects `check:reference`, and
+  `generated` (`Generated code up to date`) runs `make verify-generate`
+  when it selects `check:generated`;
 - `product-feature-acceptance`
   (`local-machine · product-feature-acceptance · parallel-job-partition=<parallel job partition>`)
   and `fips-tests`
