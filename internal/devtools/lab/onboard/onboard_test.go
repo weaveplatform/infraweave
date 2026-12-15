@@ -741,3 +741,61 @@ func TestUnitOrganizationSlugIsTheOwnersShortID(t *testing.T) {
 		t.Errorf("OrganizationSlug = %q, want iwlab-4f27ed7b8e", got)
 	}
 }
+
+// A resolver may cache the platform's name as absent for up to the zone's
+// negative TTL, 900 seconds on Route 53, before the record it now has.
+// Readiness keeps asking until its own deadline, and passes only once the
+// platform's and the issuer's discovery documents both answer.
+func TestUnitWaitReadyOutlastsACachedAbsentName(t *testing.T) {
+	const absent = 930 * time.Second
+	start := time.Unix(0, 0)
+	for _, c := range []struct {
+		name     string
+		deadline time.Duration
+		issuer   int
+		ready    bool
+	}{
+		{"the name resolves inside the bound", absent + readyInterval, http.StatusOK, true},
+		{"the name never resolves inside the bound", absent - readyInterval, http.StatusOK, false},
+		{"the issuer never answers", 2 * absent, http.StatusServiceUnavailable, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			now := start
+			var asked []string
+			cfg := Config{
+				Platform: Platform{PublicURL: "https://platform.test", Issuer: "https://issuer.test/"},
+				clock: clock{
+					now: func() time.Time { return now },
+					sleep: func(_ context.Context, d time.Duration) error {
+						now = now.Add(d)
+						return nil
+					},
+				},
+				transport: roundTrip(func(req *http.Request) (*http.Response, error) {
+					asked = append(asked, req.URL.String())
+					switch {
+					case now.Sub(start) < absent:
+						return nil, unresolved
+					case req.URL.Host == "issuer.test":
+						return respond(c.issuer, "{}"), nil
+					}
+					return respond(http.StatusOK, "{}"), nil
+				}),
+			}
+			err := WaitReady(context.Background(), cfg, start.Add(c.deadline))
+			if (err == nil) != c.ready {
+				t.Fatalf("WaitReady = %v after %s", err, now.Sub(start))
+			}
+			if err != nil && err.Error() != "platform readiness failed" {
+				t.Errorf("err = %v", err)
+			}
+			platform, issuer := "https://platform.test/.well-known/openid-configuration", "https://issuer.test/.well-known/openid-configuration"
+			if c.ready && (!slices.Contains(asked, platform) || !slices.Contains(asked, issuer) || asked[len(asked)-1] != issuer) {
+				t.Errorf("asked %v, want the platform's and then the issuer's discovery document", asked)
+			}
+			if !c.ready && now.Sub(start) < c.deadline {
+				t.Errorf("gave up after %s, before the deadline %s", now.Sub(start), c.deadline)
+			}
+		})
+	}
+}

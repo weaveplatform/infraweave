@@ -62,6 +62,9 @@ type Platform struct {
 	Prerequisites map[string]Prerequisite
 	// Getenv reads the run's environment; nil is os.Getenv.
 	Getenv func(string) string
+	// Onboarder waits for, onboards and offboards the hosting deployment;
+	// nil is the onboard package.
+	Onboarder Onboarder
 }
 
 // The defaults of the Platform's bounds.

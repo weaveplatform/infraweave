@@ -26,6 +26,9 @@ const (
 	DexIssuer   = "https://dex:5556"
 	DexClientID = "infraweave-lab"
 	DexUser     = "lab-user@example.com"
+	// OIDCCallbackPath is the server's OpenID Connect callback, below its
+	// public URL: Dex's redirect URI.
+	OIDCCallbackPath = "/auth/oidc/callback"
 )
 
 // What the server reaches the services by on the suite's network: their
@@ -150,7 +153,7 @@ func (s secrets) write(dir, image, publicURL string) (*localdockerservices.DexVa
 	}
 	return &localdockerservices.DexVariables{
 		Image: deps.ImageDex, Issuer: DexIssuer, ClientID: s.ClientID,
-		RedirectURI: publicURL + "/auth/oidc/callback", UserEmail: s.UserEmail,
+		RedirectURI: publicURL + OIDCCallbackPath, UserEmail: s.UserEmail,
 		SecretsFile: filepath.Join(dir, dexSecretsFile),
 	}, &localdockerservices.ServerVariables{
 		Image: image, ConfigFile: filepath.Join(dir, configFile), KEKFile: filepath.Join(dir, kekFile),

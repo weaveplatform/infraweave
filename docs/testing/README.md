@@ -22,6 +22,7 @@ a gap deletes its row, under the done rule in
 | Component | Target | Today | Closed by |
 |---|---|---|---|
 | Cloud hosting environments | `infraweave-lab run --hosting-environment aws\|azure\|gcp` provisions one deployment and three worker clusters and runs every capability profile | each cloud hosting environment's `environment.yaml` describes its deployment; nothing runs it until CLOUD-15 (#1258) registers the provisioned test infrastructure | CLOUD-02 (#1209) to CLOUD-16 (#1259), CLOUD-23 (#1277), CLOUD-24 (#1278), CLOUD-25 (#1279) |
+| Onboarding | each cloud run onboards its hosting deployment through the runner's Dex over the tunnel, and offboards it at teardown | `managedcloudplatform` brings up the hosting deployment and onboards it, proven on the fake Terraform and the fixture roots; no cloud run has onboarded one, and offboarding at teardown is not built | CLOUD-13 (#1213), CLOUD-15 (#1258) |
 | `object-storage-drivers` | through `infraweave-lab`, weekly-if-changed, one approval per run | `objectstore-cloud.yml` runs `go test -run '^TestE2E…Cloud$'` directly on a nightly cron | CLOUD-17a (#1225), CLOUD-22b (#1276) | <!-- vocabulary:allow -->
 | `key-encryption-keys` | each cloud's KMS and signer `TestE2E…Live` tests run with the hosting environment | no CI path | SAFETY-10 (#1254), CLOUD-17b (#1260) |
 | `cross-cloud-workers` | proven on three clouds, a disrupted cloud's work never rerouted | not run | CLOUD-18a (#1261) to CLOUD-18d (#1265) |

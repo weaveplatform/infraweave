@@ -389,6 +389,31 @@ func (j *Journal) HostingEnvironment() string {
 	return j.value.HostingEnvironment
 }
 
+// Ownership is the ownership the run's stages pass to their roots.
+func (j *Journal) Ownership() Ownership {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.value.Ownership()
+}
+
+// RecordIssuer sets the journal's Issuer, applies change to cloud's entry
+// and writes both at once, so the issuer a deployment trusts and the
+// stage that runs it are never journalled apart.
+func (j *Journal) RecordIssuer(cloud, issuer string, change func(*Cloud)) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	entry, ok := j.value.Clouds[cloud]
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrUnknownCloud, cloud)
+	}
+	j.value.Issuer = issuer
+	change(entry)
+	if err := Write(j.directory, j.value); err != nil {
+		return err
+	}
+	return j.send()
+}
+
 // Record applies change to cloud's entry, writes the journal and sends it
 // to the mirror, if one is set.
 func (j *Journal) Record(cloud string, change func(*Cloud)) error {

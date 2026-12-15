@@ -433,3 +433,27 @@ func TestUnitInventoryRefusesAnotherOwnersEntry(t *testing.T) {
 		t.Errorf("refused a resource the run does not own: %+v %v", entries, err)
 	}
 }
+
+// Output reads another output of an applied stage from its state, and
+// names the stage when the output is missing.
+func TestUnitOutputReadsAnotherOutputOfAnAppliedStage(t *testing.T) {
+	r := newRun(t, "east")
+	st := hostingStage()
+	if err := r.apply(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := r.engine.Output(t.Context(), st, "inventory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entries, _, err := r.engine.Inventory(raw); err != nil || len(entries) != 1 || entries[0].ID != "platform/"+owner {
+		t.Errorf("the hosting stage's inventory %s: %v %v", raw, entries, err)
+	}
+	if _, err := r.engine.Output(t.Context(), st, "missing"); err == nil || !strings.Contains(err.Error(), "east hosting-deployment") {
+		t.Errorf("a missing output read %v", err)
+	}
+	r.engine.Store = nil
+	if _, err := r.engine.Output(t.Context(), st, "inventory"); !errors.Is(err, ErrNoStore) {
+		t.Errorf("an output without a store read %v", err)
+	}
+}
