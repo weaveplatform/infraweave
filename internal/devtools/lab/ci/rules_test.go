@@ -92,7 +92,11 @@ func TestUnitCheckGoCache(t *testing.T) {
 // pack main's go cache pack it under one condition.
 func TestUnitCheckGoCacheHoldsANarrowedRunToNoPack(t *testing.T) {
 	holds(t, RuleGoCache, []breakage{
-		{"gate.yml", "      - if: needs.plan.outputs.go-tests-mode == 'all'\n        uses: ./.github/actions/go-cache-pack\n        with:\n          name: unit", "      - uses: ./.github/actions/go-cache-pack\n        with:\n          name: unit"},
+		{
+			"gate.yml",
+			"      - if: needs.plan.outputs.go-tests-mode == 'all'\n        uses: ./.github/actions/go-cache-pack\n        with:\n          name: unit",
+			"      - uses: ./.github/actions/go-cache-pack\n        with:\n          name: unit",
+		},
 	}, `unit [go-cache]: step "" narrows the packages it tests on the cache it packs`,
 		`go-acceptance-packages packs main's go cache under "needs.plan.outputs.go-tests-mode == 'all'"; [unit] pack it under ""`)
 }
@@ -269,7 +273,11 @@ func TestUnitCheckDocsAlways(t *testing.T) {
 	holds(t, RuleDocsAlways, []breakage{
 		{"gate.yml", "    name: Docs check\n    runs-on: ubuntu-latest", "    name: Docs check\n    needs: [plan]\n    runs-on: ubuntu-latest"},
 		{"gate.yml", "      - run: make docs-check", "      - if: needs.plan.outputs.everything == 'true'\n        run: make docs-check"},
-		{"gate.yml", "    needs: [plan, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, coverage, maps]", "    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, coverage, maps]"},
+		{
+			"gate.yml",
+			"    needs: [plan, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, coverage, maps]",
+			"    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, coverage, maps]",
+		},
 	}, `docs runs on "ubuntu-latest" after [plan] under ""`, "docs runs make docs-check under a condition", "the gate does not need docs as a job the plan never skips")
 	cfg := fixtureConfig(t)
 	cfg.gateJobs = slices.DeleteFunc(slices.Clone(cfg.gateJobs), func(g plan.GateJob) bool { return g.Job == "docs" })

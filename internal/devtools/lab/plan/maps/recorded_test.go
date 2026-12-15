@@ -347,7 +347,8 @@ func TestUnitLandedCarriesTheParentsRecordWhenTheRunRecordedNothing(t *testing.T
 	// The parent has no published record but a landed one, whose own run
 	// recorded nothing either: the chain ends LandedDepth parents deep.
 	s = recordless(t, `{"coverage":false,"reads":false}`)
-	chain := []string{landedCommit}
+	chain := make([]string, 0, 1+LandedDepth+1)
+	chain = append(chain, landedCommit)
 	for i := range LandedDepth + 1 {
 		chain = append(chain, strings.Repeat(string(rune('a'+i)), 40))
 	}
