@@ -89,7 +89,7 @@ func TestUnitADeployedSuiteDeploysItsServerBesideTheServicesAndFinishesItBeforeD
 	if s.services.Server == nil || s.services.Server.Container != strings.Repeat("f", 64) || s.services.Dex == nil {
 		t.Errorf("Start was handed %+v", s.services)
 	}
-	d, err := p.Attach(t.Context(), j)
+	d, err := p.Attach(t.Context(), r, j)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestUnitAProcessSuiteNeverReachesTheDeployedServer(t *testing.T) {
 	if h.variables["dex"] != nil || h.variables["server"] != nil {
 		t.Errorf("a process suite's variables %v name Dex or a server", h.variables)
 	}
-	d, err := p.Attach(t.Context(), journal.Deployment{Owner: r.Owner})
+	d, err := p.Attach(t.Context(), r, journal.Deployment{Owner: r.Owner})
 	if err != nil || d.Platform != nil || d.Services.Dex != nil {
 		t.Fatalf("manifest %+v, %v", d, err)
 	}

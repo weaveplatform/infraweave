@@ -669,3 +669,18 @@ func TestUnitHostRefusesAnExistingOnboardingDirectory(t *testing.T) {
 		t.Errorf("onboarded into an existing directory: %v", err)
 	}
 }
+
+func TestUnitHostRetainsTheServicesSectionForAttach(t *testing.T) {
+	h := newHosting(t)
+	if _, ok := h.platform.attachedServices(h.run.Owner); ok {
+		t.Fatal("services are held before the identity provider started")
+	}
+	got, err := h.host(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, ok := h.platform.attachedServices(h.run.Owner)
+	if !ok || s.Dex == nil || s.Dex.Issuer != got.IdentityProvider.Issuer {
+		t.Errorf("held services: %+v %t", s, ok)
+	}
+}

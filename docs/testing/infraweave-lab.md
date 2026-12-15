@@ -146,7 +146,8 @@ table of those packages (`infrastructurePackages` in
 `internal/devtools/lab/plan/select.go`), and fails on an infrastructure it
 lacks. Every provided infrastructure does the same five things in order:
 Preflight checks the prerequisites and applies nothing when one is
-missing; Up provisions; Attach writes the deployment manifest; Diagnostics
+missing; Up provisions; Attach writes the deployment manifest from the run and the
+journal Up returned; Diagnostics
 keeps evidence of a failure; Down removes everything the run owns and
 verifies its absence.
 
@@ -431,6 +432,23 @@ required whenever the section is present. Onboarding signs the test user
 in through Dex to create the organization, the account, the run space and
 the tenants' keys, as a customer would; the gherkin feature scenarios then
 use only the key files.
+
+The manifest of a `managed-cloud-platform` run, which `Attach` builds from
+the run's journal and `verify` checks against it, carries `services`,
+`workers` and `platform` and no `deployedOn`. `services` is the runner's
+services root as its Dex-only stage reported it, with `dex.issuer` the
+tunnel's URL the journal records. `workers` has one entry for each worker
+pool cloud of the capability profile, in the catalogue's order, each named
+by the cloud ID, `aws`, `azure` or `gcp`, never by the module outputs'
+provider value, with the cluster the journal records and the namespace, its
+UID and the pool names the worker pool deployment reported. `platform`
+names the hosting environment's cloud, the deployment's public URL, the
+onboarded organization, account and run space, and the key files in the
+run directory's `onboarding` directory. The manifest names key files, so it
+is never uploaded as evidence. `Attach` refuses to return a manifest that
+the journal contradicts: another owner, a worker pool cloud missing or
+twice, a cluster other than the journalled one, another public URL, or a
+key file that is missing or that others can read.
 
 `local-k3s-cluster`'s Attach sets `deployedOn` to `local-k3s-cluster`, so a
 cluster deployment carries `services` and `kubernetes` even when
@@ -918,7 +936,12 @@ namespace carries the owner annotation. It writes and prints `verify.json`
 and fails naming the first control that fails. It reads the journal of a
 `local-docker-services`, `local-k3s-cluster` or `hosted-vcs-providers`
 deployment, acts through the infrastructure the manifest's `deployedOn`
-names, and refuses any other journal. The two-owner controls are
+names, and refuses any other journal but a managed cloud platform's. For
+that journal it checks, in order, that `acceptance.json` is the journal's
+(owner, one worker entry for each cloud with the journalled cluster, the
+journalled public URL, key files that exist and only their owner can
+read), that each cloud reports its worker cluster ready, and that the
+deployment and Dex answer their discovery documents within 60 seconds. The two-owner controls are
 `controls kubernetes`'s.
 
 | Flag | Setting | Does | Values | Default | When |

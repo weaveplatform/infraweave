@@ -127,7 +127,7 @@ func TestUnitUpWritesTheManifestTestDepsDecodes(t *testing.T) {
 			t.Errorf("variable %s = %v, want %v", k, h.variables[k], v)
 		}
 	}
-	d, err := p.Attach(t.Context(), j)
+	d, err := p.Attach(t.Context(), r, j)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func reflectShape(a, b any) bool {
 
 func TestUnitAttachHandsOverOnlyWhatUpProvisioned(t *testing.T) {
 	h := newHost(t)
-	if _, err := h.platform(root(t)).Attach(t.Context(), journal.Deployment{Owner: journal.NewOwner()}); !errors.Is(err, localdockerservices.ErrNotUp) {
+	if _, err := h.platform(root(t)).Attach(t.Context(), testinfrastructure.Run{}, journal.Deployment{Owner: journal.NewOwner()}); !errors.Is(err, localdockerservices.ErrNotUp) {
 		t.Errorf("Attach = %v", err)
 	}
 }

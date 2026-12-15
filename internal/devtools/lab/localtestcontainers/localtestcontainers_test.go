@@ -17,7 +17,7 @@ func TestUnitContainersProvisionsNothing(t *testing.T) {
 	if err != nil || j.Owner != "" {
 		t.Errorf("Up = %+v, %v; want a journal without an owner", j, err)
 	}
-	d, err := p.Attach(t.Context(), j)
+	d, err := p.Attach(t.Context(), r, j)
 	if err != nil || d.Schema != 0 {
 		t.Errorf("Attach = %+v, %v; want no manifest", d, err)
 	}

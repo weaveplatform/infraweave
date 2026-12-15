@@ -111,10 +111,11 @@ func (p *Platform) startIdentityProvider(ctx context.Context, r testinfrastructu
 	if err != nil {
 		return failed(fmt.Errorf("%w: %w", ErrIdentityProvider, err))
 	}
-	m, err := services.Attach(ctx, j)
+	m, err := services.Attach(ctx, sr, j)
 	if err != nil {
 		return failed(fmt.Errorf("%w: %w", ErrIdentityProvider, err))
 	}
+	p.attach(r.Owner, *m.Services)
 	if err := front.proxy(m.Services.Dex.Endpoint, filepath.Join(sr.Directory, localdockerservices.PKIDirectory, pki.CA)); err != nil {
 		return failed(err)
 	}

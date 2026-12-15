@@ -206,7 +206,7 @@ func (c *Controls) up(ctx context.Context, name string, owned *[]invocation) (in
 	if err != nil {
 		return inv, fmt.Errorf("up %s: %w", name, err)
 	}
-	d, err := c.Platform.Attach(ctx, j)
+	d, err := c.Platform.Attach(ctx, inv.run, j)
 	if err == nil {
 		err = deployment.Write(filepath.Join(directory, acceptancerun.ManifestFile), &d)
 	}

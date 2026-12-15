@@ -76,7 +76,7 @@ func TestUnitAClusterMakesThePlatformKubeCluster(t *testing.T) {
 	if len(c.ready) != 1 || c.ready[0].Kubernetes == nil || c.ready[0].Owner != r.Owner || !c.applied {
 		t.Fatalf("the cluster waited for %+v; applied %t", c.ready, c.applied)
 	}
-	d, err := p.Attach(t.Context(), journal.Deployment{Owner: r.Owner})
+	d, err := p.Attach(t.Context(), r, journal.Deployment{Owner: r.Owner})
 	if err != nil {
 		t.Fatal(err)
 	}
