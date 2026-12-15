@@ -11,8 +11,10 @@
 // recorded nothing, as one whose tests Go's test cache replayed or whose
 // job did not run; fetch downloads the read map of the record of a
 // commit or its newest first parent that has one; landed finds the
-// pull-request run that tested the tree a main commit holds; and publish
-// rekeys that run's read map to the main commit it landed as. maps check,
+// pull-request run that tested the tree a main commit holds, naming the
+// first parent each artifact comes from when that run was not due to
+// record it and whether the run packed the Go cache; and publish rekeys
+// that run's read map, or the parent's, to the main commit it landed as. maps check,
 // which infraweave-lab adds beside them, reports what the published read
 // map lacks.
 //

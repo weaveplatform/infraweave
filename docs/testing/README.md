@@ -47,12 +47,12 @@ vocabulary (`internal/devtools/docscheck/vocabulary.go`).
 ## Test dependency kinds
 
 A go test function's name states what it needs, and so where it can run.
-`TestUnitTestNames` (`api/testnames_test.go`) accepts exactly these three
+`TestUnitRepositoryTestNames` (`internal/devtools/docscheck/testnames_test.go`) accepts exactly these three
 prefixes.
 
 | Kind | Needs | On a pull request | Runs |
 |---|---|---|---|
-| `TestUnit` | nothing outside the test process | every package, on Go's test cache from `main`, which skips the unchanged | on Linux, macOS and Windows |
+| `TestUnit` | nothing outside the test process | every package, on Go's test cache from `main`, which skips the unchanged, when Go code changed; only the packages that read a changed file, on Linux, when nothing else did; the repository-wide `TestUnitRepository*` of docscheck in the docs check, always | on Linux, macOS and Windows |
 | `TestAcc` | only Docker on the runner: testcontainers, the binary built from the checkout, and emulators | native packages as unit packages are; `TestAccFeatures` per feature file the plan selects | native packages as `infraweave-lab run --hosting-environment local-machine --capability-profile go-acceptance-packages`, the one platform capability profile that runs Go packages; `TestAccFeatures` against the process target, in its parallel job partitions, for platform capability profiles on `local-testcontainers` only |
 | `TestE2E` | infrastructure `infraweave-lab` provisions, or a live service | only a platform capability profile whose provisioned test infrastructure runs entirely on the runner, when the plan selects it | see below |
 
@@ -146,7 +146,7 @@ a package whose test binary, the files its tests opened and the
 environment variables they read are unchanged, and replays its result and
 its `-coverprofile`. That decides every unit package and every native
 `TestAcc` package on Linux, macOS and Windows alike: each system's job
-runs `./...` on its own cache. Go keys an opened file by its size and
+runs `./...` on its own cache when the plan's Go tests mode is `all`. Go keys an opened file by its size and
 modification time, so CI sets each checked-out file's modification time to
 a time derived from its content, the same in a pull request's run and in
 its squash merge on `main`, and every directory's to one fixed time; with
@@ -173,7 +173,12 @@ runs the same command locally.
   uploaded (published; a run of any other branch or a fork never counts);
   else the `selection-maps-<M>` and `coverage-baseline-<M>` artifacts of
   the successful pull-request run of the pull request that landed as `C`
-  whose merge commit `M` has `C`'s tree (landed); else none. The plan
+  whose `plan` artifact names a merge commit `M` with `C`'s tree (landed);
+  else none. A landed run whose plan was not due to record the read map
+  or the coverage, as a documentation change's, uploads neither: `C`'s
+  tree then holds what its first parent's record describes, and the
+  record takes that parent's artifact, at most 3 parents deep; an
+  artifact that was due and is missing leaves `C` no record. The plan
   takes the record of the nearest first parent of the merge-base that has
   one, the merge-base first, looking for a landed record on the first 3
   and a published one on up to 50. The maps and the coverage baseline
@@ -187,6 +192,17 @@ runs the same command locally.
   from <A>`. That never selects less than a diff from where the maps were
   recorded, and the widening ends with the next pull request whose run
   tested the tree that lands.
+- **Change classes.** The plan labels a change by its paths, as `class`:
+  `release-only` when every changed path is one of release-please's files
+  (`CHANGELOG.md`, `.release-please-manifest.json`,
+  `deploy/helm/infraweave-workers/Chart.yaml`), `documentation-only` when
+  every one is a release-please file, a path under `docs/` or a `*.md`
+  file at the root, and none otherwise. It also says whether the pull
+  request is release-please's, by its head branch, `release-please--*`.
+  Nothing selects by either: they are reported for the jobs that run on
+  release-please's pull request alone. A documentation change that no
+  test reads selects nothing, and its run is `plan`, the docs check and
+  the gate.
 - **Parallel job partitions.** The plan selects whole
   parallel job partitions; nothing is recorded per feature. A changed
   feature file selects each parallel job partition that places one of its
@@ -239,8 +255,12 @@ runs the same command locally.
   `Makefile`, the gate workflow and the actions it uses). They then run
   the same selection as their non-FIPS jobs.
 - **Go jobs.** A Go job runs only when one of its inputs changed:
-  - `tests` (unit on every system, and native): a path in a package's
-    directory, or one a package's recorded reads match;
+  - `tests` (unit and native), in one of three modes: `all` when a path
+    lies in a package's directory or a run-everything rule fired, every
+    package on the three systems; `packages` when no path lies in a
+    package's directory and some match a package's recorded reads, those
+    packages alone, on Linux, with native when one of them has `TestAcc`
+    tests; `none` otherwise;
   - `build` (cross-compile, govulncheck): a package's source;
   - `lint`: a Go file, `test/depguard/`, `test/terraform/`,
     `.github/golangci-lint-version` or `.golangci.yml`;
@@ -250,9 +270,13 @@ runs the same command locally.
     `deploy/images/images.lock.json`, the bake file or the image tool, or a
     package `cmd/infraweave` links.
 
-  Unit and native run together or not at all. When they run, they run
-  every package on the cache. A docs change that no test reads runs no Go
-  job.
+  In mode `all`, unit and native run together, every package on the
+  cache, and both pack the cache they used, so a system's published cache
+  is never packed from only some of its jobs. In mode `packages`, no Go
+  code changed and every other package would replay: the run vets
+  nothing, packs no cache and uploads no unit coverage, since a profile of
+  the listed packages alone must not replace the baseline's. A docs change
+  that no test reads runs no Go job.
 - **Checks.** `check:workflows`, actionlint over the workflows in the
   `workflows` job, runs for a change under `.github/workflows/` or
   `.github/actions/`. A workflow other than the gate workflow, and an
@@ -283,9 +307,11 @@ runs the same command locally.
   acceptance test binary read, step code's reads included, selects every
   parallel job partition, as main's read map records. The read map keeps
   each recording job's reads apart, so a job whose tests Go's cache
-  replayed, or that did not run, keeps what it last recorded. A
-  diagram-only change reruns docscheck, whose tests read the
-  diagrams. A path nothing reads selects nothing.
+  replayed, or that did not run, keeps what it last recorded. The
+  repository-wide tests, docscheck's `TestUnitRepository*`, read the
+  whole tree, so they run once, in the docs check, and record no reads;
+  the unit jobs skip them. A diagram-only change therefore selects
+  nothing. A path nothing reads selects nothing.
 - **Everything.** The plan selects everything when any of these change or
   are missing: `go.mod` or `go.sum`, the `Makefile`, which holds every
   job's flags, `.testcoverage.yml`, which decides the verdict of a job
@@ -395,10 +421,15 @@ capability profile, `<hosting environment> · <capability profile>`, then
 the `job-names` rule of `ci.TestUnitWorkflowsRunTheCatalogue` holds
 every test job to that grammar. The Go unit tests are named `go-unit-tests · <dimension>=<value>`.
 
-- `unit` (`go-unit-tests · os=<system>`), on three systems, and
-  `go-acceptance-packages` (`local-machine · go-acceptance-packages`) run
-  every package on the cache restored from `main` when the plan selects
-  the Go tests;
+- `docs` (`Docs check`) runs `make docs-check`, the repository-wide
+  `TestUnitRepository*` tests of `internal/devtools/docscheck`, on every
+  pull request, beside `plan` and needing nothing;
+- `unit` (`go-unit-tests · os=<system>`) runs the plan's `go-tests-packages`
+  on its `unit-systems`: every package on three systems in mode `all`, the
+  packages that read a changed file on `ubuntu-latest` in mode `packages`,
+  each on the cache restored from `main`; `go-acceptance-packages`
+  (`local-machine · go-acceptance-packages`) runs when the plan's
+  `go-acceptance` is true;
 - `lint`, `build` and `vuln`, and `worker-artifacts` run when the plan
   selects `lint`, `build` and `workers`;
 - `workflows` (`Workflow lint`) runs `make actionlint` when the plan
@@ -425,20 +456,28 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
   `local-machine/deployed-server-journeys`, each through
   `infraweave-lab run`;
 - `go-unit-tests · fips=true` and the `fips=true` jobs run when the plan
-  selects FIPS, and `fips-only` checks each one's receipt;
+  selects FIPS, and `fips-only` then checks each one's receipt;
 - `Runner image (<candidate>, <platform>)` and `Server image` build the
   plan's images, and each runner image's job holds it to its kind's
   contract with `infraweave-image runner contract`;
 - `parity`, which needs every parallel job partition's results, runs only
   when the plan selects everything;
-- `Coverage gate (≥95% total, ≥90% per package)` merges the run's
-  coverage with `main`'s baseline for what the run skipped, keyed
+- `Coverage gate (≥95% total, ≥90% per package)`, when the run records
+  coverage, merges the run's coverage with `main`'s baseline for what the
+  run skipped, keyed
   `unit/<system>`, `go-acceptance-packages`,
   `capability-profile/<capability profile ID>`, one per capability profile
   and one per parallel job partition, and enforces 95% in total and 90%
   per package, as `.testcoverage.yml` sets;
-- `selection maps` records the run's reads, `miss report` runs when a job
-  failed, and `timings` writes each job's queue and run time.
+- `selection maps` records the run's reads when the run records reads,
+  `miss report` runs when a job failed, and `timings` writes each job's
+  queue and run time when the run records reads.
+
+The plan's `records` says what the run is due to record: coverage when
+the Go tests' mode is `all` or a parallel job partition or capability
+profile is selected, reads when the Go tests run at all or one of those
+is. A run that records nothing, as a documentation change's, is `plan`,
+`Docs check` and `Quality gate`.
 
 A job with nothing selected is skipped. The `plan` job writes its outputs
 and its summary with `infraweave-lab plan --read plan.json --format
@@ -449,8 +488,8 @@ skipped. `Quality gate` has one step that fails, under an expression
 `plan.GateExpression` builds from `plan.GateJobs`, the one list where a gate
 job is registered: it fails when any job it needs failed or was cancelled,
 and passes a skipped job only when `skippable` says the plan selected
-nothing for it; a job with no `skippable` entry must succeed. When `plan`
-itself fails, no job is skippable and the gate fails.
+nothing for it; a job with no `skippable` entry, `plan` and `docs`, must
+succeed. When `plan` itself fails, no job is skippable and the gate fails.
 
 Every run records what the next plan reads: its `go-unit-tests · os=<system>`
 and `local-machine · go-acceptance-packages` jobs set
@@ -467,7 +506,8 @@ request's Actions cache is its own, so `go-unit-tests · os=<system>`,
 the `fips=true` jobs age the cache entries restored from `main` before their
 builds and pack the entries they used or wrote, with the outputs those
 entries name, into `go-cache-<kind>-<system>-<arch>-<job>` at their end
-([`infraweave-lab gocache`](infraweave-lab.md#infraweave-lab-gocache)).
+([`infraweave-lab gocache`](infraweave-lab.md#infraweave-lab-gocache));
+the go jobs pack only in mode `all`.
 
 On a push to `main`, `selection-maps.yml`'s `Find the landed run` finds
 the landed pull request's last passing run whose tree equals the pushed commit's, and
@@ -477,7 +517,12 @@ read map, its coverage baseline, and each system's Go build and test
 cache, unpacked from its jobs' packs on a runner of that system. They run
 no test. `Publish the selection maps and coverage baseline` then runs
 `infraweave-lab maps check`, which fails when the newest published read map is stale or
-lacks a tested package of `main`'s tree. A push no passing run tested publishes
+lacks a tested package of `main`'s tree. A landed run that recorded no
+read map or no coverage leaves the pushed commit its first parent's,
+which `maps landed` names as `maps-from` and `baseline-from` and the job
+fetches with `maps fetch` and `baseline fetch` and republishes; a run
+that packed no cache, in mode `packages`, leaves `main`'s caches as they
+are. A push no passing run tested publishes
 nothing and says so in its summary; the next plans diff from the nearest
 recorded ancestor, so what landed unrecorded stays selected. `publish`
 finds the run with `infraweave-lab maps landed`, the lookup the plan makes
@@ -495,12 +540,12 @@ title, which the squash commit takes.
 ## Python allowlist
 
 Python runs only where a runner image needs it.
-`pythonallowlist.TestUnitTheRepositoryKeepsThePythonAllowlist`
-(`internal/devtools/pythonallowlist`), a Go unit test, reads every tracked
+`docscheck.TestUnitRepositoryKeepsThePythonAllowlist`
+(`internal/devtools/docscheck`), a repository-wide test of the docs check, reads every tracked
 file and fails on a Python source file, a `requirements*.txt` or
 `requirements*.in` file, or a line that starts Python or pip,
 sets up Python in a workflow or has Dependabot keep pip pins, outside the
-allowlist that `Default` in that package holds, each entry with its
+allowlist that `Default` in `internal/devtools/pythonallowlist` holds, each entry with its
 reason. It also fails on an entry that no longer allows anything, so the
 pull request that removes the last use of an entry deletes the entry.
 
@@ -510,7 +555,7 @@ Python source and requirements files are allowed in
 contract runs. Lines that start Python or pip are allowed in
 `deploy/images/runner-ansible/`, `deploy/images/runner-pulumi/Dockerfile`,
 `deploy/images/tests/pulumi.sh`, `test/fixtures/vendor-documents/ansible/`,
-`docs/research/`, the image build diagram's scim2-cli tile,
+`docs/research/`,
 `internal/devtools/image/runnerimage/ansiblelock.go` and the guard's own
 package.
 
@@ -527,9 +572,9 @@ request runs is the plan's decision alone.
 
 | Platform capability profile | Kind | Pull request | Push to `main` | Nightly | Weekly, pre-release, dispatch |
 |---|---|---|---|---|---|
-| [go-unit-tests](go-unit-tests.md), three systems: `go-unit-tests · os=<system>` | `TestUnit` | every package, the cache skipping the unchanged | – | – | – |
+| [go-unit-tests](go-unit-tests.md), three systems: `go-unit-tests · os=<system>` | `TestUnit` | every package, the cache skipping the unchanged; only the packages that read a changed file, on Linux, when no Go code changed | – | – | – |
 | [product-feature-acceptance](product-feature-acceptance.md): `local-machine · product-feature-acceptance · parallel-job-partition=<parallel job partition>` | `TestAcc` | selected parallel job partitions, run whole | – | – | stress (`stress accept-<parallel-job-partition>`): weekly when changed, and on dispatch; not approved |
-| [go-acceptance-packages](go-acceptance-packages.md): `local-machine · go-acceptance-packages` | `TestAcc` | every package, the cache skipping the unchanged | – | – | – |
+| [go-acceptance-packages](go-acceptance-packages.md): `local-machine · go-acceptance-packages` | `TestAcc` | every package, the cache skipping the unchanged, when the Go tests run every package or a package that read a changed file has `TestAcc` tests | – | – | – |
 | [FIPS](product-feature-acceptance.md#fips): `go-unit-tests · fips=true`, `local-machine · <capability profile> · fips=true[ · parallel-job-partition=<parallel job partition>]` | as above | when the plan selects FIPS | – | – | – |
 | [postgres-next](product-feature-acceptance.md#postgres-next): `postgres-next (core)`, `postgres-next (identity)`, `postgres-next (native)` | `TestAcc` | – | – | `core`, `identity` and `go-acceptance-packages`, when their inputs changed | – |
 | Newest tool releases: `vendors-upstream` | `TestAcc` | – | – | when a release index changed | – |

@@ -503,7 +503,7 @@ option 5's
   process, `TestAcc` needs only Docker on the machine, and `TestE2E` needs
   provisioned or live infrastructure and fails, never skips, when a
   prerequisite is missing. A top-level `Test` function with none of the three
-  prefixes fails `TestUnitTestNames`.
+  prefixes fails `TestUnitRepositoryTestNames`.
 - **Feature files** are named `<area>/<topic>.feature`, where `<area>` is the
   domain or concern (`runs/terraform.feature`, `events/webhooks.feature`,
   `authz/spaces.feature`). A gherkin feature scenario carries dependency tags
