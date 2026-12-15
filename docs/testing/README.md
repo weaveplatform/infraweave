@@ -694,6 +694,9 @@ one.
   state: the `test/terraform` tree, with the one-time roots' remote state.
 - [image-build](../diagrams/test/image-build.drawio.svg): target state: the
   bake file, the image tool and the publishing workflows.
+- [artifact-versions](../diagrams/test/artifact-versions.drawio.svg): target
+  state: for each artifact kind, the action, the workflow and the version or
+  pin that results, and what the gate runs on its pull request.
 - [local-k3s-cluster/kubernetes-worker-execution](../diagrams/test/local-k3s-cluster/kubernetes-worker-execution.drawio.svg):
   `kubernetes-worker-execution` on `local-docker-services` and
   `local-k3s-cluster`.
