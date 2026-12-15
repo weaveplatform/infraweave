@@ -1,4 +1,4 @@
-| `dns/aws`, `workers-identity/aws`, `reaper-identity/aws`, `objectstore/aws`, `kek/aws` |# Cloud bootstrap
+# Cloud bootstrap
 
 ## What it proves
 
@@ -217,9 +217,9 @@ with the provider's credentials of each root:
 | Root | Run as |
 |---|---|
 | `landing-zone/aws` | `AWS_PROFILE=<management administrator>` |
-| `dns/aws`, `budget-alerts/aws`, `workers-identity/aws`, `objectstore/aws`, `kek/aws` | `AWS_PROFILE=infraweave-lab`, with `landing_zone_role_arn` in the root's `terraform.tfvars`; without it the root plans in the management account as the operator, and fails with `AccessDenied` |
-| `landing-zone/azure`, `dns/azure`, `budget-alerts/azure`, `workers-identity/azure`, `objectstore/azure`, `kek/azure` | `az login` |
-| `landing-zone/gcp`, `dns/gcp`, `budget-alerts/gcp`, `workers-identity/gcp`, `objectstore/gcp`, `kek/gcp` | `gcloud auth application-default login` |
+| `dns/aws`, `budget-alerts/aws`, `workers-identity/aws`, `reaper-identity/aws`, `objectstore/aws`, `kek/aws` | `AWS_PROFILE=infraweave-lab`, with `landing_zone_role_arn` in the root's `terraform.tfvars`; without it the root plans in the management account as the operator, and fails with `AccessDenied` |
+| `landing-zone/azure`, `dns/azure`, `budget-alerts/azure`, `workers-identity/azure`, `reaper-identity/azure`, `objectstore/azure`, `kek/azure` | `az login` |
+| `landing-zone/gcp`, `dns/gcp`, `budget-alerts/gcp`, `workers-identity/gcp`, `reaper-identity/gcp`, `objectstore/gcp`, `kek/gcp` | `gcloud auth application-default login` |
 
 **4. The environments.** `managed-cloud-platform`,
 `object-storage-drivers` and `key-encryption-keys` each admit `main` and

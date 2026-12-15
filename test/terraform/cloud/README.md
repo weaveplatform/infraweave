@@ -127,8 +127,8 @@ no console password and one inline policy, `assume-lab`, allowing only
 `OrganizationAccountAccessRole`; it can change nothing in the management
 account. Its one access key lives only in the maintainer's local CLI
 profile, `infraweave-lab`, which `objectstore/aws`, `kek/aws`,
-`workers-identity/aws`, `budget-alerts/aws`, `dns/aws` and `platform/aws`
-run as:
+`workers-identity/aws`, `budget-alerts/aws`, `dns/aws`,
+`reaper-identity/aws` and `aws` run as:
 
 ```sh
 AWS_PROFILE=infraweave-lab terraform plan -out=lab.tfplan
