@@ -320,9 +320,7 @@ type declaredVCPUs struct {
 // clouds checks every worker pool cloud, the hosting environment's own
 // among them, records in read the inputs of each whose file passed, and
 // returns the vCPUs their clusters declare.
-func (p *Platform) clouds(
-	ctx context.Context, r testinfrastructure.Run, m *capabilityprofile.ManagedCloudPlatform, rv *Review, read map[string]inputs.Cloud,
-) declaredVCPUs {
+func (p *Platform) clouds(ctx context.Context, r testinfrastructure.Run, m *capabilityprofile.ManagedCloudPlatform, rv *Review, read map[string]inputs.Cloud) declaredVCPUs {
 	declared := declaredVCPUs{vcpus: map[string]int{}}
 	files, outside, err := cloudFiles(p.Settings.CloudInputs, m.WorkerPoolClouds)
 	if err != nil {
@@ -357,9 +355,7 @@ func (c *CloudReview) fail(field *string, problem string) {
 // cloud checks one worker pool cloud's inputs, then its credentials, then
 // its quota, cluster and the vCPUs its cluster inputs declare, recorded
 // in d, and reports whether its inputs file passed.
-func (p *Platform) cloud(
-	ctx context.Context, owner, cloud, path string, hosting bool, b capabilityprofile.Bounds, c *CloudReview, d *declaredVCPUs,
-) (inputs.Cloud, bool) {
+func (p *Platform) cloud(ctx context.Context, owner, cloud, path string, hosting bool, b capabilityprofile.Bounds, c *CloudReview, d *declaredVCPUs) (inputs.Cloud, bool) {
 	pr, err := p.providers().Lookup(cloud)
 	switch {
 	case err != nil:
