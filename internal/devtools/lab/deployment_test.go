@@ -13,10 +13,13 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localtestcontainers"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // services is a local-docker-services infrastructure that writes a journal, hands over
@@ -216,7 +219,7 @@ func TestUnitDownRefusesWhatItDoesNotRemove(t *testing.T) {
 	}{
 		{[]string{"down"}, "--directory is required"},
 		{[]string{"down", "--directory", t.TempDir()}, "deployment.json"},
-		{[]string{"down", "--directory", managed}, "of kind managed-cloud-platform"},
+		{[]string{"down", "--directory", managed}, "--run-state is required for managed-cloud-platform"},
 	} {
 		if _, errOut, code := runWith(t, deploymentTools(t, &services{}), tc.args...); code != 1 || !strings.Contains(errOut, tc.want) {
 			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)
@@ -298,6 +301,123 @@ func TestUnitVerifyPrintsItsControlsAndFailsWithThem(t *testing.T) {
 	}
 }
 
+// down --owner rebuilds the run from the run-state store into a new
+// directory and tears it down there without offboarding: the run's own
+// process, which reached the platform, is gone.
+func TestUnitDownByOwnerResumesFromTheRunState(t *testing.T) {
+	t.Setenv("LAB_GITHUB_ORGANIZATION", "")
+	store := t.TempDir()
+	owner := journal.NewOwner()
+	seed := t.TempDir()
+	if err := journal.Write(seed, &journal.Deployment{
+		Schema: journal.Schema, Kind: journal.KindManagedCloudPlatform, Owner: owner, HostingEnvironment: "aws",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := repofiles.Read(t, filepath.Join(seed, journal.File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runstate.Directory(store).Put(t.Context(), runstate.JournalKey(owner), raw); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "cleanup")
+	out, errOut, code := runWith(t, deploymentTools(t, &services{}), "down", "--owner", owner, "--run-state", runStateURI(store), "--directory", dir)
+	// No organization is set, so the run's source repository cannot be
+	// read back and the cleanup fails, as it must, after the teardown.
+	if code != 1 || !strings.Contains(out, `"offboarding":"skipped-resumed"`) || !strings.Contains(errOut, "LAB_GITHUB_ORGANIZATION is not set") {
+		t.Errorf("down --owner: %d\n%s\n%s", code, out, errOut)
+	}
+	if _, err := journal.Read(dir); err != nil {
+		t.Errorf("the run was not rebuilt: %v", err)
+	}
+	var c journal.Cleanup
+	if err := journal.ReadJSON(filepath.Join(dir, journal.CleanupFile), &c); err != nil || c.Owner != owner {
+		t.Errorf("cleanup.json %+v %v", c, err)
+	}
+	if _, _, code := runWith(t, deploymentTools(t, &services{}), "down", "--owner", owner, "--run-state", runStateURI(store), "--directory", dir); code != 1 {
+		t.Error("down --owner adopted a directory with a run in it")
+	}
+	if _, errOut, code := runWith(
+		t,
+		deploymentTools(t, &services{}),
+		"down",
+		"--owner",
+		journal.NewOwner(),
+		"--run-state",
+		runStateURI(store),
+		"--directory",
+		t.TempDir(),
+	); code != 1 ||
+		!strings.Contains(errOut, "keeps no journal for the owner") {
+		t.Errorf("down --owner of an owner the store lacks: %d %s", code, errOut)
+	}
+}
+
+func TestUnitDownByOwnerRequiresARunState(t *testing.T) {
+	owner := journal.NewOwner()
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"down", "--owner", owner, "--directory", t.TempDir()}, "--run-state is required for managed-cloud-platform"},
+		{[]string{"down", "--owner", owner, "--run-state", runStateURI(t.TempDir())}, "--directory is required"},
+		{[]string{"down", "--owner", "someone", "--run-state", runStateURI(t.TempDir()), "--directory", t.TempDir()}, "--owner"},
+		{[]string{"down", "--owner", owner, "--run-state", "ftp://bucket", "--directory", t.TempDir()}, "invalid run-state URI"},
+	} {
+		if _, errOut, code := runWith(t, deploymentTools(t, &services{}), tc.args...); code != 1 || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)
+		}
+	}
+	tl := deploymentTools(t, &services{})
+	tl.dir = t.TempDir()
+	if _, errOut, code := runWith(
+		t,
+		tl,
+		"down",
+		"--owner",
+		owner,
+		"--run-state",
+		runStateURI(t.TempDir()),
+		"--directory",
+		t.TempDir(),
+	); code != 1 ||
+		!strings.Contains(errOut, "go.mod") {
+		t.Errorf("down --owner outside the repository: %d %s", code, errOut)
+	}
+}
+
+// down on a managed-cloud-platform run directory tears it down through
+// the run-state store, with the cloud providers the tools register, and
+// offboards nothing a run that never onboarded.
+func TestUnitDownTearsACloudRunDownFromItsDirectory(t *testing.T) {
+	t.Setenv("LAB_GITHUB_ORGANIZATION", "")
+	dir := t.TempDir()
+	owner := journal.NewOwner()
+	if err := journal.Write(dir, &journal.Deployment{
+		Schema: journal.Schema, Kind: journal.KindManagedCloudPlatform, Owner: owner, HostingEnvironment: "aws",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tl := deploymentTools(t, &services{})
+	registered := false
+	tl.cloudProviders = func() *provider.Registry {
+		registered = true
+		return &provider.Registry{}
+	}
+	store := t.TempDir()
+	out, errOut, code := runWith(t, tl, "down", "--directory", dir, "--run-state", runStateURI(store))
+	if code != 1 || !strings.Contains(out, `"offboarding":"never-onboarded"`) || !strings.Contains(errOut, "LAB_GITHUB_ORGANIZATION is not set") {
+		t.Errorf("down: %d\n%s\n%s", code, out, errOut)
+	}
+	if !registered {
+		t.Error("down tore the run down without the tools' cloud providers")
+	}
+	if _, found, err := runstate.Directory(store).Get(t.Context(), runstate.JournalKey(owner)); err != nil || !found {
+		t.Errorf("the journal was not mirrored to the store: %t %v", found, err)
+	}
+}
+
 func TestUnitVerifyReadsAManagedCloudPlatformJournalThroughItsManifest(t *testing.T) {
 	dir := t.TempDir()
 	owner := journal.NewOwner()
@@ -311,4 +431,15 @@ func TestUnitVerifyReadsAManagedCloudPlatformJournalThroughItsManifest(t *testin
 		!strings.Contains(errOut, "control failed: manifest") {
 		t.Errorf("verify of a managed cloud platform journal: %d\n%s\n%s", code, out, errOut)
 	}
+}
+
+// runStateURI is the file URI of the run-state directory dir. A Windows
+// path, C:\dir, takes the slash a file URI's path starts with, so the
+// drive letter is not read as a host and port.
+func runStateURI(dir string) string {
+	p := filepath.ToSlash(dir)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return "file://" + p
 }

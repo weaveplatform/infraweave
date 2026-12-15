@@ -138,13 +138,39 @@ func newDown(t tools) *cobra.Command {
 			"Only after that does it delete the private inputs: the keys, the saved plan and\n" +
 			"the state backup. It writes cleanup.json and prints it, and fails when anything the run\n" +
 			"owned remains, keeping the journal. Running it again verifies absence again.\n\n" +
+			"A managed-cloud-platform journal is torn down in the clouds through the\n" +
+			"--run-state store it was applied with. With --owner, down rebuilds such a run's\n" +
+			"directory from the run-state store alone into a new or empty --directory and\n" +
+			"tears it down from there, skipping offboarding, for a run whose directory is\n" +
+			"gone.\n\n" +
 			"down destroys; it never provisions.",
-		Example: "  infraweave-lab down --directory /tmp/lab-policies",
-		Args:    cobra.NoArgs,
-		RunE:    func(cmd *cobra.Command, _ []string) error { return t.down(cmd) },
+		Example: "  infraweave-lab down --directory /tmp/lab-policies\n" +
+			"  infraweave-lab down --owner iw-lab-0123456789abcdef0123456789abcdef \\\n" +
+			"    --run-state s3://infraweave-lab-tfstate --directory /tmp/cloud-cleanup",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return t.down(cmd) },
 	}
 	cmd.Flags().String("directory", "", "")
-	setting(cmd, "directory", "run.directory", deploymentDirectory)
+	setting(cmd, "directory", "run.directory", "Directory of the deployment that up provisioned, or of a run on hosted-vcs-providers\n"+
+		"or managed-cloud-platform.\n"+
+		"Values: a directory holding the journal of a local-docker-services,\n"+
+		"local-k3s-cluster or hosted-vcs-providers deployment, deployment.json, and its\n"+
+		"manifest, acceptance.json, whose deployedOn names the infrastructure to act\n"+
+		"through; a hosted-vcs-providers run's journal names it, and\n"+
+		"down removes its phases, its provider's repositories, hooks, tunnel and\n"+
+		"container; a managed-cloud-platform run's journal names it too, and down tears\n"+
+		"its clouds down through --run-state. Any other journal is refused. With\n"+
+		"--owner, a new or empty directory that down rebuilds the run into.\n"+
+		"Default: none; it is required.\n"+
+		"When: always: name the directory you passed to up or run, or a fresh one with\n"+
+		"--owner.")
+	cmd.Flags().String("owner", "", "")
+	setting(cmd, "owner", "run.owner",
+		"Owner of a managed-cloud-platform run to tear down from the run-state store alone.\n"+
+			"Values: the run's owner, as its deployment.json and its owner label name it.\n"+
+			"Default: none; down then reads the journal in --directory.\n"+
+			"When: when the run's directory is gone, such as after its runner died; it needs\n"+
+			"--run-state.")
 	dockerServicesFlags(cmd)
 	runStateFlags(cmd)
 	return cmd
@@ -263,16 +289,18 @@ func provision(ctx context.Context, p testinfrastructure.Provisioner, r testinfr
 	return d, nil
 }
 
+// remover removes a deployment and reads its absence back.
+type remover interface {
+	Down(ctx context.Context, r testinfrastructure.Run) (journal.Cleanup, error)
+}
+
 // deployed returns the platform and the run of the deployment in the
-// directory the settings of cmd name: the journal there must be a local
-// platform's. The infrastructure is the one its manifest names as having
-// deployed it; without a manifest, as after a failed up, it is
-// local-docker-services, whose cleanup is local-k3s-cluster's too.
-func (t tools) deployed(cmd *cobra.Command) (testinfrastructure.Provisioner, testinfrastructure.Run, error) {
-	c, err := load(cmd)
-	if err != nil {
-		return nil, testinfrastructure.Run{}, err
-	}
+// directory c names. A local platform's journal acts through the
+// infrastructure its manifest names as having deployed it; without a
+// manifest, as after a failed up, it is local-docker-services, whose
+// cleanup is local-k3s-cluster's too. A managed-cloud-platform journal is
+// down's alone, torn down through the run-state store c names.
+func (t tools) deployed(cmd *cobra.Command, c *Config) (remover, testinfrastructure.Run, error) {
 	if c.Run.Directory == "" {
 		return nil, testinfrastructure.Run{}, fmt.Errorf("%w: --directory is required", ErrDeployment)
 	}
@@ -287,12 +315,19 @@ func (t tools) deployed(cmd *cobra.Command) (testinfrastructure.Provisioner, tes
 	if err != nil {
 		return nil, testinfrastructure.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
-	if j.Kind != "" {
-		return nil, testinfrastructure.Run{}, fmt.Errorf("%w: the journal in %s is of kind %s, which %s does not read", ErrDeployment, directory, j.Kind, cmd.Name())
-	}
 	root, err := repositoryRoot(t.dir)
 	if err != nil {
 		return nil, testinfrastructure.Run{}, err
+	}
+	run := testinfrastructure.Run{Directory: directory, Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{})}
+	switch {
+	case j.Kind == "":
+	case j.Kind == journal.KindManagedCloudPlatform && cmd.Name() == "down":
+		run.Platform = capabilityprofile.InfrastructureManagedCloudPlatform
+		p, err := t.cloudPlatform(cmd.Context(), c, root)
+		return p, run, err
+	default:
+		return nil, testinfrastructure.Run{}, fmt.Errorf("%w: the journal in %s is of kind %s, which %s does not read", ErrDeployment, directory, j.Kind, cmd.Name())
 	}
 	on := capabilityprofile.InfrastructureLocalDockerServices
 	if d, err := deployment.Read(filepath.Join(directory, acceptancerun.ManifestFile)); err == nil && d.DeployedOn != "" {
@@ -305,20 +340,21 @@ func (t tools) deployed(cmd *cobra.Command) (testinfrastructure.Provisioner, tes
 	if err != nil {
 		return nil, testinfrastructure.Run{}, fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
-	return p, testinfrastructure.Run{
-		Platform: on, Directory: directory,
-		Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{}),
-	}, nil
+	run.Platform = on
+	return p, run, nil
 }
 
 func (t tools) verify(cmd *cobra.Command) error {
 	v, r, err := t.managedDeployment(cmd)
 	if v == nil && err == nil {
-		var p testinfrastructure.Provisioner
-		if p, r, err = t.deployed(cmd); err == nil {
-			var ok bool
-			if v, ok = p.(verifier); !ok {
-				err = fmt.Errorf("%w: infrastructure %s has no controls to verify", ErrDeployment, r.Platform)
+		var c *Config
+		if c, err = load(cmd); err == nil {
+			var p remover
+			if p, r, err = t.deployed(cmd, c); err == nil {
+				var ok bool
+				if v, ok = p.(verifier); !ok {
+					err = fmt.Errorf("%w: infrastructure %s has no controls to verify", ErrDeployment, r.Platform)
+				}
 			}
 		}
 	}
@@ -336,11 +372,20 @@ func (t tools) verify(cmd *cobra.Command) error {
 }
 
 func (t tools) down(cmd *cobra.Command) error {
-	p, r, err := t.deployed(cmd)
+	c, err := load(cmd)
 	if err != nil {
 		return err
 	}
-	cleanup, err := p.Down(cmd.Context(), r)
+	var cleanup journal.Cleanup
+	if c.Run.Owner != "" {
+		cleanup, err = t.downByOwner(cmd, c)
+	} else {
+		p, r, derr := t.deployed(cmd, c)
+		if derr != nil {
+			return derr
+		}
+		cleanup, err = p.Down(cmd.Context(), r)
+	}
 	if perr := printJSON(cmd, cleanup); err == nil {
 		err = perr
 	}

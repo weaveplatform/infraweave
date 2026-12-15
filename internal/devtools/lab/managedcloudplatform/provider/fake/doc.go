@@ -2,15 +2,16 @@
 // platform can be provisioned, verified and torn down without a cloud.
 // Cloud keeps one JSON file per resource at <Directory>/<kind>/<FileName(id)>
 // holding its kind, ID, scope, labels and, for a cluster, its state.
-// Provider is the provider.Provider and provider.Reaper over a Cloud, with
-// programmable faults: Unavailable (the next call of a method refuses),
-// Lag (an owner search that still lists a removed resource), VCPUs (quota
-// headroom and running vCPUs) and Hide (a kind no owner search returns,
-// which only Present reads back), and SignIn for whom its credentials
-// resolve to. Terraform is a command.Runner that answers what
-// terraform.Stage issues for the fixture roots, writing and removing each
-// root's resource in the Cloud and keeping a state file that names its
-// owner, with the faults FailApply, BlockApply and LeaveBehind.
+// Provider is the provider.Provider, provider.Reaper and
+// provider.Unlabelled over a Cloud, with programmable faults: Unavailable
+// (the next call of a method refuses), Lag (an owner search that still
+// lists a removed resource), VCPUs (quota headroom and running vCPUs) and
+// Hide (a kind no owner search returns, which only Present reads back and
+// UnlabelledKinds names), and SignIn for whom its credentials resolve to.
+// Terraform is a command.Runner that answers what terraform.Stage issues
+// for the fixture roots, writing and removing each root's resource in the
+// Cloud and keeping a state file that names its owner, with the faults
+// FailApply, BlockApply and LeaveBehind.
 //
 // The fixture roots, under roots/ (hosting, cluster and pool-deployment),
 // are the same three roots for real Terraform: they take a hosting, a

@@ -112,6 +112,9 @@ func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages
 		err = errors.Join(err, jerr)
 	}
 	h.IdentityProvider = idp
+	if idp != nil {
+		p.keepIdentityProvider(r.Owner, idp)
+	}
 	if err != nil {
 		return h, err
 	}
