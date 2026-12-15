@@ -30,7 +30,7 @@ file yet.
 |---|---|
 | `pull-request` | every package on Go's cache from `main`, which skips the packages whose inputs are unchanged, when the plan's `go-acceptance` is true: the Go tests run every package, or a package that read a changed file has `TestAcc` tests; the FIPS job when the plan selects FIPS |
 | `main-publish` | nothing |
-| `nightly-if-changed` | postgres-next (`nightly.yml`), when the store packages or the next major's image changed |
+| `nightly-if-changed` | postgres=next (`nightly.yml`), when the store packages or the next major's image changed |
 
 Go's test cache selects the packages, as it does for
 [`go-unit-tests`](go-unit-tests.md): `infraweave-lab run` runs every
@@ -61,7 +61,7 @@ make accept ALL=1                  # every parallel job partition, then this wit
 In CI, the `quality-gate.yml` job `local-machine · go-acceptance-packages`
 runs the first command with `--directory`, and
 `local-machine · go-acceptance-packages · fips=true` adds `--fips`. In
-`nightly.yml`, `postgres-next (native)` calls `make accept-go-packages`
+`nightly.yml`, `local-machine · go-acceptance-packages · postgres=next` calls `make accept-go-packages`
 with `INFRAWEAVE_POSTGRES=next`.
 
 A `run` of `go-acceptance-packages` writes its coverage profile to
@@ -98,7 +98,7 @@ with the runner.
   names what it skipped.
 - CI sets `INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1`, so a test skipped for
   want of Docker fails the run.
-- A postgres-next failure opens an issue and never blocks a merge.
+- A postgres=next failure opens an issue and never blocks a merge.
 
 ## Cost and approval
 

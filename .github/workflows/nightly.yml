@@ -114,7 +114,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/bin/infraweave-lab" changed --workflow nightly.yml --job postgres-next \
+          "$RUNNER_TEMP/bin/infraweave-lab" changed --workflow nightly.yml --job postgres=next \
             --packages ./internal/.../pg --packages ./internal/platform/sql/... --packages ./internal/platform/queue/... \
             --paths test/deps/images.go --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -125,7 +125,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/bin/infraweave-lab" changed --workflow nightly.yml --job stress \
+          "$RUNNER_TEMP/bin/infraweave-lab" changed --workflow nightly.yml --job stress=true \
             --parallel-job-partitions terraform-plans,terraform-vcs,terraform,run-credentials,runs \
             --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -135,13 +135,18 @@ jobs:
   # never a surprise.
   # ref: decisions 0005 and 0016
   postgres-next:
-    name: 'postgres-next (${{ matrix.partition }})'
+    name: 'local-machine · ${{ matrix.capabilityProfile }} · postgres=next${{ matrix.parallelJobPartition && format('' · parallel-job-partition={0}'', matrix.parallelJobPartition) || '''' }}'
     needs: [changed]
     if: needs.changed.outputs.postgres-next == 'true'
     strategy:
       fail-fast: false
       matrix:
-        partition: [core, identity, native]
+        include:
+          - capabilityProfile: product-feature-acceptance
+            parallelJobPartition: core
+          - capabilityProfile: product-feature-acceptance
+            parallelJobPartition: identity
+          - capabilityProfile: go-acceptance-packages
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -173,12 +178,12 @@ jobs:
         env:
           INFRAWEAVE_POSTGRES: next
           INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
-          PARTITION: ${{ matrix.partition }}
+          PARTITION: ${{ matrix.parallelJobPartition }}
         run: |
-          if [ "$PARTITION" = native ]; then
-            make accept-go-packages
-          else
+          if [ -n "$PARTITION" ]; then
             make accept PARALLEL_JOB_PARTITION="$PARTITION"
+          else
+            make accept-go-packages
           fi
 
       - name: Record tested revision
@@ -199,7 +204,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: validation-postgres-next-${{ matrix.partition }}
+          name: validation-local-machine-${{ matrix.capabilityProfile }}-postgres-next${{ matrix.parallelJobPartition && format('-{0}', matrix.parallelJobPartition) || '' }}
           path: ${{ runner.temp }}/validation/revision.json
           retention-days: 7
 
@@ -210,7 +215,7 @@ jobs:
         run: |
           img=$(sed -nE 's/^[[:space:]]*ImagePostgresNext = "([^"]+)"/\1/p' test/deps/images.go)
           version=$(docker run --rm --entrypoint postgres "$img" -V)
-          line="postgres-next ran on ${version} (${img%@*}): ${OUTCOME}."
+          line="postgres=next ran on ${version} (${img%@*}): ${OUTCOME}."
           echo "$line"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
 
@@ -218,13 +223,13 @@ jobs:
   # dispatch, with no approval: it runs on the runner and reaches nothing
   # outside it.
   stress:
-    name: 'stress accept-${{ matrix.partition }}'
+    name: 'local-machine · product-feature-acceptance · stress=true · parallel-job-partition=${{ matrix.parallelJobPartition }}'
     needs: [changed]
     if: needs.changed.outputs.stress == 'true'
     strategy:
       fail-fast: false
       matrix:
-        partition: [terraform-plans, terraform-vcs, terraform, run-credentials, runs]
+        parallelJobPartition: [terraform-plans, terraform-vcs, terraform, run-credentials, runs]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -252,11 +257,11 @@ jobs:
 
       # An empty setting leaves make accept-stress's default, which an
       # empty INFRAWEAVE_ACCEPT_STRESS in the environment would replace.
-      - name: The ${{ matrix.partition }} partition under stress
+      - name: The ${{ matrix.parallelJobPartition }} partition under stress
         env:
           INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'
           SETTINGS: ${{ inputs.stress-settings }}
-          PARTITION: ${{ matrix.partition }}
+          PARTITION: ${{ matrix.parallelJobPartition }}
         run: |
           if [ -n "$SETTINGS" ]; then
             make accept-stress PARALLEL_JOB_PARTITION="$PARTITION" INFRAWEAVE_ACCEPT_STRESS="$SETTINGS"
@@ -267,10 +272,10 @@ jobs:
       - name: Report the partition's scenarios
         if: success()
         env:
-          PARTITION: ${{ matrix.partition }}
+          PARTITION: ${{ matrix.parallelJobPartition }}
         run: |
           n=$(jq '[.[].elements[]?] | length' cover/accept/cucumber.json)
-          line="accept-${PARTITION} under stress ran ${n} scenarios."
+          line="stress=true on the ${PARTITION} partition ran ${n} scenarios."
           # A stress of CPUs alone starts no store relay, so it refuses nothing.
           refusals=test/acceptance/out/store-refusals.json
           if [ -f "$refusals" ]; then
@@ -284,7 +289,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: stress-evidence-${{ matrix.partition }}
+          name: evidence-local-machine-product-feature-acceptance-stress-${{ matrix.parallelJobPartition }}
           path: test/acceptance/out
           retention-days: 14
 
@@ -326,13 +331,13 @@ jobs:
             fi
           }
           if [ "$CHANGED" = "failure" ]; then
-            report "Nightly acceptance failed" "The nightly could not decide what to run on ${SHA}: ${RUN_URL}. Its changed job's log names the failed step; until it passes, neither postgres-next nor stress runs."
+            report "Nightly acceptance failed" "The nightly could not decide what to run on ${SHA}: ${RUN_URL}. Its changed job's log names the failed step; until it passes, neither postgres=next nor stress=true runs."
           fi
           if [ "$STRESS" = "failure" ]; then
             report "Stress acceptance failed" "A terraform-plans, terraform-vcs, terraform, run-credentials or runs partition failed under stress on ${SHA}: ${RUN_URL}. Each failed partition's scenarios' evidence, with each object store call, is an artefact of the run; triage each failure as a product defect or a harness assumption."
           fi
           if [ "$POSTGRES_NEXT" = "failure" ]; then
-            report "Nightly acceptance failed" "postgres-next failed on ${SHA}: ${RUN_URL}. The job summary names the PostgreSQL version each partition ran on."
+            report "Nightly acceptance failed" "postgres=next failed on ${SHA}: ${RUN_URL}. The job summary names the PostgreSQL version each leg ran on."
           fi
 
   # Each job's wait for a runner and running time, in the run's summary,

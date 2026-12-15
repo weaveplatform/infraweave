@@ -23,6 +23,7 @@ a gap deletes its row, under the done rule in
 |---|---|---|---|
 | Cloud hosting environments | `infraweave-lab run --hosting-environment aws\|azure\|gcp` provisions one deployment and three worker clusters and runs every capability profile | each cloud hosting environment's `environment.yaml` describes its deployment; nothing runs it until CLOUD-15 (#1258) registers the provisioned test infrastructure | CLOUD-02 (#1209) to CLOUD-16 (#1259), CLOUD-23 (#1277), CLOUD-24 (#1278), CLOUD-25 (#1279) |
 | Onboarding | each cloud run onboards its hosting deployment through the runner's Dex over the tunnel, and offboards it at teardown | `managedcloudplatform` brings up the hosting deployment and onboards it, proven on the fake Terraform and the fixture roots; no cloud run has onboarded one, and offboarding at teardown is not built | CLOUD-13 (#1213), CLOUD-15 (#1258) |
+| Worker pools | each cloud run attaches every worker pool cloud to its deployment, and removes the setup at teardown | `managedcloudplatform` attaches them, proven on the fake Terraform, the fixture roots, a loopback cluster API and a recorded kubectl; no cloud run has attached one, and removing the setup at teardown is not built | CLOUD-13 (#1213), CLOUD-15 (#1258) |
 | `object-storage-drivers` | through `infraweave-lab`, weekly-if-changed, one approval per run | `objectstore-cloud.yml` runs `go test -run '^TestE2E…Cloud$'` directly on a nightly cron | CLOUD-17a (#1225), CLOUD-22b (#1276) | <!-- vocabulary:allow -->
 | `key-encryption-keys` | each cloud's KMS and signer `TestE2E…Live` tests run with the hosting environment | no CI path | SAFETY-10 (#1254), CLOUD-17b (#1260) |
 | `cross-cloud-workers` | proven on three clouds, a disrupted cloud's work never rerouted | not run | CLOUD-18a (#1261) to CLOUD-18d (#1265) |
@@ -122,7 +123,7 @@ page says what each value stands up, from which Terraform root, and how it
 is removed.
 
 The next-PostgreSQL run and the stress run (jobs postgres-next and stress
-of nightly.yml) and the upstream release index run (vendors-upstream.yml)
+of nightly.yml, named `postgres=next` and `stress=true`) and the upstream release index run (vendors-upstream.yml)
 have no row yet. The one-time cloud roots and the secrets they produce are
 in [bootstrap.md](bootstrap.md), applied with
 `infraweave-lab bootstrap <root>`.
@@ -401,7 +402,7 @@ path and the rule that derived it. The rules over-select: a change to
 anything a shipped binary links runs the job, so "if changed" means that
 nothing that ships and nothing that tests it changed. `ci.Check`'s
 `scheduled-derived` rule holds every scheduled `changed` step to the
-form; only postgres-next, stress and `vendors-upstream`, which have no
+form; only postgres=next, stress=true and `vendors-upstream`, which have no
 capability profile file, list their inputs by hand. The rules are in
 [infraweave-lab.md](infraweave-lab.md#infraweave-lab-changed).
 
@@ -576,10 +577,10 @@ request runs is the plan's decision alone.
 | Platform capability profile | Kind | Pull request | Push to `main` | Nightly | Weekly, pre-release, dispatch |
 |---|---|---|---|---|---|
 | [go-unit-tests](go-unit-tests.md), three systems: `go-unit-tests · os=<system>` | `TestUnit` | every package, the cache skipping the unchanged; only the packages that read a changed file, on Linux, when no Go code changed | – | – | – |
-| [product-feature-acceptance](product-feature-acceptance.md): `local-machine · product-feature-acceptance · parallel-job-partition=<parallel job partition>` | `TestAcc` | selected parallel job partitions, run whole | – | – | stress (`stress accept-<parallel-job-partition>`): weekly when changed, and on dispatch; not approved |
+| [product-feature-acceptance](product-feature-acceptance.md): `local-machine · product-feature-acceptance · parallel-job-partition=<parallel job partition>` | `TestAcc` | selected parallel job partitions, run whole | – | – | stress (`local-machine · product-feature-acceptance · stress=true · parallel-job-partition=<parallel job partition>`): weekly when changed, and on dispatch; not approved |
 | [go-acceptance-packages](go-acceptance-packages.md): `local-machine · go-acceptance-packages` | `TestAcc` | every package, the cache skipping the unchanged, when the Go tests run every package or a package that read a changed file has `TestAcc` tests | – | – | – |
 | [FIPS](product-feature-acceptance.md#fips): `go-unit-tests · fips=true`, `local-machine · <capability profile> · fips=true[ · parallel-job-partition=<parallel job partition>]` | as above | when the plan selects FIPS | – | – | – |
-| [postgres-next](product-feature-acceptance.md#postgres-next): `postgres-next (core)`, `postgres-next (identity)`, `postgres-next (native)` | `TestAcc` | – | – | `core`, `identity` and `go-acceptance-packages`, when their inputs changed | – |
+| [postgres=next](product-feature-acceptance.md#postgres-next): `local-machine · product-feature-acceptance · postgres=next · parallel-job-partition=<core or identity>`, `local-machine · go-acceptance-packages · postgres=next` | `TestAcc` | – | – | `core`, `identity` and `go-acceptance-packages`, when their inputs changed | – |
 | Newest tool releases: `vendors-upstream` | `TestAcc` | – | – | when a release index changed | – |
 | [policy-workflows](policy-workflows.md), [kubernetes-worker-execution](kubernetes-worker-execution.md): `local-machine · policy-workflows`, `local-machine · kubernetes-worker-execution` | `TestE2E`, on the runner | when selected | – | – | – |
 | [deployed-server-journeys](deployed-server-journeys.md): `local-machine · deployed-server-journeys` | `TestE2E`, on the runner | when selected | – | – | – |
@@ -603,7 +604,7 @@ request runs is the plan's decision alone.
   then `infraweave-lab maps check`.
 - **Nightly.** Only what pull requests never run: the VCS providers
   (`vcs-provider-integration.yml`), the newest tool releases (`vendors-upstream.yml`) and
-  postgres-next (`nightly.yml`). Each starts only when something it
+  postgres=next (`nightly.yml`). Each starts only when something it
   covers changed since its last pass on `main`, and otherwise reports
   that it had nothing to run. What the VCS providers cover is derived
   from their capability profile file; the other two list it by hand. The VCS providers' run feeds `main`'s coverage

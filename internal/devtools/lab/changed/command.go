@@ -28,11 +28,11 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			"job summary, and appends run=<true|false> and last-pass=<commit> to --output. It\n" +
 			"exits 0 whatever it decides, and 1 only when the settings name no workflow, no\n" +
 			"job or nothing the job covers.",
-		Example: "  # postgres-next: the store packages and the next major's image\n" +
-			"  infraweave-lab changed --workflow nightly.yml --job postgres-next \\\n" +
+		Example: "  # postgres=next: the store packages and the next major's image\n" +
+			"  infraweave-lab changed --workflow nightly.yml --job postgres=next \\\n" +
 			"    --packages ./internal/.../pg --paths test/deps/images.go --output \"$GITHUB_OUTPUT\"\n\n" +
-			"  # stress: the parallel job partitions it runs\n" +
-			"  infraweave-lab changed --workflow nightly.yml --job stress \\\n" +
+			"  # stress=true: the parallel job partitions it runs\n" +
+			"  infraweave-lab changed --workflow nightly.yml --job stress=true \\\n" +
 			"    --parallel-job-partitions runs,terraform\n\n" +
 			"  # vendors-upstream: the release indexes it reads\n" +
 			"  infraweave-lab changed --workflow vendors-upstream.yml --job vendors-upstream \\\n" +
@@ -61,7 +61,8 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		"Default: none; required.\n"+
 		"When: always.")
 	cmd.Flags().String("job", "", "The job's name in the workflow's runs.\n"+
-		"Values: a job's name; a matrix job's legs, named it, a space and more, count as it.\n"+
+		"Values: a job's name; a matrix job's legs, named it, a space and more, count as it,\n"+
+		"as does a job whose name holds it as one of its \" · \"-separated parts, such as postgres=next.\n"+
 		"Default: none; required.\n"+
 		"When: always.")
 	cmd.Flags().String("hosting-environment", "", "Hosting environment of the capability profile whose inputs the job covers.\n"+

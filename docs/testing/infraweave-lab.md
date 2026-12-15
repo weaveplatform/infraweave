@@ -1763,8 +1763,8 @@ the decision and always runs. The decision needs the full history
 | Workflow | Job | What it covers |
 |---|---|---|
 | `vcs-provider-integration.yml` | `local-machine · vcs-provider-integration` | `--hosting-environment local-machine --capability-profile vcs-provider-integration`, its derived inputs |
-| `nightly.yml` | `postgres-next` | `--packages` `./internal/.../pg`, `./internal/platform/sql/...` and `./internal/platform/queue/...`, the store packages, and `--paths test/deps/images.go`, the next major's image |
-| `nightly.yml` | `stress`, the weekly run | `--parallel-job-partitions` `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs` |
+| `nightly.yml` | `postgres=next` | `--packages` `./internal/.../pg`, `./internal/platform/sql/...` and `./internal/platform/queue/...`, the store packages, and `--paths test/deps/images.go`, the next major's image |
+| `nightly.yml` | `stress=true`, the weekly run | `--parallel-job-partitions` `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs` |
 | `vendors-upstream.yml` | `vendors-upstream` | `--inputs`: the release indexes as `tools/vendorsfixtures` trims them, without their fetch dates, and `--packages ./internal/vendors/internal/index/...`, their readers |
 
 | Flag | Setting | Does | Values | Default | When |
@@ -1772,7 +1772,7 @@ the decision and always runs. The decision needs the full history
 | `--capability-profile` | `changed.capability-profile` | Capability profile whose inputs the job covers, derived from its files, its roots, its features, what its test binary, its provisioned test infrastructure and the shipped binaries link, and what its test binary read on main. | a capability profile of --hosting-environment. | none. | with --hosting-environment; --packages, --paths and --parallel-job-partitions are refused beside it. |
 | `--hosting-environment` | `changed.hosting-environment` | Hosting environment of the capability profile whose inputs the job covers. | local-machine, aws, azure or gcp. | none. | with --capability-profile, for a scheduled run of a catalogue capability profile. |
 | `--inputs` | `changed.inputs` | File of the job's inputs from outside the repository. | a path; it counts as changed when it differs from the one file of the last pass's `inputs-<job>` artifact, or when that pass kept none. | none. | for a job that reads the network, such as the release indexes vendors-upstream reads; its run uploads the file as `inputs-<job>`. |
-| `--job` | `changed.job` | The job's name in the workflow's runs. | a job's name; a matrix job's legs, named it, a space and more, count as it. | none; required. | always. |
+| `--job` | `changed.job` | The job's name in the workflow's runs. | a job's name; a matrix job's legs, named it, a space and more, count as it, as does a job whose name holds it as one of its " · "-separated parts, such as postgres=next. | none; required. | always. |
 | `--key` | `changed.key` | Output name the decision is appended to --output under. | a GitHub Actions output name. | run. | when one step writes several decisions. |
 | `--output` | `changed.output` | File the decision is appended to as `<key>=<true\|false>` and `last-pass=<commit>`. | a path. | none; only the Markdown line prints. | in Actions, as "$GITHUB_OUTPUT". |
 | `--packages` | `changed.packages` | go list patterns whose main-module dependencies, tests included, the job covers. | patterns, comma-separated or repeated, such as ./internal/.../pg; a change to a source, test or embedded file, a Go file of their directories, their testdata, go.mod or go.sum counts. | none. | for a job that tests packages, such as postgres-next. |
@@ -1781,7 +1781,7 @@ the decision and always runs. The decision needs the full history
 | `--workflow` | `changed.workflow` | Workflow file whose runs hold the job's passes. | a file name under .github/workflows, such as nightly.yml. | none; required. | always. |
 
 ```sh
-infraweave-lab changed --workflow nightly.yml --job postgres-next \
+infraweave-lab changed --workflow nightly.yml --job postgres=next \
   --packages ./internal/.../pg --paths test/deps/images.go --output "$GITHUB_OUTPUT"
 ```
 
@@ -2222,7 +2222,7 @@ and Go caches (`gocache unpack`), and runs `maps check`.
 Each scheduled job runs only when `changed` reports that something it
 covers changed since its last pass; a dispatched run always runs.
 
-- Nightly: `postgres-next`, and, once for each version control provider,
+- Nightly: `postgres=next`, and, once for each version control provider,
   `run --hosting-environment local-machine --capability-profile
   vcs-provider-integration --version-control-provider <provider>`, whose
   coverage then replaces `local-machine/vcs-provider-integration`'s entry
