@@ -81,7 +81,7 @@ lint-fixtures:
 vet:
 	$(GO) vet ./...
 
-## test: every TestUnit test of PACKAGES, by default ./..., one go test per package on Go's test cache, coverage to cover/unit (infraweave-lab unit); ALL=1 turns the cache off and shuffles, as make gate does
+## test: every TestUnit test but the repository-wide ones of PACKAGES, by default ./..., one go test per package on Go's test cache, coverage to cover/unit (infraweave-lab unit); ALL=1 turns the cache off and shuffles, as make gate does
 # Go's cache reruns only the packages whose test binary, opened files or
 # read variables changed and replays the rest, coverage included, so only
 # a full run, ALL=1 or make gate, adds -count=1 -shuffle=on.
@@ -315,9 +315,9 @@ terraform-validate-cloud-roots:
 terraform-validate-hosted-vcs-providers:
 	$(call terraform-validate-roots,$(TERRAFORM_ROOTS_HOSTED_VCS_PROVIDERS))
 
-## docs-check: links, report headers and decision statuses under docs/ (internal/devtools/docscheck)
+## docs-check: the repository-wide tests, TestUnitRepository... of internal/devtools/docscheck: the documentation tree, the test names, the vocabulary and the Python allowlist
 docs-check:
-	$(GO) test -count=1 -run '^TestUnitDocs$$' ./internal/devtools/docscheck
+	$(GO) test -count=1 -run '^TestUnitRepository' ./internal/devtools/docscheck
 
 ## gate: everything CI runs, in order, as a full run: the cache off and the tests shuffled
 gate: ALL := 1

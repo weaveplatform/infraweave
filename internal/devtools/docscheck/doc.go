@@ -59,6 +59,16 @@
 //     test/lab/hosting-environments/<hosting-environment>/<capability-profile>.yaml,
 //     has its page, docs/testing/<capability-profile>.md (profilepages.go).
 //
+// The package also holds the module's other repository-wide assertions,
+// each a test named TestUnitRepository...: every top-level test function
+// of the module is a TestUnit, TestAcc or TestE2E test, and no TestE2E
+// test skips (testnames_test.go); every tracked file keeps
+// internal/devtools/pythonallowlist's Default allowlist (python_test.go);
+// and the product code names Google Cloud gcp (vocabulary_test.go). They
+// read the whole tree, so a change to any file would rerun them and
+// select this package: the unit jobs skip them, and make docs-check runs
+// them once, on every pull request, recording no reads.
+//
 // # Input and output
 //
 // Check reads the repository through the fs.FS it is given: every markdown
@@ -76,6 +86,8 @@
 //
 // It imports jsonschema/v6 to validate the registers, yaml.v3 to read the
 // reference specs' tags, and internal/devtools/specref for the list of
-// products and where each one's spec lives. make docs-check runs its
-// TestUnitDocs over the repository root; no command imports it.
+// products and where each one's spec lives; its tests import
+// internal/devtools/pythonallowlist and test/repofiles. make docs-check
+// runs its TestUnitRepository tests over the repository root; no command
+// imports it.
 package docscheck

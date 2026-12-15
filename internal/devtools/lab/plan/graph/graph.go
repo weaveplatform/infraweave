@@ -214,8 +214,9 @@ func (g *Graph) inModule(imports []string, self string) []string {
 	return slices.Compact(out)
 }
 
-// testFunc matches the name of a test function; TestUnitTestNames holds
-// every one to the TestUnit, TestAcc and TestE2E prefixes.
+// testFunc matches the name of a test function;
+// TestUnitRepositoryTestNames holds every one to the TestUnit, TestAcc and
+// TestE2E prefixes.
 var testFunc = regexp.MustCompile(`^Test(Unit|Acc|E2E)\w*$`)
 
 // scan parses the test files and reads only their top-level functions: a

@@ -32,8 +32,11 @@ type UnitSettings struct {
 const UnitProfile = "cover/unit/coverage.out"
 
 // unitFlags are every package's go test flags: the race detector and the
-// TestUnit tests, both of which Go's test cache keeps.
-var unitFlags = []string{"-race", "-run", "^TestUnit"}
+// TestUnit tests, both of which Go's test cache keeps. The repository-wide
+// tests, TestUnitRepository..., read the whole tree, so a change to any
+// file would rerun them and select their package: they run once, in make
+// docs-check, and record no reads.
+var unitFlags = []string{"-race", "-run", "^TestUnit", "-skip", "^TestUnitRepository"}
 
 // fullRunFlags turn the cache off and shuffle the tests, so a full run
 // shows a test that depends on order.
@@ -43,9 +46,11 @@ func newUnit(t tools) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "unit",
 		Short: "Run every TestUnit test, one go test per package on Go's test cache",
-		Long: "unit runs go test -race -run '^TestUnit' once per package of --packages, a CPU\n" +
-			"count at a time, each with the module-wide -coverpkg, and merges their coverage\n" +
-			"profiles into --profile. One invocation per package keeps each package's cache\n" +
+		Long: "unit runs go test -race -run '^TestUnit' -skip '^TestUnitRepository' once per\n" +
+			"package of --packages, a CPU count at a time, each with the module-wide\n" +
+			"-coverpkg, and merges their coverage profiles into --profile. The\n" +
+			"repository-wide tests it skips read the whole tree; make docs-check runs them.\n" +
+			"One invocation per package keeps each package's cache\n" +
 			"entry keyed on its own test binary, so Go reruns only the packages whose test\n" +
 			"binary, opened files or read variables changed and replays the rest, coverage\n" +
 			"included. Each package's output prints whole as it finishes. --all turns the\n" +
