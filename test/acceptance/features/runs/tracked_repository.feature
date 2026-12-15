@@ -2,8 +2,9 @@
 Feature: A run of a tracked repository
   A stack tracks the head of its branch in a Git repository the server
   reaches. A run triggered on the tracked commit is queued with that
-  commit, reads as itself by its ID, and cancels while it waits. No pool
-  takes it, so it never leaves the queue on its own.
+  commit, reads as itself by its ID, and cancels while it waits. A task
+  queued first takes the stack's run lock and no pool takes the task, so
+  the tracked run stays QUEUED behind it.
   ref: decision 0008
 
   @op:runTrigger @op:run @op:runCancel @case:success @target:deployed
@@ -16,6 +17,10 @@ Feature: A run of a tracked repository
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"{prefix}Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"{space}"},"manageState":false}' through A
     And it answers 201
     And token "h" eventually reads the stack "{prefix}infra" tracking the commit kept as "seed" through B
+    And token "h" sends "POST /api/v1/stacks/{prefix}infra/tasks" with '{"command":"terraform output"}' through A
+    And it answers 201
+    And the answer's id names "holder"
+    And token "h" eventually reads the run "holder" in the state "READY" through B
     When token "h" sends "POST /api/v1/stacks/{prefix}infra/runs" with '{"commitSha":"{seed}"}' through A
     Then it answers 200
     And the answer's state is '"QUEUED"'
