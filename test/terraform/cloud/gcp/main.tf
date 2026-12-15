@@ -141,7 +141,7 @@ locals {
 # least a role of infraweave all needs.
 #
 # A lab CI identity may act as no service account it did not make, so
-# workers-identity/gcp makes both of the platform's and passes them in
+# workers-identity/gcp makes the platform's and passes it in
 # service_accounts; otherwise the root makes its own.
 resource "google_service_account" "platform" {
   count        = var.service_accounts == null ? 1 : 0
@@ -631,28 +631,16 @@ resource "google_compute_backend_service" "platform" {
   }
 }
 
-# idp.<domain_name> goes to the identity provider, every other host to
-# the server.
 resource "google_compute_url_map" "platform" {
   name            = local.name
   default_service = google_compute_backend_service.platform.id
-
-  host_rule {
-    hosts        = [local.idp_domain]
-    path_matcher = "idp"
-  }
-
-  path_matcher {
-    name            = "idp"
-    default_service = google_compute_backend_service.idp.id
-  }
 }
 
 resource "google_compute_managed_ssl_certificate" "platform" {
   name = local.name
 
   managed {
-    domains = [var.domain_name, local.idp_domain]
+    domains = [var.domain_name]
   }
 
   depends_on = [google_project_service.apis]

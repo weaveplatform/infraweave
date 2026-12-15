@@ -35,6 +35,11 @@ const (
 // directory and hands Terraform as its -backend-config.
 const BackendFile = "backend.s3.tfbackend"
 
+// BackendType is the backend block a run root declares for the S3
+// store's configuration, which every non-nil Backend is. A root on a
+// directory store declares backend "local".
+const BackendType = "s3"
+
 var (
 	// ErrKey is returned for a key outside runs/<owner>/: a store never
 	// reads, writes or deletes anything else.
@@ -53,8 +58,9 @@ var (
 // runs/<owner>/, so a fresh process can rebuild the run's directory.
 type Store interface {
 	// Backend is the -backend-config of the stage whose files are below
-	// key, writing any file it names in the stage's directory; nil is the
-	// local backend, whose state file the store then keeps a copy of.
+	// key, writing any file it names in the stage's directory: nil is the
+	// local backend, whose state file the store then keeps a copy of, and
+	// any other is a backend of BackendType.
 	Backend(key, directory string) ([]string, error)
 	// Put writes data at key.
 	Put(ctx context.Context, key string, data []byte) error

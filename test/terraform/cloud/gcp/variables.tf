@@ -107,32 +107,6 @@ variable "database_tier" {
   default     = "db-custom-1-3840"
 }
 
-variable "idp_image" {
-  description = "The Dex image on GHCR the identity provider runs, pinned by digest: test/deps/images.go's ImageDex, which the cloud run passes. Cloud Run pulls it by digest through this root's Artifact Registry remote repository."
-  type        = string
-
-  validation {
-    condition     = can(regex("^ghcr\\.io/[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$", var.idp_image))
-    error_message = "idp_image must be a GHCR image pinned by digest: ghcr.io/<path>[:<tag>]@sha256:<64 hex digits>."
-  }
-}
-
-variable "idp" {
-  description = "The lab identity provider's one client and one user, which the cloud run generates per run: the client the organization's OIDC provider signs in with, and the user its onboarding signs in as. user_password_bcrypt is the bcrypt hash infraweave-lab hash-password --scheme dex prints."
-  type = object({
-    client_id            = string
-    client_secret        = string
-    user_email           = string
-    user_password_bcrypt = string
-  })
-  sensitive = true
-
-  validation {
-    condition     = can(regex("^\\$2[aby]\\$[0-9]{2}\\$", var.idp.user_password_bcrypt)) && length(var.idp.client_secret) >= 32
-    error_message = "idp.user_password_bcrypt must be a bcrypt hash and idp.client_secret at least 32 characters."
-  }
-}
-
 variable "network" {
   description = "workers-identity/gcp's platform_network: a network and subnet in region, behind a private services peering, that outlive this root. Cloud Run keeps a deleted service's egress addresses reserved for one to two hours, so a lab run, whose cleanup must finish, passes it. Null makes a network here, from subnet_cidr."
   type = object({
@@ -143,10 +117,9 @@ variable "network" {
 }
 
 variable "service_accounts" {
-  description = "workers-identity/gcp's platform_service_accounts, as emails, when that root's CI service account applies this one: the server and the identity provider run as them, since the CI account may act as no other. They hold one run's platform at a time. Null makes both here."
+  description = "workers-identity/gcp's platform_service_accounts, as emails, when that root's CI service account applies this one: the server runs as it, since the CI account may act as no other. It holds one run's platform at a time. Null makes it here."
   type = object({
     platform = string
-    idp      = string
   })
   default = null
 }

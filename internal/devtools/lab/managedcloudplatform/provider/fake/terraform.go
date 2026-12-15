@@ -33,15 +33,16 @@ const (
 // removing the root's resource in Cloud and keeping a state file in the
 // stage's directory whose show answer names the owner the variables
 // file gives. Faults are programmed by FailApply, BlockApply and
-// LeaveBehind.
+// LeaveBehind, and a root's backend block by DeclareBackend.
 type Terraform struct {
 	Cloud *Cloud
 
-	mu      sync.Mutex
-	fail    map[string]bool
-	blocked map[string]chan struct{}
-	leave   map[string]bool
-	ran     []string
+	mu       sync.Mutex
+	fail     map[string]bool
+	blocked  map[string]chan struct{}
+	leave    map[string]bool
+	backends map[string]string
+	ran      []string
 }
 
 // state is the fake's state file.
@@ -89,6 +90,18 @@ func (t *Terraform) BlockApply(rootKind string) (release func()) {
 			close(ch)
 		})
 	}
+}
+
+// DeclareBackend makes the root kind declare a backend block of type
+// backend in place of the fixture roots' backend "local"; empty declares
+// none.
+func (t *Terraform) DeclareBackend(rootKind, backend string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.backends == nil {
+		t.backends = map[string]string{}
+	}
+	t.backends[rootKind] = backend
 }
 
 // LeaveBehind makes a destroy succeed while the resource of kind stays.
@@ -194,14 +207,28 @@ func (t *Terraform) answer(c call) error {
 	return c.fail(fmt.Sprintf("the fake does not answer %q", c.verb))
 }
 
-// init records the local backend at the path -backend-config names, as
-// Terraform does for a root that declares backend "local".
+// init records the backend the root declares, as Terraform does: the
+// local backend at the path -backend-config names, or a backend of the
+// type DeclareBackend gives. A root that declares none records nothing.
 func (t *Terraform) init(c call) error {
-	statePath := c.flag("backend-config=path")
-	if statePath == "" {
-		return nil
+	t.mu.Lock()
+	declared, ok := t.backends[c.kind]
+	t.mu.Unlock()
+	if !ok {
+		declared = "local"
 	}
-	record := map[string]any{"backend": map[string]any{"type": "local", "config": map[string]string{"path": statePath}}}
+	config := map[string]string{}
+	switch declared {
+	case "":
+		return nil
+	case "local":
+		statePath := c.flag("backend-config=path")
+		if statePath == "" {
+			return nil
+		}
+		config["path"] = statePath
+	}
+	record := map[string]any{"backend": map[string]any{"type": declared, "config": config}}
 	if err := writeJSON(filepath.Join(c.dataDir, backendFile), record); err != nil {
 		return c.fail(err.Error())
 	}

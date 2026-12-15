@@ -131,7 +131,11 @@ taggable resource carries `io.infraweave.lab.owner` and <!-- vocabulary:allow --
   `--run-state-role`, the run-state role `workers-identity/aws` creates,
   which reads, writes and deletes only `runs/*`. `file:///<directory>`
   is a directory store with the same layout, for the fake provider's run.
-  Below `runs/<owner>/` the store keeps:
+  The run roots under `test/terraform/cloud` declare `backend "s3" {}`,
+  which the S3 store configures at `init`; the fake provider's fixture roots declare
+  `backend "local"`, for a directory store. A stage whose root declares
+  any other backend than its store's, or none, fails at `init`, before it
+  plans. Below `runs/<owner>/` the store keeps:
 
   | Key | What | Written |
   | --- | --- | --- |

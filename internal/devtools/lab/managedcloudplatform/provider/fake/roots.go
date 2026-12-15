@@ -33,7 +33,7 @@ func Root(kind string) string { return path.Join(RootsDirectory, kind) }
 // required are the variables each fixture root declares without a
 // default, which a plan without them refuses as Terraform does.
 var required = map[string][]string{
-	RootHosting:        {"ownership", "provider_name", "domain_name", "operator_keys", "idp", "idp_image", "image"},
+	RootHosting:        {"ownership", "provider_name", "domain_name", "operator_keys", "image"},
 	RootCluster:        {"ownership", "cloud", "cluster_id", "name", "endpoint", "ca_certificate"},
 	RootPoolDeployment: {"ownership", "cloud", "cluster_stage", "cluster", "server", "pools", "module_revision", "artifacts"},
 }

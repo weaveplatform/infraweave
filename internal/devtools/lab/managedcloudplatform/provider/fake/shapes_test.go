@@ -172,9 +172,6 @@ func TestUnitFixtureRootsPrintTheRealOutputShapes(t *testing.T) {
 				t.Fatalf("%s declares no output %s", kind, output)
 			}
 			declared := fixture.keys(expr, false)
-			if declared["idp"] {
-				t.Errorf("%s's %s output prints idp", kind, output)
-			}
 			if len(imitated[output]) < 3 {
 				t.Fatalf("found %v declaring %s, want a root or module of every cloud", imitated[output], output)
 			}

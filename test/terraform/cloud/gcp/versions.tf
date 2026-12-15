@@ -12,8 +12,8 @@ terraform {
     }
   }
 
-  # The cloud run supplies an owner-private state path at init.
-  backend "local" {}
+  # infraweave-lab supplies the bucket, key, region, lock and role at init.
+  backend "s3" {}
 }
 
 provider "google" {

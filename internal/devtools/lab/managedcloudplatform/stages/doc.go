@@ -6,10 +6,12 @@
 // with every stage pending, and mirrors it to the run-state store before
 // any apply and at every later write. Engine.Apply renews every
 // provider's credentials, then initializes, plans and applies one Stage
-// from its own directory on the backend the store gives it, recording it
-// in the journal as applying before the apply starts and as applied after
-// it passes; a stage that fails or is interrupted stays applying, so its
-// teardown reads it back. The store receives the stage's variables before
+// from its own directory on the backend the store gives it, refusing a
+// root that declares another: backend "s3" for the S3 store and backend
+// "local" for the directory store. It records the stage in the journal
+// as applying before the apply starts and as applied after it passes; a
+// stage that fails or is interrupted stays applying, so its teardown
+// reads it back. The store receives the stage's variables before
 // init and, on the local backend, its state after every apply, and a copy
 // that fails fails the stage. Each runs a
 // function per cloud with at most the bound's parallelism, lets every

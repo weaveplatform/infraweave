@@ -319,7 +319,7 @@ func TestUnitOutputsReadsEveryOutputValueAndKeepsThemOutOfTheLog(t *testing.T) {
 
 func TestUnitInitRefusesARootWhoseStateTerraformWouldKeepElsewhere(t *testing.T) {
 	for _, tc := range []struct{ name, recorded, want string }{
-		{name: "no backend block", recorded: "none", want: `the root declares no backend "local" block`},
+		{name: "no backend block", recorded: "none", want: `the root declares no backend block of type "local"`},
 		{name: "another path", recorded: `{"backend":{"type":"local","config":{"path":"/roots/cluster/terraform.tfstate"}}}`, want: "would not keep its state in"},
 		{name: "another backend", recorded: `{"backend":{"type":"s3","config":{}}}`, want: "would not keep its state in"},
 		{name: "unreadable record", recorded: "not json", want: "read the backend init recorded"},
@@ -341,5 +341,29 @@ func TestUnitInitRefusesARootWhoseStateTerraformWouldKeepElsewhere(t *testing.T)
 	}
 	if err := s.Init(t.Context()); err == nil || !strings.Contains(err.Error(), "read the backend init recorded") {
 		t.Errorf("Init with an unreadable record = %v", err)
+	}
+}
+
+func TestUnitInitRefusesARemoteRootOfAnotherBackendType(t *testing.T) {
+	for _, tc := range []struct{ name, backendType, recorded, want string }{
+		{name: "the declared type", backendType: "s3", recorded: `{"backend":{"type":"s3","config":{}}}`},
+		{name: "the local backend", backendType: "s3", recorded: `{"backend":{"type":"local","config":{}}}`, want: `the root declares no backend block of type "s3"`},
+		{name: "no backend block", backendType: "s3", recorded: "none", want: `the root declares no backend block of type "s3"`},
+		{name: "no type to check", recorded: "none"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := stage(t, &fake{recorded: tc.recorded})
+			s.Backend, s.BackendType = []string{"key=runs/owner/aws/cluster/terraform.tfstate"}, tc.backendType
+			err := s.Init(t.Context())
+			if tc.want == "" {
+				if err != nil {
+					t.Errorf("Init = %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, terraform.ErrBackend) || !strings.Contains(err.Error(), tc.want) || !strings.HasPrefix(err.Error(), "aws cluster: ") {
+				t.Errorf("Init = %v, want ErrBackend naming %q", err, tc.want)
+			}
+		})
 	}
 }
