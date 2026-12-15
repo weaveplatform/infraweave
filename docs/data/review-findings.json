@@ -11648,7 +11648,7 @@
           "file": "docs/implementation/definition-of-done.md",
           "present": [
             "The `fips-only` job requires every FIPS job the plan selected to pass: `make test FIPS=1`",
-            "`postgres-next (core)`, `postgres-next (identity)`, `postgres-next (native)`",
+            "`local-machine · go-acceptance-packages · postgres=next`",
             "`aws · object-storage-drivers`, `gcp · object-storage-drivers`"
           ],
           "absent": [

@@ -7,6 +7,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
+	"gopkg.in/yaml.v3"
 )
 
 // The tests in this file hold the unsettled scheduled workflows, whose
@@ -50,12 +51,12 @@ func TestUnitNightlyJobsRunOnlyWhenWhatTheyCoverChangedSinceTheirLastPass(t *tes
 	if !fullHistory(nightly) {
 		t.Error("the change check lacks the history it diffs")
 	}
-	postgres := decides(nightly, "postgres-next", "41 3 * * *")
+	postgres := decides(nightly, "postgres=next", "41 3 * * *")
 	if !strings.Contains(postgres, "--packages ./internal/.../pg") || !strings.Contains(postgres, "--paths test/deps/images.go") {
 		t.Errorf("postgres-next's change check does not cover the store packages and the next major's image: %q", postgres)
 	}
-	stress := decides(nightly, "stress", "17 5 * * 6")
-	partitions := matrixValues(&nightly.Job("stress").Matrix, "partition")
+	stress := decides(nightly, "stress=true", "17 5 * * 6")
+	partitions := matrixValues(&nightly.Job("stress").Matrix, "parallelJobPartition")
 	if len(partitions) == 0 || !strings.Contains(stress, "--parallel-job-partitions "+strings.Join(partitions, ",")+" ") {
 		t.Errorf("stress's change check does not cover its partitions %v: %q", partitions, stress)
 	}
@@ -97,8 +98,11 @@ func TestUnitNightlyRunsOnlyWhatPullRequestsDoNot(t *testing.T) {
 // the revision it tested.
 func TestUnitNextPostgresPreservesNativeAndIdentityCoverage(t *testing.T) {
 	next := repositoryWorkflows(t).File("nightly.yml").Job("postgres-next")
-	if got := matrixValues(&next.Matrix, "partition"); !slices.Equal(got, []string{"core", "identity", "native"}) {
-		t.Errorf("next PostgreSQL runs partitions %v", got)
+	if got := legs(&next.Matrix); !slices.Equal(got, []string{"product-feature-acceptance/core", "product-feature-acceptance/identity", "go-acceptance-packages/"}) {
+		t.Errorf("next PostgreSQL runs capability profile and parallel job partition legs %v", got)
+	}
+	if !taxonomyJobName.MatchString(next.Name) || !strings.Contains(next.Name, " · postgres=next") {
+		t.Errorf("next PostgreSQL job is named %q", next.Name)
 	}
 	if !slices.ContainsFunc(next.Steps, func(s Step) bool {
 		return s.Env["INFRAWEAVE_POSTGRES"] == "next" && s.Env["INFRAWEAVE_ACCEPT_REQUIRE_DOCKER"] == "1" &&
@@ -129,7 +133,10 @@ func TestUnitStressRunsTheWorkerPartitions(t *testing.T) {
 			want = append(want, p.Name)
 		}
 	}
-	got := matrixValues(&repositoryWorkflows(t).File("nightly.yml").Job("stress").Matrix, "partition")
+	got := matrixValues(&repositoryWorkflows(t).File("nightly.yml").Job("stress").Matrix, "parallelJobPartition")
+	if name := repositoryWorkflows(t).File("nightly.yml").Job("stress").Name; !taxonomyJobName.MatchString(name) || !strings.Contains(name, " · stress=true · ") {
+		t.Errorf("stress job is named %q", name)
+	}
 	if !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want))) {
 		t.Errorf("stress runs partitions %v, not the workers' %v", got, want)
 	}
@@ -160,4 +167,28 @@ func TestUnitVendorsUpstreamRunsOnlyWhenAReleaseIndexChanged(t *testing.T) {
 		changed.Outputs["run"] != "${{ github.event_name != 'schedule' || steps.fetch.outcome != 'success' || steps.changed.outputs.run == 'true' }}" {
 		t.Errorf("the contract runs without the change check, or skips a dispatch or an unfetchable index: needs %v, if %q", contract.Needs, contract.If)
 	}
+}
+
+// legs are an include matrix's entries as <capability profile>/<parallel
+// job partition>, the partition empty for a profile that has none.
+func legs(m *yaml.Node) []string {
+	var out []string
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value != "include" {
+			continue
+		}
+		for _, entry := range m.Content[i+1].Content {
+			var profile, partition string
+			for k := 0; k+1 < len(entry.Content); k += 2 {
+				switch entry.Content[k].Value {
+				case "capabilityProfile":
+					profile = entry.Content[k+1].Value
+				case "parallelJobPartition":
+					partition = entry.Content[k+1].Value
+				}
+			}
+			out = append(out, profile+"/"+partition)
+		}
+	}
+	return out
 }

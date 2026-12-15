@@ -35,7 +35,7 @@ capability profile file yet.
 |---|---|
 | `pull-request` | the parallel job partitions `infraweave-lab plan` selects, each run whole; the FIPS jobs when the plan selects FIPS, with the same selection |
 | `main-publish` | nothing |
-| `nightly-if-changed` | postgres-next on the `core` and `identity` parallel job partitions (`nightly.yml`), when the store packages or the next major's image changed |
+| `nightly-if-changed` | postgres=next on the `core` and `identity` parallel job partitions (`nightly.yml`), when the store packages or the next major's image changed |
 | `weekly-if-changed`, `manual-dispatch` | stress on the `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs` parallel job partitions; the weekly run only when something it covers changed |
 
 - **Parallel job partitions.** A pull request selects whole
@@ -104,9 +104,9 @@ In CI, the `quality-gate.yml` job
 `local-machine · product-feature-acceptance · parallel-job-partition=<parallel job partition>`
 runs the first command for each parallel job partition the plan selects,
 and `local-machine · product-feature-acceptance · fips=true · parallel-job-partition=<parallel job partition>`
-adds `--fips`. In `nightly.yml`, `postgres-next (core)` and
-`postgres-next (identity)` call `make accept PARALLEL_JOB_PARTITION=<parallel job partition>`
-with `INFRAWEAVE_POSTGRES=next`, and `stress accept-<parallel-job-partition>`
+adds `--fips`. In `nightly.yml`, `local-machine · product-feature-acceptance · postgres=next · parallel-job-partition=core` and
+`local-machine · product-feature-acceptance · postgres=next · parallel-job-partition=identity` call `make accept PARALLEL_JOB_PARTITION=<parallel job partition>`
+with `INFRAWEAVE_POSTGRES=next`, and `local-machine · product-feature-acceptance · stress=true · parallel-job-partition=<parallel job partition>`
 calls `make accept-stress PARALLEL_JOB_PARTITION=<parallel job partition>`.
 
 `INFRAWEAVE_ACCEPT_TAGS`, or `--tags`, narrows a run with a Cucumber tag
@@ -146,7 +146,7 @@ FIPS (see [Selection](#selection)).
 
 ### postgres-next
 
-`INFRAWEAVE_POSTGRES=next` runs `core`, `identity` and
+The `postgres=next` dimension, `INFRAWEAVE_POSTGRES=next`, runs `core`, `identity` and
 [`go-acceptance-packages`](go-acceptance-packages.md) on the next
 PostgreSQL major. It runs nightly in `nightly.yml` when the store
 packages or the next major's image changed since its last pass, never on
@@ -196,7 +196,7 @@ with the runner.
   system.
 - A deferred capture is an explicit skip that names its implementation
   issue, counted apart from passes.
-- postgres-next and stress failures open an issue and never block a
+- postgres=next and stress=true failures open an issue and never block a
   merge.
 - A failed feature that also fails on the pull request's base is a
   confirmed selection miss: `main` is red and is fixed first, the miss
