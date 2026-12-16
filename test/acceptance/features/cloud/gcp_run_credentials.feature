@@ -30,7 +30,7 @@ Feature: Runs receive an access token of their stack's Google Cloud service acco
     Given the servers run on Google Cloud as the service account "100000000000000000001"
     And the release indexes serve the recorded fixtures
     And a certificate signing request for a P-256 key is kept as "csr"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "this" {\n  input = "one"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
 

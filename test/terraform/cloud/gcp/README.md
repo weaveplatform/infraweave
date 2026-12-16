@@ -46,6 +46,42 @@ Secret Manager, mounted at `/etc/infraweave/infraweave.yaml` and passed as
 | `auth.signing.backend`, `auth.signing.kms_keys` | `kms`, `gcpkms` with the `signing` key's first version |
 | `auth.federation.algorithm`, `auth.federation.kms_keys` | `RS256`, `gcpkms` with the `federation` key's first version |
 | `auth.operator.keys` | `operator_keys` |
+| `server.shutdown.ready_delay`, `server.shutdown.timeout` | with `coverage` only: `1s` and `4s`; otherwise unset, the defaults of 5 and 30 seconds |
+
+### Coverage
+
+With `coverage`, `image` is the instrumented server image (the `-cover`
+build the release publishes alongside it) and each instance gains a
+`coverage` volume in memory (`empty_dir`, `MEMORY`, `64Mi`) mounted at
+`/coverage` in the server container, which writes its coverage there. A
+`coverage` sidecar from the same image, declaring no port, runs
+`infraweave-coverflush upload` as the service account, whose grant on
+the bucket already covers the upload.
+
+Cloud Run sends SIGTERM to every container of an instance and SIGKILL ten
+seconds later, so `coverage` shortens the server's shutdown to fit:
+`server.shutdown.ready_delay` `1s` and `server.shutdown.timeout` `4s`.
+The sidecar waits up to six seconds for the server's counters and writes
+the directory to the bucket under `coverage/<instance host name>/` in what
+remains. Without `coverage` the server keeps its default shutdown. If
+counters go missing, the fallback is a Cloud Storage volume
+(`gcs { bucket, mount_options = ["only-dir=coverage"] }`, which the
+second-generation execution environment supports) in place of the
+in-memory volume and the sidecar, so the server writes straight to the
+bucket.
+
+Cloud Run has no restart, so the run's collection replaces the revision:
+it sets the server container's `COVERAGE_GENERATION`, which starts at
+`coverage_generation`, to the current time through the Cloud Run Admin
+API, waits until the new revision serves all traffic, deletes the old
+revision so none of its instances lingers, waits until the bucket holds
+a counters file for each of the old revision's instances, and downloads
+and deletes the objects. The service's `lifecycle` ignores the server
+container's `env` and the `client` and `client_version` gcloud stamps,
+so `terraform plan` stays clean after a collection and the teardown
+destroys what is there without re-applying the stage. `env` is a set,
+which `ignore_changes` cannot index, but only `coverage` gives the
+container any entry, and a deployment keeps its `coverage` for its life.
 
 ## Image
 
@@ -58,7 +94,8 @@ for `ghcr.io/weaveplatform/infraweave`: a release's asset
 (`gh release download v<version> --pattern server-image.json`), or the
 `server-image` artifact of a dispatch on `main`, which publishes main's
 head. In a cloud run the run sets `image` to the server image it
-is given, so the run's inputs file leaves it out.
+is given, and on a coverage run `coverage`, so the run's inputs file
+leaves both out.
 
 ## Variables
 
@@ -76,6 +113,8 @@ is given, so the run's inputs file leaves it out.
 | `network` | `null` | `{network, subnetwork}`, `workers-identity/gcp`'s `platform_network`: a network that outlives the root, behind a private services peering. Cloud Run keeps a deleted service's egress addresses reserved in its subnet for one to two hours, so a lab run passes it for its cleanup to finish. Null makes a network here |
 | `subnet_cidr` | `10.20.0.0/24` | the Direct VPC egress subnet, `/26` or larger, when `network` is null |
 | `database_tier` | `db-custom-1-3840` | the Cloud SQL machine type |
+| `coverage` | `false` | a coverage run sets it, with the `-cover` server image as `image`. See [Coverage](#coverage) |
+| `coverage_generation` | `"0"` | the server container's first `COVERAGE_GENERATION` with `coverage` |
 
 Every resource that takes labels carries `ownership.labels` with each key
 and value lowercased and other characters than letters, digits, `_` and

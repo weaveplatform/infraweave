@@ -9,15 +9,18 @@
 // passed: it reads every worker pool cloud's inputs and the release pins,
 // writes the journal, every stage pending and mirrored to the run-state
 // store, and keeps review.json beside it before anything is applied, then
-// hosts, attaches every worker pool cloud and holds the running vCPUs to
-// the bound with CheckRunning. Cancelling its context interrupts every
+// hosts, creates the run's sources repository, attaches every worker pool
+// cloud and holds the running vCPUs to the bound with CheckRunning. Cancelling its context interrupts every
 // Terraform command it started, and it returns the journal on every path
 // that wrote one, so the caller's teardown reads back what was started.
 //
 // RunSuite runs a whole cloud hosting environment on one deployment: the
 // capability profiles its managed cloud platform lists, or those the run
 // selects, in file order, after one Preflight, Up and Attach, each in
-// profiles/<name>/ through acceptancerun's Lab.Profile, then one Down.
+// profiles/<name>/ through acceptancerun's Lab.Profile, its go test given
+// the hosted github provider's test environment for the sources
+// repository and SEED_USER and SEED_TOKEN, the admin token, which the
+// scenarios push with, then one Down.
 // A capability profile starts only before the journal's expiry less its
 // cleanup bound and is cancelled at that moment; one that fails keeps the
 // deployment's diagnostics in its evidence and stops the later ones only
@@ -92,6 +95,17 @@
 // its workers entry. On a failure after Dex started, what it
 // returns still carries Dex for the caller's teardown.
 //
+// sources applies the run-sources root, the private GitHub repository of
+// the lab organization the run's scenarios push their source files to,
+// once the hosting deployment is ready and before any worker pool cloud,
+// with the run's ownership as its only variable and the organization's
+// login and admin token, LAB_GITHUB_ORGANIZATION and
+// LAB_GITHUB_ADMIN_TOKEN, in TF_VAR_organization and TF_VAR_token of that
+// stage's environment alone, so neither reaches a variables file or
+// another root. It holds the sources output to the organization and the
+// name journal.SourcesRepository derives from the owner, and journals it
+// and its inventory under the hosting environment.
+//
 // attachPools attaches every worker pool cloud of the hosting environment
 // to the deployment, at most the bounds' parallelism at once; a cloud
 // that fails stops alone. For each, provision applies the worker cluster
@@ -129,8 +143,9 @@
 // verifyManifest holds it to the journal: the journal's owner, one workers
 // entry for each journalled cloud naming its cluster, the journalled
 // public URL, and key files that exist and that only their owner can
-// read. The services section is the one this process started, so Attach
-// fails in another process.
+// read, and the journalled sources repository as the sources section. The
+// services section is the one this process started, so Attach fails in
+// another process.
 //
 // Verify checks a finished run in its directory without changing it, in
 // order: acceptance.json is the journal's, each cloud's provider reports
@@ -145,8 +160,11 @@
 // journal's cleanup bound or the hosting environment's. It refuses a
 // journal of another owner, then every destroy unless every stage's
 // variables and state name the journal's owner, before it mirrors the
-// journal to RunState. It destroys the stages of roles added after the
-// four a run applies, last applied first; then, for each worker pool
+// journal to RunState. It parks the App webhook of every app-hook-*.json
+// lease journal in the run directory through the hosted github
+// provider's Restore, so a scenario that died holding the lease leaves
+// it parked, then destroys the stages of roles added after the four a
+// run applies, the run-sources stage among them, last applied first; then, for each worker pool
 // cloud at most the bounds' parallelism at once, the pool deployment,
 // the setup, verified gone through kubectl, and the cluster, which is kept
 // when the setup's removal cannot be verified, before it reads the cloud

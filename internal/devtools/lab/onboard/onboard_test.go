@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/features"
 	"github.com/weaveplatform/infraweave/pkg/client/api"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/repofiles"
@@ -211,10 +212,10 @@ func TestUnitOnboardingGrantsThePrivateWorkersLimitToTheLabOrganizationOnly(t *t
 		f.orgs[other].tier != EntitledTier || len(f.orgs[other].limits) != 0 {
 		t.Fatalf("lab %+v, other %+v, billing %t", f.orgs[slug], f.orgs[other], f.billing)
 	}
-	if got := mustJSON(t, r.record.Organizations[0].Entitlement); got != `{"limit":"private-workers","granted":12,"tier":"Business","billing":true}` {
+	if got := mustJSON(t, r.record.Organizations[0].Entitlement); got != `{"limit":"private-workers","granted":12,"tier":"Enterprise","billing":true}` {
 		t.Errorf("the lab organization's entitlement = %s", got)
 	}
-	if got := mustJSON(t, r.record.Organizations[1].Entitlement); got != `{"tier":"Business","billing":true}` {
+	if got := mustJSON(t, r.record.Organizations[1].Entitlement); got != `{"tier":"Enterprise","billing":true}` {
 		t.Errorf("the other organization's entitlement = %s", got)
 	}
 	if got := mustJSON(t, r.record.Evidence().Entitlements); !strings.Contains(got, `"limit":"private-workers"`) {
@@ -222,6 +223,43 @@ func TestUnitOnboardingGrantsThePrivateWorkersLimitToTheLabOrganizationOnly(t *t
 	}
 	if last := mustJSON(t, r.last()); last != mustJSON(t, r.record) {
 		t.Errorf("the journal ends %s", last)
+	}
+}
+
+// TestUnitAnOrganizationOnboardedWithPrivateWorkersHoldsMultipleVCSIntegrationsAndTheGrant
+// reads each organization's entitlement as the platform resolves it: the
+// seeded tier's features and limits from the catalogue, each limit grant
+// replacing the tier's value.
+func TestUnitAnOrganizationOnboardedWithPrivateWorkersHoldsMultipleVCSIntegrationsAndTheGrant(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	r := onboardRun(t, f, func(c *Config) { c.PrivateWorkers = 12 })
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	entitlement := func(slug string) features.Tier {
+		t.Helper()
+		org := f.orgs[slug]
+		tier, ok := features.Seed(org.tier)
+		if !ok {
+			t.Fatalf("%s is on %q, no seeded tier", slug, org.tier)
+		}
+		for limit, value := range org.limits {
+			tier.Limits[limit] = value
+		}
+		return tier
+	}
+	lab, other := entitlement(OrganizationSlug(testOwner)), entitlement(OtherOrganizationSlug(testOwner))
+	for _, e := range []features.Tier{lab, other} {
+		if !slices.Contains(e.Features, "multiple-vcs-integrations") || !slices.Contains(e.Features, "vcs-integrations") {
+			t.Errorf("%s holds %v; want multiple-vcs-integrations and vcs-integrations", e.Name, e.Features)
+		}
+	}
+	if got, ok := lab.Limits[PrivateWorkersLimit]; !ok || got != 12 {
+		t.Errorf("the lab organization's private-workers limit = %d, %t; want the grant of 12", got, ok)
+	}
+	if got, ok := other.Limits[PrivateWorkersLimit]; ok {
+		t.Errorf("the other organization's private-workers limit = %d; want the tier's, none", got)
 	}
 }
 

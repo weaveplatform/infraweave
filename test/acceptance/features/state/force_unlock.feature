@@ -19,7 +19,7 @@ Feature: A task force-unlocks a managed state workspace
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A

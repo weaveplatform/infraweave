@@ -9,7 +9,7 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
-// Each cloud role's root becomes the fixture root of its kind, the runner
+// Each role Terraform applies becomes the fixture root of its kind, the runner
 // services root stays the real one, the order and every other field are
 // kept, and the environment handed in is left as it was.
 func TestUnitEnvironmentSwapsEachRoleForItsFixtureRoot(t *testing.T) {
@@ -19,6 +19,7 @@ func TestUnitEnvironmentSwapsEachRoleForItsFixtureRoot(t *testing.T) {
 	}
 	want := map[capabilityprofile.RootRole]string{
 		capabilityprofile.RootHostingDeployment:    fake.Root(fake.RootHosting),
+		capabilityprofile.RootRunSources:           fake.Root(fake.RootRunSources),
 		capabilityprofile.RootWorkerCluster:        fake.Root(fake.RootCluster),
 		capabilityprofile.RootWorkerPoolDeployment: fake.Root(fake.RootPoolDeployment),
 	}

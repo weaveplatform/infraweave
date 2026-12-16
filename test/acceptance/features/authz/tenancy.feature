@@ -82,7 +82,7 @@ Feature: Spaces and their stacks stay within their account
 
   @vcs @op:run @op:runStack @op:runCancel @op:runPrioritySet @op:searchRuns @case:denial
   Scenario: Another account's run answers 404 within the organization and across it
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy"},"manageState":false}' through A

@@ -31,7 +31,7 @@ Feature: A stack's state is rolled back as a new version, and its versions are s
     And the noRole key is exchanged through A for token "m"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "kept" {\n  input = "one"\n}\n\nresource "terraform_data" "dropped" {\n  count = fileexists("${path.module}/drop") ? 0 : 1\n  input = "two"\n}\n\noutput "token" {\n  value     = "plain-r0llb4ck-s3cret"\n  sensitive = true\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A

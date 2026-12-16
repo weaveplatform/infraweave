@@ -112,7 +112,9 @@ role in `environment.yaml`: `test/terraform/local-docker-services`
 (`runner-services`, for Dex alone), `test/terraform/cloud/<cloud>` for
 the hosting environment's deployment (`hosting-deployment`:
 `test/terraform/cloud/aws`, `test/terraform/cloud/azure` or
-`test/terraform/cloud/gcp`), then for each worker pool cloud
+`test/terraform/cloud/gcp`), `test/terraform/hosted-vcs-providers/github-run-sources`
+(`run-sources`, the run's private source repository), then for each
+worker pool cloud
 `test/terraform/cloud/workers/<cloud>/cluster` (`worker-cluster`) before
 `test/terraform/cloud/workers/<cloud>/deployment`
 (`worker-pool-deployment`).
@@ -358,7 +360,8 @@ with a real Dex container and a stand-in tunnel on loopback.
 
 ### Bring-up
 
-The hosting deployment comes up and is onboarded in seven steps:
+The hosting deployment comes up, is onboarded and gets its run's source
+repository in eight steps:
 
 1. **Secrets.** The run generates its credentials into `<run>/secrets.json`,
    readable by its owner alone and written once: an operator key (a ULID
@@ -396,20 +399,40 @@ The hosting deployment comes up and is onboarded in seven steps:
    the onboarding record each time it grows, so a failed onboarding is
    still offboarded. Dex keeps running after a failure, for offboarding's
    sign-in. Right after creating each organization, onboarding puts it on
-   the `Business` tier and turns billing on, since a limit is enforced
-   only there, and grants the run's organization a `private-workers` limit
+   the `Enterprise` tier and turns billing on, since a limit is enforced
+   only there. Enterprise is the one seeded tier holding
+   `multiple-vcs-integrations`, which each gherkin feature scenario needs
+   to create its own non-default VCS integration in its own space.
+   Onboarding grants the run's organization a `private-workers` limit
    of the hosting environment's `poolCapacity` bound times the number of
    worker pool clouds the run attaches (12 for three clouds at
    `poolCapacity` 4): the limit caps the organization's private workers
    on every cloud at once, so it never holds back a run inside its
-   bounds. The second organization keeps the Business tier's own
-   `private-workers` value.
+   bounds. Enterprise sets no limit of its own, so the second
+   organization's private workers are unlimited.
    The record, and `evidence/onboarding.json` under `entitlements`,
-   carry `{"limit":"private-workers","granted":<n>,"tier":"Business","billing":true}`
-   for the run's organization and `{"tier":"Business","billing":true}` for
+   carry `{"limit":"private-workers","granted":<n>,"tier":"Enterprise","billing":true}`
+   for the run's organization and `{"tier":"Enterprise","billing":true}` for
    the second; offboarding revokes the grant before it deletes the
    organization. The manifest's `platform.privateWorkers` is the grant,
    and each `workers` entry names its cluster's `kubeconfig`.
+
+8. **Run sources.** Once the deployment is ready, the `run-sources` stage
+   applies `test/terraform/hosted-vcs-providers/github-run-sources`: one
+   private repository in the test organization,
+   `infraweave-lab-<owner>-sources`, with its state under
+   `runs/<owner>/run-sources/`. The stage alone gets the organization's
+   login and admin token, `LAB_GITHUB_ORGANIZATION` and
+   `LAB_GITHUB_ADMIN_TOKEN`, as `TF_VAR_organization` and `TF_VAR_token`
+   in its environment, never in its variables file. Its `sources` output,
+   held to that name, is journalled with its inventory under the hosting
+   environment and becomes the manifest's `sources` section. Each
+   capability profile's go test gets the repository and the App in the
+   `INFRAWEAVE_TEST_VCS_*` variables and the admin token as
+   `SEED_USER=x-access-token` and `SEED_TOKEN`, which push the files of the
+   gherkin feature scenarios; the deployment clones through the App with the installation
+   token it mints, narrowed to the repository, and never sees the admin
+   token.
 
 ### Worker pools
 
@@ -531,7 +554,7 @@ down at once. One cloud's failure never stops another's teardown.
 |---|---|---|
 | 1. **Owner.** The journal's owner is the run's, and every stage's variables and state name it, before any stage is destroyed. | A journal or state copied from another run must never destroy that run's resources. | `down` destroys nothing and fails with `Terraform state ownership differs from the cleanup journal; refusing every destroy`, naming the stage; the owner's own journal still cleans up. |
 | 2. **Stages.** A `pending` stage without state is `never-applied`; an empty `state list` is `empty` and not destroyed; otherwise destroy within the remaining bound, then `state list` must be empty. A stage on the local backend saves its state to the store after the destroy. | A stage is destroyed only when it holds something, and a destroy is proven by the state it leaves. | The cloud's `error` names the stage and the resources its state still lists. |
-| 3. **Order.** Stages of roles added after the four a run applies, last applied first; then per worker pool cloud: pool deployment, setup removal, cluster, readback; then offboarding, the hosting deployment, its readback, the readback outside the clouds and the runner. | The pools leave the platform's run space before offboarding deletes it, and a cluster outlives what its controllers own in the cloud. | The failing cloud's `error`; the other clouds' records show them torn down. |
+| 3. **Order.** Every App webhook lease a gherkin feature scenario journalled in the run directory and never restored is parked; then the stages of roles added after the four a run applies, `run-sources` among them, last applied first; then per worker pool cloud: pool deployment, setup removal, cluster, readback; then offboarding, the hosting deployment, its readback, the readback outside the clouds and the runner. | The pools leave the platform's run space before offboarding deletes it, and a cluster outlives what its controllers own in the cloud. | The failing cloud's `error`; the other clouds' records show them torn down. |
 | 4. **Setup removal.** Delete the Secrets setup created and, when setup owns it, the namespace, reporting what holds a terminating namespace while it waits and, past the bound, as the error. | A namespace held by a finalizer keeps cloud resources its controller owns. | `setup: namespace iw-workers still terminating after …: <blockers>`; past the bound the cloud fails naming them, and its cluster is kept. |
 | 4a. **Unverified removal.** When kubectl cannot verify the removal, the cluster is kept and the cloud fails; with `AbandonSetup`, the cluster goes and the journal records `abandoned-with-cluster`. | A retry can still remove what the setup's objects own while the cluster exists. | `…; the cluster is kept so a retry can remove what the setup's objects own`. |
 | 5. **Offboarding.** Unless resumed, a run with an onboarding record, a platform and its secrets offboards. `platform.offboarding` is `offboarded`, `never-onboarded`, `unreachable`, `skipped-resumed` or `failed`. | The test organizations live in the platform, not in any state; a fresh process has lost the tunnel the issuer needs. | A failed offboarding still destroys the hosting deployment, fails the run and keeps the secrets for a retry. |
@@ -774,6 +797,13 @@ store's journal and `no-state` objects and the providers' token files.
   environment's `…_<CLOUD>` secrets; [bootstrap](bootstrap.md#runbook)
   says how each App is created. Preflight proves the lease free when the
   run starts; it cannot reserve it.
+- **The test organization's login and admin token**,
+  `LAB_GITHUB_ORGANIZATION` and `LAB_GITHUB_ADMIN_TOKEN`, one pair for
+  every cloud hosting environment: the `run-sources` stage creates and
+  destroys the run's repository with the token, the gherkin feature scenarios push to it
+  with it, and teardown reads the repository back with it, since GitHub
+  answers 404 for a private repository a caller cannot see. No App's
+  credential is the token.
 - **The gitlab.com token**, `LAB_GITLAB_TOKEN` for the group
   `LAB_GITLAB_GROUP`, where a selected capability profile uses it; its
   `environment.yaml` names `gitlab-token` among the prerequisites of the

@@ -20,7 +20,7 @@ Feature: Plan policies consume native sanitized documents and fresh replans
 
   @case:success
   Scenario Outline: <engine> validates an actual sanitized <vendor> plan and applies in the same container
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | variable "secret" {\n  type = string\n  sensitive = true\n}\nresource "terraform_data" "this" {\n  input = var.secret\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","autodeploy":true,"beforePlan":["hostname > /tmp/plan-container-id"],"beforeApply":["test \"$(cat /tmp/plan-container-id)\" = \"$(hostname)\""],"vendorConfig":{"<vendor>":{"useSmartSanitization":true}}},"manageState":true}' through B
@@ -59,7 +59,7 @@ Feature: Plan policies consume native sanitized documents and fresh replans
 
   @case:success
   Scenario Outline: Terragrunt evaluates exactly the selected sanitized units with run-all <all>
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | root.hcl | locals {\n  owner = "infraweave"\n}\n |
       | live/terragrunt.hcl | include "root" {\n  path = find_in_parent_folders("root.hcl")\n}\n |
       | live/main.tf | variable "secret" {\n  type = string\n  sensitive = true\n}\nresource "terraform_data" "this" {\n  input = var.secret\n}\n |
@@ -91,7 +91,7 @@ Feature: Plan policies consume native sanitized documents and fresh replans
 
   @op:runTargetedReplan @case:success
   Scenario Outline: A warning holds <vendor> autodeploy and its targeted replan reevaluates the new document
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "this" {\n  input = "first"\n}\nresource "terraform_data" "other" {\n  input = "second"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","autodeploy":true,"vendorConfig":{"<vendor>":{}}},"manageState":true}' through B

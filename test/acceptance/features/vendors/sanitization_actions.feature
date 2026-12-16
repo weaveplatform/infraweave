@@ -19,7 +19,7 @@ Feature: Native action plan values are sanitized before upload
 
   @op:runTrigger @op:runTargetedReplan @case:success
   Scenario Outline: <mode> sanitizes a native action plan and repeats it on targeted replan
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | terraform {\n  required_providers {\n    local = {\n      source = "hashicorp/local"\n      version = "2.9.1"\n    }\n  }\n}\n\nvariable "secret" {\n  type = string\n}\n\nresource "terraform_data" "seed" {\n  input = "visible-675"\n  lifecycle {\n    action_trigger {\n      events = [after_create]\n      actions = [action.local_command.capture]\n    }\n  }\n}\n\naction "local_command" "capture" {\n  config {\n    command = "true"\n    arguments = ["visible-675", sensitive(var.secret), terraform_data.seed.id]\n    stdin = sensitive(var.secret)\n    environment = {\n      public = "visible-675"\n      private = sensitive(var.secret)\n      copy = var.secret\n    }\n  }\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","labels":<labels>,"vendorConfig":{"terraform":{"useSmartSanitization":<smart>}}},"manageState":true}' through B
@@ -44,7 +44,7 @@ Feature: Native action plan values are sanitized before upload
 
   @terragrunt @op:runTrigger @case:success
   Scenario Outline: Terragrunt preserves selected native action units under <mode> with run-all <all>
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | root.hcl | locals {\n  owner = "infraweave"\n}\n |
       | live/terragrunt.hcl | include "root" {\n  path = find_in_parent_folders("root.hcl")\n}\n |
       | live/main.tf | terraform {\n  required_providers {\n    local = {\n      source = "hashicorp/local"\n      version = "2.9.1"\n    }\n  }\n}\n\nvariable "secret" {\n  type = string\n}\n\nresource "terraform_data" "seed" {\n  input = "visible-675"\n  lifecycle {\n    action_trigger {\n      events = [after_create]\n      actions = [action.local_command.capture]\n    }\n  }\n}\n\naction "local_command" "capture" {\n  config {\n    command = "true"\n    arguments = ["visible-675", sensitive(var.secret), terraform_data.seed.id]\n    stdin = sensitive(var.secret)\n    environment = {\n      public = "visible-675"\n      private = sensitive(var.secret)\n      copy = var.secret\n    }\n  }\n}\n |
@@ -68,7 +68,7 @@ Feature: Native action plan values are sanitized before upload
 
   @op:runTrigger @case:failure
   Scenario Outline: <mode> refuses an authored malformed action mask without a raw fallback
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "seed" {\n  input = "visible-675"\n}\n |
       | .infraweave/workflow.yml | init: terraform init\nworkspaceSelect: terraform workspace select ${{ workspaceName }}\nworkspaceNew: terraform workspace new ${{ workspaceName }}\nplan: terraform plan -out=${{ planFileName }}\nshowState: terraform show -json\nshowPlan: >-\n  printf '%s' '{"format_version":"1.2","terraform_version":"1.17.2","action_invocations":[{"address":"action.local_command.capture","config_values":{"stdin":"dummy-action-secret-675"},"config_sensitive":1}]}'\ngetOutputs: terraform output -json\napply: terraform apply ${{ planFileName }}\ndestroy: terraform destroy\n |
     And the head of "main" of "infra" is kept as "seed"

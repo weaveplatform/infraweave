@@ -11,7 +11,7 @@
 // worker-pool controller's key and the scenario tenants' keys: accountAdmin
 // and noRole in lab, otherAccount in lab-other, and otherOrg in a
 // second organization onboarded the same way. With Config.PrivateWorkers
-// set, each organization goes onto the Business tier with billing on as
+// set, each organization goes onto the Enterprise tier with billing on as
 // soon as it exists, and the lab organization alone is granted a
 // private-workers limit of that value, which Offboard revokes before it
 // deletes the organization. Its Record, journaled as it

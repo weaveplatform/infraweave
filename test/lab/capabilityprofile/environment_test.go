@@ -22,6 +22,7 @@ const environmentFixture = `managedCloudPlatform:
   roots:
     - {role: runner-services, path: test/terraform/local-docker-services}
     - {role: hosting-deployment, path: test/terraform/cloud/aws}
+    - {role: run-sources, path: test/terraform/hosted-vcs-providers/github-run-sources}
     - {role: worker-cluster, workerPoolCloud: aws, path: test/terraform/cloud/workers/aws/cluster}
     - {role: worker-pool-deployment, workerPoolCloud: aws, path: test/terraform/cloud/workers/aws/deployment}
     - {role: worker-cluster, workerPoolCloud: azure, path: test/terraform/cloud/workers/azure/cluster}
@@ -90,6 +91,9 @@ func TestUnitEnvironmentsDescribeTheManagedCloudPlatform(t *testing.T) {
 		if services, ok := m.Root(capabilityprofile.RootRunnerServices, ""); !ok || services.Path != "test/terraform/local-docker-services" {
 			t.Errorf("%s: runner-services root %+v, %v", cloud, services, ok)
 		}
+		if sources, ok := m.Root(capabilityprofile.RootRunSources, ""); !ok || sources.Path != "test/terraform/hosted-vcs-providers/github-run-sources" {
+			t.Errorf("%s: run-sources root %+v, %v", cloud, sources, ok)
+		}
 		for _, pool := range capabilityprofile.WorkerPoolClouds {
 			for role, dir := range map[capabilityprofile.RootRole]string{
 				capabilityprofile.RootWorkerCluster: "cluster", capabilityprofile.RootWorkerPoolDeployment: "deployment",
@@ -157,6 +161,7 @@ func TestUnitEnvironmentRefusesInvalidFiles(t *testing.T) {
 	gcpDeployment := line("gcp", "worker-pool-deployment")
 	const services = "    - {role: runner-services, path: test/terraform/local-docker-services}\n"
 	const hosting = "    - {role: hosting-deployment, path: test/terraform/cloud/aws}\n"
+	const sources = "    - {role: run-sources, path: test/terraform/hosted-vcs-providers/github-run-sources}\n"
 	edit := func(old, replacement string) string {
 		if !strings.Contains(environmentFixture, old) {
 			t.Fatalf("the fixture lacks %q", old)
@@ -181,12 +186,16 @@ func TestUnitEnvironmentRefusesInvalidFiles(t *testing.T) {
 		"unknown-root-role":          {data: edit(services, "    - {role: services, path: test/terraform/local-docker-services}\n"), key: "managedCloudPlatform.roots[0].role"},
 		"missing-root":               {data: edit(hosting, ""), key: "managedCloudPlatform.roots[1]"},
 		"missing-last-root":          {data: edit(gcpDeployment, ""), key: "managedCloudPlatform.roots: "},
-		"repeated-root":              {data: edit(gcpDeployment, gcpDeployment+"    - {role: worker-cluster, workerPoolCloud: aws, path: test/terraform/other}\n"), key: "managedCloudPlatform.roots[8]"},
+		"repeated-root":              {data: edit(gcpDeployment, gcpDeployment+"    - {role: worker-cluster, workerPoolCloud: aws, path: test/terraform/other}\n"), key: "managedCloudPlatform.roots[9]"},
 		"repeated-path":              {data: edit(hosting, hosting+"    - {role: hosting-deployment, path: test/terraform/cloud/aws}\n"), key: "managedCloudPlatform.roots[2].path"},
-		"cluster-after-deployment":   {data: edit(awsCluster+awsDeployment, awsDeployment+awsCluster), key: "managedCloudPlatform.roots[2]"},
+		"cluster-after-deployment":   {data: edit(awsCluster+awsDeployment, awsDeployment+awsCluster), key: "managedCloudPlatform.roots[3]"},
 		"hosting-before-services":    {data: edit(services+hosting, hosting+services), key: "managedCloudPlatform.roots[0]"},
-		"deployment-unlisted-cloud":  {data: edit(gcpDeployment, strings.Replace(gcpDeployment, "workerPoolCloud: gcp", "workerPoolCloud: other", 1)), key: "managedCloudPlatform.roots[7].workerPoolCloud"},
-		"cluster-without-cloud":      {data: edit(awsCluster, "    - {role: worker-cluster, path: test/terraform/cloud/workers/aws/cluster}\n"), key: "managedCloudPlatform.roots[2].workerPoolCloud"},
+		"deployment-unlisted-cloud":  {data: edit(gcpDeployment, strings.Replace(gcpDeployment, "workerPoolCloud: gcp", "workerPoolCloud: other", 1)), key: "managedCloudPlatform.roots[8].workerPoolCloud"},
+		"cluster-without-cloud":      {data: edit(awsCluster, "    - {role: worker-cluster, path: test/terraform/cloud/workers/aws/cluster}\n"), key: "managedCloudPlatform.roots[3].workerPoolCloud"},
+		"two-run-sources-roots":      {data: edit(sources, sources+"    - {role: run-sources, path: test/terraform/other}\n"), key: "managedCloudPlatform.roots[3]"},
+		"run-sources-before-hosting": {data: edit(hosting+sources, sources+hosting), key: "managedCloudPlatform.roots[1]"},
+		"missing-run-sources":        {data: edit(sources, ""), key: "managedCloudPlatform.roots[2]"},
+		"run-sources-with-cloud":     {data: edit(sources, "    - {role: run-sources, workerPoolCloud: aws, path: test/terraform/hosted-vcs-providers/github-run-sources}\n"), key: "managedCloudPlatform.roots[2].workerPoolCloud"},
 		"hosting-with-cloud":         {data: edit(hosting, "    - {role: hosting-deployment, workerPoolCloud: aws, path: test/terraform/cloud/aws}\n"), key: "managedCloudPlatform.roots[1].workerPoolCloud"},
 		"reordered-clouds":           {data: edit("[aws, azure, gcp]", "[azure, aws, gcp]"), key: "managedCloudPlatform.workerPoolClouds"},
 		"missing-cloud":              {data: edit("[aws, azure, gcp]", "[aws, azure]"), key: "managedCloudPlatform.workerPoolClouds"},

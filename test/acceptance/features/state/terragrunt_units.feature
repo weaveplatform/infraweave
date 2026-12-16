@@ -52,14 +52,14 @@ Feature: Terragrunt runs select the root unit or all units and their state works
     And two infraweave servers, A and B, on one database
     And the accountAdmin key is exchanged through A for token "h"
     And a certificate signing request for a P-256 key is kept as "csr"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | root.hcl                        | locals {\n  owner = "infraweave"\n}\n |
       | live/terragrunt.hcl             | include "root" {\n  path = find_in_parent_folders("root.hcl")\n}\n |
       | live/main.tf                    | resource "terraform_data" "root" {\n  input = "root"\n}\n |
       | live/network/vpc/terragrunt.hcl | include "root" {\n  path = find_in_parent_folders("root.hcl")\n}\n\nterraform {\n  source = "../../../modules/vpc"\n}\n |
       | modules/vpc/main.tf             | resource "terraform_data" "vpc" {\n  input = "vpc"\n}\n\nresource "terraform_data" "subnet" {\n  input = terraform_data.vpc.output\n}\n |
     And the head of "main" of "infra" is kept as "seed"
-    And a Gitea repository "deps" with the files:
+    And a Git repository "deps" with the files:
       | root.hcl                         | locals {\n  owner = "infraweave"\n}\n |
       | live/network/terragrunt.hcl      | include "root" {\n  path = find_in_parent_folders("root.hcl")\n}\n |
       | live/network/main.tf             | resource "terraform_data" "network" {\n  input = "real-network"\n}\n\noutput "network_id" {\n  value = terraform_data.network.id\n}\n |
@@ -144,7 +144,7 @@ Feature: Terragrunt runs select the root unit or all units and their state works
 
   @terraform @op:runTrigger @case:failure
   Scenario: A unit that includes a file declaring remote_state fails initialization naming the unit
-    Given a Gitea repository "own" with the files:
+    Given a Git repository "own" with the files:
       | root.hcl                | remote_state {\n  backend = "local"\n  config  = {}\n}\n |
       | live/app/terragrunt.hcl | include "root" {\n  path = find_in_parent_folders("root.hcl")\n}\n |
       | live/app/main.tf        | resource "terraform_data" "app" {}\n |
@@ -254,7 +254,7 @@ Feature: Terragrunt runs select the root unit or all units and their state works
 
   @terraform @op:runTrigger @case:success
   Scenario: A single-unit run leaves nested own backends and explicit stacks untouched
-    Given a Gitea repository "single" with the files:
+    Given a Git repository "single" with the files:
       | live/terragrunt.hcl                 | locals {\n  owner = "infraweave"\n}\n |
       | live/main.tf                        | resource "terraform_data" "root" {\n  input = "root"\n}\n |
       | live/nested/terragrunt.hcl          | remote_state {\n  backend = "local"\n  config = {}\n}\n |

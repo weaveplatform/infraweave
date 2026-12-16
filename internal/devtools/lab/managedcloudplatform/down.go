@@ -141,15 +141,17 @@ func (p *Platform) Down(ctx context.Context, r testinfrastructure.Run) (journal.
 
 // DownWith removes everything the run in r.Directory owns and reads it
 // back, within one deadline of the journal's cleanup bound, in this
-// order: the stages of roles outside the four a run applies, last applied
-// first; each worker pool cloud, at most the bound's parallelism at once,
-// its pool deployment, setup and cluster and then its readback; the
-// platform's offboarding, its hosting deployment and the hosting cloud's
-// readback; what the run owns outside the clouds; and the runner's
-// identity provider and services. Each failure is recorded and the rest
-// still run. Only a cleanup that passed removes the run's private files
-// and its run state. It always writes cleanup.json, and returns an error
-// wrapping ErrCleanup when the cleanup did not pass.
+// order: the test GitHub App's webhook, parked from every cleanup journal
+// a scenario left in the run directory; the stages of roles outside the
+// four the hosting and worker stages apply, the run-sources stage among
+// them, last applied first; each worker pool cloud, at most the bound's
+// parallelism at once, its pool deployment, setup and cluster and then
+// its readback; the platform's offboarding, its hosting deployment and
+// the hosting cloud's readback; what the run owns outside the clouds; and
+// the runner's identity provider and services. Each failure is recorded
+// and the rest still run. Only a cleanup that passed removes the run's
+// private files and its run state. It always writes cleanup.json, and
+// returns an error wrapping ErrCleanup when the cleanup did not pass.
 func (p *Platform) DownWith(ctx context.Context, r testinfrastructure.Run, o DownOptions) (journal.Cleanup, error) {
 	t, err := p.openTeardown(ctx, r, o)
 	if err != nil {
@@ -240,6 +242,7 @@ func (p *Platform) openTeardown(ctx context.Context, r testinfrastructure.Run, o
 	if s, err := readSecrets(r.Directory); err == nil {
 		s.redact(redactor)
 	}
+	p.redactAdminToken(redactor)
 	var providers []provider.Provider
 	for _, cloud := range slices.Sorted(maps.Keys(d.Clouds)) {
 		if pr, err := p.providers().Lookup(cloud); err == nil {
@@ -251,7 +254,7 @@ func (p *Platform) openTeardown(ctx context.Context, r testinfrastructure.Run, o
 		deadline: time.Now().Add(time.Duration(b.CleanupSeconds) * time.Second),
 		e: &stages.Engine{
 			Terraform: p.terraformPath(), Root: p.Root, Directory: r.Directory, Processes: command.NewProcesses(p.commands()),
-			Journal: j, Providers: providers, Bounds: b, Progress: r.Progress, Redactor: redactor, Store: store,
+			Journal: j, Providers: providers, Bounds: b, Progress: r.Progress, Redactor: redactor, Store: store, Env: p.stageEnv,
 		},
 		externals: map[string]External{}, clouds: map[string]*CloudCleanup{}, refused: map[string]string{},
 	}
@@ -280,7 +283,7 @@ func (t *teardown) run(ctx context.Context) (journal.Cleanup, error) {
 	}); err != nil {
 		return c, err //nolint:wrapcheck // the journal names its mirror
 	}
-	errs := []error{unresolved, t.destroyAdded(ctx, all)}
+	errs := []error{unresolved, t.restoreAppHooks(ctx), t.destroyAdded(ctx, all)}
 	errs = append(errs, stages.Each(ctx, t.e.Bounds.Parallelism, t.m.WorkerPoolClouds, t.workerCloud))
 	platform, err := t.hosting(ctx)
 	c.Platform = platform
@@ -408,12 +411,24 @@ type planned struct {
 	added bool
 }
 
+// appliedRoles are the roles whose stages the teardown destroys in its
+// own steps: the runner's services, the hosting deployment and each worker
+// pool cloud's two. Every other role, the run-sources stage's among them,
+// is added: its stage goes first, last applied first, so nothing it
+// created outside the clouds outlives the deployment it served.
+var appliedRoles = []capabilityprofile.RootRole{
+	capabilityprofile.RootRunnerServices, capabilityprofile.RootHostingDeployment,
+	capabilityprofile.RootWorkerCluster, capabilityprofile.RootWorkerPoolDeployment,
+}
+
 // stages are every stage the journal names, but the runner's services,
 // which run on the runner and keep no store copy: each worker pool
-// cloud's, the hosting deployment and each of a role outside the four a
-// run applies, whose root is the environment's root of that role for the
-// cloud or for no cloud. A role the environment has no root for cannot be
-// destroyed, and fails its cloud.
+// cloud's, the hosting deployment and each of an added role, whose root
+// is the environment's root of that role for the cloud or for no cloud. A
+// stage of the hosting deployment or of the run-sources root is the
+// hosting environment's own, at runs/<owner>/hosting/ and
+// runs/<owner>/run-sources/. A role the environment has no root for
+// cannot be destroyed, and fails its cloud.
 func (t *teardown) stages() ([]planned, error) {
 	var out []planned
 	var errs []error
@@ -423,7 +438,7 @@ func (t *teardown) stages() ([]planned, error) {
 			if role == capabilityprofile.RootRunnerServices {
 				continue
 			}
-			added := !slices.Contains(capabilityprofile.RootRoles, role)
+			added := !slices.Contains(appliedRoles, role)
 			rootOf := func(c string) int {
 				return slices.IndexFunc(t.m.Roots, func(r capabilityprofile.Root) bool { return r.Role == role && r.WorkerPoolCloud == c })
 			}
@@ -439,7 +454,7 @@ func (t *teardown) stages() ([]planned, error) {
 			}
 			root := t.m.Roots[i]
 			st := stages.Stage{Cloud: cloud, Role: role, Root: root.Path}
-			if role == capabilityprofile.RootHostingDeployment {
+			if role == capabilityprofile.RootHostingDeployment || role == capabilityprofile.RootRunSources {
 				st.Cloud = ""
 			}
 			out = append(out, planned{cloud: cloud, stage: st, order: i, added: added})
@@ -466,9 +481,9 @@ func (t *teardown) checkOwners(ctx context.Context, all []planned) error {
 	return nil
 }
 
-// destroyAdded destroys the stages of roles outside the four a run
-// applies, last applied first, each only once every resource outside
-// the clouds its cloud journals was seen present.
+// destroyAdded destroys the stages of added roles, last applied first,
+// each only once every resource outside the clouds its cloud journals was
+// seen present.
 func (t *teardown) destroyAdded(ctx context.Context, all []planned) error {
 	added := slices.DeleteFunc(slices.Clone(all), func(s planned) bool { return !s.added })
 	slices.SortStableFunc(added, func(a, b planned) int { return cmp.Compare(b.order, a.order) })
@@ -669,4 +684,14 @@ func readSecrets(directory string) (Secrets, error) {
 		return s, err //nolint:wrapcheck // the file's own error
 	}
 	return s, nil
+}
+
+// restoreAppHooks parks the test GitHub App's webhook from the cleanup
+// journals a scenario left in the run directory, recording a failure
+// under the hosting cloud. It runs before any destroy: a webhook left
+// leased fails the next run's preflight on the same hosting environment.
+func (t *teardown) restoreAppHooks(ctx context.Context) error {
+	err := t.p.restoreAppHooks(ctx, t.r.Directory)
+	t.fail(t.d.HostingEnvironment, err)
+	return err
 }

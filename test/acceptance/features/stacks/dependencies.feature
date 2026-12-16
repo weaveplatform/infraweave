@@ -18,7 +18,7 @@ Feature: A dependant's run receives its upstream's referenced outputs
     And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | net/main.tf | output "vpc" {\n  value = "vpc-one"\n}\n |
       | app/main.tf | variable "vpc" {\n  type = string\n}\n\noutput "seen" {\n  value = var.vpc\n}\n |
     And the head of "main" of "infra" is kept as "seed"

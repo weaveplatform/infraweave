@@ -11,7 +11,7 @@ Feature: Public reviews retain safe policy execution failures
     Given the workflow policy input budget is <limit> bytes
     And two infraweave servers, A and B, on one database
     And the accountAdmin key is exchanged through A for token "h"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy"},"manageState":false}' through B

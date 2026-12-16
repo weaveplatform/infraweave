@@ -21,6 +21,7 @@ deployments.
 | `bitbucket-cloud` | two private repositories in the lab workspace's project |
 | `azure-devops` | two repositories in the lab project |
 | `bitbucket-data-center` | on the container the job starts: a project, two repositories, and the integration's project access token with project admin, expiring in a day |
+| `github-run-sources` | for a cloud run, not this job: one private repository in the lab organization, `infraweave-lab-<owner>-sources`, which the cloud hosting environment's lab App, installed on all its repositories, reaches; see below |
 
 Every repository is named `infraweave-lab-<Unix time>-<run ID>`, from the
 `suffix` variable, and the second ends `-other`. Each repository's
@@ -254,3 +255,29 @@ that a container's CA joins; on macOS the platform reads
 
 `make terraform-validate-hosted-vcs-providers` validates every root against its lock file;
 `make terraform-validate-cloud-roots` does the same for `test/terraform/cloud`.
+
+## The cloud run's sources
+
+`github-run-sources` is a per-run root of the managed cloud platform: a
+cloud run applies it as its `run-sources` stage, after the hosting
+deployment is ready, with the S3 backend of the run's other roots, and
+destroys it first at teardown. Its one repository is named for the run's
+owner, as the run's journal, its teardown's readback and the reaper
+derive it, and is always private. The gherkin feature scenarios push
+their files to it as branches of their own, and the deployment clones it
+through the lab App of the run's hosting environment.
+
+A cloud run's environment `managed-cloud-platform` holds what it needs:
+
+- the shared `LAB_GITHUB_ORGANIZATION`, the lab organization's login, and
+  `LAB_GITHUB_ADMIN_TOKEN`, the token this root creates and destroys the
+  repository with, which is no App's credential;
+- one App set for each cloud hosting environment:
+  `LAB_GITHUB_APP_ID_<CLOUD>`, `LAB_GITHUB_APP_PRIVATE_KEY_<CLOUD>`,
+  `LAB_GITHUB_HOOK_READY_<CLOUD>` and `LAB_GITHUB_HOOK_PARKED_URL_<CLOUD>`,
+  with `<CLOUD>` `AWS`, `AZURE` or `GCP`.
+
+The `github` root's App, `VCS_GITHUB_*` of `hosted-vcs-providers`, is the
+`local-machine` one and serves no cloud run.
+[bootstrap.md](../../../docs/testing/bootstrap.md#runbook) says how the
+three cloud Apps are created.

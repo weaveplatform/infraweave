@@ -61,7 +61,7 @@ Feature: Authenticated identities enter only accounts whose LOGIN policies admit
 
   @vcs @policy-login-review @op:runReview @case:success
   Scenario: A LOGIN-admitted organization member without managed membership can review with their real identity
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy"},"manageState":false}' through B

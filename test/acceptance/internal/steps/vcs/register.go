@@ -11,6 +11,7 @@ import (
 // which starts the stand-in the scenario's tags name before its servers.
 func Register(sc *godog.ScenarioContext, w *harness.World) {
 	git := &giteaSteps{w: w}
+	sources := &sourceSteps{w: w, gitea: git}
 	github := &githubSteps{w: w}
 	gitlab := &gitlabSteps{w: w}
 	bitbucketCloud := &bitbucketCloudSteps{w: w}
@@ -18,7 +19,7 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	azureDevOps := &azureDevOpsSteps{w: w}
 	lab := &labSteps{w: w}
 	w.Fakes = append(w.Fakes, git, github, gitlab, bitbucketCloud, bitbucketDC, azureDevOps, lab)
-	git.register(sc)
+	sources.register(sc)
 	github.register(sc)
 	gitlab.register(sc)
 	bitbucketCloud.register(sc)

@@ -65,7 +65,8 @@ func (p *Platform) openStore(ctx context.Context) (runstate.Store, error) {
 // writes the journal, every stage pending and mirrored to the run-state
 // store, before anything is applied; keeps review.json beside it in the
 // store; renews every provider's credentials for as long as it runs;
-// hosts and onboards the deployment; attaches every worker pool cloud's
+// hosts and onboards the deployment; creates the run's sources repository
+// in the test GitHub organization; attaches every worker pool cloud's
 // pools; and holds the vCPUs the run's instances use to the bound.
 // Cancelling ctx interrupts every Terraform command it started.
 //
@@ -128,9 +129,10 @@ func (p *Platform) Up(ctx context.Context, r testinfrastructure.Run) (journal.De
 	}
 
 	redactor := j.Value().Redactor()
+	p.redactAdminToken(redactor)
 	e := &stages.Engine{
 		Terraform: p.terraformPath(), Root: p.Root, Directory: r.Directory, Processes: command.NewProcesses(p.commands()),
-		Journal: j, Providers: providers, Bounds: m.Bounds, Progress: r.Progress, Redactor: redactor, Store: store,
+		Journal: j, Providers: providers, Bounds: m.Bounds, Progress: r.Progress, Redactor: redactor, Store: store, Env: p.stageEnv,
 	}
 	stopInterrupt := context.AfterFunc(ctx, func() { _ = e.Interrupt() })
 	defer stopInterrupt()
@@ -142,6 +144,9 @@ func (p *Platform) Up(ctx context.Context, r testinfrastructure.Run) (journal.De
 		return *j.Value(), fmt.Errorf("%w: %w", ErrUp, err)
 	}
 	p.hosted.Store(r.Owner, h.Config)
+	if err := p.sources(ctx, e, m); err != nil {
+		return *j.Value(), fmt.Errorf("%w: %w", ErrUp, err)
+	}
 	if err := p.attachPools(ctx, e, clouds, h, rel); err != nil {
 		return *j.Value(), fmt.Errorf("%w: %w", ErrUp, err)
 	}

@@ -20,16 +20,20 @@
 // coverage/CoverageHost/ in the owner's store, and FetchCoverage moves
 // every object below coverage/ into a directory.
 //
-// The fixture roots, under roots/ (hosting, cluster and pool-deployment),
-// are the same three roots for real Terraform: they take a hosting, a
-// cluster and a pool deployment stage's variables, print outputs of the
-// real roots' shapes, and create and remove the same resource files with
-// terraform_data and local-exec provisioners, which need a POSIX shell.
-// Provider.Environment hands them the Cloud's directory under its ID in
-// TF_VAR_fake_cloud_directories, and each root writes the directory of
-// its stage's cloud: a worker root's cloud.provider, the hosting root's
-// provider_name. Environment turns a hosting environment's
-// environment.yaml into one whose hosting-deployment, worker-cluster and
+// The fixture roots, under roots/ (hosting, run-sources, cluster and
+// pool-deployment), are the same four roots for real Terraform: they take
+// a hosting, a run-sources, a cluster and a pool deployment stage's
+// variables, print outputs of the real roots' shapes, and create and
+// remove the same resource files with terraform_data and local-exec
+// provisioners, which need a POSIX shell. Provider.Environment hands them
+// the Cloud's directory under its ID in TF_VAR_fake_cloud_directories, and
+// each root writes the directory of its stage's cloud: a worker root's
+// cloud.provider, the hosting root's provider_name, the run-sources root's
+// ownership.hosting_environment. The run-sources root's repository record,
+// a KindGitHubRepository named <TF_VAR_organization>/<the owner's
+// repository>, carries no labels, so no owner search or reap of the Cloud
+// lists it. Environment turns a hosting environment's environment.yaml
+// into one whose hosting-deployment, run-sources, worker-cluster and
 // worker-pool-deployment roots are these, keeping the real runner-services
 // root.
 //

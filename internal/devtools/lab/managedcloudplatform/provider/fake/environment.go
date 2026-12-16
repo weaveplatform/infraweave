@@ -6,11 +6,12 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
-// fixtureRoles maps each cloud root role to the fixture root that stands
-// in for it. The runner services root is absent: it runs on the runner's
+// fixtureRoles maps each root role a cloud run applies with Terraform to
+// the fixture root that stands in for it. The runner services root is absent: it runs on the runner's
 // Docker, which a fake run has as a real one does.
 var fixtureRoles = map[capabilityprofile.RootRole]string{
 	capabilityprofile.RootHostingDeployment:    RootHosting,
+	capabilityprofile.RootRunSources:           RootRunSources,
 	capabilityprofile.RootWorkerCluster:        RootCluster,
 	capabilityprofile.RootWorkerPoolDeployment: RootPoolDeployment,
 }

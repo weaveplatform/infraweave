@@ -38,7 +38,11 @@
 // error, and the sessions waiting on a lock with those blocking them and their
 // locks, or why the read failed, under its own deadline. WriteNativeComment
 // keeps a posted comment's marker and the creation time the provider stamped
-// on it. All of it goes beside a failed scenario's evidence, with the run's
+// on it. PushBranch pushes files in one commit to a branch, an orphan one or
+// one it clones, BranchHead reads a branch's advertised head and
+// DeleteBranch deletes one, each with the credential as the HTTP
+// Authorization header alone, never in a URL; GitOrigin points a GitHub
+// repository's Git operations at a stand-in. All of it goes beside a failed scenario's evidence, with the run's
 // secrets replaced.
 //
 // # Dependencies
