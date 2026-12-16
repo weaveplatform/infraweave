@@ -17,4 +17,5 @@ module "workers" {
   pools                      = var.pools
   resources                  = var.resources
   timeouts                   = var.timeouts
+  coverage                   = var.coverage
 }

@@ -41,16 +41,18 @@ const (
 var (
 	// hostingReserved are the hosting deployment root's: the run's
 	// ownership, the operator keys it generates, the server image it
-	// pins and the domain it derives from the owner.
-	hostingReserved = []string{"ownership", "operator_keys", "image", "domain_name"}
+	// pins, the domain it derives from the owner, and coverage, which only
+	// a coverage run sets, with the -cover server image.
+	hostingReserved = []string{"ownership", "operator_keys", "image", "domain_name", "coverage"}
 	// clusterReserved are the worker cluster root's: the run's ownership
 	// and the cloud identifiers, which the inputs' cloud key carries.
 	clusterReserved = []string{"ownership", "cloud", "cluster_stage"}
 	// deploymentReserved are the worker pool deployment root's: those of
 	// the cluster root, the cluster stage's output, the hosting
 	// deployment's origin, and what changes with each commit or publish,
-	// so a fixed inputs file never pins it.
-	deploymentReserved = []string{"ownership", "cloud", "cluster_stage", "server", "module_revision", "artifacts"}
+	// so a fixed inputs file never pins it, and coverage, which only a
+	// coverage run sets, with the -cover worker image.
+	deploymentReserved = []string{"ownership", "cloud", "cluster_stage", "server", "module_revision", "artifacts", "coverage"}
 	// managedPoolReserved are a Managed pool's fields onboarding supplies:
 	// the account the controller compares with its management key's, and
 	// the run space the pool serves.

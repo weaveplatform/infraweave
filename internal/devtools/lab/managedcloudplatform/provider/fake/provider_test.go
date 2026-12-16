@@ -255,3 +255,38 @@ func TestUnitCloudKeepsOneFilePerResource(t *testing.T) {
 		}
 	})
 }
+
+func TestUnitFlushCoverageNeedsTheDeploymentsPlatform(t *testing.T) {
+	cloud := &fake.Cloud{Directory: t.TempDir()}
+	p := fake.New("fake", cloud)
+	d := provider.Deployment{Owner: "iw-lab-gone"}
+	if err := p.FlushCoverage(t.Context(), d); !errors.Is(err, fake.ErrNoDeployment) {
+		t.Errorf("FlushCoverage of a deployment the cloud does not hold = %v", err)
+	}
+	p.Unavailable("FlushCoverage")
+	p.Unavailable("FetchCoverage")
+	if err := p.FlushCoverage(t.Context(), d); !errors.Is(err, provider.ErrUnavailable) {
+		t.Errorf("FlushCoverage refused = %v", err)
+	}
+	if err := p.FetchCoverage(t.Context(), d, t.TempDir()); !errors.Is(err, provider.ErrUnavailable) {
+		t.Errorf("FetchCoverage refused = %v", err)
+	}
+	if err := cloud.PutObject("../escape", "coverage/x", nil); !errors.Is(err, fake.ErrObjectKey) {
+		t.Errorf("PutObject outside the store = %v", err)
+	}
+	if err := cloud.PutObject("owner", "coverage/h/covmeta.1", []byte("m")); err != nil {
+		t.Fatal(err)
+	}
+	if records, err := cloud.List(); err != nil || len(records) != 0 {
+		t.Errorf("an object is listed as a resource: %v, %v", records, err)
+	}
+	if err := cloud.DeleteObject("owner", "coverage/h/covmeta.1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := cloud.DeleteObject("owner", "coverage/h/covmeta.1"); err != nil {
+		t.Errorf("a second delete = %v", err)
+	}
+	if len(fake.CoverageFixture()) != 2 {
+		t.Errorf("the fixture holds %d files, want a meta and a counters file", len(fake.CoverageFixture()))
+	}
+}

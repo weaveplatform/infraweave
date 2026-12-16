@@ -11,10 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/coverflush"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -38,7 +40,8 @@ var errStandInFailure = errors.New("the stand-in capability profile fails")
 // standInTests stands in for a capability profile's go test in the
 // whole-run control: go test fails for the capability profile failing
 // names and otherwise writes standInReport where the run reads its
-// cucumber report; go list answers a version; every other command goes
+// cucumber report; go list answers a version; go tool, which merges a
+// coverage run's coverage, runs the go on PATH; every other command goes
 // to next.
 type standInTests struct {
 	failing string
@@ -58,6 +61,8 @@ func (s standInTests) Start(spec command.Spec) (command.Process, error) {
 	case len(spec.Args) > 0 && spec.Args[0] == "list":
 		write("v0.0.0-controls\n")
 		return finishedProcess{}, nil
+	case len(spec.Args) > 0 && spec.Args[0] == "tool":
+		return command.Exec{}.Start(spec) //nolint:wrapcheck // the runner names the command
 	case len(spec.Args) == 0 || spec.Args[0] != "test":
 		return nil, fmt.Errorf("%w: the stand-in go answers no %v", errStandIn, spec.Args)
 	}
@@ -85,10 +90,11 @@ func (exitedProcess) Done() <-chan struct{}                        { return clos
 func (p exitedProcess) Wait() error                                { return &command.ExitError{Code: p.code} }
 func (exitedProcess) Terminate(time.Duration, time.Duration) error { return nil }
 
-// wholeRun requires a whole run of two capability profiles on one
-// deployment, the first failing, to record the first failed and the
-// second passed, each with its own result.json, and one teardown that
-// passed and left nothing of the run on any cloud or in the store.
+// wholeRun requires a whole coverage run of two capability profiles on
+// one deployment, the first failing, to record the first failed and the
+// second passed, each with its own result.json and the coverage
+// collected after it, and one teardown that passed and left nothing of
+// the run on any cloud or in the store.
 func (e *environmentControls) wholeRun(ctx context.Context) error {
 	inv, err := e.deployment("whole")
 	if err != nil {
@@ -108,6 +114,7 @@ func (e *environmentControls) wholeRun(ctx context.Context) error {
 		return d, nil
 	}
 	p.NewOwner = func() string { return inv.run.Owner }
+	p.Settings.Coverage, p.Settings.CoverImages = true, e.coverImages
 	next := e.Commands
 	if next == nil {
 		next = command.Exec{}
@@ -146,5 +153,46 @@ func (e *environmentControls) wholeRun(ctx context.Context) error {
 	if _, err := os.Stat(filepath.Join(inv.run.Directory, ProfilesFile)); err != nil {
 		return fmt.Errorf("%w: the whole run wrote no %s: %w", errUnmet, ProfilesFile, err)
 	}
+	return e.collected(inv.run.Directory, m.CapabilityProfiles)
+}
+
+// collected requires the coverage run in run to have reviewed the -cover
+// images as the ones it deploys, and to have collected each capability profile's coverage: the server's and every
+// worker pool cloud's controller Pod's below its coverage/, merged into
+// cover-<hosting-environment>-<capability-profile>.
+func (e *environmentControls) collected(run string, profiles []string) error {
+	var rv Review
+	if err := journal.ReadJSON(filepath.Join(run, ReviewFile), &rv); err != nil {
+		return err //nolint:wrapcheck // journal names the file
+	}
+	if !rv.Release.Coverage || rv.Release.ServerImage != controlsServerCoverImage || rv.Release.ControllerImage != controlsWorkerCoverImage {
+		return fmt.Errorf("%w: the coverage run reviewed the release %+v, not the -cover images", errUnmet, rv.Release)
+	}
+	for _, name := range profiles {
+		cover := filepath.Join(run, ProfilesDirectory, name, acceptancerun.CoverProvisioned)
+		dirs := []string{filepath.Join(cover, ServerCoverage, fake.CoverageHost), filepath.Join(run, CoverArtifactPrefix+e.name+"-"+name)}
+		for _, cloud := range e.env.ManagedCloudPlatform.WorkerPoolClouds {
+			dirs = append(dirs, filepath.Join(cover, WorkerCoveragePrefix+cloud, standInControllerPod))
+		}
+		for _, dir := range dirs {
+			if !holdsCoverage(dir) {
+				return fmt.Errorf("%w: %s holds no meta and counters files after %s", errUnmet, dir, name)
+			}
+		}
+	}
 	return nil
+}
+
+// holdsCoverage reports whether dir holds a meta and a counters file.
+func holdsCoverage(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	var meta, counters bool
+	for _, e := range entries {
+		meta = meta || strings.HasPrefix(e.Name(), coverflush.MetaPrefix)
+		counters = counters || strings.HasPrefix(e.Name(), coverflush.CountersPrefix)
+	}
+	return meta && counters
 }

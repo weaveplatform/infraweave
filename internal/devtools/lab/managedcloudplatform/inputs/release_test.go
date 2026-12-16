@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/image"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/inputs"
@@ -151,6 +152,82 @@ func TestUnitReadReleaseReportsEveryProblem(t *testing.T) {
 		},
 	} {
 		_, err := inputs.ReadRelease(t.Context(), lab(c.git), t.TempDir(), c.artifacts(t), c.image)
+		if !errors.Is(err, inputs.ErrRelease) {
+			t.Errorf("%s: %v; want ErrRelease", name, err)
+			continue
+		}
+		for _, w := range c.want {
+			if !strings.Contains(err.Error(), w) {
+				t.Errorf("%s: %v; want it to say %q", name, err, w)
+			}
+		}
+	}
+}
+
+const (
+	serverCover = "ghcr.io/weaveplatform/infraweave@sha256:" + "6666666666666666666666666666666666666666666666666666666666666666"
+	workerCover = "ghcr.io/weaveplatform/infraweave-worker@sha256:" + "7777777777777777777777777777777777777777777777777777777777777777"
+)
+
+// imagesFile writes an images.json naming images.
+func imagesFile(t *testing.T, images map[string]string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "images.json")
+	if err := (image.Images{Schema: image.ImagesSchema, Images: images}).Write(path); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// A coverage run reads the -cover references from the two publications'
+// images.json files and deploys them in place of the server and worker
+// controller images, keeping every other pin of the release.
+func TestUnitACoverageReleaseDeploysTheCoverImages(t *testing.T) {
+	c, err := inputs.ReadCoverImages([]string{
+		imagesFile(t, map[string]string{image.TargetServer: serverImage, image.TargetServerCover: serverCover}),
+		imagesFile(t, map[string]string{image.TargetWorkerCover: workerCover}),
+	})
+	if err != nil || c.Server != serverCover || c.Worker != workerCover {
+		t.Fatalf("ReadCoverImages = %+v, %v", c, err)
+	}
+	r, err := inputs.ReadRelease(t.Context(), lab(&git{head: revision}), t.TempDir(), artifacts(t, nil), serverImage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cover := r.WithCover(c)
+	if cover.ServerImage != serverCover || string(cover.Artifacts()["controller_image"]) != `"`+workerCover+`"` {
+		t.Errorf("WithCover = %+v", cover)
+	}
+	for key, raw := range r.Artifacts() {
+		if key != "controller_image" && string(cover.Artifacts()[key]) != string(raw) {
+			t.Errorf("WithCover changed %s: %s; want %s", key, cover.Artifacts()[key], raw)
+		}
+	}
+	if r.ServerImage != serverImage || string(r.Artifacts()["controller_image"]) == `"`+workerCover+`"` {
+		t.Errorf("WithCover changed the release it was given: %+v", r)
+	}
+}
+
+// A coverage run without both -cover references, or with an images.json
+// that does not read or disagrees with another, names what is missing.
+func TestUnitACoverageReleaseNamesWhatIsMissing(t *testing.T) {
+	unreadable := filepath.Join(t.TempDir(), "images.json")
+	if err := os.WriteFile(unreadable, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		files []string
+		want  []string
+	}{
+		"none":        {nil, []string{"holds no " + image.TargetServerCover, "holds no " + image.TargetWorkerCover, inputs.CoverImagesDispatch}},
+		"server only": {[]string{imagesFile(t, map[string]string{image.TargetServerCover: serverCover})}, []string{"holds no " + image.TargetWorkerCover, inputs.CoverImagesDispatch}},
+		"unreadable":  {[]string{unreadable}, []string{"--cover-images"}},
+		"disagreeing": {[]string{
+			imagesFile(t, map[string]string{image.TargetServerCover: serverCover}),
+			imagesFile(t, map[string]string{image.TargetServerCover: workerCover}),
+		}, []string{"--cover-images"}},
+	} {
+		_, err := inputs.ReadCoverImages(c.files)
 		if !errors.Is(err, inputs.ErrRelease) {
 			t.Errorf("%s: %v; want ErrRelease", name, err)
 			continue

@@ -91,6 +91,7 @@ data "aws_iam_policy_document" "platform" {
     sid = "ChangeOwnedPlatformResources"
     actions = [
       "ecs:UpdateService",
+      "ecs:StopTask",
       "ecs:DeleteService",
       "ecs:DeleteCluster",
       "ecs:PutClusterCapacityProviders",

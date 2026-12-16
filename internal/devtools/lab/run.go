@@ -109,6 +109,12 @@ type RunSettings struct {
 	// WorkerPoolClouds is the worker-pool-cloud dimension selection a
 	// cloud capability profile's run reads.
 	WorkerPoolClouds []string `mapstructure:"worker-pool-cloud"`
+	// Coverage runs a managed-cloud-platform run on the -cover images
+	// CoverImages name, the images.json files of the server-image and
+	// worker-artifacts publications, and collects the deployment's
+	// coverage after each capability profile.
+	Coverage    bool     `mapstructure:"coverage"`
+	CoverImages []string `mapstructure:"cover-images"`
 }
 
 // services are the local-docker-services and local-k3s-cluster
@@ -125,6 +131,7 @@ func (s RunSettings) cloud() managedcloudplatform.Settings {
 		JobTimeoutMinutes: s.JobTimeoutMinutes, CapabilityProfiles: s.CapabilityProfiles,
 		Terraform: s.Terraform, Docker: s.Docker,
 		RunState: s.RunState, RunStateRole: s.RunStateRole, RunStateRegion: s.RunStateRegion,
+		Coverage: s.Coverage, CoverImages: s.CoverImages,
 	}
 }
 
@@ -745,6 +752,27 @@ func cloudRunFlags(cmd *cobra.Command) {
 			"Default: 0, the run is not in a workflow job; preflight refuses 0 where\n"+
 			"GITHUB_ACTIONS is true.\n"+
 			"When: in the managed-cloud-platform workflow, naming the job's timeout-minutes.")
+	cmd.Flags().Bool("coverage", false, "")
+	setting(cmd, "coverage", "run.coverage",
+		"Deploy the -cover server and worker images --cover-images names and collect\n"+
+			"the deployment's coverage after each capability profile: the server instances\n"+
+			"are restarted and what they wrote fetched from the deployment's bucket, each\n"+
+			"worker controller Pod is archived through kubectl exec, and the capability\n"+
+			"profile's coverage is merged into cover-<hosting-environment>-<capability-\n"+
+			"profile> in the run directory, the artifact baseline merge records as its entry.\n"+
+			"Values: true or false.\n"+
+			"Default: false: the run deploys the released images and collects no coverage.\n"+
+			"When: in a managed-cloud-platform run from main that records coverage; preflight\n"+
+			"refuses it on a hosting environment whose provider cannot collect it.")
+	cmd.Flags().StringSlice("cover-images", nil, "")
+	setting(cmd, "cover-images", "run.cover-images",
+		"images.json files naming the -cover images a --coverage run deploys.\n"+
+			"Values: paths, repeated or comma separated: the images.json of the server-image\n"+
+			"artifact, holding server-cover, and that of the worker-artifacts artifact,\n"+
+			"holding worker-cover, each pinned by its index digest.\n"+
+			"Default: none; preflight refuses a --coverage run that lacks either key.\n"+
+			"When: with --coverage, naming the files the two publications of this commit\n"+
+			"on main uploaded.")
 }
 
 // missingCloudRunSettings names every setting a run on
@@ -792,6 +820,8 @@ func cloudRunSettings(s RunSettings, platform capabilityprofile.Infrastructure) 
 		{"--worker-artifacts", s.WorkerArtifacts != ""},
 		{"--server-image", s.ServerImage != ""},
 		{"--job-timeout-minutes", s.JobTimeoutMinutes != 0},
+		{"--coverage", s.Coverage},
+		{"--cover-images", len(s.CoverImages) > 0},
 	} {
 		if f.set {
 			return fmt.Sprintf("%s is for a run on %s; %s reads none of it", f.flag, capabilityprofile.InfrastructureManagedCloudPlatform, platform)

@@ -1,6 +1,8 @@
 package managedcloudplatform
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -15,12 +17,16 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"math/big"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -29,6 +35,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
 )
 
@@ -314,14 +321,49 @@ var standInKeyIDs = map[string]string{
 
 // kubeStandIn stands in for kubectl against a cluster API that keeps
 // nothing: every command succeeds and lists nothing, so what a setup
-// applies is accepted and what a teardown deletes reads back gone.
-type kubeStandIn struct{}
+// applies is accepted and what a teardown deletes reads back gone. The
+// exceptions are the worker controller Pods a coverage run archives:
+// get pods of the controller's label answers standInControllerPod; exec
+// in its coverage sidecar answers a tar of the fake cloud's coverage
+// fixture, as archive writes it, and counts a restart of the controller,
+// as the kubelet's restart of what archive stopped; and get pod of its
+// restart count answers that count.
+type kubeStandIn struct {
+	restarts atomic.Int64
+}
 
-func (kubeStandIn) Start(s command.Spec) (command.Process, error) {
+// standInControllerPod is the one worker controller Pod kubeStandIn
+// lists.
+const standInControllerPod = "infraweave-workers-0"
+
+func (k *kubeStandIn) Start(s command.Spec) (command.Process, error) {
 	if s.Stdin != nil {
 		_, _ = io.Copy(io.Discard, s.Stdin)
 	}
+	switch {
+	case slices.Contains(s.Args, "pods") && slices.Contains(s.Args, controllerSelector):
+		writeTo(s.Stdout, []byte(standInControllerPod))
+	case slices.Contains(s.Args, "pod") && slices.ContainsFunc(s.Args, func(a string) bool { return strings.Contains(a, "restartCount") }):
+		writeTo(s.Stdout, []byte(strconv.FormatInt(k.restarts.Load(), 10)))
+	case slices.Contains(s.Args, "exec") && slices.Contains(s.Args, "archive"):
+		var archive bytes.Buffer
+		tw := tar.NewWriter(&archive)
+		fixture := fake.CoverageFixture()
+		for _, name := range slices.Sorted(maps.Keys(fixture)) {
+			_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: int64(len(fixture[name])), Typeflag: tar.TypeReg})
+			_, _ = tw.Write(fixture[name])
+		}
+		_ = tw.Close()
+		writeTo(s.Stdout, archive.Bytes())
+		k.restarts.Add(1)
+	}
 	return finishedProcess{}, nil
+}
+
+func writeTo(w io.Writer, b []byte) {
+	if w != nil {
+		_, _ = w.Write(b)
+	}
 }
 
 // finishedProcess is a command that has already exited 0.

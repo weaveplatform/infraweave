@@ -30,7 +30,9 @@
 // static, trimmed, with the certified FIPS module and stamped with the version,
 // the commit and the commit's time in UTC, so one commit builds the same bytes
 // anywhere, and writes SHA256SUMS beside them. With Cover it instruments every
-// package of the module for the -cover targets.
+// package of the module for the -cover targets and adds, uninstrumented,
+// infraweave-coverflush-linux-<arch>, which only the cover stage of each
+// Dockerfile copies in.
 //
 // Chart packages the worker chart, deploy/helm/infraweave-workers, with its
 // controller image pinned to a digest by replacing the image block of a copy's

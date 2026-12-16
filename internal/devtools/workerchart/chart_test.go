@@ -577,6 +577,8 @@ func TestUnitWorkerChartRefusesInvalidValues(t *testing.T) {
 			delete(s, "name")
 			v["pools"] = []any{pool(v)}
 		}, "only Public pools"},
+		"an unknown coverage key":  {func(v map[string]any) { v["coverage"] = map[string]any{"enabled": true, "unknown": 1} }, "unknown"},
+		"a coverage switch string": {func(v map[string]any) { v["coverage"] = map[string]any{"enabled": "yes"} }, "enabled"},
 		"an unknown policy kind": {func(v map[string]any) {
 			v["initializationPolicyRef"] = map[string]any{"kind": "File", "name": "policy", "key": "p"}
 		}, "initializationPolicyRef"},
@@ -618,5 +620,56 @@ func TestUnitWorkerChartRendersWithoutOptionalInputs(t *testing.T) {
 		if strings.Contains(buf.String(), path) {
 			t.Fatalf("an unset %s is configured", path)
 		}
+	}
+}
+
+// With coverage.enabled the controller writes its coverage to a volume a
+// coverage sidecar holds in the Pod's one process namespace; without it
+// the Deployment renders as it does with no coverage value at all.
+func TestUnitWorkerChartCollectsCoverageOnlyWhenEnabled(t *testing.T) {
+	deployment := func(t *testing.T, coverage any) object {
+		t.Helper()
+		v := values()
+		if coverage != nil {
+			v["coverage"] = coverage
+		}
+		rel, err := render(t, "alpha", releaseNamespace, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return find(t, objects(t, rel), "Deployment", releaseNamespace, "alpha-worker-controller")
+	}
+	unset := deployment(t, nil)
+	if off := deployment(t, map[string]any{"enabled": false}); !bytes.Equal(off.raw, unset.raw) {
+		t.Fatalf("coverage.enabled=false renders\n%s\nnot\n%s", off.raw, unset.raw)
+	}
+	plain := decode[*appsv1.Deployment](t, unset).Spec.Template.Spec
+	if plain.ShareProcessNamespace != nil || len(plain.Containers) != 1 || slices.ContainsFunc(plain.Volumes, func(v corev1.Volume) bool { return v.Name == "coverage" }) {
+		t.Fatalf("the Pod without coverage = %+v", plain)
+	}
+
+	pod := decode[*appsv1.Deployment](t, deployment(t, map[string]any{"enabled": true})).Spec.Template.Spec
+	if pod.ShareProcessNamespace == nil || !*pod.ShareProcessNamespace || len(pod.Containers) != 2 {
+		t.Fatalf("the Pod with coverage shares no process namespace or has %d containers", len(pod.Containers))
+	}
+	controller, sidecar := pod.Containers[0], pod.Containers[1]
+	mounted := func(c corev1.Container) bool {
+		return slices.ContainsFunc(c.VolumeMounts, func(m corev1.VolumeMount) bool { return m.Name == "coverage" && m.MountPath == "/coverage" })
+	}
+	if !slices.ContainsFunc(controller.Env, func(e corev1.EnvVar) bool { return e.Name == "GOCOVERDIR" && e.Value == "/coverage" }) || !mounted(controller) {
+		t.Fatalf("the controller writes no coverage to /coverage: %+v %+v", controller.Env, controller.VolumeMounts)
+	}
+	if sidecar.Name != "coverage" || sidecar.Image != controller.Image || !mounted(sidecar) ||
+		!slices.Equal(sidecar.Command, []string{"/usr/local/bin/infraweave-coverflush", "hold"}) ||
+		sidecar.Resources.Requests.Cpu().String() != "10m" || sidecar.Resources.Requests.Memory().String() != "16Mi" {
+		t.Fatalf("the coverage sidecar = %+v", sidecar)
+	}
+	sc := sidecar.SecurityContext
+	if *sc.AllowPrivilegeEscalation || !*sc.ReadOnlyRootFilesystem || !*sc.RunAsNonRoot || !slices.Equal(sc.Capabilities.Drop, []corev1.Capability{"ALL"}) ||
+		len(sc.Capabilities.Add) != 0 {
+		t.Fatalf("the coverage sidecar is not restricted as the controller is: %+v", sc)
+	}
+	if !slices.ContainsFunc(pod.Volumes, func(v corev1.Volume) bool { return v.Name == "coverage" && v.EmptyDir != nil }) {
+		t.Fatalf("no coverage emptyDir: %+v", pod.Volumes)
 	}
 }

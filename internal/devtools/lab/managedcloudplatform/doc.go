@@ -25,6 +25,19 @@
 // deployment's readiness within HealthReadyBound, and the running vCPUs,
 // which are checked after every capability profile.
 //
+// With Settings.Coverage, preflight refuses a hosting cloud whose provider
+// returns provider.ErrCoverageNotWired and a run without both -cover
+// references of Settings.CoverImages; Up deploys those images in place of
+// the server and worker controller images and passes CoverageVariable to
+// every root that declares it; and after each capability profile's tests
+// the provider flushes and fetches the server's coverage, each worker
+// controller Pod is archived in turn through kubectl exec in its coverage
+// sidecar, the next only once the controller restarted and its
+// Deployment is Available again, and go tool covdata merge joins them
+// into
+// cover-<hosting-environment>-<capability-profile>. Coverage that cannot
+// be collected fails that capability profile.
+//
 // Controls proves all of it on the fake provider for each hosting
 // environment with a managed cloud platform: the fixture roots in place
 // of the cloud roots, applied by real Terraform into a fake cloud
@@ -37,9 +50,10 @@
 // failed Up whose teardown leaves nothing, a fresh process that resumes
 // from the store alone and tears down, and a resource left under the
 // owner's label that fails a further teardown, which names it, and a
-// whole run of two capability profiles, the first failing under a
-// stand-in go test, that records one failed and one passed and tears
-// down once. Whatever
+// whole coverage run of two capability profiles, the first failing under
+// a stand-in go test, that records one failed and one passed, collects
+// each one's coverage from the fake cloud and the kubectl stand-in, and
+// tears down once. Whatever
 // happens it tears down every deployment it brought up and writes
 // controls.json.
 //
@@ -258,7 +272,10 @@
 // each capability profile's directory below profiles/ with its own
 // coverage/, evidence/ and result.json, profiles.json listing them, and
 // the run's result.json with one phase per capability profile; and
-// whatever Up and Down write.
+// whatever Up and Down write. A coverage run adds, below each capability
+// profile's coverage/, server/<host>/ and workers-<cloud>/<pod>/, and
+// beside profiles/ one cover-<hosting-environment>-<capability-profile>/
+// of merged coverage for each.
 //
 // Controls writes below its directory one directory per hosting
 // environment, holding each deployment's run directory, the fake clouds,
@@ -267,7 +284,8 @@
 // generates, and it reaches no cloud and reads no secret.
 //
 // Preflight reads the environment.yaml of the run's hosting environment,
-// the private inputs files and worker-artifacts.json its Settings name,
+// the private inputs files, worker-artifacts.json and, on a coverage run,
+// the images.json files its Settings name,
 // the checkout's HEAD through git, and the prerequisites' variables
 // through Getenv: LAB_GITHUB_ORGANIZATION, LAB_GITHUB_ADMIN_TOKEN,
 // LAB_GITHUB_APP_ID, LAB_GITHUB_APP_PRIVATE_KEY, LAB_GITHUB_HOOK_READY,
@@ -292,5 +310,9 @@
 // environment; test/lab/deployment for the manifest; runstate for the
 // run-state store and hostedvcsproviders for the repository readback;
 // test/deps for Dex's image and Terraform's pins; provider/fake for the
-// controls' clouds, and chi for their stand-in servers.
+// controls' clouds and its coverage fixture, and chi for their stand-in
+// servers; internal/devtools/coverflush for the archives a worker
+// controller Pod streams and internal/devtools/image for the coverage
+// tool's name and the controls' images.json files; and go tool covdata
+// through Lab.Go for the merge.
 package managedcloudplatform

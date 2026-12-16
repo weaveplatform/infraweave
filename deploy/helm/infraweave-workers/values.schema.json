@@ -865,6 +865,18 @@
       ],
       "type": "object"
     },
+    "coverage": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "type": "object"
+    },
     "initializationPolicyRef": {
       "anyOf": [
         {
@@ -1050,6 +1062,7 @@
     "cloud",
     "clusterID",
     "controller",
+    "coverage",
     "initializationTimeoutSeconds",
     "networkPolicy",
     "pools",

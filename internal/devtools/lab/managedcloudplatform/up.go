@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/inputs"
@@ -90,7 +89,7 @@ func (p *Platform) Up(ctx context.Context, r testinfrastructure.Run) (journal.De
 	if err != nil {
 		return journal.Deployment{}, err
 	}
-	rel, err := inputs.ReadRelease(ctx, acceptancerun.Lab{Commands: p.commands(), Git: p.git()}, p.Root, p.Settings.WorkerArtifacts, p.Settings.ServerImage)
+	rel, err := p.readRelease(ctx)
 	if err != nil {
 		return journal.Deployment{}, fmt.Errorf("%w: %w", ErrUp, err)
 	}

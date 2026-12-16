@@ -78,6 +78,11 @@ func BinarySums(binaries string) (map[string]string, error) {
 	lines := bufio.NewScanner(bytes.NewReader(raw))
 	for lines.Scan() {
 		fields := strings.Fields(lines.Text())
+		// A -cover build also lists the coverage tool, which is no platform's
+		// infraweave binary.
+		if len(fields) == 2 && strings.HasPrefix(fields[1], CoverTool+"-linux-") {
+			continue
+		}
 		i := 0
 		if len(fields) == 2 {
 			i = strings.LastIndex(fields[1], "-")

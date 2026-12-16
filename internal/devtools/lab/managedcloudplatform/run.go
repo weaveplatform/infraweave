@@ -229,7 +229,7 @@ func (w *wholeRun) profilesOn(ctx context.Context, j journal.Deployment, manifes
 			}
 			break
 		}
-		passed := w.profile(ctx, d, manifest, lastStart)
+		passed := w.profile(ctx, j, d, manifest, lastStart)
 		if !passed {
 			failed = append(failed, d.Name)
 		}
@@ -254,9 +254,12 @@ func (w *wholeRun) profilesOn(ctx context.Context, j journal.Deployment, manifes
 }
 
 // profile runs one capability profile into its own directory, its Go
-// test ending at lastStart, writes its result.json and, when it failed,
-// the run's diagnostics into its evidence. It reports whether it passed.
-func (w *wholeRun) profile(ctx context.Context, d capabilityprofile.Definition, manifest string, lastStart time.Time) bool {
+// test ending at lastStart; on a coverage run, collects the deployment's
+// coverage once the test ends, whatever its outcome, which fails the
+// capability profile when it cannot be collected; and writes its
+// result.json and, when it failed, the run's diagnostics into its
+// evidence. It reports whether it passed.
+func (w *wholeRun) profile(ctx context.Context, j journal.Deployment, d capabilityprofile.Definition, manifest string, lastStart time.Time) bool {
 	directory := filepath.Join(w.o.Directory, ProfilesDirectory, d.Name)
 	res := journal.Result{
 		CapabilityProfile: d.ID(), Revision: w.result.Revision, Dirty: w.result.Dirty, TerraformVersion: w.result.TerraformVersion,
@@ -268,6 +271,9 @@ func (w *wholeRun) profile(ctx context.Context, d capabilityprofile.Definition, 
 		pctx, cancel := context.WithTimeout(ctx, lastStart.Sub(w.p.now()))
 		err = w.l.Profile(pctx, o, &res)
 		cancel()
+		if w.p.Settings.Coverage {
+			err = errors.Join(err, w.coverage(ctx, j, manifest, directory, d.Name))
+		}
 	}
 	if err != nil {
 		res.Error = err.Error()

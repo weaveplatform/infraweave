@@ -15,6 +15,10 @@
 // (PATH and HOME kept), and errors that name no identifier value. A
 // reaper returns every owner's resources, deletes a resource already gone
 // without an error and refuses a kind outside its deletion order.
+// RunCoverage holds a provider whose cloud collects coverage to its
+// CoverageSubject's deployment: the zero Deployment is wired, and a flush
+// leaves meta and counters files below a host name that one fetch
+// downloads and deletes, so the next fetch finds nothing.
 //
 // Recorded is a command.Runner that answers each command with the first
 // rule that matches its tool and argument substrings, fails the test on

@@ -120,7 +120,11 @@ func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages
 	}
 
 	cloud := e.Journal.HostingEnvironment()
-	raw, err := e.Apply(ctx, st, hostingVariables(in, e.Journal.Ownership(), rel, domain, s))
+	variables := hostingVariables(in, e.Journal.Ownership(), rel, domain, s)
+	if err := p.withCoverage(variables, st.Root); err != nil {
+		return h, err
+	}
+	raw, err := e.Apply(ctx, st, variables)
 	if err != nil {
 		return h, fmt.Errorf("%w: %w", ErrHosting, err)
 	}

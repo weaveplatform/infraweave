@@ -7,6 +7,14 @@
 // of resources an interrupted run left needs. A readback that cannot reach
 // the cloud returns ErrUnavailable, which is never read as absent.
 //
+// FlushCoverage and FetchCoverage collect a coverage run's server
+// coverage: the first makes every server instance of a Deployment exit
+// and be replaced and returns once it is steady, and the second moves the
+// objects below CoveragePrefix of its bucket into a directory. A
+// provider whose server runtime does not collect coverage returns
+// ErrCoverageNotWired from both, and from FlushCoverage of a zero
+// Deployment, which preflight asks before anything exists.
+//
 // CheckIdentifiers holds a cloud's identifiers to its keys and names keys
 // only in its errors. CLI runs a cloud's command line tools within
 // CommandBound and scrubs a failure's text. Registry maps each cloud ID to

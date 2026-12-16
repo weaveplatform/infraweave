@@ -114,6 +114,7 @@ resource "helm_release" "workers" {
       nodeSelector   = var.resources.scheduling.node_selector
     }
     bootstrapImage = { repository = local.bootstrap[0], digest = local.bootstrap[1] }
+    coverage       = { enabled = var.coverage }
     managementCredentialsRef = var.management_credentials_ref == null ? null : {
       name      = var.management_credentials_ref.name
       idKey     = var.management_credentials_ref.id_key

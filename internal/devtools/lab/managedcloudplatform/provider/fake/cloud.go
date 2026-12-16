@@ -32,6 +32,10 @@ const (
 // every kind.
 const removedDirectory = ".removed"
 
+// objectsDirectory holds each owner's object store, the objects below
+// it at their keys. Its leading dot keeps it apart from every kind.
+const objectsDirectory = ".objects"
+
 // ErrKind is returned for a kind that is not a directory name of
 // lowercase letters, digits and dashes.
 var ErrKind = errors.New("a fake resource kind is lowercase letters, digits and dashes")
@@ -129,7 +133,7 @@ func (c *Cloud) Get(kind, id string) (Record, bool, error) {
 func (c *Cloud) List() ([]Record, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return listRecords(c.Directory, func(name string) bool { return name != removedDirectory })
+	return listRecords(c.Directory, func(name string) bool { return name != removedDirectory && name != objectsDirectory })
 }
 
 // removed returns the records Remove took away, sorted by kind and id.
@@ -229,4 +233,96 @@ func writeJSON(path string, v any) error {
 		return fmt.Errorf("fake cloud: %w", err)
 	}
 	return nil
+}
+
+// PutObject writes the object key of owner's object store, replacing
+// one already there. A key is slash-separated and stays below the
+// store.
+func (c *Cloud) PutObject(owner, key string, data []byte) error {
+	path, err := c.objectPath(owner, key)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("fake cloud: %w", err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return fmt.Errorf("fake cloud: %w", err)
+	}
+	return nil
+}
+
+// Objects returns the keys of owner's objects below prefix/, sorted.
+func (c *Cloud) Objects(owner, prefix string) ([]string, error) {
+	root, err := c.objectPath(owner, prefix)
+	if err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var keys []string
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type().IsRegular() {
+			rel, rerr := filepath.Rel(filepath.Join(c.Directory, objectsDirectory, owner), p)
+			if rerr != nil {
+				return fmt.Errorf("%w: %w", ErrObjectKey, rerr)
+			}
+			keys = append(keys, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("fake cloud: %w", err)
+	}
+	slices.Sort(keys)
+	return keys, nil
+}
+
+// Object reads the object key of owner's object store.
+func (c *Cloud) Object(owner, key string) ([]byte, error) {
+	path, err := c.objectPath(owner, key)
+	if err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	raw, err := os.ReadFile(path) //nolint:gosec // the fake cloud's own files
+	if err != nil {
+		return nil, fmt.Errorf("fake cloud: %w", err)
+	}
+	return raw, nil
+}
+
+// DeleteObject removes the object key of owner's object store; one
+// already gone is not an error.
+func (c *Cloud) DeleteObject(owner, key string) error {
+	path, err := c.objectPath(owner, key)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("fake cloud: %w", err)
+	}
+	return nil
+}
+
+// ErrObjectKey is returned for an owner or key that would leave the
+// owner's object store.
+var ErrObjectKey = errors.New("a fake object key is a relative slash-separated path")
+
+func (c *Cloud) objectPath(owner, key string) (string, error) {
+	if !fs.ValidPath(owner) || strings.Contains(owner, "/") || owner == "." || !fs.ValidPath(key) {
+		return "", fmt.Errorf("%w: %q of %q", ErrObjectKey, key, owner)
+	}
+	return filepath.Join(c.Directory, objectsDirectory, owner, filepath.FromSlash(key)), nil
 }

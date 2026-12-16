@@ -36,6 +36,10 @@ spec:
       automountServiceAccountToken: true
       enableServiceLinks: false
       terminationGracePeriodSeconds: 30
+      {{- if .Values.coverage.enabled }}
+      {{- /* The coverage sidecar signals the controller, which runs as the same user, so the two share one process namespace. */}}
+      shareProcessNamespace: true
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 1983
@@ -76,6 +80,10 @@ spec:
           env:
             - name: GODEBUG
               value: {{ printf "fips140=%s" .Values.controller.fips140 | quote }}
+            {{- if .Values.coverage.enabled }}
+            - name: GOCOVERDIR
+              value: /coverage
+            {{- end }}
           ports:
             - name: admin
               containerPort: 9091
@@ -122,6 +130,32 @@ spec:
               mountPath: /etc/infraweave/policy
               readOnly: true
             {{- end }}
+            {{- if .Values.coverage.enabled }}
+            - name: coverage
+              mountPath: /coverage
+            {{- end }}
+        {{- if .Values.coverage.enabled }}
+        # coverage holds the controller's GOCOVERDIR volume and runs
+        # infraweave-coverflush archive when infraweave-lab collects it;
+        # it stops only when the Pod does.
+        - name: coverage
+          image: {{ include "workers.image" . | quote }}
+          imagePullPolicy: {{ .Values.controller.imagePullPolicy }}
+          command: ["/usr/local/bin/infraweave-coverflush", "hold"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: coverage
+              mountPath: /coverage
+        {{- end }}
       volumes:
         - name: config
           configMap:
@@ -132,6 +166,11 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi
+        {{- if .Values.coverage.enabled }}
+        - name: coverage
+          emptyDir:
+            sizeLimit: 64Mi
+        {{- end }}
         {{- with .Values.trust.caSecretRef }}
         - name: trust
           secret:

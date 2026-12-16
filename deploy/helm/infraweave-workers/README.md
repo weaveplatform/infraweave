@@ -42,6 +42,16 @@ missing.
 | `trust.caSecretRef` | The release namespace | A PEM bundle of a private authority certifying an endpoint |
 | `initializationPolicyRef` | The release namespace | A Rego initialization policy in a ConfigMap or Secret |
 
+`coverage.enabled`, false by default, is for an instrumented (`-cover`)
+worker image alone, which `infraweave-lab` deploys to measure the
+controller's coverage. It adds a `coverage` container beside the
+controller, running `infraweave-coverflush hold` from the same image
+with the controller's security context, shares the Pod's process
+namespace between the two, and has the controller write `GOCOVERDIR` to
+an `emptyDir` both mount at `/coverage`. A release image carries no
+`infraweave-coverflush`, so with it the sidecar cannot start. False
+renders the chart exactly as without the key.
+
 Minimal values:
 
 ```yaml

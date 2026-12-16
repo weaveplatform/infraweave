@@ -464,6 +464,7 @@ func TestUnitRegistryProvidesManagedCloudPlatform(t *testing.T) {
 		CloudInputs: []string{"aws=/inputs/aws.json"}, WorkerArtifacts: "/worker-artifacts.json", ServerImage: "x@sha256:" + strings.Repeat("a", 64),
 		JobTimeoutMinutes: 30, Terraform: "/bin/terraform", Docker: "/bin/docker",
 		RunState: "s3://iw-lab-state-fixture", RunStateRole: "lab-run-state", RunStateRegion: "eu-west-1",
+		Coverage: true, CoverImages: []string{"/server-images.json", "/worker-images.json"},
 	}
 	tl := defaultTools()
 	p, err := tl.platforms(&Config{Run: settings}, "/repo").Lookup(capabilityprofile.InfrastructureManagedCloudPlatform)
@@ -475,7 +476,8 @@ func TestUnitRegistryProvidesManagedCloudPlatform(t *testing.T) {
 		t.Fatalf("managed-cloud-platform is %T", p)
 	}
 	if m.Root != "/repo" || !reflect.DeepEqual(m.Settings, settings.cloud()) || m.Settings.RunState != settings.RunState || m.Terraform != "/bin/terraform" ||
-		m.Docker != "/bin/docker" {
+		m.Docker != "/bin/docker" ||
+		!m.Settings.Coverage || !slices.Equal(m.Settings.CoverImages, settings.CoverImages) {
 		t.Errorf("managed-cloud-platform is %+v", m)
 	}
 	if got := m.Providers.IDs(); !slices.Equal(got, []string{"aws", "azure", "gcp"}) {

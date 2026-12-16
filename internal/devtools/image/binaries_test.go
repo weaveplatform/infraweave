@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 func sumOf(arch string) string {
@@ -102,6 +104,9 @@ func TestUnitCoverBinariesInstrumentEveryPackageOfTheModule(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, c := range f.h.ran("go build") {
+			if c.args[len(c.args)-1] != "./cmd/infraweave" {
+				continue
+			}
 			for _, flag := range []string{"-cover", "-covermode=atomic", "-coverpkg=github.com/weaveplatform/infraweave/..."} {
 				if slices.Contains(c.args, flag) != cover {
 					t.Errorf("cover=%v: %s present = %v in %q", cover, flag, !cover, c.args)
@@ -176,5 +181,75 @@ func TestUnitBinariesFailWhenTheDirectoryCannotBeMade(t *testing.T) {
 	}
 	if err := binariesIn(t, f, BinariesSettings{}); !errors.Is(err, ErrImage) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestUnitCoverBinariesAddTheCoverageToolUninstrumented(t *testing.T) {
+	f := newFixture(t)
+	if err := binariesIn(t, f, BinariesSettings{Cover: true}); err != nil {
+		t.Fatal(err)
+	}
+	var tools []call
+	for _, c := range f.h.ran("go build") {
+		if c.args[len(c.args)-1] == "./tools/"+CoverTool {
+			tools = append(tools, c)
+		}
+	}
+	if len(tools) != 2 {
+		t.Fatalf("built the coverage tool %d times: %v", len(tools), f.h.calls)
+	}
+	for i, arch := range []string{"amd64", "arm64"} {
+		want := []string{"build", "-trimpath", "-ldflags", "-s -w", "-o", filepath.Join(f.root, "out", CoverTool+"-linux-"+arch), "./tools/" + CoverTool}
+		if !slices.Equal(tools[i].args, want) || environment(tools[i].env)["GOARCH"] != arch {
+			t.Errorf("%s args = %q, want %q", arch, tools[i].args, want)
+		}
+	}
+	got, err := os.ReadFile(filepath.Join(f.root, "out", Sums)) //nolint:forbidigo // a file the test just wrote to its own temporary directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := sumOf("amd64") + "  infraweave-linux-amd64\n" + sumOf("arm64") + "  infraweave-linux-arm64\n" +
+		sumOf("amd64") + "  " + CoverTool + "-linux-amd64\n" + sumOf("arm64") + "  " + CoverTool + "-linux-arm64\n"
+	if string(got) != want {
+		t.Errorf("SHA256SUMS = %q, want %q", got, want)
+	}
+	sums, err := BinarySums(filepath.Join(f.root, "out"))
+	if err != nil || len(sums) != 2 || sums["linux/arm64"] != "sha256:"+sumOf("arm64") {
+		t.Errorf("BinarySums of a -cover build = %v, %v", sums, err)
+	}
+	release := newFixture(t)
+	if err := binariesIn(t, release, BinariesSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range release.h.ran("go build") {
+		if c.args[len(c.args)-1] != "./cmd/infraweave" {
+			t.Errorf("a release build built %q", c.args)
+		}
+	}
+}
+
+func TestUnitOnlyCoverImagesHoldTheCoverageTool(t *testing.T) {
+	for _, dockerfile := range []string{ServerDockerfile, WorkerDockerfile} {
+		raw, err := repofiles.Read(t, dockerfile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stage := ""
+		copies := map[string]int{}
+		for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
+			fields := strings.Fields(line)
+			switch {
+			case len(fields) >= 4 && strings.EqualFold(fields[0], "FROM") && strings.EqualFold(fields[2], "AS"):
+				stage = fields[3]
+			case len(fields) > 0 && strings.EqualFold(fields[0], "COPY") && strings.Contains(line, CoverTool):
+				copies[stage]++
+				if !strings.HasSuffix(line, " /usr/local/bin/"+CoverTool) || !strings.Contains(line, CoverTool+"-linux-${TARGETARCH}") {
+					t.Errorf("%s copies the tool as %q", dockerfile, line)
+				}
+			}
+		}
+		if len(copies) != 1 || copies["cover"] != 1 {
+			t.Errorf("%s copies %s in the stages %v; want the cover stage alone, once", dockerfile, CoverTool, copies)
+		}
 	}
 }

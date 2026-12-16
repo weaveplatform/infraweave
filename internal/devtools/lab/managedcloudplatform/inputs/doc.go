@@ -18,6 +18,11 @@
 // ReadRelease reads the pins of one run: the checkout's HEAD, the
 // published worker-artifacts.json and the server image, each pinned by
 // digest, and reports every problem together.
+// ReadCoverImages reads a coverage run's -cover server and worker
+// references from the images.json files the server-image and
+// worker-artifacts publications upload, naming a missing target and the
+// publications to dispatch, and Release.WithCover puts them in place of
+// the server image and the worker controller image.
 //
 // Errors name the file, the key and the rule, never a value, since a value
 // can name an account and errors reach public evidence.
@@ -32,5 +37,6 @@
 //
 // internal/devtools/lab's provider for the identifier keys, journal for
 // the owner's short ID, evidence for private credential files, and
-// acceptancerun for the checkout's revision.
+// acceptancerun for the checkout's revision; internal/devtools/image for
+// images.json.
 package inputs

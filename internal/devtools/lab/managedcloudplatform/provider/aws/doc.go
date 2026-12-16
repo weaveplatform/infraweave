@@ -20,6 +20,15 @@
 // returns any other refusal so the resource stays remaining. Each kind declares
 // the IAM actions its commands need, which the reaper role must grant.
 //
+// FlushCoverage stops the hosting deployment's ECS service tasks one at a
+// time: each task's server writes its counters as it exits, and the task's
+// coverage sidecar uploads them to the deployment's bucket under
+// provider.CoveragePrefix. It waits for the task to stop with its sidecar
+// exited 0 and for the service to run its desired count again before the
+// next. FetchCoverage downloads and deletes those objects. The cluster
+// and service come from the deployment's inventory, the bucket from its
+// platform output.
+//
 // A job that can mint GitHub tokens lets the CLI, Terraform's provider and
 // its S3 backend assume AWS_ROLE_ARN themselves: Environment swaps static
 // keys for a web identity token file and Refresh keeps that file holding a
@@ -32,13 +41,18 @@
 // writes one token file in the credentials directory and asks the job's
 // token endpoint for a token. Deleting a bucket's objects stages each page
 // in a private file in the credentials directory, removed when the command
-// ends, since object keys never go in a command's arguments. Nothing else
-// does I/O.
+// ends, since object keys never go in a command's arguments. FetchCoverage
+// writes each coverage object below the directory it is given. Coverage
+// object keys, which the lab's own sidecar wrote and which name only a
+// task's host name and a coverage file, do go in arguments, and stay out
+// of every error.
+// Nothing else does I/O.
 //
 // # Dependencies
 //
 // internal/devtools/lab/managedcloudplatform/provider for the interface and
-// the CLI, internal/devtools/lab/ciidentity for the token endpoint,
+// the CLI, internal/devtools/coverflush for the coverage file names,
+// internal/devtools/lab/ciidentity for the token endpoint,
 // internal/devtools/lab/command for the exit error, internal/devtools/lab/journal
 // for the owner tag and internal/devtools/lab/kube for the cluster
 // credential.

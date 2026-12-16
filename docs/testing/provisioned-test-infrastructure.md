@@ -256,9 +256,9 @@ credential. Its keys:
 |---|---|---|
 | `cloud` | the cloud's identifiers, by the provider's key names (aws: `account_id`, `region`, optionally `lab_zone_id`; azure: `tenant_id`, `subscription_id`, `location`; gcp: `project_id`, `project_number`, `location`, optionally `lab_dns_managed_zone`) | an unknown, missing or malformed identifier, by key |
 | `cluster` | the worker cluster root's variables | sets `ownership`, `cloud` and `cluster_stage` |
-| `deployment` | the worker pool deployment root's variables, with at least one pool of `capacity` 1 or more and mode `Managed`, `Existing` or `Public` | sets `ownership`, `cloud`, `cluster_stage`, `server`, `module_revision` and `artifacts`, and a `Managed` pool's `account` and `space`, which onboarding supplies |
+| `deployment` | the worker pool deployment root's variables, with at least one pool of `capacity` 1 or more and mode `Managed`, `Existing` or `Public` | sets `ownership`, `cloud`, `cluster_stage`, `server`, `module_revision`, `artifacts` and, on a coverage run, `coverage`, and a `Managed` pool's `account` and `space`, which onboarding supplies |
 | `setup` | optional: `pool_credentials`, the absolute path of a private file of at most 16 KiB for each `Existing` and `Public` pool, whose Secret the run creates in `deployment.namespace` | anything else; the controller's key comes from onboarding |
-| `hosting` | on the hosting environment's own cloud alone: the hosting deployment root's variables, and the zone the domain lives in (`zone_name` on aws and gcp, `dns_zone.name` on azure) | sets `ownership`, `operator_keys`, `image` and `domain_name`; refused on every other cloud |
+| `hosting` | on the hosting environment's own cloud alone: the hosting deployment root's variables, and the zone the domain lives in (`zone_name` on aws and gcp, `dns_zone.name` on azure) | sets `ownership`, `operator_keys`, `image`, `domain_name` and, on a coverage run, `coverage`; refused on every other cloud |
 
 `cluster.cluster` and `deployment.cluster` describe one cluster. In
 `create` mode neither names it: the tool names it `<name prefix><short
@@ -457,8 +457,9 @@ resources reaches a state its teardown reads. Each cloud runs this chain:
    inputs' `deployment` object with `ownership`, `cloud`, the cluster
    output verbatim as `cluster_stage`, `server` (the deployment's public
    URL, trusted through the system roots), the release's
-   `module_revision` and `artifacts`, and each `Managed` pool's onboarded
-   `account` and run `space`. Its `hosting` output is refused unless it
+   `module_revision` and `artifacts`, on a coverage run `coverage = true`,
+   and each `Managed` pool's onboarded `account` and run `space`. Its
+   `hosting` output is refused unless it
    has exactly the keys `schema`, `kind`, `owner`, `hosting_environment`,
    `expires_at`, `cloud`, `cluster`, `namespace`, `installation`,
    `artifacts`, `pools`, `resources` and `inventory`, and each section

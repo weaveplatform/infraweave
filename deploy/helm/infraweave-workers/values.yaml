@@ -150,6 +150,15 @@ networkPolicy:
 # spec exactly as the CRD defines it; the namespace is a watch namespace.
 pools: []
 
+# coverage.enabled runs an instrumented (-cover) worker image with its
+# coverage collected: the controller writes GOCOVERDIR to a volume that a
+# coverage sidecar holds, in one process namespace, so infraweave-lab can
+# stop the controller and copy the counters out with kubectl exec. Only
+# the -cover image carries infraweave-coverflush, so on a release image
+# the sidecar cannot start.
+coverage:
+  enabled: false
+
 uninstall:
   # timeoutSeconds bounds how long an uninstall waits for its pools' runs
   # to end and their workers to deregister before it fails, leaving the

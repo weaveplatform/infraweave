@@ -220,3 +220,9 @@ variable "timeouts" {
   })
   default = { readiness_seconds = 900 }
 }
+
+variable "coverage" {
+  description = "Collect the worker controllers' coverage; infraweave-lab sets it on a coverage run, which deploys the -cover worker image."
+  type        = bool
+  default     = false
+}

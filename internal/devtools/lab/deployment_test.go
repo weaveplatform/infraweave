@@ -283,6 +283,8 @@ func TestUnitCloudFlagsAreRefusedOnLocalInfrastructure(t *testing.T) {
 		{[]string{"down", "--directory", local, "--worker-artifacts", "worker-artifacts.json"}, "--worker-artifacts is for a run on managed-cloud-platform"},
 		{[]string{"verify", "--directory", local, "--cloud-inputs", "aws=aws.json"}, "--cloud-inputs is for a run on managed-cloud-platform; local-docker-services reads none of it"},
 		{[]string{"verify", "--directory", local, "--job-timeout-minutes", "30"}, "--job-timeout-minutes is for a run on managed-cloud-platform"},
+		{[]string{"verify", "--directory", local, "--coverage"}, "--coverage is for a run on managed-cloud-platform"},
+		{[]string{"down", "--directory", local, "--cover-images", "images.json"}, "--cover-images is for a run on managed-cloud-platform"},
 	} {
 		p := &services{}
 		if _, errOut, code := runWith(t, deploymentTools(t, p), tc.args...); code != 1 || !strings.Contains(errOut, tc.want) {
