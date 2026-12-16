@@ -19,16 +19,19 @@ import (
 )
 
 func (s *liveLabSteps) registerPolicies(sc *godog.ScenarioContext) {
+	// Only the database serves which policy owns each of the run's flags.
 	harness.ProcessOnly(sc, `^the live run "(\w+)" retains these policy owners and receipts:$`, s.policyEvidence)
-	sc.Step(`^the live stack "([a-z0-9-]+)" has its tracked commit kept as "(\w+)"$`, s.keepTracked)
-	harness.ProcessOnly(sc, `^the live lab pushes an edit and revert with equal endpoint trees$`, s.rangePush)
+	sc.Step(`^the live stack "((?:\{prefix\})?[a-z0-9-]+)" has its tracked commit kept as "(\w+)"$`, s.keepTracked)
+	sc.Step(`^the live lab pushes an edit and revert with equal endpoint trees$`, s.rangePush)
 }
 
 func (s *liveLabSteps) rangePush(ctx context.Context) error {
-	if s.native == nil || s.w.Relay == nil {
+	if s.native == nil {
 		return harness.ErrStep
 	}
-	s.w.Relay.Hold()
+	if err := s.hold(); err != nil {
+		return err
+	}
 	r, err := s.native.PushRoundTrip(ctx, s.w.Suite.T, s.w.Dir, "main", "policy-655", lab.GitCredentials{
 		User: os.Getenv("SEED_USER"), Token: os.Getenv("SEED_TOKEN"), CAFile: os.Getenv(sourcelab.EnvCAFile),
 	})
@@ -40,6 +43,7 @@ func (s *liveLabSteps) rangePush(ctx context.Context) error {
 }
 
 func (s *liveLabSteps) keepTracked(ctx context.Context, stack, name string) error {
+	stack = s.w.Resolve(stack)
 	return deps.Eventually(ctx, "live stack's own tracked commit", func(ctx context.Context) (bool, error) {
 		r, err := s.w.Do(ctx, "B", "h", http.MethodGet, "/api/v1/stacks/"+url.PathEscape(stack), nil)
 		if err != nil {

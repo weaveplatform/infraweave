@@ -29,6 +29,7 @@ func registerTrigger(sc *godog.ScenarioContext, w *harness.World) {
 	})
 	sc.Step(`^token "(\w+)" eventually reads the single policy-triggered run of stack "([^"]+)" from stack "([^"]+)" run "(\w+)" as "(\w+)" through ([AB])$`,
 		func(ctx context.Context, token, target, sourceStack, source, child, replica string) error {
+			target, sourceStack = w.Resolve(target), w.Resolve(sourceStack)
 			parent := "policy/" + sourceStack + "/" + w.IDs[source]
 			return deps.Eventually(ctx, "single durable policy-triggered run of "+target, func(ctx context.Context) (bool, error) {
 				response, err := w.Do(ctx, replica, token, http.MethodGet, "/api/v1/stacks/"+url.PathEscape(target)+"/runs", nil)

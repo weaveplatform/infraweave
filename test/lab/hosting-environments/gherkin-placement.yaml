@@ -61,7 +61,10 @@ fallbackParallelJobPartition: core
 # @worker-initialization and @authorization-scheme likewise select cases
 # without changing their dependencies. @target:deployed marks a scenario that
 # runs against a deployed server as well, in whichever group its other tags
-# place it.
+# place it. @target:process-only marks a @vcs-provider-integration scenario
+# that needs the process target: a process-only step, or a fact only the
+# process target gives, such as the account's default integration in its top
+# space. Each @vcs-provider-integration scenario carries one of the two.
 nonPlacingTags:
   prefixes: ["@op:", "@case:", "@provider:", "@version-control-provider:", "@target:"]
   tags:

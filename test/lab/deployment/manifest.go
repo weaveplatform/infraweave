@@ -161,8 +161,9 @@ type Platform struct {
 }
 
 // VCS is where a vcs suite's provider delivers webhooks to the run:
-// the public URL that reaches the run's ingress, the address the ingress
-// listens on, the private directory of hook cleanup journals, and the
+// the public URL that reaches the run's ingress, or on a deployed target the
+// deployed server's own public URL; the address the ingress listens on,
+// empty on a deployed target, where no ingress runs; the private directory of hook cleanup journals, and the
 // provider's Terraform root with the data directory and variables file
 // of the stage the platform applied it as, which a scenario's repository
 // hooks apply against. GitHub is the dedicated App's hook parking, which
@@ -336,7 +337,7 @@ func (d *Manifest) validate(section string, s capabilityprofile.Definition, pool
 		}
 		return d.validatePlatform(provider, poolCapacity)
 	case sectionVCS:
-		return d.validateVCS()
+		return d.validateVCS(s.Target)
 	case sectionSources:
 		return d.validateSources()
 	}
@@ -469,13 +470,18 @@ func (d *Manifest) validatePlatform(cloud string, poolCapacity int) error {
 	return nil
 }
 
-// Validate refuses a vcs section that a manifest would refuse, naming the
-// problem and echoing no value.
+// Validate refuses a vcs section that a process target's manifest would
+// refuse, naming the problem and echoing no value.
 func (v VCS) Validate() error {
-	return (&Manifest{VCS: &v}).validateVCS()
+	return (&Manifest{VCS: &v}).validateVCS(capabilityprofile.TargetProcess)
 }
 
-func (d *Manifest) validateVCS() error {
+// validateVCS checks the vcs section of a manifest whose capability profile
+// runs against target. On a deployed target the provider delivers to the
+// deployed server's own public URL and no listener of the run receives
+// webhooks, so an empty webhookListen is accepted there; on the process
+// target the run's ingress listens on it.
+func (d *Manifest) validateVCS(target capabilityprofile.Target) error {
 	v := d.VCS
 	if v == nil {
 		return sectionError(sectionVCS, "missing")
@@ -484,7 +490,7 @@ func (d *Manifest) validateVCS() error {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return sectionError(sectionVCS, "public URL is not an HTTP origin")
 	}
-	if _, _, err := net.SplitHostPort(v.WebhookListen); err != nil {
+	if _, _, err := net.SplitHostPort(v.WebhookListen); err != nil && (target != capabilityprofile.TargetDeployed || v.WebhookListen != "") {
 		return sectionError(sectionVCS, "webhook listen address is not host:port")
 	}
 	if !absolute(v.HookJournals) || !absolute(v.TerraformRoot) || !absolute(v.TerraformData) || !absolute(v.TerraformVariables) {

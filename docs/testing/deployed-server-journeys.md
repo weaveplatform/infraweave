@@ -55,6 +55,12 @@ run `weekly-if-changed`, `pre-release` and `manual-dispatch`.
 
 The capability profile selects its gherkin feature scenarios with the tag
 expression `@target:deployed and not @cross-cloud-workers`.
+A gherkin feature scenario a capability profile tag group places, such as
+a `@vcs-provider-integration` one, runs only in that capability profile,
+whichever target it carries. Each `@vcs-provider-integration`
+gherkin feature scenario carries `@target:deployed` or `@target:process-only`, the
+latter when it needs the process target; [vcs-provider-integration](vcs-provider-integration.md#the-two-targets)
+lists them.
 
 ## Provisioned test infrastructure and prerequisites
 
@@ -171,7 +177,9 @@ which the `coverage` job merges into the pull request's gate.
 
 ## Cleanup and readback
 
-Every POST to `/api/v1/{spaces,stacks,worker-pools,contexts,api-key-role-bindings}`
+Every POST to `/api/v1/{spaces,stacks,worker-pools,contexts,api-key-role-bindings}`,
+and to each version control provider's integrations
+(`/api/v1/{github-enterprise,gitlab,bitbucket-cloud,bitbucket-datacenter,azure-dev-ops-repo}-integrations`),
 answered 201 is recorded. After the gherkin feature scenario the target
 deletes each, newest first, with the accountAdmin key's token, and reads
 it back as 404. Offboarding then signs the test user in again, deletes

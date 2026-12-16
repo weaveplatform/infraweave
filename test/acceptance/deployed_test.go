@@ -16,8 +16,15 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
-// deployedTag marks the scenarios that run against a deployed target.
-const deployedTag = "@target:deployed"
+// deployedTag marks the scenarios that run against a deployed target, and
+// processOnlyTag the hosted-provider ones that need the process target.
+const (
+	deployedTag    = "@target:deployed"
+	processOnlyTag = "@target:process-only"
+)
+
+// hostedProviderTag places a scenario in the hosted-provider run.
+const hostedProviderTag = "@vcs-provider-integration"
 
 func TestUnitDeployedFeaturesUseNoProcessOnlyStep(t *testing.T) {
 	uses, err := harness.ProcessOnlyUses([]string{"features"}, deployedTag, areas)
@@ -39,7 +46,7 @@ func TestUnitDeployedFeaturesUseNoProcessOnlyStep(t *testing.T) {
 	}
 	for _, want := range []string{
 		"features/authz/spaces.feature", "features/stacks/stacks.feature", "features/runs/tracked_repository.feature",
-		"features/workers/private_pool.feature", "features/workers/cross_cloud_workers.feature",
+		"features/workers/private_pool.feature", "features/workers/cross_cloud_workers.feature", "features/vcs/sources.feature",
 	} {
 		if !slices.Contains(files, want) {
 			t.Errorf("%s holds no %s scenario; the tagged features are %v", want, deployedTag, files)
@@ -145,5 +152,32 @@ func TestUnitE2EFeaturesFailNamingTheMissingManifest(t *testing.T) {
 		harness.EnvNoDocker+"=1")
 	if passed || !strings.Contains(out, "read deployment manifest") || strings.Contains(out, "--- SKIP") {
 		t.Errorf("TestE2EFeatures with an absent manifest:\n%s\nwant a failure naming the manifest", out)
+	}
+}
+
+func TestUnitEveryHostedProviderScenarioIsDeployedOrNamedProcessOnly(t *testing.T) {
+	selected, err := godog.TestSuite{Options: &godog.Options{Paths: []string{"features"}, Tags: hostedProviderTag}}.RetrieveFeatures()
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets := map[string]int{}
+	for _, f := range selected {
+		for _, p := range f.Pickles {
+			var tags []string
+			for _, tag := range p.Tags {
+				if tag.Name == deployedTag || tag.Name == processOnlyTag {
+					tags = append(tags, tag.Name)
+				}
+			}
+			if len(tags) != 1 {
+				t.Errorf("%s: %q carries %q; a hosted-provider scenario carries exactly one of %s and %s",
+					filepath.ToSlash(f.Uri), p.Name, tags, deployedTag, processOnlyTag)
+				continue
+			}
+			targets[tags[0]]++
+		}
+	}
+	if targets[deployedTag] == 0 || targets[processOnlyTag] == 0 {
+		t.Errorf("the hosted-provider scenarios by target are %v; want some of each", targets)
 	}
 }

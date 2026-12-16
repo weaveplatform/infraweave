@@ -155,6 +155,56 @@ webhook path. `TestE2EFeatures` runs the provider's `@vcs-provider-integration`
 gherkin feature scenarios, which create everything in the run space; on this process
 target `{space}` is the top space.
 
+### The two targets
+
+Every `@vcs-provider-integration` gherkin feature scenario carries exactly
+one of `@target:deployed` and `@target:process-only`, which
+`TestUnitEveryHostedProviderScenarioIsDeployedOrNamedProcessOnly` checks.
+One text serves both targets: names carry `{prefix}` and live in `{space}`,
+which on the process target expand to today's empty prefix and the top
+space.
+
+- **Process target.** The run's ingress listens on `vcs.webhookListen`
+  and forwards the provider's webhooks, which reach it at `vcs.publicUrl`,
+  to server A; the gherkin feature scenario's launcher runs the stack's worker behind the
+  relay.
+- **Deployed target.** The manifest's `vcs.webhookListen` is empty, which
+  `deployment.Decode` accepts only when the capability profile targets a
+  deployed server, and `vcs.publicUrl` is the deployed server's own public
+  URL, `platform.publicUrl`: the provider delivers to the server, and the
+  setup starts no listener and gives the servers no settings. The live
+  stack runs on attached pool 1 of the first worker pool cloud the
+  manifest's `workers` section names. The live integration is the
+  account's default only in the top space, where a default lives, so in a
+  deployed run space it is a further integration. The GitHub App's
+  webhook lease is the same on both targets: the setup leases the App's
+  hook, pointing it at the integration's endpoint under the public URL,
+  journals the lease under `vcs.hookJournals`, and restores it after the
+  gherkin feature scenario.
+
+The steps reach the server only through its public API and the provider
+through the provider's API, except where only the database or the
+process gives the fact. These stay process-only:
+
+| Step | Why |
+|---|---|
+| `the live native check for run "<run>" is pending before its worker reports` | it holds the worker's reports, and a deployed target's worker is not the gherkin feature scenario's to hold |
+| `the live native check for run "<run>" reaches success in its original resource` | it reads the check once the event sink and the report jobs have settled, whose progress only the database serves, and a GitHub check's external ID, the stack's own ID, which the API never returns |
+| the step that opens the pull request without another run | it counts the stack's runs once the delivery jobs have finished, whose state only the database serves |
+| `an ordinary live pull request comment is stored and starts no run` | it finds the comment's delivery by its stored body and proves its signature, which the API never returns, and waits for the delivery jobs |
+| `the live run "<run>" retains these policy owners and receipts:` | only the database serves which policy owns each of the run's flags |
+
+So these gherkin feature scenarios are `@target:process-only`:
+
+| Gherkin feature scenario | Why |
+|---|---|
+| `sources.feature`: A private stack on GitHub tracks its branch, pins an earlier commit and syncs back | its integration is the account's default, which lives in the top space, outside the run space a deployed target creates in |
+| `webhooks.feature`: the `@vcs-provider-integration` outline of pushes, a pull request and its comment | its pending, success, pull request and comment steps, and a Background that serves the recorded release indexes and starts a launcher |
+| `feedback.feature`: the four `Real …` outlines | their pending and success steps, and a Background with the operator key, the recorded release indexes and a launcher |
+
+The four other `sources.feature` gherkin feature scenarios are
+`@target:deployed`.
+
 ## Evidence
 
 Per provider: the run's `result.json`, with the revision, each phase's

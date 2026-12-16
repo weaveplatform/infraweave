@@ -429,6 +429,41 @@ func TestUnitTheGrantCoversEveryAttachedPool(t *testing.T) {
 	}
 }
 
+// deployedVCS is the vcs fixture as a deployed target's run writes it: a
+// capability profile that targets a deployed server, on the provisioned
+// test infrastructure that deploys the vcs section, with listen as its
+// webhook listen address.
+func deployedVCS(t *testing.T, listen string) []byte {
+	t.Helper()
+	m := asMap(t, fixture(t, "manifest-vcs.json"))
+	m["capabilityProfile"] = "local-machine/deployed-server-journeys"
+	m["deployedOn"] = "hosted-vcs-providers"
+	m["vcs"].(map[string]any)["webhookListen"] = listen
+	return encode(t, m)
+}
+
+func TestUnitADeployedManifestNeedsNoWebhookListenAddress(t *testing.T) {
+	d, err := Decode(deployedVCS(t, ""))
+	if err != nil || d.VCS == nil || d.VCS.WebhookListen != "" || d.VCS.HookJournals != "/lab/vcs-provider-integration-hooks" {
+		t.Fatalf("a deployed manifest without a webhook listen address = %+v, %v", d, err)
+	}
+	if _, err := Decode(deployedVCS(t, "127.0.0.1:8765")); err != nil {
+		t.Errorf("a deployed manifest with a webhook listen address: %v", err)
+	}
+	refuses(t, deployedVCS(t, "8765"), "vcs")
+}
+
+func TestUnitAProcessManifestStillNeedsItsWebhookListenAddress(t *testing.T) {
+	for _, listen := range []string{"", "8765"} {
+		d := fixture(t, "manifest-vcs.json")
+		d.VCS.WebhookListen = listen
+		refuses(t, encode(t, d), "vcs")
+		if err := d.VCS.Validate(); !errors.Is(err, ErrManifest) || !strings.Contains(err.Error(), "webhook listen address is not host:port") {
+			t.Errorf("the vcs section alone with the listen address %q: %v", listen, err)
+		}
+	}
+}
+
 // A managed cloud run's manifest names its sources repository: a private
 // GitHub repository of the test organization, named for the owner, at
 // its HTTPS clone URL. Every other run's has none, and a sources section

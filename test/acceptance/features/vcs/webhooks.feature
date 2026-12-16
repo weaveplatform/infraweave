@@ -872,14 +872,14 @@ Feature: VCS webhook protocol, event run budgets and request history
     Then it answers 200
     And provider lifecycle events leave every local account organization and space unchanged
 
-  @vcs-provider-integration @objectstore @docker @terraform @case:success
+  @vcs-provider-integration @objectstore @docker @terraform @case:success @target:process-only
   Scenario Outline: Real lab pushes deliver tracked and proposed runs while request comments start nothing
     Given the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
     And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
-    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"acme","certificateSigningRequest":"{csr}"}' through A
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"{prefix}Builders","space":"{space}","certificateSigningRequest":"{csr}"}' through A
     And it answers 201
     And the answer's id names "pool"
     And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
