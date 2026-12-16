@@ -287,9 +287,9 @@ func (p *Provisioner) deliver(ctx context.Context, r testinfrastructure.Run, pv 
 	// The hostname alone aims requests at the run's listener as the URL
 	// does, and errors name it bare, so it is kept out of the evidence and
 	// masked as the URL is.
-	p.secret(public)
+	p.tunnelHost(public)
 	if u, err := url.Parse(public); err == nil {
-		p.secret(u.Hostname())
+		p.tunnelHost(u.Hostname())
 	}
 	// A provider resolves the hostname itself and refuses or drops a URL
 	// it cannot resolve yet, so no hook is set or leased until the
@@ -299,7 +299,13 @@ func (p *Provisioner) deliver(ctx context.Context, r testinfrastructure.Run, pv 
 	h.Line(fmt.Sprintf("%s: waiting up to %s for the quick tunnel to resolve publicly and reach the run", spec.Name, evidence.Duration(tunnel.ReachBound)))
 	waited := p.now()
 	if err := p.reach(ctx, public, listen); err != nil {
-		return "", "", fmt.Errorf("%s's webhooks reach the run through a quick tunnel, which opened but did not reach the run: %w", spec.Name, err)
+		err = fmt.Errorf("%s's webhooks reach the run through a quick tunnel, which opened but did not reach the run: %w", spec.Name, err)
+		// Down stops the tunnel after this, and the metrics server goes
+		// with it, so the evidence is kept now.
+		if p.keepTunnelEvidence(ctx, r.Directory, dir) {
+			err = fmt.Errorf("%w (cloudflared's log and metrics are %s/%s and %s/%s)", err, evidence.Directory, TunnelLog, evidence.Directory, TunnelMetrics)
+		}
+		return "", "", err
 	}
 	h.Line(fmt.Sprintf("%s: the quick tunnel reaches the run after %s", spec.Name, evidence.Duration(p.now().Sub(waited))))
 	return public, listen, nil
@@ -525,22 +531,26 @@ func (p *Provisioner) phase(ctx context.Context, l acceptancerun.Lab, o acceptan
 	// Only a run delivered through a quick tunnel has a session to read.
 	tunnelDir := filepath.Join(r.Directory, ProviderDirectory, TunnelDirectory)
 	if _, statErr := os.Stat(filepath.Join(tunnelDir, "session.json")); !phase.Passed && statErr == nil {
-		p.keepTunnelEvidence(ctx, dir, tunnelDir)
+		_ = p.keepTunnelEvidence(ctx, dir, tunnelDir)
 	}
 	return phase
 }
 
 // keepTunnelEvidence copies the quick tunnel's log and one scrape of its
-// metrics, read while the tunnel still runs, into the failed phase's
-// evidence. Each is kept on its own: a scrape that fails is recorded in its
-// file, since the log alone still serves and a missing file would hide why.
-func (p *Provisioner) keepTunnelEvidence(ctx context.Context, phaseDir, tunnelDir string) {
+// metrics, read while the tunnel still runs, into the evidence of the
+// directory dir: a failed phase's, or the run's when the tunnel never
+// became reachable. Each is kept on its own: a scrape that fails is recorded
+// in its file, since the log alone still serves and a missing file would
+// hide why. It reports whether both files were published, so an error names only
+// evidence that exists.
+func (p *Provisioner) keepTunnelEvidence(ctx context.Context, dir, tunnelDir string) bool {
+	logged := false
 	if log, err := tunnel.ReadLog(tunnelDir); err == nil {
-		_ = evidence.Publish(phaseDir, TunnelLog, p.redact(log), nil)
+		logged = evidence.Publish(dir, TunnelLog, p.redact(log), nil) == nil
 	}
 	scrape, err := tunnel.ScrapeMetrics(ctx, tunnelDir)
 	if err != nil {
 		scrape = "no metrics scrape: " + err.Error() + "\n"
 	}
-	_ = evidence.Publish(phaseDir, TunnelMetrics, p.redact(scrape), nil)
+	return evidence.Publish(dir, TunnelMetrics, p.redact(scrape), nil) == nil && logged
 }

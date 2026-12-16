@@ -20,24 +20,29 @@ import (
 
 const reachPublic = "https://unit-reach.trycloudflare.com"
 
-// lateResolver resolves the hostname from its after-th query on.
+// lateResolver resolves the hostname from its after-th query on, and
+// until then answers with status when it has one.
 type lateResolver struct {
-	name  string
-	after int // 0 never resolves
-	mu    sync.Mutex
-	asked int
+	name   string
+	status string
+	after  int // 0 never resolves
+	mu     sync.Mutex
+	asked  int
 }
 
 func (r *lateResolver) Name() string { return r.name }
 
-func (r *lateResolver) Resolves(_ context.Context, host string) (bool, error) {
+func (r *lateResolver) Resolves(_ context.Context, host string) (bool, string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.asked++
 	if host != "unit-reach.trycloudflare.com" {
-		return false, errors.New("asked for another name")
+		return false, "", errors.New("asked for another name")
 	}
-	return r.after > 0 && r.asked >= r.after, nil
+	if r.after > 0 && r.asked >= r.after {
+		return true, "NOERROR", nil
+	}
+	return false, r.status, nil
 }
 
 // reachFixture is a Reach on a fake clock whose listener is on a free
@@ -217,38 +222,47 @@ func TestUnitADoHResolverReadsTheJSONAnswer(t *testing.T) {
 		status       int
 		resolves     bool
 		fails        bool
+		dns          string
 	}{
 		{
-			name: "an A record", status: http.StatusOK, resolves: true,
+			name: "an A record", status: http.StatusOK, resolves: true, dns: "NOERROR",
 			answer: `{"Status":0,"Answer":[{"name":"unit-reach.trycloudflare.com","type":1,"TTL":300,"data":"104.16.230.132"}]}`,
 		},
 		{
-			name: "an AAAA record", status: http.StatusOK, resolves: true,
+			name: "an AAAA record", status: http.StatusOK, resolves: true, dns: "NOERROR",
 			answer: `{"Status":0,"Answer":[{"type":28,"data":"2606:4700::6810:e684"}]}`,
 		},
 		{
-			name: "a name that does not exist yet", status: http.StatusOK,
+			name: "a name that does not exist yet", status: http.StatusOK, dns: "NXDOMAIN",
 			answer: `{"Status":3,"Authority":[{"name":"trycloudflare.com","type":6,"TTL":60,"data":"kevin.ns.cloudflare.com."}]}`,
 		},
 		{
-			name: "a CNAME without an address", status: http.StatusOK,
+			name: "a CNAME without an address", status: http.StatusOK, dns: "NOERROR with no address",
 			answer: `{"Status":0,"Answer":[{"type":5,"data":"elsewhere.example."}]}`,
+		},
+		{
+			name: "a server failure", status: http.StatusOK, dns: "SERVFAIL",
+			answer: `{"Status":2}`,
+		},
+		{
+			name: "another status by its number", status: http.StatusOK, dns: "status 5",
+			answer: `{"Status":5}`,
 		},
 		{name: "a server error", status: http.StatusInternalServerError, answer: "down", fails: true},
 		{name: "an answer that is not JSON", status: http.StatusOK, answer: "<html>", fails: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d := tunnel.DoH{Label: "unit", Endpoint: dohServer(t, c.status, c.answer)}
-			ok, err := d.Resolves(t.Context(), "unit-reach.trycloudflare.com")
-			if ok != c.resolves || (err != nil) != c.fails {
-				t.Errorf("Resolves = %t, %v; want %t, failing %t", ok, err, c.resolves, c.fails)
+			ok, dns, err := d.Resolves(t.Context(), "unit-reach.trycloudflare.com")
+			if ok != c.resolves || (err != nil) != c.fails || dns != c.dns {
+				t.Errorf("Resolves = %t, %q, %v; want %t, %q, failing %t", ok, dns, err, c.resolves, c.dns, c.fails)
 			}
 			if err != nil && !strings.Contains(err.Error(), "unit") {
 				t.Errorf("Resolves = %v; want it to name the resolver", err)
 			}
 		})
 	}
-	if _, err := (tunnel.DoH{Label: "unit", Endpoint: "::"}).Resolves(t.Context(), "unit-reach.trycloudflare.com"); err == nil {
+	if _, _, err := (tunnel.DoH{Label: "unit", Endpoint: "::"}).Resolves(t.Context(), "unit-reach.trycloudflare.com"); err == nil {
 		t.Error("an endpoint that is not a URL resolved")
 	}
 }
@@ -305,5 +319,26 @@ func TestUnitAProbeThatCannotBeSentIsNamed(t *testing.T) {
 	err := f.reach.Prove(t.Context(), reachPublic, "127.0.0.1:8765")
 	if !errors.Is(err, tunnel.ErrUnreachable) || !strings.Contains(err.Error(), "the probe:") || !strings.Contains(err.Error(), "connection refused") {
 		t.Errorf("Prove = %v; want the probe's failure named", err)
+	}
+}
+
+// A hostname that never resolves fails naming, for each resolver, the DNS
+// status of its last answer, and a name that exists with no address reads
+// differently from one that does not exist.
+func TestUnitTheReachWaitNamesTheLastDNSStatus(t *testing.T) {
+	f := newReachFixture(t,
+		&lateResolver{name: "Cloudflare 1.1.1.1", status: "NXDOMAIN"},
+		&lateResolver{name: "Google 8.8.8.8", status: "NOERROR with no address"})
+	err := f.reach.Prove(t.Context(), reachPublic, "127.0.0.1:8765")
+	if !errors.Is(err, tunnel.ErrUnreachable) {
+		t.Fatalf("Prove = %v; want ErrUnreachable", err)
+	}
+	for _, want := range []string{
+		"it never resolved through Cloudflare 1.1.1.1 (last DNS status: NXDOMAIN)",
+		"it never resolved through Google 8.8.8.8 (last DNS status: NOERROR with no address)",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("Prove = %v; want it to say %q", err, want)
+		}
 	}
 }

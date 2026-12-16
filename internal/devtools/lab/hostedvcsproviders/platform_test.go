@@ -760,3 +760,83 @@ func TestUnitTheRootsVariablesNameTheLabExecutable(t *testing.T) {
 		t.Errorf("the cleanup of a detach without its executable = %+v", c)
 	}
 }
+
+// A tunnel that opened but never became reachable leaves cloudflared's log
+// and metrics in the run's evidence, redacted, and its error names them.
+func TestUnitAFailedReachKeepsCloudflaredsLogAndMetrics(t *testing.T) {
+	router := chi.NewRouter()
+	router.Get("/metrics", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("go_goroutines 3\ncloudflared_tunnel_ha_connections 4\n"))
+	})
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	tunnelDir := filepath.Join(r.o.Directory, hostedvcsproviders.ProviderDirectory, hostedvcsproviders.TunnelDirectory)
+	r.p.Reach = func(context.Context, string, string) error {
+		session := map[string]string{
+			"cloudflared.log": "INF Registered tunnel connection connIndex=0 https://run.trycloudflare.com hosted-token\n",
+			"metrics.json":    `{"id":"i","address":"` + strings.TrimPrefix(srv.URL, "http://") + `"}`,
+		}
+		for file, text := range session {
+			path := filepath.Join(tunnelDir, file)
+			if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+				return err
+			}
+			// The tunnel reads only files its owner alone can read, Windows included.
+			if err := private.Restrict(path); err != nil {
+				return err
+			}
+		}
+		return fmt.Errorf("%w within 10m0s: it never resolved through Google 8.8.8.8 (last DNS status: NXDOMAIN)", tunnel.ErrUnreachable)
+	}
+	result, err := r.suite(t)
+	if !errors.Is(err, tunnel.ErrUnreachable) || result.Passed {
+		t.Fatalf("an unreachable tunnel = %+v, %v", result, err)
+	}
+	for _, want := range []string{
+		"cloudflared's log and metrics are evidence/" + hostedvcsproviders.TunnelLog + " and evidence/" + hostedvcsproviders.TunnelMetrics,
+		"(last DNS status: NXDOMAIN)",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the error omits %q: %v", want, err)
+		}
+	}
+	read := func(name string) string {
+		raw, err := repofiles.Read(t, filepath.Join(r.o.Directory, evidence.Directory, name))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return string(raw)
+	}
+	log := read(hostedvcsproviders.TunnelLog)
+	if !strings.Contains(log, "Registered tunnel connection") || strings.Contains(log, "hosted-token") || strings.Contains(log, "run.trycloudflare.com") {
+		t.Errorf("the kept log = %q; want it redacted", log)
+	}
+	if metrics := read(hostedvcsproviders.TunnelMetrics); !strings.Contains(metrics, "cloudflared_tunnel_ha_connections 4") {
+		t.Errorf("the kept metrics = %q", metrics)
+	}
+}
+
+// A tunnel's URL and host name are labelled as a host, apart from the
+// credentials, which keep their own label.
+func TestUnitTheTunnelHostIsLabelledAsAHost(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	r.env["GITHUB_ACTIONS"] = "true"
+	r.unreachable = fmt.Errorf("%w within 10m0s: run.trycloudflare.com hosted-token https://run.trycloudflare.com", tunnel.ErrUnreachable)
+	result, err := r.suite(t)
+	if !errors.Is(err, tunnel.ErrUnreachable) {
+		t.Fatalf("an unreachable tunnel = %v", err)
+	}
+	if strings.Contains(result.Error, "run.trycloudflare.com") || strings.Contains(result.Error, "hosted-token") ||
+		!strings.Contains(result.Error, "[redacted tunnel host]") || !strings.Contains(result.Error, "[redacted VCS credential]") {
+		t.Errorf("result.Error = %q; want the host and the credential each under its own label", result.Error)
+	}
+	if strings.Contains(result.Error, "[redacted VCS credential].trycloudflare") || strings.Contains(result.Error, "https://[redacted VCS credential]") {
+		t.Errorf("result.Error = %q; the host carries the credential label", result.Error)
+	}
+	if !strings.Contains(r.out.String(), "::add-mask::run.trycloudflare.com\n") || !strings.Contains(r.out.String(), "::add-mask::https://run.trycloudflare.com\n") {
+		t.Errorf("the job's log does not mask the host: %s", r.out.String())
+	}
+}
