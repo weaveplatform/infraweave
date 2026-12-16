@@ -470,6 +470,21 @@ The credential token files the providers write are not removed by
 `down`: each cloud's provider places them where its constructor says,
 which `down` does not know.
 
+### Cleanup without a human
+
+Three layers remove what a cloud run leaves, each without the one
+before it:
+
+| Layer | When | What it takes | What it cannot take |
+|---|---|---|---|
+| The run's own cleanup | the job's `always()` step, as the run ends, passed or failed | everything the run's journal and state name, as [teardown](#teardown) describes | a run whose machine died, taking its directory |
+| [`infraweave-lab reap`](infraweave-lab.md#infraweave-lab-reap) | on a schedule, from the run-state store and the clouds' owner labels | a run whose workflow run has ended, even inside its TTL; a run GitHub has no workflow run for, or one started outside a workflow, past its TTL; never a run whose workflow run is active | what carries no owner label and no journal names; what a cloud's provider cannot delete, which it reports as remaining |
+| Budget alerts | when spend passes 50 USD a month on each cloud, or 15 USD a day on aws | nothing themselves: they e-mail the maintainer, who removes what the other layers missed | what nobody removes after the e-mail |
+
+`reap` deletes only what names its owner exactly, never reads an answer
+a cloud cannot give as absent, and keeps the run state of an owner while
+anything of it may remain, so the next reap resumes from it.
+
 ### What every cloud run needs outside the clouds
 
 - **The test GitHub App of its hosting environment.** Every cloud run

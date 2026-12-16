@@ -27,6 +27,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/fipsgate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/gocache"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/issue"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/misses"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/mtimes"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
@@ -36,6 +38,7 @@ import (
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/readmap"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/reap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -95,12 +98,17 @@ type Config struct {
 	// Issue holds issue's settings: INFRAWEAVE_LAB_ISSUE_TITLE sets
 	// issue.title.
 	Issue issue.Settings `mapstructure:"issue"`
+	// Reap holds reap's settings: INFRAWEAVE_LAB_REAP_BOUND sets
+	// reap.bound.
+	Reap reap.Settings `mapstructure:"reap"`
 }
 
 // sections are the commands whose flags are settings of the section of
 // the command's name: tunnel url's --session-directory is
 // tunnel.session-directory.
-var sections = []string{"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap", "fips-gate", "changed", "baseline", "gocache", "issue"}
+var sections = []string{
+	"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap", "fips-gate", "changed", "baseline", "gocache", "issue", "reap",
+}
 
 // Execute runs infraweave-lab with the process's arguments, cancelling the
 // command's context on an interrupt or SIGTERM, and returns its exit code.
@@ -191,9 +199,9 @@ func newRoot(t tools) *cobra.Command {
 	}
 	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, matrix, unit,\n"+
 		"run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed,\n"+
-		"baseline, gocache and issue, whose keys are their commands' flag names; run, up,\n"+
-		"down, verify and preflight read run, and preflight's repeated --capability-profile\n"+
-		"is run.capability-profiles.\n"+
+		"baseline, gocache, issue and reap, whose keys are their commands' flag names;\n"+
+		"run, up, down, verify and preflight read run, and preflight's repeated\n"+
+		"--capability-profile is run.capability-profiles.\n"+
 		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
 		"Default: none; the settings come from flags and INFRAWEAVE_LAB_* variables alone.\n"+
 		"When: to keep settings across commands, such as run.root and run.terraform for\n"+
@@ -219,8 +227,30 @@ func newRoot(t tools) *cobra.Command {
 		gocache.NewCommand(section(func(c *Config) gocache.Settings { return c.GoCache }), time.Now),
 		issue.NewCommand(section(func(c *Config) issue.Settings { return c.Issue }),
 			issue.Tools{Commands: t.commands, GH: "gh", Getenv: os.Getenv}),
+		newReap(t),
 	)
 	return root
+}
+
+// newReap returns reap, which reads the clouds through the registered
+// providers, opens the run-state store with t's environment and finds the
+// repository holding the working directory.
+func newReap(t tools) *cobra.Command {
+	providers := &provider.Registry{}
+	if t.cloudProviders != nil {
+		providers = t.cloudProviders()
+	}
+	environ := t.environ
+	if environ == nil {
+		environ = os.Environ
+	}
+	return reap.NewCommand(section(func(c *Config) reap.Settings { return c.Reap }), reap.Tools{
+		Providers: providers, Commands: t.commands, GH: "gh", Git: t.git, Getenv: os.Getenv, Now: time.Now,
+		Open: func(ctx context.Context, s reap.Settings) (runstate.Store, error) {
+			return runstate.Open(ctx, s.RunState, s.RunStateRole, s.RunStateRegion, environ()) //nolint:wrapcheck // reap names the store
+		},
+		Root: func() (string, error) { return repositoryRoot(t.dir) },
+	})
 }
 
 // baselineTree is what a merged baseline keeps of a checkout: its
