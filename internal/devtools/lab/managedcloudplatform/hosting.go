@@ -101,7 +101,7 @@ func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages
 		return h, fmt.Errorf("%w: %w", ErrHosting, err)
 	}
 	domain := inputs.DomainName(r.Owner, zone)
-	s, err := generateSecrets(r.Directory)
+	s, err := p.generateSecrets(r.Directory)
 	if err != nil {
 		return h, err
 	}

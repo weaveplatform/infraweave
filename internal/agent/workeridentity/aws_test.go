@@ -68,7 +68,8 @@ func TestUnitAWS(t *testing.T) {
 		strings.Contains(err.Error(), tok) {
 		t.Fatalf("no answer = %v", err)
 	}
-	t.Setenv("AWS_CONFIG_FILE", t.TempDir())
+	// A profile no configuration names fails the SDK's configuration load.
+	t.Setenv("AWS_PROFILE", "infraweave-no-such-profile")
 	if _, err := NewAWS().Token(t.Context(), audience); err == nil ||
 		!strings.HasPrefix(err.Error(), "the AWS IAM role: the AWS SDK's configuration: ") {
 		t.Fatalf("an unreadable configuration = %v", err)

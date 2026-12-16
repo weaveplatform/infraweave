@@ -141,7 +141,8 @@ func TestUnitAWS(t *testing.T) {
 		!strings.HasPrefix(err.Error(), "AWS STS did not issue the server's web identity token: ") {
 		t.Fatalf("no credentials = %v", err)
 	}
-	t.Setenv("AWS_CONFIG_FILE", t.TempDir())
+	// A profile no configuration names fails the SDK's configuration load.
+	t.Setenv("AWS_PROFILE", "infraweave-no-such-profile")
 	if _, err := hostidentity.NewAWS(srv.URL).Token(t.Context(), "a"); err == nil ||
 		!strings.HasPrefix(err.Error(), "aws: load configuration: ") {
 		t.Fatalf("an unreadable configuration = %v", err)
