@@ -1,0 +1,9 @@
+{
+  "capabilityProfile": "local-machine/product-feature-acceptance",
+  "dirty": false,
+  "passed": false,
+  "features": "features",
+  "parallelJobPartition": "core",
+  "fips": false,
+  "error": "acceptance failed; complete evidence retained in lab/evidence"
+}
