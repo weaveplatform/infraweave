@@ -89,11 +89,12 @@ jobs:
       capability-profiles-any: ${{ steps.plan.outputs.capability-profiles-any }}
       deployed-server-journeys: ${{ steps.plan.outputs.deployed-server-journeys }}
       runner-images: ${{ steps.plan.outputs.runner-images }}
+      runner-images-any: ${{ steps.plan.outputs.runner-images-any }}
       server-image: ${{ steps.plan.outputs.server-image }}
+      worker-image: ${{ steps.plan.outputs.worker-image }}
       go-tests: ${{ steps.plan.outputs.go-tests }}
       go-build: ${{ steps.plan.outputs.go-build }}
       go-lint: ${{ steps.plan.outputs.go-lint }}
-      go-workers: ${{ steps.plan.outputs.go-workers }}
       go-tests-mode: ${{ steps.plan.outputs.go-tests-mode }}
       go-tests-packages: ${{ steps.plan.outputs.go-tests-packages }}
       unit-systems: ${{ steps.plan.outputs.unit-systems }}
@@ -106,7 +107,6 @@ jobs:
       class: ${{ steps.plan.outputs.class }}
       release-pull-request: ${{ steps.plan.outputs.release-pull-request }}
       skippable: ${{ steps.plan.outputs.skippable }}
-      image-matrix: ${{ steps.plan.outputs.image-matrix }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -136,9 +136,6 @@ jobs:
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
-      - name: Build infraweave-image
-        run: go build -o "$RUNNER_TEMP/bin/infraweave-image" ./tools/infraweave-image
-
       # GITHUB_SHA is the pull request's merge commit, whose merge-base
       # with origin/main is the main commit it merges into. infraweave-lab
       # renders the stored plan as the outputs each job reads (unit
@@ -155,13 +152,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/plan"
           "$lab" plan --head "$GITHUB_SHA" > "$plan"
           "$lab" plan --read "$plan" --format github-output | tee -a "$GITHUB_OUTPUT"
-          echo "image-matrix=$("$RUNNER_TEMP/bin/infraweave-image" runner matrix)" | tee -a "$GITHUB_OUTPUT"
           "$lab" plan --read "$plan" --format github-summary >> "$GITHUB_STEP_SUMMARY"
 
       # A changed runner image recipe must advance the image revision past
-      # the base's.
+      # the base's, which a change that builds no runner image leaves alone.
+      - name: Build infraweave-image
+        if: steps.plan.outputs.runner-images-any == 'true'
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-image" ./tools/infraweave-image
+
       - name: Check the runner image revision
-        if: steps.plan.outputs.runner-images == 'true'
+        if: steps.plan.outputs.runner-images-any == 'true'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -1797,19 +1797,21 @@ jobs:
 
   # infraweave's runner images, each built for both platforms a worker runs
   # on, arm64 under QEMU, and held to the runner image contract by
-  # deploy/images/contract.sh in a container of each, when the plan selects
-  # runner-images: a change under deploy/images/ other than its lock,
-  # upstream and notes files, to deploy/docker-bake.hcl or to the image
-  # tool.
+  # deploy/images/contract.sh in a container of each. The plan's
+  # runner-images matrix holds the candidates of each runner image it
+  # selects: a change to the image's directory under deploy/images/, to
+  # contract.sh, tests/, versions.json beyond or without advancing its
+  # revision or another path the runner image recipe hashes, to
+  # deploy/docker-bake.hcl or to the image tool.
   # ref: decision 0008 § "Runner images"
   images:
     name: 'Runner image (${{ matrix.candidate.id }}, ${{ matrix.platform }})'
     needs: [plan]
-    if: needs.plan.outputs.runner-images == 'true'
+    if: needs.plan.outputs.runner-images-any == 'true'
     strategy:
       fail-fast: false
       matrix:
-        candidate: ${{ fromJSON(needs.plan.outputs.image-matrix).include }}
+        candidate: ${{ fromJSON(needs.plan.outputs.runner-images).include }}
         platform: [linux/amd64, linux/arm64]
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -1873,15 +1875,14 @@ jobs:
   # this revision without pushing: the certified FIPS binaries, each
   # platform's image run under its own architecture (arm64 under QEMU), and
   # the chart packaged with an image digest as its default and linted,
-  # when the plan selects the workers: a change under
-  # deploy/infraweave-image/ or deploy/helm/, to deploy/docker-bake.hcl,
-  # to the image tool, to the base image lock, or to a package
-  # cmd/infraweave links.
+  # when the plan selects the worker image: a change to its Dockerfile,
+  # under deploy/helm/, to the runner image lock, to deploy/docker-bake.hcl,
+  # to the image tool, or to a package cmd/infraweave links.
   # ref: decision 0020
   worker-artifacts:
     name: 'Worker artifacts'
     needs: [plan]
-    if: needs.plan.outputs.go-workers == 'true'
+    if: needs.plan.outputs.worker-image == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1936,9 +1937,9 @@ jobs:
   # without pushing: the certified FIPS binaries, and each platform's image
   # (arm64 under QEMU) started with only --config on a read-only root file
   # system against PostgreSQL, until /readyz answers on the admin port,
-  # when the plan selects server-image: a change under
-  # deploy/infraweave-image/, to deploy/docker-bake.hcl, to the image tool
-  # or to a package cmd/infraweave links.
+  # when the plan selects the server image: a change to its Dockerfile, to
+  # deploy/docker-bake.hcl, to the image tool or to a package
+  # cmd/infraweave links.
   # ref: decision 0020
   server-image:
     name: 'Server image'

@@ -16,6 +16,7 @@ import (
 	tagexpressions "github.com/cucumber/tag-expressions/go/v6"
 	"github.com/spf13/cobra"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/image"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
@@ -94,10 +95,11 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 		Long: "plan diffs the working tree, or --head, against the merge-base of HEAD and " + Mainline + ",\n" +
 			"or --base, and prints what the change selects, each entry with its reasons: the\n" +
 			"pull-request parallel job partitions of the product gherkin feature scenarios,\n" +
-			"each of which runs whole, the runner-local capability profiles, the images, and\n" +
-			"whether the FIPS shards run, which a change to a package that imports crypto\n" +
-			"selects, and which Go jobs run: tests (unit and native), build (cross-compile\n" +
-			"and govulncheck), lint and workers (the worker image and chart), each when one\n" +
+			"each of which runs whole, the runner-local capability profiles, the images\n" +
+			"(server, worker and each runner image, each when one of its own inputs changed,\n" +
+			"with the runner image matrix), whether the FIPS shards run, which a change to a\n" +
+			"package that imports crypto selects, and which Go jobs run: tests\n" +
+			"(unit and native), build (cross-compile and govulncheck) and lint, each when one\n" +
 			"of its inputs changed, and which checks run: the workflow lint, which a change\n" +
 			"under .github/workflows or .github/actions selects, and the reference and\n" +
 			"generated checks (make verify-reference and make verify-generate), which a change\n" +
@@ -200,7 +202,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), pl Planner) *cobra.
 		"When: to plan a release-please pull request outside its run.")
 	cmd.Flags().String("explain", "", "Print the chain of reasons behind one entry instead of the plan.\n"+
 		"Values: a parallel job partition, such as core; a capability profile; an image;\n"+
-		"fips, for the FIPS shards; a Go job: tests, build, lint or workers; a check:\n"+
+		"fips, for the FIPS shards; a Go job: tests, build or lint; a check:\n"+
 		"check:workflows, check:reference or check:generated; or any other path, such as\n"+
 		"a feature file, for every entry a change to it selected.\n"+
 		"Default: none; the plan prints.\n"+
@@ -246,8 +248,11 @@ func (pl Planner) writeGitHub(w io.Writer, format string, p *Plan) error {
 	return WriteGitHubSummary(w, p, outs)
 }
 
-// Plan plans the change s names. Only a directory outside a repository
-// or unreadable suite files fail it: whatever else the plan cannot
+// Plan plans the change s names. Only a directory outside a repository,
+// unreadable suite files, a bake file whose targets cannot be listed, and
+// a versions.json that does not read when a runner image is selected fail
+// it: the images and the runner image matrix are named by those files, so
+// there is nothing to select instead. Whatever else the plan cannot
 // establish selects everything.
 func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
 	in, r, head, err := pl.load(ctx, s)
@@ -269,16 +274,20 @@ func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
 			gate(ctx, r, &in)
 		}
 	}
+	if in.revision == nil {
+		in.versions = versionsCauses(ctx, r, &in)
+	}
 	in.class, in.releasePullRequest = classOf(in.changed), isReleasePullRequest(s.HeadRef)
 	return choose(in)
 }
 
-// load reads what a plan starts from: the capability
-// profile catalogue, the repository, the resolved revisions, the import
-// graph and the features. What it cannot establish is left in the input as
-// the rule that selects everything; only unreadable suite files and a
-// directory outside a repository fail it. It returns the repository and the
-// head commit to diff, or "" for the working tree.
+// load reads what a plan starts from: the capability profile catalogue,
+// the repository, the bake file's targets, the resolved revisions, the
+// import graph and the features. What it cannot establish is left in the
+// input as the rule that selects everything; only unreadable suite files,
+// a directory outside a repository and a bake file it cannot list fail it.
+// It returns the repository and the head commit to diff, or "" for the
+// working tree.
 func (pl Planner) load(ctx context.Context, s Settings) (input, *repo.Repo, string, error) {
 	catalog, err := pl.Catalog()
 	if err != nil {
@@ -288,7 +297,11 @@ func (pl Planner) load(ctx context.Context, s Settings) (input, *repo.Repo, stri
 	if err != nil {
 		return input{}, nil, "", fmt.Errorf("plan: %w", err)
 	}
-	in := input{catalog: catalog, head: "worktree"}
+	targets, err := image.Targets(r.Root)
+	if err != nil {
+		return input{}, nil, "", fmt.Errorf("plan: %w", err)
+	}
+	in := input{catalog: catalog, head: "worktree", root: r.Root, targets: targets}
 	head := pl.revisions(ctx, r, s, &in)
 	if g, err := graph.Load(ctx, pl.Go, r.Root); err != nil {
 		in.goList = &Everything{Rule: RuleGoList, Detail: err.Error()}

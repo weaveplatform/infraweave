@@ -7,7 +7,10 @@
 // It refuses a runner target without the runner images' recipe, which
 // internal/devtools/image/runnerimage computes, and builds a target from
 // another directory, such as a runner image rendered for another tool
-// version, when the settings name one.
+// version, when the settings name one. Targets lists the bake file's
+// targets with the Dockerfile and context of each, evaluating the file's
+// variable defaults, matrices and inherits without Docker, and fails on a
+// block it cannot evaluate rather than list fewer images.
 //
 // Bake refuses loading more than one platform into the daemon, and loading
 // and pushing together. It pushes with max-mode provenance and an SBOM,
@@ -58,6 +61,8 @@
 // commit and push and gh pr list and pr create in the repository root,
 // printing what git and gh print.
 // Tools.DockerOutput runs docker in the repository root for other packages.
+// Targets reads deploy/docker-bake.hcl below the root it is given and runs
+// nothing.
 // Bake runs git rev-parse HEAD, docker buildx bake --print and docker buildx
 // bake in the repository root, and, after a load, docker image inspect. It reads the targets' Dockerfiles and the SHA256SUMS of the
 // binaries' directories, writes bake's metadata to a temporary file it
@@ -83,6 +88,7 @@
 // internal/devtools/lab/evidence carries their heartbeat lines. Docker with
 // the buildx plugin, git and helm are on PATH. test/deps names the
 // PostgreSQL image the server's smoke test starts, the acceptance tests'
-// pin. internal/devtools/image/cli is the command tree
+// pin. The HCL parser, hclsyntax, and go-cty parse and evaluate the bake
+// file for Targets. internal/devtools/image/cli is the command tree
 // tools/infraweave-image runs.
 package image

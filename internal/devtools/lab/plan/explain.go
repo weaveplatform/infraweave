@@ -10,7 +10,7 @@ import (
 
 // Explain writes the chain of reasons for target: a parallel job partition,
 // a capability profile, an image, fips for the FIPS shards, a Go job:
-// tests, build, lint or workers, or a check by its key: check:workflows,
+// tests, build or lint, or a check by its key: check:workflows,
 // check:reference or check:generated. Any other target, a feature file
 // included, is a changed path, and Explain writes every entry that path
 // selected directly. When no run recorded the base, the explanation starts
