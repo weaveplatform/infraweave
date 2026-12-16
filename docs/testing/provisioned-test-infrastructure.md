@@ -441,6 +441,35 @@ resources reaches a state its teardown reads. Each cloud runs this chain:
    after the cluster's. A mismatch fails the run before any capability
    profile starts.
 
+### Teardown
+
+[`infraweave-lab down`](infraweave-lab.md#infraweave-lab-down) tears a
+run down from its own directory, or with `--owner` from a directory
+rebuilt out of the run-state store alone. The whole teardown shares one
+deadline, the journal's `cleanupSeconds`, or the hosting environment's
+when the journal has none; at most `parallelism` worker pool clouds tear
+down at once. One cloud's failure never stops another's teardown.
+
+| Rule | Why | What a failure looks like |
+|---|---|---|
+| 1. **Owner.** The journal's owner is the run's, and every stage's variables and state name it, before any stage is destroyed. | A journal or state copied from another run must never destroy that run's resources. | `down` destroys nothing and fails with `Terraform state ownership differs from the cleanup journal; refusing every destroy`, naming the stage; the owner's own journal still cleans up. |
+| 2. **Stages.** A `pending` stage without state is `never-applied`; an empty `state list` is `empty` and not destroyed; otherwise destroy within the remaining bound, then `state list` must be empty. A stage on the local backend saves its state to the store after the destroy. | A stage is destroyed only when it holds something, and a destroy is proven by the state it leaves. | The cloud's `error` names the stage and the resources its state still lists. |
+| 3. **Order.** Stages of roles added after the four a run applies, last applied first; then per worker pool cloud: pool deployment, setup removal, cluster, readback; then offboarding, the hosting deployment, its readback, the readback outside the clouds and the runner. | The pools leave the platform's run space before offboarding deletes it, and a cluster outlives what its controllers own in the cloud. | The failing cloud's `error`; the other clouds' records show them torn down. |
+| 4. **Setup removal.** Delete the Secrets setup created and, when setup owns it, the namespace, reporting what holds a terminating namespace while it waits and, past the bound, as the error. | A namespace held by a finalizer keeps cloud resources its controller owns. | `setup: namespace iw-workers still terminating after …: <blockers>`; past the bound the cloud fails naming them, and its cluster is kept. |
+| 4a. **Unverified removal.** When kubectl cannot verify the removal, the cluster is kept and the cloud fails; with `AbandonSetup`, the cluster goes and the journal records `abandoned-with-cluster`. | A retry can still remove what the setup's objects own while the cluster exists. | `…; the cluster is kept so a retry can remove what the setup's objects own`. |
+| 5. **Offboarding.** Unless resumed, a run with an onboarding record, a platform and its secrets offboards. `platform.offboarding` is `offboarded`, `never-onboarded`, `unreachable`, `skipped-resumed` or `failed`. | The test organizations live in the platform, not in any state; a fresh process has lost the tunnel the issuer needs. | A failed offboarding still destroys the hosting deployment, fails the run and keeps the secrets for a retry. |
+| 6. **Hosting.** Destroy the hosting deployment, then read the hosting cloud back. | The deployment goes last: everything else reaches the platform through it. | The hosting cloud's `error` and `readback`. |
+| 7. **Readback.** Every 15 seconds until the deadline: the owner search is empty, an owned cluster is absent, and every inventory entry of a kind the owner search cannot list is absent by `Present`. Inventory the run does not own is `borrowed`. | Owner searches lag behind deletes; some kinds carry no labels. | `still present at the deadline`, listing what remains; an answer the cloud cannot give is `unknown` at once, never absent. |
+| 8. **Outside the clouds.** Every owned entry of a kind an `External` reads, and the run's source repository by name, polled until absent; an entry of such a kind is seen present before its stage is destroyed. | A credential that cannot see a private repository is told it is absent. | `externals` records `present` or `unknown` with the error; an owned kind nothing reads fails, naming it. |
+| 9. **Runner.** Stop the identity provider and its tunnel, then remove the runner's services. | Dex and the tunnel live on the runner, not in a cloud. | `runner.error`. |
+| 10. **Private files.** Only when everything passed: `secrets.json`, `onboarding/`, every `kubeconfig.json` and each stage's variables, plan and state backup go. | A retry needs them while anything remains. | `privateInputsRemoved` is false and the files stay. |
+| 11. **Run state.** Only when everything passed: everything below `runs/<owner>/` is deleted. | A fresh process cleans the run up from it. | The store keeps the run. |
+| 12. **Record.** `cleanup.json` is always written, and a cleanup that did not pass fails. | The record is the proof, and the reaper's input. | `passed: false` and `error`. |
+
+The credential token files the providers write are not removed by
+`down`: each cloud's provider places them where its constructor says,
+which `down` does not know.
+
 ### What every cloud run needs outside the clouds
 
 - **The test GitHub App of its hosting environment.** Every cloud run

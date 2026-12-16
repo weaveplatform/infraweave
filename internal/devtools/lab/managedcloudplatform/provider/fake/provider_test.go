@@ -66,7 +66,14 @@ func TestUnitLagReturnsARemovedResourceUntilItSettles(t *testing.T) {
 func TestUnitHiddenKindsAreReadBackOnlyByPresent(t *testing.T) {
 	cloud := &fake.Cloud{Directory: t.TempDir()}
 	p := fake.New("fake", cloud)
+	if got := p.UnlabelledKinds(); len(got) != 0 {
+		t.Errorf("UnlabelledKinds before Hide = %v", got)
+	}
 	p.Hide(fake.KindNamespace)
+	p.Hide(fake.KindCluster)
+	if got := p.UnlabelledKinds(); !slices.Equal(got, []string{fake.KindCluster, fake.KindNamespace}) {
+		t.Errorf("UnlabelledKinds = %v, want the hidden kinds", got)
+	}
 	ns := fake.Record{Kind: fake.KindNamespace, ID: "accounts/a/clusters/c/namespace/iw-workers", Labels: labels(owner)}
 	if err := cloud.Put(ns); err != nil {
 		t.Fatal(err)

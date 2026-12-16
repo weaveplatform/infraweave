@@ -2,6 +2,7 @@ package runstate_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path"
@@ -280,5 +281,42 @@ func removeKey(t *testing.T, s runstate.Store, key string) {
 	t.Helper()
 	if err := os.Remove(filepath.Join(string(s.(runstate.Directory)), filepath.FromSlash(key))); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The runner's services keep no copy in the store, so a journal that
+// records them applying or applied still resumes, without their stage.
+func TestUnitResumeSkipsTheRunnersServices(t *testing.T) {
+	f := newFixture(t, runstate.Directory(t.TempDir()))
+	f.apply(t)
+	ctx := t.Context()
+	for _, status := range []string{stages.StatusApplying, stages.StatusApplied} {
+		raw, _, err := f.store.Get(ctx, runstate.JournalKey(owner))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := journal.Decode(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Clouds["east"].Stages[string(capabilityprofile.RootRunnerServices)] = status
+		data, err := json.Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.store.Put(ctx, runstate.JournalKey(owner), data); err != nil {
+			t.Fatal(err)
+		}
+		directory := t.TempDir()
+		resumed, err := runstate.Resume(ctx, f.store, owner, directory)
+		if err != nil {
+			t.Fatalf("%s: Resume = %v", status, err)
+		}
+		if resumed.Clouds["east"].Stages[string(capabilityprofile.RootRunnerServices)] != status {
+			t.Errorf("%s: the resumed journal lost the services' status", status)
+		}
+		if _, err := os.Stat(filepath.Join(directory, string(capabilityprofile.RootRunnerServices))); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: Resume wrote a services stage: %v", status, err)
+		}
 	}
 }

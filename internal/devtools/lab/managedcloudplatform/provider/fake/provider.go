@@ -47,9 +47,9 @@ var (
 	ErrDeletionOrder = errors.New("the kind is outside the deletion order")
 )
 
-// Provider is the fake cloud's provider.Provider and provider.Reaper over
-// a Cloud. Its faults are programmed by Unavailable, Lag, VCPUs and Hide,
-// and its credentials by SignIn.
+// Provider is the fake cloud's provider.Provider, provider.Reaper and
+// provider.Unlabelled over a Cloud. Its faults are programmed by
+// Unavailable, Lag, VCPUs and Hide, and its credentials by SignIn.
 type Provider struct {
 	id    string
 	cloud *Cloud
@@ -68,6 +68,7 @@ type Provider struct {
 var _ interface {
 	provider.Provider
 	provider.Reaper
+	provider.Unlabelled
 } = (*Provider)(nil)
 
 // New returns the fake provider of the cloud id over c, whose credentials
@@ -316,6 +317,19 @@ func (p *Provider) lagged() ([]Record, error) {
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+// UnlabelledKinds are the kinds Hide hid, sorted: a readback asks Present
+// about them, as about a cloud kind that carries no labels.
+func (p *Provider) UnlabelledKinds() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	kinds := make([]string, 0, len(p.hidden))
+	for k := range p.hidden {
+		kinds = append(kinds, k)
+	}
+	slices.Sort(kinds)
+	return kinds
 }
 
 func (p *Provider) isHidden(kind string) bool {

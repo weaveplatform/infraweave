@@ -467,3 +467,37 @@ func TestUnitWriteReplacesTheJournalWhole(t *testing.T) {
 		t.Error("wrote a journal into a directory that does not exist")
 	}
 }
+
+// Open continues a written journal: its records reach the file, and a
+// Value is a copy its reader cannot change the journal through. A
+// directory without a journal is refused.
+func TestUnitOpenContinuesAWrittenJournal(t *testing.T) {
+	dir := t.TempDir()
+	owner := journal.NewOwner()
+	if err := journal.Write(dir, &journal.Deployment{
+		Schema: journal.Schema, Owner: owner, HostingEnvironment: "aws",
+		Clouds: map[string]*journal.Cloud{"aws": {Stages: map[string]string{"worker-cluster": "pending"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	j, err := journal.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Stage("aws", "worker-cluster", "applied", nil); err != nil {
+		t.Fatal(err)
+	}
+	v := j.Value()
+	v.Owner = "changed"
+	v.Clouds["aws"].Stages["worker-cluster"] = "pending"
+	if j.Owner() != owner || j.Value().Clouds["aws"].Stages["worker-cluster"] != "applied" {
+		t.Errorf("a Value changed the journal: %+v", j.Value())
+	}
+	read, err := journal.Read(dir)
+	if err != nil || read.Clouds["aws"].Stages["worker-cluster"] != "applied" {
+		t.Errorf("the file holds %+v %v", read, err)
+	}
+	if _, err := journal.Open(t.TempDir()); err == nil {
+		t.Error("Open read a directory without a journal")
+	}
+}

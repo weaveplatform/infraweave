@@ -10,8 +10,12 @@
 // names what a run derives from its owner. Journal serialises a managed
 // cloud run's concurrent stage updates and writes each at once, sending
 // each to its Mirror when one is set; RecordIssuer writes the issuer of
-// the runner's Dex with the stage that runs it in one write. Decode
-// reads a journal a run-state store kept.
+// the runner's Dex with the stage that runs it in one write, and Open
+// takes up a journal already written, for a teardown's updates. Decode
+// reads a journal a run-state store kept. SourcesRepository names a run's
+// source repository in the lab organization, infraweave-lab-<owner>-sources,
+// and SourcesOwner reads the owner back from such a name and refuses every
+// other: the name is the repository's one owner marker.
 //
 // # Input and output
 //
