@@ -36,25 +36,36 @@ type RelyingParty struct {
 // roots set the attributes of its own shape: on aws role_arn, region and
 // external_id; on azure client_id and tenant_id for an identity a token
 // is exchanged for, or tenant_id, subscription_id and scope for the scope
-// a principal the run creates is granted. Attributes names those the
-// principal sets, sorted.
+// a principal the run creates is granted; on gcp
+// workload_identity_provider, with service_account when the run
+// impersonates one and audience when a launcher asks for its token, or
+// project and bucket for the bucket a principal the run creates is
+// granted. Attributes names those the principal sets, sorted.
 type Principal struct {
 	RoleARN, Region, ExternalID        string
 	ClientID, TenantID, SubscriptionID string
 	Scope                              string
+	WorkloadIdentityProvider           string
+	ServiceAccount, Audience           string
+	Project, Bucket                    string
 	Attributes                         []string
 }
 
 // principalAttributes are the attributes a principal may set, each with
 // the field it fills.
 var principalAttributes = map[string]func(*Principal) *string{
-	"role_arn":        func(p *Principal) *string { return &p.RoleARN },
-	"region":          func(p *Principal) *string { return &p.Region },
-	"external_id":     func(p *Principal) *string { return &p.ExternalID },
-	"client_id":       func(p *Principal) *string { return &p.ClientID },
-	"tenant_id":       func(p *Principal) *string { return &p.TenantID },
-	"subscription_id": func(p *Principal) *string { return &p.SubscriptionID },
-	"scope":           func(p *Principal) *string { return &p.Scope },
+	"role_arn":                   func(p *Principal) *string { return &p.RoleARN },
+	"region":                     func(p *Principal) *string { return &p.Region },
+	"external_id":                func(p *Principal) *string { return &p.ExternalID },
+	"client_id":                  func(p *Principal) *string { return &p.ClientID },
+	"tenant_id":                  func(p *Principal) *string { return &p.TenantID },
+	"subscription_id":            func(p *Principal) *string { return &p.SubscriptionID },
+	"scope":                      func(p *Principal) *string { return &p.Scope },
+	"workload_identity_provider": func(p *Principal) *string { return &p.WorkloadIdentityProvider },
+	"service_account":            func(p *Principal) *string { return &p.ServiceAccount },
+	"audience":                   func(p *Principal) *string { return &p.Audience },
+	"project":                    func(p *Principal) *string { return &p.Project },
+	"bucket":                     func(p *Principal) *string { return &p.Bucket },
 }
 
 // Value is where a relying party's value is read and the SHA-256 a run
@@ -64,12 +75,15 @@ type Value struct {
 }
 
 // Instance is one instance of a resource or data block: its address, its
-// for_each key, empty for a block without one, and its top-level
-// attributes but the meta-arguments.
+// for_each key, empty for a block without one, its top-level attributes
+// but the meta-arguments, and the attributes of each nested block, by the
+// block's type, in the order the root writes them. A lifecycle block
+// configures Terraform and is left out.
 type Instance struct {
 	Address    string
 	Name, Key  string
 	Attributes map[string]cty.Value
+	Blocks     map[string][]map[string]cty.Value
 }
 
 // Evaluation is a root evaluated for one set of inputs.
@@ -310,18 +324,38 @@ func (r Root) instances(ctx *hcl.EvalContext, b block, keys []string) ([]Instanc
 }
 
 func instance(ctx *hcl.EvalContext, b block, address, key string) (Instance, error) {
-	in := Instance{Address: address, Name: b.name, Key: key, Attributes: map[string]cty.Value{}}
-	for _, name := range sortedKeys(b.body.Attributes) {
-		if slices.Contains(metaArguments, name) {
+	attrs, err := attributes(ctx, b.body, address, metaArguments)
+	if err != nil {
+		return Instance{}, err
+	}
+	in := Instance{Address: address, Name: b.name, Key: key, Attributes: attrs, Blocks: map[string][]map[string]cty.Value{}}
+	for _, nested := range b.body.Blocks {
+		if nested.Type == "lifecycle" {
 			continue
 		}
-		v, d := b.body.Attributes[name].Expr.Value(ctx)
-		if d.HasErrors() {
-			return Instance{}, fmt.Errorf("%w: %s.%s: %w", ErrRoot, address, name, d)
+		attrs, err := attributes(ctx, nested.Body, address+"."+nested.Type, nil)
+		if err != nil {
+			return Instance{}, err
 		}
-		in.Attributes[name] = v
+		in.Blocks[nested.Type] = append(in.Blocks[nested.Type], attrs)
 	}
 	return in, nil
+}
+
+// attributes evaluates body's attributes but those named in skip.
+func attributes(ctx *hcl.EvalContext, body *hclsyntax.Body, address string, skip []string) (map[string]cty.Value, error) {
+	out := map[string]cty.Value{}
+	for _, name := range sortedKeys(body.Attributes) {
+		if slices.Contains(skip, name) {
+			continue
+		}
+		v, d := body.Attributes[name].Expr.Value(ctx)
+		if d.HasErrors() {
+			return nil, fmt.Errorf("%w: %s.%s: %w", ErrRoot, address, name, d)
+		}
+		out[name] = v
+	}
+	return out, nil
 }
 
 // referencedAttributes are the attribute names the root reads of each
@@ -577,6 +611,26 @@ var lookupFunc = function.New(&function.Spec{
 	},
 })
 
+// replaceFunc is Terraform's replace: a substring wrapped in slashes is a
+// regular expression, whose matches are replaced as Go's
+// Regexp.ReplaceAllString replaces them, where cty's replace takes only
+// a plain substring.
+var replaceFunc = function.New(&function.Spec{
+	Params: []function.Parameter{
+		{Name: "str", Type: cty.String},
+		{Name: "substr", Type: cty.String},
+		{Name: "replace", Type: cty.String},
+	},
+	Type: function.StaticReturnType(cty.String),
+	Impl: func(args []cty.Value, _ cty.Type) (cty.Value, error) {
+		substr := args[1].AsString()
+		if len(substr) > 1 && substr[0] == '/' && substr[len(substr)-1] == '/' {
+			return stdlib.RegexReplace(args[0], cty.StringVal(substr[1:len(substr)-1]), args[2]) //nolint:wrapcheck // cty names the failure
+		}
+		return stdlib.Replace(args[0], args[1], args[2]) //nolint:wrapcheck // cty names the failure
+	},
+})
+
 // functions are the Terraform functions the relying-party roots call.
 func functions() map[string]function.Function {
 	return map[string]function.Function{
@@ -587,13 +641,16 @@ func functions() map[string]function.Function {
 		"keys":       stdlib.KeysFunc,
 		"length":     lengthFunc,
 		"lookup":     lookupFunc,
+		"lower":      stdlib.LowerFunc,
 		"merge":      stdlib.MergeFunc,
 		"regex":      stdlib.RegexFunc,
+		"replace":    replaceFunc,
 		"sha256":     sha256Func,
 		"sort":       stdlib.SortFunc,
 		"split":      stdlib.SplitFunc,
 		"substr":     stdlib.SubstrFunc,
 		"timeadd":    stdlib.TimeAddFunc,
+		"toset":      stdlib.MakeToFunc(cty.Set(cty.DynamicPseudoType)),
 		"trimprefix": stdlib.TrimPrefixFunc,
 		"trimsuffix": stdlib.TrimSuffixFunc,
 		"values":     stdlib.ValuesFunc,

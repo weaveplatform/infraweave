@@ -40,7 +40,12 @@ const (
 	recordKind    = "dns-record"
 	accountKind   = "service-account"
 	roleKind      = "custom-role"
+	poolKind      = "workload-identity-pool"
 	workersPrefix = "iw-workers-"
+	// federationPrefix starts the workload identity pool and the service
+	// account IDs of the relying-party root, followed by the owner's short
+	// ID: Google labels neither.
+	federationPrefix = "iwfed-"
 	// platformPrefix and platformRole name the hosting root's network and
 	// custom role, which carry the first eight digits of the owner's short
 	// ID where the worker cluster carries all ten.
@@ -53,11 +58,13 @@ const (
 // deletionOrder is the kinds Delete removes, in the order it removes them:
 // the cluster and the hosting service first, then the load balancer from the
 // front to the back, the database and its peering, the stores, the records,
-// the network from its router outwards, and the identities last.
+// the network from its router outwards, and the identities last: the
+// workload identity pool, whose providers go with it, before the service
+// accounts its principals may impersonate.
 var deletionOrder = []string{
 	clusterKind, "cloud-run-service", "forwarding-rule", "target-https-proxy", "url-map", "backend-service",
 	"network-endpoint-group", "ssl-certificate", "global-address", "sql-instance", peeringKind, "secret",
-	"artifact-registry-repository", "bucket", recordKind, routerKind, subnetKind, networkKind, accountKind, roleKind,
+	"artifact-registry-repository", "bucket", recordKind, routerKind, subnetKind, networkKind, poolKind, accountKind, roleKind,
 }
 
 // kindFor is the kind of an asset type: the one Delete removes when it has one.
@@ -101,7 +108,7 @@ var (
 // asset search.
 var labListPermissions = []string{
 	"compute.networks.list", "compute.subnetworks.list", "compute.routers.list", "iam.serviceAccounts.list",
-	"iam.roles.list", "servicenetworking.services.get", "dns.resourceRecordSets.list",
+	"iam.roles.list", "servicenetworking.services.get", "dns.resourceRecordSets.list", "iam.workloadIdentityPools.list",
 }
 
 // remover is how one kind is deleted.
@@ -204,6 +211,7 @@ func buildRemovers() map[string]remover {
 		remove:      removePeering,
 	}
 	m["bucket"] = remover{permissions: []string{"storage.buckets.delete", "storage.objects.delete", "storage.objects.list"}, remove: removeBucket}
+	m[poolKind] = remover{permissions: perms("iam", "workloadIdentityPools.delete", "workloadIdentityPools.get"), remove: removePool}
 	m[accountKind] = remover{permissions: perms("iam", "serviceAccounts.delete", "serviceAccounts.get"), remove: removeAccount}
 	m[roleKind] = remover{permissions: perms("iam", "roles.delete"), remove: removeRole}
 	return m
@@ -350,7 +358,7 @@ func (p *Provider) Delete(ctx context.Context, ids provider.Identifiers, r provi
 	if err := journal.CheckOwner(r.Owner); err != nil {
 		return fmt.Errorf("%w: it names no valid owner", ErrRefused)
 	}
-	return rm.remove(ctx, p, target{Resource: r, project: ids[ProjectIDKey], ids: ids})
+	return rm.remove(ctx, p, target{Resource: r, project: projectOf(ids, r), ids: ids})
 }
 
 // removeBucket deletes a bucket and its objects.
@@ -445,6 +453,27 @@ func removeRole(ctx context.Context, p *Provider, t target) error {
 	return p.remove(ctx, t.project, []string{"iam", "roles", "delete", id})
 }
 
+// poolOf is the pool ID a workload identity pool's ID in the project
+// names: projects/<project>/locations/global/workloadIdentityPools/<pool>.
+func poolOf(id, project string) (string, bool) {
+	pool, ok := strings.CutPrefix(id, "projects/"+project+"/locations/global/workloadIdentityPools/")
+	return pool, ok && name.MatchString(pool)
+}
+
+// federationPool is the ID of owner's relying-party pool.
+func federationPool(owner string) string { return federationPrefix + journal.ShortID(owner) }
+
+// removePool deletes the relying-party root's workload identity pool of
+// the owner, which takes its providers with it. Google keeps a deleted
+// pool for 30 days, in which a list no longer shows it.
+func removePool(ctx context.Context, p *Provider, t target) error {
+	pool, ok := poolOf(t.ID, t.project)
+	if !ok || pool != federationPool(t.Owner) {
+		return fmt.Errorf("%w: the pool's ID is not the owner's relying-party pool", ErrRefused)
+	}
+	return p.remove(ctx, t.project, []string{"iam", "workload-identity-pools", "delete", pool, "--location", "global"})
+}
+
 // readInto is read with the not-found markers of a describe.
 func (p *Provider) readInto(ctx context.Context, v any, args ...string) (bool, error) {
 	found, err := p.read(ctx, v, presentMarkers, args...)
@@ -454,11 +483,13 @@ func (p *Provider) readInto(ctx context.Context, v any, args ...string) (bool, e
 	return found, nil
 }
 
-// LabResources are the resources labelled with any owner, except Cloud KMS
-// keys and key rings, and then the kinds Google cannot label: networks,
-// subnetworks and routers, a service account, the hosting root's custom
+// LabResources are the resources labelled with any owner in the lab project
+// and the federation project, except Cloud KMS keys and key rings, and then
+// the kinds Google cannot label: networks, subnetworks and routers, a
+// workload identity pool, a service account, the hosting root's custom
 // role, the service networking connection of a network and the records of
-// the test DNS zone. Each of those is attributed to an owner a label names
+// the test DNS zone; of those, the federation project holds only pools and
+// service accounts. Each of those is attributed to an owner a label names
 // when its name or mark derives from that owner. A network, subnetwork or
 // router named for a cluster or the hosting root that no known owner
 // derives is listed without an owner, which reap reports and never
@@ -467,15 +498,8 @@ func (p *Provider) LabResources(ctx context.Context, ids provider.Identifiers) (
 	if err := check(ids); err != nil {
 		return nil, err
 	}
-	project := ids[ProjectIDKey]
-	var assets []struct {
-		Name      string            `json:"name"`
-		AssetType string            `json:"assetType"`
-		Location  string            `json:"location"`
-		Labels    map[string]string `json:"labels"`
-	}
-	if err := p.gcloud(ctx, &assets, "asset", "search-all-resources", "--scope=projects/"+project,
-		"--query=labels."+journal.GCPOwnerLabel+":*"); err != nil {
+	assets, err := p.search(ctx, ids, journal.GCPOwnerLabel+":*")
+	if err != nil {
 		return nil, err
 	}
 	var out []provider.Resource
@@ -519,7 +543,8 @@ func derived(name string) bool {
 }
 
 // unlabelled lists the kinds Google cannot label and attributes them to the
-// known owners.
+// known owners: every kind in the lab project, and the pools and service
+// accounts in the federation project.
 func (p *Provider) unlabelled(ctx context.Context, ids provider.Identifiers, known []string) ([]provider.Resource, error) {
 	project := ids[ProjectIDKey]
 	var out []provider.Resource
@@ -572,15 +597,61 @@ func (p *Provider) unlabelled(ctx context.Context, ids provider.Identifiers, kno
 			})
 		}
 	}
+	pools, err := p.pools(ctx, project, known)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, pools...)
 	rest, err := p.marked(ctx, ids, known)
 	if err != nil {
 		return nil, err
 	}
-	return append(out, rest...), nil
+	out = append(out, rest...)
+	fed := ids[FederationProjectIDKey]
+	if fed == "" {
+		return out, nil
+	}
+	// The federation project holds only the relying-party root's kinds.
+	if pools, err = p.pools(ctx, fed, known); err != nil {
+		return nil, err
+	}
+	accounts, err := p.accounts(ctx, fed, known)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(out, pools, accounts), nil
 }
 
-// marked lists the service accounts, custom roles and records an owner's
-// mark or derived name ties to a known owner.
+// pools lists the relying-party root's workload identity pools, which
+// Google cannot label: a pool named iwfed-<short ID> of a known owner is
+// that owner's, and one of no known owner is listed without an owner. A
+// deleted pool, which Google keeps for 30 days, is not listed.
+func (p *Provider) pools(ctx context.Context, project string, known []string) ([]provider.Resource, error) {
+	var pools []struct{ Name, State string }
+	if err := p.gcloud(ctx, &pools, "iam", "workload-identity-pools", "list", "--location", "global", "--project", project); err != nil {
+		return nil, err
+	}
+	var out []provider.Resource
+	for _, pool := range pools {
+		id := lastSegment(pool.Name)
+		if !strings.HasPrefix(id, federationPrefix) || pool.State == deletedState {
+			continue
+		}
+		owner := ""
+		for _, o := range known {
+			if id == federationPool(o) {
+				owner = o
+			}
+		}
+		out = append(out, provider.Resource{
+			Kind: poolKind, ID: "projects/" + project + "/locations/global/workloadIdentityPools/" + id, Scope: "global", Owner: owner,
+		})
+	}
+	return out, nil
+}
+
+// marked lists the lab project's service accounts, custom roles and records
+// an owner's mark or derived name ties to a known owner.
 func (p *Provider) marked(ctx context.Context, ids provider.Identifiers, known []string) ([]provider.Resource, error) {
 	project := ids[ProjectIDKey]
 	var out []provider.Resource
@@ -591,7 +662,9 @@ func (p *Provider) marked(ctx context.Context, ids provider.Identifiers, known [
 	for _, a := range accounts {
 		words := strings.Fields(a.DisplayName + " " + a.Description)
 		for _, o := range known {
-			if slices.Contains(words, o) {
+			// The relying-party root's accounts carry the owner's mark too;
+			// one that lost it is still listed, and Delete then refuses it.
+			if slices.Contains(words, o) || strings.HasPrefix(a.Email, federationPool(o)+"-") {
 				out = append(out, provider.Resource{Kind: accountKind, ID: "projects/" + project + "/serviceAccounts/" + a.Email, Owner: o})
 			}
 		}
@@ -619,6 +692,27 @@ func (p *Provider) marked(ctx context.Context, ids provider.Identifiers, known [
 		for _, o := range known {
 			if slices.Contains(recordTypes, rec.Type) && recordOwned(rec.Name, o) {
 				out = append(out, provider.Resource{Kind: recordKind, ID: rec.Type + "/" + rec.Name, Owner: o})
+			}
+		}
+	}
+	return out, nil
+}
+
+// accounts lists the service accounts of the project whose display name or
+// description carries a known owner as a word, or whose e-mail starts with
+// that owner's relying-party pool ID and a dash. An account that lost its
+// mark is still listed, and Delete then refuses it.
+func (p *Provider) accounts(ctx context.Context, project string, known []string) ([]provider.Resource, error) {
+	var accounts []struct{ Email, DisplayName, Description string }
+	if err := p.gcloud(ctx, &accounts, "iam", "service-accounts", "list", "--project", project); err != nil {
+		return nil, err
+	}
+	var out []provider.Resource
+	for _, a := range accounts {
+		words := strings.Fields(a.DisplayName + " " + a.Description)
+		for _, o := range known {
+			if slices.Contains(words, o) || strings.HasPrefix(a.Email, federationPool(o)+"-") {
+				out = append(out, provider.Resource{Kind: accountKind, ID: "projects/" + project + "/serviceAccounts/" + a.Email, Owner: o})
 			}
 		}
 	}

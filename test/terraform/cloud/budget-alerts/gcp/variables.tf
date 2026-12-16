@@ -18,6 +18,16 @@ variable "project_number" {
   }
 }
 
+variable "federation_project_number" {
+  description = "The credential federation project's number, landing-zone/gcp's federation_project_number output. The budget filters on projects/<number> of both projects."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.federation_project_number)) && var.federation_project_number != var.project_number
+    error_message = "federation_project_number must be the federation project's numeric ID, not project_number."
+  }
+}
+
 variable "billing_account" {
   description = "The billing account the budget is created in, as its ID (XXXXXX-XXXXXX-XXXXXX). The same account landing-zone/gcp links the project to."
   type        = string

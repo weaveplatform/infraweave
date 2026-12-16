@@ -1,6 +1,7 @@
 # The spend backstop behind a run's own cleanup and the reaper: a budget
-# that e-mails the maintainer, and deletes nothing. It reports the
-# project's spend in the billing account, against the monthly limit.
+# that e-mails the maintainer, and deletes nothing. It reports the spend of
+# the lab project and the credential federation project in the billing
+# account, together, against the monthly limit.
 
 # The Budgets API and the Monitoring API that holds the e-mail channels are
 # off until enabled, and neither resource references its service, so the
@@ -35,7 +36,7 @@ resource "google_billing_budget" "monthly" {
   display_name    = "infraweave-lab-monthly"
 
   budget_filter {
-    projects        = ["projects/${var.project_number}"]
+    projects        = ["projects/${var.project_number}", "projects/${var.federation_project_number}"]
     calendar_period = "MONTH"
   }
 

@@ -40,7 +40,7 @@ func assetOf(host, typ, path, owner string) map[string]any {
 // with nothing.
 func empty() []providertest.Rule {
 	return []providertest.Rule{
-		say("networks list", []any{}), say("subnets list", []any{}), say("routers list", []any{}),
+		say("networks list", []any{}), say("subnets list", []any{}), say("routers list", []any{}), say("workload-identity-pools list", []any{}),
 		say("service-accounts list", []any{}), say("roles list", []any{}), say("record-sets list", []any{}),
 	}
 }
@@ -97,6 +97,10 @@ func TestUnitLabResourcesAttributesUnlabelledKindsThroughTheOwnersDerivedNames(t
 		say("vpc-peerings list", []any{}),
 		say("subnets list", []map[string]string{{"name": cluster, "region": "https://x/regions/" + where}, {"name": "default", "region": where}}),
 		say("routers list", []map[string]string{{"name": cluster, "region": "https://x/regions/" + where}}),
+		say("workload-identity-pools list", []map[string]string{
+			{"name": "projects/" + number + "/locations/global/workloadIdentityPools/iwfed-" + short(ownerA), "state": "ACTIVE"},
+			{"name": "projects/" + number + "/locations/global/workloadIdentityPools/infraweave-workers", "state": "ACTIVE"},
+		}),
 		say("service-accounts list", []map[string]string{
 			{"email": platform + "@" + project + ".iam.gserviceaccount.com", "displayName": "infraweave platform " + ownerA},
 			{"email": "other@" + project + ".iam.gserviceaccount.com", "displayName": "infraweave platform " + ownerA + "-x"},
@@ -127,12 +131,13 @@ func TestUnitLabResourcesAttributesUnlabelledKindsThroughTheOwnersDerivedNames(t
 		"compute:subnetwork " + cluster, "compute:router " + cluster,
 		"service-account " + platform + "@" + project + ".iam.gserviceaccount.com",
 		"custom-role infraweavePlatform_" + short(ownerA)[:8], "dns-record app." + short(ownerA) + ".lab.example.",
+		"workload-identity-pool iwfed-" + short(ownerA),
 	} {
 		if !have[w] {
 			t.Errorf("LabResources lacks %q; has %v", w, have)
 		}
 	}
-	if len(got) != 9 {
+	if len(got) != 10 {
 		t.Errorf("LabResources returns %d resources: %+v", len(got), got)
 	}
 }
@@ -142,7 +147,7 @@ func TestUnitLabResourcesLeavesAnUnattributedNetworkWithoutAnOwner(t *testing.T)
 	lost := "iw-workers-0123456789"
 	p, rec := adapter(t, rules(say("search-all-resources", []any{}),
 		say("networks list", []map[string]string{{"name": lost}}),
-		say("subnets list", []any{}), say("routers list", []any{}),
+		say("subnets list", []any{}), say("routers list", []any{}), say("workload-identity-pools list", []any{}),
 		say("service-accounts list", []any{}), say("roles list", []any{}))...)
 	got, err := p.LabResources(t.Context(), ids)
 	if err != nil {
@@ -165,7 +170,7 @@ func TestUnitLabResourcesReportsWhatItCannotRead(t *testing.T) {
 	t.Parallel()
 	for _, fail := range []string{
 		"search-all-resources", "networks list", "vpc-peerings list", "subnets list", "routers list",
-		"service-accounts list", "roles list", "record-sets list",
+		"workload-identity-pools list", "service-accounts list", "roles list", "record-sets list",
 	} {
 		base := []providertest.Rule{
 			deny(fail, "PERMISSION_DENIED"),
@@ -191,7 +196,7 @@ func TestUnitDeletionOrderIsTheFixedOrderOfEveryKind(t *testing.T) {
 		"container:cluster", "cloud-run-service", "forwarding-rule", "target-https-proxy", "url-map", "backend-service",
 		"network-endpoint-group", "ssl-certificate", "global-address", "sql-instance", "service-networking-connection",
 		"secret", "artifact-registry-repository", "bucket", "dns-record", "compute:router", "compute:subnetwork",
-		"compute:network", "service-account", "custom-role",
+		"compute:network", "workload-identity-pool", "service-account", "custom-role",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("DeletionOrder = %v", got)
@@ -235,6 +240,10 @@ func TestUnitDeleteRunsEachKindsCommand(t *testing.T) {
 		{"compute:router", "projects/" + project + "/regions/" + where + "/routers/" + cluster, "compute routers delete " + cluster + " --region " + where},
 		{"compute:subnetwork", "projects/" + project + "/regions/" + where + "/subnetworks/" + cluster, "compute networks subnets delete " + cluster + " --region " + where},
 		{"compute:network", "projects/" + project + "/global/networks/" + cluster, "compute networks delete " + cluster},
+		{
+			"workload-identity-pool", "projects/" + project + "/locations/global/workloadIdentityPools/iwfed-" + short(ownerA),
+			"iam workload-identity-pools delete iwfed-" + short(ownerA) + " --location global",
+		},
 		{"service-account", "projects/" + project + "/serviceAccounts/" + email, "iam service-accounts delete " + email},
 		{"custom-role", "projects/" + project + "/roles/infraweavePlatform_" + short(ownerA)[:8], "iam roles delete infraweavePlatform_" + short(ownerA)[:8]},
 	}
@@ -490,7 +499,7 @@ func TestUnitOwnedNamesKindsAsDeleteDoesAndAddsTheOwnersDerivedKinds(t *testing.
 		}),
 		say("networks list", []map[string]string{{"name": cluster}, {"name": "iw-workers-" + short(ownerB)}}),
 		say("vpc-peerings list", []any{}),
-		say("subnets list", []any{}), say("routers list", []any{}),
+		say("subnets list", []any{}), say("routers list", []any{}), say("workload-identity-pools list", []any{}),
 		say("service-accounts list", []any{}), say("roles list", []any{}),
 	)
 	got, err := p.Owned(t.Context(), ids, ownerA)
@@ -512,4 +521,161 @@ func TestUnitOwnedNamesKindsAsDeleteDoesAndAddsTheOwnersDerivedKinds(t *testing.
 			t.Errorf("%s is not in DeletionOrder", k)
 		}
 	}
+}
+
+// federation answers the listings of a project that holds a dead run's
+// relying parties, of owner, beside another owner's pool and an
+// unattributable one, and the deletes a reap runs.
+func federation(owner string) []providertest.Rule {
+	bucket := func(key string) map[string]any {
+		return assetOf("storage.googleapis.com", "Bucket", owner+"-fed-"+key, owner)
+	}
+	pool := func(id string) map[string]string {
+		return map[string]string{"name": "projects/" + number + "/locations/global/workloadIdentityPools/" + id, "state": "ACTIVE"}
+	}
+	account := func(key, mark string) map[string]string {
+		return map[string]string{"email": "iwfed-" + short(owner) + "-" + key + "@" + project + ".iam.gserviceaccount.com", "displayName": mark}
+	}
+	return []providertest.Rule{
+		say("search-all-resources", []any{bucket("token-impersonated"), bucket("worker")}),
+		say("networks list", []any{}), say("subnets list", []any{}), say("routers list", []any{}),
+		say("workload-identity-pools list", []map[string]string{
+			pool("iwfed-" + short(owner)), pool("iwfed-" + short(ownerB)), pool("iwfed-0123456789"), pool("infraweave-reaper"),
+			{"name": "projects/" + number + "/locations/global/workloadIdentityPools/iwfed-" + short(owner) + "x", "state": "DELETED"},
+		}),
+		say("service-accounts list", []map[string]string{
+			account("token", "infraweave federation token "+owner), account("worker", "infraweave federation worker "+owner),
+			{"email": "infraweave-lab-reaper@" + project + ".iam.gserviceaccount.com", "displayName": "infraweave cloud resource reaper"},
+		}),
+		say("roles list", []any{}), say("record-sets list", []any{}),
+		say("service-accounts describe iwfed-"+short(owner)+"-token", map[string]string{"displayName": "infraweave federation token " + owner}),
+		say("service-accounts describe iwfed-"+short(owner)+"-worker", map[string]string{"displayName": "infraweave federation worker " + owner}),
+		{CLI: "gcloud", Match: []string{" delete "}},
+		{CLI: "gcloud", Match: []string{"storage rm"}},
+	}
+}
+
+func TestUnitTheReaperDeletesAnOrphanedFederationPoolAccountsAndBuckets(t *testing.T) {
+	t.Parallel()
+	p, rec := adapter(t, federation(ownerA)...)
+	listed, err := p.LabResources(t.Context(), zoned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	poolID := "projects/" + project + "/locations/global/workloadIdentityPools/iwfed-" + short(ownerA)
+	email := func(key string) string {
+		return "iwfed-" + short(ownerA) + "-" + key + "@" + project + ".iam.gserviceaccount.com"
+	}
+	var mine []provider.Resource
+	unowned := 0
+	for _, r := range listed {
+		switch r.Owner {
+		case ownerA:
+			mine = append(mine, provider.Resource{Kind: r.Kind, ID: r.ID, Scope: r.Scope, Owner: r.Owner})
+		case "":
+			unowned++
+		default:
+			t.Errorf("%+v names an owner no label does", r)
+		}
+	}
+	want := []provider.Resource{
+		{Kind: "bucket", ID: "//storage.googleapis.com/" + ownerA + "-fed-token-impersonated", Scope: where, Owner: ownerA},
+		{Kind: "bucket", ID: "//storage.googleapis.com/" + ownerA + "-fed-worker", Scope: where, Owner: ownerA},
+		{Kind: "workload-identity-pool", ID: poolID, Scope: "global", Owner: ownerA},
+		{Kind: "service-account", ID: "projects/" + project + "/serviceAccounts/" + email("token"), Owner: ownerA},
+		{Kind: "service-account", ID: "projects/" + project + "/serviceAccounts/" + email("worker"), Owner: ownerA},
+	}
+	if !slices.Equal(mine, want) {
+		t.Fatalf("the owner's resources = %+v\nwant %+v", mine, want)
+	}
+	// Another owner's pool and one of no owner are listed without an
+	// owner; the reaper pool and a deleted one are not listed.
+	if unowned != 2 {
+		t.Errorf("%d pools are listed without an owner, want the other owner's and iwfed-0123456789: %+v", unowned, listed)
+	}
+	listing := len(rec.Commands())
+	for _, kind := range p.DeletionOrder() {
+		for _, r := range mine {
+			if r.Kind == kind {
+				if err := p.Delete(t.Context(), zoned, r); err != nil {
+					t.Errorf("Delete(%s) = %v", r.ID, err)
+				}
+			}
+		}
+	}
+	tail := " --project " + project + " --quiet"
+	wantCommands := []string{
+		"gcloud storage rm --recursive gs://" + ownerA + "-fed-token-impersonated" + tail,
+		"gcloud storage rm --recursive gs://" + ownerA + "-fed-worker" + tail,
+		"gcloud iam workload-identity-pools delete iwfed-" + short(ownerA) + " --location global" + tail,
+		"gcloud iam service-accounts describe " + email("token") + " --project " + project + " --format=json",
+		"gcloud iam service-accounts delete " + email("token") + tail,
+		"gcloud iam service-accounts describe " + email("worker") + " --project " + project + " --format=json",
+		"gcloud iam service-accounts delete " + email("worker") + tail,
+	}
+	if got := rec.Commands()[listing:]; !slices.Equal(got, wantCommands) {
+		t.Errorf("the reap's commands:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(wantCommands, "\n"))
+	}
+}
+
+func TestUnitTheReaperNeverDeletesAFederationKindOfAnotherOwner(t *testing.T) {
+	t.Parallel()
+	pool := func(id string) string { return "projects/" + project + "/locations/global/workloadIdentityPools/" + id }
+	email := func(owner, key string) string {
+		return "projects/" + project + "/serviceAccounts/iwfed-" + short(owner) + "-" + key + "@" + project + ".iam.gserviceaccount.com"
+	}
+	t.Run("a pool that is not the owner's is refused before any command", func(t *testing.T) {
+		t.Parallel()
+		for _, r := range []provider.Resource{
+			{Kind: "workload-identity-pool", ID: pool("iwfed-" + short(ownerB)), Owner: ownerA},
+			{Kind: "workload-identity-pool", ID: pool("iwfed-" + short(ownerA) + "x"), Owner: ownerA},
+			{Kind: "workload-identity-pool", ID: pool("infraweave-reaper"), Owner: ownerA},
+			{Kind: "workload-identity-pool", ID: pool("iwfed-" + short(ownerA)), Owner: ""},
+			{Kind: "workload-identity-pool", ID: "projects/other/locations/global/workloadIdentityPools/iwfed-" + short(ownerA), Owner: ownerA},
+			{Kind: "workload-identity-pool", ID: "projects/" + project + "/locations/" + where + "/workloadIdentityPools/iwfed-" + short(ownerA), Owner: ownerA},
+		} {
+			p, rec := adapter(t)
+			if err := p.Delete(t.Context(), zoned, r); !errors.Is(err, gcp.ErrRefused) || len(rec.Commands()) != 0 {
+				t.Errorf("Delete(%+v) = %v after %q, want ErrRefused and no command", r, err, rec.Commands())
+			}
+		}
+	})
+	t.Run("an account of another owner's mark is refused", func(t *testing.T) {
+		t.Parallel()
+		p, rec := adapter(t, say("service-accounts describe", map[string]string{"displayName": "infraweave federation token " + ownerB}))
+		err := p.Delete(t.Context(), zoned, provider.Resource{Kind: "service-account", ID: email(ownerA, "token"), Owner: ownerA})
+		if !errors.Is(err, gcp.ErrRefused) || slices.ContainsFunc(rec.Commands(), func(c string) bool { return strings.Contains(c, " delete ") }) {
+			t.Errorf("Delete = %v after %q, want ErrRefused and no delete", err, rec.Commands())
+		}
+	})
+	t.Run("another owner's relying parties are not listed as the owner's", func(t *testing.T) {
+		t.Parallel()
+		p, _ := adapter(t, federation(ownerB)...)
+		got, err := p.Owned(t.Context(), zoned, ownerA)
+		if err != nil || len(got) != 0 {
+			t.Errorf("Owned(%s) = %+v, %v; want nothing of %s's", ownerA, got, err, ownerB)
+		}
+	})
+	t.Run("an account that lost its mark is listed and refused", func(t *testing.T) {
+		t.Parallel()
+		p, _ := adapter(t,
+			say("search-all-resources", []any{assetOf("storage.googleapis.com", "Bucket", ownerA+"-fed-worker", ownerA)}),
+			say("networks list", []any{}), say("subnets list", []any{}), say("routers list", []any{}),
+			say("workload-identity-pools list", []any{}),
+			say("service-accounts list", []map[string]string{{"email": "iwfed-" + short(ownerA) + "-token@" + project + ".iam.gserviceaccount.com"}}),
+			say("roles list", []any{}), say("record-sets list", []any{}),
+			say("service-accounts describe", map[string]string{"displayName": "renamed"}),
+		)
+		listed, err := p.LabResources(t.Context(), zoned)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(listed, func(r provider.Resource) bool { return r.Kind == "service-account" })
+		if i < 0 || listed[i].Owner != ownerA || listed[i].ID != email(ownerA, "token") {
+			t.Fatalf("LabResources = %+v, want the account listed for %s", listed, ownerA)
+		}
+		if err := p.Delete(t.Context(), zoned, listed[i]); !errors.Is(err, gcp.ErrRefused) {
+			t.Errorf("Delete of an account without the owner's mark = %v, want ErrRefused", err)
+		}
+	})
 }

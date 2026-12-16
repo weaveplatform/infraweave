@@ -6,3 +6,13 @@ output "project_id" {
 output "project_number" {
   value = google_project.lab.number
 }
+
+# The project credential-federation/gcp applies into, which
+# workers-identity/gcp and reaper-identity/gcp take.
+output "federation_project_id" {
+  value = google_project.federation.project_id
+}
+
+output "federation_project_number" {
+  value = google_project.federation.number
+}

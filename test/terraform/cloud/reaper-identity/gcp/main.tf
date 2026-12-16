@@ -8,10 +8,11 @@
 # limit, and the reaper checks the owner label itself before every delete.
 # No key is created.
 #
-# Nothing here grants a permission on workload identity pools or
-# providers, the project itself, managed zones, service account keys or
-# any IAM policy (*.setIamPolicy), and no create or update permission but
-# dns.changes.create, through which Cloud DNS deletes a record set.
+# Nothing here grants a permission on the project itself, managed zones,
+# service account keys or any IAM policy (*.setIamPolicy), and no create
+# or update permission but dns.changes.create, through which Cloud DNS
+# deletes a record set. Of workload identity pools it may only get, list
+# and delete, and of their providers only delete.
 
 locals {
   # The token's workflow_ref claim names the workflow file and the ref it
@@ -150,6 +151,14 @@ resource "google_project_iam_custom_role" "reaper" {
     "iam.serviceAccounts.delete",
     "iam.serviceAccounts.get",
     "iam.serviceAccounts.list",
+    # A relying-party pool, iwfed-<short ID>, and its providers, which the
+    # reaper lists in this project as in the federation project. IAM
+    # conditions cannot test a pool's name, so the reaper's own check of
+    # the ID is the limit.
+    "iam.workloadIdentityPoolProviders.delete",
+    "iam.workloadIdentityPools.delete",
+    "iam.workloadIdentityPools.get",
+    "iam.workloadIdentityPools.list",
     "run.services.delete",
     "run.services.get",
     "run.services.list",
@@ -235,4 +244,43 @@ resource "google_dns_managed_zone_iam_member" "records" {
   managed_zone = var.lab_dns_managed_zone
   role         = google_project_iam_custom_role.records.id
   member       = google_service_account.reaper.member
+}
+
+# The federation project holds only the credential federation relying
+# parties: a workload identity pool, its providers, service accounts and
+# buckets. A project's custom role binds in that project alone, so the
+# reaper has a role of its own there, with only those kinds' listing and
+# delete. Nothing one-time lives in the project, so its buckets need no
+# exclusion.
+resource "google_project_iam_custom_role" "federation" {
+  project = var.federation_project_id
+  role_id = "infraweaveLabReaperFederation"
+  title   = "infraweave lab reaper federation"
+  permissions = [
+    "iam.serviceAccounts.delete",
+    "iam.serviceAccounts.get",
+    "iam.serviceAccounts.list",
+    "iam.workloadIdentityPoolProviders.delete",
+    "iam.workloadIdentityPools.delete",
+    "iam.workloadIdentityPools.get",
+    "iam.workloadIdentityPools.list",
+    "storage.buckets.delete",
+    "storage.buckets.get",
+    "storage.buckets.list",
+    "storage.objects.delete",
+    "storage.objects.list",
+  ]
+}
+
+resource "google_project_iam_member" "federation" {
+  project = var.federation_project_id
+  role    = google_project_iam_custom_role.federation.id
+  member  = google_service_account.reaper.member
+}
+
+# The owner search of the federation project.
+resource "google_project_iam_member" "federation_read" {
+  project = var.federation_project_id
+  role    = "roles/cloudasset.viewer"
+  member  = google_service_account.reaper.member
 }

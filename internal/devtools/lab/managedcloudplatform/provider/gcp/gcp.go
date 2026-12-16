@@ -23,6 +23,11 @@ const (
 	ProjectNumberKey = "project_number"
 	LocationKey      = "location"
 	DNSZoneKey       = "lab_dns_managed_zone"
+	// FederationProjectIDKey and FederationProjectNumberKey name the
+	// project the credential federation relying parties live in, apart
+	// from the lab project's identities.
+	FederationProjectIDKey     = "federation_project_id"
+	FederationProjectNumberKey = "federation_project_number"
 )
 
 // terraformName is the cloud.provider value this cloud's roots validate.
@@ -52,7 +57,13 @@ var ErrMalformed = errors.New("gcp input is malformed")
 
 // Unlabelled are the inventory kinds Google cannot label: an owner search
 // never lists them, so only Present, by ID, can tell whether one remains.
-var Unlabelled = []string{"compute:network", "compute:subnetwork", "compute:router", "container:node-pool"}
+var Unlabelled = []string{
+	"compute:network", "compute:subnetwork", "compute:router", "container:node-pool", "workload-identity-pool", "service-account",
+}
+
+// deletedState is the state of a workload identity pool Google keeps for
+// 30 days after its deletion, which a describe still answers.
+const deletedState = "DELETED"
 
 var (
 	keys = []provider.Key{
@@ -60,6 +71,8 @@ var (
 		{Name: ProjectNumberKey, Pattern: regexp.MustCompile(`^[0-9]+$`)},
 		{Name: LocationKey, Pattern: regexp.MustCompile(`^[a-z]+-[a-z]+[0-9]+(-[a-z])?$`)},
 		{Name: DNSZoneKey, Pattern: regexp.MustCompile(`^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$`), Optional: true},
+		{Name: FederationProjectIDKey, Pattern: regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`), Optional: true},
+		{Name: FederationProjectNumberKey, Pattern: regexp.MustCompile(`^[0-9]+$`), Optional: true},
 	}
 
 	// name is a Google resource name; it never starts with a dash, so it
@@ -134,12 +147,47 @@ func (p *Provider) gcloud(ctx context.Context, v any, args ...string) error {
 	return nil
 }
 
-// check refuses identifiers that miss a key the gcloud commands need.
+// check refuses identifiers that miss a key the gcloud commands need, and
+// a federation project that is named without its number, or the other
+// way round, or that is the lab project itself.
 func check(ids provider.Identifiers) error {
 	if err := provider.CheckIdentifiers(keys, ids); err != nil {
 		return fmt.Errorf("gcp: %w", err)
 	}
+	_, id := ids[FederationProjectIDKey]
+	_, number := ids[FederationProjectNumberKey]
+	switch {
+	case id != number:
+		return fmt.Errorf("gcp: %w: %s and %s are named together", provider.ErrIdentifiers, FederationProjectIDKey, FederationProjectNumberKey)
+	case id && ids[FederationProjectIDKey] == ids[ProjectIDKey]:
+		return fmt.Errorf("gcp: %w: %s is not the lab project", provider.ErrIdentifiers, FederationProjectIDKey)
+	}
 	return nil
+}
+
+// federationKinds are the kinds the relying-party root creates, the only
+// ones of the federation project.
+var federationKinds = []string{"bucket", poolKind, accountKind}
+
+// projects are the projects an owner's resources live in: the lab
+// project and, when the identifiers name one, the federation project.
+func projects(ids provider.Identifiers) []string {
+	if fed := ids[FederationProjectIDKey]; fed != "" {
+		return []string{ids[ProjectIDKey], fed}
+	}
+	return []string{ids[ProjectIDKey]}
+}
+
+// projectOf is the project r's ID names: the federation project for a
+// federation kind's ID there, and the lab project for anything else. A
+// bucket's ID names no project, and a bucket's name is global, so its
+// delete reaches either project's.
+func projectOf(ids provider.Identifiers, r provider.Resource) string {
+	fed := ids[FederationProjectIDKey]
+	if fed != "" && slices.Contains(federationKinds, r.Kind) && strings.HasPrefix(r.ID, "projects/"+fed+"/") {
+		return fed
+	}
+	return ids[ProjectIDKey]
 }
 
 // VerifyIdentity fails unless the project the identifiers name has their
@@ -344,10 +392,10 @@ func (*Provider) ClusterCredential(provider.Identifiers, string) kube.Credential
 	return kube.Credential{Command: "gke-gcloud-auth-plugin", ProvideClusterInfo: true}
 }
 
-// Owned are the resources the asset search lists with owner's label,
-// except Cloud KMS keys and key rings, and the unlabelled kinds whose name
-// or mark derives from owner. A kind a reap deletes is named as DeletionOrder
-// names it.
+// Owned are the resources the asset search lists with owner's label, in
+// the lab project and the federation project, except Cloud KMS keys and
+// key rings, and the unlabelled kinds whose name or mark derives from
+// owner. A kind a reap deletes is named as DeletionOrder names it.
 func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner string) ([]provider.Resource, error) {
 	if err := check(ids); err != nil {
 		return nil, err
@@ -355,14 +403,8 @@ func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner st
 	if !ownerShape.MatchString(owner) {
 		return nil, fmt.Errorf("%w: the owner", ErrMalformed)
 	}
-	var assets []struct {
-		Name      string            `json:"name"`
-		AssetType string            `json:"assetType"`
-		Location  string            `json:"location"`
-		Labels    map[string]string `json:"labels"`
-	}
-	if err := p.gcloud(ctx, &assets, "asset", "search-all-resources", "--scope=projects/"+ids[ProjectIDKey],
-		"--query=labels."+journal.GCPOwnerLabel+"="+owner); err != nil {
+	assets, err := p.search(ctx, ids, journal.GCPOwnerLabel+"="+owner)
+	if err != nil {
 		return nil, err
 	}
 	var out []provider.Resource
@@ -429,6 +471,12 @@ func (p *Provider) Present(ctx context.Context, ids provider.Identifiers, r prov
 	if err := check(ids); err != nil {
 		return false, err
 	}
+	switch r.Kind {
+	case poolKind:
+		return p.poolPresent(ctx, ids, r)
+	case accountKind:
+		return p.accountPresent(ctx, ids, r)
+	}
 	shape, ok := shapes[r.Kind]
 	if !ok {
 		return true, nil
@@ -459,4 +507,61 @@ func (p *Provider) Present(ctx context.Context, ids provider.Identifiers, r prov
 		return false, fmt.Errorf("gcp: %s readback: %w", r.Kind, err)
 	}
 	return found, nil
+}
+
+// poolPresent describes a workload identity pool by its ID, in the lab
+// project or the federation project. A deleted
+// pool is described for 30 days, in its DELETED state, and is absent.
+func (p *Provider) poolPresent(ctx context.Context, ids provider.Identifiers, r provider.Resource) (bool, error) {
+	project := projectOf(ids, r)
+	pool, ok := poolOf(r.ID, project)
+	if !ok {
+		return false, fmt.Errorf("%w: the %s ID is malformed or names another project", ErrMalformed, r.Kind)
+	}
+	var answer struct {
+		State string `json:"state"`
+	}
+	found, err := p.read(ctx, &answer, presentMarkers, "iam", "workload-identity-pools", "describe", pool,
+		"--location", "global", "--project", project)
+	if err != nil {
+		return false, fmt.Errorf("gcp: %s readback: %w", r.Kind, err)
+	}
+	return found && answer.State != deletedState, nil
+}
+
+// accountPresent describes a service account by the email its ID ends
+// with, which must be an account of the project its ID names.
+func (p *Provider) accountPresent(ctx context.Context, ids provider.Identifiers, r provider.Resource) (bool, error) {
+	project := projectOf(ids, r)
+	email, ok := strings.CutPrefix(r.ID, "projects/"+project+"/serviceAccounts/")
+	if m := emailRe.FindStringSubmatch(email); !ok || m == nil || m[1] != project {
+		return false, fmt.Errorf("%w: the %s ID is malformed or names another project", ErrMalformed, r.Kind)
+	}
+	found, err := p.read(ctx, nil, presentMarkers, "iam", "service-accounts", "describe", email, "--project", project)
+	if err != nil {
+		return false, fmt.Errorf("gcp: %s readback: %w", r.Kind, err)
+	}
+	return found, nil
+}
+
+// asset is a resource as Cloud Asset Inventory's search answers it.
+type asset struct {
+	Name      string            `json:"name"`
+	AssetType string            `json:"assetType"`
+	Location  string            `json:"location"`
+	Labels    map[string]string `json:"labels"`
+}
+
+// search is the asset search for the labels query in each of the
+// identifiers' projects.
+func (p *Provider) search(ctx context.Context, ids provider.Identifiers, query string) ([]asset, error) {
+	var out []asset
+	for _, project := range projects(ids) {
+		var assets []asset
+		if err := p.gcloud(ctx, &assets, "asset", "search-all-resources", "--scope=projects/"+project, "--query=labels."+query); err != nil {
+			return nil, err
+		}
+		out = append(out, assets...)
+	}
+	return out, nil
 }

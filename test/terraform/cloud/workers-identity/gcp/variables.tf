@@ -126,3 +126,13 @@ variable "azure_server_principal_id" {
     error_message = "azure_server_principal_id must be a lowercase GUID."
   }
 }
+
+variable "federation_project_id" {
+  description = "landing-zone/gcp's federation_project_id output: the project of the credential federation relying parties, where the service account administers workload identity pools, service accounts and buckets."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.federation_project_id)) && var.federation_project_id != var.project_id
+    error_message = "federation_project_id must be a project ID other than project_id."
+  }
+}

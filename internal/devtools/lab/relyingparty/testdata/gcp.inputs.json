@@ -1,0 +1,33 @@
+{
+  "project_id": "fake-lab-project",
+  "project_number": "123456789012",
+  "ownership": {
+    "owner": "iw-lab-0123456789abcdef0123456789abcdef",
+    "hosting_environment": "gcp",
+    "expires_at": "2026-12-16T18:00:00Z",
+    "labels": {
+      "io.infraweave.lab.owner": "iw-lab-0123456789abcdef0123456789abcdef",
+      "io.infraweave.lab.workflow-run": "4242"
+    }
+  },
+  "issuer": "https://0a1b2c3d4e.infraweave.test",
+  "audience": "0a1b2c3d4e.infraweave.test/acme",
+  "space_id": "fed-space",
+  "worker_identities": {
+    "aws": {
+      "issuer": "https://11111111-2222-4333-8444-555555555555.tokens.sts.global.api.aws",
+      "subject": "arn:aws:iam::111111111111:role/infraweave-workers/iw-workers-launcher",
+      "audience": "https://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/iwfed-4f27ed7b8e/providers/worker-aws"
+    },
+    "azure": {
+      "issuer": "https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0",
+      "subject": "00000000-0000-4000-8000-0000000a2e01",
+      "audience": "api://infraweave-lab-workers"
+    },
+    "gcp": {
+      "issuer": "https://accounts.google.com",
+      "subject": "100000000000000000001",
+      "audience": "https://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/iwfed-4f27ed7b8e/providers/worker-gcp"
+    }
+  }
+}

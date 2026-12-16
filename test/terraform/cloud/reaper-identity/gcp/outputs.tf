@@ -13,9 +13,11 @@ output "service_account" {
 # object.
 output "identifiers" {
   value = jsonencode({
-    project_id           = var.project_id
-    project_number       = var.project_number
-    location             = var.location
-    lab_dns_managed_zone = var.lab_dns_managed_zone
+    project_id                = var.project_id
+    project_number            = var.project_number
+    location                  = var.location
+    lab_dns_managed_zone      = var.lab_dns_managed_zone
+    federation_project_id     = var.federation_project_id
+    federation_project_number = var.federation_project_number
   })
 }
