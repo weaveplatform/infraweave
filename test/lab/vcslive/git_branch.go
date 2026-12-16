@@ -48,14 +48,7 @@ func (n *Native) session(tb testing.TB, branch string, credential GitCredentials
 // it. An orphan push starts branch with a commit of files alone, so a
 // branch holds only what its scenario wrote; otherwise the commit
 // follows branch's head with files written over its tree.
-func (n *Native) PushBranch(
-	ctx context.Context,
-	tb testing.TB,
-	parent, branch string,
-	files map[string]string,
-	orphan bool,
-	credential GitCredentials,
-) (string, error) {
+func (n *Native) PushBranch(ctx context.Context, tb testing.TB, parent, branch string, files map[string]string, orphan bool, credential GitCredentials) (string, error) {
 	s, err := n.session(tb, branch, credential)
 	if err != nil || len(files) == 0 {
 		return "", ErrNative
