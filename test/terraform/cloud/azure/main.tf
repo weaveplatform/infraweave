@@ -318,6 +318,16 @@ resource "azurerm_role_assignment" "delegator" {
   principal_type       = "ServicePrincipal"
 }
 
+# With var.coverage, whoever applies the root lists, downloads and deletes
+# the replicas' coverage blobs: the run's collection signs in as that
+# principal, and shared keys are off.
+resource "azurerm_role_assignment" "coverage" {
+  count                = var.coverage ? 1 : 0
+  scope                = azurerm_storage_account.platform.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = data.azurerm_client_config.current.object_id
+}
+
 # Container Apps: the replicas' logs are the server's only diagnostics, so
 # the environment sends them to a workspace the destroy removes with it.
 
@@ -358,9 +368,10 @@ resource "azurerm_container_app_environment" "platform" {
 locals {
   # The listeners: ingress targets the API's, and the probes the admin
   # listener's, which ingress never exposes.
-  api_port   = 8080
-  admin_port = 9090
-  config_dir = "/etc/infraweave"
+  api_port     = 8080
+  admin_port   = 9090
+  config_dir   = "/etc/infraweave"
+  coverage_dir = "/coverage"
 
   # The user is the Entra administrator's role; iam_auth azure sends a
   # token as its password, which needs TLS, verified here against the
@@ -464,6 +475,19 @@ resource "azurerm_container_app" "platform" {
       storage_type = "Secret"
     }
 
+    # With var.coverage, each replica's coverage volume: the server writes
+    # its coverage there and the coverage sidecar uploads it to the blob
+    # container under coverage/<replica host name>/ once the server exits.
+    # An EmptyDir is the only volume no shared key backs, and Kubernetes
+    # creates it writable by the server's non-root user.
+    dynamic "volume" {
+      for_each = var.coverage ? ["coverage"] : []
+      content {
+        name         = volume.value
+        storage_type = "EmptyDir"
+      }
+    }
+
     container {
       name   = "infraweave"
       image  = var.image
@@ -476,6 +500,22 @@ resource "azurerm_container_app" "platform" {
       volume_mounts {
         name = "config"
         path = local.config_dir
+      }
+
+      dynamic "volume_mounts" {
+        for_each = var.coverage ? ["coverage"] : []
+        content {
+          name = volume_mounts.value
+          path = local.coverage_dir
+        }
+      }
+
+      dynamic "env" {
+        for_each = var.coverage ? [local.coverage_dir] : []
+        content {
+          name  = "GOCOVERDIR"
+          value = env.value
+        }
       }
 
       # azidentity's default chain picks the user-assigned identity by
@@ -521,6 +561,37 @@ resource "azurerm_container_app" "platform" {
         interval_seconds        = 10
         timeout                 = 3
         failure_count_threshold = 3
+      }
+    }
+
+    # Container Apps signals every container of a replica at once, so the
+    # sidecar's wait covers the server's ready delay and drain, and its
+    # upload still ends inside termination_grace_period_seconds.
+    dynamic "container" {
+      for_each = var.coverage ? ["coverage"] : []
+      content {
+        name    = container.value
+        image   = var.image
+        cpu     = 0.25
+        memory  = "0.5Gi"
+        command = ["/usr/local/bin/infraweave-coverflush"]
+        args = [
+          "upload", "--dir", local.coverage_dir, "--driver", "azureblob",
+          "--account-url", azurerm_storage_account.platform.primary_blob_endpoint,
+          "--bucket", azurerm_storage_container.platform.name, "--prefix", "coverage", "--wait", "30s",
+        ]
+
+        volume_mounts {
+          name = "coverage"
+          path = local.coverage_dir
+        }
+
+        # The upload signs in as the app's identity, whose grant on the
+        # container already covers writing blobs.
+        env {
+          name  = "AZURE_CLIENT_ID"
+          value = azurerm_user_assigned_identity.app.client_id
+        }
       }
     }
   }
