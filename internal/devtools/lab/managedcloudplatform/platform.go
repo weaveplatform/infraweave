@@ -84,10 +84,22 @@ type Platform struct {
 	// Externals read back what a run owns outside the clouds; nil is the
 	// GitHub repository reader.
 	Externals []External
+	// Definition returns a capability profile of a hosting environment;
+	// nil reads the committed catalogue.
+	Definition func(hostingEnvironment, name string) (capabilityprofile.Definition, error)
+	// Now is the clock Up's deadline and a whole run's gates read; nil is
+	// time.Now.
+	Now func() time.Time
+	// NewOwner names a whole run's owner; nil is journal.NewOwner.
+	NewOwner func() string
 
 	// running holds, by owner, the identity provider each run this
 	// process hosted started, which its teardown stops.
 	running sync.Map
+	// hosted holds, by owner, the onboarding configuration of each
+	// deployment this process hosted, which a whole run's health gate
+	// waits for again.
+	hosted sync.Map
 
 	mu sync.Mutex
 	// attached holds the services section of each run whose identity

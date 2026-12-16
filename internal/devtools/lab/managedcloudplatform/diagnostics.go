@@ -158,13 +158,19 @@ func (w evidenceWriter) file(source, name string) error {
 // keep and no identifiers to redact, so that is the one failure that ends
 // it at once.
 func (p *Platform) Diagnostics(ctx context.Context, r testinfrastructure.Run) error {
+	return p.diagnostics(ctx, r, r.Directory)
+}
+
+// diagnostics is Diagnostics of the run r, its evidence written below
+// into's evidence directory.
+func (p *Platform) diagnostics(ctx context.Context, r testinfrastructure.Run, into string) error {
 	j, err := journal.Open(r.Directory)
 	if err != nil {
 		return fmt.Errorf("diagnostics: %w", err)
 	}
 	d := j.Value()
 	redactor := p.evidenceRedactor(r.Directory, d)
-	w := evidenceWriter{directory: r.Directory, redactor: redactor}
+	w := evidenceWriter{directory: into, redactor: redactor}
 	phase := phaseProvision
 	if _, err := os.Stat(filepath.Join(r.Directory, journal.CleanupFile)); err == nil {
 		phase = phaseCleanup

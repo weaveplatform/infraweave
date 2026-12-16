@@ -41,11 +41,12 @@ const (
 	ControlFailedUp       = "a failed up's teardown leaves nothing on any cloud"
 	ControlResumed        = "a fresh process resumes from the run-state store and leaves nothing"
 	ControlLeftBehind     = "a resource left under the owner's label fails the teardown, which names it"
+	ControlWholeRun       = "a whole run of two capability profiles, the first failing, records one failed and one passed and tears down once"
 )
 
 // ControlNames are the controls in the order they run.
 var ControlNames = []string{
-	ControlPreflight, ControlAttached, ControlForeignJournal, ControlFailedUp, ControlResumed, ControlLeftBehind,
+	ControlPreflight, ControlAttached, ControlForeignJournal, ControlFailedUp, ControlResumed, ControlLeftBehind, ControlWholeRun,
 }
 
 // The bounds the controls run within. A teardown's readback waits up to
@@ -262,7 +263,7 @@ func (e *environmentControls) controls(ctx context.Context, cat *capabilityprofi
 	if err := e.setUp(ctx, cat); err != nil {
 		return e.fail(ControlNames[0], err)
 	}
-	steps := []func(context.Context) error{e.preflight, e.attached, e.foreignJournal, e.failedUp, e.resumed, e.leftBehind}
+	steps := []func(context.Context) error{e.preflight, e.attached, e.foreignJournal, e.failedUp, e.resumed, e.leftBehind, e.wholeRun}
 	for i, step := range steps {
 		name := ControlNames[i]
 		if e.Break != nil {

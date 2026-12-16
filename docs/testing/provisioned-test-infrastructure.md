@@ -456,6 +456,51 @@ resources reaches a state its teardown reads. Each cloud runs this chain:
    after the cluster's. A mismatch fails the run before any capability
    profile starts.
 
+### One deployment, every capability profile
+
+[`run --hosting-environment <cloud>`](infraweave-lab.md#a-whole-cloud-hosting-environment)
+without `--capability-profile` provisions once, runs every capability
+profile `managedCloudPlatform.capabilityProfiles` lists against that one
+deployment, and tears down once; `--capability-profile <name>` selects
+that one alone, on a deployment of its own. In order:
+
+1. **Selection.** The selected names, in the order the file lists them.
+   A name the hosting environment does not list, or a dimension such as
+   `--worker-pool-cloud` without `--capability-profile`, is refused
+   before anything is provisioned.
+2. **Preflight**, requiring only the selection's prerequisites.
+3. **Up and Attach**, writing the shared `acceptance.json`, which names
+   the selection's first capability profile.
+4. **Each capability profile**, in `profiles/<name>/`:
+   - it starts only before the last moment a capability profile may
+     start, the journal's `expiresAt` less its `cleanupSeconds`, and its
+     `go test` is cancelled at that moment, so the teardown keeps its
+     whole bound;
+   - it runs its own features, tags and gherkin placement against the
+     shared manifest and checks its census, writing its `coverage/`,
+     `evidence/` and `result.json`;
+   - after a failure, the deployment's diagnostics go to its `evidence/`,
+     then the health gate: Dex answers through the tunnel, the deployment
+     and Dex are ready within 60 seconds, and the running vCPUs are
+     within the bound; after a pass, the running vCPUs alone.
+5. **Down**, once, on every path on which Up journalled the run, with
+   diagnostics again when it fails.
+6. **Records.** `profiles.json` and the whole run's `result.json`, which
+   passes only when every capability profile and the teardown passed.
+
+The capability profiles share the deployment, so what one leaves is the
+next one's starting state; the health gate asks only whether the
+deployment is still usable at all.
+
+| What fails | Other capability profiles | Teardown | Run result |
+|---|---|---|---|
+| preflight | none run (skipped `preflight failed`) | nothing to tear down | failed |
+| provisioning | none run (skipped `provisioning failed`) | runs | failed |
+| a capability profile's tests, deployment healthy | run | runs once, at the end | failed |
+| a capability profile's tests, deployment unhealthy | later ones skipped as failed (`deployment unhealthy after <name>`) | runs | failed |
+| the cleanup deadline is reached | later ones skipped as failed (`the run's TTL leaves no time before cleanup`) | runs, with its full bound | failed |
+| teardown | already ran; their results stand | reported; the reaper follows | failed |
+
 ### Teardown
 
 [`infraweave-lab down`](infraweave-lab.md#infraweave-lab-down) tears a

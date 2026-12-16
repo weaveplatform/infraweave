@@ -14,6 +14,17 @@
 // Terraform command it started, and it returns the journal on every path
 // that wrote one, so the caller's teardown reads back what was started.
 //
+// RunSuite runs a whole cloud hosting environment on one deployment: the
+// capability profiles its managed cloud platform lists, or those the run
+// selects, in file order, after one Preflight, Up and Attach, each in
+// profiles/<name>/ through acceptancerun's Lab.Profile, then one Down.
+// A capability profile starts only before the journal's expiry less its
+// cleanup bound and is cancelled at that moment; one that fails keeps the
+// deployment's diagnostics in its evidence and stops the later ones only
+// when the health gate after it fails: Dex through the tunnel, the
+// deployment's readiness within HealthReadyBound, and the running vCPUs,
+// which are checked after every capability profile.
+//
 // Controls proves all of it on the fake provider for each hosting
 // environment with a managed cloud platform: the fixture roots in place
 // of the cloud roots, applied by real Terraform into a fake cloud
@@ -25,7 +36,10 @@
 // verifies, a foreign journal refused before anything is destroyed, a
 // failed Up whose teardown leaves nothing, a fresh process that resumes
 // from the store alone and tears down, and a resource left under the
-// owner's label that fails a further teardown, which names it. Whatever
+// owner's label that fails a further teardown, which names it, and a
+// whole run of two capability profiles, the first failing under a
+// stand-in go test, that records one failed and one passed and tears
+// down once. Whatever
 // happens it tears down every deployment it brought up and writes
 // controls.json.
 //
@@ -235,6 +249,12 @@
 // and HEAD, and writes the journal and every stage below the run
 // directory, mirroring the journal, each stage's variables and review.json
 // to the run-state store below runs/<owner>/.
+//
+// RunSuite writes, in the run directory, the shared acceptance.json,
+// each capability profile's directory below profiles/ with its own
+// coverage/, evidence/ and result.json, profiles.json listing them, and
+// the run's result.json with one phase per capability profile; and
+// whatever Up and Down write.
 //
 // Controls writes below its directory one directory per hosting
 // environment, holding each deployment's run directory, the fake clouds,

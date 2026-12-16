@@ -120,6 +120,14 @@ type Options struct {
 	// All runs a suite of kind packages with Go's test cache off and its
 	// tests shuffled; a features suite always runs with -count=1.
 	All bool
+	// CapabilityProfiles are the capability profiles a platform that runs
+	// a whole hosting environment on one deployment runs, by name; empty
+	// is every one the hosting environment lists.
+	CapabilityProfiles []string
+	// Dimensions are the dimension selections the run was given, such as
+	// worker-pool-cloud, by dimension, which a capability profile's own
+	// run reads; Build passes them on unread.
+	Dimensions map[string][]string
 }
 
 // Invocation is the go test command a suite run is, and where it writes.

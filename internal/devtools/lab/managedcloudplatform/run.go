@@ -1,0 +1,381 @@
+package managedcloudplatform
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
+)
+
+// The files of a whole run, below its run directory: each capability
+// profile's own directory, and the list of their results.
+const (
+	ProfilesDirectory = "profiles"
+	ProfilesFile      = "profiles.json"
+)
+
+// The reasons a whole run skips a capability profile. A skipped
+// capability profile never passed.
+const (
+	SkippedPreflight    = "preflight failed"
+	SkippedProvisioning = "provisioning failed"
+	SkippedDeadline     = "the run's TTL leaves no time before cleanup"
+	// SkippedUnhealthy is followed by the capability profile after which
+	// the deployment was found unhealthy.
+	SkippedUnhealthy = "deployment unhealthy after "
+)
+
+// HealthReadyBound bounds the health gate's wait for the deployment and
+// Dex to answer after a capability profile failed.
+const HealthReadyBound = 60 * time.Second
+
+// ErrRun is returned for a whole run that did not pass, and for one
+// refused before anything was provisioned.
+var ErrRun = errors.New("managed cloud platform run")
+
+// ProfileOutcome is one entry of profiles.json: a capability profile of
+// the run, whether it passed or why it was skipped, and its result.json
+// relative to the run directory.
+type ProfileOutcome struct {
+	CapabilityProfile string `json:"capabilityProfile"`
+	Passed            bool   `json:"passed"`
+	Skipped           string `json:"skipped,omitempty"`
+	Error             string `json:"error,omitempty"`
+	Result            string `json:"result"`
+}
+
+// RunSuite runs a whole hosting environment on one deployment: the
+// capability profiles o.CapabilityProfiles names, in the order the
+// hosting environment lists them, or every one it lists. It runs
+// Preflight with the selection's prerequisites, then Up and Attach once;
+// each capability profile in its own directory below profiles/, its Go
+// test ending at the last moment a capability profile may start; and
+// Down once on every path on which Up returned the run's journal. A
+// failed capability profile does not stop the next unless the deployment
+// it leaves fails the health gate. It writes each capability profile's
+// result.json, profiles.json and the run's result.json, whose phases are
+// the capability profiles, and fails unless every capability profile and
+// the teardown passed.
+func (p *Platform) RunSuite(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options) (journal.Result, error) {
+	result := journal.Result{CapabilityProfile: o.Suite.HostingEnvironment}
+	env, err := p.environment(o.Suite.HostingEnvironment)
+	if err != nil || env.ManagedCloudPlatform == nil {
+		return result, fmt.Errorf("%w: %s describes no managed cloud platform: %w", ErrRun, o.Suite.HostingEnvironment, err)
+	}
+	selection, err := selected(env, o)
+	if err != nil {
+		return result, err
+	}
+	profiles := make([]capabilityprofile.Definition, 0, len(selection))
+	for _, name := range selection {
+		d, err := p.definition(env.Name, name)
+		if err != nil {
+			return result, fmt.Errorf("%w: %w", ErrRun, err)
+		}
+		profiles = append(profiles, d)
+	}
+	revision, changed, err := l.Revision(ctx, o.Root)
+	if err != nil {
+		return result, fmt.Errorf("%w: %w", ErrRun, err)
+	}
+	result.Revision, result.Dirty = revision, len(changed) > 0
+	w := &wholeRun{p: p, l: l, o: o, env: env, profiles: profiles, result: &result}
+	w.r = testinfrastructure.Run{
+		Suite: profiles[0], Platform: capabilityprofile.InfrastructureManagedCloudPlatform,
+		Directory: o.Directory, Owner: p.newOwner(), Progress: l.Progress,
+	}
+	p.Settings.CapabilityProfiles = selection
+	err = w.run(ctx)
+	err = errors.Join(err, w.write(err == nil))
+	if err == nil && !result.Passed {
+		err = fmt.Errorf("%w: %s did not pass; %s lists each capability profile", ErrRun, env.Name, ProfilesFile)
+	}
+	return result, err
+}
+
+// selected is the run's selection: the names o gives, each one the
+// hosting environment lists, or every one it lists, in its order.
+func selected(env capabilityprofile.Environment, o acceptancerun.Options) ([]string, error) {
+	listed := env.ManagedCloudPlatform.CapabilityProfiles
+	if len(o.CapabilityProfiles) == 0 {
+		if len(o.Dimensions) > 0 {
+			return nil, fmt.Errorf("%w: a dimension selection narrows one capability profile's run, and no --capability-profile names one",
+				ErrRun)
+		}
+		return slices.Clone(listed), nil
+	}
+	for _, name := range o.CapabilityProfiles {
+		if !slices.Contains(listed, name) {
+			return nil, fmt.Errorf("%w: hosting environment %s lists no capability profile %s; it lists %s",
+				ErrRun, env.Name, name, strings.Join(listed, ", "))
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(listed), func(name string) bool { return !slices.Contains(o.CapabilityProfiles, name) }), nil
+}
+
+func (p *Platform) definition(hostingEnvironment, name string) (capabilityprofile.Definition, error) {
+	if p.Definition != nil {
+		return p.Definition(hostingEnvironment, name)
+	}
+	c, err := capabilityprofile.Load()
+	if err != nil {
+		return capabilityprofile.Definition{}, fmt.Errorf("the catalogue: %w", err)
+	}
+	return c.Definition(hostingEnvironment, name) //nolint:wrapcheck // the catalogue names the capability profile
+}
+
+func (p *Platform) newOwner() string {
+	if p.NewOwner != nil {
+		return p.NewOwner()
+	}
+	return journal.NewOwner()
+}
+
+func (p *Platform) now() time.Time {
+	if p.Now != nil {
+		return p.Now()
+	}
+	return time.Now()
+}
+
+// wholeRun is one RunSuite: its run, its capability profiles and what
+// each came to.
+type wholeRun struct {
+	p        *Platform
+	l        acceptancerun.Lab
+	o        acceptancerun.Options
+	env      capabilityprofile.Environment
+	profiles []capabilityprofile.Definition
+	r        testinfrastructure.Run
+	result   *journal.Result
+	outcomes []ProfileOutcome
+}
+
+func (w *wholeRun) line(message string) {
+	if w.l.Progress != nil {
+		w.l.Progress.Line(w.env.Name, message)
+	}
+}
+
+// run is the whole run but its records.
+func (w *wholeRun) run(ctx context.Context) error {
+	pre, err := w.p.Preflight(ctx, w.r)
+	if err != nil {
+		w.skip(0, SkippedPreflight)
+		return fmt.Errorf("%w: preflight: %w", ErrRun, err)
+	}
+	w.result.TerraformVersion = pre.TerraformVersion
+	j, err := w.p.Up(ctx, w.r)
+	owned := j.Owner != "" && j.Owner == w.r.Owner
+	var manifest string
+	if err == nil {
+		manifest, err = w.attach(ctx, j)
+	}
+	if err != nil {
+		err = fmt.Errorf("%w: provisioning: %w", ErrRun, err)
+		w.result.Error = err.Error()
+		w.skip(0, SkippedProvisioning)
+		if owned {
+			err = errors.Join(err, w.p.Diagnostics(context.WithoutCancel(ctx), w.r))
+		}
+	} else {
+		err = w.profilesOn(ctx, j, manifest)
+	}
+	if owned {
+		err = errors.Join(err, w.down(ctx))
+	}
+	return err
+}
+
+// attach writes the deployment's manifest beside the journal.
+func (w *wholeRun) attach(ctx context.Context, j journal.Deployment) (string, error) {
+	m, err := w.p.Attach(ctx, w.r, j)
+	if err != nil {
+		return "", err
+	}
+	file := filepath.Join(w.o.Directory, acceptancerun.ManifestFile)
+	if err := deployment.Write(file, &m); err != nil {
+		return "", fmt.Errorf("attach: %w", err)
+	}
+	return file, nil
+}
+
+// profilesOn runs each capability profile against the deployment of j,
+// gating each on the deadline and each after the first on the health of
+// the deployment the one before left.
+func (w *wholeRun) profilesOn(ctx context.Context, j journal.Deployment, manifest string) error {
+	lastStart := j.ExpiresAt.Add(-time.Duration(j.CleanupSeconds) * time.Second)
+	var failed []string
+	var unhealthy error
+	for i, d := range w.profiles {
+		if !w.p.now().Before(lastStart) {
+			w.skip(i, SkippedDeadline)
+			for _, later := range w.profiles[i:] {
+				failed = append(failed, later.Name)
+			}
+			break
+		}
+		passed := w.profile(ctx, d, manifest, lastStart)
+		if !passed {
+			failed = append(failed, d.Name)
+		}
+		if !w.p.now().Before(lastStart) {
+			continue
+		}
+		if err := w.healthy(ctx, j, passed); err != nil {
+			w.line("the deployment is unhealthy after " + d.Name + ": " + err.Error())
+			unhealthy = fmt.Errorf("%w: the deployment is unhealthy after %s: %w", ErrRun, d.Name, err)
+			w.skip(i+1, SkippedUnhealthy+d.Name)
+			for _, later := range w.profiles[i+1:] {
+				failed = append(failed, later.Name)
+			}
+			break
+		}
+	}
+	if len(failed) > 0 {
+		return errors.Join(fmt.Errorf("%w: %s failed: %s; each capability profile's records are in its directory below %s",
+			acceptancerun.ErrFailed, w.env.Name, strings.Join(failed, ", "), ProfilesDirectory), unhealthy)
+	}
+	return unhealthy
+}
+
+// profile runs one capability profile into its own directory, its Go
+// test ending at lastStart, writes its result.json and, when it failed,
+// the run's diagnostics into its evidence. It reports whether it passed.
+func (w *wholeRun) profile(ctx context.Context, d capabilityprofile.Definition, manifest string, lastStart time.Time) bool {
+	directory := filepath.Join(w.o.Directory, ProfilesDirectory, d.Name)
+	res := journal.Result{
+		CapabilityProfile: d.ID(), Revision: w.result.Revision, Dirty: w.result.Dirty, TerraformVersion: w.result.TerraformVersion,
+	}
+	err := os.MkdirAll(directory, 0o700)
+	if err == nil {
+		o := w.o
+		o.Suite, o.Platform, o.Directory, o.Manifest = d, capabilityprofile.InfrastructureManagedCloudPlatform, directory, manifest
+		pctx, cancel := context.WithTimeout(ctx, lastStart.Sub(w.p.now()))
+		err = w.l.Profile(pctx, o, &res)
+		cancel()
+	}
+	if err != nil {
+		res.Error = err.Error()
+		err = errors.Join(err, w.p.diagnostics(context.WithoutCancel(ctx), w.r, directory))
+	}
+	res.Passed = err == nil
+	if werr := journal.WriteJSON(filepath.Join(directory, journal.ResultFile), res); werr != nil {
+		res.Passed = false
+		res.Error = errors.Join(err, werr).Error()
+	}
+	w.record(d.Name, res, "")
+	return res.Passed
+}
+
+// healthy is the gate after a capability profile: after a failure, Dex
+// answering through the tunnel, the deployment and Dex ready within
+// HealthReadyBound, and the running vCPUs within the bound; after a pass,
+// the running vCPUs alone.
+func (w *wholeRun) healthy(ctx context.Context, j journal.Deployment, passed bool) error {
+	if !passed {
+		if v, ok := w.p.running.Load(w.r.Owner); ok {
+			if err := v.(*IdentityProvider).Healthy(ctx); err != nil { //nolint:forcetypeassert // only keepIdentityProvider stores
+				return err
+			}
+		}
+		if v, ok := w.p.hosted.Load(w.r.Owner); ok {
+			if err := w.p.onboarder().WaitReady(ctx, v.(onboard.Config), w.p.now().Add(HealthReadyBound)); err != nil { //nolint:forcetypeassert // only Up stores
+				return fmt.Errorf("the deployment is not ready: %w", err)
+			}
+		}
+	}
+	identifiers := map[string]provider.Identifiers{}
+	for cloud, c := range j.Clouds {
+		if slices.Contains(w.env.ManagedCloudPlatform.WorkerPoolClouds, cloud) {
+			identifiers[cloud] = provider.Identifiers(c.Identifiers)
+		}
+	}
+	return CheckRunning(ctx, w.p.providers(), identifiers, w.r.Owner, w.env.ManagedCloudPlatform.Bounds)
+}
+
+// skip records every capability profile from the one at index from on as
+// skipped for reason.
+func (w *wholeRun) skip(from int, reason string) {
+	for _, d := range w.profiles[from:] {
+		w.record(d.Name, journal.Result{CapabilityProfile: d.ID(), Revision: w.result.Revision, Dirty: w.result.Dirty, Skipped: reason}, reason)
+		w.line(d.Name + " skipped: " + reason)
+	}
+}
+
+// record adds a capability profile's outcome to the run's phases and to
+// profiles.json; a skipped one's result.json is written here, since it
+// never ran.
+func (w *wholeRun) record(name string, res journal.Result, skipped string) {
+	dir := path.Join(ProfilesDirectory, name)
+	ph := journal.Phase{Name: name, Directory: dir, Passed: res.Passed, Census: res.Census, Error: res.Error, Skipped: skipped}
+	w.result.Phases = append(w.result.Phases, ph)
+	w.outcomes = append(w.outcomes, ProfileOutcome{
+		CapabilityProfile: name, Passed: res.Passed, Skipped: skipped, Error: res.Error, Result: path.Join(dir, journal.ResultFile),
+	})
+	if skipped != "" {
+		directory := filepath.Join(w.o.Directory, filepath.FromSlash(dir))
+		if err := os.MkdirAll(directory, 0o700); err == nil {
+			_ = journal.WriteJSON(filepath.Join(directory, journal.ResultFile), res)
+		}
+	}
+}
+
+// down tears the deployment down once and records its cleanup; a failed
+// teardown keeps diagnostics and leaves the capability profiles' results
+// as they are.
+func (w *wholeRun) down(ctx context.Context) error {
+	cleanup, err := w.p.Down(context.WithoutCancel(ctx), w.r)
+	raw, merr := json.Marshal(cleanup)
+	if err = errors.Join(err, merr); err == nil {
+		record := json.RawMessage(raw)
+		w.result.Cleanup = &record
+		return nil
+	}
+	w.result.CleanupError = err.Error()
+	return errors.Join(fmt.Errorf("%w: teardown: %w", ErrRun, err), w.p.Diagnostics(context.WithoutCancel(ctx), w.r))
+}
+
+// write writes profiles.json and the run's result.json, which passes only
+// when the run ran clean and every capability profile and the teardown
+// passed.
+func (w *wholeRun) write(clean bool) error {
+	w.result.Passed = clean && w.result.CleanupError == "" && len(w.outcomes) == len(w.profiles) &&
+		!slices.ContainsFunc(w.outcomes, func(o ProfileOutcome) bool { return !o.Passed })
+	if w.result.Passed && w.result.Cleanup == nil {
+		w.result.Passed = false
+	}
+	var census journal.Census
+	for _, ph := range w.result.Phases {
+		if ph.Census != nil {
+			census.GherkinFeatureScenarios += ph.GherkinFeatureScenarios
+			census.Steps += ph.Steps
+		}
+	}
+	if w.result.Passed {
+		w.result.Census = &census
+	}
+	errs := []error{
+		journal.WriteJSON(filepath.Join(w.o.Directory, ProfilesFile), w.outcomes),
+		journal.WriteJSON(filepath.Join(w.o.Directory, journal.ResultFile), w.result),
+	}
+	if err := errors.Join(errs...); err != nil {
+		w.result.Passed = false
+		return fmt.Errorf("%w: %w", ErrRun, err)
+	}
+	return nil
+}

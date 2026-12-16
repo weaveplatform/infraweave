@@ -164,6 +164,7 @@ func TestUnitControlsFailNamingTheFirstFailedControl(t *testing.T) {
 		}},
 		{ControlResumed, func(f Fakes, _ *controlsRunner) { persistently(f.Providers["azure"], "Owned") }},
 		{ControlLeftBehind, func(f Fakes, _ *controlsRunner) { persistently(f.Providers["aws"], "Owned") }},
+		{ControlWholeRun, func(f Fakes, _ *controlsRunner) { f.Providers["aws"].Unavailable("VerifyIdentity") }},
 	} {
 		t.Run(tc.control, func(t *testing.T) {
 			c, runner := newControls(t)

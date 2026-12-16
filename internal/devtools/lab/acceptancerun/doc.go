@@ -31,6 +31,12 @@
 // follows a failure and Down every exit once Up provisioned anything;
 // result.json records the outcome.
 //
+// Lab.Profile is the part of Lab.Run that runs one capability profile
+// against a manifest already written: Build, the go test and the census
+// checks, recorded in the result it is given. A platform that runs
+// several capability profiles on one deployment runs each through it,
+// with the selection and dimension selections Options carries.
+//
 // # Input and output
 //
 // Build reads nothing. Lab.Run runs git, go list and go test through a

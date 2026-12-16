@@ -72,7 +72,7 @@ func (l Lab) Run(ctx context.Context, p testinfrastructure.Provisioner, o Option
 		if err != nil {
 			return fmt.Errorf("up on %s: %w", r.Platform, err)
 		}
-		return l.scenarios(ctx, p, r, j, o, &result)
+		return l.profiles(ctx, p, r, j, o, &result)
 	}()
 	if err != nil {
 		result.Error = err.Error()
@@ -99,10 +99,10 @@ func (l Lab) Run(ctx context.Context, p testinfrastructure.Provisioner, o Option
 	return result, err
 }
 
-// scenarios hands the scenarios the deployment of j and runs them, then
-// finishes the run on a platform that is a Finisher, before the census of
-// its cucumber report is checked.
-func (l Lab) scenarios(ctx context.Context, p testinfrastructure.Provisioner, r testinfrastructure.Run, j journal.Deployment, o Options, result *journal.Result) error {
+// profiles hands the capability profile the deployment of j and runs
+// its Go test and census, finishing the run on a platform that is a
+// Finisher before the census is checked.
+func (l Lab) profiles(ctx context.Context, p testinfrastructure.Provisioner, r testinfrastructure.Run, j journal.Deployment, o Options, result *journal.Result) error {
 	d, err := p.Attach(ctx, r, j)
 	if err != nil {
 		return fmt.Errorf("attach: %w", err)
@@ -113,6 +113,28 @@ func (l Lab) scenarios(ctx context.Context, p testinfrastructure.Provisioner, r 
 			return fmt.Errorf("attach: %w", err)
 		}
 	}
+	var finish func() error
+	if f, ok := p.(testinfrastructure.Finisher); ok {
+		finish = func() error {
+			if err := f.Finish(ctx, r); err != nil {
+				return fmt.Errorf("finish on %s: %w", r.Platform, err)
+			}
+			return nil
+		}
+	}
+	return l.profile(ctx, o, result, finish)
+}
+
+// Profile runs one capability profile's Go test against the deployment
+// o.Manifest names, into o.Directory, and checks the census of its
+// cucumber report, recording the run and the census in result. A
+// platform that runs several capability profiles on one deployment runs
+// each through Profile.
+func (l Lab) Profile(ctx context.Context, o Options, result *journal.Result) error {
+	return l.profile(ctx, o, result, nil)
+}
+
+func (l Lab) profile(ctx context.Context, o Options, result *journal.Result, finish func() error) error {
 	inv, err := Build(o)
 	if err != nil {
 		return err
@@ -128,9 +150,9 @@ func (l Lab) scenarios(ctx context.Context, p testinfrastructure.Provisioner, r 
 	if err := l.test(ctx, inv, o); err != nil {
 		return err
 	}
-	if f, ok := p.(testinfrastructure.Finisher); ok {
-		if err := f.Finish(ctx, r); err != nil {
-			return fmt.Errorf("finish on %s: %w", r.Platform, err)
+	if finish != nil {
+		if err := finish(); err != nil {
+			return err
 		}
 	}
 	if inv.Cucumber == "" {

@@ -814,8 +814,11 @@ infraweave-lab unit --packages './internal/devtools/... ./pkg/sdk'
 `run --hosting-environment <hosting-environment> --capability-profile
 <capability-profile>` runs one capability profile and fails unless it
 passes. Without `--hosting-environment` it fails listing the hosting
-environments, and without `--capability-profile` the hosting environment's
-capability profiles.
+environments, and without `--capability-profile` on `local-machine` the
+hosting environment's capability profiles. On a cloud hosting environment
+(`aws`, `azure`, `gcp`) without `--capability-profile`, `run` runs the
+whole hosting environment on one deployment, as
+[below](#a-whole-cloud-hosting-environment) describes.
 
 - A capability profile of gherkin feature scenarios on
   `local-testcontainers` runs `TestAccFeatures`. `--parallel-job-partition`
@@ -872,6 +875,42 @@ gherkin feature scenarios pass offboards, stops the server and copies its covera
 `coverage/server`; [deployed-server-journeys](deployed-server-journeys.md) has the
 details.
 
+#### A whole cloud hosting environment
+
+`run --hosting-environment <cloud>` without `--capability-profile` runs
+every capability profile the hosting environment's `environment.yaml`
+lists under `managedCloudPlatform.capabilityProfiles`, in that order, on
+one `managed-cloud-platform` deployment: Preflight with only those
+capability profiles' prerequisites, Up and Attach once, each capability
+profile's `TestE2EFeatures` against the shared `acceptance.json`, and
+Down once. `--capability-profile <name>` runs that one alone on a
+deployment of its own; a name the hosting environment does not list is
+refused before anything is provisioned.
+[One deployment, every capability profile](provisioned-test-infrastructure.md#one-deployment-every-capability-profile)
+has the sequence, the gates between capability profiles and what each
+failure costs.
+
+Each capability profile runs in `profiles/<name>/` of the run directory,
+with its own `coverage/`, `evidence/acceptance.log`,
+`evidence/cucumber.json` and `result.json`, and, when it failed, the
+deployment's diagnostics in its `evidence/`. Beside them:
+
+- `profiles.json` lists each capability profile:
+  `[{capabilityProfile, passed, skipped, error, result}]`, `result` its
+  `result.json` relative to the run directory;
+- `result.json` is the whole run's: one phase for each capability
+  profile, with its census, error or skip reason, the cleanup record or
+  its error, and `passed` only when every capability profile and the
+  teardown passed.
+
+`--summary` gets one line for each capability profile,
+`<hosting environment> · <capability profile>: passed`, `failed: <first
+line>` or `skipped: <reason>`, and one for the cleanup.
+`--worker-pool-cloud` narrows one capability profile's run and is refused
+without `--capability-profile`; the tool hands it to the capability
+profile's run unread. `--features` is refused on a cloud hosting
+environment: a cloud run's coverage is collected from the deployment.
+
 The variables `run` sets for the acceptance harness
 (`INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT`, `_TAGS`, `_FEATURES`, `_CUCUMBER`,
 `_OUT`, `_BINARY`, `INFRAWEAVE_LAB_MANIFEST` and `GOWORK`) replace the
@@ -880,7 +919,7 @@ inherited ones; the rest of the environment passes through.
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
 | `--all` | `run.all` | Turn Go's test cache off and shuffle go-acceptance-packages' tests: -count=1 -shuffle=on. A capability profile of gherkin feature scenarios always runs uncached, so it refuses --all. | true or false. | false: the cache replays every unchanged package. | in a local full run, as make accept ALL=1 and make gate do; never in CI. |
-| `--capability-profile` | `run.capability-profile` | Platform capability profile to select within the hosting environment: the base name of its file, such as policy-workflows. | a name capability-profile list prints for the hosting environment; a missing or unknown name fails, listing the hosting environment's capability profiles. | none; it is required. | always, with --hosting-environment. |
+| `--capability-profile` | `run.capability-profile` | Platform capability profile to select within the hosting environment: the base name of its file, such as policy-workflows. | a name capability-profile list prints for the hosting environment; a missing or unknown name fails, listing the hosting environment's capability profiles. | none; on a cloud hosting environment every capability profile its managed cloud platform lists runs on one deployment; elsewhere it is required. | always on local-machine; on a cloud hosting environment, to run one capability profile alone on a deployment of its own. |
 | `--cloud-inputs` | `run.cloud-inputs` | Private inputs file of each cloud a run on managed-cloud-platform uses: its identifiers and the variables of its worker cluster, worker pool deployment and, on the hosting cloud, hosting deployment roots. | <cloud>=<absolute path>, repeated or comma separated, once for each of the hosting environment's worker pool clouds; each file readable by its owner alone, as docs/testing/provisioned-test-infrastructure.md describes. | none; any other provisioned test infrastructure refuses it. | in the managed-cloud-platform workflow, naming the files it writes from the WORKERS_<CLOUD>_INPUTS secrets. |
 | `--directory` | `run.directory` | Run directory: the platform's records, the deployment manifest, the evidence and result.json, and the coverage of a run on any infrastructure but local-testcontainers. | a new or empty directory. One with anything in it is refused, so an earlier run is never adopted. | `test/acceptance/out/lab/<hosting-environment>/<capability-profile>` in the repository, emptied first. | in CI, to place the run under the runner's temporary directory; locally, to keep two runs' records side by side. | <!-- vocabulary:allow -->
 | `--docker` | `run.docker` | Docker CLI the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires it to reach a daemon. | a path, or a name looked up on the PATH. | docker on the PATH. | when the Docker CLI is not on your PATH. |
@@ -897,10 +936,11 @@ inherited ones; the rest of the environment passes through.
 | `--run-state-role` | `run.run-state-role` | IAM role the S3 run-state store and each stage's S3 backend assume from the run's credentials; a file:// store ignores it. | an IAM role ARN, such as WORKERS_AWS_RUN_STATE_ROLE's. | none; the run's own credentials reach the bucket. | in CI, where only the run-state role reaches the bucket's runs/ prefix. |
 | `--server-image` | `run.server-image` | Server image the hosting deployment runs. | an image reference pinned by @sha256. | none; any other provisioned test infrastructure refuses it. | with --cloud-inputs, naming the image the run tests. |
 | `--stress` | `run.stress` | Host stress the acceptance run applies, as INFRAWEAVE_ACCEPT_STRESS. | `--stress=<list>` of `refuse=<share of signed uploads the object store refuses, 0 to 1>`, `latency=<delay on each object store request>` and `cpus=<CPUs for each run container>`, each optional; --stress alone is refuse=0.2,latency=500ms,cpus=0.5, make accept-stress's default. | none; INFRAWEAVE_ACCEPT_STRESS from the environment, if set, applies. | to reproduce the weekly stress run, or a timing failure on a busy host. |
-| `--summary` | `run.summary` | File to append the run's outcome to, as one Markdown line: passed, failed with what failed, or skipped with why. | a path; the file is created when it does not exist. | none; no summary is written. | in CI, naming $GITHUB_STEP_SUMMARY. |
+| `--summary` | `run.summary` | File to append the run's outcome to, as one Markdown line: passed, failed with what failed, or skipped with why; a whole cloud run writes one such line for each capability profile and one for its cleanup. | a path; the file is created when it does not exist. | none; no summary is written. | in CI, naming $GITHUB_STEP_SUMMARY. |
 | `--tags` | `run.tags` | Cucumber tag expression that narrows the capability profile's gherkin feature scenarios: the run takes those that match both the capability profile's tag expression and this one. | a tag expression, such as '@case:success and not @vcs'. | INFRAWEAVE_ACCEPT_TAGS from the environment, or no narrowing. | to run a few gherkin feature scenarios of a capability profile while you work on them. |
 | `--terraform` | `run.terraform` | Terraform executable the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires the release test/deps pins, and fails naming both versions when it differs. | a path, or a name looked up on the PATH. | terraform on the PATH. | when the terraform on your PATH is not the pinned release. |
 | `--version-control-provider` | `run.version-control-provider` | Version control provider a run on hosted-vcs-providers reaches; other infrastructures ignore it. | github, gitlab, bitbucket-cloud, azure-devops, bitbucket-data-center, as each provider's @version-control-provider: tag names it. | none; a run on hosted-vcs-providers fails without it. | with --capability-profile vcs-provider-integration, once for each provider, as vcs-provider-integration.yml's matrix does. |
+| `--worker-pool-cloud` | `run.worker-pool-cloud` | Worker pool cloud dimension a cloud capability profile's run narrows to, handed to the capability profile's run unread by the tool. | aws, azure or gcp, repeated or comma separated. | none; the capability profile's run takes every worker pool cloud. | with --capability-profile on a cloud hosting environment; without it the flag is refused. |
 | `--worker-artifacts` | `run.worker-artifacts` | Published worker-artifacts.json whose images and chart the worker pool deployments install. | a path to worker-artifacts.json of schema 1, every image pinned by @sha256 and its chart an oci:// reference. | none; any other provisioned test infrastructure refuses it. | with --cloud-inputs, naming the file worker-artifacts.yml published. |
 
 ```sh
@@ -1262,7 +1302,12 @@ requires, in order:
    `runs/<owner>/` gone;
 6. a resource put back into the fake cloud under the
    owner's label makes a further Down fail, its readback inventory naming
-   it `present`.
+   it `present`;
+7. a whole run of two capability profiles on a third deployment, the
+   catalogue's first and a stand-in, with a stand-in `go test` that fails
+   the first, records the first failed and the second passed, each with
+   its own `result.json`, and tears down once, leaving nothing on any
+   cloud or in the store.
 
 Each hosting environment's cleanup bound is lowered to two minutes, and
 the last control's to fifteen seconds, since a readback waits out its
@@ -2303,6 +2348,7 @@ and default.
 | `run.run-state` | `--run-state` | `INFRAWEAVE_LAB_RUN_RUN_STATE` | `down`, `run`, `up` |
 | `run.run-state-role` | `--run-state-role` | `INFRAWEAVE_LAB_RUN_RUN_STATE_ROLE` | `down`, `run`, `up` |
 | `run.run-state-region` | `--run-state-region` | `INFRAWEAVE_LAB_RUN_RUN_STATE_REGION` | `down`, `run`, `up` |
+| `run.worker-pool-cloud` | `--worker-pool-cloud` | `INFRAWEAVE_LAB_RUN_WORKER_POOL_CLOUD` | `run` |
 | `run.owner` | `--owner` | `INFRAWEAVE_LAB_RUN_OWNER` | `down` |
 | `tunnel.destination` | `--destination` | `INFRAWEAVE_LAB_TUNNEL_DESTINATION` | `tunnel install` |
 | `tunnel.binary` | `--binary` | `INFRAWEAVE_LAB_TUNNEL_BINARY` | `tunnel run` |
