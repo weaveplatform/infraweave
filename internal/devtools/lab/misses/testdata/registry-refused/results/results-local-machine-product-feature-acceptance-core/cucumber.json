@@ -1,0 +1,117 @@
+[
+  {
+    "uri": "features/api/updates.feature",
+    "id": "a-put-replaces-an-entity-and-a-patch-changes-what-it-names",
+    "keyword": "Feature",
+    "name": "A PUT replaces an entity and a PATCH changes what it names",
+    "line": 2,
+    "tags": [{"name": "@postgres", "line": 1}],
+    "elements": [
+      {
+        "id": "a-put-replaces-an-entity-and-a-patch-changes-what-it-names;on-a-stack,-a-patch-keeps-what-it-leaves-out-and-a-put-resets-it",
+        "keyword": "Scenario",
+        "name": "On a stack, a PATCH keeps what it leaves out and a PUT resets it",
+        "line": 18,
+        "type": "scenario",
+        "tags": [{"name": "@postgres", "line": 1}, {"name": "@op:stackPatch", "line": 17}],
+        "steps": [
+          {
+            "keyword": "Given ",
+            "name": "two infraweave servers, A and B, on one database",
+            "line": 14,
+            "match": {"location": "replicas.go:29"},
+            "result": {
+              "status": "failed",
+              "error_message": "@postgres: run postgres: generic container: create container: Error response from daemon: authentication required - incorrect username or password",
+              "duration": 904373
+            }
+          },
+          {
+            "keyword": "And ",
+            "name": "the accountAdmin key is exchanged through A for token \"h\"",
+            "line": 15,
+            "match": {"location": "sessions.go:35"},
+            "result": {"status": "skipped"}
+          },
+          {
+            "keyword": "When ",
+            "name": "token \"h\" sends \"PATCH /api/v1/stacks/infra\" with '{\"branch\":\"dev\"}' through B",
+            "line": 20,
+            "match": {"location": "answers.go:24"},
+            "result": {"status": "skipped"}
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "uri": "features/selftest/harness.feature",
+    "id": "acceptance-harness",
+    "keyword": "Feature",
+    "name": "Acceptance harness",
+    "line": 1,
+    "elements": [
+      {
+        "id": "acceptance-harness;an-@objectstore-scenario-gets-the-shared-object-store",
+        "keyword": "Scenario",
+        "name": "An @objectstore scenario gets the shared object store",
+        "line": 24,
+        "type": "scenario",
+        "tags": [{"name": "@objectstore", "line": 23}],
+        "steps": [
+          {
+            "keyword": "Given ",
+            "name": "the shared object store",
+            "line": 25,
+            "match": {"location": "harness.go:50"},
+            "result": {
+              "status": "failed",
+              "error_message": "@objectstore: generic container: create container: Error response from daemon: error from registry: failed to resolve reference \"registry.example/rustfs/rustfs@sha256:<digest>\": failed to authorize: failed to fetch oauth token: unexpected status from POST request to https://registry.example/token: 429 Too Many Requests"
+            }
+          },
+          {
+            "keyword": "Then ",
+            "name": "its health endpoint answers 200",
+            "line": 26,
+            "match": {"location": "harness.go:51"},
+            "result": {"status": "skipped"}
+          }
+        ]
+      },
+      {
+        "id": "acceptance-harness;a-failed-scenario-leaves-its-evidence",
+        "keyword": "Scenario",
+        "name": "A failed scenario leaves its evidence",
+        "line": 77,
+        "type": "scenario",
+        "tags": [{"name": "@postgres", "line": 76}],
+        "steps": [
+          {
+            "keyword": "When ",
+            "name": "the suite runs them nested",
+            "line": 79,
+            "match": {"location": "processonly.go:24"},
+            "result": {"status": "passed"}
+          },
+          {
+            "keyword": "And ",
+            "name": "it left \"server.stdout\" in the evidence of \"A scenario that fails on purpose\"",
+            "line": 81,
+            "match": {"location": "harness.go:58"},
+            "result": {
+              "status": "failed",
+              "error_message": "step failed: no evidence /tmp/infraweave-accept-0/out/a-scenario-that-fails-on-purpose/server.stdout (stat /tmp/infraweave-accept-0/out/a-scenario-that-fails-on-purpose/server.stdout: no such file or directory):\nFeature: A scenario that fails\n\n  Scenario: A scenario that fails on purpose # test/acceptance/testdata/harness/fail/harness_fail.feature:4\n    Given a running infraweave server        # served.go:22 -> *servedSteps\n    \u001b[1;31m@postgres: run postgres: generic container: create container: Error response from daemon: error from registry: failed to resolve reference \"registry.example/library/postgres@sha256:<digest>\": failed to authorize: failed to fetch oauth token: unexpected status from POST request to https://registry.example/token: 429 Too Many Requests\u001b[0m\n    Then the scenario fails on purpose       # harness.go:59 -> *harnessSteps\n\n1 scenarios (1 failed)\n2 steps (1 failed, 1 skipped)\n--- FAIL: TestAccFeatures (0.23s)\nFAIL"
+            }
+          },
+          {
+            "keyword": "And ",
+            "name": "it left \"config.yaml\" in the evidence of \"A scenario that fails on purpose\"",
+            "line": 82,
+            "match": {"location": "harness.go:58"},
+            "result": {"status": "skipped"}
+          }
+        ]
+      }
+    ]
+  }
+]

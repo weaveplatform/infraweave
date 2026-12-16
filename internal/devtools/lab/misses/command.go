@@ -34,11 +34,14 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 		Short: "Confirm the pull request's failed features that fail on its base too",
 		Long: "misses reads a pull request's results, a directory per job holding the\n" +
 			"capability profiles' cucumber.json and result.json, and the reruns of its\n" +
-			"failed features on its base, laid out alike. A feature that failed on the pull\n" +
-			"request and on the base is a confirmed miss: an earlier change broke it while no\n" +
-			"plan selected it, and main is red. Each is a bug in the selector, which is fixed\n" +
-			"in the selector's code. --output writes the confirmed misses as JSON for the\n" +
-			"selector-miss issue. It prints the report as Markdown for the job summary, exits\n" +
+			"failed features on its base, laid out alike. A feature that failed the same way\n" +
+			"on the pull request and on the base, in the same scenario and the same step of\n" +
+			"its own past setup, is a confirmed miss: an earlier change broke it while no plan\n" +
+			"selected it, and main is red. Each is a bug in the selector, which is fixed in\n" +
+			"the selector's code. A feature that failed on the base in setup, a Before hook or\n" +
+			"a dependency the Docker daemon would not start, or in another step, is listed as\n" +
+			"not confirmed and is no miss. --output writes the confirmed misses alone as JSON\n" +
+			"for the selector-miss issue. It prints the report as Markdown for the job summary, exits\n" +
 			"0 whatever failed, and 1 only when it cannot read the results or the base.\n\n" +
 			"misses rerun lists the runs the base needs.",
 		Example: "  # The pull request's results in results/ and the base's reruns in base/\n" +
