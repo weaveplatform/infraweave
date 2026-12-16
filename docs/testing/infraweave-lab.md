@@ -514,6 +514,7 @@ absence again.
 | [`gocache age`](#infraweave-lab-gocache-age) | sets every Go cache entry's time two hours back | no | no | no |
 | [`gocache pack`](#infraweave-lab-gocache-pack) | archives the Go cache entries a job used or wrote | no | no | no |
 | [`gocache unpack`](#infraweave-lab-gocache-unpack) | writes archived entries into a Go cache | no | no | no |
+| [`gocache wait`](#infraweave-lab-gocache-wait) | waits, within a bound, for `main`'s publish run of a commit to save its go caches | no | no | the GitHub API, for the publish run |
 | [`issue`](#infraweave-lab-issue) | opens or comments on the issue that tracks a scheduled job's failures | no | no | `gh`, for the issue |
 
 Every command exits 0 when it succeeds and 1 when it fails, after printing
@@ -2084,7 +2085,9 @@ requests restore. Go sets an entry's time to the time of use only when the
 time is more than an hour old, and trims an entry unused for five days; an
 entry restored minutes after `main` saved it would keep its time through
 its use and be left out of the pack, so `age` sets every entry two hours
-back.
+back. A pull request's jobs restore the cache of the commit their
+checkout merges into, which the Publish workflow saves minutes after that
+commit lands; `wait` waits for it in the `plan` job.
 
 ```sh
 infraweave-lab gocache --help
@@ -2142,6 +2145,34 @@ Go names an entry by its content's hash.
 
 ```sh
 infraweave-lab gocache unpack --directory "$(go env GOCACHE)" packs/*/go-cache.tar.zst
+```
+
+#### `infraweave-lab gocache wait`
+
+`gocache wait --commit <merge base> --systems <JSON list>` waits for the
+Publish workflow's run on the push of `--commit` to `main`
+(`selection-maps.yml`) to end its `Publish Go's go cache (<os>)` job of
+each of `--systems`, so the jobs that restore afterwards restore that
+commit's own cache. It reads the run and its jobs every minute through
+the Actions API and stops 25 minutes after the run started
+(`gocache.PublishBound`): the go cache jobs of six publish runs ended 11
+to 20 minutes after their start. It does not wait when no publish run of
+the commit exists or is queued, when the run's cache jobs were skipped
+because the landed run packed no cache, when the run ended without them,
+or when the bound has passed. The FIPS cache's job is not waited for. It
+prints one Markdown line saying which and how long it waited, and a line
+to standard error each time what the run shows changes. A read of GitHub
+that fails prints a warning and exits 0: the jobs then restore the newest
+older cache, as with no publish run. It reads `GH_TOKEN`, a token with
+`actions: read`, `GH_REPO` and `GITHUB_API_URL`.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--commit` | `gocache.commit` | Main commit whose publish run to wait for. | a full 40-character commit hash. | none; the command refuses to run without it. | always; the gate's plan job passes the commit its checkout merges into. |
+| `--systems` | `gocache.systems` | Runner systems whose go cache to wait for. | a JSON list of runner labels, as the plan's unit-systems output prints it. | none; the command refuses to run without it. | always; the systems the unit jobs run on. |
+
+```sh
+infraweave-lab gocache wait --commit "$MERGE_BASE" --systems '["ubuntu-latest","windows-latest"]'
 ```
 
 ### `infraweave-lab issue`
@@ -2281,6 +2312,8 @@ and default.
 | `gocache.directory` | `--directory` | `INFRAWEAVE_LAB_GOCACHE_DIRECTORY` | `gocache age`, `gocache pack`, `gocache unpack` |
 | `gocache.since` | `--since` | `INFRAWEAVE_LAB_GOCACHE_SINCE` | `gocache pack` |
 | `gocache.output` | `--output`, `-o` | `INFRAWEAVE_LAB_GOCACHE_OUTPUT` | `gocache pack` |
+| `gocache.commit` | `--commit` | `INFRAWEAVE_LAB_GOCACHE_COMMIT` | `gocache wait` |
+| `gocache.systems` | `--systems` | `INFRAWEAVE_LAB_GOCACHE_SYSTEMS` | `gocache wait` |
 | `issue.title` | `--title` | `INFRAWEAVE_LAB_ISSUE_TITLE` | `issue` |
 | `issue.result` | `--result` | `INFRAWEAVE_LAB_ISSUE_RESULT` | `issue` |
 | `reap.cloud-identifiers` | `--cloud-identifiers` | `INFRAWEAVE_LAB_REAP_CLOUD_IDENTIFIERS` | `reap` |

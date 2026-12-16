@@ -15,9 +15,24 @@ import (
 // ErrWorkflow is returned for a workflow file that does not parse.
 var ErrWorkflow = errors.New("workflow")
 
-// Workflows are the workflow files of .github/workflows, by file name.
+// Workflows are the workflow files of .github/workflows, by file name,
+// and the local actions they use.
 type Workflows struct {
 	Files []*Workflow
+	// Actions are the composite actions of .github/actions, by the uses a
+	// workflow names them with, such as ./.github/actions/go-cache;
+	// LoadActions fills them.
+	Actions map[string]*Action
+}
+
+// Action is a composite action's metadata, its expressions as the file
+// writes them.
+type Action struct {
+	// Uses is how a workflow names the action.
+	Uses string
+	// Inputs are the action's inputs, each with its default.
+	Inputs map[string]string
+	Steps  []Step
 }
 
 // Workflow is one workflow file.
@@ -79,17 +94,27 @@ type rawJob struct {
 	Permissions     yaml.Node         `yaml:"permissions"`
 	Environment     yaml.Node         `yaml:"environment"`
 	Env             map[string]string `yaml:"env"`
-	Steps           []struct {
-		ID              string            `yaml:"id"`
-		Name            string            `yaml:"name"`
-		Uses            string            `yaml:"uses"`
-		Run             string            `yaml:"run"`
-		If              string            `yaml:"if"`
-		Shell           string            `yaml:"shell"`
-		ContinueOnError string            `yaml:"continue-on-error"` //nolint:tagliatelle // GitHub Actions field
-		With            map[string]string `yaml:"with"`
-		Env             map[string]string `yaml:"env"`
-	} `yaml:"steps"`
+	Steps           []rawStep         `yaml:"steps"`
+}
+
+// rawStep is a step of a job or of a composite action as YAML decodes it.
+type rawStep struct {
+	ID              string            `yaml:"id"`
+	Name            string            `yaml:"name"`
+	Uses            string            `yaml:"uses"`
+	Run             string            `yaml:"run"`
+	If              string            `yaml:"if"`
+	Shell           string            `yaml:"shell"`
+	ContinueOnError string            `yaml:"continue-on-error"` //nolint:tagliatelle // GitHub Actions field
+	With            map[string]string `yaml:"with"`
+	Env             map[string]string `yaml:"env"`
+}
+
+func (s rawStep) step() Step {
+	return Step{
+		ID: s.ID, Name: s.Name, Uses: s.Uses, Run: strings.ReplaceAll(s.Run, "\r\n", "\n"), If: s.If, Shell: s.Shell,
+		ContinueOnError: s.ContinueOnError, With: s.With, Env: s.Env,
+	}
 }
 
 // Load parses every *.yml at the root of fsys, the workflows directory,
@@ -112,6 +137,43 @@ func Load(fsys fs.FS) (*Workflows, error) {
 		w.Files = append(w.Files, wf)
 	}
 	return w, nil
+}
+
+// LoadActions parses each composite action of fsys, the repository's
+// .github/actions, whose action.yml is one directory below its root, into
+// w.Actions. A file that does not parse fails the load, naming it.
+func (w *Workflows) LoadActions(fsys fs.FS) error {
+	names, err := fs.Glob(fsys, "*/action.yml")
+	if err != nil {
+		return fmt.Errorf("%w: list the actions: %w", ErrWorkflow, err)
+	}
+	w.Actions = map[string]*Action{}
+	for _, name := range names {
+		raw, err := fs.ReadFile(fsys, name)
+		if err != nil {
+			return fmt.Errorf("%w: read %s: %w", ErrWorkflow, name, err)
+		}
+		var doc struct {
+			Inputs map[string]struct {
+				Default string `yaml:"default"`
+			} `yaml:"inputs"`
+			Runs struct {
+				Steps []rawStep `yaml:"steps"`
+			} `yaml:"runs"`
+		}
+		if err := yaml.Unmarshal(raw, &doc); err != nil {
+			return fmt.Errorf("%w: %s: %w", ErrWorkflow, name, err)
+		}
+		a := &Action{Uses: "./.github/actions/" + path.Dir(name), Inputs: map[string]string{}}
+		for k, in := range doc.Inputs {
+			a.Inputs[k] = in.Default
+		}
+		for _, s := range doc.Runs.Steps {
+			a.Steps = append(a.Steps, s.step())
+		}
+		w.Actions[a.Uses] = a
+	}
+	return nil
 }
 
 func parse(name string, raw []byte) (*Workflow, error) {
@@ -146,10 +208,7 @@ func parse(name string, raw []byte) (*Workflow, error) {
 			}
 		}
 		for _, s := range r.Steps {
-			j.Steps = append(j.Steps, Step{
-				ID: s.ID, Name: s.Name, Uses: s.Uses, Run: strings.ReplaceAll(s.Run, "\r\n", "\n"), If: s.If, Shell: s.Shell,
-				ContinueOnError: s.ContinueOnError, With: s.With, Env: s.Env,
-			})
+			j.Steps = append(j.Steps, s.step())
 		}
 		wf.Jobs = append(wf.Jobs, j)
 	}

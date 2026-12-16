@@ -1,8 +1,12 @@
 package gocache
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -17,15 +21,29 @@ type Settings struct {
 	Since string `mapstructure:"since"`
 	// Output is the archive gocache pack writes.
 	Output string `mapstructure:"output"`
+	// Commit is the main commit whose publish run gocache wait waits for.
+	Commit string `mapstructure:"commit"`
+	// Systems is the JSON list of runner systems whose go cache gocache
+	// wait waits for, as the plan's unit-systems output prints it.
+	Systems string `mapstructure:"systems"`
 }
 
 // ErrSettings is returned when a gocache subcommand lacks a setting it
 // needs.
 var ErrSettings = errors.New("gocache")
 
-// NewCommand returns gocache with its age, pack and unpack subcommands;
-// load reads their settings and now is the time.
-func NewCommand(load func(*cobra.Command) (Settings, error), now func() time.Time) *cobra.Command {
+// Tools are what the gocache commands read besides their settings: the
+// time, the pause between two reads of a publish run, and the environment,
+// which holds wait's GitHub token, repository and API URL.
+type Tools struct {
+	Now    func() time.Time
+	Sleep  func(context.Context, time.Duration) error
+	Getenv func(string) string
+}
+
+// NewCommand returns gocache with its age, pack, unpack and wait
+// subcommands; load reads their settings.
+func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "gocache",
 		Short: "Pack what a job used of Go's build and test cache, for main to publish",
@@ -35,7 +53,8 @@ func NewCommand(load func(*cobra.Command) (Settings, error), now func() time.Tim
 			"packs the entries it used or wrote into an artifact at its end, and the push to\n" +
 			"main unpacks the landed run's artifacts on each system and saves them as main's\n" +
 			"cache. Go marks an entry used only when its time is more than an hour old, which\n" +
-			"age makes every entry's.",
+			"age makes every entry's. A pull request's jobs restore the cache of the commit\n" +
+			"their checkout merges into, which wait waits for while its publish runs.",
 		Example: "  # After restoring main's cache\n" +
 			"  echo \"INFRAWEAVE_LAB_GOCACHE_SINCE=$(infraweave-lab gocache age --directory \"$(go env GOCACHE)\")\" >> \"$GITHUB_ENV\"\n" +
 			"  # At the job's end\n" +
@@ -43,8 +62,75 @@ func NewCommand(load func(*cobra.Command) (Settings, error), now func() time.Tim
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(newAge(load, now), newPack(load), newUnpack(load, now))
+	cmd.AddCommand(newAge(load, t.Now), newPack(load), newUnpack(load, t.Now), newWait(load, t))
 	return cmd
+}
+
+// commitHash is a full commit hash, as the go-cache action's key ends.
+var commitHash = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+func newWait(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Command {
+	wait := &cobra.Command{
+		Use:   "wait --commit <merge base> --systems <JSON list>",
+		Short: "Wait, within a bound, for main's publish run of a commit to save its go caches",
+		Long: "wait waits for the publish run, " + PublishWorkflow + " on the push of --commit to main, to\n" +
+			"end its go cache job of each of --systems, so the jobs that restore afterwards\n" +
+			"restore that commit's own cache. It reads the run and its jobs every\n" +
+			PollInterval.String() + " and stops " + PublishBound.String() + " after the run started. It does not wait when\n" +
+			"no publish run of the commit exists or is queued, when the run's cache jobs\n" +
+			"were skipped because the landed run packed no cache, when the run ended\n" +
+			"without them, or when the bound has passed. It prints one Markdown line\n" +
+			"saying which, and how long it waited, for the job summary, and a line to\n" +
+			"standard error each time what the run shows changes. A read of GitHub that\n" +
+			"fails ends the wait with a warning and exit 0: the jobs then restore the\n" +
+			"newest older cache, as they would with no publish run. It reads GH_TOKEN, a\n" +
+			"token with actions: read, GH_REPO, owner/name, and GITHUB_API_URL, which\n" +
+			"defaults to api.github.com.",
+		Example: "  infraweave-lab gocache wait --commit \"$MERGE_BASE\" --systems '[\"ubuntu-latest\",\"windows-latest\"]'",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := load(cmd)
+			if err != nil {
+				return err
+			}
+			if !commitHash.MatchString(s.Commit) {
+				return fmt.Errorf("%w: --commit %q is not a full commit hash", ErrSettings, s.Commit)
+			}
+			var systems []string
+			if err := json.Unmarshal([]byte(s.Systems), &systems); err != nil || len(systems) == 0 || slices.Contains(systems, "") {
+				return fmt.Errorf("%w: --systems %q is not a JSON list of runner systems", ErrSettings, s.Systems)
+			}
+			token := t.Getenv("GH_TOKEN")
+			if token == "" {
+				return fmt.Errorf("%w: GH_TOKEN is unset; wait reads the publish run with it", ErrSettings)
+			}
+			a, err := NewActions(token, t.Getenv("GH_REPO"), t.Getenv("GITHUB_API_URL"))
+			if err != nil {
+				return err
+			}
+			w := Waiter{Actions: a, Now: t.Now, Sleep: t.Sleep, Progress: cmd.ErrOrStderr()}
+			r, err := w.Wait(cmd.Context(), s.Commit, systems)
+			switch {
+			case err != nil && cmd.Context().Err() != nil:
+				return err
+			case err != nil:
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "::warning title=gocache wait::%v\n", err)
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Go cache wait: the publish run of %s could not be read, so the jobs restore as without one: %v.\n", s.Commit, err)
+				return err //nolint:wrapcheck // a write to standard output
+			}
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), r)
+			return err //nolint:wrapcheck // a write to standard output
+		},
+	}
+	wait.Flags().String("commit", "", "Main commit whose publish run to wait for.\n"+
+		"Values: a full 40-character commit hash.\n"+
+		"Default: none; the command refuses to run without it.\n"+
+		"When: always; the gate's plan job passes the commit its checkout merges into.")
+	wait.Flags().String("systems", "", "Runner systems whose go cache to wait for.\n"+
+		"Values: a JSON list of runner labels, as the plan's unit-systems output prints it.\n"+
+		"Default: none; the command refuses to run without it.\n"+
+		"When: always; the systems the unit jobs run on.")
+	return wait
 }
 
 func directoryFlag(cmd *cobra.Command) {
