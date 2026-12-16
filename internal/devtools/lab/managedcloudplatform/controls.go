@@ -134,6 +134,10 @@ type Controls struct {
 	// Break, when set, is called with the hosting environment's fakes
 	// before the control it names runs.
 	Break func(control string, f Fakes)
+
+	// secrets generates each deployment's credentials; nil is
+	// generateSecrets.
+	secrets func(directory string) (Secrets, error)
 }
 
 // Run runs every hosting environment's controls in order, each
@@ -455,6 +459,7 @@ func (e *environmentControls) platform(cloudInputs []string) *Platform {
 		Terraform: e.Terraform, Docker: e.Docker,
 	}, e.registry, e.Root)
 	p.Commands = e.Commands
+	p.secrets = e.secrets
 	p.Environment = func(string) (capabilityprofile.Environment, error) { return e.env, nil }
 	p.Tunnel, p.Client = e.tunnel, e.cert.client()
 	p.Resolver = staticResolver{}

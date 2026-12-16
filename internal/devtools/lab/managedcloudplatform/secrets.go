@@ -71,6 +71,20 @@ type DexCredentials struct {
 // deployment holds the hashes of the credentials it was applied with, and
 // new ones would never sign in to it.
 func generateSecrets(directory string) (Secrets, error) {
+	s, err := newSecrets()
+	if err != nil {
+		return Secrets{}, err
+	}
+	if err := writeSecrets(directory, s); err != nil {
+		return Secrets{}, err
+	}
+	return s, nil
+}
+
+// newSecrets generates and hashes the run's credentials without writing
+// them anywhere. The two hashes are the generation's cost: PBKDF2 and bcrypt
+// are deliberately slow, and slower again under the race detector.
+func newSecrets() (Secrets, error) {
 	s := Secrets{
 		Operator:   OperatorKey{ID: ulid.Make().String(), Secret: randomSecret()},
 		BreakGlass: BreakGlass{Login: onboard.BreakGlassLogin, Password: randomSecret()},
@@ -86,21 +100,27 @@ func generateSecrets(directory string) (Secrets, error) {
 	if s.IDP.UserPasswordBcrypt, err = hash(password.Bcrypt, s.IDP.UserPassword); err != nil {
 		return Secrets{}, err
 	}
+	return s, nil
+}
+
+// writeSecrets writes s to directory's SecretsFile, created new and
+// private, so a file already there is refused.
+func writeSecrets(directory string, s Secrets) error {
 	// A struct of strings always encodes.
 	raw, _ := json.Marshal(s) //nolint:gosec // the run's private secrets file
 	path := filepath.Join(directory, SecretsFile)
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the run's own directory
 	if err != nil {
-		return Secrets{}, fmt.Errorf("%w: %w", ErrSecrets, err)
+		return fmt.Errorf("%w: %w", ErrSecrets, err)
 	}
 	_, err = f.Write(raw)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		return Secrets{}, fmt.Errorf("%w: write %s: %w", ErrSecrets, SecretsFile, err)
+		return fmt.Errorf("%w: write %s: %w", ErrSecrets, SecretsFile, err)
 	}
-	return s, nil
+	return nil
 }
 
 // randomSecret is 32 random bytes in unpadded base64url.

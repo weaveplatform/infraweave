@@ -269,9 +269,31 @@ func (p *process) Done() <-chan struct{}                        { return p.done 
 func (p *process) Wait() error                                  { <-p.done; return p.err }
 func (p *process) Terminate(time.Duration, time.Duration) error { return nil }
 
+// sharedSecrets is the credentials of one real generation, hashed once per
+// test binary. The PBKDF2 and bcrypt work is the dominant cost of a hosting
+// under the race detector, and a test that asserts nothing about the hashes
+// gains nothing from repeating it.
+var sharedSecrets = sync.OnceValues(newSecrets)
+
+// reusedSecrets is generateSecrets with the credentials of sharedSecrets:
+// it writes them to directory's SecretsFile as generateSecrets does,
+// refusing a file already there. Platforms and controls built by the test
+// helpers use it; a test that asserts on the hashes drives generateSecrets.
+func reusedSecrets(directory string) (Secrets, error) {
+	s, err := sharedSecrets()
+	if err != nil {
+		return Secrets{}, err
+	}
+	if err := writeSecrets(directory, s); err != nil {
+		return Secrets{}, err
+	}
+	return s, nil
+}
+
 // platform is a Platform on the stand-ins, its waits shortened.
 func platform(h *host, s *standIn) *Platform {
 	return &Platform{
+		secrets: reusedSecrets,
 		// The stand-in Terraform never reads the services root.
 		Root: "/", Terraform: "terraform", Docker: "docker", Commands: h,
 		Environ: func() []string { return []string{"PATH=/bin", "DOCKER_HOST=unix:///var/run/docker.sock"} },
