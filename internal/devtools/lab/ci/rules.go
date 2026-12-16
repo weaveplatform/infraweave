@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/gocache"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/readmap"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -78,6 +81,9 @@ type config struct {
 	// so that a test job the regular expressions stop recognising fails
 	// rather than leaving its name unchecked.
 	testedWorkflows []string
+	// publishWorkflow is the workflow whose push runs save main's Go
+	// caches, which gocache wait reads.
+	publishWorkflow string
 	// exact are the paths and names other files and tools read from the
 	// gate's jobs, held exactly.
 	exact exactValues
@@ -152,7 +158,7 @@ func defaultConfig(c *capabilityprofile.Catalog) config {
 		catalog: c, gateJobs: plan.GateJobs, planOutputs: plan.OutputNames,
 		pullRequestWorkflows: pullRequestWorkflows, scheduleExempt: scheduleExempt,
 		handListed: handListed, unsettled: unsettledWorkflows, timingsWorkflows: []string{scheduledLocalWorkflow},
-		versionControlProviders: lab.VersionControlProviders(), testedWorkflows: testedWorkflows, exact: gateExact,
+		versionControlProviders: lab.VersionControlProviders(), testedWorkflows: testedWorkflows, exact: gateExact, publishWorkflow: gocache.PublishWorkflow,
 	}
 }
 
@@ -276,6 +282,9 @@ const (
 	matrixShard                = "${{ matrix.shard }}"
 	passedCondition            = "${{ !cancelled() && !contains(needs.*.result, 'failure') }}" //nolint:gosec // a GitHub Actions expression, not a credential
 	failedCondition            = "${{ !cancelled() && contains(needs.*.result, 'failure') }}"  //nolint:gosec // a GitHub Actions expression, not a credential
+	// missesCondition is the miss report's: a failed job it needs, the
+	// plan, which it needs for the merge base, having passed.
+	missesCondition = "${{ !cancelled() && needs.plan.result == 'success' && contains(needs.*.result, 'failure') }}" //nolint:gosec // as above
 )
 
 var (
@@ -525,7 +534,8 @@ func literals(n *yaml.Node, key bool, fn func(string)) {
 var planOutputRef = regexp.MustCompile(`needs\.plan\.outputs\.([a-z0-9-]+)`)
 
 // outputsDeclared holds the plan job's outputs to the plan's: each one
-// the plan writes is declared from its step, and read by some job.
+// the plan writes is declared from its step, beside the merge base the
+// job's merge-base step names, and each is read by some job.
 func outputsDeclared(w *Workflows, cfg *config) []Finding {
 	var fs findings
 	g, _ := gate(w, &fs)
@@ -538,11 +548,17 @@ func outputsDeclared(w *Workflows, cfg *config) []Finding {
 		return fs
 	}
 	declared := slices.Sorted(mapKeys(p.Outputs))
-	want := slices.Sorted(slices.Values(cfg.planOutputs))
+	want := slices.Sorted(slices.Values(append(slices.Clone(cfg.planOutputs), mergeBaseOutput)))
 	if !slices.Equal(declared, want) {
-		fs.add(g.File, p.ID, "the plan job declares outputs %v, not the plan's %v", declared, want)
+		fs.add(g.File, p.ID, "the plan job declares outputs %v, not the plan's and %s, %v", declared, mergeBaseOutput, want)
 	}
 	for name, v := range p.Outputs {
+		if name == mergeBaseOutput {
+			if v != stepMergeBase {
+				fs.add(g.File, p.ID, "output %s is %q, not the merge-base step's %s", name, v, stepMergeBase)
+			}
+			continue
+		}
 		if v != "${{ steps.plan.outputs."+name+" }}" {
 			fs.add(g.File, p.ID, "output %s is %q, not the plan step's", name, v)
 		}
@@ -674,7 +690,7 @@ func planGated(w *Workflows, cfg *config) []Finding {
 	}
 	// A job outside the gate's list decides its own run only by the plan
 	// or by the results of the jobs it collects.
-	fixed := map[string]string{"misses": failedCondition, "timings": gateTimings}
+	fixed := map[string]string{"misses": missesCondition, "timings": gateTimings}
 	for _, j := range g.Jobs {
 		want, ok := fixed[j.ID]
 		switch {
@@ -829,6 +845,9 @@ func publishLanded(w *Workflows, cfg *config) []Finding {
 	if regexp.MustCompile(`selector-misses-`).MatchString(p.Raw) {
 		fs.add(p.File, "", "the publish workflow joins confirmed misses")
 	}
+	if p.File != cfg.publishWorkflow {
+		fs.add(p.File, "", "the publish workflow is %s; gocache wait reads the runs of %s", p.File, cfg.publishWorkflow)
+	}
 	publishesCaches(&fs, g, p)
 	return fs
 }
@@ -843,6 +862,9 @@ func publishesCaches(fs *findings, g, p *Workflow) {
 		return
 	}
 	cj := &p.Jobs[caches]
+	if cj.Name != gocache.CacheJobName {
+		fs.add(p.File, cj.ID, "the cache job is named %q; gocache wait reads its legs by %q", cj.Name, gocache.CacheJobName)
+	}
 	if got, want := savedSystems(cj), packedSystems(g); !slices.Equal(got, want) {
 		fs.add(p.File, cj.ID, "the publish workflow saves the Go caches of %v; the gate's jobs pack %v", got, want)
 	}
@@ -929,6 +951,7 @@ func matrixValues(m *yaml.Node, key string) []string {
 func goCache(w *Workflows, cfg *config) []Finding {
 	var fs findings
 	g, _ := gate(w, &fs)
+	keysOnTheMergeBase(&fs, w, g)
 	var goPackers []string
 	var goPackerIf string
 	for _, wf := range w.Files {
@@ -976,6 +999,110 @@ func goCache(w *Workflows, cfg *config) []Finding {
 		}
 	}
 	return fs
+}
+
+// The names by which a restore of main's Go cache says whose cache it is.
+const (
+	goCacheAction = "./.github/actions/go-cache"
+	// goCacheKey is the key go-cache restores the build and test cache
+	// under: the prefix publish saves under and the commit input. Any
+	// other commit, the pull request's recorded base among them, misses
+	// the cache the checkout merges into and restores the newest of the
+	// prefix in its place.
+	goCacheKey = "${{ steps.name.outputs.prefix }}${{ inputs.commit }}"
+	// mergeBaseOutput is the plan job's output naming the commit the
+	// checkout merges into, from its merge-base step.
+	mergeBaseOutput = "merge-base"
+	planMergeBase   = "${{ needs.plan.outputs." + mergeBaseOutput + " }}"
+	stepMergeBase   = "${{ steps.merge-base.outputs.commit }}"
+	// mergeBaseCommand is the merge-base step's: the first parent of the
+	// pull request's merge commit, GITHUB_SHA.
+	mergeBaseCommand = `commit=$(git rev-parse --verify 'HEAD^1')`
+	// ownCommit is the commit a workflow no pull request runs is on.
+	ownCommit = "${{ github.sha }}"
+	// planBudget is the plan job's own minutes, beside the wait's.
+	planBudget = 10
+)
+
+// waitCommand is the plan job's wait for the merge base's go cache.
+var waitCommand = regexp.MustCompile(`infraweave-lab"? gocache wait --commit "\$MERGE_BASE" --systems "\$SYSTEMS"`)
+
+// keysOnTheMergeBase holds every restore of main's build and test cache
+// to the commit the job tests: the go-cache action keys it by its commit
+// input alone, the gate's jobs pass the plan's merge-base output, the plan
+// job its merge-base step's, and a workflow no pull request runs the
+// commit it runs on. A key of another commit restores without a finding
+// in the run, only replaying less.
+func keysOnTheMergeBase(fs *findings, w *Workflows, g *Workflow) {
+	switch a := w.Actions[goCacheAction]; {
+	case a == nil:
+		fs.add(goCacheAction, "", "the go-cache action is not loaded, so its restore key goes unchecked")
+	case !slices.ContainsFunc(a.Steps, func(s Step) bool {
+		return strings.HasPrefix(s.Uses, "actions/cache/restore@") && s.With["path"] == "${{ steps.name.outputs.build }}" &&
+			s.With["key"] == goCacheKey && s.With["restore-keys"] == "${{ steps.name.outputs.prefix }}"
+	}):
+		fs.add(goCacheAction, "", "no step restores the build and test cache under %s, the newest of its prefix standing in", goCacheKey)
+	case a.Inputs["commit"] != "":
+		fs.add(goCacheAction, "", "the commit input defaults to %q, which a job naming no commit would restore", a.Inputs["commit"])
+	}
+	for _, wf := range w.Files {
+		for _, j := range wf.Jobs {
+			for _, s := range j.Steps {
+				if s.Uses != goCacheAction {
+					continue
+				}
+				commit := s.With["commit"]
+				switch {
+				case s.With["build"] == "false":
+					if commit != "" {
+						fs.add(wf.File, j.ID, "%s restores no build and test cache, yet names commit %q", j.ID, commit)
+					}
+				case wf != g:
+					if commit != ownCommit {
+						fs.add(wf.File, j.ID, "%s restores main's Go cache of %q, not of the commit it runs on, %s", j.ID, commit, ownCommit)
+					}
+				case j.ID == "plan":
+					if commit != stepMergeBase {
+						fs.add(wf.File, j.ID, "the plan job restores main's Go cache of %q, not of its merge-base step's %s", commit, stepMergeBase)
+					}
+				case commit != planMergeBase || !slices.Contains(j.Needs, "plan"):
+					fs.add(wf.File, j.ID, "%s restores main's Go cache of %q, not of the plan's merge base %s", j.ID, commit, planMergeBase)
+				}
+			}
+		}
+	}
+	if g != nil {
+		if p := g.Job("plan"); p != nil {
+			namesTheMergeBase(fs, g.File, p)
+		}
+	}
+}
+
+// namesTheMergeBase holds the plan job to naming the merge base before it
+// restores and to waiting, within the bound its timeout holds, for main's
+// publish of that commit's go cache when the unit jobs run.
+func namesTheMergeBase(fs *findings, file string, p *Job) {
+	named := slices.IndexFunc(p.Steps, func(s Step) bool { return s.ID == "merge-base" && strings.Contains(s.Run, mergeBaseCommand) })
+	restore := slices.IndexFunc(p.Steps, func(s Step) bool { return s.Uses == goCacheAction })
+	if named < 0 || restore >= 0 && restore < named {
+		fs.add(file, p.ID, "no step merge-base names the merge commit's first parent with %s before the plan job restores", mergeBaseCommand)
+	}
+	planned := slices.IndexFunc(p.Steps, func(s Step) bool { return s.ID == "plan" })
+	waits := slices.IndexFunc(p.Steps, func(s Step) bool {
+		return waitCommand.MatchString(s.Run) && s.If == "steps.plan.outputs."+plan.OutputGoTests+" == 'true'" &&
+			s.Env["MERGE_BASE"] == stepMergeBase && s.Env["SYSTEMS"] == "${{ steps.plan.outputs."+plan.OutputUnitSystems+" }}" &&
+			s.Env["GH_TOKEN"] == "${{ github.token }}"
+	})
+	if waits < 0 || waits < planned {
+		fs.add(file, p.ID, "no step after the plan waits, when the unit jobs run, for the go cache of the merge base on the unit jobs' systems")
+	}
+	if p.Permissions["actions"] != "read" {
+		fs.add(file, p.ID, "the plan job's actions permission is %q; the wait reads the publish run with read", p.Permissions["actions"])
+	}
+	bound := int(gocache.PublishBound / time.Minute)
+	if minutes, err := strconv.Atoi(p.TimeoutMinutes); err != nil || minutes < planBudget+bound {
+		fs.add(file, p.ID, "the plan job's timeout-minutes is %q, not the plan's %d and the wait's %d", p.TimeoutMinutes, planBudget, bound)
+	}
 }
 
 // ToolCacheKey is the key under which the publish workflow saves the
@@ -1437,7 +1564,7 @@ func missReport(w *Workflows, _ *config) []Finding {
 		fs.add(g.File, "misses", "the gate workflow has no miss report")
 		return fs
 	}
-	if m.ContinueOnError != "true" || m.If != failedCondition {
+	if m.ContinueOnError != "true" || m.If != missesCondition {
 		fs.add(g.File, m.ID, "the miss report runs under %q with continue-on-error %q: it must run after a failure and never fail the run", m.If, m.ContinueOnError)
 	}
 	for _, j := range g.Jobs {
@@ -1445,9 +1572,10 @@ func missReport(w *Workflows, _ *config) []Finding {
 			fs.add(g.File, j.ID, "%s waits for the miss report, which reports and never decides", j.ID)
 		}
 	}
+	// The plan names the merge base the report's Go cache restore keys on.
 	want := gherkinJobs(g)
-	if got := slices.Sorted(slices.Values(m.Needs)); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
-		fs.add(g.File, m.ID, "the miss report needs %v, not every gherkin feature scenario job %v", got, want)
+	if got, need := slices.Sorted(slices.Values(m.Needs)), slices.Sorted(slices.Values(append(slices.Clone(want), "plan"))); !slices.Equal(got, need) {
+		fs.add(g.File, m.ID, "the miss report needs %v, not the plan and every gherkin feature scenario job %v", got, want)
 	}
 	for _, id := range want {
 		j := g.Job(id)

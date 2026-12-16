@@ -543,6 +543,34 @@ entries name, into `go-cache-<kind>-<system>-<arch>-<job>` at their end
 ([`infraweave-lab gocache`](infraweave-lab.md#infraweave-lab-gocache));
 the go jobs pack only in mode `all`.
 
+Every job that restores `main`'s Go cache restores the cache of the
+commit its checkout merges into. The `plan` job's `merge-base` step names
+it, the first parent of the merge commit, as the job's `merge-base`
+output, and each job passes it to the `go-cache` action as `commit`: the
+key `go-cache-v1-<kind>-<system>-<arch>-<commit>` falls back to the
+newest entry of its prefix only when that commit's is missing. The pull
+request's recorded base can lag behind the commit the checkout merges
+into, so no job keys on it; the `go-cache` rule of
+`ci.TestUnitWorkflowsRunTheCatalogue` refuses any other key, and a
+workflow no pull request runs keys on the commit it runs on. When the
+unit jobs run, `plan` then runs
+[`infraweave-lab gocache wait`](infraweave-lab.md#infraweave-lab-gocache-wait),
+which waits for the Publish workflow's run of the merge base to end its
+`Publish Go's go cache (<os>)` job of each of the plan's `unit-systems`,
+at most 25 minutes after that run started (`gocache.PublishBound`; the
+`plan` job's timeout of 35 minutes holds its own 10 and the bound). It
+reads the run with the job's `actions: read`. It does not wait when no
+publish run of the merge base exists or is queued, when that run's cache
+jobs are skipped because the landed run packed no cache, when the run
+ended without them, or when the bound has passed, and a read of GitHub
+that fails ends the wait with a warning; the jobs then restore the
+newest older cache. Each restoring job's summary names the commit whose
+cache it restored and, for another commit's, how far it lies from the
+merge base: `Go cache: restored <key>, the cache of <commit>, <n> commits
+behind <merge base>: no cache of <merge base> is published.` The FIPS
+jobs restore the merge base's `fips` cache when it is saved and are not
+waited for: its job ends last.
+
 On a push to `main`, `selection-maps.yml`'s `Find the landed run` finds
 the landed pull request's last passing run whose tree equals the pushed commit's, and
 `Publish the selection maps and coverage baseline` and

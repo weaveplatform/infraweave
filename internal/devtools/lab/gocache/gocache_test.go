@@ -50,7 +50,7 @@ func cache(t *testing.T) string {
 
 func runGocache(t *testing.T, s gocache.Settings, args ...string) (string, error) {
 	t.Helper()
-	cmd := gocache.NewCommand(func(*cobra.Command) (gocache.Settings, error) { return s, nil }, func() time.Time { return now })
+	cmd := gocache.NewCommand(func(*cobra.Command) (gocache.Settings, error) { return s, nil }, gocache.Tools{Now: func() time.Time { return now }})
 	var out strings.Builder
 	cmd.SetOut(&out)
 	cmd.SetErr(io.Discard)
@@ -236,7 +236,7 @@ func TestUnitTheGocacheCommandsRefuseWhatIsNoCacheOrSetting(t *testing.T) {
 	}
 	failing := errors.New("no settings")
 	for _, args := range [][]string{{"age"}, {"pack"}, {"unpack", "a"}} {
-		cmd := gocache.NewCommand(func(*cobra.Command) (gocache.Settings, error) { return gocache.Settings{}, failing }, time.Now)
+		cmd := gocache.NewCommand(func(*cobra.Command) (gocache.Settings, error) { return gocache.Settings{}, failing }, gocache.Tools{Now: time.Now})
 		cmd.SetOut(io.Discard)
 		cmd.SetErr(io.Discard)
 		cmd.SetArgs(args)

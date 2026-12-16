@@ -67,6 +67,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: tools
+          commit: ${{ github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -117,6 +118,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: tools
+          commit: ${{ github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download

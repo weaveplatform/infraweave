@@ -14,6 +14,9 @@ func TestUnitWorkflowsRunTheCatalogue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := w.LoadActions(repofiles.FS(t, ".github/actions")); err != nil {
+		t.Fatal(err)
+	}
 	c, err := capabilityprofile.Load()
 	if err != nil {
 		t.Fatal(err)

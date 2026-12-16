@@ -100,6 +100,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -168,6 +170,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -251,6 +255,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download

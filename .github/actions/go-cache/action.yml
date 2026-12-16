@@ -2,11 +2,12 @@ name: Restore Go's caches from main
 description: >-
   Restores the Go build and test cache and the module download cache that
   main published for this runner system, so go build reuses what main's
-  last landed run built and go test replays every package whose test
-  binary, opened files and read variables are unchanged. Runs after
+  landed run built and go test replays every package whose test binary,
+  opened files and read variables are unchanged. Runs after
   actions/setup-go with cache: false and before go-mod-download, which then
   fills the module cache from the restored downloads. A miss restores
-  nothing, and the job builds and tests everything.
+  nothing, and the job builds and tests everything. The job summary names
+  the commit whose cache was restored.
 
 inputs:
   kind:
@@ -23,6 +24,15 @@ inputs:
       and building that package costs less than downloading main's build
       and test cache.
     default: 'true'
+  commit:
+    description: >-
+      The main commit whose build and test cache to restore, as a full
+      hash: on a pull request the commit its checkout merges into, which
+      the plan job's merge-base output names; elsewhere the commit the
+      workflow runs on. Required unless build is false. GitHub does not
+      enforce an input's required, so the first step refuses a missing one.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -30,25 +40,71 @@ runs:
     # The names publish saves under: go-cache-v1-<kind>-<system>-<arch>-
     # followed by the main commit the cache was built for, and the module
     # downloads by go.sum. The newest entry of the prefix stands in for
-    # the base commit's when that one is missing.
+    # the commit's when that one is missing. A key without its commit
+    # would match no entry and restore the newest silently, so a missing
+    # commit fails the job.
     - name: Name the caches
       id: name
       shell: bash
       env:
         KIND: ${{ inputs.kind }}
+        BUILD: ${{ inputs.build }}
+        COMMIT: ${{ inputs.commit }}
       run: |
+        set -euo pipefail
+        if [ "$BUILD" != "false" ] && ! [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error title=go-cache::the commit input is \"$COMMIT\", not a full commit hash; the build and test cache is keyed by it"
+          exit 1
+        fi
         echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
         echo "downloads=$(go env GOMODCACHE)/cache/download" >> "$GITHUB_OUTPUT"
         echo "prefix=go-cache-v1-${KIND}-${RUNNER_OS}-${RUNNER_ARCH}-" >> "$GITHUB_OUTPUT"
         echo "modules=go-modules-v1-${RUNNER_OS}-" >> "$GITHUB_OUTPUT"
 
     - name: Restore the build and test cache
+      id: restore
       if: inputs.build != 'false'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.name.outputs.build }}
-        key: ${{ steps.name.outputs.prefix }}${{ github.event.pull_request.base.sha || github.sha }}
+        key: ${{ steps.name.outputs.prefix }}${{ inputs.commit }}
         restore-keys: ${{ steps.name.outputs.prefix }}
+
+    # A cache of another commit replays only the packages whose test
+    # binaries that commit shares, so the line says how far it lies from
+    # the one asked for. The distance is the compare API's, as the job's
+    # checkout holds one commit; a compare that fails leaves the distance
+    # unread and the job running, since the cache it restored is the same.
+    - name: Say which commit's cache was restored
+      if: inputs.build != 'false'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        COMMIT: ${{ inputs.commit }}
+        PREFIX: ${{ steps.name.outputs.prefix }}
+        MATCHED: ${{ steps.restore.outputs.cache-matched-key }}
+      run: |
+        set -uo pipefail
+        commits() { if [ "$1" = 1 ]; then echo "1 commit"; else echo "$1 commits"; fi; }
+        restored=${MATCHED#"$PREFIX"}
+        if [ -z "$MATCHED" ]; then
+          line="Go cache: restored none: no entry of ${PREFIX} is published, so every package builds and its tests run."
+        elif [ "$restored" = "$COMMIT" ]; then
+          line="Go cache: restored ${MATCHED}, the cache of ${COMMIT} itself."
+        elif distance=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${restored}...${COMMIT}?per_page=1" \
+          --jq '"\(.status) \(.ahead_by) \(.behind_by)"' 2>&1); then
+          read -r status behind ahead <<<"$distance"
+          case "$status" in
+            ahead) where="$(commits "$behind") behind ${COMMIT}" ;;
+            behind) where="$(commits "$ahead") ahead of ${COMMIT}" ;;
+            *) where="$(commits "$behind") behind and $(commits "$ahead") ahead of ${COMMIT}" ;;
+          esac
+          line="Go cache: restored ${MATCHED}, the cache of ${restored}, ${where}: no cache of ${COMMIT} is published."
+        else
+          line="Go cache: restored ${MATCHED}, the cache of ${restored}, not of ${COMMIT}; its distance from ${COMMIT} could not be read: ${distance}"
+        fi
+        echo "$line"
+        echo "$line" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Restore the module downloads
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

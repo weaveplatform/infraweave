@@ -225,7 +225,7 @@ func newRoot(t tools) *cobra.Command {
 		bootstrap.NewCommand(section(func(c *Config) bootstrap.Settings { return c.Bootstrap }),
 			bootstrap.DefaultTools(func() (string, error) { return repositoryRoot(t.dir) })),
 		newFIPSGate(t), newMtimes(t), newChanged(t), newBaseline(t),
-		gocache.NewCommand(section(func(c *Config) gocache.Settings { return c.GoCache }), time.Now),
+		gocache.NewCommand(section(func(c *Config) gocache.Settings { return c.GoCache }), gocache.Tools{Now: time.Now, Sleep: gocache.Sleep, Getenv: os.Getenv}),
 		issue.NewCommand(section(func(c *Config) issue.Settings { return c.Issue }),
 			issue.Tools{Commands: t.commands, GH: "gh", Getenv: os.Getenv}),
 		newReap(t),
