@@ -127,6 +127,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          kind: tools
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -999,6 +1001,8 @@ jobs:
           cache: false
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          kind: tools
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Build infraweave-lab
@@ -1108,6 +1112,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          kind: tools
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1146,6 +1152,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          kind: tools
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1255,6 +1263,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          kind: tools
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1368,6 +1378,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          kind: tools
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1465,6 +1477,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          kind: tools
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download

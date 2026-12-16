@@ -837,9 +837,7 @@ func publishLanded(w *Workflows, cfg *config) []Finding {
 // run's packs, every Go cache the gate's jobs pack, under the keys
 // go-cache restores.
 func publishesCaches(fs *findings, g, p *Workflow) {
-	caches := slices.IndexFunc(p.Jobs, func(j Job) bool {
-		return slices.ContainsFunc(j.Steps, func(s Step) bool { return strings.HasPrefix(s.Uses, "actions/cache/save@") })
-	})
+	caches := slices.IndexFunc(p.Jobs, func(j Job) bool { return savesCache(j) && !savesToolCache(j) })
 	if caches < 0 {
 		fs.add(p.File, "", "the publish workflow saves no Go cache")
 		return
@@ -861,6 +859,7 @@ func publishesCaches(fs *findings, g, p *Workflow) {
 			fs.add(p.File, cj.ID, "the publish workflow does not save %s from %s", key, path)
 		}
 	}
+	publishesToolCache(fs, p)
 }
 
 // savedSystems are the "<os> <kind>" legs of the publish workflow's cache
@@ -933,6 +932,9 @@ func goCache(w *Workflows, cfg *config) []Finding {
 	var goPackers []string
 	var goPackerIf string
 	for _, wf := range w.Files {
+		for _, j := range wf.Jobs {
+			toolsCacheOnly(&fs, wf.File, &j)
+		}
 		if !slices.ContainsFunc(wf.Jobs, func(j Job) bool { return j.Runs(testCommand) }) {
 			continue
 		}
@@ -974,6 +976,72 @@ func goCache(w *Workflows, cfg *config) []Finding {
 		}
 	}
 	return fs
+}
+
+// ToolCacheKey is the key under which the publish workflow saves the
+// cache of the tools under tools/, which go-cache restores for kind tools
+// by its prefix up to the commit.
+const ToolCacheKey = "go-cache-v1-tools-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}"
+
+// goCacheKinds are the values of go-cache's kind input.
+var goCacheKinds = []string{"go", "fips", "tools"}
+
+func savesCache(j Job) bool {
+	return slices.ContainsFunc(j.Steps, func(s Step) bool { return strings.HasPrefix(s.Uses, "actions/cache/save@") })
+}
+
+func savesToolCache(j Job) bool {
+	return slices.ContainsFunc(j.Steps, func(s Step) bool {
+		return strings.HasPrefix(s.Uses, "actions/cache/save@") && s.With["key"] == ToolCacheKey
+	})
+}
+
+// toolsCacheOnly holds a job that restores the tools cache to what the
+// cache holds: Linux builds of the tools alone. A job that runs a test
+// binary of the module restores the whole cache, which replays its tests;
+// a tools cache would build every package under test from nothing. Any
+// other kind is a typo that restores a cache nothing publishes.
+func toolsCacheOnly(fs *findings, file string, j *Job) {
+	for _, s := range j.Steps {
+		if s.Uses != "./.github/actions/go-cache" {
+			continue
+		}
+		kind := cmp.Or(s.With["kind"], "go")
+		switch {
+		case !slices.Contains(goCacheKinds, kind):
+			fs.add(file, j.ID, "go-cache restores kind %q, which nothing publishes; the kinds are %v", kind, goCacheKinds)
+		case kind != "tools":
+		case j.Runs(testCommand):
+			fs.add(file, j.ID, "%s restores the tools cache and runs tests, which need main's whole Go cache", j.ID)
+		case j.RunsOn != "ubuntu-latest":
+			fs.add(file, j.ID, "%s restores the tools cache on %q; it is built on ubuntu-latest alone", j.ID, j.RunsOn)
+		}
+	}
+}
+
+// publishesToolCache holds the publish workflow to building every tool
+// into a clean build cache and saving that directory under ToolCacheKey,
+// on Linux, where the jobs that restore it run.
+func publishesToolCache(fs *findings, p *Workflow) {
+	i := slices.IndexFunc(p.Jobs, savesToolCache)
+	if i < 0 {
+		fs.add(p.File, "", "the publish workflow does not save %s", ToolCacheKey)
+		return
+	}
+	j := &p.Jobs[i]
+	if j.RunsOn != "ubuntu-latest" {
+		fs.add(p.File, j.ID, "the tools cache is saved on %q, not ubuntu-latest", j.RunsOn)
+	}
+	if !slices.ContainsFunc(j.Steps, func(s Step) bool {
+		return strings.Contains(s.Run, "GOCACHE=") && strings.Contains(s.Run, "go build ./tools/...")
+	}) {
+		fs.add(p.File, j.ID, "no step builds ./tools/... into a clean GOCACHE")
+	}
+	if !slices.ContainsFunc(j.Steps, func(s Step) bool {
+		return strings.HasPrefix(s.Uses, "actions/cache/save@") && s.With["key"] == ToolCacheKey && strings.Contains(s.With["path"], "steps.build.outputs.build")
+	}) {
+		fs.add(p.File, j.ID, "the tools cache is not saved from the directory step build wrote")
+	}
 }
 
 // packs holds a job that packs the cache entries it used: aged straight

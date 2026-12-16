@@ -45,7 +45,7 @@ The sections below apply them; a section cites a decision by its label.
 | D-A | A failed `Quality gate` blocks a merge by practice, with no exceptions. A red `main` is fixed before anything else merges. Pull requests merge by squash only. |
 | D-L | There is no merge queue. `main` has no ruleset, and the maintainer keeps it off: GitHub requires no check, no up-to-date branch and no merge method, and merges follow the `Quality gate` check by practice. A pull request's run is the only gating run. A push to `main` runs no tests: it publishes the landed run's read map, coverage baseline and Go caches, and checks the read map. |
 | D-P | Nothing reruns unchanged code on a schedule. A confirmed selection miss is fixed in the selector's code; it adds no rerun. The nightly keeps only what pull requests never run (the version control providers, the newest tool releases and postgres-next), each only when something it covers changed. What a scheduled run of a capability profile covers is derived from its capability profile file, never listed by hand: its files, its Terraform roots and their local modules, the feature files it runs, what its test binaries, its provisioned test infrastructure and the binaries it runs link, and what `main` recorded its test binaries reading. Its last pass is a run on `main`; a run from another branch never is. |
-| D-K | Every CI job restores Go's build and test cache from `main`, and `go test` skips any package whose code, files read and environment are unchanged. `infraweave-lab plan` covers what the cache cannot see: gherkin feature scenarios, platform capability profiles, images and FIPS. It also decides whether each Go job runs at all. A Go job none of whose inputs changed is skipped, and `main`'s baseline, maps and cache stand in for it. A run that runs only the packages reading a changed file publishes no Go cache. |
+| D-K | Every CI job that runs a test restores Go's build and test cache from `main`, and a job that only builds a tool restores the smaller tools cache `main` publishes; `go test` skips any package whose code, files read and environment are unchanged. `infraweave-lab plan` covers what the cache cannot see: gherkin feature scenarios, platform capability profiles, images and FIPS. It also decides whether each Go job runs at all. A Go job none of whose inputs changed is skipped, and `main`'s baseline, maps and cache stand in for it. A run that runs only the packages reading a changed file publishes no Go cache. |
 | D-M | The coverage gate (95% in total, 90% per package) runs on every pull request whose run records coverage. It merges the coverage of what the run ran with `main`'s baseline for everything it skipped. A run that records no coverage leaves `main`'s baseline unchanged: the commit it lands as takes its first parent's. |
 | D-N | The FIPS shards run only when a change touches `go.mod` or `go.sum`, a package that imports a cryptographic package, or the build flags. |
 | D-O | The Windows and macOS unit jobs run the same packages as Linux, each on its own system's cache from `main`. A change that only matches recorded reads runs the reading packages on Linux alone. |
@@ -724,6 +724,10 @@ rules. A test whose inputs did not change is not run again.
   last commit that changed it, a squash merge would give every file it
   changed a time the cache published from the pull request's run does not
   hold.
+- **Jobs that only build a tool restore a tool cache (D-K).** A job that
+  builds a tool under `tools/` and runs no test binary of the module
+  restores the tools cache `main` publishes, built from `./tools/...` on
+  Linux, in place of the whole Go cache, which only a replayed test needs.
 - **Go jobs the change cannot reach are skipped (D-K).** The plan gives
   each Go job a verdict with its reasons:
   - `tests` (unit and `go-acceptance-packages`): mode `all`, every

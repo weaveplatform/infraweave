@@ -24,6 +24,15 @@ type Job struct {
 	CreatedAt   string `json:"created_at"`   //nolint:tagliatelle // GitHub's spelling
 	StartedAt   string `json:"started_at"`   //nolint:tagliatelle // GitHub's spelling
 	CompletedAt string `json:"completed_at"` //nolint:tagliatelle // GitHub's spelling
+	Steps       []Step `json:"steps"`
+}
+
+// Step is the part of a job's step the cache transfer table reads, in the
+// jobs API's spelling.
+type Step struct {
+	Name        string `json:"name"`
+	StartedAt   string `json:"started_at"`   //nolint:tagliatelle // GitHub's spelling
+	CompletedAt string `json:"completed_at"` //nolint:tagliatelle // GitHub's spelling
 }
 
 // Decode reads the jobs of a jobs API response, a list of its pages, or a
@@ -140,7 +149,74 @@ func Markdown(jobs []Job) string {
 	}
 	fmt.Fprintf(&b, "\n%d of %d jobs took a runner; the longest wait was %s, and the finished jobs ran for %s in all.\n",
 		started, len(table), Duration(longest, hasLongest), Duration(runner, true))
+	b.WriteString(cacheTransfer(jobs))
 	return b.String()
+}
+
+const (
+	restoreStep  = "Restore Go's caches from main"
+	downloadStep = "Download Go modules"
+	packPrefix   = "Pack"
+)
+
+// cacheTransfer is the table of the seconds each job that restores main's
+// Go cache spent restoring it, downloading modules, running its longest
+// other step (the tests, in a job that runs any) and packing the cache
+// entries it used, beside the job's own run time; empty when no job
+// restores the cache. A step the job did not run, or one still running, is
+// an en dash.
+func cacheTransfer(jobs []Job) string {
+	sorted := slices.Clone(jobs)
+	slices.SortStableFunc(sorted, func(a, b Job) int {
+		return cmp.Or(strings.Compare(a.CreatedAt, b.CreatedAt), strings.Compare(a.Name, b.Name))
+	})
+	var b strings.Builder
+	for _, j := range sorted {
+		if !slices.ContainsFunc(j.Steps, func(s Step) bool { return s.Name == restoreStep }) {
+			continue
+		}
+		if b.Len() == 0 {
+			b.WriteString("\n### Cache transfer\n\n| Job | Restore | Download | Tests | Pack | Total |\n|---|---|---|---|---|---|\n")
+		}
+		restore, hasRestore := stepSeconds(j.Steps, func(s Step) bool { return s.Name == restoreStep })
+		download, hasDownload := stepSeconds(j.Steps, func(s Step) bool { return s.Name == downloadStep })
+		pack, hasPack := stepSeconds(j.Steps, func(s Step) bool { return strings.HasPrefix(s.Name, packPrefix) })
+		tests, hasTests := longestOther(j.Steps)
+		total, hasTotal := Seconds(j.StartedAt, j.CompletedAt)
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n", strings.ReplaceAll(cmp.Or(j.Name, "?"), "|", `\|`),
+			Duration(restore, hasRestore), Duration(download, hasDownload), Duration(tests, hasTests),
+			Duration(pack, hasPack), Duration(total, hasTotal))
+	}
+	return b.String()
+}
+
+// stepSeconds are the summed seconds of the finished steps that match.
+func stepSeconds(steps []Step, match func(Step) bool) (int, bool) {
+	total, found := 0, false
+	for _, s := range steps {
+		if !match(s) {
+			continue
+		}
+		if secs, ok := Seconds(s.StartedAt, s.CompletedAt); ok {
+			total, found = total+secs, true
+		}
+	}
+	return total, found
+}
+
+// longestOther is the seconds of the longest step that is not the restore,
+// the module download or a pack: the step that runs the job's work.
+func longestOther(steps []Step) (int, bool) {
+	longest, found := 0, false
+	for _, s := range steps {
+		if s.Name == restoreStep || s.Name == downloadStep || strings.HasPrefix(s.Name, packPrefix) {
+			continue
+		}
+		if secs, ok := Seconds(s.StartedAt, s.CompletedAt); ok && (!found || secs > longest) {
+			longest, found = secs, true
+		}
+	}
+	return longest, found
 }
 
 // Write prints the table of the response in file, or read from in when
