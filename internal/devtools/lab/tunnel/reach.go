@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,9 +23,11 @@ import (
 // resolve through public resolvers and carry a request to the run. A
 // hostname cloudflared has just printed can stay unresolvable to a
 // provider for minutes, while GitHub delivers nothing to it and Bitbucket
-// Cloud refuses it as a hook URL; the measured worst case is about nine
-// minutes after cloudflared registers its connection. Ten minutes covers
-// that and still fails far inside a provider job's 75.
+// Cloud refuses it as a hook URL. Bitbucket Cloud resolved it after 9m56s
+// once, and Cloudflare's own incident reports delays of more than 22
+// minutes and names that never appear, so no bound guarantees a run. Ten
+// minutes covers the measured case and fails far inside a provider job's
+// 75, with the DNS status of each resolver's last answer in the error.
 //
 // test/lab/vcslive's ResolutionBound, how long a scenario retries a hook
 // Bitbucket Cloud refuses as unresolvable, is the same bound.
@@ -51,9 +54,11 @@ var ErrUnreachable = errors.New("the quick tunnel did not become reachable")
 type Resolver interface {
 	// Name says which resolver it is, in errors.
 	Name() string
-	// Resolves reports whether host has an address record. A name that
+	// Resolves reports whether host has an address record, and the DNS
+	// status of the resolver's answer (NOERROR, NXDOMAIN, SERVFAIL, or
+	// another code by its number; empty when it gave none). A name that
 	// does not exist yet is false with no error.
-	Resolves(ctx context.Context, host string) (bool, error)
+	Resolves(ctx context.Context, host string) (resolved bool, status string, err error)
 }
 
 // DoH is a public resolver's DNS-over-HTTPS JSON API, reached at an IP
@@ -96,19 +101,37 @@ type dnsAnswer struct {
 // its status.
 var errAnswered = errors.New("answered")
 
-// The DNS codes Resolves reads: NOERROR, and the A and AAAA record types.
+// The DNS codes Resolves reads: NOERROR, SERVFAIL and NXDOMAIN, and the A
+// and AAAA record types.
 const (
-	dnsNoError = 0
-	dnsA       = 1
-	dnsAAAA    = 28
+	dnsNoError  = 0
+	dnsServFail = 2
+	dnsNXDomain = 3
+	dnsA        = 1
+	dnsAAAA     = 28
 )
 
+// statusName is a DNS status as it reads in an error.
+func statusName(code int) string {
+	switch code {
+	case dnsNoError:
+		return "NOERROR"
+	case dnsServFail:
+		return "SERVFAIL"
+	case dnsNXDomain:
+		return "NXDOMAIN"
+	}
+	return "status " + strconv.Itoa(code)
+}
+
 // Resolves asks for host's A records and is true when the answer holds an
-// A or AAAA record with an address.
-func (d DoH) Resolves(ctx context.Context, host string) (bool, error) {
+// A or AAAA record with an address. Its status names the answer's DNS
+// status; a NOERROR answer without an address says so, because a name that
+// exists with no record is not one that does not exist.
+func (d DoH) Resolves(ctx context.Context, host string) (bool, string, error) {
 	endpoint, err := url.Parse(d.Endpoint)
 	if err != nil {
-		return false, fmt.Errorf("%s's endpoint: %w", d.Label, err)
+		return false, "", fmt.Errorf("%s's endpoint: %w", d.Label, err)
 	}
 	q := endpoint.Query()
 	q.Set("name", host)
@@ -116,7 +139,7 @@ func (d DoH) Resolves(ctx context.Context, host string) (bool, error) {
 	endpoint.RawQuery = q.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
 	if err != nil {
-		return false, fmt.Errorf("%s: %w", d.Label, err)
+		return false, "", fmt.Errorf("%s: %w", d.Label, err)
 	}
 	req.Header.Set("Accept", "application/dns-json")
 	client := d.Client
@@ -125,25 +148,25 @@ func (d DoH) Resolves(ctx context.Context, host string) (bool, error) {
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return false, fmt.Errorf("%s: %w", d.Label, err)
+		return false, "", fmt.Errorf("%s: %w", d.Label, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("%s %w %s", d.Label, errAnswered, resp.Status)
+		return false, "", fmt.Errorf("%s %w %s", d.Label, errAnswered, resp.Status)
 	}
 	var a dnsAnswer
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&a); err != nil {
-		return false, fmt.Errorf("%s's answer: %w", d.Label, err)
+		return false, "", fmt.Errorf("%s's answer: %w", d.Label, err)
 	}
 	if a.Status != dnsNoError {
-		return false, nil
+		return false, statusName(a.Status), nil
 	}
 	for _, rr := range a.Answer {
 		if _, err := netip.ParseAddr(rr.Data); err == nil && (rr.Type == dnsA || rr.Type == dnsAAAA) {
-			return true, nil
+			return true, statusName(a.Status), nil
 		}
 	}
-	return false, nil
+	return false, statusName(a.Status) + " with no address", nil
 }
 
 // Reach proves that a quick tunnel which has opened reaches the run: its
@@ -227,6 +250,7 @@ func (r Reach) wait(ctx context.Context, host, public string, probes *probes) er
 	deadline := now().Add(bound)
 	resolved := make([]bool, len(resolvers))
 	last := make([]error, len(resolvers))
+	status := make([]string, len(resolvers))
 	var probeLast error
 	for {
 		all := true
@@ -234,7 +258,12 @@ func (r Reach) wait(ctx context.Context, host, public string, probes *probes) er
 			if resolved[i] {
 				continue
 			}
-			resolved[i], last[i] = r.resolves(ctx, resolver, host)
+			var answered string
+			resolved[i], answered, last[i] = r.resolves(ctx, resolver, host)
+			// An error is no answer, so the last DNS status survives it.
+			if answered != "" {
+				status[i] = answered
+			}
 			all = all && resolved[i]
 		}
 		if all {
@@ -245,7 +274,7 @@ func (r Reach) wait(ctx context.Context, host, public string, probes *probes) er
 			}
 		}
 		if !now().Before(deadline) {
-			return unreachable(host, bound, resolvers, resolved, last, all, probeLast)
+			return unreachable(host, bound, resolvers, resolved, status, last, all, probeLast)
 		}
 		if err := r.pause(ctx, poll); err != nil {
 			return fmt.Errorf("%w: %s: %w", ErrUnreachable, host, err)
@@ -253,7 +282,7 @@ func (r Reach) wait(ctx context.Context, host, public string, probes *probes) er
 	}
 }
 
-func (r Reach) resolves(ctx context.Context, resolver Resolver, host string) (bool, error) {
+func (r Reach) resolves(ctx context.Context, resolver Resolver, host string) (bool, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, reachRequestBound)
 	defer cancel()
 	return resolver.Resolves(ctx, host) //nolint:wrapcheck // the resolver names itself
@@ -295,13 +324,16 @@ func (r Reach) pause(ctx context.Context, d time.Duration) error {
 
 // unreachable names the hostname and each check that never passed, with
 // what it last saw.
-func unreachable(host string, bound time.Duration, resolvers []Resolver, resolved []bool, last []error, all bool, probeLast error) error {
+func unreachable(host string, bound time.Duration, resolvers []Resolver, resolved []bool, status []string, last []error, all bool, probeLast error) error {
 	var failed []string
 	for i, resolver := range resolvers {
 		if resolved[i] {
 			continue
 		}
 		check := "it never resolved through " + resolver.Name()
+		if status[i] != "" {
+			check += " (last DNS status: " + status[i] + ")"
+		}
 		if last[i] != nil {
 			check += " (last: " + last[i].Error() + ")"
 		}

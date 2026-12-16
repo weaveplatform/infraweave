@@ -35,7 +35,9 @@
 // a probe sent to its public URL is recorded by a listener Reach holds on
 // the tunnel's origin address. An answer to the probe alone proves
 // nothing. Past ReachBound it fails with ErrUnreachable, naming the
-// hostname and each check that never passed.
+// hostname and each check that never passed, with the DNS status of each
+// resolver's last answer: NOERROR with no address, NXDOMAIN, SERVFAIL, or
+// another code by its number.
 //
 // NewCommand serves these as infraweave-lab's tunnel install, run, url and
 // stop; url waits DefaultWait unless --wait, the setting tunnel.wait, says

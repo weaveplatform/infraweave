@@ -55,7 +55,10 @@
 // with the source contract's coverage and log, a directory for each phase,
 // and result.json and cleanup.json. A phase that fails after a quick tunnel
 // delivered its webhooks keeps the tunnel's cloudflared log and one scrape of
-// its metrics in its evidence. Values the run treats as credentials
+// its metrics in its evidence. A quick tunnel that opens but is never
+// proved reachable keeps them in the run's evidence before it is stopped,
+// and the error names where. The tunnel's URL and host name are redacted
+// as [redacted tunnel host], apart from the credentials. Values the run treats as credentials
 // are redacted from every record and, in GitHub Actions, masked in the
 // job's log.
 //

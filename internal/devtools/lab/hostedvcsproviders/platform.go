@@ -227,14 +227,21 @@ func (p *Provisioner) reach(ctx context.Context, public, listen string) error {
 	return tunnel.Reach{}.Prove(ctx, public, listen) //nolint:wrapcheck // deliver names the tunnel
 }
 
-// secret keeps value out of the run's evidence and, in GitHub Actions,
-// masks it in the job's log, a line at a time as Actions matches them.
-func (p *Provisioner) secret(value string) {
+// secret keeps value out of the run's evidence, labelled as a credential,
+// and, in GitHub Actions, masks it in the job's log, a line at a time as
+// Actions matches them.
+func (p *Provisioner) secret(value string) { p.mask(value, "[redacted VCS credential]") }
+
+// tunnelHost is secret for a quick tunnel's URL or host name, labelled as a
+// host so a reader of the evidence can tell it from a credential.
+func (p *Provisioner) tunnelHost(value string) { p.mask(value, "[redacted tunnel host]") }
+
+func (p *Provisioner) mask(value, label string) {
 	if strings.TrimSpace(value) == "" {
 		return
 	}
 	p.mu.Lock()
-	p.redactor.Secret(value, "[redacted VCS credential]")
+	p.redactor.Secret(value, label)
 	p.mu.Unlock()
 	if p.Out != nil && p.getenv()("GITHUB_ACTIONS") == "true" {
 		for line := range strings.SplitSeq(value, "\n") {
