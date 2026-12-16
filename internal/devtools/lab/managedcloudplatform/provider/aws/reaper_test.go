@@ -12,6 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/zclconf/go-cty/cty"
+
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
@@ -117,6 +121,15 @@ func TestUnitLabResourcesListsEveryOwnerAndPages(t *testing.T) {
 		answer("iam list-role-tags --role-name iwlab-task", map[string]any{"Tags": []map[string]string{{"Key": journal.OwnerLabel, "Value": reapOwner}}}),
 		answer("iam list-role-tags --role-name iwlab-untagged", map[string]any{"Tags": []map[string]string{{"Key": "team", "Value": "lab"}}}),
 		refuse("iam list-role-tags --role-name iwlab-vanished", "An error occurred (NoSuchEntity)"),
+		answer("iam list-open-id-connect-providers", map[string]any{"OpenIDConnectProviderList": []any{
+			map[string]string{"Arn": "arn:aws:iam::210987654321:oidc-provider/fed.lab.example.com"},
+			map[string]string{"Arn": "arn:aws:iam::210987654321:oidc-provider/token.actions.githubusercontent.com"},
+			map[string]string{"Arn": "arn:aws:iam::210987654321:oidc-provider/vanished.example.com"},
+		}}),
+		answer("iam list-open-id-connect-provider-tags --open-id-connect-provider-arn arn:aws:iam::210987654321:oidc-provider/fed.lab.example.com",
+			map[string]any{"Tags": []map[string]string{{"Key": journal.OwnerLabel, "Value": other}}}),
+		answer("iam list-open-id-connect-provider-tags --open-id-connect-provider-arn arn:aws:iam::210987654321:oidc-provider/token.actions", map[string]any{"Tags": []any{}}),
+		refuse("iam list-open-id-connect-provider-tags --open-id-connect-provider-arn arn:aws:iam::210987654321:oidc-provider/vanished", "An error occurred (NoSuchEntity)"),
 	)
 	got, err := p.LabResources(t.Context(), labIDs)
 	if err != nil {
@@ -127,6 +140,7 @@ func TestUnitLabResourcesListsEveryOwnerAndPages(t *testing.T) {
 		{Kind: "kms:key", ID: arn("kms", "key/1234"), Scope: "eu-west-1", Owner: other},
 		{Kind: "ec2:vpc", ID: arn("ec2", "vpc/vpc-2"), Scope: "eu-west-1", Owner: other},
 		{Kind: "iam:role", ID: "arn:aws:iam::210987654321:role/infraweave-workers/iwlab-task", Scope: "global", Owner: reapOwner},
+		{Kind: "iam:oidc-provider", ID: "arn:aws:iam::210987654321:oidc-provider/fed.lab.example.com", Scope: "global", Owner: other},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("LabResources = %+v\nwant %+v", got, want)
@@ -143,6 +157,7 @@ func TestUnitLabResourcesDropsWhatTheServiceSaysIsGone(t *testing.T) {
 		answer("ecs describe-clusters --clusters "+gone, map[string]any{"clusters": []any{map[string]string{"status": "INACTIVE"}}}),
 		answer("ecs describe-clusters --clusters "+live, map[string]any{"clusters": []any{map[string]string{"status": "ACTIVE"}}}),
 		answer("iam list-roles", map[string]any{"Roles": []any{}}),
+		answer("iam list-open-id-connect-providers", map[string]any{"OpenIDConnectProviderList": []any{}}),
 	)
 	got, err := p.LabResources(t.Context(), labIDs)
 	if err != nil || len(got) != 1 || got[0].ID != live {
@@ -155,6 +170,11 @@ func TestUnitLabResourcesReportsWhatItCannotRead(t *testing.T) {
 	search := answer("get-resources", map[string]any{"ResourceTagMappingList": []any{tagged(cluster, reapOwner)}})
 	describe := answer("ecs describe-clusters", map[string]any{"clusters": []any{map[string]string{"status": "ACTIVE"}}})
 	roles := answer("iam list-roles", map[string]any{"Roles": []any{map[string]string{"RoleName": "iwlab-task", "Arn": "arn:aws:iam::210987654321:role/x"}}})
+	noRoles := answer("iam list-roles", map[string]any{"Roles": []any{}})
+	providers := answer(
+		"iam list-open-id-connect-providers",
+		map[string]any{"OpenIDConnectProviderList": []any{map[string]string{"Arn": "arn:aws:iam::210987654321:oidc-provider/x"}}},
+	)
 	tests := []struct {
 		name  string
 		rules []providertest.Rule
@@ -167,6 +187,8 @@ func TestUnitLabResourcesReportsWhatItCannotRead(t *testing.T) {
 		{"a readback is refused", []providertest.Rule{search, refuse("ecs describe-clusters", "AccessDenied")}},
 		{"the role listing is refused", []providertest.Rule{search, describe, refuse("iam list-roles", "AccessDenied")}},
 		{"a role's tags are refused", []providertest.Rule{search, describe, roles, refuse("iam list-role-tags", "AccessDenied")}},
+		{"the provider listing is refused", []providertest.Rule{search, describe, noRoles, refuse("iam list-open-id-connect-providers", "AccessDenied")}},
+		{"a provider's tags are refused", []providertest.Rule{search, describe, noRoles, providers, refuse("iam list-open-id-connect-provider-tags", "AccessDenied")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -187,6 +209,7 @@ func TestUnitDeletionOrderIsTheFixedOrderOfEveryKind(t *testing.T) {
 		"rds:db", "rds:subgrp", "rds:pg",
 		"ec2:vpc-endpoint", "ec2:natgateway", "ec2:elastic-ip", "ec2:network-interface", "ec2:security-group", "ec2:subnet", "ec2:route-table", "ec2:internet-gateway", "ec2:vpc",
 		"secretsmanager:secret", "logs:log-group", "acm:certificate", "kms:key", "s3:bucket", "iam:role", "route53:record",
+		"iam:oidc-provider", "ssm:parameter",
 	}
 	got := p.DeletionOrder()
 	if !slices.Equal(got, want) {
@@ -297,6 +320,16 @@ func TestUnitDeleteRunsEachKindsCommands(t *testing.T) {
 			"route53:record",
 			record,
 			[]string{"route53 list-resource-record-sets --hosted-zone-id " + zoneID, "route53 change-resource-record-sets --cli-input-json " + change},
+		},
+		{
+			"iam:oidc-provider",
+			"arn:aws:iam::210987654321:oidc-provider/fed.lab.example.com",
+			[]string{"iam delete-open-id-connect-provider --open-id-connect-provider-arn arn:aws:iam::210987654321:oidc-provider/fed.lab.example.com"},
+		},
+		{
+			"ssm:parameter",
+			arn("ssm", "parameter/"+reapOwner+"/federation/token"),
+			[]string{"ssm delete-parameter --name /" + reapOwner + "/federation/token"},
 		},
 	}
 	covered := map[string]bool{}
@@ -421,12 +454,14 @@ func TestUnitDeleteTreatsNotFoundAsDone(t *testing.T) {
 		"secretsmanager:secret": arn("secretsmanager", "secret:iwlab-db-AbCdEf"), "logs:log-group": arn("logs", "log-group:/iwlab/server:*"),
 		"acm:certificate": arn("acm", "certificate/c-1"), "kms:key": arn("kms", "key/1234"), "s3:bucket": "arn:aws:s3:::iwlab-objects",
 		"iam:role": "arn:aws:iam::210987654321:role/infraweave-workers/iwlab-task", "route53:record": record,
+		"iam:oidc-provider": "arn:aws:iam::210987654321:oidc-provider/fed.lab.example.com",
+		"ssm:parameter":     arn("ssm", "parameter/"+reapOwner+"/federation/token"),
 	}
 	for kind, id := range ids {
 		t.Run(kind+" is already gone", func(t *testing.T) {
 			p, rec := reaper(t, providertest.Rule{CLI: "aws", Exit: 254, Stderr: "An error occurred (ResourceNotFoundException): it was not found"})
 			r := owned1(kind, id)
-			if kind == "iam:role" || kind == "s3:bucket" || kind == "route53:record" {
+			if kind == "iam:role" || kind == "iam:oidc-provider" || kind == "s3:bucket" || kind == "route53:record" {
 				r.Scope = "global"
 			}
 			if err := p.Delete(t.Context(), labIDs, r); err != nil {
@@ -439,7 +474,7 @@ func TestUnitDeleteTreatsNotFoundAsDone(t *testing.T) {
 		t.Run(kind+" refused otherwise", func(t *testing.T) {
 			p, _ := reaper(t, providertest.Rule{CLI: "aws", Exit: 254, Stderr: "An error occurred (AccessDeniedException)"})
 			r := owned1(kind, id)
-			if kind == "iam:role" || kind == "s3:bucket" || kind == "route53:record" {
+			if kind == "iam:role" || kind == "iam:oidc-provider" || kind == "s3:bucket" || kind == "route53:record" {
 				r.Scope = "global"
 			}
 			if err := p.Delete(t.Context(), labIDs, r); err == nil {
@@ -488,6 +523,8 @@ func TestUnitDeleteRefusesWhatItCannotAttributeToTheAccountAndOwner(t *testing.T
 		{"an ID with whitespace", owned1("ec2:vpc", "vpc-1 --force")},
 		{"an empty ID", owned1("ec2:vpc", "")},
 		{"an ECS service with no cluster", owned1("ecs:service", arn("ecs", "service/dex"))},
+		{"a parameter outside its owner's hierarchy", owned1("ssm:parameter", arn("ssm", "parameter/iw-lab-fedcba9876543210/federation/token"))},
+		{"a parameter at the top of the hierarchy", owned1("ssm:parameter", arn("ssm", "parameter/"+reapOwner))},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -808,4 +845,239 @@ func TestUnitProviderPassesTheReaperContract(t *testing.T) {
 		Provider: p, Identifiers: ids, Other: other, Probe: probe,
 		Arrange: func(t *testing.T, scene providertest.Scene) { t.Helper(); rec.Set(rules(t, scene)...) },
 	})
+}
+
+// federationRules are the recorded answers of the file below reaperdata
+// named file, the IAM and SSM leftovers of a credential-federation/aws
+// root.
+func federationRules(t *testing.T, file string) []providertest.Rule {
+	t.Helper()
+	raw, err := repofiles.Read(t, reaperdata+file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return parseRules(t, string(raw))
+}
+
+// federationKinds are the kinds a credential-federation/aws root creates.
+var federationKinds = []string{"iam:oidc-provider", "iam:role", "ssm:parameter"}
+
+func TestUnitTheReaperDeletesAnOrphanedFederationProviderRolesAndParameters(t *testing.T) {
+	t.Parallel()
+	p, rec := reaper(t, slices.Concat(federationRules(t, "federation.json"), deletes(t))...)
+	listed, err := p.LabResources(t.Context(), labIDs)
+	if err != nil {
+		t.Fatalf("LabResources = %v", err)
+	}
+	role := "arn:aws:iam::210987654321:role/infraweave-workers/" + reapOwner + "-fed-token"
+	oidc := "arn:aws:iam::210987654321:oidc-provider/0a1b2c3d4e.lab.example.com"
+	token, refusal := arn("ssm", "parameter/"+reapOwner+"/federation/token"), arn("ssm", "parameter/"+reapOwner+"/federation/server-other-stack")
+	var mine []provider.Resource
+	for _, r := range listed {
+		if r.Owner == reapOwner {
+			mine = append(mine, r)
+		}
+	}
+	want := []provider.Resource{
+		{Kind: "ssm:parameter", ID: token, Scope: "eu-west-1", Owner: reapOwner},
+		{Kind: "ssm:parameter", ID: refusal, Scope: "eu-west-1", Owner: reapOwner},
+		{Kind: "iam:role", ID: role, Scope: "global", Owner: reapOwner, ExpiresAt: "2026-12-08T12:00:00Z"},
+		{Kind: "iam:oidc-provider", ID: oidc, Scope: "global", Owner: reapOwner},
+	}
+	if !slices.Equal(mine, want) {
+		t.Fatalf("the owner's resources = %+v\nwant %+v", mine, want)
+	}
+	for _, kind := range federationKinds {
+		if !slices.Contains(p.DeletionOrder(), kind) {
+			t.Errorf("DeletionOrder lacks %s", kind)
+		}
+	}
+	// A reap deletes an owner's resources kind by kind in DeletionOrder.
+	listing := len(rec.Commands())
+	for _, kind := range p.DeletionOrder() {
+		for _, r := range mine {
+			if r.Kind != kind {
+				continue
+			}
+			if err := p.Delete(t.Context(), labIDs, r); err != nil {
+				t.Errorf("Delete(%s) = %v", r.ID, err)
+			}
+		}
+	}
+	name := reapOwner + "-fed-token"
+	wantCommands := []string{
+		cmd("iam list-attached-role-policies --role-name " + name),
+		cmd("iam detach-role-policy --role-name " + name + " --policy-arn arn:aws:iam::aws:policy/Example"),
+		cmd("iam list-role-policies --role-name " + name),
+		cmd("iam delete-role-policy --role-name " + name + " --policy-name inline"),
+		cmd("iam delete-role --role-name " + name),
+		cmd("iam delete-open-id-connect-provider --open-id-connect-provider-arn " + oidc),
+		cmd("ssm delete-parameter --name /" + reapOwner + "/federation/token"),
+		cmd("ssm delete-parameter --name /" + reapOwner + "/federation/server-other-stack"),
+	}
+	if got := rec.Commands()[listing:]; !slices.Equal(got, wantCommands) {
+		t.Errorf("the reap's commands:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(wantCommands, "\n"))
+	}
+}
+
+func TestUnitTheReaperNeverDeletesAFederationKindWithoutTheOwnerTag(t *testing.T) {
+	t.Parallel()
+	t.Run("an untagged leftover is not listed", func(t *testing.T) {
+		t.Parallel()
+		p, rec := reaper(t, federationRules(t, "untagged-federation.json")...)
+		listed, err := p.LabResources(t.Context(), labIDs)
+		if err != nil || len(listed) != 0 {
+			t.Errorf("LabResources = %+v, %v; want nothing", listed, err)
+		}
+		for _, c := range rec.Commands() {
+			if strings.Contains(c, " delete-") {
+				t.Errorf("listing ran %q", c)
+			}
+		}
+	})
+	t.Run("a resource without a valid owner is refused before any command", func(t *testing.T) {
+		t.Parallel()
+		ids := map[string]string{
+			"iam:oidc-provider": "arn:aws:iam::210987654321:oidc-provider/0a1b2c3d4e.lab.example.com",
+			"iam:role":          "arn:aws:iam::210987654321:role/infraweave-workers/" + reapOwner + "-fed-token",
+			"ssm:parameter":     arn("ssm", "parameter/"+reapOwner+"/federation/token"),
+		}
+		for _, kind := range federationKinds {
+			for _, owner := range []string{"", "someone-else"} {
+				p, rec := reaper(t, deletes(t)...)
+				r := provider.Resource{Kind: kind, ID: ids[kind], Scope: "eu-west-1", Owner: owner}
+				if kind != "ssm:parameter" {
+					r.Scope = "global"
+				}
+				if err := p.Delete(t.Context(), labIDs, r); !errors.Is(err, aws.ErrRefused) || len(rec.Commands()) != 0 {
+					t.Errorf("Delete(%s owned by %q) = %v after %q, want ErrRefused and no command", kind, owner, err, rec.Commands())
+				}
+			}
+		}
+	})
+	t.Run("the reaper role deletes them only while they carry the owner tag", func(t *testing.T) {
+		t.Parallel()
+		statements := reaperStatements(t)
+		deletes := map[string]string{
+			"iam:DeleteOpenIDConnectProvider": `:oidc-provider/*"`,
+			"iam:DeleteRole":                  `:role/*"`,
+			"iam:DeleteRolePolicy":            `:role/*"`,
+			"ssm:DeleteParameter":             `:parameter/iw-lab-*/federation/*"`,
+		}
+		granted := map[string]bool{}
+		for _, s := range statements {
+			for action, resource := range deletes {
+				if !slices.ContainsFunc(s.actions, func(a string) bool { return grants(a, action) }) {
+					continue
+				}
+				granted[action] = true
+				if s.effect != "Allow" {
+					continue
+				}
+				if !s.ownerTagged {
+					t.Errorf("statement %s grants %s without the owner tag condition", s.sid, action)
+				}
+				if len(s.resources) != 1 || !strings.HasSuffix(s.resources[0], resource) {
+					t.Errorf("statement %s grants %s on %q, want only %s", s.sid, action, s.resources, strings.Trim(resource, `:"`))
+				}
+			}
+		}
+		for action := range deletes {
+			if !granted[action] {
+				t.Errorf("no statement grants %s", action)
+			}
+		}
+	})
+}
+
+// grants reports whether the policy action pattern a covers action.
+func grants(a, action string) bool {
+	if prefix, ok := strings.CutSuffix(a, "*"); ok {
+		return strings.HasPrefix(action, prefix)
+	}
+	return a == action
+}
+
+// statement is one statement block of the reaper role's policy documents:
+// its literal actions and effect, its resources as written, and whether a
+// condition requires the owner tag on the resource.
+type statement struct {
+	sid, effect string
+	actions     []string
+	resources   []string
+	ownerTagged bool
+}
+
+// reaperStatements reads every statement of the reaper role's policy
+// documents.
+func reaperStatements(t *testing.T) []statement {
+	t.Helper()
+	raw, err := repofiles.Read(t, reaperRole)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, diags := hclsyntax.ParseConfig(raw, reaperRole, hcl.InitialPos)
+	if diags.HasErrors() {
+		t.Fatal(diags)
+	}
+	literal := func(a *hclsyntax.Attribute) cty.Value {
+		t.Helper()
+		v, d := a.Expr.Value(nil)
+		if d.HasErrors() {
+			t.Fatalf("%s: %s is not a literal", a.SrcRange, a.Name)
+		}
+		return v
+	}
+	strs := func(v cty.Value) []string {
+		var out []string
+		for it := v.ElementIterator(); it.Next(); {
+			_, e := it.Element()
+			out = append(out, e.AsString())
+		}
+		return out
+	}
+	var out []statement
+	for _, doc := range file.Body.(*hclsyntax.Body).Blocks { //nolint:forcetypeassert // hclsyntax always parses to its own body
+		if doc.Type != "data" || len(doc.Labels) != 2 || doc.Labels[0] != "aws_iam_policy_document" {
+			continue
+		}
+		for _, b := range doc.Body.Blocks {
+			if b.Type != "statement" {
+				continue
+			}
+			s := statement{effect: "Allow"}
+			if a, ok := b.Body.Attributes["sid"]; ok {
+				s.sid = literal(a).AsString()
+			}
+			if a, ok := b.Body.Attributes["effect"]; ok {
+				s.effect = literal(a).AsString()
+			}
+			if a, ok := b.Body.Attributes["actions"]; ok {
+				s.actions = strs(literal(a))
+			}
+			if a, ok := b.Body.Attributes["resources"]; ok {
+				for _, e := range a.Expr.(*hclsyntax.TupleConsExpr).Exprs { //nolint:forcetypeassert // every resources attribute is a list
+					s.resources = append(s.resources, string(e.Range().SliceBytes(raw)))
+				}
+			}
+			for _, c := range b.Body.Blocks {
+				if c.Type != "condition" {
+					continue
+				}
+				// A condition built from locals, such as the region's, is not
+				// the owner tag's, which is written out.
+				test, testDiags := c.Body.Attributes["test"].Expr.Value(nil)
+				variable, variableDiags := c.Body.Attributes["variable"].Expr.Value(nil)
+				values, valuesDiags := c.Body.Attributes["values"].Expr.Value(nil)
+				if testDiags.HasErrors() || variableDiags.HasErrors() || valuesDiags.HasErrors() {
+					continue
+				}
+				if test.AsString() == "Null" && variable.AsString() == "aws:ResourceTag/"+journal.OwnerLabel && slices.Equal(strs(values), []string{"false"}) {
+					s.ownerTagged = true
+				}
+			}
+			out = append(out, s)
+		}
+	}
+	return out
 }

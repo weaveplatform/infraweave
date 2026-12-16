@@ -85,6 +85,8 @@ func awsCloud(records ...[2]string) (*cloudFake, *[][2]string) {
 			return `{"ResourceTagMappingList": []}`, true
 		case strings.Contains(argv, "iam list-roles"):
 			return `{"Roles": []}`, true
+		case strings.Contains(argv, "iam list-open-id-connect-providers"):
+			return `{"OpenIDConnectProviderList": []}`, true
 		case strings.Contains(argv, "route53 get-hosted-zone"):
 			return `{"HostedZone": {"Name": "lab.example.com."}}`, true
 		case strings.Contains(argv, "route53 list-resource-record-sets"):

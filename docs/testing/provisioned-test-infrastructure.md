@@ -505,8 +505,9 @@ anything of it may remain, so the next reap resumes from it.
 #### What the reaper deletes on aws
 
 The aws provider lists every resource that carries the owner label,
-whatever its owner, through the region's tag search, and the IAM roles
-under `/infraweave-workers/` whose tags carry it. Each kind a run creates
+whatever its owner, through the region's tag search, and through IAM's own listings, which
+that search does not reach, the IAM roles under `/infraweave-workers/` and
+the IAM OIDC providers whose tags carry it. Each kind a run creates
 is deleted with the commands below, kinds in this order, all with
 `--region <region> --output json`; a resource its service reports as not
 existing is deleted, and any other refusal leaves it remaining. A kind
@@ -537,6 +538,8 @@ outside the order stays and is reported.
 | `s3:bucket` | `aws s3api list-object-versions` and `delete-objects` in pages of 1000 until the listing is empty, each page passed in a private file and never in the arguments; then `delete-bucket` |
 | `iam:role` | `aws iam list-attached-role-policies` and `detach-role-policy`, `list-role-policies` and `delete-role-policy`, then `delete-role` |
 | `route53:record` | `aws route53 list-resource-record-sets`, then `change-resource-record-sets`, its request one JSON document with one `DELETE` change for the exact record set |
+| `iam:oidc-provider` | `aws iam delete-open-id-connect-provider`, after the roles whose trust names it |
+| `ssm:parameter` | `aws ssm delete-parameter`, only for a name under `/<owner>/` |
 
 A delete refuses, before any command, a resource without a valid owner, an
 ARN of another account or region, and an ID that does not have its kind's

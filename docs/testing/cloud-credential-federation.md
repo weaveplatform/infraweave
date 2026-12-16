@@ -57,10 +57,35 @@ account, then in each of the three clouds' dedicated accounts the worker
 pool and the relying parties: roles and their trust of the deployment's
 issuer, the hosting environment's server identity and all three pools'
 identities, and one readable value per role, so each run proves which
-role it holds. The relying-party roots are not built. The one-time roots
+role it holds. The `aws` relying-party root is built, below; the `azure` and
+`gcp` roots are not, and no run applies any of them yet. The one-time roots
 and their secrets come from [bootstrap](bootstrap.md). Everything
 [`cross-cloud-workers`](cross-cloud-workers.md#provisioned-test-infrastructure-and-prerequisites)
 needs applies. No cloud is optional.
+
+### Relying parties on `aws`
+
+[`test/terraform/cloud/credential-federation/aws`](../../test/terraform/cloud/credential-federation/aws/README.md)
+creates an IAM OIDC provider for the deployment's issuer and one role per
+relying party, `<owner>-fed-<key>`, whose only permission is
+`ssm:GetParameter` on its own String parameter `/<owner>/federation/<key>`,
+which holds 32 random bytes as hex. Each refusing role's trust is its
+granting twin's with one value changed:
+
+| Credential issuing path | Granted | Refused |
+|---|---|---|
+| `infraweave-issued-oidc-token` | `token`: the issuer's tokens for the run space's `fed-aws-token` runs, with the account's audience | `token-other-space`: the same for the space `other-<owner>`, which no run is in |
+| `server-assumed-cloud-role` | `server`: the hosting environment's server role with the external IDs of `fed-aws-server` | `server-other-stack`: the same for the stack `fed-aws-elsewhere` |
+| `worker-assumed-cloud-role` | `worker-aws`, `worker-azure`, `worker-gcp`: each attached pool's launcher role with the custom external ID `<owner>-worker` | `worker-untrusted`: the account with an external ID no integration is given, so no launcher |
+
+Its `relying_parties` output is what the deployment manifest carries: per
+role the path, `expect`, the role ARN, the region and the custom external ID,
+the parameter's name and its value's SHA-256, never the value. Its
+`inventory` output lists the provider, the roles and the parameters, and the
+[reaper](provisioned-test-infrastructure.md#what-the-reaper-deletes-on-aws)
+deletes all three kinds by the owner tag. The unit tests in
+`internal/devtools/lab/relyingparty` evaluate the root and hold each trust to
+the requests a run sends.
 
 ## Entry point
 
