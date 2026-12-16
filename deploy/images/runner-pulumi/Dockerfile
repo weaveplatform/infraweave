@@ -21,3 +21,4 @@ RUN case "$TARGETARCH" in \
  && rm /tmp/pulumi.tar.gz
 USER 1983:1983
 WORKDIR /mnt/workspace
+# scratch: proves one changed runner image builds alone
