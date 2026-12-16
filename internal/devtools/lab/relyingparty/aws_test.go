@@ -1,6 +1,7 @@
 package relyingparty_test
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -658,6 +659,9 @@ func mutated(t *testing.T, file, old, replacement string) fstest.MapFS {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// A Windows checkout ends the root's lines with CRLF, and old and
+		// replacement are written with LF.
+		raw = bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\n"))
 		if name == file {
 			if !strings.Contains(string(raw), old) {
 				t.Fatalf("%s holds no %q", file, old)
