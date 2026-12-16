@@ -34,15 +34,27 @@
 // Terraform's provider renew their own tokens: Refresh does nothing and
 // Environment returns its input.
 //
+// FlushCoverage replaces the hosting deployment's Cloud Run revision,
+// since Cloud Run has no restart: it sets the server container's
+// COVERAGE_GENERATION, waits until the new revision serves all traffic,
+// deletes the old one so none of its instances lingers, and waits until
+// the bucket holds a new counters file for each instance the old revision
+// kept, which each instance's coverage sidecar uploads under
+// provider.CoveragePrefix within Cloud Run's ten-second shutdown.
+// FetchCoverage downloads and deletes those objects. The service and the
+// bucket come from the deployment's platform output.
+//
 // # Input and output
 //
-// gcloud is started through the provider.CLI the provider is given. Nothing
-// else does I/O.
+// gcloud is started through the provider.CLI the provider is given.
+// FetchCoverage writes each coverage object below the directory it is
+// given. Nothing else does I/O.
 //
 // # Dependencies
 //
 // internal/devtools/lab/managedcloudplatform/provider for the interface and
-// the CLI, internal/devtools/lab/command for the exit error,
+// the CLI, internal/devtools/coverflush for the coverage file names,
+// internal/devtools/lab/command for the exit error,
 // internal/devtools/lab/journal for the owner label and
 // internal/devtools/lab/kube for the cluster credential.
 package gcp

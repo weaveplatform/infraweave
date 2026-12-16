@@ -22,16 +22,28 @@
 // delete goes through that one check. Each kind declares the ARM actions its
 // commands need, which the reaper's role must grant.
 //
+// FlushCoverage restarts the hosting deployment's container app revision:
+// each replica's server writes its counters as it exits, and the replica's
+// coverage sidecar uploads them to the deployment's blob container under
+// provider.CoveragePrefix. It waits until the revision runs its minimum of
+// replicas again, each created after the restart. FetchCoverage downloads
+// and deletes those blobs as the caller, retrying for two minutes a
+// refusal that a role assignment not yet in force explains. The app comes
+// from the deployment's inventory, the storage account and container from
+// its platform output.
+//
 // # Input and output
 //
 // az runs through a command.Runner. Refresh asks the job's token endpoint
 // for a token over HTTPS and writes it to a file readable by its owner
-// alone, below a private directory.
+// alone, below a private directory. FetchCoverage writes each coverage
+// blob below the directory it is given.
 //
 // # Dependencies
 //
 // internal/devtools/lab/managedcloudplatform/provider for the interface and
-// the CLI, internal/devtools/lab/ciidentity for the token endpoint,
+// the CLI, internal/devtools/coverflush for the coverage file names,
+// internal/devtools/lab/ciidentity for the token endpoint,
 // internal/devtools/lab/command for the runner, internal/devtools/lab/evidence
 // to scrub failures and internal/devtools/lab/kube for the cluster
 // credential.
