@@ -34,7 +34,7 @@ Feature: Scheduling, drift detection and stack dependencies deliver together
     And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | a/main.tf | variable "release" {\n  type    = string\n  default = "one"\n}\n\noutput "release" {\n  value = var.release\n}\n |
       | b/main.tf | variable "upstream" {\n  type = string\n}\n\noutput "release" {\n  value = "b-${var.upstream}"\n}\n |
       | c/main.tf | variable "upstream" {\n  type = string\n}\n\noutput "release" {\n  value = var.upstream\n}\n\nresource "terraform_data" "world" {\n  input = trimspace(file("/mnt/world/world.txt"))\n}\n |

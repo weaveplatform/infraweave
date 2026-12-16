@@ -21,9 +21,9 @@ Feature: Native worker reports preserve policy flag owners across repeated targe
 
   @op:runTargetedReplan @case:success
   Scenario Outline: Actual <vendor> reports preserve owners, reset order and previous-run snapshots
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "alpha" {\n  input = "alpha-654"\n}\nresource "terraform_data" "beta" {\n  input = "beta-654"\n}\n |
-    And a Gitea repository "downstream" with the files:
+    And a Git repository "downstream" with the files:
       | main.tf | resource "terraform_data" "isolated" {\n  input = "target-654"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And the head of "main" of "downstream" is kept as "targetSeed"

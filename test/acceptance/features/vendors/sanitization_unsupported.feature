@@ -22,7 +22,7 @@ Feature: Unsupported full-plan value families fail closed before upload
 
   @op:runTrigger @case:failure
   Scenario Outline: <mode> refuses unknown value fields inside <family> without recording any raw plan
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | variable "secret" {\n  type = string\n  sensitive = true\n}\nresource "terraform_data" "secret" {\n  input = { private = var.secret, public = "visible-642" }\n}\n |
       | .infraweave/workflow.yml | init: terraform init\nworkspaceSelect: terraform workspace select ${{ workspaceName }}\nworkspaceNew: terraform workspace new ${{ workspaceName }}\nplan: terraform plan -out=${{ planFileName }}\nshowState: terraform show -json\nshowPlan: >-\n  printf '%s' '{"format_version":"1.2","terraform_version":"1.17.2","resource_changes":[{"address":"terraform_data.secret","mode":"managed","type":"terraform_data","name":"secret","change":{"actions":["create"],"after":{"input":{"private":"dummy-plan-secret-642","public":"visible-642"}},"after_sensitive":{"input":{"private":true}}}}],"<family>":<payload>}'\ngetOutputs: terraform output -json\napply: terraform apply ${{ planFileName }}\ndestroy: terraform destroy\n |
     And the head of "main" of "infra" is kept as "seed"
@@ -44,7 +44,7 @@ Feature: Unsupported full-plan value families fail closed before upload
 
   @op:runTrigger @case:success
   Scenario Outline: NONE remains the explicit sealed opt-out for <family>
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | variable "secret" {\n  type = string\n  sensitive = true\n}\nresource "terraform_data" "secret" {\n  input = { private = var.secret, public = "visible-642" }\n}\n |
       | .infraweave/workflow.yml | init: terraform init\nworkspaceSelect: terraform workspace select ${{ workspaceName }}\nworkspaceNew: terraform workspace new ${{ workspaceName }}\nplan: terraform plan -out=${{ planFileName }}\nshowState: terraform show -json\nshowPlan: >-\n  printf '%s' '{"format_version":"1.2","terraform_version":"1.17.2","resource_changes":[{"address":"terraform_data.secret","mode":"managed","type":"terraform_data","name":"secret","change":{"actions":["create"],"after":{"input":{"private":"dummy-plan-secret-642","public":"visible-642"}},"after_sensitive":{"input":{"private":true}}}}],"<family>":<payload>}'\ngetOutputs: terraform output -json\napply: terraform apply ${{ planFileName }}\ndestroy: terraform destroy\n |
     And the head of "main" of "infra" is kept as "seed"

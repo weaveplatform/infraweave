@@ -15,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/lab/githubapp"
 )
 
 // Platform is the managed cloud platform: what a run that hosts the
@@ -84,6 +85,10 @@ type Platform struct {
 	// Externals read back what a run owns outside the clouds; nil is the
 	// GitHub repository reader.
 	Externals []External
+	// AppHooks builds the client of the hosting environment's test GitHub
+	// App through which a teardown parks a webhook a scenario left
+	// leased; nil is githubapp.NewAppHooks.
+	AppHooks githubapp.Hooks
 	// Definition returns a capability profile of a hosting environment;
 	// nil reads the committed catalogue.
 	Definition func(hostingEnvironment, name string) (capabilityprofile.Definition, error)

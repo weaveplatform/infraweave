@@ -142,9 +142,18 @@ func TestUnitFixtureRootsPrintTheRealOutputShapes(t *testing.T) {
 	for _, m := range modules {
 		clusters = append(clusters, path.Join(m, "cluster"))
 	}
-	imitated := map[string][]string{"platform": hosting, "inventory": hosting, "cluster": clusters, "hosting": modules}
+	// The run-sources root is one for every cloud: the repository lives
+	// in the test GitHub organization, whichever cloud hosts the run.
+	sources := []string{"test/terraform/hosted-vcs-providers/github-run-sources"}
+	imitated := map[string]map[string][]string{
+		fake.RootHosting:        {"platform": hosting, "inventory": hosting},
+		fake.RootCluster:        {"cluster": clusters},
+		fake.RootPoolDeployment: {"hosting": modules},
+		fake.RootRunSources:     {"sources": sources, "inventory": sources},
+	}
 	roots := map[string][]string{
 		fake.RootHosting: {"platform", "inventory"}, fake.RootCluster: {"cluster"}, fake.RootPoolDeployment: {"hosting"},
+		fake.RootRunSources: {"sources", "inventory"},
 	}
 	cloud := &fake.Cloud{Directory: t.TempDir()}
 	p := fake.New("fake", cloud)
@@ -172,10 +181,10 @@ func TestUnitFixtureRootsPrintTheRealOutputShapes(t *testing.T) {
 				t.Fatalf("%s declares no output %s", kind, output)
 			}
 			declared := fixture.keys(expr, false)
-			if len(imitated[output]) < 3 {
-				t.Fatalf("found %v declaring %s, want a root or module of every cloud", imitated[output], output)
+			if kind != fake.RootRunSources && len(imitated[kind][output]) < 3 {
+				t.Fatalf("found %v declaring %s, want a root or module of every cloud", imitated[kind][output], output)
 			}
-			for _, dir := range imitated[output] {
+			for _, dir := range imitated[kind][output] {
 				r := parse(t, dir)
 				want := r.keys(r.outputs[output], true)
 				for k := range declared {

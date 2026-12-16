@@ -31,7 +31,7 @@ Feature: Workflow command templates rendered by the runner
     The workspace name x&touch$IFS@pwned, unquoted, would run touch @pwned
     in the background of the echo. The plan command echoes the name and
     plans only when no @pwned exists.
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf                  | resource "terraform_data" "this" {\n  input = "one"\n}\n |
       | .infraweave/workflow.yml | init: tofu init -input=false -lock-timeout=${{ lockTimeout }}\nworkspaceSelect: tofu workspace select ${{ workspaceName }}\nworkspaceNew: tofu workspace new ${{ workspaceName }}\nplan: echo plan in workspace ${{ workspaceName }} && test ! -e @pwned && tofu plan -input=false -lock=${{ lock }} -out=${{ planFileName }}\nshowState: tofu show -json\nshowPlan: tofu show -json ${{ planFileName }}\ngetOutputs: tofu output -json\napply: tofu apply -input=false ${{ planFileName }}\ndestroy: tofu destroy -auto-approve -input=false\n |
     And the head of "main" of "infra" is kept as "seed"
@@ -44,7 +44,7 @@ Feature: Workflow command templates rendered by the runner
 
   @op:runTrigger @case:failure
   Scenario: A workflow file whose template does not type-check fails the run in INITIALIZING, naming the key and its range
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf                  | resource "terraform_data" "this" {\n  input = "one"\n}\n |
       | .infraweave/workflow.yml | init: tofu init -input=false -lock-timeout=${{ lockTimeout }}\nworkspaceSelect: tofu workspace select ${{ workspaceName }}\nworkspaceNew: tofu workspace new ${{ workspaceName }}\nplan: tofu plan -input=false -lock=${{ lock + 1 }} -out=${{ planFileName }}\nshowState: tofu show -json\nshowPlan: tofu show -json ${{ planFileName }}\ngetOutputs: tofu output -json\napply: tofu apply -input=false ${{ planFileName }}\ndestroy: tofu destroy -auto-approve -input=false\n |
     And the head of "main" of "infra" is kept as "seed"
@@ -61,7 +61,7 @@ Feature: Workflow command templates rendered by the runner
     concise on, the newest OpenTofu the catalogue lists takes -concise on
     plan and apply, so the apply prints its summary but no "Creating..."
     or "Creation complete" line per resource.
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "this" {\n  input = "one"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{"concise":<concise>}}},"manageState":false}' through B

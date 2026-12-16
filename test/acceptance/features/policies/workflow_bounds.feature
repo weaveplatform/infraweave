@@ -10,7 +10,7 @@ Feature: Actual workflow decisions retain bounded messages and private prints
   Scenario: A real review bounds oversized notes without exposing private prints
     Given two infraweave servers, A and B, on one database
     And the accountAdmin key is exchanged through A for token "h"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy"},"manageState":false}' through B

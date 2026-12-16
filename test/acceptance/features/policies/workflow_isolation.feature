@@ -11,7 +11,7 @@ Feature: Concurrent public reviews keep independent Rego execution state
   Scenario: Concurrent programs retain their input, helper and private print state
     Given two infraweave servers, A and B, on one database
     And the accountAdmin key is exchanged through A for token "h"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/policies" with '{"name":"One","type":"APPROVAL","space":"legacy","engineType":"REGO_V1","body":"package infraweave\nidentity[\"owner\"] := \"one\"\nidentity[\"run\"] := input.run.id\napprove if { count(input.reviews.current.approvals) > 0; print(\"private-policy-print-654\", identity) }\nflag contains concat(\":\", [identity.owner,identity.run]) if count(input.reviews.current.approvals) > 0\n"}' through A

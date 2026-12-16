@@ -400,11 +400,11 @@ reads the file `INFRAWEAVE_LAB_MANIFEST` names, and `run` sets that
 variable. Its type, its decoder and its validation are in the public
 package `test/lab/deployment`, which `infraweave-lab` writes through and
 the harness reads through; `test/deps` only starts dependencies. It is
-strict JSON, schema 4:
+strict JSON, schema 5:
 
 ```json
 {
-  "schema": 4,
+  "schema": 5,
   "owner": "iw-lab-<32 hex>",
   "capabilityProfile": "local-machine/policy-workflows",
   "services": {
@@ -435,6 +435,7 @@ refuse any other section and any unknown key:
 | `vcs` | `hosted-vcs-providers` | the public webhook URL, the ingress's listen address, the hook journal directory, the provider's Terraform root with its stage's data directory and variables file, and, for GitHub, the App's readiness and parked URL |
 | `workers` | `managed-cloud-platform` | each cloud's worker installation: cluster, namespace, pools and the private kubeconfig file that reaches the cluster |
 | `platform` | `local-docker-services` for `deployed-server-journeys`, and `managed-cloud-platform` | the deployed infraweave: provider, public URL, organization, account, and `keyFiles`, each tenant's private API key file; a key never appears in the manifest |
+| `sources` | `managed-cloud-platform` | the run's private GitHub repository the gherkin feature scenarios push their source files to: `provider` (`github`), the test organization, the repository's name, `infraweave-lab-<owner>-sources`, and its `url`, `https://github.com/<organization>/<name>.git` |
 
 The `platform` section also holds `caFile`, the absolute path of the CA
 the harness trusts beside the system roots, and `runSpace`, the run space
@@ -446,7 +447,7 @@ use only the key files.
 
 The manifest of a `managed-cloud-platform` run, which `Attach` builds from
 the run's journal and `verify` checks against it, carries `services`,
-`workers` and `platform` and no `deployedOn`. `services` is the runner's
+`workers`, `platform` and `sources` and no `deployedOn`. `services` is the runner's
 services root as its Dex-only stage reported it, with `dex.issuer` the
 tunnel's URL the journal records. `workers` has one entry for each worker
 pool cloud of the capability profile, in the catalogue's order, each named
@@ -464,8 +465,9 @@ hosting environment's `poolCapacity` bound times the number of `workers`
 entries. The manifest names key files, so it
 is never uploaded as evidence. `Attach` refuses to return a manifest that
 the journal contradicts: another owner, a worker pool cloud missing or
-twice, a cluster other than the journalled one, another public URL, or a
-key file that is missing or that others can read.
+twice, a cluster other than the journalled one, another public URL,
+another sources repository than the journalled one, or a key file that is
+missing or that others can read.
 
 `local-k3s-cluster`'s Attach sets `deployedOn` to `local-k3s-cluster`, so a
 cluster deployment carries `services` and `kubernetes` even when

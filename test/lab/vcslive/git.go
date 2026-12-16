@@ -36,7 +36,11 @@ func (n *Native) cloneURL() string {
 	ns, repo := url.PathEscape(n.Namespace), url.PathEscape(n.Repository)
 	switch n.Provider {
 	case "github":
-		return "https://github.com/" + ns + "/" + repo + ".git"
+		origin := "https://github.com"
+		if n.GitOrigin != "" {
+			origin = n.GitOrigin
+		}
+		return origin + "/" + ns + "/" + repo + ".git"
 	case "bitbucket-cloud":
 		return "https://bitbucket.org/" + ns + "/" + repo + ".git"
 	case "bitbucket-data-center":

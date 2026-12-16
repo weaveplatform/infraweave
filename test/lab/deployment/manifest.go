@@ -26,7 +26,7 @@ const EnvManifest = "INFRAWEAVE_LAB_MANIFEST"
 
 // Schema is the manifest version this package reads and writes; a
 // manifest of another version is refused.
-const Schema = 4
+const Schema = 5
 
 // limit bounds the manifest read; the largest, a managed cloud run's, is a
 // few kilobytes.
@@ -60,6 +60,12 @@ type Manifest struct {
 	// VCS is how a vcs suite's scenarios reach and are reached by the
 	// hosted provider.
 	VCS *VCS `json:"vcs,omitempty"`
+	// Sources is the private GitHub repository a managed cloud run's
+	// scenarios push their source files to, which the deployed platform
+	// clones through the hosting environment's test GitHub App. A run on
+	// the local machine has none: its scenarios push to the services'
+	// Gitea.
+	Sources *Sources `json:"sources,omitempty"`
 }
 
 // Services are the Docker services every suite run deploys. Dex is there
@@ -171,6 +177,15 @@ type VCS struct {
 	GitHub             *GitHubApp `json:"github,omitempty"`
 }
 
+// Sources is the run's sources repository: its provider, always github,
+// the test organization that holds it, its name and its HTTPS clone URL.
+type Sources struct {
+	Provider     string `json:"provider"`
+	Organization string `json:"organization"`
+	Name         string `json:"name"`
+	URL          string `json:"url"`
+}
+
 // GitHubApp is the dedicated App's setup readiness attestation and the URL
 // its webhook is parked at between runs.
 type GitHubApp struct {
@@ -185,13 +200,14 @@ const (
 	sectionWorkers    = "workers"
 	sectionPlatform   = "platform"
 	sectionVCS        = "vcs"
+	sectionSources    = "sources"
 )
 
 var (
 	labOwner     = regexp.MustCompile(`^iw-lab-[a-z0-9-]{1,60}$`)
 	labContainer = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	envelopeKeys = []string{"schema", "owner", "capabilityProfile", "deployedOn"}
-	sectionKeys  = []string{sectionServices, sectionKubernetes, sectionWorkers, sectionPlatform, sectionVCS}
+	sectionKeys  = []string{sectionServices, sectionKubernetes, sectionWorkers, sectionPlatform, sectionVCS, sectionSources}
 )
 
 func sectionError(section, problem string) error {
@@ -211,7 +227,7 @@ func sections(platform capabilityprofile.Infrastructure) []string {
 		return []string{sectionServices, sectionVCS}
 	case capabilityprofile.InfrastructureManagedCloudPlatform:
 	}
-	return []string{sectionServices, sectionWorkers, sectionPlatform}
+	return []string{sectionServices, sectionWorkers, sectionPlatform, sectionSources}
 }
 
 // Decode decodes and validates a manifest: one JSON object of the current
@@ -265,7 +281,7 @@ func Decode(data []byte) (*Manifest, error) {
 	}
 	targets := map[string]any{
 		sectionServices: &d.Services, sectionKubernetes: &d.Kubernetes, sectionWorkers: &d.Workers,
-		sectionPlatform: &d.Platform, sectionVCS: &d.VCS,
+		sectionPlatform: &d.Platform, sectionVCS: &d.VCS, sectionSources: &d.Sources,
 	}
 	for _, section := range sectionKeys {
 		raw, present := keys[section]
@@ -321,6 +337,8 @@ func (d *Manifest) validate(section string, s capabilityprofile.Definition, pool
 		return d.validatePlatform(provider, poolCapacity)
 	case sectionVCS:
 		return d.validateVCS()
+	case sectionSources:
+		return d.validateSources()
 	}
 	return d.validateServices()
 }
@@ -477,6 +495,52 @@ func (d *Manifest) validateVCS() error {
 	}
 	return nil
 }
+
+// SourcesProvider is the one provider a sources section names.
+const SourcesProvider = "github"
+
+// SourcesRepository is the name of owner's sources repository in the test
+// organization, which the run-sources root creates and the reaper's
+// GitHub sweeper reads the owner back from.
+// ref: internal/devtools/lab/journal/sources.go SourcesRepository
+func SourcesRepository(owner string) string { return "infraweave-lab-" + owner + "-sources" }
+
+// SourcesURL is the HTTPS clone URL of the repository name of the GitHub
+// organization.
+func SourcesURL(organization, name string) string {
+	return "https://github.com/" + organization + "/" + name + ".git"
+}
+
+// Validate refuses a sources section of owner's run that a manifest would
+// refuse, naming the problem and echoing no value.
+func (s Sources) Validate(owner string) error {
+	return (&Manifest{Owner: owner, Sources: &s}).validateSources()
+}
+
+// validateSources holds the sources section to a private GitHub
+// repository of the owner's run: provider github, an organization login,
+// the owner's repository name and that repository's HTTPS clone URL.
+func (d *Manifest) validateSources() error {
+	s := d.Sources
+	if s == nil {
+		return sectionError(sectionSources, "missing")
+	}
+	switch {
+	case s.Provider != SourcesProvider:
+		return sectionError(sectionSources, "provider is not "+SourcesProvider)
+	case !gitHubLogin.MatchString(s.Organization):
+		return sectionError(sectionSources, "organization is not a GitHub login")
+	case s.Name != SourcesRepository(d.Owner):
+		return sectionError(sectionSources, "the repository is not the owner's sources repository")
+	case s.URL != SourcesURL(s.Organization, s.Name):
+		return sectionError(sectionSources, "url is not the repository's HTTPS clone URL")
+	}
+	return nil
+}
+
+// gitHubLogin is an organization's login as GitHub allows it: up to 39
+// letters, digits and single hyphens, neither first nor last.
+var gitHubLogin = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9]|-[A-Za-z0-9]){0,38}$`)
 
 func loopback(address, scheme string) bool {
 	u, err := url.Parse(address)

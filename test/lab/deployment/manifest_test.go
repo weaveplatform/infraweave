@@ -428,3 +428,57 @@ func TestUnitTheGrantCoversEveryAttachedPool(t *testing.T) {
 		t.Errorf("the deployed manifest grants %d", d.Platform.PrivateWorkers)
 	}
 }
+
+// A managed cloud run's manifest names its sources repository: a private
+// GitHub repository of the test organization, named for the owner, at
+// its HTTPS clone URL. Every other run's has none, and a sources section
+// that names anything else is refused without echoing it.
+func TestUnitASourcesSectionNamesAPrivateGitHubRepository(t *testing.T) {
+	t.Parallel()
+	managed := fixture(t, "manifest-cloud.json")
+	want := Sources{
+		Provider: "github", Organization: "lab-org", Name: "infraweave-lab-" + managed.Owner + "-sources",
+		URL: "https://github.com/lab-org/infraweave-lab-" + managed.Owner + "-sources.git",
+	}
+	if managed.Sources == nil || *managed.Sources != want {
+		t.Fatalf("sources = %+v; want %+v", managed.Sources, want)
+	}
+	if err := want.Validate(managed.Owner); err != nil {
+		t.Errorf("Validate: %v", err)
+	}
+	for _, name := range []string{"manifest-services.json", "manifest-kubernetes.json", "manifest-vcs.json", "manifest-deployed.json"} {
+		if d := fixture(t, name); d.Sources != nil {
+			t.Errorf("%s carries a sources section", name)
+		}
+		m := asMap(t, fixture(t, name))
+		m["sources"] = map[string]any{"provider": "github", "organization": "lab-org", "name": "n", "url": "https://github.com/lab-org/n.git"}
+		refuses(t, encode(t, m), "sources")
+	}
+	refusals := map[string]func(m map[string]any){
+		"missing":          func(m map[string]any) { delete(m, "sources") },
+		"null":             func(m map[string]any) { m["sources"] = nil },
+		"unknown key":      func(m map[string]any) { m["sources"].(map[string]any)["token"] = "secret" },
+		"another provider": func(m map[string]any) { m["sources"].(map[string]any)["provider"] = "gitea" },
+		"no organization":  func(m map[string]any) { m["sources"].(map[string]any)["organization"] = "" },
+		"not a login":      func(m map[string]any) { m["sources"].(map[string]any)["organization"] = "lab/org" },
+		"another owner's":  func(m map[string]any) { m["sources"].(map[string]any)["name"] = "infraweave-lab-iw-lab-other-sources" },
+		"another host": func(m map[string]any) {
+			m["sources"].(map[string]any)["url"] = strings.Replace(want.URL, "github.com", "gitea.example.test", 1)
+		},
+		"no .git": func(m map[string]any) { m["sources"].(map[string]any)["url"] = strings.TrimSuffix(want.URL, ".git") },
+		"plain HTTP": func(m map[string]any) {
+			m["sources"].(map[string]any)["url"] = strings.Replace(want.URL, "https", "http", 1)
+		},
+		"credentials in it": func(m map[string]any) {
+			m["sources"].(map[string]any)["url"] = strings.Replace(want.URL, "https://", "https://secret@", 1)
+		},
+	}
+	for name, mutate := range refusals {
+		m := asMap(t, managed)
+		mutate(m)
+		t.Run(name, func(t *testing.T) { refuses(t, encode(t, m), "sources") })
+	}
+	if err := (Sources{Provider: "github", Organization: "lab-org", Name: want.Name, URL: want.URL}).Validate("iw-lab-other"); err == nil {
+		t.Error("Validate accepts another owner's repository")
+	}
+}

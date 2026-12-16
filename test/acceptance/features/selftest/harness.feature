@@ -34,7 +34,7 @@ Feature: Acceptance harness
   # second fails if the two share one, in either order and in parallel.
   @vcs
   Scenario Outline: @vcs scenario <n> gets repositories of its own on the shared Gitea
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf   | terraform {} |
       | README.md | <n>          |
     And the head of "main" of "infra" is kept as "seed"
@@ -50,7 +50,7 @@ Feature: Acceptance harness
 
   @vcs
   Scenario: A @vcs commit to a new branch leaves main where it was
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "main"
     When a commit to "feature" of "infra" changing "main.tf"

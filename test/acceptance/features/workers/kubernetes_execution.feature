@@ -37,7 +37,7 @@ Feature: Runs in Kubernetes Pods
     And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | variable "secret" {\n  type      = string\n  sensitive = true\n  default   = "none"\n}\n\nresource "terraform_data" "this" {\n  input = "one"\n}\n\nresource "terraform_data" "secret" {\n  input = var.secret\n}\n\noutput "name" {\n  value = terraform_data.this.output\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And 1 worker controller watch the controller namespaces

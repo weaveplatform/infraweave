@@ -32,8 +32,11 @@ type Native struct {
 	// it names the service hook subscriptions whose notifications are kept as
 	// failure evidence.
 	HookURL string
-	token   string
-	client  *http.Client
+	// GitOrigin replaces https://github.com as the origin a GitHub
+	// repository is cloned from and pushed to, for a stand-in Git server.
+	GitOrigin string
+	token     string
+	client    *http.Client
 }
 
 // NativeConfig names one disposable first repository and its existing lab token.

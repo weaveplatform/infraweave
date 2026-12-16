@@ -147,6 +147,11 @@ type Cloud struct {
 	// Hosting is the worker installation the cloud's worker pool
 	// deployment reported: its namespace and pool names.
 	Hosting json.RawMessage `json:"hosting,omitempty"`
+	// Sources is the hosting cloud's run-sources stage's output: the
+	// run's sources repository in the test GitHub organization; and
+	// SourcesInventory is that stage's inventory.
+	Sources          json.RawMessage   `json:"sources,omitempty"`
+	SourcesInventory []json.RawMessage `json:"sourcesInventory,omitempty"`
 }
 
 // Redactor redacts the account identifiers of every cloud of d.

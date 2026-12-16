@@ -43,6 +43,8 @@ func variablesOf(p *fake.Provider, kind, owner string) map[string]any {
 			"ownership": ownership, "cloud": cloud, "cluster_id": p.ClusterID(ids, clusterOf), "name": clusterOf,
 			"endpoint": "https://cluster.example.test", "ca_certificate": "-----BEGIN CERTIFICATE-----",
 		}
+	case fake.RootRunSources:
+		return map[string]any{"ownership": ownership}
 	}
 	return map[string]any{
 		"ownership": ownership, "cloud": cloud,
@@ -59,7 +61,13 @@ func variablesOf(p *fake.Provider, kind, owner string) map[string]any {
 }
 
 // outputOf is the output each fixture root's stage returns.
-var outputOf = map[string]string{fake.RootHosting: "platform", fake.RootCluster: "cluster", fake.RootPoolDeployment: "hosting"}
+var outputOf = map[string]string{
+	fake.RootHosting: "platform", fake.RootCluster: "cluster", fake.RootPoolDeployment: "hosting", fake.RootRunSources: "sources",
+}
+
+// organization is the test GitHub organization every stage's
+// TF_VAR_organization names, which the run-sources root reads.
+const organization = "lab-org"
 
 // stage is a stage of the fixture root of kind, run by tf, in a new
 // directory.
@@ -67,7 +75,7 @@ func stage(t *testing.T, tf *fake.Terraform, kind string) *terraform.Stage {
 	t.Helper()
 	return &terraform.Stage{
 		Directory: t.TempDir(), Root: filepath.Join(repofiles.Root(t), fake.Root(kind)),
-		Terraform: "terraform", Runner: tf, Name: kind, Env: []string{"PATH=/usr/bin"},
+		Terraform: "terraform", Runner: tf, Name: kind, Env: []string{"PATH=/usr/bin", "TF_VAR_organization=" + organization},
 	}
 }
 
@@ -89,6 +97,7 @@ func TestUnitTerraformCreatesAndRemovesWhatARootDeclares(t *testing.T) {
 		fake.RootHosting:        {Kind: fake.KindPlatform, ID: "platform/" + owner, Scope: "region"},
 		fake.RootCluster:        {Kind: fake.KindCluster, ID: clusterID, Scope: "region", State: fake.ClusterReadyState},
 		fake.RootPoolDeployment: {Kind: fake.KindNamespace, ID: clusterID + "/namespace/iw-workers", Scope: clusterID},
+		fake.RootRunSources:     {Kind: fake.KindGitHubRepository, ID: organization + "/infraweave-lab-" + owner + "-sources", Scope: "global"},
 	}
 	stages := map[string]*terraform.Stage{}
 	for _, kind := range fake.RootKinds {
@@ -99,12 +108,16 @@ func TestUnitTerraformCreatesAndRemovesWhatARootDeclares(t *testing.T) {
 			Inventory []map[string]any `json:"inventory"`
 			Owner     string           `json:"owner"`
 		}
-		if err := json.Unmarshal(out, &o); err != nil || o.Owner != owner {
+		if err := json.Unmarshal(out, &o); err != nil || (o.Owner != owner && kind != fake.RootRunSources) {
 			t.Fatalf("%s output = %s, %v", kind, out, err)
 		}
 		got, ok, err := cloud.Get(want[kind].Kind, want[kind].ID)
 		if err != nil || !ok || got.Scope != want[kind].Scope || got.State != want[kind].State {
 			t.Fatalf("%s created %+v, %t, %v; want %+v", kind, got, ok, err, want[kind])
+		}
+		if kind == fake.RootRunSources {
+			sourcesCreated(t, st, out, got)
+			continue
 		}
 		if got.Labels[fake.OwnerLabel] != owner || got.Labels[fake.ExpiresAtLabel] == "" || got.Labels[fake.WorkflowRunLabel] != "4242" {
 			t.Errorf("%s labels = %v", kind, got.Labels)
@@ -139,6 +152,40 @@ func TestUnitTerraformCreatesAndRemovesWhatARootDeclares(t *testing.T) {
 	}
 	if strings.Join(tf.Ran()[:4], ",") != "hosting init,hosting plan,hosting apply,hosting output" {
 		t.Errorf("ran %v", tf.Ran())
+	}
+}
+
+// sourcesCreated holds the run-sources stage st, which printed sources
+// and created got, to the real root's shape: the owner's repository of
+// the organization TF_VAR_organization names, at its HTTPS clone URL,
+// listed in its inventory, and a record no owner search lists.
+func sourcesCreated(t *testing.T, st *terraform.Stage, sources json.RawMessage, got fake.Record) {
+	t.Helper()
+	name := "infraweave-lab-" + owner + "-sources"
+	var s map[string]string
+	if err := json.Unmarshal(sources, &s); err != nil || s["provider"] != "github" || s["organization"] != organization ||
+		s["name"] != name || s["url"] != "https://github.com/"+organization+"/"+name+".git" {
+		t.Errorf("run-sources sources = %s, %v", sources, err)
+	}
+	if len(got.Labels) != 0 {
+		t.Errorf("the repository record carries labels %v, which an owner search of the cloud would list", got.Labels)
+	}
+	raw, err := st.Output(t.Context(), "inventory")
+	var inventory []map[string]any
+	if err == nil {
+		err = json.Unmarshal(raw, &inventory)
+	}
+	if err != nil || len(inventory) != 1 || inventory[0]["kind"] != "github:repository" || inventory[0]["id"] != got.ID || inventory[0]["owner"] != owner {
+		t.Errorf("run-sources inventory = %s, %v", raw, err)
+	}
+	if listed, err := st.StateList(t.Context()); err != nil || len(listed) != 1 {
+		t.Errorf("run-sources state list = %v, %v", listed, err)
+	}
+	if err := st.VerifyStateOwner(t.Context(), owner); err != nil {
+		t.Errorf("VerifyStateOwner of the owner = %v", err)
+	}
+	if err := st.VerifyStateOwner(t.Context(), "iw-lab-someone-else"); !errors.Is(err, terraform.ErrOwner) {
+		t.Errorf("VerifyStateOwner of another owner = %v, want ErrOwner", err)
 	}
 }
 
@@ -300,6 +347,20 @@ func TestUnitTerraformRefusesWhatTerraformRefuses(t *testing.T) {
 			if out, err := run([]string{data}, append([]string{"-chdir=roots/cluster"}, args...)...); err != nil {
 				t.Errorf("%v = %q, %v", args, out, err)
 			}
+		}
+	})
+	t.Run("a run-sources apply without TF_VAR_organization", func(t *testing.T) {
+		plan := filepath.Join(t.TempDir(), "plan")
+		vars := write(t, `{"ownership":{"owner":"`+owner+`","hosting_environment":"contract","expires_at":"2026-12-08T12:00:00Z","labels":{}}}`)
+		if out, err := run([]string{data}, "-chdir=roots/run-sources", "plan", "-var-file="+vars, "-out="+plan); err != nil {
+			t.Fatalf("plan = %q, %v", out, err)
+		}
+		out, err := run([]string{data}, "-chdir=roots/run-sources", "apply", plan)
+		if !errors.Is(err, command.ErrExit) || !strings.Contains(out, "No value for required variable: organization") {
+			t.Errorf("apply = %q, %v", out, err)
+		}
+		if left, _ := cloud.List(); len(left) != 0 {
+			t.Errorf("the refused apply created %v", left)
 		}
 	})
 	t.Run("an init without a backend path records nothing", func(t *testing.T) {

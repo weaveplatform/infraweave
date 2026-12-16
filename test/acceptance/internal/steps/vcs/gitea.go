@@ -8,15 +8,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cucumber/godog"
-
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// giteaSteps seed and read the scenario's repositories on the @vcs Gitea.
-// A scenario names its repositories, and each name maps to a repository of
+// giteaSteps are the @vcs Gitea as the local machine's sourceHost. A
+// scenario names its repositories, and each name maps to a repository of
 // the scenario's own, so scenarios running in parallel never share one.
 //
 // ref: decision 0016
@@ -25,25 +23,10 @@ type giteaSteps struct {
 	gitea *deps.Gitea
 	// repos maps a scenario's repository name to the repository Gitea holds.
 	repos map[string]string
-	// last is each repository's newest commit the scenario made.
-	last map[string]string
-	// kept are commit SHAs the scenario kept by name.
-	kept map[string]string
 }
 
-func (g *giteaSteps) register(sc *godog.ScenarioContext) {
-	sc.Step(`^a Gitea repository "([^"]+)" with the files:$`, g.repository)
-	harness.ProcessOnly(sc, `^a commit to "([^"]+)" of "([^"]+)" changing "([^"]+)"$`, g.commit)
-	sc.Step(`^a commit to "([^"]+)" of "([^"]+)" writing "([^"]+)":$`, g.writeFile)
-	sc.Step(`^a commit to "([^"]+)" of "([^"]+)" writing the files:$`, g.writeFiles)
-	sc.Step(`^the head of "([^"]+)" of "([^"]+)" is kept as "([^"]+)"$`, g.keepHead)
-	sc.Step(`^the head of "([^"]+)" of "([^"]+)" is its last commit$`, g.headIsLast)
-	sc.Step(`^the commits kept as "([^"]+)" and "([^"]+)" differ$`, g.differ)
-	sc.Step(`^the commits kept as "([^"]+)" and "([^"]+)" are the same$`, g.same)
-}
-
-// ErrGiteaStep reports a repository or commit a step names that the
-// scenario has not made, or a head that is not the one expected.
+// ErrGiteaStep reports a repository a step names that the scenario has
+// not made on Gitea, or a deployment that names no Gitea URL.
 var ErrGiteaStep = errors.New("gitea step")
 
 // VCS starts the scenario's Gitea for a @vcs scenario, whose CA every
@@ -76,27 +59,25 @@ func (g *giteaSteps) start(ctx context.Context) error {
 		return err //nolint:wrapcheck // names @vcs
 	}
 	g.gitea = gt
-	g.repos, g.last, g.kept = map[string]string{}, map[string]string{}, map[string]string{}
+	g.repos = map[string]string{}
 	return nil
 }
 
-func (g *giteaSteps) repository(ctx context.Context, name string, table *godog.Table) error {
+// Repository creates a Gitea repository of the scenario's own holding
+// files on main, and keeps the URL the scenario's server clones it from
+// as {<name>.url}.
+func (g *giteaSteps) Repository(ctx context.Context, name string, files map[string]string) error {
 	if err := g.start(ctx); err != nil {
 		return err
 	}
-	files := map[string]string{}
-	for i, row := range table.Rows {
-		if len(row.Cells) != 2 {
-			return fmt.Errorf("%w: row %d: want path and content", ErrGiteaStep, i+1)
-		}
-		files[row.Cells[0].Value] = row.Cells[1].Value
+	if _, taken := g.repos[name]; taken {
+		return fmt.Errorf("%w: the scenario has a repository %q already", ErrGiteaStep, name)
 	}
 	repo := name + "-" + strconv.FormatInt(g.w.Suite.Deps.Serial(), 10)
-	sha, err := g.gitea.CreateRepository(ctx, repo, files)
-	if err != nil {
-		return err
+	if _, err := g.gitea.CreateRepository(ctx, repo, files); err != nil {
+		return err //nolint:wrapcheck // Gitea names the refusal
 	}
-	g.repos[name], g.last[name] = repo, sha
+	g.repos[name] = repo
 	if g.w.IDs != nil {
 		url, err := g.cloneURL(repo)
 		if err != nil {
@@ -130,111 +111,45 @@ func (g *giteaSteps) repo(name string) (string, error) {
 	return repo, nil
 }
 
-// commit changes path on branch to content no earlier commit wrote, so
-// every commit has a tree of its own.
-func (g *giteaSteps) commit(ctx context.Context, branch, name, path string) error {
+// Write commits files to branch of name, creating branch from main when
+// it does not exist.
+func (g *giteaSteps) Write(ctx context.Context, branch, name string, files map[string]string) error {
 	repo, err := g.repo(name)
 	if err != nil {
 		return err
 	}
-	content := "change " + strconv.FormatInt(g.w.Suite.Deps.Serial(), 10) + "\n"
-	sha, err := g.gitea.Commit(ctx, repo, branch, map[string]string{path: content}, "change "+path)
-	if err != nil {
-		return err
-	}
-	g.last[name] = sha
-	return nil
-}
-
-// writeFile commits the supplied source verbatim, so a run can read a
-// repository configuration at a named immutable commit.
-func (g *giteaSteps) writeFile(ctx context.Context, branch, name, path string, content *godog.DocString) error {
-	repo, err := g.repo(name)
-	if err != nil {
-		return err
-	}
-	sha, err := g.gitea.Commit(ctx, repo, branch,
-		map[string]string{path: g.w.Resolve(content.Content)}, "write "+path)
-	if err != nil {
-		return err
-	}
-	g.last[name] = sha
-	return nil
-}
-
-// writeFiles commits each path of table with its content in one commit,
-// so one push changes several stacks' project roots together.
-func (g *giteaSteps) writeFiles(ctx context.Context, branch, name string, table *godog.Table) error {
-	repo, err := g.repo(name)
-	if err != nil {
-		return err
-	}
-	files := map[string]string{}
-	for i, row := range table.Rows {
-		if len(row.Cells) != 2 {
-			return fmt.Errorf("%w: row %d: want path and content", ErrGiteaStep, i+1)
+	message := "write " + strconv.Itoa(len(files)) + " files"
+	for path := range files {
+		if len(files) == 1 {
+			message = "write " + path
 		}
-		files[row.Cells[0].Value] = g.w.Resolve(row.Cells[1].Value)
 	}
-	sha, err := g.gitea.Commit(ctx, repo, branch, files, "write "+strconv.Itoa(len(files))+" files")
-	if err != nil {
-		return err
-	}
-	g.last[name] = sha
-	return nil
+	_, err = g.gitea.Commit(ctx, repo, branch, files, message)
+	return err //nolint:wrapcheck // Gitea names the refusal
 }
 
-func (g *giteaSteps) head(ctx context.Context, branch, name string) (string, error) {
+// Head is the head of branch of name.
+func (g *giteaSteps) Head(ctx context.Context, branch, name string) (string, error) {
 	repo, err := g.repo(name)
 	if err != nil {
 		return "", err
 	}
-	return g.gitea.Head(ctx, repo, branch)
+	return g.gitea.Head(ctx, repo, branch) //nolint:wrapcheck // Gitea names the refusal
 }
 
-func (g *giteaSteps) keepHead(ctx context.Context, branch, name, key string) error {
-	sha, err := g.head(ctx, branch, name)
+// Source is the members of a stack that tracks main of name through its
+// clone URL.
+func (g *giteaSteps) Source(name string) (string, error) {
+	repo, err := g.repo(name)
 	if err != nil {
-		return err
+		return "", err
 	}
-	g.kept[key] = sha
-	if g.w.IDs != nil {
-		g.w.IDs[key] = sha
-	}
-	return nil
-}
-
-func (g *giteaSteps) headIsLast(ctx context.Context, branch, name string) error {
-	sha, err := g.head(ctx, branch, name)
+	url, err := g.cloneURL(repo)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if sha != g.last[name] {
-		return fmt.Errorf(
-			"%w: head of %s of %s is %s, want %s",
-			ErrGiteaStep,
-			branch,
-			name,
-			sha,
-			g.last[name],
-		)
-	}
-	return nil
+	return jsonMembers("provider", "GIT", "repository", name, "repositoryURL", url, "branch", g.Branch(name)), nil
 }
 
-func (g *giteaSteps) differ(a, b string) error {
-	if g.kept[a] == "" || g.kept[b] == "" {
-		return fmt.Errorf("%w: %q and %q are not both kept", ErrGiteaStep, a, b)
-	}
-	if g.kept[a] == g.kept[b] {
-		return fmt.Errorf("%w: %q and %q are both %s", ErrGiteaStep, a, b, g.kept[a])
-	}
-	return nil
-}
-
-func (g *giteaSteps) same(a, b string) error {
-	if g.kept[a] == "" || g.kept[a] != g.kept[b] {
-		return fmt.Errorf("%w: %q is %s and %q is %s", ErrGiteaStep, a, g.kept[a], b, g.kept[b])
-	}
-	return nil
-}
+// Branch is main, the branch every Gitea repository is created with.
+func (*giteaSteps) Branch(string) string { return "main" }

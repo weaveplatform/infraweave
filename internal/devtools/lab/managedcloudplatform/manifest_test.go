@@ -80,6 +80,10 @@ func newManifestFixture(t *testing.T) *manifestFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sources, err := json.Marshal(manifestSources(r.Owner))
+	if err != nil {
+		t.Fatal(err)
+	}
 	f.journal = journal.Deployment{
 		Schema: journal.Schema, Kind: journal.KindManagedCloudPlatform, Owner: r.Owner, HostingEnvironment: "aws",
 		Terraform: "terraform", Issuer: manifestIssuer, ExpiresAt: time.Now().Add(time.Hour).UTC().Truncate(time.Second),
@@ -93,11 +97,17 @@ func newManifestFixture(t *testing.T) *manifestFixture {
 		hosting, _ := json.Marshal(HostingRecord{Namespace: "iw-workers", NamespaceUID: "uid-" + cloud, Pools: []string{"stable"}})
 		entry := &journal.Cloud{Identifiers: ids, Cluster: cluster, Hosting: hosting}
 		if cloud == "aws" {
-			entry.Platform, entry.Onboarding = platform, record
+			entry.Platform, entry.Onboarding, entry.Sources = platform, record, sources
 		}
 		f.journal.Clouds[cloud] = entry
 	}
 	return f
+}
+
+// manifestSources is the sources repository the fixture's run journals.
+func manifestSources(owner string) deployment.Sources {
+	name := journal.SourcesRepository(owner)
+	return deployment.Sources{Provider: "github", Organization: labOrganization, Name: name, URL: "https://github.com/" + labOrganization + "/" + name + ".git"}
 }
 
 func (f *manifestFixture) attach(t *testing.T) deployment.Manifest {
@@ -135,6 +145,9 @@ func TestUnitAttachBuildsTheManifestFromTheJournalAlone(t *testing.T) {
 	if p == nil || p.Provider != "aws" || p.PublicURL != manifestPublicURL || p.Organization != "iwlab-org" || p.Account != "lab" ||
 		p.RunSpace != "01JRUNSPACE0000000000000000" || p.KeyFiles[onboard.AccountAdmin] != onboard.KeyFile(filepath.Join(f.run.Directory, OnboardingDirectory), onboard.AccountAdmin) {
 		t.Errorf("platform: %+v", p)
+	}
+	if m.Sources == nil || *m.Sources != manifestSources(f.run.Owner) {
+		t.Errorf("sources: %+v", m.Sources)
 	}
 	raw, err := json.Marshal(m)
 	if err != nil {
@@ -295,11 +308,31 @@ func TestUnitAManifestOfAnotherPublicURLIsRefused(t *testing.T) {
 	}
 }
 
+func TestUnitAManifestOfAnotherSourcesRepositoryIsRefused(t *testing.T) {
+	f := newManifestFixture(t)
+	m := f.attach(t)
+	other := *m.Sources
+	other.Organization = "elsewhere"
+	other.URL = "https://github.com/elsewhere/" + other.Name + ".git"
+	m.Sources = &other
+	if err := verifyManifest(m, f.journal); !errors.Is(err, ErrManifest) {
+		t.Errorf("another organization's repository: %v", err)
+	}
+	m.Sources = nil
+	if err := verifyManifest(m, f.journal); !errors.Is(err, ErrManifest) {
+		t.Errorf("no sources: %v", err)
+	}
+}
+
 func TestUnitAttachRefusesAJournalThatRecordsLessThanTheManifestNeeds(t *testing.T) {
 	for name, edit := range map[string]func(*manifestFixture){
-		"no hosting entry":    func(f *manifestFixture) { f.journal.HostingEnvironment = "elsewhere" },
-		"no platform output":  func(f *manifestFixture) { f.journal.Clouds["aws"].Platform = nil },
-		"no onboarding":       func(f *manifestFixture) { f.journal.Clouds["aws"].Onboarding = nil },
+		"no hosting entry":   func(f *manifestFixture) { f.journal.HostingEnvironment = "elsewhere" },
+		"no platform output": func(f *manifestFixture) { f.journal.Clouds["aws"].Platform = nil },
+		"no onboarding":      func(f *manifestFixture) { f.journal.Clouds["aws"].Onboarding = nil },
+		"no sources":         func(f *manifestFixture) { f.journal.Clouds["aws"].Sources = nil },
+		"another's sources": func(f *manifestFixture) {
+			f.journal.Clouds["aws"].Sources = []byte(`{"provider":"github","organization":"lab-org","name":"infraweave-lab-iw-lab-other-sources","url":"https://github.com/lab-org/infraweave-lab-iw-lab-other-sources.git"}`)
+		},
 		"no worker cloud":     func(f *manifestFixture) { delete(f.journal.Clouds, "azure") },
 		"no cluster":          func(f *manifestFixture) { f.journal.Clouds["azure"].Cluster = nil },
 		"unrelated to a host": func(f *manifestFixture) { f.platform = &Platform{} },

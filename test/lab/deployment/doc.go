@@ -1,7 +1,10 @@
 // Package deployment is the deployment manifest a suite run hands the
 // acceptance suite, the file EnvManifest names: its owner and suite, and
-// the services, kubernetes, workers, platform and vcs sections the
-// platform deployedOn names deploys, by default the suite's.
+// the services, kubernetes, workers, platform, vcs and sources sections
+// the platform deployedOn names deploys, by default the suite's. Only a
+// managed cloud run has a sources section: the private GitHub repository
+// SourcesRepository names for its owner, at the HTTPS clone URL SourcesURL
+// names, which Sources.Validate holds it to.
 //
 // Decode validates a manifest strictly, refusing an unknown key, another
 // schema, an owner outside iw-lab-*, a suite the catalog lacks, or a
