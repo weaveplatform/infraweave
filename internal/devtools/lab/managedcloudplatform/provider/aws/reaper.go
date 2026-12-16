@@ -56,7 +56,8 @@ const pollInterval = 15 * time.Second
 
 // deletionOrder is the kinds Delete removes, in the order it removes them:
 // what depends on another kind comes first, so each delete finds the
-// resources it needs gone.
+// resources it needs gone, and a role goes before the OIDC provider its
+// trust names.
 var deletionOrder = []string{
 	"eks:cluster", "ecs:service", "ecs:cluster", "ecs:task-definition",
 	"elasticloadbalancing:listener-rule", "elasticloadbalancing:listener",
@@ -65,12 +66,15 @@ var deletionOrder = []string{
 	"ec2:vpc-endpoint", "ec2:natgateway", "ec2:elastic-ip", "ec2:network-interface",
 	"ec2:security-group", "ec2:subnet", "ec2:route-table", "ec2:internet-gateway", "ec2:vpc",
 	"secretsmanager:secret", "logs:log-group", "acm:certificate", "kms:key", "s3:bucket",
-	"iam:role", "route53:record",
+	"iam:role", "route53:record", "iam:oidc-provider", "ssm:parameter",
 }
 
 // labListActions are the IAM actions LabResources needs beyond the read
 // actions each kind's readback uses.
-var labListActions = []string{"tag:GetResources", "iam:ListRoles", "iam:ListRoleTags"}
+var labListActions = []string{
+	"tag:GetResources", "iam:ListRoles", "iam:ListRoleTags",
+	"iam:ListOpenIDConnectProviders", "iam:ListOpenIDConnectProviderTags",
+}
 
 // remover is how Delete removes one kind of resource: the commands, and
 // the IAM actions they need, which the reaper's role must grant.
@@ -421,6 +425,29 @@ var removers = map[string]remover{
 		actions: []string{"route53:ListResourceRecordSets", "route53:ChangeResourceRecordSets"},
 		remove:  removeRecord,
 	},
+	"iam:oidc-provider": {
+		actions: []string{"iam:DeleteOpenIDConnectProvider"},
+		remove: func(ctx context.Context, p *Provider, t target) error {
+			_, err := p.act(ctx, t.region, "iam", "delete-open-id-connect-provider", "--open-id-connect-provider-arn", t.id)
+			return err
+		},
+	},
+	"ssm:parameter": {
+		actions: []string{"ssm:DeleteParameter"},
+		remove:  removeParameter,
+	},
+}
+
+// removeParameter deletes the parameter t names. An ARN names a
+// hierarchical parameter without its leading slash, and a run's parameters
+// are all below /<owner>/, so one outside its owner's hierarchy is refused.
+func removeParameter(ctx context.Context, p *Provider, t target) error {
+	name := "/" + t.name()
+	if !strings.HasPrefix(name, "/"+t.owner+"/") {
+		return fmt.Errorf("%w: the parameter is outside its owner's hierarchy", ErrRefused)
+	}
+	_, err := p.act(ctx, t.region, "ssm", "delete-parameter", "--name", name)
+	return err
 }
 
 // byARN is a deletion of one command that names the resource by its ARN.
@@ -461,9 +488,9 @@ func (*Provider) DeletionOrder() []string { return slices.Clone(deletionOrder) }
 
 // LabResources are the resources of every lab owner: each resource the
 // region's tag search lists that carries the owner tag, whatever its
-// value, that its service still reports, and each IAM role under
-// RolePathPrefix that carries it. A resource whose owner tag is empty
-// names no owner and is left out.
+// value, that its service still reports, each IAM role under
+// RolePathPrefix and each IAM OIDC provider of the account that carries
+// it. A resource whose owner tag is empty names no owner and is left out.
 func (p *Provider) LabResources(ctx context.Context, ids provider.Identifiers) ([]provider.Resource, error) {
 	region := ids[RegionKey]
 	// A key without values matches every owner.
@@ -492,7 +519,11 @@ func (p *Provider) LabResources(ctx context.Context, ids provider.Identifiers) (
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range roles {
+	providers, err := p.labProviders(ctx, region)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range slices.Concat(roles, providers) {
 		if !seen[r.ID] {
 			found = append(found, r)
 		}
@@ -511,24 +542,58 @@ func (p *Provider) labRoles(ctx context.Context, region string) ([]provider.Reso
 	}
 	var found []provider.Resource
 	for _, role := range listed.Roles {
-		var answer struct{ Tags []struct{ Key, Value string } }
-		ok, err := p.read(ctx, &answer, region, []string{"NoSuchEntity"}, "iam", "list-role-tags", "--role-name", role.RoleName)
+		r, ok, err := p.ownedIAM(ctx, region, role.Arn, "list-role-tags", "--role-name", role.RoleName)
 		if err != nil {
-			return nil, fmt.Errorf("%w: aws iam list-role-tags was refused or answered malformed JSON", provider.ErrUnavailable)
+			return nil, err
 		}
-		if !ok {
-			continue
+		if ok {
+			found = append(found, r)
 		}
-		tags := make(map[string]string, len(answer.Tags))
-		for _, t := range answer.Tags {
-			tags[t.Key] = t.Value
-		}
-		if tags[journal.OwnerLabel] == "" {
-			continue
-		}
-		found = append(found, resource("global", tags[journal.OwnerLabel], tags, role.Arn))
 	}
 	return found, nil
+}
+
+// labProviders are the account's IAM OIDC providers whose tags carry the
+// owner tag: the relying-party roots' providers of a deployment's issuer.
+// IAM is global, and the tag search lists them in us-east-1 alone. A
+// provider deleted between the listing and its tag read is skipped.
+func (p *Provider) labProviders(ctx context.Context, region string) ([]provider.Resource, error) {
+	var listed struct {
+		OpenIDConnectProviderList []struct{ Arn string }
+	}
+	if err := p.aws(ctx, &listed, region, "iam", "list-open-id-connect-providers"); err != nil {
+		return nil, err
+	}
+	var found []provider.Resource
+	for _, op := range listed.OpenIDConnectProviderList {
+		r, ok, err := p.ownedIAM(ctx, region, op.Arn, "list-open-id-connect-provider-tags", "--open-id-connect-provider-arn", op.Arn)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			found = append(found, r)
+		}
+	}
+	return found, nil
+}
+
+// ownedIAM reads the tags of the IAM resource arn with the iam command
+// args and returns it when they carry the owner tag. ok is false for a
+// resource without it or one IAM no longer has.
+func (p *Provider) ownedIAM(ctx context.Context, region, arn string, args ...string) (provider.Resource, bool, error) {
+	var answer struct{ Tags []struct{ Key, Value string } }
+	found, err := p.read(ctx, &answer, region, []string{"NoSuchEntity"}, append([]string{"iam"}, args...)...)
+	if err != nil {
+		return provider.Resource{}, false, fmt.Errorf("%w: aws iam %s was refused or answered malformed JSON", provider.ErrUnavailable, args[0])
+	}
+	tags := make(map[string]string, len(answer.Tags))
+	for _, t := range answer.Tags {
+		tags[t.Key] = t.Value
+	}
+	if !found || tags[journal.OwnerLabel] == "" {
+		return provider.Resource{}, false, nil
+	}
+	return resource("global", tags[journal.OwnerLabel], tags, arn), true, nil
 }
 
 // Delete removes r with its kind's commands. A resource its cloud reports

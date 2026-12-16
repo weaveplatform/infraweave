@@ -99,6 +99,11 @@ data "aws_iam_policy_document" "inventory" {
       "iam:ListAttachedRolePolicies",
       "iam:ListRolePolicies",
       "iam:GetRolePolicy",
+      "iam:ListOpenIDConnectProviders",
+      "iam:GetOpenIDConnectProvider",
+      "iam:ListOpenIDConnectProviderTags",
+      "ssm:DescribeParameters",
+      "ssm:ListTagsForResource",
       "s3:ListAllMyBuckets",
       "s3:GetBucketTagging",
       "s3:GetBucketLocation",
@@ -179,6 +184,33 @@ data "aws_iam_policy_document" "delete" {
       "iam:RemoveRoleFromInstanceProfile",
     ]
     resources = ["${local.arn}:iam::${local.account}:role/*"]
+    condition {
+      test     = "Null"
+      variable = "aws:ResourceTag/io.infraweave.lab.owner"
+      values   = ["false"]
+    }
+  }
+
+  # A credential-federation/aws provider's ARN is its issuer's host, which
+  # no name pattern can know, so the owner tag alone scopes it; the
+  # account's GitHub and Entra providers carry no owner tag.
+  statement {
+    sid       = "DeleteOwnedFederationProviders"
+    actions   = ["iam:DeleteOpenIDConnectProvider"]
+    resources = ["${local.arn}:iam::${local.account}:oidc-provider/*"]
+    condition {
+      test     = "Null"
+      variable = "aws:ResourceTag/io.infraweave.lab.owner"
+      values   = ["false"]
+    }
+  }
+
+  # credential-federation/aws's parameters are /<owner>/federation/<key>,
+  # and every owner is iw-lab-<hex>.
+  statement {
+    sid       = "DeleteOwnedFederationParameters"
+    actions   = ["ssm:DeleteParameter"]
+    resources = ["${local.arn}:ssm:${var.region}:${local.account}:parameter/iw-lab-*/federation/*"]
     condition {
       test     = "Null"
       variable = "aws:ResourceTag/io.infraweave.lab.owner"

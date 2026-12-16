@@ -1,0 +1,25 @@
+{
+  "ownership": {
+    "owner": "iw-lab-0123456789abcdef0123456789abcdef",
+    "hosting_environment": "aws",
+    "expires_at": "2026-12-16T18:00:00Z",
+    "labels": {
+      "io.infraweave.lab.owner": "iw-lab-0123456789abcdef0123456789abcdef",
+      "io.infraweave.lab.workflow-run": "4242"
+    }
+  },
+  "issuer": "https://0a1b2c3d4e.infraweave.test",
+  "account_slug": "acme",
+  "audience": "0a1b2c3d4e.infraweave.test/acme",
+  "space_id": "fed-space",
+  "server_principal_arn": "arn:aws:iam::111111111111:role/infraweave-workers/iw-workers-iwlab-0a1b2c3d4e-task",
+  "worker_principal_arns": {
+    "aws": "arn:aws:iam::111111111111:role/infraweave-workers/iw-workers-launcher",
+    "azure": "arn:aws:iam::111111111111:role/infraweave-azure/infraweave-azure-launcher",
+    "gcp": "arn:aws:iam::111111111111:role/infraweave-gcp/infraweave-gcp-launcher"
+  },
+  "role_scope": {
+    "iam_path": "/infraweave-workers/",
+    "permissions_boundary": "arn:aws:iam::111111111111:policy/infraweave-workers-boundary"
+  }
+}

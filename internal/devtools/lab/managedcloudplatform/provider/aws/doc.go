@@ -9,7 +9,11 @@
 // service still reports it; a kind it does not name counts as present.
 //
 // The provider is also a provider.Reaper: LabResources lists the resources of
-// every owner, DeletionOrder names the kinds Delete removes in dependency order,
+// every owner, through the tag search and, since IAM is global and that
+// search lists no IAM role and IAM OIDC providers in us-east-1 alone, the
+// owner-tagged roles under RolePathPrefix and providers through IAM's own
+// listings;
+// DeletionOrder names the kinds Delete removes in dependency order,
 // and Delete removes one with a fixed command sequence per kind. Delete refuses
 // what it cannot attribute to a valid owner in the identifiers' account and
 // region, treats a resource its cloud reports as not existing as deleted, and
