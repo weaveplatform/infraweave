@@ -39,6 +39,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/readmap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/reap"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/reap/githubsources"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -244,13 +245,25 @@ func newReap(t tools) *cobra.Command {
 	if environ == nil {
 		environ = os.Environ
 	}
-	return reap.NewCommand(section(func(c *Config) reap.Settings { return c.Reap }), reap.Tools{
-		Providers: providers, Commands: t.commands, GH: "gh", Git: t.git, Getenv: os.Getenv, Now: time.Now,
+	// A reaper that cannot see the organization must fail, so a missing
+	// variable fails the command before it reads any cloud, and no flag
+	// switches the sweeper off.
+	sources, sourcesErr := githubsources.New(os.Getenv, "")
+	var sweepers []reap.Sweeper
+	if sourcesErr == nil {
+		sweepers = []reap.Sweeper{sources}
+	}
+	cmd := reap.NewCommand(section(func(c *Config) reap.Settings { return c.Reap }), reap.Tools{
+		Providers: providers, Commands: t.commands, GH: "gh", Git: t.git, Getenv: os.Getenv, Now: time.Now, Sweepers: sweepers,
 		Open: func(ctx context.Context, s reap.Settings) (runstate.Store, error) {
 			return runstate.Open(ctx, s.RunState, s.RunStateRole, s.RunStateRegion, environ()) //nolint:wrapcheck // reap names the store
 		},
 		Root: func() (string, error) { return repositoryRoot(t.dir) },
 	})
+	if sourcesErr != nil {
+		cmd.PreRunE = func(*cobra.Command, []string) error { return fmt.Errorf("reap: %w", sourcesErr) }
+	}
+	return cmd
 }
 
 // baselineTree is what a merged baseline keeps of a checkout: its

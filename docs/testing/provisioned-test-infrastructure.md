@@ -612,6 +612,20 @@ permission the reaper's custom role grants. The one-time resources of the
 project carry no owner label and no derived name, so no command reaches
 them.
 
+#### What the reaper deletes outside the clouds
+
+A run's source repository lives in the test GitHub organization, which
+carries no label, so its name, `infraweave-lab-<owner>-sources`, is its owner
+marker. The reaper's GitHub sweeper pages the organization's repositories,
+keeps those whose name is exactly that form, and before each delete checks
+the name again, so a token with administration over every repository still
+deletes nothing else; the repositories of the hosted version control
+provider run, `infraweave-lab-<Unix time>-<run>`, never match. A delete
+answered 404 is done, and a repository is read back with a `GET` until it
+answers 404. A token that cannot see the organization's private repositories
+lists none and looks like a clean organization, which only the reaper
+workflow's by-hand run proves it does not.
+
 ### What every cloud run needs outside the clouds
 
 - **The test GitHub App of its hosting environment.** Every cloud run

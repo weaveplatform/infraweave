@@ -1068,6 +1068,22 @@ nothing remains is the owner's run state deleted and the decision
 reap. A cloud whose provider cannot delete reports what it holds as
 remaining.
 
+Outside the clouds, reap also lists the per-run source repositories of the
+test GitHub organization, `infraweave-lab-<owner>-sources`, whose name is
+their owner marker. It reads the organization from `LAB_GITHUB_ORGANIZATION`
+and the administrator's token from `LAB_GITHUB_ADMIN_TOKEN`, and fails
+before it reads any cloud when either is unset: a reaper that cannot see
+the organization must fail, so no flag switches the sweeper off. The same
+timing rule applies to a repository as to the owner's cloud resources. An
+owner known only from repositories has no workflow run to ask about: it
+expires at its newest repository's creation plus 720 minutes, the largest
+`ttlMinutes` a hosting environment may request. The repository is deleted
+after the teardown and the direct deletes, read back until it answers 404,
+and a repository that cannot be read is `unknown`, never absent; the run
+state stays while it remains. A listing that fails is recorded under
+`sweepers` and fails the reap while the clouds are still reaped. Only a
+name that is exactly the source repository of its owner is ever deleted.
+
 It writes `reap.json` and `result.json` in `--directory`, with every
 cloud's identifiers redacted, prints `<owner> <decision> <n> destroyed
 <m> remaining` for each owner, and fails when the report did not pass.
@@ -1080,6 +1096,7 @@ cloud's identifiers redacted, prints `<owner> <decision> <n> destroyed
 | `owners[].decision` | `reaped`, `failed`, `skipped-run-active`, `skipped-inside-ttl`, or `reap` for one a dry run would take |
 | `owners[].stateDestroyed` | the run-state keys of the stages destroyed through their state |
 | `owners[].deleted`, `.remaining` | `[{cloud, kind, id, scope, outcome}]` deleted directly, and what may remain, `present` or `unknown` |
+| `sweepers[]` | `{name, leftovers, error}` for each sweeper outside the clouds: how many leftovers it listed, or why it could not; a leftover appears in `owners[].deleted` and `.remaining` as `{cloud: <sweeper>, kind, id}` |
 | `owners[].error` | why the owner failed |
 | `passed`, `error` | whether no owner failed and every listing was read, and the listing that was not |
 

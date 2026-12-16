@@ -29,6 +29,17 @@
 // unknown. Only an owner whose every step passed and whose readback found
 // nothing loses its run state. A dry run decides and changes nothing.
 //
+// What a run owns outside the clouds arrives through Sweeper, which the
+// package names no vendor for. Its leftovers add their owners to the
+// candidates; an owner known only from leftovers has no journal and no
+// workflow run, so it counts as started outside a workflow and expires
+// MaxTTL after its newest leftover was created. The leftovers whose owner is
+// exactly the owner taken are deleted after the teardown and the direct
+// deletes, read back with the clouds, and the run state is deleted only once
+// they are absent: the teardown's own deletion of it is held back. A sweeper
+// that cannot list is recorded in the report, fails it, and never counts as
+// an empty listing.
+//
 // # Input and output
 //
 // Reap reads the identifiers files, the run-state store's owners and
@@ -48,5 +59,6 @@
 // provider interfaces and its runstate store, journal for the journal and
 // result.json, evidence for private files and redaction, command for gh
 // and git, and testinfrastructure for the run the teardown takes;
-// test/lab's capabilityprofile for the hosting environment's roots.
+// test/lab's capabilityprofile for the hosting environment's roots. Its
+// githubsources subpackage is the one sweeper, over GitHub's REST API.
 package reap
