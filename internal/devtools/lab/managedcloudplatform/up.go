@@ -1,0 +1,197 @@
+package managedcloudplatform
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"time"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/inputs"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/stages"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+)
+
+var (
+	// ErrUp is returned when a run's deployment cannot be brought up.
+	ErrUp = errors.New("the managed cloud platform could not be brought up")
+
+	errOutsideCloud = errors.New("inputs name a cloud the hosting environment does not use")
+	errNoInputs     = errors.New("no private inputs file was supplied")
+)
+
+// New returns the managed cloud platform of the repository at root, which
+// runs with settings and reaches each cloud through providers. Its
+// run-state store is opened from settings when a run first needs it.
+func New(settings Settings, providers *provider.Registry, root string) *Platform {
+	p := &Platform{
+		Root: root, Terraform: settings.Terraform, Docker: settings.Docker, Providers: providers,
+		Settings: settings, RunStateRole: settings.RunStateRole,
+	}
+	if settings.RunState != "" {
+		p.Store = func(ctx context.Context) (StateProbe, error) { return p.openStore(ctx) }
+	}
+	return p
+}
+
+// openStore is RunState, opened from Settings when unset and kept for
+// every later stage and teardown. A platform with neither has no store.
+func (p *Platform) openStore(ctx context.Context) (runstate.Store, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.RunState != nil {
+		return p.RunState, nil
+	}
+	if p.Settings.RunState == "" {
+		return nil, ErrNoRunState
+	}
+	s, err := runstate.Open(ctx, p.Settings.RunState, p.Settings.RunStateRole, p.Settings.RunStateRegion, p.environ())
+	if err != nil {
+		return nil, fmt.Errorf("open the run-state store: %w", err)
+	}
+	p.RunState = s
+	return s, nil
+}
+
+// Up brings up the run r's deployment, after a Preflight of the same run
+// passed: it reads every worker pool cloud's inputs and the release pins;
+// writes the journal, every stage pending and mirrored to the run-state
+// store, before anything is applied; keeps review.json beside it in the
+// store; renews every provider's credentials for as long as it runs;
+// hosts and onboards the deployment; attaches every worker pool cloud's
+// pools; and holds the vCPUs the run's instances use to the bound.
+// Cancelling ctx interrupts every Terraform command it started.
+//
+// It returns the journal on every path on which it wrote one, so the
+// caller tears down whatever was started; before that it returns a zero
+// Deployment, and nothing exists.
+func (p *Platform) Up(ctx context.Context, r testinfrastructure.Run) (journal.Deployment, error) {
+	env, err := p.environment(r.Suite.HostingEnvironment)
+	if err != nil {
+		return journal.Deployment{}, fmt.Errorf("%w: %w", ErrUp, err)
+	}
+	m := env.ManagedCloudPlatform
+	if m == nil {
+		return journal.Deployment{}, fmt.Errorf("%w: %s describes no managed cloud platform", ErrUp, env.Name)
+	}
+	review, err := os.ReadFile(filepath.Join(r.Directory, ReviewFile)) //nolint:gosec // the run directory's own review
+	if err != nil {
+		return journal.Deployment{}, fmt.Errorf("%w: preflight wrote no %s: %w", ErrUp, ReviewFile, err)
+	}
+	clouds, err := p.readClouds(env.Name, m)
+	if err != nil {
+		return journal.Deployment{}, err
+	}
+	rel, err := inputs.ReadRelease(ctx, acceptancerun.Lab{Commands: p.commands(), Git: p.git()}, p.Root, p.Settings.WorkerArtifacts, p.Settings.ServerImage)
+	if err != nil {
+		return journal.Deployment{}, fmt.Errorf("%w: %w", ErrUp, err)
+	}
+	store, err := p.openStore(ctx)
+	if err != nil {
+		return journal.Deployment{}, fmt.Errorf("%w: %w", ErrUp, err)
+	}
+
+	expires, _ := Deadline(time.Now(), m.Bounds)
+	d := &journal.Deployment{
+		Owner: r.Owner, HostingEnvironment: env.Name, CapabilityProfile: r.Suite.ID(),
+		WorkflowRun: journal.WorkflowRun(p.getenv()), Terraform: p.terraformPath(), DefinitionSHA256: env.Digest,
+		Parallelism: m.Bounds.Parallelism, CleanupSeconds: m.Bounds.CleanupSeconds,
+		ExpiresAt:                     expires.UTC().Truncate(time.Second),
+		ProvisionedTestInfrastructure: string(capabilityprofile.InfrastructureManagedCloudPlatform),
+		Clouds:                        map[string]*journal.Cloud{},
+	}
+	identifiers := map[string]provider.Identifiers{}
+	var providers []provider.Provider
+	for _, cloud := range m.WorkerPoolClouds {
+		d.Clouds[cloud] = &journal.Cloud{Identifiers: clouds[cloud].Identifiers}
+		identifiers[cloud] = provider.Identifiers(clouds[cloud].Identifiers)
+		pr, _ := p.providers().Lookup(cloud) // readClouds found every one
+		providers = append(providers, pr)
+	}
+	var all []stages.Stage
+	for _, root := range m.Roots {
+		all = append(all, stages.Stage{Cloud: root.WorkerPoolCloud, Role: root.Role, Root: root.Path})
+	}
+	j, err := stages.Create(ctx, r.Directory, d, all, store)
+	if err != nil {
+		return journal.Deployment{}, fmt.Errorf("%w: %w", ErrUp, err)
+	}
+	if err := store.Put(ctx, path.Join(runstate.OwnerKey(r.Owner), ReviewFile), review); err != nil {
+		return *j.Value(), fmt.Errorf("%w: keep %s: %w", ErrUp, ReviewFile, err)
+	}
+
+	redactor := j.Value().Redactor()
+	e := &stages.Engine{
+		Terraform: p.terraformPath(), Root: p.Root, Directory: r.Directory, Processes: command.NewProcesses(p.commands()),
+		Journal: j, Providers: providers, Bounds: m.Bounds, Progress: r.Progress, Redactor: redactor, Store: store,
+	}
+	stopInterrupt := context.AfterFunc(ctx, func() { _ = e.Interrupt() })
+	defer stopInterrupt()
+	stopRefresh := e.KeepFresh(ctx)
+	defer stopRefresh()
+
+	h, err := p.host(ctx, r, e, clouds[env.Name], rel)
+	if err != nil {
+		return *j.Value(), fmt.Errorf("%w: %w", ErrUp, err)
+	}
+	if err := p.attachPools(ctx, e, clouds, h, rel); err != nil {
+		return *j.Value(), fmt.Errorf("%w: %w", ErrUp, err)
+	}
+	if err := CheckRunning(ctx, p.providers(), identifiers, r.Owner, m.Bounds); err != nil {
+		return *j.Value(), fmt.Errorf("%w: %w", ErrUp, err)
+	}
+	return *j.Value(), nil
+}
+
+// readClouds reads the inputs of every worker pool cloud of m, the hosting
+// environment's own with its hosting section, each through its provider's
+// identifier keys, and reports every cloud that has no provider or whose
+// inputs cannot be read.
+func (p *Platform) readClouds(hosting string, m *capabilityprofile.ManagedCloudPlatform) (map[string]inputs.Cloud, error) {
+	files, outside, err := cloudFiles(p.Settings.CloudInputs, m.WorkerPoolClouds)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUp, err)
+	}
+	var errs []error
+	for _, cloud := range outside {
+		errs = append(errs, fmt.Errorf("%s: %w", cloud, errOutsideCloud))
+	}
+	read := map[string]inputs.Cloud{}
+	for _, cloud := range m.WorkerPoolClouds {
+		pr, err := p.providers().Lookup(cloud)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", cloud, err))
+			continue
+		}
+		if files[cloud] == "" {
+			errs = append(errs, fmt.Errorf("%s: %w", cloud, errNoInputs))
+			continue
+		}
+		in, err := p.readInputs(files[cloud], cloud, cloud == hosting, pr.IdentifierKeys())
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", cloud, err))
+			continue
+		}
+		read[cloud] = in
+	}
+	if len(errs) > 0 {
+		return nil, fmt.Errorf("%w: %w", ErrUp, errors.Join(errs...))
+	}
+	return read, nil
+}
+
+// git is the git executable that reads the module revision.
+func (p *Platform) git() string {
+	if p.Git != "" {
+		return p.Git
+	}
+	return "git"
+}

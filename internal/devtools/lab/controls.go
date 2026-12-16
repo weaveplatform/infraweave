@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localk3scluster"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -22,6 +23,15 @@ const gitBound = 2 * time.Minute
 type controller interface {
 	Run(ctx context.Context) (localk3scluster.Record, error)
 }
+
+// cloudController runs the managed cloud platform's failure controls.
+type cloudController interface {
+	Run(ctx context.Context) (managedcloudplatform.ControlsRecord, error)
+}
+
+// cloudControls are the managed cloud platform's controls that base
+// configures.
+func cloudControls(base managedcloudplatform.Controls) cloudController { return &base }
 
 // clusterControls are the controls of the local-k3s-cluster infrastructure the
 // settings c configure.
@@ -35,14 +45,16 @@ func clusterControls(c *Config, root string, base localk3scluster.Controls) cont
 func newControls(t tools) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "controls",
-		Short: "Prove a platform's two-owner failure controls",
-		Long: "controls provisions two owners' deployments of a suite and proves the failure\n" +
-			"controls verify cannot, since they provision and destroy: one owner's records\n" +
-			"never reach the other's resources, and cleanup removes each owner alone. It\n" +
-			"prints the help of kubernetes, the one platform with such controls.",
-		Example: "  infraweave-lab controls kubernetes --directory /tmp/lab-controls",
-		Args:    cobra.NoArgs,
-		RunE:    func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+		Short: "Prove a provisioned test infrastructure's failure controls",
+		Long: "controls provisions several owners' deployments and proves the failure controls\n" +
+			"verify cannot, since they provision and destroy: one owner's records never\n" +
+			"reach the other's resources, and cleanup removes each owner alone. It prints the\n" +
+			"help of its subcommands: kubernetes proves local-k3s-cluster, and\n" +
+			"managed-cloud-platform proves the managed cloud platform on the fake provider.",
+		Example: "  infraweave-lab controls kubernetes --directory /tmp/lab-controls\n" +
+			"  infraweave-lab controls managed-cloud-platform --directory /tmp/cloud-controls",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	kubernetes := &cobra.Command{
 		Use:   "kubernetes",
@@ -68,8 +80,78 @@ func newControls(t tools) *cobra.Command {
 		"Default: none; it is required.\n"+
 		"When: always.")
 	dockerServicesFlags(kubernetes)
-	cmd.AddCommand(kubernetes)
+	cmd.AddCommand(kubernetes, newCloudControls(t))
 	return cmd
+}
+
+func newCloudControls(t tools) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "managed-cloud-platform",
+		Short: "Prove the managed cloud platform's controls on the fake provider",
+		Long: "managed-cloud-platform proves, for every hosting environment with a managed cloud\n" +
+			"platform, a complete provision, verify, failure and teardown on the fake\n" +
+			"provider: the fixture roots stand in for the cloud roots and apply with real\n" +
+			"Terraform into a fake cloud directory per worker pool cloud, the runner's\n" +
+			"services root starts Dex on Docker behind a loopback tunnel, and onboarding,\n" +
+			"kubectl, each cluster's API and the GitHub API are stand-ins on loopback. Into a new or empty --directory,\n" +
+			"one subdirectory per hosting environment, it requires in order: preflight\n" +
+			"passes, naming every worker pool cloud and the github-app prerequisite ok, and\n" +
+			"with the App's webhook leased fails naming the App and provisions nothing; up\n" +
+			"and attach verify the manifest and keep the journal in the run-state store; a\n" +
+			"journal naming another owner is refused before anything is destroyed; a second\n" +
+			"deployment whose last worker pool cloud's cluster root fails fails up, and its\n" +
+			"teardown leaves nothing on any cloud; a fresh process given only the first\n" +
+			"owner and the store resumes and tears down, offboarding skipped, every readback\n" +
+			"empty and the run state gone; and a resource put back under the owner's label\n" +
+			"fails a further teardown, which names it. It tears down every deployment on\n" +
+			"every exit path, writes controls.json, prints it, and fails naming the first\n" +
+			"control that fails. It reaches no cloud and needs no secret.",
+		Example: "  infraweave-lab controls managed-cloud-platform --directory /tmp/cloud-controls",
+		Args:    cobra.NoArgs,
+		RunE:    func(cmd *cobra.Command, _ []string) error { return t.cloudControlsRun(cmd) },
+	}
+	cmd.Flags().String("directory", "", "")
+	setting(cmd, "directory", "run.directory", "Directory to provision every hosting environment's deployments into, one\n"+
+		"subdirectory each, with controls.json beside them.\n"+
+		"Values: a new or empty directory. One with anything in it is refused, so an\n"+
+		"earlier deployment is never adopted.\n"+
+		"Default: none; it is required.\n"+
+		"When: always.")
+	dockerServicesFlags(cmd)
+	return cmd
+}
+
+func (t tools) cloudControlsRun(cmd *cobra.Command) error {
+	c, err := load(cmd)
+	if err != nil {
+		return err
+	}
+	if c.Run.Directory == "" {
+		return fmt.Errorf("%w: --directory is required", ErrDeployment)
+	}
+	root, err := repositoryRoot(t.dir)
+	if err != nil {
+		return err
+	}
+	base := managedcloudplatform.Controls{
+		Root: root, Terraform: c.Run.Terraform, Docker: c.Run.Docker, Commands: t.commands,
+		Progress: evidence.NewProgress(cmd.ErrOrStderr(), &evidence.Redactor{}),
+	}
+	if base.Directory, err = runDirectory(root, c.Run.Directory, capabilityprofile.Definition{}); err != nil {
+		return err
+	}
+	controls := t.cloudControls
+	if controls == nil {
+		controls = cloudControls
+	}
+	record, err := controls(base).Run(cmd.Context())
+	if perr := printJSON(cmd, record); err == nil {
+		err = perr
+	}
+	if err != nil {
+		return fmt.Errorf("controls: %w", err)
+	}
+	return nil
 }
 
 func (t tools) controlsRun(cmd *cobra.Command, name string) error {

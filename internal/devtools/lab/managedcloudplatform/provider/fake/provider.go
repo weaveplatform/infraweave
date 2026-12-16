@@ -27,9 +27,13 @@ const (
 // ClusterReadyState is the state of a cluster record that serves.
 const ClusterReadyState = "ready"
 
-// CloudDirectoryVariable is the variable the fixture roots read the fake
-// cloud's directory from; Environment sets it for Terraform.
-const CloudDirectoryVariable = "fake_cloud_directory"
+// CloudDirectoriesVariable is the variable the fixture roots read each
+// fake cloud's directory from: a map from a provider's ID to its Cloud's
+// directory, to which each provider's Environment adds its own. A run's
+// every Terraform command starts with every provider's environment, so
+// one map lets each stage write its own cloud, and each provider read
+// back only its own, as a real cloud's owner search is its account's.
+const CloudDirectoriesVariable = "fake_cloud_directories"
 
 // The identifiers of a fake cloud: the account its resources live in and
 // an optional location.
@@ -154,17 +158,24 @@ func (p *Provider) IdentifierKeys() []provider.Key {
 	}
 }
 
-// Environment is base with the fake cloud's directory as the fixture
-// roots' fake_cloud_directory variable.
+// Environment is base with the fake cloud's directory added under the ID
+// to the fixture roots' fake_cloud_directories variable, which base may
+// already hold for other clouds.
 func (p *Provider) Environment(base []string) []string {
-	name := "TF_VAR_" + CloudDirectoryVariable
+	name := "TF_VAR_" + CloudDirectoriesVariable
+	directories := map[string]string{}
 	out := make([]string, 0, len(base)+1)
 	for _, kv := range base {
-		if k, _, _ := strings.Cut(kv, "="); k != name {
+		k, v, _ := strings.Cut(kv, "=")
+		if k != name {
 			out = append(out, kv)
+			continue
 		}
+		_ = json.Unmarshal([]byte(v), &directories)
 	}
-	return append(out, name+"="+p.cloud.Directory)
+	directories[p.id] = p.cloud.Directory
+	raw, _ := json.Marshal(directories) //nolint:errchkjson // a map of strings always encodes
+	return append(out, name+"="+string(raw))
 }
 
 // Refresh fetches a token for the cloud's ID from the job's token

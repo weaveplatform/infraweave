@@ -1,12 +1,10 @@
 # The fake cloud's worker pool deployment root: the variables of a
 # deployment stage, the hosting output of its shape, and one namespace
-# resource file in the fake cloud's directory, scoped to the cluster stage
-# it deploys into. It declares only terraform_data, so it needs no
-# provider download and no lock file. The record, its file name and its
-# labels match what fake.Terraform writes for the same variables.
-terraform {
-  backend "local" {}
-}
+# resource file in the fake cloud's directory, scoped to the cluster
+# stage it deploys into. It declares only terraform_data, so it needs no
+# provider download, and its committed lock file is empty. The record,
+# its file name and its labels match what fake.Terraform writes for the
+# same variables.
 
 variable "ownership" {
   type = object({ owner = string, hosting_environment = string, expires_at = string, labels = map(string) })
@@ -28,7 +26,7 @@ variable "reported_owner" {
   type    = string
   default = ""
 }
-variable "fake_cloud_directory" { type = string }
+variable "fake_cloud_directories" { type = map(string) }
 variable "fail" {
   type    = bool
   default = false
@@ -46,7 +44,7 @@ locals {
   }
   # <directory>/<kind>/<id with every character outside [A-Za-z0-9._-]
   # replaced by _>-<the first 12 hex digits of the id's SHA-256>.json
-  file = "${var.fake_cloud_directory}/${local.record.kind}/${replace(local.record.id, "/[^A-Za-z0-9._-]/", "_")}-${substr(sha256(local.record.id), 0, 12)}.json"
+  file = "${var.fake_cloud_directories[var.cloud.provider]}/${local.record.kind}/${replace(local.record.id, "/[^A-Za-z0-9._-]/", "_")}-${substr(sha256(local.record.id), 0, 12)}.json"
 }
 
 resource "terraform_data" "installation" {

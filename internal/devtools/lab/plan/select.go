@@ -103,6 +103,17 @@ var (
 	// referenceTools are the main packages make verify-reference runs with
 	// go run.
 	referenceTools = []string{"tools/specref"}
+	// cloudControlsDirs: infraweave-lab controls managed-cloud-platform
+	// reads these.
+	cloudControlsDirs = []string{
+		"test/lab/hosting-environments/aws", "test/lab/hosting-environments/azure", "test/lab/hosting-environments/gcp",
+		"internal/devtools/lab/managedcloudplatform/provider/fake/roots", "test/terraform/local-docker-services",
+	}
+	// managedCloudPlatformDir and labCommandDir hold the packages whose
+	// sources select the cloud controls: every package below the first,
+	// and the lab tool's command package in the second.
+	managedCloudPlatformDir = "internal/devtools/lab/managedcloudplatform"
+	labCommandDir           = "internal/devtools/lab"
 )
 
 // cause is one reason an entry was selected, with what --explain prints
@@ -242,7 +253,10 @@ func choose(in input) (*Plan, error) {
 		Class: in.class, ReleasePullRequest: in.releasePullRequest,
 		Features: FeaturesSection{ParallelJobPartitions: []Entry{}}, CapabilityProfiles: Section{Entries: []Entry{}},
 		Images: Section{Entries: []Entry{}}, RunnerImages: []runnerimage.Candidate{}, FIPS: Verdict{Reasons: []string{}},
-		Checks: Checks{Workflows: Verdict{Reasons: []string{}}, Reference: Verdict{Reasons: []string{}}, Generated: Verdict{Reasons: []string{}}},
+		Checks: Checks{
+			Workflows: Verdict{Reasons: []string{}}, Reference: Verdict{Reasons: []string{}}, Generated: Verdict{Reasons: []string{}},
+			CloudControls: Verdict{Reasons: []string{}},
+		},
 		Go: Go{
 			Tests: Tests{Mode: TestsNone, Packages: []string{}, Systems: []string{}, Reasons: []string{}},
 			Build: Verdict{Reasons: []string{}}, Lint: Verdict{Reasons: []string{}},
@@ -774,9 +788,12 @@ func (s *selected) goJobs() {
 // generated checks for each changed path their lists hold and each
 // changed package their tools are or link.
 func (s *selected) checks() {
-	var workflows, reference, generated []cause
+	var workflows, reference, generated, cloud []cause
 	for _, f := range s.in.changed {
 		changed := cause{text: "changed " + f, files: []string{f}}
+		if listed(f, cloudControlsDirs, nil) {
+			cloud = append(cloud, changed)
+		}
 		if isGitHubConfiguration(f) {
 			workflows = append(workflows, changed)
 		}
@@ -789,7 +806,10 @@ func (s *selected) checks() {
 	}
 	reference = append(reference, s.toolCauses(referenceTools)...)
 	generated = append(generated, s.toolCauses(generatorTools)...)
-	for name, cs := range map[string][]cause{CheckWorkflows: workflows, CheckReference: reference, CheckGenerated: generated} {
+	cloud = append(cloud, s.cloudControlsCauses()...)
+	for name, cs := range map[string][]cause{
+		CheckWorkflows: workflows, CheckReference: reference, CheckGenerated: generated, CheckCloudControls: cloud,
+	} {
 		if len(cs) > 0 {
 			s.selectCheck(name, cs)
 		}
@@ -815,6 +835,35 @@ func (s *selected) toolCauses(tools []string) []cause {
 		}
 		if pkg := s.in.graph.InDir(dir); pkg != nil {
 			cs = append(cs, s.linked(s.in.graph.Links(pkg.ImportPath, false, nil), pkg.ImportPath, "the tool "+name+" links ")...)
+		}
+	}
+	return cs
+}
+
+// cloudControlsCauses is a cause for each changed source of a package
+// below managedCloudPlatformDir or of the package in labCommandDir, and
+// for each changed package one of them links.
+func (s *selected) cloudControlsCauses() []cause {
+	var cs []cause
+	links := map[string]string{}
+	var roots []string
+	for _, pkg := range s.in.graph.Packages() {
+		if pkg.Dir != labCommandDir && !under(pkg.Dir, managedCloudPlatformDir) {
+			continue
+		}
+		roots = append(roots, pkg.ImportPath)
+		for _, f := range s.src[pkg.ImportPath] {
+			cs = append(cs, cause{text: "changed " + f + ", a source of package " + pkg.ImportPath, files: []string{f}})
+		}
+		for linked, by := range s.in.graph.Links(pkg.ImportPath, false, nil) {
+			if _, seen := links[linked]; !seen {
+				links[linked] = by
+			}
+		}
+	}
+	for _, c := range s.srcPkgs {
+		if _, ok := links[c]; ok && !slices.Contains(roots, c) {
+			cs = append(cs, cause{text: "the managed cloud platform controls link " + c, chain: graph.Chain(links, c), files: s.src[c]})
 		}
 	}
 	return cs
@@ -867,4 +916,7 @@ func (s *selected) emptyReasons() {
 	set(!s.plan.Checks.Generated.Selected, &s.plan.Checks.Generated.Reason,
 		fmt.Sprintf("no changed path is under %s, is one of the %d files make generate reads or writes, or is under the tools %s or in a package they link",
 			strings.Join(generatedDirs, ", "), len(generatedFiles), strings.Join(generatorTools, ", ")))
+	set(!s.plan.Checks.CloudControls.Selected, &s.plan.Checks.CloudControls.Reason,
+		fmt.Sprintf("no changed path is under %s, or a source of a package below %s, of %s or of a package they link",
+			strings.Join(cloudControlsDirs, ", "), managedCloudPlatformDir, labCommandDir))
 }

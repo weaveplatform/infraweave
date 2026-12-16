@@ -43,7 +43,7 @@ func TestUnitAppHooksClientReadsAndPatchesTheAppHook(t *testing.T) {
 	})
 	srv := httptest.NewServer(r)
 	defer srv.Close()
-	client, err := newAppHooks("42", syntheticKey(t), srv.URL+"/")
+	client, err := NewAppHooksAt("42", syntheticKey(t), srv.URL+"/")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestUnitInstallationReadsTheOrganizationsInstallation(t *testing.T) {
 	})
 	srv := httptest.NewServer(r)
 	defer srv.Close()
-	hooks, err := newAppHooks("42", syntheticKey(t), srv.URL+"/")
+	hooks, err := NewAppHooksAt("42", syntheticKey(t), srv.URL+"/")
 	if err != nil {
 		t.Fatal(err)
 	}

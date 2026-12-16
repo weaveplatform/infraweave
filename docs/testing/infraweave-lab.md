@@ -135,13 +135,16 @@ and so whether a pull request may run it at all.
 | `local-docker-services` | Terraform-owned PostgreSQL, RustFS, TLS Gitea and Dex on the runner's Docker, from `test/terraform/local-docker-services`, and for a capability profile of target `deployed` the server image beside them | yes | yes, `localdockerservices` |
 | `local-k3s-cluster` | the Docker services and a privileged k3s cluster beside them | yes | yes, `localk3scluster` |
 | `hosted-vcs-providers` | one version control provider's repositories, from its root in `test/terraform/hosted-vcs-providers`, its webhook path, its container for GitLab and Bitbucket Data Center, and the Docker services once for each feature file | no | yes, `hostedvcsproviders`, with its five version control providers |
-| `managed-cloud-platform` | the platform in the hosting environment's cloud and worker pools in all three clouds | no | no: `run` and `up` refuse it |
+| `managed-cloud-platform` | the platform in the hosting environment's cloud and worker pools in all three clouds | no; its controls run on the fake provider on the runner | yes, `managedcloudplatform`, with the `aws`, `azure` and `gcp` providers |
 
 The registry (`registry` in `internal/devtools/lab/run.go`, a
 `testinfrastructure.Registry`) maps each provisioned test infrastructure
 to the package that provides it. `run` and `up` refuse an infrastructure
-without an entry, naming it, so a cloud hosting environment's
-`cross-cloud-workers` does not run yet. The plan's selection keeps its own
+without an entry, naming it. `up` provisions a cloud hosting
+environment's capability profile on `managed-cloud-platform`, and refuses
+it before anything is provisioned without `--cloud-inputs`,
+`--worker-artifacts`, `--server-image` and `--run-state`, naming each one
+missing. The plan's selection keeps its own
 table of those packages (`infrastructurePackages` in
 `internal/devtools/lab/plan/select.go`), and fails on an infrastructure it
 lacks. Every provided infrastructure does the same five things in order:
@@ -167,10 +170,11 @@ Dex's issuer. Each cloud is reached through one interface,
 `provider.Provider` in
 `internal/devtools/lab/managedcloudplatform/provider`, which names no
 cloud. A readback that cannot reach the cloud returns
-`provider.ErrUnavailable`, which cleanup never reads as absent. The `aws`
-and `azure` adapters are packages of their own, and `provider.Registry`
-maps each cloud ID to its adapter; the `gcp` adapter comes with CLOUD-06
-([#1219](https://github.com/weaveplatform/infraweave/issues/1219)).
+`provider.ErrUnavailable`, which cleanup never reads as absent. The `aws`,
+`azure` and `gcp` adapters are packages of their own, and
+`provider.Registry` maps each cloud ID to its adapter. `cloudProviders`
+in `internal/devtools/lab/cloudproviders.go`, the one file outside the
+adapters that names a cloud, registers all three.
 
 `managedcloudplatform/inputs` reads what a run starts from, naming no
 cloud either: each cloud's private inputs file, which `--cloud-inputs`
@@ -178,8 +182,9 @@ names, and the release pins of `--worker-artifacts`, `--server-image` and
 the checkout's `HEAD`. It refuses every input the tool sets itself, and
 its errors name keys, never values. The file's keys are in
 [provisioned-test-infrastructure.md](provisioned-test-infrastructure.md#inputs).
-`run` and `up` refuse the three flags on every other provisioned test
-infrastructure.
+`run`, `up`, `verify` and `down` refuse them, and `--job-timeout-minutes`,
+on every other provisioned test infrastructure, and `verify` and `down`
+on the journal of one.
 
 | Method | What it answers | Implemented by |
 |---|---|---|
@@ -925,7 +930,12 @@ what it applied. `local-testcontainers`, which provisions nothing, is
 refused, and so is a capability profile of target `deployed`, whose
 server's public URL is a front that lives only as long as the `run` that
 serves it, and `hosted-vcs-providers`, which deploys the Docker services
-once for each feature file as `run` runs it. Use `up` to keep a deployment
+once for each feature file as `run` runs it. On `managed-cloud-platform`
+Up mirrors the journal to `--run-state` before it applies anything, hosts
+the platform, attaches every worker pool cloud's pools and checks the
+running vCPUs against the hosting environment's bounds; a failed Up still
+returns the journal, so its teardown reads back everything it started.
+Use `up` to keep a deployment
 between runs while you work against it, and `down` when you are done.
 
 | Flag | Setting | Does | Values | Default | When |
@@ -936,7 +946,7 @@ between runs while you work against it, and `down` when you are done.
 | `--docker` | `run.docker` | Docker CLI the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires it to reach a daemon. | a path, or a name looked up on the PATH. | docker on the PATH. | when the Docker CLI is not on your PATH. |
 | `--hosting-environment` | `run.hosting-environment` | Platform hosting environment of the capability profile: the directory of test/lab/hosting-environments that holds its file. | local-machine, aws, azure, gcp. | none; it is required. | always, with --capability-profile. |
 | `--job-timeout-minutes` | `run.job-timeout-minutes` | Timeout of the CI job that runs the cloud run, in minutes; preflight refuses one shorter than the hosting environment's ttlMinutes bound. | a whole number of minutes. | 0, the run is not in a workflow job; preflight refuses 0 where GITHUB_ACTIONS is true. | in the managed-cloud-platform workflow, naming the job's timeout-minutes. |
-| `--provisioned-test-infrastructure` | `run.provisioned-test-infrastructure` | Provisioned test infrastructure to stand up, in place of the one the capability profile's file names. | local-testcontainers provisions nothing, and testcontainers starts what each gherkin feature scenario needs; local-docker-services applies Terraform-owned PostgreSQL, RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those services and a k3s cluster beside them; hosted-vcs-providers, which run alone provisions, starts the provider --version-control-provider names and runs each feature file on services of its own. managed-cloud-platform, which hosts the platform on the cloud of the hosting environment with every cloud's worker pools, is one a capability profile file may name that this build does not provide yet, and is refused. | the capability profile's provisioned test infrastructure. | to provision Terraform-owned services for a capability profile whose own infrastructure is local-testcontainers. |
+| `--provisioned-test-infrastructure` | `run.provisioned-test-infrastructure` | Provisioned test infrastructure to stand up, in place of the one the capability profile's file names. | local-testcontainers provisions nothing, and testcontainers starts what each gherkin feature scenario needs; local-docker-services applies Terraform-owned PostgreSQL, RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those services and a k3s cluster beside them; hosted-vcs-providers, which run alone provisions, starts the provider --version-control-provider names and runs each feature file on services of its own. managed-cloud-platform hosts the platform on the cloud of the hosting environment, with a worker cluster and pools on each of its worker pool clouds, from --cloud-inputs, --worker-artifacts, --server-image and --run-state, which it requires. | the capability profile's provisioned test infrastructure. | to provision Terraform-owned services for a capability profile whose own infrastructure is local-testcontainers. |
 | `--root` | `run.root` | Terraform root the local-docker-services and local-k3s-cluster infrastructures apply; other infrastructures ignore it. | a directory, relative to the repository or absolute. | test/terraform/local-docker-services. | to try a changed copy of the services root. up, verify and down of one deployment must name the same root. |
 | `--run-state` | `run.run-state` | Run-state store a managed-cloud-platform run keeps its journal, each stage's variables and the state of a stage on the local backend in, below `runs/<owner>/`, so a fresh process can clean the run up; other infrastructures ignore it. | `s3://<bucket>`, the state bucket, whose S3 backend then keeps each stage's state; or `file:///<absolute directory>`, a directory store whose stages stay on the local backend. | none; a managed-cloud-platform run fails without it. No bucket is built in. | on every managed-cloud-platform run, naming bootstrap.yaml's state.bucket. |
 | `--run-state-region` | `run.run-state-region` | AWS region of the S3 run-state store's bucket; a file:// store ignores it. | an AWS region name. | eu-north-1. | when the state bucket lives in another region. |
@@ -973,11 +983,18 @@ deployment and Dex answer their discovery documents within 60 seconds. The two-o
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
+| `--cloud-inputs` | `run.cloud-inputs` | Private inputs file of each cloud a run on managed-cloud-platform uses: its identifiers and the variables of its worker cluster, worker pool deployment and, on the hosting cloud, hosting deployment roots. | <cloud>=<absolute path>, repeated or comma separated, once for each of the hosting environment's worker pool clouds; each file readable by its owner alone, as docs/testing/provisioned-test-infrastructure.md describes. | none; any other provisioned test infrastructure refuses it. | in the managed-cloud-platform workflow, naming the files it writes from the WORKERS_<CLOUD>_INPUTS secrets. |
 | `--directory` | `run.directory` | Directory of the deployment that up provisioned, or of a run on hosted-vcs-providers or managed-cloud-platform. | a directory holding the journal of a local-docker-services, local-k3s-cluster or hosted-vcs-providers deployment, deployment.json, and its manifest, acceptance.json, whose deployedOn names the infrastructure to act through; a hosted-vcs-providers run's journal names it, and down removes its phases, its provider's repositories, hooks, tunnel and container; a managed-cloud-platform run's journal names it too, and down tears its clouds down through --run-state. Any other journal is refused. With --owner, a new or empty directory that down rebuilds the run into. | none; it is required. | always: name the directory you passed to up or run, or a fresh one with --owner. |
 | `--docker` | `run.docker` | Docker CLI the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires it to reach a daemon. | a path, or a name looked up on the PATH. | docker on the PATH. | when the Docker CLI is not on your PATH. |
+| `--job-timeout-minutes` | `run.job-timeout-minutes` | Timeout of the CI job that runs the cloud run, in minutes; preflight refuses one shorter than the hosting environment's ttlMinutes bound. | a whole number of minutes. | 0, the run is not in a workflow job; preflight refuses 0 where GITHUB_ACTIONS is true. | in the managed-cloud-platform workflow, naming the job's timeout-minutes. |
 | `--owner` | `run.owner` | Owner of a managed-cloud-platform run to tear down from the run-state store alone. | the run's owner, as its deployment.json and its owner label name it. | none; down then reads the journal in --directory. | when the run's directory is gone, such as after its runner died; it needs --run-state. |
 | `--root` | `run.root` | Terraform root the local-docker-services and local-k3s-cluster infrastructures apply; other infrastructures ignore it. | a directory, relative to the repository or absolute. | test/terraform/local-docker-services. | to try a changed copy of the services root. up, verify and down of one deployment must name the same root. |
+| `--run-state` | `run.run-state` | Run-state store a managed-cloud-platform run keeps its journal, each stage's variables and the state of a stage on the local backend in, below `runs/<owner>/`, so a fresh process can clean the run up; other infrastructures ignore it. | `s3://<bucket>`, the state bucket, whose S3 backend then keeps each stage's state; or `file:///<absolute directory>`, a directory store whose stages stay on the local backend. | none; a managed-cloud-platform run fails without it. No bucket is built in. | on every managed-cloud-platform run, naming bootstrap.yaml's state.bucket. |
+| `--run-state-region` | `run.run-state-region` | AWS region of the S3 run-state store's bucket; a file:// store ignores it. | an AWS region name. | eu-north-1. | when the state bucket lives in another region. |
+| `--run-state-role` | `run.run-state-role` | IAM role the S3 run-state store and each stage's S3 backend assume from the run's credentials; a file:// store ignores it. | an IAM role ARN, such as WORKERS_AWS_RUN_STATE_ROLE's. | none; the run's own credentials reach the bucket. | in CI, where only the run-state role reaches the bucket's runs/ prefix. |
+| `--server-image` | `run.server-image` | Server image the hosting deployment runs. | an image reference pinned by @sha256. | none; any other provisioned test infrastructure refuses it. | with --cloud-inputs, naming the image the run tests. |
 | `--terraform` | `run.terraform` | Terraform executable the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires the release test/deps pins, and fails naming both versions when it differs. | a path, or a name looked up on the PATH. | terraform on the PATH. | when the terraform on your PATH is not the pinned release. |
+| `--worker-artifacts` | `run.worker-artifacts` | Published worker-artifacts.json whose images and chart the worker pool deployments install. | a path to worker-artifacts.json of schema 1, every image pinned by @sha256 and its chart an oci:// reference. | none; any other provisioned test infrastructure refuses it. | with --cloud-inputs, naming the file worker-artifacts.yml published. |
 
 ```sh
 infraweave-lab verify --directory /tmp/policy-workflows
@@ -1020,13 +1037,17 @@ A managed-cloud-platform `cleanup.json` records:
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
+| `--cloud-inputs` | `run.cloud-inputs` | Private inputs file of each cloud a run on managed-cloud-platform uses: its identifiers and the variables of its worker cluster, worker pool deployment and, on the hosting cloud, hosting deployment roots. | <cloud>=<absolute path>, repeated or comma separated, once for each of the hosting environment's worker pool clouds; each file readable by its owner alone, as docs/testing/provisioned-test-infrastructure.md describes. | none; any other provisioned test infrastructure refuses it. | in the managed-cloud-platform workflow, naming the files it writes from the WORKERS_<CLOUD>_INPUTS secrets. |
 | `--directory` | `run.directory` | Directory of the deployment that up provisioned, or of a run on hosted-vcs-providers. | a directory holding the journal of a local-docker-services, local-k3s-cluster or hosted-vcs-providers deployment, deployment.json, and its manifest, acceptance.json, whose deployedOn names the infrastructure to act through; a hosted-vcs-providers run's journal names it, and down removes its phases, its provider's repositories, hooks, tunnel and container. Any other journal is refused. | none; it is required. | always: name the directory you passed to up or run. |
 | `--docker` | `run.docker` | Docker CLI the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires it to reach a daemon. | a path, or a name looked up on the PATH. | docker on the PATH. | when the Docker CLI is not on your PATH. |
+| `--job-timeout-minutes` | `run.job-timeout-minutes` | Timeout of the CI job that runs the cloud run, in minutes; preflight refuses one shorter than the hosting environment's ttlMinutes bound. | a whole number of minutes. | 0, the run is not in a workflow job; preflight refuses 0 where GITHUB_ACTIONS is true. | in the managed-cloud-platform workflow, naming the job's timeout-minutes. |
 | `--root` | `run.root` | Terraform root the local-docker-services and local-k3s-cluster infrastructures apply; other infrastructures ignore it. | a directory, relative to the repository or absolute. | test/terraform/local-docker-services. | to try a changed copy of the services root. up, verify and down of one deployment must name the same root. |
 | `--run-state` | `run.run-state` | Run-state store a managed-cloud-platform run keeps its journal, each stage's variables and the state of a stage on the local backend in, below `runs/<owner>/`, so a fresh process can clean the run up; other infrastructures ignore it. | `s3://<bucket>`, the state bucket, whose S3 backend then keeps each stage's state; or `file:///<absolute directory>`, a directory store whose stages stay on the local backend. | none; a managed-cloud-platform run fails without it. No bucket is built in. | on every managed-cloud-platform run, naming bootstrap.yaml's state.bucket. |
 | `--run-state-region` | `run.run-state-region` | AWS region of the S3 run-state store's bucket; a file:// store ignores it. | an AWS region name. | eu-north-1. | when the state bucket lives in another region. |
 | `--run-state-role` | `run.run-state-role` | IAM role the S3 run-state store and each stage's S3 backend assume from the run's credentials; a file:// store ignores it. | an IAM role ARN, such as WORKERS_AWS_RUN_STATE_ROLE's. | none; the run's own credentials reach the bucket. | in CI, where only the run-state role reaches the bucket's runs/ prefix. |
+| `--server-image` | `run.server-image` | Server image the hosting deployment runs. | an image reference pinned by @sha256. | none; any other provisioned test infrastructure refuses it. | with --cloud-inputs, naming the image the run tests. |
 | `--terraform` | `run.terraform` | Terraform executable the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires the release test/deps pins, and fails naming both versions when it differs. | a path, or a name looked up on the PATH. | terraform on the PATH. | when the terraform on your PATH is not the pinned release. |
+| `--worker-artifacts` | `run.worker-artifacts` | Published worker-artifacts.json whose images and chart the worker pool deployments install. | a path to worker-artifacts.json of schema 1, every image pinned by @sha256 and its chart an oci:// reference. | none; any other provisioned test infrastructure refuses it. | with --cloud-inputs, naming the file worker-artifacts.yml published. |
 
 ```sh
 infraweave-lab down --directory /tmp/policy-workflows
@@ -1169,10 +1190,11 @@ infraweave-lab preflight --hosting-environment aws --directory /tmp/lab-review \
 
 ### `infraweave-lab controls`
 
-Prints the help of `kubernetes`. `controls` proves an infrastructure's
-failure controls that `verify` cannot, since they provision and destroy:
-two owners' deployments, each owner's records refused against the other's
-resources, and cleanup that removes one owner and leaves the other.
+Prints the help of `kubernetes` and `managed-cloud-platform`. `controls`
+proves an infrastructure's failure controls that `verify` cannot, since
+they provision and destroy: several owners' deployments, each owner's
+records refused against the other's resources, and cleanup that removes
+one owner and leaves the other.
 
 ```sh
 infraweave-lab controls --help
@@ -1208,6 +1230,58 @@ control that fails; a failed cleanup keeps that owner's journal for
 
 ```sh
 infraweave-lab controls kubernetes --directory /tmp/kubernetes-controls
+```
+
+#### `infraweave-lab controls managed-cloud-platform`
+
+Proves `managed-cloud-platform` for each committed cloud hosting
+environment (`aws`, `azure`, `gcp`) on the fake provider, reaching no
+cloud and needing no secret. `fake.Environment` swaps the hosting
+deployment, worker cluster and worker pool deployment roots for the
+fixture roots, which real Terraform applies into a fake cloud directory
+for each worker pool cloud, read back by a `fake.Provider` for that cloud.
+The run-state store is a directory, the runner services root starts Dex
+on Docker behind a loopback tunnel, and onboarding, `kubectl`, each
+cluster's API and the GitHub API are stand-ins on loopback. Into
+`--directory`, one subdirectory for each hosting environment, it
+requires, in order:
+
+1. Preflight passes, and `review.json` names every worker
+   pool cloud and the `github-app` prerequisite `ok`; with the App's
+   webhook leased, Preflight fails naming the App and provisions nothing;
+2. Up then Attach: the manifest verifies and the journal is in
+   the run-state store;
+3. a journal naming another owner is refused by Down
+   before anything is destroyed;
+4. a second deployment whose last worker pool cloud's
+   cluster root is told to fail (`fail = true`) fails Up, and its Down
+   still leaves nothing on any cloud;
+5. a new `Platform`, given only the first deployment's owner
+   and the store, resumes into an empty directory and tears down:
+   offboarding `skipped-resumed`, every cloud's readback empty, and
+   `runs/<owner>/` gone;
+6. a resource put back into the fake cloud under the
+   owner's label makes a further Down fail, its readback inventory naming
+   it `present`.
+
+Each hosting environment's cleanup bound is lowered to two minutes, and
+the last control's to fifteen seconds, since a readback waits out its
+bound for a resource that stays. Whatever happens, it then tears down
+every deployment whose journal is still its own, writes `controls.json`
+(`{schema, environments: {<name>: {controls: [{name, passed, error}]}},
+passed}`, each control named by the sentence it proves), prints it, and fails naming the first control that fails. CI
+runs it as the Quality gate's `cloud-controls` job, which the plan's
+`cloud-controls` check selects.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--directory` | `run.directory` | Directory to provision every hosting environment's deployments into, one subdirectory each, with controls.json beside them. | a new or empty directory. One with anything in it is refused, so an earlier deployment is never adopted. | none; it is required. | always. |
+| `--docker` | `run.docker` | Docker CLI the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires it to reach a daemon. | a path, or a name looked up on the PATH. | docker on the PATH. | when the Docker CLI is not on your PATH. |
+| `--root` | `run.root` | Terraform root the local-docker-services and local-k3s-cluster infrastructures apply; other infrastructures ignore it. | a directory, relative to the repository or absolute. | test/terraform/local-docker-services. | to try a changed copy of the services root. up, verify and down of one deployment must name the same root. |
+| `--terraform` | `run.terraform` | Terraform executable the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires the release test/deps pins, and fails naming both versions when it differs. | a path, or a name looked up on the PATH. | terraform on the PATH. | when the terraform on your PATH is not the pinned release. |
+
+```sh
+infraweave-lab controls managed-cloud-platform --directory /tmp/cloud-controls
 ```
 
 ### `infraweave-lab progress`

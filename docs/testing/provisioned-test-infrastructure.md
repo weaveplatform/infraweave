@@ -99,8 +99,11 @@ has the details per provider.
 dedicated account, then, in each of the three clouds' dedicated accounts
 and in parallel, the worker pool's cluster, a TLS check and its
 deployment, with the runner's Dex behind the run's tunnel as the
-deployment's identity provider. Not runnable yet: `infraweave-lab`
-registers no provisioner for it.
+deployment's identity provider. `infraweave-lab` registers it, from
+`internal/devtools/lab/managedcloudplatform`, with the `aws`, `azure` and
+`gcp` providers; `up` provisions it from `--cloud-inputs`,
+`--worker-artifacts`, `--server-image` and `--run-state`, and refuses a
+run without any of them, naming it.
 
 **Terraform roots.** In the order a run applies them, each under its
 role in `environment.yaml`: `test/terraform/local-docker-services`
@@ -111,6 +114,18 @@ the hosting environment's deployment (`hosting-deployment`:
 `test/terraform/cloud/workers/<cloud>/cluster` (`worker-cluster`) before
 `test/terraform/cloud/workers/<cloud>/deployment`
 (`worker-pool-deployment`).
+
+**Proved on a pull request that touches it.** The Quality gate's
+`cloud-controls` job runs
+[`infraweave-lab controls managed-cloud-platform`](infraweave-lab.md#infraweave-lab-controls-managed-cloud-platform)
+for `aws`, `azure` and `gcp` on the fake provider: real Terraform applies
+the fixture roots and the runner services root, and no cloud, secret or
+quick tunnel is reached. The plan selects it for a change under
+`test/lab/hosting-environments/aws`, `azure` or `gcp`, the fake
+provider's fixture roots or `test/terraform/local-docker-services`, and
+for a changed source of a package below
+`internal/devtools/lab/managedcloudplatform`, of `internal/devtools/lab`
+or of a package they link; any other Go change leaves it skipped.
 
 **Files.** The hosting environment's `environment.yaml` describes the
 one deployment; each capability profile file beside it says only what to
