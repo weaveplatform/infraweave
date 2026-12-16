@@ -779,7 +779,11 @@ entry keyed on its own test binary: one invocation over many packages with
 a module-wide `-coverpkg` keys every package's entry on every package's
 coverage metadata, so a change to one package would rerun them all. Go
 then reruns only the packages whose test binary, opened files or read
-variables changed, and replays the rest, their coverage included. A
+variables changed, and replays the rest, their coverage included. The
+tests run without the variables GitHub Actions sets for a run,
+`GITHUB_*`, `RUNNER_*` and `ACTIONS_*`, which name the run's ref, branch
+and files: Go keys a test on every variable it reads, so with them a
+pull request's ref alone would rerun a package. A
 package no test links runs on its own and adds its blocks at zero, so the
 profile counts every module package. Each package's output prints whole as
 it finishes, then one line: `unit: <n> packages, <c> replayed from the
