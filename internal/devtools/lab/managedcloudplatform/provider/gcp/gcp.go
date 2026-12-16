@@ -52,7 +52,13 @@ var ErrMalformed = errors.New("gcp input is malformed")
 
 // Unlabelled are the inventory kinds Google cannot label: an owner search
 // never lists them, so only Present, by ID, can tell whether one remains.
-var Unlabelled = []string{"compute:network", "compute:subnetwork", "compute:router", "container:node-pool"}
+var Unlabelled = []string{
+	"compute:network", "compute:subnetwork", "compute:router", "container:node-pool", "workload-identity-pool", "service-account",
+}
+
+// deletedState is the state of a workload identity pool Google keeps for
+// 30 days after its deletion, which a describe still answers.
+const deletedState = "DELETED"
 
 var (
 	keys = []provider.Key{
@@ -429,6 +435,12 @@ func (p *Provider) Present(ctx context.Context, ids provider.Identifiers, r prov
 	if err := check(ids); err != nil {
 		return false, err
 	}
+	switch r.Kind {
+	case poolKind:
+		return p.poolPresent(ctx, ids, r)
+	case accountKind:
+		return p.accountPresent(ctx, ids, r)
+	}
 	shape, ok := shapes[r.Kind]
 	if !ok {
 		return true, nil
@@ -455,6 +467,39 @@ func (p *Provider) Present(ctx context.Context, ids provider.Identifiers, r prov
 		args = append(args, "--region", parts[3])
 	}
 	found, err := p.read(ctx, nil, presentMarkers, args...)
+	if err != nil {
+		return false, fmt.Errorf("gcp: %s readback: %w", r.Kind, err)
+	}
+	return found, nil
+}
+
+// poolPresent describes a workload identity pool by its ID. A deleted
+// pool is described for 30 days, in its DELETED state, and is absent.
+func (p *Provider) poolPresent(ctx context.Context, ids provider.Identifiers, r provider.Resource) (bool, error) {
+	pool, ok := poolOf(r.ID, ids[ProjectIDKey])
+	if !ok {
+		return false, fmt.Errorf("%w: the %s ID is malformed or names another project", ErrMalformed, r.Kind)
+	}
+	var answer struct {
+		State string `json:"state"`
+	}
+	found, err := p.read(ctx, &answer, presentMarkers, "iam", "workload-identity-pools", "describe", pool,
+		"--location", "global", "--project", ids[ProjectIDKey])
+	if err != nil {
+		return false, fmt.Errorf("gcp: %s readback: %w", r.Kind, err)
+	}
+	return found && answer.State != deletedState, nil
+}
+
+// accountPresent describes a service account by the email its ID ends
+// with, which must be an account of the project.
+func (p *Provider) accountPresent(ctx context.Context, ids provider.Identifiers, r provider.Resource) (bool, error) {
+	project := ids[ProjectIDKey]
+	email, ok := strings.CutPrefix(r.ID, "projects/"+project+"/serviceAccounts/")
+	if m := emailRe.FindStringSubmatch(email); !ok || m == nil || m[1] != project {
+		return false, fmt.Errorf("%w: the %s ID is malformed or names another project", ErrMalformed, r.Kind)
+	}
+	found, err := p.read(ctx, nil, presentMarkers, "iam", "service-accounts", "describe", email, "--project", project)
 	if err != nil {
 		return false, fmt.Errorf("gcp: %s readback: %w", r.Kind, err)
 	}

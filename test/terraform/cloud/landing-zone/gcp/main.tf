@@ -22,3 +22,28 @@ resource "google_project_service" "lab" {
   # deleting it leaves the APIs on for the roots still applied there.
   disable_on_destroy = false
 }
+
+# Data Access audit logs, off by default, record a credential federation
+# run's token exchange at the Security Token Service, its impersonation
+# through IAM Credentials and its object read in Cloud Storage. Cloud
+# Storage's covers every bucket of the project, the hosting root's too.
+locals {
+  data_access_logs = {
+    "sts.googleapis.com"            = ["ADMIN_READ", "DATA_READ"]
+    "iamcredentials.googleapis.com" = ["ADMIN_READ", "DATA_READ"]
+    "storage.googleapis.com"        = ["DATA_READ"]
+  }
+}
+
+resource "google_project_iam_audit_config" "data_access" {
+  for_each = local.data_access_logs
+  project  = google_project.lab.project_id
+  service  = each.key
+
+  dynamic "audit_log_config" {
+    for_each = each.value
+    content {
+      log_type = audit_log_config.value
+    }
+  }
+}

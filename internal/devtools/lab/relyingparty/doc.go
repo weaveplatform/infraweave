@@ -5,10 +5,10 @@
 // by type. Evaluate then evaluates the root for given inputs as Terraform
 // would plan it: each variable converted to its type and held to its
 // validations, every local, each block's for_each, every instance's
-// top-level attributes and every output. It answers the relying parties
-// the relying_parties output declares (name, credential_issuing_path,
-// expect, grant and the rest of the manifest's entry), the instances by
-// type and the outputs.
+// top-level attributes and those of its nested blocks, and every output.
+// It answers the relying parties the relying_parties output declares
+// (name, credential_issuing_path, expect, grant and the rest of the
+// manifest's entry), the instances by type and the outputs.
 //
 // What a cloud computes, such as a role's ARN, evaluates to the reference
 // that names it: aws_iam_role.party["token"]'s arn is the string

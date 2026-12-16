@@ -8,10 +8,11 @@
 # limit, and the reaper checks the owner label itself before every delete.
 # No key is created.
 #
-# Nothing here grants a permission on workload identity pools or
-# providers, the project itself, managed zones, service account keys or
-# any IAM policy (*.setIamPolicy), and no create or update permission but
-# dns.changes.create, through which Cloud DNS deletes a record set.
+# Nothing here grants a permission on the project itself, managed zones,
+# service account keys or any IAM policy (*.setIamPolicy), and no create
+# or update permission but dns.changes.create, through which Cloud DNS
+# deletes a record set. Of workload identity pools it may only get, list
+# and delete, and of their providers only delete.
 
 locals {
   # The token's workflow_ref claim names the workflow file and the ref it
@@ -150,6 +151,13 @@ resource "google_project_iam_custom_role" "reaper" {
     "iam.serviceAccounts.delete",
     "iam.serviceAccounts.get",
     "iam.serviceAccounts.list",
+    # The relying-party root's pool, iwfed-<short ID>, and its providers.
+    # IAM conditions cannot test a pool's name, so the reaper's own check
+    # of the ID is the limit.
+    "iam.workloadIdentityPoolProviders.delete",
+    "iam.workloadIdentityPools.delete",
+    "iam.workloadIdentityPools.get",
+    "iam.workloadIdentityPools.list",
     "run.services.delete",
     "run.services.get",
     "run.services.list",

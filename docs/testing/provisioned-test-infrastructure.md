@@ -667,19 +667,22 @@ KMS key or key ring is never listed, deleted or counted as remaining: a key
 ring cannot be deleted and a destroyed key keeps its record, so the
 platform's destroy through its state schedules the key versions'
 destruction. Google cannot label a network, a subnetwork, a router, a
-service account, a custom role, a service networking connection or a record
-set, so each is attributed by a name or a mark derived from an owner a
-labelled resource names: the worker cluster's name `iw-workers-<short ID>`
-and the hosting root's `iw-platform-<first eight digits of the short ID>`,
-as the name itself or followed by a dash, the owner as a word of a service
-account's display name or description, the role ID
-`infraweavePlatform_<first eight digits>`, and the short ID as a label of a
+workload identity pool, a service account, a custom role, a service
+networking connection or a record set, so each is attributed by a name or a
+mark derived from an owner a labelled resource names: the worker cluster's
+name `iw-workers-<short ID>` and the hosting root's
+`iw-platform-<first eight digits of the short ID>`, as the name itself or
+followed by a dash; the credential federation pool `iwfed-<short ID>`; the
+owner as a word of a service account's display name or description, or that
+pool's ID and a dash as the start of its e-mail; the role ID
+`infraweavePlatform_<first eight digits>`; and the short ID as a label of a
 record's name. A network, subnetwork or router named for a cluster or the
-hosting root that no known owner derives is listed without an owner, which
-`reap` reports as remaining and never deletes. Every delete runs with
-`--project <project_id> --quiet` and the kinds go in this order; `NOT_FOUND`
-and `was not found` are success, and a kind outside the order, including
-every Cloud KMS kind, is refused.
+hosting root, and an `iwfed-` pool, that no known owner derives is listed
+without an owner, which `reap` reports as remaining and never deletes. A
+pool Google keeps for 30 days after its delete is not listed. Every delete
+runs with `--project <project_id> --quiet` and the kinds go in this order;
+`NOT_FOUND` and `was not found` are success, and a kind outside the order,
+including every Cloud KMS kind, is refused.
 
 | Kind | Command |
 |---|---|
@@ -694,7 +697,8 @@ every Cloud KMS kind, is refused.
 | `bucket` | `gcloud storage rm --recursive gs://<name>` |
 | `dns-record` | `gcloud dns record-sets delete <name> --type <type> --zone <zone>`, an A, CNAME or TXT record of the zone the identifier `lab_dns_managed_zone` names |
 | `compute:router`, `compute:subnetwork`, `compute:network` | `gcloud compute routers delete --region`, `gcloud compute networks subnets delete --region`, `gcloud compute networks delete` |
-| `service-account` | `gcloud iam service-accounts delete`, after `describe` shows the owner in its display name or description |
+| `workload-identity-pool` | `gcloud iam workload-identity-pools delete --location global`, only the pool `iwfed-<short ID>` of the owner; its providers go with it |
+| `service-account` | `gcloud iam service-accounts delete`, after `describe` shows the owner in its display name or description, whatever its e-mail |
 | `custom-role` | `gcloud iam roles delete`, only the role whose ID carries the owner's short ID |
 
 A cluster, an instance and a Cloud Run service are deleted without waiting,
