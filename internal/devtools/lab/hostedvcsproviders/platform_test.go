@@ -266,6 +266,35 @@ func TestUnitAVCSRunWhoseQuickTunnelIsNotReachableFailsBeforeAnyHook(t *testing.
 	}
 }
 
+// The bare hostname of an unreachable tunnel, which its error names, is
+// as secret as the tunnel's URL: result.json and the progress carry it
+// redacted, and in GitHub Actions it is masked in the job's log.
+func TestUnitAnUnreachableTunnelsHostnameIsRedactedAndMasked(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	r.env["GITHUB_ACTIONS"] = "true"
+	r.unreachable = fmt.Errorf("%w within 10m0s: run.trycloudflare.com: it never resolved through Google 8.8.8.8", tunnel.ErrUnreachable)
+	result, err := r.suite(t)
+	if !errors.Is(err, tunnel.ErrUnreachable) || !strings.Contains(err.Error(), "run.trycloudflare.com") {
+		t.Fatalf("an unreachable tunnel = %v; want its error to name the hostname", err)
+	}
+	if strings.Contains(result.Error, "run.trycloudflare.com") || !strings.Contains(result.Error, "it never resolved through Google 8.8.8.8") {
+		t.Errorf("result.Error = %q; want the hostname redacted and the check kept", result.Error)
+	}
+	raw, err := os.ReadFile(filepath.Join(r.o.Directory, journal.ResultFile)) //nolint:forbidigo // the result the run just wrote
+	if err != nil || strings.Contains(string(raw), "run.trycloudflare.com") {
+		t.Errorf("result.json = %s, %v; want the hostname redacted", raw, err)
+	}
+	if !strings.Contains(r.out.String(), "::add-mask::run.trycloudflare.com\n") {
+		t.Errorf("the job's log does not mask the hostname: %s", r.out.String())
+	}
+	for line := range strings.SplitSeq(r.out.String(), "\n") {
+		if strings.Contains(line, "run.trycloudflare.com") && !strings.HasPrefix(line, "::add-mask::") {
+			t.Errorf("the progress names the hostname: %q", line)
+		}
+	}
+}
+
 // A bridged provider opens no tunnel, so it has none to prove.
 func TestUnitABridgedProviderProvesNoTunnel(t *testing.T) {
 	pv := newBridged()

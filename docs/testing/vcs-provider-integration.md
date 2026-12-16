@@ -106,7 +106,8 @@ before a webhook gherkin feature scenario changes `main`.
   by a listener `infraweave-lab` holds on `127.0.0.1:8765`. A status from
   Cloudflare's edge alone proves nothing. A tunnel that is not proved
   reachable within the bound fails the run, naming its hostname and each
-  check that never passed. A gherkin feature scenario still applies a Bitbucket Cloud
+  check that never passed; the hostname, like the URL, is redacted from
+  the run's records and masked in the job's log. A gherkin feature scenario still applies a Bitbucket Cloud
   hook again while Bitbucket refuses it with that error, for up to the
   same 10 minutes; any other hook failure fails at once. GitLab CE and
   Bitbucket Data Center call the listener through the Docker bridge

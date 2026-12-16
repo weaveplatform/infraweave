@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -283,7 +284,13 @@ func (p *Provisioner) deliver(ctx context.Context, r testinfrastructure.Run, pv 
 	}
 	p.open[dir] = stop
 	p.mu.Unlock()
+	// The hostname alone aims requests at the run's listener as the URL
+	// does, and errors name it bare, so it is kept out of the evidence and
+	// masked as the URL is.
 	p.secret(public)
+	if u, err := url.Parse(public); err == nil {
+		p.secret(u.Hostname())
+	}
 	// A provider resolves the hostname itself and refuses or drops a URL
 	// it cannot resolve yet, so no hook is set or leased until the
 	// tunnel is proved to reach the listener's address. Down stops the
