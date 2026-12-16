@@ -98,6 +98,12 @@ type Config struct {
 	// issuer names a host only its own network resolves, while TLS still
 	// verifies that name.
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
+	// PrivateWorkers, when greater than zero, puts both organizations on
+	// the Business tier with billing on, the only place a limit is
+	// enforced, and grants the lab organization a private-workers limit
+	// of this value; zero onboards both on the platform's default tier
+	// with no operator call beyond creating and deleting them.
+	PrivateWorkers int
 
 	transport http.RoundTripper
 	clock     clock
@@ -121,6 +127,27 @@ type Organization struct {
 	Provider string    `json:"provider,omitempty"`
 	Enabled  bool      `json:"enabled,omitempty"`
 	Accounts []Account `json:"accounts,omitempty"`
+	// Entitlement is what onboarding set of the organization's tier,
+	// billing and limits, when Config.PrivateWorkers asked for it.
+	Entitlement *Entitlement `json:"entitlement,omitempty"`
+}
+
+// The tier and limit an onboarding with Config.PrivateWorkers sets. The
+// tier's own private-workers value is the catalogue's, which the grant
+// replaces on the lab organization alone.
+const (
+	EntitledTier        = "Business"
+	PrivateWorkersLimit = "private-workers"
+)
+
+// Entitlement is the tier, the billing switch and the limit grant
+// onboarding set for one organization. Limit and Granted are empty for
+// an organization that keeps its tier's limits.
+type Entitlement struct {
+	Limit   string `json:"limit,omitempty"`
+	Granted int    `json:"granted,omitempty"`
+	Tier    string `json:"tier"`
+	Billing bool   `json:"billing"`
 }
 
 // Account is one account onboarding created or claimed, and the IDs of
@@ -154,6 +181,9 @@ type Evidence struct {
 	AccountID      string `json:"accountId"`
 	RootSpaceID    string `json:"rootSpaceId"`
 	RunSpaceID     string `json:"runSpaceId"`
+	// Entitlements are each organization's entitlement, in the record's
+	// order, when onboarding set any.
+	Entitlements []Entitlement `json:"entitlements,omitempty"`
 }
 
 // Evidence returns the primary organization's and account's slugs and
@@ -165,6 +195,11 @@ func (r Record) Evidence() Evidence {
 		e.Organization, e.OrganizationID = o.Slug, o.ID
 		if len(o.Accounts) > 0 {
 			e.Account, e.AccountID = o.Accounts[0].Slug, o.Accounts[0].ID
+		}
+	}
+	for _, o := range r.Organizations {
+		if o.Entitlement != nil {
+			e.Entitlements = append(e.Entitlements, *o.Entitlement)
 		}
 	}
 	return e
@@ -349,6 +384,9 @@ func (o *onboarding) organization(ctx context.Context, org *Organization) (*brow
 	if err := o.save(); err != nil {
 		return nil, "", err
 	}
+	if err := o.entitle(ctx, b, org); err != nil {
+		return nil, "", err
+	}
 
 	if _, err := b.postForm(ctx, "break-glass sign-in", b.origin+"/admin-login/"+url.PathEscape(org.Slug),
 		url.Values{"login": {BreakGlassLogin}, "password": {o.c.Secrets.BreakGlassPassword}}, http.StatusSeeOther); err != nil {
@@ -392,6 +430,46 @@ func (o *onboarding) organization(ctx context.Context, org *Organization) (*brow
 		return nil, "", err
 	}
 	return b, member, nil
+}
+
+// entitle puts org on EntitledTier with billing on and, for the lab
+// organization, grants PrivateWorkersLimit, when Config.PrivateWorkers
+// asks for it, recording each as it lands. Billing is the platform's one
+// switch, so the second organization's call finds it on already.
+func (o *onboarding) entitle(ctx context.Context, b *browser, org *Organization) error {
+	if o.c.PrivateWorkers <= 0 {
+		return nil
+	}
+	if _, err := b.call("organization tier set", func() (*http.Response, error) {
+		return b.operator.OrganizationTierSet(ctx, org.Slug, operator.TierChoice{Tier: EntitledTier}, bearer(o.operator))
+	}, http.StatusOK); err != nil {
+		return err
+	}
+	org.Entitlement = &Entitlement{Tier: EntitledTier}
+	if err := o.save(); err != nil {
+		return err
+	}
+	if _, err := b.call("billing set", func() (*http.Response, error) {
+		return b.operator.BillingSet(ctx, operator.BillingInput{Enabled: true}, bearer(o.operator))
+	}, http.StatusOK); err != nil {
+		return err
+	}
+	org.Entitlement.Billing = true
+	if err := o.save(); err != nil {
+		return err
+	}
+	if org.Slug != OrganizationSlug(o.owner) {
+		return nil
+	}
+	value := int64(o.c.PrivateWorkers)
+	if _, err := b.call("private-workers grant", func() (*http.Response, error) {
+		return b.operator.OrganizationLimitGrant(ctx, org.Slug, PrivateWorkersLimit, operator.LimitGrantInput{Value: &value},
+			bearer(o.operator))
+	}, http.StatusOK); err != nil {
+		return err
+	}
+	org.Entitlement.Limit, org.Entitlement.Granted = PrivateWorkersLimit, o.c.PrivateWorkers
+	return o.save()
 }
 
 func signInURL(b *browser, org *Organization, purpose string) string {

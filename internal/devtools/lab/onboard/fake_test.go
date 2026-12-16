@@ -48,6 +48,9 @@ type fakeOrg struct {
 	id, slug, provider string
 	enabled            bool
 	member, other      string
+	tier               string
+	// limits are the organization's granted limit values, by limit.
+	limits map[string]int64
 }
 
 type fakeKey struct {
@@ -102,6 +105,8 @@ type fake struct {
 	authorize url.Values
 	// preclaimed creates each organization's first account claimed.
 	preclaimed bool
+	// billing is the platform's billing switch.
+	billing bool
 }
 
 func newFake(t *testing.T) *fake {
@@ -215,7 +220,11 @@ func (f *fake) platformRoutes() http.Handler {
 		r.Post("/", f.organizationCreate)
 		r.Get("/{org}", f.organizationRead)
 		r.Delete("/{org}", f.organizationDelete)
+		r.Put("/{org}/tier", f.tierSet)
+		r.Put("/{org}/grants/limits/{limit}", f.limitGrant)
+		r.Delete("/{org}/grants/limits/{limit}", f.limitRevoke)
 	})
+	r.Put("/operator/v1/billing", f.billingSet)
 	r.Post("/admin-login/{org}", f.breakGlass)
 	r.Get("/auth/login/{org}/{provider}", f.signInStart)
 	r.Get("/auth/oidc/callback", f.signInCallback)
@@ -275,6 +284,96 @@ func (f *fake) organizationCreate(w http.ResponseWriter, r *http.Request) {
 	f.orgs[body.Slug] = org
 	f.addAccount(org, body.Account.Slug, f.preclaimed)
 	f.answer(w, http.StatusCreated, map[string]any{"id": org.id, "slug": org.slug, "name": body.Name, "createdAt": 1, "accounts": []any{}})
+}
+
+// operatorWrite is the organization an operator write names, or nil
+// after answering why it is refused.
+func (f *fake) operatorWrite(w http.ResponseWriter, r *http.Request) *fakeOrg {
+	org := f.orgs[chi.URLParam(r, "org")]
+	switch {
+	case !f.operator(r) || !f.writeOrigin(r):
+		f.answer(w, http.StatusUnauthorized, nil)
+		return nil
+	case org == nil:
+		f.answer(w, http.StatusNotFound, map[string]string{"code": "not-found"})
+		return nil
+	}
+	return org
+}
+
+func (f *fake) tierSet(w http.ResponseWriter, r *http.Request) {
+	org := f.operatorWrite(w, r)
+	if org == nil {
+		return
+	}
+	var body struct {
+		Tier string `json:"tier"`
+	}
+	if !decodeBody(r, &body) || body.Tier != EntitledTier {
+		f.answer(w, http.StatusUnprocessableEntity, nil)
+		return
+	}
+	org.tier = body.Tier
+	f.answer(w, http.StatusOK, map[string]any{"organization": org.slug, "tier": org.tier})
+}
+
+func (f *fake) billingSet(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if !f.operator(r) || !f.writeOrigin(r) {
+		f.answer(w, http.StatusUnauthorized, nil)
+		return
+	}
+	if !decodeBody(r, &body) || body.Enabled == nil {
+		f.answer(w, http.StatusUnprocessableEntity, nil)
+		return
+	}
+	f.billing = *body.Enabled
+	f.answer(w, http.StatusOK, map[string]any{"enabled": f.billing})
+}
+
+func (f *fake) limitGrant(w http.ResponseWriter, r *http.Request) {
+	org := f.operatorWrite(w, r)
+	if org == nil {
+		return
+	}
+	var body struct {
+		Value *int64 `json:"value"`
+	}
+	if !decodeBody(r, &body) || body.Value == nil || chi.URLParam(r, "limit") != PrivateWorkersLimit {
+		f.answer(w, http.StatusUnprocessableEntity, nil)
+		return
+	}
+	if org.limits == nil {
+		org.limits = map[string]int64{}
+	}
+	org.limits[chi.URLParam(r, "limit")] = *body.Value
+	f.answer(w, http.StatusOK, map[string]any{"organization": org.slug, "tier": org.tier})
+}
+
+func (f *fake) limitRevoke(w http.ResponseWriter, r *http.Request) {
+	org := f.operatorWrite(w, r)
+	if org == nil {
+		return
+	}
+	delete(org.limits, chi.URLParam(r, "limit"))
+	f.answer(w, http.StatusOK, map[string]any{"organization": org.slug, "tier": org.tier})
+}
+
+// operatorCalls are the tier, billing and limit requests the platform
+// received, as "METHOD path", in order.
+func (f *fake) operatorCalls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var calls []string
+	for _, req := range f.requests {
+		if req.host == "platform" && req.method != http.MethodGet &&
+			(strings.HasSuffix(req.path, "/tier") || req.path == "/operator/v1/billing" || strings.Contains(req.path, "/grants/")) {
+			calls = append(calls, req.method+" "+req.path)
+		}
+	}
+	return calls
 }
 
 func (f *fake) addAccount(org *fakeOrg, slug string, claimed bool) *fakeAccount {

@@ -19,6 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -41,11 +42,12 @@ const (
 	ControlFailedUp       = "a failed up's teardown leaves nothing on any cloud"
 	ControlResumed        = "a fresh process resumes from the run-state store and leaves nothing"
 	ControlLeftBehind     = "a resource left under the owner's label fails the teardown, which names it"
+	ControlWholeRun       = "a whole run of two capability profiles, the first failing, records one failed and one passed and tears down once"
 )
 
 // ControlNames are the controls in the order they run.
 var ControlNames = []string{
-	ControlPreflight, ControlAttached, ControlForeignJournal, ControlFailedUp, ControlResumed, ControlLeftBehind,
+	ControlPreflight, ControlAttached, ControlForeignJournal, ControlFailedUp, ControlResumed, ControlLeftBehind, ControlWholeRun,
 }
 
 // The bounds the controls run within. A teardown's readback waits up to
@@ -266,7 +268,7 @@ func (e *environmentControls) controls(ctx context.Context, cat *capabilityprofi
 	if err := e.setUp(ctx, cat); err != nil {
 		return e.fail(ControlNames[0], err)
 	}
-	steps := []func(context.Context) error{e.preflight, e.attached, e.foreignJournal, e.failedUp, e.resumed, e.leftBehind}
+	steps := []func(context.Context) error{e.preflight, e.attached, e.foreignJournal, e.failedUp, e.resumed, e.leftBehind, e.wholeRun}
 	for i, step := range steps {
 		name := ControlNames[i]
 		if e.Break != nil {
@@ -541,7 +543,8 @@ func (e *environmentControls) preflight(ctx context.Context) error {
 }
 
 // attached requires the first deployment's Up and Attach to pass, its
-// manifest to read back, and its journal to be in the store.
+// manifest to read back with the private-workers grant onboarding
+// recorded, and its journal to be in the store.
 func (e *environmentControls) attached(ctx context.Context) error {
 	inv := e.first()
 	j, err := inv.platform.Up(ctx, inv.run)
@@ -558,6 +561,20 @@ func (e *environmentControls) attached(ctx context.Context) error {
 	}
 	if _, err := deployment.Read(file); err != nil {
 		return err //nolint:wrapcheck // the manifest names its problem
+	}
+	mcp := e.env.ManagedCloudPlatform
+	granted := mcp.Bounds.PoolCapacity * len(mcp.WorkerPoolClouds)
+	if m.Platform.PrivateWorkers != granted {
+		return fmt.Errorf("%w: the manifest's private-workers grant is %d, not the pool capacity of every worker pool cloud, %d",
+			errUnmet, m.Platform.PrivateWorkers, granted)
+	}
+	var onboarded onboard.Evidence
+	if err := journal.ReadJSON(filepath.Join(inv.run.Directory, evidence.Directory, onboard.EvidenceFile), &onboarded); err != nil {
+		return err //nolint:wrapcheck // journal names the file
+	}
+	if len(onboarded.Entitlements) != 2 || onboarded.Entitlements[0].Limit != onboard.PrivateWorkersLimit ||
+		onboarded.Entitlements[0].Granted != granted {
+		return fmt.Errorf("%w: the onboarding evidence records no private-workers grant: %+v", errUnmet, onboarded.Entitlements)
 	}
 	raw, found, err := e.store.Get(ctx, runstate.JournalKey(inv.run.Owner))
 	var stored journal.Deployment

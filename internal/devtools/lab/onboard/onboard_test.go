@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
@@ -186,6 +187,126 @@ func TestUnitOnboardingCreatesTheOrganizationsAndMintsEveryKey(t *testing.T) {
 	again, err := Offboard(context.Background(), f.config(), rec)
 	if err != nil || !slices.Equal(again.Absent, []string{"organization " + slug, "organization " + other}) {
 		t.Fatalf("repeated offboarding = %v, %v", again, err)
+	}
+}
+
+func TestUnitOnboardingGrantsThePrivateWorkersLimitToTheLabOrganizationOnly(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	// A three-cloud run at a pool capacity of 4 asks for 12.
+	r := onboardRun(t, f, func(c *Config) { c.PrivateWorkers = 12 })
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	slug, other := OrganizationSlug(testOwner), OtherOrganizationSlug(testOwner)
+	want := []string{
+		"PUT /operator/v1/organizations/" + slug + "/tier", "PUT /operator/v1/billing",
+		"PUT /operator/v1/organizations/" + slug + "/grants/limits/private-workers",
+		"PUT /operator/v1/organizations/" + other + "/tier", "PUT /operator/v1/billing",
+	}
+	if got := f.operatorCalls(); !slices.Equal(got, want) {
+		t.Fatalf("operator calls = %v; want %v", got, want)
+	}
+	if f.orgs[slug].tier != EntitledTier || f.orgs[slug].limits[PrivateWorkersLimit] != 12 || !f.billing ||
+		f.orgs[other].tier != EntitledTier || len(f.orgs[other].limits) != 0 {
+		t.Fatalf("lab %+v, other %+v, billing %t", f.orgs[slug], f.orgs[other], f.billing)
+	}
+	if got := mustJSON(t, r.record.Organizations[0].Entitlement); got != `{"limit":"private-workers","granted":12,"tier":"Business","billing":true}` {
+		t.Errorf("the lab organization's entitlement = %s", got)
+	}
+	if got := mustJSON(t, r.record.Organizations[1].Entitlement); got != `{"tier":"Business","billing":true}` {
+		t.Errorf("the other organization's entitlement = %s", got)
+	}
+	if got := mustJSON(t, r.record.Evidence().Entitlements); !strings.Contains(got, `"limit":"private-workers"`) {
+		t.Errorf("the evidence's entitlements = %s", got)
+	}
+	if last := mustJSON(t, r.last()); last != mustJSON(t, r.record) {
+		t.Errorf("the journal ends %s", last)
+	}
+}
+
+func TestUnitOffboardingRevokesTheGrant(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	r := onboardRun(t, f, func(c *Config) { c.PrivateWorkers = 2 })
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	slug := OrganizationSlug(testOwner)
+	before := len(f.operatorCalls())
+	done, err := Offboard(context.Background(), f.config(), r.record)
+	if err != nil || !slices.Equal(done.Revoked, []string{PrivateWorkersLimit + " " + slug}) || len(f.orgs) != 0 {
+		t.Fatalf("offboarded %+v, %v", done, err)
+	}
+	calls := f.operatorCalls()[before:]
+	if !slices.Equal(calls, []string{"DELETE /operator/v1/organizations/" + slug + "/grants/limits/private-workers"}) {
+		t.Fatalf("offboarding's operator calls = %v", calls)
+	}
+	revoke, deleted := -1, -1
+	for i, req := range f.requests {
+		switch req.method + " " + req.path {
+		case "DELETE /operator/v1/organizations/" + slug + "/grants/limits/private-workers":
+			revoke = i
+		case "DELETE /operator/v1/organizations/" + slug:
+			deleted = i
+		}
+	}
+	if revoke < 0 || deleted < revoke {
+		t.Errorf("the grant was revoked at %d and its organization deleted at %d", revoke, deleted)
+	}
+	again, err := Offboard(context.Background(), f.config(), r.record)
+	if err != nil || len(again.Revoked) != 0 {
+		t.Errorf("a repeated offboarding revoked %v, %v", again.Revoked, err)
+	}
+	refused := newFake(t)
+	kept := onboardRun(t, refused, func(c *Config) { c.PrivateWorkers = 2 })
+	refused.fail["DELETE /operator/v1/organizations/"+slug+"/grants/limits/private-workers"] = http.StatusServiceUnavailable
+	if _, err := Offboard(context.Background(), refused.config(), kept.record); err == nil ||
+		!strings.Contains(err.Error(), "private-workers revoke") || refused.orgs[slug] == nil {
+		t.Errorf("a refused revoke = %v", err)
+	}
+}
+
+func TestUnitOnboardingWithoutAGrantCallsNoTierOrLimitOperation(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	r := onboardRun(t, f)
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	if got := f.operatorCalls(); len(got) != 0 {
+		t.Fatalf("operator calls = %v", got)
+	}
+	for _, org := range r.record.Organizations {
+		if org.Entitlement != nil {
+			t.Errorf("%s records %+v", org.Slug, org.Entitlement)
+		}
+	}
+	if e := r.record.Evidence(); e.Entitlements != nil || strings.Contains(mustJSON(t, e), "entitlements") {
+		t.Errorf("the evidence = %s", mustJSON(t, e))
+	}
+	done, err := Offboard(context.Background(), f.config(), r.record)
+	if err != nil || done.Revoked != nil || len(f.operatorCalls()) != 0 {
+		t.Fatalf("offboarded %+v, %v, calls %v", done, err, f.operatorCalls())
+	}
+}
+
+// A refused tier, billing or grant call stops onboarding naming its step,
+// and the journal says how far the entitlement got.
+func TestUnitARefusedEntitlementStepStopsOnboarding(t *testing.T) {
+	t.Parallel()
+	slug := OrganizationSlug(testOwner)
+	for request, step := range map[string]string{
+		"PUT /operator/v1/organizations/" + slug + "/tier":                          "organization tier set",
+		"PUT /operator/v1/billing":                                                  "billing set",
+		"PUT /operator/v1/organizations/" + slug + "/grants/limits/private-workers": "private-workers grant",
+	} {
+		f := newFake(t)
+		f.fail[request] = http.StatusServiceUnavailable
+		r := onboardRun(t, f, func(c *Config) { c.PrivateWorkers = 1 })
+		if r.err == nil || !strings.Contains(r.err.Error(), step) {
+			t.Errorf("%s: %v", request, r.err)
+		}
 	}
 }
 
@@ -625,7 +746,7 @@ func TestUnitTheEvidenceAndPlatformSectionNameNoSecret(t *testing.T) {
 		t.Fatalf("published %s, %v", raw, err)
 	}
 	noSecret(t, "the evidence", published)
-	if (Record{}).Evidence() != (Evidence{}) {
+	if !reflect.DeepEqual((Record{}).Evidence(), Evidence{}) {
 		t.Fatal("an empty record has evidence")
 	}
 

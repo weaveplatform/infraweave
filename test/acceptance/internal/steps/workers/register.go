@@ -17,4 +17,5 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	(&schemaSteps{w: w}).register(sc)
 	(&projectionSteps{w: w}).register(sc)
 	(&availabilitySteps{w: w}).register(sc)
+	(&attachedSteps{w: w}).register(sc)
 }

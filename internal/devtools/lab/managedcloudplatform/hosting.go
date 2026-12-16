@@ -147,10 +147,20 @@ func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages
 	// No RootCAs and no Dial: the deployment's certificate comes from a
 	// public CA and the tunnel's from Cloudflare's, and both names resolve
 	// in public DNS, so onboarding reaches them as the internet does.
+	m, err := p.managedCloudPlatform(e.Journal.HostingEnvironment())
+	if err != nil {
+		return h, fmt.Errorf("%w: %w", ErrHosting, err)
+	}
+	// The limit caps the organization's private workers on every cloud at
+	// once, and each worker pool cloud's pools hold up to the pool
+	// capacity bound together, so the grant covers every cloud the run
+	// attaches and never holds back a run inside its bounds; the second
+	// organization keeps its tier's limit.
 	h.Config = onboard.Config{
-		Platform: onboard.Platform{PublicURL: out.PublicURL, Issuer: idp.Issuer},
-		Secrets:  s.onboarding(),
-		Progress: func(step string) { progress(r, e.Progress, "onboarding: "+step) },
+		Platform:       onboard.Platform{PublicURL: out.PublicURL, Issuer: idp.Issuer},
+		Secrets:        s.onboarding(),
+		Progress:       func(step string) { progress(r, e.Progress, "onboarding: "+step) },
+		PrivateWorkers: e.Bounds.PoolCapacity * len(m.WorkerPoolClouds),
 	}
 	bound := time.Duration(e.Bounds.ReadinessSeconds) * time.Second
 	progress(r, e.Progress, "waiting for the deployment and Dex to answer (bound "+evidence.Duration(bound)+")")
@@ -176,6 +186,9 @@ func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages
 		return h, fmt.Errorf("%w: onboarding: %w", ErrHosting, err)
 	}
 	h.Record = record
+	if err := evidence.Publish(r.Directory, onboard.EvidenceFile, record.Evidence(), nil); err != nil {
+		return h, fmt.Errorf("%w: %w", ErrHosting, err)
+	}
 	progress(r, e.Progress, "onboarded organization "+record.Evidence().Organization)
 	return h, nil
 }

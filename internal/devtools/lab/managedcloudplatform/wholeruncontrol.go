@@ -1,0 +1,150 @@
+package managedcloudplatform
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+)
+
+// standInProfile is the second capability profile of the whole-run
+// control's hosting environment; the first is the catalogue's, which the
+// run's shared manifest names.
+const standInProfile = "stand-in"
+
+// standInGo is the go executable the whole-run control's Lab names; the
+// standInTests runner answers it.
+const standInGo = "go"
+
+// standInReport is the cucumber report of one passed gherkin feature
+// scenario that standInTests writes for a passing capability profile.
+const standInReport = `[{"uri":"features/workers/cross_cloud_workers.feature",` +
+	`"elements":[{"type":"scenario","steps":[{"result":{"status":"passed"}}]}]}]`
+
+// errStandInFailure is the go test failure standInTests reports.
+var errStandInFailure = errors.New("the stand-in capability profile fails")
+
+// standInTests stands in for a capability profile's go test in the
+// whole-run control: go test fails for the capability profile failing
+// names and otherwise writes standInReport where the run reads its
+// cucumber report; go list answers a version; every other command goes
+// to next.
+type standInTests struct {
+	failing string
+	next    command.Runner
+}
+
+func (s standInTests) Start(spec command.Spec) (command.Process, error) {
+	if spec.Path != standInGo {
+		return s.next.Start(spec) //nolint:wrapcheck // the runner names the command
+	}
+	write := func(out string) {
+		if spec.Stdout != nil {
+			_, _ = io.WriteString(spec.Stdout, out)
+		}
+	}
+	switch {
+	case len(spec.Args) > 0 && spec.Args[0] == "list":
+		write("v0.0.0-controls\n")
+		return finishedProcess{}, nil
+	case len(spec.Args) == 0 || spec.Args[0] != "test":
+		return nil, fmt.Errorf("%w: the stand-in go answers no %v", errStandIn, spec.Args)
+	}
+	cucumber := ""
+	for _, kv := range spec.Env {
+		if v, ok := strings.CutPrefix(kv, acceptancerun.EnvCucumber+"="); ok {
+			cucumber = v
+		}
+	}
+	// The cucumber report is <run>/profiles/<name>/evidence/cucumber.json.
+	if filepath.Base(filepath.Dir(filepath.Dir(cucumber))) == s.failing {
+		write("--- FAIL: " + errStandInFailure.Error() + "\n")
+		return exitedProcess{code: 1}, nil
+	}
+	if err := evidence.WritePrivate(cucumber, []byte(standInReport)); err != nil {
+		return nil, fmt.Errorf("%w: %w", errStandIn, err)
+	}
+	return finishedProcess{}, nil
+}
+
+// exitedProcess is a command that has already exited with code.
+type exitedProcess struct{ code int }
+
+func (exitedProcess) Done() <-chan struct{}                        { return closedChannel }
+func (p exitedProcess) Wait() error                                { return &command.ExitError{Code: p.code} }
+func (exitedProcess) Terminate(time.Duration, time.Duration) error { return nil }
+
+// wholeRun requires a whole run of two capability profiles on one
+// deployment, the first failing, to record the first failed and the
+// second passed, each with its own result.json, and one teardown that
+// passed and left nothing of the run on any cloud or in the store.
+func (e *environmentControls) wholeRun(ctx context.Context) error {
+	inv, err := e.deployment("whole")
+	if err != nil {
+		return err
+	}
+	e.owned = append(e.owned, inv)
+	first := e.suite.Name
+	env := e.env
+	m := *env.ManagedCloudPlatform
+	m.CapabilityProfiles = []string{first, standInProfile}
+	env.ManagedCloudPlatform = &m
+	p := inv.platform
+	p.Environment = func(string) (capabilityprofile.Environment, error) { return env, nil }
+	p.Definition = func(_, name string) (capabilityprofile.Definition, error) {
+		d := e.suite
+		d.Name = name
+		return d, nil
+	}
+	p.NewOwner = func() string { return inv.run.Owner }
+	next := e.Commands
+	if next == nil {
+		next = command.Exec{}
+	}
+	l := acceptancerun.Lab{Commands: standInTests{failing: first, next: next}, Go: standInGo, Git: p.git(), Progress: e.Progress}
+	r, err := p.RunSuite(ctx, l, acceptancerun.Options{Suite: e.suite, Root: e.Root, Directory: inv.run.Directory})
+	inv.cleaned = r.Cleanup != nil
+	if !errors.Is(err, acceptancerun.ErrFailed) || r.Passed {
+		return fmt.Errorf("%w: a whole run whose first capability profile fails did not fail by it: %w", errUnmet, err)
+	}
+	var got []string
+	for _, ph := range r.Phases {
+		got = append(got, fmt.Sprintf("%s:%t:%s", ph.Name, ph.Passed, ph.Skipped))
+	}
+	if want := []string{first + ":false:", standInProfile + ":true:"}; !slices.Equal(got, want) {
+		return fmt.Errorf("%w: the whole run's capability profiles are %v, not %v", errUnmet, got, want)
+	}
+	for _, name := range m.CapabilityProfiles {
+		var res journal.Result
+		if err := journal.ReadJSON(filepath.Join(inv.run.Directory, ProfilesDirectory, name, journal.ResultFile), &res); err != nil {
+			return err //nolint:wrapcheck // journal names the file
+		}
+		if res.Passed != (name == standInProfile) {
+			return fmt.Errorf("%w: %s's result.json records passed %t", errUnmet, name, res.Passed)
+		}
+	}
+	if r.Cleanup == nil || r.CleanupError != "" {
+		return fmt.Errorf("%w: the whole run's teardown did not pass: %s", errUnmet, r.CleanupError)
+	}
+	if err := e.absent(inv.run.Owner); err != nil {
+		return err
+	}
+	if owners, err := e.store.Owners(ctx); err != nil || slices.Contains(owners, inv.run.Owner) {
+		return fmt.Errorf("%w: the run-state store still holds the whole run's state: %w", errUnmet, err)
+	}
+	if _, err := os.Stat(filepath.Join(inv.run.Directory, ProfilesFile)); err != nil {
+		return fmt.Errorf("%w: the whole run wrote no %s: %w", errUnmet, ProfilesFile, err)
+	}
+	return nil
+}

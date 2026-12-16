@@ -247,16 +247,18 @@ const (
 )
 
 // controlsOnboarder stands in for onboarding: the deployment is ready at
-// once, Onboard journals a creating and then a complete record and
-// writes every key file onboarding writes, and Offboard removes the
-// organizations it onboarded. It counts the Offboards it answered.
+// once, Onboard journals a creating and then a complete record of both
+// organizations, with the entitlement onboarding records for the
+// Config's PrivateWorkers, and writes every key file onboarding writes,
+// and Offboard removes the organizations it onboarded. It counts the
+// Offboards it answered.
 type controlsOnboarder struct {
 	offboards atomic.Int32
 }
 
 func (*controlsOnboarder) WaitReady(context.Context, onboard.Config, time.Time) error { return nil }
 
-func (*controlsOnboarder) Onboard(_ context.Context, _ onboard.Config, owner, directory string, j func(onboard.Record) error) (onboard.Record, error) {
+func (*controlsOnboarder) Onboard(_ context.Context, c onboard.Config, owner, directory string, j func(onboard.Record) error) (onboard.Record, error) {
 	org := onboard.Organization{Slug: "iwlab-" + journal.ShortID(owner)}
 	record := onboard.Record{Status: onboard.StatusCreating, Organizations: []onboard.Organization{org}}
 	if err := j(record); err != nil {
@@ -277,8 +279,15 @@ func (*controlsOnboarder) Onboard(_ context.Context, _ onboard.Config, owner, di
 		}
 	}
 	org.ID, org.Accounts = standInOrganizationID, []onboard.Account{{Slug: "lab", ID: standInAccountID}}
+	other := onboard.Organization{Slug: onboard.OtherOrganizationSlug(owner)}
+	if c.PrivateWorkers > 0 {
+		org.Entitlement = &onboard.Entitlement{
+			Limit: onboard.PrivateWorkersLimit, Granted: c.PrivateWorkers, Tier: onboard.EntitledTier, Billing: true,
+		}
+		other.Entitlement = &onboard.Entitlement{Tier: onboard.EntitledTier, Billing: true}
+	}
 	record = onboard.Record{
-		Status: onboard.StatusOnboarded, Organizations: []onboard.Organization{org},
+		Status: onboard.StatusOnboarded, Organizations: []onboard.Organization{org, other},
 		RootSpaceID: standInRootSpaceID, RunSpaceID: standInRunSpaceID,
 	}
 	return record, j(record)

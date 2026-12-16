@@ -1,5 +1,5 @@
 {
-  "schema": 3,
+  "schema": 4,
   "owner": "iw-lab-00000000000000000000000000000000",
   "capabilityProfile": "aws/cross-cloud-workers",
   "services": {
@@ -27,7 +27,8 @@
       "namespaceUid": "af8244cd-1424-3bd0-9e33-5c19238cd719",
       "pools": [
         "stable"
-      ]
+      ],
+      "kubeconfig": "/lab/run/aws/kubeconfig.json"
     },
     {
       "provider": "azure",
@@ -38,7 +39,8 @@
       "namespaceUid": "ca3ec080-02aa-6d95-a863-6fddece84d52",
       "pools": [
         "stable"
-      ]
+      ],
+      "kubeconfig": "/lab/run/azure/kubeconfig.json"
     },
     {
       "provider": "gcp",
@@ -49,7 +51,8 @@
       "namespaceUid": "03d21ccb-602b-146e-ceaa-a831f027ee40",
       "pools": [
         "stable"
-      ]
+      ],
+      "kubeconfig": "/lab/run/gcp/kubeconfig.json"
     }
   ],
   "platform": {
@@ -60,6 +63,7 @@
     "account": "lab",
     "keyFiles": {
       "admin": "/lab/run/onboarding/admin.json"
-    }
+    },
+    "privateWorkers": 12
   }
 }

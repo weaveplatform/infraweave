@@ -382,7 +382,7 @@ func TestUnitRunRefusesAParallelJobPartitionForAnUnsplitCapabilityProfile(t *tes
 func TestUnitRunWithoutACapabilityProfileListsTheHostingEnvironments(t *testing.T) {
 	tl, _ := labTools(t, repository(t))
 	for args, want := range map[string][]string{
-		"aws": {`--capability-profile "" is none of hosting environment aws's capability profiles cross-cloud-workers`},
+		"aws": {"--cloud-inputs, --worker-artifacts, --server-image, --run-state are required for managed-cloud-platform"},
 		"local-machine": {"hosting environment local-machine's capability profiles deployed-server-journeys, go-acceptance-packages, " +
 			"kubernetes-worker-execution, policy-workflows, product-feature-acceptance, scim-protocol-compliance, vcs-provider-integration"},
 		"":       {`--hosting-environment "" is none of the hosting environments local-machine, aws, azure, gcp`},
@@ -480,6 +480,91 @@ func TestUnitRegistryProvidesManagedCloudPlatform(t *testing.T) {
 	}
 	if got := m.Providers.IDs(); !slices.Equal(got, []string{"aws", "azure", "gcp"}) {
 		t.Errorf("providers %v", got)
+	}
+}
+
+// wholeRun records the options run hands the managed cloud platform's
+// whole run and returns a result of two capability profiles, the first
+// failed.
+type wholeRun struct {
+	testinfrastructure.Provisioner
+	options []acceptancerun.Options
+}
+
+func (w *wholeRun) RunSuite(_ context.Context, _ acceptancerun.Lab, o acceptancerun.Options) (journal.Result, error) {
+	w.options = append(w.options, o)
+	return journal.Result{
+		CapabilityProfile: o.Suite.HostingEnvironment, CleanupError: "the readback failed\nmore",
+		Phases: []journal.Phase{
+			{Name: "first", Error: "acceptance failed\nmore"},
+			{Name: "second", Passed: true},
+			{Name: "third", Skipped: "deployment unhealthy after first"},
+		},
+	}, errStep
+}
+
+// run on a cloud hosting environment without --capability-profile runs
+// every capability profile on one deployment through the managed cloud
+// platform's whole run; with one it runs that one alone; and it writes a
+// summary line for each capability profile and the cleanup.
+func TestUnitRunOnACloudHostingEnvironmentUsesTheWholeRun(t *testing.T) {
+	w := &wholeRun{}
+	tl, _ := labTools(t, repository(t))
+	tl.platforms = func(*Config, string) *testinfrastructure.Registry {
+		var r testinfrastructure.Registry
+		r.Register(capabilityprofile.InfrastructureManagedCloudPlatform, w)
+		return &r
+	}
+	cloud := []string{
+		"--cloud-inputs", "aws=/inputs/aws.json", "--worker-artifacts", "/worker-artifacts.json",
+		"--server-image", "x@sha256:" + strings.Repeat("a", 64), "--run-state", runStateURI(t.TempDir()),
+	}
+	summary := filepath.Join(t.TempDir(), "summary.md")
+	args := append([]string{"run", "--hosting-environment", "aws", "--directory", filepath.Join(t.TempDir(), "run"), "--summary", summary}, cloud...)
+	if _, errOut, code := runWith(t, tl, args...); code != 1 || !strings.Contains(errOut, errStep.Error()) {
+		t.Fatalf("run: %d %s", code, errOut)
+	}
+	raw, err := repofiles.Read(t, summary)
+	want := "- aws · first: failed: acceptance failed\n- aws · second: passed\n- aws · third: skipped: deployment unhealthy after first\n" +
+		"- aws · cleanup: failed: the readback failed\n"
+	if err != nil || string(raw) != want {
+		t.Errorf("summary = %q, %v; want %q", raw, err, want)
+	}
+	args = append([]string{
+		"run", "--hosting-environment", "aws", "--capability-profile", "cross-cloud-workers", "--worker-pool-cloud", "gcp",
+		"--directory", filepath.Join(t.TempDir(), "one"),
+	}, cloud...)
+	if _, _, code := runWith(t, tl, args...); code != 1 {
+		t.Fatalf("run of one capability profile: %d", code)
+	}
+	if len(w.options) != 2 {
+		t.Fatalf("RunSuite ran %d times", len(w.options))
+	}
+	if o := w.options[0]; o.Suite.HostingEnvironment != "aws" || o.CapabilityProfiles != nil || o.Dimensions != nil ||
+		o.Platform != capabilityprofile.InfrastructureManagedCloudPlatform || !strings.HasSuffix(o.Directory, "run") {
+		t.Errorf("the whole run had %+v", o)
+	}
+	if o := w.options[1]; !slices.Equal(o.CapabilityProfiles, []string{"cross-cloud-workers"}) || !slices.Equal(o.Dimensions["worker-pool-cloud"], []string{"gcp"}) {
+		t.Errorf("the run of one capability profile had %+v", o)
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--worker-pool-cloud", "gcp"}, "--worker-pool-cloud narrows one capability profile's run"},
+		{[]string{"--features", "features/workers/cross_cloud_workers.feature"}, "a cloud run's coverage is collected from the deployment"},
+	} {
+		args := append(append([]string{"run", "--hosting-environment", "aws", "--directory", filepath.Join(t.TempDir(), "refused")}, cloud...), tc.args...)
+		if _, errOut, code := runWith(t, tl, args...); code != 1 || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)
+		}
+	}
+	if _, errOut, code := runWith(t, tl, "run", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows",
+		"--worker-pool-cloud", "aws"); code != 1 || !strings.Contains(errOut, "--worker-pool-cloud is a dimension of a run on managed-cloud-platform") {
+		t.Errorf("a dimension on local-machine: %d %s", code, errOut)
+	}
+	if len(w.options) != 2 {
+		t.Errorf("a refused run reached RunSuite: %d", len(w.options))
 	}
 }
 

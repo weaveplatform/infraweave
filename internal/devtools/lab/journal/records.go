@@ -46,6 +46,8 @@ type Phase struct {
 	// passed.
 	*Census
 	Error string `json:"error,omitempty"`
+	// Skipped is why a phase never ran; a skipped phase never passed.
+	Skipped string `json:"skipped,omitempty"`
 }
 
 // Run is what a suite run handed the acceptance suite.

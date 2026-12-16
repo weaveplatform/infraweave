@@ -2,9 +2,11 @@ package lab
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -104,6 +106,9 @@ type RunSettings struct {
 	// Owner is the owner of a managed-cloud-platform run down rebuilds
 	// from the run-state store alone.
 	Owner string `mapstructure:"owner"`
+	// WorkerPoolClouds is the worker-pool-cloud dimension selection a
+	// cloud capability profile's run reads.
+	WorkerPoolClouds []string `mapstructure:"worker-pool-cloud"`
 }
 
 // services are the local-docker-services and local-k3s-cluster
@@ -221,7 +226,14 @@ func newRun(t tools) *cobra.Command {
 			"    absence on every exit; the coverage goes to coverage/ in the run directory;\n" +
 			"  - go-acceptance-packages, which runs go-packages, runs every TestAcc test but\n" +
 			"    TestAccFeatures in every package, with the coverage in cover/go-acceptance-packages; Go's\n" +
-			"    test cache decides which packages run again.\n\n" +
+			"    test cache decides which packages run again;\n" +
+			"  - on a cloud hosting environment, aws, azure or gcp, without\n" +
+			"    --capability-profile, every capability profile its managed cloud platform\n" +
+			"    lists runs on one deployment, provisioned once and torn down once, each\n" +
+			"    into profiles/<name>/ with its own result.json, coverage/ and log, listed\n" +
+			"    in profiles.json; --capability-profile runs one alone on a deployment of\n" +
+			"    its own. A failed capability profile does not stop the next unless the\n" +
+			"    deployment it leaves is unhealthy.\n\n" +
 			"make accept and make accept-go-packages call run; it is the only entry point to\n" +
 			"the acceptance runs. product-feature-acceptance is placed in the pull request's\n" +
 			"parallel job partitions: --parallel-job-partition runs one of them, as each pull\n" +
@@ -257,6 +269,18 @@ func newRun(t tools) *cobra.Command {
 		_ = cmd.Flags().SetAnnotation(name, plan.SettingKey, []string{"run." + name})
 		cmd.Flags().Lookup(name).Usage = usage
 	}
+	setting(flagCapabilityProfile, selectorUsage[flagCapabilityProfile]+
+		"Default: none; on a cloud hosting environment every capability profile its\n"+
+		"managed cloud platform lists runs on one deployment; elsewhere it is required.\n"+
+		"When: always on local-machine; on a cloud hosting environment, to run one\n"+
+		"capability profile alone on a deployment of its own.")
+	cmd.Flags().StringSlice("worker-pool-cloud", nil, "")
+	setting("worker-pool-cloud", "Worker pool cloud dimension a cloud capability profile's run narrows to,\n"+
+		"handed to the capability profile's run unread by the tool.\n"+
+		"Values: aws, azure or gcp, repeated or comma separated.\n"+
+		"Default: none; the capability profile's run takes every worker pool cloud.\n"+
+		"When: with --capability-profile on a cloud hosting environment; without it the\n"+
+		"flag is refused.")
 	cmd.Flags().String("provisioned-test-infrastructure", "", "")
 	setting("provisioned-test-infrastructure", "Provisioned test infrastructure to run the capability profile on, in place of the\n"+
 		"one its file names.\n"+infrastructureValues+
@@ -333,7 +357,8 @@ func newRun(t tools) *cobra.Command {
 		"provider, as vcs-provider-integration.yml's matrix does.")
 	cmd.Flags().String("summary", "", "")
 	setting("summary", "File to append the run's outcome to, as one Markdown line: passed, failed with\n"+
-		"what failed, or skipped with why.\n"+
+		"what failed, or skipped with why; a whole cloud run writes one such line for each\n"+
+		"capability profile and one for its cleanup.\n"+
 		"Values: a path; the file is created when it does not exist.\n"+
 		"Default: none; no summary is written.\n"+
 		"When: in CI, naming $GITHUB_STEP_SUMMARY.")
@@ -347,7 +372,7 @@ func (t tools) run(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	s, err := selected(cat, c.Run)
+	s, whole, err := runSelection(cat, c.Run)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrRun, err)
 	}
@@ -368,11 +393,17 @@ func (t tools) run(cmd *cobra.Command) error {
 	if o.Platform == "" {
 		o.Platform = s.ProvisionedTestInfrastructure
 	}
+	if refused := cloudSelection(&o, c.Run, whole); refused != "" {
+		return fmt.Errorf("%w: %s", ErrRun, refused)
+	}
 	if !slices.Contains(capabilityprofile.Infrastructures, o.Platform) {
 		return fmt.Errorf("%w: provisioned test infrastructure %q is not one of %v", ErrRun, o.Platform, capabilityprofile.Infrastructures)
 	}
 	if refused := cloudRunSettings(c.Run, o.Platform); refused != "" {
 		return fmt.Errorf("%w: %s", ErrRun, refused)
+	}
+	if missing := missingCloudRunSettings(c.Run, o.Platform); missing != "" {
+		return fmt.Errorf("%w: %s", ErrRun, missing)
 	}
 	if err := checkRunState(o.Platform, c.Run); err != nil {
 		return fmt.Errorf("%w: %w", ErrRun, err)
@@ -414,10 +445,101 @@ func (t tools) run(cmd *cobra.Command) error {
 		_, _ = fmt.Fprintln(cmd.OutOrStdout(), string(raw))
 	}
 	if c.Run.Summary != "" {
-		err = errors.Join(err, appendSummary(c.Run.Summary, result, err))
+		if o.Platform == capabilityprofile.InfrastructureManagedCloudPlatform {
+			err = errors.Join(err, appendCloudSummary(c.Run.Summary, s.HostingEnvironment, result))
+		} else {
+			err = errors.Join(err, appendSummary(c.Run.Summary, result, err))
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", s.ID(), err)
+	}
+	return nil
+}
+
+// runSelection is the capability profile rs selects from cat, or, on a
+// cloud hosting environment given no --capability-profile, a definition
+// of the hosting environment alone, which whole reports: a run of every
+// capability profile its managed cloud platform lists.
+func runSelection(cat *capabilityprofile.Catalog, rs RunSettings) (capabilityprofile.Definition, bool, error) {
+	if rs.CapabilityProfile == "" {
+		if env, err := cat.Environment(rs.HostingEnvironment); err == nil && env.ManagedCloudPlatform != nil {
+			return capabilityprofile.Definition{
+				HostingEnvironment: rs.HostingEnvironment, ProvisionedTestInfrastructure: capabilityprofile.InfrastructureManagedCloudPlatform,
+			}, true, nil
+		}
+	}
+	d, err := selected(cat, rs)
+	return d, false, err
+}
+
+// cloudSelection hands a run on managed-cloud-platform its selection and
+// dimensions, and refuses what such a run does not read: --features,
+// since a cloud run's coverage is collected from the deployment, and a
+// dimension without --capability-profile, returning why it refused
+// what it refused.
+func cloudSelection(o *acceptancerun.Options, rs RunSettings, whole bool) string {
+	if o.Platform != capabilityprofile.InfrastructureManagedCloudPlatform {
+		if len(rs.WorkerPoolClouds) > 0 {
+			return fmt.Sprintf("--worker-pool-cloud is a dimension of a run on %s; %s reads none of it",
+				capabilityprofile.InfrastructureManagedCloudPlatform, o.Platform)
+		}
+		return ""
+	}
+	if len(rs.Features) > 0 {
+		return "--features is refused on a cloud hosting environment: a cloud run's coverage is collected from the deployment, " +
+			"and each capability profile runs its own feature files"
+	}
+	if len(rs.WorkerPoolClouds) > 0 {
+		if whole {
+			return "--worker-pool-cloud narrows one capability profile's run; name it with --capability-profile"
+		}
+		o.Dimensions = map[string][]string{"worker-pool-cloud": slices.Clone(rs.WorkerPoolClouds)}
+	}
+	if !whole {
+		o.CapabilityProfiles = []string{o.Suite.Name}
+	}
+	return ""
+}
+
+// appendCloudSummary appends a whole cloud run's outcome to file: one
+// Markdown line for each capability profile, passed, failed with the
+// first line of its error, or skipped with why, and one for the cleanup.
+func appendCloudSummary(file, hostingEnvironment string, r journal.Result) error {
+	var b strings.Builder
+	for _, ph := range r.Phases {
+		outcome := "passed"
+		switch {
+		case ph.Skipped != "":
+			outcome = "skipped: " + ph.Skipped
+		case !ph.Passed:
+			outcome = "failed: " + strings.SplitN(cmp.Or(ph.Error, "failed"), "\n", 2)[0]
+		}
+		fmt.Fprintf(&b, "- %s · %s: %s\n", hostingEnvironment, ph.Name, outcome)
+	}
+	cleanup := "passed"
+	switch {
+	case r.CleanupError != "":
+		cleanup = "failed: " + strings.SplitN(r.CleanupError, "\n", 2)[0]
+	case r.Cleanup == nil:
+		cleanup = "nothing to tear down"
+	}
+	fmt.Fprintf(&b, "- %s · cleanup: %s\n", hostingEnvironment, cleanup)
+	return appendLines(file, b.String())
+}
+
+// appendLines appends text to file, creating it.
+func appendLines(file, text string) error {
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600) //nolint:gosec // the summary file the caller names
+	if err != nil {
+		return fmt.Errorf("%w: the summary: %w", ErrRun, err)
+	}
+	_, werr := io.WriteString(f, text)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		return fmt.Errorf("%w: the summary: %w", ErrRun, werr)
 	}
 	return nil
 }
@@ -453,18 +575,7 @@ func appendSummary(file string, r journal.Result, err error) error {
 			line += ": " + strings.SplitN(r.Error, "\n", 2)[0]
 		}
 	}
-	f, ferr := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600) //nolint:gosec // the summary file the caller names
-	if ferr != nil {
-		return fmt.Errorf("%w: the summary: %w", ErrRun, ferr)
-	}
-	_, werr := fmt.Fprintln(f, line)
-	if cerr := f.Close(); werr == nil {
-		werr = cerr
-	}
-	if werr != nil {
-		return fmt.Errorf("%w: the summary: %w", ErrRun, werr)
-	}
-	return nil
+	return appendLines(file, line+"\n")
 }
 
 // repositoryRoot is the nearest directory at or above dir whose go.mod

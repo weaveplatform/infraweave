@@ -13,7 +13,7 @@ Feature: Managed cloud worker hosting under one application control plane
   ref: decision 0016
 
   Background:
-    Given the attached managed cloud worker hosting belongs to this suite
+    Given the attached worker pools belong to this run
     And two infraweave servers, A and B, on one database
     And the accountAdmin key is exchanged through A for token "h"
     And the noRole key is exchanged through B for token "m"

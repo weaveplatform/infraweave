@@ -99,7 +99,7 @@ func (p *Platform) Up(ctx context.Context, r testinfrastructure.Run) (journal.De
 		return journal.Deployment{}, fmt.Errorf("%w: %w", ErrUp, err)
 	}
 
-	expires, _ := Deadline(time.Now(), m.Bounds)
+	expires, _ := Deadline(p.now(), m.Bounds)
 	d := &journal.Deployment{
 		Owner: r.Owner, HostingEnvironment: env.Name, CapabilityProfile: r.Suite.ID(),
 		WorkflowRun: journal.WorkflowRun(p.getenv()), Terraform: p.terraformPath(), DefinitionSHA256: env.Digest,
@@ -142,6 +142,7 @@ func (p *Platform) Up(ctx context.Context, r testinfrastructure.Run) (journal.De
 	if err != nil {
 		return *j.Value(), fmt.Errorf("%w: %w", ErrUp, err)
 	}
+	p.hosted.Store(r.Owner, h.Config)
 	if err := p.attachPools(ctx, e, clouds, h, rel); err != nil {
 		return *j.Value(), fmt.Errorf("%w: %w", ErrUp, err)
 	}
