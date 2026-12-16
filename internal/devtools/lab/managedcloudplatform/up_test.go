@@ -17,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/stages"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // upRun is the aws hosting environment's controls set up, without
@@ -55,7 +56,7 @@ func refusedOnWindows(t *testing.T) {
 	if _, err := inv.platform.Preflight(t.Context(), inv.run); !errors.Is(err, ErrPreflight) {
 		t.Fatalf("Windows preflight = %v; want it refused", err)
 	}
-	review, err := os.ReadFile(filepath.Join(inv.run.Directory, ReviewFile))
+	review, err := repofiles.Read(t, filepath.Join(inv.run.Directory, ReviewFile))
 	if err != nil {
 		t.Fatal(err)
 	}
