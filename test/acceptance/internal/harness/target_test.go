@@ -23,7 +23,8 @@ import (
 )
 
 // deployedAPI models the public API a deployed target reaches: the token
-// exchange, the spaces and stacks collections and a key's role bindings.
+// exchange, the spaces, stacks and integrations collections and a key's role
+// bindings.
 type deployedAPI struct {
 	mu sync.Mutex
 	// kept are the members by collection; undeletable never goes.
@@ -241,6 +242,7 @@ func TestUnitADeployedTargetDeletesWhatAScenarioCreatedNewestFirst(t *testing.T)
 	w.Tokens["h"] = w.APITokens[0]
 	for _, send := range []struct{ path, body string }{
 		{"/api/v1/spaces", `{"name":"{prefix}team"}`},
+		{"/api/v1/gitlab-integrations", `{"name":"{prefix}lab"}`},
 		{"/api/v1/stacks", `{"name":"{prefix}infra"}`},
 		{"/api/v1/spaces/x", `{"name":"not a collection"}`},
 	} {
@@ -249,7 +251,9 @@ func TestUnitADeployedTargetDeletesWhatAScenarioCreatedNewestFirst(t *testing.T)
 		}
 	}
 	prefix := w.IDs[PrefixID]
-	if got, want := w.created(), []string{"/api/v1/spaces/" + prefix + "team", "/api/v1/stacks/" + prefix + "infra"}; !slices.Equal(got, want) {
+	if got, want := w.created(), []string{
+		"/api/v1/spaces/" + prefix + "team", "/api/v1/gitlab-integrations/" + prefix + "lab", "/api/v1/stacks/" + prefix + "infra",
+	}; !slices.Equal(got, want) {
 		t.Errorf("created %v; want %v", got, want)
 	}
 	left, err := d.Leftovers(t.Context())
@@ -259,7 +263,7 @@ func TestUnitADeployedTargetDeletesWhatAScenarioCreatedNewestFirst(t *testing.T)
 	if err := d.end(t.Context(), w); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"stacks/" + prefix + "infra", "spaces/" + prefix + "team"}; !slices.Equal(api.deletes, want) {
+	if want := []string{"stacks/" + prefix + "infra", "gitlab-integrations/" + prefix + "lab", "spaces/" + prefix + "team"}; !slices.Equal(api.deletes, want) {
 		t.Errorf("deleted %v; want %v", api.deletes, want)
 	}
 	if left, err := d.Leftovers(t.Context()); err != nil || len(left) != 0 {

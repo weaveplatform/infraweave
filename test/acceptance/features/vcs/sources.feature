@@ -18,13 +18,17 @@ Feature: A stack's tracked commit
   version control provider tag names: a private repository the run
   provisioned and pushed the lab history to, through an integration of
   the run's credentials. A stack on it tracks main's
-  head, pins the history's base, and syncs back to the head.
+  head, pins the history's base, and syncs back to the head. Their names
+  carry the scenario's prefix and their integrations live in its space, so
+  they also run against a deployed server; the GitHub one's integration is
+  the account's default, which lives in the top space, so it needs the
+  process target.
 
   Background:
     Given two infraweave servers, A and B, on one database
     And the accountAdmin key is exchanged through A for token "h"
     And the noRole key is exchanged through A for token "m"
-    And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"{prefix}Team","description":"","inheritEntities":true,"parentSpace":"{space}"}' through A
     And the answer's id is the space "team"
     And a Gitea repository "infra" with the files:
       | main.tf | terraform {} |
@@ -89,81 +93,81 @@ Feature: A stack's tracked commit
     And the answer's items is '["main"]'
     And the answer leaves out "nextCursor"
 
-  @vcs-provider-integration @version-control-provider:github
+  @vcs-provider-integration @version-control-provider:github @target:process-only
   Scenario: A private stack on GitHub tracks its branch, pins an earlier commit and syncs back
     Given the version control provider's repository
-    When token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{labHost}","appID":"{labUser}","privateKey":"{labKey}","customInput":{"name":"Lab App","spaceID":"acme","isDefault":true}}' through A
+    When token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{labHost}","appID":"{labUser}","privateKey":"{labKey}","customInput":{"name":"{prefix}Lab App","spaceID":"{top}","isDefault":true}}' through A
     Then it answers 201
-    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Lab","namespace":"{labNamespace}","repository":"{labRepository}","branch":"main","provider":"GITHUB","space":"legacy"},"manageState":false}' through B
+    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"{prefix}Lab","namespace":"{labNamespace}","repository":"{labRepository}","branch":"main","provider":"GITHUB","space":"legacy"},"manageState":false}' through B
     Then it answers 201
-    And token "h" eventually reads the stack "lab" tracking the commit kept as "labHead" through A
-    When token "h" sends "POST /api/v1/stacks/lab/set-current-commit" with '{"sha":"{labBase}"}' through B
+    And token "h" eventually reads the stack "{prefix}lab" tracking the commit kept as "labHead" through A
+    When token "h" sends "POST /api/v1/stacks/{prefix}lab/set-current-commit" with '{"sha":"{labBase}"}' through B
     Then it answers 200
     And the answer tracks the commit kept as "labBase" at the branch head kept as "labHead"
-    When token "h" sends "POST /api/v1/stacks/lab/sync-commit" through A
+    When token "h" sends "POST /api/v1/stacks/{prefix}lab/sync-commit" through A
     Then it answers 200
     And the answer tracks the commit kept as "labHead" at the branch head kept as "labHead"
 
-  @vcs-provider-integration @version-control-provider:gitlab
+  @vcs-provider-integration @version-control-provider:gitlab @target:deployed
   Scenario: A private stack on GitLab tracks its branch, pins an earlier commit and syncs back
     Given the version control provider's repository
-    When token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{labHost}","privateToken":"{labToken}","customInput":{"name":"Lab","spaceID":"acme"}}' through A
+    When token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{labHost}","privateToken":"{labToken}","customInput":{"name":"{prefix}Lab","spaceID":"{space}"}}' through A
     Then it answers 201
     And the answer's id names "lab"
-    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Lab","namespace":"{labNamespace}","repository":"{labRepository}","branch":"main","provider":"GITLAB","vcsIntegrationId":"{lab}","space":"{team}"},"manageState":false}' through B
+    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"{prefix}Lab","namespace":"{labNamespace}","repository":"{labRepository}","branch":"main","provider":"GITLAB","vcsIntegrationId":"{lab}","space":"{team}"},"manageState":false}' through B
     Then it answers 201
-    And token "h" eventually reads the stack "lab" tracking the commit kept as "labHead" through A
-    When token "h" sends "POST /api/v1/stacks/lab/set-current-commit" with '{"sha":"{labBase}"}' through B
+    And token "h" eventually reads the stack "{prefix}lab" tracking the commit kept as "labHead" through A
+    When token "h" sends "POST /api/v1/stacks/{prefix}lab/set-current-commit" with '{"sha":"{labBase}"}' through B
     Then it answers 200
     And the answer tracks the commit kept as "labBase" at the branch head kept as "labHead"
-    When token "h" sends "POST /api/v1/stacks/lab/sync-commit" through A
+    When token "h" sends "POST /api/v1/stacks/{prefix}lab/sync-commit" through A
     Then it answers 200
     And the answer tracks the commit kept as "labHead" at the branch head kept as "labHead"
 
-  @vcs-provider-integration @version-control-provider:bitbucket-cloud
+  @vcs-provider-integration @version-control-provider:bitbucket-cloud @target:deployed
   Scenario: A private stack on Bitbucket Cloud tracks its branch, pins an earlier commit and syncs back
     Given the version control provider's repository
-    When token "h" sends "POST /api/v1/bitbucket-cloud-integrations" with '{"email":"{labUser}","apiToken":"{labToken}","customInput":{"name":"Lab","spaceID":"acme"}}' through A
+    When token "h" sends "POST /api/v1/bitbucket-cloud-integrations" with '{"email":"{labUser}","apiToken":"{labToken}","customInput":{"name":"{prefix}Lab","spaceID":"{space}"}}' through A
     Then it answers 201
     And the answer's id names "lab"
-    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Lab","namespace":"{labNamespace}","repository":"{labRepository}","branch":"main","provider":"BITBUCKET_CLOUD","vcsIntegrationId":"{lab}","space":"{team}"},"manageState":false}' through B
+    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"{prefix}Lab","namespace":"{labNamespace}","repository":"{labRepository}","branch":"main","provider":"BITBUCKET_CLOUD","vcsIntegrationId":"{lab}","space":"{team}"},"manageState":false}' through B
     Then it answers 201
-    And token "h" eventually reads the stack "lab" tracking the commit kept as "labHead" through A
-    When token "h" sends "POST /api/v1/stacks/lab/set-current-commit" with '{"sha":"{labBase}"}' through B
+    And token "h" eventually reads the stack "{prefix}lab" tracking the commit kept as "labHead" through A
+    When token "h" sends "POST /api/v1/stacks/{prefix}lab/set-current-commit" with '{"sha":"{labBase}"}' through B
     Then it answers 200
     And the answer tracks the commit kept as "labBase" at the branch head kept as "labHead"
-    When token "h" sends "POST /api/v1/stacks/lab/sync-commit" through A
+    When token "h" sends "POST /api/v1/stacks/{prefix}lab/sync-commit" through A
     Then it answers 200
     And the answer tracks the commit kept as "labHead" at the branch head kept as "labHead"
 
-  @vcs-provider-integration @version-control-provider:bitbucket-data-center
+  @vcs-provider-integration @version-control-provider:bitbucket-data-center @target:deployed
   Scenario: A private stack on Bitbucket Data Center tracks its branch, pins an earlier commit and syncs back
     Given the version control provider's repository
-    When token "h" sends "POST /api/v1/bitbucket-datacenter-integrations" with '{"apiHost":"{labHost}","userFacingHost":"{labHost}","accessToken":"{labToken}","username":"{labUser}","customInput":{"name":"Lab","spaceID":"acme"}}' through A
+    When token "h" sends "POST /api/v1/bitbucket-datacenter-integrations" with '{"apiHost":"{labHost}","userFacingHost":"{labHost}","accessToken":"{labToken}","username":"{labUser}","customInput":{"name":"{prefix}Lab","spaceID":"{space}"}}' through A
     Then it answers 201
     And the answer's id names "lab"
-    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Lab","namespace":"{labNamespace}","repository":"{labRepository}","branch":"main","provider":"BITBUCKET_DATACENTER","vcsIntegrationId":"{lab}","space":"{team}"},"manageState":false}' through B
+    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"{prefix}Lab","namespace":"{labNamespace}","repository":"{labRepository}","branch":"main","provider":"BITBUCKET_DATACENTER","vcsIntegrationId":"{lab}","space":"{team}"},"manageState":false}' through B
     Then it answers 201
-    And token "h" eventually reads the stack "lab" tracking the commit kept as "labHead" through A
-    When token "h" sends "POST /api/v1/stacks/lab/set-current-commit" with '{"sha":"{labBase}"}' through B
+    And token "h" eventually reads the stack "{prefix}lab" tracking the commit kept as "labHead" through A
+    When token "h" sends "POST /api/v1/stacks/{prefix}lab/set-current-commit" with '{"sha":"{labBase}"}' through B
     Then it answers 200
     And the answer tracks the commit kept as "labBase" at the branch head kept as "labHead"
-    When token "h" sends "POST /api/v1/stacks/lab/sync-commit" through A
+    When token "h" sends "POST /api/v1/stacks/{prefix}lab/sync-commit" through A
     Then it answers 200
     And the answer tracks the commit kept as "labHead" at the branch head kept as "labHead"
 
-  @vcs-provider-integration @version-control-provider:azure-devops
+  @vcs-provider-integration @version-control-provider:azure-devops @target:deployed
   Scenario: A private stack on Azure DevOps tracks its branch, pins an earlier commit and syncs back
     Given the version control provider's repository
-    When token "h" sends "POST /api/v1/azure-dev-ops-repo-integrations" with '{"organizationURL":"{labHost}","personalAccessToken":"{labToken}","accessibleProjects":["{labNamespace}"],"customInput":{"name":"Lab","spaceID":"acme"}}' through A
+    When token "h" sends "POST /api/v1/azure-dev-ops-repo-integrations" with '{"organizationURL":"{labHost}","personalAccessToken":"{labToken}","accessibleProjects":["{labNamespace}"],"customInput":{"name":"{prefix}Lab","spaceID":"{space}"}}' through A
     Then it answers 201
     And the answer's id names "lab"
-    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Lab","namespace":"{labNamespace}","repository":"{labRepository}","branch":"main","provider":"AZURE_DEVOPS","vcsIntegrationId":"{lab}","space":"{team}"},"manageState":false}' through B
+    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"{prefix}Lab","namespace":"{labNamespace}","repository":"{labRepository}","branch":"main","provider":"AZURE_DEVOPS","vcsIntegrationId":"{lab}","space":"{team}"},"manageState":false}' through B
     Then it answers 201
-    And token "h" eventually reads the stack "lab" tracking the commit kept as "labHead" through A
-    When token "h" sends "POST /api/v1/stacks/lab/set-current-commit" with '{"sha":"{labBase}"}' through B
+    And token "h" eventually reads the stack "{prefix}lab" tracking the commit kept as "labHead" through A
+    When token "h" sends "POST /api/v1/stacks/{prefix}lab/set-current-commit" with '{"sha":"{labBase}"}' through B
     Then it answers 200
     And the answer tracks the commit kept as "labBase" at the branch head kept as "labHead"
-    When token "h" sends "POST /api/v1/stacks/lab/sync-commit" through A
+    When token "h" sends "POST /api/v1/stacks/{prefix}lab/sync-commit" through A
     Then it answers 200
     And the answer tracks the commit kept as "labHead" at the branch head kept as "labHead"

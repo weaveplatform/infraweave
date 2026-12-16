@@ -381,8 +381,12 @@ func deleteCreated(ctx context.Context, c *sdk.Client, path string) error {
 }
 
 // cleaned are the collections whose members a scenario creates by a POST
-// answered 201 with the member's id, and deletes at /<collection>/<id>.
-var cleaned = regexp.MustCompile(`^/api/v1/(spaces|stacks|worker-pools|contexts|api-key-role-bindings)$`)
+// answered 201 with the member's id, and deletes at /<collection>/<id>: the
+// spaces, stacks, worker pools, contexts and role bindings, and each version
+// control provider's integrations.
+var cleaned = regexp.MustCompile(`^/api/v1/(spaces|stacks|worker-pools|contexts|api-key-role-bindings|` +
+	`github-enterprise-integrations|gitlab-integrations|bitbucket-cloud-integrations|bitbucket-datacenter-integrations|` +
+	`azure-dev-ops-repo-integrations)$`)
 
 // ledger is the transport of a scenario's requests to the deployed server,
 // which records each member of a cleaned collection it creates.
