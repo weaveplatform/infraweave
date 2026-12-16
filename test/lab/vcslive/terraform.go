@@ -1,15 +1,35 @@
 package vcslive
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/platform/private"
 )
+
+// ResolutionBound is how long Set applies the hooks again while Bitbucket
+// Cloud refuses their URL as one it cannot resolve. It is infraweave-lab's
+// tunnel.ReachBound: the lab has proved the tunnel's hostname resolves
+// through public resolvers before any scenario runs, so a refusal after
+// that is the provider's own resolver still catching up, which the same
+// bound covers.
+const ResolutionBound = 10 * time.Minute
+
+// resolutionRetry is the wait between applies of a refused hook.
+const resolutionRetry = 15 * time.Second
+
+// UnresolvedDestination is Bitbucket Cloud's refusal of a hook URL whose
+// hostname its resolver cannot resolve yet: the one hook failure a later
+// apply can pass.
+const UnresolvedDestination = "Not an allowed webhook destination: URL resolution failed"
 
 // TerraformHooks applies only the provider root's optional hook
 // configuration after the served API creates an integration. It applies
@@ -19,11 +39,21 @@ import (
 // run's owner and repository suffix. Its private variable file and
 // captured tool output never reach a public step error or a command-line
 // argument value.
-type TerraformHooks struct{ Root, Data, Variables, Directory string }
+type TerraformHooks struct {
+	Root, Data, Variables, Directory string
+	// Run runs one terraform apply; nil is the command's own Run.
+	Run func(*exec.Cmd) error
+	// Now is the clock; nil is time.Now.
+	Now func() time.Time
+	// Wait waits between applies; nil waits on a timer.
+	Wait func(ctx context.Context, d time.Duration) error
+}
 
 // Set supplies the current integration destination; an empty destination
 // removes all hooks. The provider's credentials remain in the environment
-// the platform started the scenarios with.
+// the platform started the scenarios with. An apply that fails with
+// UnresolvedDestination is applied again for up to ResolutionBound; any
+// other failure fails at once.
 func (t TerraformHooks) Set(ctx context.Context, destination, secret string) error {
 	if err := os.MkdirAll(t.Directory, 0o700); err != nil {
 		return fmt.Errorf("%w: create private Terraform directory", ErrHook)
@@ -56,12 +86,60 @@ func (t TerraformHooks) Set(ctx context.Context, destination, secret string) err
 	if err := private.Restrict(log.Name()); err != nil {
 		return fmt.Errorf("%w: restrict hook diagnostics", ErrHook)
 	}
-	cmd := exec.CommandContext(ctx, "terraform", "-chdir="+t.Root, "apply", "-input=false", "-auto-approve", "-no-color",
-		"-var-file="+t.Variables, "-var-file="+name)
-	cmd.Env = append(os.Environ(), "TF_DATA_DIR="+t.Data, "TF_IN_AUTOMATION=1", "TF_INPUT=0")
-	cmd.Stdout, cmd.Stderr = log, log
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%w: apply repository hooks; private diagnostics retained", ErrHook)
+	deadline := t.now().Add(ResolutionBound)
+	for {
+		var output bytes.Buffer
+		cmd := exec.CommandContext(ctx, "terraform", "-chdir="+t.Root, "apply", "-input=false", "-auto-approve", "-no-color",
+			"-var-file="+t.Variables, "-var-file="+name)
+		cmd.Env = append(os.Environ(), "TF_DATA_DIR="+t.Data, "TF_IN_AUTOMATION=1", "TF_INPUT=0")
+		cmd.Stdout = io.MultiWriter(log, &output)
+		cmd.Stderr = cmd.Stdout
+		if err := t.run(cmd); err == nil {
+			return nil
+		}
+		if !unresolved(output.String()) {
+			return fmt.Errorf("%w: apply repository hooks; private diagnostics retained", ErrHook)
+		}
+		if !t.now().Before(deadline) {
+			return fmt.Errorf("%w: apply repository hooks: the provider could not resolve the hook URL for %s; private diagnostics retained",
+				ErrHook, ResolutionBound)
+		}
+		if err := t.wait(ctx, resolutionRetry); err != nil {
+			return fmt.Errorf("%w: apply repository hooks again: %w; private diagnostics retained", ErrHook, err)
+		}
 	}
-	return nil
+}
+
+// unresolved reports whether an apply's output carries
+// UnresolvedDestination, however Terraform wrapped its lines.
+func unresolved(output string) bool {
+	return strings.Contains(strings.Join(strings.Fields(output), " "), UnresolvedDestination)
+}
+
+func (t TerraformHooks) run(cmd *exec.Cmd) error {
+	if t.Run != nil {
+		return t.Run(cmd)
+	}
+	return cmd.Run() //nolint:wrapcheck // Set names the failure
+}
+
+func (t TerraformHooks) now() time.Time {
+	if t.Now != nil {
+		return t.Now()
+	}
+	return time.Now()
+}
+
+func (t TerraformHooks) wait(ctx context.Context, d time.Duration) error {
+	if t.Wait != nil {
+		return t.Wait(ctx, d)
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	case <-timer.C:
+		return nil
+	}
 }

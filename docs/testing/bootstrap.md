@@ -145,6 +145,18 @@ gives: `--check` checks it, and `bootstrap` never writes it.
 `--check` applies nothing. It lists, per environment, the mapped and
 manual secrets the environment lacks, and exits 1 when any is missing.
 
+The reaper's two manual secrets, `REAPER_GITHUB_ORGANIZATION` and
+`REAPER_GITHUB_TOKEN`, belong to the `cloud-cleanup` environment, which
+`reaper-identity/aws` declares. The first is the test organization's login.
+The second is a fine-grained personal access token whose resource owner is
+that organization, for all its repositories, with the repository
+permissions Administration: read and write and Metadata: read, and nothing
+else; the reaper workflow passes them as `LAB_GITHUB_ORGANIZATION` and
+`LAB_GITHUB_ADMIN_TOKEN`. `--check` reports both missing until a maintainer
+writes them. A token that cannot see the organization's private repositories
+gets an empty listing, which looks like a clean organization, so the
+reaper workflow's by-hand run is what proves the token's reach.
+
 ### Runbook
 
 A first-time walk-through of every step below, command by command, is in

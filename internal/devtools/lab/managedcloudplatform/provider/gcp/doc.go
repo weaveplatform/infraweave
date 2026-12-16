@@ -11,6 +11,15 @@
 // naming a cloud. Cloud KMS keeps the record of a destroyed key for good,
 // so a key or key ring the search lists is dropped.
 //
+// The provider is also a provider.Reaper: LabResources lists every labelled
+// resource whatever its owner, then attributes the kinds Google cannot label
+// through names and marks derived from an owner a label names, DeletionOrder
+// names the kinds Delete removes, and Delete removes one after checking its ID
+// against the project, its kind and the owner. A network named for a cluster
+// that no known owner derives is listed without an owner and never deleted.
+// Each kind declares the permissions its commands need, which the reaper's
+// custom role must grant. Cloud KMS is never deleted.
+//
 // kubectl reaches the cluster through gke-gcloud-auth-plugin, which
 // mints a token from the caller's credentials on each connection. In a job
 // the credential file google-github-actions/auth writes names GitHub's

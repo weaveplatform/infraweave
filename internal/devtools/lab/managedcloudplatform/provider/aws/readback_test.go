@@ -116,7 +116,7 @@ func TestUnitOwnedReadsBackWhatTheTagSearchStillLists(t *testing.T) {
 	})
 	t.Run("a kind with no readback is kept", func(t *testing.T) {
 		got, err := owned(t, tagSearch(arn("ec2", "vpc/vpc-live"), arn("s3", "bucket-without-a-type")))
-		if err != nil || len(got) != 2 || got[0].Kind != "ec2:vpc" || got[1].Kind != "s3:bucket-without-a-type" {
+		if err != nil || len(got) != 2 || got[0].Kind != "ec2:vpc" || got[1].Kind != "s3:bucket" {
 			t.Errorf("Owned = %+v, %v", got, err)
 		}
 	})

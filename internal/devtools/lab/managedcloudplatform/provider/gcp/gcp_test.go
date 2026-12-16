@@ -84,9 +84,9 @@ func TestUnitProviderContract(t *testing.T) {
 		case providertest.ClusterUnavailable:
 			rec.Set(refuse("clusters describe", "PERMISSION_DENIED"))
 		case providertest.OwnedNone:
-			rec.Set(answer("search-all-resources", []any{}))
+			rec.Set(rules(answer("search-all-resources", []any{}), empty()...)...)
 		case providertest.OwnedSome:
-			rec.Set(answer("search-all-resources", []any{clusterAsset(providertest.Owner), clusterAsset(providertest.OtherOwner)}))
+			rec.Set(rules(answer("search-all-resources", []any{clusterAsset(providertest.Owner), clusterAsset(providertest.OtherOwner)}), empty()...)...)
 		case providertest.OwnedUnavailable:
 			rec.Set(refuse("search-all-resources", "PERMISSION_DENIED"))
 		case providertest.PresentYes:
@@ -384,7 +384,7 @@ func TestUnitOwnedDropsKMSRecords(t *testing.T) {
 	key := asset("iw-lab-abc", "cloudkms.googleapis.com/CryptoKey", "//cloudkms.googleapis.com/projects/"+project+"/locations/"+where+"/keyRings/ring/cryptoKeys/key")
 	instance := asset("iw-lab-abc", "compute.googleapis.com/Instance", "//compute.googleapis.com/projects/"+project+"/zones/"+where+"-b/instances/node")
 	bare := map[string]any{"name": "//storage.googleapis.com/bucket", "assetType": "noslashtype", "location": "global"}
-	p, rec := adapter(t, answer("search-all-resources", []any{keyRing, key, instance, bare, clusterAsset("iw-lab-other")}))
+	p, rec := adapter(t, rules(answer("search-all-resources", []any{keyRing, key, instance, bare, clusterAsset("iw-lab-other")}), empty()...)...)
 	got, err := p.Owned(t.Context(), ids, "iw-lab-abc")
 	if err != nil {
 		t.Fatalf("Owned = %v", err)
@@ -404,20 +404,15 @@ func TestUnitOwnedDropsKMSRecords(t *testing.T) {
 			t.Errorf("Owned[%d] = %+v, want %+v", i, got[i], want[i])
 		}
 	}
-	if wantCmd := []string{
-		"gcloud asset search-all-resources --scope=projects/" + project + " --query=labels.io_infraweave_lab_owner=iw-lab-abc --format=json",
-	}; !slices.Equal(
-		rec.Commands(),
-		wantCmd,
-	) {
-		t.Errorf("commands = %q, want %q", rec.Commands(), wantCmd)
+	if wantCmd := "gcloud asset search-all-resources --scope=projects/" + project + " --query=labels.io_infraweave_lab_owner=iw-lab-abc --format=json"; rec.Commands()[0] != wantCmd {
+		t.Errorf("first command = %q, want %q", rec.Commands()[0], wantCmd)
 	}
 }
 
 func TestUnitOwnedKeepsAnExpiryOfAnotherFormAsStored(t *testing.T) {
 	a := clusterAsset("iw-lab-abc")
 	a["labels"].(map[string]string)["io_infraweave_lab_expires_at"] = "tomorrow"
-	p, _ := adapter(t, answer("search-all-resources", []any{a}))
+	p, _ := adapter(t, rules(answer("search-all-resources", []any{a}), empty()...)...)
 	got, err := p.Owned(t.Context(), ids, "iw-lab-abc")
 	if err != nil || len(got) != 1 || got[0].ExpiresAt != "tomorrow" {
 		t.Errorf("Owned = %+v, %v", got, err)

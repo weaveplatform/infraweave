@@ -13,7 +13,10 @@
 // reads and writes are readable by their owner alone. TerraformHooks
 // applies the provider's root against the stage the platform applied:
 // its data directory and variables file, which the deployment manifest's
-// vcs section names. The ingress records each delivery it receives, and
+// vcs section names; an apply Bitbucket Cloud refuses with
+// UnresolvedDestination, as it does a hook URL its resolver cannot resolve
+// yet, is applied again for up to ResolutionBound, and any other failure
+// fails at once. The ingress records each delivery it receives, and
 // WriteFailureEvidence writes those records, the listener's connection counts
 // (accepted, and closed before a request byte, which tells a connection
 // the provider dropped from one it never made) and, on GitLab, the repository

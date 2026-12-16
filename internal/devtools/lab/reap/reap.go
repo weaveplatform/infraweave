@@ -117,6 +117,8 @@ type Tools struct {
 	// Externals read back what a run owns outside the clouds for a
 	// teardown; nil is the teardown's GitHub repository reader.
 	Externals []managedcloudplatform.External
+	// Sweepers find and delete what runs own outside the clouds.
+	Sweepers []Sweeper
 }
 
 func (t Tools) withDefaults() Tools {
@@ -153,8 +155,10 @@ type Report struct {
 	FinishedAt time.Time `json:"finishedAt"`
 	DryRun     bool      `json:"dryRun"`
 	Owners     []Owner   `json:"owners"`
+	// Sweepers is what each sweeper listed, or why it could not.
+	Sweepers []SweeperReport `json:"sweepers"`
 	// Passed is true when no owner failed, no reaped owner has anything
-	// remaining and every listing was read.
+	// remaining and every listing, of the clouds and of the sweepers, was read.
 	Passed bool `json:"passed"`
 	// Error is why a listing of owners could not be read: a store or a
 	// cloud that did not answer hides the owners only it holds.
@@ -238,13 +242,13 @@ func Reap(ctx context.Context, s Settings, t Tools) (Report, error) {
 		s: s, t: t, store: store, ids: ids, root: root, directory: directory, now: t.Now().UTC(),
 		runs: ghRuns{commands: t.Commands, gh: t.GH, getenv: t.Getenv},
 	}
-	report := Report{Schema: ReportSchema, StartedAt: r.now, DryRun: s.DryRun, Owners: []Owner{}}
-	owners, labelled, listErr := r.candidates(ctx)
+	report := Report{Schema: ReportSchema, StartedAt: r.now, DryRun: s.DryRun, Owners: []Owner{}, Sweepers: []SweeperReport{}}
+	owners, labelled, leftovers, listErr := r.candidates(ctx, &report)
 	if listErr != nil {
 		report.Error = redactor.Scrub(listErr.Error())
 	}
 	for _, owner := range owners {
-		report.Owners = append(report.Owners, r.owner(ctx, owner, labelled[owner]))
+		report.Owners = append(report.Owners, r.owner(ctx, owner, labelled[owner], leftovers[owner]))
 	}
 	report.FinishedAt = t.Now().UTC()
 	report.Passed = passed(report)
@@ -371,7 +375,7 @@ func (f found) resource(outcome string) Resource {
 // labelled resources. A provider that is no Reaper contributes owners
 // through the store alone. A listing that fails is returned as the error
 // while the others still count.
-func (r *reaper) candidates(ctx context.Context) ([]string, map[string][]found, error) {
+func (r *reaper) candidates(ctx context.Context, report *Report) ([]string, map[string][]found, map[string][]swept, error) {
 	var errs []error
 	owners := map[string]bool{}
 	stored, err := r.store.Owners(ctx)
@@ -401,12 +405,37 @@ func (r *reaper) candidates(ctx context.Context) ([]string, map[string][]found, 
 			labelled[res.Owner] = append(labelled[res.Owner], found{cloud: cloud, Resource: res})
 		}
 	}
-	return slices.Sorted(maps.Keys(owners)), labelled, errors.Join(errs...)
+	leftovers := r.sweep(ctx, report)
+	for owner := range leftovers {
+		owners[owner] = true
+	}
+	return slices.Sorted(maps.Keys(owners)), labelled, leftovers, errors.Join(errs...)
+}
+
+// sweep lists every sweeper's leftovers by owner. A sweeper that cannot list
+// is recorded in the report, which then does not pass; the owners it would
+// have named are not known, and its listing is never read as empty.
+func (r *reaper) sweep(ctx context.Context, report *Report) map[string][]swept {
+	out := map[string][]swept{}
+	for _, sw := range r.t.Sweepers {
+		listed, err := sw.Leftovers(ctx)
+		entry := SweeperReport{Name: sw.Name(), Leftovers: len(listed)}
+		if err != nil {
+			entry.Leftovers, entry.Error = 0, err.Error()
+			report.Sweepers = append(report.Sweepers, entry)
+			continue
+		}
+		report.Sweepers = append(report.Sweepers, entry)
+		for _, l := range listed {
+			out[l.Owner] = append(out[l.Owner], swept{sweeper: sw, Leftover: l})
+		}
+	}
+	return out
 }
 
 // owner decides on one owner and, when the decision is to take it and
 // this is no dry run, takes it.
-func (r *reaper) owner(ctx context.Context, owner string, labelled []found) Owner {
+func (r *reaper) owner(ctx context.Context, owner string, labelled []found, leftovers []swept) Owner {
 	o := Owner{Owner: owner, StateDestroyed: []string{}, Deleted: []Resource{}, Remaining: []Resource{}}
 	fail := func(err error) Owner {
 		o.Decision, o.Error = DecisionFailed, err.Error()
@@ -422,7 +451,10 @@ func (r *reaper) owner(ctx context.Context, owner string, labelled []found) Owne
 	if d != nil {
 		o.HostingEnvironment = d.HostingEnvironment
 	}
-	expiresAt := expiry(d, labelled)
+	expiresAt, err := r.expiryOf(d, labelled, leftovers)
+	if err != nil {
+		return fail(err)
+	}
 	if !expiresAt.IsZero() {
 		o.ExpiresAt = expiresAt.Format(time.RFC3339)
 	}
@@ -441,9 +473,12 @@ func (r *reaper) owner(ctx context.Context, owner string, labelled []found) Owne
 		for _, f := range labelled {
 			o.Remaining = append(o.Remaining, f.resource(managedcloudplatform.Present))
 		}
+		for _, l := range leftovers {
+			o.Remaining = append(o.Remaining, l.resource(managedcloudplatform.Present))
+		}
 		return o
 	}
-	r.take(ctx, &o, d != nil, labelled)
+	r.take(ctx, &o, d != nil, labelled, leftovers)
 	return o
 }
 
@@ -540,7 +575,7 @@ func (r *reaper) decide(ctx context.Context, run string, expiresAt time.Time) (s
 // resource still labelled with the owner, then the readback. Only an
 // owner whose every step passed and whose readback found nothing loses
 // its run state.
-func (r *reaper) take(ctx context.Context, o *Owner, stored bool, labelled []found) {
+func (r *reaper) take(ctx context.Context, o *Owner, stored bool, labelled []found, leftovers []swept) {
 	bounded, cancel := context.WithTimeout(ctx, r.s.Bound)
 	defer cancel()
 	var errs []error
@@ -554,9 +589,11 @@ func (r *reaper) take(ctx context.Context, o *Owner, stored bool, labelled []fou
 		known[f.cloud] = append(known[f.cloud], f)
 	}
 	deleted, err := r.deleteOwned(bounded, o.Owner, known)
-	o.Deleted = deleted
 	errs = append(errs, err)
-	remaining, err := r.readback(bounded, o.Owner, known)
+	more, err := r.deleteLeftovers(bounded, o.Owner, leftovers)
+	o.Deleted = slices.Concat(deleted, more)
+	errs = append(errs, err)
+	remaining, err := r.readback(bounded, o.Owner, known, leftovers)
 	o.Remaining = remaining
 	errs = append(errs, err)
 	if err := errors.Join(errs...); err != nil {
@@ -585,7 +622,7 @@ func (r *reaper) teardown(ctx context.Context, owner string) ([]string, error) {
 		return []string{}, fmt.Errorf("resume the run: %w", err)
 	}
 	p := &managedcloudplatform.Platform{
-		Root: r.root, Terraform: r.s.Terraform, Commands: r.t.Commands, Providers: r.t.Providers, RunState: r.store,
+		Root: r.root, Terraform: r.s.Terraform, Commands: r.t.Commands, Providers: r.t.Providers, RunState: keepState{r.store},
 		Environment: r.t.Environment, Externals: r.t.Externals, Getenv: r.t.Getenv,
 	}
 	c, err := p.DownWith(ctx, testinfrastructure.Run{
@@ -650,7 +687,7 @@ func (r *reaper) deleteOwned(ctx context.Context, owner string, known map[string
 // nothing names owner or the bound ends. A cloud that cannot answer ends
 // it at once: what that cloud last listed of owner is unknown, and an
 // error says so, since an answer not read is never absent.
-func (r *reaper) readback(ctx context.Context, owner string, known map[string][]found) ([]Resource, error) {
+func (r *reaper) readback(ctx context.Context, owner string, known map[string][]found, leftovers []swept) ([]Resource, error) {
 	for {
 		var remaining []Resource
 		var errs []error
@@ -666,6 +703,16 @@ func (r *reaper) readback(ctx context.Context, owner string, known map[string][]
 				if res.Owner == owner {
 					remaining = append(remaining, found{cloud: cloud, Resource: res}.resource(managedcloudplatform.Present))
 				}
+			}
+		}
+		for _, l := range leftovers {
+			present, err := l.sweeper.Present(ctx, l.Leftover)
+			switch {
+			case err != nil:
+				errs = append(errs, fmt.Errorf("%s readback of %s: %w", l.sweeper.Name(), l.ID, err))
+				remaining = append(remaining, l.resource(managedcloudplatform.Unknown))
+			case present:
+				remaining = append(remaining, l.resource(managedcloudplatform.Present))
 			}
 		}
 		if remaining == nil {
@@ -720,6 +767,11 @@ func unknown(cloud, owner string, last []found) []Resource {
 func passed(r Report) bool {
 	if r.Error != "" {
 		return false
+	}
+	for _, s := range r.Sweepers {
+		if s.Error != "" {
+			return false
+		}
 	}
 	for _, o := range r.Owners {
 		if o.Decision == DecisionFailed || o.Decision == DecisionReaped && len(o.Remaining) > 0 {
@@ -779,3 +831,38 @@ func ParseExpiry(s string) (time.Time, error) {
 	}
 	return t.UTC(), nil
 }
+
+// expiryOf is the owner's expiry: the journal's or the latest one its
+// resources carry, and for an owner only a sweeper's leftovers name, the
+// latest creation plus MaxTTL.
+func (r *reaper) expiryOf(d *journal.Deployment, labelled []found, leftovers []swept) (time.Time, error) {
+	if d == nil && len(labelled) == 0 && len(leftovers) > 0 {
+		return leftoverExpiry(leftovers)
+	}
+	return expiry(d, labelled), nil
+}
+
+// deleteLeftovers deletes, through its sweeper, each leftover whose owner
+// is exactly owner.
+func (r *reaper) deleteLeftovers(ctx context.Context, owner string, leftovers []swept) ([]Resource, error) {
+	var deleted []Resource
+	var errs []error
+	for _, l := range leftovers {
+		if l.Owner != owner {
+			continue
+		}
+		if err := l.sweeper.Delete(ctx, l.Leftover); err != nil {
+			errs = append(errs, fmt.Errorf("%s delete %s: %w", l.sweeper.Name(), l.ID, err))
+			continue
+		}
+		deleted = append(deleted, l.resource(""))
+	}
+	return deleted, errors.Join(errs...)
+}
+
+// keepState is the store a resumed teardown deletes through: its Delete
+// leaves the run state, so that it goes only when take has read back every
+// resource of the owner, including what the sweepers found, as absent.
+type keepState struct{ runstate.Store }
+
+func (keepState) Delete(context.Context, string) error { return nil }

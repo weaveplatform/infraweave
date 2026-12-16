@@ -238,6 +238,9 @@ func (f *fixture) platformOf(t *testing.T, cmds *Commands, tun *Tunnels, env map
 	var phases []phase
 	p := hostedvcsproviders.New(hostedvcsproviders.Settings{Provider: spec.Name}, repository(t, spec), registry)
 	p.Commands, p.Client, p.Tunnels = cmds, f.server.Client(), tun
+	// The fake tunnel's URL reaches nothing; the platform's own tests
+	// prove where the reach check sits and what its failure does.
+	p.Reach = func(context.Context, string, string) error { return nil }
 	p.Environ = func() []string {
 		out := make([]string, 0, len(env))
 		for k, v := range env {

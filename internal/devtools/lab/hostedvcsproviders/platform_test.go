@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -24,6 +25,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/private"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
@@ -42,6 +44,8 @@ type run struct {
 	out     *strings.Builder
 	// phase is what each feature phase returns.
 	phase func(name string) (journal.Result, error)
+	// unreachable is what proving the quick tunnel reachable returns.
+	unreachable error
 }
 
 func newRun(t *testing.T, pv hostedvcsproviders.Provider, store *hostedvcsproviderstest.Store) *run {
@@ -65,6 +69,10 @@ func newRun(t *testing.T, pv hostedvcsproviders.Provider, store *hostedvcsprovid
 	r.tunnels = &hostedvcsproviderstest.Tunnels{Events: r.events, Public: "https://run.trycloudflare.com"}
 	r.p = hostedvcsproviders.New(hostedvcsproviders.Settings{Provider: pv.Spec().Name}, repo, hostedvcsproviders.MustRegistry(pv))
 	r.p.Commands, r.p.Tunnels = r.cmds, r.tunnels
+	r.p.Reach = func(_ context.Context, public, listen string) error {
+		r.events.Add("reach " + public + " " + listen)
+		return r.unreachable
+	}
 	r.p.Environ = func() []string {
 		out := make([]string, 0, len(r.env))
 		for k, v := range r.env {
@@ -208,6 +216,94 @@ func TestUnitAVCSRunKeepsTheLogOfATunnelThatDidNotOpen(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(r.o.Directory, evidence.Directory, hostedvcsproviders.TunnelLog)) //nolint:forbidigo // the evidence the run just wrote
 	if err != nil || !strings.Contains(string(raw), "429 Too Many Requests") || strings.Contains(string(raw), "hosted-token") {
 		t.Errorf("the kept log = %q, %v", raw, err)
+	}
+}
+
+// The quick tunnel is proved to reach the listener's address after it
+// opens and before the root is applied or any phase runs, so no hook
+// points at a URL a provider cannot resolve yet.
+func TestUnitAVCSRunProvesItsQuickTunnelReachableBeforeAnyHook(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	result, err := r.suite(t)
+	if err != nil || !result.Passed {
+		t.Fatalf("the run = %+v, %v", result, err)
+	}
+	events := r.events.All()
+	reach := slices.Index(events, "reach https://run.trycloudflare.com 127.0.0.1:"+hostedvcsproviders.Listener)
+	opened := slices.Index(events, "tunnel open")
+	first := slices.IndexFunc(events, func(e string) bool {
+		return strings.HasPrefix(e, "terraform apply") || strings.HasPrefix(e, "phase ")
+	})
+	if reach < 0 || opened < 0 || first < 0 || reach < opened || reach > first {
+		t.Errorf("events %v; want the reach proof after the tunnel opens and before any apply or phase", events)
+	}
+	for _, line := range []string{"waiting up to 10m00s for the quick tunnel to resolve publicly and reach the run", "the quick tunnel reaches the run after"} {
+		if !strings.Contains(r.out.String(), line) {
+			t.Errorf("the progress omits %q: %s", line, r.out.String())
+		}
+	}
+}
+
+// A tunnel that is never proved reachable fails the run before any hook,
+// naming why, and is stopped by the run's cleanup.
+func TestUnitAVCSRunWhoseQuickTunnelIsNotReachableFailsBeforeAnyHook(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	r.unreachable = fmt.Errorf("%w within 10m0s: run.trycloudflare.com: it never resolved through Google 8.8.8.8", tunnel.ErrUnreachable)
+	result, err := r.suite(t)
+	if !errors.Is(err, tunnel.ErrUnreachable) || result.Passed ||
+		!strings.Contains(err.Error(), "quick tunnel, which opened but did not reach the run") {
+		t.Fatalf("an unreachable tunnel = %+v, %v", result, err)
+	}
+	if slices.ContainsFunc(r.events.All(), func(e string) bool {
+		return strings.HasPrefix(e, "terraform apply") || strings.HasPrefix(e, "phase ")
+	}) {
+		t.Errorf("an unreachable tunnel applied or ran a phase: %v", r.events.All())
+	}
+	if r.tunnels.Opened() != 0 || !slices.Contains(r.events.All(), "tunnel stop") {
+		t.Errorf("the unreachable tunnel was not stopped: %v", r.events.All())
+	}
+}
+
+// The bare hostname of an unreachable tunnel, which its error names, is
+// as secret as the tunnel's URL: result.json and the progress carry it
+// redacted, and in GitHub Actions it is masked in the job's log.
+func TestUnitAnUnreachableTunnelsHostnameIsRedactedAndMasked(t *testing.T) {
+	pv := newProvider()
+	r := newRun(t, pv, pv.store)
+	r.env["GITHUB_ACTIONS"] = "true"
+	r.unreachable = fmt.Errorf("%w within 10m0s: run.trycloudflare.com: it never resolved through Google 8.8.8.8", tunnel.ErrUnreachable)
+	result, err := r.suite(t)
+	if !errors.Is(err, tunnel.ErrUnreachable) || !strings.Contains(err.Error(), "run.trycloudflare.com") {
+		t.Fatalf("an unreachable tunnel = %v; want its error to name the hostname", err)
+	}
+	if strings.Contains(result.Error, "run.trycloudflare.com") || !strings.Contains(result.Error, "it never resolved through Google 8.8.8.8") {
+		t.Errorf("result.Error = %q; want the hostname redacted and the check kept", result.Error)
+	}
+	raw, err := os.ReadFile(filepath.Join(r.o.Directory, journal.ResultFile)) //nolint:forbidigo // the result the run just wrote
+	if err != nil || strings.Contains(string(raw), "run.trycloudflare.com") {
+		t.Errorf("result.json = %s, %v; want the hostname redacted", raw, err)
+	}
+	if !strings.Contains(r.out.String(), "::add-mask::run.trycloudflare.com\n") {
+		t.Errorf("the job's log does not mask the hostname: %s", r.out.String())
+	}
+	for line := range strings.SplitSeq(r.out.String(), "\n") {
+		if strings.Contains(line, "run.trycloudflare.com") && !strings.HasPrefix(line, "::add-mask::") {
+			t.Errorf("the progress names the hostname: %q", line)
+		}
+	}
+}
+
+// A bridged provider opens no tunnel, so it has none to prove.
+func TestUnitABridgedProviderProvesNoTunnel(t *testing.T) {
+	pv := newBridged()
+	r := newRun(t, pv, pv.store)
+	if _, err := r.suite(t); err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(r.events.All(), func(e string) bool { return strings.HasPrefix(e, "reach ") }) {
+		t.Errorf("a bridged provider proved a tunnel: %v", r.events.All())
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
@@ -81,6 +82,9 @@ var (
 // Provider is the gcp cloud.
 type Provider struct {
 	cli provider.CLI
+	// PollInterval is the wait between readbacks of an asynchronous deletion;
+	// zero is the package's PollInterval.
+	PollInterval time.Duration
 }
 
 var (
@@ -341,7 +345,9 @@ func (*Provider) ClusterCredential(provider.Identifiers, string) kube.Credential
 }
 
 // Owned are the resources the asset search lists with owner's label,
-// except Cloud KMS keys and key rings.
+// except Cloud KMS keys and key rings, and the unlabelled kinds whose name
+// or mark derives from owner. A kind a reap deletes is named as DeletionOrder
+// names it.
 func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner string) ([]provider.Resource, error) {
 	if err := check(ids); err != nil {
 		return nil, err
@@ -368,9 +374,18 @@ func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner st
 			continue
 		}
 		out = append(out, provider.Resource{
-			Kind: kindOf(a.AssetType), ID: a.Name, Scope: a.Location, Owner: owner,
+			Kind: kindFor(a.AssetType), ID: a.Name, Scope: a.Location, Owner: owner,
 			ExpiresAt: decodeExpiry(a.Labels[expiresAtLabel]), WorkflowRun: a.Labels[workflowRunLabel],
 		})
+	}
+	derivedOnes, err := p.unlabelled(ctx, ids, []string{owner})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range derivedOnes {
+		if r.Owner == owner {
+			out = append(out, r)
+		}
 	}
 	return out, nil
 }

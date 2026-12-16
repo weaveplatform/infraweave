@@ -256,7 +256,7 @@ data "aws_iam_policy_document" "records" {
 
   statement {
     sid       = "ListLabRecords"
-    actions   = ["route53:ListResourceRecordSets"]
+    actions   = ["route53:ListResourceRecordSets", "route53:GetHostedZone"]
     resources = ["${local.arn}:route53:::hostedzone/${var.lab_zone_id}"]
   }
 

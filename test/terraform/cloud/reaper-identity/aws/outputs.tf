@@ -16,10 +16,12 @@ output "run_state_role_arn" {
 }
 
 # The identifiers an aws reaper is bound to: it refuses to delete in any
-# other account or region.
+# other account or region, and it deletes records in no other zone than
+# lab_zone_id.
 output "identifiers" {
   value = jsonencode({
-    account_id = data.aws_caller_identity.current.account_id
-    region     = var.region
+    account_id  = data.aws_caller_identity.current.account_id
+    region      = var.region
+    lab_zone_id = var.lab_zone_id
   })
 }
