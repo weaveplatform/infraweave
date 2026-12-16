@@ -270,6 +270,21 @@ func (e *Engine) Output(ctx context.Context, st Stage, name string) (json.RawMes
 	return raw, nil
 }
 
+// Outputs returns every output of st read from the stage's state on its
+// backend, the value of each output Terraform marks sensitive replaced by
+// terraform.SensitiveMarker, so the result may be published.
+func (e *Engine) Outputs(ctx context.Context, st Stage) (map[string]json.RawMessage, error) {
+	ts, err := e.stage(st)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", e.name(st), err)
+	}
+	values, err := ts.OutputsWithoutSensitive(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", e.name(st), err)
+	}
+	return values, nil
+}
+
 // Interrupt refuses every later Terraform command with
 // command.ErrInterrupted and stops every running one's process group,
 // SIGTERM and then SIGKILL after its graces, returning once each has

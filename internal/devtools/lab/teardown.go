@@ -46,6 +46,7 @@ func (t tools) cloudPlatform(ctx context.Context, c *Config, root string) (*mana
 	}
 	return &managedcloudplatform.Platform{
 		Root: root, Terraform: c.Run.Terraform, Commands: t.commands, Git: t.git, Providers: providers, RunState: store,
+		RunStateRole: c.Run.RunStateRole,
 	}, nil
 }
 

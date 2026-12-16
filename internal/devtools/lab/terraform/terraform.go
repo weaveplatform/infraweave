@@ -373,12 +373,29 @@ func (s *Stage) Output(ctx context.Context, name string) (json.RawMessage, error
 // included, as JSON values by name. Terraform's standard output, which
 // holds the values, is captured and never reaches the log.
 func (s *Stage) Outputs(ctx context.Context) (map[string]json.RawMessage, error) {
+	return s.outputs(ctx, false)
+}
+
+// SensitiveMarker is the value OutputsWithoutSensitive gives an output
+// Terraform marks sensitive.
+const SensitiveMarker = "[sensitive]"
+
+// OutputsWithoutSensitive returns every output of the stage's state by name,
+// each output Terraform marks sensitive with SensitiveMarker as its value: for
+// values that leave the machine, where no redactor can know every secret an
+// output holds.
+func (s *Stage) OutputsWithoutSensitive(ctx context.Context) (map[string]json.RawMessage, error) {
+	return s.outputs(ctx, true)
+}
+
+func (s *Stage) outputs(ctx context.Context, hideSensitive bool) (map[string]json.RawMessage, error) {
 	out, err := s.run(ctx, s.timeout(), true, "output", "-no-color", "-json")
 	if err != nil {
 		return nil, err
 	}
 	var all map[string]struct {
-		Value json.RawMessage `json:"value"`
+		Sensitive bool            `json:"sensitive"`
+		Value     json.RawMessage `json:"value"`
 	}
 	if err := json.Unmarshal(out, &all); err != nil {
 		return nil, fmt.Errorf("terraform outputs of %s %s: %w", s.where(), s.name(), ErrNotJSON)
@@ -386,6 +403,9 @@ func (s *Stage) Outputs(ctx context.Context) (map[string]json.RawMessage, error)
 	values := make(map[string]json.RawMessage, len(all))
 	for name, o := range all {
 		values[name] = o.Value
+		if hideSensitive && o.Sensitive {
+			values[name] = json.RawMessage(`"` + SensitiveMarker + `"`)
+		}
 	}
 	return values, nil
 }

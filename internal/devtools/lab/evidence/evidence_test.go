@@ -156,6 +156,26 @@ func TestUnitScrub(t *testing.T) {
 	}
 }
 
+// A pattern replaces what its shape finds, after every value, in redacted text
+// and in the lines and groups a progress prints.
+func TestUnitPatternsRedactByShapeAfterTheValues(t *testing.T) {
+	r := redactor()
+	r.Pattern(regexp.MustCompile(`(user=)[a-z]+@[a-z.]+`), "${1}[email]")
+	r.Pattern(regexp.MustCompile(`\[email\]`), "[address]")
+	if got, want := r.Redact("user=ann@example.org account 123456789012"), "user=[address] account [account_id]"; got != want {
+		t.Errorf("Redact = %q; want %q", got, want)
+	}
+	rendered, err := r.RedactJSON(map[string]string{"k": "user=ann@example.org"})
+	if err != nil || !strings.Contains(rendered, "user=[address]") {
+		t.Errorf("RedactJSON = %q, %v", rendered, err)
+	}
+	var out bytes.Buffer
+	evidence.NewProgress(&out, r).Line("run", "user=ann@example.org")
+	if !strings.Contains(out.String(), "user=[address]") {
+		t.Errorf("the progress line %q", out.String())
+	}
+}
+
 func TestUnitScrubErrorKeepsTheChain(t *testing.T) {
 	r := redactor()
 	cause := errors.New("cause")

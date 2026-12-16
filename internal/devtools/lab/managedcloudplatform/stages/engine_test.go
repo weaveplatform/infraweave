@@ -434,6 +434,35 @@ func TestUnitInventoryRefusesAnotherOwnersEntry(t *testing.T) {
 	}
 }
 
+// Outputs reads every output of an applied stage, and names the stage
+// when it cannot.
+func TestUnitOutputsReadsEveryOutputOfAnAppliedStage(t *testing.T) {
+	r := newRun(t, "east")
+	st := hostingStage()
+	if err := r.apply(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	values, err := r.engine.Outputs(t.Context(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"platform", "inventory"} {
+		if len(values[name]) == 0 {
+			t.Errorf("the outputs %v lack %s", values, name)
+		}
+	}
+	if err := r.engine.Interrupt(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.engine.Outputs(t.Context(), st); !errors.Is(err, command.ErrInterrupted) || !strings.Contains(err.Error(), "east hosting-deployment") {
+		t.Errorf("the outputs of an interrupted engine read %v", err)
+	}
+	r.engine.Store = nil
+	if _, err := r.engine.Outputs(t.Context(), st); !errors.Is(err, ErrNoStore) {
+		t.Errorf("outputs without a store read %v", err)
+	}
+}
+
 // Output reads another output of an applied stage from its state, and
 // names the stage when the output is missing.
 func TestUnitOutputReadsAnotherOutputOfAnAppliedStage(t *testing.T) {
