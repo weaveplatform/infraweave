@@ -98,11 +98,6 @@ type Platform struct {
 	// about the hashes skip the PBKDF2 and bcrypt work.
 	secrets func(directory string) (Secrets, error)
 
-	// secrets generates the run's credentials into a directory; nil is
-	// generateSecrets. It is the seam by which tests that assert nothing
-	// about the hashes skip the PBKDF2 and bcrypt work.
-	secrets func(directory string) (Secrets, error)
-
 	// running holds, by owner, the identity provider each run this
 	// process hosted started, which its teardown stops.
 	running sync.Map
