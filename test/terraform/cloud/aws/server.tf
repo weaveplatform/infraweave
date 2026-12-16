@@ -95,6 +95,44 @@ locals {
     REVOKE :"role" FROM CURRENT_USER;
     SQL
   EOT
+
+  # With var.coverage, each task's coverage volume: the server writes its
+  # coverage to it, and the coverage sidecar uploads what it wrote to
+  # the bucket under coverage/<the task's host name>/ once the server
+  # exits. ECS stops containers in reverse dependency order, and the
+  # server depends on the sidecar, so the sidecar is signalled only after
+  # the server wrote its counters. Fargate creates the volume owned by
+  # root, so bootstrap opens it to the server's non-root user.
+  coverage_dir = "/coverage"
+  coverage_mounts = var.coverage ? [
+    { sourceVolume = "coverage", containerPath = local.coverage_dir, readOnly = false },
+  ] : []
+  bootstrap_command = var.coverage ? "${local.bootstrap_script}chmod 0777 ${local.coverage_dir}\n" : local.bootstrap_script
+  coverage_containers = var.coverage ? [
+    {
+      name       = "coverage"
+      image      = var.image
+      essential  = false
+      entryPoint = ["/usr/local/bin/infraweave-coverflush"]
+      command = [
+        "upload", "--dir", local.coverage_dir, "--driver", "s3", "--bucket", aws_s3_bucket.objects.bucket,
+        "--region", var.region, "--prefix", "coverage",
+      ]
+      readonlyRootFilesystem = true
+      mountPoints            = local.coverage_mounts
+      # The upload's wait for the counters and its bound, within Fargate's
+      # 120-second ceiling.
+      stopTimeout = 60
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          awslogs-group         = aws_cloudwatch_log_group.server.name
+          awslogs-region        = var.region
+          awslogs-stream-prefix = "coverage"
+        }
+      }
+    },
+  ] : []
 }
 
 resource "aws_cloudwatch_log_group" "server" {
@@ -232,14 +270,20 @@ resource "aws_ecs_task_definition" "platform" {
   volume {
     name = "config"
   }
+  dynamic "volume" {
+    for_each = var.coverage ? ["coverage"] : []
+    content {
+      name = volume.value
+    }
+  }
 
-  container_definitions = jsonencode([
+  container_definitions = jsonencode(concat([
     {
       name       = "bootstrap"
       image      = var.bootstrap_image
       essential  = false
       entryPoint = ["sh", "-c"]
-      command    = [local.bootstrap_script]
+      command    = [local.bootstrap_command]
       environment = [
         { name = "CONFIG_YAML", value = yamlencode(local.config) },
         { name = "SERVER_ROLE", value = local.db_role },
@@ -252,9 +296,9 @@ resource "aws_ecs_task_definition" "platform" {
       secrets = [
         { name = "PGPASSWORD", valueFrom = "${aws_db_instance.platform.master_user_secret[0].secret_arn}:password::" },
       ]
-      mountPoints = [
+      mountPoints = concat([
         { sourceVolume = "config", containerPath = local.config_dir, readOnly = false },
-      ]
+      ], local.coverage_mounts)
       logConfiguration = {
         logDriver = "awslogs"
         options = {
@@ -269,16 +313,16 @@ resource "aws_ecs_task_definition" "platform" {
       image     = var.image
       essential = true
       command   = ["--config", local.config_file]
-      environment = [
+      environment = concat([
         { name = "AWS_REGION", value = var.region },
-      ]
+      ], var.coverage ? [{ name = "GOCOVERDIR", value = local.coverage_dir }] : [])
       portMappings = [for p in values(local.ports) : { containerPort = p, protocol = "tcp" }]
-      mountPoints = [
+      mountPoints = concat([
         { sourceVolume = "config", containerPath = local.config_dir, readOnly = true },
-      ]
-      dependsOn = [
+      ], local.coverage_mounts)
+      dependsOn = concat([
         { containerName = "bootstrap", condition = "SUCCESS" },
-      ]
+      ], var.coverage ? [{ containerName = "coverage", condition = "START" }] : [])
       # server.shutdown's ready_delay and timeout, 5 and 30 seconds, with
       # room to exit before ECS kills the process.
       stopTimeout = 40
@@ -291,7 +335,7 @@ resource "aws_ecs_task_definition" "platform" {
         }
       }
     },
-  ])
+  ], local.coverage_containers))
 }
 
 resource "aws_ecs_service" "platform" {

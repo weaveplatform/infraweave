@@ -65,6 +65,12 @@ variable "bootstrap_image" {
   }
 }
 
+variable "coverage" {
+  description = "The image is an instrumented (-cover) build and the tasks write their coverage to the bucket: each task gets a coverage volume the server writes its coverage to, and a sidecar that uploads it under coverage/<task host name>/ when the task stops. infraweave-lab sets it on a coverage run alone."
+  type        = bool
+  default     = false
+}
+
 variable "domain_name" {
   description = "The lab domain the platform answers at, server.public_url's host. It lies in route53_zone_id's zone, where its ACM certificate is validated and its alias record points at the load balancer."
   type        = string

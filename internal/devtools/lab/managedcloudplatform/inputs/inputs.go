@@ -41,8 +41,9 @@ const (
 var (
 	// hostingReserved are the hosting deployment root's: the run's
 	// ownership, the operator keys it generates, the server image it
-	// pins and the domain it derives from the owner.
-	hostingReserved = []string{"ownership", "operator_keys", "image", "domain_name"}
+	// pins, the domain it derives from the owner, and coverage, which only
+	// a coverage run sets, with the -cover server image.
+	hostingReserved = []string{"ownership", "operator_keys", "image", "domain_name", "coverage"}
 	// clusterReserved are the worker cluster root's: the run's ownership
 	// and the cloud identifiers, which the inputs' cloud key carries.
 	clusterReserved = []string{"ownership", "cloud", "cluster_stage"}

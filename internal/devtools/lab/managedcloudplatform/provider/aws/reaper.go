@@ -697,7 +697,7 @@ func (p *Provider) until(ctx context.Context, check func() (bool, error)) error 
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return fmt.Errorf("the deletion did not finish: %w", context.Cause(ctx))
+			return fmt.Errorf("the wait did not finish: %w", context.Cause(ctx))
 		case <-timer.C:
 		}
 	}

@@ -53,6 +53,21 @@ indirect member of `rds_iam`, which RDS admits by IAM token alone. The file sets
 The server container's environment adds `AWS_REGION`, which the IAM token
 for RDS is signed for.
 
+### Coverage
+
+With `coverage`, `image` is the instrumented server image (the `-cover`
+build the release publishes alongside it) and each task gains a `coverage`
+volume. The server container writes its coverage there through
+`GOCOVERDIR=/coverage`; bootstrap opens the volume to the server's
+non-root user. A non-essential `coverage` sidecar from the same image runs
+`infraweave-coverflush upload`: when the task stops, it waits for the
+server's counters and writes the directory to the bucket under
+`coverage/<task host name>/`, within its 60-second stop timeout. The server
+depends on the sidecar, so ECS stops the server first. The run's
+collection stops each task in turn, waits for the service to run its desired
+count again, and downloads and deletes the objects; the bucket's task-role
+grant already covers the upload.
+
 ## Variables
 
 | Variable | Required | Meaning |
@@ -67,6 +82,7 @@ for RDS is signed for.
 | `region` | no | default `eu-north-1` |
 | `ingress_cidrs` | no | who may reach 443; default `0.0.0.0/0`, since the runner and three clouds' clusters call it |
 | `bootstrap_image` | no | default the acceptance tests' `postgres:18.7` digest |
+| `coverage` | no | default false; a coverage run sets it, with the `-cover` server image as `image`. See [Coverage](#coverage) |
 | `vpc_cidr` | no | default `10.64.0.0/16`; /20 or larger |
 | `cpu_architecture`, `task_cpu`, `task_memory` | no | default `ARM64`, 1024, 2048 |
 | `postgres_version`, `db_instance_class` | no | default `18`, `db.t4g.micro` |
@@ -80,7 +96,8 @@ head. The image is `ghcr.io/weaveplatform/infraweave` for linux/amd64 and
 linux/arm64, so either `cpu_architecture` runs it, with `infraweave all` as
 its entrypoint. Both images must be public, because the execution role holds
 no registry credential. In a cloud run the run sets `image` to the server image it
-is given, so the run's inputs file leaves it out.
+is given, and on a coverage run `coverage`, so the run's inputs file leaves
+both out.
 
 The zone must be in this account; a lab subdomain delegated from the
 organization's own domain is enough.
