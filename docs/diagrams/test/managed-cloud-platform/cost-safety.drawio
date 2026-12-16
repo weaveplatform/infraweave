@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="cloud-cost-safety" name="Cloud cost safety">
-    <mxGraphModel dx="2727" dy="1657" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1960" pageHeight="1046" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1636" dy="994" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1960" pageHeight="1046" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -46,7 +46,7 @@
         <mxCell id="ge3" edge="1" parent="1" source="g2" style="strokeColor=#94a3b8;strokeWidth=1.5;endArrow=block;endSize=7;fontFamily=Helvetica;fontSize=11;fontColor=#cbd5e1;labelBackgroundColor=#161823;edgeStyle=orthogonalEdgeStyle;rounded=1;startArrow=oval;startSize=5;startFill=1;exitX=1;exitY=0.08;entryX=0;entryY=0.08;html=1;" target="g3" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="g4" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#3a1f24;strokeColor=#fb7185;spacingLeft=44;" value="&lt;b&gt;5 · Reaper&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;Every two hours, from main, in an environment with no reviewer.&lt;br&gt;&lt;br&gt;Leaves alone a run inside its time to live or whose workflow run is still active.&lt;br&gt;&lt;br&gt;Destroys the rest through their remote state, then by direct deletion; reads all three clouds back; removes a leaked per-run repository.&lt;br&gt;&lt;br&gt;Anything left: one issue is opened or commented on.&lt;/font&gt;" vertex="1">
+        <mxCell id="g4" parent="1" style="rounded=1;arcSize=10;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#3a1f24;strokeColor=#fb7185;spacingLeft=44;whiteSpace=wrap;html=1;" value="&lt;b&gt;5 · Reaper&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;Every two hours, from main, in an environment with no reviewer.&lt;br&gt;&lt;br&gt;Leaves alone a run whose workflow run is still active, and a run started outside a workflow until its time to live passes.&lt;br&gt;&lt;br&gt;Destroys the rest through their remote state, then by direct deletion; reads all three clouds back; removes a leaked per-run repository.&lt;br&gt;&lt;br&gt;Anything left: one issue is opened or commented on.&lt;/font&gt;" vertex="1">
           <mxGeometry height="262" width="300" x="1304" y="160" as="geometry" />
         </mxCell>
         <mxCell id="g4-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtYWxhcm0tY2xvY2siCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iI2ZiNzE4NSIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxjaXJjbGUgY3g9IjEyIiBjeT0iMTMiIHI9IjgiIC8+CiAgPHBhdGggZD0iTTEyIDl2NGwyIDIiIC8+CiAgPHBhdGggZD0iTTUgMyAyIDYiIC8+CiAgPHBhdGggZD0ibTIyIDYtMy0zIiAvPgogIDxwYXRoIGQ9Ik02LjM4IDE4LjcgNCAyMSIgLz4KICA8cGF0aCBkPSJNMTcuNjQgMTguNjcgMjAgMjEiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
@@ -109,7 +109,7 @@
         <mxCell id="r0c" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#3a1f24;strokeColor=#fb7185;spacingLeft=12;" value="&lt;b&gt;&lt;/b&gt;" vertex="1">
           <mxGeometry height="42" width="720" x="1180" y="688" as="geometry" />
         </mxCell>
-        <mxCell id="r0ct" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="Reaper, after the run&#39;s time to live: at most 300 minutes plus one two-hour period." vertex="1">
+        <mxCell id="r0ct" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;whiteSpace=wrap;html=1;" value="Reaper, at its next two-hourly run after the workflow run ends: at most one two-hour period." vertex="1">
           <mxGeometry height="38" width="696" x="1194" y="690" as="geometry" />
         </mxCell>
         <mxCell id="row1" parent="1" style="rounded=1;arcSize=4;absoluteArcSize=0;whiteSpace=wrap;html=1;fillColor=#191d2b;strokeColor=#3a3f55;strokeWidth=1.2;" value="" vertex="1">
@@ -148,7 +148,7 @@
         <mxCell id="r3a" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="&lt;b&gt;A resource exists without the owner labels&lt;/b&gt;" vertex="1">
           <mxGeometry height="40" width="520" x="60" y="876" as="geometry" />
         </mxCell>
-        <mxCell id="r3b" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;" value="The reaper cannot see it and the readback does not look for it." vertex="1">
+        <mxCell id="r3b" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=0;whiteSpace=wrap;html=1;" value="Only the teardown through the run&#39;s remote state can destroy it; direct deletion and the readback do not look for it." vertex="1">
           <mxGeometry height="40" width="560" x="600" y="876" as="geometry" />
         </mxCell>
         <mxCell id="r3c" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#251f38;strokeColor=#a78bfa;spacingLeft=12;" value="&lt;b&gt;&lt;/b&gt;" vertex="1">
