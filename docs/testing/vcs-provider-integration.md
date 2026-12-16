@@ -176,11 +176,17 @@ hook's URL, state and events. Bitbucket Cloud's REST API serves no hook
 request history, so the file says so; the hook has its history enabled, and
 the repository's webhooks page shows it under View requests. On Azure DevOps a failed gherkin feature scenario keeps
 `azure-devops-hook-notifications.json`: each service hook subscription that
-delivers to the gherkin feature scenario's listener (event type, status, resource version, the
-repository and project it filters on) with the notifications Azure DevOps
-recorded for it (created and modified times, event type, status, result,
-attempts, the listener's response and Azure DevOps's error message and detail;
-never the request, its body or the basic-auth secret). Each read has its own
+delivers to the gherkin feature scenario's listener or that the hooks root
+created (the hooks root's Terraform address, event type, status and when Azure
+DevOps last modified it, resource version, the repository and project it
+filters on, and the newest notification's result, or `none`) with the
+notifications Azure DevOps recorded for it (created and modified times, event
+type, status, result, attempts, the listener's response and Azure DevOps's
+error message and detail; never the request, its body or the basic-auth
+secret). A subscription the hooks root created that the organization's listing
+lacks is read by its ID, and one Azure DevOps answers 404 for is kept with
+`absent: true`, so a subscription Azure DevOps deleted is told from one that
+never matched the event. Each read has its own
 deadline and a read that fails is recorded in the file, so Azure DevOps
 never sending an event is told from sending it late or failing to. A gherkin feature scenario that
 posted an ordinary comment also keeps `native-comment.json`: its marker and the
@@ -267,6 +273,8 @@ branch rule is the only approval.
   a timed-out queue job's failure and slow provider calls.
 - STABILISE-17 ([#1377](https://github.com/weaveplatform/infraweave/issues/1377)):
   Azure DevOps's notification history for each service hook.
+- STABILISE-28 ([#1741](https://github.com/weaveplatform/infraweave/issues/1741)):
+  the state of each service hook subscription the hooks root created.
 - SELECTION-09 ([#1197](https://github.com/weaveplatform/infraweave/issues/1197)):
   scheduled-run change detection derived from the capability profile file.
 - CLOUD-19a ([#1266](https://github.com/weaveplatform/infraweave/issues/1266)) to

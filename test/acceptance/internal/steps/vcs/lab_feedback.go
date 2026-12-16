@@ -193,6 +193,9 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 		return err
 	}
 	s.native.HookURL = integration.URL
+	if s.hooks != nil {
+		s.native.CreatedHooks = s.hooks.Created
+	}
 	labels := []string{"ghenv:-", "glenv:-"}
 	if comments == "enabled" {
 		labels = append(labels, "feature:add_plan_pr_comment")
@@ -584,10 +587,12 @@ func (s *liveLabSteps) after(ctx context.Context, _ *godog.Scenario, failed erro
 // keepEvidence writes the listener's deliveries and connection counts, the
 // queue's unfinished jobs and waiting sessions of the database the servers
 // use and, on GitLab, the hooks' events, Sidekiq's metrics and GitLab's own
-// error for each delivery it could not make and, on Azure DevOps, the service
-// hook notification history, beside the failed scenario's evidence, with the
-// ordinary comment's marker and creation time when the scenario posted one. It
-// runs before the hooks are removed, since GitLab drops a hook's events with it.
+// error for each delivery it could not make and, on Azure DevOps, the state
+// and notification history of each service hook subscription for the
+// listener or created by the hooks root, beside the failed scenario's
+// evidence, with the ordinary comment's marker and creation time when the
+// scenario posted one. It runs before the hooks are removed, since GitLab
+// drops a hook's events with it.
 func (s *liveLabSteps) keepEvidence(ctx context.Context) error {
 	secrets := []string{os.Getenv(sourcelab.EnvToken), os.Getenv("SEED_TOKEN"), string(s.secret.Reveal())}
 	var container lab.ContainerReader

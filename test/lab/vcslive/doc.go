@@ -16,7 +16,8 @@
 // vcs section names; an apply Bitbucket Cloud refuses with
 // UnresolvedDestination, as it does a hook URL its resolver cannot resolve
 // yet, is applied again for up to ResolutionBound, and any other failure
-// fails at once. The ingress records each delivery it receives, and
+// fails at once, and the resources each apply created are kept with their
+// IDs. The ingress records each delivery it receives, and
 // WriteFailureEvidence writes those records, the listener's connection counts
 // (accepted, and closed before a request byte, which tells a connection
 // the provider dropped from one it never made) and, on GitLab, the repository
@@ -28,8 +29,10 @@
 // the repository hooks' URL, state and events with the reason the REST API
 // serves no request history (the hook keeps its history enabled for the
 // repository's webhooks page), on Azure DevOps, each service hook subscription
-// that delivers to the scenario's listener (event type, status, repository and
-// project filters) with the notifications Azure DevOps recorded for it (times,
+// that delivers to the scenario's listener or that the hooks root created
+// (Terraform address, event type, status, repository and project filters, the
+// newest notification's result, and whether Azure DevOps answers 404 for a
+// created one's ID) with the notifications Azure DevOps recorded for it (times,
 // status, result, the listener's response and Azure DevOps's error; never the
 // request, its body or the basic-auth secret), each read under its own deadline
 // and a failed read recorded in the file, and, from the database the
