@@ -307,7 +307,11 @@ func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner st
 			found = append(found, r)
 		}
 	}
-	return found, nil
+	records, err := p.ownedRecords(ctx, ids, owner)
+	if err != nil {
+		return nil, err
+	}
+	return append(found, records...), nil
 }
 
 // Present reads r back from its own service by its ARN. A kind with no

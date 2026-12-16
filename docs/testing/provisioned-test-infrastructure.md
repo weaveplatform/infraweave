@@ -526,8 +526,14 @@ ARN of another account or region, and an ID that does not have its kind's
 shape. A Route 53 record carries no tags, so it is deleted only in the
 zone named by the identifier `lab_zone_id`, and only when its name is
 `<short ID of the owner>.<zone>` or a subdomain of it, which the hosting
-deployment's domain and its certificate validation records are. Every
-command needs only an action the reaper's role grants.
+deployment's domain and its certificate validation records are. `Owned`
+lists the same records for an owner, by reading the zone's name
+(`route53 get-hosted-zone`) and its record sets: an A, AAAA, CNAME or TXT
+record set whose name is exactly `<short ID>.<zone name>` or ends with
+`.<short ID>.<zone name>`, so a reap deletes them with the owner's other
+resources. A name that only resembles it, such as another owner's or one
+with the short ID as part of a label, is never the owner's. Every command
+needs only an action the reaper's role grants.
 
 #### What the reaper deletes on azure
 
@@ -559,7 +565,9 @@ action and a soft-deleted vault costs nothing. A DNS record set carries no
 tags, so it is deleted only when it is an A, CNAME or TXT record set of the
 zone and group named by the identifiers `lab_dns_zone_name` and
 `lab_dns_zone_resource_group`, and only when its name is the owner's short
-ID or a name below it. A delete refuses a resource without a valid owner, an
+ID or a name below it. `Owned` lists the same record sets for an owner by listing the
+zone's, and the role assignments on each resource that carries the owner
+tag, which is how a role assignment is attributed to the owner. A delete refuses a resource without a valid owner, an
 ID outside the identifiers' subscription and an ID that is not its kind's.
 Every command needs only an action the reaper's role grants.
 

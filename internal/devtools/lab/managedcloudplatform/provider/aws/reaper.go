@@ -764,3 +764,45 @@ func ownsRecord(owner, name string) bool {
 	// The short ID needs a zone after it.
 	return slices.Contains(labels[:len(labels)-1], journal.ShortID(owner))
 }
+
+// recordTypes are the record types the platform apply creates: the
+// deployment's alias and its certificate's validation records.
+var recordTypes = []string{"A", "AAAA", "CNAME", "TXT"}
+
+// ownedRecords are the records of the test zone whose names the owner's
+// run derives: <short ID>.<zone name> and the names below it, which is how
+// the hosting deployment's domain and its validation records are named.
+// Records carry no tags, so the name is the only attribution; a record
+// that does not end in exactly that suffix is never the owner's.
+func (p *Provider) ownedRecords(ctx context.Context, ids provider.Identifiers, owner string) ([]provider.Resource, error) {
+	zone := ids[ZoneKey]
+	if zone == "" {
+		return nil, nil
+	}
+	var zoneAnswer struct{ HostedZone struct{ Name string } }
+	if err := p.query(ctx, &zoneAnswer, ids[RegionKey], "route53", "get-hosted-zone", "--id", zone); err != nil {
+		return nil, err
+	}
+	zoneName := recordName(zoneAnswer.HostedZone.Name)
+	if zoneName == "" {
+		return nil, fmt.Errorf("%w: aws route53 answered a zone without a name", provider.ErrUnavailable)
+	}
+	var listed struct{ ResourceRecordSets []json.RawMessage }
+	if err := p.query(ctx, &listed, ids[RegionKey], "route53", "list-resource-record-sets", "--hosted-zone-id", zone); err != nil {
+		return nil, err
+	}
+	domain := journal.ShortID(owner) + "." + zoneName
+	var out []provider.Resource
+	for _, raw := range listed.ResourceRecordSets {
+		var set struct{ Name, Type string }
+		if err := decodeAnswer(raw, &set); err != nil {
+			return nil, fmt.Errorf("%w: aws route53 answered a malformed record set", provider.ErrUnavailable)
+		}
+		name := recordName(set.Name)
+		if !slices.Contains(recordTypes, set.Type) || name != domain && !strings.HasSuffix(name, "."+domain) {
+			continue
+		}
+		out = append(out, provider.Resource{Kind: "route53:record", ID: zone + "/" + name + "/" + set.Type, Scope: "global", Owner: owner})
+	}
+	return out, nil
+}
