@@ -450,7 +450,7 @@ func TestUnitOwnedListsResourcesAndGroupsByTag(t *testing.T) {
 	p := newProvider(t, rec)
 	got, err := p.Owned(t.Context(), ids, "o")
 	want := []provider.Resource{
-		{Kind: "Microsoft.Network/virtualNetworks", ID: clusterARMID("v"), Scope: "uksouth", Owner: "o", ExpiresAt: "2026-12-08T12:00:00Z", WorkflowRun: "42"},
+		{Kind: "microsoft.network/virtualnetworks", ID: clusterARMID("v"), Scope: "uksouth", Owner: "o", ExpiresAt: "2026-12-08T12:00:00Z", WorkflowRun: "42"},
 		{Kind: "resources:group", ID: groupID, Scope: "uksouth", Owner: "o"},
 	}
 	if err != nil || !slices.Equal(got, want) {

@@ -195,7 +195,7 @@ infrastructure.
 | `Cluster`, `ClusterID`, `ClusterCredential` | one exact cluster's state (absent, not ready, ready), its ID, and the token command kubectl runs for it | `aws`, `azure`, the fake |
 | `Owned` | the resources whose tags or labels name an owner | `aws`, `azure`, the fake |
 | `Present` | one resource read back by its kind and ID, for a kind the owner search cannot see or still lists after a delete | `aws`, `azure`, the fake |
-| `LabResources`, `DeletionOrder`, `Delete` (`provider.Reaper`) | every owner's resources, the order kinds are deleted in, and the delete | `aws`, the fake; [`reap`](#infraweave-lab-reap) deletes through them, and reports what a cloud without them holds as remaining |
+| `LabResources`, `DeletionOrder`, `Delete` (`provider.Reaper`) | every owner's resources, the order kinds are deleted in, and the delete | `aws`, `azure`, the fake; [`reap`](#infraweave-lab-reap) deletes through them, and reports what a cloud without them holds as remaining |
 
 `provider.CLI` runs a cloud's command line tools, each bounded by
 `provider.CommandBound` (60 seconds): a tool that cannot start or does not

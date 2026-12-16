@@ -14,6 +14,14 @@
 // Outside a job it does nothing and the CLI keeps the operator's own
 // sign-in.
 //
+// The provider is also a provider.Reaper: LabResources lists every group and
+// resource that carries the owner tag whatever its owner, DeletionOrder names
+// the kinds Delete removes, and Delete removes one with a fixed command
+// sequence. Azure cannot limit a role by tag, so Delete reads a resource's
+// tags first and refuses unless its owner tag equals the owner exactly; every
+// delete goes through that one check. Each kind declares the ARM actions its
+// commands need, which the reaper's role must grant.
+//
 // # Input and output
 //
 // az runs through a command.Runner. Refresh asks the job's token endpoint

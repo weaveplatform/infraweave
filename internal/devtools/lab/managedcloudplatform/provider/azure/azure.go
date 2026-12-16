@@ -92,6 +92,9 @@ type Provider struct {
 	Client *http.Client
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+	// PollInterval is the wait between two readbacks of a deletion Azure
+	// completes asynchronously; zero is the package's PollInterval.
+	PollInterval time.Duration
 	// TokenDirectory holds the federated token file; empty is a private
 	// directory made on first use.
 	TokenDirectory string
@@ -103,7 +106,10 @@ type Provider struct {
 	tokenDir string
 }
 
-var _ provider.Provider = (*Provider)(nil)
+var (
+	_ provider.Provider = (*Provider)(nil)
+	_ provider.Reaper   = (*Provider)(nil)
+)
 
 // ID is azure.
 func (*Provider) ID() string { return cloudID }
@@ -495,7 +501,7 @@ type entry struct {
 }
 
 // Owned lists the subscription's resources and resource groups that carry
-// the owner tag, the groups as kind resources:group.
+// the owner tag, the groups as kind resources:group and the resources as their lowercase ARM type, the kinds DeletionOrder names.
 func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner string) ([]provider.Resource, error) {
 	if err := p.check(ids); err != nil {
 		return nil, err
@@ -512,7 +518,7 @@ func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner st
 	}
 	var out []provider.Resource
 	for _, e := range resources {
-		out = appendOwned(out, e, e.Type, owner)
+		out = appendOwned(out, e, kindOfType(e.Type), owner)
 	}
 	for _, e := range groups {
 		out = appendOwned(out, e, groupKind, owner)

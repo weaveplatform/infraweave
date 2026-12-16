@@ -529,6 +529,40 @@ zone named by the identifier `lab_zone_id`, and only when its name is
 deployment's domain and its certificate validation records are. Every
 command needs only an action the reaper's role grants.
 
+#### What the reaper deletes on azure
+
+The azure provider lists every resource group and resource of the test
+subscription whose tags carry the owner label, whatever its value: a group
+is kind `resources:group` and a resource its lowercase ARM type. Azure
+cannot limit a role by tag, so the reaper's role reaches every resource
+inside the run resource groups, and the provider reads each resource's tags
+first and deletes only one whose owner tag equals the owner exactly. A group
+is never deleted when it is the run resource group or the test DNS zone's group
+the identifiers name, whatever its tags. Kinds are deleted in this order,
+each with `--subscription <subscription>` from the identifiers; a resource
+Azure reports as `ResourceNotFound` or `ResourceGroupNotFound` is deleted,
+and any other refusal leaves it remaining. A kind outside the order stays
+and is reported.
+
+| Kind | Commands |
+|---|---|
+| `resources:group` | `az group delete --yes --no-wait`, then `az group exists` until `false`; everything inside goes with it |
+| `microsoft.containerservice/managedclusters` | `az aks delete --yes --no-wait`, then `az aks show` until the cluster is not found; AKS removes its node resource group |
+| `microsoft.authorization/roleassignments` | `az role assignment delete --ids`, only when the first resource of the assignment's scope carries the owner tag |
+| the hosting deployment's types: container apps, managed environments and their certificates, Log Analytics workspaces, PostgreSQL flexible servers, Key Vault vaults, storage accounts, private DNS zones and their network links | `az resource delete --ids` |
+| `microsoft.network/natgateways` | `az network vnet subnet update --remove natGateway` for each subnet of `az network nat gateway show`, then `az resource delete --ids` |
+| `microsoft.network/publicipaddresses`, `microsoft.network/virtualnetworks`, `microsoft.managedidentity/userassignedidentities` | `az resource delete --ids` |
+| `network:dns-record` | `az network dns record-set <type> delete --yes` |
+
+A soft-deleted Key Vault is not purged: the reaper's role holds no purge
+action and a soft-deleted vault costs nothing. A DNS record set carries no
+tags, so it is deleted only when it is an A, CNAME or TXT record set of the
+zone and group named by the identifiers `lab_dns_zone_name` and
+`lab_dns_zone_resource_group`, and only when its name is the owner's short
+ID or a name below it. A delete refuses a resource without a valid owner, an
+ID outside the identifiers' subscription and an ID that is not its kind's.
+Every command needs only an action the reaper's role grants.
+
 ### What every cloud run needs outside the clouds
 
 - **The test GitHub App of its hosting environment.** Every cloud run
