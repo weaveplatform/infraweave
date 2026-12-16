@@ -86,6 +86,7 @@ bucket and how a root is destroyed.
 | Azure roots | `subscription_id`, `landing-zone/azure`'s `subscription_id` |
 | Google roots | `project_id`, `landing-zone/gcp`'s `project_id` |
 | `budget-alerts/azure` | `subscription_id`, `landing-zone/azure`'s `subscription_id`; `notification_emails`; optionally `monthly_limit`, in the subscription's billing currency |
+| `budget-alerts/gcp` | also `project_number` and `federation_project_number`, `landing-zone/gcp`'s outputs of those names; `billing_account`; `notification_emails` |
 | `dns/aws` | also `child_zones`: `{ azure = <dns/azure's name_servers>, gcp = <dns/gcp's name_servers> }` |
 | `reaper-identity/aws` | also `lab_zone_id`, `dns/aws`'s `zone_id`, and `run_state_role_arn`, `workers-identity/aws`'s output of that name |
 | `reaper-identity/azure` | also `run_resource_group_names`, `lab_dns_zone_id`, `workers_resource_group_name` and `workers_location`, from `workers-identity/azure`'s and `dns/azure`'s outputs, as [its README](reaper-identity/azure/README.md) lists |
@@ -95,7 +96,7 @@ bucket and how a root is destroyed.
 `budget-alerts/aws` is the spend backstop behind a run's own cleanup: a monthly budget (50 USD) and a daily budget (15 USD) on the lab account that e-mail the addresses in its `terraform.tfvars` at 50, 80 and 100 percent of actual spend and at 100 percent of forecast spend. The daily budget is the one that reports a cluster or NAT gateway left running. Budgets only notify; nothing is stopped or deleted.
 
 `budget-alerts/azure` is the same backstop for the Azure lab subscription: a monthly budget (50 in the subscription's billing currency) that e-mails the same addresses at 50, 80 and 100 percent of actual spend and at 100 percent of forecast spend. Azure has no daily budget grain, so the monthly budget and the reaper are its backstop.
-`budget-alerts/gcp` is the same backstop for the lab project: a monthly budget (`monthly_limit`, 50 USD) on the billing account, filtered to `project_number`, that e-mails the addresses in its `terraform.tfvars` at 50, 80 and 100 percent of actual spend and at 100 percent of forecast spend. Its budget lives in the billing account rather than the project, so destroying the root needs billing permissions as well as the project's.
+`budget-alerts/gcp` is the same backstop for the lab project and the credential federation project: a monthly budget (`monthly_limit`, 50 USD) on the billing account, filtered to `project_number` and `federation_project_number` together, that e-mails the addresses in its `terraform.tfvars` at 50, 80 and 100 percent of actual spend and at 100 percent of forecast spend. Its budget lives in the billing account rather than the project, so destroying the root needs billing permissions as well as the project's.
 
 The lab zones are applied once and outlive every run. `dns/azure` and
 `dns/gcp` go first, then `dns/aws` with their name servers in

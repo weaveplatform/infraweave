@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/zclconf/go-cty/cty"
 	ctyjson "github.com/zclconf/go-cty/cty/json"
 
@@ -1209,5 +1211,45 @@ func TestUnitTheGCPRelyingPartiesAreTheOnesTheCIIdentityAndTheReaperManage(t *te
 		if !slices.Contains(order, kind) {
 			t.Errorf("the reaper does not delete %s", kind)
 		}
+	}
+}
+
+const gcpBudget = "test/terraform/cloud/budget-alerts/gcp"
+
+func TestUnitTheGCPBudgetCoversTheFederationProject(t *testing.T) {
+	t.Parallel()
+	main := parseHCL(t, gcpBudget+"/main.tf")
+	budget := main.block(t, "resource", "google_billing_budget", "monthly")
+	var filter *hclsyntax.Body
+	for _, b := range budget.Blocks {
+		if b.Type == "budget_filter" {
+			filter = b.Body
+		}
+	}
+	if filter == nil {
+		t.Fatal("the budget has no filter")
+	}
+	ctx := &hcl.EvalContext{Variables: map[string]cty.Value{"var": cty.ObjectVal(map[string]cty.Value{
+		"project_number": cty.StringVal("111111111111"), "federation_project_number": cty.StringVal("222222222222"),
+	})}}
+	got, diags := filter.Attributes["projects"].Expr.Value(ctx)
+	if diags.HasErrors() {
+		t.Fatal(diags)
+	}
+	want := cty.TupleVal([]cty.Value{cty.StringVal("projects/111111111111"), cty.StringVal("projects/222222222222")})
+	if !got.RawEquals(want) {
+		t.Errorf("the budget filters on %#v, want the lab and the federation project", got)
+	}
+	vars := parseHCL(t, gcpBudget+"/variables.tf")
+	fed := vars.block(t, "variable", "federation_project_number")
+	if _, ok := fed.Attributes["default"]; ok {
+		t.Error("federation_project_number has a default, so the budget could miss the federation project")
+	}
+	if d := vars.literal(t, fed, "description").AsString(); !strings.Contains(d, "landing-zone/gcp's federation_project_number output") {
+		t.Errorf("federation_project_number is %q, not landing-zone/gcp's output", d)
+	}
+	outputs := parseHCL(t, gcpLandingZone+"/outputs.tf")
+	if outputs.text(t, outputs.block(t, "output", "federation_project_number"), "value") != "google_project.federation.number" {
+		t.Error("landing-zone/gcp does not output the federation project's number")
 	}
 }
