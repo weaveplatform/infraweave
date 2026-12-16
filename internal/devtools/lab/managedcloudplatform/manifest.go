@@ -98,6 +98,9 @@ func (p *Platform) Attach(_ context.Context, r testinfrastructure.Run, j journal
 	}
 	platform := record.PlatformSection(j.HostingEnvironment, out.PublicURL, filepath.Join(r.Directory, OnboardingDirectory))
 	platform.CAFile = services.Gitea.CAFile
+	if len(record.Organizations) > 0 && record.Organizations[0].Entitlement != nil {
+		platform.PrivateWorkers = record.Organizations[0].Entitlement.Granted
+	}
 	m := deployment.Manifest{
 		Schema: deployment.Schema, Owner: j.Owner, CapabilityProfile: r.Suite.ID(),
 		Services: &services, Platform: &platform,
@@ -115,9 +118,13 @@ func (p *Platform) Attach(_ context.Context, r testinfrastructure.Run, j journal
 		if err := json.Unmarshal(entry.Hosting, &hosting); err != nil {
 			return deployment.Manifest{}, fmt.Errorf("%w: the journal records no %s hosting", ErrManifest, cloud)
 		}
+		kubeconfig, err := filepath.Abs(filepath.Join(r.Directory, cloud, KubeconfigFile))
+		if err != nil {
+			return deployment.Manifest{}, fmt.Errorf("%w: the %s kubeconfig: %w", ErrManifest, cloud, err)
+		}
 		m.Workers = append(m.Workers, deployment.WorkerHosting{
 			Provider: cloud, Owner: j.Owner, CapabilityProfile: m.CapabilityProfile, ClusterID: cluster.ID,
-			Namespace: hosting.Namespace, NamespaceUID: hosting.NamespaceUID, Pools: hosting.Pools,
+			Namespace: hosting.Namespace, NamespaceUID: hosting.NamespaceUID, Pools: hosting.Pools, Kubeconfig: kubeconfig,
 		})
 	}
 	if err := verifyManifest(m, j); err != nil {
@@ -158,15 +165,34 @@ func verifyManifest(m deployment.Manifest, j journal.Deployment) error {
 		return fmt.Errorf("%w: the platform's public URL is not the journal's", ErrManifest)
 	}
 	for tenant, file := range m.Platform.KeyFiles {
-		info, err := os.Stat(file)
-		switch {
-		case err != nil:
-			return fmt.Errorf("%w: the %s key file is not readable: %w", ErrManifest, tenant, err)
-		case !info.Mode().IsRegular():
-			return fmt.Errorf("%w: the %s key file is not a regular file", ErrManifest, tenant)
-		case runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0:
-			return fmt.Errorf("%w: the %s key file is readable by others", ErrManifest, tenant)
+		if err := privateFile(file); err != nil {
+			return fmt.Errorf("%w: the %s key file %w", ErrManifest, tenant, err)
+		}
+	}
+	for _, w := range m.Workers {
+		if err := privateFile(w.Kubeconfig); err != nil {
+			return fmt.Errorf("%w: the %s kubeconfig %w", ErrManifest, w.Provider, err)
 		}
 	}
 	return nil
 }
+
+// privateFile says, as the end of a sentence, why file is not a regular
+// file only its owner can read, or is nil.
+func privateFile(file string) error {
+	info, err := os.Stat(file)
+	switch {
+	case err != nil:
+		return fmt.Errorf("is not readable: %w", err)
+	case !info.Mode().IsRegular():
+		return errNotRegular
+	case runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0:
+		return errReadableByOthers
+	}
+	return nil
+}
+
+var (
+	errNotRegular       = errors.New("is not a regular file")
+	errReadableByOthers = errors.New("is readable by others")
+)

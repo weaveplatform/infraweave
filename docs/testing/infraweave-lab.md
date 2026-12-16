@@ -394,11 +394,11 @@ reads the file `INFRAWEAVE_LAB_MANIFEST` names, and `run` sets that
 variable. Its type, its decoder and its validation are in the public
 package `test/lab/deployment`, which `infraweave-lab` writes through and
 the harness reads through; `test/deps` only starts dependencies. It is
-strict JSON, schema 3:
+strict JSON, schema 4:
 
 ```json
 {
-  "schema": 3,
+  "schema": 4,
   "owner": "iw-lab-<32 hex>",
   "capabilityProfile": "local-machine/policy-workflows",
   "services": {
@@ -427,7 +427,7 @@ refuse any other section and any unknown key:
 | `services` | every one | the Docker services: PostgreSQL's DSN, the object store's endpoint, Gitea's URL and the file of the CA that issued its certificate (`caFile`), and for `deployed-server-journeys` Dex and Gitea's `networkUrl` |
 | `kubernetes` | `local-k3s-cluster` | the k3s container, API endpoint, the owned namespace and the private kubeconfig file |
 | `vcs` | `hosted-vcs-providers` | the public webhook URL, the ingress's listen address, the hook journal directory, the provider's Terraform root with its stage's data directory and variables file, and, for GitHub, the App's readiness and parked URL |
-| `workers` | `managed-cloud-platform` | each cloud's worker installation: cluster, namespace and pools |
+| `workers` | `managed-cloud-platform` | each cloud's worker installation: cluster, namespace, pools and the private kubeconfig file that reaches the cluster |
 | `platform` | `local-docker-services` for `deployed-server-journeys`, and `managed-cloud-platform` | the deployed infraweave: provider, public URL, organization, account, and `keyFiles`, each tenant's private API key file; a key never appears in the manifest |
 
 The `platform` section also holds `caFile`, the absolute path of the CA
@@ -446,10 +446,15 @@ tunnel's URL the journal records. `workers` has one entry for each worker
 pool cloud of the capability profile, in the catalogue's order, each named
 by the cloud ID, `aws`, `azure` or `gcp`, never by the module outputs'
 provider value, with the cluster the journal records and the namespace, its
-UID and the pool names the worker pool deployment reported. `platform`
-names the hosting environment's cloud, the deployment's public URL, the
-onboarded organization, account and run space, and the key files in the
-run directory's `onboarding` directory. The manifest names key files, so it
+UID and the pool names the worker pool deployment reported, and
+`kubeconfig`, the absolute path of the cloud's `kubeconfig.json` in the
+run directory, which every entry of `aws`, `azure` or `gcp` must name.
+`platform` names the hosting environment's cloud, the deployment's public
+URL, the onboarded organization, account and run space, the key files in
+the run directory's `onboarding` directory and `privateWorkers`, the
+private-workers limit onboarding granted the organization, which the
+decoder refuses when it is smaller than the number of pools `workers`
+lists. The manifest names key files, so it
 is never uploaded as evidence. `Attach` refuses to return a manifest that
 the journal contradicts: another owner, a worker pool cloud missing or
 twice, a cluster other than the journalled one, another public URL, or a

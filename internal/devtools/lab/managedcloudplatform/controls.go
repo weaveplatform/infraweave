@@ -19,6 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -537,7 +538,8 @@ func (e *environmentControls) preflight(ctx context.Context) error {
 }
 
 // attached requires the first deployment's Up and Attach to pass, its
-// manifest to read back, and its journal to be in the store.
+// manifest to read back with the private-workers grant onboarding
+// recorded, and its journal to be in the store.
 func (e *environmentControls) attached(ctx context.Context) error {
 	inv := e.first()
 	j, err := inv.platform.Up(ctx, inv.run)
@@ -554,6 +556,16 @@ func (e *environmentControls) attached(ctx context.Context) error {
 	}
 	if _, err := deployment.Read(file); err != nil {
 		return err //nolint:wrapcheck // the manifest names its problem
+	}
+	if granted := e.env.ManagedCloudPlatform.Bounds.PoolCapacity; m.Platform.PrivateWorkers != granted {
+		return fmt.Errorf("%w: the manifest's private-workers grant is %d, not the pool capacity %d", errUnmet, m.Platform.PrivateWorkers, granted)
+	}
+	var onboarded onboard.Evidence
+	if err := journal.ReadJSON(filepath.Join(inv.run.Directory, evidence.Directory, onboard.EvidenceFile), &onboarded); err != nil {
+		return err //nolint:wrapcheck // journal names the file
+	}
+	if len(onboarded.Entitlements) != 2 || onboarded.Entitlements[0].Limit != onboard.PrivateWorkersLimit {
+		return fmt.Errorf("%w: the onboarding evidence records no private-workers grant: %+v", errUnmet, onboarded.Entitlements)
 	}
 	raw, found, err := e.store.Get(ctx, runstate.JournalKey(inv.run.Owner))
 	var stored journal.Deployment

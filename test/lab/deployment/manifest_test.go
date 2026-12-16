@@ -109,7 +109,7 @@ func TestUnitManifestRefusesAWrongEnvelope(t *testing.T) {
 		"no owner":                  func(m map[string]any) { delete(m, "owner") },
 		"capabilityProfile type":    func(m map[string]any) { m["capabilityProfile"] = 1 },
 		"unknown capabilityProfile": func(m map[string]any) { m["capabilityProfile"] = "secret-profile" },
-		"unknown key":               func(m map[string]any) { m["kubeconfig"] = "secret" },
+		"unknown key":               func(m map[string]any) { m["token"] = "secret" },
 		"unknown deployedOn":        func(m map[string]any) { m["deployedOn"] = "secret-platform" },
 		"deployedOn type":           func(m map[string]any) { m["deployedOn"] = 1 },
 	} {
@@ -182,7 +182,7 @@ func TestUnitManifestRefusesSectionsTheSuiteDoesNotDeploy(t *testing.T) {
 			m["kubernetes"].(map[string]any)["token"] = "secret"
 		}},
 		"unknown workers key": {"manifest-cloud.json", "workers", func(m map[string]any) {
-			m["workers"].([]any)[0].(map[string]any)["kubeconfig"] = "secret"
+			m["workers"].([]any)[0].(map[string]any)["token"] = "secret"
 		}},
 		"unknown platform key": {"manifest-cloud.json", "platform", func(m map[string]any) {
 			m["platform"].(map[string]any)["adminKey"] = "secret"
@@ -383,3 +383,46 @@ func TestUnitManifestRefusesADexOrGiteaNetworkURLItCannotUse(t *testing.T) {
 // for the Google cloud; it is spelled in parts so the vocabulary check does
 // not read the test as naming the cloud with it.
 const retiredCloudID = "goo" + "gle"
+
+func TestUnitACloudWorkersEntryNeedsAKubeconfig(t *testing.T) {
+	t.Parallel()
+	for name, kubeconfig := range map[string]any{"missing": nil, "relative": "aws/kubeconfig.json", "empty": ""} {
+		m := asMap(t, fixture(t, "manifest-cloud.json"))
+		entry := m["workers"].([]any)[0].(map[string]any)
+		if kubeconfig == nil {
+			delete(entry, "kubeconfig")
+		} else {
+			entry["kubeconfig"] = kubeconfig
+		}
+		_, err := Decode(encode(t, m))
+		if !errors.Is(err, ErrManifest) || !strings.Contains(err.Error(), "aws hosting names no absolute kubeconfig") {
+			t.Errorf("%s kubeconfig: %v", name, err)
+		}
+	}
+	if got := fixture(t, "manifest-cloud.json").Workers[2].Kubeconfig; got != "/lab/run/gcp/kubeconfig.json" {
+		t.Errorf("gcp kubeconfig = %q", got)
+	}
+}
+
+func TestUnitTheGrantCoversEveryAttachedPool(t *testing.T) {
+	t.Parallel()
+	for grant, ok := range map[any]bool{3: true, 4: true, 2: false, nil: false, -1: false} {
+		m := asMap(t, fixture(t, "manifest-cloud.json"))
+		platform := m["platform"].(map[string]any)
+		if grant == nil {
+			delete(platform, "privateWorkers")
+		} else {
+			platform["privateWorkers"] = grant
+		}
+		d, err := Decode(encode(t, m))
+		switch {
+		case ok && (err != nil || d.Platform.PrivateWorkers != grant):
+			t.Errorf("a grant of %v for three pools: %v", grant, err)
+		case !ok && (!errors.Is(err, ErrManifest) || !strings.Contains(err.Error(), "private-workers grant is smaller than the attached pools")):
+			t.Errorf("a grant of %v for three pools: %v", grant, err)
+		}
+	}
+	if d := fixture(t, "manifest-deployed.json"); d.Platform.PrivateWorkers != 0 {
+		t.Errorf("the deployed manifest grants %d", d.Platform.PrivateWorkers)
+	}
+}

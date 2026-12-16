@@ -393,7 +393,17 @@ The hosting deployment comes up and is onboarded in seven steps:
    writes each tenant's key into `<run>/onboarding`; the journal records
    the onboarding record each time it grows, so a failed onboarding is
    still offboarded. Dex keeps running after a failure, for offboarding's
-   sign-in.
+   sign-in. Right after creating each organization, onboarding puts it on
+   the `Business` tier and turns billing on, since a limit is enforced
+   only there, and grants the run's organization a `private-workers` limit
+   of the hosting environment's `poolCapacity` bound; the second
+   organization keeps the Business tier's own `private-workers` value.
+   The record, and `evidence/onboarding.json` under `entitlements`,
+   carry `{"limit":"private-workers","granted":<n>,"tier":"Business","billing":true}`
+   for the run's organization and `{"tier":"Business","billing":true}` for
+   the second; offboarding revokes the grant before it deletes the
+   organization. The manifest's `platform.privateWorkers` is the grant,
+   and each `workers` entry names its cluster's `kubeconfig`.
 
 ### Worker pools
 

@@ -26,7 +26,7 @@ const EnvManifest = "INFRAWEAVE_LAB_MANIFEST"
 
 // Schema is the manifest version this package reads and writes; a
 // manifest of another version is refused.
-const Schema = 3
+const Schema = 4
 
 // limit bounds the manifest read; the largest, a managed cloud run's, is a
 // few kilobytes.
@@ -122,6 +122,11 @@ type WorkerHosting struct {
 	Namespace         string   `json:"namespace"`
 	NamespaceUID      string   `json:"namespaceUid"`
 	Pools             []string `json:"pools"`
+	// Kubeconfig is the absolute path of the kubeconfig, readable by its
+	// owner alone, that reaches the cluster; a cloud cluster's
+	// authenticates through its cloud's exec plugin, so the file holds no
+	// credential. Every entry of a cloud worker pool cloud has one.
+	Kubeconfig string `json:"kubeconfig,omitempty"`
 }
 
 // Platform is the platform a managed cloud suite, or the deployed suite on
@@ -142,6 +147,10 @@ type Platform struct {
 	// run creates goes in it. A manifest without one leaves the harness to
 	// take the top space the API lists.
 	RunSpace string `json:"runSpace,omitempty"`
+	// PrivateWorkers is the private-workers limit onboarding granted the
+	// organization, which covers at least every attached pool; zero is
+	// the tier's own limit.
+	PrivateWorkers int `json:"privateWorkers,omitempty"`
 }
 
 // VCS is where a vcs suite's provider delivers webhooks to the run:
@@ -388,6 +397,9 @@ func (d *Manifest) validateWorkers(clouds []string) error {
 		if h.ClusterID == "" || h.Namespace == "" || h.NamespaceUID == "" || len(h.Pools) == 0 || slices.Contains(h.Pools, "") {
 			return sectionError(sectionWorkers, h.Provider+" hosting is incomplete")
 		}
+		if slices.Contains(capabilityprofile.WorkerPoolClouds, h.Provider) && !absolute(h.Kubeconfig) {
+			return sectionError(sectionWorkers, h.Provider+" hosting names no absolute kubeconfig")
+		}
 		providers = append(providers, h.Provider)
 	}
 	if !slices.Equal(providers, clouds) {
@@ -421,6 +433,13 @@ func (d *Manifest) validatePlatform(cloud string) error {
 		if tenant == "" || !absolute(file) {
 			return sectionError(sectionPlatform, "a tenant key file is not an absolute path")
 		}
+	}
+	pools := 0
+	for _, h := range d.Workers {
+		pools += len(h.Pools)
+	}
+	if p.PrivateWorkers < 0 || (pools > 0 && p.PrivateWorkers < pools) {
+		return sectionError(sectionPlatform, "the private-workers grant is smaller than the attached pools")
 	}
 	return nil
 }

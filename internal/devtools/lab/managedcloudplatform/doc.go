@@ -70,8 +70,11 @@
 // and the root's inventory. It then waits up to the readiness bound for
 // the deployment's and Dex's discovery documents, reached as the internet
 // reaches them, and onboards the run through the Onboarder, the onboard
-// package unless replaced, journalling each partial record so a failed
-// onboarding is offboarded. On a failure after Dex started, what it
+// package unless replaced, with a private-workers grant of the pool
+// capacity bound, journalling each partial record so a failed onboarding
+// is offboarded, and publishes the onboarding evidence. Attach names the
+// grant in the manifest's platform section and each cloud's kubeconfig in
+// its workers entry. On a failure after Dex started, what it
 // returns still carries Dex for the caller's teardown.
 //
 // attachPools attaches every worker pool cloud of the hosting environment

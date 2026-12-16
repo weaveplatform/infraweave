@@ -1,5 +1,5 @@
 {
-  "schema": 3,
+  "schema": 4,
   "owner": "iw-lab-00000000000000000000000000000000",
   "capabilityProfile": "local-machine/kubernetes-worker-execution",
   "services": {

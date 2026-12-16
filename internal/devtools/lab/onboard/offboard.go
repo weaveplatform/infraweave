@@ -16,13 +16,17 @@ const readyInterval = 5 * time.Second
 // and ID or slug.
 type Offboarded struct {
 	Absent []string `json:"absent"`
+	// Revoked are the limit grants removed before their organization was
+	// deleted, each as the limit and the organization's slug.
+	Revoked []string `json:"revoked,omitempty"`
 }
 
 // Offboard removes what record says onboarding created, and reads each
 // removal back as 404. For each organization whose provider was enabled
 // it signs the test user in, and in each account deletes the run space and
 // then every key the record names. Then the operator deletes each
-// organization. Anything the record lacks, onboarding never created; an
+// organization, after revoking the limit the record says onboarding
+// granted it. Anything the record lacks, onboarding never created; an
 // organization already absent is skipped, so a repeated offboarding
 // passes. Any other answer fails: a run space that still holds what a
 // suite created refuses its deletion, and the caller keeps the journal.
@@ -55,6 +59,17 @@ func Offboard(ctx context.Context, c Config, record Record) (Offboarded, error) 
 		}
 	}
 	for _, org := range record.Organizations {
+		if e := org.Entitlement; e != nil && e.Limit != "" {
+			a, err := ob.call(e.Limit+" revoke", func() (*http.Response, error) {
+				return ob.operator.OrganizationLimitRevoke(ctx, org.Slug, e.Limit, bearer(token))
+			}, http.StatusOK, http.StatusNotFound)
+			if err != nil {
+				return done, err
+			}
+			if a.status == http.StatusOK {
+				done.Revoked = append(done.Revoked, e.Limit+" "+org.Slug)
+			}
+		}
 		if _, err := ob.call("organization delete", func() (*http.Response, error) {
 			return ob.operator.OrganizationDelete(ctx, org.Slug, bearer(token))
 		}, http.StatusOK, http.StatusNoContent, http.StatusNotFound); err != nil {
