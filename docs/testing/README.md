@@ -242,17 +242,34 @@ runs the same command locally.
   shipped binary under `cmd/` links, or the features' test binary read. A
   capability profile whose
   `target` is `deployed` runs the server image, so it is also selected
-  when the plan selects `server-image` or
+  when the plan selects the `server` image or
   `internal/devtools/lab/deployedserver`, which deploys that image, or a
   package it links changes. A capability profile that needs outside
   infrastructure is never selected.
-- **Images.** `runner-images` is selected by a change under
-  `deploy/images/` other than its lock, upstream and notes files, to
-  `deploy/docker-bake.hcl` or under the image tool;
-  `server-image` by a change under `deploy/infraweave-image/`, to
-  `deploy/docker-bake.hcl`, under the image tool's
-  `tools/infraweave-image/` or `internal/devtools/image/`, or to a
-  package `cmd/infraweave` links.
+- **Images.** Each image a gate job builds is an entry named by its bake
+  target, which `internal/devtools/image` lists from
+  `deploy/docker-bake.hcl` without Docker: `server` (job `server-image`)
+  is selected by its Dockerfile; `worker` (job `worker-artifacts`) by its
+  Dockerfile, `deploy/helm/` and `deploy/images/images.lock.json`; both
+  by a source of `cmd/infraweave`, which they copy, or of a package it
+  links; each `runner-<kind>` (job `images`) by its directory under
+  `deploy/images/`, `deploy/images/contract.sh`, `deploy/images/tests/`
+  and a change to `deploy/images/versions.json` in any key but
+  `revision` or that does not advance `revision`. Any other path the
+  runner image recipe hashes that no runner image's inputs hold, such as
+  a `tests/` directory elsewhere under `deploy/images/` or a
+  `runner-<kind>/` directory without a bake target, selects every runner
+  image, so the plan job's revision check, which runs when a runner image
+  is selected, runs on every recipe change it could refuse. Every image is also selected by the bake file and by a
+  source of `tools/infraweave-image/` or a package it links. The
+  `-cover` targets have no entry: the capability profiles that run them
+  are selected as above. The runner image lock and the notes select no
+  runner image, and a change that only advances `revision`, which every
+  runner recipe change makes, none. The plan's `runnerImages` is the matrix of
+  every candidate of `versions.json` whose kind is selected, at its
+  default and approved other versions, which the gate's `images` job
+  builds; on `main`, `runner-images.yml` still publishes every runner
+  image when the one recipe changes.
 - **FIPS.** The FIPS shards are selected only when a change touches
   `go.mod` or `go.sum`, a package that imports a `crypto/...` or
   `golang.org/x/crypto/...` package directly, or the build flags (the
@@ -267,12 +284,7 @@ runs the same command locally.
     tests; `none` otherwise;
   - `build` (cross-compile, govulncheck): a package's source;
   - `lint`: a Go file, `test/depguard/`, `test/terraform/`,
-    `.github/golangci-lint-version` or `.golangci.yml`;
-  - `workers` (worker image and chart): `deploy/infraweave-image/`,
-    `deploy/docker-bake.hcl`, `tools/infraweave-image/`,
-    `internal/devtools/image/`, `deploy/helm/`,
-    `deploy/images/images.lock.json`, the bake file or the image tool, or a
-    package `cmd/infraweave` links.
+    `.github/golangci-lint-version` or `.golangci.yml`.
 
   In mode `all`, unit and native run together, every package on the
   cache, and both pack the cache they used, so a system's published cache
@@ -335,12 +347,12 @@ runs the same command locally.
   FIPS, every Go job and every check, each with the rule as its reason; Go's cache
   still decides the packages. None of these is an error exit.
 
-The plan is JSON, `schema: 6`; `infraweave-lab` refuses a plan of another
+The plan is JSON, `schema: 8`; `infraweave-lab` refuses a plan of another
 schema:
 
 ```json
 {
-  "schema": 6,
+  "schema": 8,
   "base": "<merge-base commit, or the recorded ancestor the diff starts at>",
   "head": "worktree",
   "maps": "<commit the read map was recorded at, or null>",
@@ -348,13 +360,13 @@ schema:
   "everything": null,
   "features": {"parallelJobPartitions": [{"name": "core", "reasons": ["the shipped binary ./cmd/infraweave links ..."]}]},
   "capabilityProfiles": {"entries": [{"name": "local-machine/policy-workflows", "reasons": ["the shipped binary ./cmd/infraweave links ..."]}]},
-  "images": {"entries": [{"name": "server-image", "reasons": ["the server binary links ..."]}]},
+  "images": {"entries": [{"name": "server", "reasons": ["the image's binary links ..."]}, {"name": "worker", "reasons": ["the image's binary links ..."]}]},
+  "runnerImages": [],
   "fips": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go, whose package imports crypto/aes, crypto/cipher"]},
   "go": {
     "tests": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go in package .../kek"]},
     "build": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go, a source of package .../kek"]},
-    "lint": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go"]},
-    "workers": {"selected": true, "reasons": ["the server binary links .../kek"]}
+    "lint": {"selected": true, "reasons": ["changed internal/platform/crypt/kek/kek.go"]}
   },
   "checks": {
     "workflows": {"selected": false, "reasons": [], "reason": "no changed path is under .github/workflows or .github/actions"},
@@ -368,7 +380,7 @@ schema:
 "detail": "..."}`. Without FIPS, `fips` is `{"selected": false,
 "reasons": [], "reason": "..."}`, and so is each Go job it skips.
 `--format text` prints the same, and
-`--explain <parallel job partition|capability-profile|image|fips|tests|build|lint|workers|check:workflows|check:reference|check:generated|path>`
+`--explain <parallel job partition|capability-profile|image|fips|tests|build|lint|check:workflows|check:reference|check:generated|path>`
 prints the chain of reasons behind an entry.
 The read map's format is in [go-unit-tests.md](go-unit-tests.md#repository-reads).
 
@@ -434,8 +446,8 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
   each on the cache restored from `main`; `go-acceptance-packages`
   (`local-machine · go-acceptance-packages`) runs when the plan's
   `go-acceptance` is true;
-- `lint`, `build` and `vuln`, and `worker-artifacts` run when the plan
-  selects `lint`, `build` and `workers`;
+- `lint`, `build` and `vuln` run when the plan selects `lint` and
+  `build`;
 - `workflows` (`Workflow lint`) runs `make actionlint` when the plan
   selects `check:workflows`, for a change under `.github/workflows/` or
   `.github/actions/`;
@@ -477,9 +489,11 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
   `infraweave-lab run`;
 - `go-unit-tests · fips=true` and the `fips=true` jobs run when the plan
   selects FIPS, and `fips-only` then checks each one's receipt;
-- `Runner image (<candidate>, <platform>)` and `Server image` build the
-  plan's images, and each runner image's job holds it to its kind's
-  contract with `infraweave-image runner contract`;
+- `Runner image (<candidate>, <platform>)` builds each candidate of the
+  plan's `runner-images` matrix when `runner-images-any` is true, and
+  holds it to its kind's contract with `infraweave-image runner contract`;
+  `Worker artifacts` and `Server image` run when the plan selects the
+  `worker` and `server` images (`worker-image`, `server-image`);
 - `parity`, which needs every parallel job partition's results, runs only
   when the plan selects everything;
 - `Coverage gate (≥95% total, ≥90% per package)`, when the run records

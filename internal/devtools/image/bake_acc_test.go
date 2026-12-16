@@ -3,6 +3,7 @@ package image
 import (
 	"maps"
 	"os"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -99,6 +100,51 @@ func TestAccBakeFileDeclaresTheRunnerImages(t *testing.T) {
 		}
 		if labels := map[string]string{"io.infraweave.recipe": "", "org.opencontainers.image.revision": ""}; !maps.Equal(got.Labels, labels) {
 			t.Errorf("%s: labels %v; want %v", kind, got.Labels, labels)
+		}
+	}
+}
+
+// TestAccTargetsAreWhatBakePrints holds Targets, which reads the bake file
+// without Docker, to the real docker buildx bake --print: each target it
+// lists resolves under its name to its Dockerfile and context, and the
+// groups default, cover and runner resolve no target it does not list.
+func TestAccTargetsAreWhatBakePrints(t *testing.T) {
+	env := bakeEnvironment(t, BakeFile)
+	tools := DefaultTools(repofiles.Root(t))
+	targets, err := Targets(tools.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := make([]string, 0, len(targets))
+	for _, target := range targets {
+		listed = append(listed, target.Name)
+	}
+	def, err := Print(t.Context(), tools, env, listed...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range targets {
+		got, ok := def.Target[target.Name]
+		if !ok {
+			t.Errorf("bake resolves no target %s", target.Name)
+			continue
+		}
+		dockerfile, ok := strings.CutPrefix(got.Dockerfile, cwdPrefix)
+		if !ok {
+			dockerfile = path.Join(got.Context, got.Dockerfile)
+		}
+		if dockerfile != target.Dockerfile || got.Context != target.Context {
+			t.Errorf("%s: bake resolves dockerfile %s, context %s; Targets lists %s, %s",
+				target.Name, dockerfile, got.Context, target.Dockerfile, target.Context)
+		}
+	}
+	groups, err := Print(t.Context(), tools, env, "default", "cover", "runner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range slices.Sorted(maps.Keys(groups.Target)) {
+		if !slices.Contains(listed, name) {
+			t.Errorf("bake's groups resolve %s, which Targets does not list", name)
 		}
 	}
 }

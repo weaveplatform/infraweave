@@ -691,8 +691,10 @@ infraweave-lab matrix version-control-providers --hosting-environment local-mach
 Diffs the working tree, or `--head`, against the merge-base of `HEAD` and
 `origin/main`, or `--base`, and prints the parallel job partitions
 (`features.parallelJobPartitions`), the runner-local capability
-profiles (`capabilityProfiles`), the images, whether FIPS is selected and
-which Go jobs run (`tests`, `build`, `lint`, `workers`) and which checks
+profiles (`capabilityProfiles`), the images (`images`: `server`, `worker`
+and each `runner-<kind>`, with the runner image matrix in
+`runnerImages`), whether FIPS is selected and which Go jobs run
+(`tests`, `build`, `lint`) and which checks
 run: the workflow lint (`checks.workflows`), the reference check
 (`checks.reference`, `make verify-reference`) and the generated check
 (`checks.generated`, `make verify-generate`), each with its reasons.
@@ -737,19 +739,21 @@ The plan's JSON, schema 7, and the selection rules are in the
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
 | `--base` | `plan.base` | Revision to diff from. | any revision git resolves: a commit, a branch or a tag. One that does not resolve selects everything, with rule base. | the merge-base of HEAD and origin/main. | to plan against something other than main, such as a stacked branch's parent. |
-| `--explain` | none | Print the chain of reasons behind one entry instead of the plan. | a parallel job partition, such as core; a capability profile; an image; fips, for the FIPS shards; a Go job: tests, build, lint or workers; a check: check:workflows, check:reference or check:generated; or any other path, such as a feature file, for every entry a change to it selected. | none; the plan prints. | to learn why a change selects something. It is no setting, so no variable or file key sets it. |
-| `--format` | `plan.format` | Output format. | json prints the plan, schema 7, for CI to fan out from; text prints the same entries and reasons for a reader; github-output prints one name=value line per output the gate workflow's jobs read, for a GITHUB_OUTPUT file; github-summary prints the plan's table for a GITHUB_STEP_SUMMARY file. | json | text at a terminal, json in CI, the github formats in the workflow's plan job. |
+| `--explain` | none | Print the chain of reasons behind one entry instead of the plan. | a parallel job partition, such as core; a capability profile; an image; fips, for the FIPS shards; a Go job: tests, build or lint; a check: check:workflows, check:reference or check:generated; or any other path, such as a feature file, for every entry a change to it selected. | none; the plan prints. | to learn why a change selects something. It is no setting, so no variable or file key sets it. |
+| `--format` | `plan.format` | Output format. | json prints the plan, schema 8, for CI to fan out from; text prints the same entries and reasons for a reader; github-output prints one name=value line per output the gate workflow's jobs read, for a GITHUB_OUTPUT file; github-summary prints the plan's table for a GITHUB_STEP_SUMMARY file. | json | text at a terminal, json in CI, the github formats in the workflow's plan job. |
 | `--head` | `plan.head` | Commit to plan. go list reads the checked-out packages, so it must be HEAD. | a revision that resolves to the checked-out commit; any other selects everything, with rule head. | the working tree, uncommitted changes included. | in CI, so the plan names the commit it planned rather than worktree. |
 | `--head-ref` | `plan.head-ref` | Head branch of the pull request planned, which marks release-please's. | a branch name; one that starts release-please-- sets the plan's releasePullRequest and the output release-pull-request. It selects nothing. | $GITHUB_HEAD_REF, which GitHub Actions sets on a pull request. | to plan a release-please pull request outside its run. |
 | `--maps` | `plan.maps` | Directory holding the read map, reads.json. | a directory. A read map that does not load selects everything, with rule maps. Any other file in the directory is not read. | none; plan fetches the `selection-maps-<commit>` artifact with gh for the base, or the newest of its first parents that has one. | offline, in CI after downloading the artifact, or to try a read map you recorded. |
-| `--read` | `plan.read` | Plan file to render instead of planning. | the JSON file infraweave-lab plan printed, of schema 7. It cannot be combined with --base, --head, --maps or --explain, which plan. | none; plan plans the change. | to render a stored plan in another format, as CI does to write the outputs and the summary of the plan it just made. |
+| `--read` | `plan.read` | Plan file to render instead of planning. | the JSON file infraweave-lab plan printed, of schema 8. It cannot be combined with --base, --head, --maps or --explain, which plan. | none; plan plans the change. | to render a stored plan in another format, as CI does to write the outputs and the summary of the plan it just made. |
 
 `--format github-output` writes, in this order, `everything`, `maps` (the
 commit the read map was recorded at, or empty), `parallel-job-partitions`
 and `fips-parallel-job-partitions` (matrices, compact JSON), each matrix's `-any`
 boolean, `fips`, `capability-profiles` (the matrix `matrix capability-profiles
---plan` prints) and its `-any`, `deployed-server-journeys`, `runner-images`,
-`server-image`, `go-tests`, `go-build`, `go-lint`, `go-workers`,
+--plan` prints) and its `-any`, `deployed-server-journeys`, `runner-images`
+(the runner image matrix, with the keys `kind`, `tag`, `id` and `version`
+that `infraweave-image runner matrix` prints) and its `-any`,
+`server-image`, `worker-image`, `go-tests`, `go-build`, `go-lint`,
 `go-tests-mode` (`all`, `packages` or `none`), `go-tests-packages` (the
 package patterns, space-separated), `unit-systems` (the unit jobs'
 runner labels, a JSON list), `go-acceptance`, `workflows`, `reference`,

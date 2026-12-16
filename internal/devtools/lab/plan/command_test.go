@@ -53,7 +53,7 @@ func TestUnitPlanExplain(t *testing.T) {
 		"test/acceptance/features/kube/pods.feature": "  runs a gherkin feature scenario of changed test/acceptance/features/kube/pods.feature\n",
 		"local-machine/product-feature-acceptance": "capability-profile local-machine/product-feature-acceptance\n" +
 			"  the features' test binary links example.com/fixture/internal/base\n",
-		"server-image":    "image server-image\n  the server binary links example.com/fixture/internal/base\n",
+		"server":          "image server\n  the image's binary links example.com/fixture/internal/base\n",
 		"docs/diagrams/":  "go tests\n",
 		"tests":           "  package example.com/fixture/internal/docscheck reads docs/diagrams/flow.drawio.svg (recorded)\n",
 		"lint":            "go lint\n  changed internal/base/base.go\n",
@@ -118,7 +118,7 @@ func TestUnitPlanCommand(t *testing.T) {
 	maps := fixtureMaps(t)
 	out, err := runPlan(t, dir, "--base", base, "--maps", maps)
 	var p Plan
-	if err != nil || json.Unmarshal([]byte(out), &p) != nil || len(p.Images.Entries) != 1 || p.FIPS.Selected {
+	if err != nil || json.Unmarshal([]byte(out), &p) != nil || len(p.Images.Entries) != 2 || p.FIPS.Selected {
 		t.Errorf("plan (%v):\n%s", err, out)
 	}
 	if out, err := runPlan(t, dir, "--base", base, "--maps", maps, "--explain", "fips"); err != nil || out != "fips: not selected\n" {
