@@ -297,7 +297,7 @@ WORKERS_AWS_INPUTS --env managed-cloud-platform < inputs.json`.
 `budget-alerts/aws` needs the e-mail addresses in its `terraform.tfvars` (`notification_emails`), which stays out of the repository, and the dedicated account's `landing_zone_role_arn`. It writes no secret. `--check` also prints, per root, `<root>: applied` or `<root>: not applied (no state at <key>)`, so an unapplied root is visible; it reads the state bucket as the `infraweave-lab` profile.
 
 `budget-alerts/azure` needs the same kind of `terraform.tfvars`: `subscription_id`, the dedicated subscription's `landing-zone/azure` `subscription_id` output, and `notification_emails`; `monthly_limit` is set there too when the subscription bills in another currency. Before the apply, `az account show --subscription <subscription_id> --query name` must name the dedicated infraweave subscription: the root applies into whatever subscription it is given. It writes no secret. Azure has no daily budget grain, so this monthly budget and the reaper are the Azure backstop.
-`budget-alerts/gcp` needs `billing_account` (the billing account's ID), `project_id` and `project_number` from `landing-zone/gcp`'s outputs, and the notification addresses (`notification_emails`, at most five) in its `terraform.tfvars`. The budget is created in the billing account, so the maintainer applies it with `roles/billing.costsManager` on that account. It writes no secret.
+`budget-alerts/gcp` needs `billing_account` (the billing account's ID), `project_id`, `project_number` and `federation_project_number` from `landing-zone/gcp`'s outputs, so its one budget covers the test project and the credential federation project, and the notification addresses (`notification_emails`, at most five) in its `terraform.tfvars`. The budget is created in the billing account, so the maintainer applies it with `roles/billing.costsManager` on that account. It writes no secret.
 
 Each `kek` root creates the CI identity of `key-encryption-keys`, so the
 maintainer re-runs the three after they change, each with its
@@ -340,7 +340,8 @@ else.
 
 `reaper-identity/gcp` follows `dns/gcp`, `workers-identity/gcp`,
 `objectstore/gcp` and `kek/gcp`. Its `terraform.tfvars` takes
-`project_id` and `project_number`, `landing-zone/gcp`'s outputs;
+`project_id` and `project_number`, and `federation_project_id` and
+`federation_project_number`, `landing-zone/gcp`'s outputs;
 `lab_dns_managed_zone`, `dns/gcp`'s `dns_managed_zone`; and
 `protected_bucket_names`, a list holding `objectstore/gcp`'s `bucket`.
 The maintainer applies it as a project owner:

@@ -451,6 +451,14 @@ func TestUnitPresentDescribesEachUnlabelledKindByItsID(t *testing.T) {
 			"container:node-pool", base + "/locations/" + where + "/clusters/lab-cluster/nodePools/workers",
 			"gcloud container node-pools describe workers --project " + project + " --cluster lab-cluster --location " + where + " --format=json",
 		},
+		{
+			"workload-identity-pool", base + "/locations/global/workloadIdentityPools/iwfed-0123456789",
+			"gcloud iam workload-identity-pools describe iwfed-0123456789 --location global --project " + project + " --format=json",
+		},
+		{
+			"service-account", base + "/serviceAccounts/iwfed-0123456789-token@" + project + ".iam.gserviceaccount.com",
+			"gcloud iam service-accounts describe iwfed-0123456789-token@" + project + ".iam.gserviceaccount.com --project " + project + " --format=json",
+		},
 	}
 	if got := make([]string, 0, len(tests)); len(tests) != len(gcp.Unlabelled) {
 		t.Fatalf("the sub-tests cover %v, Unlabelled is %v", got, gcp.Unlabelled)
@@ -486,6 +494,22 @@ func TestUnitPresentDescribesEachUnlabelledKindByItsID(t *testing.T) {
 	}
 }
 
+// Google keeps a deleted workload identity pool for 30 days, and a describe
+// answers it then in its DELETED state.
+func TestUnitPresentReadsADeletedIdentityPoolAsAbsent(t *testing.T) {
+	r := provider.Resource{Kind: "workload-identity-pool", ID: "projects/" + project + "/locations/global/workloadIdentityPools/iwfed-0123456789"}
+	for state, want := range map[string]bool{"DELETED": false, "ACTIVE": true} {
+		p, _ := adapter(t, answer("workload-identity-pools describe", map[string]string{"name": "x", "state": state}))
+		if here, err := p.Present(t.Context(), ids, r); err != nil || here != want {
+			t.Errorf("Present of a pool %s = %t, %v; want %t", state, here, err, want)
+		}
+	}
+	p, _ := adapter(t, providertest.Rule{CLI: "gcloud", Match: []string{"workload-identity-pools describe"}, Stdout: "not json"})
+	if _, err := p.Present(t.Context(), ids, r); !errors.Is(err, provider.ErrUnavailable) {
+		t.Errorf("Present on an unreadable answer = %v, want ErrUnavailable", err)
+	}
+}
+
 func TestUnitPresentRefusesAnIDItCannotTrust(t *testing.T) {
 	base := "projects/" + project
 	p, _ := adapter(t)
@@ -498,6 +522,16 @@ func TestUnitPresentRefusesAnIDItCannotTrust(t *testing.T) {
 		"not under projects":   {Kind: "compute:network", ID: "folders/" + project + "/global/networks/n"},
 		"a malformed pool":     {Kind: "container:node-pool", ID: base + "/locations/" + where + "/clusters/c/nodePools/"},
 		"a missing cluster ID": {Kind: "container:node-pool", ID: base + "/locations/" + where + "/clusters//nodePools/p"},
+		"a regional identity pool": {
+			Kind: "workload-identity-pool", ID: base + "/locations/" + where + "/workloadIdentityPools/iwfed-0123456789",
+		},
+		"another project's identity pool": {
+			Kind: "workload-identity-pool", ID: "projects/another-project/locations/global/workloadIdentityPools/iwfed-0123456789",
+		},
+		"a flag as an identity pool":  {Kind: "workload-identity-pool", ID: base + "/locations/global/workloadIdentityPools/--evil"},
+		"another project's account":   {Kind: "service-account", ID: base + "/serviceAccounts/a-name@another-project.iam.gserviceaccount.com"},
+		"an account that is no email": {Kind: "service-account", ID: base + "/serviceAccounts/--evil"},
+		"an account of no project":    {Kind: "service-account", ID: "projects/another-project/serviceAccounts/a-name@" + project + ".iam.gserviceaccount.com"},
 	} {
 		if _, err := p.Present(t.Context(), ids, r); !errors.Is(err, gcp.ErrMalformed) {
 			t.Errorf("Present of %s = %v, want ErrMalformed", name, err)

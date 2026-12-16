@@ -57,8 +57,8 @@ account, then in each of the three clouds' dedicated accounts the worker
 pool and the relying parties: roles and their trust of the deployment's
 issuer, the hosting environment's server identity and all three pools'
 identities, and one readable value per role, so each run proves which
-role it holds. The `aws` and `azure` relying-party roots are built, below;
-the `gcp` root is not, and no run applies any of them yet. The one-time roots
+role it holds. The `aws`, `azure` and `gcp` relying-party roots are built,
+below, and no run applies any of them yet. The one-time roots
 and their secrets come from [bootstrap](bootstrap.md). Everything
 [`cross-cloud-workers`](cross-cloud-workers.md#provisioned-test-infrastructure-and-prerequisites)
 needs applies. No cloud is optional.
@@ -124,6 +124,42 @@ assignments first. The unit tests
 in `internal/devtools/lab/relyingparty` evaluate the root, write out every
 subject and match each credential as Entra does.
 
+### Relying parties on `gcp`
+
+[`test/terraform/cloud/credential-federation/gcp`](../../test/terraform/cloud/credential-federation/gcp/README.md)
+creates, in the federation project, one workload identity pool, `iwfed-<short ID>`,
+with a provider per issuer a run's credential comes from, two service
+accounts, and one bucket per relying party, each holding one object of 32
+random bytes as hex. A run exchanges its token at the Security Token Service
+through a provider, then reads the object as the federated principal or as
+a service account it impersonates. Each refusal is its granting twin with
+one value changed:
+
+| Credential issuing path | Granted | Refused |
+|---|---|---|
+| `infraweave-issued-oidc-token` | `token-impersonated`: the `deployment` provider admits the issuer's tokens in the run space, and `fed-gcp-token`'s runs impersonate the token service account; `token-direct`: the same runs read as their federated principal | `token-other-space`: the provider for the space `other-<short ID>`, which no run is in, so the exchange is refused |
+| `server-assumed-cloud-role` | `server`: granted at run time to `fed-gcp-server`'s dedicated service account | `server-ungranted`: never granted, so Cloud Storage refuses the read |
+| `worker-assumed-cloud-role` | `worker-aws`, `worker-azure`, `worker-gcp`: each attached pool's provider admits only its launcher's identity, which impersonates the worker service account | `worker-untrusted`: Google's issuer with a subject no launcher has, so every pool's exchange is refused |
+
+Its `relying_parties` output carries per relying party the path, `expect`,
+the `grant`, the principal (the provider, the service account and, on the
+worker path, the audience the launcher requests; or the project and bucket a
+step grants), the object's URL and its content's SHA-256, never the content.
+Its `inventory` output lists the buckets, the pool and the service accounts.
+Google IAM cannot hold a grant on workload identity pools or service
+accounts to names, so the right to create them in a project reaches every
+one there. The root therefore applies into a federation project of its
+own, which `landing-zone/gcp` creates beside the test project and where no
+CI, reaper or key-encryption identity lives; `workers-identity/gcp`'s CI
+service account administers pools, service accounts and buckets there and
+nowhere else, and applies and destroys the root. The
+[reaper](provisioned-test-infrastructure.md#what-the-reaper-deletes-on-gcp)
+searches the federation project too, and finds an orphaned run's buckets
+by their owner label and the pool and the service accounts by their
+`iwfed-<short ID>` IDs. The unit tests in
+`internal/devtools/lab/relyingparty` evaluate the root, exchange each token
+as the Security Token Service does and decide each read as IAM does.
+
 ## Entry point
 
 ```sh
@@ -147,9 +183,11 @@ everything in the run space.
 
 The run's journal: exact revisions and image digests, Cucumber counts
 with every step passing, the cloud's audit records of each assumed
-session (CloudTrail on `aws`; the `azure` and `gcp` tickets choose their
-sources), and the post-destroy inventory. Account and tenant IDs are
-redacted.
+session (CloudTrail on `aws`; on `gcp` the Data Access audit logs of the
+Security Token Service, IAM Credentials and Cloud Storage, which
+`landing-zone/gcp` turns on in the federation project; the `azure` ticket
+chooses its source), and the post-destroy inventory. Account and tenant
+IDs are redacted.
 
 The coverage the run copies out of the server's containers and the
 workers' Pods before destroying them merges into `main`'s coverage

@@ -294,3 +294,107 @@ output "o" {
 		t.Errorf("the length of a number = %v, want ErrRoot naming local.n", err)
 	}
 }
+
+func TestUnitEvaluateReplacesAndConvertsAsTerraformDoes(t *testing.T) {
+	t.Parallel()
+	r, err := relyingparty.LoadFS(root(`
+output "o" {
+  value = [
+    replace(lower("IO.Infraweave.Lab"), "/[^a-z0-9_-]/", "_"),
+    replace("a.b.c", ".", "-"),
+    replace("/", "/", "x"),
+    replace("aXbXc", "/(X)/", "<$1>"),
+    length(toset(["a", "b", "a"])),
+  ]
+}
+`, party(`"n"`, `"arn"`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := r.Evaluate(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := cty.TupleVal([]cty.Value{
+		cty.StringVal("io_infraweave_lab"), cty.StringVal("a-b-c"), cty.StringVal("x"), cty.StringVal("a<X>b<X>c"), cty.NumberIntVal(2),
+	})
+	if got := e.Outputs["o"]; !got.RawEquals(want) {
+		t.Errorf("o = %#v, want %#v", got, want)
+	}
+	r, err = relyingparty.LoadFS(root(`locals { bad = replace("a", "/(/", "b") }`, party(`"n"`, `"arn"`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Evaluate(nil); !errors.Is(err, relyingparty.ErrRoot) || !strings.Contains(err.Error(), "local.bad") {
+		t.Errorf("a replace of a bad pattern = %v, want ErrRoot naming local.bad", err)
+	}
+}
+
+func TestUnitEvaluateAnswersTheNestedBlocksOfAnInstance(t *testing.T) {
+	t.Parallel()
+	r, err := relyingparty.LoadFS(root(`
+resource "test_provider" "p" {
+  for_each = { a = "https://a.test" }
+  name     = each.key
+  oidc {
+    issuer_uri        = each.value
+    allowed_audiences = [each.key]
+  }
+  oidc {
+    issuer_uri = "second"
+  }
+  lifecycle {
+    ignore_changes = [name]
+  }
+}
+`, party(`"n"`, `"arn"`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := r.Evaluate(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := e.Instances("test_provider")[0]
+	oidc := in.Blocks["oidc"]
+	if len(oidc) != 2 || oidc[0]["issuer_uri"].AsString() != "https://a.test" || oidc[1]["issuer_uri"].AsString() != "second" ||
+		!oidc[0]["allowed_audiences"].RawEquals(cty.TupleVal([]cty.Value{cty.StringVal("a")})) {
+		t.Errorf("the oidc blocks = %#v", oidc)
+	}
+	if _, ok := in.Blocks["lifecycle"]; ok || len(in.Blocks) != 1 {
+		t.Errorf("the blocks = %v, want only oidc", in.Blocks)
+	}
+	r, err = relyingparty.LoadFS(root(`resource "t" "r" {
+  oidc {
+    issuer_uri = var.absent
+  }
+}`, party(`"n"`, `"arn"`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Evaluate(nil); !errors.Is(err, relyingparty.ErrRoot) || !strings.Contains(err.Error(), "t.r.oidc.issuer_uri") {
+		t.Errorf("a nested attribute that does not evaluate = %v, want ErrRoot naming t.r.oidc.issuer_uri", err)
+	}
+}
+
+func TestUnitEvaluateReadsAGCPPrincipal(t *testing.T) {
+	t.Parallel()
+	gcp := strings.Replace(party(`"n"`, `"arn"`), `principal = { role_arn = "arn", region = "r", external_id = null }`,
+		`principal = { workload_identity_provider = "p", service_account = "s", audience = "a", project = "j", bucket = "b" }`, 1)
+	r, err := relyingparty.LoadFS(root(gcp))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := r.Evaluate(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := relyingparty.Principal{
+		WorkloadIdentityProvider: "p", ServiceAccount: "s", Audience: "a", Project: "j", Bucket: "b",
+		Attributes: []string{"audience", "bucket", "project", "service_account", "workload_identity_provider"},
+	}
+	if got := e.RelyingParties[0].Principal; !slices.Equal(got.Attributes, want.Attributes) || got.WorkloadIdentityProvider != "p" ||
+		got.ServiceAccount != "s" || got.Audience != "a" || got.Project != "j" || got.Bucket != "b" {
+		t.Errorf("the principal = %+v, want %+v", got, want)
+	}
+}

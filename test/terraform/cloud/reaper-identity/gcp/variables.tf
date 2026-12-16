@@ -63,3 +63,23 @@ variable "protected_key_ring" {
   type        = string
   default     = "infraweave-ci"
 }
+
+variable "federation_project_id" {
+  description = "The project of the credential federation relying parties, which the reaper reads and cleans too: landing-zone/gcp's federation_project_id output."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.federation_project_id)) && var.federation_project_id != var.project_id
+    error_message = "federation_project_id must be a project ID other than project_id."
+  }
+}
+
+variable "federation_project_number" {
+  description = "The federation project's number, which the reaper's identifiers name: landing-zone/gcp's federation_project_number output."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.federation_project_number))
+    error_message = "federation_project_number must be the project's numeric ID."
+  }
+}
