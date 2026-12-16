@@ -1243,6 +1243,8 @@ jobs:
           cache: false
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Read the pinned Terraform release
