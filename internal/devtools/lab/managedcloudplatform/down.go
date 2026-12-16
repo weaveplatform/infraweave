@@ -1,0 +1,672 @@
+package managedcloudplatform
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/stages"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+)
+
+// ReadbackInterval is the wait between two readbacks of a cloud or of a
+// resource outside the clouds. AWS's tag search lists a deleted resource
+// for minutes, so the readback asks again rather than trusting one
+// answer, and a shorter interval only spends API calls on the lag.
+const ReadbackInterval = 15 * time.Second
+
+// The statuses a teardown writes into a cloud's setup record. Removed is
+// a setup whose objects were read back as gone; AbandonedWithCluster is
+// one whose removal could not be verified, which went with its cluster
+// because the cleanup was told to abandon it.
+const (
+	SetupRemoved              = "removed"
+	SetupAbandonedWithCluster = "abandoned-with-cluster"
+)
+
+// The ways a teardown's offboarding ends, which cleanup.json records as
+// the platform's offboarding. Unreachable and failed fail the cleanup.
+const (
+	Offboarded        = "offboarded"
+	NeverOnboarded    = "never-onboarded"
+	Unreachable       = "unreachable"
+	SkippedResumed    = "skipped-resumed"
+	OffboardingFailed = "failed"
+)
+
+// The outcomes a readback records for a resource. Borrowed is a resource
+// the run uses and does not own, which is neither destroyed nor counted;
+// unknown is an answer that could not be read, which never passes.
+const (
+	Absent   = "absent"
+	Present  = "present"
+	Borrowed = "borrowed"
+	Unknown  = "unknown"
+)
+
+var (
+	// ErrCleanup is returned by Down for a cleanup that did not verify
+	// that nothing the run owns remains.
+	ErrCleanup = errors.New("the managed cloud platform cleanup could not verify absence")
+	// ErrNoRunState is returned by Down without a run-state store, which
+	// every stage's backend and saved state come from.
+	ErrNoRunState = errors.New("no run-state store is configured")
+)
+
+// DownOptions change what Down does. Down from a run directory takes none;
+// a cleanup from a fresh process sets Resumed, and the reaper, which
+// nobody retries after, sets AbandonSetup.
+type DownOptions struct {
+	// Resumed skips offboarding, which signs in through the runner's Dex,
+	// whose tunnel ended with the process that opened it; the hosting
+	// deployment's destroy removes the organizations' database anyway. A
+	// journal that Resume rebuilt is resumed without it.
+	Resumed bool
+	// AbandonSetup destroys a worker cluster whose setup removal cannot be
+	// verified, recording the setup as abandoned with its cluster.
+	AbandonSetup bool
+}
+
+// CloudCleanup is one cloud's part of cleanup.json: what became of each of
+// its stages, its setup and its readback.
+type CloudCleanup struct {
+	Stages   map[string]terraform.Destroyed `json:"stages"`
+	Setup    *SetupCleanup                  `json:"setup,omitempty"`
+	Readback *Readback                      `json:"readback,omitempty"`
+	Passed   bool                           `json:"passed"`
+	Error    string                         `json:"error,omitempty"`
+}
+
+// SetupCleanup is what became of a cloud's setup: none, removed or
+// abandoned-with-cluster, and what it held.
+type SetupCleanup struct {
+	State          string `json:"state"`
+	Namespace      string `json:"namespace,omitempty"`
+	NamespaceOwned bool   `json:"namespaceOwned,omitempty"`
+	Secrets        int    `json:"secrets,omitempty"`
+	Error          string `json:"error,omitempty"`
+}
+
+// Readback is a cloud's last readback: each check, each journalled
+// inventory entry's outcome, whether every check read absent and, when
+// not, why.
+type Readback struct {
+	Checks    []Check            `json:"checks"`
+	Inventory []InventoryOutcome `json:"inventory"`
+	Passed    bool               `json:"passed"`
+	Reason    string             `json:"reason,omitempty"`
+}
+
+// Check is one check of a readback: the owner search, the cluster, the
+// resources of kinds no owner search lists, or the readback itself when
+// it could not be read.
+type Check struct {
+	Check     string `json:"check"`
+	Outcome   string `json:"outcome"`
+	Remaining int    `json:"remaining,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+// InventoryOutcome is one journalled inventory entry as a readback found
+// it.
+type InventoryOutcome struct {
+	Kind      string `json:"kind"`
+	ID        string `json:"id"`
+	Owned     bool   `json:"owned"`
+	Lifecycle string `json:"lifecycle"`
+	Outcome   string `json:"outcome"`
+}
+
+// Down removes everything the run in r.Directory owns, with no options.
+func (p *Platform) Down(ctx context.Context, r testinfrastructure.Run) (journal.Cleanup, error) {
+	return p.DownWith(ctx, r, DownOptions{})
+}
+
+// DownWith removes everything the run in r.Directory owns and reads it
+// back, within one deadline of the journal's cleanup bound, in this
+// order: the stages of roles outside the four a run applies, last applied
+// first; each worker pool cloud, at most the bound's parallelism at once,
+// its pool deployment, setup and cluster and then its readback; the
+// platform's offboarding, its hosting deployment and the hosting cloud's
+// readback; what the run owns outside the clouds; and the runner's
+// identity provider and services. Each failure is recorded and the rest
+// still run. Only a cleanup that passed removes the run's private files
+// and its run state. It always writes cleanup.json, and returns an error
+// wrapping ErrCleanup when the cleanup did not pass.
+func (p *Platform) DownWith(ctx context.Context, r testinfrastructure.Run, o DownOptions) (journal.Cleanup, error) {
+	t, err := p.openTeardown(ctx, r, o)
+	if err != nil {
+		c := journal.Cleanup{Owner: r.Owner, Error: err.Error()}
+		return c, writeCleanup(r.Directory, &c, err)
+	}
+	c, err := t.run(ctx)
+	if err != nil {
+		c.Error = t.e.Redactor.Scrub(err.Error())
+		err = fmt.Errorf("%w: %w", ErrCleanup, err)
+	}
+	return c, writeCleanup(r.Directory, &c, err)
+}
+
+// writeCleanup writes c as the run's cleanup.json, passed exactly when err
+// is nil, and returns err with any failure to write it.
+func writeCleanup(directory string, c *journal.Cleanup, err error) error {
+	c.Passed = err == nil
+	if err != nil && !errors.Is(err, ErrCleanup) {
+		err = fmt.Errorf("%w: %w", ErrCleanup, err)
+	}
+	if werr := journal.WriteJSON(filepath.Join(directory, journal.CleanupFile), c); werr != nil {
+		c.Passed = false
+		return errors.Join(err, fmt.Errorf("%w: cleanup record: %w", ErrCleanup, werr))
+	}
+	return err
+}
+
+// teardown is one Down: the run's journal and the engine its stages are
+// destroyed through, and what it found so far.
+type teardown struct {
+	p        *Platform
+	r        testinfrastructure.Run
+	o        DownOptions
+	j        *journal.Journal
+	d        *journal.Deployment
+	e        *stages.Engine
+	m        *capabilityprofile.ManagedCloudPlatform
+	owner    string
+	resumed  bool
+	deadline time.Time
+	// externals are the readers of what the run owns outside the clouds,
+	// by kind.
+	externals map[string]External
+
+	mu     sync.Mutex
+	clouds map[string]*CloudCleanup
+	// refused holds each entry outside the clouds that this process never
+	// saw present before its stage was to be destroyed, and why.
+	refused map[string]string
+}
+
+// openTeardown reads the journal in r.Directory, refuses one of another
+// kind or owner, and builds the engine the teardown destroys through, its
+// deadline the journal's cleanup bound from now. A journal without a
+// bound or parallelism takes the hosting environment's.
+func (p *Platform) openTeardown(ctx context.Context, r testinfrastructure.Run, o DownOptions) (*teardown, error) {
+	j, err := journal.Open(r.Directory)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCleanup, err)
+	}
+	d := j.Value()
+	if d.Kind != journal.KindManagedCloudPlatform {
+		return nil, fmt.Errorf("%w: the journal is of kind %q, not %s", ErrCleanup, d.Kind, journal.KindManagedCloudPlatform)
+	}
+	if r.Owner != "" && r.Owner != d.Owner {
+		return nil, fmt.Errorf("%w: %w: the journal names owner %s, not %s", ErrCleanup, terraform.ErrOwner, d.Owner, r.Owner)
+	}
+	if p.RunState == nil {
+		return nil, fmt.Errorf("%w: %w", ErrCleanup, ErrNoRunState)
+	}
+	m, err := p.managedCloudPlatform(d.HostingEnvironment)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCleanup, err)
+	}
+	b := m.Bounds
+	if d.CleanupSeconds > 0 {
+		b.CleanupSeconds = d.CleanupSeconds
+	}
+	if d.Parallelism > 0 {
+		b.Parallelism = d.Parallelism
+	}
+	if b.CleanupSeconds <= 0 {
+		return nil, fmt.Errorf("%w: neither the journal nor %s names a cleanup bound", ErrCleanup, d.HostingEnvironment)
+	}
+	redactor := d.Redactor()
+	if s, err := readSecrets(r.Directory); err == nil {
+		s.redact(redactor)
+	}
+	var providers []provider.Provider
+	for _, cloud := range slices.Sorted(maps.Keys(d.Clouds)) {
+		if pr, err := p.providers().Lookup(cloud); err == nil {
+			providers = append(providers, pr)
+		}
+	}
+	store := p.RunState
+	t := &teardown{
+		p: p, r: r, o: o, j: j, d: d, m: m, owner: d.Owner, resumed: o.Resumed || d.Resumed,
+		deadline: time.Now().Add(time.Duration(b.CleanupSeconds) * time.Second),
+		e: &stages.Engine{
+			Terraform: p.terraformPath(), Root: p.Root, Directory: r.Directory, Processes: command.NewProcesses(p.commands()),
+			Journal: j, Providers: providers, Bounds: b, Progress: r.Progress, Redactor: redactor, Store: store,
+		},
+		externals: map[string]External{}, clouds: map[string]*CloudCleanup{}, refused: map[string]string{},
+	}
+	for _, x := range p.externals() {
+		t.externals[x.Kind()] = x
+	}
+	for cloud := range d.Clouds {
+		t.clouds[cloud] = &CloudCleanup{Stages: map[string]terraform.Destroyed{}}
+	}
+	return t, nil
+}
+
+// run is the teardown in its order; see DownWith.
+func (t *teardown) run(ctx context.Context) (journal.Cleanup, error) {
+	c := journal.Cleanup{Owner: t.owner}
+	t.line(t.d.HostingEnvironment, "cleanup: "+strings.Join(slices.Sorted(maps.Keys(t.d.Clouds)), ", ")+
+		" within "+evidence.Duration(time.Until(t.deadline)))
+	all, unresolved := t.stages()
+	if err := t.checkOwners(ctx, all); err != nil {
+		return c, err
+	}
+	// The journal is mirrored only once its owner is verified: a forged
+	// owner never gets a run state.
+	if err := t.j.Mirror(func(data []byte) error {
+		return t.p.RunState.Put(context.WithoutCancel(ctx), runstate.JournalKey(t.owner), data) //nolint:wrapcheck // the journal names its mirror
+	}); err != nil {
+		return c, err //nolint:wrapcheck // the journal names its mirror
+	}
+	errs := []error{unresolved, t.destroyAdded(ctx, all)}
+	errs = append(errs, stages.Each(ctx, t.e.Bounds.Parallelism, t.m.WorkerPoolClouds, t.workerCloud))
+	platform, err := t.hosting(ctx)
+	c.Platform = platform
+	errs = append(errs, err)
+	externals, err := t.readExternals(ctx)
+	c.Externals = externals
+	errs = append(errs, err)
+	runner, err := t.runner(ctx)
+	c.Runner = runner
+	errs = append(errs, err)
+	c.Clouds = map[string]json.RawMessage{}
+	for cloud, cc := range t.clouds {
+		cc.Passed = cc.Error == ""
+		raw, merr := json.Marshal(cc)
+		errs = append(errs, merr)
+		c.Clouds[cloud] = raw
+	}
+	err = errors.Join(errs...)
+	if err != nil {
+		return c, err
+	}
+	if err := t.removePrivate(all); err != nil {
+		return c, err
+	}
+	c.PrivateInputsRemoved = true
+	if err := t.p.RunState.Delete(context.WithoutCancel(ctx), t.owner); err != nil {
+		return c, fmt.Errorf("delete the run state: %w", err)
+	}
+	return c, nil
+}
+
+func (t *teardown) line(where, message string) {
+	if t.r.Progress != nil {
+		t.r.Progress.Line(where, message)
+	}
+}
+
+// cleanup is cloud's record, made on first use.
+func (t *teardown) cleanup(cloud string) *CloudCleanup {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	cc, ok := t.clouds[cloud]
+	if !ok {
+		cc = &CloudCleanup{Stages: map[string]terraform.Destroyed{}}
+		t.clouds[cloud] = cc
+	}
+	return cc
+}
+
+// fail records err as cloud's failure, after any it already has.
+func (t *teardown) fail(cloud string, err error) {
+	if err == nil {
+		return
+	}
+	cc := t.cleanup(cloud)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	message := t.e.Redactor.Scrub(err.Error())
+	if cc.Error != "" {
+		message = cc.Error + "; " + message
+	}
+	cc.Error = message
+}
+
+// failed reports whether cloud has a failure recorded.
+func (t *teardown) failed(cloud string) bool {
+	cc := t.cleanup(cloud)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return cc.Error != ""
+}
+
+// status is the journal's status of the stage of role under cloud, empty
+// for a stage it does not name.
+func (t *teardown) status(cloud string, role capabilityprofile.RootRole) string {
+	entry := t.d.Clouds[cloud]
+	if entry == nil {
+		return ""
+	}
+	return entry.Stages[string(role)]
+}
+
+// remaining is the time left before the deadline, failing once it passed.
+func (t *teardown) remaining() (time.Duration, error) {
+	left := time.Until(t.deadline)
+	if left <= 0 {
+		return 0, fmt.Errorf("%w: the cleanup bound passed", ErrCleanup)
+	}
+	return left, nil
+}
+
+// destroy destroys st, a stage the journal names under cloud, within the
+// time left, recording its outcome under cloud; a state that is not
+// empty after the destroy fails it. A stage the journal does not name
+// was never created, and is skipped.
+func (t *teardown) destroy(ctx context.Context, cloud string, st stages.Stage, before func(context.Context) error) error {
+	status := t.status(cloud, st.Role)
+	if status == "" {
+		return nil
+	}
+	bound, err := t.remaining()
+	if err != nil {
+		return fmt.Errorf("%s %s: %w", cloud, st.Role, err)
+	}
+	got, err := t.e.Destroy(ctx, st, stages.Destroy{Bound: bound, Pending: status == stages.StatusPending, Before: before})
+	if err != nil {
+		return err //nolint:wrapcheck // the engine names the stage
+	}
+	cc := t.cleanup(cloud)
+	t.mu.Lock()
+	cc.Stages[string(st.Role)] = got
+	t.mu.Unlock()
+	if !got.EmptyState {
+		return fmt.Errorf("%w: %s %s: the state is not empty after the destroy", ErrCleanup, cloud, st.Role)
+	}
+	return nil
+}
+
+// planned is one stage a teardown destroys, under the journal's cloud
+// entry, at the index of its root in the environment's apply order.
+type planned struct {
+	cloud string
+	stage stages.Stage
+	order int
+	added bool
+}
+
+// stages are every stage the journal names, but the runner's services,
+// which run on the runner and keep no store copy: each worker pool
+// cloud's, the hosting deployment and each of a role outside the four a
+// run applies, whose root is the environment's root of that role for the
+// cloud or for no cloud. A role the environment has no root for cannot be
+// destroyed, and fails its cloud.
+func (t *teardown) stages() ([]planned, error) {
+	var out []planned
+	var errs []error
+	for _, cloud := range slices.Sorted(maps.Keys(t.d.Clouds)) {
+		for _, name := range slices.Sorted(maps.Keys(t.d.Clouds[cloud].Stages)) {
+			role := capabilityprofile.RootRole(name)
+			if role == capabilityprofile.RootRunnerServices {
+				continue
+			}
+			added := !slices.Contains(capabilityprofile.RootRoles, role)
+			rootOf := func(c string) int {
+				return slices.IndexFunc(t.m.Roots, func(r capabilityprofile.Root) bool { return r.Role == role && r.WorkerPoolCloud == c })
+			}
+			i := rootOf(cloud)
+			if role == capabilityprofile.RootHostingDeployment || added && i < 0 {
+				i = rootOf("")
+			}
+			if i < 0 {
+				err := fmt.Errorf("%w: %s has no %s root for %s", ErrCleanup, t.d.HostingEnvironment, role, cloud)
+				t.fail(cloud, err)
+				errs = append(errs, err)
+				continue
+			}
+			root := t.m.Roots[i]
+			st := stages.Stage{Cloud: cloud, Role: role, Root: root.Path}
+			if role == capabilityprofile.RootHostingDeployment {
+				st.Cloud = ""
+			}
+			out = append(out, planned{cloud: cloud, stage: st, order: i, added: added})
+		}
+	}
+	return out, errors.Join(errs...)
+}
+
+// checkOwners refuses the whole teardown before anything is destroyed
+// when any stage's state or variables name another owner than the
+// journal's. Other failures are left to each stage's destroy, which
+// meets them again and records them under its cloud.
+func (t *teardown) checkOwners(ctx context.Context, all []planned) error {
+	var errs []error
+	for _, s := range all {
+		if err := t.e.Check(ctx, s.stage); errors.Is(err, terraform.ErrOwner) {
+			t.fail(s.cloud, err)
+			errs = append(errs, err)
+		}
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("refusing every destroy: %w", errors.Join(errs...))
+	}
+	return nil
+}
+
+// destroyAdded destroys the stages of roles outside the four a run
+// applies, last applied first, each only once every resource outside
+// the clouds its cloud journals was seen present.
+func (t *teardown) destroyAdded(ctx context.Context, all []planned) error {
+	added := slices.DeleteFunc(slices.Clone(all), func(s planned) bool { return !s.added })
+	slices.SortStableFunc(added, func(a, b planned) int { return cmp.Compare(b.order, a.order) })
+	var errs []error
+	for _, s := range added {
+		if err := t.destroy(ctx, s.cloud, s.stage, t.seenPresent(s.cloud)); err != nil {
+			t.fail(s.cloud, err)
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// workerCloud tears one worker pool cloud down: its pool deployment, the
+// setup between it and the cluster, the cluster, and then, unless it is
+// the hosting cloud, whose readback waits for the hosting deployment, its
+// readback. A step that fails stops the cloud, and its readback.
+func (t *teardown) workerCloud(ctx context.Context, cloud string) error {
+	if t.d.Clouds[cloud] == nil {
+		return nil
+	}
+	err := t.workers(ctx, cloud)
+	if err == nil && cloud != t.d.HostingEnvironment {
+		err = t.readCloudBack(ctx, cloud)
+	}
+	t.fail(cloud, err)
+	return err
+}
+
+func (t *teardown) workers(ctx context.Context, cloud string) error {
+	clusterStage, poolStage, err := t.p.workerStages(t.d.HostingEnvironment, cloud)
+	if err != nil {
+		if t.status(cloud, capabilityprofile.RootWorkerCluster) == "" && t.status(cloud, capabilityprofile.RootWorkerPoolDeployment) == "" {
+			return nil
+		}
+		return err
+	}
+	if err := t.destroy(ctx, cloud, poolStage, nil); err != nil {
+		return err
+	}
+	if err := t.removeSetup(ctx, cloud); err != nil {
+		if !t.o.AbandonSetup {
+			return fmt.Errorf("%w; the cluster is kept so a retry can remove what the setup's objects own", err)
+		}
+		cc := t.cleanup(cloud)
+		t.mu.Lock()
+		cc.Setup = &SetupCleanup{State: SetupAbandonedWithCluster, Error: t.e.Redactor.Scrub(err.Error())}
+		t.mu.Unlock()
+		if jerr := t.recordSetupStatus(cloud, SetupAbandonedWithCluster); jerr != nil {
+			return jerr
+		}
+		t.line(cloud, "setup: removal not verified; abandoned with the cluster")
+	}
+	return t.destroy(ctx, cloud, clusterStage, nil)
+}
+
+// hosting offboards the platform's organizations, destroys the hosting
+// deployment and reads the hosting cloud back, unless that cloud already
+// failed. A failed offboarding still destroys the hosting deployment, and
+// fails the cleanup.
+func (t *teardown) hosting(ctx context.Context) (*journal.Cleanup, error) {
+	cloud := t.d.HostingEnvironment
+	pc := &journal.Cleanup{Owner: t.owner}
+	offboarded := t.offboard(ctx, pc)
+	st, err := t.p.hostingStage(cloud)
+	if err == nil {
+		err = t.destroy(ctx, cloud, st, nil)
+	}
+	if err == nil && !t.failed(cloud) {
+		err = t.readCloudBack(ctx, cloud)
+	}
+	t.fail(cloud, err)
+	pc.Passed = offboarded == nil
+	if offboarded != nil {
+		pc.Error = t.e.Redactor.Scrub(offboarded.Error())
+	}
+	return pc, errors.Join(offboarded, err)
+}
+
+// offboard removes what onboarding created, as far as the journal's
+// record goes, and records how it ended in pc. It needs the platform's
+// output and the run's secrets; a record without them is unreachable.
+// A resumed cleanup skips it, and a record already offboarded is done.
+func (t *teardown) offboard(ctx context.Context, pc *journal.Cleanup) error {
+	cloud := t.d.HostingEnvironment
+	entry := t.d.Clouds[cloud]
+	switch {
+	case t.resumed:
+		pc.Offboarding = SkippedResumed
+		return nil
+	case entry == nil || len(entry.Onboarding) == 0:
+		pc.Offboarding = NeverOnboarded
+		return nil
+	}
+	var record onboard.Record
+	if err := json.Unmarshal(entry.Onboarding, &record); err != nil {
+		pc.Offboarding = OffboardingFailed
+		return fmt.Errorf("%w: offboarding: the journal's onboarding record: %w", ErrCleanup, err)
+	}
+	if record.Status == Offboarded {
+		pc.Offboarding = Offboarded
+		return nil
+	}
+	var out PlatformOutput
+	_ = json.Unmarshal(entry.Platform, &out)
+	s, err := readSecrets(t.r.Directory)
+	if out.PublicURL == "" || err != nil {
+		pc.Offboarding = Unreachable
+		return fmt.Errorf("%w: offboarding: the run has an onboarding record but not its platform output and secrets", ErrCleanup)
+	}
+	t.line(cloud, "offboarding: keys and organizations")
+	c := onboard.Config{
+		Platform: onboard.Platform{PublicURL: out.PublicURL, Issuer: t.d.Issuer},
+		Secrets:  s.onboarding(),
+		Progress: func(step string) { t.line(cloud, "offboarding: "+step) },
+	}
+	if _, err := t.p.onboarder().Offboard(ctx, c, record); err != nil {
+		pc.Offboarding = OffboardingFailed
+		return fmt.Errorf("%w: offboarding: %w", ErrCleanup, err)
+	}
+	// A repeated teardown, once the secrets are removed, finds it done.
+	record.Status = Offboarded
+	raw, err := json.Marshal(record)
+	if err == nil {
+		err = t.j.Record(cloud, func(c *journal.Cloud) { c.Onboarding = raw })
+	}
+	if err != nil {
+		pc.Offboarding = OffboardingFailed
+		return fmt.Errorf("%w: offboarding journal: %w", ErrCleanup, err)
+	}
+	pc.Offboarding = Offboarded
+	return nil
+}
+
+// runner stops the runner's identity provider, when this process started
+// it, and removes the runner's services through their own platform.
+func (t *teardown) runner(ctx context.Context) (*journal.Cleanup, error) {
+	rc := &journal.Cleanup{Owner: t.owner}
+	var errs []error
+	if idp := t.p.takeIdentityProvider(t.owner); idp != nil {
+		errs = append(errs, idp.Stop(context.WithoutCancel(ctx)))
+	}
+	directory := filepath.Join(t.r.Directory, ServicesDirectory)
+	if _, err := os.Stat(filepath.Join(directory, journal.File)); err == nil {
+		sc, err := t.p.services().Down(ctx, testinfrastructure.Run{
+			Suite: t.r.Suite, Platform: t.r.Platform, Directory: directory, Owner: t.owner, Progress: t.r.Progress,
+		})
+		sc.Owner = t.owner
+		rc = &sc
+		errs = append(errs, err)
+	}
+	err := errors.Join(errs...)
+	rc.Passed = err == nil
+	if err != nil {
+		rc.Error = t.e.Redactor.Scrub(err.Error())
+		err = fmt.Errorf("%w: the runner: %w", ErrCleanup, err)
+	}
+	return rc, err
+}
+
+// privateFiles are the files every stage's directory holds that only its
+// apply and destroy read.
+var privateFiles = []string{terraform.VariablesFile, terraform.PlanFile, terraform.StateFile + ".backup"}
+
+// removePrivate removes the run's private inputs: its secrets, the keys
+// onboarding wrote, every cloud's kubeconfig and the variables, saved
+// plan and state backup of every stage. Each stage's state stays: a
+// repeated teardown lists it, empty.
+func (t *teardown) removePrivate(all []planned) error {
+	var errs []error
+	remove := func(path string) {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	remove(filepath.Join(t.r.Directory, SecretsFile))
+	if err := os.RemoveAll(filepath.Join(t.r.Directory, OnboardingDirectory)); err != nil {
+		errs = append(errs, err)
+	}
+	for cloud := range t.d.Clouds {
+		remove(filepath.Join(t.r.Directory, cloud, KubeconfigFile))
+	}
+	for _, s := range all {
+		for _, file := range privateFiles {
+			remove(filepath.Join(s.stage.Directory(t.r.Directory), file))
+		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("%w: remove the private files: %w", ErrCleanup, err)
+	}
+	return nil
+}
+
+// readSecrets reads the run's secrets file.
+func readSecrets(directory string) (Secrets, error) {
+	var s Secrets
+	if err := journal.ReadJSON(filepath.Join(directory, SecretsFile), &s); err != nil {
+		return s, err //nolint:wrapcheck // the file's own error
+	}
+	return s, nil
+}

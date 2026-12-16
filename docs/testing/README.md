@@ -592,7 +592,7 @@ request runs is the plan's decision alone.
 
 | Platform capability profile | Kind | Pull request | Push to `main` | Nightly | Weekly, pre-release, dispatch |
 |---|---|---|---|---|---|
-| [go-unit-tests](go-unit-tests.md), three systems: `go-unit-tests · os=<system>` | `TestUnit` | every package, the cache skipping the unchanged; only the packages that read a changed file, on Linux, when no Go code changed | – | – | – |
+| [go-unit-tests](go-unit-tests.md), three systems: `go-unit-tests · os=<system>` | `TestUnit` | every package, the cache skipping the unchanged, when Go code changed; only the packages that read a changed file, on Linux, when no Go code changed; none for a documentation-only or release-only change | – | – | – |
 | [product-feature-acceptance](product-feature-acceptance.md): `local-machine · product-feature-acceptance · parallel-job-partition=<parallel job partition>` | `TestAcc` | selected parallel job partitions, run whole | – | – | stress (`local-machine · product-feature-acceptance · stress=true · parallel-job-partition=<parallel job partition>`): weekly when changed, and on dispatch; not approved |
 | [go-acceptance-packages](go-acceptance-packages.md): `local-machine · go-acceptance-packages` | `TestAcc` | every package, the cache skipping the unchanged, when the Go tests run every package or a package that read a changed file has `TestAcc` tests | – | – | – |
 | [FIPS](product-feature-acceptance.md#fips): `go-unit-tests · fips=true`, `local-machine · <capability profile> · fips=true[ · parallel-job-partition=<parallel job partition>]` | as above | when the plan selects FIPS | – | – | – |

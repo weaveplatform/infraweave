@@ -71,6 +71,12 @@ func Resume(ctx context.Context, s Store, owner, directory string) (*journal.Dep
 	for _, cloud := range slices.Sorted(maps.Keys(d.Clouds)) {
 		c := d.Clouds[cloud]
 		for _, role := range slices.Sorted(maps.Keys(c.Stages)) {
+			// The runner's services keep their state in the run directory on
+			// the runner whose Docker runs them, never in the store: a fresh
+			// process has nothing of theirs to restore or destroy.
+			if capabilityprofile.RootRole(role) == capabilityprofile.RootRunnerServices {
+				continue
+			}
 			if err := restoreStage(ctx, s, owner, directory, stageCloud(cloud, role), role, c.Stages[role]); err != nil {
 				return nil, err
 			}
