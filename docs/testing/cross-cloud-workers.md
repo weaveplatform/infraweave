@@ -22,8 +22,9 @@ and outputs read back through the API. Every pool runs the same
 gherkin feature scenarios of `features/workers/cross_cloud_workers.feature`,
 concurrently:
 
-- the operator API grants the test organization four private workers,
-  and the unchanged Business default of three refuses a fourth;
+- a gherkin feature scenario puts its own organization on the Business
+  tier, whose default of three private workers refuses a fourth, then the
+  operator API grants it four;
 - pools on every cloud, two in one cluster: selection, capacity, account
   and space isolation, and signed initialization; another tenant's run
   never lands on a pool;
