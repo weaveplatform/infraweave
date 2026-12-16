@@ -138,6 +138,12 @@ func TestUnitFixtureRootsPrintTheRealOutputShapes(t *testing.T) {
 		}
 	}
 	modules := subdirectories(t, "deploy/terraform/modules/workers")
+	// The lab's worker pool deployment roots print the launchers' identity
+	// the module renders.
+	deployments := make([]string, 0, len(modules))
+	for _, m := range modules {
+		deployments = append(deployments, path.Join("test/terraform/cloud/workers", path.Base(m), "deployment"))
+	}
 	clusters := make([]string, 0, len(modules))
 	for _, m := range modules {
 		clusters = append(clusters, path.Join(m, "cluster"))
@@ -148,11 +154,11 @@ func TestUnitFixtureRootsPrintTheRealOutputShapes(t *testing.T) {
 	imitated := map[string]map[string][]string{
 		fake.RootHosting:        {"platform": hosting, "inventory": hosting},
 		fake.RootCluster:        {"cluster": clusters},
-		fake.RootPoolDeployment: {"hosting": modules},
+		fake.RootPoolDeployment: {"hosting": modules, "launcher_identity": deployments},
 		fake.RootRunSources:     {"sources": sources, "inventory": sources},
 	}
 	roots := map[string][]string{
-		fake.RootHosting: {"platform", "inventory"}, fake.RootCluster: {"cluster"}, fake.RootPoolDeployment: {"hosting"},
+		fake.RootHosting: {"platform", "inventory"}, fake.RootCluster: {"cluster"}, fake.RootPoolDeployment: {"hosting", "launcher_identity"},
 		fake.RootRunSources: {"sources", "inventory"},
 	}
 	cloud := &fake.Cloud{Directory: t.TempDir()}

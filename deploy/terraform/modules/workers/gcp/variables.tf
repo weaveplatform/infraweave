@@ -228,3 +228,39 @@ variable "timeouts" {
   })
   default = { readiness_seconds = 900 }
 }
+
+variable "launcher_identity" {
+  description = "The cloud identity the caller has bound to the controller's service account, which the launchers run as: the service account's annotations, the controller Pod's labels, the chart's cloud.aws (the AWS identity the launchers present: default, or the role their gcp or azure identity assumes, with the Entra application audience on azure), and pool_identity, which every pool that declares no identity of its own declares. Null gives the controller no cloud identity."
+  type = object({
+    service_account_annotations = optional(map(string), {})
+    pod_labels                  = optional(map(string), {})
+    aws = optional(object({
+      identity = string
+      role_arn = optional(string, "")
+      audience = optional(string, "")
+    }))
+    pool_identity = optional(object({
+      provider = string
+      issuer   = string
+      subject  = string
+    }))
+  })
+  default = null
+
+  validation {
+    condition = try(var.launcher_identity.pool_identity, null) == null ? true : (
+      contains(["AWS_IAM_ROLE", "AZURE_MANAGED_IDENTITY", "GCP_SERVICE_ACCOUNT"], var.launcher_identity.pool_identity.provider) &&
+      can(regex("^https://[^/?#@ ]+(/[^?#@ ]*)?$", var.launcher_identity.pool_identity.issuer)) &&
+      var.launcher_identity.pool_identity.subject != ""
+    )
+    error_message = "launcher_identity.pool_identity.provider must be AWS_IAM_ROLE, AZURE_MANAGED_IDENTITY or GCP_SERVICE_ACCOUNT, its issuer an HTTPS URL and its subject set."
+  }
+  validation {
+    condition = try(var.launcher_identity.aws, null) == null ? true : (
+      contains(["default", "gcp", "azure"], var.launcher_identity.aws.identity) &&
+      can(regex("^$|^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$", var.launcher_identity.aws.role_arn)) &&
+      (var.launcher_identity.aws.identity == "default" || var.launcher_identity.aws.role_arn != "")
+    )
+    error_message = "launcher_identity.aws.identity must be default, gcp or azure, and gcp and azure need the IAM role_arn their identity assumes."
+  }
+}

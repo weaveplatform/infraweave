@@ -29,7 +29,10 @@
 // the Cloud's directory under its ID in TF_VAR_fake_cloud_directories, and
 // each root writes the directory of its stage's cloud: a worker root's
 // cloud.provider, the hosting root's provider_name, the run-sources root's
-// ownership.hosting_environment. The run-sources root's repository record,
+// ownership.hosting_environment. The pool deployment root prints
+// launcher_identity as the real deployment roots do for the launcher
+// variable it is given, of whichever worker pool cloud's shape, and null
+// without one. The run-sources root's repository record,
 // a KindGitHubRepository named <TF_VAR_organization>/<the owner's
 // repository>, carries no labels, so no owner search or reap of the Cloud
 // lists it. Environment turns a hosting environment's environment.yaml

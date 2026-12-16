@@ -12,6 +12,7 @@ reaches this identity.
 | `Reader` | the subscription | the readback's search for the owner tag; it changes nothing |
 | `infraweave lab reaper` | each group in `run_resource_group_names` | every read and delete, the subnet, NAT gateway and public address writes that detach a NAT gateway before its delete, and deployments; never a lock's delete |
 | `infraweave lab record reaper` | the zone `lab_dns_zone_id` names | reading the zone and deleting its A, CNAME and TXT record sets; never the zone |
+| `infraweave lab launcher credential reaper`, with `launcher_identity_id` | the identity `launcher_identity_id` names | reading and deleting its federated identity credentials; never the identity |
 
 ## Why the limit is the scope
 
@@ -29,10 +30,14 @@ stages build) and `platform_resource_group_name`
 as its `resource_group_name`). It refuses a name ending `-ci-rg`, the
 groups of the one-time roots: `infraweave-workers-ci-rg`,
 `infraweave-kek-ci-rg`, `infraweave-objectstore-ci-rg` and this root's
-own. The DNS zone's group gets nothing beyond the record role. AKS and
-Container Apps create and delete the node and infrastructure groups
-themselves when the cluster or environment is deleted, so the identity
-needs no right there.
+own. The DNS zone's group gets nothing beyond the record role. The
+launchers' identity's group, `infraweave-workers-ci-rg`, gets nothing
+either: the launcher credential role is defined there and assigned on the
+identity alone, where each worker deployment adds a federated credential
+named for its run's owner, and `infraweave-lab reap` deletes one only when
+that name is a dead run's. AKS and Container Apps create and delete the
+node and infrastructure groups themselves when the cluster or environment
+is deleted, so the identity needs no right there.
 
 ## What else those groups hold
 
@@ -60,6 +65,7 @@ definitions there too, so the role cannot leave them out. Re-applying
 | `run_resource_group_names` | `workers-identity/azure`'s `resource_group_name` and `platform_resource_group_name` |
 | `lab_dns_zone_id` | the resource ID of `dns/azure`'s zone: `az network dns zone show -g <dns_zone.resource_group_name> -n <dns_zone.name> --query id -o tsv` |
 | `workers_resource_group_name`, `workers_location` | `workers-identity/azure`'s `resource_group_name` and `location` |
+| `launcher_identity_id`, optional | `workers-identity/azure`'s `launcher_identity.id`; left out, the root grants nothing on it |
 
 Apply it signed in to the subscription as an Owner, because it creates
 role definitions and assignments:

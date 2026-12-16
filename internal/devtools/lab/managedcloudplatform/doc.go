@@ -128,16 +128,21 @@
 // the worker pool deployment root with the inputs' deployment object, the
 // cluster output as cluster_stage, the deployment's public URL as the
 // server the controller dials, the release's module revision and
-// artifacts, and each Managed pool's onboarded account and run space, and
-// holds the hosting output to the run, the cluster stage, the release and
-// the requested pools before it journals the inventory.
+// artifacts, and each Managed pool's onboarded account and run space, and,
+// when the three clouds' inputs complete it, the cloud's launcher
+// variable, the launchers' identity; holds the hosting output to the run,
+// the cluster stage, the release and the requested pools; reads the
+// launcher_identity output, null exactly when no launcher was given and
+// otherwise the provider, issuer, subject and AWS principal of the
+// cloud's launchers; and journals the inventory and the hosting record.
 //
 // Attach builds the deployment manifest from the run and its journal: the
 // services section the run's Dex-only services root reported, with Dex's
 // issuer the journalled tunnel URL; one workers entry for each worker
 // pool cloud of the capability profile, named by the cloud ID, from the
 // journalled cluster and the hosting record provision keeps (namespace,
-// its UID and the pool names); and the platform section with the
+// its UID, the pool names and the launchers' identity, when they hold
+// one); and the platform section with the
 // onboarded organization, account and run space and the key files in the
 // run directory's onboarding directory. It returns the manifest only once
 // verifyManifest holds it to the journal: the journal's owner, one workers
@@ -227,7 +232,11 @@
 // App: set up, installed on the lab organization for every repository,
 // and with its webhook parked, compared by the hosted github provider's
 // Parked; and GitLabToken, the gitlab.com group's token. Neither ever
-// parks a webhook: a leased one is a person's to park.
+// parks a webhook: a leased one is a person's to park. ServerCloudTrust
+// and LauncherCloudIdentity read the run's inputs: the hosting
+// environment's server row, and each worker pool cloud's launcher
+// variable, which fail naming every key the inputs lack and the
+// workers-identity output that supplies it.
 //
 // # Input and output
 //

@@ -85,6 +85,28 @@ prerequisite fails preflight, naming the missing input and the
 maintainer step that supplies it, when any value of the hosting
 environment's row is absent.
 
+### Launcher identities
+
+Each worker pool cloud's launchers, the worker controller's Pods, run as
+one identity that outlives every run, which the worker pool deployment
+binds to the controller's service account and declares as each
+WorkerPool's identity:
+
+| Launchers on | Identity | Bound by | Reaches AWS as |
+|---|---|---|---|
+| `aws` | the role `iw-workers-launcher` | an EKS Pod Identity association, which the deployment's teardown removes | the role itself, which also asks for web identity tokens for Entra ID and Google |
+| `azure` | the user-assigned identity `infraweave-lab-launcher` | a federated identity credential named for the run's owner, for the cluster's OIDC issuer; the reaper removes one whose run is gone | the `infraweave-azure-launcher` role, `audience` the operator application's client ID |
+| `gcp` | the service account `infraweave-lab-launcher` | Workload Identity Federation for GKE, which grants it to `iw-workers/workers-worker-controller` alone | the `infraweave-gcp-launcher` role |
+
+The worker pool deployment outputs the launchers' provider, issuer,
+subject and AWS principal as `launcher_identity`, which the cloud run
+records in the manifest's workers entry, so a relying party trusts that
+one principal. The cloud run writes each deployment's `launcher` from the
+three clouds' `launcherIdentity` inputs, and the `launcher-cloud-identity`
+prerequisite fails preflight, naming the missing input and the
+maintainer step that supplies it, when a worker pool cloud's are
+incomplete.
+
 ### Relying parties on `aws`
 
 [`test/terraform/cloud/credential-federation/aws`](../../test/terraform/cloud/credential-federation/aws/README.md)

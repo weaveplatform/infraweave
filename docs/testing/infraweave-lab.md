@@ -96,7 +96,7 @@ any rule below breaks.
 | `workerPoolClouds` | the clouds whose worker pools attach to the platform, whichever cloud hosts it | `[aws, azure, gcp]`, in that order |
 | `bounds` | the resource, cost and time limits a reviewer approves before billable provisioning | `parallelism`, `ttlMinutes`, `vcpus`, `poolCapacity`, `provisionSeconds`, `readinessSeconds` and `cleanupSeconds`, each an integer within `capabilityprofile.Limits`, where `readinessSeconds` is at least `capabilityprofile.MinReadinessSeconds`, 930, to outlast the 900 seconds a resolver may cache the deployment's new name as absent on Route 53; `TestUnitCloudHostingEnvironmentsKeepTheApprovedBounds` pins the committed values |
 | `capabilityProfiles` | the capability profiles that run on the deployment | at least one, none repeated: every `<name>.yaml` of the directory whose infrastructure is `managed-cloud-platform`, and nothing else |
-| `prerequisites` | what a run needs outside the clouds before it starts; `name`, and optionally `capabilityProfiles`, the listed profiles it applies to, every run when empty | `github-app` (every run: the source repository is cloned through the hosting environment's test GitHub App), `gitlab-token` or `server-cloud-trust`, none repeated; `github-app` is required and names no capability profile |
+| `prerequisites` | what a run needs outside the clouds before it starts; `name`, and optionally `capabilityProfiles`, the listed profiles it applies to, every run when empty | `github-app` (every run: the source repository is cloned through the hosting environment's test GitHub App), `gitlab-token`, `server-cloud-trust` or `launcher-cloud-identity`, none repeated; `github-app` is required and names no capability profile |
 
 The file names no App and no secret: `github-app` in
 `aws/environment.yaml` means the App of `aws`, which the run's
@@ -400,11 +400,11 @@ reads the file `INFRAWEAVE_LAB_MANIFEST` names, and `run` sets that
 variable. Its type, its decoder and its validation are in the public
 package `test/lab/deployment`, which `infraweave-lab` writes through and
 the harness reads through; `test/deps` only starts dependencies. It is
-strict JSON, schema 5:
+strict JSON, schema 6:
 
 ```json
 {
-  "schema": 5,
+  "schema": 6,
   "owner": "iw-lab-<32 hex>",
   "capabilityProfile": "local-machine/policy-workflows",
   "services": {
@@ -433,7 +433,7 @@ refuse any other section and any unknown key:
 | `services` | every one | the Docker services: PostgreSQL's DSN, the object store's endpoint, Gitea's URL and the file of the CA that issued its certificate (`caFile`), and for `deployed-server-journeys` Dex and Gitea's `networkUrl` |
 | `kubernetes` | `local-k3s-cluster` | the k3s container, API endpoint, the owned namespace and the private kubeconfig file |
 | `vcs` | `hosted-vcs-providers` | the public webhook URL, the ingress's listen address, the hook journal directory, the provider's Terraform root with its stage's data directory and variables file, and, for GitHub, the App's readiness and parked URL |
-| `workers` | `managed-cloud-platform` | each cloud's worker installation: cluster, namespace, pools and the private kubeconfig file that reaches the cluster |
+| `workers` | `managed-cloud-platform` | each cloud's worker installation: cluster, namespace, pools, the private kubeconfig file that reaches the cluster and, when its launchers hold one, the cloud `identity` every pool declares |
 | `platform` | `local-docker-services` for `deployed-server-journeys`, and `managed-cloud-platform` | the deployed infraweave: provider, public URL, organization, account, and `keyFiles`, each tenant's private API key file; a key never appears in the manifest |
 | `sources` | `managed-cloud-platform` | the run's private GitHub repository the gherkin feature scenarios push their source files to: `provider` (`github`), the test organization, the repository's name, `infraweave-lab-<owner>-sources`, and its `url`, `https://github.com/<organization>/<name>.git` |
 
@@ -455,7 +455,11 @@ by the cloud ID, `aws`, `azure` or `gcp`, never by the module outputs'
 provider value, with the cluster the journal records and the namespace, its
 UID and the pool names the worker pool deployment reported, and
 `kubeconfig`, the absolute path of the cloud's `kubeconfig.json` in the
-run directory, which every entry of `aws`, `azure` or `gcp` must name.
+run directory, which every entry of `aws`, `azure` or `gcp` must name, and
+`identity`, when the worker pool deployment reported a launcher identity:
+the WorkerPool identity's `provider`, `issuer` and `subject` every pool
+declares and `awsPrincipalArn`, the AWS role the launchers present to
+AWS, all four required when the entry carries it.
 `platform` names the hosting environment's cloud, the deployment's public
 URL, the onboarded organization, account and run space, the key files in
 the run directory's `onboarding` directory and `privateWorkers`, the
@@ -1262,7 +1266,11 @@ capability profile uses it; and `server-cloud-trust`, where a selected
 capability profile lists it: every `serverIdentity` and `serverTrust`
 value the hosting environment's server needs from the three clouds'
 inputs files, each missing key named with the `server_inputs` output of
-the `workers-identity` root that supplies it. A name in
+the `workers-identity` root that supplies it; and `launcher-cloud-identity`,
+where a selected capability profile lists it: every `launcherIdentity`
+value, and the `serverTrust` values the launchers read, that each worker
+pool cloud's launchers need from the three clouds' inputs files, each
+missing key named with the `launcher_inputs` output that supplies it. A name in
 `environment.yaml` with no check is a problem.
 
 It writes `review.json`, redacted of account identifiers, the test

@@ -5,10 +5,13 @@
 #
 # No value here is a secret. Pool keys, tokens, the management API key and
 # any CA bundle are Secrets that exist before this module runs and that it
-# names only; Terraform never reads their data. The controller and the run
-# Pods need no AWS identity, so no Pod Identity association is created: the
-# controller talks to the Kubernetes API and the infraweave server, and the
-# runs' Terraform is provider-free.
+# names only; Terraform never reads their data. The module makes no
+# cloud identity: the caller binds the launchers' identity to the
+# controller's service account, through a Pod Identity association, and
+# passes it as launcher_identity, which renders it into the chart's values
+# and declares it as the identity of each pool that declares none. Without
+# it the controller talks only to the Kubernetes API and the infraweave
+# server. The runs' Terraform is provider-free.
 
 data "aws_eks_cluster" "target" {
   name = var.cluster_stage.name
@@ -90,6 +93,27 @@ data "http" "chart_manifest" {
   }
 }
 
+# A null launcher_identity renders exactly the values the chart is given
+# without one, so its defaults give the controller no cloud identity.
+# Each conditional yields one attribute, which Terraform unifies with {}
+# as a map; one yielding two attributes of different types would not.
+locals {
+  launcher_values = merge(
+    var.launcher_identity == null ? {} : {
+      serviceAccount = { annotations = var.launcher_identity.service_account_annotations }
+    },
+    try(var.launcher_identity.aws, null) == null ? {} : {
+      cloud = { aws = {
+        identity = var.launcher_identity.aws.identity
+        roleArn  = var.launcher_identity.aws.role_arn
+        audience = var.launcher_identity.aws.audience
+      } }
+    },
+  )
+  launcher_controller    = var.launcher_identity == null ? {} : { podLabels = var.launcher_identity.pod_labels }
+  launcher_pool_identity = try(var.launcher_identity.pool_identity, null) == null ? {} : { identity = var.launcher_identity.pool_identity }
+}
+
 resource "helm_release" "workers" {
   name             = var.installation.release_name
   namespace        = var.namespace.name
@@ -101,16 +125,16 @@ resource "helm_release" "workers" {
   wait             = true
   timeout          = var.timeouts.readiness_seconds
 
-  values = [yamlencode({
+  values = [yamlencode(merge({
     clusterID       = var.cluster.cluster_id
     watchNamespaces = [var.namespace.name]
-    controller = {
+    controller = merge({
       image          = { repository = local.controller[0], digest = local.controller[1] }
       replicas       = var.controller_replicas
       resources      = var.resources.controller
       cacheSizeLimit = var.resources.storage.controller_cache
       nodeSelector   = var.resources.scheduling.node_selector
-    }
+    }, local.launcher_controller)
     bootstrapImage = { repository = local.bootstrap[0], digest = local.bootstrap[1] }
     coverage       = { enabled = var.coverage }
     managementCredentialsRef = var.management_credentials_ref == null ? null : {
@@ -126,6 +150,7 @@ resource "helm_release" "workers" {
       # hosting contract fixes.
       spec = merge(
         p.settings,
+        try(p.settings.identity, null) == null ? local.launcher_pool_identity : {},
         p.pool_id == null ? {} : { poolID = p.pool_id },
         p.account == null ? {} : { account = p.account },
         p.space == null ? {} : { space = p.space },
@@ -145,7 +170,7 @@ resource "helm_release" "workers" {
         },
       )
     }]
-  })]
+  }, local.launcher_values))]
 
   lifecycle {
     precondition {

@@ -102,7 +102,8 @@ run's log masks. How it assumes follows the integration's
   azure`, `cloud.aws.roleArn` and `cloud.aws.audience`, the client ID of
   an Entra application that accepts v2.0 tokens, give the service account
   a workload identity with the `azure.workload.identity/client-id`
-  annotation (the chart labels the Pod for the webhook), and have
+  annotation (the chart labels the Pod for the webhook, and
+  `controller.podLabels` adds any other label the controller Pod needs), and have
   the role trust an IAM OIDC provider of
   `https://login.microsoftonline.com/{tenant}/v2.0`, whose client ID is
   that application's, with the identity's object ID as `sub`. Grant

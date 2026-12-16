@@ -222,3 +222,26 @@ variable "coverage" {
   type        = bool
   default     = false
 }
+
+variable "launcher" {
+  description = "Supplied by the lab coordinator from the inputs files: workers-identity/gcp's launcher service account (its e-mail and unique ID), which the launchers run as, and the AWS role it assumes (workers-identity/aws's gcp_role_arns.launcher). workers-identity/gcp grants the account to the controller's service account in the namespace iw-workers of the release workers alone, so a launcher identity needs those names. Null deploys launchers with no cloud identity."
+  type = object({
+    service_account = string
+    unique_id       = string
+    aws_role_arn    = string
+  })
+  default = null
+
+  validation {
+    condition = var.launcher == null ? true : (
+      can(regex("^[a-z][-a-z0-9]{4,28}[a-z0-9]@[a-z][-a-z0-9]{4,28}[a-z0-9]\\.iam\\.gserviceaccount\\.com$", var.launcher.service_account)) &&
+      can(regex("^[0-9]{21}$", var.launcher.unique_id)) &&
+      can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$", var.launcher.aws_role_arn))
+    )
+    error_message = "launcher.service_account must be a service account e-mail, unique_id its 21-digit unique ID and aws_role_arn an IAM role ARN."
+  }
+  validation {
+    condition     = var.launcher == null ? true : var.namespace.name == "iw-workers" && var.installation.release_name == "workers"
+    error_message = "A launcher identity needs namespace.name iw-workers and installation.release_name workers, the service account workers-identity/gcp's grant names."
+  }
+}

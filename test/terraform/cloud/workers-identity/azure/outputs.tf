@@ -58,6 +58,30 @@ output "server_inputs" {
   }
 }
 
+# The identity every AKS worker pool's launchers run as: the subject of
+# the AZURE_MANAGED_IDENTITY identity each AKS pool declares,
+# workers-identity/aws's azure_managed_identities.launcher and
+# reaper-identity/azure's launcher_identity_id.
+output "launcher_identity" {
+  value = {
+    id           = azurerm_user_assigned_identity.launcher.id
+    client_id    = azurerm_user_assigned_identity.launcher.client_id
+    principal_id = azurerm_user_assigned_identity.launcher.principal_id
+  }
+}
+
+# The launcherIdentity key of WORKERS_AZURE_INPUTS, spelled as the inputs
+# file takes it, which the maintainer pastes unchanged.
+output "launcher_inputs" {
+  value = {
+    launcherIdentity = {
+      id          = azurerm_user_assigned_identity.launcher.id
+      clientId    = azurerm_user_assigned_identity.launcher.client_id
+      principalId = azurerm_user_assigned_identity.launcher.principal_id
+    }
+  }
+}
+
 # The federated credentials Google-hosted servers sign in with, by name.
 output "gcp_federated_credentials" {
   value = { for name, c in azuread_application_federated_identity_credential.gcp : name => c.credential_id }

@@ -9,12 +9,15 @@
 // Decode validates a manifest strictly, refusing an unknown key, another
 // schema, an owner outside iw-lab-*, a suite the catalog lacks, or a
 // section missing from or added to what the platform deploys, with an
-// error naming the section and echoing no value. KubernetesNamespace is
-// the namespace a cluster run's owner owns. Verify proves, provisioning
-// nothing, that the services the manifest names are the ones its owner
-// runs: each container running, labelled with the owner, the suite, the
-// service and Terraform, and publishing its endpoint's port on loopback,
-// and a cluster Ready with its namespace annotated with the owner.
+// error naming the section and echoing no value. A workers entry may carry
+// the identity its pools declare, which Decode refuses unless it names a
+// WorkerPool identity provider, an HTTPS issuer, a subject and an AWS
+// principal ARN. KubernetesNamespace is the namespace a cluster run's
+// owner owns. Verify proves, provisioning nothing, that the services the
+// manifest names are the ones its owner runs: each container running,
+// labelled with the owner, the suite, the service and Terraform, and
+// publishing its endpoint's port on loopback, and a cluster Ready with
+// its namespace annotated with the owner.
 // Borrowed is what test/deps borrows of a manifest, and Borrow reads,
 // verifies and lends one to a Dependencies. WorkerHosting,
 // DeployedPlatform and DeployedVCS return copies of their sections and

@@ -836,6 +836,22 @@
           ],
           "type": "object"
         },
+        "podLabels": {
+          "additionalProperties": {
+            "maxLength": 63,
+            "pattern": "^$|^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$",
+            "type": "string"
+          },
+          "maxProperties": 32,
+          "propertyNames": {
+            "maxLength": 317,
+            "not": {
+              "pattern": "^(app\\.kubernetes\\.io|helm\\.sh)/"
+            },
+            "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$"
+          },
+          "type": "object"
+        },
         "replicas": {
           "maximum": 5,
           "minimum": 1,

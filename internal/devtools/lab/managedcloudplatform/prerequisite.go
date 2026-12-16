@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +36,8 @@ type PrerequisiteRun struct {
 	HostingEnvironment string
 	// Inputs are the worker pool clouds' inputs whose files passed.
 	Inputs inputs.Clouds
+	// WorkerPoolClouds are the clouds the run attaches worker pools on.
+	WorkerPoolClouds []string
 }
 
 // ErrPrerequisite is returned for a prerequisite a run lacks.
@@ -56,9 +59,10 @@ const prerequisiteBound = 30 * time.Second
 // may name, under that name.
 func Registered() map[string]Prerequisite {
 	return map[string]Prerequisite{
-		capabilityprofile.PrerequisiteGitHubApp:        GitHubApp{},
-		capabilityprofile.PrerequisiteGitLabToken:      GitLabToken{},
-		capabilityprofile.PrerequisiteServerCloudTrust: ServerCloudTrust{},
+		capabilityprofile.PrerequisiteGitHubApp:             GitHubApp{},
+		capabilityprofile.PrerequisiteGitLabToken:           GitLabToken{},
+		capabilityprofile.PrerequisiteServerCloudTrust:      ServerCloudTrust{},
+		capabilityprofile.PrerequisiteLauncherCloudIdentity: LauncherCloudIdentity{},
 	}
 }
 
@@ -198,6 +202,43 @@ func (ServerCloudTrust) CheckRun(_ context.Context, run PrerequisiteRun) error {
 		return fmt.Errorf("%w: the server's cloud trust: the inputs lack %s; add each cloud's serverIdentity and serverTrust "+
 			"from `terraform output -json server_inputs` of its workers-identity root, as docs/testing/bootstrap.md describes",
 			ErrPrerequisite, strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// LauncherCloudIdentity is the stable identity each worker pool cloud's
+// launchers run as, and what they sign in to AWS with: every value of the
+// cloud's launcher variable, which inputs.Clouds.Launcher composes from
+// the three clouds' inputs. It fails naming each missing key and the
+// maintainer step that supplies it, before anything is provisioned.
+type LauncherCloudIdentity struct{}
+
+// Check refuses: the identities are in the run's inputs, which only
+// CheckRun reads.
+func (LauncherCloudIdentity) Check(context.Context, func(string) string) error {
+	return fmt.Errorf("%w: the launchers' cloud identity is read from the run's inputs", ErrPrerequisite)
+}
+
+// CheckRun checks that the inputs hold every value of each worker pool
+// cloud's launcher variable.
+func (LauncherCloudIdentity) CheckRun(_ context.Context, run PrerequisiteRun) error {
+	var missing []string
+	for _, cloud := range run.WorkerPoolClouds {
+		m, err := run.Inputs.LauncherMissing(cloud)
+		if err != nil {
+			return fmt.Errorf("%w: the launchers' cloud identity: %w", ErrPrerequisite, err)
+		}
+		for _, key := range m {
+			if !slices.Contains(missing, key) {
+				missing = append(missing, key)
+			}
+		}
+	}
+	if len(missing) > 0 {
+		slices.Sort(missing)
+		return fmt.Errorf("%w: the launchers' cloud identity: the inputs lack %s; add each cloud's launcherIdentity "+
+			"from `terraform output -json launcher_inputs` of its workers-identity root, and its serverTrust from server_inputs, "+
+			"as docs/testing/bootstrap.md describes", ErrPrerequisite, strings.Join(missing, ", "))
 	}
 	return nil
 }

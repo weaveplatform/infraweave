@@ -1,0 +1,77 @@
+"bootstrapImage":
+  "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  "repository": "ghcr.io/weaveplatform/infraweave-worker"
+"clusterID": "lab-azure"
+"controller":
+  "cacheSizeLimit": "12Gi"
+  "image":
+    "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    "repository": "ghcr.io/weaveplatform/infraweave-worker"
+  "nodeSelector": {}
+  "replicas": 2
+  "resources":
+    "limits":
+      "cpu": "2"
+      "ephemeral-storage": "12Gi"
+      "memory": "4Gi"
+    "requests":
+      "cpu": "500m"
+      "ephemeral-storage": "2Gi"
+      "memory": "1Gi"
+"coverage":
+  "enabled": false
+"managementCredentialsRef":
+  "idKey": "id"
+  "name": "management"
+  "secretKey": "secret"
+"pools":
+- "name": "build"
+  "namespace": "iw-workers"
+  "spec":
+    "account": "01KACME0000000000000000003"
+    "capacity": 2
+    "credentialsRef":
+      "name": "build-credentials"
+    "endpoint": "https://infraweave.example.com"
+    "mode": "Managed"
+    "name": "Build"
+    "pod":
+      "nodeSelector": {}
+      "resources":
+        "limits":
+          "cpu": "2"
+          "ephemeral-storage": "12Gi"
+          "memory": "4Gi"
+        "requests":
+          "cpu": "500m"
+          "ephemeral-storage": "2Gi"
+          "memory": "1Gi"
+      "storageSize": "12Gi"
+    "space": "team"
+- "name": "deploy"
+  "namespace": "iw-workers"
+  "spec":
+    "account": "01KACME0000000000000000003"
+    "capacity": 2
+    "credentialsRef":
+      "name": "deploy-credentials"
+    "endpoint": "https://infraweave.example.com"
+    "mode": "Managed"
+    "name": "Deploy"
+    "pod":
+      "nodeSelector": {}
+      "resources":
+        "limits":
+          "cpu": "2"
+          "ephemeral-storage": "12Gi"
+          "memory": "4Gi"
+        "requests":
+          "cpu": "500m"
+          "ephemeral-storage": "2Gi"
+          "memory": "1Gi"
+      "storageSize": "12Gi"
+    "space": "team"
+"trust":
+  "caSecretRef": null
+"watchNamespaces":
+- "iw-workers"

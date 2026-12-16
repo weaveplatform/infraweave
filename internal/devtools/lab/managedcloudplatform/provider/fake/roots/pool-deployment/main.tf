@@ -32,6 +32,14 @@ variable "coverage" {
   type    = bool
   default = false
 }
+# The launchers' identity the coordinator passes, of the worker pool
+# cloud's shape: aws's role_arn and web_identity_issuer, azure's
+# identity_id, client_id, principal_id, aws_role_arn and aws_audience, or
+# gcp's service_account, unique_id and aws_role_arn. Null holds none.
+variable "launcher" {
+  type    = any
+  default = null
+}
 variable "fake_cloud_directories" { type = map(string) }
 variable "fail" {
   type    = bool
@@ -132,4 +140,28 @@ output "hosting" {
       lifecycle = "setup"
     }]
   }
+}
+
+# The identity the real deployment roots print for the launcher variable,
+# told apart by a key only its cloud's shape has; the azure issuer names
+# the fake tenant.
+output "launcher_identity" {
+  value = var.launcher == null ? null : (
+    can(var.launcher.web_identity_issuer) ? {
+      provider          = "AWS_IAM_ROLE"
+      issuer            = var.launcher.web_identity_issuer
+      subject           = var.launcher.role_arn
+      aws_principal_arn = var.launcher.role_arn
+      } : can(var.launcher.identity_id) ? {
+      provider          = "AZURE_MANAGED_IDENTITY"
+      issuer            = "https://login.microsoftonline.com/fake/v2.0"
+      subject           = var.launcher.principal_id
+      aws_principal_arn = var.launcher.aws_role_arn
+      } : {
+      provider          = "GCP_SERVICE_ACCOUNT"
+      issuer            = "https://accounts.google.com"
+      subject           = var.launcher.unique_id
+      aws_principal_arn = var.launcher.aws_role_arn
+    }
+  )
 }

@@ -18,4 +18,5 @@ module "workers" {
   resources                  = var.resources
   timeouts                   = var.timeouts
   coverage                   = var.coverage
+  launcher_identity          = local.launcher_identity
 }

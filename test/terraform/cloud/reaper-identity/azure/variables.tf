@@ -52,3 +52,16 @@ variable "workers_location" {
   description = "The worker stages' region, which the reaper's identifiers name: workers-identity/azure's location output."
   type        = string
 }
+
+variable "launcher_identity_id" {
+  description = "The resource ID of workers-identity/azure's launchers' identity, whose federated identity credentials the reaper may read and delete: that root's launcher_identity output's id. Null, before that identity exists, grants nothing."
+  type        = string
+  default     = null
+
+  validation {
+    condition = var.launcher_identity_id == null || can(regex(
+      "(?i)^/subscriptions/${var.subscription_id}/resourceGroups/[^/]+/providers/Microsoft\\.ManagedIdentity/userAssignedIdentities/[^/]+$", var.launcher_identity_id,
+    ))
+    error_message = "launcher_identity_id must be the resource ID of a user-assigned identity in the lab subscription."
+  }
+}

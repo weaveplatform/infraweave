@@ -212,6 +212,7 @@ func TestUnitEnvironmentRefusesInvalidFiles(t *testing.T) {
 		"unknown-prerequisite":       {data: environmentFixture + "    - name: slack-token\n", key: "managedCloudPlatform.prerequisites[1].name"},
 		"repeated-prerequisite":      {data: environmentFixture + "    - name: github-app\n", key: "managedCloudPlatform.prerequisites[1].name"},
 		"repeated-server-trust":      {data: environmentFixture + "    - name: server-cloud-trust\n    - name: server-cloud-trust\n", key: "managedCloudPlatform.prerequisites[2].name"},
+		"repeated-launcher-identity": {data: environmentFixture + "    - name: launcher-cloud-identity\n    - name: launcher-cloud-identity\n", key: "managedCloudPlatform.prerequisites[2].name"},
 		"missing-github-app":         {data: edit("name: github-app", "name: gitlab-token"), key: "managedCloudPlatform.prerequisites: "},
 		"github-app-limited":         {data: environmentFixture + "      capabilityProfiles: [cross-cloud-workers]\n", key: "managedCloudPlatform.prerequisites[0].capabilityProfiles"},
 		"prerequisite-unlisted":      {data: environmentFixture + "    - name: gitlab-token\n      capabilityProfiles: [other]\n", key: "managedCloudPlatform.prerequisites[1].capabilityProfiles[0]"},
@@ -230,9 +231,11 @@ func TestUnitEnvironmentRefusesInvalidFiles(t *testing.T) {
 			t.Errorf("%s: %v; want a refusal naming the file and %q", name, err, tc.key)
 		}
 	}
-	admitted := environmentFixture + "    - name: " + capabilityprofile.PrerequisiteServerCloudTrust + "\n      capabilityProfiles: [cross-cloud-workers]\n"
-	if _, err := capabilityprofile.Parse(cloudFS(t, admitted, map[string]string{"cross-cloud-workers": cloudProfile})); err != nil {
-		t.Errorf("server-cloud-trust: %v; want it admitted", err)
+	for _, name := range []string{capabilityprofile.PrerequisiteServerCloudTrust, capabilityprofile.PrerequisiteLauncherCloudIdentity} {
+		admitted := environmentFixture + "    - name: " + name + "\n      capabilityProfiles: [cross-cloud-workers]\n"
+		if _, err := capabilityprofile.Parse(cloudFS(t, admitted, map[string]string{"cross-cloud-workers": cloudProfile})); err != nil {
+			t.Errorf("%s: %v; want it admitted", name, err)
+		}
 	}
 	for name, fsys := range map[string]fstest.MapFS{
 		"local-machine": {

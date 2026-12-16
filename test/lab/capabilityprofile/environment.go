@@ -69,10 +69,13 @@ const (
 	// server identity and the trust the other two clouds give it, which
 	// the three clouds' inputs name.
 	PrerequisiteServerCloudTrust = "server-cloud-trust"
+	// PrerequisiteLauncherCloudIdentity is the stable identity each worker
+	// pool cloud's launchers run as, which the three clouds' inputs name.
+	PrerequisiteLauncherCloudIdentity = "launcher-cloud-identity"
 )
 
 // Prerequisites are the names a prerequisite may take.
-var Prerequisites = []string{PrerequisiteGitHubApp, PrerequisiteGitLabToken, PrerequisiteServerCloudTrust}
+var Prerequisites = []string{PrerequisiteGitHubApp, PrerequisiteGitLabToken, PrerequisiteServerCloudTrust, PrerequisiteLauncherCloudIdentity}
 
 // RootRole is what a Terraform root provisions.
 type RootRole string

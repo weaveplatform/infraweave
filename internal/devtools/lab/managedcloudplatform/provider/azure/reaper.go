@@ -41,8 +41,9 @@ const PollInterval = 15 * time.Second
 // deletionOrder is the kinds Delete removes, in the order it removes them:
 // a resource group takes everything inside it; then what a cluster or a
 // grant hangs on; then the hosting root's types, compute before database
-// before network before identity; then the records in the lab zone, which
-// outlive the resources they point at.
+// before network before identity; then a run's credential on the
+// launchers' identity, which nothing of the run hangs on; then the records
+// in the lab zone, which outlive the resources they point at.
 var deletionOrder = []string{
 	groupKind,
 	clusterKind,
@@ -60,6 +61,7 @@ var deletionOrder = []string{
 	"microsoft.network/publicipaddresses",
 	"microsoft.network/virtualnetworks",
 	"microsoft.managedidentity/userassignedidentities",
+	KindLauncherCredential,
 	dnsRecordKind,
 }
 
@@ -70,6 +72,7 @@ var labListActions = []string{
 	"Microsoft.Authorization/roleAssignments/read",
 	"Microsoft.Storage/storageAccounts/blobServices/containers/read",
 	"Microsoft.Network/dnszones/read",
+	"Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials/read",
 }
 
 // recordTypes are the record set types the reaper's role may delete, each
@@ -105,6 +108,13 @@ var removers = func() map[string]remover {
 			},
 			remove: removeNATGateway,
 		},
+		KindLauncherCredential: {
+			actions: []string{
+				"Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials/read",
+				"Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials/delete",
+			},
+			remove: removeLauncherCredential,
+		},
 		dnsRecordKind: {actions: nil, remove: removeRecordSet},
 	}
 	for _, t := range recordTypes {
@@ -137,7 +147,8 @@ func (*Provider) DeletionOrder() []string { return slices.Clone(deletionOrder) }
 // LabResources are the resource groups and resources of the subscription
 // that carry the owner tag, whatever its value: a group is kind
 // resources:group and a resource its lowercase ARM type. One carrying an
-// empty owner tag names no owner and is left out.
+// empty owner tag names no owner and is left out. The runs' credentials
+// on the launchers' identity follow, each the owner its name is.
 func (p *Provider) LabResources(ctx context.Context, ids provider.Identifiers) ([]provider.Resource, error) {
 	if err := p.check(ids); err != nil {
 		return nil, err
@@ -157,7 +168,11 @@ func (p *Provider) LabResources(ctx context.Context, ids provider.Identifiers) (
 	for _, e := range resources {
 		out = appendLab(out, e, kindOfType(e.Type))
 	}
-	return out, nil
+	credentials, err := p.launcherCredentials(ctx, ids[SubscriptionKey])
+	if err != nil {
+		return nil, err
+	}
+	return append(out, credentials...), nil
 }
 
 func appendLab(out []provider.Resource, e entry, kind string) []provider.Resource {
@@ -544,9 +559,10 @@ func ownsRecord(owner, name string) bool {
 
 // ownedUntagged are the kinds Azure cannot tag, which a tag search never
 // lists: the owner's role assignments, on the resources that carry its tag
-// and on the containers of its storage accounts, and the record sets of the
-// test zone named by its short ID or below it. Both are attributed exactly
-// as Delete attributes them, so what Owned lists, Delete accepts.
+// and on the containers of its storage accounts, its credential on the
+// launchers' identity, named for it, and the record sets of the test zone
+// named by its short ID or below it. Each is attributed exactly as Delete
+// attributes it, so what Owned lists, Delete accepts.
 func (p *Provider) ownedUntagged(ctx context.Context, ids provider.Identifiers, owner string, resources []entry) ([]provider.Resource, error) {
 	subscription := ids[SubscriptionKey]
 	var out []provider.Resource
@@ -571,6 +587,15 @@ func (p *Provider) ownedUntagged(ctx context.Context, ids provider.Identifiers, 
 				}
 				out = append(out, provider.Resource{Kind: roleAssignmentKind, ID: a.ID, Scope: e.Location, Owner: owner})
 			}
+		}
+	}
+	credentials, err := p.launcherCredentials(ctx, subscription)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range credentials {
+		if c.Owner == owner {
+			out = append(out, c)
 		}
 	}
 	zone, group := ids[DNSZoneNameKey], ids[DNSZoneResourceGroup]

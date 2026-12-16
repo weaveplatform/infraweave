@@ -226,3 +226,24 @@ variable "coverage" {
   type        = bool
   default     = false
 }
+
+variable "launcher" {
+  description = "Supplied by the lab coordinator from the inputs files: workers-identity/azure's launcher identity (its resource ID, client ID and principal ID), which the launchers run as, the AWS role it assumes (workers-identity/aws's azure_role_arns.launcher) and the client ID of the Entra application its token is for. Null deploys launchers with no cloud identity."
+  type = object({
+    identity_id  = string
+    client_id    = string
+    principal_id = string
+    aws_role_arn = string
+    aws_audience = string
+  })
+  default = null
+
+  validation {
+    condition = var.launcher == null ? true : (
+      can(regex("^/subscriptions/[^/]+/resource[gG]roups/[^/]+/providers/Microsoft\\.ManagedIdentity/userAssignedIdentities/[^/]+$", var.launcher.identity_id)) &&
+      alltrue([for id in [var.launcher.client_id, var.launcher.principal_id, var.launcher.aws_audience] : can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", id))]) &&
+      can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$", var.launcher.aws_role_arn))
+    )
+    error_message = "launcher.identity_id must be a user-assigned identity's resource ID, client_id, principal_id and aws_audience GUIDs, and aws_role_arn an IAM role ARN."
+  }
+}

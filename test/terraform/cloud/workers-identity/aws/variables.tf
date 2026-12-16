@@ -61,7 +61,7 @@ variable "lab_zone_id" {
 }
 
 variable "gcp_service_accounts" {
-  description = "The Google service accounts of infraweave processes hosted on Google Cloud, by the name of their role (infraweave-gcp-<name>), as unique IDs: platform/gcp's identity.unique_id for the server, and the launchers' account. Empty creates no role."
+  description = "The Google service accounts of infraweave processes hosted on Google Cloud, by the name of their role (infraweave-gcp-<name>), as unique IDs: platform/gcp's identity.unique_id under server, and workers-identity/gcp's launcher_service_account.unique_id under launcher. Empty creates no role."
   type        = map(string)
   default     = {}
 
@@ -102,7 +102,7 @@ variable "azure_application_client_id" {
 }
 
 variable "azure_managed_identities" {
-  description = "The managed identities of infraweave processes hosted on Azure, by the name of their role (infraweave-azure-<name>), as object IDs: the server's and the launchers'. Empty, or a null azure_tenant_id, creates no role."
+  description = "The managed identities of infraweave processes hosted on Azure, by the name of their role (infraweave-azure-<name>), as object IDs: workers-identity/azure's server_identity.principal_id under server, and its launcher_identity.principal_id under launcher. Empty, or a null azure_tenant_id, creates no role."
   type        = map(string)
   default     = {}
 
@@ -121,7 +121,13 @@ variable "azure_assumable_roles" {
 }
 
 variable "entra_web_identity_roles" {
-  description = "The names of the roles of infraweave processes hosted on AWS, besides the server role server.tf makes, that sign in to Entra ID with their web identity tokens: the launchers'. The server role always does, so the account's outbound identity federation is always on."
+  description = "The names of the roles of infraweave processes hosted on AWS, besides the server role server.tf makes and the launcher role launcher.tf makes, that sign in to Entra ID with their web identity tokens. Those two always do, so the account's outbound identity federation is always on."
+  type        = list(string)
+  default     = []
+}
+
+variable "launcher_assumable_roles" {
+  description = "The role ARNs, patterns allowed, that the EKS launchers' role may assume from its Pod Identity session: the AWS integrations' roles. Empty allows the lab account's iwlab-* roles."
   type        = list(string)
   default     = []
 }

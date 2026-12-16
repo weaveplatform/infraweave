@@ -9,11 +9,13 @@ import (
 	"strings"
 )
 
-// Top-level keys of an inputs file that carry the server's identity: what
-// the cloud's workers-identity root outputs as server_inputs.
+// Top-level keys of an inputs file that carry the server's and the
+// launchers' identities: what the cloud's workers-identity root outputs as
+// server_inputs and launcher_inputs.
 const (
-	keyServerIdentity = "serverIdentity"
-	keyServerTrust    = "serverTrust"
+	keyServerIdentity   = "serverIdentity"
+	keyServerTrust      = "serverTrust"
+	keyLauncherIdentity = "launcherIdentity"
 )
 
 // The clouds whose inputs carry a server identity and trust.
@@ -82,10 +84,11 @@ var (
 	identityID = regexp.MustCompile(
 		`^/subscriptions/[0-9a-f-]{36}/resourceGroups/[A-Za-z0-9._()-]{1,90}/providers/Microsoft\.ManagedIdentity/userAssignedIdentities/[A-Za-z0-9_-]{3,128}$`,
 	)
-	accountEmail = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com$`)
-	gcpProject   = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
-	poolProvider = regexp.MustCompile(`^projects/[0-9]+/locations/global/workloadIdentityPools/[a-z0-9-]{4,32}/providers/[a-z0-9-]{4,32}$`)
-	serverFields = []field{
+	accountEmail   = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com$`)
+	gcpProject     = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
+	poolProvider   = regexp.MustCompile(`^projects/[0-9]+/locations/global/workloadIdentityPools/[a-z0-9-]{4,32}/providers/[a-z0-9-]{4,32}$`)
+	uniqueID       = regexp.MustCompile(`^[0-9]{21}$`)
+	identityFields = []field{
 		{keyServerIdentity, "roleName", CloudAWS, func(c *Cloud) *string { return &c.ServerIdentity.RoleName }, roleName},
 		{keyServerIdentity, "roleArn", CloudAWS, func(c *Cloud) *string { return &c.ServerIdentity.RoleARN }, roleARN},
 		{keyServerTrust, "roleArns.azure", CloudAWS, func(c *Cloud) *string { return &c.ServerTrust.RoleARNs.Azure }, roleARN},
@@ -103,20 +106,29 @@ var (
 		{keyServerTrust, "project", CloudGCP, func(c *Cloud) *string { return &c.ServerTrust.Project }, gcpProject},
 		{keyServerTrust, "serverProviders.aws", CloudGCP, func(c *Cloud) *string { return &c.ServerTrust.ServerProviders.AWS }, poolProvider},
 		{keyServerTrust, "serverProviders.azure", CloudGCP, func(c *Cloud) *string { return &c.ServerTrust.ServerProviders.Azure }, poolProvider},
+		{keyLauncherIdentity, "roleName", CloudAWS, func(c *Cloud) *string { return &c.LauncherIdentity.RoleName }, roleName},
+		{keyLauncherIdentity, "roleArn", CloudAWS, func(c *Cloud) *string { return &c.LauncherIdentity.RoleARN }, roleARN},
+		{keyLauncherIdentity, "hostRoleArns.azure", CloudAWS, func(c *Cloud) *string { return &c.LauncherIdentity.HostRoleARNs.Azure }, roleARN},
+		{keyLauncherIdentity, "hostRoleArns.gcp", CloudAWS, func(c *Cloud) *string { return &c.LauncherIdentity.HostRoleARNs.GCP }, roleARN},
+		{keyLauncherIdentity, "id", CloudAzure, func(c *Cloud) *string { return &c.LauncherIdentity.ID }, identityID},
+		{keyLauncherIdentity, "clientId", CloudAzure, func(c *Cloud) *string { return &c.LauncherIdentity.ClientID }, guid},
+		{keyLauncherIdentity, "principalId", CloudAzure, func(c *Cloud) *string { return &c.LauncherIdentity.PrincipalID }, guid},
+		{keyLauncherIdentity, "serviceAccount", CloudGCP, func(c *Cloud) *string { return &c.LauncherIdentity.ServiceAccount }, accountEmail},
+		{keyLauncherIdentity, "uniqueId", CloudGCP, func(c *Cloud) *string { return &c.LauncherIdentity.UniqueID }, uniqueID},
 	}
 )
 
-// server reads the serverIdentity and serverTrust keys of top, when
-// present: objects of exactly the fields serverFields gives the cloud,
-// each a string of its form or null, which is absent.
-func (c *Cloud) server(top map[string]json.RawMessage, where string) error {
-	for _, key := range []string{keyServerIdentity, keyServerTrust} {
+// identities reads the serverIdentity, serverTrust and launcherIdentity
+// keys of top, when present: objects of exactly the fields identityFields
+// gives the cloud, each a string of its form or null, which is absent.
+func (c *Cloud) identities(top map[string]json.RawMessage, where string) error {
+	for _, key := range []string{keyServerIdentity, keyServerTrust, keyLauncherIdentity} {
 		raw, ok := top[key]
 		if !ok {
 			continue
 		}
 		var fields []field
-		for _, f := range serverFields {
+		for _, f := range identityFields {
 			if f.key == key && f.cloud == c.Cloud {
 				fields = append(fields, f)
 			}
@@ -152,6 +164,10 @@ func (c *Cloud) server(top map[string]json.RawMessage, where string) error {
 	if c.ServerIdentity.RoleName != "" && c.ServerIdentity.RoleARN != "" &&
 		!strings.HasSuffix(c.ServerIdentity.RoleARN, "/"+c.ServerIdentity.RoleName) {
 		return invalid(where, "serverIdentity.roleArn names another role than serverIdentity.roleName")
+	}
+	if c.LauncherIdentity.RoleName != "" && c.LauncherIdentity.RoleARN != "" &&
+		!strings.HasSuffix(c.LauncherIdentity.RoleARN, "/"+c.LauncherIdentity.RoleName) {
+		return invalid(where, "launcherIdentity.roleArn names another role than launcherIdentity.roleName")
 	}
 	return nil
 }

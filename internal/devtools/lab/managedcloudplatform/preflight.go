@@ -564,7 +564,7 @@ func (p *Platform) prerequisites(ctx context.Context, hosting string, m *capabil
 		}
 		err := pre.Check(ctx, p.getenv())
 		if run, ok := pre.(RunPrerequisite); ok {
-			err = run.CheckRun(ctx, PrerequisiteRun{Getenv: p.getenv(), HostingEnvironment: hosting, Inputs: read})
+			err = run.CheckRun(ctx, PrerequisiteRun{Getenv: p.getenv(), HostingEnvironment: hosting, Inputs: read, WorkerPoolClouds: m.WorkerPoolClouds})
 		}
 		if err != nil {
 			rv.Prerequisites[name] = err.Error()

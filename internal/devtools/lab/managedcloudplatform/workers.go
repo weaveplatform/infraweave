@@ -77,7 +77,11 @@ func (p *Platform) attachPools(ctx context.Context, e *stages.Engine, clouds map
 		if !ok {
 			return fmt.Errorf("%w: no inputs name %s", ErrWorkers, cloud)
 		}
-		return p.provision(ctx, e, cloud, in, h, rel)
+		launcher, err := inputs.Clouds(clouds).Launcher(cloud)
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrWorkers, err)
+		}
+		return p.provision(ctx, e, cloud, in, launcher, h, rel)
 	})
 }
 
@@ -120,7 +124,7 @@ type cloudVariable struct {
 // cluster's kubeconfig, creates the setup the inputs ask for, applies the
 // worker pool deployment root pointed at the deployment and holds its
 // hosting output to the inputs, the cluster and the release.
-func (p *Platform) provision(ctx context.Context, e *stages.Engine, cloud string, in inputs.Cloud, h hosted, rel inputs.Release) error {
+func (p *Platform) provision(ctx context.Context, e *stages.Engine, cloud string, in inputs.Cloud, launcher map[string]string, h hosted, rel inputs.Release) error {
 	pr, err := p.providers().Lookup(cloud)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrWorkers, err)
@@ -182,7 +186,7 @@ func (p *Platform) provision(ctx context.Context, e *stages.Engine, cloud string
 		}
 	}
 
-	vars, err = poolDeploymentVariables(in, ownership, cv, raw, name, h, rel)
+	vars, err = poolDeploymentVariables(in, ownership, cv, raw, name, launcher, h, rel)
 	if err != nil {
 		return err
 	}
@@ -199,7 +203,11 @@ func (p *Platform) provision(ctx context.Context, e *stages.Engine, cloud string
 	if err != nil {
 		return err
 	}
-	installation, err := hostingRecord(out)
+	identity, err := e.Output(ctx, poolStage, "launcher_identity")
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrWorkers, err)
+	}
+	installation, err := hostingRecord(out, identity, cloud, len(launcher) > 0)
 	if err != nil {
 		return err
 	}
@@ -289,14 +297,16 @@ type serverTLS struct {
 // variables: the inputs' deployment object, the run's ownership, the
 // cloud, the cluster output as it was printed, the deployment's public
 // origin, whose certificate a public CA issues, the release's module
-// revision and artifacts, and for each Managed pool the onboarded account
-// and the run space.
+// revision and artifacts, for each Managed pool the onboarded account and
+// the run space, and launcher, the launchers' identity, when the inputs
+// complete it.
 func poolDeploymentVariables(
 	in inputs.Cloud,
 	ownership journal.Ownership,
 	cv cloudVariable,
 	cluster json.RawMessage,
 	name string,
+	launcher map[string]string,
 	h hosted,
 	rel inputs.Release,
 ) (map[string]any, error) {
@@ -319,6 +329,9 @@ func poolDeploymentVariables(
 	v["server"] = server{Endpoint: h.Platform.PublicURL, TLS: serverTLS{SystemRoots: true}}
 	v["module_revision"] = rel.ModuleRevision
 	v["artifacts"] = rel.Artifacts()
+	if len(launcher) > 0 {
+		v["launcher"] = launcher
+	}
 	return v, nil
 }
 

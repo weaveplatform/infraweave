@@ -22,6 +22,14 @@
 // delete goes through that one check. Each kind declares the ARM actions its
 // commands need, which the reaper's role must grant.
 //
+// A run's worker deployment adds a federated identity credential named
+// for its owner to LauncherIdentity, workers-identity/azure's launchers'
+// identity, which takes no tags and outlives every run. LabResources,
+// Owned and Present read the credentials of that one identity, each whose
+// name is a run's owner, and Delete removes one only when its ID names
+// that identity and a credential named exactly its owner; it never
+// removes the identity.
+//
 // FlushCoverage restarts the hosting deployment's container app revision:
 // each replica's server writes its counters as it exits, and the replica's
 // coverage sidecar uploads them to the deployment's blob container under

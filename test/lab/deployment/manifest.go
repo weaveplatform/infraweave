@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
@@ -26,7 +27,7 @@ const EnvManifest = "INFRAWEAVE_LAB_MANIFEST"
 
 // Schema is the manifest version this package reads and writes; a
 // manifest of another version is refused.
-const Schema = 5
+const Schema = 6
 
 // limit bounds the manifest read; the largest, a managed cloud run's, is a
 // few kilobytes.
@@ -133,7 +134,25 @@ type WorkerHosting struct {
 	// authenticates through its cloud's exec plugin, so the file holds no
 	// credential. Every entry of a cloud worker pool cloud has one.
 	Kubeconfig string `json:"kubeconfig,omitempty"`
+	// Identity is the cloud identity every pool of the installation
+	// declares and its launchers run as, or nil when they hold none.
+	Identity *WorkerIdentity `json:"identity,omitempty"`
 }
+
+// WorkerIdentity is the identity a worker installation's pools declare:
+// the WorkerPool identity's provider, issuer and subject, as the relying
+// parties of the other clouds trust them, and AWSPrincipalARN, the AWS
+// role the launchers present to AWS: their own role on EKS, the role
+// their identity assumes elsewhere.
+type WorkerIdentity struct {
+	Provider        string `json:"provider"`
+	Issuer          string `json:"issuer"`
+	Subject         string `json:"subject"`
+	AWSPrincipalARN string `json:"awsPrincipalArn"`
+}
+
+// workerIdentityProviders are the WorkerPool identity providers.
+var workerIdentityProviders = []string{"AWS_IAM_ROLE", "AZURE_MANAGED_IDENTITY", "GCP_SERVICE_ACCOUNT"}
 
 // Platform is the platform a managed cloud suite, or the deployed suite on
 // Docker services, deployed and the organization and account onboarding
@@ -426,6 +445,10 @@ func (d *Manifest) validateWorkers(clouds []string) error {
 		}
 		if slices.Contains(capabilityprofile.WorkerPoolClouds, h.Provider) && !absolute(h.Kubeconfig) {
 			return sectionError(sectionWorkers, h.Provider+" hosting names no absolute kubeconfig")
+		}
+		if id := h.Identity; id != nil && (!slices.Contains(workerIdentityProviders, id.Provider) ||
+			!strings.HasPrefix(id.Issuer, "https://") || id.Subject == "" || !strings.HasPrefix(id.AWSPrincipalARN, "arn:")) {
+			return sectionError(sectionWorkers, h.Provider+" hosting declares an incomplete identity")
 		}
 		providers = append(providers, h.Provider)
 	}

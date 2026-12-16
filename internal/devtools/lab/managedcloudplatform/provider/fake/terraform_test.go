@@ -53,6 +53,9 @@ func variablesOf(p *fake.Provider, kind, owner string) map[string]any {
 		"server":          map[string]any{"endpoint": "https://platform.example.test", "tls": map[string]bool{"system_roots": true}},
 		"pools":           []any{map[string]any{"resource_name": "pool-a", "capacity": 2}},
 		"module_revision": "0123456789abcdef",
+		"launcher": map[string]any{
+			"role_arn": "arn:aws:iam::123456789012:role/infraweave-launcher/iw-workers-launcher", "web_identity_issuer": "https://fake.tokens.sts.global.api.aws",
+		},
 		"artifacts": map[string]any{
 			"controller_image": "controller@sha256:cc", "bootstrap_image": "bootstrap@sha256:dd",
 			"runner_images": map[string]string{"terraform": "runner@sha256:ee"},
@@ -389,4 +392,42 @@ func write(t *testing.T, content string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func TestUnitThePoolDeploymentPrintsTheLaunchersIdentityOfItsShape(t *testing.T) {
+	const role = "arn:aws:iam::123456789012:role/infraweave-azure/infraweave-azure-launcher"
+	for name, c := range map[string]struct {
+		launcher map[string]any
+		want     string
+	}{
+		"none": {nil, "null"},
+		"aws": {
+			map[string]any{"role_arn": "arn:aws:iam::123456789012:role/r", "web_identity_issuer": "https://fake.tokens.sts.global.api.aws"},
+			`{"aws_principal_arn":"arn:aws:iam::123456789012:role/r","issuer":"https://fake.tokens.sts.global.api.aws",` +
+				`"provider":"AWS_IAM_ROLE","subject":"arn:aws:iam::123456789012:role/r"}`,
+		},
+		"azure": {
+			map[string]any{"identity_id": "/subscriptions/s/resourceGroups/g/providers/Microsoft.ManagedIdentity/userAssignedIdentities/l", "principal_id": "p", "aws_role_arn": role},
+			`{"aws_principal_arn":"` + role + `","issuer":"https://login.microsoftonline.com/fake/v2.0","provider":"AZURE_MANAGED_IDENTITY","subject":"p"}`,
+		},
+		"gcp": {
+			map[string]any{"service_account": "l@p.iam.gserviceaccount.com", "unique_id": "1", "aws_role_arn": role},
+			`{"aws_principal_arn":"` + role + `","issuer":"https://accounts.google.com","provider":"GCP_SERVICE_ACCOUNT","subject":"1"}`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cloud := &fake.Cloud{Directory: t.TempDir()}
+			p := fake.New("fake", cloud)
+			st := stage(t, &fake.Terraform{Cloud: cloud}, fake.RootPoolDeployment)
+			v := variablesOf(p, fake.RootPoolDeployment, owner)
+			v["launcher"] = c.launcher
+			if _, err := st.Up(t.Context(), terraform.Up{Variables: v, Bound: bound, Output: "hosting"}); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := st.Output(t.Context(), "launcher_identity")
+			if err != nil || strings.Join(strings.Fields(string(raw)), "") != c.want {
+				t.Errorf("launcher_identity = %s, %v; want %s", raw, err, c.want)
+			}
+		})
+	}
 }

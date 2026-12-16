@@ -16,11 +16,16 @@ they register with; this root deploys no server.
 | `deployment/` | the `infraweave-workers` chart from GHCR at the version and manifest digest `worker-artifacts.json` publishes, into a namespace the setup already created, with the WorkerPools of `pools` |
 
 Auto Mode runs the nodes, VPC CNI, CoreDNS, kube-proxy, EBS driver and Pod
-Identity agent itself, so the root declares no node group or add-on. The
-controller and the run Pods hold no AWS identity: the controller speaks to the
-Kubernetes API and the infraweave server, and the runs' Terraform is
-provider-free, so the root creates no Pod Identity association. The workers
-identity still allows them, for a later workload integration.
+Identity agent itself, so the root declares no node group or add-on. Given
+`launcher`, from the inputs' `launcherIdentity` and `serverTrust`,
+`deployment/` adds a Pod Identity association of the controller's service
+account to `workers-identity/aws`'s launcher role, which outlives every run,
+and declares that role as each WorkerPool's identity; the chart values name
+the role through the association, so the association exists before the
+controller's Pods. Its `launcher_identity` output is the provider, issuer,
+subject and AWS principal the coordinator records in the manifest's workers
+entry. Without `launcher` the controller holds no AWS identity. The run Pods
+hold none either way: the runs' Terraform is provider-free.
 
 Every taggable resource carries `ownership.labels` and
 `io.infraweave.lab.expires-at` through the provider's default tags; the
@@ -101,6 +106,10 @@ refuses inputs that set them:
 The coordinator sets:
 
 - `server`: the platform's public origin, trusted through the system roots.
+- `launcher`: the launcher role's ARN from the aws inputs'
+  `launcherIdentity.roleArn` and the account's web identity issuer from their
+  `serverTrust.webIdentityIssuer`, once the inputs complete every worker pool
+  cloud's launcher, as `docs/testing/bootstrap.md` describes; otherwise none.
 - Each Managed pool's `account` and `space`: the ID of the account onboarding
   creates, which the controller compares with its management key's account,
   and that account's top space by slug.
