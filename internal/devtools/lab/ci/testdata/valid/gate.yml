@@ -5,6 +5,9 @@ jobs:
   plan:
     name: plan
     runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      actions: read
     outputs:
       everything: ${{ steps.plan.outputs.everything }}
       maps: ${{ steps.plan.outputs.maps }}
@@ -23,12 +26,27 @@ jobs:
       go-acceptance: ${{ steps.plan.outputs.go-acceptance }}
       records-coverage: ${{ steps.plan.outputs.records-coverage }}
       records-reads: ${{ steps.plan.outputs.records-reads }}
+      merge-base: ${{ steps.merge-base.outputs.commit }}
       skippable: ${{ steps.plan.outputs.skippable }}
     steps:
+      - id: merge-base
+        run: |
+          commit=$(git rev-parse --verify 'HEAD^1')
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/go-cache
+        with:
+          kind: tools
+          commit: ${{ steps.merge-base.outputs.commit }}
       - id: plan
         run: |
           "$lab" plan --head "$GITHUB_SHA" > "$plan"
           "$lab" plan --read "$plan" --format github-output | tee -a "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.go-tests == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_BASE: ${{ steps.merge-base.outputs.commit }}
+          SYSTEMS: ${{ steps.plan.outputs.unit-systems }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" gocache wait --commit "$MERGE_BASE" --systems "$SYSTEMS"'
 
   docs:
     name: Docs check
@@ -58,6 +76,8 @@ jobs:
         with:
           cache: false
       - uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
       - uses: ./.github/actions/go-mod-download
       - uses: ./.github/actions/go-cache-age
       - run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
@@ -141,6 +161,8 @@ jobs:
         with:
           cache: false
       - uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
       - uses: ./.github/actions/go-mod-download
       - uses: ./.github/actions/go-cache-age
       - run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
@@ -274,6 +296,7 @@ jobs:
       - uses: ./.github/actions/go-cache
         with:
           kind: fips
+          commit: ${{ needs.plan.outputs.merge-base }}
       - uses: ./.github/actions/go-mod-download
       - uses: ./.github/actions/go-cache-age
       - run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
@@ -319,6 +342,7 @@ jobs:
       - uses: ./.github/actions/go-cache
         with:
           kind: fips
+          commit: ${{ needs.plan.outputs.merge-base }}
       - uses: ./.github/actions/go-mod-download
       - uses: ./.github/actions/go-cache-age
       - run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
@@ -403,6 +427,7 @@ jobs:
       - uses: ./.github/actions/go-cache
         with:
           kind: tools
+          commit: ${{ needs.plan.outputs.merge-base }}
       - uses: actions/download-artifact@v8
         with:
           pattern: cover-*
@@ -435,8 +460,8 @@ jobs:
 
   misses:
     name: miss report
-    needs: [product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
-    if: ${{ !cancelled() && contains(needs.*.result, 'failure') }}
+    needs: [plan, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && contains(needs.*.result, 'failure') }}
     continue-on-error: true
     runs-on: ubuntu-latest
     permissions:

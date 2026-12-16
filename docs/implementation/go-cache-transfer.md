@@ -185,7 +185,7 @@ check.
 
 | Cause | 49553843985 ubuntu, macos, windows | 49755606411 ubuntu, macos, windows | Change |
 |---|---|---|---|
-| The test binary changed between the restored cache's commit and the base | 201, 201, 201 | 2, 2, 2 | None: which commit's cache a run restores is the cache transfer's, below |
+| The test binary changed between the restored cache's commit and the base | 201, 201, 201 | 2, 2, 2 | The jobs restore the cache of the commit the checkout merges into, waiting for its publish: [Which commit's cache a run restores](#which-commits-cache-a-run-restores) |
 | `go.mod` changed, and `repofiles` stat'd it to find the module root | 41, 41, 41 | 0, 0, 0 | `repofiles` takes the root from the test binary's package path |
 | A variable GitHub Actions sets per run, `GITHUB_REF`, differs | 0, 0, 0 | 1, 1, 1 | `infraweave-lab unit` runs the tests without `GITHUB_*`, `RUNNER_*` and `ACTIONS_*` |
 | A file the tests read changed | 0, 0, 0 | 3, 3, 3 | None: a real input |
@@ -198,13 +198,65 @@ macOS ran on the same image in both runs and replayed them, and the logs
 do not print `PATH`. `internal/devtools/lab/plan` also reads
 `GITHUB_HEAD_REF`, the pull request's branch, which no longer reaches it.
 
-What a run restores is the larger cause, and it is outside this change:
-main saves a cache only after a landed run in mode `all`, a pull request
-that starts within minutes of a push restores before main's publish of
-that push has saved, and a run restores the newest entry of its prefix
-when its base's is missing or evicted (at 14:39 UTC on 2026-12-15 the
-Linux entry was gone). A run that restores its base's own cache reruns
-only what its own change and the runner image change.
+What a run restores is the larger cause: main saves a cache only after a
+landed run in mode `all`, a pull request that starts within minutes of a
+push would restore before main's publish of that push has saved, and a
+run restores the newest entry of its prefix when its base's is missing or
+evicted (at 14:39 UTC on 2026-12-15 the Linux entry was gone). A run that
+restores its base's own cache reruns only what its own change and the
+runner image change.
+
+## Which commit's cache a run restores
+
+Every job that restores keys on the commit its checkout merges into, the
+merge commit's first parent, which the `plan` job names as its
+`merge-base` output. The pull request's recorded base can lag behind it:
+run [49564718543](https://github.com/weaveplatform/infraweave/actions/runs/49564718543)
+recorded base `120b6a33` but merged into `ded6ca63`; its Windows unit job,
+keyed on the recorded base, restored `120b6a33`'s cache and replayed 0 of
+389 packages. When the unit jobs run,
+`plan` waits with `infraweave-lab gocache wait` for the Publish run of the
+merge base to end its go cache job of each unit system, at most
+`gocache.PublishBound`, 25 minutes, after that run started. It waits only
+while a publish of the merge base can still come: not when the merge base
+has no publish run, when the run's cache jobs are skipped because the
+landed run packed nothing, or when the run ended. Each restoring job's
+summary names the commit whose cache it restored and its distance from
+the merge base. The process is in
+[docs/testing/README.md](../testing/README.md#the-gate).
+
+The bound is sized from the publish runs that saved go caches on
+2026-12-15 and 2026-12-16: minutes from the run's start to the end of each
+leg, the FIPS leg, which is not waited for, beside them:
+
+| Publish run | Commit | Linux | macOS | Windows | Last go leg | FIPS |
+|---|---|---|---|---|---|---|
+| [49489322965](https://github.com/weaveplatform/infraweave/actions/runs/49489322965) | `54731891` | 9.0 | 12.6 | 9.7 | 12.6 | 20.7 |
+| [49553511473](https://github.com/weaveplatform/infraweave/actions/runs/49553511473) | `120b6a33` | 9.4 | 10.3 | 13.1 | 13.1 | 27.5 |
+| [49563721986](https://github.com/weaveplatform/infraweave/actions/runs/49563721986) | `ded6ca63` | 8.8 | 9.2 | 15.5 | 15.5 | 19.7 |
+| [49572716363](https://github.com/weaveplatform/infraweave/actions/runs/49572716363) | `8603fea1` | 11.6 | 6.9 | 15.7 | 15.7 | 13.4 |
+| [49761772546](https://github.com/weaveplatform/infraweave/actions/runs/49761772546) | `33c11cbe` | 9.6 | 10.5 | 11.0 | 11.0 | 11.4 |
+| [49774566934](https://github.com/weaveplatform/infraweave/actions/runs/49774566934) | `d64e9b68` | 8.6 | 20.3 | 10.3 | 20.3 | 12.5 |
+
+The longest, 20.3 minutes, waited 7 minutes for a macOS runner; the
+bound leaves 5 minutes over it. A pull request's run whose plan reaches
+the wait `t` minutes after the merge base's publish run started waits at
+most `25 - t` minutes. The minutes come from each run's jobs:
+
+```sh
+gh api "repos/{owner}/{repo}/actions/runs/<id>/jobs?per_page=100" \
+  --jq '.jobs[] | "\(.name) \(.status) \(.conclusion) \(.completed_at)"'
+```
+
+and each restoring job's line from its log:
+
+```sh
+gh run view <run> --json jobs --jq '.jobs[] | "\(.databaseId) \(.name)"' |
+  while read -r job name; do
+    printf '%s: ' "$name"
+    gh api "repos/{owner}/{repo}/actions/jobs/$job/logs" | grep -o 'Go cache: restored [^"]*' | head -1
+  done
+```
 
 ### Each package that ran
 

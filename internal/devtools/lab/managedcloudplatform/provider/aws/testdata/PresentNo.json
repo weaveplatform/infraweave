@@ -1,1 +1,4 @@
-[{"cli": "aws", "match": ["ecs describe-clusters"], "stdout": "{\"clusters\": [{\"status\": \"INACTIVE\"}], \"failures\": []}"}]
+[
+  {"cli": "aws", "match": ["ecs describe-clusters"], "stdout": "{\"clusters\": [{\"status\": \"INACTIVE\"}], \"failures\": []}"},
+  {"cli": "aws", "match": ["ecs delete-cluster"], "exit": 254, "stderr": "An error occurred (ClusterNotFoundException) when calling the DeleteCluster operation"}
+]

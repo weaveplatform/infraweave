@@ -76,13 +76,13 @@ func TestUnitCheckGoCache(t *testing.T) {
 	holds(t, RuleGoCache, []breakage{
 		{
 			"gate.yml",
-			"cache: false\n      - uses: ./.github/actions/go-cache\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: go build",
-			"cache: true\n      - uses: ./.github/actions/go-cache\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: go build",
+			"cache: false\n      - uses: ./.github/actions/go-cache\n        with:\n          commit: ${{ needs.plan.outputs.merge-base }}\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: go build",
+			"cache: true\n      - uses: ./.github/actions/go-cache\n        with:\n          commit: ${{ needs.plan.outputs.merge-base }}\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: go build",
 		},
 		{
 			"gate.yml",
-			"      - uses: ./.github/actions/go-cache\n        with:\n          kind: fips\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: '\"$RUNNER_TEMP/bin/infraweave-lab\" mtimes'\n      - id: suite\n        run: |\n          make test FIPS=1",
-			"      - uses: ./.github/actions/go-cache\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: '\"$RUNNER_TEMP/bin/infraweave-lab\" mtimes'\n      - id: suite\n        run: |\n          make test FIPS=1",
+			"      - uses: ./.github/actions/go-cache\n        with:\n          kind: fips\n          commit: ${{ needs.plan.outputs.merge-base }}\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: '\"$RUNNER_TEMP/bin/infraweave-lab\" mtimes'\n      - id: suite\n        run: |\n          make test FIPS=1",
+			"      - uses: ./.github/actions/go-cache\n        with:\n          commit: ${{ needs.plan.outputs.merge-base }}\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: '\"$RUNNER_TEMP/bin/infraweave-lab\" mtimes'\n      - id: suite\n        run: |\n          make test FIPS=1",
 		},
 	}, "unit [go-cache]: setup-go restores its own cache", `the job named "go-unit-tests · fips=true" restores main's go cache`)
 }
@@ -404,7 +404,11 @@ func TestUnitCheckGoCacheHoldsTheToolsCacheToJobsThatRunNoTest(t *testing.T) {
 	},
 		"coverage restores the tools cache and runs tests, which need main's whole Go cache")
 	holds(t, RuleGoCache, []breakage{
-		{"gate.yml", "          kind: tools\n", "          kind: tool\n"},
+		{
+			"gate.yml",
+			"          kind: tools\n          commit: ${{ needs.plan.outputs.merge-base }}\n",
+			"          kind: tool\n          commit: ${{ needs.plan.outputs.merge-base }}\n",
+		},
 	}, `go-cache restores kind "tool", which nothing publishes`)
 	holds(t, RuleGoCache, []breakage{
 		{"gate.yml", "ubuntu-latest" + coverageSteps, "macos-latest" + coverageSteps},
@@ -419,4 +423,95 @@ func TestUnitCheckPublishLandedHoldsTheToolCache(t *testing.T) {
 	holds(t, RulePublishLanded, []breakage{
 		{"publish.yml", "go-cache-v1-tools-${{ runner.os }}", "go-cache-v1-tool-${{ runner.os }}"},
 	}, "the publish workflow does not save go-cache-v1-tools-")
+}
+
+// The miss report restores main's Go cache, keyed on the plan's merge
+// base, so it needs the plan and starts only when the plan passed.
+func TestUnitCheckMissReportNeedsThePlan(t *testing.T) {
+	holds(t, RuleMissReport, []breakage{
+		{"gate.yml", "    needs: [plan, product-feature-acceptance, local-machine", "    needs: [product-feature-acceptance, local-machine"},
+		{"gate.yml", "!cancelled() && needs.plan.result == 'success' && contains(", "!cancelled() && contains("},
+	}, "the miss report needs [deployed-server-journeys local-machine-capability-profile product-feature-acceptance], not the plan and every",
+		`the miss report runs under "${{ !cancelled() && contains(needs.*.result, 'failure') }}"`)
+}
+
+// unitRestore is the unit job's restore in the valid gate fixture.
+const unitRestore = "cache: false\n      - uses: ./.github/actions/go-cache\n        with:\n          commit: ${{ needs.plan.outputs.merge-base }}\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: go build"
+
+// Every restore of main's build and test cache names the commit the job
+// tests: a gate job the plan's merge base, which the plan job takes from
+// the merge commit's first parent, and the go-cache action keys on that
+// alone. The pull request's recorded base, the key before, can lag behind
+// the commit the checkout merges into.
+func TestUnitCheckGoCacheKeysOnTheMergeBase(t *testing.T) {
+	const base = "${{ github.event.pull_request.base.sha }}"
+	holds(t, RuleGoCache, []breakage{
+		{"gate.yml", unitRestore, strings.Replace(unitRestore, "${{ needs.plan.outputs.merge-base }}", base, 1)},
+	}, `gate.yml unit [go-cache]: unit restores main's Go cache of "`+base+`", not of the plan's merge base ${{ needs.plan.outputs.merge-base }}`)
+	holds(t, RuleGoCache, []breakage{
+		{
+			"actions/go-cache/action.yml",
+			"key: ${{ steps.name.outputs.prefix }}${{ inputs.commit }}",
+			"key: ${{ steps.name.outputs.prefix }}${{ github.event.pull_request.base.sha || github.sha }}",
+		},
+	}, "./.github/actions/go-cache  [go-cache]: no step restores the build and test cache under ${{ steps.name.outputs.prefix }}${{ inputs.commit }}")
+	holds(t, RuleGoCache, []breakage{
+		{"actions/go-cache/action.yml", "  commit:\n    default: ''", "  commit:\n    default: ${{ github.sha }}"},
+	}, `the commit input defaults to "${{ github.sha }}"`)
+	unloaded := fixture(t)
+	unloaded.Actions = nil
+	if found := check(unloaded, fixtureConfig(t), RuleGoCache); !slices.ContainsFunc(found, func(f Finding) bool {
+		return strings.Contains(f.Message, "the go-cache action is not loaded")
+	}) {
+		t.Errorf("workflows without their actions pass: %v", found)
+	}
+	holds(t, RuleGoCache, []breakage{
+		{"gate.yml", "          commit=$(git rev-parse --verify 'HEAD^1')\n", "          commit=" + base + "\n"},
+		{"gate.yml", "          kind: tools\n          commit: ${{ steps.merge-base.outputs.commit }}\n", "          kind: tools\n          commit: " + base + "\n"},
+	}, "gate.yml plan [go-cache]: no step merge-base names the merge commit's first parent",
+		`the plan job restores main's Go cache of "`+base+`", not of its merge-base step's`)
+	holds(t, RuleGoCache, []breakage{
+		{"gate.yml", "        with:\n          build: 'false'\n", "        with:\n          build: 'false'\n          commit: " + base + "\n"},
+	}, `docs restores no build and test cache, yet names commit "`+base+`"`)
+	holds(t, RuleGoCache, []breakage{
+		{"pushed.yml", "", "on:\n  push:\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n" +
+			"      - uses: ./.github/actions/go-cache\n        with:\n          commit: " + base + "\n"},
+	}, `pushed.yml build [go-cache]: build restores main's Go cache of "`+base+`", not of the commit it runs on, ${{ github.sha }}`)
+}
+
+// The plan job waits for the merge base's go cache when the unit jobs
+// run, reading the publish run with actions: read, inside a timeout that
+// holds the wait's bound.
+func TestUnitCheckGoCacheHoldsThePlanToTheWait(t *testing.T) {
+	holds(t, RuleGoCache, []breakage{
+		{"gate.yml", "      - if: steps.plan.outputs.go-tests == 'true'\n        env:\n          GH_TOKEN", "      - env:\n          GH_TOKEN"},
+		{"gate.yml", "    timeout-minutes: 35\n", "    timeout-minutes: 15\n"},
+		{"gate.yml", "    permissions:\n      actions: read\n    outputs:", "    outputs:"},
+	}, "no step after the plan waits, when the unit jobs run, for the go cache of the merge base",
+		`the plan job's timeout-minutes is "15", not the plan's 10 and the wait's 25`,
+		`the plan job's actions permission is ""`)
+}
+
+// The merge base is a plan job output of its own, from the merge-base
+// step.
+func TestUnitCheckOutputsDeclaredHoldsTheMergeBase(t *testing.T) {
+	holds(t, RuleOutputsDeclared, []breakage{
+		{"gate.yml", "      merge-base: ${{ steps.merge-base.outputs.commit }}\n", "      merge-base: ${{ github.event.pull_request.base.sha }}\n"},
+	}, `output merge-base is "${{ github.event.pull_request.base.sha }}", not the merge-base step's`)
+}
+
+// gocache wait reads the publish workflow's runs and its cache job's legs
+// by name, so the rule holds both to the names it reads.
+func TestUnitCheckPublishLandedNamesWhatTheWaitReads(t *testing.T) {
+	holds(t, RulePublishLanded, []breakage{
+		{"publish.yml", "    name: Publish Go's ${{ matrix.kind }} cache (${{ matrix.os }})\n", "    name: caches\n"},
+	}, `the cache job is named "caches"; gocache wait reads its legs by`)
+	cfg := fixtureConfig(t)
+	cfg.publishWorkflow = "selection-maps.yml"
+	found := check(fixture(t), cfg, RulePublishLanded)
+	if !slices.ContainsFunc(found, func(f Finding) bool {
+		return f.Message == "the publish workflow is publish.yml; gocache wait reads the runs of selection-maps.yml"
+	}) {
+		t.Errorf("a publish workflow of another name passes: %v", found)
+	}
 }

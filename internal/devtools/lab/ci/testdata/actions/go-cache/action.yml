@@ -1,0 +1,21 @@
+name: go-cache
+inputs:
+  kind:
+    default: go
+  build:
+    default: 'true'
+  commit:
+    default: ''
+runs:
+  using: composite
+  steps:
+    - id: name
+      shell: bash
+      run: echo "prefix=go-cache-v1-${KIND}-${RUNNER_OS}-${RUNNER_ARCH}-" >> "$GITHUB_OUTPUT"
+    - id: restore
+      if: inputs.build != 'false'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.name.outputs.build }}
+        key: ${{ steps.name.outputs.prefix }}${{ inputs.commit }}
+        restore-keys: ${{ steps.name.outputs.prefix }}

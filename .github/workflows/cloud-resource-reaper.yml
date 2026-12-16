@@ -1,0 +1,217 @@
+name: cloud-resource-reaper
+
+# The second line of defence behind a cloud run's own always() cleanup:
+# every second hour, from main, infraweave-lab reap reads aws, azure, gcp
+# and the test GitHub organization, and deletes what a run left past its
+# owner's TTL while its workflow run is no longer active. The job runs in
+# the cloud-cleanup environment, which admits main alone and has no
+# reviewer because nobody is awake to approve a cleanup at night; the
+# reaper identities in that environment can read and delete test resources
+# and create nothing, so an unattended run cannot add cost. A run that
+# leaves anything, or cannot read a cloud, fails and files one issue.
+# GitHub disables a schedule after 60 days without repository activity.
+on:
+  schedule:
+    - cron: '17 */2 * * *'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: 'Decide on every owner and report, deleting nothing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-resource-reaper
+  cancel-in-progress: false
+
+env:
+  GOWORK: 'off'
+
+jobs:
+  reap:
+    name: cloud resource reaper
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Shorter than the two-hour period, so two runs never queue behind
+    # each other.
+    timeout-minutes: 110
+    environment: cloud-cleanup
+    permissions:
+      contents: read
+      id-token: write
+      # reap asks GitHub whether the workflow run that owns a resource is
+      # still active.
+      actions: read
+      issues: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ github.sha }}
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Read the pinned Terraform release
+        id: pins
+        run: |
+          version=$(sed -n '/^var Terraform = /,/^}/ s/.*Version: *"\([^"]*\)".*/\1/p' test/deps/tools.go)
+          test -n "$version"
+          echo "terraform=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+          terraform_version: ${{ steps.pins.outputs.terraform }}
+
+      # A sign-in that fails fails the run: a cloud the reaper cannot read
+      # is reported, never skipped. The session outlasts the job's timeout.
+      - name: AWS credentials
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.REAPER_AWS_ROLE }}
+          aws-region: ${{ secrets.REAPER_AWS_REGION }}
+          role-duration-seconds: 7200
+
+      - name: Azure sign-in
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.REAPER_AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.REAPER_AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.REAPER_AZURE_SUBSCRIPTION_ID }}
+
+      # Terraform teardowns of AKS-backed runs reach the cluster with Entra
+      # ID tokens kubelogin mints. The Azure CLI's sign-in rests on one
+      # GitHub OIDC token that expires minutes after it is issued, so
+      # AAD_LOGIN_METHOD=workloadidentity makes kubelogin request a fresh
+      # token for every Entra ID token; ARM_USE_OIDC does the same for the
+      # azurerm provider of a resumed teardown, and the azure provider
+      # writes the token file kubelogin reads. The archive must match the SHA-256
+      # pinned beside its version in .github/kubelogin-version.
+      # ref: https://azure.github.io/kubelogin/concepts/login-modes/workloadidentity.html
+      - name: Install kubelogin
+        env:
+          AZURE_CLIENT: ${{ secrets.REAPER_AZURE_CLIENT_ID }}
+          AZURE_TENANT: ${{ secrets.REAPER_AZURE_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          read -r version sum < .github/kubelogin-version
+          archive="$RUNNER_TEMP/kubelogin.zip"
+          curl -fsSL --retry 5 --retry-all-errors -o "$archive" \
+            "https://github.com/Azure/kubelogin/releases/download/$version/kubelogin-linux-amd64.zip"
+          echo "$sum  $archive" | sha256sum -c -
+          unzip -q -j -d "$RUNNER_TEMP/kubelogin" "$archive" bin/linux_amd64/kubelogin
+          echo "$RUNNER_TEMP/kubelogin" >> "$GITHUB_PATH"
+          {
+            echo "AAD_LOGIN_METHOD=workloadidentity"
+            echo "AZURE_CLIENT_ID=$AZURE_CLIENT"
+            echo "AZURE_TENANT_ID=$AZURE_TENANT"
+            echo "ARM_USE_OIDC=true"
+            echo "ARM_CLIENT_ID=$AZURE_CLIENT"
+            echo "ARM_TENANT_ID=$AZURE_TENANT"
+          } >> "$GITHUB_ENV"
+
+      - name: Google credentials
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.REAPER_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.REAPER_GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up the GKE credential plugin
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          install_components: gke-gcloud-auth-plugin
+
+      # The identifiers files name each cloud's account, so they are
+      # private to the runner's user and removed after the run.
+      - name: Write the private cloud identifiers
+        env:
+          AWS: ${{ secrets.REAPER_AWS_IDENTIFIERS }}
+          AZURE: ${{ secrets.REAPER_AZURE_IDENTIFIERS }}
+          GCP: ${{ secrets.REAPER_GCP_IDENTIFIERS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/reaper"
+          printf '%s' "$AWS" > "$RUNNER_TEMP/reaper/aws.json"
+          printf '%s' "$AZURE" > "$RUNNER_TEMP/reaper/azure.json"
+          printf '%s' "$GCP" > "$RUNNER_TEMP/reaper/gcp.json"
+
+      # No GODEBUG or GOFIPS140: Terraform and the cloud SDKs run outside
+      # FIPS-only mode.
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      - name: Reap
+        env:
+          DRY_RUN: ${{ inputs.dry-run }}
+          RUN_STATE_ROLE: ${{ secrets.REAPER_AWS_RUN_STATE_ROLE }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          # The sweeper of leaked per-run source repositories reads these.
+          LAB_GITHUB_ORGANIZATION: ${{ secrets.REAPER_GITHUB_ORGANIZATION }}
+          LAB_GITHUB_ADMIN_TOKEN: ${{ secrets.REAPER_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          flags=()
+          if [ "$DRY_RUN" = "true" ]; then
+            flags+=(--dry-run)
+          fi
+          "$RUNNER_TEMP/bin/infraweave-lab" reap --directory "$RUNNER_TEMP/reap" \
+            --cloud-identifiers "aws=$RUNNER_TEMP/reaper/aws.json" \
+            --cloud-identifiers "azure=$RUNNER_TEMP/reaper/azure.json" \
+            --cloud-identifiers "gcp=$RUNNER_TEMP/reaper/gcp.json" \
+            --run-state s3://infraweave-lab-tfstate --run-state-role "$RUN_STATE_ROLE" \
+            "${flags[@]}"
+
+      # The title is matched exactly against open issues: the first failure
+      # opens the issue and each later one comments on it until a person
+      # closes it. A run that fails before infraweave-lab is built builds it
+      # here, so a failed sign-in or restore still reaches a person.
+      - name: Open or update the issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ ! -x "$RUNNER_TEMP/bin/infraweave-lab" ]; then
+            go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+          fi
+          "$RUNNER_TEMP/bin/infraweave-lab" issue --title "cloud resource reaper left resources" --result "$RUNNER_TEMP/reap/result.json"
+
+      - name: Retain the report and redacted evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloud-resource-reaper
+          path: |
+            ${{ runner.temp }}/reap/reap.json
+            ${{ runner.temp }}/reap/result.json
+            ${{ runner.temp }}/reap/*/evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Remove the private cloud identifiers
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/reaper"

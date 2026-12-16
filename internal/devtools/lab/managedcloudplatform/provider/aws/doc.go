@@ -8,6 +8,14 @@
 // delete, so a hit of a kind readback.go names counts only when its
 // service still reports it; a kind it does not name counts as present.
 //
+// The provider is also a provider.Reaper: LabResources lists the resources of
+// every owner, DeletionOrder names the kinds Delete removes in dependency order,
+// and Delete removes one with a fixed command sequence per kind. Delete refuses
+// what it cannot attribute to a valid owner in the identifiers' account and
+// region, treats a resource its cloud reports as not existing as deleted, and
+// returns any other refusal so the resource stays remaining. Each kind declares
+// the IAM actions its commands need, which the reaper role must grant.
+//
 // A job that can mint GitHub tokens lets the CLI, Terraform's provider and
 // its S3 backend assume AWS_ROLE_ARN themselves: Environment swaps static
 // keys for a web identity token file and Refresh keeps that file holding a
@@ -18,7 +26,10 @@
 //
 // The aws CLI is started through the provider.CLI it is given; Refresh
 // writes one token file in the credentials directory and asks the job's
-// token endpoint for a token. Nothing else does I/O.
+// token endpoint for a token. Deleting a bucket's objects stages each page
+// in a private file in the credentials directory, removed when the command
+// ends, since object keys never go in a command's arguments. Nothing else
+// does I/O.
 //
 // # Dependencies
 //

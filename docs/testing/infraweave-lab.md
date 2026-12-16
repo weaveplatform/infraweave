@@ -200,7 +200,7 @@ on the journal of one.
 | `Cluster`, `ClusterID`, `ClusterCredential` | one exact cluster's state (absent, not ready, ready), its ID, and the token command kubectl runs for it | `aws`, `azure`, the fake |
 | `Owned` | the resources whose tags or labels name an owner | `aws`, `azure`, the fake |
 | `Present` | one resource read back by its kind and ID, for a kind the owner search cannot see or still lists after a delete | `aws`, `azure`, the fake |
-| `LabResources`, `DeletionOrder`, `Delete` (`provider.Reaper`) | every owner's resources, the order kinds are deleted in, and the delete | the fake; [`reap`](#infraweave-lab-reap) deletes through them, and reports what a cloud without them holds as remaining |
+| `LabResources`, `DeletionOrder`, `Delete` (`provider.Reaper`) | every owner's resources, the order kinds are deleted in, and the delete | `aws`, `azure`, `gcp`, the fake; [`reap`](#infraweave-lab-reap) deletes through them, and reports what a cloud without them holds as remaining |
 
 `provider.CLI` runs a cloud's command line tools, each bounded by
 `provider.CommandBound` (60 seconds): a tool that cannot start or does not
@@ -280,8 +280,14 @@ whole run, in order, and the run fails at the first step that fails:
    without opening, as one does while trycloudflare.com refuses quick
    tunnels, is started again after 15 and then 30 seconds; one that has
    not opened after three sessions fails the run, naming how each
-   cloudflared ended. A container reaches the listener over the Docker
-   bridge's gateway.
+   cloudflared ended. A tunnel that opens is then proved reachable
+   before any hook points at it: within 10 minutes its hostname must
+   resolve through the DNS-over-HTTPS APIs of 1.1.1.1 and 8.8.8.8, and
+   a probe sent to its public URL must be recorded by a listener
+   `infraweave-lab` holds on the tunnel's origin, `127.0.0.1:8765`. One that does
+   not fails the run, naming the hostname and each check that never
+   passed. A container reaches the listener over the Docker bridge's
+   gateway.
 4. **Sweep.** A hosted provider's `infraweave-lab-` repositories more than
    a day old, which an interrupted run left, are deleted; Azure DevOps's
    are purged from its recycle bin too.
@@ -524,6 +530,7 @@ absence again.
 | [`gocache age`](#infraweave-lab-gocache-age) | sets every Go cache entry's time two hours back | no | no | no |
 | [`gocache pack`](#infraweave-lab-gocache-pack) | archives the Go cache entries a job used or wrote | no | no | no |
 | [`gocache unpack`](#infraweave-lab-gocache-unpack) | writes archived entries into a Go cache | no | no | no |
+| [`gocache wait`](#infraweave-lab-gocache-wait) | waits, within a bound, for `main`'s publish run of a commit to save its go caches | no | no | the GitHub API, for the publish run |
 | [`issue`](#infraweave-lab-issue) | opens or comments on the issue that tracks a scheduled job's failures | no | no | `gh`, for the issue |
 
 Every command exits 0 when it succeeds and 1 when it fails, after printing
@@ -1138,6 +1145,22 @@ nothing remains is the owner's run state deleted and the decision
 reap. A cloud whose provider cannot delete reports what it holds as
 remaining.
 
+Outside the clouds, reap also lists the per-run source repositories of the
+test GitHub organization, `infraweave-lab-<owner>-sources`, whose name is
+their owner marker. It reads the organization from `LAB_GITHUB_ORGANIZATION`
+and the administrator's token from `LAB_GITHUB_ADMIN_TOKEN`, and fails
+before it reads any cloud when either is unset: a reaper that cannot see
+the organization must fail, so no flag switches the sweeper off. The same
+timing rule applies to a repository as to the owner's cloud resources. An
+owner known only from repositories has no workflow run to ask about: it
+expires at its newest repository's creation plus 720 minutes, the largest
+`ttlMinutes` a hosting environment may request. The repository is deleted
+after the teardown and the direct deletes, read back until it answers 404,
+and a repository that cannot be read is `unknown`, never absent; the run
+state stays while it remains. A listing that fails is recorded under
+`sweepers` and fails the reap while the clouds are still reaped. Only a
+name that is exactly the source repository of its owner is ever deleted.
+
 It writes `reap.json` and `result.json` in `--directory`, with every
 cloud's identifiers redacted, prints `<owner> <decision> <n> destroyed
 <m> remaining` for each owner, and fails when the report did not pass.
@@ -1150,6 +1173,7 @@ cloud's identifiers redacted, prints `<owner> <decision> <n> destroyed
 | `owners[].decision` | `reaped`, `failed`, `skipped-run-active`, `skipped-inside-ttl`, or `reap` for one a dry run would take |
 | `owners[].stateDestroyed` | the run-state keys of the stages destroyed through their state |
 | `owners[].deleted`, `.remaining` | `[{cloud, kind, id, scope, outcome}]` deleted directly, and what may remain, `present` or `unknown` |
+| `sweepers[]` | `{name, leftovers, error}` for each sweeper outside the clouds: how many leftovers it listed, or why it could not; a leftover appears in `owners[].deleted` and `.remaining` as `{cloud: <sweeper>, kind, id}` |
 | `owners[].error` | why the owner failed |
 | `passed`, `error` | whether no owner failed and every listing was read, and the listing that was not |
 
@@ -2208,7 +2232,9 @@ requests restore. Go sets an entry's time to the time of use only when the
 time is more than an hour old, and trims an entry unused for five days; an
 entry restored minutes after `main` saved it would keep its time through
 its use and be left out of the pack, so `age` sets every entry two hours
-back.
+back. A pull request's jobs restore the cache of the commit their
+checkout merges into, which the Publish workflow saves minutes after that
+commit lands; `wait` waits for it in the `plan` job.
 
 ```sh
 infraweave-lab gocache --help
@@ -2266,6 +2292,34 @@ Go names an entry by its content's hash.
 
 ```sh
 infraweave-lab gocache unpack --directory "$(go env GOCACHE)" packs/*/go-cache.tar.zst
+```
+
+#### `infraweave-lab gocache wait`
+
+`gocache wait --commit <merge base> --systems <JSON list>` waits for the
+Publish workflow's run on the push of `--commit` to `main`
+(`selection-maps.yml`) to end its `Publish Go's go cache (<os>)` job of
+each of `--systems`, so the jobs that restore afterwards restore that
+commit's own cache. It reads the run and its jobs every minute through
+the Actions API and stops 25 minutes after the run started
+(`gocache.PublishBound`): the go cache jobs of six publish runs ended 11
+to 20 minutes after their start. It does not wait when no publish run of
+the commit exists or is queued, when the run's cache jobs were skipped
+because the landed run packed no cache, when the run ended without them,
+or when the bound has passed. The FIPS cache's job is not waited for. It
+prints one Markdown line saying which and how long it waited, and a line
+to standard error each time what the run shows changes. A read of GitHub
+that fails prints a warning and exits 0: the jobs then restore the newest
+older cache, as with no publish run. It reads `GH_TOKEN`, a token with
+`actions: read`, `GH_REPO` and `GITHUB_API_URL`.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--commit` | `gocache.commit` | Main commit whose publish run to wait for. | a full 40-character commit hash. | none; the command refuses to run without it. | always; the gate's plan job passes the commit its checkout merges into. |
+| `--systems` | `gocache.systems` | Runner systems whose go cache to wait for. | a JSON list of runner labels, as the plan's unit-systems output prints it. | none; the command refuses to run without it. | always; the systems the unit jobs run on. |
+
+```sh
+infraweave-lab gocache wait --commit "$MERGE_BASE" --systems '["ubuntu-latest","windows-latest"]'
 ```
 
 ### `infraweave-lab issue`
@@ -2406,6 +2460,8 @@ and default.
 | `gocache.directory` | `--directory` | `INFRAWEAVE_LAB_GOCACHE_DIRECTORY` | `gocache age`, `gocache pack`, `gocache unpack` |
 | `gocache.since` | `--since` | `INFRAWEAVE_LAB_GOCACHE_SINCE` | `gocache pack` |
 | `gocache.output` | `--output`, `-o` | `INFRAWEAVE_LAB_GOCACHE_OUTPUT` | `gocache pack` |
+| `gocache.commit` | `--commit` | `INFRAWEAVE_LAB_GOCACHE_COMMIT` | `gocache wait` |
+| `gocache.systems` | `--systems` | `INFRAWEAVE_LAB_GOCACHE_SYSTEMS` | `gocache wait` |
 | `issue.title` | `--title` | `INFRAWEAVE_LAB_ISSUE_TITLE` | `issue` |
 | `issue.result` | `--result` | `INFRAWEAVE_LAB_ISSUE_RESULT` | `issue` |
 | `reap.cloud-identifiers` | `--cloud-identifiers` | `INFRAWEAVE_LAB_REAP_CLOUD_IDENTIFIERS` | `reap` |
@@ -2490,6 +2546,9 @@ covers changed since its last pass; a dispatched run always runs.
   vcs-provider-integration --version-control-provider <provider>`, whose
   coverage then replaces `local-machine/vcs-provider-integration`'s entry
   of `main`'s baseline; a failed provider files an `issue`.
+- Every second hour, from `main` in `cloud-cleanup`: `reap` on aws, azure, gcp
+  and the test GitHub organization (`cloud-resource-reaper.yml`); a failed
+  reap files an `issue`.
 - Weekly and on dispatch, with no approval: `run --stress` on the
   `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and
   `runs` parallel job partitions.

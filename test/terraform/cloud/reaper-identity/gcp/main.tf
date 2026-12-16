@@ -156,6 +156,7 @@ resource "google_project_iam_custom_role" "reaper" {
     "secretmanager.secrets.delete",
     "secretmanager.secrets.get",
     "secretmanager.secrets.list",
+    "servicenetworking.services.deleteConnection",
     "servicenetworking.services.get",
   ]
 }

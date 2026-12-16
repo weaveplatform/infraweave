@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -248,7 +249,8 @@ func (p *Provisioner) up(ctx context.Context, r testinfrastructure.Run, pv Provi
 
 // deliver opens the provider's webhook path and returns the public URL
 // that reaches the run and the address its listener listens on. A tunnel
-// that does not open fails the run.
+// that does not open, or that opens but is not proved reachable within
+// tunnel.ReachBound, fails the run.
 func (p *Provisioner) deliver(ctx context.Context, r testinfrastructure.Run, pv Provider) (string, string, error) {
 	spec := pv.Spec()
 	h := p.host(r, r.Owner)
@@ -282,8 +284,25 @@ func (p *Provisioner) deliver(ctx context.Context, r testinfrastructure.Run, pv 
 	}
 	p.open[dir] = stop
 	p.mu.Unlock()
+	// The hostname alone aims requests at the run's listener as the URL
+	// does, and errors name it bare, so it is kept out of the evidence and
+	// masked as the URL is.
 	p.secret(public)
-	return public, "127.0.0.1:" + Listener, nil
+	if u, err := url.Parse(public); err == nil {
+		p.secret(u.Hostname())
+	}
+	// A provider resolves the hostname itself and refuses or drops a URL
+	// it cannot resolve yet, so no hook is set or leased until the
+	// tunnel is proved to reach the listener's address. Down stops the
+	// tunnel of a run that fails here.
+	listen := "127.0.0.1:" + Listener
+	h.Line(fmt.Sprintf("%s: waiting up to %s for the quick tunnel to resolve publicly and reach the run", spec.Name, evidence.Duration(tunnel.ReachBound)))
+	waited := p.now()
+	if err := p.reach(ctx, public, listen); err != nil {
+		return "", "", fmt.Errorf("%s's webhooks reach the run through a quick tunnel, which opened but did not reach the run: %w", spec.Name, err)
+	}
+	h.Line(fmt.Sprintf("%s: the quick tunnel reaches the run after %s", spec.Name, evidence.Duration(p.now().Sub(waited))))
+	return public, listen, nil
 }
 
 // apply plans and applies the stage with vars, retrying a transient

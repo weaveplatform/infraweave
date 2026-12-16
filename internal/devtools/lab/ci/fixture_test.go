@@ -52,31 +52,42 @@ func fixtureConfig(t *testing.T) *config {
 		timingsWorkflows:        []string{"nightly.yml"},
 		versionControlProviders: []string{"github", "gitlab"},
 		testedWorkflows:         []string{"gate.yml", "cloud.yml"},
+		publishWorkflow:         "publish.yml",
 		exact:                   gateExact,
 	}
 }
 
 // breakage replaces old, which occurs once in a file of testdata/valid,
-// with new; with old empty it adds the file, holding new.
+// or of testdata/actions when the file starts with actions/, with new;
+// with old empty it adds the file, holding new.
 type breakage struct{ file, old, new string }
 
-// fixture loads testdata/valid with each breakage made.
+// fixture loads testdata/valid and the actions of testdata/actions with
+// each breakage made.
 func fixture(t *testing.T, breaks ...breakage) *Workflows {
 	t.Helper()
-	dir := repofiles.FS(t, path.Join(testdata, "valid"))
-	entries, err := fs.ReadDir(dir, ".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := fstest.MapFS{}
-	for _, e := range entries {
-		raw, err := fs.ReadFile(dir, e.Name())
-		if err != nil {
+	workflows, actions := fstest.MapFS{}, fstest.MapFS{}
+	for dir, into := range map[string]fstest.MapFS{"valid": workflows, "actions": actions} {
+		src := repofiles.FS(t, path.Join(testdata, dir))
+		if err := fs.WalkDir(src, ".", func(name string, e fs.DirEntry, err error) error {
+			if err != nil || e.IsDir() {
+				return err
+			}
+			raw, err := fs.ReadFile(src, name)
+			if err != nil {
+				return err //nolint:wrapcheck // the test fails naming it
+			}
+			into[name] = &fstest.MapFile{Data: []byte(strings.ReplaceAll(string(raw), "\r\n", "\n"))}
+			return nil
+		}); err != nil {
 			t.Fatal(err)
 		}
-		files[e.Name()] = &fstest.MapFile{Data: []byte(strings.ReplaceAll(string(raw), "\r\n", "\n"))}
 	}
 	for _, b := range breaks {
+		files := workflows
+		if name, ok := strings.CutPrefix(b.file, "actions/"); ok {
+			files, b.file = actions, name
+		}
 		if b.old == "" {
 			if _, ok := files[b.file]; ok {
 				t.Fatalf("%s already exists", b.file)
@@ -90,8 +101,11 @@ func fixture(t *testing.T, breaks ...breakage) *Workflows {
 		}
 		f.Data = []byte(strings.Replace(string(f.Data), b.old, b.new, 1))
 	}
-	w, err := Load(files)
+	w, err := Load(workflows)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.LoadActions(actions); err != nil {
 		t.Fatal(err)
 	}
 	return w

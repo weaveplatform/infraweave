@@ -1,0 +1,14 @@
+package gcp
+
+// RemoverPermissions are the permissions each deletable kind declares.
+func RemoverPermissions() map[string][]string {
+	out := make(map[string][]string, len(removers))
+	for kind, r := range removers {
+		out[kind] = r.permissions
+	}
+	return out
+}
+
+// ListPermissions are the permissions LabResources needs beyond the asset
+// search.
+func ListPermissions() []string { return labListPermissions }

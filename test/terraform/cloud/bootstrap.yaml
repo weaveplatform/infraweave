@@ -82,6 +82,7 @@ roots:
       REAPER_AWS_REGION: region
       REAPER_AWS_IDENTIFIERS: identifiers
       REAPER_AWS_RUN_STATE_ROLE: run_state_role_arn
+    manual: [REAPER_GITHUB_ORGANIZATION, REAPER_GITHUB_TOKEN]
 
   - name: objectstore/aws
     key: objectstore/aws/terraform.tfstate

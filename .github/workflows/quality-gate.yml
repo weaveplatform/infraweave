@@ -64,12 +64,16 @@ jobs:
   # output narrows to the plan; without maps, or when a run-everything path
   # changed, the plan selects everything. The Go tests' mode says whether
   # the unit jobs run every package on the cache restored from main or the
-  # listed packages that read a changed file. The FIPS path's budgets: plan
-  # 10, fips-unit 40, a FIPS shard 75 and fips-only 10.
+  # listed packages that read a changed file. The plan job names the
+  # commit the checkout merges into, merge-base, which every job that
+  # restores main's Go cache keys on, and, when the unit jobs run, waits for
+  # main's publish of that commit's go cache, within gocache.PublishBound
+  # of the publish run's start. The FIPS path's budgets: plan 10 and the
+  # wait's 25, fips-unit 40, a FIPS shard 75 and fips-only 10.
   plan:
     name: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 35
     permissions:
       contents: read
       # plan fetches the record of a main commit: its selection-maps
@@ -107,6 +111,7 @@ jobs:
       records-reads: ${{ steps.plan.outputs.records-reads }}
       class: ${{ steps.plan.outputs.class }}
       release-pull-request: ${{ steps.plan.outputs.release-pull-request }}
+      merge-base: ${{ steps.merge-base.outputs.commit }}
       skippable: ${{ steps.plan.outputs.skippable }}
     steps:
       - name: Harden Runner
@@ -120,6 +125,17 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      # GITHUB_SHA is the pull request's merge commit, and its first parent
+      # is the main commit it merges into. The pull request's recorded base
+      # can lag behind it, and a cache of another commit than the one the
+      # checkout holds replays less.
+      - name: Name the merge base
+        id: merge-base
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse --verify 'HEAD^1')
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -130,6 +146,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: tools
+          commit: ${{ steps.merge-base.outputs.commit }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -179,6 +196,23 @@ jobs:
           name: plan
           path: ${{ runner.temp }}/plan/plan.json
           retention-days: 90
+
+      # The unit jobs restore the merge base's go cache, which main's publish
+      # run saves minutes after the merge base landed; a pull request opened
+      # in those minutes would restore an older one, against which every
+      # package whose test binary changed since reruns. gocache wait reads
+      # the publish run with this job's actions: read and returns at the
+      # first read that shows no publish of the merge base will come.
+      - name: Wait for the merge base's Go cache
+        if: steps.plan.outputs.go-tests == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MERGE_BASE: ${{ steps.merge-base.outputs.commit }}
+          SYSTEMS: ${{ steps.plan.outputs.unit-systems }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/bin/infraweave-lab" gocache wait --commit "$MERGE_BASE" --systems "$SYSTEMS" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The repository-wide tests, TestUnitRepository* of
   # internal/devtools/docscheck: the documentation tree, the test names,
@@ -254,6 +288,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -364,6 +400,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -490,6 +528,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -599,6 +639,8 @@ jobs:
           cache: false
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Read the pinned Terraform release
@@ -725,6 +767,8 @@ jobs:
           cache: false
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Read the pinned Terraform release
@@ -836,6 +880,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: fips
+          commit: ${{ needs.plan.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Age main's cache entries
@@ -911,6 +956,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: fips
+          commit: ${{ needs.plan.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Age main's cache entries
@@ -1004,6 +1050,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: tools
+          commit: ${{ needs.plan.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Build infraweave-lab
@@ -1066,6 +1113,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1115,6 +1164,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: tools
+          commit: ${{ needs.plan.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1155,6 +1205,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: tools
+          commit: ${{ needs.plan.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1192,6 +1243,8 @@ jobs:
           cache: false
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Read the pinned Terraform release
@@ -1262,6 +1315,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1339,6 +1394,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: tools
+          commit: ${{ needs.plan.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1372,6 +1428,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1403,6 +1461,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1454,6 +1514,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: tools
+          commit: ${{ needs.plan.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1553,6 +1614,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: tools
+          commit: ${{ needs.plan.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1629,15 +1691,17 @@ jobs:
   # base's infraweave-lab, in the capability profile, parallel job partition
   # and FIPS mode it failed in; one that fails there too is a
   # confirmed miss: main is red, and the selector is to be fixed. It opens
-  # or updates a selector-miss issue per miss.
+  # or updates a selector-miss issue per miss. It needs the plan for the
+  # merge base its Go cache restore keys on, and a failed plan, which runs
+  # no feature, starts no report.
   # A run that a newer push superseded stops at once. gate does not need
   # it and it never fails the run, so it never decides whether a pull
   # request merges.
   # ref: docs/testing/README.md
   misses:
     name: miss report
-    needs: [product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
-    if: ${{ !cancelled() && contains(needs.*.result, 'failure') }}
+    needs: [plan, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     continue-on-error: true
@@ -1688,6 +1752,8 @@ jobs:
       - name: Restore Go's caches from main
         if: steps.head.outputs.current == 'true'
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
 
       - name: Download Go modules
         if: steps.head.outputs.current == 'true'
@@ -1908,6 +1974,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1975,6 +2043,8 @@ jobs:
           cache: false
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Build infraweave-image
@@ -2037,6 +2107,8 @@ jobs:
           cache: false
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ needs.plan.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Build infraweave-image
