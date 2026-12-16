@@ -1,6 +1,7 @@
 package lab
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"path/filepath"
@@ -8,10 +9,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/mtimes"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/perpackage"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -107,5 +110,90 @@ func TestUnitUnitAllTurnsTheCacheOffAndFIPSSetsTheModule(t *testing.T) {
 	tl.dir = t.TempDir()
 	if _, errOut, code := runWith(t, tl, "unit"); code != 1 || !strings.Contains(errOut, "go.mod") {
 		t.Errorf("unit outside the repository: %d %s", code, errOut)
+	}
+}
+
+func TestUnitUnitRunsTheTestsWithoutTheRunsVariables(t *testing.T) {
+	repo := repository(t)
+	tl, _ := labTools(t, repo)
+	tl.environ = func() []string {
+		return []string{
+			"PATH=/bin", "HOME=/home/runner", "CI=true", repofiles.EnvVar + "=/tmp/reads", "=C:=C:\\a",
+			"GITHUB_REF=refs/pull/7/merge", "GITHUB_HEAD_REF=feature", "GITHUB_RUN_ID=30", "RUNNER_TEMP=/tmp",
+			"ACTIONS_ID_TOKEN_REQUEST_URL=https://token", "github_output=/tmp/out",
+		}
+	}
+	u := &unitGo{}
+	tl.commands = u
+	if out, errOut, code := runWith(t, tl, "unit", "--parallel", "1"); code != 0 {
+		t.Fatalf("unit: %d\n%s\n%s", code, out, errOut)
+	}
+	for _, s := range u.specs {
+		want := []string{
+			"PATH=/bin", "HOME=/home/runner", "CI=true", repofiles.EnvVar + "=/tmp/reads", "=C:=C:\\a",
+			"GOWORK=off", acceptancerun.EnvNoGitLocks,
+		}
+		if !slices.Equal(s.Env, want) {
+			t.Errorf("go %v with %v; want %v", s.Args, s.Env, want)
+		}
+	}
+}
+
+// replayModule copies testdata/replay, a module whose test reads input.txt
+// and sets GITHUB_REF, to a new directory through repofiles, so Go's test
+// cache keys this package's tests on its files, and stamps input.txt with
+// a past time, as mtimes does.
+func replayModule(t *testing.T) (dir, input string) {
+	t.Helper()
+	dir = filepath.Join(t.TempDir(), "replay")
+	if err := os.CopyFS(dir, repofiles.FS(t, "internal/devtools/lab/testdata/replay")); err != nil {
+		t.Fatal(err)
+	}
+	input = filepath.Join(dir, "input.txt")
+	stamp(t, input, time.Date(1990, time.January, 1, 0, 0, 0, 0, time.UTC))
+	return dir, input
+}
+
+func stamp(t *testing.T, file string, at time.Time) {
+	t.Helper()
+	if err := os.Chtimes(file, at, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Go's test cache replays a package whose test binary, flags, opened files
+// and read variables are unchanged. unit's environment keeps a pull
+// request's ref out of that key, and a change to a file the test reads
+// still reruns it.
+func TestUnitUnitReplaysAnUnchangedPackageAndRerunsOneWhoseReadFileChanged(t *testing.T) {
+	dir, input := replayModule(t)
+	run := func(ref string) int {
+		t.Helper()
+		var out bytes.Buffer
+		res, err := perpackage.Run(t.Context(), command.Exec{}, perpackage.Options{
+			Go: "go", Dir: dir, Env: append(unitEnviron(append(os.Environ(), "GITHUB_REF="+ref)), "GOWORK=off"),
+			Module: "example.com/replay", Flags: unitFlags, Packages: []string{"./..."},
+			Profile: filepath.Join(t.TempDir(), "unit.out"), Parallel: 1, Out: &out,
+		})
+		if err != nil || len(res.Packages) != 1 {
+			t.Fatalf("go test with %s: %v\n%s", ref, err, out.String())
+		}
+		return res.Cached
+	}
+	if cached := run("refs/pull/1/merge"); cached != 0 {
+		t.Fatalf("the first run replayed %d packages", cached)
+	}
+	if cached := run("refs/pull/2/merge"); cached != 1 {
+		t.Errorf("another pull request's run replayed %d packages; want 1", cached)
+	}
+	if err := os.WriteFile(input, []byte("other\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stamp(t, input, time.Date(1991, time.January, 1, 0, 0, 0, 0, time.UTC))
+	if cached := run("refs/pull/2/merge"); cached != 0 {
+		t.Errorf("a run after input.txt changed replayed %d packages; want 0", cached)
+	}
+	if cached := run("refs/pull/3/merge"); cached != 1 {
+		t.Errorf("the run after that replayed %d packages; want 1", cached)
 	}
 }

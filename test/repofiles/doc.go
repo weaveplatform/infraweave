@@ -4,7 +4,13 @@
 // and in packages whose name ends in test, and Root returns the module
 // root.
 // A relative path is relative to the module root, not to the test's
-// package directory.
+// package directory. The root is the test binary's starting directory
+// less its package's path below the module, which the binary's build
+// information names, so finding it stats no go.mod: Go's test cache keys
+// a test on every file it stats, and a stat of go.mod would rerun every
+// test that reads through repofiles whenever a dependency changes. A
+// binary without that information, as for a test of files named on the
+// command line, takes the nearest directory above holding a go.mod.
 //
 // When INFRAWEAVE_TEST_READS names a directory, each read of a module
 // file outside the calling package is recorded. The calling package is the
@@ -26,7 +32,8 @@
 //
 // # Input and output
 //
-// The readers read the files they are given. With INFRAWEAVE_TEST_READS
+// The readers read the files they are given; Root reads the binary's build
+// information and, without it, stats go.mod files. With INFRAWEAVE_TEST_READS
 // set to an absolute directory, each test binary appends JSON lines of
 // {package, path, kind} to one file of its own there; without it they
 // write nothing. Merge reads such a directory and returns the map. Nothing

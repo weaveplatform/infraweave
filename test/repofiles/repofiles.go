@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"testing"
@@ -44,8 +45,52 @@ var current = sync.OnceValues(func() (*session, error) {
 	if startErr != nil {
 		return nil, fmt.Errorf("repofiles: working directory: %w", startErr)
 	}
-	return newSession(startDir, os.Getenv(EnvVar))
+	info, _ := debug.ReadBuildInfo()
+	return newSession(startDir, binaryPackage(info), os.Getenv(EnvVar))
 })
+
+// binaryPackage is the directory, relative to the module root and
+// slash-separated, of the package whose test binary info describes: "."
+// for the module's root package, and "" when info names no package of its
+// main module, as for a test of files named on the command line.
+func binaryPackage(info *debug.BuildInfo) string {
+	if info == nil || info.Main.Path == "" {
+		return ""
+	}
+	pkg, ok := strings.CutSuffix(info.Path, ".test")
+	if !ok {
+		return ""
+	}
+	if pkg == info.Main.Path {
+		return "."
+	}
+	below, ok := strings.CutPrefix(pkg, info.Main.Path+"/")
+	if !ok {
+		return ""
+	}
+	return below
+}
+
+// rootAbove is cwd with below's elements taken off its end, or false when
+// below is "" or cwd does not end in its elements.
+func rootAbove(cwd, below string) (string, bool) {
+	root := filepath.Clean(cwd)
+	switch below {
+	case "":
+		return "", false
+	case ".":
+		return root, true
+	}
+	elems := strings.Split(below, "/")
+	for i := len(elems) - 1; i >= 0; i-- {
+		parent := filepath.Dir(root)
+		if filepath.Base(root) != elems[i] || parent == root {
+			return "", false
+		}
+		root = parent
+	}
+	return root, true
+}
 
 func defaultSession(tb testing.TB) *session {
 	tb.Helper()
@@ -110,23 +155,43 @@ type session struct {
 
 var errNoModule = errors.New("repofiles: no go.mod")
 
-func newSession(cwd, dir string) (*session, error) {
-	root := filepath.Clean(cwd)
-	for {
-		if info, err := os.Stat(filepath.Join(root, "go.mod")); err == nil && !info.IsDir() {
-			break
+// newSession is the session of a test binary started in cwd, whose package
+// lies at below under the module root, as binaryPackage gives it, and
+// which records to dir. The root is cwd less below, so the session stats
+// no go.mod: Go's test cache keys a test on the size and time of every
+// file it stats, and a stat of the root's go.mod would rerun every test
+// that reads through repofiles whenever a dependency changes, though no
+// test reads go.mod by finding the root. When cwd does not end in below,
+// or below is unknown, the root is the nearest directory at or above cwd
+// that holds a go.mod.
+func newSession(cwd, below, dir string) (*session, error) {
+	root, ok := rootAbove(cwd, below)
+	if !ok {
+		var err error
+		if root, err = goModAbove(cwd); err != nil {
+			return nil, err
 		}
-		parent := filepath.Dir(root)
-		if parent == root {
-			return nil, fmt.Errorf("%w in %s or above", errNoModule, cwd)
-		}
-		root = parent
 	}
 	if dir != "" && !filepath.IsAbs(dir) {
 		return nil, fmt.Errorf("repofiles: %s=%q is not an absolute directory", EnvVar, dir)
 	}
 	pkg, _ := filepath.Rel(root, filepath.Clean(cwd))
 	return &session{root: root, pkg: filepath.ToSlash(pkg), dir: dir, seen: map[Record]bool{}, pkgDirs: map[string]bool{}}, nil
+}
+
+// goModAbove is the nearest directory at or above cwd that holds a go.mod.
+func goModAbove(cwd string) (string, error) {
+	root := filepath.Clean(cwd)
+	for {
+		if info, err := os.Stat(filepath.Join(root, "go.mod")); err == nil && !info.IsDir() {
+			return root, nil
+		}
+		parent := filepath.Dir(root)
+		if parent == root {
+			return "", fmt.Errorf("%w in %s or above", errNoModule, cwd)
+		}
+		root = parent
+	}
 }
 
 // resolve returns p's absolute path and, when it lies in the module, its

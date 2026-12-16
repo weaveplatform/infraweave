@@ -66,6 +66,19 @@ off for the whole run, so only the local full runs, `ALL=1` and
 `make gate`, add them, and a full run still shows a test that depends on
 order. CI never shuffles, so the cache stays on.
 
+The cache also keys a test on the value of every environment variable it
+reads, and `t.Setenv` reads a variable before it sets it. `make test`
+therefore runs the tests without the variables GitHub Actions sets for a
+run, `GITHUB_*`, `RUNNER_*` and `ACTIONS_*`: with them, a test that reads
+`GITHUB_REF` or `GITHUB_HEAD_REF` would run again on every pull request,
+whose ref and branch differ from those of the run that filled the cache.
+A unit test sees the environment it sees on a developer's machine.
+`repofiles` finds the module root from the test binary's package path
+rather than by looking for `go.mod`, so a test that reads through it is
+not keyed on `go.mod`, and a dependency change reruns only the packages
+whose test binary links the changed module and the tests that read
+`go.mod` itself.
+
 ## Provisioned test infrastructure and prerequisites
 
 Go at the `go.mod` version on `ubuntu-latest`, `macos-latest` and
