@@ -39,5 +39,6 @@ managedCloudPlatform:
     cleanupSeconds: 1800
   capabilityProfiles:
     - cross-cloud-workers
+    - deployed-server-journeys
   prerequisites:
     - name: github-app      # every run: its source repository is cloned through this hosting environment's lab GitHub App

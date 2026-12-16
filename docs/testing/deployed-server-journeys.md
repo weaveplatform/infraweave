@@ -4,9 +4,12 @@
 
 That the server image a release ships behaves as the process target does,
 reached only through its public paths. It runs the `@target:deployed`
-gherkin feature scenarios, but for the cross-cloud workers' ones, against
-a server container from the pull request's server image, on
-`local-docker-services`, at no cloud cost.
+gherkin feature scenarios that no other capability profile places and
+that need no process target: on `local-machine` against a server
+container from the pull request's server image, on
+`local-docker-services`, at no cloud cost; on `aws`, `azure` and `gcp`
+against the cloud deployment's public URL, the server image on ECS,
+Container Apps or Cloud Run, with the same feature text.
 
 **Kind.** `TestE2E`, on the runner: `TestE2EFeatures` runs the feature
 files against the deployed target the manifest describes.
@@ -16,13 +19,20 @@ files against the deployed target the manifest describes.
 | Hosting environment | Capability profile file | Provisioned test infrastructure | Status |
 |---|---|---|---|
 | `local-machine` | `test/lab/hosting-environments/local-machine/deployed-server-journeys.yaml` | `local-docker-services` and the pull request's `-cover` server image | runs |
-| `aws` | none | `managed-cloud-platform` | not built |
-| `azure` | none | `managed-cloud-platform` | not built |
-| `gcp` | none | `managed-cloud-platform` | not built |
+| `aws` | `test/lab/hosting-environments/aws/deployed-server-journeys.yaml` | `managed-cloud-platform` | proven on the fake provider; no live run |
+| `azure` | `test/lab/hosting-environments/azure/deployed-server-journeys.yaml` | `managed-cloud-platform` | proven on the fake provider; no live run |
+| `gcp` | `test/lab/hosting-environments/gcp/deployed-server-journeys.yaml` | `managed-cloud-platform` | proven on the fake provider; no live run |
 
-The rest of this page describes `local-machine`. On a cloud hosting
-environment the same gherkin feature scenarios run against the cloud
-deployment that [`cross-cloud-workers`](cross-cloud-workers.md) describes.
+The four files carry one tag expression and one feature path, which
+`TestUnitDeployedJourneysSelectTheSameScenariosOnEveryHostingEnvironment`
+requires. Each cloud hosting environment's `environment.yaml` lists
+`deployed-server-journeys` after `cross-cloud-workers`, so a whole run of
+the hosting environment runs it on the deployment that
+[`cross-cloud-workers`](cross-cloud-workers.md) describes, reading the
+manifest under its own name, which puts it on the deployed target.
+
+The rest of this page describes `local-machine`, and the cloud hosting
+environments where they differ.
 
 ### Run sources
 
@@ -43,8 +53,9 @@ repository; teardown destroys it and reads it back absent.
 ## Run trigger cadence
 
 `pull-request`, when the plan selects it, and `developer-machine`.
-`main-publish` runs no tests. The cloud hosting environments' rows would
-run `weekly-if-changed`, `pre-release` and `manual-dispatch`.
+`main-publish` runs no tests. The cloud hosting environments' rows run
+`weekly-if-changed`, each run approved once by a maintainer, which no
+workflow dispatches yet.
 
 ## Selection
 
@@ -54,7 +65,13 @@ run `weekly-if-changed`, `pre-release` and `manual-dispatch`.
 | `main-publish`, `nightly-if-changed`, `weekly-if-changed` | nothing |
 
 The capability profile selects its gherkin feature scenarios with the tag
-expression `@target:deployed and not @cross-cloud-workers`.
+expression `@target:deployed and not @cross-cloud-workers and not
+@vcs-provider-integration and not @cloud-credential-federation and not
+@target:process-only`, on every hosting environment. It leaves out each
+cloud capability profile's placement tag, whose gherkin feature scenarios
+need the worker pool clouds, the hosted version control providers or the
+credential issuing paths' relying parties and run in those capability
+profiles, and any gherkin feature scenario that needs the process target.
 A gherkin feature scenario a capability profile tag group places, such as
 a `@vcs-provider-integration` one, runs only in that capability profile,
 whichever target it carries. Each `@vcs-provider-integration`
@@ -100,8 +117,11 @@ make accept CAPABILITY_PROFILE=deployed-server-journeys
 
 In CI, the `quality-gate.yml` job `local-machine · deployed-server-journeys`
 runs the first command with `--fips`, then `infraweave-lab down` on the
-run's directory when a cancelled run left a deployment. The cloud hosting
-environments have no runnable entry point.
+run's directory when a cancelled run left a deployment. On a cloud,
+`infraweave-lab run --hosting-environment <cloud>` runs it with the
+hosting environment's other capability profiles on one deployment, and
+`--capability-profile deployed-server-journeys` alone on a deployment of
+its own; no workflow runs either yet.
 
 `infraweave-lab run` writes the deployment manifest and runs
 `TestE2EFeatures` with `INFRAWEAVE_LAB_MANIFEST` naming it. Without the
@@ -147,7 +167,9 @@ the admin listener, the database and the browser are refused with
 operator key, SQL seeding and reads, server settings and restarts,
 clocks, launchers) need the process target: a deployed run refuses a
 selected gherkin feature scenario that uses one, naming the step, before
-any gherkin feature scenario starts.
+any gherkin feature scenario starts. `TestUnitDeployedFeaturesUseNoProcessOnlyStep` requires that no
+`@target:deployed` feature file uses one, so no hosting environment's
+selection does.
 
 Before a gherkin feature scenario's first step, `{prefix}` resolves to
 `acc-<8 hex>-`, `{space}` to the run space and `{<tenant>.key}` to the ID
@@ -185,7 +207,12 @@ deletes each, newest first, with the accountAdmin key's token, and reads
 it back as 404. Offboarding then signs the test user in again, deletes
 the run space and every key, has the operator delete both organizations,
 and reads each back as 404; a run space that still holds anything refuses
-its deletion and fails the run. The run copies out coverage, destroys the
+its deletion and fails the run. On a cloud hosting environment, after the
+capability profile ends and before teardown, the run lists the spaces
+below the run space with the `accountAdmin` key and fails the capability
+profile when any whose name starts `acc-` remains, recording their names,
+an empty list when there are none, in
+`evidence/deployed-server-journeys/leftovers.json` of the run directory. The run copies out coverage, destroys the
 root, reads back no container, volume or network with its owner label,
 and then removes the image labelled with the owner, reading its absence
 back, and the private inputs: the server's configuration and KEK, Dex's

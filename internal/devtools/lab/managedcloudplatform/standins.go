@@ -337,6 +337,12 @@ func (o *controlsOnboarder) Offboard(_ context.Context, _ onboard.Config, record
 	return done, nil
 }
 
+// Leftovers answers none: the stand-in deployment keeps nothing a gherkin
+// feature scenario creates.
+func (*controlsOnboarder) Leftovers(context.Context, onboard.Config, string, string) ([]string, error) {
+	return nil, nil
+}
+
 // standInKeyIDs are the IDs of the keys the controls' onboarding writes,
 // each a ULID, by key file name.
 var standInKeyIDs = map[string]string{
