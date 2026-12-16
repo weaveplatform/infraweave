@@ -183,3 +183,107 @@ func TestUnitAzureCommentWithoutAStampLeavesTheZeroTime(t *testing.T) {
 		t.Fatal("a comment on request 0 was sent")
 	}
 }
+
+// azureDeletedFake is an organization whose listing lacks two subscriptions
+// the hooks root created: "gone", which Azure DevOps answers 404 for, and
+// "unlisted", which it still serves by its ID. "moved" now delivers to
+// another URL and "flaky" cannot be read.
+func azureDeletedFake(t *testing.T) *Native {
+	t.Helper()
+	r := chi.NewRouter()
+	r.Get("/_apis/hooks/subscriptions", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"value":[
+		{"id":"push","eventType":"git.push","status":"enabled","modifiedDate":"2026-12-15T10:13:41Z","resourceVersion":"1.0",
+		 "publisherInputs":{"repository":"repo-guid","projectId":"project-guid"},"consumerInputs":{"url":"` + azureListener + `"}},
+		{"id":"moved","eventType":"git.pullrequest.updated","status":"enabled","consumerInputs":{"url":"https://elsewhere.example/hook"}},
+		{"id":"stranger","eventType":"git.push","status":"enabled","consumerInputs":{"url":"https://elsewhere.example/hook"}}]}`))
+	})
+	r.Get("/_apis/hooks/subscriptions/{id}", func(w http.ResponseWriter, req *http.Request) {
+		switch chi.URLParam(req, "id") {
+		case "unlisted":
+			_, _ = w.Write([]byte(`{"id":"unlisted","eventType":"git.pullrequest.merged","status":"disabledBySystem","resourceVersion":"1.0",` +
+				`"consumerInputs":{"url":"` + azureListener + `"}}`))
+		case "flaky":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	r.Get("/_apis/hooks/subscriptions/{id}/notifications", func(w http.ResponseWriter, req *http.Request) {
+		switch chi.URLParam(req, "id") {
+		case "push":
+			_, _ = w.Write([]byte(`{"value":[{"id":2,"status":"completed","result":"failed"},{"id":3,"status":"completed","result":"succeeded"},` +
+				`{"id":1,"status":"completed","result":"succeeded"}]}`))
+		default:
+			_, _ = w.Write([]byte(`{"value":[]}`))
+		}
+	})
+	srv := httptest.NewServer(r)
+	t.Cleanup(srv.Close)
+	return &Native{
+		Provider: "azure-devops", Host: srv.URL, Namespace: "lab", Repository: "repo", token: "t", client: srv.Client(), HookURL: azureListener,
+		CreatedHooks: []CreatedHook{
+			{Address: `azuredevops_servicehook_webhook_tfs.lab["push"]`, ID: "push"},
+			{Address: `azuredevops_servicehook_webhook_tfs.lab["commented"]`, ID: "gone"},
+			{Address: `azuredevops_servicehook_webhook_tfs.lab["updated"]`, ID: "moved"},
+			{Address: `azuredevops_servicehook_webhook_tfs.lab["merged"]`, ID: "unlisted"},
+			{Address: `azuredevops_servicehook_webhook_tfs.lab["created"]`, ID: "flaky"},
+			{Address: `terraform_data.seed["lab"]`, ID: "not-a-subscription"},
+		},
+	}
+}
+
+// A subscription the hooks root created stays in the evidence when Azure
+// DevOps no longer lists it under the listener's URL, with Azure DevOps's
+// answer for its ID, so a deleted subscription is told from one whose event
+// never matched.
+func TestUnitAzureEvidenceKeepsEachSubscriptionTheHooksRootCreated(t *testing.T) {
+	report := azureDeletedFake(t).AzureHookNotifications(t.Context())
+	if report.Error != "" || len(report.Subscriptions) != 5 {
+		t.Fatalf("want the five created subscriptions and nothing else: %+v", report)
+	}
+	byAddress := map[string]AzureHookSubscription{}
+	for _, s := range report.Subscriptions {
+		byAddress[s.Address] = s
+	}
+	push := byAddress[`azuredevops_servicehook_webhook_tfs.lab["push"]`]
+	if push.ID != "push" || push.Status != "enabled" || push.ModifiedAt != "2026-12-15T10:13:41Z" || push.Absent ||
+		push.LastResult != "succeeded" || len(push.Notifications) != 3 {
+		t.Errorf("a listed subscription keeps its state and its newest notification's result: %+v", push)
+	}
+	gone := byAddress[`azuredevops_servicehook_webhook_tfs.lab["commented"]`]
+	if gone.ID != "gone" || !gone.Absent || gone.Error != "" || gone.LastResult != "" || gone.Notifications == nil {
+		t.Errorf("a created subscription Azure DevOps answers 404 for is kept as absent: %+v", gone)
+	}
+	moved := byAddress[`azuredevops_servicehook_webhook_tfs.lab["updated"]`]
+	if moved.ID != "moved" || moved.Absent || moved.LastResult != azureNoNotification {
+		t.Errorf("a created subscription under another URL is kept: %+v", moved)
+	}
+	unlisted := byAddress[`azuredevops_servicehook_webhook_tfs.lab["merged"]`]
+	if unlisted.ID != "unlisted" || unlisted.Status != "disabledBySystem" || unlisted.EventType != "git.pullrequest.merged" ||
+		unlisted.Absent || unlisted.LastResult != azureNoNotification {
+		t.Errorf("a created subscription the listing lacks is read by its ID: %+v", unlisted)
+	}
+	flaky := byAddress[`azuredevops_servicehook_webhook_tfs.lab["created"]`]
+	if flaky.ID != "flaky" || flaky.Absent || !strings.Contains(flaky.Error, "status503") {
+		t.Errorf("a created subscription that cannot be read keeps the failure: %+v", flaky)
+	}
+}
+
+// A listing that fails still leaves the created subscriptions read by their
+// IDs, and created subscriptions alone are enough without a listener URL.
+func TestUnitAzureEvidenceReadsCreatedSubscriptionsWithoutTheListing(t *testing.T) {
+	n := azureDeletedFake(t)
+	n.HookURL = ""
+	n.CreatedHooks = n.CreatedHooks[1:2]
+	report := n.AzureHookNotifications(t.Context())
+	if report.Error != "" || len(report.Subscriptions) != 1 || !report.Subscriptions[0].Absent {
+		t.Fatalf("report=%+v", report)
+	}
+	listingFails := azureFake(t, http.StatusBadGateway)
+	listingFails.CreatedHooks = []CreatedHook{{Address: `azuredevops_servicehook_webhook_tfs.lab["commented"]`, ID: "comment"}}
+	report = listingFails.AzureHookNotifications(t.Context())
+	if !strings.Contains(report.Error, "status502") || len(report.Subscriptions) != 1 || report.Subscriptions[0].ID != "comment" {
+		t.Fatalf("report=%+v", report)
+	}
+}

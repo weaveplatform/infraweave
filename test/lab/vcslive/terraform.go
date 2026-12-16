@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -47,14 +48,39 @@ type TerraformHooks struct {
 	Now func() time.Time
 	// Wait waits between applies; nil waits on a timer.
 	Wait func(ctx context.Context, d time.Duration) error
+	// Created lists, in order, each resource an apply of Set created, with
+	// the ID its provider gave it, failed applies included, since what they
+	// created exists on the provider.
+	Created []CreatedHook
+}
+
+// CreatedHook is one resource a hook apply created: its Terraform address,
+// such as azuredevops_servicehook_webhook_tfs.lab["commented"], and its ID.
+type CreatedHook struct {
+	Address string `json:"address"`
+	ID      string `json:"id"`
+}
+
+// creationComplete is the line Terraform prints for each resource an apply
+// created.
+var creationComplete = regexp.MustCompile(`(?m)^(\S+): Creation complete after \S+ \[id=([^\]\s]+)\]$`)
+
+// created reads the resources an apply's output says it created.
+func created(output string) []CreatedHook {
+	matches := creationComplete.FindAllStringSubmatch(strings.ReplaceAll(output, "\r\n", "\n"), -1)
+	out := make([]CreatedHook, 0, len(matches))
+	for _, m := range matches {
+		out = append(out, CreatedHook{Address: m[1], ID: m[2]})
+	}
+	return out
 }
 
 // Set supplies the current integration destination; an empty destination
 // removes all hooks. The provider's credentials remain in the environment
 // the platform started the scenarios with. An apply that fails with
 // UnresolvedDestination is applied again for up to ResolutionBound; any
-// other failure fails at once.
-func (t TerraformHooks) Set(ctx context.Context, destination, secret string) error {
+// other failure fails at once. What each apply created is added to Created.
+func (t *TerraformHooks) Set(ctx context.Context, destination, secret string) error {
 	if err := os.MkdirAll(t.Directory, 0o700); err != nil {
 		return fmt.Errorf("%w: create private Terraform directory", ErrHook)
 	}
@@ -94,7 +120,9 @@ func (t TerraformHooks) Set(ctx context.Context, destination, secret string) err
 		cmd.Env = append(os.Environ(), "TF_DATA_DIR="+t.Data, "TF_IN_AUTOMATION=1", "TF_INPUT=0")
 		cmd.Stdout = io.MultiWriter(log, &output)
 		cmd.Stderr = cmd.Stdout
-		if err := t.run(cmd); err == nil {
+		err := t.run(cmd)
+		t.Created = append(t.Created, created(output.String())...)
+		if err == nil {
 			return nil
 		}
 		if !unresolved(output.String()) {

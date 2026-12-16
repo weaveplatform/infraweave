@@ -23,6 +23,11 @@ import (
 // and credentials are never rendered into the lab's public failures.
 var ErrNative = errors.New("vcs lab: native provider verification failed")
 
+// errStatusNotFound marks a provider's 404 answer, so a reader can tell a
+// resource the provider no longer has from one it failed to serve. Its text
+// is the status alone, as every other answer's.
+var errStatusNotFound = fmt.Errorf("status%d", http.StatusNotFound)
+
 // Native is the lab's verification client, independent of product adapters.
 // GitHub uses the existing repository-administration token for lab mutations;
 // the served integration independently authenticates through the dedicated App.
@@ -32,6 +37,11 @@ type Native struct {
 	// it names the service hook subscriptions whose notifications are kept as
 	// failure evidence.
 	HookURL string
+	// CreatedHooks are the hook resources the scenario's TerraformHooks
+	// created. On Azure DevOps each subscription among them is read by its
+	// ID, so one Azure DevOps no longer lists under HookURL is still
+	// reported, with Azure DevOps's answer for it.
+	CreatedHooks []CreatedHook
 	// GitOrigin replaces https://github.com as the origin a GitHub
 	// repository is cloned from and pushed to, for a stand-in Git server.
 	GitOrigin string
@@ -144,6 +154,9 @@ func (n *Native) send(ctx context.Context, method, path string, body, out any) e
 		return fmt.Errorf("%w: native transport", ErrNative)
 	}
 	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("%w: %w", ErrNative, errStatusNotFound)
+	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return fmt.Errorf("%w: status%d", ErrNative, response.StatusCode)
 	}

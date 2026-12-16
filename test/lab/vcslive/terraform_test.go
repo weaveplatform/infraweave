@@ -135,3 +135,30 @@ func TestUnitAHookWaitOnTheClockEndsWithItsContext(t *testing.T) {
 		t.Error("the default clock is zero")
 	}
 }
+
+// Set keeps what each apply created, a failed one's included, read from
+// Terraform's output however its lines end.
+func TestUnitAHookApplyKeepsWhatItCreated(t *testing.T) {
+	partial := "azuredevops_servicehook_webhook_tfs.lab[\"push\"]: Creating...\r\n" +
+		"azuredevops_servicehook_webhook_tfs.lab[\"push\"]: Creation complete after 1s [id=push-id]\r\n" + refused
+	h := &hookApplies{outputs: []string{partial}}
+	hooks := h.hooks(t)
+	run := hooks.Run
+	hooks.Run = func(cmd *exec.Cmd) error {
+		if h.applies == 1 {
+			_, _ = io.WriteString(cmd.Stdout, "azuredevops_servicehook_webhook_tfs.lab[\"commented\"]: Creation complete after 0s [id=comment-id]\n"+
+				"azuredevops_servicehook_webhook_tfs.lab[\"push\"]: Refreshing state... [id=push-id]\n")
+		}
+		return run(cmd)
+	}
+	if err := hooks.Set(t.Context(), "https://unit.trycloudflare.com/webhooks/vcs/azure_devops/1", "secret"); err != nil {
+		t.Fatalf("Set = %v", err)
+	}
+	want := []CreatedHook{
+		{Address: `azuredevops_servicehook_webhook_tfs.lab["push"]`, ID: "push-id"},
+		{Address: `azuredevops_servicehook_webhook_tfs.lab["commented"]`, ID: "comment-id"},
+	}
+	if !slices.Equal(hooks.Created, want) {
+		t.Errorf("Created = %+v; want %+v", hooks.Created, want)
+	}
+}
