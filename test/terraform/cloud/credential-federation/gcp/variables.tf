@@ -40,14 +40,15 @@ variable "ownership" {
 
   # The owner is a run's, as the reaper requires before it deletes, and
   # every bucket is named for it: the longest, <owner>-fed-token-
-  # impersonated, must fit Cloud Storage's 63 characters. A bucket name
-  # may not hold "google".
+  # impersonated, must fit Cloud Storage's 63 characters. Its tail is
+  # hexadecimal digits and hyphens, the form of a run's owner, so no
+  # bucket name holds the word Google, which Cloud Storage refuses.
   validation {
     condition = (
-      can(regex("^iw-lab-[a-z0-9-]{1,33}$", var.ownership.owner)) && !can(regex("google", var.ownership.owner)) &&
+      can(regex("^iw-lab-[0-9a-f-]{1,33}$", var.ownership.owner)) &&
       var.ownership.hosting_environment != ""
     )
-    error_message = "ownership.owner must be iw-lab- and 1 to 33 lowercase letters, digits or hyphens without \"google\", and ownership.hosting_environment must be set."
+    error_message = "ownership.owner must be iw-lab- and 1 to 33 hexadecimal digits or hyphens, and ownership.hosting_environment must be set."
   }
 
   validation {

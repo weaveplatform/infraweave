@@ -81,7 +81,7 @@ impersonation and object read.
 | `project_id` | yes | `landing-zone/gcp`'s `federation_project_id` |
 | `project_number` | yes | `landing-zone/gcp`'s `federation_project_number`, which principal identifiers name the pool by |
 | `region` | no | the buckets' location, `us-central1` by default |
-| `ownership` | yes | `{owner, hosting_environment, expires_at, labels}`, as the cloud run supplies it to every stage; `owner` is a run's, `iw-lab-` and at most 33 more characters with no `google`, so the longest bucket name, `<owner>-fed-token-impersonated`, fits Cloud Storage's 63, and `labels` carries `io.infraweave.lab.owner` with its value |
+| `ownership` | yes | `{owner, hosting_environment, expires_at, labels}`, as the cloud run supplies it to every stage; `owner` is a run's, `iw-lab-` and at most 33 more hexadecimal digits or hyphens, so the longest bucket name, `<owner>-fed-token-impersonated`, fits Cloud Storage's 63 and no bucket name holds the word Google, which Cloud Storage refuses, and `labels` carries `io.infraweave.lab.owner` with its value |
 | `issuer` | yes | the deployment's public URL, `auth.federation.issuer`: an `https` URL without a trailing slash |
 | `audience` | yes | `<issuer host>/<account slug>`, the aud of the account's tokens |
 | `space_id` | yes | the run space; at most 71 characters, so the longest subject fits `google.subject`'s 127 bytes |
