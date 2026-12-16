@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
@@ -81,6 +82,9 @@ var (
 // Provider is the gcp cloud.
 type Provider struct {
 	cli provider.CLI
+	// PollInterval is the wait between readbacks of an asynchronous deletion;
+	// zero is the package's PollInterval.
+	PollInterval time.Duration
 }
 
 var (

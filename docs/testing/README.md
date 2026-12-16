@@ -30,7 +30,7 @@ a gap deletes its row, under the done rule in
 | `deployed-server-journeys`, `vcs-provider-integration` on the clouds | run against the cloud deployment; gitlab through a group on gitlab.com | local-machine only | CLOUD-19a (#1266) to CLOUD-19c (#1268), CLOUD-20 (#1269) |
 | `cloud-credential-federation` | all 27 combinations (three credential issuing paths × three worker pool clouds × three run deploys into clouds) proven; none excluded | not built | FEDERATION-01 (#1281) to FEDERATION-13 (#1288) |
 | Cloud coverage | cloud runs feed `main`'s baseline | none collected; the `-cover` server and worker images a cloud deployment runs come from a preview publication of `server-image.yml` and `worker-artifacts.yml`, and `images.json` in each run's artifact names them | CLOUD-21a (#1270) to CLOUD-21e (#1274) |
-| Cloud cleanup without a human | reaper every two hours; budget alerts (50 USD a month on each cloud, 15 USD a day on aws) | the `budget-alerts/<cloud>` roots; `infraweave-lab reap` decides and tears down on the fake provider, but only the aws and azure providers delete for it yet and no workflow runs it | SAFETY-04 (#1203) to SAFETY-08 (#1222) |
+| Cloud cleanup without a human | reaper every two hours; budget alerts (50 USD a month on each cloud, 15 USD a day on aws) | the `budget-alerts/<cloud>` roots; `infraweave-lab reap` decides and tears down on the fake provider, but only the aws, azure and gcp providers delete for it yet and no workflow runs it | SAFETY-04 (#1203) to SAFETY-08 (#1222) |
 | Next-PostgreSQL, stress and upstream release index runs | catalogue rows not settled (owner decision 12) | jobs `postgres-next` and `stress` of `nightly.yml`; `vendors-upstream.yml` | a later ticket |
 
 ## Names today and their targets

@@ -563,6 +563,55 @@ ID or a name below it. A delete refuses a resource without a valid owner, an
 ID outside the identifiers' subscription and an ID that is not its kind's.
 Every command needs only an action the reaper's role grants.
 
+#### What the reaper deletes on gcp
+
+The gcp provider lists every resource of the test project the asset search
+returns with the owner label `io_infraweave_lab_owner`, whatever its value,
+and reads the expiry and the workflow run from the labels beside it. A Cloud
+KMS key or key ring is never listed, deleted or counted as remaining: a key
+ring cannot be deleted and a destroyed key keeps its record, so the
+platform's destroy through its state schedules the key versions'
+destruction. Google cannot label a network, a subnetwork, a router, a
+service account, a custom role, a service networking connection or a record
+set, so each is attributed by a name or a mark derived from an owner a
+labelled resource names: the worker cluster's name `iw-workers-<short ID>`
+and the hosting root's `iw-platform-<first eight digits of the short ID>`,
+as the name itself or followed by a dash, the owner as a word of a service
+account's display name or description, the role ID
+`infraweavePlatform_<first eight digits>`, and the short ID as a label of a
+record's name. A network, subnetwork or router named for a cluster or the
+hosting root that no known owner derives is listed without an owner, which
+`reap` reports as remaining and never deletes. Every delete runs with
+`--project <project_id> --quiet` and the kinds go in this order; `NOT_FOUND`
+and `was not found` are success, and a kind outside the order, including
+every Cloud KMS kind, is refused.
+
+| Kind | Command |
+|---|---|
+| `container:cluster` | `gcloud container clusters delete --location <location> --async`, then `describe` until it is not found |
+| `cloud-run-service` | `gcloud run services delete --region <region> --async` |
+| `forwarding-rule`, `target-https-proxy`, `url-map`, `backend-service`, `ssl-certificate`, `global-address` | `gcloud compute <collection> delete --global` |
+| `network-endpoint-group` | `gcloud compute network-endpoint-groups delete --region <region>` |
+| `sql-instance` | `gcloud sql instances delete --async`, then `describe` until it is not found |
+| `service-networking-connection` | `gcloud services vpc-peerings delete --network <network> --service servicenetworking.googleapis.com` |
+| `secret` | `gcloud secrets delete` |
+| `artifact-registry-repository` | `gcloud artifacts repositories delete --location <region>` |
+| `bucket` | `gcloud storage rm --recursive gs://<name>` |
+| `dns-record` | `gcloud dns record-sets delete <name> --type <type> --zone <zone>`, an A, CNAME or TXT record of the zone the identifier `lab_dns_managed_zone` names |
+| `compute:router`, `compute:subnetwork`, `compute:network` | `gcloud compute routers delete --region`, `gcloud compute networks subnets delete --region`, `gcloud compute networks delete` |
+| `service-account` | `gcloud iam service-accounts delete`, after `describe` shows the owner in its display name or description |
+| `custom-role` | `gcloud iam roles delete`, only the role whose ID carries the owner's short ID |
+
+A cluster, an instance and a Cloud Run service are deleted without waiting,
+since one command is bounded, and the cluster and the instance are polled; a
+service networking connection that fails while the instance's deletion
+settles is retried by the next reap and reported as remaining until then.
+A delete refuses a resource without a valid owner, an ID outside the
+project and an ID that is not its kind's. Every command needs only a
+permission the reaper's custom role grants. The one-time resources of the
+project carry no owner label and no derived name, so no command reaches
+them.
+
 ### What every cloud run needs outside the clouds
 
 - **The test GitHub App of its hosting environment.** Every cloud run
