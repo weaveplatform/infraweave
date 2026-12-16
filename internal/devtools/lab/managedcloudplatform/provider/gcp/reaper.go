@@ -60,6 +60,14 @@ var deletionOrder = []string{
 	"artifact-registry-repository", "bucket", recordKind, routerKind, subnetKind, networkKind, accountKind, roleKind,
 }
 
+// kindFor is the kind of an asset type: the one Delete removes when it has one.
+func kindFor(assetType string) string {
+	if kind, ok := assetKinds[assetType]; ok {
+		return kind
+	}
+	return kindOf(assetType)
+}
+
 // assetKinds maps the asset types a search lists to the kinds Delete
 // removes.
 var assetKinds = map[string]string{
@@ -311,6 +319,9 @@ func (p *Provider) until(ctx context.Context, describe []string) error {
 	for {
 		found, err := p.read(ctx, nil, presentMarkers, describe...)
 		if err != nil {
+			if ctx.Err() != nil {
+				return fmt.Errorf("%w: %w", ErrNotDeleted, ctx.Err())
+			}
 			return fmt.Errorf("gcp: %s readback: %w", describe[0], err)
 		}
 		if !found {
@@ -474,10 +485,7 @@ func (p *Provider) LabResources(ctx context.Context, ids provider.Identifiers) (
 		if strings.HasPrefix(a.AssetType, kmsAssetPrefix) || owner == "" {
 			continue
 		}
-		kind, ok := assetKinds[a.AssetType]
-		if !ok {
-			kind = kindOf(a.AssetType)
-		}
+		kind := kindFor(a.AssetType)
 		owners[owner] = true
 		out = append(out, provider.Resource{
 			Kind: kind, ID: a.Name, Scope: a.Location, Owner: owner,

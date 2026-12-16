@@ -480,3 +480,36 @@ func say(match string, body any) providertest.Rule {
 func deny(match, stderr string) providertest.Rule {
 	return providertest.Rule{CLI: "gcloud", Match: []string{match}, Exit: 1, Stderr: stderr}
 }
+
+func TestUnitOwnedNamesKindsAsDeleteDoesAndAddsTheOwnersDerivedKinds(t *testing.T) {
+	t.Parallel()
+	cluster := "iw-workers-" + short(ownerA)
+	p, _ := adapter(t,
+		say("search-all-resources", []any{
+			assetOf("run.googleapis.com", "Service", "projects/"+project+"/locations/"+where+"/services/web", ownerA),
+		}),
+		say("networks list", []map[string]string{{"name": cluster}, {"name": "iw-workers-" + short(ownerB)}}),
+		say("vpc-peerings list", []any{}),
+		say("subnets list", []any{}), say("routers list", []any{}),
+		say("service-accounts list", []any{}), say("roles list", []any{}),
+	)
+	got, err := p.Owned(t.Context(), ids, ownerA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := make([]string, 0, len(got))
+	for _, r := range got {
+		kinds = append(kinds, r.Kind)
+		if r.Owner != ownerA {
+			t.Errorf("Owned returns %+v for another owner", r)
+		}
+	}
+	if !slices.Equal(kinds, []string{"cloud-run-service", "compute:network"}) {
+		t.Errorf("Owned kinds = %v", kinds)
+	}
+	for _, k := range kinds {
+		if !slices.Contains(p.DeletionOrder(), k) {
+			t.Errorf("%s is not in DeletionOrder", k)
+		}
+	}
+}
