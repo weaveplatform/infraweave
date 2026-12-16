@@ -42,6 +42,27 @@ var unitFlags = []string{"-race", "-run", "^TestUnit", "-skip", "^TestUnitReposi
 // shows a test that depends on order.
 var fullRunFlags = []string{"-count=1", "-shuffle=on"}
 
+// runVariablePrefixes begin the names of the variables GitHub Actions sets
+// for one run: its ref and head branch, its run ID and attempt, and each
+// step's files, such as GITHUB_OUTPUT. Go's test cache keys a test on the
+// value of every variable it reads, as t.Setenv does before it sets one, so
+// a test that read one would rerun on every pull request. A TestUnit test
+// needs nothing of the run, so unit runs the tests without them, as on a
+// developer's machine.
+var runVariablePrefixes = []string{"GITHUB_", "RUNNER_", "ACTIONS_"}
+
+// unitEnviron is env without the variables runVariablePrefixes name.
+// Windows names variables without regard to case, so the names compare in
+// upper case.
+func unitEnviron(env []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.ContainsFunc(runVariablePrefixes, func(p string) bool {
+			return strings.HasPrefix(strings.ToUpper(name), p)
+		})
+	})
+}
+
 func newUnit(t tools) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "unit",
@@ -53,7 +74,9 @@ func newUnit(t tools) *cobra.Command {
 			"One invocation per package keeps each package's cache\n" +
 			"entry keyed on its own test binary, so Go reruns only the packages whose test\n" +
 			"binary, opened files or read variables changed and replays the rest, coverage\n" +
-			"included. Each package's output prints whole as it finishes. --all turns the\n" +
+			"included. The tests run without the variables GitHub Actions sets for a run,\n" +
+			"GITHUB_*, RUNNER_* and ACTIONS_*, so no pull request's ref reruns a package.\n" +
+			"Each package's output prints whole as it finishes. --all turns the\n" +
 			"cache off and shuffles the tests, as make test ALL=1 and make gate do; CI never\n" +
 			"shuffles. --fips runs under the certified FIPS 140-3 module.",
 		Example: "  # make test\n" +
@@ -124,7 +147,7 @@ func (t tools) unit(cmd *cobra.Command, c *Config) error {
 	if _, err := mtimes.StampRoot(root); err != nil {
 		return fmt.Errorf("unit: %w", err)
 	}
-	env := append(t.environ(), "GOWORK=off", acceptancerun.EnvNoGitLocks)
+	env := append(unitEnviron(t.environ()), "GOWORK=off", acceptancerun.EnvNoGitLocks)
 	if c.FIPS {
 		env = append(env, acceptancerun.FIPSEnv...)
 	}
