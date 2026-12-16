@@ -626,6 +626,32 @@ answers 404. A token that cannot see the organization's private repositories
 lists none and looks like a clean organization, which only the reaper
 workflow's by-hand run proves it does not.
 
+### Evidence of a failed run
+
+`Diagnostics` keeps what a reviewer needs to see why a run failed, in the
+run directory's `evidence/`, and nothing that names an account,
+subscription, project, secret, token or key. Each piece is tried whatever
+failed before it, and the errors come back together.
+
+| Evidence | Holds |
+|---|---|
+| `deployment.json`, `review.json`, `acceptance.json`, `cleanup.json` | the journal, the preflight review, the deployment manifest with each key file named by its base name and the Postgres credentials removed, and the cleanup record; each when the run wrote it |
+| `<stage directory>/terraform.log`, `outputs.json` | the log of every stage the journal records past `pending`, with private key blocks removed, and, for an `applied` stage, its outputs, each output Terraform marks sensitive shown only as `[sensitive]`; the stage directories are `hosting/`, `<cloud>/cluster/`, `<cloud>/pool-deployment/` and `<cloud>/<role>/` |
+| `<cloud>-kubernetes-<phase>.log`, `<cloud>/namespace-blockers.txt` | each worker pool cloud's namespace read through its kubeconfig, `provision` before a cleanup record exists and `cleanup` after, and for a namespace that is terminating what holds it |
+| `services/terraform.log`, `tunnel/result.json` | the runner services' Terraform log and how the tunnel's session ended, without its session ID |
+
+Everything goes through one redactor: the journal's account identifiers,
+each cloud's required identifiers, the run's generated secrets and their
+hashes, the credentials and role in the environment the stages start with,
+the providers' token files, the run-state role and the test GitHub organization,
+GitLab group and parked hook URL. Patterns catch what no value names:
+e-mail addresses, bearer tokens, credentials in URLs, subscription paths,
+account IDs in ARNs and project numbers. The run's private files are never
+published, under any name or below any directory of the same name:
+`secrets.json`, `dex.json`, `onboarding/`, every `kubeconfig.json`, each
+stage's variables, saved plan, state and backend file, the run-state
+store's journal and `no-state` objects and the providers' token files.
+
 ### What every cloud run needs outside the clouds
 
 - **The test GitHub App of its hosting environment.** Every cloud run

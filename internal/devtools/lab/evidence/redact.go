@@ -22,12 +22,20 @@ const PrivateKeyMarker = "[redacted private key]"
 
 type replacement struct{ value, with string }
 
+// pattern is a form of value, found by its shape, replaced by with, in which
+// $1 and the like name the form's groups.
+type pattern struct {
+	re   *regexp.Regexp
+	with string
+}
+
 // Redactor replaces the values a suite run must never publish: the account
 // identifiers of its clouds and the secrets it was handed. The zero value
 // redacts nothing. It is not safe for concurrent changes; a run sets it up
 // before it publishes or prints anything.
 type Redactor struct {
 	replacements []replacement
+	patterns     []pattern
 }
 
 // Identifiers adds the Redacted values of one cloud's identifiers, each
@@ -58,14 +66,24 @@ func (r *Redactor) Secret(secret, with string) {
 	}
 }
 
+// Pattern adds a form to replace by its shape: a value the redactor was never
+// handed, such as an e-mail address a provider's error quotes. with may name
+// re's groups as $1. Patterns apply after every value, in the order added.
+func (r *Redactor) Pattern(re *regexp.Regexp, with string) {
+	r.patterns = append(r.patterns, pattern{re, with})
+}
+
 // Redact returns text with every identifier and secret replaced, in the
-// order they were added.
+// order they were added, and then every pattern.
 func (r *Redactor) Redact(text string) string {
 	if r == nil {
 		return text
 	}
 	for _, rep := range r.replacements {
 		text = strings.ReplaceAll(text, rep.value, rep.with)
+	}
+	for _, p := range r.patterns {
+		text = p.re.ReplaceAllString(text, p.with)
 	}
 	return text
 }

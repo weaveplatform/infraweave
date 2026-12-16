@@ -107,6 +107,19 @@
 // state. It always writes cleanup.json and fails with ErrCleanup when
 // anything remains or cannot be read.
 //
+// Diagnostics retains a failed run's evidence in the run directory's evidence
+// directory, redacted: the journal, review, manifest and cleanup record; each
+// started stage's Terraform log and, once applied, its outputs; each worker
+// pool cloud's Kubernetes diagnostics and a terminating namespace's
+// blockers; the runner services' log and the tunnel session's result. Every
+// piece goes through one redactor: the journal's identifiers, each cloud's
+// required identifiers, the run's secrets and what derives from them, the
+// environment's credentials and role, the providers' token files, the
+// run-state role, and forms found by shape (e-mail addresses, tokens, URL
+// credentials, subscription paths, account ARNs and project numbers). A name
+// in neverPublished is refused. Each piece is tried whatever failed before it,
+// and the errors are returned together.
+//
 // Preflight is the managed cloud platform's preflight: Review runs every
 // check of a run before anything billable is applied and reports every
 // problem at once, never skipping a cloud. It checks that the hosting
@@ -178,6 +191,18 @@
 // provider and the GitHub API with LAB_GITHUB_ORGANIZATION and
 // LAB_GITHUB_ADMIN_TOKEN, and deletes the run's private files and
 // RunState's run only once everything passed.
+//
+// Diagnostics reads the journal, review.json, acceptance.json, cleanup.json,
+// each started stage's terraform.log and applied stage's state through
+// terraform output, <cloud>/kubeconfig.json through kubectl, the services
+// directory's log and tunnel/result.json, and writes only below evidence/:
+// deployment.json, review.json, acceptance.json with each key file named by its
+// base name, cleanup.json, <stage directory>/terraform.log and outputs.json,
+// <cloud>-kubernetes-<phase>.log, <cloud>/namespace-blockers.txt,
+// services/terraform.log and tunnel/result.json without its session ID, each
+// readable by its owner alone. It never publishes secrets.json, dex.json,
+// onboarding/, kubeconfig.json, variables.tfvars.json, saved plans, state, the
+// S3 backend file or a token file.
 //
 // Preflight reads the environment.yaml of the run's hosting environment,
 // the private inputs files and worker-artifacts.json its Settings name,
