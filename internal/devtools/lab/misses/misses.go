@@ -33,11 +33,41 @@ const (
 	BaseNotRerun = "not rerun"
 )
 
+// Why a feature that failed on the base too is not a confirmed miss.
+const (
+	// ReasonSetup is a feature whose every failure on one side came
+	// before its scenarios' own steps ran: an outage on the runner, not
+	// main.
+	ReasonSetup = "failed in setup"
+	// ReasonDifferent is a feature with no failing scenario that failed in
+	// the same step of its own on both sides.
+	ReasonDifferent = "failed differently on the base"
+)
+
 // Schema is the format of the misses file Output writes.
 const Schema = 1
 
 // ErrInput is returned for results or a base the report cannot read.
 var ErrInput = errors.New("miss report")
+
+// Scenario is a gherkin feature scenario that failed, and where it failed:
+// the signature the pull request's failure and the base's are compared
+// by.
+type Scenario struct {
+	// Name is the scenario's name.
+	Name string `json:"name"`
+	// Keyword, Text and Line are the scenario's first failed or undefined
+	// step's, as the cucumber report gives them; Line is in the feature
+	// file.
+	Keyword string `json:"keyword"`
+	Text    string `json:"text"`
+	Line    int    `json:"line"`
+	// Setup is true when the failure came before the scenario's own steps
+	// ran: in a Before hook, which godog reports on the first step, or in
+	// starting a dependency its tags name, which the harness starts in the
+	// first step that uses it, a Background's step or the scenario's own.
+	Setup bool `json:"setup"`
+}
 
 // Failure is a feature that failed in a pull request's run.
 type Failure struct {
@@ -53,14 +83,20 @@ type Failure struct {
 	// Sources are the result directories it failed in, such as
 	// results-local-machine-product-feature-acceptance-core.
 	Sources []string `json:"sources"`
+	// Scenarios are its failing scenarios in the pull request's run, in
+	// the order its reports give them.
+	Scenarios []Scenario `json:"scenarios"`
 	// Base is BaseFailed, BasePassed or BaseNotRerun.
 	Base string `json:"base"`
+	// Reason is ReasonSetup or ReasonDifferent for a feature that failed on
+	// the base too but is not a confirmed miss, and empty otherwise.
+	Reason string `json:"reason,omitempty"`
 }
 
-// Miss is a confirmed selection miss: a feature that failed on the pull
-// request and on its base, so an earlier change broke it while no plan
-// selected it. It names how the pull request ran it, which the
-// selector-miss issue reports.
+// Miss is a confirmed selection miss: a feature that failed the same way
+// on the pull request and on its base, so an earlier change broke it
+// while no plan selected it. It names how the pull request ran it, which
+// the selector-miss issue reports.
 type Miss struct {
 	Feature              string `json:"feature"`
 	CapabilityProfile    string `json:"capabilityProfile"`
@@ -106,8 +142,9 @@ var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // Failed returns the features that failed in results, a directory per
 // job: each source's cucumber reports give the features with a failed or
-// undefined step, and its result record the capability profile, parallel
-// job partition and FIPS mode they ran in.
+// undefined step and the signature of each failing scenario, and its
+// result record the capability profile, parallel job partition and FIPS
+// mode they ran in.
 func Failed(results string) ([]Failure, error) {
 	outcomes, err := read(results)
 	if err != nil {
@@ -115,15 +152,15 @@ func Failed(results string) ([]Failure, error) {
 	}
 	failed := map[string]*Failure{}
 	for _, o := range outcomes {
-		for feature, ok := range o.features {
-			if ok {
+		for feature, run := range o.features {
+			if run.passed {
 				continue
 			}
 			f, seen := failed[feature]
 			if !seen {
 				f = &Failure{
 					Feature: feature, CapabilityProfile: o.capabilityProfile, ParallelJobPartition: o.parallelJobPartition,
-					FIPS: o.fips, Sources: []string{}, Base: BaseNotRerun,
+					FIPS: o.fips, Sources: []string{}, Scenarios: []Scenario{}, Base: BaseNotRerun,
 				}
 				failed[feature] = f
 			}
@@ -131,6 +168,7 @@ func Failed(results string) ([]Failure, error) {
 				f.CapabilityProfile, f.ParallelJobPartition = o.capabilityProfile, o.parallelJobPartition
 			}
 			f.Sources = append(f.Sources, o.source)
+			f.Scenarios = append(f.Scenarios, run.scenarios...)
 		}
 	}
 	out := make([]Failure, 0, len(failed))
@@ -167,7 +205,11 @@ func Reruns(failures []Failure) []Rerun {
 }
 
 // Build reads the pull request's failures and the base's reruns, and
-// confirms as a miss each feature that failed on both.
+// confirms as a miss each feature that failed the same way on both: in a
+// scenario that failed on both sides in the same step of its own, the
+// same keyword, text and line, and in neither side's setup. A feature
+// that failed on the base too but not the same way keeps the reason in
+// Reason and is no miss.
 func Build(in Inputs) (*Report, error) {
 	if !commitPattern.MatchString(in.Base) {
 		return nil, fmt.Errorf("%w: base %q is not a full commit hash", ErrInput, in.Base)
@@ -183,21 +225,55 @@ func Build(in Inputs) (*Report, error) {
 	r := &Report{Base: in.Base, Failures: failures, Misses: []Miss{}}
 	for i, f := range r.Failures {
 		// A failure in any rerun outweighs a pass in another.
+		var failedOnBase []Scenario
 		for _, o := range base {
-			passed, ran := o.features[f.Feature]
+			res, ran := o.features[f.Feature]
 			switch {
 			case !ran:
-			case !passed:
+			case !res.passed:
 				r.Failures[i].Base = BaseFailed
+				failedOnBase = append(failedOnBase, res.scenarios...)
 			case r.Failures[i].Base == BaseNotRerun:
 				r.Failures[i].Base = BasePassed
 			}
 		}
-		if r.Failures[i].Base == BaseFailed {
+		if r.Failures[i].Base != BaseFailed {
+			continue
+		}
+		if r.Failures[i].Reason = unconfirmed(f.Scenarios, failedOnBase); r.Failures[i].Reason == "" {
 			r.Misses = append(r.Misses, Miss{Feature: f.Feature, CapabilityProfile: f.CapabilityProfile, ParallelJobPartition: f.ParallelJobPartition, FIPS: f.FIPS})
 		}
 	}
 	return r, nil
+}
+
+// unconfirmed is why a feature that failed in the pull request's scenarios
+// pr and the base's scenarios base is no miss, or empty when it is one.
+// A side whose every failure came in setup reached none of the feature's
+// own steps, so it says nothing of what main does.
+func unconfirmed(pr, base []Scenario) string {
+	ownStep := func(s Scenario) bool { return !s.Setup }
+	if !slices.ContainsFunc(pr, ownStep) || !slices.ContainsFunc(base, ownStep) {
+		return ReasonSetup
+	}
+	for _, s := range pr {
+		if !s.Setup && slices.Contains(base, s) {
+			return ""
+		}
+	}
+	return ReasonDifferent
+}
+
+// Unconfirmed returns the features that failed on the base too but are no
+// confirmed miss, each with its Reason.
+func (r *Report) Unconfirmed() []Failure {
+	out := []Failure{}
+	for _, f := range r.Failures {
+		if f.Reason != "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // Output returns the misses file of r.
@@ -205,15 +281,22 @@ func (r *Report) Output() Output {
 	return Output{Schema: Schema, Base: r.Base, Misses: r.Misses}
 }
 
-// outcome is what one source's reports hold: each feature that ran, true
-// when it passed, and the capability profile and parallel job partition
-// its result record names.
+// outcome is what one source's reports hold: each feature that ran, and
+// the capability profile and parallel job partition its result record
+// names.
 type outcome struct {
 	source               string
 	capabilityProfile    string
 	parallelJobPartition string
 	fips                 bool
-	features             map[string]bool
+	features             map[string]*featureRun
+}
+
+// featureRun is how one feature ran in a source: whether it passed, and its
+// failing scenarios when it did not.
+type featureRun struct {
+	passed    bool
+	scenarios []Scenario
 }
 
 // read walks a results directory: each top-level directory is a source,
@@ -231,7 +314,7 @@ func read(results string) ([]outcome, error) {
 		source, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
 		o, ok := by[source]
 		if !ok {
-			o = &outcome{source: source, features: map[string]bool{}}
+			o = &outcome{source: source, features: map[string]*featureRun{}}
 			by[source] = o
 		}
 		raw, err := os.ReadFile(file) //nolint:gosec // a result a job uploaded
@@ -265,35 +348,73 @@ func read(results string) ([]outcome, error) {
 	return out, nil
 }
 
+// beforeHook is the start of the error godog reports on a step when a
+// Before hook failed ahead of it: godog runs a scenario's Before hooks
+// with its first step and a step's with the step, and wraps their error
+// in "before scenario hook failed: " or "before step hook failed: ".
+var beforeHook = regexp.MustCompile(`^before (scenario|step) hook failed: `)
+
+// dependencyRefused matches a dependency the acceptance harness starts for
+// a scenario's tag, such as @postgres, failing because the Docker daemon
+// refused its container, as when a registry refuses the runner's login or
+// rate-limits its pulls. The harness prefixes each dependency's errors with
+// its tag, and a step that runs the suite nested carries the nested run's
+// output, so the match may lie past the error's first line.
+var dependencyRefused = regexp.MustCompile(`@[a-z][a-z0-9-]*: [^\n]*Error response from daemon`)
+
+// setup reports whether a failed step's error came before the scenario's
+// own steps: from a Before hook, or from a dependency that did not start.
+func setup(message string) bool {
+	return beforeHook.MatchString(message) || dependencyRefused.MatchString(message)
+}
+
+// cucumberStep is a step of a cucumber report's scenario. godog lists a
+// Background's steps first among each scenario's own.
+type cucumberStep struct {
+	Keyword string `json:"keyword"`
+	Name    string `json:"name"`
+	Line    int    `json:"line"`
+	Result  struct {
+		Status       string `json:"status"`
+		ErrorMessage string `json:"error_message"` //nolint:tagliatelle // the cucumber report's field name
+	} `json:"result"`
+}
+
 // features adds each feature of a cucumber report to into, relative to
-// test/acceptance: false when a step failed or is undefined, which a
-// failure elsewhere in the report also keeps.
-func features(raw []byte, into map[string]bool) error {
+// test/acceptance: passed false when a step failed or is undefined, which
+// a failure elsewhere in the report also keeps, with each failing
+// scenario's signature.
+func features(raw []byte, into map[string]*featureRun) error {
 	var report []struct {
 		URI      string `json:"uri"`
 		Elements []struct {
-			Steps []struct {
-				Result struct {
-					Status string `json:"status"`
-				} `json:"result"`
-			} `json:"steps"`
+			Name  string         `json:"name"`
+			Steps []cucumberStep `json:"steps"`
 		} `json:"elements"`
 	}
 	if err := json.Unmarshal(raw, &report); err != nil {
 		return err //nolint:wrapcheck // the caller names the file
 	}
 	for _, f := range report {
-		passed := true
-		for _, e := range f.Elements {
-			for _, s := range e.Steps {
-				passed = passed && s.Result.Status != "failed" && s.Result.Status != "undefined"
-			}
-		}
 		name := strings.TrimPrefix(path.Clean(f.URI), plan.AcceptanceDir+"/")
-		if had, ok := into[name]; ok {
-			passed = passed && had
+		r, ok := into[name]
+		if !ok {
+			r = &featureRun{passed: true}
+			into[name] = r
 		}
-		into[name] = passed
+		for _, e := range f.Elements {
+			i := slices.IndexFunc(e.Steps, func(s cucumberStep) bool {
+				return s.Result.Status == "failed" || s.Result.Status == "undefined"
+			})
+			if i < 0 {
+				continue
+			}
+			s := e.Steps[i]
+			r.passed = false
+			r.scenarios = append(r.scenarios, Scenario{
+				Name: e.Name, Keyword: strings.TrimSpace(s.Keyword), Text: s.Name, Line: s.Line, Setup: setup(s.Result.ErrorMessage),
+			})
+		}
 	}
 	return nil
 }
@@ -301,19 +422,23 @@ func features(raw []byte, into map[string]bool) error {
 // WriteMarkdown writes the report for a job summary: each failed feature,
 // where it failed and what it did on the base, then each confirmed miss,
 // which makes main red and is a bug the selector's code is to be fixed
-// for.
+// for, then each feature that failed on the base too but not the same
+// way, with its reason.
 func (r *Report) WriteMarkdown(w io.Writer) error {
 	var b strings.Builder
 	b.WriteString("### Miss report\n\n")
 	if len(r.Failures) == 0 {
 		b.WriteString("No feature failed.\n")
 	} else {
-		fmt.Fprintf(&b, "%d features failed; %d failed on the base %s too, each a confirmed miss: main is red.\n\n",
+		fmt.Fprintf(&b, "%d features failed; %d failed the same way on the base %s too, each a confirmed miss: main is red.\n\n",
 			len(r.Failures), len(r.Misses), r.Base)
 		b.WriteString("| Feature | Capability profile | Failed in | On the base |\n|---|---|---|---|\n")
 		for _, f := range r.Failures {
 			base := f.Base
-			if base == BaseFailed {
+			switch {
+			case f.Reason != "":
+				base = "failed, not confirmed: " + f.Reason
+			case base == BaseFailed:
 				base = "**failed: a confirmed miss**"
 			}
 			fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", f.Feature, cmp.Or(f.CapabilityProfile, "unknown"), strings.Join(f.Sources, ", "), base)
@@ -322,6 +447,14 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 	for _, m := range r.Misses {
 		fmt.Fprintf(&b, "\n`%s` fails on the base %s too, so main is red, and no plan selected it for the change that broke it: "+
 			"fix the selector so that change selects it.\n", m.Feature, r.Base)
+	}
+	if unconfirmed := r.Unconfirmed(); len(unconfirmed) > 0 {
+		b.WriteString("\n#### Not confirmed\n\n" +
+			"Each of these failed on the base too, but not the same way: a miss fails in the same scenario and the same step " +
+			"on both sides, a step of the feature's own that ran past setup. None is a miss, and none files an issue.\n\n")
+		for _, f := range unconfirmed {
+			fmt.Fprintf(&b, "- `%s` (%s): not confirmed: %s.\n", f.Feature, cmp.Or(f.CapabilityProfile, "unknown"), f.Reason)
+		}
 	}
 	if _, err := io.WriteString(w, b.String()); err != nil {
 		return fmt.Errorf("print the report: %w", err)

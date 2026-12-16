@@ -1689,9 +1689,13 @@ jobs:
   # parallel job partition or local-machine capability profile fails, this
   # job runs each failed feature again on the pull request's base, with the
   # base's infraweave-lab, in the capability profile, parallel job partition
-  # and FIPS mode it failed in; one that fails there too is a
-  # confirmed miss: main is red, and the selector is to be fixed. It opens
-  # or updates a selector-miss issue per miss. It needs the plan for the
+  # and FIPS mode it failed in; one that fails there the same way, in the
+  # same gherkin feature scenario and the same step of its own, is a
+  # confirmed miss: main is red, and the selector is to be fixed. A failure
+  # in setup, a Before hook or a dependency the Docker daemon would not
+  # start, as when a registry refuses the runner's login, or one in another
+  # step is listed as not confirmed and is no miss. It opens or updates a
+  # selector-miss issue per confirmed miss alone. It needs the plan for the
   # merge base its Go cache restore keys on, and a failed plan, which runs
   # no feature, starts no report.
   # A run that a newer push superseded stops at once. gate does not need

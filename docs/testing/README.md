@@ -390,8 +390,19 @@ run, the `miss report` job runs each failed feature again on the pull
 request's base, in the capability profile, parallel job partition and
 FIPS mode it failed in, and
 `infraweave-lab misses` compares the results. One that fails on the base
-too is a confirmed miss of an earlier change: `main` is red, and is fixed
-before anything else merges. Every confirmed miss is a bug in the
+the same way is a confirmed miss of an earlier change: `main` is red, and
+is fixed before anything else merges. The same way means that a
+gherkin feature scenario fails on both sides in the same step, by
+keyword, text and line, and that step is one of the feature's own that
+ran past setup. A failure in setup comes before the feature's own steps:
+a Before hook, or a dependency a tag names, such as `@postgres`, that
+the Docker daemon would not start, as when a registry refuses the
+runner's login. A feature whose every failure on either side
+is in setup is not confirmed, failed in setup; one that fails elsewhere
+on the base is not confirmed, failed differently on the base. The report
+lists both below the confirmed misses, and neither files an issue: a
+runner's outage fails the pull request and its base alike and says
+nothing of `main`. Every confirmed miss is a bug in the
 selector, fixed in the selector's code so the change that broke it
 selects it; no path joins a map. Each confirmed miss opens a
 `selector-miss` issue, labelled `area:testing` and `bug`, or comments on
@@ -743,7 +754,7 @@ to the test harness alone:
   capability profile and parallel job partition, which a pull request's gate merges for what
   it skipped.
 - **Selection miss.** A test the plan should have selected and did not,
-  confirmed by its failing on `main`.
+  confirmed by its failing the same way on `main`.
 
 ## Diagrams
 
