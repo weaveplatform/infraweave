@@ -301,7 +301,7 @@ func (r *teardownRun) host(t *testing.T, record any) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := generateSecrets(r.directory); err != nil {
+	if _, err := reusedSecrets(r.directory); err != nil {
 		t.Fatal(err)
 	}
 	onboarding, err := json.Marshal(record)

@@ -135,6 +135,30 @@ packages longest (`docscheck` 271 s and 426 s). Why each of them ran is
 in [Why packages rerun](#why-packages-rerun): most because the run
 restored a cache seventeen commits older than its base.
 
+### The managed-cloud-platform package under `-race`
+
+`internal/devtools/lab/managedcloudplatform` ran 544, 560, 604 and 609 s on
+`macos-latest` with `-race` and the default 10-minute `-timeout`, the last
+one timing out. On an Apple-silicon laptop,
+`go test -race -json -count=1` took 274 s before the change and 56 s after.
+Hashing the generated passwords (PBKDF2 and bcrypt, in `hash`) was 62 s of
+a 226 s CPU profile before, 28% of it, and 4 s of 36 s after.
+
+| Test | Before (s) | After (s) |
+|---|---|---|
+| `TestUnitControlsFailNamingTheFirstFailedControl` | 29.9 | 5.8 |
+| `TestUnitSecretsFileIsPrivateAndWrittenOnce` | 11.1 | 11.3 |
+| `TestUnitASecretNotVerifiedGoneKeepsTheCluster` | 9.7 | 0.5 |
+| `TestUnitACloudRunAppliesVerifiesAndLeavesNothing` | 7.8 | 4.8 |
+| `TestUnitDownTakesItsBoundsFromTheJournalOrTheEnvironment` | 6.6 | 0.5 |
+| `TestUnitGeneratedSecretsHashesVerifyAgainstTheirPasswords` | n/a | 9.2 |
+
+The tests that assert nothing about the hashes reuse one generation per test
+binary; the two that drive the real `generateSecrets` are the slowest left,
+at 11 s and 9 s. No test dominates, so no bound test guards it: the package's
+`ok` line on the gate's macOS job is the figure to watch, and the acceptance
+criterion is under 300 s there.
+
 ### Which candidate cuts the numbers support
 
 - **(a) Pack only the entries a job wrote.** Pack is 50 s on Linux, 124 s
