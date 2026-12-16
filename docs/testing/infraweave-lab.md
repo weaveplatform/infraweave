@@ -2388,6 +2388,9 @@ covers changed since its last pass; a dispatched run always runs.
   vcs-provider-integration --version-control-provider <provider>`, whose
   coverage then replaces `local-machine/vcs-provider-integration`'s entry
   of `main`'s baseline; a failed provider files an `issue`.
+- Every second hour, from `main` in `cloud-cleanup`: `reap` on aws, azure, gcp
+  and the test GitHub organization (`cloud-resource-reaper.yml`); a failed
+  reap files an `issue`.
 - Weekly and on dispatch, with no approval: `run --stress` on the
   `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and
   `runs` parallel job partitions.

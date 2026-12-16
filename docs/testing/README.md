@@ -30,7 +30,7 @@ a gap deletes its row, under the done rule in
 | `deployed-server-journeys`, `vcs-provider-integration` on the clouds | run against the cloud deployment; gitlab through a group on gitlab.com | local-machine only | CLOUD-19a (#1266) to CLOUD-19c (#1268), CLOUD-20 (#1269) |
 | `cloud-credential-federation` | all 27 combinations (three credential issuing paths × three worker pool clouds × three run deploys into clouds) proven; none excluded | not built | FEDERATION-01 (#1281) to FEDERATION-13 (#1288) |
 | Cloud coverage | cloud runs feed `main`'s baseline | none collected; the `-cover` server and worker images a cloud deployment runs come from a preview publication of `server-image.yml` and `worker-artifacts.yml`, and `images.json` in each run's artifact names them | CLOUD-21a (#1270) to CLOUD-21e (#1274) |
-| Cloud cleanup without a human | reaper every two hours; budget alerts (50 USD a month on each cloud, 15 USD a day on aws) | the `budget-alerts/<cloud>` roots; `infraweave-lab reap` decides and tears down on the fake provider, but only the aws, azure and gcp providers delete for it yet and no workflow runs it | SAFETY-04 (#1203) to SAFETY-08 (#1222) |
+| Cloud cleanup without a human | reaper every two hours; budget alerts (50 USD a month on each cloud, 15 USD a day on aws) | the `budget-alerts/<cloud>` roots; `infraweave-lab reap` decides, tears down and deletes directly on aws, azure and gcp, and `cloud-resource-reaper.yml` runs it at minute 17 of every second hour | SAFETY-04 (#1203) to SAFETY-08 (#1222) |
 | Next-PostgreSQL, stress and upstream release index runs | catalogue rows not settled (owner decision 12) | jobs `postgres-next` and `stress` of `nightly.yml`; `vendors-upstream.yml` | a later ticket |
 
 ## Names today and their targets
@@ -639,6 +639,14 @@ request runs is the plan's decision alone.
   that it had nothing to run. What the VCS providers cover is derived
   from their capability profile file; the other two list it by hand. The VCS providers' run feeds `main`'s coverage
   baseline.
+- **Every second hour.** `cloud-resource-reaper.yml` runs `infraweave-lab reap`
+  against aws, azure, gcp and the test GitHub organization, at minute 17, from
+  `main` only, in the `cloud-cleanup` environment, which has no reviewer. It
+  is the second line of defence behind a run's own cleanup. A dispatch takes
+  a `dry-run` input that reports and deletes nothing; a run that leaves
+  anything, or cannot read a cloud, fails and opens or comments on the issue
+  `cloud resource reaper left resources`. GitHub disables a schedule after 60
+  days without repository activity.
 - **Weekly, before each release, and on dispatch.** The cloud hosting
   environments' capability profiles: `object-storage-drivers`,
   `key-encryption-keys`, `cloud-credential-federation`,
