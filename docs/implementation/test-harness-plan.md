@@ -174,8 +174,8 @@ can be dispatched alone.
 - **State.** Per-run Terraform state lives in the run-state bucket under
   `runs/<owner>/`, so a cleanup can resume on another machine.
 - **Bounds, enforced before anything is created.** Parallelism 3, time to live
-  300 minutes, 16 vCPU, pool capacity 4, provisioning 3,600 s, readiness 900 s,
-  cleanup 3,600 s, job timeout 330 minutes.
+  300 minutes, 16 vCPU, pool capacity 4, provisioning 3,600 s, readiness 1,200 s,
+  cleanup 1,800 s, job timeout 330 minutes.
 - **Sources.** A run's source repositories are private, one per run in the lab
   GitHub organization, cloned through the hosting environment's lab GitHub App, destroyed in
   teardown and read back as absent. GitLab on a cloud run is a group on
