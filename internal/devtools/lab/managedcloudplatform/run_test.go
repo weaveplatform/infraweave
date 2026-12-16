@@ -154,6 +154,7 @@ var standInProfiles = []string{first, "second", "third"}
 
 func newWholeRun(t *testing.T, outcome map[string]string, failing ...string) *wholeRunHarness {
 	t.Helper()
+	refusedOnWindows(t)
 	c, runner := newControls(t)
 	e := &environmentControls{Controls: c, name: "aws"}
 	if err := e.setUp(t.Context(), mustCatalog(t)); err != nil {
