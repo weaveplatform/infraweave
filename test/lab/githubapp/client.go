@@ -22,12 +22,12 @@ func (c *appClient) Identity() string { return c.identity }
 // NewAppHooks reaches only the dedicated GitHub App's hook configuration with
 // its App JWT. This verification client does not expand product purpose routes.
 func NewAppHooks(appID string, privateKey []byte) (AppHooks, error) {
-	return newAppHooks(appID, privateKey, "")
+	return NewAppHooksAt(appID, privateKey, "")
 }
 
-// newAppHooks reaches the GitHub API at base, or at api.github.com when base
-// is empty.
-func newAppHooks(appID string, privateKey []byte, base string) (AppHooks, error) {
+// NewAppHooksAt is NewAppHooks reaching the GitHub API at base, a URL
+// ending in a slash, or at api.github.com when base is empty.
+func NewAppHooksAt(appID string, privateKey []byte, base string) (AppHooks, error) {
 	key, err := DeriveAppKey(appID, privateKey)
 	if err != nil {
 		return nil, err

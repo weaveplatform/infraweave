@@ -281,7 +281,7 @@ func TestUnitApplyHandsTerraformEveryProvidersEnvironmentAndTheBackend(t *testin
 	if len(inits) != 1 || !slices.Contains(inits[0].spec.Args, "-backend-config=key=runs/"+owner+"/east/cluster/terraform.tfstate") {
 		t.Fatalf("init %+v", inits)
 	}
-	if !slices.ContainsFunc(inits[0].spec.Env, func(kv string) bool { return strings.HasPrefix(kv, "TF_VAR_fake_cloud_directory=") }) {
+	if !slices.ContainsFunc(inits[0].spec.Env, func(kv string) bool { return strings.HasPrefix(kv, "TF_VAR_fake_cloud_directories=") }) {
 		t.Errorf("Terraform started without the provider's environment")
 	}
 }

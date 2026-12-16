@@ -61,6 +61,39 @@ func TestUnitPlanSelectsTheGeneratedCheck(t *testing.T) {
 	}
 }
 
+// The cloud controls run for a change to the managed cloud platform's
+// code, the lab tool's command package, a cloud hosting environment's
+// files or a root the controls apply, and for nothing else: not for every
+// Go change, nor for a local-machine capability profile.
+func TestUnitPlanSelectsTheCloudControls(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]checkCase{
+		"a source of a managed cloud platform package": {
+			"internal/devtools/lab/managedcloudplatform/stages/x.go", "package stages\n", true,
+			"changed internal/devtools/lab/managedcloudplatform/stages/x.go, a source of package example.com/fixture/internal/devtools/lab/managedcloudplatform/stages",
+		},
+		"a source of the lab tool's command package": {
+			"internal/devtools/lab/run.go", "package lab\n", true,
+			"changed internal/devtools/lab/run.go, a source of package example.com/fixture/internal/devtools/lab",
+		},
+		"a cloud hosting environment's file": {
+			"test/lab/hosting-environments/aws/environment.yaml", "managedCloudPlatform: {}\n", true,
+			"changed test/lab/hosting-environments/aws/environment.yaml",
+		},
+		"a file of the runner services root": {
+			"test/terraform/local-docker-services/main.tf", "# The runner services.\nterraform {}\n", true,
+			"changed test/terraform/local-docker-services/main.tf",
+		},
+		"a Go file outside the lists": {"internal/runs/x.go", "package runs\n", false, ""},
+		"a document":                  {"docs/testing/README.md", "# Testing\n", false, ""},
+		"a local-machine capability profile": {
+			"test/lab/hosting-environments/local-machine/policy-workflows.yaml", "name: policy-workflows\n", false, "",
+		},
+	} {
+		t.Run(name, func(t *testing.T) { planCheck(t, CheckCloudControls, c) })
+	}
+}
+
 // The reference check runs for a change to a reference, a spec it
 // compares, an inventory, the action catalogue or a package specref links,
 // and for nothing else.
@@ -245,7 +278,7 @@ func TestUnitGeneratorToolsAreTheMakefilesTools(t *testing.T) {
 func TestUnitGeneratedInputsExist(t *testing.T) {
 	t.Parallel()
 	root := repofiles.FS(t, ".")
-	for _, list := range [][]string{generatedDirs, generatedFiles, referenceDirs, generatorTools, referenceTools} {
+	for _, list := range [][]string{generatedDirs, generatedFiles, referenceDirs, generatorTools, referenceTools, cloudControlsDirs} {
 		for _, p := range list {
 			if _, err := fs.Stat(root, path.Clean(p)); err != nil {
 				t.Errorf("%s: %v", p, err)

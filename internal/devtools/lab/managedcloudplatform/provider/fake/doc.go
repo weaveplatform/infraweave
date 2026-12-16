@@ -18,8 +18,10 @@
 // cluster and a pool deployment stage's variables, print outputs of the
 // real roots' shapes, and create and remove the same resource files with
 // terraform_data and local-exec provisioners, which need a POSIX shell.
-// Provider.Environment hands them the Cloud's directory as
-// TF_VAR_fake_cloud_directory. Environment turns a hosting environment's
+// Provider.Environment hands them the Cloud's directory under its ID in
+// TF_VAR_fake_cloud_directories, and each root writes the directory of
+// its stage's cloud: a worker root's cloud.provider, the hosting root's
+// provider_name. Environment turns a hosting environment's
 // environment.yaml into one whose hosting-deployment, worker-cluster and
 // worker-pool-deployment roots are these, keeping the real runner-services
 // root.

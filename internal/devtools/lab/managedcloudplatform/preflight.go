@@ -56,6 +56,12 @@ type Settings struct {
 	// CapabilityProfiles is the run's selection; empty is every
 	// capability profile the environment lists.
 	CapabilityProfiles []string
+	// Terraform and Docker are the executables New gives the Platform.
+	Terraform, Docker string
+	// RunState is the run-state store's URI, s3://<bucket> or
+	// file:///<directory>, that New's Platform opens; RunStateRole the role
+	// the S3 store assumes, and RunStateRegion its bucket's region.
+	RunState, RunStateRole, RunStateRegion string
 }
 
 // Resolver resolves the lab zone's name servers.
@@ -286,11 +292,7 @@ func (p *Platform) tools(ctx context.Context, rv *Review) string {
 
 // release reads the run's release pins.
 func (p *Platform) release(ctx context.Context, rv *Review) {
-	git := p.Git
-	if git == "" {
-		git = "git"
-	}
-	rel, err := inputs.ReadRelease(ctx, acceptancerun.Lab{Commands: p.commands(), Git: git}, p.Root, p.Settings.WorkerArtifacts, p.Settings.ServerImage)
+	rel, err := inputs.ReadRelease(ctx, acceptancerun.Lab{Commands: p.commands(), Git: p.git()}, p.Root, p.Settings.WorkerArtifacts, p.Settings.ServerImage)
 	if err != nil {
 		rv.Release.Problems = append(rv.Release.Problems, err.Error())
 		return
@@ -537,7 +539,7 @@ func (p *Platform) zone(ctx context.Context, r testinfrastructure.Run, read map[
 func (p *Platform) prerequisites(ctx context.Context, m *capabilityprofile.ManagedCloudPlatform, rv *Review) {
 	registered := p.Prerequisites
 	if registered == nil {
-		registered = New()
+		registered = Registered()
 	}
 	for _, name := range m.Required(p.Settings.CapabilityProfiles) {
 		pre, ok := registered[name]

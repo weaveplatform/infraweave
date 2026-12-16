@@ -284,7 +284,7 @@ func TestUnitOutputsOfAPlanSelectingEverythingAreAllTrueAndComplete(t *testing.T
 func TestUnitOutputsRefuseAGateJobWithNoOutput(t *testing.T) {
 	old := GateJobs
 	t.Cleanup(func() { GateJobs = old })
-	GateJobs = append(slices.Clone(old), GateJob{"cloud-controls", "no-such-output"})
+	GateJobs = append(slices.Clone(old), GateJob{"no-such-job", "no-such-output"})
 	if _, err := nothingPlan().Outputs(embedded(t)); err == nil {
 		t.Error("a gate job reading an output the plan does not write passed")
 	}

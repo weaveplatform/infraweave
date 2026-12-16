@@ -111,7 +111,14 @@
 // compares, an inventory or the action catalogue, or under or linked by
 // tools/specref; the generated check (make verify-generate) for a change
 // to a file make generate reads or writes, or under or linked by one of
-// the generators it runs. Their lists are held to the Makefile, to
+// the generators it runs. The cloud-controls check (infraweave-lab
+// controls managed-cloud-platform, which proves the managed cloud
+// platform on the fake provider) runs for a change under a cloud hosting
+// environment's directory, the fake provider's fixture roots or the
+// runner services root, and for a changed source of a package below
+// internal/devtools/lab/managedcloudplatform, of internal/devtools/lab
+// itself or of a package they link: never for a Go change alone, since
+// the job takes minutes. Their lists are held to the Makefile, to
 // specref's products and to the tree by this package's tests.
 //
 // Everything is selected, never as an error exit, when a path on the

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,6 +24,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localtestcontainers"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -434,6 +436,7 @@ func TestUnitTheShippedRegistryProvisionsEveryLocalInfrastructure(t *testing.T) 
 		capabilityprofile.InfrastructureLocalDockerServices,
 		capabilityprofile.InfrastructureLocalK3sCluster,
 		capabilityprofile.InfrastructureHostedVCSProviders,
+		capabilityprofile.InfrastructureManagedCloudPlatform,
 	}) {
 		t.Errorf("platforms %v", got)
 	}
@@ -450,6 +453,33 @@ func TestUnitTheShippedRegistryProvisionsEveryLocalInfrastructure(t *testing.T) 
 	}
 	if _, ok := p.(acceptancerun.SuiteRunner); !ok {
 		t.Error("the vcs platform runs no suite of its own")
+	}
+}
+
+// The shipped registry provisions managed-cloud-platform from the run's
+// cloud settings, through a provider for every cloud a hosting
+// environment can name.
+func TestUnitRegistryProvidesManagedCloudPlatform(t *testing.T) {
+	settings := RunSettings{
+		CloudInputs: []string{"aws=/inputs/aws.json"}, WorkerArtifacts: "/worker-artifacts.json", ServerImage: "x@sha256:" + strings.Repeat("a", 64),
+		JobTimeoutMinutes: 30, Terraform: "/bin/terraform", Docker: "/bin/docker",
+		RunState: "s3://iw-lab-state-fixture", RunStateRole: "lab-run-state", RunStateRegion: "eu-west-1",
+	}
+	tl := defaultTools()
+	p, err := tl.platforms(&Config{Run: settings}, "/repo").Lookup(capabilityprofile.InfrastructureManagedCloudPlatform)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, ok := p.(*managedcloudplatform.Platform)
+	if !ok {
+		t.Fatalf("managed-cloud-platform is %T", p)
+	}
+	if m.Root != "/repo" || !reflect.DeepEqual(m.Settings, settings.cloud()) || m.Settings.RunState != settings.RunState || m.Terraform != "/bin/terraform" ||
+		m.Docker != "/bin/docker" {
+		t.Errorf("managed-cloud-platform is %+v", m)
+	}
+	if got := m.Providers.IDs(); !slices.Equal(got, []string{"aws", "azure", "gcp"}) {
+		t.Errorf("providers %v", got)
 	}
 }
 
