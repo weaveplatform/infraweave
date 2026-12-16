@@ -691,3 +691,123 @@ func TestUnitProviderPassesTheReaperContract(t *testing.T) {
 	}
 	providertest.RunReaper(t, providertest.Subject{Provider: p, Identifiers: ids, Other: other, Probe: probe, Arrange: arrange})
 }
+
+// federationGroup is the group credential-federation/azure creates for
+// reapOwner, and federationResource the ID of one of its resources.
+var federationGroup = reapOwner + "-fed"
+
+func federationResource(path string) string {
+	return groupID(federationGroup) + "/providers/" + path
+}
+
+func TestUnitTheReaperDeletesAnOrphanedFederationResourceGroup(t *testing.T) {
+	account := federationResource("Microsoft.Storage/storageAccounts/iwfed" + journal.ShortID(reapOwner))
+	identity := federationResource("Microsoft.ManagedIdentity/userAssignedIdentities/" + reapOwner + "-fed-token")
+	exists := true
+	p, rec := scriptedReaper(t, func(args string) []providertest.Rule {
+		switch {
+		case strings.HasPrefix(args, "group list"):
+			return []providertest.Rule{rule("az", 0, fmt.Sprintf(
+				`[{"id":%q,"location":"uksouth","tags":{"io.infraweave.lab.owner":%q,"io.infraweave.lab.expires-at":"2026-12-08T12:00:00Z"}}]`,
+				groupID(federationGroup), reapOwner), "", "group list")}
+		case strings.HasPrefix(args, "resource list"):
+			return []providertest.Rule{rule("az", 0, fmt.Sprintf(
+				`[{"id":%q,"type":"Microsoft.Storage/storageAccounts","location":"uksouth","tags":{"io.infraweave.lab.owner":%q}},`+
+					`{"id":%q,"type":"Microsoft.ManagedIdentity/userAssignedIdentities","location":"uksouth","tags":{"io.infraweave.lab.owner":%q}}]`,
+				account, reapOwner, identity, reapOwner), "", "resource list")}
+		case strings.HasPrefix(args, "group show"):
+			return []providertest.Rule{rule("az", 0, tagsOf(reapOwner), "", "group show")}
+		case strings.HasPrefix(args, "group delete"):
+			exists = false
+			return []providertest.Rule{rule("az", 0, "", "", "group delete")}
+		case strings.HasPrefix(args, "group exists"):
+			return []providertest.Rule{rule("az", 0, fmt.Sprint(exists), "", "group exists")}
+		case strings.HasPrefix(args, "resource show") && !exists:
+			return []providertest.Rule{rule("az", 3, "", "(ResourceGroupNotFound) the group was not found", "resource show")}
+		}
+		return nil
+	})
+	listed, err := p.LabResources(t.Context(), labIDs)
+	if err != nil {
+		t.Fatalf("LabResources = %v", err)
+	}
+	want := []provider.Resource{
+		{Kind: "resources:group", ID: groupID(federationGroup), Scope: region, Owner: reapOwner, ExpiresAt: "2026-12-08T12:00:00Z"},
+		{Kind: "microsoft.storage/storageaccounts", ID: account, Scope: region, Owner: reapOwner},
+		{Kind: "microsoft.managedidentity/userassignedidentities", ID: identity, Scope: region, Owner: reapOwner},
+	}
+	if !slices.Equal(listed, want) {
+		t.Fatalf("LabResources = %+v\nwant %+v", listed, want)
+	}
+	// A reap deletes an owner's resources kind by kind in DeletionOrder:
+	// the group whole first, which takes the account, its containers and
+	// the identities with their federated credentials, so each later
+	// delete finds its resource gone.
+	listing := len(rec.Commands())
+	for _, kind := range p.DeletionOrder() {
+		for _, r := range listed {
+			if r.Kind == kind {
+				if err := p.Delete(t.Context(), labIDs, r); err != nil {
+					t.Errorf("Delete(%s) = %v", r.ID, err)
+				}
+			}
+		}
+	}
+	wantCommands := []string{
+		az("group show --name " + federationGroup + " --subscription " + subscription + " --query tags --output json"),
+		az("group delete --subscription " + subscription + " --name " + federationGroup + " --yes --no-wait --output json"),
+		az("group exists --name " + federationGroup + " --subscription " + subscription + " --output json"),
+		az("resource show --ids " + account + " --subscription " + subscription + " --query tags --output json"),
+		az("resource show --ids " + identity + " --subscription " + subscription + " --query tags --output json"),
+	}
+	if got := rec.Commands()[listing:]; !slices.Equal(got, wantCommands) {
+		t.Errorf("the reap's commands:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(wantCommands, "\n"))
+	}
+}
+
+func TestUnitTheReaperNeverDeletesAResourceGroupWithoutTheOwnerLabel(t *testing.T) {
+	t.Run("a group without the owner label is not listed", func(t *testing.T) {
+		p, rec := reaper(
+			t,
+			rule(
+				"az",
+				0,
+				fmt.Sprintf(
+					`[{"id":%q,"location":"uksouth","tags":{"io.infraweave.lab.workflow-run":"42"}},{"id":%q,"location":"uksouth","tags":{"io.infraweave.lab.owner":""}},{"id":%q,"location":"uksouth"}]`,
+					groupID(federationGroup),
+					groupID("iw-lab-fedcba9876543210-fed"),
+					groupID("iw-lab-0011223344556677-fed"),
+				),
+				"",
+				"group",
+				"list",
+			),
+			rule("az", 0, "[]", "", "resource", "list"),
+		)
+		listed, err := p.LabResources(t.Context(), labIDs)
+		if err != nil || len(listed) != 0 {
+			t.Errorf("LabResources = %+v, %v; want nothing", listed, err)
+		}
+		if deleted(rec.Commands()) {
+			t.Errorf("listing ran %q", rec.Commands())
+		}
+	})
+	t.Run("a group whose tags do not name the owner is refused", func(t *testing.T) {
+		for _, tags := range []string{"null", `{"io.infraweave.lab.workflow-run":"42"}`, tagsOf(""), tagsOf("iw-lab-fedcba9876543210")} {
+			p, rec := reaper(t, rule("az", 0, tags, "", "group show"))
+			err := p.Delete(t.Context(), labIDs, owned("resources:group", groupID(federationGroup)))
+			if !errors.Is(err, azure.ErrRefused) || deleted(rec.Commands()) {
+				t.Errorf("Delete with the tags %s = %v after %q, want ErrRefused and no delete", tags, err, rec.Commands())
+			}
+		}
+	})
+	t.Run("a group without a valid owner is refused before any command", func(t *testing.T) {
+		for _, owner := range []string{"", "someone-else"} {
+			p, rec := reaper(t)
+			r := provider.Resource{Kind: "resources:group", ID: groupID(federationGroup), Scope: region, Owner: owner}
+			if err := p.Delete(t.Context(), labIDs, r); !errors.Is(err, azure.ErrRefused) || len(rec.Commands()) != 0 {
+				t.Errorf("Delete owned by %q = %v after %q, want ErrRefused and no command", owner, err, rec.Commands())
+			}
+		}
+	})
+}

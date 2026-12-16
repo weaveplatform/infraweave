@@ -32,9 +32,29 @@ type RelyingParty struct {
 	Value                 Value
 }
 
-// Principal is what a run assumes to reach a relying party.
+// Principal is what a run assumes to reach a relying party. Each cloud's
+// roots set the attributes of its own shape: on aws role_arn, region and
+// external_id; on azure client_id and tenant_id for an identity a token
+// is exchanged for, or tenant_id, subscription_id and scope for the scope
+// a principal the run creates is granted. Attributes names those the
+// principal sets, sorted.
 type Principal struct {
-	RoleARN, Region, ExternalID string
+	RoleARN, Region, ExternalID        string
+	ClientID, TenantID, SubscriptionID string
+	Scope                              string
+	Attributes                         []string
+}
+
+// principalAttributes are the attributes a principal may set, each with
+// the field it fills.
+var principalAttributes = map[string]func(*Principal) *string{
+	"role_arn":        func(p *Principal) *string { return &p.RoleARN },
+	"region":          func(p *Principal) *string { return &p.Region },
+	"external_id":     func(p *Principal) *string { return &p.ExternalID },
+	"client_id":       func(p *Principal) *string { return &p.ClientID },
+	"tenant_id":       func(p *Principal) *string { return &p.TenantID },
+	"subscription_id": func(p *Principal) *string { return &p.SubscriptionID },
+	"scope":           func(p *Principal) *string { return &p.Scope },
 }
 
 // Value is where a relying party's value is read and the SHA-256 a run
@@ -453,14 +473,42 @@ func relyingParties(outputs map[string]cty.Value) ([]RelyingParty, error) {
 		var rp RelyingParty
 		rp.Cloud, rp.CredentialIssuingPath, rp.WorkerPoolCloud = s("cloud"), s("credential_issuing_path"), s("worker_pool_cloud")
 		rp.Name, rp.Expect, rp.Grant, rp.Stack = s("name"), s("expect"), s("grant"), s("stack")
-		rp.Principal = Principal{RoleARN: s("principal", "role_arn"), Region: s("principal", "region"), ExternalID: s("principal", "external_id")}
 		rp.Value = Value{Locator: s("value", "locator"), SHA256: s("value", "sha256")}
+		if err == nil {
+			rp.Principal, err = principal(entry)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("%w: relying_parties[%d]: %w", ErrRoot, i, err)
 		}
 		out = append(out, rp)
 	}
 	return out, nil
+}
+
+// principal decodes an entry's principal: an object of at least one of
+// principalAttributes, each a string or null, and no other.
+func principal(entry cty.Value) (Principal, error) {
+	if entry.IsNull() || !entry.Type().IsObjectType() || !entry.Type().HasAttribute("principal") {
+		return Principal{}, fmt.Errorf("%w: it has no principal", errUnfit)
+	}
+	v := entry.GetAttr("principal")
+	if v.IsNull() || !v.Type().IsObjectType() || len(v.Type().AttributeTypes()) == 0 {
+		return Principal{}, fmt.Errorf("%w: its principal is not an object of attributes", errUnfit)
+	}
+	var p Principal
+	for _, name := range sortedKeys(v.Type().AttributeTypes()) {
+		field, ok := principalAttributes[name]
+		if !ok {
+			return Principal{}, fmt.Errorf("%w: its principal has the attribute %s, which no cloud's shape names", errUnfit, name)
+		}
+		s, err := attribute(v, name)
+		if err != nil {
+			return Principal{}, err
+		}
+		*field(&p) = s
+		p.Attributes = append(p.Attributes, name)
+	}
+	return p, nil
 }
 
 // attribute is the string at path in v; null is empty.
@@ -488,6 +536,23 @@ var sha256Func = function.New(&function.Spec{
 	Impl: func(args []cty.Value, _ cty.Type) (cty.Value, error) {
 		sum := sha256.Sum256([]byte(args[0].AsString()))
 		return cty.StringVal(hex.EncodeToString(sum[:])), nil
+	},
+})
+
+// lengthFunc is Terraform's length: a string's characters, counted as
+// Unicode grapheme clusters, an object's attributes, or a collection's
+// elements, where cty's takes only a collection.
+var lengthFunc = function.New(&function.Spec{
+	Params: []function.Parameter{{Name: "value", Type: cty.DynamicPseudoType, AllowDynamicType: true}},
+	Type:   function.StaticReturnType(cty.Number),
+	Impl: func(args []cty.Value, _ cty.Type) (cty.Value, error) {
+		switch v := args[0]; {
+		case v.Type() == cty.String:
+			return stdlib.Strlen(v) //nolint:wrapcheck // cty names the failure
+		case v.Type().IsObjectType() && v.IsKnown() && !v.IsNull():
+			return cty.NumberIntVal(int64(len(v.Type().AttributeTypes()))), nil
+		}
+		return stdlib.Length(args[0]) //nolint:wrapcheck // cty names the failure
 	},
 })
 
@@ -520,13 +585,14 @@ func functions() map[string]function.Function {
 		"join":       stdlib.JoinFunc,
 		"jsonencode": stdlib.JSONEncodeFunc,
 		"keys":       stdlib.KeysFunc,
-		"length":     stdlib.LengthFunc,
+		"length":     lengthFunc,
 		"lookup":     lookupFunc,
 		"merge":      stdlib.MergeFunc,
 		"regex":      stdlib.RegexFunc,
 		"sha256":     sha256Func,
 		"sort":       stdlib.SortFunc,
 		"split":      stdlib.SplitFunc,
+		"substr":     stdlib.SubstrFunc,
 		"timeadd":    stdlib.TimeAddFunc,
 		"trimprefix": stdlib.TrimPrefixFunc,
 		"trimsuffix": stdlib.TrimSuffixFunc,

@@ -1,0 +1,15 @@
+{
+  "subscription_id": "00000000-0000-4000-8000-00000000fed0",
+  "ownership": {
+    "owner": "iw-lab-0123456789abcdef0123456789abcdef",
+    "hosting_environment": "azure",
+    "expires_at": "2026-12-16T18:00:00Z",
+    "labels": {
+      "io.infraweave.lab.owner": "iw-lab-0123456789abcdef0123456789abcdef",
+      "io.infraweave.lab.workflow-run": "4242"
+    }
+  },
+  "issuer": "https://0a1b2c3d4e.infraweave.test",
+  "audience": "0a1b2c3d4e.infraweave.test/acme",
+  "space_id": "fed-space"
+}

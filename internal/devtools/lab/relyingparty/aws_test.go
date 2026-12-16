@@ -53,10 +53,17 @@ func loadAWS(t *testing.T) relyingparty.Root {
 	return r
 }
 
-// inputs are the example inputs, each edit applied to their JSON form.
+// inputs are the aws example inputs, each edit applied to their JSON form.
 func inputs(t *testing.T, edits ...func(map[string]any)) map[string]cty.Value {
 	t.Helper()
-	raw, err := repofiles.Read(t, awsInputs)
+	return inputsOf(t, awsInputs, edits...)
+}
+
+// inputsOf are the example inputs of the file path, each edit applied to
+// their JSON form.
+func inputsOf(t *testing.T, path string, edits ...func(map[string]any)) map[string]cty.Value {
+	t.Helper()
+	raw, err := repofiles.Read(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -653,9 +660,15 @@ func TestUnitNoAWSOutputHoldsAParameterValue(t *testing.T) {
 // mutated is the aws root with old replaced by replacement in file.
 func mutated(t *testing.T, file, old, replacement string) fstest.MapFS {
 	t.Helper()
+	return mutatedRoot(t, awsRoot, file, old, replacement)
+}
+
+// mutatedRoot is the root at dir with old replaced by replacement in file.
+func mutatedRoot(t *testing.T, dir, file, old, replacement string) fstest.MapFS {
+	t.Helper()
 	fsys := fstest.MapFS{}
 	for _, name := range []string{"main.tf", "outputs.tf", "variables.tf", "versions.tf"} {
-		raw, err := repofiles.Read(t, awsRoot+"/"+name)
+		raw, err := repofiles.Read(t, dir+"/"+name)
 		if err != nil {
 			t.Fatal(err)
 		}
