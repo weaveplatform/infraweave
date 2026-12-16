@@ -1,6 +1,8 @@
 # The dedicated Google project of the cloud tests, linked to a billing
 # account, with the APIs the other platform roots use already enabled. Those
-# roots apply into it by its project_id.
+# roots apply into it by its project_id. Beside it, the project the
+# credential federation relying parties apply into by
+# federation_project_id.
 
 resource "google_project" "lab" {
   project_id      = var.project_id
@@ -23,10 +25,43 @@ resource "google_project_service" "lab" {
   disable_on_destroy = false
 }
 
+# The project of the credential federation relying parties, apart from the
+# lab project's identities. Google IAM cannot hold a workload identity
+# pool or a service account grant to names, so the CI service account may
+# administer pools and service accounts only in a project where no CI,
+# reaper or key-encryption identity lives. Same billing account and
+# parent as the lab project.
+resource "google_project" "federation" {
+  project_id          = var.federation_project_id
+  name                = var.federation_project_name
+  billing_account     = var.billing_account
+  org_id              = var.org_id
+  folder_id           = var.folder_id
+  auto_create_network = false
+  deletion_policy     = var.delete_on_destroy ? "DELETE" : "PREVENT"
+}
+
+# The APIs the relying-party root uses: IAM for the pool and the service
+# accounts, the Security Token Service and IAM Credentials for a run's
+# exchange and impersonation, Cloud Storage for the buckets, and the
+# Resource Manager for the project's IAM policy, which holds the audit
+# configs and the CI service account's roles.
+resource "google_project_service" "federation" {
+  for_each = toset([
+    "cloudresourcemanager.googleapis.com",
+    "iam.googleapis.com",
+    "iamcredentials.googleapis.com",
+    "storage.googleapis.com",
+    "sts.googleapis.com",
+  ])
+  project            = google_project.federation.project_id
+  service            = each.value
+  disable_on_destroy = false
+}
+
 # Data Access audit logs, off by default, record a credential federation
 # run's token exchange at the Security Token Service, its impersonation
-# through IAM Credentials and its object read in Cloud Storage. Cloud
-# Storage's covers every bucket of the project, the hosting root's too.
+# through IAM Credentials and its object read in Cloud Storage.
 locals {
   data_access_logs = {
     "sts.googleapis.com"            = ["ADMIN_READ", "DATA_READ"]
@@ -37,7 +72,7 @@ locals {
 
 resource "google_project_iam_audit_config" "data_access" {
   for_each = local.data_access_logs
-  project  = google_project.lab.project_id
+  project  = google_project.federation.project_id
   service  = each.key
 
   dynamic "audit_log_config" {
@@ -46,4 +81,6 @@ resource "google_project_iam_audit_config" "data_access" {
       log_type = audit_log_config.value
     }
   }
+
+  depends_on = [google_project_service.federation]
 }

@@ -254,7 +254,7 @@ credential. Its keys:
 
 | Key | Holds | The tool refuses or sets |
 |---|---|---|
-| `cloud` | the cloud's identifiers, by the provider's key names (aws: `account_id`, `region`, optionally `lab_zone_id`; azure: `tenant_id`, `subscription_id`, `location`; gcp: `project_id`, `project_number`, `location`, optionally `lab_dns_managed_zone`) | an unknown, missing or malformed identifier, by key |
+| `cloud` | the cloud's identifiers, by the provider's key names (aws: `account_id`, `region`, optionally `lab_zone_id`; azure: `tenant_id`, `subscription_id`, `location`; gcp: `project_id`, `project_number`, `location`, optionally `lab_dns_managed_zone`, and optionally `federation_project_id` with `federation_project_number`, a project other than `project_id`) | an unknown, missing or malformed identifier, by key |
 | `cluster` | the worker cluster root's variables | sets `ownership`, `cloud` and `cluster_stage` |
 | `deployment` | the worker pool deployment root's variables, with at least one pool of `capacity` 1 or more and mode `Managed`, `Existing` or `Public` | sets `ownership`, `cloud`, `cluster_stage`, `server`, `module_revision` and `artifacts`, and a `Managed` pool's `account` and `space`, which onboarding supplies |
 | `setup` | optional: `pool_credentials`, the absolute path of a private file of at most 16 KiB for each `Existing` and `Public` pool, whose Secret the run creates in `deployment.namespace` | anything else; the controller's key comes from onboarding |
@@ -660,8 +660,9 @@ Every command needs only an action the reaper's role grants.
 
 #### What the reaper deletes on gcp
 
-The gcp provider lists every resource of the test project the asset search
-returns with the owner label `io_infraweave_lab_owner`, whatever its value,
+The gcp provider lists every resource of the test project, and of the
+federation project the identifiers name, that the asset search returns
+with the owner label `io_infraweave_lab_owner`, whatever its value,
 and reads the expiry and the workflow run from the labels beside it. A Cloud
 KMS key or key ring is never listed, deleted or counted as remaining: a key
 ring cannot be deleted and a destroyed key keeps its record, so the
@@ -679,7 +680,11 @@ pool's ID and a dash as the start of its e-mail; the role ID
 record's name. A network, subnetwork or router named for a cluster or the
 hosting root, and an `iwfed-` pool, that no known owner derives is listed
 without an owner, which `reap` reports as remaining and never deletes. A
-pool Google keeps for 30 days after its delete is not listed. Every delete
+pool Google keeps for 30 days after its delete is not listed. The
+federation project holds only the credential federation relying parties,
+so there the provider lists only buckets, pools and service accounts, and
+Delete takes a pool or a service account of that project only when its ID
+names it; any other kind there is refused. Every delete
 runs with `--project <project_id> --quiet` and the kinds go in this order;
 `NOT_FOUND` and `was not found` are success, and a kind outside the order,
 including every Cloud KMS kind, is refused.

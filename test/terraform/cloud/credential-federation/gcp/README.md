@@ -1,14 +1,14 @@
 # Relying parties on gcp
 
 The relying parties a [`cloud-credential-federation`](../../../../../docs/testing/cloud-credential-federation.md)
-run deploys into on gcp, in the lab project
-[`landing-zone/gcp`](../../landing-zone/gcp) creates, which the root takes by
-`project_id` and `project_number`: one workload identity pool,
-`iwfed-<short ID>`, with a provider per issuer a run's credential comes from,
-two service accounts a run or a launcher impersonates, and one bucket per
-relying party, `<owner>-fed-<key>`, holding one object, `value`, of 32 random
-bytes as hex. A run that reads the object proves which principal it holds by
-the content's SHA-256. Every bucket has uniform bucket-level access and
+run deploys into on gcp, in the federation project
+[`landing-zone/gcp`](../../landing-zone/gcp) creates beside the lab project,
+which the root takes by `project_id` and `project_number`: one workload
+identity pool, `iwfed-<short ID>`, with a provider per issuer a run's
+credential comes from, two service accounts a run or a launcher
+impersonates, and one bucket per relying party, `<owner>-fed-<key>`,
+holding one object, `value`, of 32 random bytes as hex. A run that reads
+the object proves which principal it holds by the content's SHA-256. Every bucket has uniform bucket-level access and
 enforced public access prevention, so every read goes through IAM as the
 principal the run holds.
 
@@ -52,24 +52,34 @@ audience, `https://iam.googleapis.com/<provider's resource name>`, so the
 `aws` and `gcp` entries' `audience` is that; on AKS it requests the
 integration's audience, the entry's `audience`.
 
-## What the applier needs
+## The federation project
 
 The root creates a workload identity pool and its providers, two service
 accounts and their IAM policies, and buckets with their objects and IAM
-policies, in the lab project. `workers-identity/gcp`'s CI service account
-holds Storage Admin on the project, which covers the buckets and objects,
-but neither the Workload Identity Pool Admin role nor the right to create a
-service account or set its policy. IAM conditions cannot name a workload
-identity pool or a service account, so neither grant can be held to this
-root's names, and on the project either reaches the CI's own pool and
-service account. No CI identity applies the root.
+policies. Google IAM cannot hold a grant on workload identity pools or
+service accounts to names, so whoever may create them in a project may
+change every pool and service account there. In the lab project that
+would reach the CI's own pool and service account, and the reaper's and
+the key-encryption tests'. So the relying parties live in a project of
+their own, which `landing-zone/gcp` creates with the lab project's billing
+account and parent and only the IAM, IAM Credentials, Security Token
+Service, Cloud Storage and Resource Manager APIs, and where no CI, reaper
+or key-encryption identity lives.
+
+`workers-identity/gcp`'s CI service account holds Workload Identity Pool
+Admin, Service Account Admin, Storage Admin, Cloud Asset Viewer for the
+cleanup readback, and Service Usage Consumer on the federation project, and
+nothing that sets its IAM policy, so it applies and destroys the root
+there. The federation project's Data Access audit logs of the Security Token
+Service, IAM Credentials and Cloud Storage record each run's exchange,
+impersonation and object read.
 
 ## Variables
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `project_id` | yes | `landing-zone/gcp`'s `project_id` |
-| `project_number` | yes | `landing-zone/gcp`'s `project_number`, which principal identifiers name the pool by |
+| `project_id` | yes | `landing-zone/gcp`'s `federation_project_id` |
+| `project_number` | yes | `landing-zone/gcp`'s `federation_project_number`, which principal identifiers name the pool by |
 | `region` | no | the buckets' location, `us-central1` by default |
 | `ownership` | yes | `{owner, hosting_environment, expires_at, labels}`, as the cloud run supplies it to every stage; `owner` is a run's, `iw-lab-` and at most 33 more characters with no `google`, so the longest bucket name, `<owner>-fed-token-impersonated`, fits Cloud Storage's 63, and `labels` carries `io.infraweave.lab.owner` with its value |
 | `issuer` | yes | the deployment's public URL, `auth.federation.issuer`: an `https` URL without a trailing slash |
@@ -93,8 +103,9 @@ URL. The object's content is in no output.
 hosting root's format. The providers go with the pool, the objects with
 their bucket and the IAM members with what they are set on. The
 [reaper](../../../../../docs/testing/provisioned-test-infrastructure.md#what-the-reaper-deletes-on-gcp)
-finds an orphaned run's buckets by their owner label, and the pool and the
-service accounts, which take no labels, by their IDs: the pool is
+searches the federation project as well as the lab project. It finds an
+orphaned run's buckets by their owner label, and the pool and the service
+accounts, which take no labels, by their IDs: the pool is
 `iwfed-<short ID>` and each account's e-mail starts `iwfed-<short ID>-`.
 It deletes an account only while its display name carries the owner.
 

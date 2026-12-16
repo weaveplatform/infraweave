@@ -1081,3 +1081,133 @@ func TestUnitTheGCPRelyingPartiesAreTheOnesTheReaperDeletes(t *testing.T) {
 		}
 	}
 }
+
+// The roots that hold the gcp identities, and the landing zone that
+// creates the federation project.
+const (
+	gcpLandingZone     = "test/terraform/cloud/landing-zone/gcp"
+	gcpWorkersIdentity = "test/terraform/cloud/workers-identity/gcp"
+	gcpReaperIdentity  = "test/terraform/cloud/reaper-identity/gcp"
+)
+
+// gcpIdentityRoots are the one-time roots whose identities, pools and
+// service accounts live in the lab project.
+var gcpIdentityRoots = []string{
+	gcpWorkersIdentity, gcpReaperIdentity, "test/terraform/cloud/kek/gcp", "test/terraform/cloud/objectstore/gcp",
+}
+
+var quotedRole = regexp.MustCompile(`"(roles/[A-Za-z0-9_.]+)"`)
+
+func TestUnitTheGCPRelyingPartiesAreTheOnesTheCIIdentityAndTheReaperManage(t *testing.T) {
+	t.Parallel()
+	// The landing zone creates the federation project beside the lab
+	// project and turns its audit logs on; the root applies into it.
+	zone := parseHCL(t, gcpLandingZone+"/main.tf")
+	fed := zone.block(t, "resource", "google_project", "federation")
+	if zone.text(t, fed, "project_id") != "var.federation_project_id" {
+		t.Error("the federation project is not federation_project_id")
+	}
+	for _, attr := range []string{"billing_account", "org_id", "folder_id"} {
+		if zone.text(t, fed, attr) != zone.text(t, zone.block(t, "resource", "google_project", "lab"), attr) {
+			t.Errorf("the federation project's %s is not the lab project's", attr)
+		}
+	}
+	if zone.text(t, zone.block(t, "resource", "google_project_iam_audit_config", "data_access"), "project") != "google_project.federation.project_id" {
+		t.Error("the Data Access audit logs are not the federation project's")
+	}
+	outputs := parseHCL(t, gcpLandingZone+"/outputs.tf")
+	for name, want := range map[string]string{"federation_project_id": "google_project.federation.project_id", "federation_project_number": "google_project.federation.number"} {
+		if outputs.text(t, outputs.block(t, "output", name), "value") != want {
+			t.Errorf("landing-zone/gcp's %s is not %s", name, want)
+		}
+	}
+	vars := parseHCL(t, gcpRoot+"/variables.tf")
+	for name, output := range map[string]string{"project_id": "federation_project_id output", "project_number": "federation_project_number output"} {
+		if d := vars.literal(t, vars.block(t, "variable", name), "description").AsString(); !strings.Contains(d, output) {
+			t.Errorf("the root's %s is %q, not landing-zone/gcp's %s", name, d, output)
+		}
+	}
+
+	// The CI service account holds, on the federation project alone, the
+	// roles that create and delete everything the root makes, and none that
+	// sets the project's IAM policy.
+	grants := parseHCL(t, gcpWorkersIdentity+"/federation.tf")
+	member := grants.block(t, "resource", "google_project_iam_member", "federation")
+	if grants.text(t, member, "project") != "var.federation_project_id" || grants.text(t, member, "member") != "google_service_account.ci.member" {
+		t.Fatal("the CI service account's federation roles are not on the federation project")
+	}
+	roles := map[string]bool{}
+	for _, m := range quotedRole.FindAllStringSubmatch(grants.text(t, member, "for_each"), -1) {
+		roles[m[1]] = true
+	}
+	covers := map[string]string{
+		"google_iam_workload_identity_pool":          "roles/iam.workloadIdentityPoolAdmin",
+		"google_iam_workload_identity_pool_provider": "roles/iam.workloadIdentityPoolAdmin",
+		"google_service_account":                     "roles/iam.serviceAccountAdmin",
+		"google_service_account_iam_member":          "roles/iam.serviceAccountAdmin",
+		"google_storage_bucket":                      "roles/storage.admin",
+		"google_storage_bucket_object":               "roles/storage.admin",
+		"google_storage_bucket_iam_member":           "roles/storage.admin",
+		"random_id":                                  "",
+	}
+	for typ := range loadGCP(t).Resources() {
+		role, ok := covers[typ]
+		if !ok || role != "" && !roles[role] {
+			t.Errorf("no CI role on the federation project creates and deletes %s", typ)
+		}
+	}
+	if !roles["roles/cloudasset.viewer"] {
+		t.Error("the cleanup readback cannot search the federation project")
+	}
+	for role := range roles {
+		if regexp.MustCompile(`(?i)owner|editor|projectIamAdmin|securityAdmin|roles/iam\.(admin|roleAdmin)|organization`).MatchString(role) {
+			t.Errorf("the CI service account holds %s on the federation project", role)
+		}
+	}
+	// Nothing else the CI's root grants names the federation project, and
+	// no identity root creates a pool or a service account outside the lab
+	// project.
+	for _, dir := range gcpIdentityRoots {
+		for _, file := range []string{"main.tf", "platform.tf", "federation.tf", "versions.tf"} {
+			if _, err := repofiles.Read(t, dir+"/"+file); err != nil {
+				continue
+			}
+			f := parseHCL(t, dir+"/"+file)
+			for _, b := range f.body.Blocks {
+				project := ""
+				if _, ok := b.Body.Attributes["project"]; ok {
+					project = f.text(t, b.Body, "project")
+				}
+				switch {
+				case b.Type == "provider" && project != "var.project_id":
+					t.Errorf("%s/%s's provider applies into %q", dir, file, project)
+				case len(b.Labels) == 2 && slices.Contains([]string{"google_service_account", "google_iam_workload_identity_pool"}, b.Labels[0]) && project != "":
+					t.Errorf("%s/%s's %s.%s lives in %s", dir, file, b.Labels[0], b.Labels[1], project)
+				case strings.Contains(project, "federation") && (dir != gcpWorkersIdentity || file != "federation.tf" || b.Labels[1] != "federation") &&
+					(dir != gcpReaperIdentity || !strings.HasPrefix(b.Labels[1], "federation")):
+					t.Errorf("%s/%s's %s.%s reaches the federation project", dir, file, b.Labels[0], b.Labels[1])
+				}
+			}
+		}
+	}
+
+	// The reaper's own role in the federation project deletes the root's
+	// kinds, and its identifiers name the federation project.
+	reaper := parseHCL(t, gcpReaperIdentity+"/main.tf")
+	if reaper.text(t, reaper.block(t, "resource", "google_project_iam_custom_role", "federation"), "project") != "var.federation_project_id" ||
+		reaper.text(t, reaper.block(t, "resource", "google_project_iam_member", "federation"), "role") != "google_project_iam_custom_role.federation.id" {
+		t.Error("the reaper's role is not bound on the federation project")
+	}
+	ids := parseHCL(t, gcpReaperIdentity+"/outputs.tf").text(t, parseHCL(t, gcpReaperIdentity+"/outputs.tf").block(t, "output", "identifiers"), "value")
+	for key, v := range map[string]string{gcp.FederationProjectIDKey: "var.federation_project_id", gcp.FederationProjectNumberKey: "var.federation_project_number"} {
+		if !regexp.MustCompile(`(?m)^\s*` + key + `\s*=\s*` + regexp.QuoteMeta(v) + `$`).MatchString(ids) {
+			t.Errorf("the reaper's identifiers do not carry %s", key)
+		}
+	}
+	order := gcp.New(provider.CLI{}).DeletionOrder()
+	for _, kind := range []string{"bucket", "workload-identity-pool", "service-account"} {
+		if !slices.Contains(order, kind) {
+			t.Errorf("the reaper does not delete %s", kind)
+		}
+	}
+}

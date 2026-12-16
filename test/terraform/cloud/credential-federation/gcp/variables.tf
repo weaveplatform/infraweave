@@ -1,5 +1,5 @@
 variable "project_id" {
-  description = "The dedicated lab project the relying parties live in: landing-zone/gcp's project_id output. It has no default, so the root never applies into a project nobody named."
+  description = "The federation project the relying parties live in: landing-zone/gcp's federation_project_id output, a project apart from the lab project's identities. It has no default, so the root never applies into a project nobody named."
   type        = string
 
   validation {
@@ -9,7 +9,7 @@ variable "project_id" {
 }
 
 variable "project_number" {
-  description = "The project's number: landing-zone/gcp's project_number output. The principal identifiers of the pool name the project by its number."
+  description = "The federation project's number: landing-zone/gcp's federation_project_number output. The principal identifiers of the pool name the project by its number."
   type        = string
 
   validation {

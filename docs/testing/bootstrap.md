@@ -340,7 +340,8 @@ else.
 
 `reaper-identity/gcp` follows `dns/gcp`, `workers-identity/gcp`,
 `objectstore/gcp` and `kek/gcp`. Its `terraform.tfvars` takes
-`project_id` and `project_number`, `landing-zone/gcp`'s outputs;
+`project_id` and `project_number`, and `federation_project_id` and
+`federation_project_number`, `landing-zone/gcp`'s outputs;
 `lab_dns_managed_zone`, `dns/gcp`'s `dns_managed_zone`; and
 `protected_bucket_names`, a list holding `objectstore/gcp`'s `bucket`.
 The maintainer applies it as a project owner:

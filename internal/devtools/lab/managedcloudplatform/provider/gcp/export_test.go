@@ -12,3 +12,6 @@ func RemoverPermissions() map[string][]string {
 // ListPermissions are the permissions LabResources needs beyond the asset
 // search.
 func ListPermissions() []string { return labListPermissions }
+
+// FederationKinds are the kinds of the federation project.
+func FederationKinds() []string { return federationKinds }

@@ -17,6 +17,7 @@ re-apply of this root, since the condition names it.
 | `infraweaveLabReaperBuckets` | the project, except each bucket in `protected_bucket_names` | get, list and delete of buckets and their objects |
 | `infraweaveLabReaperKeys` | the project, except the key ring `protected_key_ring` | get and list of keys, and list and destroy of key versions |
 | `infraweaveLabReaperRecords` | the zone `lab_dns_managed_zone` | list and delete of record sets through a change; never the zone |
+| `roles/cloudasset.viewer`, `infraweaveLabReaperFederation` | the federation project `federation_project_id` | the owner search there, and get, list and delete of workload identity pools, service accounts, buckets and their objects, and delete of the pools' providers; a project's custom role binds in that project alone, so the federation project has its own |
 
 No role holds a permission on the project, managed zones, service account
 keys or any IAM policy, and none holds a create or update permission but
@@ -57,6 +58,10 @@ re-applying its root restores any of them but a pool, whose ID Google
 keeps for 30 days after a delete: `gcloud iam workload-identity-pools
 undelete` restores it, with its providers.
 
+The federation project holds only the credential federation relying
+parties, none of them one-time, so the reaper's role there needs no
+exclusion.
+
 ## Inputs
 
 `terraform.tfvars`, which stays out of the repository:
@@ -64,6 +69,7 @@ undelete` restores it, with its providers.
 | Variable | From |
 |---|---|
 | `project_id`, `project_number` | `landing-zone/gcp`'s outputs of those names |
+| `federation_project_id`, `federation_project_number` | `landing-zone/gcp`'s outputs of those names, which `REAPER_GCP_IDENTIFIERS` carries so the reaper reads and cleans that project too |
 | `lab_dns_managed_zone` | `dns/gcp`'s `dns_managed_zone` |
 | `protected_bucket_names` | `[<objectstore/gcp's bucket>]` |
 

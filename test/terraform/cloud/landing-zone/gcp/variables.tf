@@ -8,25 +8,41 @@ variable "project_id" {
   }
 }
 
+variable "federation_project_id" {
+  description = "The credential federation project's ID, unique across Google Cloud like project_id."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.federation_project_id)) && var.federation_project_id != var.project_id
+    error_message = "federation_project_id must be 6 to 30 lowercase letters, digits or hyphens, starting with a letter and not ending with a hyphen, and not project_id."
+  }
+}
+
 variable "project_name" {
   description = "The lab project's display name."
   type        = string
   default     = "infraweave-lab"
 }
 
+variable "federation_project_name" {
+  description = "The credential federation project's display name."
+  type        = string
+  default     = "infraweave-lab-federation"
+}
+
 variable "billing_account" {
-  description = "The billing account the project is linked to, as its ID (XXXXXX-XXXXXX-XXXXXX)."
+  description = "The billing account the projects are linked to, as its ID (XXXXXX-XXXXXX-XXXXXX)."
   type        = string
 }
 
 variable "org_id" {
-  description = "The organization the project is created in. Exactly one of org_id and folder_id is set."
+  description = "The organization the projects are created in. Exactly one of org_id and folder_id is set."
   type        = string
   default     = null
 }
 
 variable "folder_id" {
-  description = "The folder the project is created in, as its numeric ID. Exactly one of org_id and folder_id is set."
+  description = "The folder the projects are created in, as its numeric ID. Exactly one of org_id and folder_id is set."
   type        = string
   default     = null
 
@@ -54,7 +70,7 @@ variable "services" {
 }
 
 variable "delete_on_destroy" {
-  description = "Whether destroying the root deletes the project. Without this a destroy fails and the project stays. Google keeps a deleted project recoverable for 30 days."
+  description = "Whether destroying the root deletes the projects. Without this a destroy fails and the projects stay. Google keeps a deleted project recoverable for 30 days."
   type        = bool
   default     = false
 }

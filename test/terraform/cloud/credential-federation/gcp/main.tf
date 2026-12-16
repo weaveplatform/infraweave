@@ -1,10 +1,12 @@
 # The relying parties a cloud-credential-federation run deploys into on
-# gcp, in the dedicated lab project: one workload identity pool with a
-# provider per issuer a run's credential comes from, the service accounts
-# a run or a launcher impersonates, and one bucket per relying party
-# holding one object of random content, whose SHA-256 a run that read it
-# answers to prove which principal it holds. Each credential issuing path
-# has relying parties that grant and one that refuses:
+# gcp, in the federation project landing-zone/gcp creates beside the lab
+# project, where no CI, reaper or key-encryption identity lives: one
+# workload identity pool with a provider per issuer a run's credential
+# comes from, the service accounts a run or a launcher impersonates, and
+# one bucket per relying party holding one object of random content, whose
+# SHA-256 a run that read it answers to prove which principal it holds.
+# Each credential issuing path has relying parties that grant and one that
+# refuses:
 #
 #   infraweave-issued-oidc-token  the deployment provider admits the
 #                                 issuer's tokens of the run space;

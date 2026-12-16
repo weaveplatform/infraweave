@@ -18,9 +18,14 @@
 // against the project, its kind and the owner. A network named for a cluster
 // that no known owner derives is listed without an owner and never deleted,
 // and so is a credential federation pool, iwfed-<short ID>, of no known
-// owner.
-// Each kind declares the permissions its commands need, which the reaper's
-// custom role must grant. Cloud KMS is never deleted.
+// owner. Each kind declares the permissions its commands need, which the
+// reaper's custom role must grant. Cloud KMS is never deleted.
+//
+// Identifiers that name a federation project, the project of the
+// credential federation relying parties, extend every search, listing and
+// readback to it, for its buckets, workload identity pools and service
+// accounts alone; Delete and Present take a pool or a service account of
+// that project by its ID.
 //
 // kubectl reaches the cluster through gke-gcloud-auth-plugin, which
 // mints a token from the caller's credentials on each connection. In a job
