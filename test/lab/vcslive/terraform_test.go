@@ -1,0 +1,137 @@
+package vcslive
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// hookApplies is a terraform that fails each apply with the output of its
+// turn, and passes once its outputs run out, on a fake clock.
+type hookApplies struct {
+	outputs []string
+	applies int
+	now     time.Time
+	waited  time.Duration
+}
+
+func (h *hookApplies) hooks(t *testing.T) TerraformHooks {
+	t.Helper()
+	h.now = time.Date(2026, 12, 15, 23, 58, 0, 0, time.UTC)
+	return TerraformHooks{
+		Root: "root", Data: "data", Variables: "stage.tfvars.json", Directory: t.TempDir(),
+		Run: func(cmd *exec.Cmd) error {
+			if !slices.Contains(cmd.Args, "apply") || !slices.Contains(cmd.Args, "-chdir=root") || !slices.Contains(cmd.Env, "TF_DATA_DIR=data") {
+				t.Errorf("ran %v", cmd.Args)
+			}
+			h.applies++
+			if h.applies > len(h.outputs) {
+				_, _ = io.WriteString(cmd.Stdout, "Apply complete!\n")
+				return nil
+			}
+			_, _ = io.WriteString(cmd.Stdout, h.outputs[h.applies-1])
+			return errors.New("exit status 1")
+		},
+		Now: func() time.Time { return h.now },
+		Wait: func(_ context.Context, d time.Duration) error {
+			h.now = h.now.Add(d)
+			h.waited += d
+			return nil
+		},
+	}
+}
+
+// refused is Bitbucket Cloud's answer to a hook whose URL it cannot
+// resolve yet, as Terraform prints it.
+const refused = "bitbucket_hook.lab[0]: Creating...\n\nError: API Error: 400 2.0/repositories/lab/infraweave-lab-1/hooks Bad request " +
+	`{"url": ["Not an allowed webhook destination: URL resolution failed"]}` + "\n"
+
+func TestUnitAHookBitbucketCannotResolveYetIsAppliedAgain(t *testing.T) {
+	h := &hookApplies{outputs: []string{refused, refused}}
+	hooks := h.hooks(t)
+	if err := hooks.Set(t.Context(), "https://unit.trycloudflare.com/webhooks/vcs/bitbucket_cloud/1", "secret"); err != nil {
+		t.Fatalf("Set = %v", err)
+	}
+	if h.applies != 3 || h.waited != 2*resolutionRetry {
+		t.Errorf("applied %d times, waiting %s; want three applies, two waits", h.applies, h.waited)
+	}
+	log, err := os.ReadFile(filepath.Join(hooks.Directory, "terraform-hooks.log")) //nolint:forbidigo // the private log the test just wrote
+	if err != nil || strings.Count(string(log), UnresolvedDestination) != 2 || !strings.Contains(string(log), "Apply complete!") {
+		t.Errorf("the private log keeps every apply: %q, %v", log, err)
+	}
+}
+
+func TestUnitAHookBitbucketKeepsRefusingFailsAtTheBound(t *testing.T) {
+	outputs := make([]string, 1000)
+	for i := range outputs {
+		outputs[i] = refused
+	}
+	h := &hookApplies{outputs: outputs}
+	hooks := h.hooks(t)
+	err := hooks.Set(t.Context(), "https://unit.trycloudflare.com/webhooks/vcs/bitbucket_cloud/1", "secret")
+	if !errors.Is(err, ErrHook) || !strings.Contains(err.Error(), "could not resolve the hook URL for 10m0s") {
+		t.Fatalf("Set = %v; want ErrHook naming the bound", err)
+	}
+	if h.waited < ResolutionBound-resolutionRetry || h.waited > ResolutionBound {
+		t.Errorf("waited %s; want the bound, %s", h.waited, ResolutionBound)
+	}
+	if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "trycloudflare") {
+		t.Errorf("Set = %v; its error carries private material", err)
+	}
+}
+
+// Only Bitbucket's unresolvable destination is applied again: any other
+// failure, a 400 for another reason included, fails at once.
+func TestUnitAnyOtherHookFailureIsNotAppliedAgain(t *testing.T) {
+	for _, output := range []string{
+		"Error: API Error: 400 2.0/repositories/lab/infraweave-lab-1/hooks Bad request {\"url\": [\"Enter a valid URL.\"]}\n",
+		"Error: API Error: 401 Unauthorized\n",
+		"Error: Failed to load plugin schemas\n",
+		"",
+	} {
+		h := &hookApplies{outputs: []string{output}}
+		hooks := h.hooks(t)
+		err := hooks.Set(t.Context(), "https://unit.trycloudflare.com/webhooks/vcs/bitbucket_cloud/1", "secret")
+		if !errors.Is(err, ErrHook) || h.applies != 1 || h.waited != 0 {
+			t.Errorf("output %q: Set = %v after %d applies, waiting %s; want one failed apply", output, err, h.applies, h.waited)
+		}
+	}
+}
+
+// Terraform may wrap a long error line; the refusal is still recognized.
+func TestUnitAWrappedRefusalIsStillUnresolved(t *testing.T) {
+	if !unresolved("Error: API Error: 400 Bad request {\"url\": [\"Not an allowed webhook\n  destination: URL resolution failed\"]}") {
+		t.Error("a wrapped refusal was not recognized")
+	}
+}
+
+func TestUnitAHookRetryStopsWhenItsWaitIsCancelled(t *testing.T) {
+	h := &hookApplies{outputs: []string{refused, refused}}
+	hooks := h.hooks(t)
+	hooks.Wait = func(context.Context, time.Duration) error { return context.Canceled }
+	err := hooks.Set(t.Context(), "https://unit.trycloudflare.com/webhooks/vcs/bitbucket_cloud/1", "secret")
+	if !errors.Is(err, ErrHook) || !errors.Is(err, context.Canceled) || h.applies != 1 {
+		t.Errorf("Set = %v after %d applies; want the cancellation after one", err, h.applies)
+	}
+}
+
+func TestUnitAHookWaitOnTheClockEndsWithItsContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := (TerraformHooks{}).wait(ctx, time.Hour); !errors.Is(err, context.Canceled) {
+		t.Errorf("wait = %v; want the cancellation", err)
+	}
+	if err := (TerraformHooks{}).wait(t.Context(), time.Millisecond); err != nil {
+		t.Errorf("wait = %v", err)
+	}
+	if (TerraformHooks{}).now().IsZero() {
+		t.Error("the default clock is zero")
+	}
+}

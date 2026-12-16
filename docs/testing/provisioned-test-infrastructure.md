@@ -76,7 +76,9 @@ with one fixed history by `infraweave-lab seed-repository`; for `gitlab` a GitLa
 (`ImageGitLabCE`) and for `bitbucket-data-center` a Bitbucket Data
 Center container (`ImageBitbucketDC`), each the run's own; the webhook
 path, a `cloudflared` quick tunnel for GitHub, Bitbucket Cloud and Azure
-DevOps; and a fresh `local-docker-services` deployment for each feature.
+DevOps, proved reachable before any hook points at it (its hostname
+resolves through public DNS-over-HTTPS resolvers and a probe through it
+reaches the run's listener, within 10 minutes); and a fresh `local-docker-services` deployment for each feature.
 
 **Terraform roots.** `test/terraform/hosted-vcs-providers/<provider>`
 (`azure-devops`, `bitbucket-cloud`, `bitbucket-data-center`, `github`,
