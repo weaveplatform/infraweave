@@ -1,6 +1,7 @@
 package managedcloudplatform
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/ciidentity"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/stages"
@@ -519,6 +521,7 @@ func TestUnitDiagnosticsReportAServicesLogTheyCannotKeep(t *testing.T) {
 
 func TestUnitEvidenceNeverHoldsAnIdentifierSecretOrKey(t *testing.T) {
 	r := diagnosable(t)
+	r.platform.Commands = sensitiveOutputs{inner: r.router}
 	for _, log := range r.stageLogs() {
 		plant(t, log, leak)
 	}
@@ -567,7 +570,7 @@ func TestUnitEvidenceNeverHoldsAnIdentifierSecretOrKey(t *testing.T) {
 	email := regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}`)
 	for _, name := range files {
 		text := r.published(t, name)
-		for _, value := range append(slices.Clone(plantedValues), secretValues...) {
+		for _, value := range append(append(slices.Clone(plantedValues), unknownSecret), secretValues...) {
 			if strings.Contains(text, value) {
 				t.Errorf("evidence/%s holds %q", name, value)
 			}
@@ -699,5 +702,49 @@ func TestUnitAStageOfARoleAddedAfterTheFourNamesItsRoot(t *testing.T) {
 	}
 	if _, err := stageOf(nil, errors.New("no environment"), "aws", "x"); err == nil {
 		t.Error("a missing environment has a stage")
+	}
+}
+
+// unknownSecret is a value no redactor or pattern knows.
+const unknownSecret = "zq9-no-redactor-knows-this-value"
+
+// sensitiveOutputs wraps a runner so that the output of every stage also
+// prints a sensitive output holding unknownSecret.
+type sensitiveOutputs struct{ inner command.Runner }
+
+func (s sensitiveOutputs) Start(spec command.Spec) (command.Process, error) {
+	if len(spec.Args) < 3 || spec.Args[1] != "output" || spec.Args[len(spec.Args)-1] != "-json" || spec.Stdout == nil {
+		return s.inner.Start(spec) //nolint:wrapcheck // the stand-in's answer
+	}
+	out := spec.Stdout
+	var buf bytes.Buffer
+	spec.Stdout = &buf
+	p, err := s.inner.Start(spec)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the stand-in's answer
+	}
+	if p.Wait() == nil {
+		var all map[string]any
+		if json.Unmarshal(buf.Bytes(), &all) == nil {
+			all["bootstrap"] = map[string]any{"sensitive": true, "value": unknownSecret}
+			buf.Reset()
+			_ = json.NewEncoder(&buf).Encode(all)
+		}
+	}
+	_, _ = out.Write(buf.Bytes())
+	return p, nil
+}
+
+func TestUnitOutputsNeverPublishASensitiveValue(t *testing.T) {
+	r := diagnosable(t)
+	r.platform.Commands = sensitiveOutputs{inner: r.router}
+	if err := r.diagnose(t); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"hosting/outputs.json", "aws/cluster/outputs.json", "gcp/pool-deployment/outputs.json"} {
+		text := r.published(t, name)
+		if strings.Contains(text, unknownSecret) || !strings.Contains(text, `"bootstrap": "[sensitive]"`) {
+			t.Errorf("evidence/%s %s", name, text)
+		}
 	}
 }

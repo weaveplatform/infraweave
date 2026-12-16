@@ -317,6 +317,23 @@ func TestUnitOutputsReadsEveryOutputValueAndKeepsThemOutOfTheLog(t *testing.T) {
 	}
 }
 
+func TestUnitOutputsWithoutSensitiveHideEachSensitiveValue(t *testing.T) {
+	const value = "unknown-secret-value-77"
+	f := &fake{answer: planning(`{"bucket":{"sensitive":true,"value":"` + value + `"},"roles":{"sensitive":false,"value":{"writer":"w"}}}`)}
+	s, _ := stage(t, f)
+	got, err := s.OutputsWithoutSensitive(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got["bucket"]) != `"`+terraform.SensitiveMarker+`"` || string(got["roles"]) != `{"writer":"w"}` || len(got) != 2 {
+		t.Errorf("outputs = %s", got)
+	}
+	f.answer = planning("not json")
+	if _, err := s.OutputsWithoutSensitive(t.Context()); !errors.Is(err, terraform.ErrNotJSON) {
+		t.Errorf("outputs of non-JSON = %v", err)
+	}
+}
+
 func TestUnitInitRefusesARootWhoseStateTerraformWouldKeepElsewhere(t *testing.T) {
 	for _, tc := range []struct{ name, recorded, want string }{
 		{name: "no backend block", recorded: "none", want: `the root declares no backend block of type "local"`},

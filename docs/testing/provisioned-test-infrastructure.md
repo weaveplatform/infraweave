@@ -480,7 +480,7 @@ failed before it, and the errors come back together.
 | Evidence | Holds |
 |---|---|
 | `deployment.json`, `review.json`, `acceptance.json`, `cleanup.json` | the journal, the preflight review, the deployment manifest with each key file named by its base name and the Postgres credentials removed, and the cleanup record; each when the run wrote it |
-| `<stage directory>/terraform.log`, `outputs.json` | the log of every stage the journal records past `pending`, with private key blocks removed, and, for an `applied` stage, its outputs; the stage directories are `hosting/`, `<cloud>/cluster/`, `<cloud>/pool-deployment/` and `<cloud>/<role>/` |
+| `<stage directory>/terraform.log`, `outputs.json` | the log of every stage the journal records past `pending`, with private key blocks removed, and, for an `applied` stage, its outputs, each output Terraform marks sensitive shown only as `[sensitive]`; the stage directories are `hosting/`, `<cloud>/cluster/`, `<cloud>/pool-deployment/` and `<cloud>/<role>/` |
 | `<cloud>-kubernetes-<phase>.log`, `<cloud>/namespace-blockers.txt` | each worker pool cloud's namespace read through its kubeconfig, `provision` before a cleanup record exists and `cleanup` after, and for a namespace that is terminating what holds it |
 | `services/terraform.log`, `tunnel/result.json` | the runner services' Terraform log and how the tunnel's session ended, without its session ID |
 
