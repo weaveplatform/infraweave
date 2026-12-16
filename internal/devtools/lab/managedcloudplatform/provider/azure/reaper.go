@@ -67,6 +67,8 @@ var deletionOrder = []string{
 var labListActions = []string{
 	"Microsoft.Resources/subscriptions/resourceGroups/read",
 	"Microsoft.Resources/subscriptions/resources/read",
+	"Microsoft.Authorization/roleAssignments/read",
+	"Microsoft.Network/dnszones/read",
 }
 
 // recordTypes are the record set types the reaper's role may delete, each
@@ -537,4 +539,48 @@ func ownsRecord(owner, name string) bool {
 	short := journal.ShortID(owner)
 	name = strings.ToLower(name)
 	return name == short || strings.HasSuffix(name, "."+short)
+}
+
+// ownedUntagged are the kinds Azure cannot tag, which a tag search never
+// lists: the owner's role assignments, on the resources that carry its tag,
+// and the record sets of the test zone named by its short ID or below it.
+// Both are attributed exactly as Delete attributes them, so what Owned
+// lists, Delete accepts.
+func (p *Provider) ownedUntagged(ctx context.Context, ids provider.Identifiers, owner string, resources []entry) ([]provider.Resource, error) {
+	subscription := ids[SubscriptionKey]
+	var out []provider.Resource
+	for _, e := range resources {
+		if e.Tags[journal.OwnerLabel] != owner {
+			continue
+		}
+		var assignments []entry
+		if err := p.readJSON(ctx, &assignments, "az", "role", "assignment", "list", "--scope", e.ID,
+			"--subscription", subscription, "--output", "json"); err != nil {
+			return nil, err
+		}
+		for _, a := range assignments {
+			scope, err := assignmentScope(subscription, a.ID)
+			if err != nil || !strings.EqualFold(scope, e.ID) {
+				continue
+			}
+			out = append(out, provider.Resource{Kind: roleAssignmentKind, ID: a.ID, Scope: e.Location, Owner: owner})
+		}
+	}
+	zone, group := ids[DNSZoneNameKey], ids[DNSZoneResourceGroup]
+	if zone == "" || group == "" {
+		return out, nil
+	}
+	var sets []entry
+	if err := p.readJSON(ctx, &sets, "az", "network", "dns", "record-set", "list", "--resource-group", group,
+		"--zone-name", zone, "--subscription", subscription, "--output", "json"); err != nil {
+		return nil, err
+	}
+	for _, s := range sets {
+		kind := s.Type[strings.LastIndex(s.Type, "/")+1:]
+		name := s.ID[strings.LastIndex(s.ID, "/")+1:]
+		if slices.ContainsFunc(recordTypes, func(t string) bool { return strings.EqualFold(t, kind) }) && ownsRecord(owner, name) {
+			out = append(out, provider.Resource{Kind: dnsRecordKind, ID: s.ID, Scope: "global", Owner: owner})
+		}
+	}
+	return out, nil
 }

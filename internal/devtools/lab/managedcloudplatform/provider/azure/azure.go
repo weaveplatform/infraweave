@@ -523,7 +523,11 @@ func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner st
 	for _, e := range groups {
 		out = appendOwned(out, e, groupKind, owner)
 	}
-	return out, nil
+	extra, err := p.ownedUntagged(ctx, ids, owner, resources)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, extra...), nil
 }
 
 // appendOwned adds e as kind unless it carries another owner's tag, which
