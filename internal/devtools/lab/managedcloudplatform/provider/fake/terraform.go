@@ -127,7 +127,10 @@ type call struct {
 	root, kind, verb string
 	args             []string
 	stage, dataDir   string
-	stdout, stderr   io.Writer
+	// organization is TF_VAR_organization, which the run-sources root
+	// reads.
+	organization   string
+	stdout, stderr io.Writer
 }
 
 // Start answers s. An apply BlockApply holds returns at once with a
@@ -151,6 +154,9 @@ func (t *Terraform) Start(s command.Spec) (command.Process, error) {
 	for _, kv := range s.Env {
 		if v, ok := strings.CutPrefix(kv, "TF_DATA_DIR="); ok {
 			c.dataDir, c.stage = v, filepath.Dir(v)
+		}
+		if v, ok := strings.CutPrefix(kv, "TF_VAR_organization="); ok {
+			c.organization = v
 		}
 	}
 	t.mu.Lock()
@@ -275,6 +281,7 @@ func (t *Terraform) apply(c call) error {
 	if err != nil {
 		return c.fail(err.Error())
 	}
+	v.Organization = c.organization
 	a, err := apply(c.kind, v)
 	if err != nil {
 		return c.fail(err.Error())

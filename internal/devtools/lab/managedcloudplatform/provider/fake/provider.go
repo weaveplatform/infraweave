@@ -24,6 +24,12 @@ const (
 	KindPlatform  = "platform"
 )
 
+// KindGitHubRepository is a repository of the test GitHub organization,
+// which the run-sources fixture root keeps in the hosting cloud's
+// directory without labels, so no owner search or reap of the cloud
+// lists it: GitHub, not the cloud, reads it back.
+const KindGitHubRepository = "github-repository"
+
 // ClusterReadyState is the state of a cluster record that serves.
 const ClusterReadyState = "ready"
 

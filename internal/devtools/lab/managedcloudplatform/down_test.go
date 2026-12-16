@@ -811,25 +811,25 @@ func (r *teardownRun) applyAdded(t *testing.T, cloud string, role capabilityprof
 }
 
 const (
-	runSources   capabilityprofile.RootRole = "run-sources"
+	ciIdentity   capabilityprofile.RootRole = "ci-identity"
 	relyingParty capabilityprofile.RootRole = "relying-party"
 )
 
 func TestUnitAddedStagesAreDestroyedFirstLastAppliedFirst(t *testing.T) {
 	r := newTeardownRun(t)
-	r.addRoots(runSources, relyingParty)
+	r.addRoots(ciIdentity, relyingParty)
 	r.up(t)
-	r.applyAdded(t, "aws", runSources)
+	r.applyAdded(t, "aws", ciIdentity)
 	r.applyAdded(t, "aws", relyingParty)
 	c, err := r.down(t, DownOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := r.destroys()
-	if len(got) < 3 || got[0] != "aws/relying-party" || got[1] != "aws/run-sources" {
+	if len(got) < 3 || got[0] != "aws/relying-party" || got[1] != "aws/ci-identity" {
 		t.Errorf("destroyed %v, want the added stages first, last applied first", got)
 	}
-	if aws := cloudOf(t, c, "aws"); aws.Stages[string(runSources)].State != stages.Destroyed {
+	if aws := cloudOf(t, c, "aws"); aws.Stages[string(ciIdentity)].State != stages.Destroyed {
 		t.Errorf("aws's stages %+v", aws.Stages)
 	}
 	if left := r.left(t); len(left) != 0 {
@@ -841,13 +841,13 @@ func TestUnitAddedStagesAreDestroyedFirstLastAppliedFirst(t *testing.T) {
 // its cloud.
 func TestUnitAnAddedStageWithoutARootFailsItsCloud(t *testing.T) {
 	r := newTeardownRun(t)
-	r.addRoots(runSources)
+	r.addRoots(ciIdentity)
 	r.up(t)
-	r.applyAdded(t, "aws", runSources)
+	r.applyAdded(t, "aws", ciIdentity)
 	r.env.ManagedCloudPlatform.Roots = r.env.ManagedCloudPlatform.Roots[:len(r.env.ManagedCloudPlatform.Roots)-1]
 	c, err := r.down(t, DownOptions{})
 	errorIs(t, err, ErrCleanup)
-	if aws := cloudOf(t, c, "aws"); !strings.Contains(aws.Error, "no run-sources root for aws") {
+	if aws := cloudOf(t, c, "aws"); !strings.Contains(aws.Error, "no ci-identity root for aws") {
 		t.Errorf("aws's cleanup %+v", aws)
 	}
 }
@@ -859,9 +859,9 @@ func repository(owner, id string) map[string]any {
 
 func TestUnitAnExternalResourceIsReadBackUntilAbsent(t *testing.T) {
 	r := newTeardownRun(t)
-	r.addRoots(runSources)
+	r.addRoots(ciIdentity)
 	r.up(t)
-	r.applyAdded(t, "aws", runSources)
+	r.applyAdded(t, "aws", ciIdentity)
 	id := labOrganization + "/extra"
 	r.journalEntry(t, "aws", repository(r.owner, id))
 	// Present before the destroy, and twice more after it.
@@ -907,9 +907,9 @@ func TestUnitAnExternalReadbackErrorIsNeverAbsent(t *testing.T) {
 // naming it.
 func TestUnitAnExternalNeverSeenPresentIsUnknown(t *testing.T) {
 	r := newTeardownRun(t)
-	r.addRoots(runSources)
+	r.addRoots(ciIdentity)
 	r.up(t)
-	r.applyAdded(t, "aws", runSources)
+	r.applyAdded(t, "aws", ciIdentity)
 	id := labOrganization + "/unseen"
 	r.journalEntry(t, "aws", repository(r.owner, id))
 	c, err := r.down(t, DownOptions{})
@@ -921,7 +921,7 @@ func TestUnitAnExternalNeverSeenPresentIsUnknown(t *testing.T) {
 	if i < 0 || c.Externals[i].Outcome != Unknown || !strings.Contains(c.Externals[i].Error, "never seen present") {
 		t.Errorf("the externals %+v", c.Externals)
 	}
-	if slices.Contains(r.destroys(), "aws/run-sources") {
+	if slices.Contains(r.destroys(), "aws/ci-identity") {
 		t.Error("the stage of an entry never seen present was destroyed")
 	}
 }

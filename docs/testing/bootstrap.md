@@ -408,6 +408,15 @@ and fourteen in all:
 | `LAB_GITHUB_ORGANIZATION` | the test organization's login, shared by the four Apps | `LAB_GITHUB_ORGANIZATION` |
 | `LAB_GITHUB_ADMIN_TOKEN` | the token that creates and deletes run repositories, which is no App's credential | `LAB_GITHUB_ADMIN_TOKEN` |
 
+`test/terraform/cloud/bootstrap.yaml` lists each cloud's four App secrets
+as manual secrets of `workers-identity/<cloud>`, and the two shared ones
+of `workers-identity/aws`, so `infraweave-lab bootstrap --check` reports
+each one missing until it is written. The admin token is a fine-grained
+personal access token whose resource owner is the test organization, for
+all its repositories, with the repository permissions Administration:
+read and write, which creates and deletes a run's repository, Contents:
+read and write, which pushes the gherkin feature scenarios' branches, and Metadata: read.
+
 A run's job sets the four App variables from its own hosting
 environment's secrets, so the tool never chooses an App, and
 `infraweave-lab preflight` fails naming the App when one is not set up,

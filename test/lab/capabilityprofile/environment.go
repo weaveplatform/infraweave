@@ -80,6 +80,11 @@ const (
 	// RootHostingDeployment is the infraweave deployment in the hosting
 	// environment's cloud.
 	RootHostingDeployment RootRole = "hosting-deployment"
+	// RootRunSources is the private repository in the test GitHub
+	// organization that the run's scenarios push their source files to,
+	// which the hosting deployment clones through the hosting
+	// environment's test GitHub App.
+	RootRunSources RootRole = "run-sources"
 	// RootWorkerCluster is a worker pool cloud's Kubernetes cluster.
 	RootWorkerCluster RootRole = "worker-cluster"
 	// RootWorkerPoolDeployment is the worker installation and pools on a
@@ -88,7 +93,7 @@ const (
 )
 
 // RootRoles are the roles a root may take.
-var RootRoles = []RootRole{RootRunnerServices, RootHostingDeployment, RootWorkerCluster, RootWorkerPoolDeployment}
+var RootRoles = []RootRole{RootRunnerServices, RootHostingDeployment, RootRunSources, RootWorkerCluster, RootWorkerPoolDeployment}
 
 // Root is one Terraform root of a managed cloud platform.
 type Root struct {
@@ -192,11 +197,13 @@ func (m *ManagedCloudPlatform) validate(definitions []Definition) error {
 }
 
 // validateRoots holds the roots to runner-services, hosting-deployment,
-// then each worker pool cloud's worker-cluster before its
+// run-sources, then each worker pool cloud's worker-cluster before its
 // worker-pool-deployment, each once, at clean repository-relative paths.
+// run-sources follows hosting-deployment because the run applies it once
+// the deployment is ready, before any worker pool attaches.
 func (m *ManagedCloudPlatform) validateRoots() error {
-	want := make([]Root, 0, 2+2*len(m.WorkerPoolClouds))
-	want = append(want, Root{Role: RootRunnerServices}, Root{Role: RootHostingDeployment})
+	want := make([]Root, 0, 3+2*len(m.WorkerPoolClouds))
+	want = append(want, Root{Role: RootRunnerServices}, Root{Role: RootHostingDeployment}, Root{Role: RootRunSources})
 	for _, c := range m.WorkerPoolClouds {
 		want = append(want, Root{Role: RootWorkerCluster, WorkerPoolCloud: c}, Root{Role: RootWorkerPoolDeployment, WorkerPoolCloud: c})
 	}
@@ -223,7 +230,7 @@ func (m *ManagedCloudPlatform) validateRoots() error {
 			return fmt.Errorf("roots: %w: no %s root%s", ErrInvalidDefinition, w.Role, cloudSuffix(w.WorkerPoolCloud))
 		}
 		if r := m.Roots[i]; r.Role != w.Role || r.WorkerPoolCloud != w.WorkerPoolCloud {
-			return fmt.Errorf("roots[%d]: %w: %s%s where %s%s belongs: the order is runner-services, hosting-deployment, "+
+			return fmt.Errorf("roots[%d]: %w: %s%s where %s%s belongs: the order is runner-services, hosting-deployment, run-sources, "+
 				"then each worker pool cloud's worker-cluster before its worker-pool-deployment",
 				i, ErrInvalidDefinition, r.Role, cloudSuffix(r.WorkerPoolCloud), w.Role, cloudSuffix(w.WorkerPoolCloud))
 		}

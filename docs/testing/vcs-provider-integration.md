@@ -87,6 +87,20 @@ before a webhook gherkin feature scenario changes `main`.
   run, naming both ways to park it. The run leases the hook for its
   gherkin feature scenarios and parks it again from its journals; when
   the journals are gone, `infraweave-lab app restore --parked` parks it.
+  There are four test GitHub Apps, all in the test organization and
+  installed on all its repositories:
+
+  | App | Serves | Secrets |
+  |---|---|---|
+  | the `local-machine` App | this workflow, unchanged | `VCS_GITHUB_*` of `hosted-vcs-providers` |
+  | the `aws` App | the `aws` hosting environment's cloud runs | `LAB_GITHUB_*_AWS` of `managed-cloud-platform` |
+  | the `azure` App | the `azure` hosting environment's cloud runs | `LAB_GITHUB_*_AZURE` of `managed-cloud-platform` |
+  | the `gcp` App | the `gcp` hosting environment's cloud runs | `LAB_GITHUB_*_GCP` of `managed-cloud-platform` |
+
+  A cloud run clones its private source repository through its hosting
+  environment's App. Running a cloud hosting environment by hand with the
+  `local-machine` App's values contends with this workflow for that
+  App's webhook.
 - **Webhook path.** GitHub, Bitbucket Cloud and Azure DevOps deliver
   through a pinned, checksum-verified `cloudflared` quick tunnel to
   `127.0.0.1:8765`. trycloudflare.com refuses quick tunnels for a while

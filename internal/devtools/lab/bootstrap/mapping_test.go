@@ -207,3 +207,49 @@ func TestUnitEveryRootsBackendKeyIsItsMappingKey(t *testing.T) {
 		}
 	}
 }
+
+// Each cloud hosting environment's workers identity lists the four
+// secrets of its own test GitHub App for bootstrap --check, the test
+// organization's login and admin token are listed once, and no root
+// lists a secret of the hosted version control providers' App.
+func TestUnitEachCloudHostingEnvironmentHasItsOwnGitHubAppSecrets(t *testing.T) {
+	m := repositoryMapping(t)
+	shared := []string{"LAB_GITHUB_ORGANIZATION", "LAB_GITHUB_ADMIN_TOKEN"}
+	listed := map[string]int{}
+	for _, r := range m.Roots {
+		for _, name := range r.Expected() {
+			listed[name]++
+			if strings.HasPrefix(name, "VCS_GITHUB_") {
+				t.Errorf("%s lists %s", r.Name, name)
+			}
+		}
+	}
+	for _, name := range shared {
+		if listed[name] != 1 {
+			t.Errorf("%s is listed %d times", name, listed[name])
+		}
+	}
+	for _, cloud := range []string{"aws", "azure", "gcp"} {
+		r, err := m.Lookup("workers-identity/" + cloud)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var app []string
+		for _, name := range r.Manual {
+			if strings.HasPrefix(name, "LAB_GITHUB_") && !slices.Contains(shared, name) {
+				app = append(app, name)
+			}
+		}
+		suffix := "_" + strings.ToUpper(cloud)
+		want := []string{
+			"LAB_GITHUB_APP_ID" + suffix, "LAB_GITHUB_APP_PRIVATE_KEY" + suffix,
+			"LAB_GITHUB_HOOK_READY" + suffix, "LAB_GITHUB_HOOK_PARKED_URL" + suffix,
+		}
+		if !slices.Equal(app, want) {
+			t.Errorf("workers-identity/%s lists the App secrets %v; want %v", cloud, app, want)
+		}
+		if r.Environment != "managed-cloud-platform" {
+			t.Errorf("workers-identity/%s writes to %q", cloud, r.Environment)
+		}
+	}
+}

@@ -69,7 +69,8 @@ type clusterRecord struct {
 // worker pool cloud of the capability profile, in the catalogue's order,
 // from the journalled cluster and hosting; and the platform section with
 // the onboarded organization and account, the key files in the run's
-// onboarding directory and the run space. The platform's public URL is
+// onboarding directory and the run space; and the sources section naming
+// the run's journalled sources repository. The platform's public URL is
 // reached through a certificate the system roots verify; the CA file the
 // section names is the run's, which the Docker services use and which is
 // harmless beside the system roots. It returns the manifest only after
@@ -101,9 +102,13 @@ func (p *Platform) Attach(_ context.Context, r testinfrastructure.Run, j journal
 	if len(record.Organizations) > 0 && record.Organizations[0].Entitlement != nil {
 		platform.PrivateWorkers = record.Organizations[0].Entitlement.Granted
 	}
+	sources, err := journalledSources(host, j.Owner)
+	if err != nil {
+		return deployment.Manifest{}, err
+	}
 	m := deployment.Manifest{
 		Schema: deployment.Schema, Owner: j.Owner, CapabilityProfile: r.Suite.ID(),
-		Services: &services, Platform: &platform,
+		Services: &services, Platform: &platform, Sources: &sources,
 	}
 	for _, cloud := range r.Suite.WorkerPoolClouds {
 		entry := j.Clouds[cloud]
@@ -136,7 +141,8 @@ func (p *Platform) Attach(_ context.Context, r testinfrastructure.Run, j journal
 // verifyManifest holds m to the journal j: its owner is the journal's,
 // it has exactly one workers entry for each cloud the journal holds and
 // each names the journalled cluster, its platform's public URL is the
-// journalled one, and every key file it names exists and, where the host
+// journalled one, its sources repository is the journalled one, and
+// every key file it names exists and, where the host
 // reports a mode, only its owner can read it.
 func verifyManifest(m deployment.Manifest, j journal.Deployment) error {
 	if m.Owner != j.Owner {
@@ -163,6 +169,9 @@ func verifyManifest(m deployment.Manifest, j journal.Deployment) error {
 	var out PlatformOutput
 	if host := j.Clouds[j.HostingEnvironment]; host == nil || json.Unmarshal(host.Platform, &out) != nil || m.Platform.PublicURL != out.PublicURL {
 		return fmt.Errorf("%w: the platform's public URL is not the journal's", ErrManifest)
+	}
+	if want, err := journalledSources(j.Clouds[j.HostingEnvironment], j.Owner); err != nil || m.Sources == nil || *m.Sources != want {
+		return fmt.Errorf("%w: its sources repository is not the journal's", ErrManifest)
 	}
 	for tenant, file := range m.Platform.KeyFiles {
 		if err := privateFile(file); err != nil {

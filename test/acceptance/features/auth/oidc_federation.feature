@@ -37,7 +37,7 @@ Feature: Vault accepts a run's OIDC federation token
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And Vault's jwt auth method trusts the issuer
     And a certificate signing request for a P-256 key is kept as "csr"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "this" {\n  input = "one"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "PUT /api/v1/spaces/legacy" with '{"name":"legacy","description":"","inheritEntities":true,"parentSpace":"acme"}' through B

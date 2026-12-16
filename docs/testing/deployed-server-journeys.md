@@ -24,6 +24,22 @@ The rest of this page describes `local-machine`. On a cloud hosting
 environment the same gherkin feature scenarios run against the cloud
 deployment that [`cross-cloud-workers`](cross-cloud-workers.md) describes.
 
+### Run sources
+
+The step `a Git repository "<name>" with the files:` seeds the
+repository of a gherkin feature scenario wherever the run keeps its sources, and a
+stack body tracks it with `{<name>.source}`, the members that name it:
+
+| Hosting environment | Where the files go | How the deployment clones them |
+|---|---|---|
+| `local-machine` | a Gitea repository of the gherkin feature scenario's own, on `main` | `repositoryURL`, the Gitea clone URL |
+| `aws`, `azure`, `gcp` | an orphan branch `<prefix><name>` of the run's private repository `infraweave-lab-<owner>-sources` in the test organization, pushed with the organization's admin token | the hosting environment's test GitHub App, created once per gherkin feature scenario as a version control integration of its space; the worker clones with the installation token the product mints, narrowed to the repository |
+
+On a cloud, every branch name a step gives maps to the branch of the
+gherkin feature scenario, and after it the integration and every branch it
+pushed are deleted. The manifest's `sources` section names the
+repository; teardown destroys it and reads it back absent.
+
 ## Run trigger cadence
 
 `pull-request`, when the plan selects it, and `developer-machine`.

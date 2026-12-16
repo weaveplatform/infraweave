@@ -42,7 +42,7 @@ Feature: A Kubernetes API server admits a run by its OIDC federation token
     And the Kubernetes ConfigMap "withheld" holds "never read"
     And a Kubernetes RoleBinding lets the user "space:legacy:stack:infra:run_type:PROPOSED:scope:read" get the ConfigMap "granted"
     And a certificate signing request for a P-256 key is kept as "csr"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "this" {\n  input = "one"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A

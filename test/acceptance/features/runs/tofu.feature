@@ -51,7 +51,7 @@ Feature: Runs of an OpenTofu stack end to end
     And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | variable "secret" {\n  type      = string\n  sensitive = true\n  default   = "none"\n}\n\nresource "terraform_data" "this" {\n  input = "one"\n}\n\nresource "terraform_data" "secret" {\n  input = var.secret\n}\n\noutput "name" {\n  description = "The input of terraform_data.this"\n  value       = terraform_data.this.output\n}\n\noutput "secret" {\n  value     = var.secret\n  sensitive = true\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
@@ -199,7 +199,7 @@ Feature: Runs of an OpenTofu stack end to end
 
   @op:runCpuProfileDownloadURL @op:runTrigger @case:success
   Scenario: A run of a stack that enables CPU profiling uploads its planning's profile, each sample naming its command
-    Given a Gitea repository "heavy" with the files:
+    Given a Git repository "heavy" with the files:
       | main.tf | locals {\n  cells = flatten([for i in range(400) : [for j in range(400) : i * j]])\n}\n\noutput "cells" {\n  value = length(local.cells)\n}\n |
     And the head of "main" of "heavy" is kept as "heavyseed"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Heavy","repository":"heavy","branch":"main","provider":"GIT","repositoryURL":"{heavy.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{"enableCPUProfiling":true}}},"manageState":true}' through B

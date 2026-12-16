@@ -79,6 +79,8 @@ func (s Stage) Output() string {
 	switch s.Role {
 	case capabilityprofile.RootHostingDeployment:
 		return "platform"
+	case capabilityprofile.RootRunSources:
+		return "sources"
 	case capabilityprofile.RootWorkerCluster:
 		return "cluster"
 	case capabilityprofile.RootWorkerPoolDeployment:
@@ -110,6 +112,11 @@ type Engine struct {
 	// outside the run directory, and gives each stage its backend. Create
 	// took the same store.
 	Store runstate.Store
+	// Env returns what a stage's Terraform commands start with beyond
+	// the providers' environments, such as a credential only one root
+	// reads; nil adds nothing. Nothing it returns reaches the variables
+	// file the store keeps.
+	Env func(Stage) []string
 
 	// heartbeat and refreshInterval are zero in a run, which takes
 	// command.HeartbeatInterval and RefreshInterval.
@@ -128,12 +135,15 @@ func (e *Engine) cloud(st Stage) string {
 // name is how messages name the stage: its journal cloud and role.
 func (e *Engine) name(st Stage) string { return e.cloud(st) + " " + string(st.Role) }
 
-// environment is the process environment passed through every
-// provider's Environment.
-func (e *Engine) environment() []string {
+// environment is st's process environment: the process's passed through
+// every provider's Environment, then what Env adds for st.
+func (e *Engine) environment(st Stage) []string {
 	env := os.Environ()
 	for _, p := range e.Providers {
 		env = p.Environment(env)
+	}
+	if e.Env != nil {
+		env = append(env, e.Env(st)...)
 	}
 	return env
 }
@@ -149,7 +159,7 @@ func (e *Engine) stage(st Stage) (*terraform.Stage, error) {
 	ts := &terraform.Stage{
 		Directory: st.Directory(e.Directory), Root: filepath.Join(e.Root, filepath.FromSlash(st.Root)),
 		Terraform: e.Terraform, Name: e.name(st), Where: e.cloud(st), Runner: e.Processes,
-		Progress: e.Progress, Redactor: e.Redactor, Env: e.environment(), Heartbeat: e.heartbeat,
+		Progress: e.Progress, Redactor: e.Redactor, Env: e.environment(st), Heartbeat: e.heartbeat,
 	}
 	if err := os.MkdirAll(ts.Directory, 0o700); err != nil {
 		return nil, err //nolint:wrapcheck // the caller names the stage

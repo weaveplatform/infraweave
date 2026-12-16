@@ -254,10 +254,11 @@ func (w *wholeRun) profilesOn(ctx context.Context, j journal.Deployment, manifes
 }
 
 // profile runs one capability profile into its own directory, its Go
-// test ending at lastStart; on a coverage run, collects the deployment's
-// coverage once the test ends, whatever its outcome, which fails the
-// capability profile when it cannot be collected; and writes its
-// result.json and, when it failed, the run's diagnostics into its
+// test started with the sources repository's test environment beside
+// the run's and ending at lastStart; on a coverage run, collects the
+// deployment's coverage once the test ends, whatever its outcome, which
+// fails the capability profile when it cannot be collected; and writes
+// its result.json and, when it failed, the run's diagnostics into its
 // evidence. It reports whether it passed.
 func (w *wholeRun) profile(ctx context.Context, j journal.Deployment, d capabilityprofile.Definition, manifest string, lastStart time.Time) bool {
 	directory := filepath.Join(w.o.Directory, ProfilesDirectory, d.Name)
@@ -265,9 +266,14 @@ func (w *wholeRun) profile(ctx context.Context, j journal.Deployment, d capabili
 		CapabilityProfile: d.ID(), Revision: w.result.Revision, Dirty: w.result.Dirty, TerraformVersion: w.result.TerraformVersion,
 	}
 	err := os.MkdirAll(directory, 0o700)
+	var sources []string
+	if err == nil {
+		sources, err = w.p.sourcesTestEnv(w.r.Owner)
+	}
 	if err == nil {
 		o := w.o
 		o.Suite, o.Platform, o.Directory, o.Manifest = d, capabilityprofile.InfrastructureManagedCloudPlatform, directory, manifest
+		o.Environ = append(slices.Clone(w.o.Environ), sources...)
 		pctx, cancel := context.WithTimeout(ctx, lastStart.Sub(w.p.now()))
 		err = w.l.Profile(pctx, o, &res)
 		cancel()

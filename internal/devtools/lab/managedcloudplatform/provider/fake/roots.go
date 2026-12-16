@@ -9,6 +9,8 @@ import (
 	"maps"
 	"path"
 	"slices"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 )
 
 // RootsDirectory holds the fixture roots, relative to the repository.
@@ -19,13 +21,18 @@ const (
 	RootHosting        = "hosting"
 	RootCluster        = "cluster"
 	RootPoolDeployment = "pool-deployment"
+	RootRunSources     = "run-sources"
 )
 
 // errNoRoot is returned for a root kind no fixture root has.
 var errNoRoot = errors.New("no fixture root of the kind")
 
+// errNoOrganization is returned for a run-sources apply without
+// TF_VAR_organization, which Terraform refuses as a missing variable.
+var errNoOrganization = errors.New("No value for required variable: organization") //nolint:staticcheck,revive // Terraform's message
+
 // RootKinds are the fixture root kinds.
-var RootKinds = []string{RootHosting, RootCluster, RootPoolDeployment}
+var RootKinds = []string{RootHosting, RootCluster, RootPoolDeployment, RootRunSources}
 
 // Root is the fixture root of kind, relative to the repository.
 func Root(kind string) string { return path.Join(RootsDirectory, kind) }
@@ -36,6 +43,9 @@ var required = map[string][]string{
 	RootHosting:        {"ownership", "provider_name", "domain_name", "operator_keys", "image"},
 	RootCluster:        {"ownership", "cloud", "cluster_id", "name", "endpoint", "ca_certificate"},
 	RootPoolDeployment: {"ownership", "cloud", "cluster_stage", "cluster", "server", "pools", "module_revision", "artifacts"},
+	// The organization and the token come from TF_VAR_organization and
+	// TF_VAR_token, never the variables file.
+	RootRunSources: {"ownership"},
 }
 
 // variables are what a stage's variables file holds, as the fixture roots
@@ -74,6 +84,9 @@ type variables struct {
 	} `json:"artifacts"`
 	ReportedOwner string `json:"reported_owner"` //nolint:tagliatelle // the roots' variable
 	Fail          bool   `json:"fail"`
+	// Organization is the run-sources root's, which TF_VAR_organization
+	// sets, never the variables file.
+	Organization string `json:"-"`
 }
 
 // applied is what applying a fixture root creates: its one resource, by
@@ -127,8 +140,31 @@ func apply(kind string, v variables) (applied, error) {
 		}}, nil
 	case RootPoolDeployment:
 		return applyPoolDeployment(v), nil
+	case RootRunSources:
+		return applyRunSources(v)
 	}
 	return applied{}, fmt.Errorf("%w: %q", errNoRoot, kind)
+}
+
+// applyRunSources is the run-sources root's repository, named for the
+// owner as the real root names it, recorded in the hosting cloud's
+// directory without labels.
+func applyRunSources(v variables) (applied, error) {
+	if v.Organization == "" {
+		return applied{}, errNoOrganization
+	}
+	owner := v.Ownership.Owner
+	name := journal.SourcesRepository(owner)
+	r := Record{Kind: KindGitHubRepository, ID: v.Organization + "/" + name, Scope: "global"}
+	return applied{Address: "terraform_data.sources", Record: r, Outputs: map[string]any{
+		"sources": map[string]any{
+			"provider": "github", "organization": v.Organization, "name": name,
+			"url": "https://github.com/" + v.Organization + "/" + name + ".git",
+		},
+		"inventory": []any{map[string]any{
+			"kind": "github:repository", "id": r.ID, "scope": "global", "owned": true, "owner": owner, "lifecycle": "deployment",
+		}},
+	}}, nil
 }
 
 func applyPoolDeployment(v variables) applied {

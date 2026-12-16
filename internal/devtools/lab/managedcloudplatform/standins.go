@@ -184,19 +184,23 @@ func serveClusterAPI(ctx context.Context, cert loopbackCertificate) (*loopbackSe
 // gitHubStandIn models what a run reads of GitHub as the lab App and as the
 // organization's admin: the App's installation on the lab organization,
 // for all its repositories; the App's webhook configuration, parked or,
-// once leased, pointed elsewhere; and the run's source repository, which
-// no control ever creates.
+// once a lease patches it, pointed elsewhere; and each repository, present while the
+// hosting cloud holds the record the run-sources fixture root writes.
 type gitHubStandIn struct {
 	parked string
-	leased atomic.Bool
-	server *loopbackServer
+	// repositories is the hosting cloud, whose fake.KindGitHubRepository
+	// records are the organization's repositories.
+	repositories *fake.Cloud
+	leased       atomic.Bool
+	server       *loopbackServer
 }
 
-// leasedHookURL is where a leased App's webhook points.
+// leasedHookURL is where a leased App's webhook points, the one
+// destination other than the parked URL a patch may set.
 const leasedHookURL = "https://leased.lab.example.test/hooks/github"
 
-func newGitHubStandIn(ctx context.Context, parked string) (*gitHubStandIn, error) {
-	g := &gitHubStandIn{parked: parked}
+func newGitHubStandIn(ctx context.Context, parked string, repositories *fake.Cloud) (*gitHubStandIn, error) {
+	g := &gitHubStandIn{parked: parked, repositories: repositories}
 	r := chi.NewRouter()
 	r.Get("/orgs/{organization}/installation", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]any{"id": 1, "repository_selection": "all"})
@@ -208,8 +212,32 @@ func newGitHubStandIn(ctx context.Context, parked string) (*gitHubStandIn, error
 		}
 		writeJSON(w, map[string]string{"url": hook, "content_type": "json", "insecure_ssl": "0"})
 	})
-	r.Get("/repos/{owner}/{repository}", func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
+	r.Patch("/app/hook/config", func(w http.ResponseWriter, req *http.Request) {
+		var hook struct {
+			URL string `json:"url"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&hook); err != nil {
+			http.Error(w, `{"message":"Problems parsing JSON"}`, http.StatusBadRequest)
+			return
+		}
+		if hook.URL != g.parked && hook.URL != leasedHookURL {
+			http.Error(w, `{"message":"Validation Failed"}`, http.StatusUnprocessableEntity)
+			return
+		}
+		g.leased.Store(hook.URL == leasedHookURL)
+		writeJSON(w, map[string]string{"url": hook.URL, "content_type": "json", "insecure_ssl": "0"})
+	})
+	r.Get("/repos/{owner}/{repository}", func(w http.ResponseWriter, req *http.Request) {
+		id := chi.URLParam(req, "owner") + "/" + chi.URLParam(req, "repository")
+		_, found, err := g.repositories.Get(fake.KindGitHubRepository, id)
+		switch {
+		case err != nil:
+			http.Error(w, `{"message":"Server Error"}`, http.StatusInternalServerError)
+		case !found:
+			http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
+		default:
+			writeJSON(w, map[string]any{"full_name": id, "private": true})
+		}
 	})
 	s, err := serveLoopback(ctx, r, nil)
 	if err != nil {

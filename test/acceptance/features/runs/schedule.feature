@@ -14,7 +14,7 @@ Feature: A stack's queued runs are scheduled in one evaluation
   Scenario: A burst of runs on one stack is scheduled by one evaluation, and the stack's state follows its tracked run
     Given two infraweave servers, A and B, on one database, that run no default-queue jobs, whose expensive budget is 200 at 100 a second
     And the accountAdmin key is exchanged through A for token "h"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
     And a commit to "main" of "infra" changing "main.tf"

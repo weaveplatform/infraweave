@@ -33,7 +33,7 @@ Feature: A WorkerPool's phase-scoped inputs reach only the phases they are scope
     And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf  | resource "terraform_data" "this" {\n  input = "phase-inputs"\n}\n |
       | probe.sh | p=$1\necho "$p: token=${PHASE_TOKEN:-unset} cache=${PHASE_CACHE:-unset}"\ncase "${PHASE_TOKEN:-}" in read-t0ken) echo "$p: the read token";; write-t0ken) echo "$p: the write token";; esac\nif env \| grep -q '^[rw]o_PHASE'; then echo "$p: a prefixed name"; fi\nfor f in /mnt/keys/read.txt /mnt/keys/write.txt /mnt/shared/shared.txt; do if [ -e $f ]; then echo "$p: has $f"; else echo "$p: lacks $f"; fi; done\nif grep -qx read-file /mnt/keys/read.txt 2>/dev/null; then echo "$p: read.txt holds the read file"; fi\nif grep -qx write-f1le /mnt/keys/write.txt 2>/dev/null; then echo "$p: write.txt holds the write file"; fi\nif grep -qx shared-file /mnt/shared/shared.txt 2>/dev/null; then echo "$p: shared.txt holds the shared file"; fi\nfor f in /mnt/keys/read.txt /mnt/keys/write.txt /mnt/keys/new.txt /mnt/shared/shared.txt /mnt/shared/new.txt; do if e=$( (echo x > $f) 2>&1 ); then echo "$p: wrote $f"; else echo "$p: refused $f: ${e##*: }"; fi; done\n |
     And the head of "main" of "infra" is kept as "seed"

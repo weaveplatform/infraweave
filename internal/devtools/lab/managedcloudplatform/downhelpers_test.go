@@ -38,8 +38,10 @@ const finalizer = "Some content in the namespace has finalizers remaining: worke
 // a fixture root goes to the fake Terraform of the cloud whose stage it
 // runs, read from its TF_DATA_DIR, so each cloud's provider reads back
 // only its own resources, as a real cloud's does. Every command is
-// recorded as "<cloud>/<stage> <verb>", the hosting deployment's as
-// "hosting <verb>"; any other command goes to other.
+// recorded as "<cloud>/<stage> <verb>", the hosting deployment's and the
+// run-sources stage's, which are the hosting environment's own, as
+// "hosting <verb>" and "run-sources <verb>"; any other command goes to
+// other.
 type router struct {
 	hosting string
 	clouds  map[string]*fake.Terraform
@@ -66,7 +68,7 @@ func (r *router) Start(s command.Spec) (command.Process, error) {
 		verb += " " + s.Args[2]
 	}
 	name, cloud := filepath.Base(stage), filepath.Base(filepath.Dir(stage))
-	if name == "hosting" {
+	if name == "hosting" || name == string(capabilityprofile.RootRunSources) {
 		cloud = r.hosting
 	} else {
 		name = cloud + "/" + name

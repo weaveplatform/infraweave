@@ -8,6 +8,8 @@ managedCloudPlatform:
       path: test/terraform/local-docker-services
     - role: hosting-deployment
       path: test/terraform/cloud/gcp
+    - role: run-sources
+      path: test/terraform/hosted-vcs-providers/github-run-sources
     - role: worker-cluster
       workerPoolCloud: aws
       path: test/terraform/cloud/workers/aws/cluster

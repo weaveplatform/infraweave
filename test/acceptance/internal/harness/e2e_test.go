@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -22,7 +23,11 @@ func TestUnitE2EFeaturesFailRatherThanSkipWithoutALabDeployment(t *testing.T) {
 		// A policies run deploys Docker services, so its manifest without
 		// them is refused, naming the section.
 		unusable := filepath.Join(t.TempDir(), "acceptance.json")
-		if err := os.WriteFile(unusable, []byte(`{"schema":4,"owner":"iw-lab-test","capabilityProfile":"local-machine/policy-workflows"}`), 0o600); err != nil {
+		if err := os.WriteFile(
+			unusable,
+			[]byte(`{"schema":`+strconv.Itoa(deployment.Schema)+`,"owner":"iw-lab-test","capabilityProfile":"local-machine/policy-workflows"}`),
+			0o600,
+		); err != nil {
 			t.Fatal(err)
 		}
 		cases[unusable] = "deployment manifest services: missing"

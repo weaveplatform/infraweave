@@ -16,9 +16,9 @@ Feature: Terminal runs durably trigger target runs on their own tracked commits
     And the answer's id names "pool"
     And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
     And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "source" {\n  input = "source-653"\n}\n |
-    And a Gitea repository "downstream" with the files:
+    And a Git repository "downstream" with the files:
       | main.tf | resource "terraform_data" "target" {\n  input = "target-653"\n}\n |
     And the head of "main" of "infra" is kept as "sourceSeed"
     And the head of "main" of "downstream" is kept as "targetSeed"

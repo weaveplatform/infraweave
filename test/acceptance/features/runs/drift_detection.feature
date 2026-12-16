@@ -51,7 +51,7 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
 
   @op:stackIntegrationDriftDetectionCreate @op:stackIntegrationDriftDetectionPatch @op:stack @op:run @case:success
   Scenario: A drift detection fires once per time across two servers, on a FINISHED stack or one whose state it ignores, and waits for its run
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}"},"manageState":false}' through B
@@ -90,7 +90,7 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
 
   @op:stackIntegrationDriftDetectionCreate @op:workerPoolUpdate @op:run @case:success
   Scenario: A pool whose drift detection run limit is 0 fails each drift run as it is created
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | terraform {} |
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}"},"manageState":false}' through B
     And the head of "main" of "infra" is kept as "seed"
@@ -112,7 +112,7 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
 
   @op:stackIntegrationDriftDetectionCreate @op:stack @case:success
   Scenario: A public-pool stack keeps its drift detection, which creates nothing there
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Pub","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy"},"manageState":false}' through A
@@ -128,7 +128,7 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
 
   @op:stackIntegrationDriftDetectionCreate @case:success
   Scenario: A downgraded organization's drift detection fires nothing
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}"},"manageState":false}' through B
@@ -147,7 +147,7 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
   @objectstore @docker @tofu @op:stackIntegrationDriftDetectionCreate @op:runTrigger @op:run @case:success
   Scenario: A drift run that finds a resource changed outside the tool raises drift_detected and reconciles it, and one that finds none does neither
     Given token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | drifting/main.tf | terraform {\n  required_providers {\n    local = {\n      source  = "hashicorp/local"\n      version = "2.9.1"\n    }\n  }\n}\n\nresource "local_file" "marker" {\n  filename = "${path.module}/marker.txt"\n  content  = "infraweave"\n}\n |
       | steady/main.tf   | resource "terraform_data" "this" {\n  input = "one"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
@@ -195,7 +195,7 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
   @objectstore @docker @tofu @op:stack @op:searchStacks @op:runChangesV2 @op:runChangesV3 @op:stackIntegrationDriftDetectionCreate @case:success
   Scenario: A drift run marks its stack and every resource its plan would change until a tracked run finishes
     Given token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | marked/main.tf | terraform {\n  required_providers {\n    local = {\n      source  = "hashicorp/local"\n      version = "2.9.1"\n    }\n  }\n}\n\nresource "local_file" "marker" {\n  filename = "${path.module}/marker.txt"\n  content  = "infraweave"\n}\n\nresource "terraform_data" "this" {\n  input = "one"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
@@ -308,7 +308,7 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
   @objectstore @docker @tofu @op:stackIntegrationDriftDetectionCreate @op:runTrigger @op:run @case:success
   Scenario: A drift run that finds only a code change raises drift_detected and reconciles it
     Given token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | edited/main.tf | resource "terraform_data" "this" {\n  input = "one"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
@@ -346,7 +346,7 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
   @objectstore @docker @tofu @op:stack @op:runChangesV2 @op:stackIntegrationDriftDetectionCreate @case:success
   Scenario: A restarted server answers the drift marks a drift run recorded
     Given token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | marked/main.tf | terraform {\n  required_providers {\n    local = {\n      source  = "hashicorp/local"\n      version = "2.9.1"\n    }\n  }\n}\n\nresource "local_file" "marker" {\n  filename = "${path.module}/marker.txt"\n  content  = "infraweave"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through B
@@ -376,7 +376,7 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
   @docker @op:stackIntegrationDriftDetectionCreate @op:workerPoolUpdate @case:success
   Scenario: A pool at its drift detection run limit holds a further drift run until the first ends
     Given token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "PUT /api/v1/worker-pools/{pool}" with '{"name":"Builders","space":"legacy","driftDetectionRunLimit":1}' through A

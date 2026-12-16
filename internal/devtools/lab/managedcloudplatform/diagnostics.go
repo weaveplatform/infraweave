@@ -389,14 +389,14 @@ func (p *Platform) outputEvidence(
 
 // stageOf is the stage of role in cloud's journal entry, with the root the
 // hosting environment's environment.yaml gives it: the hosting deployment
-// belongs to no worker pool cloud, and a role added after the four a run
-// applies belongs to one only when its root names it.
+// and the run-sources stage belong to no worker pool cloud, and any other
+// role belongs to one only when its root names it.
 func stageOf(m *capabilityprofile.ManagedCloudPlatform, mErr error, cloud, role string) (stages.Stage, error) {
 	if mErr != nil {
 		return stages.Stage{}, mErr
 	}
 	r := capabilityprofile.RootRole(role)
-	if r == capabilityprofile.RootHostingDeployment {
+	if r == capabilityprofile.RootHostingDeployment || r == capabilityprofile.RootRunSources {
 		cloud = ""
 	}
 	root, ok := m.Root(r, cloud)
