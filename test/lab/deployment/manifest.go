@@ -148,8 +148,9 @@ type Platform struct {
 	// take the top space the API lists.
 	RunSpace string `json:"runSpace,omitempty"`
 	// PrivateWorkers is the private-workers limit onboarding granted the
-	// organization, which covers at least every attached pool; zero is
-	// the tier's own limit.
+	// organization: at least the hosting environment's poolCapacity for
+	// each attached worker pool cloud, so the grant never holds back a
+	// run inside its bounds; zero is the tier's own limit.
 	PrivateWorkers int `json:"privateWorkers,omitempty"`
 }
 
@@ -277,8 +278,12 @@ func Decode(data []byte) (*Manifest, error) {
 			return nil, sectionError(section, "malformed or unknown key")
 		}
 	}
+	poolCapacity := 0
+	if env, err := catalog.Environment(s.HostingEnvironment); err == nil && env.ManagedCloudPlatform != nil {
+		poolCapacity = env.ManagedCloudPlatform.Bounds.PoolCapacity
+	}
 	for _, section := range deployed {
-		if err := d.validate(section, s); err != nil {
+		if err := d.validate(section, s, poolCapacity); err != nil {
 			return nil, err
 		}
 	}
@@ -297,7 +302,10 @@ func strict(raw json.RawMessage, target any) error {
 	return nil
 }
 
-func (d *Manifest) validate(section string, s capabilityprofile.Definition) error {
+// validate checks section of d for the capability profile s, whose
+// hosting environment bounds each worker pool cloud's pools to
+// poolCapacity workers.
+func (d *Manifest) validate(section string, s capabilityprofile.Definition, poolCapacity int) error {
 	switch section {
 	case sectionKubernetes:
 		return d.validateKubernetes()
@@ -310,7 +318,7 @@ func (d *Manifest) validate(section string, s capabilityprofile.Definition) erro
 		if provider == capabilityprofile.HostingEnvironmentLocalMachine {
 			provider = string(s.ProvisionedTestInfrastructure)
 		}
-		return d.validatePlatform(provider)
+		return d.validatePlatform(provider, poolCapacity)
 	case sectionVCS:
 		return d.validateVCS()
 	}
@@ -408,7 +416,7 @@ func (d *Manifest) validateWorkers(clouds []string) error {
 	return nil
 }
 
-func (d *Manifest) validatePlatform(cloud string) error {
+func (d *Manifest) validatePlatform(cloud string, poolCapacity int) error {
 	p := d.Platform
 	if p == nil {
 		return sectionError(sectionPlatform, "missing")
@@ -434,12 +442,11 @@ func (d *Manifest) validatePlatform(cloud string) error {
 			return sectionError(sectionPlatform, "a tenant key file is not an absolute path")
 		}
 	}
-	pools := 0
-	for _, h := range d.Workers {
-		pools += len(h.Pools)
-	}
-	if p.PrivateWorkers < 0 || (pools > 0 && p.PrivateWorkers < pools) {
-		return sectionError(sectionPlatform, "the private-workers grant is smaller than the attached pools")
+	// Each attached worker pool cloud's pools hold up to poolCapacity
+	// workers together, and the grant caps the organization's workers on
+	// every cloud at once, so it must cover them all.
+	if p.PrivateWorkers < 0 || (len(d.Workers) > 0 && p.PrivateWorkers < poolCapacity*len(d.Workers)) {
+		return sectionError(sectionPlatform, "the private-workers grant is smaller than the attached pools' capacity")
 	}
 	return nil
 }

@@ -557,14 +557,18 @@ func (e *environmentControls) attached(ctx context.Context) error {
 	if _, err := deployment.Read(file); err != nil {
 		return err //nolint:wrapcheck // the manifest names its problem
 	}
-	if granted := e.env.ManagedCloudPlatform.Bounds.PoolCapacity; m.Platform.PrivateWorkers != granted {
-		return fmt.Errorf("%w: the manifest's private-workers grant is %d, not the pool capacity %d", errUnmet, m.Platform.PrivateWorkers, granted)
+	mcp := e.env.ManagedCloudPlatform
+	granted := mcp.Bounds.PoolCapacity * len(mcp.WorkerPoolClouds)
+	if m.Platform.PrivateWorkers != granted {
+		return fmt.Errorf("%w: the manifest's private-workers grant is %d, not the pool capacity of every worker pool cloud, %d",
+			errUnmet, m.Platform.PrivateWorkers, granted)
 	}
 	var onboarded onboard.Evidence
 	if err := journal.ReadJSON(filepath.Join(inv.run.Directory, evidence.Directory, onboard.EvidenceFile), &onboarded); err != nil {
 		return err //nolint:wrapcheck // journal names the file
 	}
-	if len(onboarded.Entitlements) != 2 || onboarded.Entitlements[0].Limit != onboard.PrivateWorkersLimit {
+	if len(onboarded.Entitlements) != 2 || onboarded.Entitlements[0].Limit != onboard.PrivateWorkersLimit ||
+		onboarded.Entitlements[0].Granted != granted {
 		return fmt.Errorf("%w: the onboarding evidence records no private-workers grant: %+v", errUnmet, onboarded.Entitlements)
 	}
 	raw, found, err := e.store.Get(ctx, runstate.JournalKey(inv.run.Owner))

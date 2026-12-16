@@ -193,7 +193,8 @@ func TestUnitOnboardingCreatesTheOrganizationsAndMintsEveryKey(t *testing.T) {
 func TestUnitOnboardingGrantsThePrivateWorkersLimitToTheLabOrganizationOnly(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)
-	r := onboardRun(t, f, func(c *Config) { c.PrivateWorkers = 4 })
+	// A three-cloud run at a pool capacity of 4 asks for 12.
+	r := onboardRun(t, f, func(c *Config) { c.PrivateWorkers = 12 })
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
@@ -206,11 +207,11 @@ func TestUnitOnboardingGrantsThePrivateWorkersLimitToTheLabOrganizationOnly(t *t
 	if got := f.operatorCalls(); !slices.Equal(got, want) {
 		t.Fatalf("operator calls = %v; want %v", got, want)
 	}
-	if f.orgs[slug].tier != EntitledTier || f.orgs[slug].limits[PrivateWorkersLimit] != 4 || !f.billing ||
+	if f.orgs[slug].tier != EntitledTier || f.orgs[slug].limits[PrivateWorkersLimit] != 12 || !f.billing ||
 		f.orgs[other].tier != EntitledTier || len(f.orgs[other].limits) != 0 {
 		t.Fatalf("lab %+v, other %+v, billing %t", f.orgs[slug], f.orgs[other], f.billing)
 	}
-	if got := mustJSON(t, r.record.Organizations[0].Entitlement); got != `{"limit":"private-workers","granted":4,"tier":"Business","billing":true}` {
+	if got := mustJSON(t, r.record.Organizations[0].Entitlement); got != `{"limit":"private-workers","granted":12,"tier":"Business","billing":true}` {
 		t.Errorf("the lab organization's entitlement = %s", got)
 	}
 	if got := mustJSON(t, r.record.Organizations[1].Entitlement); got != `{"tier":"Business","billing":true}` {

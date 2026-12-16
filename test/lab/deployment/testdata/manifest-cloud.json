@@ -64,6 +64,6 @@
     "keyFiles": {
       "admin": "/lab/run/onboarding/admin.json"
     },
-    "privateWorkers": 4
+    "privateWorkers": 12
   }
 }

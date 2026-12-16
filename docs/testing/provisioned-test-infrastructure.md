@@ -398,8 +398,12 @@ The hosting deployment comes up and is onboarded in seven steps:
    sign-in. Right after creating each organization, onboarding puts it on
    the `Business` tier and turns billing on, since a limit is enforced
    only there, and grants the run's organization a `private-workers` limit
-   of the hosting environment's `poolCapacity` bound; the second
-   organization keeps the Business tier's own `private-workers` value.
+   of the hosting environment's `poolCapacity` bound times the number of
+   worker pool clouds the run attaches (12 for three clouds at
+   `poolCapacity` 4): the limit caps the organization's private workers
+   on every cloud at once, so it never holds back a run inside its
+   bounds. The second organization keeps the Business tier's own
+   `private-workers` value.
    The record, and `evidence/onboarding.json` under `entitlements`,
    carry `{"limit":"private-workers","granted":<n>,"tier":"Business","billing":true}`
    for the run's organization and `{"tier":"Business","billing":true}` for

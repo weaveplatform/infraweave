@@ -406,7 +406,9 @@ func TestUnitACloudWorkersEntryNeedsAKubeconfig(t *testing.T) {
 
 func TestUnitTheGrantCoversEveryAttachedPool(t *testing.T) {
 	t.Parallel()
-	for grant, ok := range map[any]bool{3: true, 4: true, 2: false, nil: false, -1: false} {
+	// aws's poolCapacity is 4 and the fixture attaches three worker pool
+	// clouds, so the grant must be at least 12.
+	for grant, ok := range map[any]bool{12: true, 13: true, 11: false, 4: false, 3: false, nil: false, -1: false} {
 		m := asMap(t, fixture(t, "manifest-cloud.json"))
 		platform := m["platform"].(map[string]any)
 		if grant == nil {
@@ -417,9 +419,9 @@ func TestUnitTheGrantCoversEveryAttachedPool(t *testing.T) {
 		d, err := Decode(encode(t, m))
 		switch {
 		case ok && (err != nil || d.Platform.PrivateWorkers != grant):
-			t.Errorf("a grant of %v for three pools: %v", grant, err)
-		case !ok && (!errors.Is(err, ErrManifest) || !strings.Contains(err.Error(), "private-workers grant is smaller than the attached pools")):
-			t.Errorf("a grant of %v for three pools: %v", grant, err)
+			t.Errorf("a grant of %v for three worker pool clouds: %v", grant, err)
+		case !ok && (!errors.Is(err, ErrManifest) || !strings.Contains(err.Error(), "private-workers grant is smaller than the attached pools' capacity")):
+			t.Errorf("a grant of %v for three worker pool clouds: %v", grant, err)
 		}
 	}
 	if d := fixture(t, "manifest-deployed.json"); d.Platform.PrivateWorkers != 0 {

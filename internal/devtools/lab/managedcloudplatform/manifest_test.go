@@ -74,7 +74,7 @@ func newManifestFixture(t *testing.T) *manifestFixture {
 		Status: onboard.StatusOnboarded, RootSpaceID: "01JR00TSPACE00000000000000", RunSpaceID: "01JRUNSPACE0000000000000000",
 		Organizations: []onboard.Organization{{
 			Slug: "iwlab-org", ID: "01JORGANIZATION00000000000", Accounts: []onboard.Account{{Slug: "lab", ID: "01JACCOUNT0000000000000000"}},
-			Entitlement: &onboard.Entitlement{Limit: onboard.PrivateWorkersLimit, Granted: 4, Tier: onboard.EntitledTier, Billing: true},
+			Entitlement: &onboard.Entitlement{Limit: onboard.PrivateWorkersLimit, Granted: 12, Tier: onboard.EntitledTier, Billing: true},
 		}},
 	})
 	if err != nil {

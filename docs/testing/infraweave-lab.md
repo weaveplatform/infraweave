@@ -459,8 +459,9 @@ run directory, which every entry of `aws`, `azure` or `gcp` must name.
 URL, the onboarded organization, account and run space, the key files in
 the run directory's `onboarding` directory and `privateWorkers`, the
 private-workers limit onboarding granted the organization, which the
-decoder refuses when it is smaller than the number of pools `workers`
-lists. The manifest names key files, so it
+decoder refuses when it is smaller than the attached pools' capacity: the
+hosting environment's `poolCapacity` bound times the number of `workers`
+entries. The manifest names key files, so it
 is never uploaded as evidence. `Attach` refuses to return a manifest that
 the journal contradicts: another owner, a worker pool cloud missing or
 twice, a cluster other than the journalled one, another public URL, or a
