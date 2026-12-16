@@ -687,6 +687,62 @@ func TestUnitReapReportsWhatACloudWithoutAReaperStillHolds(t *testing.T) {
 	}
 }
 
+// The report names every registered cloud, in registry order, with the
+// count its listing returned.
+func TestUnitReapReportCloudsHoldsEveryRegisteredCloudRead(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	expiry := pastTTL.Format(time.RFC3339)
+	f.put(t, "aws", fake.KindCluster, "clusters/one", labels("iw-lab-0050", "", expiry))
+	f.put(t, "aws", fake.KindCluster, "clusters/two", labels("iw-lab-0051", "", expiry))
+	f.put(t, "azure", fake.KindCluster, "clusters/three", labels("iw-lab-0052", "", expiry))
+	f.settings.DryRun = true
+	r := f.reap(t)
+	want := []reap.CloudReport{{Cloud: "aws", Read: true, Resources: 2}, {Cloud: "azure", Read: true, Resources: 1}}
+	if !slices.Equal(r.Clouds, want) || !r.Passed {
+		t.Errorf("clouds %+v passed=%t", r.Clouds, r.Passed)
+	}
+	var written struct {
+		Clouds []reap.CloudReport `json:"clouds"`
+	}
+	f.read(t, reap.ReportFile, &written)
+	if !slices.Equal(written.Clouds, want) {
+		t.Errorf("reap.json holds %+v", written.Clouds)
+	}
+}
+
+// A cloud whose listing fails is recorded as unread with its error, and the
+// report does not pass.
+func TestUnitReapReportCloudsRecordsAListingThatFailed(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.put(t, "aws", fake.KindCluster, "clusters/one", labels("iw-lab-0053", "", pastTTL.Format(time.RFC3339)))
+	f.providers["azure"].Unavailable("LabResources")
+	f.settings.DryRun = true
+	r := f.reap(t)
+	if len(r.Clouds) != 2 || r.Clouds[0] != (reap.CloudReport{Cloud: "aws", Read: true, Resources: 1}) {
+		t.Fatalf("clouds %+v", r.Clouds)
+	}
+	azure := r.Clouds[1]
+	if azure.Cloud != "azure" || azure.Read || azure.Resources != 0 || !strings.Contains(azure.Error, provider.ErrUnavailable.Error()) || r.Passed {
+		t.Errorf("azure %+v passed=%t", azure, r.Passed)
+	}
+}
+
+// A cloud whose provider cannot list is named and recorded as unread.
+func TestUnitReapReportCloudsRecordsAProviderThatCannotList(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.registry.Register(guarded{f.providers["azure"]})
+	r := f.reap(t)
+	if len(r.Clouds) != 2 || r.Clouds[1].Cloud != "azure" || r.Clouds[1].Read || r.Clouds[1].Error == "" {
+		t.Errorf("clouds %+v", r.Clouds)
+	}
+	if r.Passed {
+		t.Error("a reap passed with a cloud it did not read")
+	}
+}
+
 // A store that lacks a started stage's files cannot be torn down through
 // its state: the owner fails and keeps its run state, while what carries
 // its label is still deleted directly.
