@@ -652,7 +652,9 @@ zone and group named by the identifiers `lab_dns_zone_name` and
 `lab_dns_zone_resource_group`, and only when its name is the owner's short
 ID or a name below it. `Owned` lists the same record sets for an owner by listing the
 zone's, and the role assignments on each resource that carries the owner
-tag, which is how a role assignment is attributed to the owner. A delete refuses a resource without a valid owner, an
+tag and on each container of such a storage account, from
+`az storage container-rm list`, which is how a role assignment is attributed
+to the owner. A delete refuses a resource without a valid owner, an
 ID outside the identifiers' subscription and an ID that is not its kind's.
 Every command needs only an action the reaper's role grants.
 

@@ -200,6 +200,11 @@ func TestUnitEvaluateRefusesWhatTerraformWouldRefuse(t *testing.T) {
 		},
 		{"an entry that is no object", []string{`output "relying_parties" { value = ["c"] }`}, nil, "relying_parties[0]: unusable value: it has no cloud"},
 		{"an entry whose attribute is no string", []string{strings.Replace(ok, `grant = "direct"`, `grant = 1`, 1)}, nil, "its grant is not a string"},
+		{"an entry without a principal", []string{strings.Replace(ok, `principal = {`, `principals = {`, 1)}, nil, "it has no principal"},
+		{"a principal that is no object", []string{strings.Replace(ok, `principal = {`, `principal = "p", x = {`, 1)}, nil, "its principal is not an object"},
+		{"a principal of no attribute", []string{strings.Replace(ok, `role_arn = "arn", region = "r", external_id = null`, ``, 1)}, nil, "its principal is not an object"},
+		{"a principal of an attribute no shape names", []string{strings.Replace(ok, `region = "r"`, `account = "r"`, 1)}, nil, "the attribute account"},
+		{"a principal attribute that is no string", []string{strings.Replace(ok, `region = "r"`, `region = 1`, 1)}, nil, "its region is not a string"},
 		{"a lookup of a missing key without a default", []string{`locals { a = lookup({ b = 1 }, "a") }`, ok}, nil, "local.a"},
 	}
 	for _, tt := range tests {
@@ -260,5 +265,32 @@ output "o" {
 	want := cty.TupleVal([]cty.Value{cty.StringVal("x"), cty.StringVal("d"), cty.StringVal("x"), cty.True})
 	if got := e.Outputs["o"]; !got.RawEquals(want) {
 		t.Errorf("o = %#v, want %#v", got, want)
+	}
+}
+
+func TestUnitEvaluateMeasuresLengthAsTerraformDoes(t *testing.T) {
+	t.Parallel()
+	r, err := relyingparty.LoadFS(root(`
+output "o" {
+  value = [length("héllo"), length(["a", "b"]), length({ a = 1 }), substr("abcdef", 1, 3)]
+}
+`, party(`"n"`, `"arn"`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := r.Evaluate(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := cty.TupleVal([]cty.Value{cty.NumberIntVal(5), cty.NumberIntVal(2), cty.NumberIntVal(1), cty.StringVal("bcd")})
+	if got := e.Outputs["o"]; !got.RawEquals(want) {
+		t.Errorf("o = %#v, want %#v", got, want)
+	}
+	r, err = relyingparty.LoadFS(root(`locals { n = length(1) }`, party(`"n"`, `"arn"`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Evaluate(nil); !errors.Is(err, relyingparty.ErrRoot) || !strings.Contains(err.Error(), "local.n") {
+		t.Errorf("the length of a number = %v, want ErrRoot naming local.n", err)
 	}
 }

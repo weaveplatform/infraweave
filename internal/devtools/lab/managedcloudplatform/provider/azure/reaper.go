@@ -63,11 +63,12 @@ var deletionOrder = []string{
 	dnsRecordKind,
 }
 
-// labListActions are the ARM actions LabResources needs.
+// labListActions are the ARM actions LabResources and the owner search need.
 var labListActions = []string{
 	"Microsoft.Resources/subscriptions/resourceGroups/read",
 	"Microsoft.Resources/subscriptions/resources/read",
 	"Microsoft.Authorization/roleAssignments/read",
+	"Microsoft.Storage/storageAccounts/blobServices/containers/read",
 	"Microsoft.Network/dnszones/read",
 }
 
@@ -542,10 +543,10 @@ func ownsRecord(owner, name string) bool {
 }
 
 // ownedUntagged are the kinds Azure cannot tag, which a tag search never
-// lists: the owner's role assignments, on the resources that carry its tag,
-// and the record sets of the test zone named by its short ID or below it.
-// Both are attributed exactly as Delete attributes them, so what Owned
-// lists, Delete accepts.
+// lists: the owner's role assignments, on the resources that carry its tag
+// and on the containers of its storage accounts, and the record sets of the
+// test zone named by its short ID or below it. Both are attributed exactly
+// as Delete attributes them, so what Owned lists, Delete accepts.
 func (p *Provider) ownedUntagged(ctx context.Context, ids provider.Identifiers, owner string, resources []entry) ([]provider.Resource, error) {
 	subscription := ids[SubscriptionKey]
 	var out []provider.Resource
@@ -553,17 +554,23 @@ func (p *Provider) ownedUntagged(ctx context.Context, ids provider.Identifiers, 
 		if e.Tags[journal.OwnerLabel] != owner {
 			continue
 		}
-		var assignments []entry
-		if err := p.readJSON(ctx, &assignments, "az", "role", "assignment", "list", "--scope", e.ID,
-			"--subscription", subscription, "--output", "json"); err != nil {
+		scopes, err := p.assignmentScopes(ctx, subscription, e)
+		if err != nil {
 			return nil, err
 		}
-		for _, a := range assignments {
-			scope, err := assignmentScope(subscription, a.ID)
-			if err != nil || !strings.EqualFold(scope, e.ID) {
-				continue
+		for _, at := range scopes {
+			var assignments []entry
+			if err := p.readJSON(ctx, &assignments, "az", "role", "assignment", "list", "--scope", at,
+				"--subscription", subscription, "--output", "json"); err != nil {
+				return nil, err
 			}
-			out = append(out, provider.Resource{Kind: roleAssignmentKind, ID: a.ID, Scope: e.Location, Owner: owner})
+			for _, a := range assignments {
+				scope, err := assignmentScope(subscription, a.ID)
+				if err != nil || !strings.EqualFold(scope, e.ID) {
+					continue
+				}
+				out = append(out, provider.Resource{Kind: roleAssignmentKind, ID: a.ID, Scope: e.Location, Owner: owner})
+			}
 		}
 	}
 	zone, group := ids[DNSZoneNameKey], ids[DNSZoneResourceGroup]
@@ -583,4 +590,25 @@ func (p *Provider) ownedUntagged(ctx context.Context, ids provider.Identifiers, 
 		}
 	}
 	return out, nil
+}
+
+// assignmentScopes are the scopes an assignment attributed to e may sit
+// at: e itself and, for a storage account, each of its containers. az role
+// assignment list --scope lists the assignments at that scope and never
+// those below it, and the management plane lists a container where the
+// reader holds no blob data role.
+func (p *Provider) assignmentScopes(ctx context.Context, subscription string, e entry) ([]string, error) {
+	scopes := []string{e.ID}
+	if !strings.EqualFold(e.Type, "Microsoft.Storage/storageAccounts") {
+		return scopes, nil
+	}
+	var containers []entry
+	if err := p.readJSON(ctx, &containers, "az", "storage", "container-rm", "list", "--storage-account", e.ID,
+		"--subscription", subscription, "--output", "json"); err != nil {
+		return nil, err
+	}
+	for _, c := range containers {
+		scopes = append(scopes, c.ID)
+	}
+	return scopes, nil
 }

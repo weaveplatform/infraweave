@@ -57,8 +57,8 @@ account, then in each of the three clouds' dedicated accounts the worker
 pool and the relying parties: roles and their trust of the deployment's
 issuer, the hosting environment's server identity and all three pools'
 identities, and one readable value per role, so each run proves which
-role it holds. The `aws` relying-party root is built, below; the `azure` and
-`gcp` roots are not, and no run applies any of them yet. The one-time roots
+role it holds. The `aws` and `azure` relying-party roots are built, below;
+the `gcp` root is not, and no run applies any of them yet. The one-time roots
 and their secrets come from [bootstrap](bootstrap.md). Everything
 [`cross-cloud-workers`](cross-cloud-workers.md#provisioned-test-infrastructure-and-prerequisites)
 needs applies. No cloud is optional.
@@ -86,6 +86,43 @@ the parameter's name and its value's SHA-256, never the value. Its
 deletes all three kinds by the owner tag. The unit tests in
 `internal/devtools/lab/relyingparty` evaluate the root and hold each trust to
 the requests a run sends.
+
+### Relying parties on `azure`
+
+[`test/terraform/cloud/credential-federation/azure`](../../test/terraform/cloud/credential-federation/azure/README.md)
+creates, in the worker stages' resource group that `workers-identity/azure` keeps
+(`resource_group_name`), a storage account named for the owner that allows no
+shared keys and one private container per
+relying party, each holding one blob of 32 random bytes as hex. Entra matches
+a federated credential's issuer, subject and audience exactly, so a token
+identity holds one credential per run type and scope of its stack. On the
+server-assumed and worker-assumed paths a run acts as its Azure integration's
+Entra application, which exists only once the run creates the integration, so
+a gherkin step grants it the container at run time:
+
+| Credential issuing path | Granted | Refused |
+|---|---|---|
+| `infraweave-issued-oidc-token` | `token`: an identity whose five credentials trust the issuer for the run space's `fed-azure-token` runs, Storage Blob Data Reader on its container | `token-other-stack`: the same credentials for the stack `fed-azure-elsewhere`, so Entra refuses the exchange |
+| `server-assumed-cloud-role` | `server`: granted at run time to the application of `fed-azure-server`'s integration | `server-ungranted`: never granted, so Azure Storage refuses the read |
+| `worker-assumed-cloud-role` | `worker-aws`, `worker-azure`, `worker-gcp`: granted at run time to the application of `fed-azure-worker-<worker pool cloud>`'s worker identity integration | `worker-ungranted`: never granted, whatever pool a run is on |
+
+Its `relying_parties` output carries per container the path, `expect`, the
+`grant`, the principal (an identity's client and tenant IDs, or the tenant,
+subscription and container scope a step grants), the blob's URL and its
+content's SHA-256, never the content. Its `inventory` output lists the account,
+the identities and the role assignments, and never the group, which the root
+only reads. `workers-identity/azure`'s CI identity applies and destroys it in
+that group: Contributor there covers the account, its containers, the
+identities and their credentials, and its conditioned assignment right covers
+Storage Blob Data Reader and Storage Blob Data Contributor to service
+principals; the applier writes the blobs as Storage Blob Data Contributor on
+the account. The
+[reaper](provisioned-test-infrastructure.md#what-the-reaper-deletes-on-azure)
+finds an orphaned run's account and identities by their owner tag and the role
+assignments through the account and its containers, and deletes the
+assignments first. The unit tests
+in `internal/devtools/lab/relyingparty` evaluate the root, write out every
+subject and match each credential as Entra does.
 
 ## Entry point
 

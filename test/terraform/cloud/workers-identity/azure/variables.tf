@@ -16,7 +16,7 @@ variable "subject" {
 }
 
 variable "assignable_roles" {
-  description = "The built-in roles the identity may assign, inside the worker resource group and only to service principals: what an AKS cluster's control plane, kubelet and Workload ID identities and the identity's own cluster access need."
+  description = "The built-in roles the identity may assign, inside the worker resource group and only to service principals: what an AKS cluster's control plane, kubelet and Workload ID identities and the identity's own cluster access need, and what credential-federation/azure assigns there: Storage Blob Data Reader to its token identities on their containers, and Storage Blob Data Contributor to the identity itself on the storage account whose blobs it writes."
   type        = list(string)
   default = [
     "Network Contributor",
@@ -25,6 +25,8 @@ variable "assignable_roles" {
     "Azure Kubernetes Service RBAC Cluster Admin",
     "Azure Kubernetes Service RBAC Admin",
     "Azure Kubernetes Service Cluster User Role",
+    "Storage Blob Data Reader",
+    "Storage Blob Data Contributor",
   ]
 
   validation {

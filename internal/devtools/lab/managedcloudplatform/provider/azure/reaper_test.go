@@ -659,7 +659,7 @@ func TestUnitDeleteCommandsAreCoveredByTheReaperRole(t *testing.T) {
 	}
 	for _, a := range azure.ListActions() {
 		if !matches(granted, a) {
-			t.Errorf("LabResources needs %s, which the reaper role does not grant", a)
+			t.Errorf("the reaper's listing needs %s, which the reaper role does not grant", a)
 		}
 	}
 }
@@ -690,4 +690,203 @@ func TestUnitProviderPassesTheReaperContract(t *testing.T) {
 		}
 	}
 	providertest.RunReaper(t, providertest.Subject{Provider: p, Identifiers: ids, Other: other, Probe: probe, Arrange: arrange})
+}
+
+// relyingParties are the resources credential-federation/azure creates for
+// owner in the run group: its storage account, a container's reader and
+// the account's writer assignments, and a token identity, whose federated
+// credentials go with it.
+type relyingParties struct {
+	account, reader, writer, identity string
+}
+
+func relyingPartiesOf(owner string) relyingParties {
+	account := arm("Microsoft.Storage/storageAccounts/iwfed" + journal.ShortID(owner))
+	return relyingParties{
+		account:  account,
+		reader:   account + "/blobServices/default/containers/token/providers/Microsoft.Authorization/roleAssignments/0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e",
+		writer:   account + "/providers/Microsoft.Authorization/roleAssignments/1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+		identity: arm("Microsoft.ManagedIdentity/userAssignedIdentities/" + owner + "-fed-token"),
+	}
+}
+
+// assignmentsJSON is az role assignment list's answer for ids.
+func assignmentsJSON(ids ...string) string {
+	entries := make([]string, len(ids))
+	for i, id := range ids {
+		entries[i] = fmt.Sprintf(`{"id":%q}`, id)
+	}
+	return "[" + strings.Join(entries, ",") + "]"
+}
+
+func TestUnitTheReaperDeletesAnOrphanedRunsRelyingPartiesInTheRunGroup(t *testing.T) {
+	mine, theirs := relyingPartiesOf(reapOwner), relyingPartiesOf("iw-lab-fedcba9876543210")
+	container := func(name string) string { return mine.account + "/blobServices/default/containers/" + name }
+	gone := map[string]bool{}
+	// idOf is the ID a command names after --ids.
+	idOf := func(args string) string {
+		f := strings.Fields(args)
+		return f[slices.Index(f, "--ids")+1]
+	}
+	p, rec := scriptedReaper(t, func(args string) []providertest.Rule {
+		switch {
+		case strings.HasPrefix(args, "resource list"):
+			return []providertest.Rule{rule("az", 0, fmt.Sprintf(
+				`[{"id":%q,"type":"Microsoft.Storage/storageAccounts","location":"uksouth","tags":{"io.infraweave.lab.owner":%q,"io.infraweave.lab.expires-at":"2026-12-08T12:00:00Z"}},`+
+					`{"id":%q,"type":"Microsoft.ManagedIdentity/userAssignedIdentities","location":"uksouth","tags":{"io.infraweave.lab.owner":%q}}]`,
+				mine.account,
+				reapOwner,
+				mine.identity,
+				reapOwner,
+			), "", "resource list")}
+		case strings.HasPrefix(args, "group list"):
+			return []providertest.Rule{rule("az", 0, "[]", "", "group list")}
+		case strings.HasPrefix(args, "network dns record-set list"):
+			return []providertest.Rule{rule("az", 0, "[]", "", "record-set list")}
+		case strings.HasPrefix(args, "storage container-rm list"):
+			return []providertest.Rule{rule("az", 0, assignmentsJSON(container("token"), container("worker-azure")), "", "container-rm list")}
+		case strings.HasPrefix(args, "role assignment list"):
+			// Each scope's own assignments: the writer on the account and the
+			// reader on its container. One at the run group, which az lists for
+			// no resource scope, would be another's.
+			at := map[string]string{mine.account: assignmentsJSON(mine.writer), container("token"): assignmentsJSON(mine.reader), mine.identity: "[]"}
+			f := strings.Fields(args)
+			if answer, ok := at[f[slices.Index(f, "--scope")+1]]; ok {
+				return []providertest.Rule{rule("az", 0, answer, "", "role assignment list")}
+			}
+			return []providertest.Rule{rule("az", 0, "[]", "", "role assignment list")}
+		case strings.HasPrefix(args, "resource show"):
+			if gone[idOf(args)] {
+				return []providertest.Rule{rule("az", 3, "", "(ResourceNotFound) gone", "resource show")}
+			}
+			return []providertest.Rule{rule("az", 0, tagsOf(reapOwner), "", "resource show")}
+		case strings.HasPrefix(args, "resource delete"), strings.HasPrefix(args, "role assignment delete"):
+			gone[idOf(args)] = true
+			return []providertest.Rule{rule("az", 0, "", "", "delete")}
+		}
+		return nil
+	})
+	listed, err := p.Owned(t.Context(), labIDs, reapOwner)
+	if err != nil {
+		t.Fatalf("Owned = %v", err)
+	}
+	want := []provider.Resource{
+		{Kind: "microsoft.storage/storageaccounts", ID: mine.account, Scope: region, Owner: reapOwner, ExpiresAt: "2026-12-08T12:00:00Z"},
+		{Kind: "microsoft.managedidentity/userassignedidentities", ID: mine.identity, Scope: region, Owner: reapOwner},
+		{Kind: "microsoft.authorization/roleassignments", ID: mine.writer, Scope: region, Owner: reapOwner},
+		{Kind: "microsoft.authorization/roleassignments", ID: mine.reader, Scope: region, Owner: reapOwner},
+	}
+	if !slices.Equal(listed, want) {
+		t.Fatalf("Owned = %+v\nwant %+v", listed, want)
+	}
+	// A reap deletes kind by kind in DeletionOrder: the assignments, each
+	// after reading its account's tags, before the account they sit on and
+	// the identity they name, and then each tagged resource after reading
+	// its own. The group is never touched.
+	listing := len(rec.Commands())
+	for _, kind := range p.DeletionOrder() {
+		for _, r := range listed {
+			if r.Kind == kind {
+				if err := p.Delete(t.Context(), labIDs, r); err != nil {
+					t.Errorf("Delete(%s) = %v", r.ID, err)
+				}
+			}
+		}
+	}
+	show := func(id string) string {
+		return az("resource show --ids " + id + " --subscription " + subscription + " --query tags --output json")
+	}
+	wantCommands := []string{
+		show(mine.account),
+		az("role assignment delete --ids " + mine.writer + " --subscription " + subscription + " --output json"),
+		show(mine.account),
+		az("role assignment delete --ids " + mine.reader + " --subscription " + subscription + " --output json"),
+		show(mine.account),
+		az("resource delete --ids " + mine.account + " --subscription " + subscription + " --output json"),
+		show(mine.identity),
+		az("resource delete --ids " + mine.identity + " --subscription " + subscription + " --output json"),
+	}
+	if got := rec.Commands()[listing:]; !slices.Equal(got, wantCommands) {
+		t.Errorf("the reap's commands:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(wantCommands, "\n"))
+	}
+	if !gone[mine.account] || !gone[mine.identity] || gone[theirs.account] || gone[theirs.reader] {
+		t.Errorf("the reap deleted %v, want exactly the owner's relying parties", gone)
+	}
+}
+
+func TestUnitTheReaperNeverDeletesARelyingPartyWithoutTheOwnerLabel(t *testing.T) {
+	mine := relyingPartiesOf(reapOwner)
+	t.Run("an assignment on an account without the owner's tag is not listed", func(t *testing.T) {
+		untagged := arm("Microsoft.Storage/storageAccounts/iwfeduntagged")
+		p, rec := reaper(
+			t,
+			rule("az", 0, "[]", "", "network", "dns", "record-set", "list"),
+			rule("az", 0, fmt.Sprintf(`[{"id":%q,"type":"Microsoft.Storage/storageAccounts","location":"uksouth","tags":{"io.infraweave.lab.owner":"iw-lab-fedcba9876543210"}},`+
+				`{"id":%q,"type":"Microsoft.Storage/storageAccounts","location":"uksouth","tags":{"io.infraweave.lab.owner":""}}]`,
+				mine.account, untagged), "", "resource", "list"),
+			rule("az", 0, "[]", "", "group", "list"),
+			rule("az", 0, assignmentsJSON(mine.reader, mine.writer, untagged+"/providers/Microsoft.Authorization/roleAssignments/3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"), "",
+				"role", "assignment", "list"),
+		)
+		listed, err := p.Owned(t.Context(), labIDs, reapOwner)
+		if err != nil || slices.ContainsFunc(listed, func(r provider.Resource) bool {
+			return r.Kind == "microsoft.authorization/roleassignments" || r.ID == mine.account
+		}) {
+			t.Errorf("Owned = %+v, %v; want no assignment and not another owner's account", listed, err)
+		}
+		if deleted(rec.Commands()) {
+			t.Errorf("listing ran %q", rec.Commands())
+		}
+	})
+	t.Run("a relying party whose tags do not name the owner is refused", func(t *testing.T) {
+		for _, r := range []provider.Resource{
+			owned("microsoft.storage/storageaccounts", mine.account),
+			owned("microsoft.managedidentity/userassignedidentities", mine.identity),
+			owned("microsoft.authorization/roleassignments", mine.reader),
+			owned("microsoft.authorization/roleassignments", mine.writer),
+		} {
+			for _, tags := range []string{"null", `{"io.infraweave.lab.workflow-run":"42"}`, tagsOf(""), tagsOf("iw-lab-fedcba9876543210")} {
+				p, rec := reaper(t, rule("az", 0, tags, "", "resource", "show"))
+				if err := p.Delete(t.Context(), labIDs, r); !errors.Is(err, azure.ErrRefused) || deleted(rec.Commands()) {
+					t.Errorf("Delete(%s) with the tags %s = %v after %q, want ErrRefused and no delete", r.ID, tags, err, rec.Commands())
+				}
+			}
+		}
+	})
+	t.Run("an assignment whose account is gone is refused", func(t *testing.T) {
+		p, rec := reaper(t, rule("az", 3, "", "(ResourceNotFound) gone", "resource", "show"))
+		if err := p.Delete(t.Context(), labIDs, owned("microsoft.authorization/roleassignments", mine.reader)); !errors.Is(err, azure.ErrRefused) || deleted(rec.Commands()) {
+			t.Errorf("Delete of an assignment on a gone account = %v after %q, want ErrRefused and no delete", err, rec.Commands())
+		}
+	})
+	t.Run("a relying party without a valid owner is refused before any command", func(t *testing.T) {
+		for _, owner := range []string{"", "someone-else"} {
+			for kind, id := range map[string]string{
+				"microsoft.storage/storageaccounts":                mine.account,
+				"microsoft.managedidentity/userassignedidentities": mine.identity,
+				"microsoft.authorization/roleassignments":          mine.reader,
+			} {
+				p, rec := reaper(t)
+				r := provider.Resource{Kind: kind, ID: id, Scope: region, Owner: owner}
+				if err := p.Delete(t.Context(), labIDs, r); !errors.Is(err, azure.ErrRefused) || len(rec.Commands()) != 0 {
+					t.Errorf("Delete(%s) owned by %q = %v after %q, want ErrRefused and no command", id, owner, err, rec.Commands())
+				}
+			}
+		}
+	})
+}
+
+func TestUnitAnOwnerSearchThatCannotListAnAccountsContainersFails(t *testing.T) {
+	mine := relyingPartiesOf(reapOwner)
+	p, _ := reaper(
+		t,
+		rule("az", 1, "", "AuthorizationFailed", "storage", "container-rm", "list"),
+		rule("az", 0, fmt.Sprintf(`[{"id":%q,"type":"Microsoft.Storage/storageAccounts","location":"uksouth","tags":{"io.infraweave.lab.owner":%q}}]`, mine.account, reapOwner),
+			"", "resource", "list"),
+		rule("az", 0, "[]", "", "group", "list"),
+	)
+	// An assignment on a container not read is never known absent.
+	if got, err := p.Owned(t.Context(), labIDs, reapOwner); !errors.Is(err, provider.ErrUnavailable) || got != nil {
+		t.Errorf("Owned = %+v, %v; want nil and ErrUnavailable", got, err)
+	}
 }
