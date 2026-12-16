@@ -99,7 +99,7 @@ type Config struct {
 	// verifies that name.
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
 	// PrivateWorkers, when greater than zero, puts both organizations on
-	// the Business tier with billing on, the only place a limit is
+	// the Enterprise tier with billing on, the only place a limit is
 	// enforced, and grants the lab organization a private-workers limit
 	// of this value; zero onboards both on the platform's default tier
 	// with no operator call beyond creating and deleting them.
@@ -132,11 +132,14 @@ type Organization struct {
 	Entitlement *Entitlement `json:"entitlement,omitempty"`
 }
 
-// The tier and limit an onboarding with Config.PrivateWorkers sets. The
-// tier's own private-workers value is the catalogue's, which the grant
-// replaces on the lab organization alone.
+// The tier and limit an onboarding with Config.PrivateWorkers sets.
+// Enterprise is the one seeded tier holding multiple-vcs-integrations,
+// which a gherkin feature scenario needs to create a non-default VCS
+// integration in its own space. The tier sets no private-workers value;
+// the grant sets the lab organization's alone, and the second
+// organization's private workers are unlimited.
 const (
-	EntitledTier        = "Business"
+	EntitledTier        = "Enterprise"
 	PrivateWorkersLimit = "private-workers"
 )
 

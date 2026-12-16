@@ -14,7 +14,7 @@ Feature: Installation public workers execute tenant runs
     And token "op" sends "POST /operator/v1/public-worker-pool" with '{"certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "public"
     And the answer's pool token names the pool "public" and chains to the pool CA, its serial kept as "publiccert"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "this" {\n  input = "public-worker"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And token "op" starts the public launcher "l" of the pool "public" with the key of "csr" through A

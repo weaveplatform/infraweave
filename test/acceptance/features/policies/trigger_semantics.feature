@@ -13,9 +13,9 @@ Feature: Trigger priority and independent run ownership follow actual Rego decis
     And a certificate signing request for a P-256 key is kept as "csr"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "pool"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "source" {\n  input = "source-653"\n}\n |
-    And a Gitea repository "downstream" with the files:
+    And a Git repository "downstream" with the files:
       | main.tf | resource "terraform_data" "target" {\n  input = "target-653"\n}\n |
     And the head of "main" of "infra" is kept as "sourceSeed"
     And the head of "main" of "downstream" is kept as "targetSeed"

@@ -21,7 +21,7 @@ Everything except the DNS records lives in one resource group,
 | PostgreSQL Flexible Server 18 | `postgres_sku`, private access only, through the delegated subnet and a private DNS zone linked to the VNet; Entra authentication only, with the app's identity as its Entra administrator; database `infraweave` |
 | Storage account and container `infraweave` | Shared keys off, so every request and every signed URL goes through Entra ID; a public endpoint, since worker Pods on other clouds fetch the signed URLs |
 | Key Vault | Azure RBAC, purged on destroy; an RSA 3072 key `kek`, an EC P-256 key `signing` for API tokens, and an RSA 3072 key `federation` for OIDC federation tokens |
-| Role assignments | For the app's identity: blob read, write, add and delete on the container; Storage Blob Delegator on the account; wrap and unwrap on `kek`; read and sign on `signing` and on `federation`. For whoever applies the root: Key Vault Crypto Officer on the vault, to create the keys |
+| Role assignments | For the app's identity: blob read, write, add and delete on the container; Storage Blob Delegator on the account; wrap and unwrap on `kek`; read and sign on `signing` and on `federation`. For whoever applies the root: Key Vault Crypto Officer on the vault, to create the keys, and with `coverage` Storage Blob Data Contributor on the account, to collect the coverage |
 
 The server's configuration is a YAML file that Container Apps mounts from
 an app secret at `/etc/infraweave/config`, and the app passes it to the
@@ -51,6 +51,25 @@ narrower Entra role would need SQL run inside the VNet by an
 administrator, and no step of this root can run it. The administrator
 belongs to `azure_pg_admin` and is not a superuser.
 
+### Coverage
+
+With `coverage`, `image` is the instrumented server image (the `-cover`
+build the release publishes alongside it) and each replica gains a
+`coverage` volume, an `EmptyDir` mounted at `/coverage` in the server
+container, which writes its coverage there. A `coverage` sidecar from the
+same image, 0.25 vCPU and 0.5Gi, runs `infraweave-coverflush upload`
+as the app's identity: Container Apps signals every container of a
+replica at once, so it waits up to 30 seconds for the server's counters
+and writes the directory to the blob container under
+`coverage/<replica host name>/`, inside the 45-second grace period. The
+app's grant on the container already covers the upload.
+
+The run's collection restarts the active revision, waits until it runs
+its two replicas again, and downloads and deletes the blobs signed in as
+whoever applied the root, which `coverage` grants Storage Blob Data
+Contributor on the storage account. A new assignment can take a minute to
+reach the data plane, so the download retries a refusal for two minutes.
+
 ## Before applying
 
 - `image` is the `image` field of `server-image.json`, which
@@ -60,8 +79,8 @@ belongs to `azure_pg_admin` and is not a superuser.
   head. The image, `ghcr.io/weaveplatform/infraweave`, is public, its
   entrypoint is `infraweave all`, and its distroless base holds the system
   CA roots that verify the PostgreSQL server's certificate. In a cloud run
-  the run sets `image` to the server image it is given, so the run's inputs
-  file leaves it out.
+  the run sets `image` to the server image it is given, and on a coverage
+  run `coverage`, so the run's inputs file leaves both out.
 - `dns_zone` is a public Azure DNS zone in the lab subscription, already
   delegated from its parent. The root adds records to it and never
   changes the zone itself.
@@ -84,6 +103,7 @@ belongs to `azure_pg_admin` and is not a superuser.
 | `operator_keys` | no | `auth.operator.keys`: `{id, secret_sha256}` with a ULID and the lower-case hex SHA-256 of a secret that only the runner holds. Never use the acceptance harness's derived operator key on this public server |
 | `resource_group_name` | no | an existing group to build in, `workers-identity/azure`'s `platform_resource_group_name` when its CI identity applies the root; it holds one run's platform at a time. Null creates `<owner>-platform` |
 | `register_resource_providers` | no | `true`; `false` when `workers-identity/azure`'s CI identity applies the root, which registers them instead |
+| `coverage` | no | `false`; a coverage run sets it, with the `-cover` server image as `image`. See [Coverage](#coverage) |
 | `location` | no | `uksouth` |
 | `vnet_cidr` | no | `10.72.0.0/16`, a /22 or larger |
 | `cpu`, `memory` | no | Each replica's size: `1` and `2Gi` |

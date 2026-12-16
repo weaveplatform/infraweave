@@ -44,7 +44,16 @@ roots:
       WORKERS_AWS_ROLE: role_arn
       WORKERS_AWS_REGION: region
       WORKERS_AWS_RUN_STATE_ROLE: run_state_role_arn
-    manual: [WORKERS_AWS_INPUTS]
+    # The aws hosting environment's test GitHub App, then the test
+    # organization's login and admin token, which every cloud run shares.
+    manual:
+      - WORKERS_AWS_INPUTS
+      - LAB_GITHUB_APP_ID_AWS
+      - LAB_GITHUB_APP_PRIVATE_KEY_AWS
+      - LAB_GITHUB_HOOK_READY_AWS
+      - LAB_GITHUB_HOOK_PARKED_URL_AWS
+      - LAB_GITHUB_ORGANIZATION
+      - LAB_GITHUB_ADMIN_TOKEN
   - name: workers-identity/azure
     key: workers-identity/azure/terraform.tfstate
     requires: [landing-zone/azure, dns/azure]
@@ -53,7 +62,13 @@ roots:
       WORKERS_AZURE_CLIENT_ID: client_id
       WORKERS_AZURE_TENANT_ID: tenant_id
       WORKERS_AZURE_SUBSCRIPTION_ID: subscription_id
-    manual: [WORKERS_AZURE_INPUTS]
+    # The azure hosting environment's test GitHub App.
+    manual:
+      - WORKERS_AZURE_INPUTS
+      - LAB_GITHUB_APP_ID_AZURE
+      - LAB_GITHUB_APP_PRIVATE_KEY_AZURE
+      - LAB_GITHUB_HOOK_READY_AZURE
+      - LAB_GITHUB_HOOK_PARKED_URL_AZURE
   - name: workers-identity/gcp
     key: workers-identity/gcp/terraform.tfstate
     requires: [landing-zone/gcp, dns/gcp]
@@ -61,7 +76,13 @@ roots:
     secrets:
       WORKERS_GCP_WORKLOAD_IDENTITY_PROVIDER: workload_identity_provider
       WORKERS_GCP_SERVICE_ACCOUNT: service_account
-    manual: [WORKERS_GCP_INPUTS]
+    # The gcp hosting environment's test GitHub App.
+    manual:
+      - WORKERS_GCP_INPUTS
+      - LAB_GITHUB_APP_ID_GCP
+      - LAB_GITHUB_APP_PRIVATE_KEY_GCP
+      - LAB_GITHUB_HOOK_READY_GCP
+      - LAB_GITHUB_HOOK_PARKED_URL_GCP
 
   # The state bucket again, admitting workers-identity/aws's run-state role
   # to runs/. Its first apply, which creates the bucket every other root

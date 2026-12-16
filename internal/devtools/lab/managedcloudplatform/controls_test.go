@@ -36,6 +36,9 @@ type controlsRunner struct {
 	// applied is called before each apply, with the base name of the
 	// root it applies.
 	applied func(stage string)
+	// applyEnv is each apply's environment by the base name of its
+	// root, the last apply of a root kept.
+	applyEnv map[string][]string
 }
 
 func (c *controlsRunner) Start(s command.Spec) (command.Process, error) {
@@ -53,6 +56,10 @@ func (c *controlsRunner) Start(s command.Spec) (command.Process, error) {
 	if filepath.Base(s.Path) == "terraform" && len(s.Args) > 1 && strings.HasPrefix(s.Args[0], "-chdir=") && s.Args[1] == "apply" {
 		c.mu.Lock()
 		applied := c.applied
+		if c.applyEnv == nil {
+			c.applyEnv = map[string][]string{}
+		}
+		c.applyEnv[filepath.Base(strings.TrimPrefix(s.Args[0], "-chdir="))] = slices.Clone(s.Env)
 		c.mu.Unlock()
 		if applied != nil {
 			applied(filepath.Base(strings.TrimPrefix(s.Args[0], "-chdir=")))

@@ -28,6 +28,7 @@ func TestUnitStageKeysFollowTheRunStateLayout(t *testing.T) {
 		output         string
 	}{
 		{Stage{Role: capabilityprofile.RootHostingDeployment}, "hosting", "runs/" + owner + "/hosting", "platform"},
+		{Stage{Role: capabilityprofile.RootRunSources}, "run-sources", "runs/" + owner + "/run-sources", "sources"},
 		{Stage{Cloud: "east", Role: capabilityprofile.RootWorkerCluster}, "east/cluster", "runs/" + owner + "/east/cluster", "cluster"},
 		{Stage{Cloud: "east", Role: capabilityprofile.RootWorkerPoolDeployment}, "east/pool-deployment", "runs/" + owner + "/east/pool-deployment", "hosting"},
 		{Stage{Role: capabilityprofile.RootRunnerServices}, "runner-services", "runs/" + owner + "/runner-services", ""},

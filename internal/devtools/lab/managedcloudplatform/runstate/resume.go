@@ -94,7 +94,7 @@ func Resume(ctx context.Context, s Store, owner, directory string) (*journal.Dep
 // under the hosting environment.
 func stageCloud(cloud, role string) string {
 	switch capabilityprofile.RootRole(role) {
-	case capabilityprofile.RootHostingDeployment, capabilityprofile.RootRunnerServices:
+	case capabilityprofile.RootHostingDeployment, capabilityprofile.RootRunnerServices, capabilityprofile.RootRunSources:
 		return ""
 	}
 	return cloud

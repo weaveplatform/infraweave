@@ -58,7 +58,7 @@ Feature: Servers hosted on Azure assume AWS roles as their managed identity
   Scenario: A server hosted on Azure mints a stack's Google Cloud token as its own identity
     Given token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
     And a certificate signing request for a P-256 key is kept as "csr"
-    And a Gitea repository "web" with the files:
+    And a Git repository "web" with the files:
       | main.tf | resource "terraform_data" "this" {\n  input = "one"\n}\n |
     And the head of "main" of "web" is kept as "seed"
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A

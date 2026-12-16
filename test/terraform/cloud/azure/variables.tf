@@ -53,6 +53,12 @@ variable "image" {
   }
 }
 
+variable "coverage" {
+  description = "The image is an instrumented (-cover) build and the replicas write their coverage to the blob container: each replica gets a coverage volume the server writes its coverage to, and a sidecar that uploads it under coverage/<replica host name>/ when the replica stops. infraweave-lab sets it on a coverage run alone."
+  type        = bool
+  default     = false
+}
+
 variable "domain_name" {
   description = "The lab domain the platform answers at, server.public_url's host. It lies below dns_zone, where its verification and CNAME records are created, and Container Apps issues its managed certificate."
   type        = string

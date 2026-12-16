@@ -26,7 +26,7 @@ Feature: A long phase's OIDC federation token is refreshed in a Kubernetes Pod
     And the accountAdmin key is exchanged through A for token "h"
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "this" {\n  input = "one"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And 1 worker controller watch the controller namespaces

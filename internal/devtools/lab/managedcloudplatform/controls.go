@@ -367,7 +367,7 @@ func (e *environmentControls) setUp(ctx context.Context, cat *capabilityprofile.
 			return err
 		}
 	}
-	if e.github, err = newGitHubStandIn(ctx, controlsParkedURL); err != nil {
+	if e.github, err = newGitHubStandIn(ctx, controlsParkedURL, e.fakes.Clouds[e.name]); err != nil {
 		return err
 	}
 	key, err := appKey()
@@ -501,6 +501,9 @@ func (e *environmentControls) platform(cloudInputs []string) *Platform {
 	p.Onboarder = e.onboarder
 	p.Kube = &kubeStandIn{}
 	p.Externals = []External{githubRepository{getenv: e.getenv, client: e.cert.client(), api: e.github.server.URL}}
+	p.AppHooks = func(appID string, privateKey []byte) (githubapp.AppHooks, error) {
+		return githubapp.NewAppHooksAt(appID, privateKey, e.github.server.URL+"/") //nolint:wrapcheck // the teardown names the client
+	}
 	return p
 }
 

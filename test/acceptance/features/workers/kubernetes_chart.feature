@@ -35,7 +35,7 @@ Feature: The Kubernetes worker chart
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
     And the answer's id is the space "team"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "this" {\n  input = "one"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     When the worker chart is installed as "alpha" in "home" with the Managed pool "build" of capacity 1 in the space "team"

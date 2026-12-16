@@ -29,7 +29,7 @@ Feature: Runs read Google Cloud with a token their worker generates
     Given the installation registers an Entra application for Azure integrations
     And the release indexes serve the recorded fixtures
     And a certificate signing request for a P-256 key is kept as "csr"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "this" {\n  input = "one"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
 

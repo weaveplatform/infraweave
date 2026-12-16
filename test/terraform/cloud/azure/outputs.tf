@@ -84,7 +84,7 @@ locals {
   ]])
   authorization = concat(
     [for d in azurerm_role_definition.app : { kind = "Microsoft.Authorization/roleDefinitions", id = d.role_definition_resource_id }],
-    [for a in concat(values(azurerm_role_assignment.app), [azurerm_role_assignment.delegator, azurerm_role_assignment.caller]) :
+    [for a in concat(values(azurerm_role_assignment.app), [azurerm_role_assignment.delegator, azurerm_role_assignment.caller], azurerm_role_assignment.coverage) :
       { kind = "Microsoft.Authorization/roleAssignments", id = a.id }
     ],
   )

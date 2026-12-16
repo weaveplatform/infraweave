@@ -11,10 +11,10 @@ Feature: A run of a tracked repository
   Scenario: An account admin queues a run on the tracked commit, reads it and cancels it
     Given two infraweave servers, A and B, on one database
     And the accountAdmin key is exchanged through A for token "h"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
-    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"{prefix}Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"{space}"},"manageState":false}' through A
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"{prefix}Infra",{infra.source},"space":"{space}"},"manageState":false}' through A
     And it answers 201
     And token "h" eventually reads the stack "{prefix}infra" tracking the commit kept as "seed" through B
     And token "h" sends "POST /api/v1/stacks/{prefix}infra/tasks" with '{"command":"terraform output"}' through A

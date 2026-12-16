@@ -21,7 +21,7 @@ Feature: Worker plan sanitization
 
   @terraform @tofu @terragrunt @op:runTrigger @op:runTargetedReplan @op:runConfirm @case:success
   Scenario Outline: A real <vendor> plan uses <mode>, sanitizes again on replan and applies its raw saved plan
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | variable "secret" {\n  type = string\n  sensitive = true\n}\nresource "terraform_data" "secret" {\n  input = { private = var.secret, public = "visible-642" }\n}\nresource "terraform_data" "copy" {\n  input = nonsensitive(var.secret)\n}\noutput "proof" {\n  value = terraform_data.secret.output.public\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","labels":<labels>,"vendorConfig":{"<vendor>":{"useSmartSanitization":<smart>}}},"manageState":true}' through B
@@ -53,7 +53,7 @@ Feature: Worker plan sanitization
 
   @terraform @tofu @terragrunt @op:runTrigger @op:runConfirm @case:success
   Scenario Outline: Terragrunt uploads its selected units under <mode> with run-all <all>
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | root.hcl | locals {\n  owner = "infraweave"\n}\n |
       | live/terragrunt.hcl | include "root" {\n  path = find_in_parent_folders("root.hcl")\n}\n |
       | live/main.tf | variable "secret" {\n  type = string\n  sensitive = true\n}\nresource "terraform_data" "secret" {\n  input = { private = var.secret, public = "visible-642" }\n}\n |
@@ -80,7 +80,7 @@ Feature: Worker plan sanitization
 
   @terraform @op:runTrigger @case:failure
   Scenario: A sanitization failure fails planning without recording the original document
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "secret" {\n  input = "dummy-plan-secret-642"\n}\n |
       | .infraweave/workflow.yml | init: terraform init\nworkspaceSelect: terraform workspace select ${{ workspaceName }}\nworkspaceNew: terraform workspace new ${{ workspaceName }}\nplan: terraform plan -out=${{ planFileName }}\nshowState: terraform show -json\nshowPlan: >-\n  printf '%s' '{"format_version":"1.2","resource_changes":[{"address":"terraform_data.secret","mode":"managed","change":{"actions":["create"],"after":{"input":"dummy-plan-secret-642"},"after_sensitive":1}}]}'\ngetOutputs: terraform output -json\napply: terraform apply ${{ planFileName }}\ndestroy: terraform destroy\n |
     And the head of "main" of "infra" is kept as "seed"
@@ -93,7 +93,7 @@ Feature: Worker plan sanitization
 
   @terraform @op:runTrigger @case:failure
   Scenario: A permanent artifact declaration refusal fails planning without an original fallback
-    Given a Gitea repository "infra" with the files:
+    Given a Git repository "infra" with the files:
       | main.tf | resource "terraform_data" "secret" {\n  input = "dummy-plan-secret-642"\n}\n |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"terraform":{}}},"manageState":true}' through B

@@ -37,6 +37,7 @@ func cadenceCatalog(t *testing.T) *capabilityprofile.Catalog {
 	const environment = "managedCloudPlatform:\n  roots:\n" +
 		"    - {role: runner-services, path: test/terraform/local-docker-services}\n" +
 		"    - {role: hosting-deployment, path: test/terraform/cloud/aws}\n" +
+		"    - {role: run-sources, path: test/terraform/hosted-vcs-providers/github-run-sources}\n" +
 		"    - {role: worker-cluster, workerPoolCloud: aws, path: test/terraform/cloud/workers/aws/cluster}\n" +
 		"    - {role: worker-pool-deployment, workerPoolCloud: aws, path: test/terraform/cloud/workers/aws/deployment}\n" +
 		"    - {role: worker-cluster, workerPoolCloud: azure, path: test/terraform/cloud/workers/azure/cluster}\n" +

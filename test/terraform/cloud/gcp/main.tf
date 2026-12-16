@@ -50,8 +50,9 @@ locals {
   api_port   = 8080
   admin_port = 9090
 
-  config_dir  = "/etc/infraweave"
-  config_file = "infraweave.yaml"
+  config_dir   = "/etc/infraweave"
+  config_file  = "infraweave.yaml"
+  coverage_dir = "/coverage"
 }
 
 resource "google_project_service" "apis" {
@@ -409,11 +410,20 @@ resource "google_artifact_registry_repository" "ghcr" {
 # ref: internal/app/config/config.go Load
 locals {
   config_base = {
-    server = {
-      listen       = ":${local.api_port}"
-      admin_listen = ":${local.admin_port}"
-      public_url   = local.public_url
-    }
+    # With var.coverage, server.shutdown fits Cloud Run's ten seconds from
+    # SIGTERM to SIGKILL: a second's ready delay and up to four of drain
+    # leave the server time to write its counters and the coverage sidecar
+    # time to upload them.
+    server = merge(
+      {
+        listen       = ":${local.api_port}"
+        admin_listen = ":${local.admin_port}"
+        public_url   = local.public_url
+      },
+      {
+        for k, v in { shutdown = { ready_delay = "1s", timeout = "4s" } } : k => v if var.coverage
+      },
+    )
     database = {
       url      = "postgres://${urlencode(local.database_user)}@${google_sql_database_instance.platform.private_ip_address}:5432/${google_sql_database.infraweave.name}?sslmode=require"
       iam_auth = "gcp"
@@ -523,11 +533,32 @@ resource "google_cloud_run_v2_service" "platform" {
     }
 
     containers {
+      # With var.coverage, the run's collection names the server container
+      # among two.
+      name  = var.coverage ? "infraweave" : null
       image = local.image
       args  = ["--config", "${local.config_dir}/${local.config_file}"]
 
       ports {
         container_port = local.api_port
+      }
+
+      # The run's collection changes COVERAGE_GENERATION to replace the
+      # revision, since Cloud Run has no restart.
+      dynamic "env" {
+        for_each = var.coverage ? { COVERAGE_GENERATION = var.coverage_generation, GOCOVERDIR = local.coverage_dir } : {}
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+
+      dynamic "volume_mounts" {
+        for_each = var.coverage ? ["coverage"] : []
+        content {
+          name       = volume_mounts.value
+          mount_path = local.coverage_dir
+        }
       }
 
       resources {
@@ -579,6 +610,53 @@ resource "google_cloud_run_v2_service" "platform" {
       }
     }
 
+    # With var.coverage, the sidecar that uploads the server's coverage to
+    # the bucket under coverage/<instance host name>/ as the service
+    # account. Cloud Run signals every container at once and kills them
+    # ten seconds later, so it waits six seconds for the counters, the
+    # server's shortened shutdown and its exit, and uploads in the rest.
+    # It declares no port: only the server container may.
+    dynamic "containers" {
+      for_each = var.coverage ? ["coverage"] : []
+      content {
+        name    = containers.value
+        image   = local.image
+        command = ["/usr/local/bin/infraweave-coverflush"]
+        args = [
+          "upload", "--dir", local.coverage_dir, "--driver", "gcs", "--bucket", google_storage_bucket.objectstore.name,
+          "--prefix", "coverage", "--wait", "6s",
+        ]
+
+        # CPU stays allocated, as the server's does, so the upload after
+        # SIGTERM is never throttled.
+        resources {
+          cpu_idle = false
+          limits = {
+            cpu    = "1"
+            memory = "512Mi"
+          }
+        }
+
+        volume_mounts {
+          name       = "coverage"
+          mount_path = local.coverage_dir
+        }
+      }
+    }
+
+    # The coverage volume lives in the instance's memory and goes with
+    # it; 64Mi holds every meta and counters file the server writes.
+    dynamic "volumes" {
+      for_each = var.coverage ? ["coverage"] : []
+      content {
+        name = volumes.value
+        empty_dir {
+          medium     = "MEMORY"
+          size_limit = "64Mi"
+        }
+      }
+    }
+
     volumes {
       name = "config"
       secret {
@@ -591,6 +669,21 @@ resource "google_cloud_run_v2_service" "platform" {
         }
       }
     }
+  }
+
+  # A coverage run's collection replaces the revision through gcloud,
+  # which sets COVERAGE_GENERATION and stamps client and client_version,
+  # so the plan stays clean after it. Env entries form a set, which
+  # ignore_changes cannot index, so it names the server container's whole
+  # env: only var.coverage gives the container any, and they change only
+  # with var.coverage, which a deployment keeps for its life. Without
+  # var.coverage the service has no env entry or client to ignore.
+  lifecycle {
+    ignore_changes = [
+      client,
+      client_version,
+      template[0].containers[0].env,
+    ]
   }
 
   # The first revision starts with every grant in place, or its startup

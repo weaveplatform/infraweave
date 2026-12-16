@@ -1,5 +1,5 @@
 {
-  "schema": 4,
+  "schema": 5,
   "owner": "iw-lab-00000000000000000000000000000000",
   "capabilityProfile": "aws/cross-cloud-workers",
   "services": {
@@ -65,5 +65,11 @@
       "admin": "/lab/run/onboarding/admin.json"
     },
     "privateWorkers": 12
+  },
+  "sources": {
+    "provider": "github",
+    "organization": "lab-org",
+    "name": "infraweave-lab-iw-lab-00000000000000000000000000000000-sources",
+    "url": "https://github.com/lab-org/infraweave-lab-iw-lab-00000000000000000000000000000000-sources.git"
   }
 }

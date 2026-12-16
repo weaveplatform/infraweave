@@ -16,7 +16,7 @@ Feature: Dependant runs queue with their upstream's
     And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Chain workers","space":"legacy","certificateSigningRequest":"{chaincsr}"}' through A
     And it answers 201
     And the answer's id names "chainpool"
-    And a Gitea repository "infra" with the files:
+    And a Git repository "infra" with the files:
       | main.tf | terraform {} |
     And the head of "main" of "infra" is kept as "seed"
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{chainpool}"},"manageState":false}' through A
