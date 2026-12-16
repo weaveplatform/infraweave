@@ -110,6 +110,7 @@ func newControls(t *testing.T) (*Controls, *controlsRunner) {
 // The controls pass on the fake provider, record every control of the
 // environment passed and leave nothing behind on any cloud.
 func TestUnitACloudRunAppliesVerifiesAndLeavesNothing(t *testing.T) {
+	refusedOnWindows(t)
 	c, runner := newControls(t)
 	var fakes Fakes
 	c.Break = func(_ string, f Fakes) { fakes = f }
@@ -145,6 +146,7 @@ func TestUnitACloudRunAppliesVerifiesAndLeavesNothing(t *testing.T) {
 // controls naming it, records every later control as not run, and the
 // controls still write their record.
 func TestUnitControlsFailNamingTheFirstFailedControl(t *testing.T) {
+	refusedOnWindows(t)
 	persistently := func(p *fake.Provider, method string) {
 		for range 1000 {
 			p.Unavailable(method)
