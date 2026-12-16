@@ -130,6 +130,9 @@ func TestUnitLabResourcesListsEveryOwnerAndPages(t *testing.T) {
 			map[string]any{"Tags": []map[string]string{{"Key": journal.OwnerLabel, "Value": other}}}),
 		answer("iam list-open-id-connect-provider-tags --open-id-connect-provider-arn arn:aws:iam::210987654321:oidc-provider/token.actions", map[string]any{"Tags": []any{}}),
 		refuse("iam list-open-id-connect-provider-tags --open-id-connect-provider-arn arn:aws:iam::210987654321:oidc-provider/vanished", "An error occurred (NoSuchEntity)"),
+		answer("iam list-role-policies --role-name iw-workers-server", map[string]any{"PolicyNames": []string{
+			"entra-web-identity", "gcp-web-identity", reapOwner, "iw-lab-", "iw-lab-UPPER", "server",
+		}}),
 	)
 	got, err := p.LabResources(t.Context(), labIDs)
 	if err != nil {
@@ -141,6 +144,7 @@ func TestUnitLabResourcesListsEveryOwnerAndPages(t *testing.T) {
 		{Kind: "ec2:vpc", ID: arn("ec2", "vpc/vpc-2"), Scope: "eu-west-1", Owner: other},
 		{Kind: "iam:role", ID: "arn:aws:iam::210987654321:role/infraweave-workers/iwlab-task", Scope: "global", Owner: reapOwner},
 		{Kind: "iam:oidc-provider", ID: "arn:aws:iam::210987654321:oidc-provider/fed.lab.example.com", Scope: "global", Owner: other},
+		{Kind: aws.KindRolePolicy, ID: aws.ServerRole + ":" + reapOwner, Scope: "global", Owner: reapOwner},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("LabResources = %+v\nwant %+v", got, want)
@@ -158,6 +162,7 @@ func TestUnitLabResourcesDropsWhatTheServiceSaysIsGone(t *testing.T) {
 		answer("ecs describe-clusters --clusters "+live, map[string]any{"clusters": []any{map[string]string{"status": "ACTIVE"}}}),
 		answer("iam list-roles", map[string]any{"Roles": []any{}}),
 		answer("iam list-open-id-connect-providers", map[string]any{"OpenIDConnectProviderList": []any{}}),
+		refuse("iam list-role-policies --role-name iw-workers-server", "An error occurred (NoSuchEntity)"),
 	)
 	got, err := p.LabResources(t.Context(), labIDs)
 	if err != nil || len(got) != 1 || got[0].ID != live {
@@ -171,6 +176,7 @@ func TestUnitLabResourcesReportsWhatItCannotRead(t *testing.T) {
 	describe := answer("ecs describe-clusters", map[string]any{"clusters": []any{map[string]string{"status": "ACTIVE"}}})
 	roles := answer("iam list-roles", map[string]any{"Roles": []any{map[string]string{"RoleName": "iwlab-task", "Arn": "arn:aws:iam::210987654321:role/x"}}})
 	noRoles := answer("iam list-roles", map[string]any{"Roles": []any{}})
+	noProviders := answer("iam list-open-id-connect-providers", map[string]any{"OpenIDConnectProviderList": []any{}})
 	providers := answer(
 		"iam list-open-id-connect-providers",
 		map[string]any{"OpenIDConnectProviderList": []any{map[string]string{"Arn": "arn:aws:iam::210987654321:oidc-provider/x"}}},
@@ -189,6 +195,7 @@ func TestUnitLabResourcesReportsWhatItCannotRead(t *testing.T) {
 		{"a role's tags are refused", []providertest.Rule{search, describe, roles, refuse("iam list-role-tags", "AccessDenied")}},
 		{"the provider listing is refused", []providertest.Rule{search, describe, noRoles, refuse("iam list-open-id-connect-providers", "AccessDenied")}},
 		{"a provider's tags are refused", []providertest.Rule{search, describe, noRoles, providers, refuse("iam list-open-id-connect-provider-tags", "AccessDenied")}},
+		{"the server role's policies are refused", []providertest.Rule{search, describe, noRoles, noProviders, refuse("iam list-role-policies", "AccessDenied")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -208,7 +215,7 @@ func TestUnitDeletionOrderIsTheFixedOrderOfEveryKind(t *testing.T) {
 		"elasticloadbalancing:listener-rule", "elasticloadbalancing:listener", "elasticloadbalancing:loadbalancer", "elasticloadbalancing:targetgroup",
 		"rds:db", "rds:subgrp", "rds:pg",
 		"ec2:vpc-endpoint", "ec2:natgateway", "ec2:elastic-ip", "ec2:network-interface", "ec2:security-group", "ec2:subnet", "ec2:route-table", "ec2:internet-gateway", "ec2:vpc",
-		"secretsmanager:secret", "logs:log-group", "acm:certificate", "kms:key", "s3:bucket", "iam:role", "route53:record",
+		"secretsmanager:secret", "logs:log-group", "acm:certificate", "kms:key", "s3:bucket", "iam:role-policy", "iam:role", "route53:record",
 		"iam:oidc-provider", "ssm:parameter",
 	}
 	got := p.DeletionOrder()
@@ -312,6 +319,7 @@ func TestUnitDeleteRunsEachKindsCommands(t *testing.T) {
 		{"acm:certificate", arn("acm", "certificate/c-1"), []string{"acm delete-certificate --certificate-arn " + arn("acm", "certificate/c-1")}},
 		{"kms:key", arn("kms", "key/1234"), []string{"kms schedule-key-deletion --key-id 1234 --pending-window-in-days 7"}},
 		{"s3:bucket", "arn:aws:s3:::iwlab-objects", []string{"s3api list-object-versions --bucket iwlab-objects --max-items 1000", "s3api delete-bucket --bucket iwlab-objects"}},
+		{aws.KindRolePolicy, aws.ServerRole + ":" + reapOwner, []string{"iam delete-role-policy --role-name iw-workers-server --policy-name " + reapOwner}},
 		{"iam:role", "arn:aws:iam::210987654321:role/infraweave-workers/iwlab-task", []string{
 			"iam list-attached-role-policies --role-name iwlab-task", "iam detach-role-policy --role-name iwlab-task --policy-arn arn:aws:iam::aws:policy/Example",
 			"iam list-role-policies --role-name iwlab-task", "iam delete-role-policy --role-name iwlab-task --policy-name inline", "iam delete-role --role-name iwlab-task",
@@ -966,6 +974,9 @@ func TestUnitTheReaperNeverDeletesAFederationKindWithoutTheOwnerTag(t *testing.T
 		}
 		granted := map[string]bool{}
 		for _, s := range statements {
+			if slices.Equal(s.resources, []string{serverRoleResource}) {
+				continue
+			}
 			for action, resource := range deletes {
 				if !slices.ContainsFunc(s.actions, func(a string) bool { return grants(a, action) }) {
 					continue

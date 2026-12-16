@@ -51,3 +51,14 @@ variable "run_state_role_arn" {
     error_message = "run_state_role_arn must be an IAM role ARN."
   }
 }
+
+variable "server_role_arn" {
+  description = "workers-identity/aws's server_role.arn: the one role whose runs' inline policies the reaper may list and delete. Null grants nothing on it."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.server_role_arn == null || can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$", var.server_role_arn))
+    error_message = "server_role_arn must be an IAM role ARN."
+  }
+}

@@ -32,10 +32,40 @@ output "azure_role_arns" {
 }
 
 # The account's outbound identity federation issuer: the issuer of the
-# Entra federated credentials and AWS_IAM_ROLE pools that trust the
-# AWS-hosted roles, null while the federation is off.
+# Entra federated credentials, Google Cloud providers and AWS_IAM_ROLE
+# pools that trust the AWS-hosted roles.
 output "web_identity_issuer" {
-  value = one(aws_iam_outbound_web_identity_federation.this[*].issuer_identifier)
+  value = aws_iam_outbound_web_identity_federation.this.issuer_identifier
+}
+
+# The role every aws hosting deployment's server runs as: the hosting
+# root's task_role_name, workers-identity/azure's aws_roles.server and
+# workers-identity/gcp's aws_server_role_arn.
+output "server_role" {
+  value = {
+    name = aws_iam_role.server.name
+    arn  = aws_iam_role.server.arn
+  }
+}
+
+# The serverIdentity and serverTrust keys of WORKERS_AWS_INPUTS, spelled as
+# the inputs file takes them, which the maintainer pastes unchanged. A role
+# that azure_managed_identities or gcp_service_accounts does not yet name
+# under server is null until the pass that names it.
+output "server_inputs" {
+  value = {
+    serverIdentity = {
+      roleName = aws_iam_role.server.name
+      roleArn  = aws_iam_role.server.arn
+    }
+    serverTrust = {
+      roleArns = {
+        azure = try(aws_iam_role.azure["server"].arn, null)
+        gcp   = try(aws_iam_role.gcp["server"].arn, null)
+      }
+      webIdentityIssuer = aws_iam_outbound_web_identity_federation.this.issuer_identifier
+    }
+  }
 }
 
 # The account's GitHub OIDC provider, which this root owns: objectstore/aws

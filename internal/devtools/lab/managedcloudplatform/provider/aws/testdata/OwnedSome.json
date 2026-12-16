@@ -3,7 +3,10 @@
   {"cli": "aws", "match": ["resourcegroupstaggingapi get-resources", "Key=io.infraweave.lab.owner --max-items"], "stdout": "{\"ResourceTagMappingList\": [{\"ResourceARN\": \"arn:aws:ecs:eu-west-1:210987654321:cluster/iw-lab-contract-cluster\", \"Tags\": [{\"Key\": \"io.infraweave.lab.owner\", \"Value\": \"iw-lab-contract-owner\"}]}, {\"ResourceARN\": \"arn:aws:ssm:eu-west-1:210987654321:parameter/iw-lab-contract-owner/federation/token\", \"Tags\": [{\"Key\": \"io.infraweave.lab.owner\", \"Value\": \"iw-lab-contract-owner\"}]}, {\"ResourceARN\": \"arn:aws:ec2:eu-west-1:210987654321:vpc/vpc-0a1b2c\", \"Tags\": [{\"Key\": \"io.infraweave.lab.owner\", \"Value\": \"iw-lab-contract-other\"}]}]}"},
   {"cli": "aws", "match": ["iam list-roles"], "stdout": "{\"Roles\": []}"},
   {"cli": "aws", "match": ["iam list-open-id-connect-providers"], "stdout": "{\"OpenIDConnectProviderList\": [{\"Arn\": \"arn:aws:iam::210987654321:oidc-provider/contract.example.test\"}, {\"Arn\": \"arn:aws:iam::210987654321:oidc-provider/token.actions.githubusercontent.com\"}]}"},
+  {"cli": "aws", "match": ["iam list-role-policies --role-name iw-workers-server"], "stdout": "{\"PolicyNames\": [\"entra-web-identity\"]}"},
   {"cli": "aws", "match": ["iam list-open-id-connect-provider-tags", "oidc-provider/contract.example.test"], "stdout": "{\"Tags\": [{\"Key\": \"io.infraweave.lab.owner\", \"Value\": \"iw-lab-contract-other\"}]}"},
   {"cli": "aws", "match": ["iam list-open-id-connect-provider-tags", "oidc-provider/token.actions.githubusercontent.com"], "stdout": "{\"Tags\": []}"},
   {"cli": "aws", "match": ["ecs describe-clusters"], "stdout": "{\"clusters\": [{\"status\": \"ACTIVE\"}]}"}
+,
+  {"cli": "aws", "match": ["iam get-role-policy --role-name iw-workers-server"], "exit": 254, "stderr": "An error occurred (NoSuchEntity)"}
 ]

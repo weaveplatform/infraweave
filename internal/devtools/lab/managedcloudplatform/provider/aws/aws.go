@@ -64,9 +64,14 @@ type Provider struct {
 }
 
 var (
-	_ provider.Provider = (*Provider)(nil)
-	_ provider.Reaper   = (*Provider)(nil)
+	_ provider.Provider   = (*Provider)(nil)
+	_ provider.Reaper     = (*Provider)(nil)
+	_ provider.Unlabelled = (*Provider)(nil)
 )
+
+// UnlabelledKinds are the inventory kinds the owner tag search cannot
+// list: a run's inline policy on the server role, which takes no tags.
+func (*Provider) UnlabelledKinds() []string { return []string{KindRolePolicy} }
 
 // New returns the aws provider running its commands through cli. The web
 // identity token file is kept in credentialsDirectory.
@@ -288,8 +293,9 @@ func resource(region, owner string, tags map[string]string, arn string) provider
 }
 
 // Owned are the resources tagged with owner that their service still
-// reports, in the order the tag search lists them. The search is read a
-// page at a time.
+// reports, in the order the tag search lists them, then the owner's
+// records in the lab zone and its inline policy on ServerRole, which carry
+// no tags. The search is read a page at a time.
 func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner string) ([]provider.Resource, error) {
 	region := ids[RegionKey]
 	hits, err := p.search(ctx, region, "Key="+journal.OwnerLabel+",Values="+owner)
@@ -311,12 +317,28 @@ func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner st
 	if err != nil {
 		return nil, err
 	}
-	return append(found, records...), nil
+	found = append(found, records...)
+	policy := provider.Resource{Kind: KindRolePolicy, ID: ServerRole + ":" + owner, Scope: "global", Owner: owner}
+	if _, _, ok := serverPolicy(policy.ID); !ok {
+		return found, nil
+	}
+	here, err := p.policyPresent(ctx, ids, policy.ID)
+	if err != nil {
+		return nil, err
+	}
+	if here {
+		found = append(found, policy)
+	}
+	return found, nil
 }
 
-// Present reads r back from its own service by its ARN. A kind with no
-// readback is present: an unknown never counts as absent.
+// Present reads r back from its own service by its ARN, and a policy on
+// the server role by its role and name. A kind with no readback is
+// present: an unknown never counts as absent.
 func (p *Provider) Present(ctx context.Context, ids provider.Identifiers, r provider.Resource) (bool, error) {
+	if r.Kind == KindRolePolicy {
+		return p.policyPresent(ctx, ids, r.ID)
+	}
 	a, ok := parseARN(r.ID)
 	if !ok {
 		return true, nil
@@ -339,6 +361,21 @@ func (p *Provider) Present(ctx context.Context, ids provider.Identifiers, r prov
 		return false, fmt.Errorf("%w: aws %s %s readback answered an incomplete document", provider.ErrUnavailable, service, kind)
 	}
 	return !gone, nil
+}
+
+// policyPresent reads the run's policy id names on the server role back.
+// An ID of another role or of a name no run takes is present.
+func (p *Provider) policyPresent(ctx context.Context, ids provider.Identifiers, id string) (bool, error) {
+	role, policy, ok := serverPolicy(id)
+	if !ok {
+		return true, nil
+	}
+	var body json.RawMessage
+	found, err := p.read(ctx, &body, ids[RegionKey], []string{"NoSuchEntity"}, "iam", "get-role-policy", "--role-name", role, "--policy-name", policy)
+	if err != nil {
+		return false, fmt.Errorf("%w: aws iam role-policy readback was refused or answered malformed JSON", provider.ErrUnavailable)
+	}
+	return found, nil
 }
 
 // arnParts is an ARN split into the fields a command needs.

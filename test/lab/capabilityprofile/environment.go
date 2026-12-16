@@ -65,10 +65,14 @@ const (
 	PrerequisiteGitHubApp = "github-app"
 	// PrerequisiteGitLabToken is the token of the hosted GitLab group.
 	PrerequisiteGitLabToken = "gitlab-token"
+	// PrerequisiteServerCloudTrust is the hosting environment's stable
+	// server identity and the trust the other two clouds give it, which
+	// the three clouds' inputs name.
+	PrerequisiteServerCloudTrust = "server-cloud-trust"
 )
 
 // Prerequisites are the names a prerequisite may take.
-var Prerequisites = []string{PrerequisiteGitHubApp, PrerequisiteGitLabToken}
+var Prerequisites = []string{PrerequisiteGitHubApp, PrerequisiteGitLabToken, PrerequisiteServerCloudTrust}
 
 // RootRole is what a Terraform root provisions.
 type RootRole string

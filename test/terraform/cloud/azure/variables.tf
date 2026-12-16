@@ -149,3 +149,52 @@ variable "register_resource_providers" {
   type        = bool
   default     = true
 }
+
+variable "cloud_identity" {
+  description = "The server's cloud.aws, cloud.azure and cloud.gcp settings: how it signs in to each cloud as its own identity, holding no key or client secret. infraweave-lab composes them from the three clouds' workers-identity inputs. Each null section, and each null field, is left out of the configuration."
+  type = object({
+    aws = optional(object({
+      identity = string
+      role_arn = optional(string)
+      audience = optional(string)
+    }))
+    azure = optional(object({
+      identity  = string
+      tenant_id = string
+      client_id = string
+    }))
+    gcp = optional(object({
+      identity                   = string
+      project                    = string
+      workload_identity_provider = optional(string)
+      service_account            = optional(string)
+      audience                   = optional(string)
+    }))
+  })
+  default = {}
+
+  validation {
+    condition = alltrue([
+      var.cloud_identity.aws == null || contains(["default", "gcp", "azure"], try(var.cloud_identity.aws.identity, "")),
+      var.cloud_identity.azure == null || contains(["default", "gcp", "aws"], try(var.cloud_identity.azure.identity, "")),
+      var.cloud_identity.gcp == null || contains(["default", "aws", "azure"], try(var.cloud_identity.gcp.identity, "")),
+    ])
+    error_message = "cloud_identity's identity is default, or a hosting cloud the server signs in from: aws gcp or azure, azure gcp or aws, gcp aws or azure."
+  }
+
+  validation {
+    condition     = try(var.cloud_identity.aws.role_arn, null) == null || can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$", var.cloud_identity.aws.role_arn))
+    error_message = "cloud_identity.aws.role_arn must be an IAM role ARN."
+  }
+}
+
+variable "identity_id" {
+  description = "workers-identity/azure's server_identity.id: the stable user-assigned identity the server runs as, which the other clouds' trust names. This run's role assignments to it are scoped to the run's resources. Null creates an identity for the run."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.identity_id == null || can(regex("^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft.ManagedIdentity/userAssignedIdentities/[^/]+$", var.identity_id))
+    error_message = "identity_id must be a user-assigned identity's resource ID."
+  }
+}

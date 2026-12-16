@@ -109,6 +109,7 @@ leaves both out.
 | `dns_managed_zone` | `null` | a Cloud DNS zone in the project holding `domain_name`, `dns/gcp`'s `dns_managed_zone`; null leaves both A records to you |
 | `operator_keys` | `[]` | `auth.operator.keys`: `{id, secret_sha256}` |
 | `service_accounts` | `null` | `{platform}`, an email, `workers-identity/gcp`'s `platform_service_accounts`, when its CI service account applies the root; it holds one run's platform at a time. Null makes the account here |
+| `cloud_identity` | `{}` | `{aws, azure, gcp}`, each optional, written as the server's `cloud` section with null fields left out; on gcp the run sets `cloud.gcp.identity` `default` with the project, `cloud.aws.identity` `gcp` with `workers-identity/aws`'s `infraweave-gcp-server` role, and `cloud.azure.identity` `gcp` with the operator application's client ID. The platform service account is the server's stable identity |
 | `network` | `null` | `{network, subnetwork}`, `workers-identity/gcp`'s `platform_network`: a network that outlives the root, behind a private services peering. Cloud Run keeps a deleted service's egress addresses reserved in its subnet for one to two hours, so a lab run passes it for its cleanup to finish. Null makes a network here |
 | `subnet_cidr` | `10.20.0.0/24` | the Direct VPC egress subnet, `/26` or larger, when `network` is null |
 | `database_tier` | `db-custom-1-3840` | the Cloud SQL machine type |

@@ -139,7 +139,7 @@ func (p *Platform) Up(ctx context.Context, r testinfrastructure.Run) (journal.De
 	stopRefresh := e.KeepFresh(ctx)
 	defer stopRefresh()
 
-	h, err := p.host(ctx, r, e, clouds[env.Name], rel)
+	h, err := p.host(ctx, r, e, clouds, rel)
 	if err != nil {
 		return *j.Value(), fmt.Errorf("%w: %w", ErrUp, err)
 	}

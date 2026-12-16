@@ -69,9 +69,9 @@ const githubIssuer = "token.actions.githubusercontent.com"
 var workflowRefMember = regexp.MustCompile(`principalSet://[^"]*/attribute\.workflow_ref/`)
 
 // trustSource is a root's .tf files: their text, joined, their variables'
-// defaults, their workload identity providers' evaluated conditions, and
-// how many of the text's StringLike are an IAM condition block's test on a
-// literal key outside GitHub's token, such as s3:prefix.
+// defaults, their GitHub workload identity providers' evaluated
+// conditions, and how many of the text's StringLike are an IAM condition
+// block's test on a literal key outside GitHub's token, such as s3:prefix.
 type trustSource struct {
 	text            string
 	variables       map[string]cty.Value
@@ -112,7 +112,7 @@ func readTrust(files map[string][]byte) (trustSource, error) {
 				for _, a := range b.Body.Attributes {
 					locals = append(locals, a)
 				}
-			case b.Type == "resource" && len(b.Labels) == 2 && b.Labels[0] == "google_iam_workload_identity_pool_provider":
+			case b.Type == "resource" && len(b.Labels) == 2 && b.Labels[0] == "google_iam_workload_identity_pool_provider" && trustsGitHub(b.Body):
 				if a, ok := b.Body.Attributes["attribute_condition"]; ok {
 					conditions = append(conditions, a)
 				}
@@ -149,6 +149,22 @@ func readTrust(files map[string][]byte) (trustSource, error) {
 		src.conditions = append(src.conditions, v.AsString())
 	}
 	return src, nil
+}
+
+// trustsGitHub is whether a workload identity provider's oidc block names
+// GitHub's issuer as a literal. A provider of another issuer, such as one
+// that admits a hosted server's identity, holds no GitHub condition.
+func trustsGitHub(provider *hclsyntax.Body) bool {
+	for _, b := range provider.Blocks {
+		if b.Type != "oidc" {
+			continue
+		}
+		if a, ok := b.Body.Attributes["issuer_uri"]; ok {
+			v, d := a.Expr.Value(nil)
+			return !d.HasErrors() && v.Type() == cty.String && v.AsString() == "https://"+githubIssuer
+		}
+	}
+	return false
 }
 
 func (s trustSource) stringVariable(name string) (string, bool) {

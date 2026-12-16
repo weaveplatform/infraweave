@@ -63,6 +63,28 @@ and their secrets come from [bootstrap](bootstrap.md). Everything
 [`cross-cloud-workers`](cross-cloud-workers.md#provisioned-test-infrastructure-and-prerequisites)
 needs applies. No cloud is optional.
 
+### Server identities
+
+The server on each hosting environment runs as one identity that outlives
+every run: on `aws` the role `iw-workers-server`, on `azure` the
+user-assigned identity `infraweave-lab-server`, on `gcp` the platform
+service account. The cloud run writes its `cloud` section from the three
+clouds' `serverIdentity` and `serverTrust` inputs, so it signs in to the
+other two with no key or client secret:
+
+| Server on | `cloud.aws` | `cloud.azure` | `cloud.gcp` |
+|---|---|---|---|
+| `aws` | `identity: default` | `identity: aws`, the dedicated tenant, the operator application's client ID | `identity: aws`, the dedicated project, `server_providers.aws`, the platform service account |
+| `azure` | `identity: azure`, the `infraweave-azure-server` role, `audience` the operator application's client ID | `identity: default`, the dedicated tenant, `client_id` the server identity's client ID | `identity: azure`, the dedicated project, `server_providers.azure`, the platform service account, `audience` the operator application's client ID |
+| `gcp` | `identity: gcp`, the `infraweave-gcp-server` role | `identity: gcp`, the dedicated tenant, the operator application's client ID | `identity: default`, the dedicated project |
+
+On `azure` the server identity owns the applications integrations
+register, through Microsoft Graph's `Application.ReadWrite.OwnedBy`; on
+`aws` and `gcp` the operator application does. The `server-cloud-trust`
+prerequisite fails preflight, naming the missing input and the
+maintainer step that supplies it, when any value of the hosting
+environment's row is absent.
+
 ### Relying parties on `aws`
 
 [`test/terraform/cloud/credential-federation/aws`](../../test/terraform/cloud/credential-federation/aws/README.md)

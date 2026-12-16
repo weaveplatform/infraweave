@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/github"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/inputs"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"
 )
@@ -18,6 +19,22 @@ import (
 // starts, which preflight checks through the run's environment.
 type Prerequisite interface {
 	Check(ctx context.Context, getenv func(string) string) error
+}
+
+// RunPrerequisite is a Prerequisite that reads the run as well: its
+// hosting environment and the inputs preflight read. Preflight checks one
+// through CheckRun.
+type RunPrerequisite interface {
+	Prerequisite
+	CheckRun(ctx context.Context, run PrerequisiteRun) error
+}
+
+// PrerequisiteRun is what a RunPrerequisite reads of the run.
+type PrerequisiteRun struct {
+	Getenv             func(string) string
+	HostingEnvironment string
+	// Inputs are the worker pool clouds' inputs whose files passed.
+	Inputs inputs.Clouds
 }
 
 // ErrPrerequisite is returned for a prerequisite a run lacks.
@@ -39,8 +56,9 @@ const prerequisiteBound = 30 * time.Second
 // may name, under that name.
 func Registered() map[string]Prerequisite {
 	return map[string]Prerequisite{
-		capabilityprofile.PrerequisiteGitHubApp:   GitHubApp{},
-		capabilityprofile.PrerequisiteGitLabToken: GitLabToken{},
+		capabilityprofile.PrerequisiteGitHubApp:        GitHubApp{},
+		capabilityprofile.PrerequisiteGitLabToken:      GitLabToken{},
+		capabilityprofile.PrerequisiteServerCloudTrust: ServerCloudTrust{},
 	}
 }
 
@@ -154,4 +172,32 @@ func scrubbed(err error) string {
 		return u.Op
 	}
 	return "invalid request"
+}
+
+// ServerCloudTrust is the hosting environment's stable server identity
+// and the trust the other two clouds give it: every value of the hosting
+// environment's server row, which inputs.Clouds.Server composes from the
+// three clouds' inputs. It fails naming each missing key and the
+// maintainer step that supplies it, before anything is provisioned.
+type ServerCloudTrust struct{}
+
+// Check refuses: the trust is in the run's inputs, which only CheckRun
+// reads.
+func (ServerCloudTrust) Check(context.Context, func(string) string) error {
+	return fmt.Errorf("%w: the server's cloud trust is read from the run's inputs", ErrPrerequisite)
+}
+
+// CheckRun checks that the inputs hold every value of the hosting
+// environment's server row.
+func (ServerCloudTrust) CheckRun(_ context.Context, run PrerequisiteRun) error {
+	missing, err := run.Inputs.Missing(run.HostingEnvironment)
+	if err != nil {
+		return fmt.Errorf("%w: the server's cloud trust: %w", ErrPrerequisite, err)
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("%w: the server's cloud trust: the inputs lack %s; add each cloud's serverIdentity and serverTrust "+
+			"from `terraform output -json server_inputs` of its workers-identity root, as docs/testing/bootstrap.md describes",
+			ErrPrerequisite, strings.Join(missing, ", "))
+	}
+	return nil
 }

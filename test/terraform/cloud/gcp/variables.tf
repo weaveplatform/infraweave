@@ -137,18 +137,40 @@ variable "service_accounts" {
 }
 
 variable "cloud_identity" {
-  description = "The clouds the server signs in to as its service account: aws_role_arn, workers-identity/aws's gcp_role_arns entry for the server, becomes cloud.aws with identity gcp; azure, the tenant and client ID of the Entra application workers-identity/azure gives a federated credential, becomes cloud.azure with identity gcp. Each null leaves that cloud unconfigured."
+  description = "The server's cloud.aws, cloud.azure and cloud.gcp settings: how it signs in to each cloud as its own identity, holding no key or client secret. infraweave-lab composes them from the three clouds' workers-identity inputs. Each null section, and each null field, is left out of the configuration."
   type = object({
-    aws_role_arn = optional(string)
+    aws = optional(object({
+      identity = string
+      role_arn = optional(string)
+      audience = optional(string)
+    }))
     azure = optional(object({
+      identity  = string
       tenant_id = string
       client_id = string
+    }))
+    gcp = optional(object({
+      identity                   = string
+      project                    = string
+      workload_identity_provider = optional(string)
+      service_account            = optional(string)
+      audience                   = optional(string)
     }))
   })
   default = {}
 
   validation {
-    condition     = var.cloud_identity.aws_role_arn == null || can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$", var.cloud_identity.aws_role_arn))
-    error_message = "cloud_identity.aws_role_arn must be an IAM role ARN."
+    condition = alltrue([
+      var.cloud_identity.aws == null || contains(["default", "gcp", "azure"], try(var.cloud_identity.aws.identity, "")),
+      var.cloud_identity.azure == null || contains(["default", "gcp", "aws"], try(var.cloud_identity.azure.identity, "")),
+      var.cloud_identity.gcp == null || contains(["default", "aws", "azure"], try(var.cloud_identity.gcp.identity, "")),
+    ])
+    error_message = "cloud_identity's identity is default, or a hosting cloud the server signs in from: aws gcp or azure, azure gcp or aws, gcp aws or azure."
+  }
+
+  validation {
+    condition     = try(var.cloud_identity.aws.role_arn, null) == null || can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$", var.cloud_identity.aws.role_arn))
+    error_message = "cloud_identity.aws.role_arn must be an IAM role ARN."
   }
 }
+

@@ -299,6 +299,20 @@ data "aws_iam_policy_document" "records" {
   }
 }
 
+# workers-identity/aws's server role outlives every run and carries no
+# owner tag, so DeleteOwnedRoles never reaches it: a run's grants on it
+# are an inline policy named for the run's owner, which the reaper lists
+# and deletes on this one role and no other.
+data "aws_iam_policy_document" "server_role" {
+  count = var.server_role_arn == null ? 0 : 1
+
+  statement {
+    sid       = "DeleteRunPoliciesOnTheServerRole"
+    actions   = ["iam:ListRolePolicies", "iam:DeleteRolePolicy"]
+    resources = [var.server_role_arn]
+  }
+}
+
 data "aws_iam_policy_document" "run_state" {
   statement {
     sid       = "AssumeRunState"
@@ -308,13 +322,15 @@ data "aws_iam_policy_document" "run_state" {
 }
 
 locals {
-  policies = {
+  policies = merge({
     inventory = data.aws_iam_policy_document.inventory.json
     delete    = data.aws_iam_policy_document.delete.json
     buckets   = data.aws_iam_policy_document.buckets.json
     records   = data.aws_iam_policy_document.records.json
     run_state = data.aws_iam_policy_document.run_state.json
-  }
+    }, {
+    for d in data.aws_iam_policy_document.server_role : "server_role" => d.json
+  })
 }
 
 resource "aws_iam_role_policy" "reaper" {

@@ -72,6 +72,61 @@ variable "platform_subnet_cidr" {
   }
 }
 
+variable "aws_web_identity_issuer" {
+  description = "The AWS account's outbound identity federation issuer, https://<id>.tokens.sts.global.api.aws: workers-identity/aws's web_identity_issuer. With aws_server_role_arn, creates the servers pool's aws provider."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.aws_web_identity_issuer == null || can(regex("^https://[a-z0-9-]+\\.tokens\\.sts\\.global\\.api\\.aws$", var.aws_web_identity_issuer))
+    error_message = "aws_web_identity_issuer must be an AWS outbound identity federation issuer."
+  }
+}
+
+variable "aws_server_role_arn" {
+  description = "The role every aws hosting deployment's server runs as: workers-identity/aws's server_role.arn. Its ARN is the only subject the aws provider admits."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.aws_server_role_arn == null || can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$", var.aws_server_role_arn))
+    error_message = "aws_server_role_arn must be an IAM role ARN."
+  }
+}
+
+variable "azure_tenant_id" {
+  description = "The Entra tenant of the server identity, whose v2.0 issuer the servers pool's azure provider trusts. With azure_operator_application_client_id and azure_server_principal_id, creates that provider."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.azure_tenant_id == null || can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.azure_tenant_id))
+    error_message = "azure_tenant_id must be a lowercase GUID."
+  }
+}
+
+variable "azure_operator_application_client_id" {
+  description = "The client ID of the Entra operator application, the audience of the server identity's tokens and the azure provider's one allowed audience: workers-identity/azure's server_inputs.serverTrust.operatorApplicationClientId."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.azure_operator_application_client_id == null || can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.azure_operator_application_client_id))
+    error_message = "azure_operator_application_client_id must be a lowercase GUID."
+  }
+}
+
+variable "azure_server_principal_id" {
+  description = "The principal ID of the identity every azure hosting deployment's server runs as: workers-identity/azure's server_identity.principal_id. It is the only subject the azure provider admits."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.azure_server_principal_id == null || can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.azure_server_principal_id))
+    error_message = "azure_server_principal_id must be a lowercase GUID."
+  }
+}
+
 variable "federation_project_id" {
   description = "landing-zone/gcp's federation_project_id output: the project of the credential federation relying parties, where the service account administers workload identity pools, service accounts and buckets."
   type        = string

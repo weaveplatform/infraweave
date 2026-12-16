@@ -103,6 +103,8 @@ reach the data plane, so the download retries a refusal for two minutes.
 | `operator_keys` | no | `auth.operator.keys`: `{id, secret_sha256}` with a ULID and the lower-case hex SHA-256 of a secret that only the runner holds. Never use the acceptance harness's derived operator key on this public server |
 | `resource_group_name` | no | an existing group to build in, `workers-identity/azure`'s `platform_resource_group_name` when its CI identity applies the root; it holds one run's platform at a time. Null creates `<owner>-platform` |
 | `register_resource_providers` | no | `true`; `false` when `workers-identity/azure`'s CI identity applies the root, which registers them instead |
+| `identity_id` | no | `workers-identity/azure`'s `server_identity.id`: the stable user-assigned identity the app runs as, which the other clouds' trust names, in place of one the root creates. The run's role assignments name its principal, and `inventory` lists it as borrowed. Null creates an identity for the run |
+| `cloud_identity` | no | `{aws, azure, gcp}`, each optional, written as the server's `cloud` section with null fields left out; on azure the run sets `cloud.azure.identity` `default` with the identity's client ID, `cloud.aws.identity` `azure` with `workers-identity/aws`'s `infraweave-azure-server` role, and `cloud.gcp.identity` `azure` with `workers-identity/gcp`'s `server_providers.azure` and platform service account |
 | `coverage` | no | `false`; a coverage run sets it, with the `-cover` server image as `image`. See [Coverage](#coverage) |
 | `location` | no | `uksouth` |
 | `vnet_cidr` | no | `10.72.0.0/16`, a /22 or larger |
@@ -118,8 +120,8 @@ the `api`, `operator`, `worker` and `state` endpoints, `ca_certificate = null`
 and location, the app's default FQDN and egress addresses, the storage
 account URL and container, the vault URL with the `kek` key's versionless
 ID and the `signing` and `federation` keys' versioned IDs, the database server, name and
-user, the app identity's client and principal IDs, and the Log Analytics
-workspace ID.
+user, the app identity's client and principal IDs and its tenant, and the Log
+Analytics workspace ID.
 
 `inventory` lists every resource the root creates as `{kind, id, scope,
 owned, owner, lifecycle}`, with ARM resource IDs, plus the borrowed DNS zone

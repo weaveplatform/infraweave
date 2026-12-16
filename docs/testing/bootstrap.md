@@ -317,6 +317,45 @@ and change no key; the new secrets are `KEK_AWS_ROLE`,
 `KEK_AZURE_SUBSCRIPTION_ID`, `KEK_GCP_WORKLOAD_IDENTITY_PROVIDER` and
 `KEK_GCP_SERVICE_ACCOUNT`, beside the `INFRAWEAVE_TEST_*` ones.
 
+Each hosting environment's server runs as a stable identity the other two
+clouds trust, so the `workers-identity` roots apply in a fixed order, each
+pass with the previous passes' outputs in its `terraform.tfvars`, as
+[the cloud roots' README](../../test/terraform/cloud/README.md#server-identities)
+lists:
+
+1. `workers-identity/aws`, which creates the server role
+   `iw-workers-server` and turns on the account's outbound identity
+   federation; `web_identity_issuer` and `server_role` are the next passes'
+   inputs.
+2. `workers-identity/azure`, signed in as a tenant administrator, because
+   it assigns the server identity Microsoft Graph's
+   `Application.ReadWrite.OwnedBy`, which needs admin consent. With
+   `entra_application_object_id`, `aws_web_identity_issuer` and
+   `aws_roles = { server = ... }` set, it adds the server identity, its
+   Graph app role and the federated credentials.
+3. `workers-identity/gcp`, with both issuers and server principals, adds
+   the `infraweave-lab-servers` pool and its `aws-server` and
+   `azure-server` providers.
+4. `workers-identity/aws` again, with `azure_managed_identities`,
+   `gcp_service_accounts` and `gcp_server_provider`, adds the
+   `infraweave-azure-server` and `infraweave-gcp-server` roles and the
+   server role's token audience for Google.
+5. `reaper-identity/aws`, with `server_role_arn`, lets the reaper delete a
+   dead run's inline policy on the server role.
+
+Before step 3 the operator application must issue v2.0 tokens, since the
+`azure-server` provider trusts the tenant's v2.0 issuer:
+
+```sh
+az ad app show --id <entra_application_object_id> --query api.requestedAccessTokenVersion
+```
+
+prints `2`. After each pass, `terraform output -json server_inputs` is
+that cloud's `serverIdentity` and `serverTrust`, which the maintainer adds
+unchanged to its `WORKERS_<CLOUD>_INPUTS` file. A run whose hosting
+environment lacks one fails preflight's `server-cloud-trust`, naming the
+missing input.
+
 `reaper-identity/azure` follows `dns/azure` and `workers-identity/azure`
 and needs the `cloud-cleanup` environment. Its `terraform.tfvars` takes
 `subscription_id`; `run_resource_group_names`, `workers-identity/azure`'s

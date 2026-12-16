@@ -209,7 +209,7 @@ func TestUnitOwnedPagesTheTagSearch(t *testing.T) {
 	if err != nil || len(got) != 3 || got[0].ID != a || got[1].ID != b || got[2].ID != c {
 		t.Fatalf("Owned = %v, %v; want the three pages in order", got, err)
 	}
-	if n := len(rec.Commands()); n != 3 {
+	if n := len(slices.DeleteFunc(rec.Commands(), func(c string) bool { return !strings.Contains(c, "get-resources") })); n != 3 {
 		t.Errorf("the search ran %d commands, want 3: %q", n, rec.Commands())
 	}
 	first := rec.Commands()[0]

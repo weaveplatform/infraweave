@@ -27,8 +27,10 @@ terraform {
   }
 }
 
-# The tenant of the signed-in principal, which gcp.tf changes only
-# when entra_application_object_id is set.
+# The tenant of the signed-in principal, a tenant administrator: server.tf
+# grants the server identity a Microsoft Graph permission, and gcp.tf,
+# aws.tf and server.tf add federated credentials to the operator
+# application when entra_application_object_id is set.
 provider "azuread" {}
 
 provider "azurerm" {

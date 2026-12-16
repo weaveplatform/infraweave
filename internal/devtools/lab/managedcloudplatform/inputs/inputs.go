@@ -41,9 +41,11 @@ const (
 var (
 	// hostingReserved are the hosting deployment root's: the run's
 	// ownership, the operator keys it generates, the server image it
-	// pins, the domain it derives from the owner, and coverage, which only
-	// a coverage run sets, with the -cover server image.
-	hostingReserved = []string{"ownership", "operator_keys", "image", "domain_name", "coverage"}
+	// pins, the domain it derives from the owner, coverage, which only a
+	// coverage run sets, with the -cover server image, and the server's
+	// identity, which the serverIdentity and serverTrust keys of the three
+	// clouds' inputs compose.
+	hostingReserved = []string{"ownership", "operator_keys", "image", "domain_name", "coverage", "task_role_name", "identity_id", "cloud_identity"}
 	// clusterReserved are the worker cluster root's: the run's ownership
 	// and the cloud identifiers, which the inputs' cloud key carries.
 	clusterReserved = []string{"ownership", "cloud", "cluster_stage"}
@@ -99,6 +101,10 @@ type Cloud struct {
 	// Setup names the private files of the Kubernetes Secrets the run
 	// creates for its pools, or is nil when the inputs ask for none.
 	Setup *Setup
+	// ServerIdentity and ServerTrust are the cloud's serverIdentity and
+	// serverTrust keys, empty where the file has none.
+	ServerIdentity ServerIdentity
+	ServerTrust    ServerTrust
 	// SHA256 is the hexadecimal digest of the file's bytes.
 	SHA256 string
 
@@ -201,6 +207,9 @@ func Parse(raw []byte, cloud string, hosting bool, keys []provider.Key) (Cloud, 
 	if err := provider.CheckIdentifiers(keys, c.Identifiers); err != nil {
 		return Cloud{}, fmt.Errorf("%w: %s: cloud: %w", ErrInputs, where, err)
 	}
+	if err := c.server(top, where); err != nil {
+		return Cloud{}, err
+	}
 	var err error
 	if hosting {
 		if c.Hosting, err = variables(top, keyHosting, hostingReserved, where); err != nil {
@@ -270,7 +279,7 @@ func topKeys(top map[string]json.RawMessage, hosting bool, where string) error {
 	}
 	for _, k := range slices.Sorted(maps.Keys(top)) {
 		switch {
-		case slices.Contains(required, k), k == keySetup:
+		case slices.Contains(required, k), k == keySetup, k == keyServerIdentity, k == keyServerTrust:
 		case k == keyHosting:
 			problems = append(problems, "hosting is only for the cloud that hosts the deployment")
 		default:
@@ -278,7 +287,7 @@ func topKeys(top map[string]json.RawMessage, hosting bool, where string) error {
 		}
 	}
 	if len(problems) > 0 {
-		return invalid(where, "it must have exactly cloud, cluster and deployment, optionally setup, and hosting on the hosting cloud alone: "+
+		return invalid(where, "it must have exactly cloud, cluster and deployment, optionally setup, serverIdentity and serverTrust, and hosting on the hosting cloud alone: "+
 			strings.Join(problems, "; "))
 	}
 	return nil
