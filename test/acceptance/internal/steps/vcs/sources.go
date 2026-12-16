@@ -334,7 +334,11 @@ func (g *githubSources) Repository(ctx context.Context, name string, files map[s
 }
 
 // integrate creates the scenario's App integration, the body the live
-// lab's GitHub setup posts, in the scenario's space.
+// lab's GitHub setup posts, in the scenario's space. It is a non-default
+// integration, since a default one belongs in the account's top space
+// and there is one per provider, so concurrent scenarios would contend
+// for it; a non-default integration needs multiple-vcs-integrations,
+// which the lab organization's onboarded tier holds.
 func (g *githubSources) integrate(ctx context.Context) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()

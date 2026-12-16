@@ -399,17 +399,20 @@ repository in eight steps:
    the onboarding record each time it grows, so a failed onboarding is
    still offboarded. Dex keeps running after a failure, for offboarding's
    sign-in. Right after creating each organization, onboarding puts it on
-   the `Business` tier and turns billing on, since a limit is enforced
-   only there, and grants the run's organization a `private-workers` limit
+   the `Enterprise` tier and turns billing on, since a limit is enforced
+   only there. Enterprise is the one seeded tier holding
+   `multiple-vcs-integrations`, which each gherkin feature scenario needs
+   to create its own non-default VCS integration in its own space.
+   Onboarding grants the run's organization a `private-workers` limit
    of the hosting environment's `poolCapacity` bound times the number of
    worker pool clouds the run attaches (12 for three clouds at
    `poolCapacity` 4): the limit caps the organization's private workers
    on every cloud at once, so it never holds back a run inside its
-   bounds. The second organization keeps the Business tier's own
-   `private-workers` value.
+   bounds. Enterprise sets no limit of its own, so the second
+   organization's private workers are unlimited.
    The record, and `evidence/onboarding.json` under `entitlements`,
-   carry `{"limit":"private-workers","granted":<n>,"tier":"Business","billing":true}`
-   for the run's organization and `{"tier":"Business","billing":true}` for
+   carry `{"limit":"private-workers","granted":<n>,"tier":"Enterprise","billing":true}`
+   for the run's organization and `{"tier":"Enterprise","billing":true}` for
    the second; offboarding revokes the grant before it deletes the
    organization. The manifest's `platform.privateWorkers` is the grant,
    and each `workers` entry names its cluster's `kubeconfig`.
