@@ -111,6 +111,12 @@ var (
 	_ provider.Reaper   = (*Provider)(nil)
 )
 
+// New returns the azure provider running its commands through cli, its
+// federated token file in a private directory made on first use.
+func New(cli provider.CLI) *Provider {
+	return &Provider{Commands: cli.Commands, Environ: cli.Environ, Redactor: cli.Redactor}
+}
+
 // ID is azure.
 func (*Provider) ID() string { return cloudID }
 

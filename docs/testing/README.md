@@ -21,9 +21,9 @@ a gap deletes its row, under the done rule in
 
 | Component | Target | Today | Closed by |
 |---|---|---|---|
-| Cloud hosting environments | `infraweave-lab run --hosting-environment aws\|azure\|gcp` provisions one deployment and three worker clusters and runs every capability profile | each cloud hosting environment's `environment.yaml` describes its deployment; nothing runs it until CLOUD-15 (#1258) registers the provisioned test infrastructure | CLOUD-02 (#1209) to CLOUD-16 (#1259), CLOUD-23 (#1277), CLOUD-24 (#1278), CLOUD-25 (#1279) |
-| Onboarding | each cloud run onboards its hosting deployment through the runner's Dex over the tunnel, and offboards it at teardown | `managedcloudplatform` brings up the hosting deployment and onboards it, proven on the fake Terraform and the fixture roots; no cloud run has onboarded one, and offboarding at teardown is not built | CLOUD-13 (#1213), CLOUD-15 (#1258) |
-| Worker pools | each cloud run attaches every worker pool cloud to its deployment, and removes the setup at teardown | `managedcloudplatform` attaches them, proven on the fake Terraform, the fixture roots, a loopback cluster API and a recorded kubectl; no cloud run has attached one, and removing the setup at teardown is not built | CLOUD-13 (#1213), CLOUD-15 (#1258) |
+| Cloud hosting environments | `infraweave-lab run --hosting-environment aws\|azure\|gcp` provisions one deployment and three worker clusters and runs every capability profile | `managed-cloud-platform` is registered and `up` provisions it; the Quality gate's `cloud-controls` job proves it for all three hosting environments on the fake provider; `run` does not yet run a hosting environment's capability profiles on one deployment, and no live run exists until CLOUD-22b (#1276)'s workflow and CLOUD-23 (#1277) | CLOUD-16 (#1259), CLOUD-22b (#1276), CLOUD-23 (#1277), CLOUD-24 (#1278), CLOUD-25 (#1279) |
+| Onboarding | each cloud run onboards its hosting deployment through the runner's Dex over the tunnel, and offboards it at teardown | `managedcloudplatform` onboards the hosting deployment and offboards it at teardown, proven by `controls managed-cloud-platform` on the fake provider; no cloud run has onboarded one | CLOUD-23 (#1277) |
+| Worker pools | each cloud run attaches every worker pool cloud to its deployment, and removes the setup at teardown | `managedcloudplatform` attaches them and removes the setup at teardown, proven by `controls managed-cloud-platform` on the fake provider, a loopback cluster API and a recorded kubectl; no cloud run has attached one | CLOUD-23 (#1277) |
 | `object-storage-drivers` | through `infraweave-lab`, weekly-if-changed, one approval per run | `objectstore-cloud.yml` runs `go test -run '^TestE2E…Cloud$'` directly on a nightly cron | CLOUD-17a (#1225), CLOUD-22b (#1276) | <!-- vocabulary:allow -->
 | `key-encryption-keys` | each cloud's KMS and signer `TestE2E…Live` tests run with the hosting environment | no CI path | SAFETY-10 (#1254), CLOUD-17b (#1260) |
 | `cross-cloud-workers` | proven on three clouds, a disrupted cloud's work never rerouted | not run | CLOUD-18a (#1261) to CLOUD-18d (#1265) |
@@ -455,6 +455,14 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
   `make verify-reference` when the plan selects `check:reference`, and
   `generated` (`Generated code up to date`) runs `make verify-generate`
   when it selects `check:generated`;
+- `cloud-controls` (`managed-cloud-platform controls (fake provider)`)
+  runs `infraweave-lab controls managed-cloud-platform` when the plan
+  selects `check:cloud-controls`: for a change to a cloud hosting
+  environment's files, the fake provider's fixture roots, the runner
+  services root, or a source of the managed cloud platform's packages, of
+  `internal/devtools/lab` or of a package they link. It reads no other
+  output, so a Go change elsewhere leaves it skipped, and it uses no
+  cloud, secret or quick tunnel;
 - the jobs that only build a tool and run no test (`plan`, `workflows`,
   `reference`, `generated`, `fips-only`, the coverage gate, `selection maps`
   and the publish workflow's `Find the landed run` and
@@ -643,6 +651,7 @@ request runs is the plan's decision alone.
 | [policy-workflows](policy-workflows.md), [kubernetes-worker-execution](kubernetes-worker-execution.md): `local-machine · policy-workflows`, `local-machine · kubernetes-worker-execution` | `TestE2E`, on the runner | when selected | – | – | – |
 | [deployed-server-journeys](deployed-server-journeys.md): `local-machine · deployed-server-journeys` | `TestE2E`, on the runner | when selected | – | – | – |
 | [scim-protocol-compliance](scim-protocol-compliance.md): `local-machine · scim-protocol-compliance` | `TestAcc` | when selected | – | – | – |
+| [`managed-cloud-platform controls (fake provider)`](provisioned-test-infrastructure.md#managed-cloud-platform): `controls managed-cloud-platform` for `aws`, `azure` and `gcp` | controls, on the runner | when the plan selects `check:cloud-controls` | – | – | – |
 | [vcs-provider-integration](vcs-provider-integration.md) (`vcs-provider-integration.yml`): `local-machine · vcs-provider-integration · version-control-provider=<provider>` | `TestE2E`, outside | – | – | all five, when what they cover changed; feeds the baseline | – |
 | [object-storage-drivers](object-storage-drivers.md): `<cloud> · object-storage-drivers` | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
 | [key-encryption-keys](key-encryption-keys.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |

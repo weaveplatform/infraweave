@@ -121,6 +121,17 @@ func TestUnitProviderContract(t *testing.T) {
 	providertest.Run(t, providertest.Subject{Provider: p, Identifiers: ids, Other: other, Probe: probe, Arrange: arrange})
 }
 
+func TestUnitNewRunsThroughTheCommandLine(t *testing.T) {
+	t.Parallel()
+	runner := command.Exec{}
+	environ := func() []string { return []string{"PATH=/bin"} }
+	red := &evidence.Redactor{}
+	p := azure.New(provider.CLI{Commands: runner, Environ: environ, Redactor: red})
+	if p.Commands != runner || p.Environ == nil || p.Environ()[0] != "PATH=/bin" || p.Redactor != red || p.ID() != "azure" {
+		t.Errorf("New = %+v", p)
+	}
+}
+
 func TestUnitNamesToolsAndKeys(t *testing.T) {
 	p := &azure.Provider{}
 	if p.ID() != "azure" || p.TerraformName() != "azure" {

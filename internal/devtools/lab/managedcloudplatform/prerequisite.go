@@ -35,9 +35,9 @@ const GitLabAPI = "https://gitlab.com"
 // prerequisiteBound bounds one prerequisite's requests.
 const prerequisiteBound = 30 * time.Second
 
-// New returns the implementation of every prerequisite an environment.yaml
+// Registered returns the implementation of every prerequisite an environment.yaml
 // may name, under that name.
-func New() map[string]Prerequisite {
+func Registered() map[string]Prerequisite {
 	return map[string]Prerequisite{
 		capabilityprofile.PrerequisiteGitHubApp:   GitHubApp{},
 		capabilityprofile.PrerequisiteGitLabToken: GitLabToken{},

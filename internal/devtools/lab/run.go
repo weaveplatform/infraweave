@@ -26,6 +26,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localk3scluster"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localtestcontainers"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
@@ -112,6 +113,16 @@ func (s RunSettings) services() localdockerservices.Settings {
 	return localdockerservices.Settings{Root: s.Root, Terraform: s.Terraform, Docker: s.Docker}
 }
 
+// cloud is the managed cloud platform's settings of s.
+func (s RunSettings) cloud() managedcloudplatform.Settings {
+	return managedcloudplatform.Settings{
+		CloudInputs: s.CloudInputs, WorkerArtifacts: s.WorkerArtifacts, ServerImage: s.ServerImage,
+		JobTimeoutMinutes: s.JobTimeoutMinutes, CapabilityProfiles: s.CapabilityProfiles,
+		Terraform: s.Terraform, Docker: s.Docker,
+		RunState: s.RunState, RunStateRole: s.RunStateRole, RunStateRegion: s.RunStateRegion,
+	}
+}
+
 // DefaultRunDirectory holds a run's directory when --directory names none,
 // relative to the repository: <hosting-environment>/<capability-profile>
 // below it, in test/acceptance/out, whose contents a failed CI job uploads.
@@ -132,23 +143,37 @@ type tools struct {
 	// a command run with c in the repository at root provisions, from
 	// base, which names everything but that infrastructure.
 	controls func(c *Config, root string, base localk3scluster.Controls) controller
+	// cloudControls returns the managed cloud platform's controls from
+	// base; nil is cloudControls.
+	cloudControls func(base managedcloudplatform.Controls) cloudController
 	// dir is where the repository is looked for; empty is the working
 	// directory.
 	dir     string
 	environ func() []string
 	// gh returns gh run in the repository at root; nil is the gh on PATH.
 	gh func(root string) selection.GH
-	// cloudProviders returns the cloud providers preflight checks; nil
-	// registers none.
+	// cloudProviders returns the cloud providers a managed cloud platform
+	// run reaches each cloud through; nil registers none.
 	cloudProviders func() *provider.Registry
 }
 
 func defaultTools() tools {
-	return tools{commands: command.Exec{}, goTool: "go", git: "git", platforms: registry, controls: clusterControls, environ: os.Environ}
+	t := tools{
+		commands: command.Exec{}, goTool: "go", git: "git", controls: clusterControls, environ: os.Environ,
+		// The aws provider's web identity token file lives in the
+		// system's temporary directory, which exists on every runner; a
+		// job's runner holds no other run.
+		cloudProviders: func() *provider.Registry { return cloudProviders(provider.CLI{}, os.TempDir()) },
+	}
+	t.platforms = func(c *Config, root string) *testinfrastructure.Registry {
+		return registry(c, root, t.cloudProviders())
+	}
+	return t
 }
 
-// registry holds every platform infraweave-lab provides.
-func registry(c *Config, root string) *testinfrastructure.Registry {
+// registry holds every platform infraweave-lab provides, the managed
+// cloud platform reaching each cloud through providers.
+func registry(c *Config, root string, providers *provider.Registry) *testinfrastructure.Registry {
 	var r testinfrastructure.Registry
 	r.Register(capabilityprofile.InfrastructureLocalTestcontainers, localtestcontainers.Provisioner{})
 	services := localdockerservices.New(c.Run.services(), root)
@@ -159,6 +184,7 @@ func registry(c *Config, root string) *testinfrastructure.Registry {
 		capabilityprofile.InfrastructureHostedVCSProviders,
 		hostedvcsproviders.New(hostedvcsproviders.Settings{Services: c.Run.services(), Provider: c.Run.VersionControlProvider}, root, vcsProviders()),
 	)
+	r.Register(capabilityprofile.InfrastructureManagedCloudPlatform, managedcloudplatform.New(c.Run.cloud(), providers, root))
 	return &r
 }
 
@@ -608,6 +634,36 @@ func cloudRunFlags(cmd *cobra.Command) {
 			"Default: 0, the run is not in a workflow job; preflight refuses 0 where\n"+
 			"GITHUB_ACTIONS is true.\n"+
 			"When: in the managed-cloud-platform workflow, naming the job's timeout-minutes.")
+}
+
+// missingCloudRunSettings names every setting a run on
+// managed-cloud-platform starts from that s lacks, or returns "" for one
+// that lacks none and for any other provisioned test infrastructure.
+func missingCloudRunSettings(s RunSettings, platform capabilityprofile.Infrastructure) string {
+	if platform != capabilityprofile.InfrastructureManagedCloudPlatform {
+		return ""
+	}
+	var missing []string
+	for _, f := range []struct {
+		flag string
+		set  bool
+	}{
+		{"--cloud-inputs", len(s.CloudInputs) > 0},
+		{"--worker-artifacts", s.WorkerArtifacts != ""},
+		{"--server-image", s.ServerImage != ""},
+		{"--run-state", s.RunState != ""},
+	} {
+		if !f.set {
+			missing = append(missing, f.flag)
+		}
+	}
+	switch len(missing) {
+	case 0:
+		return ""
+	case 1:
+		return missing[0] + " is required for " + string(platform)
+	}
+	return strings.Join(missing, ", ") + " are required for " + string(platform)
 }
 
 // cloudRunSettings names the managed-cloud-platform setting given for

@@ -44,10 +44,9 @@ func (t tools) cloudPlatform(ctx context.Context, c *Config, root string) (*mana
 	if t.cloudProviders != nil {
 		providers = t.cloudProviders()
 	}
-	return &managedcloudplatform.Platform{
-		Root: root, Terraform: c.Run.Terraform, Commands: t.commands, Git: t.git, Providers: providers, RunState: store,
-		RunStateRole: c.Run.RunStateRole,
-	}, nil
+	p := managedcloudplatform.New(c.Run.cloud(), providers, root)
+	p.Commands, p.Git, p.RunState = t.commands, t.git, store
+	return p, nil
 }
 
 // downByOwner rebuilds the run of --owner from the run-state store into a

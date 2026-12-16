@@ -107,13 +107,8 @@ func (t tools) preflight(cmd *cobra.Command) error {
 	if t.cloudProviders != nil {
 		providers = t.cloudProviders()
 	}
-	p := &managedcloudplatform.Platform{
-		Root: root, Terraform: c.Run.Terraform, Commands: t.commands, Git: t.git, Providers: providers,
-		Settings: managedcloudplatform.Settings{
-			CloudInputs: c.Run.CloudInputs, WorkerArtifacts: c.Run.WorkerArtifacts, ServerImage: c.Run.ServerImage,
-			JobTimeoutMinutes: c.Run.JobTimeoutMinutes, CapabilityProfiles: c.Run.CapabilityProfiles,
-		},
-	}
+	p := managedcloudplatform.New(c.Run.cloud(), providers, root)
+	p.Commands, p.Git = t.commands, t.git
 	r := testinfrastructure.Run{
 		Suite:    capabilityprofile.Definition{HostingEnvironment: env.Name},
 		Platform: capabilityprofile.InfrastructureManagedCloudPlatform, Directory: dir, Owner: owner,

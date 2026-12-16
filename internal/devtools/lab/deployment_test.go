@@ -170,9 +170,9 @@ func TestUnitUpRefusesWhatItCannotProvision(t *testing.T) {
 		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows"}, "--directory is required"},
 		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "missing", "--directory", t.TempDir()}, "missing"},
 		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--provisioned-test-infrastructure", "moon", "--directory", t.TempDir()}, `provisioned test infrastructure "moon" is not one of`},
-		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--provisioned-test-infrastructure", "managed-cloud-platform", "--directory", t.TempDir()}, "--run-state is required for managed-cloud-platform"},
-		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--provisioned-test-infrastructure", "managed-cloud-platform", "--directory", t.TempDir(), "--run-state", "s3://iw-lab-state-fixture"}, "not available to infraweave-lab"},
-		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--provisioned-test-infrastructure", "managed-cloud-platform", "--directory", t.TempDir(), "--run-state", "s3://iw-lab-state-fixture", "--run-state-region", "Europe"}, "invalid run-state URI"},
+		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--provisioned-test-infrastructure", "managed-cloud-platform", "--cloud-inputs", "aws=aws.json", "--worker-artifacts", "worker-artifacts.json", "--server-image", "x@sha256:" + strings.Repeat("a", 64), "--directory", t.TempDir()}, "--run-state is required for managed-cloud-platform"},
+		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--provisioned-test-infrastructure", "managed-cloud-platform", "--cloud-inputs", "aws=aws.json", "--worker-artifacts", "worker-artifacts.json", "--server-image", "x@sha256:" + strings.Repeat("a", 64), "--directory", t.TempDir(), "--run-state", "s3://iw-lab-state-fixture"}, "not available to infraweave-lab"},
+		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--provisioned-test-infrastructure", "managed-cloud-platform", "--cloud-inputs", "aws=aws.json", "--worker-artifacts", "worker-artifacts.json", "--server-image", "x@sha256:" + strings.Repeat("a", 64), "--directory", t.TempDir(), "--run-state", "s3://iw-lab-state-fixture", "--run-state-region", "Europe"}, "invalid run-state URI"},
 		{[]string{"down", "--directory", t.TempDir(), "--run-state", "gs://iw-lab-state-fixture"}, "invalid run-state URI"},
 		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--directory", t.TempDir()}, "infrastructure local-testcontainers provisions nothing"},
 		{[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--directory", used}, "is not empty"},
@@ -182,6 +182,38 @@ func TestUnitUpRefusesWhatItCannotProvision(t *testing.T) {
 		p := &services{}
 		if _, errOut, code := runWith(t, deploymentTools(t, p), tc.args...); code != 1 || !strings.Contains(errOut, tc.want) {
 			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)
+		}
+	}
+}
+
+// A cloud hosting environment's run needs every input a managed cloud
+// platform reads, and up names each one missing before it touches
+// anything.
+func TestUnitUpRequiresTheCloudFlagsForACloudHostingEnvironment(t *testing.T) {
+	image := "x@sha256:" + strings.Repeat("a", 64)
+	for _, tc := range []struct {
+		flags []string
+		want  string
+	}{
+		{nil, "--cloud-inputs, --worker-artifacts, --server-image, --run-state are required for managed-cloud-platform"},
+		{[]string{"--cloud-inputs", "aws=aws.json", "--server-image", image}, "--worker-artifacts, --run-state are required for managed-cloud-platform"},
+		{
+			[]string{"--cloud-inputs", "aws=aws.json", "--worker-artifacts", "worker-artifacts.json", "--server-image", image},
+			"--run-state is required for managed-cloud-platform",
+		},
+		{
+			[]string{"--worker-artifacts", "worker-artifacts.json", "--server-image", image, "--run-state", "s3://iw-lab-state-fixture"},
+			"--cloud-inputs is required for managed-cloud-platform",
+		},
+	} {
+		p := &services{}
+		dir := t.TempDir()
+		args := append([]string{"up", "--hosting-environment", "aws", "--capability-profile", "cross-cloud-workers", "--directory", dir}, tc.flags...)
+		if _, errOut, code := runWith(t, deploymentTools(t, p), args...); code != 1 || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%v: %d %s; want %q", tc.flags, code, errOut, tc.want)
+		}
+		if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+			t.Errorf("%v: up wrote %v before refusing", tc.flags, entries)
 		}
 	}
 }
@@ -224,6 +256,44 @@ func TestUnitDownRefusesWhatItDoesNotRemove(t *testing.T) {
 		if _, errOut, code := runWith(t, deploymentTools(t, &services{}), tc.args...); code != 1 || !strings.Contains(errOut, tc.want) {
 			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)
 		}
+	}
+}
+
+// The managed cloud platform's flags mean nothing to a local
+// infrastructure, so up, down and verify refuse them there rather than
+// ignore them.
+func TestUnitCloudFlagsAreRefusedOnLocalInfrastructure(t *testing.T) {
+	local := t.TempDir()
+	if err := journal.Write(
+		local,
+		&journal.Deployment{Schema: journal.Schema, Owner: journal.NewOwner(), HostingEnvironment: "local-machine", CapabilityProfile: "local-machine/policy-workflows"},
+	); err != nil {
+		t.Fatal(err)
+	}
+	image := "x@sha256:" + strings.Repeat("a", 64)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{
+			[]string{"up", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows", "--directory", t.TempDir(), "--cloud-inputs", "aws=aws.json"},
+			"--cloud-inputs is for a run on managed-cloud-platform; local-docker-services reads none of it",
+		},
+		{[]string{"down", "--directory", local, "--server-image", image}, "--server-image is for a run on managed-cloud-platform; local-docker-services reads none of it"},
+		{[]string{"down", "--directory", local, "--worker-artifacts", "worker-artifacts.json"}, "--worker-artifacts is for a run on managed-cloud-platform"},
+		{[]string{"verify", "--directory", local, "--cloud-inputs", "aws=aws.json"}, "--cloud-inputs is for a run on managed-cloud-platform; local-docker-services reads none of it"},
+		{[]string{"verify", "--directory", local, "--job-timeout-minutes", "30"}, "--job-timeout-minutes is for a run on managed-cloud-platform"},
+	} {
+		p := &services{}
+		if _, errOut, code := runWith(t, deploymentTools(t, p), tc.args...); code != 1 || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)
+		}
+		if len(p.steps) != 0 {
+			t.Errorf("%v: the platform ran %v", tc.args, p.steps)
+		}
+	}
+	if _, err := journal.Read(local); err != nil {
+		t.Errorf("a refused down removed the journal: %v", err)
 	}
 }
 

@@ -137,10 +137,14 @@ func TestUnitFakeFaultsAndCounts(t *testing.T) {
 		}
 	})
 	t.Run("environment", func(t *testing.T) {
-		got := p.Environment([]string{"PATH=/bin", "TF_VAR_fake_cloud_directory=/elsewhere"})
-		want := []string{"PATH=/bin", "TF_VAR_fake_cloud_directory=" + cloud.Directory}
+		got := p.Environment([]string{"PATH=/bin", `TF_VAR_fake_cloud_directories={"other":"/elsewhere","` + p.ID() + `":"/stale"}`})
+		directories, _ := json.Marshal(map[string]string{"other": "/elsewhere", p.ID(): cloud.Directory})
+		want := []string{"PATH=/bin", "TF_VAR_fake_cloud_directories=" + string(directories)}
 		if !slices.Equal(got, want) {
 			t.Errorf("Environment = %v, want %v", got, want)
+		}
+		if got := p.Environment([]string{"PATH=/bin"}); len(got) != 2 || !strings.HasPrefix(got[1], "TF_VAR_fake_cloud_directories={") {
+			t.Errorf("Environment of a base without the variable = %v", got)
 		}
 	})
 	t.Run("credential", func(t *testing.T) {
