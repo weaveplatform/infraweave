@@ -49,8 +49,9 @@ var (
 	// deploymentReserved are the worker pool deployment root's: those of
 	// the cluster root, the cluster stage's output, the hosting
 	// deployment's origin, and what changes with each commit or publish,
-	// so a fixed inputs file never pins it.
-	deploymentReserved = []string{"ownership", "cloud", "cluster_stage", "server", "module_revision", "artifacts"}
+	// so a fixed inputs file never pins it, and coverage, which only a
+	// coverage run sets, with the -cover worker image.
+	deploymentReserved = []string{"ownership", "cloud", "cluster_stage", "server", "module_revision", "artifacts", "coverage"}
 	// managedPoolReserved are a Managed pool's fields onboarding supplies:
 	// the account the controller compares with its management key's, and
 	// the run space the pool serves.

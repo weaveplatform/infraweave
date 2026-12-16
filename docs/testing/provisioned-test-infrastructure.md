@@ -1,4 +1,4 @@
-# Provisioned test infrastructure
+sets `ownership`, `cloud`, `cluster_stage`, `server`, `module_revision`, `artifacts` and, on a coverage run, `coverage`, and a `Managed` pool's `account` and `space`, which onboarding supplies |# Provisioned test infrastructure
 
 What `infraweave-lab` stands up before tests run. Each capability profile
 file names one value in `provisionedTestInfrastructure` and the Terraform
@@ -457,8 +457,8 @@ resources reaches a state its teardown reads. Each cloud runs this chain:
    inputs' `deployment` object with `ownership`, `cloud`, the cluster
    output verbatim as `cluster_stage`, `server` (the deployment's public
    URL, trusted through the system roots), the release's
-   `module_revision` and `artifacts`, and each `Managed` pool's onboarded
-   `account` and run `space`. Its `hosting` output is refused unless it
+   `module_revision` and `artifacts`, on a coverage run `coverage = true`,
+   and each `Managed` pool's onboarded `account` and run `space`. Its `hosting` output is refused unless it
    has exactly the keys `schema`, `kind`, `owner`, `hosting_environment`,
    `expires_at`, `cloud`, `cluster`, `namespace`, `installation`,
    `artifacts`, `pools`, `resources` and `inventory`, and each section

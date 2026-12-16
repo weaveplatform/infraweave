@@ -213,7 +213,7 @@ func TestUnitReadRefusesReservedVariables(t *testing.T) {
 	for section, names := range map[string][]string{
 		"hosting":    {"ownership", "operator_keys", "image", "domain_name"},
 		"cluster":    {"ownership", "cloud", "cluster_stage"},
-		"deployment": {"ownership", "cloud", "cluster_stage", "server", "module_revision", "artifacts"},
+		"deployment": {"ownership", "cloud", "cluster_stage", "server", "module_revision", "artifacts", "coverage"},
 	} {
 		for _, name := range names {
 			c[section+"."+name] = struct {

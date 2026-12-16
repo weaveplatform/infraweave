@@ -499,7 +499,7 @@ func (e *environmentControls) platform(cloudInputs []string) *Platform {
 		}},
 	}
 	p.Onboarder = e.onboarder
-	p.Kube = kubeStandIn{}
+	p.Kube = &kubeStandIn{}
 	p.Externals = []External{githubRepository{getenv: e.getenv, client: e.cert.client(), api: e.github.server.URL}}
 	return p
 }

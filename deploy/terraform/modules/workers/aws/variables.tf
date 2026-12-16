@@ -214,6 +214,12 @@ variable "controller_replicas" {
   default     = 2
 }
 
+variable "coverage" {
+  description = "Collect the controller's coverage: the chart's coverage.enabled, for a -cover worker image alone, which carries the coverage sidecar's tool."
+  type        = bool
+  default     = false
+}
+
 variable "timeouts" {
   description = "How long the install may wait for the controller to be ready."
   type = object({

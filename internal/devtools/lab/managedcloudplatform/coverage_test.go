@@ -1,6 +1,7 @@
 package managedcloudplatform
 
 import (
+	"archive/tar"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,9 +9,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/image"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
@@ -304,21 +307,53 @@ func TestUnitAFailedCoverageCollectionFailsTheCapabilityProfile(t *testing.T) {
 	h.absent(t)
 }
 
-// kubeAnswers answers kubectl get pods with pods and kubectl exec with
-// archive, exiting with the codes given, or fails to start with err.
-type kubeAnswers struct {
-	err               error
-	pods, archive     string
-	getCode, execCode int
+// controllerCluster stands in for kubectl against a cluster whose worker
+// controller Deployment runs pods: get pods lists them, get pod of a
+// restart count answers the controller's restarts, exec of archive
+// answers archive and, when restart is set, restarts the controller, and
+// wait answers waitCode. err fails every start, and the code of a verb
+// makes it exit so. It records every call's arguments after the
+// kubeconfig.
+type controllerCluster struct {
+	err                                     error
+	pods, archive                           string
+	listCode, countCode, execCode, waitCode int
+	restart                                 bool
+	count                                   string
+
+	mu       sync.Mutex
+	calls    [][]string
+	restarts map[string]int
 }
 
-func (k kubeAnswers) Start(s command.Spec) (command.Process, error) {
+func (k *controllerCluster) Start(s command.Spec) (command.Process, error) {
 	if k.err != nil {
 		return nil, k.err
 	}
-	out, code := k.pods, k.getCode
-	if slices.Contains(s.Args, "exec") {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	args := s.Args[2:]
+	k.calls = append(k.calls, args)
+	var out string
+	var code int
+	switch {
+	case slices.Contains(args, "pods"):
+		out, code = k.pods, k.listCode
+	case slices.Contains(args, "pod"):
+		out, code = strconv.Itoa(k.restarts[args[4]]), k.countCode
+		if k.count != "" {
+			out = k.count
+		}
+	case slices.Contains(args, "exec"):
 		out, code = k.archive, k.execCode
+		if k.restart {
+			if k.restarts == nil {
+				k.restarts = map[string]int{}
+			}
+			k.restarts[args[3]]++
+		}
+	case slices.Contains(args, "wait"):
+		code = k.waitCode
 	}
 	if s.Stdout != nil {
 		_, _ = io.WriteString(s.Stdout, out)
@@ -331,33 +366,116 @@ func (k kubeAnswers) Start(s command.Spec) (command.Process, error) {
 	return p, nil
 }
 
-// A worker controller Pod whose coverage cannot be listed, archived or
-// unpacked fails the collection, naming the worker pool cloud.
-func TestUnitWorkerCoverageNamesWhatFailed(t *testing.T) {
+// fixtureArchive is a tar of the fake cloud's coverage fixture, as archive
+// writes it.
+func fixtureArchive(t *testing.T) string {
+	t.Helper()
+	var b strings.Builder
+	tw := tar.NewWriter(&b)
+	for name, raw := range fake.CoverageFixture() {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: int64(len(raw)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+// coverageWorkers is a gcp workers entry of a manifest, and a Platform
+// that reaches it through kube.
+func coverageWorkers(t *testing.T, kube command.Runner) (*Platform, deployment.WorkerHosting) {
+	t.Helper()
 	registry := &provider.Registry{}
 	registry.Register(fake.New("gcp", &fake.Cloud{Directory: t.TempDir()}))
-	workers := deployment.WorkerHosting{Provider: "gcp", Namespace: "iw-workers", Kubeconfig: filepath.Join(t.TempDir(), "kubeconfig")}
+	p := &Platform{Providers: registry, Kube: kube, Environ: func() []string { return nil }}
+	return p, deployment.WorkerHosting{Provider: "gcp", Namespace: "iw-workers", Kubeconfig: filepath.Join(t.TempDir(), "kubeconfig")}
+}
+
+// Each controller Pod is archived in turn through kubectl exec in its
+// coverage sidecar, its coverage unpacked into a directory of its own,
+// and the next Pod is archived only after the controller restarted and
+// the Deployment is Available again.
+func TestUnitWorkerCoverageIsArchivedFromEveryControllerPod(t *testing.T) {
+	k := &controllerCluster{pods: "controller-a controller-b", archive: fixtureArchive(t), restart: true}
+	p, workers := coverageWorkers(t, k)
+	dir := t.TempDir()
+	if err := p.workerCoverage(t.Context(), workers, dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, pod := range []string{"controller-a", "controller-b"} {
+		if got := coverageFiles(t, filepath.Join(dir, pod)); len(got) != len(fake.CoverageFixture()) {
+			t.Errorf("%s unpacked %v", pod, got)
+		}
+	}
+	steps := make([]string, 0, len(k.calls))
+	for _, c := range k.calls {
+		switch {
+		case slices.Contains(c, "pods"):
+			steps = append(steps, "list")
+		case slices.Contains(c, "exec"):
+			if !slices.Equal(c, []string{
+				"-n", "iw-workers", "exec", c[3], "-c", "coverage", "--",
+				"/usr/local/bin/infraweave-coverflush", "archive", "--dir", "/coverage", "--process", "infraweave",
+			}) {
+				t.Errorf("exec %v", c)
+			}
+			steps = append(steps, "archive "+c[3])
+		case slices.Contains(c, "pod"):
+			steps = append(steps, "restarts "+c[4])
+		case slices.Contains(c, "wait"):
+			if !slices.Contains(c, "--for=condition=Available") || !slices.Contains(c, "app.kubernetes.io/component=worker-controller") {
+				t.Errorf("wait %v", c)
+			}
+			steps = append(steps, "available")
+		}
+	}
+	want := []string{
+		"list",
+		"restarts controller-a", "archive controller-a", "restarts controller-a", "available",
+		"restarts controller-b", "archive controller-b", "restarts controller-b", "available",
+	}
+	if !slices.Equal(steps, want) {
+		t.Errorf("kubectl ran %v; want %v", steps, want)
+	}
+}
+
+// A worker controller Pod whose coverage cannot be listed, archived or
+// unpacked, or whose controller does not come back, fails the
+// collection, naming the worker pool cloud.
+func TestUnitWorkerCoverageNamesWhatFailed(t *testing.T) {
+	archive := fixtureArchive(t)
 	for name, tc := range map[string]struct {
-		kube kubeAnswers
+		kube *controllerCluster
 		want string
 	}{
-		"kubectl does not start": {kubeAnswers{err: errors.New("no kubectl")}, "list the controller Pods"},
-		"get pods fails":         {kubeAnswers{getCode: 1}, "kubectl get pods exited 1"},
-		"no controller runs":     {kubeAnswers{}, "no controller Pod runs in iw-workers"},
-		"archive fails":          {kubeAnswers{pods: "c-0", execCode: 1}, "archive c-0 exited 1"},
-		"archive is no tar":      {kubeAnswers{pods: "c-0", archive: "not a tar"}, "gcp: c-0"},
+		"kubectl does not start": {&controllerCluster{err: errors.New("no kubectl")}, "list the controller Pods"},
+		"get pods fails":         {&controllerCluster{listCode: 1}, "kubectl get pods exited 1"},
+		"no controller runs":     {&controllerCluster{}, "no controller Pod runs in iw-workers"},
+		"no restart count":       {&controllerCluster{pods: "c-0", count: "unknown"}, `c-0's restart count reads "unknown"`},
+		"archive fails":          {&controllerCluster{pods: "c-0", execCode: 1}, "archive c-0 exited 1"},
+		"archive is no tar":      {&controllerCluster{pods: "c-0", archive: "not a tar"}, "gcp: c-0"},
+		"no restart":             {&controllerCluster{pods: "c-0", archive: archive}, "c-0's controller did not restart"},
+		"never Available":        {&controllerCluster{pods: "c-0", archive: archive, restart: true, waitCode: 1}, "is not Available"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p := &Platform{Providers: registry, Kube: tc.kube, Environ: func() []string { return nil }}
+			p, workers := coverageWorkers(t, tc.kube)
+			start := time.Now()
+			calls := 0
+			p.Now = func() time.Time { calls++; return start.Add(time.Duration(calls) * restartBound) }
 			err := p.workerCoverage(t.Context(), workers, t.TempDir())
 			if !errors.Is(err, ErrCoverage) || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "gcp") {
 				t.Errorf("workerCoverage = %v; want %q", err, tc.want)
 			}
 		})
 	}
-	unknown := workers
-	unknown.Provider = "unknown"
-	if err := (&Platform{Providers: registry}).workerCoverage(t.Context(), unknown, t.TempDir()); !errors.Is(err, ErrCoverage) {
+	p, workers := coverageWorkers(t, &controllerCluster{})
+	workers.Provider = "unknown"
+	if err := p.workerCoverage(t.Context(), workers, t.TempDir()); !errors.Is(err, ErrCoverage) {
 		t.Errorf("workerCoverage of an unregistered cloud = %v", err)
 	}
 }

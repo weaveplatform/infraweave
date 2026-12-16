@@ -31,8 +31,10 @@
 // the server and worker controller images and passes CoverageVariable to
 // every root that declares it; and after each capability profile's tests
 // the provider flushes and fetches the server's coverage, each worker
-// controller Pod is archived through kubectl exec in its coverage sidecar,
-// and go tool covdata merge joins them into
+// controller Pod is archived in turn through kubectl exec in its coverage
+// sidecar, the next only once the controller restarted and its
+// Deployment is Available again, and go tool covdata merge joins them
+// into
 // cover-<hosting-environment>-<capability-profile>. Coverage that cannot
 // be collected fails that capability profile.
 //

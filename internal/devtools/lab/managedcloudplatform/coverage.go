@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -167,28 +168,27 @@ func (w *wholeRun) coverage(ctx context.Context, j journal.Deployment, manifest,
 }
 
 // workerCoverage archives the coverage of every running controller Pod
-// of the workers entry, each through kubectl exec in its coverage
-// sidecar, into <dir>/<pod>.
+// of the workers entry, one Pod at a time, each through kubectl exec in
+// its coverage sidecar, into <dir>/<pod>. archive stops the controller,
+// which the kubelet restarts; the next Pod is archived only once the
+// restart is seen and the controller Deployment is Available again, so
+// the replicas never stop together.
 func (p *Platform) workerCoverage(ctx context.Context, workers deployment.WorkerHosting, dir string) error {
 	pr, err := p.providers().Lookup(workers.Provider)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrCoverage, err)
 	}
 	k := &kube.Kubectl{Kubeconfig: workers.Kubeconfig, Runner: p.kubeRunner(), Env: pr.Environment(p.environ())}
-	out, err := k.Run(ctx, "-n", workers.Namespace, "get", "pods", "-l", controllerSelector,
-		"--field-selector=status.phase=Running", "-o", "jsonpath={.items[*].metadata.name}")
+	pods, err := controllerPods(ctx, k, workers)
 	if err != nil {
-		return fmt.Errorf("%w: %s: list the controller Pods: %w", ErrCoverage, workers.Provider, err)
-	}
-	if out.Failed() {
-		return fmt.Errorf("%w: %s: kubectl get pods exited %d", ErrCoverage, workers.Provider, out.Code)
-	}
-	pods := strings.Fields(out.Stdout)
-	if len(pods) == 0 {
-		return fmt.Errorf("%w: %s: no controller Pod runs in %s", ErrCoverage, workers.Provider, workers.Namespace)
+		return err
 	}
 	for _, pod := range pods {
-		archived, err := k.Run(ctx, "-n", workers.Namespace, "exec", pod, "-c", coverageContainer, "--",
+		before, err := controllerRestarts(ctx, k, workers, pod)
+		if err != nil {
+			return err
+		}
+		archived, err := k.RunWithin(ctx, archiveBound, "-n", workers.Namespace, "exec", pod, "-c", coverageContainer, "--",
 			"/usr/local/bin/"+image.CoverTool, "archive", "--dir", coverageMount, "--process", instrumentedName)
 		if err != nil {
 			return fmt.Errorf("%w: %s: archive %s: %w", ErrCoverage, workers.Provider, pod, err)
@@ -199,6 +199,86 @@ func (p *Platform) workerCoverage(ctx context.Context, workers deployment.Worker
 		if _, err := coverflush.Extract(strings.NewReader(archived.Stdout), filepath.Join(dir, pod)); err != nil {
 			return fmt.Errorf("%w: %s: %s: %w", ErrCoverage, workers.Provider, pod, err)
 		}
+		if err := p.controllerBack(ctx, k, workers, pod, before); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// How long the lab waits for an archived controller: archive itself, the
+// kubelet's restart of the controller, seen by polling its restart count
+// every restartPoll, and the Deployment's Available condition.
+const (
+	archiveBound   = 2 * time.Minute
+	restartBound   = 2 * time.Minute
+	restartPoll    = 2 * time.Second
+	availableBound = 5 * time.Minute
+)
+
+// controllerContainer is the chart's controller container, whose restart
+// count tells that the kubelet restarted what archive stopped.
+const controllerContainer = "worker-controller"
+
+// controllerPods are the names of the workers entry's running controller
+// Pods; none is an error, since then no coverage could be collected.
+func controllerPods(ctx context.Context, k *kube.Kubectl, workers deployment.WorkerHosting) ([]string, error) {
+	out, err := k.Run(ctx, "-n", workers.Namespace, "get", "pods", "-l", controllerSelector,
+		"--field-selector=status.phase=Running", "-o", "jsonpath={.items[*].metadata.name}")
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s: list the controller Pods: %w", ErrCoverage, workers.Provider, err)
+	}
+	if out.Failed() {
+		return nil, fmt.Errorf("%w: %s: kubectl get pods exited %d", ErrCoverage, workers.Provider, out.Code)
+	}
+	pods := strings.Fields(out.Stdout)
+	if len(pods) == 0 {
+		return nil, fmt.Errorf("%w: %s: no controller Pod runs in %s", ErrCoverage, workers.Provider, workers.Namespace)
+	}
+	return pods, nil
+}
+
+// controllerRestarts is the restart count of pod's controller container.
+func controllerRestarts(ctx context.Context, k *kube.Kubectl, workers deployment.WorkerHosting, pod string) (int, error) {
+	out, err := k.Run(ctx, "-n", workers.Namespace, "get", "pod", pod, "-o",
+		`jsonpath={.status.containerStatuses[?(@.name=="`+controllerContainer+`")].restartCount}`)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %s: read %s's restarts: %w", ErrCoverage, workers.Provider, pod, err)
+	}
+	n, convErr := strconv.Atoi(strings.TrimSpace(out.Stdout))
+	if out.Failed() || convErr != nil {
+		return 0, fmt.Errorf("%w: %s: %s's restart count reads %q, exit %d", ErrCoverage, workers.Provider, pod, strings.TrimSpace(out.Stdout), out.Code)
+	}
+	return n, nil
+}
+
+// controllerBack waits until pod's controller has restarted since it
+// counted before, then until the controller Deployment is Available.
+func (p *Platform) controllerBack(ctx context.Context, k *kube.Kubectl, workers deployment.WorkerHosting, pod string, before int) error {
+	deadline := p.now().Add(restartBound)
+	for {
+		n, err := controllerRestarts(ctx, k, workers, pod)
+		if err != nil {
+			return err
+		}
+		if n > before {
+			break
+		}
+		if !p.now().Before(deadline) {
+			return fmt.Errorf("%w: %s: %s's controller did not restart within %s of its archive", ErrCoverage, workers.Provider, pod, restartBound)
+		}
+		if err := sleepUntil(ctx, restartPoll); err != nil {
+			return fmt.Errorf("%w: %s: wait for %s: %w", ErrCoverage, workers.Provider, pod, err)
+		}
+	}
+	out, err := k.RunWithin(ctx, availableBound+kube.Timeout, "-n", workers.Namespace, "wait", "deployment", "-l", controllerSelector,
+		"--for=condition=Available", "--timeout="+strconv.Itoa(int(availableBound.Seconds()))+"s")
+	if err != nil {
+		return fmt.Errorf("%w: %s: wait for the controller Deployment: %w", ErrCoverage, workers.Provider, err)
+	}
+	if out.Failed() {
+		return fmt.Errorf("%w: %s: the controller Deployment is not Available within %s of %s's restart: %s",
+			ErrCoverage, workers.Provider, availableBound, pod, strings.TrimSpace(out.Stderr))
 	}
 	return nil
 }

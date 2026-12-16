@@ -114,6 +114,15 @@ The coordinator sets:
   given: a release's asset
   (`gh release download v<version> --pattern worker-artifacts.json`), or the
   `worker-artifacts` artifact of a `worker-artifacts.yml` run on `main`.
+- `coverage`: `true` on an `infraweave-lab run --coverage`, which puts the
+  `-cover` worker image in `controller_image`; the chart then runs a
+  `coverage` sidecar beside each controller, sharing its process namespace
+  and a `/coverage` volume the controller writes `GOCOVERDIR` to, and
+  `infraweave-lab` archives each controller Pod's coverage after every
+  capability profile with `kubectl exec … infraweave-coverflush archive`,
+  waiting for the controller to restart and the Deployment to be Available
+  before the next Pod. `false`, the default, renders the chart as without
+  it.
 
 So the file holds only what stays fixed across commits and publishes: the
 account, sizes and names. When this cloud hosts the run's platform, the
