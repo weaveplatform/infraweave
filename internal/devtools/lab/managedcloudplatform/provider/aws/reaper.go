@@ -35,6 +35,21 @@ var (
 // tag search of a region never lists them; they are listed by this path.
 const RolePathPrefix = "/infraweave-workers/"
 
+// ServerRole is workers-identity/aws's server role, its name_prefix default
+// and "server": the role every aws hosting deployment's server runs as. It
+// outlives every run, so Delete never removes it, only a run's inline
+// policy on it.
+const ServerRole = "iw-workers-server"
+
+// KindRolePolicy is a run's inline policy on ServerRole, by the ID
+// <role>:<policy>. An inline policy takes no tags: its name is the run's
+// owner, which LabResources reads as the resource's Owner.
+const KindRolePolicy = "iam:role-policy"
+
+// policyOwner is the prefix of a run's owner, and so of a policy name a
+// run's grants on ServerRole carry.
+const policyOwner = "iw-lab-"
+
 // errGone is a command's answer that the resource it names does not exist.
 var errGone = errors.New("the resource does not exist")
 
@@ -66,13 +81,13 @@ var deletionOrder = []string{
 	"ec2:vpc-endpoint", "ec2:natgateway", "ec2:elastic-ip", "ec2:network-interface",
 	"ec2:security-group", "ec2:subnet", "ec2:route-table", "ec2:internet-gateway", "ec2:vpc",
 	"secretsmanager:secret", "logs:log-group", "acm:certificate", "kms:key", "s3:bucket",
-	"iam:role", "route53:record", "iam:oidc-provider", "ssm:parameter",
+	KindRolePolicy, "iam:role", "route53:record", "iam:oidc-provider", "ssm:parameter",
 }
 
 // labListActions are the IAM actions LabResources needs beyond the read
 // actions each kind's readback uses.
 var labListActions = []string{
-	"tag:GetResources", "iam:ListRoles", "iam:ListRoleTags",
+	"tag:GetResources", "iam:ListRoles", "iam:ListRoleTags", "iam:ListRolePolicies",
 	"iam:ListOpenIDConnectProviders", "iam:ListOpenIDConnectProviderTags",
 }
 
@@ -399,6 +414,9 @@ var removers = map[string]remover{
 			if i := strings.LastIndex(name, "/"); i >= 0 {
 				name = name[i+1:]
 			}
+			if name == ServerRole {
+				return fmt.Errorf("%w: the server role outlives every run", ErrRefused)
+			}
 			var attached struct{ AttachedPolicies []struct{ PolicyArn string } }
 			if err := p.query(ctx, &attached, t.region, "iam", "list-attached-role-policies", "--role-name", name); err != nil {
 				return err
@@ -421,6 +439,17 @@ var removers = map[string]remover{
 			return err
 		},
 	},
+	KindRolePolicy: {
+		actions: []string{"iam:DeleteRolePolicy"},
+		remove: func(ctx context.Context, p *Provider, t target) error {
+			role, policy, ok := serverPolicy(t.id)
+			if !ok || policy != t.owner {
+				return fmt.Errorf("%w: the policy is not its owner's on the server role", ErrRefused)
+			}
+			_, err := p.act(ctx, t.region, "iam", "delete-role-policy", "--role-name", role, "--policy-name", policy)
+			return err
+		},
+	},
 	"route53:record": {
 		actions: []string{"route53:ListResourceRecordSets", "route53:ChangeResourceRecordSets"},
 		remove:  removeRecord,
@@ -436,6 +465,17 @@ var removers = map[string]remover{
 		actions: []string{"ssm:DeleteParameter"},
 		remove:  removeParameter,
 	},
+}
+
+// serverPolicy splits id, a KindRolePolicy ID, into ServerRole and the
+// policy's name; ok is false for another role or a name no run's owner
+// takes.
+func serverPolicy(id string) (role, policy string, ok bool) {
+	role, policy, found := strings.Cut(id, ":")
+	if !found || role != ServerRole || !strings.HasPrefix(policy, policyOwner) || journal.CheckOwner(policy) != nil {
+		return "", "", false
+	}
+	return role, policy, true
 }
 
 // removeParameter deletes the parameter t names. An ARN names a
@@ -490,7 +530,8 @@ func (*Provider) DeletionOrder() []string { return slices.Clone(deletionOrder) }
 // region's tag search lists that carries the owner tag, whatever its
 // value, that its service still reports, each IAM role under
 // RolePathPrefix and each IAM OIDC provider of the account that carries
-// it. A resource whose owner tag is empty names no owner and is left out.
+// it, and each run's inline policy on ServerRole. A resource whose owner
+// tag is empty names no owner and is left out.
 func (p *Provider) LabResources(ctx context.Context, ids provider.Identifiers) ([]provider.Resource, error) {
 	region := ids[RegionKey]
 	// A key without values matches every owner.
@@ -523,7 +564,11 @@ func (p *Provider) LabResources(ctx context.Context, ids provider.Identifiers) (
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range slices.Concat(roles, providers) {
+	policies, err := p.serverPolicies(ctx, region)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range slices.Concat(roles, providers, policies) {
 		if !seen[r.ID] {
 			found = append(found, r)
 		}
@@ -551,6 +596,29 @@ func (p *Provider) labRoles(ctx context.Context, region string) ([]provider.Reso
 		}
 	}
 	return found, nil
+}
+
+// serverPolicies are the runs' inline policies on ServerRole: each whose
+// name is a run's owner, which is the resource's Owner. The role's own
+// policies, such as entra-web-identity, name no owner and are left out,
+// and a role not yet made holds none.
+func (p *Provider) serverPolicies(ctx context.Context, region string) ([]provider.Resource, error) {
+	var listed struct{ PolicyNames []string }
+	found, err := p.read(ctx, &listed, region, []string{"NoSuchEntity"}, "iam", "list-role-policies", "--role-name", ServerRole)
+	if err != nil {
+		return nil, fmt.Errorf("%w: aws iam list-role-policies was refused or answered malformed JSON", provider.ErrUnavailable)
+	}
+	if !found {
+		return nil, nil
+	}
+	var out []provider.Resource
+	for _, name := range listed.PolicyNames {
+		id := ServerRole + ":" + name
+		if _, _, ok := serverPolicy(id); ok {
+			out = append(out, provider.Resource{Kind: KindRolePolicy, ID: id, Scope: "global", Owner: name})
+		}
+	}
+	return out, nil
 }
 
 // labProviders are the account's IAM OIDC providers whose tags carry the

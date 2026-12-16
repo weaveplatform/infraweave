@@ -44,11 +44,12 @@ output "platform" {
     database = {
       server = azurerm_postgresql_flexible_server.platform.fqdn
       name   = azurerm_postgresql_flexible_server_database.infraweave.name
-      user   = azurerm_user_assigned_identity.app.name
+      user   = local.app_identity.name
     }
     identity = {
-      client_id    = azurerm_user_assigned_identity.app.client_id
-      principal_id = azurerm_user_assigned_identity.app.principal_id
+      client_id    = local.app_identity.client_id
+      principal_id = local.app_identity.principal_id
+      tenant_id    = local.app_identity.tenant_id
     }
     log_analytics_workspace_id = azurerm_log_analytics_workspace.platform.workspace_id
   }
@@ -64,19 +65,21 @@ output "platform" {
 # infrastructure group carry no owner tag the search finds; the empty
 # state is their evidence.
 locals {
-  owned = [
-    { kind = "Microsoft.Resources/resourceGroups", id = "/subscriptions/${var.subscription_id}/resourceGroups/${azurerm_container_app_environment.platform.infrastructure_resource_group_name}" },
-    { kind = "Microsoft.Network/virtualNetworks", id = azurerm_virtual_network.platform.id },
-    { kind = "Microsoft.Network/privateDnsZones", id = azurerm_private_dns_zone.postgres.id },
-    { kind = "Microsoft.Network/privateDnsZones/virtualNetworkLinks", id = azurerm_private_dns_zone_virtual_network_link.postgres.id },
-    { kind = "Microsoft.ManagedIdentity/userAssignedIdentities", id = azurerm_user_assigned_identity.app.id },
-    { kind = "Microsoft.DBforPostgreSQL/flexibleServers", id = azurerm_postgresql_flexible_server.platform.id },
-    { kind = "Microsoft.Storage/storageAccounts", id = azurerm_storage_account.platform.id },
-    { kind = "Microsoft.KeyVault/vaults", id = azurerm_key_vault.platform.id },
-    { kind = "Microsoft.OperationalInsights/workspaces", id = azurerm_log_analytics_workspace.platform.id },
-    { kind = "Microsoft.App/managedEnvironments", id = azurerm_container_app_environment.platform.id },
-    { kind = "Microsoft.App/containerApps", id = azurerm_container_app.platform.id },
-  ]
+  owned = concat(
+    [for i in azurerm_user_assigned_identity.app : { kind = "Microsoft.ManagedIdentity/userAssignedIdentities", id = i.id }],
+    [
+      { kind = "Microsoft.Resources/resourceGroups", id = "/subscriptions/${var.subscription_id}/resourceGroups/${azurerm_container_app_environment.platform.infrastructure_resource_group_name}" },
+      { kind = "Microsoft.Network/virtualNetworks", id = azurerm_virtual_network.platform.id },
+      { kind = "Microsoft.Network/privateDnsZones", id = azurerm_private_dns_zone.postgres.id },
+      { kind = "Microsoft.Network/privateDnsZones/virtualNetworkLinks", id = azurerm_private_dns_zone_virtual_network_link.postgres.id },
+      { kind = "Microsoft.DBforPostgreSQL/flexibleServers", id = azurerm_postgresql_flexible_server.platform.id },
+      { kind = "Microsoft.Storage/storageAccounts", id = azurerm_storage_account.platform.id },
+      { kind = "Microsoft.KeyVault/vaults", id = azurerm_key_vault.platform.id },
+      { kind = "Microsoft.OperationalInsights/workspaces", id = azurerm_log_analytics_workspace.platform.id },
+      { kind = "Microsoft.App/managedEnvironments", id = azurerm_container_app_environment.platform.id },
+      { kind = "Microsoft.App/containerApps", id = azurerm_container_app.platform.id },
+    ],
+  )
   origin_entries = flatten([for k in keys(local.origins) : [
     { kind = "Microsoft.App/managedEnvironments/managedCertificates", id = { platform = module.origin_platform.certificate_id }[k] },
     { kind = "Microsoft.Network/dnsZones/TXT", id = azurerm_dns_txt_record.verification[k].id },
@@ -117,6 +120,14 @@ output "inventory" {
     [{
       kind      = "Microsoft.Network/dnsZones"
       id        = data.azurerm_dns_zone.lab.id
+      scope     = "/subscriptions/${var.subscription_id}"
+      owned     = false
+      owner     = var.ownership.owner
+      lifecycle = "external"
+    }],
+    [for i in data.azurerm_user_assigned_identity.app : {
+      kind      = "Microsoft.ManagedIdentity/userAssignedIdentities"
+      id        = i.id
       scope     = "/subscriptions/${var.subscription_id}"
       owned     = false
       owner     = var.ownership.owner

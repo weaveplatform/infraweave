@@ -16,7 +16,7 @@ locals {
 
   # The server's configuration file, decoded strictly: every key here is
   # one infraweave knows, and a key it does not know fails the start.
-  config = {
+  config_base = {
     server = {
       public_url   = local.public_url
       listen       = ":${local.ports.api}"
@@ -69,6 +69,16 @@ locals {
       }
     }
   }
+
+  # With cloud_identity, the server signs in to AWS, Entra ID and Google
+  # Cloud as its task role and holds no AWS key or client secret. Each
+  # section and each field is filtered in or out, since a conditional
+  # cannot join objects of different shapes.
+  # ref: decision 0020 § "Hosting across AWS and Azure"
+  cloud = {
+    for name, section in var.cloud_identity : name => { for k, v in section : k => v if v != null } if section != null
+  }
+  config = merge(local.config_base, { for k, v in { cloud = local.cloud } : k => v if length(local.cloud) > 0 })
 
   # Writes the configuration, then, under a transaction-scoped advisory lock
   # that keeps the two tasks' bootstraps apart, creates the server's role if
@@ -198,11 +208,26 @@ resource "aws_iam_role_policy" "execution" {
 }
 
 # The task role is the server's identity, through the SDKs' default chain.
+# With task_role_name, it is workers-identity/aws's server role, which
+# outlives the run so the other clouds' trust can name it, and this run's
+# grants are its own inline policy on it, named for its owner, so two runs
+# never remove each other's grants. Without it, the run creates the role.
 resource "aws_iam_role" "task" {
+  count                = var.task_role_name == null ? 1 : 0
   name                 = "${local.role_prefix}${local.name}-task"
   path                 = local.role_path
   permissions_boundary = local.role_boundary
   assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_trust.json
+}
+
+data "aws_iam_role" "task" {
+  count = var.task_role_name == null ? 0 : 1
+  name  = var.task_role_name
+}
+
+locals {
+  task_role_arn  = var.task_role_name == null ? aws_iam_role.task[0].arn : data.aws_iam_role.task[0].arn
+  task_role_name = var.task_role_name == null ? aws_iam_role.task[0].name : data.aws_iam_role.task[0].name
 }
 
 data "aws_iam_policy_document" "task" {
@@ -247,8 +272,8 @@ data "aws_iam_policy_document" "task" {
 }
 
 resource "aws_iam_role_policy" "task" {
-  name   = "server"
-  role   = aws_iam_role.task.id
+  name   = var.task_role_name == null ? "server" : var.ownership.owner
+  role   = local.task_role_name
   policy = data.aws_iam_policy_document.task.json
 }
 
@@ -259,7 +284,7 @@ resource "aws_ecs_task_definition" "platform" {
   cpu                      = var.task_cpu
   memory                   = var.task_memory
   execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.task.arn
+  task_role_arn            = local.task_role_arn
 
   runtime_platform {
     operating_system_family = "LINUX"

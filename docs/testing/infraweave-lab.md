@@ -96,7 +96,7 @@ any rule below breaks.
 | `workerPoolClouds` | the clouds whose worker pools attach to the platform, whichever cloud hosts it | `[aws, azure, gcp]`, in that order |
 | `bounds` | the resource, cost and time limits a reviewer approves before billable provisioning | `parallelism`, `ttlMinutes`, `vcpus`, `poolCapacity`, `provisionSeconds`, `readinessSeconds` and `cleanupSeconds`, each an integer within `capabilityprofile.Limits`, where `readinessSeconds` is at least `capabilityprofile.MinReadinessSeconds`, 930, to outlast the 900 seconds a resolver may cache the deployment's new name as absent on Route 53; `TestUnitCloudHostingEnvironmentsKeepTheApprovedBounds` pins the committed values |
 | `capabilityProfiles` | the capability profiles that run on the deployment | at least one, none repeated: every `<name>.yaml` of the directory whose infrastructure is `managed-cloud-platform`, and nothing else |
-| `prerequisites` | what a run needs outside the clouds before it starts; `name`, and optionally `capabilityProfiles`, the listed profiles it applies to, every run when empty | `github-app` (every run: the source repository is cloned through the hosting environment's test GitHub App) or `gitlab-token`, none repeated; `github-app` is required and names no capability profile |
+| `prerequisites` | what a run needs outside the clouds before it starts; `name`, and optionally `capabilityProfiles`, the listed profiles it applies to, every run when empty | `github-app` (every run: the source repository is cloned through the hosting environment's test GitHub App), `gitlab-token` or `server-cloud-trust`, none repeated; `github-app` is required and names no capability profile |
 
 The file names no App and no secret: `github-app` in
 `aws/environment.yaml` means the App of `aws`, which the run's
@@ -1256,8 +1256,12 @@ resolves; and the prerequisites outside the clouds that the run's
 App of the hosting environment, set up, installed on the test
 organization for every repository, and with its webhook parked; and
 `gitlab-token`, the gitlab.com group's token, where a selected
-capability profile uses it. A name in `environment.yaml` with no check
-is a problem.
+capability profile uses it; and `server-cloud-trust`, where a selected
+capability profile lists it: every `serverIdentity` and `serverTrust`
+value the hosting environment's server needs from the three clouds'
+inputs files, each missing key named with the `server_inputs` output of
+the `workers-identity` root that supplies it. A name in
+`environment.yaml` with no check is a problem.
 
 It writes `review.json`, redacted of account identifiers, the test
 organization's login, the GitLab group's path and the parked hook URL,

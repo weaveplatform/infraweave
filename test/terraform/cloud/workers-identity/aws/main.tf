@@ -4,7 +4,8 @@
 # destroy EKS clusters, node groups, access entries and Pod Identity
 # associations, their VPC networking and log groups, the IAM roles they
 # need, and the platform platform.tf grants, in one region, and read the
-# quotas and ownership tags preflight and cleanup check. No access key is
+# quotas and ownership tags preflight and cleanup check. server.tf adds
+# the server role every aws hosting deployment runs as. No access key is
 # created.
 #
 # Every role the role creates must sit under iam_path, start with
@@ -68,9 +69,11 @@ locals {
 
 # The ceiling of every role a stage creates. It admits what the attachable
 # EKS managed policies use, so attaching them works unchanged, what the
-# platform's execution and task roles use (objects, keys, the database
-# login and secrets, each narrowed by the role's own policy), and no IAM
-# beyond instance profiles, service-linked roles and passing stage roles.
+# platform's execution and server roles use (objects, keys, the database
+# login and secrets, each narrowed by the role's own policy, and the
+# server's web identity tokens for Entra ID and Google Cloud alone), and no
+# IAM beyond instance profiles, service-linked roles and passing stage
+# roles.
 # ec2:* and elasticloadbalancing:* are broader than any one attached policy
 # needs: Auto Mode's compute, networking, storage and load balancing
 # policies together use most of both services, and they remain bounded by
@@ -131,6 +134,20 @@ data "aws_iam_policy_document" "boundary" {
     sid       = "PassStageRoles"
     actions   = ["iam:PassRole"]
     resources = [local.stage_roles]
+  }
+
+  # The server role's own token for Entra ID and Google Cloud, the
+  # audiences azure.tf and server.tf grant it; a role's policy narrows it
+  # further.
+  statement {
+    sid       = "WebIdentityTokens"
+    actions   = ["sts:GetWebIdentityToken"]
+    resources = ["*"]
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "sts:IdentityTokenAudience"
+      values   = compact(["api://AzureADTokenExchange", local.gcp_server_audience])
+    }
   }
 }
 

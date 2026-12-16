@@ -39,12 +39,17 @@ func rules(t *testing.T, scene providertest.Scene) []providertest.Rule {
 	return out
 }
 
-// adapter is the provider answering from the rules it is given.
+// adapter is the provider answering from the rules it is given, and with
+// no inline policy on the server role to any question no rule answers.
 func adapter(t *testing.T, rules ...providertest.Rule) (*aws.Provider, *providertest.Recorded) {
 	t.Helper()
-	rec := providertest.NewRecorded(t, rules...)
+	rec := providertest.NewRecorded(t, append(rules, noServerPolicy)...)
 	return aws.New(provider.CLI{Commands: rec}, t.TempDir()), rec
 }
+
+// noServerPolicy answers that the server role holds no policy the owner
+// names.
+var noServerPolicy = refuse("iam get-role-policy --role-name iw-workers-server", "An error occurred (NoSuchEntity)")
 
 func answer(match string, body any) providertest.Rule {
 	raw, _ := json.Marshal(body)

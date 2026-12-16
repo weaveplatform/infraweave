@@ -75,11 +75,21 @@ resource "aws_iam_role_policy" "azure" {
 
 # The roles of infraweave processes hosted on AWS sign in to Entra ID
 # with web identity tokens of their own, which the account's outbound
-# identity federation issues once it is on, so they hold no Entra client
-# secret. The lab's server role and the launchers' role may each ask
-# only for tokens whose audience is Entra's token exchange.
-resource "aws_iam_outbound_web_identity_federation" "this" {
-  count = length(var.entra_web_identity_roles) == 0 ? 0 : 1
+# identity federation issues, so they hold no Entra client secret: the
+# server role always, and the roles entra_web_identity_roles adds, such as
+# the launchers'. Each may ask only for tokens whose audience is Entra's
+# token exchange.
+resource "aws_iam_outbound_web_identity_federation" "this" {}
+
+# The federation is a single per-account setting, whatever address a
+# state holds it at.
+moved {
+  from = aws_iam_outbound_web_identity_federation.this[0]
+  to   = aws_iam_outbound_web_identity_federation.this
+}
+
+locals {
+  web_identity_roles = distinct(concat([aws_iam_role.server.name], var.entra_web_identity_roles))
 }
 
 data "aws_iam_policy_document" "web_identity" {
@@ -96,7 +106,7 @@ data "aws_iam_policy_document" "web_identity" {
 }
 
 resource "aws_iam_role_policy" "web_identity" {
-  for_each = toset(var.entra_web_identity_roles)
+  for_each = toset(local.web_identity_roles)
   name     = "entra-web-identity"
   role     = each.value
   policy   = data.aws_iam_policy_document.web_identity.json

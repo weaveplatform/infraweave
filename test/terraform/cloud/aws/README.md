@@ -17,7 +17,7 @@ draws it.
 | Database | RDS for PostgreSQL 18 in the private subnets, with IAM database authentication, `rds.force_ssl`, encrypted storage, no backups, and its master password in a Secrets Manager secret RDS manages |
 | Objects | an S3 bucket that blocks public access, enforces bucket-owner ownership, refuses plain HTTP and empties on destroy |
 | Keys | a symmetric KMS key, the KEK, an `ECC_NIST_P256` `SIGN_VERIFY` KMS key for API token signing, and an `RSA_3072` `SIGN_VERIFY` KMS key for OIDC federation token signing, each with an alias |
-| Identity | a task execution role (log writes and the master secret) and a task role, the server's identity: the bucket's objects, `kms:Encrypt` and `kms:Decrypt` on the KEK under the `infraweave=data-key` encryption context, `kms:GetPublicKey` and `kms:Sign` on the signing and federation keys, and `rds-db:connect` as the server's database role. Both trust only ECS tasks of this account and region |
+| Identity | a task execution role (log writes and the master secret) and a task role, the server's identity: the bucket's objects, `kms:Encrypt` and `kms:Decrypt` on the KEK under the `infraweave=data-key` encryption context, `kms:GetPublicKey` and `kms:Sign` on the signing and federation keys, and `rds-db:connect` as the server's database role. Both trust only ECS tasks of this account and region. With `task_role_name`, the task role is `workers-identity/aws`'s server role, which outlives the run, and the run's grants are one inline policy on it named for the run's owner |
 
 Every resource name starts with `iwlab-` and ten hex digits of the owner's
 SHA-256, so two owners' platforms fit in one account. Every taggable
@@ -79,6 +79,8 @@ grant already covers the upload.
 | `landing_zone_role_arn` | no | `landing-zone/aws`'s `role_arn`; null applies into the caller's own account |
 | `operator_keys` | no | `[{id, secret_sha256}]` for `auth.operator.keys`, where `id` is a ULID and `secret_sha256` the hex SHA-256 of a secret only the runner holds |
 | `role_scope` | no | `workers-identity/aws`'s `stage_scope` when its CI role applies the root: the two roles take its name prefix, path and permissions boundary. Null creates them unscoped |
+| `task_role_name` | no | `workers-identity/aws`'s `server_role.name`: the stable role the server runs as, which the other clouds' trust names. The run reads it, attaches its grants as one inline policy named `ownership.owner`, and lists that policy as `iam:role-policy` `<role>:<owner>` in `inventory`, the role itself as borrowed. Null creates a task role for the run |
+| `cloud_identity` | no | `{aws, azure, gcp}`, each optional: the server's `cloud.aws` (`identity`, `role_arn`, `audience`), `cloud.azure` (`identity`, `tenant_id`, `client_id`) and `cloud.gcp` (`identity`, `project`, `workload_identity_provider`, `service_account`, `audience`), with null fields left out. On aws the run sets `cloud.aws.identity` `default`, `cloud.azure.identity` `aws` with the operator application's client ID, and `cloud.gcp.identity` `aws` with `workers-identity/gcp`'s `server_providers.aws` and platform service account |
 | `region` | no | default `eu-north-1` |
 | `ingress_cidrs` | no | who may reach 443; default `0.0.0.0/0`, since the runner and three clouds' clusters call it |
 | `bootstrap_image` | no | default the acceptance tests' `postgres:18.7` digest |
@@ -96,8 +98,9 @@ head. The image is `ghcr.io/weaveplatform/infraweave` for linux/amd64 and
 linux/arm64, so either `cpu_architecture` runs it, with `infraweave all` as
 its entrypoint. Both images must be public, because the execution role holds
 no registry credential. In a cloud run the run sets `image` to the server image it
-is given, and on a coverage run `coverage`, so the run's inputs file leaves
-both out.
+is given, on a coverage run `coverage`, and `task_role_name` and
+`cloud_identity` from the three clouds' `serverIdentity` and `serverTrust`
+inputs, so the run's inputs file leaves them out.
 
 The zone must be in this account; a lab subdomain delegated from the
 organization's own domain is enough.
@@ -118,6 +121,7 @@ organization's own domain is enough.
 | `bucket` | `{name, region}` |
 | `keys` | `{kek, signing, federation}` key ARNs |
 | `log_group` | the tasks' log group |
+| `identity` | `{role_arn}`: the role the server runs as, the subject the other clouds' trust names |
 
 `inventory` lists every resource the root creates as `{kind, id, scope, owned,
 owner, lifecycle}`, with the ARN as `id` wherever the resource has one, so

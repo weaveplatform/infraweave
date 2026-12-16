@@ -195,3 +195,52 @@ variable "role_scope" {
   })
   default = null
 }
+
+variable "cloud_identity" {
+  description = "The server's cloud.aws, cloud.azure and cloud.gcp settings: how it signs in to each cloud as its own identity, holding no key or client secret. infraweave-lab composes them from the three clouds' workers-identity inputs. Each null section, and each null field, is left out of the configuration."
+  type = object({
+    aws = optional(object({
+      identity = string
+      role_arn = optional(string)
+      audience = optional(string)
+    }))
+    azure = optional(object({
+      identity  = string
+      tenant_id = string
+      client_id = string
+    }))
+    gcp = optional(object({
+      identity                   = string
+      project                    = string
+      workload_identity_provider = optional(string)
+      service_account            = optional(string)
+      audience                   = optional(string)
+    }))
+  })
+  default = {}
+
+  validation {
+    condition = alltrue([
+      var.cloud_identity.aws == null || contains(["default", "gcp", "azure"], try(var.cloud_identity.aws.identity, "")),
+      var.cloud_identity.azure == null || contains(["default", "gcp", "aws"], try(var.cloud_identity.azure.identity, "")),
+      var.cloud_identity.gcp == null || contains(["default", "aws", "azure"], try(var.cloud_identity.gcp.identity, "")),
+    ])
+    error_message = "cloud_identity's identity is default, or a hosting cloud the server signs in from: aws gcp or azure, azure gcp or aws, gcp aws or azure."
+  }
+
+  validation {
+    condition     = try(var.cloud_identity.aws.role_arn, null) == null || can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$", var.cloud_identity.aws.role_arn))
+    error_message = "cloud_identity.aws.role_arn must be an IAM role ARN."
+  }
+}
+
+variable "task_role_name" {
+  description = "workers-identity/aws's server_role.name: the stable role the server runs as, which the other clouds' trust names. This run's grants are then one inline policy on it named for the run's owner. Null creates a role for the run."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.task_role_name == null || can(regex("^[A-Za-z0-9+=,.@_-]{1,64}$", var.task_role_name))
+    error_message = "task_role_name must be an IAM role name."
+  }
+}

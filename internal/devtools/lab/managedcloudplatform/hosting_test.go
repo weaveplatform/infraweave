@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -136,10 +137,12 @@ func (o *recordingOnboarder) offboards() []offboardCall {
 // platform on the fake Terraform and the fixture roots, with the stand-in
 // tunnel and services root and the recording onboarder.
 type hosting struct {
-	platform  *Platform
-	run       testinfrastructure.Run
-	engine    *stages.Engine
-	inputs    inputs.Cloud
+	platform *Platform
+	run      testinfrastructure.Run
+	engine   *stages.Engine
+	inputs   inputs.Cloud
+	// others are the other worker pool clouds' inputs.
+	others    inputs.Clouds
 	release   inputs.Release
 	tunnel    *standIn
 	services  *host
@@ -212,7 +215,9 @@ func newHosting(t *testing.T) *hosting {
 // test ends.
 func (h *hosting) host(t *testing.T) (hosted, error) {
 	t.Helper()
-	got, err := h.platform.host(t.Context(), h.run, h.engine, h.inputs, h.release)
+	clouds := inputs.Clouds{h.run.Suite.HostingEnvironment: h.inputs}
+	maps.Copy(clouds, h.others)
+	got, err := h.platform.host(t.Context(), h.run, h.engine, clouds, h.release)
 	if got.IdentityProvider != nil {
 		t.Cleanup(func() { _ = got.IdentityProvider.Stop(context.Background()) })
 	}

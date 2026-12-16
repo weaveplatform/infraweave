@@ -30,3 +30,41 @@ output "platform_network" {
   }
   depends_on = [google_service_networking_connection.platform]
 }
+
+# The servers pool's providers, by the hosting environment whose server
+# they admit, as full resource names: cloud.gcp.workload_identity_provider
+# of an aws or azure hosting deployment, and workers-identity/aws's
+# gcp_server_provider. Null until the provider's variables are set.
+output "server_providers" {
+  value = {
+    aws   = try(google_iam_workload_identity_pool_provider.servers["aws"].name, null)
+    azure = try(google_iam_workload_identity_pool_provider.servers["azure"].name, null)
+  }
+}
+
+# The platform service account as the other clouds' roots name it:
+# workers-identity/aws's and workers-identity/azure's
+# gcp_service_accounts.server.
+output "server_service_account" {
+  value = {
+    email     = google_service_account.platform.email
+    unique_id = google_service_account.platform.unique_id
+  }
+}
+
+# The serverIdentity and serverTrust keys of WORKERS_GCP_INPUTS, spelled as
+# the inputs file takes them, which the maintainer pastes unchanged.
+output "server_inputs" {
+  value = {
+    serverIdentity = {
+      serviceAccount = google_service_account.platform.email
+    }
+    serverTrust = {
+      project = var.project_id
+      serverProviders = {
+        aws   = try(google_iam_workload_identity_pool_provider.servers["aws"].name, null)
+        azure = try(google_iam_workload_identity_pool_provider.servers["azure"].name, null)
+      }
+    }
+  }
+}

@@ -24,6 +24,7 @@ account's one GitHub OIDC provider, which `workers-identity/aws` owns: by
 | `ListLabRecords` | `route53:ListResourceRecordSets` | the lab zone | a read |
 | `ReadRecordChanges` | `route53:GetChange` | `change/*`: a change ID is known only to its caller | a read; changes carry no tags |
 | `AssumeRunState` | `sts:AssumeRole` | `run_state_role_arn` alone, the run-state role that reads and deletes run state under the state bucket's `runs/` | the role holds no grant on the state bucket itself |
+| `DeleteRunPoliciesOnTheServerRole` | `iam:ListRolePolicies`, `iam:DeleteRolePolicy` | `server_role_arn` alone, `workers-identity/aws`'s server role; null grants nothing. The reaper deletes only a policy named `iw-lab-*` for a dead run's exact owner, and never the role | the role outlives every run and carries no run's tag; IAM has no condition on an inline policy's name, so the name rule is the reaper's |
 
 The outputs are the `cloud-cleanup` environment's secrets, which
 `infraweave-lab bootstrap reaper-identity/aws` writes:
@@ -36,5 +37,6 @@ The outputs are the `cloud-cleanup` environment's secrets, which
 | `run_state_role_arn`, the input passed through | `REAPER_AWS_RUN_STATE_ROLE` |
 
 Its `terraform.tfvars` sets `landing_zone_role_arn`, `lab_zone_id`
-(`dns/aws`'s `zone_id`) and `run_state_role_arn` (`workers-identity/aws`'s
-output of that name).
+(`dns/aws`'s `zone_id`), `run_state_role_arn` (`workers-identity/aws`'s
+output of that name) and `server_role_arn` (`workers-identity/aws`'s
+`server_role.arn`).

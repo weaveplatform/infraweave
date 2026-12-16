@@ -28,6 +28,36 @@ output "platform_resource_group_name" {
   value = azurerm_resource_group.platform.name
 }
 
+# The identity every azure hosting deployment's server runs as: the
+# hosting root's identity_id, workers-identity/aws's
+# azure_managed_identities.server and workers-identity/gcp's
+# azure_server_principal_id.
+output "server_identity" {
+  value = {
+    id           = azurerm_user_assigned_identity.server.id
+    client_id    = azurerm_user_assigned_identity.server.client_id
+    principal_id = azurerm_user_assigned_identity.server.principal_id
+  }
+}
+
+# The serverIdentity and serverTrust keys of WORKERS_AZURE_INPUTS, spelled
+# as the inputs file takes them, which the maintainer pastes unchanged.
+# operatorApplicationClientId is null while entra_application_object_id
+# is.
+output "server_inputs" {
+  value = {
+    serverIdentity = {
+      id          = azurerm_user_assigned_identity.server.id
+      clientId    = azurerm_user_assigned_identity.server.client_id
+      principalId = azurerm_user_assigned_identity.server.principal_id
+    }
+    serverTrust = {
+      tenantId                    = azurerm_user_assigned_identity.server.tenant_id
+      operatorApplicationClientId = one(data.azuread_application.operator[*].client_id)
+    }
+  }
+}
+
 # The federated credentials Google-hosted servers sign in with, by name.
 output "gcp_federated_credentials" {
   value = { for name, c in azuread_application_federated_identity_credential.gcp : name => c.credential_id }

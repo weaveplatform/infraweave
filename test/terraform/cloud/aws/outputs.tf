@@ -35,6 +35,11 @@ output "platform" {
       federation = aws_kms_key.federation.arn
     }
     log_group = aws_cloudwatch_log_group.server.name
+    # The role the server runs as, whose ARN is the subject the other
+    # clouds' trust names.
+    identity = {
+      role_arn = local.task_role_arn
+    }
   }
 
   # The service is steady only once its tasks pass the health check.
@@ -44,7 +49,9 @@ output "platform" {
 # Every resource this root creates, and the zone it borrows, for cleanup's
 # readback: an owned entry is absent once the owner tag search no longer
 # returns an ARN ending in its id. Route 53 records carry no tags, so the
-# search never returns them; the empty state is their evidence.
+# search never returns them; the empty state is their evidence. An inline
+# policy takes no tags either, so a policy on the server role is read back
+# by its role and name, <role>:<policy>.
 locals {
   regional = concat(
     [
@@ -80,7 +87,9 @@ locals {
   global = concat(
     [
       { kind = "iam:role", id = aws_iam_role.execution.arn },
-      { kind = "iam:role", id = aws_iam_role.task.arn },
+      # A borrowed server role is listed by its own entry below; the run
+      # owns only its policy on it, which no tag search lists.
+      var.task_role_name == null ? { kind = "iam:role", id = local.task_role_arn } : { kind = "iam:role-policy", id = "${local.task_role_name}:${var.ownership.owner}" },
       { kind = "route53:record", id = "${var.route53_zone_id}/${aws_route53_record.platform.fqdn}/A" },
     ],
     [for r in aws_route53_record.validation : { kind = "route53:record", id = "${var.route53_zone_id}/${r.fqdn}/${r.type}" }],
@@ -104,6 +113,14 @@ output "inventory" {
     [{
       kind      = "route53:hostedzone"
       id        = data.aws_route53_zone.lab.arn
+      scope     = "global"
+      owned     = false
+      owner     = var.ownership.owner
+      lifecycle = "external"
+    }],
+    [for arn in data.aws_iam_role.task[*].arn : {
+      kind      = "iam:role"
+      id        = arn
       scope     = "global"
       owned     = false
       owner     = var.ownership.owner

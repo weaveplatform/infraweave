@@ -90,8 +90,9 @@ type PlatformOutput struct {
 // On an error after Dex started, the returned hosted still carries the
 // identity provider and what onboarding journalled, so the caller's
 // teardown can offboard and then stop Dex; host stops nothing itself.
-func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages.Engine, in inputs.Cloud, rel inputs.Release) (hosted, error) {
+func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages.Engine, clouds inputs.Clouds, rel inputs.Release) (hosted, error) {
 	var h hosted
+	in := clouds[r.Suite.HostingEnvironment]
 	st, err := p.hostingStage(r.Suite.HostingEnvironment)
 	if err != nil {
 		return h, err
@@ -120,7 +121,11 @@ func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages
 	}
 
 	cloud := e.Journal.HostingEnvironment()
-	variables := hostingVariables(in, e.Journal.Ownership(), rel, domain, s)
+	server, err := clouds.Server(r.Suite.HostingEnvironment)
+	if err != nil {
+		return h, fmt.Errorf("%w: %w", ErrHosting, err)
+	}
+	variables := hostingVariables(in, server, e.Journal.Ownership(), rel, domain, s)
 	if err := p.withCoverage(variables, st.Root); err != nil {
 		return h, err
 	}
@@ -215,11 +220,14 @@ func (p *Platform) hostingStage(environment string) (stages.Stage, error) {
 
 // hostingVariables are the hosting root's variables: the inputs' hosting
 // object, and the run's ownership, the pinned server image, the derived
-// domain and the operator key's hash, which the tool alone sets. No
-// secret is among them.
-func hostingVariables(in inputs.Cloud, ownership journal.Ownership, rel inputs.Release, domain string, s Secrets) map[string]any {
-	v := make(map[string]any, len(in.Hosting)+4)
+// domain, the operator key's hash and the server identity the clouds'
+// inputs compose, which the tool alone sets. No secret is among them.
+func hostingVariables(in inputs.Cloud, server inputs.Server, ownership journal.Ownership, rel inputs.Release, domain string, s Secrets) map[string]any {
+	v := make(map[string]any, len(in.Hosting)+7)
 	for k, value := range in.Hosting {
+		v[k] = value
+	}
+	for k, value := range server.Variables() {
 		v[k] = value
 	}
 	v["ownership"] = ownership

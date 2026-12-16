@@ -18,6 +18,30 @@ variable "coverage" {
   type    = bool
   default = false
 }
+# The server identity and trust a hosting root takes, typed as the cloud
+# roots type them; the fixture holds no server to give them to.
+variable "task_role_name" {
+  type    = string
+  default = null
+}
+variable "identity_id" {
+  type    = string
+  default = null
+}
+variable "cloud_identity" {
+  type = object({
+    aws   = optional(object({ identity = string, role_arn = optional(string), audience = optional(string) }))
+    azure = optional(object({ identity = string, tenant_id = string, client_id = string }))
+    gcp = optional(object({
+      identity                   = string
+      project                    = string
+      workload_identity_provider = optional(string)
+      service_account            = optional(string)
+      audience                   = optional(string)
+    }))
+  })
+  default = {}
+}
 variable "fake_cloud_directories" { type = map(string) }
 variable "fail" {
   type    = bool

@@ -453,16 +453,14 @@ locals {
     }
   }
 
-  # With cloud_identity, the server signs in to AWS and Entra ID as its
-  # service account and holds no AWS key or client secret: each cloud
-  # trusts the account's unique ID, which identity.unique_id outputs.
-  # Each section is filtered in or out, since a conditional cannot join
-  # objects of different shapes.
+  # With cloud_identity, the server signs in to AWS, Entra ID and Google
+  # Cloud as its own identity and holds no AWS key or client secret. Each
+  # section and each field is filtered in or out, since a conditional
+  # cannot join objects of different shapes.
   # ref: decision 0020 § "Hosting on Google Cloud"
-  cloud = merge(
-    { for k, v in { aws = { identity = "gcp", role_arn = var.cloud_identity.aws_role_arn } } : k => v if var.cloud_identity.aws_role_arn != null },
-    { for k, v in { azure = merge({ identity = "gcp" }, coalesce(var.cloud_identity.azure, { tenant_id = "", client_id = "" })) } : k => v if var.cloud_identity.azure != null },
-  )
+  cloud = {
+    for name, section in var.cloud_identity : name => { for k, v in section : k => v if v != null } if section != null
+  }
   config = merge(local.config_base, { for k, v in { cloud = local.cloud } : k => v if length(local.cloud) > 0 })
 }
 

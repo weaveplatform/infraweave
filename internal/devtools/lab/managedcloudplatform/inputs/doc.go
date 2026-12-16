@@ -8,12 +8,29 @@
 // cloud, the hosting deployment root's variables, the pools and the
 // optional Kubernetes setup. It refuses a file that others may read, that
 // is larger than InputLimit, that holds a private key, that has other keys
-// than cloud, cluster, deployment and setup, plus hosting on the hosting
-// cloud alone, whose identifiers the provider's keys refuse, or that sets
-// a variable the tool sets: the ownership, credentials, images, domain
-// and release pins of the run. A created cluster's name and the hosting
-// deployment's domain derive from the run's owner, so the file names
-// neither. ReadSetup reads the pools' credentials files the setup names.
+// than cloud, cluster, deployment, setup, serverIdentity and serverTrust,
+// plus hosting on the hosting cloud alone, whose identifiers the
+// provider's keys refuse, or that sets a variable the tool sets: the
+// ownership, credentials, images, domain, server identity and release
+// pins of the run. A created cluster's name and the hosting deployment's
+// domain derive from the run's owner, so the file names neither.
+// ReadSetup reads the pools' credentials files the setup names.
+//
+// serverIdentity and serverTrust are what the cloud's workers-identity
+// root outputs as server_inputs, which the maintainer pastes into the
+// file: on aws, serverIdentity's roleName and roleArn and serverTrust's
+// roleArns.azure, roleArns.gcp and webIdentityIssuer; on azure,
+// serverIdentity's id, clientId and principalId and serverTrust's
+// tenantId and operatorApplicationClientId; on gcp, serverIdentity's
+// serviceAccount and serverTrust's project, serverProviders.aws and
+// serverProviders.azure. A field may be null, which is absent; a present
+// one is held to its form, and any other field is refused. Clouds holds a
+// run's inputs by cloud: Server composes from the three clouds the hosting
+// root's task_role_name, identity_id and cloud_identity for a hosting
+// environment, each that the inputs complete, and Missing names the keys
+// they lack. ServerPrincipalARN is the AWS principal a hosting
+// environment's server sessions come from, and ApplicationOwnerClientID
+// the Entra principal that owns the applications its server creates.
 //
 // ReadRelease reads the pins of one run: the checkout's HEAD, the
 // published worker-artifacts.json and the server image, each pinned by

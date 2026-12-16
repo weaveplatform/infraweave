@@ -12,13 +12,18 @@
 // every owner, through the tag search and, since IAM is global and that
 // search lists no IAM role and IAM OIDC providers in us-east-1 alone, the
 // owner-tagged roles under RolePathPrefix and providers through IAM's own
-// listings;
+// listings, and the runs' inline policies on ServerRole, the server role
+// that outlives every run, each by its name, which is its run's owner;
 // DeletionOrder names the kinds Delete removes in dependency order,
 // and Delete removes one with a fixed command sequence per kind. Delete refuses
 // what it cannot attribute to a valid owner in the identifiers' account and
 // region, treats a resource its cloud reports as not existing as deleted, and
 // returns any other refusal so the resource stays remaining. Each kind declares
 // the IAM actions its commands need, which the reaper role must grant.
+// Delete never removes ServerRole, and removes an inline policy on it only
+// when the policy's name is the resource's owner. An inline policy takes
+// no tags, so the provider is a provider.Unlabelled of that kind: a
+// readback reads each one back with iam get-role-policy.
 //
 // FlushCoverage stops the hosting deployment's ECS service tasks one at a
 // time: each task's server writes its counters as it exits, and the task's

@@ -222,7 +222,7 @@ func (p *Platform) review(ctx context.Context, r testinfrastructure.Run) (Review
 	p.bounds(m, declared, f.inputs, &rv)
 	p.runState(ctx, r, &rv)
 	p.zone(ctx, r, f.inputs, &rv)
-	p.prerequisites(ctx, m, &rv)
+	p.prerequisites(ctx, r.Suite.HostingEnvironment, m, f.inputs, &rv)
 	rv.Passed = len(rv.Lines()) == 0
 	return rv, f
 }
@@ -548,8 +548,10 @@ func (p *Platform) zone(ctx context.Context, r testinfrastructure.Run, read map[
 }
 
 // prerequisites checks every prerequisite the selection requires; a name
-// with no implementation is a problem, never a pass.
-func (p *Platform) prerequisites(ctx context.Context, m *capabilityprofile.ManagedCloudPlatform, rv *Review) {
+// with no implementation is a problem, never a pass. A RunPrerequisite
+// reads the hosting environment and the inputs read, the clouds' whose
+// files passed.
+func (p *Platform) prerequisites(ctx context.Context, hosting string, m *capabilityprofile.ManagedCloudPlatform, read map[string]inputs.Cloud, rv *Review) {
 	registered := p.Prerequisites
 	if registered == nil {
 		registered = Registered()
@@ -560,7 +562,11 @@ func (p *Platform) prerequisites(ctx context.Context, m *capabilityprofile.Manag
 			rv.Prerequisites[name] = "no check is registered for it"
 			continue
 		}
-		if err := pre.Check(ctx, p.getenv()); err != nil {
+		err := pre.Check(ctx, p.getenv())
+		if run, ok := pre.(RunPrerequisite); ok {
+			err = run.CheckRun(ctx, PrerequisiteRun{Getenv: p.getenv(), HostingEnvironment: hosting, Inputs: read})
+		}
+		if err != nil {
 			rv.Prerequisites[name] = err.Error()
 			continue
 		}

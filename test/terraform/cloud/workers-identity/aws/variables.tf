@@ -121,9 +121,20 @@ variable "azure_assumable_roles" {
 }
 
 variable "entra_web_identity_roles" {
-  description = "The names of the roles of infraweave processes hosted on AWS that sign in to Entra ID with their web identity tokens: the server's and the launchers'. Non-empty turns on the account's outbound identity federation."
+  description = "The names of the roles of infraweave processes hosted on AWS, besides the server role server.tf makes, that sign in to Entra ID with their web identity tokens: the launchers'. The server role always does, so the account's outbound identity federation is always on."
   type        = list(string)
   default     = []
+}
+
+variable "gcp_server_provider" {
+  description = "workers-identity/gcp's server_providers.aws: the workload identity pool provider whose audience the server role may ask its web identity tokens for, so a server hosted on aws reaches Google Cloud. Null grants no such token."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.gcp_server_provider == null || can(regex("^projects/[0-9]+/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+$", var.gcp_server_provider))
+    error_message = "gcp_server_provider must be a workload identity pool provider's full resource name."
+  }
 }
 
 variable "state_bucket" {

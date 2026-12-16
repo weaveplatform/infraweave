@@ -1,1 +1,3 @@
-[{"cli": "aws", "match": ["resourcegroupstaggingapi get-resources"], "stdout": "{\"ResourceTagMappingList\": []}"}]
+[{"cli": "aws", "match": ["resourcegroupstaggingapi get-resources"], "stdout": "{\"ResourceTagMappingList\": []}"},
+  {"cli": "aws", "match": ["iam get-role-policy --role-name iw-workers-server"], "exit": 254, "stderr": "An error occurred (NoSuchEntity)"}
+]

@@ -20,6 +20,8 @@ import (
 
 // cloudFake answers a cloud CLI's commands from a handler that keeps the
 // cloud's state, so a delete is visible to the readback that follows it.
+// A command the handler does not answer fails with what it returns as its
+// error text.
 type cloudFake struct {
 	mu     sync.Mutex
 	handle func(args []string) (stdout string, ok bool)
@@ -32,7 +34,11 @@ func (c *cloudFake) Start(s command.Spec) (command.Process, error) {
 	c.ran = append(c.ran, strings.Join(s.Args, " "))
 	out, ok := c.handle(s.Args)
 	if !ok {
-		_, _ = io.WriteString(stream(s.Stderr), "unexpected command")
+		// A refusal the handler words is the CLI's error text.
+		if out == "" {
+			out = "unexpected command"
+		}
+		_, _ = io.WriteString(stream(s.Stderr), out)
 		return done(2), nil
 	}
 	_, _ = io.WriteString(stream(s.Stdout), out)
@@ -87,6 +93,8 @@ func awsCloud(records ...[2]string) (*cloudFake, *[][2]string) {
 			return `{"Roles": []}`, true
 		case strings.Contains(argv, "iam list-open-id-connect-providers"):
 			return `{"OpenIDConnectProviderList": []}`, true
+		case strings.Contains(argv, "iam list-role-policies"), strings.Contains(argv, "iam get-role-policy"):
+			return "An error occurred (NoSuchEntity)", false
 		case strings.Contains(argv, "route53 get-hosted-zone"):
 			return `{"HostedZone": {"Name": "lab.example.com."}}`, true
 		case strings.Contains(argv, "route53 list-resource-record-sets"):

@@ -110,12 +110,44 @@ resource "azurerm_private_dns_zone_virtual_network_link" "postgres" {
   tags                 = local.tags
 }
 
-# The app's identity, the only principal the server signs in as.
+# The app's identity, the only principal the server signs in as. With
+# identity_id, it is workers-identity/azure's server identity, which
+# outlives the run so the other clouds' trust can name it; this run's
+# role assignments to it are scoped to the run's own resources, so two
+# runs never remove each other's grants. Without it, the run creates the
+# identity.
 resource "azurerm_user_assigned_identity" "app" {
+  count               = var.identity_id == null ? 1 : 0
   name                = "infraweave-${local.suffix}"
   resource_group_name = local.resource_group.name
   location            = local.resource_group.location
   tags                = local.tags
+}
+
+data "azurerm_user_assigned_identity" "app" {
+  count               = var.identity_id == null ? 0 : 1
+  name                = local.borrowed_identity.name
+  resource_group_name = local.borrowed_identity.resource_group
+}
+
+locals {
+  borrowed_identity = var.identity_id == null ? null : regex(
+    "^/subscriptions/[^/]+/resourceGroups/(?P<resource_group>[^/]+)/providers/Microsoft.ManagedIdentity/userAssignedIdentities/(?P<name>[^/]+)$",
+    var.identity_id,
+  )
+  app_identity = var.identity_id == null ? {
+    id           = azurerm_user_assigned_identity.app[0].id
+    name         = azurerm_user_assigned_identity.app[0].name
+    client_id    = azurerm_user_assigned_identity.app[0].client_id
+    principal_id = azurerm_user_assigned_identity.app[0].principal_id
+    tenant_id    = azurerm_user_assigned_identity.app[0].tenant_id
+    } : {
+    id           = data.azurerm_user_assigned_identity.app[0].id
+    name         = data.azurerm_user_assigned_identity.app[0].name
+    client_id    = data.azurerm_user_assigned_identity.app[0].client_id
+    principal_id = data.azurerm_user_assigned_identity.app[0].principal_id
+    tenant_id    = data.azurerm_user_assigned_identity.app[0].tenant_id
+  }
 }
 
 # PostgreSQL: Entra authentication only, reachable only from the VNet.
@@ -157,8 +189,8 @@ resource "azurerm_postgresql_flexible_server_active_directory_administrator" "ap
   server_name         = azurerm_postgresql_flexible_server.platform.name
   resource_group_name = local.resource_group.name
   tenant_id           = data.azurerm_client_config.current.tenant_id
-  object_id           = azurerm_user_assigned_identity.app.principal_id
-  principal_name      = azurerm_user_assigned_identity.app.name
+  object_id           = local.app_identity.principal_id
+  principal_name      = local.app_identity.name
   principal_type      = "ServicePrincipal"
 }
 
@@ -305,7 +337,7 @@ resource "azurerm_role_assignment" "app" {
   for_each           = local.grants
   scope              = each.value.scope
   role_definition_id = azurerm_role_definition.app[each.key].role_definition_resource_id
-  principal_id       = azurerm_user_assigned_identity.app.principal_id
+  principal_id       = local.app_identity.principal_id
   principal_type     = "ServicePrincipal"
 }
 
@@ -314,7 +346,7 @@ resource "azurerm_role_assignment" "app" {
 resource "azurerm_role_assignment" "delegator" {
   scope                = azurerm_storage_account.platform.id
   role_definition_name = "Storage Blob Delegator"
-  principal_id         = azurerm_user_assigned_identity.app.principal_id
+  principal_id         = local.app_identity.principal_id
   principal_type       = "ServicePrincipal"
 }
 
@@ -367,12 +399,12 @@ locals {
   # image's system roots, which hold the server certificate's CA.
   database_url = format(
     "postgres://%s@%s:5432/%s?sslmode=verify-full&sslrootcert=system",
-    azurerm_user_assigned_identity.app.name,
+    local.app_identity.name,
     azurerm_postgresql_flexible_server.platform.fqdn,
     azurerm_postgresql_flexible_server_database.infraweave.name,
   )
 
-  config = yamlencode({
+  config_base = {
     server = {
       listen       = ":${local.api_port}"
       admin_listen = ":${local.admin_port}"
@@ -415,7 +447,17 @@ locals {
         keys = var.operator_keys
       }
     }
-  })
+  }
+
+  # With cloud_identity, the server signs in to AWS, Entra ID and Google
+  # Cloud as its identity and holds no AWS key or client secret. Each
+  # section and each field is filtered in or out, since a conditional
+  # cannot join objects of different shapes.
+  # ref: decision 0020 § "Hosting across AWS and Azure"
+  cloud = {
+    for name, section in var.cloud_identity : name => { for k, v in section : k => v if v != null } if section != null
+  }
+  config = yamlencode(merge(local.config_base, { for k, v in { cloud = local.cloud } : k => v if length(local.cloud) > 0 }))
 }
 
 resource "azurerm_container_app" "platform" {
@@ -428,7 +470,7 @@ resource "azurerm_container_app" "platform" {
 
   identity {
     type         = "UserAssigned"
-    identity_ids = [azurerm_user_assigned_identity.app.id]
+    identity_ids = [local.app_identity.id]
   }
 
   # A Secret volume is the only way Container Apps mounts a file; the
@@ -482,7 +524,7 @@ resource "azurerm_container_app" "platform" {
       # its client ID, for PostgreSQL, Blob Storage and Key Vault alike.
       env {
         name  = "AZURE_CLIENT_ID"
-        value = azurerm_user_assigned_identity.app.client_id
+        value = local.app_identity.client_id
       }
 
       # A changed secret alone starts no new revision, and the replicas
