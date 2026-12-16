@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/stages"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // upRun is the aws hosting environment's controls set up, without
@@ -26,8 +28,47 @@ type upRun struct {
 	runner *controlsRunner
 }
 
+// refusedOnWindows asserts, on Windows, that preflight refuses the
+// controls' private input files, since Windows reports no owner-only
+// mode, and skips the rest of the test there, as the reap and evidence
+// tests do. Elsewhere it does nothing.
+func refusedOnWindows(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		return
+	}
+	c, _ := newControls(t)
+	e := &environmentControls{Controls: c, name: "aws"}
+	if err := e.setUp(t.Context(), mustCatalog(t)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		e.tunnel.close()
+		e.github.server.close()
+		for _, api := range e.apis {
+			api.close()
+		}
+	})
+	inv, err := e.deployment("windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inv.platform.Preflight(t.Context(), inv.run); !errors.Is(err, ErrPreflight) {
+		t.Fatalf("Windows preflight = %v; want it refused", err)
+	}
+	review, err := repofiles.Read(t, filepath.Join(inv.run.Directory, ReviewFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(review), "must be a private (0600) regular file") {
+		t.Fatalf("Windows preflight refused for another reason: %s", review)
+	}
+	t.Skip("Windows reports no owner-only mode, so preflight refuses every private input file, as asserted")
+}
+
 func newUpRun(t *testing.T, failing ...string) *upRun {
 	t.Helper()
+	refusedOnWindows(t)
 	c, runner := newControls(t)
 	e := &environmentControls{Controls: c, name: "aws"}
 	if err := e.setUp(t.Context(), mustCatalog(t)); err != nil {

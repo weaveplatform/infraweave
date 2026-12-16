@@ -93,6 +93,11 @@ type Platform struct {
 	// NewOwner names a whole run's owner; nil is journal.NewOwner.
 	NewOwner func() string
 
+	// secrets generates the run's credentials into a directory; nil is
+	// generateSecrets. It is the seam by which tests that assert nothing
+	// about the hashes skip the PBKDF2 and bcrypt work.
+	secrets func(directory string) (Secrets, error)
+
 	// running holds, by owner, the identity provider each run this
 	// process hosted started, which its teardown stops.
 	running sync.Map
@@ -123,6 +128,14 @@ func (p *Platform) services() *localdockerservices.Provisioner {
 	s.Runner = p.Commands
 	s.Environ = p.Environ
 	return s
+}
+
+// generateSecrets generates the run's credentials into directory.
+func (p *Platform) generateSecrets(directory string) (Secrets, error) {
+	if p.secrets != nil {
+		return p.secrets(directory)
+	}
+	return generateSecrets(directory)
 }
 
 func (p *Platform) tunnel() Tunnel {
