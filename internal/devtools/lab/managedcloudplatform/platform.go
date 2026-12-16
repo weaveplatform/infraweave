@@ -77,6 +77,10 @@ type Platform struct {
 	// gives each stage its backend and keeps the state each destroy
 	// leaves. Down fails without one.
 	RunState runstate.Store
+	// RunStateRole is the IAM role the run-state store assumes, empty for a
+	// store that assumes none. Its ARN names an account the journal does not,
+	// so evidence redacts it.
+	RunStateRole string
 	// Externals read back what a run owns outside the clouds; nil is the
 	// GitHub repository reader.
 	Externals []External
