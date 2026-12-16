@@ -65,6 +65,8 @@ jobs:
 
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ github.sha }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -184,13 +186,19 @@ jobs:
 
       # The title is matched exactly against open issues: the first failure
       # opens the issue and each later one comments on it until a person
-      # closes it.
+      # closes it. A run that fails before infraweave-lab is built builds it
+      # here, so a failed sign-in or restore still reaches a person.
       - name: Open or update the issue
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: '"$RUNNER_TEMP/bin/infraweave-lab" issue --title "cloud resource reaper left resources" --result "$RUNNER_TEMP/reap/result.json"'
+        run: |
+          set -euo pipefail
+          if [ ! -x "$RUNNER_TEMP/bin/infraweave-lab" ]; then
+            go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+          fi
+          "$RUNNER_TEMP/bin/infraweave-lab" issue --title "cloud resource reaper left resources" --result "$RUNNER_TEMP/reap/result.json"
 
       - name: Retain the report and redacted evidence
         if: always()
