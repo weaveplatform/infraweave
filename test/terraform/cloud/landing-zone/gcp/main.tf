@@ -61,12 +61,15 @@ resource "google_project_service" "federation" {
 
 # Data Access audit logs, off by default, record a credential federation
 # run's token exchange at the Security Token Service, its impersonation
-# through IAM Credentials and its object read in Cloud Storage.
+# through IAM Credentials and its object read in Cloud Storage. IAM
+# Credentials has no audit configuration of its own: Google refuses
+# iamcredentials.googleapis.com as a service here, and the IAM API's
+# configuration turns on its Data Access logs.
 locals {
   data_access_logs = {
-    "sts.googleapis.com"            = ["ADMIN_READ", "DATA_READ"]
-    "iamcredentials.googleapis.com" = ["ADMIN_READ", "DATA_READ"]
-    "storage.googleapis.com"        = ["DATA_READ"]
+    "sts.googleapis.com"     = ["ADMIN_READ", "DATA_READ"]
+    "iam.googleapis.com"     = ["ADMIN_READ", "DATA_READ"]
+    "storage.googleapis.com" = ["DATA_READ"]
   }
 }
 
