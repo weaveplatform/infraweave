@@ -8,10 +8,32 @@ variable "subscription_id" {
   }
 }
 
-variable "location" {
-  description = "The region of the resource group and everything in it."
+variable "resource_group_name" {
+  description = "The existing resource group every resource of the root lives in: workers-identity/azure's resource_group_name output, the worker stages' group, where its CI identity may build and the reaper may delete. The root reads it and never changes it."
   type        = string
-  default     = "uksouth"
+
+  validation {
+    condition     = can(regex("^[-\\w._()]{1,89}[-\\w_()]$", var.resource_group_name))
+    error_message = "resource_group_name must be a resource group name: 2 to 90 letters, digits, underscores, hyphens, periods and parentheses, not ending in a period."
+  }
+
+  # The one-time roots keep the identities runs sign in as in groups named
+  # *-ci-rg, which neither the CI identity nor the reaper may change.
+  validation {
+    condition     = !can(regex("(?i)-ci-rg$", var.resource_group_name))
+    error_message = "resource_group_name must not name a one-time root's *-ci-rg group."
+  }
+}
+
+variable "applier_principal_type" {
+  description = "The principal type of whoever applies the root, which its Storage Blob Data Contributor assignment on the account names: ServicePrincipal for workers-identity/azure's CI identity, whose assignment right requires it, or User for a person."
+  type        = string
+  default     = "ServicePrincipal"
+
+  validation {
+    condition     = can(regex("^(ServicePrincipal|User)$", var.applier_principal_type))
+    error_message = "applier_principal_type must be ServicePrincipal or User."
+  }
 }
 
 variable "ownership" {
@@ -25,8 +47,7 @@ variable "ownership" {
 
   # The owner is a run's, as the reaper requires before it deletes. The
   # longest name it makes, the identity <owner>-fed-token-other-stack, is
-  # then 89 characters, within the 128 of an identity and, for the group
-  # <owner>-fed, the 90 of a resource group.
+  # then 89 characters, within the 128 of an identity.
   validation {
     condition     = can(regex("^iw-lab-[a-z0-9-]{1,60}$", var.ownership.owner)) && var.ownership.hosting_environment != ""
     error_message = "ownership.owner must be iw-lab- and 1 to 60 lowercase letters, digits or hyphens, and ownership.hosting_environment must be set."

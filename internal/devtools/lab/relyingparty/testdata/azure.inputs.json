@@ -1,5 +1,6 @@
 {
   "subscription_id": "00000000-0000-4000-8000-00000000fed0",
+  "resource_group_name": "infraweave-workers-lab-rg",
   "ownership": {
     "owner": "iw-lab-0123456789abcdef0123456789abcdef",
     "hosting_environment": "azure",

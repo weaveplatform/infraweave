@@ -1,9 +1,10 @@
 # The relying parties a cloud-credential-federation run deploys into on
-# azure, in one resource group of the lab subscription: a storage account
-# with one private container per relying party, holding one blob of
-# random content, whose SHA-256 a run that read it answers to prove which
-# principal it holds. Each credential issuing path has relying parties
-# that grant and one that refuses:
+# azure, in the worker stages' resource group of the lab subscription,
+# which workers-identity/azure creates and the reaper may delete in: a
+# storage account with one private container per relying party, holding
+# one blob of random content, whose SHA-256 a run that read it answers to
+# prove which principal it holds. Each credential issuing path has
+# relying parties that grant and one that refuses:
 #
 #   infraweave-issued-oidc-token  token is a user-assigned identity whose
 #                                 federated credentials trust the issuer
@@ -129,18 +130,18 @@ locals {
   )
 }
 
-resource "azurerm_resource_group" "federation" {
-  name     = "${local.owner}-fed"
-  location = var.location
-  tags     = local.tags
+# The group outlives the run and holds other runs' resources, so every
+# name here is the owner's.
+data "azurerm_resource_group" "federation" {
+  name = var.resource_group_name
 }
 
 # The hosting root's account settings: no shared keys, so every read goes
 # through Entra ID as the principal a run holds, and no public blob.
 resource "azurerm_storage_account" "federation" {
   name                            = "iwfed${local.short}"
-  resource_group_name             = azurerm_resource_group.federation.name
-  location                        = azurerm_resource_group.federation.location
+  resource_group_name             = data.azurerm_resource_group.federation.name
+  location                        = data.azurerm_resource_group.federation.location
   account_kind                    = "StorageV2"
   account_tier                    = "Standard"
   account_replication_type        = "LRS"
@@ -171,6 +172,7 @@ resource "azurerm_role_assignment" "writer" {
   scope                = azurerm_storage_account.federation.id
   role_definition_name = "Storage Blob Data Contributor"
   principal_id         = data.azurerm_client_config.current.object_id
+  principal_type       = var.applier_principal_type
 }
 
 resource "azurerm_storage_blob" "value" {
@@ -188,8 +190,8 @@ resource "azurerm_storage_blob" "value" {
 resource "azurerm_user_assigned_identity" "token" {
   for_each            = local.identities
   name                = "${local.owner}-fed-${each.key}"
-  resource_group_name = azurerm_resource_group.federation.name
-  location            = azurerm_resource_group.federation.location
+  resource_group_name = data.azurerm_resource_group.federation.name
+  location            = data.azurerm_resource_group.federation.location
   tags                = local.tags
 }
 

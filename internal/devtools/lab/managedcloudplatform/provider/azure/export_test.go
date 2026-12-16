@@ -9,5 +9,5 @@ func RemoverActions() map[string][]string {
 	return out
 }
 
-// ListActions are the ARM actions LabResources needs.
+// ListActions are the ARM actions LabResources and the owner search need.
 func ListActions() []string { return labListActions }

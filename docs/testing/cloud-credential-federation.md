@@ -90,8 +90,9 @@ the requests a run sends.
 ### Relying parties on `azure`
 
 [`test/terraform/cloud/credential-federation/azure`](../../test/terraform/cloud/credential-federation/azure/README.md)
-creates, in the dedicated subscription, the resource group `<owner>-fed` with a
-storage account that allows no shared keys and one private container per
+creates, in the worker stages' resource group that `workers-identity/azure` keeps
+(`resource_group_name`), a storage account named for the owner that allows no
+shared keys and one private container per
 relying party, each holding one blob of 32 random bytes as hex. Entra matches
 a federated credential's issuer, subject and audience exactly, so a token
 identity holds one credential per run type and scope of its stack. On the
@@ -108,13 +109,18 @@ a gherkin step grants it the container at run time:
 Its `relying_parties` output carries per container the path, `expect`, the
 `grant`, the principal (an identity's client and tenant IDs, or the tenant,
 subscription and container scope a step grants), the blob's URL and its
-content's SHA-256, never the content. Its `inventory` output lists the group,
-the account, the identities and the role assignments; the
+content's SHA-256, never the content. Its `inventory` output lists the account,
+the identities and the role assignments, and never the group, which the root
+only reads. `workers-identity/azure`'s CI identity applies and destroys it in
+that group: Contributor there covers the account, its containers, the
+identities and their credentials, and its conditioned assignment right covers
+Storage Blob Data Reader and Storage Blob Data Contributor to service
+principals; the applier writes the blobs as Storage Blob Data Contributor on
+the account. The
 [reaper](provisioned-test-infrastructure.md#what-the-reaper-deletes-on-azure)
-lists the group by its owner tag and deletes it whole. Neither
-`workers-identity/azure`'s CI identity nor `reaper-identity/azure`'s identity
-holds a right in a group named `<owner>-fed`, so neither applies the root nor
-deletes its group yet. The unit tests
+finds an orphaned run's account and identities by their owner tag and the role
+assignments through the account and its containers, and deletes the
+assignments first. The unit tests
 in `internal/devtools/lab/relyingparty` evaluate the root, write out every
 subject and match each credential as Entra does.
 

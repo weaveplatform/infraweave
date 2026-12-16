@@ -3,9 +3,10 @@
 The relying parties a [`cloud-credential-federation`](../../../../../docs/testing/cloud-credential-federation.md)
 run deploys into on azure, in the lab subscription
 [`landing-zone/azure`](../../landing-zone/azure) adopts, which the root takes
-by ID in `subscription_id`: one resource group, `<owner>-fed`, holding a
-storage account, `iwfed<short ID>`, with one private container per relying
-party, each holding one block blob, `value`, of 32 random bytes as hex. A run
+by ID in `subscription_id`, and in the worker stages' resource group
+`workers-identity/azure` keeps, which the root reads by `resource_group_name`
+and never changes: a storage account, `iwfed<short ID>`, with one private
+container per relying party, each holding one block blob, `value`, of 32 random bytes as hex. A run
 that reads the blob proves which principal it holds by the content's SHA-256.
 The account allows no shared keys, so every read goes through Entra ID as
 the principal the run holds.
@@ -49,19 +50,28 @@ to reach the data plane, and the steps poll for it.
 
 The blobs are written through the data plane, which no management role
 reaches, so the root makes whoever applies it Storage Blob Data Contributor on
-the account. That and the two token identities' readers are the root's only
-role assignments.
+the account, assigned to `applier_principal_type`. That and the two token
+identities' readers are the root's only role assignments, each to a service
+principal by default.
+
+`workers-identity/azure`'s CI identity applies and destroys the root in its
+group with what it holds there: Contributor creates and deletes the account,
+its containers and blobs, the identities and their federated credentials, and
+its conditioned Role Based Access Control Administrator assigns Storage Blob
+Data Reader and Storage Blob Data Contributor, among its `assignable_roles`, to
+service principals. It needs nothing at the subscription.
 
 ## Variables
 
 | Variable | Required | Meaning |
 |---|---|---|
 | `subscription_id` | yes | `landing-zone/azure`'s `subscription_id`, a lower-case GUID |
-| `ownership` | yes | `{owner, hosting_environment, expires_at, labels}`, as the cloud run supplies it to every stage; `owner` is a run's, `iw-lab-` and at most 60 more characters, so the longest name, the identity `<owner>-fed-token-other-stack`, is 89 of Azure's 128 and the group's 71 of its 90, and `labels` carries `io.infraweave.lab.owner` with its value |
+| `ownership` | yes | `{owner, hosting_environment, expires_at, labels}`, as the cloud run supplies it to every stage; `owner` is a run's, `iw-lab-` and at most 60 more characters, so the longest name, the identity `<owner>-fed-token-other-stack`, is 89 of Azure's 128, and `labels` carries `io.infraweave.lab.owner` with its value |
 | `issuer` | yes | the deployment's public URL, `auth.federation.issuer`: an `https` URL without a trailing slash, at most 600 characters |
 | `audience` | yes | `<issuer host>/<account slug>`, the aud of the account's tokens, at most 600 characters |
+| `resource_group_name` | yes | `workers-identity/azure`'s `resource_group_name`, the worker stages' group, which every resource sits in and takes its region from; never a `*-ci-rg` group |
 | `space_id` | yes | the run space; at most 539 characters, so the longest subject fits Entra's 600 |
-| `location` | no | the group's region, `uksouth` by default |
+| `applier_principal_type` | no | the applier's principal type, `ServicePrincipal` by default for the CI identity, whose assignment right requires it, or `User` |
 
 ## Outputs
 
@@ -73,11 +83,13 @@ elsewhere, `worker-ungranted` included, which every pool is refused; `stack`
 is the stack whose runs a proof makes, null for `worker-ungranted`; `locator`
 is the blob's URL. The blob's content is in no output.
 
-`inventory` lists the group, the account, the identities and the role
-assignments in the hosting root's format. The containers and blobs go with
-the account, the federated credentials with their identity, and all of it with
-the group, which the [reaper](../../../../../docs/testing/provisioned-test-infrastructure.md#what-the-reaper-deletes-on-azure)
-deletes whole by its owner tag.
+`inventory` lists the account, the identities and the role assignments in the
+hosting root's format, and never the group, which outlives the run. The
+containers and blobs go with the account and the federated credentials with
+their identity. The [reaper](../../../../../docs/testing/provisioned-test-infrastructure.md#what-the-reaper-deletes-on-azure)
+finds an orphaned run's account and identities by their owner tag, and the
+role assignments through the account and its containers, and deletes the
+assignments before them.
 
 ## Tests
 
@@ -85,6 +97,7 @@ deletes whole by its owner tag.
 rules: every subject is written out to the character and every credential is
 matched as Entra matches it, every path pairs a grant with a refusal, only the
 token identities are granted, no output holds a blob's content, every name
-fits Azure's limits at the longest owner, and the inventory lists what the
-reaper deletes. Its tests also evaluate altered copies of this root, each of
+fits Azure's limits at the longest owner and no two runs share one in the
+group, the inventory lists what the reaper deletes, and every role assignment
+is one `workers-identity/azure`'s CI identity may make. Its tests also evaluate altered copies of this root, each of
 which must fail.

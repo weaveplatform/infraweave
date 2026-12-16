@@ -47,13 +47,13 @@ output "relying_parties" {
 
 # Every resource this root creates that the owner tag search finds, and
 # the role assignments, which carry no tag and are found through the
-# account they sit on, for cleanup's readback in the hosting root's
-# format. The containers, blobs and federated credentials go with their
-# account and identities.
+# account they sit on or below, for cleanup's readback in the hosting
+# root's format. The containers and blobs go with their account, and the
+# federated credentials with their identity. The group is the worker
+# stages', which the root only reads.
 locals {
   owned = concat(
     [
-      { kind = "Microsoft.Resources/resourceGroups", id = azurerm_resource_group.federation.id },
       { kind = "Microsoft.Storage/storageAccounts", id = azurerm_storage_account.federation.id },
     ],
     [for i in azurerm_user_assigned_identity.token : { kind = "Microsoft.ManagedIdentity/userAssignedIdentities", id = i.id }],

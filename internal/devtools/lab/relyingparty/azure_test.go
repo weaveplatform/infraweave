@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/zclconf/go-cty/cty"
 	ctyjson "github.com/zclconf/go-cty/cty/json"
 
@@ -50,14 +52,14 @@ func loadAzure(t *testing.T) relyingparty.Root {
 
 // azureExample is the azure example inputs as Go values.
 type azureExample struct {
-	owner, subscription, issuer, audience, space string
+	owner, subscription, group, issuer, audience, space string
 }
 
 func azureExampleOf(t *testing.T) azureExample {
 	t.Helper()
 	in := inputsOf(t, azureInputs)
 	return azureExample{
-		owner: in["ownership"].GetAttr("owner").AsString(), subscription: in["subscription_id"].AsString(),
+		owner: in["ownership"].GetAttr("owner").AsString(), subscription: in["subscription_id"].AsString(), group: in["resource_group_name"].AsString(),
 		issuer: in["issuer"].AsString(), audience: in["audience"].AsString(), space: in["space_id"].AsString(),
 	}
 }
@@ -644,6 +646,10 @@ func TestUnitTheAzureRootRefusesInputsItsCredentialsCannotHold(t *testing.T) {
 		{"a space that makes a subject past Entra's 600 characters", set("space_id", strings.Repeat("s", 540)), "space_id"},
 		{"a subscription that is no GUID", set("subscription_id", "lab"), "subscription_id"},
 		{"a subscription in upper case", set("subscription_id", "00000000-0000-4000-8000-00000000FED0"), "subscription_id"},
+		{"a one-time root's identity group", set("resource_group_name", "infraweave-workers-ci-rg"), "resource_group_name"},
+		{"a group name ending in a period", set("resource_group_name", "infraweave-workers-lab-rg."), "resource_group_name"},
+		{"a group name past Azure's 90 characters", set("resource_group_name", strings.Repeat("g", 91)), "resource_group_name"},
+		{"an applier that is neither a service principal nor a user", set("applier_principal_type", "Group"), "applier_principal_type"},
 		{"an owner that is not a run's", withOwner("someone"), "ownership"},
 		{"an owner past the run owner's 60 characters", withOwner("iw-lab-" + strings.Repeat("a", 61)), "ownership"},
 		{"labels of another owner", func(doc map[string]any) {
@@ -670,7 +676,6 @@ func TestUnitTheAzureRootRefusesInputsItsCredentialsCannotHold(t *testing.T) {
 
 // Azure's naming rules for what the root names.
 var (
-	groupName      = regexp.MustCompile(`^[-\w._()]{1,90}$`)
 	accountName    = regexp.MustCompile(`^[a-z0-9]{3,24}$`)
 	identityName   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{2,127}$`)
 	credentialName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{2,119}$`)
@@ -688,10 +693,6 @@ func TestUnitTheAzureNamesFitAzuresLimits(t *testing.T) {
 		e := evaluate(t, loadAzure(t), inputsOf(t, azureInputs, withOwner(owner), func(doc map[string]any) {
 			doc["space_id"] = strings.Repeat("s", 539)
 		}))
-		group := str(t, instance(t, e, "azurerm_resource_group", ""), "name")
-		if group != owner+"-fed" || !groupName.MatchString(group) || strings.HasSuffix(group, ".") {
-			t.Errorf("the group is %q (%d characters), want %s-fed within Azure's 90", group, len(group), owner)
-		}
 		// The account name is global: journal.ShortID keeps two owners'
 		// apart.
 		name := str(t, instance(t, e, "azurerm_storage_account", ""), "name")
@@ -730,13 +731,32 @@ func TestUnitTheAzureNamesFitAzuresLimits(t *testing.T) {
 	}
 }
 
-// reaperKind is the kind the azure reaper deletes an inventory entry's
-// ARM type as.
-func reaperKind(armType string) string {
-	if armType == "Microsoft.Resources/resourceGroups" {
-		return "resources:group"
+// namesIn are the names the root gives what it creates in the group, by
+// address.
+func namesIn(t *testing.T, e relyingparty.Evaluation) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, typ := range []string{"azurerm_storage_account", "azurerm_user_assigned_identity"} {
+		for _, in := range e.Instances(typ) {
+			out[in.Address] = str(t, in, "name")
+		}
 	}
-	return strings.ToLower(armType)
+	return out
+}
+
+func TestUnitTwoRunsRelyingPartiesShareTheGroupWithoutAName(t *testing.T) {
+	t.Parallel()
+	a := evaluate(t, loadAzure(t), inputsOf(t, azureInputs))
+	b := evaluate(t, loadAzure(t), inputsOf(t, azureInputs, withOwner("iw-lab-fedcba9876543210fedcba9876543210")))
+	taken := map[string]string{}
+	for address, name := range namesIn(t, a) {
+		taken[strings.ToLower(name)] = address
+	}
+	for address, name := range namesIn(t, b) {
+		if other, ok := taken[strings.ToLower(name)]; ok {
+			t.Errorf("two runs both name %s and %s %q in the one group", other, address, name)
+		}
+	}
 }
 
 func TestUnitTheAzureInventoryListsEverythingTheReaperDeletes(t *testing.T) {
@@ -762,13 +782,12 @@ func TestUnitTheAzureInventoryListsEverythingTheReaperDeletes(t *testing.T) {
 	listed := map[string]string{}
 	for _, entry := range inventory {
 		listed[entry.ID] = entry.Kind
-		if !slices.Contains(order, reaperKind(entry.Kind)) || entry.Scope != "/subscriptions/"+x.subscription || !entry.Owned || entry.Owner != x.owner ||
+		if !slices.Contains(order, strings.ToLower(entry.Kind)) || entry.Scope != "/subscriptions/"+x.subscription || !entry.Owned || entry.Owner != x.owner ||
 			entry.Lifecycle != "deployment" {
 			t.Errorf("inventory entry %+v: its kind is not one the reaper deletes, or its scope or ownership is wrong", entry)
 		}
 	}
 	want := map[string]string{
-		"${azurerm_resource_group.federation.id}": "Microsoft.Resources/resourceGroups",
 		account:                                "Microsoft.Storage/storageAccounts",
 		"${azurerm_role_assignment.writer.id}": "Microsoft.Authorization/roleAssignments",
 	}
@@ -784,21 +803,23 @@ func TestUnitTheAzureInventoryListsEverythingTheReaperDeletes(t *testing.T) {
 		t.Errorf("inventory = %v\nwant %v", listed, want)
 	}
 	// Everything else goes with what holds it: the containers and blobs
-	// with the account, the credentials with their identity, and all of it
-	// with the group, which the tag search lists and the reaper deletes
-	// first.
+	// with the account, and the credentials with their identity.
 	if got := loadAzure(t).Resources(); !slices.Equal(slices.Sorted(maps.Keys(got)), []string{
-		"azurerm_federated_identity_credential", "azurerm_resource_group", "azurerm_role_assignment", "azurerm_storage_account",
-		"azurerm_storage_blob", "azurerm_storage_container", "azurerm_user_assigned_identity", "data.azurerm_client_config", "random_id",
+		"azurerm_federated_identity_credential", "azurerm_role_assignment", "azurerm_storage_account", "azurerm_storage_blob",
+		"azurerm_storage_container", "azurerm_user_assigned_identity", "data.azurerm_client_config", "data.azurerm_resource_group", "random_id",
 	}) {
 		t.Errorf("the root's resources are %v; a new kind needs an inventory entry and a reaper deletion", got)
 	}
-	if order[0] != "resources:group" {
-		t.Errorf("the reaper deletes %s first, not the group that holds the rest", order[0])
+	// A role assignment goes before the account it sits on and the
+	// identity it names.
+	at := func(kind string) int { return slices.Index(order, kind) }
+	assignments := at("microsoft.authorization/roleassignments")
+	if assignments > at("microsoft.storage/storageaccounts") || assignments > at("microsoft.managedidentity/userassignedidentities") {
+		t.Errorf("the reaper's order %q deletes a role assignment after its account or identity", order)
 	}
 }
 
-func TestUnitTheAzureResourcesCarryTheOwnersTagsAndExpiry(t *testing.T) {
+func TestUnitTheAzureResourcesCarryTheOwnersTagsAndExpiryInTheGivenGroup(t *testing.T) {
 	t.Parallel()
 	x := azureExampleOf(t)
 	e := evaluate(t, loadAzure(t), inputsOf(t, azureInputs))
@@ -807,15 +828,182 @@ func TestUnitTheAzureResourcesCarryTheOwnersTagsAndExpiry(t *testing.T) {
 		"io.infraweave.lab.workflow-run": cty.StringVal("4242"),
 		"io.infraweave.lab.expires-at":   cty.StringVal("2026-12-16T18:00:00Z"),
 	})
-	for _, typ := range []string{"azurerm_resource_group", "azurerm_storage_account", "azurerm_user_assigned_identity"} {
+	for _, typ := range []string{"azurerm_storage_account", "azurerm_user_assigned_identity"} {
 		for _, in := range e.Instances(typ) {
 			if got := in.Attributes["tags"]; !got.RawEquals(want) {
 				t.Errorf("%s's tags = %#v, want the owner's labels and expiry", in.Address, got)
 			}
-			if typ != "azurerm_resource_group" && (str(t, in, "resource_group_name") != "${azurerm_resource_group.federation.name}" ||
-				str(t, in, "location") != "${azurerm_resource_group.federation.location}") {
-				t.Errorf("%s is outside the federation group", in.Address)
+			if str(t, in, "resource_group_name") != "${data.azurerm_resource_group.federation.name}" ||
+				str(t, in, "location") != "${data.azurerm_resource_group.federation.location}" {
+				t.Errorf("%s is outside the given group", in.Address)
 			}
+		}
+	}
+	if got := str(t, instance(t, e, "data.azurerm_resource_group", ""), "name"); got != x.group {
+		t.Errorf("the root reads the group %q, want resource_group_name's %q", got, x.group)
+	}
+}
+
+// workersIdentity is the root of the CI identity that applies this one,
+// and reaperIdentity the root of the reaper's.
+const (
+	workersIdentity = "test/terraform/cloud/workers-identity/azure"
+	reaperIdentity  = "test/terraform/cloud/reaper-identity/azure"
+)
+
+// hclFile is a root's file parsed, with its source.
+type hclFile struct {
+	src  []byte
+	body *hclsyntax.Body
+}
+
+func parseHCL(t *testing.T, path string) hclFile {
+	t.Helper()
+	raw, err := repofiles.Read(t, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, diags := hclsyntax.ParseConfig(raw, path, hcl.InitialPos)
+	if diags.HasErrors() {
+		t.Fatal(diags)
+	}
+	return hclFile{src: raw, body: f.Body.(*hclsyntax.Body)} //nolint:forcetypeassert // hclsyntax always parses to its own body
+}
+
+// block is the block of typ whose labels are labels.
+func (f hclFile) block(t *testing.T, typ string, labels ...string) *hclsyntax.Body {
+	t.Helper()
+	for _, b := range f.body.Blocks {
+		if b.Type == typ && slices.Equal(b.Labels, labels) {
+			return b.Body
+		}
+	}
+	t.Fatalf("no %s %q", typ, labels)
+	return nil
+}
+
+// local is the locals block that defines name.
+func (f hclFile) local(t *testing.T, name string) *hclsyntax.Body {
+	t.Helper()
+	for _, b := range f.body.Blocks {
+		if _, ok := b.Body.Attributes[name]; ok && b.Type == "locals" {
+			return b.Body
+		}
+	}
+	t.Fatalf("no local %s", name)
+	return nil
+}
+
+// text is an attribute's expression as the file writes it.
+func (f hclFile) text(t *testing.T, body *hclsyntax.Body, name string) string {
+	t.Helper()
+	a, ok := body.Attributes[name]
+	if !ok {
+		t.Fatalf("no attribute %s", name)
+	}
+	r := a.Expr.Range()
+	return string(f.src[r.Start.Byte:r.End.Byte])
+}
+
+// literal is an attribute's value where it needs no context.
+func (f hclFile) literal(t *testing.T, body *hclsyntax.Body, name string) cty.Value {
+	t.Helper()
+	v, diags := body.Attributes[name].Expr.Value(nil)
+	if diags.HasErrors() {
+		t.Fatalf("%s is no literal: %v", name, diags)
+	}
+	return v
+}
+
+func TestUnitTheAzureRelyingPartiesAreTheOnesTheCIIdentityAndTheReaperManage(t *testing.T) {
+	t.Parallel()
+	x := azureExampleOf(t)
+	main, vars := parseHCL(t, workersIdentity+"/main.tf"), parseHCL(t, workersIdentity+"/variables.tf")
+
+	// The group is the worker stages' group the CI identity builds in.
+	workers := main.block(t, "resource", "azurerm_resource_group", "workers")
+	if got := main.literal(t, workers, "name").AsString(); got != x.group {
+		t.Fatalf("the worker stages' group is %q, the example names %q", got, x.group)
+	}
+	// There it is Contributor, which creates and deletes the account, its
+	// containers, the identities and their federated credentials, and Role
+	// Based Access Control Administrator, conditioned to assignable_roles
+	// and service principals, and nothing at the subscription writes.
+	contributor := main.block(t, "resource", "azurerm_role_assignment", "contributor")
+	assign := main.block(t, "resource", "azurerm_role_assignment", "assign_roles")
+	for name, b := range map[string]*hclsyntax.Body{"Contributor": contributor, "Role Based Access Control Administrator": assign} {
+		if main.literal(t, b, "role_definition_name").AsString() != name || main.text(t, b, "scope") != "azurerm_resource_group.workers.id" {
+			t.Errorf("the CI identity's %s is not on the worker stages' group", name)
+		}
+	}
+	condition := main.text(t, main.local(t, "assignment_condition"), "assignment_condition")
+	for _, want := range []string{"RoleDefinitionId] ForAnyOfAnyValues:GuidEquals", "PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}"} {
+		if !strings.Contains(condition, want) {
+			t.Errorf("the assignment condition does not hold %s", want)
+		}
+	}
+	if main.text(t, assign, "condition") != "local.assignment_condition" ||
+		main.text(t, main.block(t, "data", "azurerm_role_definition", "assignable"), "for_each") != "toset(var.assignable_roles)" {
+		t.Error("the CI identity's assignments are not conditioned on assignable_roles")
+	}
+	defaults := vars.literal(t, vars.block(t, "variable", "assignable_roles"), "default").AsValueSlice()
+	assignable := make([]string, 0, len(defaults))
+	for _, r := range defaults {
+		assignable = append(assignable, r.AsString())
+	}
+
+	// Every assignment the root makes is of an assignable role to a service
+	// principal, as the CI identity applies it.
+	e := evaluate(t, loadAzure(t), inputsOf(t, azureInputs))
+	roles := map[string]bool{}
+	for _, a := range e.Instances("azurerm_role_assignment") {
+		role := str(t, a, "role_definition_name")
+		roles[role] = true
+		if !slices.Contains(assignable, role) || str(t, a, "principal_type") != "ServicePrincipal" {
+			t.Errorf("%s assigns %s to a %s, which the CI identity's condition refuses", a.Address, role, str(t, a, "principal_type"))
+		}
+		if scope := str(t, a, "scope"); scope != account && !strings.HasPrefix(scope, "${azurerm_storage_container.party[") {
+			t.Errorf("%s is assigned on %s, outside the account in the group", a.Address, scope)
+		}
+	}
+	for _, role := range []string{"Storage Blob Data Reader", "Storage Blob Data Contributor"} {
+		if !roles[role] || !slices.Contains(assignable, role) {
+			t.Errorf("%s is not both assigned by the root and assignable by the CI identity", role)
+		}
+	}
+	// Nothing the root creates sits outside the group: the account and the
+	// identities name it, and the rest sit on them.
+	for _, in := range slices.Concat(e.Instances("azurerm_storage_account"), e.Instances("azurerm_user_assigned_identity")) {
+		if str(t, in, "resource_group_name") != "${data.azurerm_resource_group.federation.name}" {
+			t.Errorf("%s is outside the group", in.Address)
+		}
+	}
+	for _, c := range e.Instances("azurerm_federated_identity_credential") {
+		if !strings.HasPrefix(str(t, c, "user_assigned_identity_id"), "${azurerm_user_assigned_identity.token[") {
+			t.Errorf("%s sits on no identity of the root", c.Address)
+		}
+	}
+
+	// The reaper's delete role is assignable at every run resource group,
+	// which the worker stages' group is, and its kinds cover what the
+	// root leaves.
+	reaper := parseHCL(t, reaperIdentity+"/main.tf")
+	role := reaper.block(t, "resource", "azurerm_role_definition", "reaper")
+	if reaper.text(t, role, "assignable_scopes") != "values(local.run_groups)" ||
+		reaper.text(t, reaper.block(t, "resource", "azurerm_role_assignment", "reaper"), "for_each") != "local.run_groups" {
+		t.Error("the reaper's delete role is not assigned at each run resource group")
+	}
+	if desc := reaper.literal(t, parseHCL(t, reaperIdentity+"/variables.tf").block(t, "variable", "run_resource_group_names"), "description").
+		AsString(); !strings.Contains(
+		desc,
+		"workers-identity/azure's resource_group_name",
+	) {
+		t.Errorf("the reaper's run resource groups are %q, which does not name the worker stages' group", desc)
+	}
+	order := (&azure.Provider{}).DeletionOrder()
+	for _, kind := range []string{"microsoft.storage/storageaccounts", "microsoft.managedidentity/userassignedidentities", "microsoft.authorization/roleassignments"} {
+		if !slices.Contains(order, kind) {
+			t.Errorf("the reaper does not delete %s", kind)
 		}
 	}
 }

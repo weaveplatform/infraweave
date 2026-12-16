@@ -645,13 +645,6 @@ and is reported.
 | `microsoft.network/publicipaddresses`, `microsoft.network/virtualnetworks`, `microsoft.managedidentity/userassignedidentities` | `az resource delete --ids` |
 | `network:dns-record` | `az network dns record-set <type> delete --yes` |
 
-The group `<owner>-fed` that `credential-federation/azure` creates is a
-`resources:group` like any other: its delete takes the storage account, the
-containers and blobs, the identities with their federated credentials and the
-role assignments inside it. The reaper's role holds no delete outside the run
-resource groups, so Azure refuses that delete and the group is reported as
-remaining.
-
 A soft-deleted Key Vault is not purged: the reaper's role holds no purge
 action and a soft-deleted vault costs nothing. A DNS record set carries no
 tags, so it is deleted only when it is an A, CNAME or TXT record set of the
@@ -659,7 +652,9 @@ zone and group named by the identifiers `lab_dns_zone_name` and
 `lab_dns_zone_resource_group`, and only when its name is the owner's short
 ID or a name below it. `Owned` lists the same record sets for an owner by listing the
 zone's, and the role assignments on each resource that carries the owner
-tag, which is how a role assignment is attributed to the owner. A delete refuses a resource without a valid owner, an
+tag and on each container of such a storage account, from
+`az storage container-rm list`, which is how a role assignment is attributed
+to the owner. A delete refuses a resource without a valid owner, an
 ID outside the identifiers' subscription and an ID that is not its kind's.
 Every command needs only an action the reaper's role grants.
 
