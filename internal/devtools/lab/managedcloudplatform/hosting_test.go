@@ -3,7 +3,9 @@ package managedcloudplatform
 import (
 	"bytes"
 	"context"
+	"crypto/pbkdf2"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -14,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -563,6 +566,52 @@ func TestUnitSecretsFileIsPrivateAndWrittenOnce(t *testing.T) {
 	if _, err := generateSecrets(filepath.Join(dir, "missing")); !errors.Is(err, ErrSecrets) {
 		t.Errorf("generated into a missing directory: %v", err)
 	}
+}
+
+// The real generation hashes each password with its scheme: the PBKDF2 hash
+// recomputes from its break-glass password and bcrypt accepts the test user's
+// password, neither accepting the other's. Every other test of a hosting
+// reuses one generation.
+func TestUnitGeneratedSecretsHashesVerifyAgainstTheirPasswords(t *testing.T) {
+	s, err := generateSecrets(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pbkdf2Verifies(t, s.BreakGlass.Hash, s.BreakGlass.Password) || pbkdf2Verifies(t, s.BreakGlass.Hash, s.IDP.UserPassword) {
+		t.Errorf("the PBKDF2 hash %q does not verify the break-glass password alone", s.BreakGlass.Hash)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(s.IDP.UserPasswordBcrypt), []byte(s.IDP.UserPassword)) != nil ||
+		bcrypt.CompareHashAndPassword([]byte(s.IDP.UserPasswordBcrypt), []byte(s.BreakGlass.Password)) == nil {
+		t.Error("the bcrypt hash does not verify the test user's password alone")
+	}
+}
+
+// pbkdf2Verifies recomputes the PBKDF2-HMAC-SHA256 key of secret from the
+// iterations and salt of hash, in $pbkdf2-sha256$i=<n>$<salt>$<key> with
+// unpadded standard base64, and compares it with the key.
+func pbkdf2Verifies(t *testing.T, hash, secret string) bool {
+	t.Helper()
+	parts := strings.Split(strings.TrimPrefix(hash, "$pbkdf2-sha256$i="), "$")
+	if len(parts) != 3 {
+		t.Fatalf("hash %q is not $pbkdf2-sha256$i=<iterations>$<salt>$<key>", hash)
+	}
+	iterations, err := strconv.Atoi(parts[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	salt, err := base64.RawStdEncoding.DecodeString(parts[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := base64.RawStdEncoding.DecodeString(parts[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pbkdf2.Key(sha256.New, secret, salt, iterations, len(key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bytes.Equal(got, key)
 }
 
 func TestUnitHostRecordsTheIssuerAndTheServicesStage(t *testing.T) {

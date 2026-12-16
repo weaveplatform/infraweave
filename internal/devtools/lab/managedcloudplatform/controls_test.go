@@ -103,7 +103,7 @@ func newControls(t *testing.T) (*Controls, *controlsRunner) {
 	return &Controls{
 		Root: repofiles.Root(t), Terraform: "terraform", Docker: "docker", Commands: runner,
 		Directory: directory, Progress: evidence.NewProgress(io.Discard, &evidence.Redactor{}),
-		Environments: []string{"aws"}, CleanupSeconds: 1, LeftBehindSeconds: 1,
+		Environments: []string{"aws"}, CleanupSeconds: 1, LeftBehindSeconds: 1, secrets: reusedSecrets,
 	}, runner
 }
 
