@@ -255,12 +255,17 @@ runs the same command locally.
   links; each `runner-<kind>` (job `images`) by its directory under
   `deploy/images/`, `deploy/images/contract.sh`, `deploy/images/tests/`
   and a change to `deploy/images/versions.json` in any key but
-  `revision`. Every image is also selected by the bake file and by a
+  `revision` or that does not advance `revision`. Any other path the
+  runner image recipe hashes that no runner image's inputs hold, such as
+  a `tests/` directory elsewhere under `deploy/images/` or a
+  `runner-<kind>/` directory without a bake target, selects every runner
+  image, so the plan job's revision check, which runs when a runner image
+  is selected, runs on every recipe change it could refuse. Every image is also selected by the bake file and by a
   source of `tools/infraweave-image/` or a package it links. The
   `-cover` targets have no entry: the capability profiles that run them
   are selected as above. The runner image lock and the notes select no
-  runner image, and a change to `revision` alone, which every runner
-  recipe change makes, none. The plan's `runnerImages` is the matrix of
+  runner image, and a change that only advances `revision`, which every
+  runner recipe change makes, none. The plan's `runnerImages` is the matrix of
   every candidate of `versions.json` whose kind is selected, at its
   default and approved other versions, which the gate's `images` job
   builds; on `main`, `runner-images.yml` still publishes every runner

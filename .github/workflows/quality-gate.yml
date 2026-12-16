@@ -1786,7 +1786,8 @@ jobs:
   # deploy/images/contract.sh in a container of each. The plan's
   # runner-images matrix holds the candidates of each runner image it
   # selects: a change to the image's directory under deploy/images/, to
-  # contract.sh, tests/ or versions.json beyond its revision, to
+  # contract.sh, tests/, versions.json beyond or without advancing its
+  # revision or another path the runner image recipe hashes, to
   # deploy/docker-bake.hcl or to the image tool.
   # ref: decision 0008 § "Runner images"
   images:

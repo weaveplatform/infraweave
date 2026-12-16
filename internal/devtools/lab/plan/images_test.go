@@ -286,34 +286,133 @@ func TestUnitPlanCarriesTheRunnerImageMatrix(t *testing.T) {
 	}
 }
 
-// versions.json changes a runner image when any key but revision differs;
-// a document that is no JSON object fails.
-func TestUnitRunnerInputsChanged(t *testing.T) {
+// versions.json changes a runner image when any key but revision differs,
+// and its revision advances only to a greater number; a document that is
+// no JSON object fails.
+func TestUnitVersionsChange(t *testing.T) {
 	t.Parallel()
 	const doc = `{"schema":1,"revision":4,"base":"alpine:3","tools":{"pulumi":{"version":"3.1.0"}},"cohorts":{}}`
 	for name, c := range map[string]struct {
-		head    string
-		changed bool
+		head              string
+		differs, advanced bool
 	}{
-		"equal documents": {doc, false},
-		"revision alone":  {strings.Replace(doc, `"revision":4`, `"revision":5`, 1), false},
-		"a tool version":  {strings.Replace(doc, `"3.1.0"`, `"3.2.0"`, 1), true},
-		"base":            {strings.Replace(doc, `alpine:3`, `alpine:4`, 1), true},
-		"a new key":       {strings.Replace(doc, `"cohorts":{}`, `"cohorts":{},"next":1`, 1), true},
-		"reordered keys":  {`{"cohorts":{},"tools":{"pulumi":{"version":"3.1.0"}},"base":"alpine:3","revision":9,"schema":1}`, false},
+		"equal documents":   {doc, false, false},
+		"revision alone":    {strings.Replace(doc, `"revision":4`, `"revision":5`, 1), false, true},
+		"a lower revision":  {strings.Replace(doc, `"revision":4`, `"revision":3`, 1), false, false},
+		"a revision string": {strings.Replace(doc, `"revision":4`, `"revision":"5"`, 1), false, false},
+		"no revision":       {strings.Replace(doc, `"revision":4,`, ``, 1), false, false},
+		"a tool version":    {strings.Replace(doc, `"3.1.0"`, `"3.2.0"`, 1), true, false},
+		"base":              {strings.Replace(doc, `alpine:3`, `alpine:4`, 1), true, false},
+		"a new key":         {strings.Replace(doc, `"cohorts":{}`, `"cohorts":{},"next":1`, 1), true, false},
+		"reordered keys":    {`{"cohorts":{},"tools":{"pulumi":{"version":"3.1.0"}},"base":"alpine:3","revision":9,"schema":1}`, false, true},
 	} {
-		got, err := runnerInputsChanged([]byte(doc), []byte(c.head))
-		if err != nil || got != c.changed {
-			t.Errorf("%s: changed %v, %v; want %v", name, got, err, c.changed)
+		differs, advanced, err := versionsChange([]byte(doc), []byte(c.head))
+		if err != nil || differs != c.differs || advanced != c.advanced {
+			t.Errorf("%s: differs %v, advanced %v, %v; want %v, %v", name, differs, advanced, err, c.differs, c.advanced)
 		}
 	}
 	for name, c := range map[string]struct{ base, head string }{
 		"undecodable head": {doc, "{"},
 		"undecodable base": {"[]", doc},
 	} {
-		if _, err := runnerInputsChanged([]byte(c.base), []byte(c.head)); !errors.Is(err, errVersions) {
+		if _, _, err := versionsChange([]byte(c.base), []byte(c.head)); !errors.Is(err, errVersions) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// Every change to the runner image recipe that the revision check could
+// refuse selects a runner image, and with it the check, which the plan
+// job runs only when runner-images-any is true. A path the recipe hashes
+// that no runner image's inputs hold selects every runner image; a path
+// it does not hash selects none. The recipe and the check decide, not a
+// copy of their rule: each case states whether the recipe changes, and a
+// plan that skips the check must leave a recipe the check passes.
+func TestUnitEveryRecipeChangeTheCheckCouldRefuseRunsIt(t *testing.T) {
+	t.Parallel()
+	const revision = `"revision": 4`
+	every := allImages()[2:]
+	for name, c := range map[string]struct {
+		change func(t *testing.T, dir string)
+		// recipe is whether the change changes the recipe.
+		recipe bool
+		images []string
+		reason string
+	}{
+		"a tests script inside another directory": {
+			func(t *testing.T, dir string) { write(t, dir, "deploy/images/x/tests/foo.sh", "true\n") },
+			true, every, "changed deploy/images/x/tests/foo.sh, which the runner image recipe hashes",
+		},
+		"a runner directory without a target": {
+			func(t *testing.T, dir string) {
+				write(t, dir, "deploy/images/runner-extra/Dockerfile", "FROM scratch\n")
+			},
+			true, every, "changed deploy/images/runner-extra/Dockerfile, which the runner image recipe hashes",
+		},
+		"a contract inside another directory": {
+			func(t *testing.T, dir string) { write(t, dir, "deploy/images/x/contract.sh", "true\n") },
+			true, every, "changed deploy/images/x/contract.sh, which the runner image recipe hashes",
+		},
+		"a versions.json inside another directory": {
+			func(t *testing.T, dir string) { write(t, dir, "deploy/images/x/versions.json", "{}\n") },
+			true, every, "changed deploy/images/x/versions.json, which the runner image recipe hashes",
+		},
+		"versions.json reformatted": {
+			func(t *testing.T, dir string) { replaceIn(t, dir, fixtureVersions, revision, `"revision":  4`) },
+			true, every, "changed " + fixtureVersions + " without advancing its revision",
+		},
+		"versions.json with a lower revision": {
+			func(t *testing.T, dir string) { replaceIn(t, dir, fixtureVersions, revision, `"revision": 3`) },
+			true, every, "changed " + fixtureVersions + " without advancing its revision",
+		},
+		"versions.json with an advanced revision": {
+			func(t *testing.T, dir string) { replaceIn(t, dir, fixtureVersions, revision, `"revision": 5`) },
+			true, nil, "",
+		},
+		"a file the recipe does not hash": {
+			func(t *testing.T, dir string) { write(t, dir, "deploy/images/x/notes.txt", "x\n") },
+			false, nil, "",
+		},
+		"a cache inside a runner directory without a target": {
+			func(t *testing.T, dir string) { write(t, dir, "deploy/images/runner-extra/__pycache__/x.pyc", "x\n") },
+			false, nil, "",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir, base := fixtureRepo(t)
+			c.change(t, dir)
+			tools := image.DefaultTools(dir)
+			before, err := runnerimage.RecipeAt(context.Background(), tools, base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now, err := runnerimage.Recipe(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := before != now; got != c.recipe {
+				t.Fatalf("the change changes the recipe: %v; the case says %v", got, c.recipe)
+			}
+			p, err := planner(t, dir).Plan(context.Background(), Settings{Base: base, Maps: fixtureMaps(t)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := names(p.Images.Entries); !slices.Equal(got, c.images) {
+				t.Errorf("images = %v; want %v", got, c.images)
+			}
+			for _, e := range p.Images.Entries {
+				if !slices.Equal(e.Reasons, []string{c.reason}) {
+					t.Errorf("%s reasons = %v; want [%s]", e.Name, e.Reasons, c.reason)
+				}
+			}
+			if values(t, p)[OutputRunnerImagesAny] == "true" {
+				return
+			}
+			if err := runnerimage.ValidateRevision(context.Background(), tools, base); err != nil {
+				t.Errorf("the plan skips the revision check, which refuses the change: %v", err)
+			}
+		})
 	}
 }
 

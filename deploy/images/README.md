@@ -50,7 +50,10 @@ the change selects, each when its own `runner-<kind>/` directory,
 `contract.sh`, `tests/`, the bake file, the image tool or `versions.json`
 in a key other than `revision` changes: a tool version can ship in
 several images, so a change to it builds them all, while the `revision`
-every recipe change advances builds none of its own.
+every recipe change advances builds none of its own. Any other file the
+recipe hashes that none of those holds, or a `versions.json` whose
+`revision` does not advance, builds every runner image, so the revision
+check runs on every recipe change.
 `infraweave-lab plan` prints the matrix of the selected images'
 candidates. The gate
 builds each candidate once per platform in its own daemon job, then runs

@@ -693,7 +693,7 @@ func TestUnitPlanJSONAndText(t *testing.T) {
 		"everything: no\n",
 		"parallel job partitions:\n  terraform\n    - the features' test binary links example.com/fixture/internal/store\n  core\n",
 		"images:\n  nothing selected: no changed path is an image's Dockerfile or in its build context, deploy/docker-bake.hcl, " +
-			"a runner image's contract, tests or versions.json beyond its revision, the worker's chart or deploy/images/images.lock.json, " +
+			"a runner image's contract, tests, versions.json beyond or without advancing its revision or another path the runner image recipe hashes, the worker's chart or deploy/images/images.lock.json, " +
 			"or a source of cmd/infraweave, tools/infraweave-image or a package they link\n",
 		"\nfips: not selected: no changed path is in a package that imports a crypto/... or golang.org/x/crypto/... package\n",
 		"everything: no\nclass: none\nrelease pull request: false\n",

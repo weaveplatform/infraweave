@@ -740,8 +740,9 @@ rules. A test whose inputs did not change is not run again.
   `server` and `worker` images by their Dockerfiles and a package
   `cmd/infraweave` links, the worker also by `deploy/helm/` and the
   runner image lock; each runner image by its directory under
-  `deploy/images/`, the contract, its tests and `versions.json` beyond its
-  revision; every image by the bake file and the image tool.
+  `deploy/images/`, the contract, its tests, `versions.json` beyond or
+  without advancing its revision and any other file the runner recipe
+  hashes; every image by the bake file and the image tool.
 
   A job with nothing selected is skipped. In mode `all`, unit and
   `go-acceptance-packages` run together, every package, Go's cache

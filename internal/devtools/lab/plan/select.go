@@ -851,7 +851,7 @@ func (s *selected) emptyReasons() {
 	)
 	set(len(s.plan.Images.Entries) == 0, &s.plan.Images.Reason,
 		fmt.Sprintf("no changed path is an image's Dockerfile or in its build context, %s, a runner image's contract, "+
-			"tests or versions.json beyond its revision, the worker's chart or %s, or a source of %s, %s or a package they link",
+			"tests, versions.json beyond or without advancing its revision or another path the runner image recipe hashes, the worker's chart or %s, or a source of %s, %s or a package they link",
 			image.BakeFile, image.RunnerLock, serverBinaryDir, imageToolDir))
 	set(s.plan.Go.Tests.Mode == TestsNone, &s.plan.Go.Tests.Reason,
 		"no changed path is in a package's directory or read by a package's tests")
