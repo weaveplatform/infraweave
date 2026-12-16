@@ -1200,7 +1200,8 @@ func TestUnitTheGCPRelyingPartiesAreTheOnesTheCIIdentityAndTheReaperManage(t *te
 		reaper.text(t, reaper.block(t, "resource", "google_project_iam_member", "federation"), "role") != "google_project_iam_custom_role.federation.id" {
 		t.Error("the reaper's role is not bound on the federation project")
 	}
-	ids := parseHCL(t, gcpReaperIdentity+"/outputs.tf").text(t, parseHCL(t, gcpReaperIdentity+"/outputs.tf").block(t, "output", "identifiers"), "value")
+	reaperOutputs := parseHCL(t, gcpReaperIdentity+"/outputs.tf")
+	ids := strings.ReplaceAll(reaperOutputs.text(t, reaperOutputs.block(t, "output", "identifiers"), "value"), "\r\n", "\n")
 	for key, v := range map[string]string{gcp.FederationProjectIDKey: "var.federation_project_id", gcp.FederationProjectNumberKey: "var.federation_project_number"} {
 		if !regexp.MustCompile(`(?m)^\s*` + key + `\s*=\s*` + regexp.QuoteMeta(v) + `$`).MatchString(ids) {
 			t.Errorf("the reaper's identifiers do not carry %s", key)
