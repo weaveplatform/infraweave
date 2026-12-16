@@ -155,6 +155,11 @@ type Report struct {
 	FinishedAt time.Time `json:"finishedAt"`
 	DryRun     bool      `json:"dryRun"`
 	Owners     []Owner   `json:"owners"`
+	// Clouds is each registered cloud in registry order: whether its lab
+	// resources were listed, how many, and why not. A cloud absent here was
+	// not read, so a report that names fewer clouds than the registry holds
+	// shows a gap.
+	Clouds []CloudReport `json:"clouds"`
 	// Sweepers is what each sweeper listed, or why it could not.
 	Sweepers []SweeperReport `json:"sweepers"`
 	// Passed is true when no owner failed, no reaped owner has anything
@@ -242,7 +247,7 @@ func Reap(ctx context.Context, s Settings, t Tools) (Report, error) {
 		s: s, t: t, store: store, ids: ids, root: root, directory: directory, now: t.Now().UTC(),
 		runs: ghRuns{commands: t.Commands, gh: t.GH, getenv: t.Getenv},
 	}
-	report := Report{Schema: ReportSchema, StartedAt: r.now, DryRun: s.DryRun, Owners: []Owner{}, Sweepers: []SweeperReport{}}
+	report := Report{Schema: ReportSchema, StartedAt: r.now, DryRun: s.DryRun, Owners: []Owner{}, Clouds: []CloudReport{}, Sweepers: []SweeperReport{}}
 	owners, labelled, leftovers, listErr := r.candidates(ctx, &report)
 	if listErr != nil {
 		report.Error = redactor.Scrub(listErr.Error())
@@ -390,13 +395,18 @@ func (r *reaper) candidates(ctx context.Context, report *Report) ([]string, map[
 		pr, _ := r.t.Providers.Lookup(cloud)
 		rp, ok := pr.(provider.Reaper)
 		if !ok {
+			report.Clouds = append(report.Clouds, CloudReport{Cloud: cloud, Error: errNoLister.Error()})
 			continue
 		}
 		listed, err := rp.LabResources(ctx, r.ids[cloud])
+		entry := CloudReport{Cloud: cloud, Read: err == nil, Resources: len(listed)}
 		if err != nil {
+			entry.Resources, entry.Error = 0, err.Error()
+			report.Clouds = append(report.Clouds, entry)
 			errs = append(errs, fmt.Errorf("%s lab resources: %w", cloud, err))
 			continue
 		}
+		report.Clouds = append(report.Clouds, entry)
 		for _, res := range listed {
 			if res.Owner == "" {
 				continue
@@ -866,3 +876,16 @@ func (r *reaper) deleteLeftovers(ctx context.Context, owner string, leftovers []
 type keepState struct{ runstate.Store }
 
 func (keepState) Delete(context.Context, string) error { return nil }
+
+// errNoLister is the error recorded for a cloud whose provider cannot list
+// lab resources: nothing was read of it.
+var errNoLister = errors.New("the provider lists no lab resources")
+
+// CloudReport is what Reap read of one cloud: whether its lab resources were
+// listed, how many, and why they could not be.
+type CloudReport struct {
+	Cloud     string `json:"cloud"`
+	Read      bool   `json:"read"`
+	Resources int    `json:"resources"`
+	Error     string `json:"error,omitempty"`
+}

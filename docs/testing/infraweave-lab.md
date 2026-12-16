@@ -1129,6 +1129,7 @@ cloud's identifiers redacted, prints `<owner> <decision> <n> destroyed
 | `owners[].stateDestroyed` | the run-state keys of the stages destroyed through their state |
 | `owners[].deleted`, `.remaining` | `[{cloud, kind, id, scope, outcome}]` deleted directly, and what may remain, `present` or `unknown` |
 | `sweepers[]` | `{name, leftovers, error}` for each sweeper outside the clouds: how many leftovers it listed, or why it could not; a leftover appears in `owners[].deleted` and `.remaining` as `{cloud: <sweeper>, kind, id}` |
+| `clouds[]` | `{cloud, read, resources, error}` for each registered cloud, in registry order: whether its listing was read, how many resources it listed, and why it could not; a cloud whose provider cannot list is recorded with `read` false |
 | `owners[].error` | why the owner failed |
 | `passed`, `error` | whether no owner failed and every listing was read, and the listing that was not |
 

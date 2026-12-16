@@ -502,6 +502,12 @@ before it:
 a cloud cannot give as absent, and keeps the run state of an owner while
 anything of it may remain, so the next reap resumes from it.
 
+Its `reap.json` lists every registered cloud under `clouds` with `read`,
+the count of resources listed and any error, so a scheduled run shows
+from its report alone that `aws`, `azure` and `gcp` were each read; a run
+whose `clouds` hold fewer clouds than the registry, or any with `read`
+false, did not read them all and does not pass.
+
 #### What the reaper deletes on aws
 
 The aws provider lists every resource that carries the owner label,
