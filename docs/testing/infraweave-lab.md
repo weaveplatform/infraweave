@@ -275,8 +275,14 @@ whole run, in order, and the run fails at the first step that fails:
    without opening, as one does while trycloudflare.com refuses quick
    tunnels, is started again after 15 and then 30 seconds; one that has
    not opened after three sessions fails the run, naming how each
-   cloudflared ended. A container reaches the listener over the Docker
-   bridge's gateway.
+   cloudflared ended. A tunnel that opens is then proved reachable
+   before any hook points at it: within 10 minutes its hostname must
+   resolve through the DNS-over-HTTPS APIs of 1.1.1.1 and 8.8.8.8, and
+   a probe sent to its public URL must be recorded by a listener
+   `infraweave-lab` holds on the tunnel's origin, `127.0.0.1:8765`. One that does
+   not fails the run, naming the hostname and each check that never
+   passed. A container reaches the listener over the Docker bridge's
+   gateway.
 4. **Sweep.** A hosted provider's `infraweave-lab-` repositories more than
    a day old, which an interrupted run left, are deleted; Azure DevOps's
    are purged from its recycle bin too.

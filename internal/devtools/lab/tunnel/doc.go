@@ -28,6 +28,15 @@
 // times, after Backoff and then twice as long each time, while
 // trycloudflare.com refuses to open one.
 //
+// Reach proves that a tunnel which has opened reaches the run before any
+// webhook points at it: its hostname resolves through every public
+// resolver, by default Cloudflare's and Google's DNS-over-HTTPS APIs at
+// 1.1.1.1 and 8.8.8.8, never the runner's own resolver or its cache, and
+// a probe sent to its public URL is recorded by a listener Reach holds on
+// the tunnel's origin address. An answer to the probe alone proves
+// nothing. Past ReachBound it fails with ErrUnreachable, naming the
+// hostname and each check that never passed.
+//
 // NewCommand serves these as infraweave-lab's tunnel install, run, url and
 // stop; url waits DefaultWait unless --wait, the setting tunnel.wait, says
 // otherwise.
@@ -43,11 +52,14 @@
 // credential-named values replaced, up to LogBound bytes. url prints the
 // tunnel's URL; nothing else is printed. cloudflared's output reaches only
 // that log and never an error, so errors carry no native log material.
-// Pinned downloads cloudflared through test/deps.
+// Pinned downloads cloudflared through test/deps. Reach sends DNS JSON
+// queries over HTTPS and one probe request a round, and serves the probe
+// path, ProbePath, on the origin address until it returns.
 //
 // # Dependencies
 //
-// cobra for the commands, test/deps for the pinned cloudflared, and
-// internal/platform/private for the owner-only files. The tunnel child is
-// cloudflared from that pin.
+// cobra for the commands, chi for Reach's probe listener, test/deps for
+// the pinned cloudflared, and internal/platform/private for the
+// owner-only files. The tunnel child is cloudflared from that pin; Reach
+// reaches the public resolvers' DNS-over-HTTPS APIs.
 package tunnel

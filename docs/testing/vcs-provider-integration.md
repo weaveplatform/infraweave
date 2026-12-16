@@ -95,8 +95,22 @@ before a webhook gherkin feature scenario changes `main`.
   sessions. A tunnel that does not open then fails the run and keeps its
   last session's `tunnel-cloudflared.log` in the run's `evidence`, where
   cloudflared says why it ended; the error names the file but repeats none
-  of cloudflared's lines. GitLab CE and Bitbucket Data Center call the listener
-  through the Docker bridge gateway.
+  of cloudflared's lines. A provider resolves the tunnel's hostname
+  through its own resolver, and for minutes after cloudflared prints it
+  one can find nothing: GitHub then delivers nothing, and Bitbucket Cloud
+  refuses the hook with `Not an allowed webhook destination: URL
+  resolution failed`. So before any hook is set or leased, the run waits
+  up to 10 minutes (`tunnel.ReachBound`) until the hostname resolves
+  through the DNS-over-HTTPS APIs of both 1.1.1.1 and 8.8.8.8, never the
+  runner's own resolver, and a probe sent to the public URL is recorded
+  by a listener `infraweave-lab` holds on `127.0.0.1:8765`. A status from
+  Cloudflare's edge alone proves nothing. A tunnel that is not proved
+  reachable within the bound fails the run, naming its hostname and each
+  check that never passed. A gherkin feature scenario still applies a Bitbucket Cloud
+  hook again while Bitbucket refuses it with that error, for up to the
+  same 10 minutes; any other hook failure fails at once. GitLab CE and
+  Bitbucket Data Center call the listener through the Docker bridge
+  gateway.
 - **Optional.** The capability profile file declares Bitbucket Data Center optional.
   Every other provider, its secrets and its tunnel are required.
 

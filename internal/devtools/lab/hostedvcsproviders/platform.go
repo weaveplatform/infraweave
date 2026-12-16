@@ -135,6 +135,10 @@ type Provisioner struct {
 	Wait func(ctx context.Context, d time.Duration) error
 	// Tunnels opens the quick tunnel; nil is tunnel.Quick.
 	Tunnels Tunnels
+	// Reach proves an open quick tunnel's public URL reaches a listener
+	// on listen before any webhook points at it; nil is tunnel.Reach's
+	// Prove.
+	Reach func(ctx context.Context, public, listen string) error
 	// RunPhase runs one feature phase on a services platform; nil is the
 	// Lab's Run.
 	RunPhase func(ctx context.Context, l acceptancerun.Lab, p testinfrastructure.Provisioner, o acceptancerun.Options) (journal.Result, error)
@@ -214,6 +218,13 @@ func (p *Provisioner) tunnels() Tunnels {
 		return p.Tunnels
 	}
 	return tunnel.Quick{}
+}
+
+func (p *Provisioner) reach(ctx context.Context, public, listen string) error {
+	if p.Reach != nil {
+		return p.Reach(ctx, public, listen)
+	}
+	return tunnel.Reach{}.Prove(ctx, public, listen) //nolint:wrapcheck // deliver names the tunnel
 }
 
 // secret keeps value out of the run's evidence and, in GitHub Actions,
