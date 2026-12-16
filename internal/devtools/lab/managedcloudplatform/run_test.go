@@ -33,7 +33,8 @@ const (
 // a capability profile passes, writing a cucumber report of one passed
 // gherkin feature scenario, fails, or blocks until it is terminated, as
 // outcome says for the capability profile whose directory it runs in;
-// go list answers a version and git a commit. It records the order the
+// go list answers a version, go tool runs the go on PATH, and git a
+// commit. It records the order the
 // capability profiles ran in.
 type profileRunner struct {
 	mu      sync.Mutex
@@ -61,6 +62,8 @@ func (r *profileRunner) Start(s command.Spec) (command.Process, error) {
 		return done(0, workerRevision+"\n")
 	case len(s.Args) > 0 && s.Args[0] == "list":
 		return done(0, "v1.0.0\n")
+	case len(s.Args) > 0 && s.Args[0] == "tool":
+		return command.Exec{}.Start(s)
 	case len(s.Args) == 0 || s.Args[0] != "test":
 		return nil, fmt.Errorf("the profile runner answers no %s %v", s.Path, s.Args)
 	}

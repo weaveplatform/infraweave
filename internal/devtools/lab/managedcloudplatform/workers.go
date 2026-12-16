@@ -186,6 +186,9 @@ func (p *Platform) provision(ctx context.Context, e *stages.Engine, cloud string
 	if err != nil {
 		return err
 	}
+	if err := p.withCoverage(vars, poolStage.Root); err != nil {
+		return err
+	}
 	out, err := e.Apply(ctx, poolStage, vars)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrWorkers, err)

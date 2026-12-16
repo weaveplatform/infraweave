@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/image"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 )
 
@@ -156,4 +157,62 @@ func readArtifacts(raw []byte, r *Release) []string {
 		add("worker-artifacts.json chart sha256 must be 64 hex, optionally after sha256:")
 	}
 	return problems
+}
+
+// CoverImagesDispatch is what a coverage run that lacks a -cover
+// reference is told to do: the two publications that push the -cover
+// images and upload their images.json.
+const CoverImagesDispatch = "dispatch server-image.yml and worker-artifacts.yml on main for this commit"
+
+// CoverImages are the -cover server and worker images a coverage run
+// deploys in place of the release's, each pinned by its index digest.
+type CoverImages struct {
+	Server, Worker string
+}
+
+// ReadCoverImages reads the images.json files at paths, the one the
+// server-image publication uploads and the one the worker-artifacts
+// publication uploads, joins them and returns their server-cover and
+// worker-cover references. A file that does not read, two files that
+// disagree, and a missing -cover key fail, the last with image.Pushed's
+// error, which names the target, followed by CoverImagesDispatch.
+func ReadCoverImages(paths []string) (CoverImages, error) {
+	files := make([]image.Images, 0, len(paths))
+	for _, p := range paths {
+		im, err := image.ReadImages(p)
+		if err != nil {
+			return CoverImages{}, fmt.Errorf("%w: --cover-images: %w", ErrRelease, err)
+		}
+		files = append(files, im)
+	}
+	merged, err := image.MergeImages(files...)
+	if err != nil {
+		return CoverImages{}, fmt.Errorf("%w: --cover-images: %w", ErrRelease, err)
+	}
+	var c CoverImages
+	var problems []error
+	for target, into := range map[string]*string{image.TargetServerCover: &c.Server, image.TargetWorkerCover: &c.Worker} {
+		ref, err := merged.Pushed(target)
+		if err != nil {
+			problems = append(problems, err)
+		}
+		*into = ref
+	}
+	if len(problems) > 0 {
+		slices.SortFunc(problems, func(a, b error) int { return strings.Compare(a.Error(), b.Error()) })
+		return CoverImages{}, fmt.Errorf("%w: %w: %s", ErrRelease, errors.Join(problems...), CoverImagesDispatch)
+	}
+	return c, nil
+}
+
+// WithCover is r with the -cover images in place of the server image and
+// the worker controller image. The bootstrap image stays the release's:
+// it copies the binary run Pods execute, whose coverage no run collects.
+func (r Release) WithCover(c CoverImages) Release {
+	out := r
+	out.ServerImage = c.Server
+	out.artifacts = maps.Clone(r.artifacts)
+	raw, _ := json.Marshal(c.Worker) //nolint:errchkjson // a string always encodes
+	out.artifacts["controller_image"] = raw
+	return out
 }

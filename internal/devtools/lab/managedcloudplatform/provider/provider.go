@@ -116,6 +116,41 @@ type Provider interface {
 	// Present reads r back by its kind and ID: what an owner search cannot
 	// see, or still lists after a delete.
 	Present(ctx context.Context, ids Identifiers, r Resource) (bool, error)
+	// FlushCoverage makes every server instance of the hosting deployment
+	// d exit, writing its coverage to the deployment's object store under
+	// coverage/, and be replaced, and returns once the deployment is
+	// steady again. A zero Deployment only asks whether the cloud collects
+	// coverage: nil, or ErrCoverageNotWired, without reaching the cloud.
+	FlushCoverage(ctx context.Context, d Deployment) error
+	// FetchCoverage downloads every object under d's object store prefix
+	// coverage/ into dir, at its key below that prefix, then deletes those
+	// objects, so a second fetch finds only what a later flush wrote.
+	FetchCoverage(ctx context.Context, d Deployment, dir string) error
+}
+
+// ErrCoverageNotWired is returned by FlushCoverage and FetchCoverage of a
+// cloud whose server runtime does not write its coverage to the object
+// store; a coverage run on it is refused in preflight.
+var ErrCoverageNotWired = errors.New("the cloud's server runtime collects no coverage")
+
+// CoveragePrefix is the object store prefix a hosting deployment's server
+// instances write their coverage under, each below its host name.
+const CoveragePrefix = "coverage"
+
+// Deployment is one hosting deployment as the run's journal records it:
+// the run's owner, the hosting cloud's identifiers, and the hosting
+// root's platform and inventory outputs.
+type Deployment struct {
+	Owner       string
+	Identifiers Identifiers
+	Platform    json.RawMessage
+	Inventory   []json.RawMessage
+}
+
+// IsZero reports whether d is the zero Deployment FlushCoverage is asked
+// about wiring with.
+func (d Deployment) IsZero() bool {
+	return d.Owner == "" && d.Identifiers == nil && d.Platform == nil && d.Inventory == nil
 }
 
 // Reaper is what infraweave-lab reap needs beyond Provider: every lab

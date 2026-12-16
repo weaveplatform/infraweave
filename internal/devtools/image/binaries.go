@@ -116,8 +116,40 @@ func Binaries(ctx context.Context, t Tools, s BinariesSettings) error {
 		}
 		fmt.Fprintf(&sums, "%s  %s\n", sum, name)
 	}
+	if s.Cover {
+		if err := coverTools(ctx, t, out, platforms, bound, &sums); err != nil {
+			return err
+		}
+	}
 	if err := os.WriteFile(filepath.Join(out, Sums), []byte(sums.String()), 0o644); err != nil { //nolint:gosec // a checksum list read by whoever downloads the binaries
 		return fmt.Errorf("%w: %w", ErrImage, err)
+	}
+	return nil
+}
+
+// CoverTool is the tool the -cover images alone hold, which moves their
+// coverage out of a container that has no shell; a -cover build writes
+// <CoverTool>-linux-<arch> beside the instrumented binaries.
+const CoverTool = "infraweave-coverflush"
+
+// coverTools builds CoverTool for each platform into out, without
+// instrumentation, since its own coverage is no deployment's, and adds
+// each to sums after the infraweave binaries, so the -cover images'
+// recipes cover it.
+func coverTools(ctx context.Context, t Tools, out string, platforms []string, bound time.Duration, sums *strings.Builder) error {
+	for _, platform := range platforms {
+		arch := platform[strings.Index(platform, "/")+1:]
+		name := CoverTool + "-linux-" + arch
+		args := []string{"build", "-trimpath", "-ldflags", "-s -w", "-o", filepath.Join(out, name), "./tools/" + CoverTool}
+		env := withEnv(t, "GOWORK=off", "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+arch, "TZ=UTC")
+		if _, err := t.output(ctx, bound, t.Go, env, args...); err != nil {
+			return fmt.Errorf("%w: build %s %s: %w", ErrImage, CoverTool, platform, err)
+		}
+		sum, err := fileSum(filepath.Join(out, name))
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(sums, "%s  %s\n", sum, name)
 	}
 	return nil
 }

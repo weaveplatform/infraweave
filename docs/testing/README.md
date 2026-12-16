@@ -1,4 +1,4 @@
-# Test strategy
+| Cloud coverage | cloud runs feed `main`'s baseline | `infraweave-lab run --coverage` deploys the `-cover` images `--cover-images` names, the `images.json` of a preview publication of `server-image.yml` and `worker-artifacts.yml`, and after each capability profile restarts the server instances, fetches their coverage from the deployment's bucket, archives each worker controller Pod's through `kubectl exec infraweave-coverflush archive`, and merges it into `cover-<hosting environment>-<capability profile>`, one baseline entry per hosting environment and capability profile; the `cloud-controls` job proves it on the fake provider; the weekly-if-changed and manually dispatched runs from `main` are to collect it, a pre-release or `cloud-run/*` run collects none; no provider adapter collects it yet, so preflight refuses a coverage run on every cloud |# Test strategy
 
 This directory records, for each platform capability profile, what it
 proves, when it runs, what selects it and what counts as a pass. It

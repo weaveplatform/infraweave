@@ -18,8 +18,11 @@ ENTRYPOINT ["/usr/local/bin/infraweave", "all"]
 
 # The -cover build's image: its binary writes covmeta and covcounters files
 # to GOCOVERDIR as it exits, and /tmp is the one path a read-only root file
-# system leaves writable.
+# system leaves writable. infraweave-coverflush moves those files out of a
+# container that has no shell, so only this stage holds it.
 FROM base AS cover
+ARG TARGETARCH
+COPY --chmod=0555 infraweave-coverflush-linux-${TARGETARCH} /usr/local/bin/infraweave-coverflush
 ENV GOCOVERDIR=/tmp
 
 # The last stage, so a build that names no stage builds the release image.

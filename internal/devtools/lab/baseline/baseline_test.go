@@ -922,3 +922,54 @@ func TestUnitCollectMakesOneEntryPerParallelJobPartition(t *testing.T) {
 		t.Errorf("%s covers %v; want every GOCOVERDIR of the artifact", entry, got)
 	}
 }
+
+// A managed cloud platform run's artifact, the coverage one capability
+// profile collected from the deployment, replaces that capability
+// profile's entry alone; the entries of the hosting environment's other
+// capability profiles stay as main recorded them.
+func TestUnitACloudProfileIsItsOwnBaselineEntry(t *testing.T) {
+	bin := coverBinary(t)
+	tree := baseline.Tree{CapabilityProfiles: []string{"aws/cross-cloud-workers", "aws/second"}}
+	run := t.TempDir()
+	runCovered(t, bin, filepath.Join(run, "cover-aws-cross-cloud-workers", "server"), "a")
+	runCovered(t, bin, filepath.Join(run, "cover-aws-second"), "b")
+	base := filepath.Join(t.TempDir(), "base")
+	if _, err := baseline.Merge(t.Context(), options("", run, first, base, tree)); err != nil {
+		t.Fatal(err)
+	}
+
+	run = t.TempDir()
+	runCovered(t, bin, filepath.Join(run, "cover-aws-second"), "b")
+	collected, err := baseline.Collect(run, tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const entry = "capability-profile/aws/second"
+	if names := slices.Sorted(maps.Keys(collected)); !slices.Equal(names, []string{entry}) {
+		t.Fatalf("Collect = %v; want the one entry %s", names, entry)
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	r, err := baseline.Merge(t.Context(), options(base, run, second, out, tree))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(r.Ran, []string{entry}) || !slices.Equal(r.Kept, []string{"capability-profile/aws/cross-cloud-workers"}) || len(r.Dropped) != 0 ||
+		!slices.Equal(r.Superseded, []string{entry + "@" + first}) {
+		t.Fatalf("merge = %+v", r)
+	}
+	b, err := baseline.Load(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Entries[entry].Commit != second || b.Entries["capability-profile/aws/cross-cloud-workers"].Commit != first {
+		t.Errorf("baseline = %+v", b)
+	}
+	for name, want := range map[string][]string{
+		entry: {"example.com/cov", "example.com/cov/b"},
+		"capability-profile/aws/cross-cloud-workers": {"example.com/cov", "example.com/cov/a"},
+	} {
+		if got := covered(t, filepath.Join(out, baseline.EntriesDir, filepath.FromSlash(name)), filepath.Join(out, baseline.MetaDir)); !slices.Equal(got, want) {
+			t.Errorf("%s covers %v; want %v", name, got, want)
+		}
+	}
+}

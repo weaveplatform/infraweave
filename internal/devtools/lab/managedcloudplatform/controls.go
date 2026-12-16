@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/image"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
@@ -42,7 +43,7 @@ const (
 	ControlFailedUp       = "a failed up's teardown leaves nothing on any cloud"
 	ControlResumed        = "a fresh process resumes from the run-state store and leaves nothing"
 	ControlLeftBehind     = "a resource left under the owner's label fails the teardown, which names it"
-	ControlWholeRun       = "a whole run of two capability profiles, the first failing, records one failed and one passed and tears down once"
+	ControlWholeRun       = "a whole coverage run of two capability profiles, the first failing, records one failed and one passed, collects each one's coverage and tears down once"
 )
 
 // ControlNames are the controls in the order they run.
@@ -220,6 +221,9 @@ type environmentControls struct {
 	onboarder *controlsOnboarder
 	getenv    func(string) string
 	artifacts string
+	// coverImages are the images.json files of the -cover images the
+	// whole-run control deploys.
+	coverImages []string
 
 	owned []*invocation
 }
@@ -314,6 +318,12 @@ const (
 	// records; nothing pulls it.
 	controlsServerImage = "ghcr.io/weaveplatform/infraweave-server@sha256:" +
 		"0000000000000000000000000000000000000000000000000000000000000000"
+	// The images the whole-run control's images.json files name: the
+	// worker image and the -cover builds, which it deploys in place of the
+	// release's. Nothing pulls them.
+	controlsWorkerImage      = "ghcr.io/weaveplatform/infraweave-worker@sha256:" + "1111111111111111111111111111111111111111111111111111111111111111"
+	controlsServerCoverImage = "ghcr.io/weaveplatform/infraweave@sha256:" + "6666666666666666666666666666666666666666666666666666666666666666"
+	controlsWorkerCoverImage = "ghcr.io/weaveplatform/infraweave-worker@sha256:" + "7777777777777777777777777777777777777777777777777777777777777777"
 )
 
 // setUp makes the environment's directory, its fake cloud and providers,
@@ -376,7 +386,22 @@ func (e *environmentControls) setUp(ctx context.Context, cat *capabilityprofile.
 	e.getenv = func(name string) string { return vars[name] }
 	e.onboarder = &controlsOnboarder{}
 	e.artifacts = filepath.Join(e.directory, "inputs", "worker-artifacts.json")
-	return journal.WriteJSON(e.artifacts, controlsArtifacts) //nolint:wrapcheck // journal names the file
+	if err := journal.WriteJSON(e.artifacts, controlsArtifacts); err != nil {
+		return err //nolint:wrapcheck // journal names the file
+	}
+	e.coverImages = nil
+	for name, images := range map[string]map[string]string{
+		"server-images.json": {image.TargetServer: controlsServerImage, image.TargetServerCover: controlsServerCoverImage},
+		"worker-images.json": {image.TargetWorker: controlsWorkerImage, image.TargetWorkerCover: controlsWorkerCoverImage},
+	} {
+		file := filepath.Join(e.directory, "inputs", name)
+		if err := (image.Images{Schema: image.ImagesSchema, Images: images}).Write(file); err != nil {
+			return err //nolint:wrapcheck // image names the file
+		}
+		e.coverImages = append(e.coverImages, file)
+	}
+	slices.Sort(e.coverImages)
+	return nil
 }
 
 // account is the fake account of cloud.

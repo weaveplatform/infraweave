@@ -12,6 +12,12 @@ variable "provider_name" { type = string }
 variable "domain_name" { type = string }
 variable "operator_keys" { type = list(object({ id = string, secret_sha256 = string })) }
 variable "image" { type = string }
+# The -cover images run with their coverage collected, as the cloud
+# roots' variable of the same name says; the fixture holds no server.
+variable "coverage" {
+  type    = bool
+  default = false
+}
 variable "fake_cloud_directories" { type = map(string) }
 variable "fail" {
   type    = bool

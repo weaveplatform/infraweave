@@ -13,6 +13,13 @@
 // Cloud and keeping a state file that names its owner, with the faults
 // FailApply, BlockApply and LeaveBehind.
 //
+// Cloud also keeps an object store, one file per object below
+// <Directory>/.objects/<owner>/, which List never reads. FlushCoverage of
+// a deployment whose platform the Cloud holds puts the files of
+// CoverageFixture, a meta and a counters file a -cover build wrote, at
+// coverage/CoverageHost/ in the owner's store, and FetchCoverage moves
+// every object below coverage/ into a directory.
+//
 // The fixture roots, under roots/ (hosting, cluster and pool-deployment),
 // are the same three roots for real Terraform: they take a hosting, a
 // cluster and a pool deployment stage's variables, print outputs of the
@@ -29,7 +36,7 @@
 // # Input and output
 //
 // Cloud, Provider and Terraform read and write files below the Cloud's
-// directory; Terraform also writes the stage directory's state, backend
+// directory, and FetchCoverage writes into the directory it is given; Terraform also writes the stage directory's state, backend
 // record and saved plan. Provider.Refresh asks the job's token endpoint
 // for a token when one is set. Nothing else touches the network.
 //

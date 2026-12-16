@@ -697,6 +697,17 @@ coverage it would contribute is not waived.
   feeds their gate. The cloud platform hosting environments' capability
   profiles and the nightly run of `vcs-provider-integration` on
   `local-machine` feed `main`'s baseline when they run.
+  A cloud run from `main` with `--coverage` deploys the `-cover` images,
+  which carry `infraweave-coverflush`, and collects each capability
+  profile's coverage before the next starts: every server instance is
+  restarted so it writes its counters, which its `upload` sidecar puts in
+  the deployment's bucket under `coverage/` for `infraweave-lab` to
+  fetch, and each worker controller Pod's `coverage` sidecar runs
+  `archive`, which stops the controller and streams the counters it
+  wrote through `kubectl exec`.
+  Each capability profile's coverage is one baseline entry,
+  `capability-profile/<hosting environment>/<capability profile>`, so a
+  run of one capability profile replaces only its own.
 - **FIPS.** The FIPS shards run the same tests under a stricter runtime,
   so their coverage adds nothing and is not merged.
 - **Exclusions** cover `cmd/`, `tools/` and generated code only: the

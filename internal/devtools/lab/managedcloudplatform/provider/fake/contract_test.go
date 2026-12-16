@@ -76,3 +76,12 @@ func TestUnitFakePassesTheReaperContract(t *testing.T) {
 	s, _, _ := subject(t)
 	providertest.RunReaper(t, s)
 }
+
+func TestUnitCoverageIsFetchedOnceAndThenGone(t *testing.T) {
+	_, p, cloud := subject(t)
+	owner := providertest.Owner
+	if err := cloud.Put(fake.Record{Kind: fake.KindPlatform, ID: "platform/" + owner, Scope: "region", Labels: labels(owner)}); err != nil {
+		t.Fatal(err)
+	}
+	providertest.RunCoverage(t, providertest.CoverageSubject{Provider: p, Deployment: provider.Deployment{Owner: owner, Identifiers: ids}})
+}

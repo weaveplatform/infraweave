@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/github"
@@ -62,6 +61,11 @@ type Settings struct {
 	// file:///<directory>, that New's Platform opens; RunStateRole the role
 	// the S3 store assumes, and RunStateRegion its bucket's region.
 	RunState, RunStateRole, RunStateRegion string
+	// Coverage deploys the -cover server and worker images CoverImages
+	// name, the images.json files their publications upload, and collects
+	// the deployment's coverage after each capability profile.
+	Coverage    bool
+	CoverImages []string
 }
 
 // Resolver resolves the lab zone's name servers.
@@ -105,6 +109,10 @@ type ReleaseReview struct {
 	ModuleRevision    string   `json:"moduleRevision,omitempty"`
 	ArtifactsRevision string   `json:"artifactsRevision,omitempty"`
 	ServerImage       string   `json:"serverImage,omitempty"`
+	// Coverage is a run that deploys the -cover images and collects their
+	// coverage; ServerImage and ControllerImage are then the -cover ones.
+	Coverage        bool   `json:"coverage,omitempty"`
+	ControllerImage string `json:"controllerImage,omitempty"`
 }
 
 // CloudReview is one cloud's checks, each OK, NotChecked or its problem,
@@ -205,6 +213,9 @@ func (p *Platform) review(ctx context.Context, r testinfrastructure.Run) (Review
 	if _, err := p.providers().Lookup(r.Suite.HostingEnvironment); err != nil {
 		rv.Problems = append(rv.Problems, "no provider is registered for the hosting environment's cloud")
 	}
+	if problem := p.coverageWired(ctx, r.Suite.HostingEnvironment); problem != "" {
+		rv.Problems = append(rv.Problems, problem)
+	}
 	f.terraform = p.tools(ctx, &rv)
 	p.release(ctx, &rv)
 	declared := p.clouds(ctx, r, m, &rv, f.inputs)
@@ -292,7 +303,7 @@ func (p *Platform) tools(ctx context.Context, rv *Review) string {
 
 // release reads the run's release pins.
 func (p *Platform) release(ctx context.Context, rv *Review) {
-	rel, err := inputs.ReadRelease(ctx, acceptancerun.Lab{Commands: p.commands(), Git: p.git()}, p.Root, p.Settings.WorkerArtifacts, p.Settings.ServerImage)
+	rel, err := p.readRelease(ctx)
 	if err != nil {
 		rv.Release.Problems = append(rv.Release.Problems, err.Error())
 		return
@@ -302,6 +313,8 @@ func (p *Platform) release(ctx context.Context, rv *Review) {
 		rv.Release.Problems = append(rv.Release.Problems, "the worker artifacts name no revision")
 	}
 	rv.Release.ModuleRevision, rv.Release.ArtifactsRevision, rv.Release.ServerImage = rel.ModuleRevision, revision, rel.ServerImage
+	rv.Release.Coverage = p.Settings.Coverage
+	_ = json.Unmarshal(rel.Artifacts()["controller_image"], &rv.Release.ControllerImage)
 }
 
 // readInputs reads one cloud's inputs file.
