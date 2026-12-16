@@ -397,6 +397,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          cache: false
+      - uses: ./.github/actions/go-cache
+        with:
+          kind: tools
       - uses: actions/download-artifact@v8
         with:
           pattern: cover-*
