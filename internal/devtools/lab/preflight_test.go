@@ -62,3 +62,31 @@ func TestUnitPreflightCommandPrintsTheReviewAndFailsOnAProblem(t *testing.T) {
 		}
 	}
 }
+
+func TestUnitReapFailsBeforeAnyCloudWithoutTheOrganizationOrToken(t *testing.T) {
+	for _, tc := range []struct{ organization, token, want string }{
+		{"", "token", "LAB_GITHUB_ORGANIZATION"},
+		{"organization", "", "LAB_GITHUB_ADMIN_TOKEN"},
+	} {
+		t.Setenv("LAB_GITHUB_ORGANIZATION", tc.organization)
+		t.Setenv("LAB_GITHUB_ADMIN_TOKEN", tc.token)
+		tl, _ := labTools(t, repository(t))
+		tl.cloudProviders = func() *provider.Registry {
+			r := &provider.Registry{}
+			p := fake.New("aws", &fake.Cloud{Directory: t.TempDir()})
+			p.Unavailable("LabResources")
+			r.Register(p)
+			return r
+		}
+		out, errOut, code := runWith(t, tl, "reap", "--run-state", "file:///unused", "--directory", filepath.Join(t.TempDir(), "reap"))
+		if code == 0 || out != "" || !strings.Contains(errOut, tc.want) || strings.Contains(errOut, "lab resources") {
+			t.Errorf("without %s: code %d, output %q, error %q", tc.want, code, out, errOut)
+		}
+		t.Setenv("LAB_GITHUB_ORGANIZATION", "organization")
+		t.Setenv("LAB_GITHUB_ADMIN_TOKEN", "token")
+		_, errOut, code = runWith(t, tl, "reap", "--run-state", "file:///unused", "--directory", filepath.Join(t.TempDir(), "reap"))
+		if code == 0 || strings.Contains(errOut, tc.want) || !strings.Contains(errOut, "--cloud-identifiers") {
+			t.Errorf("with both set the command stops at %q (code %d), want its next check", errOut, code)
+		}
+	}
+}

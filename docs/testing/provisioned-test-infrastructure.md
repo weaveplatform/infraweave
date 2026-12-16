@@ -487,6 +487,155 @@ before it:
 a cloud cannot give as absent, and keeps the run state of an owner while
 anything of it may remain, so the next reap resumes from it.
 
+#### What the reaper deletes on aws
+
+The aws provider lists every resource that carries the owner label,
+whatever its owner, through the region's tag search, and the IAM roles
+under `/infraweave-workers/` whose tags carry it. Each kind a run creates
+is deleted with the commands below, kinds in this order, all with
+`--region <region> --output json`; a resource its service reports as not
+existing is deleted, and any other refusal leaves it remaining. A kind
+outside the order stays and is reported.
+
+| Kind | Commands |
+|---|---|
+| `eks:cluster` | `aws eks delete-cluster`, then `describe-cluster` until the cluster is not found |
+| `ecs:service` | `aws ecs update-service --desired-count 0`, then `delete-service --force` |
+| `ecs:cluster` | `aws ecs delete-cluster` |
+| `ecs:task-definition` | `aws ecs deregister-task-definition` |
+| `elasticloadbalancing:listener-rule`, `:listener`, `:loadbalancer`, `:targetgroup` | `aws elbv2 delete-rule`, `delete-listener`, `delete-load-balancer`, `delete-target-group`, by ARN |
+| `rds:db` | `aws rds modify-db-instance --no-deletion-protection --apply-immediately`, `delete-db-instance --skip-final-snapshot --delete-automated-backups`, then `describe-db-instances` until the instance is not found |
+| `rds:subgrp`, `rds:pg` | `aws rds delete-db-subnet-group`, `delete-db-parameter-group` |
+| `ec2:vpc-endpoint` | `aws ec2 delete-vpc-endpoints`; an endpoint the answer lists as unsuccessful, other than not found, fails |
+| `ec2:natgateway` | `aws ec2 delete-nat-gateway`, then `describe-nat-gateways` until `deleted` |
+| `ec2:elastic-ip` | `aws ec2 describe-addresses`; `disassociate-address` when it has an association; `release-address` |
+| `ec2:network-interface` | `aws ec2 delete-network-interface` |
+| `ec2:security-group` | `aws ec2 describe-security-group-rules`, `revoke-security-group-ingress` and `-egress` for each rule, then `delete-security-group` |
+| `ec2:subnet` | `aws ec2 delete-subnet` |
+| `ec2:route-table` | `aws ec2 describe-route-tables`, `disassociate-route-table` for each association that is not the main one, then `delete-route-table` |
+| `ec2:internet-gateway` | `aws ec2 describe-internet-gateways`, `detach-internet-gateway` from each VPC, then `delete-internet-gateway` |
+| `ec2:vpc` | `aws ec2 delete-vpc` |
+| `secretsmanager:secret` | `aws secretsmanager delete-secret --force-delete-without-recovery` |
+| `logs:log-group` | `aws logs delete-log-group` |
+| `acm:certificate` | `aws acm delete-certificate` |
+| `kms:key` | `aws kms schedule-key-deletion --pending-window-in-days 7`; a key pending deletion counts as gone |
+| `s3:bucket` | `aws s3api list-object-versions` and `delete-objects` in pages of 1000 until the listing is empty, each page passed in a private file and never in the arguments; then `delete-bucket` |
+| `iam:role` | `aws iam list-attached-role-policies` and `detach-role-policy`, `list-role-policies` and `delete-role-policy`, then `delete-role` |
+| `route53:record` | `aws route53 list-resource-record-sets`, then `change-resource-record-sets`, its request one JSON document with one `DELETE` change for the exact record set |
+
+A delete refuses, before any command, a resource without a valid owner, an
+ARN of another account or region, and an ID that does not have its kind's
+shape. A Route 53 record carries no tags, so it is deleted only in the
+zone named by the identifier `lab_zone_id`, and only when its name is
+`<short ID of the owner>.<zone>` or a subdomain of it, which the hosting
+deployment's domain and its certificate validation records are. `Owned`
+lists the same records for an owner, by reading the zone's name
+(`route53 get-hosted-zone`) and its record sets: an A, AAAA, CNAME or TXT
+record set whose name is exactly `<short ID>.<zone name>` or ends with
+`.<short ID>.<zone name>`, so a reap deletes them with the owner's other
+resources. A name that only resembles it, such as another owner's or one
+with the short ID as part of a label, is never the owner's. Every command
+needs only an action the reaper's role grants.
+
+#### What the reaper deletes on azure
+
+The azure provider lists every resource group and resource of the test
+subscription whose tags carry the owner label, whatever its value: a group
+is kind `resources:group` and a resource its lowercase ARM type. Azure
+cannot limit a role by tag, so the reaper's role reaches every resource
+inside the run resource groups, and the provider reads each resource's tags
+first and deletes only one whose owner tag equals the owner exactly. A group
+is never deleted when it is the run resource group or the test DNS zone's group
+the identifiers name, whatever its tags. Kinds are deleted in this order,
+each with `--subscription <subscription>` from the identifiers; a resource
+Azure reports as `ResourceNotFound` or `ResourceGroupNotFound` is deleted,
+and any other refusal leaves it remaining. A kind outside the order stays
+and is reported.
+
+| Kind | Commands |
+|---|---|
+| `resources:group` | `az group delete --yes --no-wait`, then `az group exists` until `false`; everything inside goes with it |
+| `microsoft.containerservice/managedclusters` | `az aks delete --yes --no-wait`, then `az aks show` until the cluster is not found; AKS removes its node resource group |
+| `microsoft.authorization/roleassignments` | `az role assignment delete --ids`, only when the first resource of the assignment's scope carries the owner tag |
+| the hosting deployment's types: container apps, managed environments and their certificates, Log Analytics workspaces, PostgreSQL flexible servers, Key Vault vaults, storage accounts, private DNS zones and their network links | `az resource delete --ids` |
+| `microsoft.network/natgateways` | `az network vnet subnet update --remove natGateway` for each subnet of `az network nat gateway show`, then `az resource delete --ids` |
+| `microsoft.network/publicipaddresses`, `microsoft.network/virtualnetworks`, `microsoft.managedidentity/userassignedidentities` | `az resource delete --ids` |
+| `network:dns-record` | `az network dns record-set <type> delete --yes` |
+
+A soft-deleted Key Vault is not purged: the reaper's role holds no purge
+action and a soft-deleted vault costs nothing. A DNS record set carries no
+tags, so it is deleted only when it is an A, CNAME or TXT record set of the
+zone and group named by the identifiers `lab_dns_zone_name` and
+`lab_dns_zone_resource_group`, and only when its name is the owner's short
+ID or a name below it. `Owned` lists the same record sets for an owner by listing the
+zone's, and the role assignments on each resource that carries the owner
+tag, which is how a role assignment is attributed to the owner. A delete refuses a resource without a valid owner, an
+ID outside the identifiers' subscription and an ID that is not its kind's.
+Every command needs only an action the reaper's role grants.
+
+#### What the reaper deletes on gcp
+
+The gcp provider lists every resource of the test project the asset search
+returns with the owner label `io_infraweave_lab_owner`, whatever its value,
+and reads the expiry and the workflow run from the labels beside it. A Cloud
+KMS key or key ring is never listed, deleted or counted as remaining: a key
+ring cannot be deleted and a destroyed key keeps its record, so the
+platform's destroy through its state schedules the key versions'
+destruction. Google cannot label a network, a subnetwork, a router, a
+service account, a custom role, a service networking connection or a record
+set, so each is attributed by a name or a mark derived from an owner a
+labelled resource names: the worker cluster's name `iw-workers-<short ID>`
+and the hosting root's `iw-platform-<first eight digits of the short ID>`,
+as the name itself or followed by a dash, the owner as a word of a service
+account's display name or description, the role ID
+`infraweavePlatform_<first eight digits>`, and the short ID as a label of a
+record's name. A network, subnetwork or router named for a cluster or the
+hosting root that no known owner derives is listed without an owner, which
+`reap` reports as remaining and never deletes. Every delete runs with
+`--project <project_id> --quiet` and the kinds go in this order; `NOT_FOUND`
+and `was not found` are success, and a kind outside the order, including
+every Cloud KMS kind, is refused.
+
+| Kind | Command |
+|---|---|
+| `container:cluster` | `gcloud container clusters delete --location <location> --async`, then `describe` until it is not found |
+| `cloud-run-service` | `gcloud run services delete --region <region> --async` |
+| `forwarding-rule`, `target-https-proxy`, `url-map`, `backend-service`, `ssl-certificate`, `global-address` | `gcloud compute <collection> delete --global` |
+| `network-endpoint-group` | `gcloud compute network-endpoint-groups delete --region <region>` |
+| `sql-instance` | `gcloud sql instances delete --async`, then `describe` until it is not found |
+| `service-networking-connection` | `gcloud services vpc-peerings delete --network <network> --service servicenetworking.googleapis.com` |
+| `secret` | `gcloud secrets delete` |
+| `artifact-registry-repository` | `gcloud artifacts repositories delete --location <region>` |
+| `bucket` | `gcloud storage rm --recursive gs://<name>` |
+| `dns-record` | `gcloud dns record-sets delete <name> --type <type> --zone <zone>`, an A, CNAME or TXT record of the zone the identifier `lab_dns_managed_zone` names |
+| `compute:router`, `compute:subnetwork`, `compute:network` | `gcloud compute routers delete --region`, `gcloud compute networks subnets delete --region`, `gcloud compute networks delete` |
+| `service-account` | `gcloud iam service-accounts delete`, after `describe` shows the owner in its display name or description |
+| `custom-role` | `gcloud iam roles delete`, only the role whose ID carries the owner's short ID |
+
+A cluster, an instance and a Cloud Run service are deleted without waiting,
+since one command is bounded, and the cluster and the instance are polled; a
+service networking connection that fails while the instance's deletion
+settles is retried by the next reap and reported as remaining until then.
+A delete refuses a resource without a valid owner, an ID outside the
+project and an ID that is not its kind's. Every command needs only a
+permission the reaper's custom role grants. The one-time resources of the
+project carry no owner label and no derived name, so no command reaches
+them.
+
+#### What the reaper deletes outside the clouds
+
+A run's source repository lives in the test GitHub organization, which
+carries no label, so its name, `infraweave-lab-<owner>-sources`, is its owner
+marker. The reaper's GitHub sweeper pages the organization's repositories,
+keeps those whose name is exactly that form, and before each delete checks
+the name again, so a token with administration over every repository still
+deletes nothing else; the repositories of the hosted version control
+provider run, `infraweave-lab-<Unix time>-<run>`, never match. A delete
+answered 404 is done, and a repository is read back with a `GET` until it
+answers 404. A token that cannot see the organization's private repositories
+lists none and looks like a clean organization, which only the reaper
+workflow's by-hand run proves it does not.
+
 ### Evidence of a failed run
 
 `Diagnostics` keeps what a reviewer needs to see why a run failed, in the
