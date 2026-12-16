@@ -1,0 +1,52 @@
+// Package reap is infraweave-lab reap: it destroys what a cloud run left
+// once nothing else will, and reads every cloud back. It names no cloud:
+// every cloud arrives through a provider.Provider, and a provider that is
+// also a provider.Reaper lists every owner's resources and deletes them.
+//
+// Reap reads one private identifiers file for every registered provider,
+// and joins the owners the run-state store holds with the owners of every
+// labelled resource a Reaper lists. For each owner, in order, it reads the
+// run's journal from the store, takes the expiry from the journal or the
+// latest one its resources carry (ParseExpiry also reads the label form of
+// a cloud whose label values admit no colon), and the workflow run from
+// the journal's label or its resources. The timing rule then decides,
+// first match first: a run whose workflow run cannot be read fails and is
+// not touched; one whose workflow run is active is skipped, whatever its
+// expiry; one whose workflow run has ended is taken, even inside its TTL;
+// one GitHub cannot find fails inside its TTL and is taken past it; one
+// started outside a workflow is skipped inside its TTL and taken past it.
+// An owner without a readable expiry is expired. InWorkflow tells a
+// workflow run ID from the label of a run started outside one, and Runs
+// reads a workflow run's status through gh.
+//
+// Taking an owner happens within one bound: when the store holds its
+// journal, the run directory is resumed from the store and torn down as a
+// resumed cleanup, which never offboards; then every resource an owner
+// search lists that names exactly the owner is deleted in its provider's
+// DeletionOrder; then every cloud is searched every ReadbackInterval until
+// nothing names the owner or the bound ends. A cloud that cannot answer
+// is never read as absent: the owner fails and that cloud's resources are
+// unknown. Only an owner whose every step passed and whose readback found
+// nothing loses its run state. A dry run decides and changes nothing.
+//
+// # Input and output
+//
+// Reap reads the identifiers files, the run-state store's owners and
+// journals, each cloud's labelled resources and the checkout's HEAD
+// through git; runs gh api for each workflow run's status, with GH_TOKEN
+// and GH_REPO; through a taken owner's teardown runs Terraform and the
+// readers outside the clouds, and writes the resumed run directory below
+// the owner's name; deletes through each Reaper and the store; and writes
+// reap.json and result.json, redacted of every value that names an
+// account, in its new or empty directory. NewCommand prints one line per
+// owner and fails with ErrRemaining when the report did not pass.
+//
+// # Dependencies
+//
+// cobra for the command, whose settings infraweave-lab loads;
+// internal/devtools/lab's managedcloudplatform for the teardown, its
+// provider interfaces and its runstate store, journal for the journal and
+// result.json, evidence for private files and redaction, command for gh
+// and git, and testinfrastructure for the run the teardown takes;
+// test/lab's capabilityprofile for the hosting environment's roots.
+package reap

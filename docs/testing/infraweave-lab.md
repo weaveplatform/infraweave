@@ -195,7 +195,7 @@ infrastructure.
 | `Cluster`, `ClusterID`, `ClusterCredential` | one exact cluster's state (absent, not ready, ready), its ID, and the token command kubectl runs for it | `aws`, `azure`, the fake |
 | `Owned` | the resources whose tags or labels name an owner | `aws`, `azure`, the fake |
 | `Present` | one resource read back by its kind and ID, for a kind the owner search cannot see or still lists after a delete | `aws`, `azure`, the fake |
-| `LabResources`, `DeletionOrder`, `Delete` (`provider.Reaper`) | every owner's resources, the order kinds are deleted in, and the delete | the fake; `reap` comes with SAFETY-07a ([#1214](https://github.com/weaveplatform/infraweave/issues/1214)) |
+| `LabResources`, `DeletionOrder`, `Delete` (`provider.Reaper`) | every owner's resources, the order kinds are deleted in, and the delete | the fake; [`reap`](#infraweave-lab-reap) deletes through them, and reports what a cloud without them holds as remaining |
 
 `provider.CLI` runs a cloud's command line tools, each bounded by
 `provider.CommandBound` (60 seconds): a tool that cannot start or does not
@@ -482,6 +482,7 @@ absence again.
 | [`up`](#infraweave-lab-up) | provisions a capability profile's infrastructure | yes | what it applied, when it fails | image pulls |
 | [`verify`](#infraweave-lab-verify) | checks a deployment's controls | no | no | the services' and the cluster's loopback ports |
 | [`down`](#infraweave-lab-down) | removes a deployment | no | yes | the provider's API, for a `hosted-vcs-providers` run |
+| [`reap`](#infraweave-lab-reap) | tears down the cloud runs whose workflow run has ended or whose TTL has passed | no | yes | `gh`, for the workflow runs; the clouds' APIs |
 | [`controls kubernetes`](#infraweave-lab-controls-kubernetes) | proves the cluster's two-owner failure controls | two owners' deployments | both, on every exit | image pulls |
 | [`progress`](#infraweave-lab-progress) | prints a running acceptance run's progress | no | no | no |
 | [`tunnel install`](#infraweave-lab-tunnel-install) | installs the pinned cloudflared | no | no | GitHub, for the release |
@@ -535,7 +536,7 @@ build's version and `--help` the help of any command.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--config` | none | YAML file of settings: fips at the top, and the sections plan, matrix, unit, run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline, gocache and issue, whose keys are their commands' flag names; run, up, down, verify and preflight read run, and preflight's repeated --capability-profile is run.capability-profiles. | the path of a YAML file. A key that names no setting fails the command. | none; the settings come from flags and INFRAWEAVE_LAB_* variables alone. | to keep settings across commands, such as run.root and run.terraform for up, verify and down; a flag or variable overrides the file. |
+| `--config` | none | YAML file of settings: fips at the top, and the sections plan, matrix, unit, run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline, gocache, issue and reap, whose keys are their commands' flag names; run, up, down, verify and preflight read run, and preflight's repeated --capability-profile is run.capability-profiles. | the path of a YAML file. A key that names no setting fails the command. | none; the settings come from flags and INFRAWEAVE_LAB_* variables alone. | to keep settings across commands, such as run.root and run.terraform for up, verify and down; a flag or variable overrides the file. |
 
 ```sh
 infraweave-lab --config lab.yaml verify
@@ -1023,6 +1024,83 @@ A managed-cloud-platform `cleanup.json` records:
 infraweave-lab down --directory /tmp/policy-workflows
 infraweave-lab down --owner iw-lab-0123456789abcdef0123456789abcdef \
   --run-state s3://infraweave-lab-tfstate --directory /tmp/cloud-cleanup
+```
+
+### `infraweave-lab reap`
+
+Finds every owner the `--run-state` store holds a run of, or whose owner
+label a cloud's provider lists among its resources, and decides on each.
+It runs `gh`, which reads `GH_TOKEN` and `GH_REPO`, for the status of the
+workflow run the owner's journal or resources name. The decisions, first
+match wins:
+
+| The run | Decision |
+|---|---|
+| a workflow run whose status `gh` cannot read | `failed`; nothing of the owner is touched |
+| a workflow run that is active (`queued`, `in_progress`, `waiting` or any other status but `completed`) | `skipped-run-active`, whatever its expiry |
+| a workflow run that is `completed` | taken, even inside its TTL: nothing else will tear the run down |
+| a workflow run GitHub cannot find (HTTP 404), inside its TTL | `failed`; nothing touched: GitHub keeps a workflow run far longer than any TTL, so the repository or the token's `actions: read` is wrong |
+| a workflow run GitHub cannot find, past its TTL | taken |
+| started outside a workflow (`local`, or no workflow-run label), inside its TTL | `skipped-inside-ttl` |
+| started outside a workflow, past its TTL | taken |
+
+The expiry is the journal's `expiresAt`, else the latest expiry label of
+the owner's resources, in RFC 3339 or in gcp's stored form
+(`2026-12-07t18_00_00z`). An owner with no readable expiry is expired,
+since every run sets one. An owner whose journal names another owner,
+whose journal does not decode, or whose resources name two workflow runs
+is `failed` and untouched.
+
+Taking an owner shares one deadline, `--bound`: the teardown of
+[`down --owner`](#infraweave-lab-down) from the run state into
+`--directory/<owner>/`, when the store holds a journal, without
+offboarding and abandoning a setup kubectl cannot verify; then a direct
+delete, in each provider's `DeletionOrder`, of every resource whose
+owner label is the owner exactly; then a readback every 15 seconds
+until no provider lists anything of the owner. A readback a cloud cannot
+answer is `unknown`, never absent. Only when the teardown passed and
+nothing remains is the owner's run state deleted and the decision
+`reaped`; otherwise it is `failed` and the run state stays for the next
+reap. A cloud whose provider cannot delete reports what it holds as
+remaining.
+
+It writes `reap.json` and `result.json` in `--directory`, with every
+cloud's identifiers redacted, prints `<owner> <decision> <n> destroyed
+<m> remaining` for each owner, and fails when the report did not pass.
+`reap.json` records:
+
+| Field | What |
+|---|---|
+| `schema`, `startedAt`, `finishedAt`, `dryRun` | the record's version, when the reap ran and whether it only decided |
+| `owners[].owner`, `.hostingEnvironment`, `.expiresAt`, `.workflowRun` | what the reap read of the owner |
+| `owners[].decision` | `reaped`, `failed`, `skipped-run-active`, `skipped-inside-ttl`, or `reap` for one a dry run would take |
+| `owners[].stateDestroyed` | the run-state keys of the stages destroyed through their state |
+| `owners[].deleted`, `.remaining` | `[{cloud, kind, id, scope, outcome}]` deleted directly, and what may remain, `present` or `unknown` |
+| `owners[].error` | why the owner failed |
+| `passed`, `error` | whether no owner failed and every listing was read, and the listing that was not |
+
+`result.json` is the `journal.Result` that
+[`issue`](#infraweave-lab-issue) files: capability profile
+`cloud-resource-reaper`, the checked-out revision, and one phase per
+owner the reap did not skip, failed with its error or its first
+remaining resource.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--bound` | `reap.bound` | Time one owner's teardown, direct deletes and readback may take. | a positive Go duration, such as 30m. | 30m. | to give a slow cloud's deletes more time; past it, what remains is reported. |
+| `--cloud-identifiers` | `reap.cloud-identifiers` | Private identifiers file of each cloud reap reads and deletes in. | `<cloud>=<absolute path>`, repeated or comma separated, once for every cloud whose provider this build registers and for no other; each file a JSON object of the cloud's identifiers, readable by its owner alone. | none; a registered cloud without a file fails the command. | always, naming the files the reaper's workflow writes from its secrets. |
+| `--directory` | `reap.directory` | Directory reap writes reap.json, result.json and each resumed run's directory in. | a new or empty directory; one with anything in it is refused. | none; it is required. | always. |
+| `--dry-run` | `reap.dry-run` | Decide on every owner and report what reap would take, changing nothing. | true or false. | false. | to see what the next scheduled reap would take. |
+| `--run-state` | `reap.run-state` | Run-state store whose `runs/<owner>/` prefixes name the runs to reap and hold their journals, variables and state. | `s3://<bucket>`, the state bucket; or `file:///<absolute directory>`, a directory store. | none; it is required. | always, naming the store the runs were applied with. |
+| `--run-state-region` | `reap.run-state-region` | Region of the S3 run-state store's bucket; a file:// store ignores it. | a region name. | eu-north-1. | when the state bucket lives in another region. |
+| `--run-state-role` | `reap.run-state-role` | IAM role the S3 run-state store assumes from the reaper's credentials; a file:// store ignores it. | an IAM role ARN. | none; the reaper's own credentials reach the bucket. | in CI, where only the run-state role reaches the bucket's `runs/` prefix. |
+| `--terraform` | `reap.terraform` | Terraform executable each resumed teardown runs. | a path, or a name looked up on the PATH. | terraform on the PATH. | when the terraform on your PATH is not the pinned release. |
+
+```sh
+infraweave-lab reap --run-state s3://infraweave-lab-tfstate \
+  --cloud-identifiers "$cloud=$RUNNER_TEMP/$cloud.json" --directory "$RUNNER_TEMP/reap"
+infraweave-lab reap --dry-run --run-state file:///tmp/run-state \
+  --cloud-identifiers "$cloud=/tmp/$cloud.json" --directory /tmp/reap
 ```
 
 ### `infraweave-lab preflight`
@@ -2085,7 +2163,6 @@ infraweave-lab issue --title "local-machine · vcs-provider-integration failed o
 | `infraweave-lab onboard`, `infraweave-lab offboard` | an infrastructure that deploys infraweave calls onboarding and offboarding through its hooks |
 | `infraweave-lab pki` | `tls issue` writes the TLS fixture |
 | `infraweave-lab preflight` | CLOUD-07 ([#1223](https://github.com/weaveplatform/infraweave/issues/1223)) adds it |
-| `infraweave-lab reap` | SAFETY-07a ([#1214](https://github.com/weaveplatform/infraweave/issues/1214)) adds it |
 | `infraweave-lab controls managed-cloud-platform` | CLOUD-15 ([#1258](https://github.com/weaveplatform/infraweave/issues/1258)) adds it |
 
 ## Settings
@@ -2101,7 +2178,7 @@ setting. A command binds only its own flags, so a file may hold every
 command's settings. The file holds `fips` at the top and one section each
 for `plan`, `matrix`, `run`, `tunnel`, `app`, `tls`, `password`, `maps`,
 `misses`, `bootstrap`, `unit`, `fips-gate`, `changed`, `baseline`,
-`gocache` and `issue`, in the order `Config` in
+`gocache`, `issue` and `reap`, in the order `Config` in
 `internal/devtools/lab` declares them; a section's keys are its
 commands' flag names. Flags that are no setting are never bound:
 `--config`, `--help`, `--version`, `plan --explain`, `progress --once` and
@@ -2198,6 +2275,14 @@ and default.
 | `gocache.output` | `--output`, `-o` | `INFRAWEAVE_LAB_GOCACHE_OUTPUT` | `gocache pack` |
 | `issue.title` | `--title` | `INFRAWEAVE_LAB_ISSUE_TITLE` | `issue` |
 | `issue.result` | `--result` | `INFRAWEAVE_LAB_ISSUE_RESULT` | `issue` |
+| `reap.cloud-identifiers` | `--cloud-identifiers` | `INFRAWEAVE_LAB_REAP_CLOUD_IDENTIFIERS` | `reap` |
+| `reap.run-state` | `--run-state` | `INFRAWEAVE_LAB_REAP_RUN_STATE` | `reap` |
+| `reap.run-state-role` | `--run-state-role` | `INFRAWEAVE_LAB_REAP_RUN_STATE_ROLE` | `reap` |
+| `reap.run-state-region` | `--run-state-region` | `INFRAWEAVE_LAB_REAP_RUN_STATE_REGION` | `reap` |
+| `reap.directory` | `--directory` | `INFRAWEAVE_LAB_REAP_DIRECTORY` | `reap` |
+| `reap.terraform` | `--terraform` | `INFRAWEAVE_LAB_REAP_TERRAFORM` | `reap` |
+| `reap.bound` | `--bound` | `INFRAWEAVE_LAB_REAP_BOUND` | `reap` |
+| `reap.dry-run` | `--dry-run` | `INFRAWEAVE_LAB_REAP_DRY_RUN` | `reap` |
 
 A file that keeps a local deployment's settings:
 
