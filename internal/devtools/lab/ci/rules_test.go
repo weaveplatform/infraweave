@@ -394,3 +394,29 @@ func TestUnitCheckABareGate(t *testing.T) {
 		}
 	}
 }
+
+// coverageSteps follows the coverage job's runner in the valid gate fixture.
+const coverageSteps = "\n    steps:\n      - uses: actions/checkout@v7\n        with:\n          fetch-depth: 0\n      - uses: actions/setup-go"
+
+func TestUnitCheckGoCacheHoldsTheToolsCacheToJobsThatRunNoTest(t *testing.T) {
+	holds(t, RuleGoCache, []breakage{
+		{"gate.yml", "      - run: make cover\n", "      - run: make cover\n      - run: make test\n"},
+	},
+		"coverage restores the tools cache and runs tests, which need main's whole Go cache")
+	holds(t, RuleGoCache, []breakage{
+		{"gate.yml", "          kind: tools\n", "          kind: tool\n"},
+	}, `go-cache restores kind "tool", which nothing publishes`)
+	holds(t, RuleGoCache, []breakage{
+		{"gate.yml", "ubuntu-latest" + coverageSteps, "macos-latest" + coverageSteps},
+	}, `coverage restores the tools cache on "macos-latest"; it is built on ubuntu-latest alone`)
+}
+
+func TestUnitCheckPublishLandedHoldsTheToolCache(t *testing.T) {
+	holds(t, RulePublishLanded, []breakage{
+		{"publish.yml", "          GOCACHE=\"$cache\" go build ./tools/...\n", "          go build ./tools/...\n"},
+		{"publish.yml", "          path: ${{ steps.build.outputs.build }}\n", "          path: ${{ steps.unpack.outputs.build }}\n"},
+	}, "no step builds ./tools/... into a clean GOCACHE", "the tools cache is not saved from the directory step build wrote")
+	holds(t, RulePublishLanded, []breakage{
+		{"publish.yml", "go-cache-v1-tools-${{ runner.os }}", "go-cache-v1-tool-${{ runner.os }}"},
+	}, "the publish workflow does not save go-cache-v1-tools-")
+}

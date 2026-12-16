@@ -10,6 +10,11 @@
 // table is still running, so it has no run time. The totals are the jobs
 // that took a runner, the longest wait and the finished jobs' runner time.
 //
+// A second table, Cache transfer, has a row for each job that restores main's
+// Go cache: the seconds of its restore, module download, longest other
+// step (the tests) and pack steps, read from the steps' own start and end
+// times, beside the job's run time.
+//
 // # Input and output
 //
 // Write reads the response from a file, or standard input for -, and
