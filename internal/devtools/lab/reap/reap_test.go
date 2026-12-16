@@ -738,6 +738,9 @@ func TestUnitReapReportCloudsRecordsAProviderThatCannotList(t *testing.T) {
 	if len(r.Clouds) != 2 || r.Clouds[1].Cloud != "azure" || r.Clouds[1].Read || r.Clouds[1].Error == "" {
 		t.Errorf("clouds %+v", r.Clouds)
 	}
+	if r.Passed {
+		t.Error("a reap passed with a cloud it did not read")
+	}
 }
 
 // A store that lacks a started stage's files cannot be torn down through

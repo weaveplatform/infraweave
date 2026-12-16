@@ -783,6 +783,13 @@ func passed(r Report) bool {
 			return false
 		}
 	}
+	// A cloud the reaper did not read may still hold leaked resources, so
+	// the report never passes it as clean.
+	for _, c := range r.Clouds {
+		if !c.Read {
+			return false
+		}
+	}
 	for _, o := range r.Owners {
 		if o.Decision == DecisionFailed || o.Decision == DecisionReaped && len(o.Remaining) > 0 {
 			return false
