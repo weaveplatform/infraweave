@@ -485,6 +485,50 @@ before it:
 a cloud cannot give as absent, and keeps the run state of an owner while
 anything of it may remain, so the next reap resumes from it.
 
+#### What the reaper deletes on aws
+
+The aws provider lists every resource that carries the owner label,
+whatever its owner, through the region's tag search, and the IAM roles
+under `/infraweave-workers/` whose tags carry it. Each kind a run creates
+is deleted with the commands below, kinds in this order, all with
+`--region <region> --output json`; a resource its service reports as not
+existing is deleted, and any other refusal leaves it remaining. A kind
+outside the order stays and is reported.
+
+| Kind | Commands |
+|---|---|
+| `eks:cluster` | `aws eks delete-cluster`, then `describe-cluster` until the cluster is not found |
+| `ecs:service` | `aws ecs update-service --desired-count 0`, then `delete-service --force` |
+| `ecs:cluster` | `aws ecs delete-cluster` |
+| `ecs:task-definition` | `aws ecs deregister-task-definition` |
+| `elasticloadbalancing:listener-rule`, `:listener`, `:loadbalancer`, `:targetgroup` | `aws elbv2 delete-rule`, `delete-listener`, `delete-load-balancer`, `delete-target-group`, by ARN |
+| `rds:db` | `aws rds modify-db-instance --no-deletion-protection --apply-immediately`, `delete-db-instance --skip-final-snapshot --delete-automated-backups`, then `describe-db-instances` until the instance is not found |
+| `rds:subgrp`, `rds:pg` | `aws rds delete-db-subnet-group`, `delete-db-parameter-group` |
+| `ec2:vpc-endpoint` | `aws ec2 delete-vpc-endpoints`; an endpoint the answer lists as unsuccessful, other than not found, fails |
+| `ec2:natgateway` | `aws ec2 delete-nat-gateway`, then `describe-nat-gateways` until `deleted` |
+| `ec2:elastic-ip` | `aws ec2 describe-addresses`; `disassociate-address` when it has an association; `release-address` |
+| `ec2:network-interface` | `aws ec2 delete-network-interface` |
+| `ec2:security-group` | `aws ec2 describe-security-group-rules`, `revoke-security-group-ingress` and `-egress` for each rule, then `delete-security-group` |
+| `ec2:subnet` | `aws ec2 delete-subnet` |
+| `ec2:route-table` | `aws ec2 describe-route-tables`, `disassociate-route-table` for each association that is not the main one, then `delete-route-table` |
+| `ec2:internet-gateway` | `aws ec2 describe-internet-gateways`, `detach-internet-gateway` from each VPC, then `delete-internet-gateway` |
+| `ec2:vpc` | `aws ec2 delete-vpc` |
+| `secretsmanager:secret` | `aws secretsmanager delete-secret --force-delete-without-recovery` |
+| `logs:log-group` | `aws logs delete-log-group` |
+| `acm:certificate` | `aws acm delete-certificate` |
+| `kms:key` | `aws kms schedule-key-deletion --pending-window-in-days 7`; a key pending deletion counts as gone |
+| `s3:bucket` | `aws s3api list-object-versions` and `delete-objects` in pages of 1000 until the listing is empty, each page passed in a private file and never in the arguments; then `delete-bucket` |
+| `iam:role` | `aws iam list-attached-role-policies` and `detach-role-policy`, `list-role-policies` and `delete-role-policy`, then `delete-role` |
+| `route53:record` | `aws route53 list-resource-record-sets`, then `change-resource-record-sets`, its request one JSON document with one `DELETE` change for the exact record set |
+
+A delete refuses, before any command, a resource without a valid owner, an
+ARN of another account or region, and an ID that does not have its kind's
+shape. A Route 53 record carries no tags, so it is deleted only in the
+zone named by the identifier `lab_zone_id`, and only when its name is
+`<short ID of the owner>.<zone>` or a subdomain of it, which the hosting
+deployment's domain and its certificate validation records are. Every
+command needs only an action the reaper's role grants.
+
 ### What every cloud run needs outside the clouds
 
 - **The test GitHub App of its hosting environment.** Every cloud run

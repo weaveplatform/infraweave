@@ -8,6 +8,7 @@ import (
 	"math"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
@@ -58,14 +59,19 @@ var keys = []provider.Key{
 type Provider struct {
 	cli         provider.CLI
 	credentials string
+	// interval is the wait between two readbacks of an asynchronous delete.
+	interval time.Duration
 }
 
-var _ provider.Provider = (*Provider)(nil)
+var (
+	_ provider.Provider = (*Provider)(nil)
+	_ provider.Reaper   = (*Provider)(nil)
+)
 
 // New returns the aws provider running its commands through cli. The web
 // identity token file is kept in credentialsDirectory.
 func New(cli provider.CLI, credentialsDirectory string) *Provider {
-	return &Provider{cli: cli, credentials: credentialsDirectory}
+	return &Provider{cli: cli, credentials: credentialsDirectory, interval: pollInterval}
 }
 
 // ID is "aws".
@@ -215,7 +221,7 @@ func (p *Provider) read(ctx context.Context, v any, region string, missing []str
 		}
 		return false, fmt.Errorf("%w: %w", provider.ErrUnavailable, err)
 	}
-	if err := json.Unmarshal(out, v); err != nil {
+	if err := json.Unmarshal(emptyAsObject(out), v); err != nil {
 		return false, fmt.Errorf("%w: aws %s answered malformed JSON", provider.ErrUnavailable, args[0])
 	}
 	return true, nil
@@ -230,15 +236,19 @@ func containsAny(s string, markers []string) bool {
 	return false
 }
 
-// Owned are the resources tagged with owner that their service still
-// reports, in the order the tag search lists them. The search is read a
-// page at a time.
-func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner string) ([]provider.Resource, error) {
-	region := ids[RegionKey]
-	var found []provider.Resource
+// hit is one resource the tag search lists and its tags.
+type hit struct {
+	arn  string
+	tags map[string]string
+}
+
+// search lists every resource whose tags match filter, a tag filter such as
+// Key=k or Key=k,Values=v, a page at a time.
+func (p *Provider) search(ctx context.Context, region, filter string) ([]hit, error) {
+	var hits []hit
 	token := ""
 	for {
-		args := []string{"resourcegroupstaggingapi", "get-resources", "--tag-filters", "Key=" + journal.OwnerLabel + ",Values=" + owner, "--max-items", pageSize}
+		args := []string{"resourcegroupstaggingapi", "get-resources", "--tag-filters", filter, "--max-items", pageSize}
 		if token != "" {
 			args = append(args, "--starting-token", token)
 		}
@@ -252,38 +262,62 @@ func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner st
 		if err := p.aws(ctx, &page, region, args...); err != nil {
 			return nil, err
 		}
-		for _, hit := range page.ResourceTagMappingList {
-			r := provider.Resource{Kind: kindOf(hit.ResourceARN), ID: hit.ResourceARN, Scope: region, Owner: owner}
-			for _, t := range hit.Tags {
-				switch t.Key {
-				case expiresAtTag:
-					r.ExpiresAt = t.Value
-				case workflowRunTag:
-					r.WorkflowRun = t.Value
-				}
+		for _, h := range page.ResourceTagMappingList {
+			found := hit{arn: h.ResourceARN, tags: make(map[string]string, len(h.Tags))}
+			for _, t := range h.Tags {
+				found.tags[t.Key] = t.Value
 			}
-			here, err := p.Present(ctx, ids, r)
-			if err != nil {
-				return nil, err
-			}
-			if here {
-				found = append(found, r)
-			}
+			hits = append(hits, found)
 		}
 		if page.NextToken == "" {
-			return found, nil
+			return hits, nil
+		}
+		if page.NextToken == token {
+			return nil, fmt.Errorf("%w: aws resourcegroupstaggingapi answered the same page token twice", provider.ErrUnavailable)
 		}
 		token = page.NextToken
 	}
 }
 
+// resource is what a tag search hit names, with the lab's tags read.
+func resource(region, owner string, tags map[string]string, arn string) provider.Resource {
+	return provider.Resource{
+		Kind: kindOf(arn), ID: arn, Scope: region, Owner: owner,
+		ExpiresAt: tags[expiresAtTag], WorkflowRun: tags[workflowRunTag],
+	}
+}
+
+// Owned are the resources tagged with owner that their service still
+// reports, in the order the tag search lists them. The search is read a
+// page at a time.
+func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner string) ([]provider.Resource, error) {
+	region := ids[RegionKey]
+	hits, err := p.search(ctx, region, "Key="+journal.OwnerLabel+",Values="+owner)
+	if err != nil {
+		return nil, err
+	}
+	var found []provider.Resource
+	for _, h := range hits {
+		r := resource(region, owner, h.tags, h.arn)
+		here, err := p.Present(ctx, ids, r)
+		if err != nil {
+			return nil, err
+		}
+		if here {
+			found = append(found, r)
+		}
+	}
+	return found, nil
+}
+
 // Present reads r back from its own service by its ARN. A kind with no
 // readback is present: an unknown never counts as absent.
 func (p *Provider) Present(ctx context.Context, ids provider.Identifiers, r provider.Resource) (bool, error) {
-	service, kind, name, ok := splitARN(r.ID)
+	a, ok := parseARN(r.ID)
 	if !ok {
 		return true, nil
 	}
+	service, kind, name := a.service, a.kind, a.name
 	entry, ok := readbacks[[2]string{service, kind}]
 	if !ok || name == "" {
 		return true, nil
@@ -303,22 +337,41 @@ func (p *Provider) Present(ctx context.Context, ids provider.Identifiers, r prov
 	return !gone, nil
 }
 
-// splitARN is an ARN's service, its resource type and what follows the
-// type; ok is false for a string that is not an ARN.
-func splitARN(arn string) (service, kind, name string, ok bool) {
+// arnParts is an ARN split into the fields a command needs.
+type arnParts struct {
+	service, region, account string
+	// kind is the resource type and name what follows it; an S3 bucket's
+	// ARN names the bucket alone and has the kind "bucket".
+	kind, name string
+}
+
+// parseARN splits arn; ok is false for a string that is not an ARN. A
+// resource part is "type/name" or "type:name": the first separator ends the
+// type.
+func parseARN(arn string) (a arnParts, ok bool) {
 	parts := strings.SplitN(arn, ":", 6)
-	if len(parts) != 6 {
-		return "", "", "", false
+	if len(parts) != 6 || parts[0] != "arn" {
+		return arnParts{}, false
 	}
-	kind, name, _ = strings.Cut(parts[5], "/")
-	return parts[2], kind, name, true
+	a = arnParts{service: parts[2], region: parts[3], account: parts[4]}
+	resource := parts[5]
+	if a.service == "s3" && !strings.Contains(resource, "/") {
+		a.kind, a.name = "bucket", resource
+		return a, true
+	}
+	if i := strings.IndexAny(resource, "/:"); i >= 0 {
+		a.kind, a.name = resource[:i], resource[i+1:]
+	} else {
+		a.kind = resource
+	}
+	return a, true
 }
 
 // kindOf is a resource's kind, its service and resource type.
 func kindOf(arn string) string {
-	service, kind, _, ok := splitARN(arn)
+	a, ok := parseARN(arn)
 	if !ok {
 		return arn
 	}
-	return service + ":" + kind
+	return a.service + ":" + a.kind
 }
