@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
@@ -84,7 +86,7 @@ func recorded(t *testing.T, s *session) []string {
 func newRecording(t *testing.T) (*session, string) {
 	t.Helper()
 	root := module(t)
-	s, err := newSession(filepath.Join(root, "a", "b"), t.TempDir())
+	s, err := newSession(filepath.Join(root, "a", "b"), "", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +142,7 @@ func TestUnitReadRecordsOutsideThePackage(t *testing.T) {
 
 func TestUnitReadWithoutRecording(t *testing.T) {
 	root := module(t)
-	s, err := newSession(filepath.Join(root, "a", "b"), "")
+	s, err := newSession(filepath.Join(root, "a", "b"), "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,14 +286,14 @@ func TestUnitWalkOfTheRootRecordsItsListingAndTopLevelDirectories(t *testing.T) 
 }
 
 func TestUnitSessionNeedsAModuleAndAnAbsoluteRecording(t *testing.T) {
-	if _, err := newSession(t.TempDir(), ""); !errors.Is(err, errNoModule) {
+	if _, err := newSession(t.TempDir(), "", ""); !errors.Is(err, errNoModule) {
 		t.Errorf("session outside a module: %v; want errNoModule", err)
 	}
-	if _, err := newSession(module(t), "relative"); err == nil || !strings.Contains(err.Error(), EnvVar) {
+	if _, err := newSession(module(t), "", "relative"); err == nil || !strings.Contains(err.Error(), EnvVar) {
 		t.Errorf("relative recording directory: %v; want an error naming %s", err, EnvVar)
 	}
 	root := module(t)
-	s, err := newSession(root, "")
+	s, err := newSession(root, "", "")
 	if err != nil || s.pkg != "." {
 		t.Fatalf("session at the module root: package %q, %v", s.pkg, err)
 	}
@@ -317,7 +319,7 @@ func (f *failing) Errorf(format string, a ...any) { f.errs = append(f.errs, fmt.
 
 func TestUnitRecordingFailureFailsTheTest(t *testing.T) {
 	root := module(t)
-	s, err := newSession(filepath.Join(root, "a", "b"), filepath.Join(t.TempDir(), "missing"))
+	s, err := newSession(filepath.Join(root, "a", "b"), "", filepath.Join(t.TempDir(), "missing"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,5 +368,98 @@ func TestUnitPublicReaders(t *testing.T) {
 		return nil
 	}); err != nil || walked < 2 {
 		t.Fatalf("Walk saw %d entries, %v", walked, err)
+	}
+}
+
+func TestUnitTheRootIsTheStartingDirectoryLessThePackagesPath(t *testing.T) {
+	for _, c := range []struct {
+		path, main, want string
+	}{
+		{"example.com/m/a/b.test", "example.com/m", "a/b"},
+		{"example.com/m.test", "example.com/m", "."},
+		{"command-line-arguments.test", "", ""},
+		{"example.com/mx/a.test", "example.com/m", ""},
+		{"example.com/m/a", "example.com/m", ""},
+	} {
+		info := &debug.BuildInfo{Path: c.path, Main: debug.Module{Path: c.main}}
+		if got := binaryPackage(info); got != c.want {
+			t.Errorf("binaryPackage(%s of %s) = %q; want %q", c.path, c.main, got, c.want)
+		}
+	}
+	if got := binaryPackage(nil); got != "" {
+		t.Errorf("binaryPackage without build information = %q", got)
+	}
+
+	// No go.mod anywhere: the root comes from the path alone.
+	base := t.TempDir()
+	s, err := newSession(filepath.Join(base, "a", "b"), "a/b", "")
+	if err != nil || s.root != base || s.pkg != "a/b" {
+		t.Fatalf("session of a/b in %s: root %q, package %q, %v", base, s.root, s.pkg, err)
+	}
+	if root, ok := rootAbove(base, "."); !ok || root != base {
+		t.Errorf("rootAbove of the root package = %q, %v", root, ok)
+	}
+	for _, below := range []string{"", "x/b", strings.Repeat("a/", 64) + "b"} {
+		if root, ok := rootAbove(filepath.Join(base, "a", "b"), below); ok {
+			t.Errorf("rootAbove(%q) = %q; want no root", below, root)
+		}
+	}
+
+	// A path the directory does not end in falls back to the nearest go.mod.
+	root := module(t)
+	s, err = newSession(filepath.Join(root, "a", "b"), "x/y", "")
+	if err != nil || s.root != root || s.pkg != "a/b" {
+		t.Fatalf("session with another package's path: root %q, package %q, %v", s.root, s.pkg, err)
+	}
+}
+
+// helperVar makes TestUnitHelperProcess read one file through repofiles.
+const helperVar = "REPOFILES_HELPER"
+
+// TestUnitHelperProcess is not a test: TestUnitGoKeysAReadOnTheFileAndNotOnGoMod
+// runs this binary to read one file and keep Go's test log of it.
+func TestUnitHelperProcess(t *testing.T) {
+	if os.Getenv(helperVar) != "read" {
+		return
+	}
+	if _, err := Read(t, "test/repofiles/testdata/reads.json"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Go's test cache reruns a test when a file its test log names changes, and
+// keys a stat on the file's size and time: the log of a read through
+// repofiles names the file read, so a change to it reruns the test, and
+// names no go.mod, so a dependency change alone does not.
+func TestUnitGoKeysAReadOnTheFileAndNotOnGoMod(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "testlog.txt")
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestUnitHelperProcess$", "-test.testlogfile="+log)
+	cmd.Dir = startDir
+	cmd.Env = append(os.Environ(), helperVar+"=read", EnvVar+"=")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("helper: %v\n%s", err, out)
+	}
+	raw, err := Read(t, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := Root(t)
+	read := filepath.Join(root, "test", "repofiles", "testdata", "reads.json")
+	opened := false
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		op, name, _ := strings.Cut(line, " ")
+		if op != "open" && op != "stat" {
+			continue
+		}
+		if !filepath.IsAbs(name) {
+			name = filepath.Join(startDir, name)
+		}
+		if filepath.Base(name) == "go.mod" {
+			t.Errorf("the test log holds %q", line)
+		}
+		opened = opened || (op == "open" && name == read)
+	}
+	if !opened {
+		t.Errorf("the test log does not open %s:\n%s", read, raw)
 	}
 }
