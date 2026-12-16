@@ -17,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localk3scluster"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localtestcontainers"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
@@ -68,6 +69,75 @@ func TestUnitControlsRunTheClusterControlsInANewDirectory(t *testing.T) {
 	out, errOut, code = runWith(t, controlTools(t, &controlRun{fail: true}), "controls", "kubernetes", "--directory", filepath.Join(t.TempDir(), "failing"))
 	if code != 1 || !strings.Contains(out, `"passed":false`) || !strings.Contains(errOut, errStep.Error()) {
 		t.Errorf("failing controls: %d\n%s\n%s", code, out, errOut)
+	}
+}
+
+// cloudControlRun records the base it was built from and returns record.
+type cloudControlRun struct {
+	base   managedcloudplatform.Controls
+	record managedcloudplatform.ControlsRecord
+	err    error
+}
+
+func (c *cloudControlRun) Run(context.Context) (managedcloudplatform.ControlsRecord, error) {
+	return c.record, c.err
+}
+
+func cloudControlTools(t *testing.T, run *cloudControlRun) tools {
+	t.Helper()
+	tl, _ := labTools(t, repository(t))
+	tl.cloudControls = func(base managedcloudplatform.Controls) cloudController {
+		run.base = base
+		return run
+	}
+	return tl
+}
+
+// controls managed-cloud-platform runs the controls in a new directory
+// with the repository's roots and the Docker and Terraform it is given,
+// prints their record and fails with them.
+func TestUnitControlsManagedCloudPlatformWritesItsRecord(t *testing.T) {
+	passed := managedcloudplatform.ControlsRecord{
+		Schema: managedcloudplatform.ControlsSchema, Passed: true,
+		Environments: map[string]managedcloudplatform.EnvironmentControls{
+			"aws": {Controls: []managedcloudplatform.ControlResult{{Name: managedcloudplatform.ControlPreflight, Passed: true}}},
+		},
+	}
+	run := &cloudControlRun{record: passed}
+	tl := cloudControlTools(t, run)
+	dir := filepath.Join(t.TempDir(), "controls")
+	out, errOut, code := runWith(t, tl, "controls", "managed-cloud-platform", "--directory", dir, "--docker", "/bin/docker", "--terraform", "/bin/terraform")
+	if code != 0 || !strings.Contains(out, `"passed":true`) || !strings.Contains(out, managedcloudplatform.ControlPreflight) {
+		t.Fatalf("controls: %d\n%s\n%s", code, out, errOut)
+	}
+	if run.base.Directory != dir || run.base.Root != tl.dir || run.base.Docker != "/bin/docker" || run.base.Terraform != "/bin/terraform" ||
+		run.base.Progress == nil || run.base.Commands == nil {
+		t.Errorf("controls ran %+v", run.base)
+	}
+	failing := &cloudControlRun{record: managedcloudplatform.ControlsRecord{Schema: managedcloudplatform.ControlsSchema}, err: errStep}
+	out, errOut, code = runWith(t, cloudControlTools(t, failing), "controls", "managed-cloud-platform", "--directory", filepath.Join(t.TempDir(), "failing"))
+	if code != 1 || !strings.Contains(out, `"passed":false`) || !strings.Contains(errOut, errStep.Error()) {
+		t.Errorf("failing controls: %d\n%s\n%s", code, out, errOut)
+	}
+	used := t.TempDir()
+	if err := os.WriteFile(filepath.Join(used, "run"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"controls", "managed-cloud-platform"},
+		{"controls", "managed-cloud-platform", "--directory", used},
+	} {
+		if _, _, code := runWith(t, cloudControlTools(t, &cloudControlRun{}), args...); code != 1 {
+			t.Errorf("%v: %d", args, code)
+		}
+	}
+	outside := cloudControlTools(t, &cloudControlRun{})
+	outside.dir = t.TempDir()
+	if _, errOut, code := runWith(t, outside, "controls", "managed-cloud-platform", "--directory", t.TempDir()); code != 1 || !strings.Contains(errOut, "go.mod") {
+		t.Errorf("controls outside the repository: %d %s", code, errOut)
+	}
+	if c, ok := cloudControls(managedcloudplatform.Controls{Directory: "/run"}).(*managedcloudplatform.Controls); !ok || c.Directory != "/run" {
+		t.Errorf("the shipped cloud controls are %+v", c)
 	}
 }
 

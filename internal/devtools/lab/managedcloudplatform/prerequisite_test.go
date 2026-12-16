@@ -181,7 +181,7 @@ func TestUnitGitHubAppPassesWhenInstalledAndParked(t *testing.T) {
 	if err := check(t, a, appEnv(t)); err != nil {
 		t.Errorf("a ready App = %v", err)
 	}
-	if got := managedcloudplatform.New(); len(got) != 2 || got[capabilityprofile.PrerequisiteGitHubApp] == nil || got[capabilityprofile.PrerequisiteGitLabToken] == nil {
+	if got := managedcloudplatform.Registered(); len(got) != 2 || got[capabilityprofile.PrerequisiteGitHubApp] == nil || got[capabilityprofile.PrerequisiteGitLabToken] == nil {
 		t.Errorf("New = %v; want github-app and gitlab-token", got)
 	}
 }

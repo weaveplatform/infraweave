@@ -113,22 +113,31 @@ type Checks struct {
 	// generate reads or writes, or to a package one of its generators
 	// links, selects.
 	Generated Verdict `json:"generated"`
+	// CloudControls is infraweave-lab controls managed-cloud-platform,
+	// which a change to a cloud hosting environment's files, to a root the
+	// controls apply, or to a source of the managed cloud platform's
+	// packages, of the lab tool's command package or of a package they
+	// link, selects.
+	CloudControls Verdict `json:"cloudControls"`
 }
 
 // The checks as --explain names them, after checkPrefix, and as the plan
 // output of each is named.
 const (
-	CheckWorkflows = "workflows"
-	CheckReference = "reference"
-	CheckGenerated = "generated"
+	CheckWorkflows     = "workflows"
+	CheckReference     = "reference"
+	CheckGenerated     = "generated"
+	CheckCloudControls = "cloud-controls"
 )
 
 // CheckNames are the checks in the order the plan prints them.
-var CheckNames = []string{CheckWorkflows, CheckReference, CheckGenerated}
+var CheckNames = []string{CheckWorkflows, CheckReference, CheckGenerated, CheckCloudControls}
 
 // Check returns the verdict of the check named name, one of CheckNames.
 func (c *Checks) Check(name string) *Verdict {
-	return map[string]*Verdict{CheckWorkflows: &c.Workflows, CheckReference: &c.Reference, CheckGenerated: &c.Generated}[name]
+	return map[string]*Verdict{
+		CheckWorkflows: &c.Workflows, CheckReference: &c.Reference, CheckGenerated: &c.Generated, CheckCloudControls: &c.CloudControls,
+	}[name]
 }
 
 // Everything names the rule that selected everything.
@@ -271,6 +280,7 @@ var GateJobs = []GateJob{
 	{"parity", OutputEverything},
 	{"reference", OutputReference},
 	{"generated", OutputGenerated},
+	{"cloud-controls", OutputCloudControls},
 	{"lint", OutputGoLint},
 	{"workflows", OutputWorkflows},
 	{"vuln", OutputGoBuild},

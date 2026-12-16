@@ -32,17 +32,17 @@ func setting(cmd *cobra.Command, name, key, usage string) {
 }
 
 // infrastructureValues describes the values of run's and up's
-// --provisioned-test-infrastructure: every provisioned test infrastructure,
-// and which of them the Registry provides.
+// --provisioned-test-infrastructure: every provisioned test infrastructure
+// the Registry provides.
 const infrastructureValues = "Values: local-testcontainers provisions nothing, and testcontainers starts what\n" +
 	"each gherkin feature scenario needs; local-docker-services applies Terraform-owned PostgreSQL,\n" +
 	"RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those\n" +
 	"services and a k3s cluster beside them; hosted-vcs-providers, which run alone\n" +
 	"provisions, starts the provider --version-control-provider names and runs each\n" +
-	"feature file on services of its own. managed-cloud-platform, which hosts the\n" +
-	"platform on the cloud of the hosting environment with every cloud's worker pools,\n" +
-	"is one a capability profile file may name that this build does not provide yet,\n" +
-	"and is refused.\n"
+	"feature file on services of its own; managed-cloud-platform hosts the platform\n" +
+	"on the cloud of the hosting environment, with a worker cluster and pools on each\n" +
+	"of its worker pool clouds, from --cloud-inputs, --worker-artifacts,\n" +
+	"--server-image and --run-state, which it requires.\n"
 
 // dockerServicesFlags adds the settings the local-docker-services,
 // local-k3s-cluster and hosted-vcs-providers infrastructures share to cmd.
@@ -172,6 +172,7 @@ func newDown(t tools) *cobra.Command {
 			"When: when the run's directory is gone, such as after its runner died; it needs\n"+
 			"--run-state.")
 	dockerServicesFlags(cmd)
+	cloudRunFlags(cmd)
 	runStateFlags(cmd)
 	return cmd
 }
@@ -199,6 +200,8 @@ func newVerify(t tools) *cobra.Command {
 	cmd.Flags().String("directory", "", "")
 	setting(cmd, "directory", "run.directory", deploymentDirectory)
 	dockerServicesFlags(cmd)
+	cloudRunFlags(cmd)
+	runStateFlags(cmd)
 	return cmd
 }
 
@@ -231,6 +234,9 @@ func (t tools) up(cmd *cobra.Command) error {
 	}
 	if refused := cloudRunSettings(c.Run, r.Platform); refused != "" {
 		return fmt.Errorf("%w: %s", ErrDeployment, refused)
+	}
+	if missing := missingCloudRunSettings(c.Run, r.Platform); missing != "" {
+		return fmt.Errorf("%w: %s", ErrDeployment, missing)
 	}
 	if err := checkRunState(r.Platform, c.Run); err != nil {
 		return fmt.Errorf("%w: %w", ErrDeployment, err)
@@ -335,6 +341,9 @@ func (t tools) deployed(cmd *cobra.Command, c *Config) (remover, testinfrastruct
 	}
 	if j.ProvisionedTestInfrastructure == string(capabilityprofile.InfrastructureHostedVCSProviders) {
 		on = capabilityprofile.InfrastructureHostedVCSProviders
+	}
+	if refused := cloudRunSettings(c.Run, on); refused != "" {
+		return nil, testinfrastructure.Run{}, fmt.Errorf("%w: %s", ErrDeployment, refused)
 	}
 	p, err := t.platforms(c, root).Lookup(on)
 	if err != nil {

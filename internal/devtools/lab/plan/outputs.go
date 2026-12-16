@@ -42,6 +42,7 @@ const (
 	OutputWorkflows                = CheckWorkflows
 	OutputReference                = CheckReference
 	OutputGenerated                = CheckGenerated
+	OutputCloudControls            = CheckCloudControls
 	OutputRecordsCoverage          = "records-coverage"
 	OutputRecordsReads             = "records-reads"
 	OutputClass                    = "class"
@@ -77,7 +78,7 @@ var OutputNames = []string{
 	OutputDeployedServerJourneys, OutputRunnerImages, OutputRunnerImagesAny, OutputServerImage, OutputWorkerImage,
 	OutputGoTests, OutputGoBuild, OutputGoLint,
 	OutputGoTestsMode, OutputGoTestsPackages, OutputUnitSystems, OutputGoAcceptance,
-	OutputWorkflows, OutputReference, OutputGenerated,
+	OutputWorkflows, OutputReference, OutputGenerated, OutputCloudControls,
 	OutputRecordsCoverage, OutputRecordsReads, OutputClass, OutputReleasePullRequest, OutputSkippable,
 }
 

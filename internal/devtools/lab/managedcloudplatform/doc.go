@@ -2,6 +2,33 @@
 // hosts the platform in a cloud, its worker pools in every cloud, and
 // onboards it through the runner's one Dex.
 //
+// New returns the platform infraweave-lab registers for
+// managed-cloud-platform, from the run's Settings and the cloud
+// providers; its run-state store is opened from Settings.RunState when a
+// run first needs it. Up brings a run's deployment up after its Preflight
+// passed: it reads every worker pool cloud's inputs and the release pins,
+// writes the journal, every stage pending and mirrored to the run-state
+// store, and keeps review.json beside it before anything is applied, then
+// hosts, attaches every worker pool cloud and holds the running vCPUs to
+// the bound with CheckRunning. Cancelling its context interrupts every
+// Terraform command it started, and it returns the journal on every path
+// that wrote one, so the caller's teardown reads back what was started.
+//
+// Controls proves all of it on the fake provider for each hosting
+// environment with a managed cloud platform: the fixture roots in place
+// of the cloud roots, applied by real Terraform into a fake cloud
+// directory per worker pool cloud; a directory run-state store; the real
+// runner services root with Dex behind a loopback tunnel; and onboarding,
+// kubectl, each cluster's API and the GitHub API as loopback stand-ins.
+// It requires, in order, a passing preflight that a leased App fails
+// before anything is provisioned, an Up and Attach whose manifest
+// verifies, a foreign journal refused before anything is destroyed, a
+// failed Up whose teardown leaves nothing, a fresh process that resumes
+// from the store alone and tears down, and a resource left under the
+// owner's label that fails a further teardown, which names it. Whatever
+// happens it tears down every deployment it brought up and writes
+// controls.json.
+//
 // startIdentityProvider starts that Dex. The cloud deployment fetches its
 // issuer's discovery document itself, so the issuer is the public URL of
 // the run's quick tunnel, which is known only once the tunnel opens. It
@@ -204,6 +231,17 @@
 // onboarding/, kubeconfig.json, variables.tfvars.json, saved plans, state, the
 // S3 backend file or a token file.
 //
+// Up reads review.json, the private inputs files, worker-artifacts.json
+// and HEAD, and writes the journal and every stage below the run
+// directory, mirroring the journal, each stage's variables and review.json
+// to the run-state store below runs/<owner>/.
+//
+// Controls writes below its directory one directory per hosting
+// environment, holding each deployment's run directory, the fake clouds,
+// the run-state store and the inputs, and controls.json beside them. Its
+// stand-ins listen on loopback alone, under a self-signed certificate it
+// generates, and it reaches no cloud and reads no secret.
+//
 // Preflight reads the environment.yaml of the run's hosting environment,
 // the private inputs files and worker-artifacts.json its Settings name,
 // the checkout's HEAD through git, and the prerequisites' variables
@@ -229,5 +267,6 @@
 // test/lab/githubapp and test/lab/capabilityprofile for the App and the
 // environment; test/lab/deployment for the manifest; runstate for the
 // run-state store and hostedvcsproviders for the repository readback;
-// test/deps for Dex's image and Terraform's pins.
+// test/deps for Dex's image and Terraform's pins; provider/fake for the
+// controls' clouds, and chi for their stand-in servers.
 package managedcloudplatform

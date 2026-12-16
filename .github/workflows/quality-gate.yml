@@ -106,6 +106,7 @@ jobs:
       workflows: ${{ steps.plan.outputs.workflows }}
       reference: ${{ steps.plan.outputs.reference }}
       generated: ${{ steps.plan.outputs.generated }}
+      cloud-controls: ${{ steps.plan.outputs.cloud-controls }}
       records-coverage: ${{ steps.plan.outputs.records-coverage }}
       records-reads: ${{ steps.plan.outputs.records-reads }}
       class: ${{ steps.plan.outputs.class }}
@@ -1215,6 +1216,79 @@ jobs:
       - name: Verify the generated bundle, server, client and stubs
         run: make verify-generate
 
+  # The managed cloud platform's provision, failure and teardown controls
+  # for every cloud hosting environment, on the fake provider: the fixture
+  # roots stand in for the cloud roots, so the job reaches no cloud and
+  # needs no secret, and its tunnel is a loopback stand-in. Only the plan's
+  # cloud-controls output starts it, since the job takes minutes.
+  cloud-controls:
+    name: 'managed-cloud-platform controls (fake provider)'
+    needs: [plan]
+    if: needs.plan.outputs.cloud-controls == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+      - name: Read the pinned Terraform release
+        id: pins
+        run: |
+          version=$(sed -n '/^var Terraform = /,/^}/ s/.*Version: *"\([^"]*\)".*/\1/p' test/deps/tools.go)
+          test -n "$version"
+          echo "terraform=$version" >> "$GITHUB_OUTPUT"
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+          terraform_version: ${{ steps.pins.outputs.terraform }}
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/infraweave-lab" ./tools/infraweave-lab
+      - name: Prove the managed cloud platform's controls on the fake provider
+        run: '"$RUNNER_TEMP/infraweave-lab" controls managed-cloud-platform --directory "$RUNNER_TEMP/infraweave-managed-cloud-platform-controls"'
+      # The controls tear down every deployment on every exit they handle;
+      # this removes the runner services a cancelled job left. A managed
+      # cloud platform journal's teardown reaches its clouds' real
+      # providers, so only the services' own journals are taken down here:
+      # the fake clouds are files below the directory.
+      - name: Verify the runner services' cleanup even after interruption
+        if: always()
+        run: |
+          outcome=0
+          while IFS= read -r journal; do
+            directory=$(dirname "$journal")
+            if [ "$(jq -r '.kind // ""' "$journal")" = managed-cloud-platform ]; then
+              continue
+            fi
+            "$RUNNER_TEMP/infraweave-lab" down --directory "$directory" || outcome=$?
+          done < <(find "$RUNNER_TEMP/infraweave-managed-cloud-platform-controls" -name deployment.json 2>/dev/null)
+          exit "$outcome"
+        shell: bash
+      - name: Retain the controls record and evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: managed-cloud-platform-controls-evidence
+          path: |
+            ${{ runner.temp }}/infraweave-managed-cloud-platform-controls/controls.json
+            ${{ runner.temp }}/infraweave-managed-cloud-platform-controls/*/*/evidence
+          if-no-files-found: ignore
+          retention-days: 7
+
   lint:
     name: 'Lint (blocking)'
     needs: [plan]
@@ -2061,7 +2135,7 @@ jobs:
   gate:
     name: 'Quality gate'
     if: always()
-    needs: [plan, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, reference, generated, lint, workflows, vuln, build, coverage, maps, images, worker-artifacts, server-image]
+    needs: [plan, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, reference, generated, cloud-controls, lint, workflows, vuln, build, coverage, maps, images, worker-artifacts, server-image]
     runs-on: ubuntu-latest
     steps:
       - name: Gate job results
@@ -2073,7 +2147,7 @@ jobs:
           echo "class: ${CLASS:-none}; release pull request: $RELEASE_PULL_REQUEST"
           echo "$NEEDS"
       - name: Every gate job passed
-        if: ${{ !(needs.plan.result == 'success' && needs.docs.result == 'success' && (needs.unit.result == 'success' || (needs.unit.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['unit'])) && (needs.product-feature-acceptance.result == 'success' || (needs.product-feature-acceptance.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['product-feature-acceptance'])) && (needs.go-acceptance-packages.result == 'success' || (needs.go-acceptance-packages.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['go-acceptance-packages'])) && (needs.local-machine-capability-profile.result == 'success' || (needs.local-machine-capability-profile.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['local-machine-capability-profile'])) && (needs.deployed-server-journeys.result == 'success' || (needs.deployed-server-journeys.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['deployed-server-journeys'])) && (needs.fips-only.result == 'success' || (needs.fips-only.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['fips-only'])) && (needs.parity.result == 'success' || (needs.parity.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['parity'])) && (needs.reference.result == 'success' || (needs.reference.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['reference'])) && (needs.generated.result == 'success' || (needs.generated.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['generated'])) && (needs.lint.result == 'success' || (needs.lint.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['lint'])) && (needs.workflows.result == 'success' || (needs.workflows.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['workflows'])) && (needs.vuln.result == 'success' || (needs.vuln.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['vuln'])) && (needs.build.result == 'success' || (needs.build.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['build'])) && (needs.coverage.result == 'success' || (needs.coverage.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['coverage'])) && (needs.maps.result == 'success' || (needs.maps.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['maps'])) && (needs.images.result == 'success' || (needs.images.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['images'])) && (needs.worker-artifacts.result == 'success' || (needs.worker-artifacts.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['worker-artifacts'])) && (needs.server-image.result == 'success' || (needs.server-image.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['server-image']))) }}
+        if: ${{ !(needs.plan.result == 'success' && needs.docs.result == 'success' && (needs.unit.result == 'success' || (needs.unit.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['unit'])) && (needs.product-feature-acceptance.result == 'success' || (needs.product-feature-acceptance.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['product-feature-acceptance'])) && (needs.go-acceptance-packages.result == 'success' || (needs.go-acceptance-packages.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['go-acceptance-packages'])) && (needs.local-machine-capability-profile.result == 'success' || (needs.local-machine-capability-profile.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['local-machine-capability-profile'])) && (needs.deployed-server-journeys.result == 'success' || (needs.deployed-server-journeys.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['deployed-server-journeys'])) && (needs.fips-only.result == 'success' || (needs.fips-only.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['fips-only'])) && (needs.parity.result == 'success' || (needs.parity.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['parity'])) && (needs.reference.result == 'success' || (needs.reference.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['reference'])) && (needs.generated.result == 'success' || (needs.generated.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['generated'])) && (needs.cloud-controls.result == 'success' || (needs.cloud-controls.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['cloud-controls'])) && (needs.lint.result == 'success' || (needs.lint.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['lint'])) && (needs.workflows.result == 'success' || (needs.workflows.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['workflows'])) && (needs.vuln.result == 'success' || (needs.vuln.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['vuln'])) && (needs.build.result == 'success' || (needs.build.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['build'])) && (needs.coverage.result == 'success' || (needs.coverage.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['coverage'])) && (needs.maps.result == 'success' || (needs.maps.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['maps'])) && (needs.images.result == 'success' || (needs.images.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['images'])) && (needs.worker-artifacts.result == 'success' || (needs.worker-artifacts.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['worker-artifacts'])) && (needs.server-image.result == 'success' || (needs.server-image.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['server-image']))) }}
         run: |
           echo "a gate job did not succeed"
           exit 1
@@ -2083,7 +2157,7 @@ jobs:
   # of the plan, the docs check and the gate alone has no time to report.
   timings:
     name: timings
-    needs: [plan, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-unit, fips-tests, fips-only, parity, reference, generated, lint, workflows, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
+    needs: [plan, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-unit, fips-tests, fips-only, parity, reference, generated, cloud-controls, lint, workflows, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
     if: ${{ !cancelled() && needs.plan.outputs.records-reads == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

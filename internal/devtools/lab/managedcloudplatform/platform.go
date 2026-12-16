@@ -61,7 +61,7 @@ type Platform struct {
 	Store func(ctx context.Context) (StateProbe, error)
 	// Lookup finds an executable on the PATH; nil is exec.LookPath.
 	Lookup func(name string) (string, error)
-	// Prerequisites are the prerequisites by name; nil is New().
+	// Prerequisites are the prerequisites by name; nil is Registered().
 	Prerequisites map[string]Prerequisite
 	// Getenv reads the run's environment; nil is os.Getenv.
 	Getenv func(string) string

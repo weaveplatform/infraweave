@@ -218,8 +218,9 @@ func (p *Platform) openTeardown(ctx context.Context, r testinfrastructure.Run, o
 	if r.Owner != "" && r.Owner != d.Owner {
 		return nil, fmt.Errorf("%w: %w: the journal names owner %s, not %s", ErrCleanup, terraform.ErrOwner, d.Owner, r.Owner)
 	}
-	if p.RunState == nil {
-		return nil, fmt.Errorf("%w: %w", ErrCleanup, ErrNoRunState)
+	store, err := p.openStore(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCleanup, err)
 	}
 	m, err := p.managedCloudPlatform(d.HostingEnvironment)
 	if err != nil {
@@ -245,7 +246,6 @@ func (p *Platform) openTeardown(ctx context.Context, r testinfrastructure.Run, o
 			providers = append(providers, pr)
 		}
 	}
-	store := p.RunState
 	t := &teardown{
 		p: p, r: r, o: o, j: j, d: d, m: m, owner: d.Owner, resumed: o.Resumed || d.Resumed,
 		deadline: time.Now().Add(time.Duration(b.CleanupSeconds) * time.Second),
