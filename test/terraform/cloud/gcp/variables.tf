@@ -58,6 +58,18 @@ variable "image" {
   }
 }
 
+variable "coverage" {
+  description = "The image is an instrumented (-cover) build and the instances write their coverage to the bucket: each instance gets an in-memory coverage volume the server writes its coverage to, and a sidecar that uploads it under coverage/<instance host name>/ when the instance stops. The server's shutdown is shortened to fit Cloud Run's ten seconds. infraweave-lab sets it on a coverage run alone."
+  type        = bool
+  default     = false
+}
+
+variable "coverage_generation" {
+  description = "The server container's COVERAGE_GENERATION with coverage: the value the first revision starts with. The run's collection sets it through the Cloud Run Admin API to start a new revision, and the service ignores that change, so this value matters only at create."
+  type        = string
+  default     = "0"
+}
+
 variable "domain_name" {
   description = "The lab domain the platform answers at, server.public_url's host. Its Google-managed certificate provisions only once the domain's A record points at the load balancer's address."
   type        = string
