@@ -330,35 +330,41 @@ and [launcher identities](../../test/terraform/cloud/README.md#launcher-identiti
    and turns on the account's outbound identity federation;
    `web_identity_issuer` and `server_role` are the next passes' inputs.
 2. `workers-identity/azure`, signed in as a tenant administrator, because
-   it assigns the server identity Microsoft Graph's
-   `Application.ReadWrite.OwnedBy`, which needs admin consent. With
-   `entra_application_object_id`, `aws_web_identity_issuer` and
-   `aws_roles = { server = ... }` set, it adds the server identity, its
-   Graph app role and the federated credentials. It always creates the
-   launchers' identity `infraweave-lab-launcher`, whose `launcher_identity`
-   is the next passes' input.
-3. `workers-identity/gcp`, with both issuers and server principals, adds
-   the `infraweave-lab-servers` pool and its `aws-server` and
-   `azure-server` providers. It always creates the launchers'
-   service account `infraweave-lab-launcher`, whose
-   `launcher_service_account` is step 4's input.
-4. `workers-identity/aws` again, with `azure_managed_identities =
-   { server = ..., launcher = <launcher_identity.principal_id> }`,
-   `gcp_service_accounts = { server = ..., launcher =
-   <launcher_service_account.unique_id> }` and `gcp_server_provider`, adds
-   the `infraweave-azure-server`, `infraweave-gcp-server`,
-   `infraweave-azure-launcher` and `infraweave-gcp-launcher` roles and the
-   server role's token audience for Google.
+   it assigns the server identity and the operator application's service
+   principal Microsoft Graph's `Application.ReadWrite.OwnedBy`, which needs
+   admin consent. It creates the server identity and the Entra operator
+   application, single tenant and issuing v2.0 access tokens, whose object
+   ID and client ID `operator_application` outputs for the next passes,
+   and the launchers' identity `infraweave-lab-launcher`, whose
+   `launcher_identity` is step 4's input. With `aws_web_identity_issuer`
+   and `aws_roles = { server = ... }` set, it adds the federated
+   credentials for the aws server role.
+3. `workers-identity/gcp`, with both issuers, both server principals and
+   `azure_operator_application_client_id`, the operator application's
+   client ID, adds the `infraweave-lab-servers` pool and its `aws-server`
+   and `azure-server` providers. It always creates the launchers' service
+   account `infraweave-lab-launcher`, whose `launcher_service_account` is
+   step 4's input.
+4. `workers-identity/aws` again, with `azure_tenant_id`,
+   `azure_application_client_id`, the operator application's client ID,
+   `azure_managed_identities = { server = ..., launcher =
+   <launcher_identity.principal_id> }`, `gcp_service_accounts = { server =
+   ..., launcher = <launcher_service_account.unique_id> }` and
+   `gcp_server_provider`, adds the `infraweave-azure-server`,
+   `infraweave-gcp-server`, `infraweave-azure-launcher` and
+   `infraweave-gcp-launcher` roles and the server role's token audience
+   for Google.
 5. `reaper-identity/aws`, with `server_role_arn`, lets the reaper delete a
    dead run's inline policy on the server role.
 6. `reaper-identity/azure`, with `launcher_identity_id`, lets the reaper
    delete a dead run's federated credential on the launchers' identity.
 
-Before step 3 the operator application must issue v2.0 tokens, since the
-`azure-server` provider trusts the tenant's v2.0 issuer:
+Before step 3, read back that the operator application step 2 created
+issues v2.0 tokens, since the `azure-server` provider trusts the tenant's
+v2.0 issuer:
 
 ```sh
-az ad app show --id <entra_application_object_id> --query api.requestedAccessTokenVersion
+az ad app show --id <operator_application.object_id> --query api.requestedAccessTokenVersion
 ```
 
 prints `2`. After each pass, `terraform output -json server_inputs` is

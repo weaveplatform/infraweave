@@ -50,16 +50,10 @@ resource "azurerm_federated_identity_credential" "server_github" {
 }
 
 resource "azuread_application_federated_identity_credential" "github" {
-  count          = var.entra_application_object_id == null ? 0 : 1
-  application_id = "/applications/${var.entra_application_object_id}"
+  application_id = azuread_application.operator.id
   display_name   = "github-managed-cloud-platform"
   description    = "The repository's managed-cloud-platform jobs, which sign in as the application that owns an integration's application."
   issuer         = "https://token.actions.githubusercontent.com"
   subject        = var.subject
   audiences      = ["api://AzureADTokenExchange"]
-}
-
-data "azuread_application" "operator" {
-  count     = var.entra_application_object_id == null ? 0 : 1
-  object_id = var.entra_application_object_id
 }

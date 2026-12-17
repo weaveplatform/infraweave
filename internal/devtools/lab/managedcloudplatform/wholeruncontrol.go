@@ -20,11 +20,6 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
-// standInProfile is the second capability profile of the whole-run
-// control's hosting environment; the first is the catalogue's, which the
-// run's shared manifest names.
-const standInProfile = "stand-in"
-
 // standInGo is the go executable the whole-run control's Lab names; the
 // standInTests runner answers it.
 const standInGo = "go"
@@ -90,11 +85,14 @@ func (exitedProcess) Done() <-chan struct{}                        { return clos
 func (p exitedProcess) Wait() error                                { return &command.ExitError{Code: p.code} }
 func (exitedProcess) Terminate(time.Duration, time.Duration) error { return nil }
 
-// wholeRun requires a whole coverage run of two capability profiles on
-// one deployment, the first failing, to record the first failed and the
-// second passed, each with its own result.json and the coverage
-// collected after it, and one teardown that passed and left nothing of
-// the run on any cloud or in the store.
+// wholeRun requires a whole coverage run of the hosting environment's
+// capability profiles on one deployment, the first failing, to record
+// the first failed and the others passed, each with its own result.json
+// and the coverage collected after it, each on the deployed target with
+// an empty leftovers.json, and one teardown that passed and left nothing
+// of the run on any cloud or in the store. Each capability profile is the
+// first one's definition under its own name with the catalogue's target,
+// so every one reads the controls' fixture roots.
 func (e *environmentControls) wholeRun(ctx context.Context) error {
 	inv, err := e.deployment("whole")
 	if err != nil {
@@ -102,15 +100,23 @@ func (e *environmentControls) wholeRun(ctx context.Context) error {
 	}
 	e.owned = append(e.owned, inv)
 	first := e.suite.Name
-	env := e.env
-	m := *env.ManagedCloudPlatform
-	m.CapabilityProfiles = []string{first, standInProfile}
-	env.ManagedCloudPlatform = &m
+	profiles := e.env.ManagedCloudPlatform.CapabilityProfiles
+	if len(profiles) < 2 {
+		return fmt.Errorf("%w: %s lists %v; the whole-run control needs a capability profile after the failing first", errUnmet, e.name, profiles)
+	}
 	p := inv.platform
-	p.Environment = func(string) (capabilityprofile.Environment, error) { return env, nil }
-	p.Definition = func(_, name string) (capabilityprofile.Definition, error) {
+	var deployed []string
+	p.Definition = func(hostingEnvironment, name string) (capabilityprofile.Definition, error) {
 		d := e.suite
 		d.Name = name
+		listed, err := e.catalog.Definition(hostingEnvironment, name)
+		if err != nil {
+			return d, err //nolint:wrapcheck // the catalogue names the capability profile
+		}
+		d.Target = listed.Target
+		if d.Target == capabilityprofile.TargetDeployed && !slices.Contains(deployed, name) {
+			deployed = append(deployed, name)
+		}
 		return d, nil
 	}
 	p.NewOwner = func() string { return inv.run.Owner }
@@ -129,15 +135,19 @@ func (e *environmentControls) wholeRun(ctx context.Context) error {
 	for _, ph := range r.Phases {
 		got = append(got, fmt.Sprintf("%s:%t:%s", ph.Name, ph.Passed, ph.Skipped))
 	}
-	if want := []string{first + ":false:", standInProfile + ":true:"}; !slices.Equal(got, want) {
+	want := []string{first + ":false:"}
+	for _, name := range profiles[1:] {
+		want = append(want, name+":true:")
+	}
+	if !slices.Equal(got, want) {
 		return fmt.Errorf("%w: the whole run's capability profiles are %v, not %v", errUnmet, got, want)
 	}
-	for _, name := range m.CapabilityProfiles {
+	for _, name := range profiles {
 		var res journal.Result
 		if err := journal.ReadJSON(filepath.Join(inv.run.Directory, ProfilesDirectory, name, journal.ResultFile), &res); err != nil {
 			return err //nolint:wrapcheck // journal names the file
 		}
-		if res.Passed != (name == standInProfile) {
+		if res.Passed == (name == first) {
 			return fmt.Errorf("%w: %s's result.json records passed %t", errUnmet, name, res.Passed)
 		}
 	}
@@ -153,7 +163,29 @@ func (e *environmentControls) wholeRun(ctx context.Context) error {
 	if _, err := os.Stat(filepath.Join(inv.run.Directory, ProfilesFile)); err != nil {
 		return fmt.Errorf("%w: the whole run wrote no %s: %w", errUnmet, ProfilesFile, err)
 	}
-	return e.collected(inv.run.Directory, m.CapabilityProfiles)
+	if err := leftoversRecorded(inv.run.Directory, deployed); err != nil {
+		return err
+	}
+	return e.collected(inv.run.Directory, profiles)
+}
+
+// leftoversRecorded requires each deployed-target capability profile of
+// the run in run to have recorded an empty leftovers.json: the stand-in
+// onboarding's run space keeps nothing.
+func leftoversRecorded(run string, profiles []string) error {
+	if len(profiles) == 0 {
+		return fmt.Errorf("%w: the whole run ran no capability profile on the deployed target", errUnmet)
+	}
+	for _, name := range profiles {
+		var names []string
+		if err := journal.ReadJSON(filepath.Join(run, evidence.Directory, name, LeftoversFile), &names); err != nil {
+			return err //nolint:wrapcheck // journal names the file
+		}
+		if names == nil || len(names) > 0 {
+			return fmt.Errorf("%w: %s recorded the leftovers %v, not an empty list", errUnmet, name, names)
+		}
+	}
+	return nil
 }
 
 // collected requires the coverage run in run to have reviewed the -cover

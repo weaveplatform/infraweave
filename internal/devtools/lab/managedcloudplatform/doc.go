@@ -20,7 +20,12 @@
 // profiles/<name>/ through acceptancerun's Lab.Profile, its go test given
 // the hosted github provider's test environment for the sources
 // repository and SEED_USER and SEED_TOKEN, the admin token, which the
-// scenarios push with, then one Down.
+// scenarios push with, then one Down. Each capability profile reads the
+// manifest under its own name, the shared one for the first and a copy in
+// its directory for the others, so the acceptance harness runs each on
+// its own target. After one on the deployed target, the Onboarder lists
+// the spaces below the run space with the accountAdmin key, and any whose
+// name starts acc-, a gherkin feature scenario's prefix, fails it.
 // A capability profile starts only before the journal's expiry less its
 // cleanup bound and is cancelled at that moment; one that fails keeps the
 // deployment's diagnostics in its evidence and stops the later ones only
@@ -53,12 +58,12 @@
 // failed Up whose teardown leaves nothing, a fresh process that resumes
 // from the store alone and tears down, and a resource left under the
 // owner's label that fails a further teardown, which names it, and a
-// whole coverage run of two capability profiles, the first failing under
-// a stand-in go test, that records one failed and one passed, collects
-// each one's coverage from the fake cloud and the kubectl stand-in, and
-// tears down once. Whatever
-// happens it tears down every deployment it brought up and writes
-// controls.json.
+// whole coverage run of the hosting environment's capability profiles,
+// the first failing under a stand-in go test, that records it failed and
+// the others passed, records an empty leftovers.json for each on the
+// deployed target, collects each one's coverage from the fake cloud and
+// the kubectl stand-in, and tears down once. Whatever happens it tears
+// down every deployment it brought up and writes controls.json.
 //
 // startIdentityProvider starts that Dex. The cloud deployment fetches its
 // issuer's discovery document itself, so the issuer is the public URL of
@@ -297,7 +302,9 @@
 //
 // RunSuite writes, in the run directory, the shared acceptance.json,
 // each capability profile's directory below profiles/ with its own
-// coverage/, evidence/ and result.json, profiles.json listing them, and
+// coverage/, evidence/, result.json and, for all but the first,
+// acceptance.json, evidence/<name>/leftovers.json for each one on the
+// deployed target, profiles.json listing them, and
 // the run's result.json with one phase per capability profile; and
 // whatever Up and Down write. A coverage run adds, below each capability
 // profile's coverage/, server/<host>/ and workers-<cloud>/<pod>/, and

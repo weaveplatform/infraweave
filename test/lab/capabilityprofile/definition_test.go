@@ -72,7 +72,8 @@ func TestUnitEveryCapabilityProfileFileLoads(t *testing.T) {
 		t.Errorf("the embedded capability profile files differ from %s", root)
 	}
 	want := []string{
-		"aws/cross-cloud-workers", "azure/cross-cloud-workers", "gcp/cross-cloud-workers",
+		"aws/cross-cloud-workers", "aws/deployed-server-journeys", "azure/cross-cloud-workers", "azure/deployed-server-journeys",
+		"gcp/cross-cloud-workers", "gcp/deployed-server-journeys",
 		"local-machine/deployed-server-journeys", "local-machine/go-acceptance-packages",
 		"local-machine/kubernetes-worker-execution", "local-machine/policy-workflows",
 		"local-machine/product-feature-acceptance", "local-machine/scim-protocol-compliance",
@@ -89,11 +90,11 @@ func TestUnitEveryCapabilityProfileFileLoads(t *testing.T) {
 			t.Errorf("%s: features %s: %v", s.ID(), s.GherkinFeaturePath, err)
 		}
 		want := capabilityprofile.TargetProcess
-		if s.ID() == "local-machine/deployed-server-journeys" {
+		if s.Name == "deployed-server-journeys" {
 			want = capabilityprofile.TargetDeployed
 		}
 		if s.Target != want {
-			t.Errorf("%s: target %s; want %s: deployed-server-journeys alone runs a deployed server", s.ID(), s.Target, want)
+			t.Errorf("%s: target %s; want %s: each hosting environment's deployed-server-journeys alone runs a deployed server", s.ID(), s.Target, want)
 		}
 		for _, r := range s.TerraformRoots {
 			if fi, err := fs.Stat(repofiles.FS(t, "."), r); err != nil || !fi.IsDir() {
@@ -157,8 +158,43 @@ func TestUnitEveryHostingEnvironmentHasACrossCloudWorkersFileOrIsLocalMachine(t 
 			}
 			continue
 		}
-		if got := ids(in); !slices.Equal(got, []string{h + "/cross-cloud-workers"}) || in[0].ProvisionedTestInfrastructure != capabilityprofile.InfrastructureManagedCloudPlatform {
-			t.Errorf("hosting environment %s holds %v; want its cross-cloud-workers file on the managed cloud platform", h, got)
+		want := []string{h + "/cross-cloud-workers", h + "/deployed-server-journeys"}
+		if got := ids(in); !slices.Equal(got, want) || slices.ContainsFunc(in, func(d capabilityprofile.Definition) bool {
+			return d.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureManagedCloudPlatform
+		}) {
+			t.Errorf("hosting environment %s holds %v; want %v, each on the managed cloud platform", h, got, want)
+		}
+	}
+}
+
+// Every hosting environment's deployed-server-journeys selects the same
+// gherkin feature scenarios: one tag expression and one feature path, so a
+// cloud deployment runs the feature text the local machine runs.
+func TestUnitDeployedJourneysSelectTheSameScenariosOnEveryHostingEnvironment(t *testing.T) {
+	c := catalog(t)
+	local, err := c.Definition(capabilityprofile.HostingEnvironmentLocalMachine, "deployed-server-journeys")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if local.GherkinTagExpression == "" || local.GherkinFeaturePath == "" {
+		t.Fatalf("local-machine/deployed-server-journeys selects by tags %q and features %q", local.GherkinTagExpression, local.GherkinFeaturePath)
+	}
+	for _, h := range capabilityprofile.HostingEnvironments {
+		d, err := c.Definition(h, "deployed-server-journeys")
+		if err != nil {
+			t.Errorf("%s: %v", h, err)
+			continue
+		}
+		if d.GherkinTagExpression != local.GherkinTagExpression || d.GherkinFeaturePath != local.GherkinFeaturePath ||
+			d.GherkinPlacement != local.GherkinPlacement || d.Target != capabilityprofile.TargetDeployed {
+			t.Errorf("%s selects tags %q, features %q and placement %q on target %s; want %s's %q, %q and %q on %s",
+				d.ID(), d.GherkinTagExpression, d.GherkinFeaturePath, d.GherkinPlacement, d.Target,
+				local.ID(), local.GherkinTagExpression, local.GherkinFeaturePath, local.GherkinPlacement, capabilityprofile.TargetDeployed)
+		}
+	}
+	for _, tag := range []string{"@cross-cloud-workers", "@vcs-provider-integration", "@cloud-credential-federation", "@target:process-only"} {
+		if !strings.Contains(local.GherkinTagExpression, "not "+tag) {
+			t.Errorf("the deployed journeys' tag expression %q keeps %s", local.GherkinTagExpression, tag)
 		}
 	}
 }

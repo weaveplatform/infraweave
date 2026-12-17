@@ -15,7 +15,7 @@
 locals {
   azure_issuer     = var.azure_tenant_id == null ? null : "https://login.microsoftonline.com/${var.azure_tenant_id}/v2.0"
   azure_issuer_key = var.azure_tenant_id == null ? null : "login.microsoftonline.com/${var.azure_tenant_id}/v2.0"
-  azure_assumable  = coalescelist(var.azure_assumable_roles, ["${local.iam}:role/iwlab-*"])
+  azure_assumable  = coalescelist(var.azure_assumable_roles, [local.federation_roles])
   azure_identities = var.azure_tenant_id == null ? {} : var.azure_managed_identities
 }
 

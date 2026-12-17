@@ -1,0 +1,12 @@
+# The @target:deployed gherkin feature scenarios against the platform hosted
+# on azure, reached only through its public URL and the tenants onboarding
+# created there, with the same feature text the local machine runs. Its
+# roots and bounds are those of environment.yaml beside it. The tag
+# expression is local-machine/deployed-server-journeys.yaml's, which leaves
+# out every other cloud capability profile's placement tag and the
+# gherkin feature scenarios that need the process target.
+runTriggerCadence: weekly-if-changed
+target: deployed
+provisionedTestInfrastructure: managed-cloud-platform
+gherkinTagExpression: "@target:deployed and not @cross-cloud-workers and not @vcs-provider-integration and not @cloud-credential-federation and not @target:process-only"
+gherkinFeaturePath: features
