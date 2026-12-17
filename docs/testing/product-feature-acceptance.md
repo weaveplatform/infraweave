@@ -117,7 +117,7 @@ call `infraweave-lab run`, which is the only entry point to the acceptance
 runs. A `run` of a parallel job partition writes coverage and
 `cucumber.json` to `cover/accept`. Its log and `result.json` go to
 `--directory`, by default
-`test/acceptance/out/lab/<hosting-environment>/<capability-profile>`. <!-- vocabulary:allow -->
+`test/acceptance/out/lab/<hosting-environment>/<capability-profile>`.
 `--features` takes feature files relative to `test/acceptance`, joined
 into `INFRAWEAVE_ACCEPT_FEATURES` with ";" on every operating system; a
 list that selects no gherkin feature scenario in the

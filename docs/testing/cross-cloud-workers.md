@@ -261,7 +261,7 @@ label that nothing owned remains; the hosting environment's deployment
 goes last. A cancelled, failed or lost run's cleanup resumes on a fresh
 runner from its state and journal under `runs/`, and both are deleted
 once readback finds nothing left. Every taggable resource carries
-`io.infraweave.lab.owner` and `io.infraweave.lab.expires-at`. <!-- vocabulary:allow -->
+`io.infraweave.lab.owner` and `io.infraweave.lab.expires-at`.
 
 ## Pass, skip and fail rules
 
