@@ -41,19 +41,8 @@ variable "lab_dns_zone_id" {
   default     = null
 }
 
-variable "entra_application_object_id" {
-  description = "The object ID of the lab's existing Entra application that an infraweave server creates Azure integrations' applications with, its cloud.azure.client_id's application. Null adds no federated credential."
-  type        = string
-  default     = null
-
-  validation {
-    condition     = var.entra_application_object_id == null || can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.entra_application_object_id))
-    error_message = "entra_application_object_id must be a lowercase GUID."
-  }
-}
-
 variable "gcp_service_accounts" {
-  description = "The Google service accounts of infraweave servers hosted on Google Cloud that sign in as entra_application_object_id, by name, as unique IDs: platform/gcp's identity.unique_id."
+  description = "The Google service accounts of infraweave servers hosted on Google Cloud that sign in as the operator application, by name, as unique IDs: platform/gcp's identity.unique_id."
   type        = map(string)
   default     = {}
 
@@ -77,7 +66,7 @@ variable "aws_web_identity_issuer" {
 }
 
 variable "aws_roles" {
-  description = "The roles of infraweave servers hosted on AWS that sign in as entra_application_object_id with their web identity tokens, by name, as role ARNs."
+  description = "The roles of infraweave servers hosted on AWS that sign in as the operator application with their web identity tokens, by name, as role ARNs."
   type        = map(string)
   default     = {}
 
