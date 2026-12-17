@@ -15,8 +15,8 @@ import (
 
 func TestUnitFIPSGateRecordsTheRunAndTheCheckoutGitNames(t *testing.T) {
 	tl, _ := labTools(t, repository(t))
-	// The last of a repeated variable wins, as it does for a command the
-	// lab starts.
+	// The last of a repeated variable wins, as it does for a command
+	// infraweave-lab starts.
 	tl.environ = func() []string {
 		return []string{"PR_HEAD=head", "PR_BASE=base", "GITHUB_RUN_ID=7", "GITHUB_RUN_ATTEMPT=1", "GITHUB_RUN_ID=8"}
 	}

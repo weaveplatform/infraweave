@@ -12,7 +12,7 @@ import (
 )
 
 // ErrTunnel identifies a failed tunnel lifecycle without native log material.
-var ErrTunnel = errors.New("vcs lab: quick tunnel lifecycle failed")
+var ErrTunnel = errors.New("tunnel: quick tunnel lifecycle failed")
 
 // ErrUnopened is a session that ended without opening its tunnel:
 // cloudflared ended, or did not print its URL within OpenBound. A new

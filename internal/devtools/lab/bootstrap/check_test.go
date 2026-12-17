@@ -143,8 +143,9 @@ func TestUnitCheckFailsWhenTheStateBucketCannotBeReached(t *testing.T) {
 	}
 }
 
-// A second lab names its own state bucket; check reads the states there,
-// and the mapping's bucket, which that lab does not own, holds none.
+// A fork's test infrastructure names its own state bucket; check reads the
+// states there, and the mapping's bucket, which that fork does not own,
+// holds none.
 func TestUnitCheckReadsTheStatesOfTheConfiguredStateBucket(t *testing.T) {
 	h := newHarness(t)
 	h.aws.name = secondStateBucket

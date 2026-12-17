@@ -90,7 +90,7 @@ func selected(cat *capabilityprofile.Catalog, rs RunSettings) (capabilityprofile
 }
 
 // parallelJobPartition checks rs's parallel job partition against d and
-// the pull request partitions of p.
+// the pull request parallel job partitions of p.
 func parallelJobPartition(d capabilityprofile.Definition, p *capabilityprofile.Placement, rs RunSettings) error {
 	if rs.ParallelJobPartition == "" {
 		return nil
@@ -104,7 +104,7 @@ func parallelJobPartition(d capabilityprofile.Definition, p *capabilityprofile.P
 		names = append(names, q.Name)
 	}
 	if !slices.Contains(names, rs.ParallelJobPartition) {
-		return fmt.Errorf("%w: --%s %q is none of the pull request partitions %s",
+		return fmt.Errorf("%w: --%s %q is none of the pull request parallel job partitions %s",
 			ErrSelection, flagParallelJobPartition, rs.ParallelJobPartition, strings.Join(names, ", "))
 	}
 	return nil

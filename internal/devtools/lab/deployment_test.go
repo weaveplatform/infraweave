@@ -62,7 +62,7 @@ func (s *services) Attach(_ context.Context, _ testinfrastructure.Run, j journal
 		Owner: j.Owner, CapabilityProfile: j.CapabilityProfile,
 		Postgres:    deployment.Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
 		ObjectStore: deployment.ObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
-		Gitea:       deployment.Gitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/lab/pki/gitea-ca.pem"},
+		Gitea:       deployment.Gitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/run/pki/gitea-ca.pem"},
 	}, capabilityprofile.InfrastructureLocalDockerServices), s.step("attach")
 }
 

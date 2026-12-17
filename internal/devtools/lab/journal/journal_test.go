@@ -21,7 +21,7 @@ var update = flag.Bool("update", false, "rewrite the journal-*.json golden files
 
 const owner = "iw-lab-0123456789abcdef0123456789abcdef"
 
-const clusterID = "arn:aws:eks:eu-west-1:123456789012:cluster/lab-workers"
+const clusterID = "arn:aws:eks:eu-west-1:123456789012:cluster/run-workers"
 
 // ids are the cloud identities journal-cloud.json's journal records.
 var ids = map[string]map[string]string{
@@ -54,8 +54,8 @@ func cloudJournal(t *testing.T, dir string) {
 			stages["platform"] = "pending"
 		}
 		d.Clouds[name] = &journal.Cloud{
-			Root: "/lab/test/terraform/cloud/workers/" + roots[name], Stages: stages, Identifiers: ids[name],
-			Cluster: raw(`{"name": "lab-workers", "owned": true}`),
+			Root: "/checkout/test/terraform/cloud/workers/" + roots[name], Stages: stages, Identifiers: ids[name],
+			Cluster: raw(`{"name": "run-workers", "owned": true}`),
 		}
 	}
 	j, err := journal.Create(dir, d)
@@ -64,9 +64,11 @@ func cloudJournal(t *testing.T, dir string) {
 	}
 	for _, step := range []error{
 		j.Stage("aws", "platform", "applied", nil),
-		j.Record("aws", func(c *journal.Cloud) { c.Onboarding = raw(`{"organization": "lab", "account": "lab-account"}`) }),
+		j.Record("aws", func(c *journal.Cloud) {
+			c.Onboarding = raw(`{"organization": "test-organization", "account": "test-account"}`)
+		}),
 		j.Stage("aws", "cluster", "applied", func(c *journal.Cloud) {
-			c.Cluster = raw(`{"id": "` + clusterID + `", "name": "lab-workers", "owned": true}`)
+			c.Cluster = raw(`{"id": "` + clusterID + `", "name": "run-workers", "owned": true}`)
 			c.Inventory = []json.RawMessage{raw(`{"kind": "cluster", "id": "` + clusterID +
 				`", "scope": "eu-west-1", "owned": true, "owner": "` + owner + `", "lifecycle": "cluster"}`)}
 		}),
@@ -164,7 +166,7 @@ func TestUnitJournalsRoundTrip(t *testing.T) {
 		!d.ExpiresAt.Equal(time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)) || len(d.Clouds["aws"].Inventory) != 1 {
 		t.Errorf("cloud journal read as %+v", d)
 	}
-	if got := d.Redactor().Redact(clusterID + " 987654321"); got != "arn:aws:eks:eu-west-1:[account_id]:cluster/lab-workers [project_number]" {
+	if got := d.Redactor().Redact(clusterID + " 987654321"); got != "arn:aws:eks:eu-west-1:[account_id]:cluster/run-workers [project_number]" {
 		t.Errorf("the journal's redactor gave %q", got)
 	}
 }

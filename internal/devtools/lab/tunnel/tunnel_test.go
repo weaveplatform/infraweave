@@ -202,7 +202,7 @@ func TestUnitQuickTunnelNeverAdoptsStaleSessionOrTerminalResult(t *testing.T) {
 }
 
 func TestUnitQuickTunnelDoesNotInheritProviderCredentials(t *testing.T) {
-	t.Setenv("LAB_GITHUB_APP_PRIVATE_KEY", "private-lab-key-must-not-reach-tunnel")
+	t.Setenv("LAB_GITHUB_APP_PRIVATE_KEY", "private-app-key-must-not-reach-tunnel")
 	t.Setenv("SEED_TOKEN", "private-seed-token-must-not-reach-tunnel")
 	t.Setenv("TUNNEL_TOKEN", "preexisting-cloud-account-token-must-not-reach-tunnel")
 	dir := t.TempDir()

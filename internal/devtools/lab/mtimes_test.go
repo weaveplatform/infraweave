@@ -55,7 +55,7 @@ func TestUnitMtimesStampsTheRepositoryFromItsTree(t *testing.T) {
 	if _, errOut, code := runWith(t, tl, "mtimes"); code != 1 || !strings.Contains(errOut, "go.mod") {
 		t.Errorf("mtimes outside the repository: %d %s", code, errOut)
 	}
-	config := filepath.Join(t.TempDir(), "lab.yaml")
+	config := filepath.Join(t.TempDir(), "infraweave-lab.yaml")
 	if err := os.WriteFile(config, []byte("unknown: 1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

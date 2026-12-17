@@ -38,7 +38,7 @@ func commandSettings(t *testing.T, path []string, args ...string) (*Config, erro
 
 func TestUnitCommandFlagsAreSettingsOfTheirSection(t *testing.T) {
 	dir := t.TempDir()
-	file := filepath.Join(dir, "lab.yaml")
+	file := filepath.Join(dir, "infraweave-lab.yaml")
 	body := "tunnel:\n  session-directory: /file\n  binary: /bin/cloudflared\napp:\n  journal-directory: /journals\n" +
 		"tls:\n  directory: /pki\npassword:\n  scheme: bcrypt\n"
 	if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
@@ -98,7 +98,7 @@ func TestUnitTunnelWaitIsASetting(t *testing.T) {
 	if c, err := commandSettings(t, []string{"tunnel", "url"}); err != nil || c.Tunnel.Wait != tunnel.DefaultWait {
 		t.Errorf("default = %+v, %v", c, err)
 	}
-	file := filepath.Join(t.TempDir(), "lab.yaml")
+	file := filepath.Join(t.TempDir(), "infraweave-lab.yaml")
 	if err := os.WriteFile(file, []byte("tunnel:\n  wait: 2m\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

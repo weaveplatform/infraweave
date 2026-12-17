@@ -93,8 +93,8 @@ func TestUnitEveryOneTimeRootIsMappedWithTheKeyItsBackendNames(t *testing.T) {
 	for _, r := range m.Roots {
 		got := backend(t, path.Join(bootstrap.RootsDirectory, r.Name))
 		want["key"] = r.Key
-		// A literal bucket names one lab: a hand-run init that leaves out
-		// -backend-config would reach it from any other lab's checkout.
+		// A literal bucket names one fork's state: a hand-run init that leaves
+		// out -backend-config would reach it from any other fork's checkout.
 		if b, ok := got["bucket"]; ok {
 			t.Errorf("%s backend names bucket %s; init names it, from bootstrap's state bucket", r.Name, b)
 		}

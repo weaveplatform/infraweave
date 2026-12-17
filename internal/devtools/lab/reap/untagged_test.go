@@ -96,7 +96,7 @@ func awsCloud(records ...[2]string) (*cloudFake, *[][2]string) {
 		case strings.Contains(argv, "iam list-role-policies"), strings.Contains(argv, "iam get-role-policy"):
 			return "An error occurred (NoSuchEntity)", false
 		case strings.Contains(argv, "route53 get-hosted-zone"):
-			return `{"HostedZone": {"Name": "lab.example.com."}}`, true
+			return `{"HostedZone": {"Name": "runs.example.com."}}`, true
 		case strings.Contains(argv, "route53 list-resource-record-sets"):
 			var sets []map[string]any
 			for _, r := range state {
@@ -129,14 +129,14 @@ func TestUnitReapDeletesAnOrphanedRouteRecordOfTheOwnerAndNoOthers(t *testing.T)
 	f := newFixture(t)
 	owner, other := "iw-lab-0040", "iw-lab-0041"
 	short := journal.ShortID(owner)
-	mine := [][2]string{{short + ".lab.example.com.", "A"}, {"_validation." + short + ".lab.example.com.", "CNAME"}}
+	mine := [][2]string{{short + ".runs.example.com.", "A"}, {"_validation." + short + ".runs.example.com.", "CNAME"}}
 	kept := [][2]string{
-		{journal.ShortID(other) + ".lab.example.com.", "A"},
-		{short + "x.lab.example.com.", "A"},
-		{"x" + short + ".lab.example.com.", "A"},
-		{short[:8] + ".lab.example.com.", "A"},
-		{"a." + short + ".lab.example.org.", "A"},
-		{short + ".lab.example.com.", "NS"},
+		{journal.ShortID(other) + ".runs.example.com.", "A"},
+		{short + "x.runs.example.com.", "A"},
+		{"x" + short + ".runs.example.com.", "A"},
+		{short[:8] + ".runs.example.com.", "A"},
+		{"a." + short + ".runs.example.org.", "A"},
+		{short + ".runs.example.com.", "NS"},
 	}
 	cloud, state := awsCloud(slices.Concat(mine, kept)...)
 	p := aws.New(provider.CLI{Commands: cloud}, t.TempDir())

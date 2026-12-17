@@ -187,7 +187,7 @@ func entry(config map[string]any, collection string) map[string]any {
 }
 
 // api is the cluster's API: it requires the exported client identity and
-// answers /readyz, the nodes and the suite's namespace.
+// answers /readyz, the nodes and the run's namespace.
 type api struct {
 	mu        sync.Mutex
 	paths     []string

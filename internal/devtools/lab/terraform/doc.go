@@ -16,7 +16,7 @@
 // the journal's. Version reads Terraform's version and refuses one that
 // is not a stable release.
 //
-// Every command runs within a bound, 600 seconds unless the suite bounds an
+// Every command runs within a bound, 600 seconds unless the capability profile bounds an
 // apply or a destroy, with Terraform's verbose logs and Go's FIPS-only mode
 // off, and appends its output to the stage's log. A command that fails
 // returns a Failure: the first error Terraform printed, with the first

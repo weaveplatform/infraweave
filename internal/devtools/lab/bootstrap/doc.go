@@ -1,5 +1,5 @@
 // Package bootstrap applies the one-time cloud roots under
-// test/terraform/cloud, whose state lives in the lab state bucket, and
+// test/terraform/cloud, whose state lives in infraweave-lab's state bucket, and
 // writes the GitHub environment secrets their outputs feed. NewCommand
 // serves it as infraweave-lab bootstrap <root>/<cloud>.
 //
@@ -16,8 +16,8 @@
 // Stage, applies only after the maintainer types the root's name, and
 // writes each mapped output to its secret. The backend blocks name no
 // bucket: init takes it as -backend-config=bucket=, from the state-bucket
-// setting or else the mapping, so a second lab with its own bucket
-// bootstraps from the same checkout. check lists the mapped secrets
+// setting or else the mapping, so a fork's test infrastructure with its own
+// bucket bootstraps from the same checkout. check lists the mapped secrets
 // each environment lacks, then reports per root whether its state is in
 // the state bucket, which needs the state profile.
 //

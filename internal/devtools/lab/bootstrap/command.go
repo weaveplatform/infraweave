@@ -13,7 +13,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		Use:   "bootstrap <root>/<cloud>",
 		Short: "Apply a one-time cloud root on remote state and write its GitHub environment secrets",
 		Long: "bootstrap applies one of the one-time roots under " + RootsDirectory + ", such as\n" +
-			"landing-zone/aws or objectstore/gcp, whose state lives in the lab state bucket,\n" +
+			"landing-zone/aws or objectstore/gcp, whose state lives in infraweave-lab's state bucket,\n" +
 			"and writes the GitHub environment secrets that " + MappingFile + " maps\n" +
 			"from its outputs.\n\n" +
 			"Preflight checks, naming the check that fails, that the root's terraform.tfvars\n" +
@@ -80,7 +80,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		"-backend-config=bucket=, and preflight and --check read it.\n"+
 		"Values: an S3 bucket name, the bucket state/aws created.\n"+
 		"Default: state.bucket in "+MappingFile+".\n"+
-		"When: in a second lab, whose state/aws created a bucket of its own name, as S3\n"+
+		"When: in a fork's test infrastructure, whose state/aws created a bucket of its own name, as S3\n"+
 		"bucket names are global.")
 	cmd.Flags().String("terraform", "", "Terraform executable that applies the root.\n"+
 		"Values: a path, or a name on the PATH.\n"+
