@@ -50,7 +50,7 @@ type Lab struct {
 // once Up has provisioned anything. It writes result.json into the run
 // directory, which must exist, and returns the result.
 func (l Lab) Run(ctx context.Context, p testinfrastructure.Provisioner, o Options) (journal.Result, error) {
-	result := journal.Result{CapabilityProfile: o.Suite.ID()}
+	result := journal.Result{CapabilityProfile: o.Suite.ID(), Narrowed: o.Narrowed()}
 	revision, changed, err := l.Revision(ctx, o.Root)
 	if err != nil {
 		return result, err

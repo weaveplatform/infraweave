@@ -211,3 +211,25 @@ func TestUnitAFeaturesRunRecordsReads(t *testing.T) {
 		t.Errorf("the Go packages' run: reads %q, environment %v; want the caller's %s", inv.Reads, inv.Env, exported)
 	}
 }
+
+func TestUnitOptionsNameWhatNarrowedThem(t *testing.T) {
+	for name, tc := range map[string]struct {
+		o    acceptancerun.Options
+		want []string
+	}{
+		"whole":     {acceptancerun.Options{}, nil},
+		"partition": {acceptancerun.Options{ParallelJobPartition: "core"}, []string{"parallel-job-partition=core"}},
+		"dimensions": {
+			acceptancerun.Options{Dimensions: map[string][]string{"worker-pool-cloud": {"gcp", "aws"}, "b": nil, "a": {"x"}}},
+			[]string{"a=x", "worker-pool-cloud=gcp,aws"},
+		},
+		"tags":        {acceptancerun.Options{Tags: "@a"}, []string{"tags"}},
+		"environment": {acceptancerun.Options{Environ: []string{acceptancerun.EnvTags + "=@a"}}, []string{"tags"}},
+		"no tags":     {acceptancerun.Options{Environ: []string{acceptancerun.EnvTags + "="}}, nil},
+		"features":    {acceptancerun.Options{Features: []string{"features/a.feature"}}, []string{"features"}},
+	} {
+		if got := tc.o.Narrowed(); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: Narrowed = %q, want %q", name, got, tc.want)
+		}
+	}
+}

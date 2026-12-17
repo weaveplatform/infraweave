@@ -549,6 +549,41 @@ deployment is still usable at all.
 | the cleanup deadline is reached | later ones skipped as failed (`the run's TTL leaves no time before cleanup`) | runs, with its full bound | failed |
 | teardown | already ran; their results stand | reported; the reaper follows | failed |
 
+### Commit statuses and scheduled runs
+
+`infraweave-lab status` reports each capability profile of a cloud run on
+the commit it tested, as the commit status
+`cloud/<hosting-environment>/<capability-profile>`, with a link to the
+Actions run. `--directory <run directory> --hosting-environment <cloud>`
+posts one for each `profiles/<name>/result.json`; `--result <file>
+--context <context>` posts one.
+
+- **`success`** only when the profile's `result.json` has `passed` true and
+  the cleanup of the deployment it ran on is recorded clean. A profile's own
+  `result.json` never holds that cleanup, because one teardown ends the
+  deployment every profile shared, so the run directory's `result.json`
+  supplies it: its `cleanup` is recorded and its `cleanupError` is empty.
+  A directory without that file posts nothing and the command fails.
+- **`failure`** otherwise, its description the first line of the profile's
+  `error` or the run's `cleanupError`, at most 140 characters. A failed
+  teardown therefore fails every profile of the run, since the deployment
+  they ran on may still exist.
+- **Nothing** for a narrowed run. A result lists in `narrowed` each
+  dimension flag (`worker-pool-cloud=gcp`), `tags` and `features` it was
+  given, and a parallel job partition; such a run selected fewer
+  gherkin feature scenarios than the capability profile's file lists, so
+  it proves less than a status says. `status` posts no status of the run, fails
+  naming the entries, and the run's last pass stays what it was.
+
+A scheduled run decides what to run from those statuses:
+`infraweave-lab changed --status-context cloud/<hosting-environment>/<capability-profile>`
+takes the last pass from the newest of `main`'s newest 300 commits whose
+combined status holds the context in state `success`, then diffs that
+commit to `HEAD` over the capability profile's derived inputs. One job runs
+every capability profile of a hosting environment, so no workflow job names
+one profile's pass; the status does. A context no commit has counts as a
+change. The job that posts needs `permissions: statuses: write`.
+
 ### Teardown
 
 [`infraweave-lab down`](infraweave-lab.md#infraweave-lab-down) tears a
