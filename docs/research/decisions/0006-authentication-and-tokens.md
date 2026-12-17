@@ -896,8 +896,10 @@ run. The customer owns the provider, its trust in the pool's identity and
 the account's grant to that identity; infraweave creates none of them.
 
 The installation's Google identity is configured under `cloud.gcp`:
-`project`, where the stacks' accounts are created, in which that identity
-holds `roles/iam.serviceAccountAdmin` and
+`project`, where the stacks' accounts are created, a project of their own
+that holds no other account
+([0020](0020-reference-deployments-and-packaging.md#installation-identities)),
+in which that identity holds `roles/iam.serviceAccountAdmin` and
 `roles/iam.serviceAccountTokenCreator`; `identity`, described in
 [The server's identity across clouds](#the-servers-identity-across-clouds);
 `workload_identity_provider` and `service_account`, required with `aws` and
@@ -964,7 +966,15 @@ From Azure, the managed identity's token for an Entra application the
 operator registers is a v2.0 token, whose issuer the IAM OIDC provider of
 the AWS role's account pins in its
 `https://login.microsoftonline.com/<tenant>/v2.0` form, with the
-application's client ID its only client ID (RV-31).
+application's client ID its only client ID (RV-31). Entra ID itself is
+reached as the operator application on Azure too: `cloud.azure.identity`
+`azure` presents the managed identity's token for
+`api://AzureADTokenExchange` as the application's client assertion, which
+a federated identity credential naming the tenant's v2.0 issuer and the
+identity's object ID trusts. On every host the server signs in to Entra
+ID as the installation's one operator application, which owns every
+application the server creates
+([0020](0020-reference-deployments-and-packaging.md#installation-identities)).
 
 Google Cloud is reached as the installation's own service account,
 `cloud.gcp.service_account` where one is set, and `cloud.gcp.identity`

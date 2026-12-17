@@ -155,7 +155,7 @@ and lint is clean.
 | P13 Policy engine and workflow policies | Done | **M4**. Epic [#635](https://github.com/weaveplatform/infraweave/issues/635); the [delivery audit](policy-workflow-delivery.md) links main `3ff32129`, 1,066 passing API/workflow scenarios, strict capture replays, all four required native providers and verified cleanup. Full certified-FIPS/quality CI passes at 95.4% total / ≥90% per package; this final audit merges only after its own unchanged quality gate. Approved experimental producer evidence and later phase owners remain explicit. |
 | P13b Login, task and initialization policies, sampling and simulation | Done | Epic [#636](https://github.com/weaveplatform/infraweave/issues/636), closed with its delivery gate [#666](https://github.com/weaveplatform/infraweave/issues/666); LOGIN admission, account scheme switching, TASK/server INITIALIZATION, sealed evidence, simulation, catalogue and page projections have integrated acceptance proof. [Delivery audit](policy-workbench-delivery.md) records the 31-operation baseline and executable capture/OPA matrix; #666 passed the final combined CI and the main real-provider lab. |
 | P14 Public worker pool, Kubernetes workers and signed runs | In progress | Epic [#737](https://github.com/weaveplatform/infraweave/issues/737); the public worker pool, pooled public limits, pool projections, the Kubernetes controller, Pod execution and recovery, the worker chart, worker initialization with isolated commands, signed-run admission and phase-scoped inputs are delivered on Docker and the Terraform-owned k3s lab. The [delivery audit](worker-pool-delivery.md) records every pool operation's success, denial and failure evidence and the requirement matrix; EKS/AKS/GKE hosting and the concurrent three-cloud proof remain with #755–#759. |
-| P15 Cloud integrations and OIDC federation | In progress | Epic [#839](https://github.com/weaveplatform/infraweave/issues/839). Done: [#841](https://github.com/weaveplatform/infraweave/issues/841) each account's federation subject template ([#855](https://github.com/weaveplatform/infraweave/pull/855)); [#859](https://github.com/weaveplatform/infraweave/issues/859) federation tokens signed with rotating RSA keys, held locally or in a KMS ([#876](https://github.com/weaveplatform/infraweave/pull/876)); [#860](https://github.com/weaveplatform/infraweave/issues/860) the federation discovery document and JWKS ([#884](https://github.com/weaveplatform/infraweave/pull/884)); [#861](https://github.com/weaveplatform/infraweave/issues/861) every run's OIDC federation token ([#890](https://github.com/weaveplatform/infraweave/pull/890)); [#862](https://github.com/weaveplatform/infraweave/issues/862) its refresh in long phases ([#897](https://github.com/weaveplatform/infraweave/pull/897)); [#864](https://github.com/weaveplatform/infraweave/issues/864) AWS integrations stored and attached to stacks in the `cloud` domain ([#878](https://github.com/weaveplatform/infraweave/pull/878)); [#865](https://github.com/weaveplatform/infraweave/issues/865) the AWS credentials the server assumes, handed to runs ([#885](https://github.com/weaveplatform/infraweave/pull/885)); [#867](https://github.com/weaveplatform/infraweave/issues/867) Azure integrations created through the operator's Entra application and attached to stacks ([#904](https://github.com/weaveplatform/infraweave/pull/904)). Worker-assumed AWS roles, Azure run credentials, the token-exchange fakes, the verifier proofs and the real-cloud proofs remain with [#863](https://github.com/weaveplatform/infraweave/issues/863), [#866](https://github.com/weaveplatform/infraweave/issues/866), [#868](https://github.com/weaveplatform/infraweave/issues/868)–[#874](https://github.com/weaveplatform/infraweave/issues/874) |
+| P15 Cloud integrations and OIDC federation | In progress | Epic [#839](https://github.com/weaveplatform/infraweave/issues/839). Done: [#841](https://github.com/weaveplatform/infraweave/issues/841) each account's federation subject template ([#855](https://github.com/weaveplatform/infraweave/pull/855)); [#859](https://github.com/weaveplatform/infraweave/issues/859) federation tokens signed with rotating RSA keys, held locally or in a KMS ([#876](https://github.com/weaveplatform/infraweave/pull/876)); [#860](https://github.com/weaveplatform/infraweave/issues/860) the federation discovery document and JWKS ([#884](https://github.com/weaveplatform/infraweave/pull/884)); [#861](https://github.com/weaveplatform/infraweave/issues/861) every run's OIDC federation token ([#890](https://github.com/weaveplatform/infraweave/pull/890)); [#862](https://github.com/weaveplatform/infraweave/issues/862) its refresh in long phases ([#897](https://github.com/weaveplatform/infraweave/pull/897)); [#864](https://github.com/weaveplatform/infraweave/issues/864) AWS integrations stored and attached to stacks in the `cloud` domain ([#878](https://github.com/weaveplatform/infraweave/pull/878)); [#865](https://github.com/weaveplatform/infraweave/issues/865) the AWS credentials the server assumes, handed to runs ([#885](https://github.com/weaveplatform/infraweave/pull/885)); [#867](https://github.com/weaveplatform/infraweave/issues/867) Azure integrations created through the operator's Entra application and attached to stacks ([#904](https://github.com/weaveplatform/infraweave/pull/904)). Worker-assumed AWS roles, Azure run credentials, the token-exchange fakes, the verifier proofs and the real-cloud proofs remain with [#863](https://github.com/weaveplatform/infraweave/issues/863), [#866](https://github.com/weaveplatform/infraweave/issues/866), [#868](https://github.com/weaveplatform/infraweave/issues/868)–[#874](https://github.com/weaveplatform/infraweave/issues/874). The live federation proofs on each cloud hosting environment wait for P27 task 1, the installation identities |
 | P16 Scheduling, drift detection and stack dependencies | Done | Epic [#967](https://github.com/weaveplatform/infraweave/issues/967). Done: [#968](https://github.com/weaveplatform/infraweave/issues/968) the schedules domain serving scheduled runs, tasks and deletes ([#1006](https://github.com/weaveplatform/infraweave/pull/1006)); [#969](https://github.com/weaveplatform/infraweave/issues/969) resources changed outside the tool read from Terraform and OpenTofu plans ([#1007](https://github.com/weaveplatform/infraweave/pull/1007)); [#970](https://github.com/weaveplatform/infraweave/issues/970) stack dependencies and output references stored as an acyclic graph ([#1005](https://github.com/weaveplatform/infraweave/pull/1005)); [#971](https://github.com/weaveplatform/infraweave/issues/971) runs held on external dependencies until marked complete ([#1012](https://github.com/weaveplatform/infraweave/pull/1012)); [#972](https://github.com/weaveplatform/infraweave/issues/972) scheduled runs, tasks and deletes fired once across replicas, missed firings coalesced ([#1011](https://github.com/weaveplatform/infraweave/pull/1011)); [#973](https://github.com/weaveplatform/infraweave/issues/973) a dependant's run queued with its upstream's and skipped or released when the upstream ends ([#1013](https://github.com/weaveplatform/infraweave/pull/1013)); [#974](https://github.com/weaveplatform/infraweave/issues/974) drift detection on a schedule with reconcile and ignore-state ([#1015](https://github.com/weaveplatform/infraweave/pull/1015)); [#975](https://github.com/weaveplatform/infraweave/issues/975) an upstream's referenced outputs handed to its dependant's run ([#1017](https://github.com/weaveplatform/infraweave/pull/1017)); [#976](https://github.com/weaveplatform/infraweave/issues/976) stacks and resources marked drifted from drift detection runs ([#1039](https://github.com/weaveplatform/infraweave/pull/1039), [#1051](https://github.com/weaveplatform/infraweave/pull/1051)); [#828](https://github.com/weaveplatform/infraweave/issues/828) destroying a stack that has dependants refused ([#1014](https://github.com/weaveplatform/infraweave/pull/1014)); [#977](https://github.com/weaveplatform/infraweave/issues/977) dependency changes needing space admin on the dependant (C166) and the [delivery audit](scheduling-delivery.md) with the integrated proof `runs/schedules_delivery.feature` ([#1063](https://github.com/weaveplatform/infraweave/pull/1063)). The epic stays open until the maintainer closes it |
 | P17 Module registry | Not started | |
 | P17b Provider registry and GPG keys | Not started | |
@@ -272,7 +272,10 @@ flowchart LR
   P3b --> P25
   P25 --> P25b[P25b Intent]
   P14 --> P25b
+  P14 --> P27i[P27 task 1 Installation identities]
+  P15 --> P27i
   P24c --> P27[P27 Packaging]
+  P27i --> P27
   P25b --> P27
   P27 --> P28[P28 Qualification]
 ```
@@ -310,6 +313,9 @@ chain (P18 → P18b) are each two phases shorter.
   events arrive through integrations.
 - P15 (cloud and OIDC) starts once P9 lands, and Intelligence (P25 → P25b)
   follows it.
+- P27 task 1, the installation identities, starts once P14 and P15 land,
+  ahead of the rest of P27, which keeps its place on the critical path;
+  P15's live federation proofs and its delivery record follow it.
 - Once P10 lands, four lanes run independently:
   - state and vendors: P11, then P20 once P13 has landed, → P20b → P22 →
     P22b;
@@ -358,6 +364,7 @@ assigns a domain to another phase, this plan's assignment holds.
 | A minimal Terragrunt vendor moves from P20 to P11 | P11's exit runs `state/terragrunt_units.feature` and captures C113 and C114, which need a Terragrunt stack whose units each reach their own workspace, and P20 depends on P11. P11 takes the vendor, its release index, a run specification that names Terragrunt and its tool, the launcher's verification and the runner's `run --all` with a backend per unit; P20 keeps smart sanitization, `MANUALLY_PROVISIONED`, `skipReplan`, explicit stacks, the version operations, the changes view, outputs and the policy input (maintainer, 2026-11-16) |
 | P28 added | Decision [0016](../research/decisions/0016-testing-and-acceptance.md) replays captures as fixtures, and report [30](../research/reference/30-open-questions.md) lists 269 of them; qualification closes the loop once an authorized account is available |
 | P23 brought forward ahead of the cloud worker proofs, with P15's account subject template | A platform deployed to a cloud needs a real sign-in to onboard an account, and only P23 makes a member `active`; P23 depends only on P3b and P13b, both done, and its `oidcSubjectTemplate` reads the subject template P15 stores, so that part of P15 task 1 lands first (maintainer, 2026-11-24) |
+| P27 task 1, the installation identities, brought forward ahead of the rest of P27 | The live cloud credential federation proofs need the server's and the launchers' cloud identities and one owner for the principals an installation creates, which no earlier phase builds; the task needs only P14's worker modules and P15's credential code (maintainer, 2026-12-17) |
 | Report 26's provisional Terraform phases remapped | The reference rows `spacelift_worker_pool`, `spacelift_worker_pools` and `spacelift_worker_pool_recycle` to P8; `spacelift_ips` to P14; `spacelift_current_stack` and `spacelift_current_space` to P9, where the in-run token first exists; `spacelift_idp_group_mapping` to P3b; the Billing tag to P3b, with `usage` in P18b; the OAuth tag to P18, with the Slack redirect; the Worker Pools tag to P8. [capabilities.json](../data/capabilities.json) is the assignment |
 
 ## Adding a domain
@@ -2590,7 +2597,9 @@ unproven until their hosting proof.
    worker-pools Free/private-worker-pools Business, private-workers 0/0/3 and
    public slots 1/2/2; a four-worker lab uses an explicit grant. Terraform
    provisioner, scoped controller management, pool protocol and run credentials
-   stay distinct. Workload credentials and full server deployment stay later.
+   stay distinct. The launchers' and the server's cloud identities wait for
+   P27 task 1, the installation identities, and full server deployment for
+   P27 task 4.
    Acceptance roots are `test/terraform/cloud/workers/{aws,azure,gcp}` using
    `infraweave-lab`'s ownership, evidence and cleanup lifecycle.
 
@@ -2665,8 +2674,9 @@ and shows the subject template's default
    `azureIntegrationAttachmentUpdate`, `azureIntegrationAttachedStack`,
    `azureIntegrationsEnabled`, `attachableAzureIntegrationsInSpace`,
    `stackAttachableAzureIntegrations` (the module reads land in P17), with
-   the Entra applications created through the operator-registered
-   application in `cloud.azure`, or `installation-unsupported` without one.
+   the Entra applications created through the installation's one
+   operator-registered application in `cloud.azure`, which owns them on
+   every host, or `installation-unsupported` without one.
    The operator's application needs Microsoft Graph's
    `Application.ReadWrite.OwnedBy` application permission, granted by an
    admin of its tenant; azidentity's default credential chain finds its
@@ -2681,6 +2691,13 @@ and shows the subject template's default
    Entra; both are audited.
 5. Feature: `integrations/cloud.feature` (`@postgres`, `@tofu`, `@oidc`) with
    read and write attachments and the external ID suffix per run type.
+
+Every credential path is built and proven here on the fakes and the
+process target. Its live proofs on the `aws`, `azure` and `gcp` hosting
+environments need the server's and the launchers' cloud identities and
+one owner for the principals an installation creates, which
+[P27 task 1](#p27-reference-deployments-and-packaging) builds; they run
+once it lands, and the phase's delivery record follows them.
 
 **Exit criteria**
 - Cloud Integrations (less its Intent attachments) meets decision 0016's
@@ -4158,16 +4175,42 @@ policies, locks, review and export to a stack.
 
 ## P27: Reference deployments and packaging
 
-Decisions: [0020](../research/decisions/0020-reference-deployments-and-packaging.md), [0005](../research/decisions/0005-persistence-postgresql.md), [0017](../research/decisions/0017-observability-and-health.md), [0004](../research/decisions/0004-repository-architecture.md), [0008](../research/decisions/0008-run-execution-and-worker-protocol.md), [0016](../research/decisions/0016-testing-and-acceptance.md).
+Decisions: [0020](../research/decisions/0020-reference-deployments-and-packaging.md), [0006](../research/decisions/0006-authentication-and-tokens.md), [0021](../research/decisions/0021-capability-scope-and-supersession.md), [0005](../research/decisions/0005-persistence-postgresql.md), [0017](../research/decisions/0017-observability-and-health.md), [0004](../research/decisions/0004-repository-architecture.md), [0008](../research/decisions/0008-run-execution-and-worker-protocol.md), [0016](../research/decisions/0016-testing-and-acceptance.md).
 
-**Depends on:** P24c, P25b, P18b.
+**Depends on:** P24c, P25b, P18b. Task 1 depends only on P14 and P15 and
+is built ahead of the rest of the phase.
 
-The release artefacts, the reference deployments and the upgrade and
-recovery rules that make infraweave installable and upgradable, as
-decision 0020 lists them.
+The installation's cloud identities, the release artefacts, the reference
+deployments and the upgrade and recovery rules that make infraweave
+installable and upgradable, as decision 0020 lists them.
 
 **Tasks**
-1. Release: archives for every platform of the Makefile's `PLATFORMS` with
+1. Installation identities, as decision 0020 § "Installation identities"
+   defines them:
+   - `deploy/terraform/modules/<cloud>/server-identity` for `aws`, `azure`
+     and `gcp`: one identity per process mode, created or taken, with the
+     integration grants, and the issuer and subject the other clouds
+     trust as outputs; the trust in each target cloud,
+     `deploy/terraform/modules/aws/cross-cloud-role`,
+     `deploy/terraform/modules/azure/operator-application` and
+     `deploy/terraform/modules/gcp/integration-project`;
+   - the installation's one operator application as the owner of every
+     integration application on every host, with `cloud.azure.identity`
+     `azure` for a server hosted on Azure;
+   - the dedicated Google Cloud integration project, documented as
+     required wherever `cloud.gcp.project` is;
+   - `infraweave uninstall`, which deletes through the API each
+     organization's stacks and integrations and then the organization, and
+     then any Entra application or Google service account the installation
+     created that a failed call left;
+   - `deploy/terraform/examples/<cloud>/worker-pool-launcher-identity`
+     around P14's worker modules;
+   - the lab's hosting roots and one-time roots calling these modules, and
+     the live cloud credential federation proofs on each hosting
+     environment, with P15's delivery record.
+
+   Feature: `deploy/uninstall.feature` (`@postgres`).
+2. Release: archives for every platform of the Makefile's `PLATFORMS` with
    `SHA256SUMS` and a Sigstore bundle per file; the distroless server image
    with the console embedded (the build fails when the embedded directory
    has no `index.html`), which runs in FIPS 140-3 mode by default so no
@@ -4178,22 +4221,22 @@ decision 0020 lists them.
    `release-please.yml`, carry SLSA provenance and an SPDX SBOM, and the
    release workflow verifies each before it publishes. Records DV-076 and
    DV-100.
-2. Launcher distribution: `GET /downloads/launcher/<version>/linux-<arch>`,
+3. Launcher distribution: `GET /downloads/launcher/<version>/linux-<arch>`,
    its `SHA256SUMS` and Sigstore bundles, served from
    `/usr/share/infraweave/launcher/` in the server image so an air-gapped
    install uploads nothing. Records DV-077.
-3. Charts: `deploy/helm/infraweave` (`serve` and `scheduler`, decision
+4. Charts: `deploy/helm/infraweave` (`serve` and `scheduler`, decision
    0020's values with `values.schema.json` rejecting unknown keys,
    `publicWorkerPool.enabled`, `migrations.mode`) and
    `deploy/helm/infraweave-workers` (`infraweave launcher`, and P14's
    Kubernetes controller with its CRDs), both at `oci://ghcr.io/weaveplatform/charts/`.
    `deploy/compose/compose.yaml`. `deploy/terraform/modules/<cloud>` for
-   AWS, Google Cloud and Azure with examples, each setting
-   `database.iam_auth` to its cloud's value over TLS and granting each
-   process mode exactly decision 0020's permissions; `deploy/check.sh` in
+   AWS, Google Cloud and Azure with examples, each calling task 1's
+   `server-identity`, setting `database.iam_auth` to its cloud's value over
+   TLS and granting each process mode exactly decision 0020's permissions; `deploy/check.sh` in
    the gate. Features: `deploy/compose.feature`, `deploy/helm.feature`
    (`@kubernetes`, k3s at its latest release). Records DV-075.
-4. Upgrades and recovery: the `upgrade_floor` per stream, so a skipped
+5. Upgrades and recovery: the `upgrade_floor` per stream, so a skipped
    major refuses to migrate and names the version to install first;
    mixed-version operation of N and N-1; the order infrastructure,
    `migrate up`, server process modes, launchers; backup and restore
@@ -4202,6 +4245,17 @@ decision 0020 lists them.
    (Debug and Infrastructure tags).
 
 **Exit criteria**
+- The identity submodules pass `tofu test`; on each of the `aws`, `azure`
+  and `gcp` hosting environments the server reaches the other two clouds
+  with no stored key or client secret, every Entra application it creates
+  is owned by the installation's operator application, every Google
+  service account it creates is in the integration project, and the
+  cloud credential federation proof passes all 27 combinations live with
+  its teardown deleting through the API every stack and integration the
+  run created, each read back as a `404`, before the run's organizations.
+- `deploy/uninstall.feature` passes: `infraweave uninstall --delete`
+  removes every organization through the API and leaves none of the Entra
+  applications and Google service accounts the installation created.
 - `deploy/check.sh` passes, a tracked run finishes on the Compose file and on
   the Helm chart, and the previous release and the candidate serve one
   database together.
