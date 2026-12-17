@@ -102,8 +102,8 @@ func newReads(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 			"their union. The recording directory holds one subdirectory per recording\n" +
 			"job's reads- artifact: reads-unit-<runner label> for unit-linux, unit-darwin\n" +
 			"and unit-windows, reads-local-machine-go-acceptance-packages for\n" +
-			"go-acceptance-packages, and reads-<capability profile or parallel job\n" +
-			"partition ID with - for /> for that ID; any other entry is refused. Every tested\n" +
+			"go-acceptance-packages, and reads-<capability profile or\n" +
+			"parallel job partition ID with - for /> for that ID; any other entry is refused. Every tested\n" +
 			"package of the working tree gets an entry: for each source, what the run\n" +
 			"recorded under it, or with --base main's entry for that source, which a source\n" +
 			"whose tests Go's test cache replayed or that did not run keeps; a recording of\n" +

@@ -29,7 +29,8 @@ type pattern struct {
 	with string
 }
 
-// Redactor replaces the values a suite run must never publish: the account
+// Redactor replaces the values a capability profile run must never
+// publish: the account
 // identifiers of its clouds and the secrets it was handed. The zero value
 // redacts nothing. It is not safe for concurrent changes; a run sets it up
 // before it publishes or prints anything.

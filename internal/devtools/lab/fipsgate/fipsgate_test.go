@@ -215,10 +215,10 @@ func TestUnitAPartitionReceiptRequiresPassedStepsAndKeepsOnlyCounts(t *testing.T
 		}
 	}
 	for name, content := range map[string]string{
-		"no scenario":       "[]",
-		"a stepless case":   `[{"elements":[{"type":"scenario","steps":[]},{"type":"scenario","steps":[{"result":{"status":"passed"}}]}]}]`,
-		"not a report":      "{",
-		"only a background": `[{"elements":[{"type":"background","steps":[{"result":{"status":"passed"}}]}]}]`,
+		"no gherkin feature scenario":         "[]",
+		"a stepless gherkin feature scenario": `[{"elements":[{"type":"scenario","steps":[]},{"type":"scenario","steps":[{"result":{"status":"passed"}}]}]}]`,
+		"not a report":                        "{",
+		"only a background":                   `[{"elements":[{"type":"background","steps":[{"result":{"status":"passed"}}]}]}]`,
 	} {
 		put(t, report, content)
 		if _, err := fipsgate.Record("core", "success", started, root, source, now); !errors.Is(err, fipsgate.ErrGate) {

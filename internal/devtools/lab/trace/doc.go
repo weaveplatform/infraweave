@@ -1,9 +1,8 @@
-// Package trace reads the acceptance suite's progress traces while Go
+// Package trace reads the acceptance harness's progress traces while Go
 // buffers a test's output: Take finds the first eight progress.jsonl
 // files under a directory, in path order, and keeps of each the newest
-// complete JSON object in its last 16 KiB, with only the fields at, event,
-// scenario, uri, step, failed, seconds and exitCode, each a string cut to
-// 240 runes, a number or a boolean. Request bodies, errors, nested values
+// complete JSON object in its last 16 KiB, with only the fields Fields
+// names, each a string cut to 240 runes, a number or a boolean. Request bodies, errors, nested values
 // and a line still being written never reach the output. Watch prints a
 // snapshot as one line, "acceptance progress " and JSON, at once and
 // every 30 seconds.

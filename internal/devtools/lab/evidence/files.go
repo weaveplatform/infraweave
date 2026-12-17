@@ -8,7 +8,8 @@ import (
 	"path/filepath"
 )
 
-// Directory is the subdirectory of a suite run's directory that holds what
+// Directory is the subdirectory of a capability profile run's directory
+// that holds what
 // the run publishes.
 const Directory = "evidence"
 

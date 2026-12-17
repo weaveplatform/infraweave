@@ -28,7 +28,7 @@ var gateTree = map[string]string{
 	".github/actions/unused/action.yml":     "runs:\n  using: composite\n  steps:\n    - run: echo unused\n      shell: bash\n",
 }
 
-// gone removes a file from gateTree in a case's edits.
+// gone removes a file from gateTree in a table entry's edits.
 const gone = "\x00gone"
 
 // gateFiles is the changed paths that are the gate workflow or that it

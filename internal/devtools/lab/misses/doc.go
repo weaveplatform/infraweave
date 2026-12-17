@@ -9,20 +9,21 @@
 // not the pull request's. Every confirmed miss is a bug in the selector,
 // which is fixed in the selector's code. Failed reads a results directory,
 // a subdirectory per job, taking each cucumber report's features with a
-// failed or undefined step, each failing scenario's name and first failed
-// or undefined step (keyword, text and line), and the capability profile,
+// failed or undefined step, each failing gherkin feature scenario's name
+// and first failed or undefined step (keyword, text and line), and the capability profile,
 // parallel job partition and FIPS mode from the job's result.json; Reruns
 // groups them into the runs the base needs.
 //
 // Build reads the pull request's results and the base's reruns and
 // confirms a feature that failed on both only when it failed the same way:
-// a scenario failed on both sides in the same step, and that step is one
-// of the feature's own that ran past setup. A failure in setup came before
-// the scenario's own steps: a Before hook, which godog reports on the first
-// step, or a dependency the scenario's tags name that the Docker daemon
-// would not start, as when a registry refuses the runner's login, which
-// the harness reports, prefixed with the tag, from the step that first
-// uses it, in a Background or the scenario. A feature whose every failure
+// a gherkin feature scenario failed on both sides in the same step, and
+// that step is one of the feature's own that ran past setup. A failure in
+// setup came before the gherkin feature scenario's own steps: a Before
+// hook, which godog reports on the first step, or a dependency the
+// gherkin feature scenario's tags name that the Docker daemon would not start, as
+// when a registry refuses the runner's login, which the harness reports,
+// prefixed with the tag, from the step that first uses it, in a Background
+// or the gherkin feature scenario. A feature whose every failure
 // on either side came in setup is not confirmed, failed in setup; one with
 // no shared step is not confirmed, failed differently on the base. Either
 // is no miss: a runner's outage fails the pull request and its base alike

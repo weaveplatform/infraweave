@@ -22,7 +22,7 @@ func LastActivity(path string) string {
 	if path == "" {
 		return ""
 	}
-	f, err := os.Open(path) //nolint:gosec // the lab reads the log of a command it runs
+	f, err := os.Open(path) //nolint:gosec // infraweave-lab reads the log of a command it runs
 	if err != nil {
 		return ""
 	}

@@ -71,8 +71,8 @@ type Settings struct {
 // head branch.
 const headRefVariable = "GITHUB_HEAD_REF"
 
-// Planner runs the commands a plan reads: git, go and gh. The suite
-// catalog is the embedded one unless Catalog replaces it.
+// Planner runs the commands a plan reads: git, go and gh. The capability
+// profile catalog is the embedded one unless Catalog replaces it.
 type Planner struct {
 	Git     repo.Git
 	Go      graph.Runner
@@ -82,7 +82,8 @@ type Planner struct {
 	Dir string
 }
 
-// Default runs git, go and gh from PATH against the embedded suite files.
+// Default runs git, go and gh from PATH against the embedded capability
+// profile files.
 func Default() Planner {
 	return Planner{Git: repo.Command, Go: graph.Go, GH: selection.Command, Catalog: capabilityprofile.Load, Dir: "."}
 }
@@ -236,7 +237,7 @@ func (pl Planner) planOrRead(ctx context.Context, s Settings, explain string) (*
 func (pl Planner) writeGitHub(w io.Writer, format string, p *Plan) error {
 	catalog, err := pl.Catalog()
 	if err != nil {
-		return fmt.Errorf("suite files: %w", err)
+		return fmt.Errorf("capability profile files: %w", err)
 	}
 	outs, err := p.Outputs(catalog)
 	if err != nil {
@@ -249,7 +250,7 @@ func (pl Planner) writeGitHub(w io.Writer, format string, p *Plan) error {
 }
 
 // Plan plans the change s names. Only a directory outside a repository,
-// unreadable suite files, a bake file whose targets cannot be listed, and
+// unreadable capability profile files, a bake file whose targets cannot be listed, and
 // a versions.json that does not read when a runner image is selected fail
 // it: the images and the runner image matrix are named by those files, so
 // there is nothing to select instead. Whatever else the plan cannot
@@ -284,14 +285,14 @@ func (pl Planner) Plan(ctx context.Context, s Settings) (*Plan, error) {
 // load reads what a plan starts from: the capability profile catalogue,
 // the repository, the bake file's targets, the resolved revisions, the
 // import graph and the features. What it cannot establish is left in the
-// input as the rule that selects everything; only unreadable suite files,
-// a directory outside a repository and a bake file it cannot list fail it.
+// input as the rule that selects everything; only unreadable capability
+// profile files, a directory outside a repository and a bake file it cannot list fail it.
 // It returns the repository and the head commit to diff, or "" for the
 // working tree.
 func (pl Planner) load(ctx context.Context, s Settings) (input, *repo.Repo, string, error) {
 	catalog, err := pl.Catalog()
 	if err != nil {
-		return input{}, nil, "", fmt.Errorf("suite files: %w", err)
+		return input{}, nil, "", fmt.Errorf("capability profile files: %w", err)
 	}
 	r, err := repo.Open(ctx, pl.Git, pl.Dir)
 	if err != nil {
@@ -442,15 +443,16 @@ func (pl Planner) loadMaps(ctx context.Context, r *repo.Repo, s Settings, in *in
 	in.maps = m
 }
 
-// checkTags parses every suite's tag expression, so a suite that cannot
-// say which scenarios it runs selects everything rather than nothing.
+// checkTags parses every capability profile's tag expression, so one that
+// cannot say which gherkin feature scenarios it runs selects everything
+// rather than nothing.
 func checkTags(c *capabilityprofile.Catalog) error {
 	for _, s := range c.Definitions() {
 		if s.GherkinTagExpression == "" {
 			continue
 		}
 		if _, err := tagexpressions.Parse(s.GherkinTagExpression); err != nil {
-			return fmt.Errorf("%w: suite %s tags %q: %w", errFeatures, s.ID(), s.GherkinTagExpression, err)
+			return fmt.Errorf("%w: capability profile %s tags %q: %w", errFeatures, s.ID(), s.GherkinTagExpression, err)
 		}
 	}
 	return nil

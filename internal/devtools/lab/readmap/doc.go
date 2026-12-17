@@ -23,8 +23,8 @@
 // # Input and output
 //
 // maps reads reads the recording directory and main's read map under
-// --base, and the catalogue's capability profile and parallel job
-// partition IDs, which name the recording jobs, through the Repository; maps fetch the artifact and maps landed the run listings through
+// --base, and the catalogue's capability profile and
+// parallel job partition IDs, which name the recording jobs, through the Repository; maps fetch the artifact and maps landed the run listings through
 // the Repository, and maps publish the maps directory. Each but landed
 // writes --output, readable by its owner alone; landed appends its outputs
 // to it. The tested packages, the fetched read map and the landed run

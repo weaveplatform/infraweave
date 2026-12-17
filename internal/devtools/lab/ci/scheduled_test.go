@@ -59,7 +59,7 @@ func TestUnitNightlyJobsRunOnlyWhenWhatTheyCoverChangedSinceTheirLastPass(t *tes
 	stress := decides(nightly, "stress=true", "17 5 * * 6")
 	partitions := matrixValues(&nightly.Job("stress").Matrix, "parallelJobPartition")
 	if len(partitions) == 0 || !strings.Contains(stress, "--parallel-job-partitions "+strings.Join(partitions, ",")+" ") {
-		t.Errorf("stress's change check does not cover its partitions %v: %q", partitions, stress)
+		t.Errorf("stress's change check does not cover its parallel job partitions %v: %q", partitions, stress)
 	}
 	outputs := nightly.Job("changed").Outputs
 	for job, dispatch := range map[string]string{"postgres-next": "!inputs.stress", "stress": "inputs.stress"} {
@@ -139,7 +139,7 @@ func TestUnitStressRunsTheWorkerPartitions(t *testing.T) {
 		t.Errorf("stress job is named %q", name)
 	}
 	if !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want))) {
-		t.Errorf("stress runs partitions %v, not the workers' %v", got, want)
+		t.Errorf("stress runs parallel job partitions %v, not the workers' %v", got, want)
 	}
 }
 
@@ -170,8 +170,9 @@ func TestUnitVendorsUpstreamRunsOnlyWhenAReleaseIndexChanged(t *testing.T) {
 	}
 }
 
-// legs are an include matrix's entries as <capability profile>/<parallel
-// job partition>, the partition empty for a profile that has none.
+// legs are an include matrix's entries as
+// <capability profile>/<parallel job partition>, the parallel job partition
+// empty for a profile that has none.
 func legs(m *yaml.Node) []string {
 	var out []string
 	for i := 0; i+1 < len(m.Content); i += 2 {

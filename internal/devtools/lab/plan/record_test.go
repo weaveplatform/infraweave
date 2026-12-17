@@ -64,7 +64,7 @@ func TestUnitPlanDiffsFromTheMergeBaseWhenItsLandedRunRecordedIt(t *testing.T) {
 // A merge-base no run recorded leaves the plan at the nearest recorded
 // ancestor A, so it also selects what B changed, exactly as a plan from A
 // does, and says why. Each way a commit lands without a record is one
-// case: a direct push, a pull request merged behind main, whose run
+// table entry: a direct push, a pull request merged behind main, whose run
 // tested another tree, and one merged with a run that did not succeed.
 func TestUnitPlanDiffsFromTheNearestRecordWhenNoRunTestedTheMergeBase(t *testing.T) {
 	t.Parallel()
