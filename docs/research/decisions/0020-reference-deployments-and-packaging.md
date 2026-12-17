@@ -538,15 +538,22 @@ role, an AKS workload identity or a GKE service account, with its
 `cross-cloud-role` where it reaches AWS from elsewhere, and passes it as
 `launcher_identity`.
 
-**Uninstall.** `infraweave uninstall` reads only `cloud.azure` and
-`cloud.gcp`, never the database, so it works after the database is gone.
-It lists every Entra application the operator application owns and every
-service account of `cloud.gcp.project` whose ID starts `iw-`, each with
-its display name, and with `--delete` deletes each one, then lists what it
-deleted. A `404` counts as deleted; one it cannot delete is named and
-makes it exit non-zero. It runs after the server process modes have
-stopped, so no new integration appears behind it, and before the modules
-are destroyed, which then removes the operator application, the
+**Uninstall.** `infraweave uninstall --delete` removes an installation's
+data through the server's API, with the calls that already delete one
+thing at a time, organization by organization: it deletes the
+organization's stacks, each of which deletes the stack's Google Cloud
+service account in the same call; then its Azure, Google Cloud and AWS
+integrations, the Azure one deleting its Entra application first and
+staying, so the call can be retried, when Microsoft Graph refuses; it reads
+each deletion back as a `404`, and deletes the organization last, reading
+it back as a `404`. The organization's purge then finds no cloud principal
+left. Last, it lists the Entra applications the operator application still
+owns and the service accounts of `cloud.gcp.project` whose ID starts
+`iw-`, which only a failed call leaves, and deletes them with the cloud
+calls the API's deletions make. Without `--delete` it lists what it would
+delete. One thing it cannot delete is named and makes it exit non-zero. It
+runs while the server serves, before the process modes stop and the
+modules are destroyed, which then removes the operator application, the
 integration project and the process identities. It says that the
 installation created no AWS principal, that Entra keeps a deleted
 application restorable for 30 days, and that each customer tenant keeps
@@ -667,9 +674,11 @@ another owner's survival. k3s success cannot stand in for managed-cloud proof.
   condition on the account name cannot limit `iam.serviceAccounts.create`,
   which is authorized on the project, so only a project of its own bounds
   what the server's Service Account Admin and Token Creator reach.
-- **Uninstall from the clouds, not from the database.** The owner and the
-  project already define the set, so the command needs no database, and
-  an installation whose database is lost can still be removed completely.
+- **Uninstall through the API's own deletions.** Each deletion the API
+  serves already removes its cloud principal in the same call, so the
+  command, like the cloud runs' teardown, runs those calls in sequence and
+  adds no second way to delete a principal; the owner and the project then
+  find what a failed call left.
 - **No Spacelift precedent for cross-cloud server identities.**
   Self-hosted Spacelift integrates with AWS only
   ([26 section 2.3](../reference/26-scope-and-tiers.md#23-self-hosted)) and
@@ -733,13 +742,17 @@ another owner's survival. k3s success cannot stand in for managed-cloud proof.
     `integration-project` grants Service Account Admin and Token Creator in
     the integration project and nowhere else.
 - `test/acceptance/features/deploy/uninstall.feature` (`@postgres`): against
-  the Entra ID and Google Cloud fakes, `infraweave uninstall` lists exactly
-  the applications and accounts the installation created, none of another
-  installation's, and with `--delete` leaves none.
+  the Entra ID and Google Cloud fakes, `infraweave uninstall --delete`
+  deletes each organization's stacks, integrations and the organization
+  through the API, each read back as a `404`, and leaves none of the
+  applications and accounts the installation created and every one of
+  another installation's; a Microsoft Graph refusal keeps its integration
+  and the command exits non-zero naming it.
 - The cloud credential federation proof's 27 combinations pass live on each
   hosting environment ([0016](0016-testing-and-acceptance.md)), with the
-  lab's hosting roots calling these submodules, and its cleanup reads back
-  absent every application and account the run's integrations created.
+  lab's hosting roots calling these submodules, and its teardown deletes
+  through the API every stack and integration the run created, each read
+  back as a `404`, before it deletes the run's organizations.
 - `test/acceptance/features/deploy/compose.feature` (`@postgres`): the
   compose file starts, a launcher downloads and verifies its binary from
   the server, and a tracked run finishes on it.

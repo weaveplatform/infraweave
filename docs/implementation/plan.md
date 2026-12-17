@@ -4199,9 +4199,10 @@ installable and upgradable, as decision 0020 lists them.
      `azure` for a server hosted on Azure;
    - the dedicated Google Cloud integration project, documented as
      required wherever `cloud.gcp.project` is;
-   - `infraweave uninstall`, which lists, and with `--delete` deletes,
-     every Entra application and Google service account the installation
-     created;
+   - `infraweave uninstall`, which deletes through the API each
+     organization's stacks and integrations and then the organization, and
+     then any Entra application or Google service account the installation
+     created that a failed call left;
    - `deploy/terraform/examples/<cloud>/worker-pool-launcher-identity`
      around P14's worker modules;
    - the lab's hosting roots and one-time roots calling these modules, and
@@ -4250,9 +4251,11 @@ installable and upgradable, as decision 0020 lists them.
   is owned by the installation's operator application, every Google
   service account it creates is in the integration project, and the
   cloud credential federation proof passes all 27 combinations live with
-  its cleanup reading every created principal back absent.
-- `deploy/uninstall.feature` passes: `infraweave uninstall` lists exactly
-  what the installation created and `--delete` leaves none of it.
+  its teardown deleting through the API every stack and integration the
+  run created, each read back as a `404`, before the run's organizations.
+- `deploy/uninstall.feature` passes: `infraweave uninstall --delete`
+  removes every organization through the API and leaves none of the Entra
+  applications and Google service accounts the installation created.
 - `deploy/check.sh` passes, a tracked run finishes on the Compose file and on
   the Helm chart, and the previous release and the candidate serve one
   database together.
