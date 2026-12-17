@@ -575,7 +575,7 @@ func TestUnitUnknownOrRemainingResourcesAreNeverReportedAbsent(t *testing.T) {
 func TestUnitBorrowedInventoryIsNeverDestroyedOrCounted(t *testing.T) {
 	r := newTeardownRun(t)
 	r.up(t)
-	zone := fake.Record{Kind: "zone", ID: "zones/lab", Labels: map[string]string{fake.OwnerLabel: "iw-lab-another"}}
+	zone := fake.Record{Kind: "zone", ID: "zones/other", Labels: map[string]string{fake.OwnerLabel: "iw-lab-another"}}
 	if err := r.clouds["azure"].Put(zone); err != nil {
 		t.Fatal(err)
 	}
@@ -852,7 +852,7 @@ func TestUnitAnAddedStageWithoutARootFailsItsCloud(t *testing.T) {
 	}
 }
 
-// repository is a journalled repository entry of the lab organization.
+// repository is a journalled repository entry of the run's GitHub organization.
 func repository(owner, id string) map[string]any {
 	return map[string]any{"kind": KindGitHubRepository, "id": id, "scope": "global", "owned": true, "owner": owner, "lifecycle": "deployment"}
 }

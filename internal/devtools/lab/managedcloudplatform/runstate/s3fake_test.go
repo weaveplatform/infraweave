@@ -18,9 +18,9 @@ import (
 )
 
 const (
-	bucket  = "iw-lab-run-state-fixture"
+	bucket  = "iw-planted-run-state-fixture"
 	region  = "eu-north-1"
-	role    = "arn:aws:iam::123456789012:role/infraweave-lab-run-state"
+	role    = "arn:aws:iam::123456789012:role/infraweave-planted-run-state"
 	webRole = "arn:aws:iam::123456789012:role/infraweave-lab-ci"
 	owner   = "iw-lab-0123456789abcdef0123456789abcdef"
 	other   = "iw-lab-fedcba9876543210fedcba9876543210"

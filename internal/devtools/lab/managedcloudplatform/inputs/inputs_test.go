@@ -30,7 +30,7 @@ const (
 var keys = []provider.Key{
 	{Name: "account_id", Pattern: regexp.MustCompile(`^[0-9]{12}$`)},
 	{Name: "region", Pattern: regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-[0-9]$`)},
-	{Name: "partition", Pattern: regexp.MustCompile(`^[a-z-]+$`), Optional: true},
+	{Name: "tier", Pattern: regexp.MustCompile(`^[a-z-]+$`), Optional: true},
 }
 
 // fixture returns testdata/hosting.json decoded, with its setup naming an
@@ -201,7 +201,7 @@ func TestUnitReadRefusesTheWrongKeys(t *testing.T) {
 		"bad zone":            {func(v map[string]any) { obj(v, "hosting")["zone_name"] = "Not A Zone" }, "hosting names no DNS zone"},
 	})
 	v := fixture(t)
-	obj(v, "cloud")["partition"] = "lab"
+	obj(v, "cloud")["tier"] = "standard"
 	if _, err := parse(t, v, true); err != nil {
 		t.Errorf("an optional identifier: %v", err)
 	}
@@ -227,8 +227,8 @@ func TestUnitReadRefusesReservedVariables(t *testing.T) {
 
 func TestUnitReadRefusesANameInCreateMode(t *testing.T) {
 	refuses(t, true, cases{
-		"cluster":    {func(v map[string]any) { obj(v, "cluster", "cluster")["name"] = "iw-workers-lab" }, "cluster.cluster.name is derived"},
-		"deployment": {func(v map[string]any) { obj(v, "deployment", "cluster")["name"] = "iw-workers-lab" }, "deployment.cluster.name is derived"},
+		"cluster":    {func(v map[string]any) { obj(v, "cluster", "cluster")["name"] = "iw-workers-run" }, "cluster.cluster.name is derived"},
+		"deployment": {func(v map[string]any) { obj(v, "deployment", "cluster")["name"] = "iw-workers-run" }, "deployment.cluster.name is derived"},
 		"id":         {func(v map[string]any) { obj(v, "deployment", "cluster")["existing_id"] = "arn" }, "existing_id is for existing mode"},
 		"mode":       {func(v map[string]any) { obj(v, "deployment", "cluster")["mode"] = "adopt" }, "create or existing"},
 		"no cluster": {func(v map[string]any) { delete(obj(v, "deployment"), "cluster") }, "deployment.cluster is missing"},
@@ -240,7 +240,7 @@ func TestUnitReadRequiresNameAndIDInExistingMode(t *testing.T) {
 	existing := func(v map[string]any) {
 		for _, stage := range []string{"cluster", "deployment"} {
 			c := obj(v, stage, "cluster")
-			c["mode"], c["name"], c["existing_id"] = "existing", "iw-workers-lab", "arn:fixture:cluster/iw-workers-lab"
+			c["mode"], c["name"], c["existing_id"] = "existing", "iw-workers-run", "arn:fixture:cluster/iw-workers-run"
 		}
 	}
 	refuses(t, true, cases{
@@ -255,7 +255,7 @@ func TestUnitReadRequiresNameAndIDInExistingMode(t *testing.T) {
 	v := fixture(t)
 	existing(v)
 	c, err := parse(t, v, true)
-	if err != nil || c.ClusterName(owner, "iw-workers-") != "iw-workers-lab" || !c.Existing() {
+	if err != nil || c.ClusterName(owner, "iw-workers-") != "iw-workers-run" || !c.Existing() {
 		t.Errorf("an existing cluster: %v, %v", c.ClusterName(owner, "iw-workers-"), err)
 	}
 }
@@ -263,7 +263,7 @@ func TestUnitReadRequiresNameAndIDInExistingMode(t *testing.T) {
 func TestUnitReadRefusesAccountOrSpaceOnAManagedPool(t *testing.T) {
 	refuses(t, true, cases{
 		"account":   {func(v map[string]any) { pool(v, 0)["account"] = "01JACC0VNTS000000000000000" }, "a Managed pool may not set account"},
-		"space":     {func(v map[string]any) { pool(v, 0)["space"] = "lab" }, "a Managed pool may not set space"},
+		"space":     {func(v map[string]any) { pool(v, 0)["space"] = "run-space" }, "a Managed pool may not set space"},
 		"capacity":  {func(v map[string]any) { pool(v, 0)["capacity"] = 0 }, "pools[0].capacity must be a whole number of at least 1"},
 		"fraction":  {func(v map[string]any) { pool(v, 0)["capacity"] = 1.5 }, "pools[0].capacity"},
 		"unbounded": {func(v map[string]any) { delete(pool(v, 1), "capacity") }, "pools[1].capacity"},
@@ -275,7 +275,7 @@ func TestUnitReadRefusesAccountOrSpaceOnAManagedPool(t *testing.T) {
 	})
 	v := fixture(t)
 	p := pool(v, 1)
-	p["mode"], p["account"], p["space"] = "Existing", "01JACC0VNTS000000000000000", "lab"
+	p["mode"], p["account"], p["space"] = "Existing", "01JACC0VNTS000000000000000", "run-space"
 	c, err := parse(t, v, true)
 	if err != nil || c.PoolCapacity() != 3 || c.Pools[1] != (inputs.Pool{Name: "public", Mode: "Existing", Capacity: 2}) {
 		t.Errorf("an Existing pool with its account and space: %+v, %v", c.Pools, err)
@@ -327,10 +327,10 @@ func TestUnitClusterAndDomainNamesDeriveFromTheOwner(t *testing.T) {
 		t.Errorf("ClusterName = %q", got)
 	}
 	zone, err := c.Zone()
-	if err != nil || zone != "lab.example.test" {
+	if err != nil || zone != "zone.example.test" {
 		t.Fatalf("Zone = %q, %v", zone, err)
 	}
-	if got := inputs.DomainName(owner, zone+"."); got != shortID+".lab.example.test" {
+	if got := inputs.DomainName(owner, zone+"."); got != shortID+".zone.example.test" {
 		t.Errorf("DomainName = %q", got)
 	}
 	if _, ok := c.Hosting["zone_name"]; ok || c.Hosting["route53_zone_id"] == nil {
@@ -338,9 +338,9 @@ func TestUnitClusterAndDomainNamesDeriveFromTheOwner(t *testing.T) {
 	}
 	v := fixture(t)
 	delete(obj(v, "hosting"), "zone_name")
-	obj(v, "hosting")["dns_zone"] = map[string]any{"name": "lab.example.test", "resource_group_name": "dns"}
+	obj(v, "hosting")["dns_zone"] = map[string]any{"name": "zone.example.test", "resource_group_name": "dns"}
 	c, err = parse(t, v, true)
-	if zone, zerr := c.Zone(); err != nil || zerr != nil || zone != "lab.example.test" || c.Hosting["dns_zone"] == nil {
+	if zone, zerr := c.Zone(); err != nil || zerr != nil || zone != "zone.example.test" || c.Hosting["dns_zone"] == nil {
 		t.Errorf("a zone object: %q, %v, %v", zone, err, zerr)
 	}
 }

@@ -46,7 +46,7 @@ const (
 	EnvGitLabToken = "LAB_GITLAB_TOKEN" //nolint:gosec // a variable's name
 )
 
-// GitLabAPI is gitlab.com, where the lab group lives.
+// GitLabAPI is gitlab.com, where the run's GitLab group lives.
 const GitLabAPI = "https://gitlab.com"
 
 // prerequisiteBound bounds one prerequisite's requests.
@@ -64,11 +64,11 @@ func Registered() map[string]Prerequisite {
 
 // app names the App in every problem: its ID, its organization and its
 // hook URL are the run's private values.
-const app = "the lab GitHub App of the run's hosting environment"
+const app = "the GitHub App of the run's hosting environment"
 
-// GitHubApp is the hosting environment's lab GitHub App, through which a
-// cloud run clones its source repository: set up, installed on the lab
-// organization for every repository, and parked.
+// GitHubApp is the hosting environment's GitHub App, through which a
+// cloud run clones its source repository: set up, installed on the
+// GitHub organization for every repository, and parked.
 type GitHubApp struct {
 	// Hooks builds the App's client; nil is githubapp.NewAppHooks.
 	Hooks githubapp.Hooks
@@ -76,7 +76,7 @@ type GitHubApp struct {
 
 // Check checks, stopping at the first problem: every variable the hosted
 // github provider reads is set and the App's setup is consistent; the App
-// is installed on the lab organization for all its repositories; and its
+// is installed on the GitHub organization for all its repositories; and its
 // webhook is parked, so no run holds its lease.
 func (g GitHubApp) Check(ctx context.Context, getenv func(string) string) error {
 	for _, p := range (github.Provider{}).Spec().Prerequisites {
@@ -104,7 +104,7 @@ func (g GitHubApp) Check(ctx context.Context, getenv func(string) string) error 
 	case err != nil:
 		return fmt.Errorf("%w: %s: %w", ErrPrerequisite, app, err)
 	case !found:
-		return fmt.Errorf("%w: %s is not installed on the lab organization %s names", ErrPrerequisite, app, github.EnvOrganization)
+		return fmt.Errorf("%w: %s is not installed on the GitHub organization %s names", ErrPrerequisite, app, github.EnvOrganization)
 	case selection != "all":
 		return fmt.Errorf("%w: %s is installed on selected repositories only, so a new run repository would be unreachable",
 			ErrPrerequisite, app)
@@ -119,7 +119,7 @@ func (g GitHubApp) Check(ctx context.Context, getenv func(string) string) error 
 	return nil
 }
 
-// GitLabToken is the token of the lab group on gitlab.com.
+// GitLabToken is the token of the run's group on gitlab.com.
 type GitLabToken struct {
 	// API is GitLab's base URL; empty is GitLabAPI.
 	API string

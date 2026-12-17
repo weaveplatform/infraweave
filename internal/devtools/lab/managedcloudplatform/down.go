@@ -142,7 +142,7 @@ func (p *Platform) Down(ctx context.Context, r testinfrastructure.Run) (journal.
 // DownWith removes everything the run in r.Directory owns and reads it
 // back, within one deadline of the journal's cleanup bound, in this
 // order: the test GitHub App's webhook, parked from every cleanup journal
-// a scenario left in the run directory; the stages of roles outside the
+// a gherkin feature scenario left in the run directory; the stages of roles outside the
 // four the hosting and worker stages apply, the run-sources stage among
 // them, last applied first; each worker pool cloud, at most the bound's
 // parallelism at once, its pool deployment, setup and cluster and then
@@ -687,7 +687,7 @@ func readSecrets(directory string) (Secrets, error) {
 }
 
 // restoreAppHooks parks the test GitHub App's webhook from the cleanup
-// journals a scenario left in the run directory, recording a failure
+// journals a gherkin feature scenario left in the run directory, recording a failure
 // under the hosting cloud. It runs before any destroy: a webhook left
 // leased fails the next run's preflight on the same hosting environment.
 func (t *teardown) restoreAppHooks(ctx context.Context) error {

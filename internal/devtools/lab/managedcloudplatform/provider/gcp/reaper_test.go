@@ -110,9 +110,9 @@ func TestUnitLabResourcesAttributesUnlabelledKindsThroughTheOwnersDerivedNames(t
 			{"name": "projects/" + project + "/roles/infraweavePlatform_00000000"},
 		}),
 		say("record-sets list", []map[string]string{
-			{"name": "app." + short(ownerA) + ".lab.example.", "type": "A"},
-			{"name": "app." + short(ownerA) + ".lab.example.", "type": "NS"},
-			{"name": "app.other.lab.example.", "type": "A"},
+			{"name": "app." + short(ownerA) + ".zone.example.", "type": "A"},
+			{"name": "app." + short(ownerA) + ".zone.example.", "type": "NS"},
+			{"name": "app.other.zone.example.", "type": "A"},
 		}),
 	)
 	got, err := p.LabResources(t.Context(), zoned)
@@ -130,7 +130,7 @@ func TestUnitLabResourcesAttributesUnlabelledKindsThroughTheOwnersDerivedNames(t
 		"compute:network " + cluster, "compute:network " + platform, "service-networking-connection " + platform,
 		"compute:subnetwork " + cluster, "compute:router " + cluster,
 		"service-account " + platform + "@" + project + ".iam.gserviceaccount.com",
-		"custom-role infraweavePlatform_" + short(ownerA)[:8], "dns-record app." + short(ownerA) + ".lab.example.",
+		"custom-role infraweavePlatform_" + short(ownerA)[:8], "dns-record app." + short(ownerA) + ".zone.example.",
 		"workload-identity-pool iwfed-" + short(ownerA),
 	} {
 		if !have[w] {
@@ -236,7 +236,7 @@ func TestUnitDeleteRunsEachKindsCommand(t *testing.T) {
 		{"secret", gid("secretmanager.googleapis.com", "secrets/Config_1"), "secrets delete Config_1"},
 		{"artifact-registry-repository", gid("artifactregistry.googleapis.com", "locations/"+where+"/repositories/ghcr"), "artifacts repositories delete ghcr --location " + where},
 		{"bucket", "//storage.googleapis.com/" + project + "-iw-" + short(ownerA)[:8], "storage rm --recursive gs://" + project + "-iw-" + short(ownerA)[:8]},
-		{"dns-record", "A/app." + short(ownerA) + ".lab.example.", "dns record-sets delete app." + short(ownerA) + ".lab.example. --type A --zone " + zone},
+		{"dns-record", "A/app." + short(ownerA) + ".zone.example.", "dns record-sets delete app." + short(ownerA) + ".zone.example. --type A --zone " + zone},
 		{"compute:router", "projects/" + project + "/regions/" + where + "/routers/" + cluster, "compute routers delete " + cluster + " --region " + where},
 		{"compute:subnetwork", "projects/" + project + "/regions/" + where + "/subnetworks/" + cluster, "compute networks subnets delete " + cluster + " --region " + where},
 		{"compute:network", "projects/" + project + "/global/networks/" + cluster, "compute networks delete " + cluster},
@@ -248,7 +248,7 @@ func TestUnitDeleteRunsEachKindsCommand(t *testing.T) {
 		{"custom-role", "projects/" + project + "/roles/infraweavePlatform_" + short(ownerA)[:8], "iam roles delete infraweavePlatform_" + short(ownerA)[:8]},
 	}
 	if len(cases) != len(gcp.New(provider.CLI{}).DeletionOrder()) {
-		t.Fatalf("%d cases for %d kinds", len(cases), len(gcp.New(provider.CLI{}).DeletionOrder()))
+		t.Fatalf("%d table entries for %d kinds", len(cases), len(gcp.New(provider.CLI{}).DeletionOrder()))
 	}
 	for _, c := range cases {
 		p, rec := adapter(t,
@@ -355,7 +355,7 @@ func TestUnitDeleteOfAServiceAccountRequiresTheOwnersMark(t *testing.T) {
 		t.Errorf("Delete of an absent account = %v after %v", err, rec.Commands())
 	}
 	for _, bad := range []string{
-		"projects/" + project + "/serviceAccounts/x@other-lab-project.iam.gserviceaccount.com",
+		"projects/" + project + "/serviceAccounts/x@other-main-project.iam.gserviceaccount.com",
 		"projects/" + project + "/serviceAccounts/not-an-email", "projects/other/serviceAccounts/" + email,
 	} {
 		p, rec := adapter(t)
@@ -378,8 +378,8 @@ func TestUnitDeleteRefusesWhatItCannotAttributeToTheProjectAndOwner(t *testing.T
 		{Kind: "service-networking-connection", ID: "projects/" + project + "/global/networks/default", Owner: ownerA},
 		{Kind: "custom-role", ID: "projects/" + project + "/roles/infraweavePlatform_" + short(ownerB)[:8], Owner: ownerA},
 		{Kind: "custom-role", ID: "projects/other/roles/infraweavePlatform_" + short(ownerA)[:8], Owner: ownerA},
-		{Kind: "dns-record", ID: "A/app.other.lab.example.", Owner: ownerA},
-		{Kind: "dns-record", ID: "NS/app." + short(ownerA) + ".lab.example.", Owner: ownerA},
+		{Kind: "dns-record", ID: "A/app.other.zone.example.", Owner: ownerA},
+		{Kind: "dns-record", ID: "NS/app." + short(ownerA) + ".zone.example.", Owner: ownerA},
 		{Kind: "dns-record", ID: "A-app", Owner: ownerA},
 		{Kind: "bucket", ID: "//storage.googleapis.com/-bad", Owner: ownerA},
 		{Kind: "bucket", ID: "gs://name", Owner: ownerA},
@@ -399,7 +399,7 @@ func TestUnitDeleteRefusesWhatItCannotAttributeToTheProjectAndOwner(t *testing.T
 		}
 	}
 	p, _ := adapter(t)
-	r := provider.Resource{Kind: "dns-record", ID: "A/app." + short(ownerA) + ".lab.example.", Owner: ownerA}
+	r := provider.Resource{Kind: "dns-record", ID: "A/app." + short(ownerA) + ".zone.example.", Owner: ownerA}
 	if err := p.Delete(t.Context(), ids, r); !errors.Is(err, gcp.ErrRefused) {
 		t.Errorf("Delete of a record without a DNS zone = %v", err)
 	}

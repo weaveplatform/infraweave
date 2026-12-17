@@ -119,14 +119,14 @@ func TestUnitLabResourcesListsEveryOwnerAndPages(t *testing.T) {
 			map[string]string{"RoleName": "iwlab-vanished", "Arn": "arn:aws:iam::210987654321:role/infraweave-workers/iwlab-vanished"},
 		}}),
 		answer("iam list-role-tags --role-name iwlab-task", map[string]any{"Tags": []map[string]string{{"Key": journal.OwnerLabel, "Value": reapOwner}}}),
-		answer("iam list-role-tags --role-name iwlab-untagged", map[string]any{"Tags": []map[string]string{{"Key": "team", "Value": "lab"}}}),
+		answer("iam list-role-tags --role-name iwlab-untagged", map[string]any{"Tags": []map[string]string{{"Key": "team", "Value": "builds"}}}),
 		refuse("iam list-role-tags --role-name iwlab-vanished", "An error occurred (NoSuchEntity)"),
 		answer("iam list-open-id-connect-providers", map[string]any{"OpenIDConnectProviderList": []any{
-			map[string]string{"Arn": "arn:aws:iam::210987654321:oidc-provider/fed.lab.example.com"},
+			map[string]string{"Arn": "arn:aws:iam::210987654321:oidc-provider/fed.zone.example.com"},
 			map[string]string{"Arn": "arn:aws:iam::210987654321:oidc-provider/token.actions.githubusercontent.com"},
 			map[string]string{"Arn": "arn:aws:iam::210987654321:oidc-provider/vanished.example.com"},
 		}}),
-		answer("iam list-open-id-connect-provider-tags --open-id-connect-provider-arn arn:aws:iam::210987654321:oidc-provider/fed.lab.example.com",
+		answer("iam list-open-id-connect-provider-tags --open-id-connect-provider-arn arn:aws:iam::210987654321:oidc-provider/fed.zone.example.com",
 			map[string]any{"Tags": []map[string]string{{"Key": journal.OwnerLabel, "Value": other}}}),
 		answer("iam list-open-id-connect-provider-tags --open-id-connect-provider-arn arn:aws:iam::210987654321:oidc-provider/token.actions", map[string]any{"Tags": []any{}}),
 		refuse("iam list-open-id-connect-provider-tags --open-id-connect-provider-arn arn:aws:iam::210987654321:oidc-provider/vanished", "An error occurred (NoSuchEntity)"),
@@ -143,7 +143,7 @@ func TestUnitLabResourcesListsEveryOwnerAndPages(t *testing.T) {
 		{Kind: "kms:key", ID: arn("kms", "key/1234"), Scope: "eu-west-1", Owner: other},
 		{Kind: "ec2:vpc", ID: arn("ec2", "vpc/vpc-2"), Scope: "eu-west-1", Owner: other},
 		{Kind: "iam:role", ID: "arn:aws:iam::210987654321:role/infraweave-workers/iwlab-task", Scope: "global", Owner: reapOwner},
-		{Kind: "iam:oidc-provider", ID: "arn:aws:iam::210987654321:oidc-provider/fed.lab.example.com", Scope: "global", Owner: other},
+		{Kind: "iam:oidc-provider", ID: "arn:aws:iam::210987654321:oidc-provider/fed.zone.example.com", Scope: "global", Owner: other},
 		{Kind: aws.KindRolePolicy, ID: aws.ServerRole + ":" + reapOwner, Scope: "global", Owner: reapOwner},
 	}
 	if !slices.Equal(got, want) {
@@ -238,10 +238,10 @@ func TestUnitDeletionOrderIsTheFixedOrderOfEveryKind(t *testing.T) {
 }
 
 func TestUnitDeleteRunsEachKindsCommands(t *testing.T) {
-	record := zoneID + "/" + short(reapOwner) + ".lab.example.com/A"
+	record := zoneID + "/" + short(reapOwner) + ".zone.example.com/A"
 	change := `{"ChangeBatch":{"Changes":[{"Action":"DELETE","ResourceRecordSet":{"Name":"` + short(
 		reapOwner,
-	) + `.lab.example.com.","Type":"A","TTL":60,"ResourceRecords":[{"Value":"192.0.2.1"}]}}]},"HostedZoneId":"` + zoneID + `"}`
+	) + `.zone.example.com.","Type":"A","TTL":60,"ResourceRecords":[{"Value":"192.0.2.1"}]}}]},"HostedZoneId":"` + zoneID + `"}`
 	tests := []struct {
 		kind, id string
 		want     []string
@@ -331,8 +331,8 @@ func TestUnitDeleteRunsEachKindsCommands(t *testing.T) {
 		},
 		{
 			"iam:oidc-provider",
-			"arn:aws:iam::210987654321:oidc-provider/fed.lab.example.com",
-			[]string{"iam delete-open-id-connect-provider --open-id-connect-provider-arn arn:aws:iam::210987654321:oidc-provider/fed.lab.example.com"},
+			"arn:aws:iam::210987654321:oidc-provider/fed.zone.example.com",
+			[]string{"iam delete-open-id-connect-provider --open-id-connect-provider-arn arn:aws:iam::210987654321:oidc-provider/fed.zone.example.com"},
 		},
 		{
 			"ssm:parameter",
@@ -363,7 +363,7 @@ func TestUnitDeleteRunsEachKindsCommands(t *testing.T) {
 	}
 	for _, kind := range aws.New(provider.CLI{}, "").DeletionOrder() {
 		if !covered[kind] {
-			t.Errorf("no case runs the commands of %s", kind)
+			t.Errorf("no table entry runs the commands of %s", kind)
 		}
 	}
 }
@@ -446,7 +446,7 @@ func TestUnitDeleteRevokesSecurityGroupRulesBeforeTheGroup(t *testing.T) {
 }
 
 func TestUnitDeleteTreatsNotFoundAsDone(t *testing.T) {
-	record := zoneID + "/" + short(reapOwner) + ".lab.example.com/A"
+	record := zoneID + "/" + short(reapOwner) + ".zone.example.com/A"
 	ids := map[string]string{
 		"eks:cluster": arn("eks", "cluster/iwlab-x"), "ecs:service": arn("ecs", "service/iwlab-x/dex"), "ecs:cluster": arn("ecs", "cluster/iwlab-x"),
 		"ecs:task-definition":                arn("ecs", "task-definition/iwlab-idp:1"),
@@ -462,7 +462,7 @@ func TestUnitDeleteTreatsNotFoundAsDone(t *testing.T) {
 		"secretsmanager:secret": arn("secretsmanager", "secret:iwlab-db-AbCdEf"), "logs:log-group": arn("logs", "log-group:/iwlab/server:*"),
 		"acm:certificate": arn("acm", "certificate/c-1"), "kms:key": arn("kms", "key/1234"), "s3:bucket": "arn:aws:s3:::iwlab-objects",
 		"iam:role": "arn:aws:iam::210987654321:role/infraweave-workers/iwlab-task", "route53:record": record,
-		"iam:oidc-provider": "arn:aws:iam::210987654321:oidc-provider/fed.lab.example.com",
+		"iam:oidc-provider": "arn:aws:iam::210987654321:oidc-provider/fed.zone.example.com",
 		"ssm:parameter":     arn("ssm", "parameter/"+reapOwner+"/federation/token"),
 	}
 	for kind, id := range ids {
@@ -553,7 +553,7 @@ func TestUnitDeleteOfARecordRequiresTheOwnersName(t *testing.T) {
 		return provider.Resource{Kind: "route53:record", ID: zone + "/" + name + "/A", Scope: "global", Owner: reapOwner}
 	}
 	t.Run("the owner's domain and its subdomains", func(t *testing.T) {
-		for _, name := range []string{owner + ".lab.example.com", owner + ".lab.example.com.", "_x1." + owner + ".lab.example.com.", strings.ToUpper(owner) + ".lab.example.com"} {
+		for _, name := range []string{owner + ".zone.example.com", owner + ".zone.example.com.", "_x1." + owner + ".zone.example.com.", strings.ToUpper(owner) + ".zone.example.com"} {
 			p, rec := reaper(t, answer("list-resource-record-sets", map[string]any{"ResourceRecordSets": []any{
 				map[string]any{"Name": strings.ToLower(name), "Type": "A", "TTL": 60},
 			}}), providertest.Rule{CLI: "aws", Match: []string{"change-resource-record-sets"}})
@@ -568,13 +568,13 @@ func TestUnitDeleteOfARecordRequiresTheOwnersName(t *testing.T) {
 	t.Run("a name that is not the owner's", func(t *testing.T) {
 		other := short("iw-lab-fedcba9876543210")
 		for _, r := range []provider.Resource{
-			record(zoneID, other+".lab.example.com"),
-			record(zoneID, "lab.example.com"),
+			record(zoneID, other+".zone.example.com"),
+			record(zoneID, "zone.example.com"),
 			record(zoneID, owner),
-			record(zoneID, "www."+owner[:9]+".lab.example.com"),
-			record("ZOTHERZONE", owner+".lab.example.com"),
-			record("", owner+".lab.example.com"),
-			{Kind: "route53:record", ID: zoneID + "/" + owner + ".lab.example.com", Scope: "global", Owner: reapOwner},
+			record(zoneID, "www."+owner[:9]+".zone.example.com"),
+			record("ZOTHERZONE", owner+".zone.example.com"),
+			record("", owner+".zone.example.com"),
+			{Kind: "route53:record", ID: zoneID + "/" + owner + ".zone.example.com", Scope: "global", Owner: reapOwner},
 			{Kind: "route53:record", ID: "a/b/c/d", Scope: "global", Owner: reapOwner},
 		} {
 			p, rec := reaper(t)
@@ -586,22 +586,22 @@ func TestUnitDeleteOfARecordRequiresTheOwnersName(t *testing.T) {
 			}
 		}
 	})
-	t.Run("a cloud without a lab zone", func(t *testing.T) {
+	t.Run("a cloud without a DNS zone", func(t *testing.T) {
 		p, rec := reaper(t)
 		noZone := provider.Identifiers{aws.AccountKey: "210987654321", aws.RegionKey: "eu-west-1"}
-		if err := p.Delete(t.Context(), noZone, record(zoneID, owner+".lab.example.com")); !errors.Is(err, aws.ErrRefused) || len(rec.Commands()) != 0 {
+		if err := p.Delete(t.Context(), noZone, record(zoneID, owner+".zone.example.com")); !errors.Is(err, aws.ErrRefused) || len(rec.Commands()) != 0 {
 			t.Errorf("Delete = %v after %q, want ErrRefused and no command", err, rec.Commands())
 		}
 	})
 	t.Run("a record that is not in the zone", func(t *testing.T) {
 		p, _ := reaper(t, answer("list-resource-record-sets", map[string]any{"ResourceRecordSets": []any{map[string]any{"Name": "x.example.com.", "Type": "A"}}}))
-		if err := p.Delete(t.Context(), labIDs, record(zoneID, owner+".lab.example.com")); err != nil {
+		if err := p.Delete(t.Context(), labIDs, record(zoneID, owner+".zone.example.com")); err != nil {
 			t.Errorf("Delete of a record the zone no longer holds = %v", err)
 		}
 	})
 	t.Run("a listing that is malformed", func(t *testing.T) {
 		p, _ := reaper(t, providertest.Rule{CLI: "aws", Match: []string{"list-resource-record-sets"}, Stdout: `{"ResourceRecordSets": [1]}`})
-		if err := p.Delete(t.Context(), labIDs, record(zoneID, owner+".lab.example.com")); !errors.Is(err, provider.ErrUnavailable) {
+		if err := p.Delete(t.Context(), labIDs, record(zoneID, owner+".zone.example.com")); !errors.Is(err, provider.ErrUnavailable) {
 			t.Errorf("Delete = %v, want ErrUnavailable", err)
 		}
 	})
@@ -878,7 +878,7 @@ func TestUnitTheReaperDeletesAnOrphanedFederationProviderRolesAndParameters(t *t
 		t.Fatalf("LabResources = %v", err)
 	}
 	role := "arn:aws:iam::210987654321:role/infraweave-workers/" + reapOwner + "-fed-token"
-	oidc := "arn:aws:iam::210987654321:oidc-provider/0a1b2c3d4e.lab.example.com"
+	oidc := "arn:aws:iam::210987654321:oidc-provider/0a1b2c3d4e.zone.example.com"
 	token, refusal := arn("ssm", "parameter/"+reapOwner+"/federation/token"), arn("ssm", "parameter/"+reapOwner+"/federation/server-other-stack")
 	var mine []provider.Resource
 	for _, r := range listed {
@@ -946,7 +946,7 @@ func TestUnitTheReaperNeverDeletesAFederationKindWithoutTheOwnerTag(t *testing.T
 	t.Run("a resource without a valid owner is refused before any command", func(t *testing.T) {
 		t.Parallel()
 		ids := map[string]string{
-			"iam:oidc-provider": "arn:aws:iam::210987654321:oidc-provider/0a1b2c3d4e.lab.example.com",
+			"iam:oidc-provider": "arn:aws:iam::210987654321:oidc-provider/0a1b2c3d4e.zone.example.com",
 			"iam:role":          "arn:aws:iam::210987654321:role/infraweave-workers/" + reapOwner + "-fed-token",
 			"ssm:parameter":     arn("ssm", "parameter/"+reapOwner+"/federation/token"),
 		}

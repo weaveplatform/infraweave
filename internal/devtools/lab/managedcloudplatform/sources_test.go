@@ -175,7 +175,7 @@ func TestUnitTheRunSourcesStageIsAppliedAfterTheDeploymentAndDestroyedFirst(t *t
 	}
 }
 
-// Down parks the App's webhook a scenario leased and never restored, and
+// Down parks the App's webhook a gherkin feature scenario leased and never restored, and
 // removes its lease journal; one it cannot park fails the teardown.
 func TestUnitDownParksALeftoverAppWebhook(t *testing.T) {
 	u := newUpRun(t)

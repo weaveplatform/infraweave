@@ -19,7 +19,7 @@ const (
 	fedNumber  = "210987654321"
 )
 
-// federated are the identifiers of a lab project and its federation
+// federated are the identifiers of a main project and its federation
 // project.
 var federated = func() provider.Identifiers {
 	ids := maps.Clone(zoned)
@@ -28,7 +28,7 @@ var federated = func() provider.Identifiers {
 }()
 
 // inFed answers a command run in the federation project; it goes before
-// the lab project's rule of the same command, which would answer it too.
+// the main project's rule of the same command, which would answer it too.
 func inFed(match string, body any) providertest.Rule {
 	r := say(match, body)
 	r.Match = append(r.Match, "projects/"+fedProject)
@@ -49,7 +49,7 @@ func fedPool(id string) string {
 	return "projects/" + fedProject + "/locations/global/workloadIdentityPools/" + id
 }
 
-// twoProjects answers the listings of a lab project that holds owner A's
+// twoProjects answers the listings of a main project that holds owner A's
 // cluster and a federation project that holds owner A's relying parties,
 // beside a pool and an account of owner B, whom no label names, and a
 // pool of no owner.
@@ -105,7 +105,7 @@ func TestUnitLabResourcesSearchesTheFederationProjectToo(t *testing.T) {
 	if !slices.Equal(inFederation, []string{"asset search-all-resources", "iam workload-identity-pools", "iam service-accounts"}) {
 		t.Errorf("the federation project's commands are %q", inFederation)
 	}
-	// Without a federation project the lab project alone is read.
+	// Without a federation project the main project alone is read.
 	p, rec = adapter(t, twoProjects()...)
 	if _, err := p.LabResources(t.Context(), zoned); err != nil {
 		t.Fatal(err)
@@ -235,7 +235,7 @@ func TestUnitTheFederationProjectIsNamedWithItsNumberAndApartFromTheLabProject(t
 	for name, edit := range map[string]func(provider.Identifiers){
 		"an ID without its number": func(ids provider.Identifiers) { delete(ids, gcp.FederationProjectNumberKey) },
 		"a number without its ID":  func(ids provider.Identifiers) { delete(ids, gcp.FederationProjectIDKey) },
-		"the lab project":          func(ids provider.Identifiers) { ids[gcp.FederationProjectIDKey] = project },
+		"the main project":         func(ids provider.Identifiers) { ids[gcp.FederationProjectIDKey] = project },
 		"a malformed ID":           func(ids provider.Identifiers) { ids[gcp.FederationProjectIDKey] = "--evil" },
 	} {
 		ids := maps.Clone(federated)

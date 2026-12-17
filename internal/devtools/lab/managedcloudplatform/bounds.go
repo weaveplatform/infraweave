@@ -29,7 +29,7 @@ type Request struct {
 	PoolCapacity map[string]int `json:"poolCapacity"`
 	// DeclaredVCPUs holds the vCPUs of each cloud whose cluster declares
 	// a count; a cloud whose clusters declare none has no entry.
-	DeclaredVCPUs map[string]int `json:"declaredVCPUs"` //nolint:tagliatelle // the camel case of VCPUs is vcpUs, which no reader would recognise
+	DeclaredVCPUs map[string]int `json:"declaredVCPUs"` //nolint:tagliatelle // the camelCase form of VCPUs is vcpUs, which no reader would recognise
 	// JobTimeoutMinutes is the CI job's timeout; 0 is a run outside a
 	// job.
 	JobTimeoutMinutes int `json:"jobTimeoutMinutes"`
@@ -115,7 +115,7 @@ func CheckRunning(ctx context.Context, providers *provider.Registry, identifiers
 }
 
 // ConcurrentTotal is what the cloud hosting environments can hold at
-// once. Each has its own lab GitHub App and its own concurrency group, so
+// once. Each has its own GitHub App and its own concurrency group, so
 // at most one run of each is in flight, and they run beside each other.
 type ConcurrentTotal struct {
 	Runs           int                   `json:"runs"`

@@ -73,7 +73,7 @@ type Settings struct {
 	FIPS bool
 }
 
-// Resolver resolves the lab zone's name servers.
+// Resolver resolves the name servers of the hosting environment's DNS zone.
 type Resolver interface {
 	LookupNS(ctx context.Context, name string) ([]*net.NS, error)
 }
@@ -525,11 +525,11 @@ func (p *Platform) runState(ctx context.Context, r testinfrastructure.Run, rv *R
 	rv.RunState = OK
 }
 
-// zone resolves the lab zone the hosting cloud's inputs name.
+// zone resolves the DNS zone the hosting cloud's inputs name.
 func (p *Platform) zone(ctx context.Context, r testinfrastructure.Run, read map[string]inputs.Cloud, rv *Review) {
 	hosting, ok := read[r.Suite.HostingEnvironment]
 	if !ok {
-		rv.Zone = "the lab zone is unknown until the hosting cloud's inputs pass"
+		rv.Zone = "the DNS zone is unknown until the hosting cloud's inputs pass"
 		return
 	}
 	zone, err := hosting.Zone()
@@ -544,9 +544,9 @@ func (p *Platform) zone(ctx context.Context, r testinfrastructure.Run, read map[
 	ns, err := resolver.LookupNS(ctx, zone)
 	switch {
 	case err != nil:
-		rv.Zone = "the lab zone does not resolve: " + err.Error()
+		rv.Zone = "the DNS zone does not resolve: " + err.Error()
 	case len(ns) == 0:
-		rv.Zone = "the lab zone has no name server"
+		rv.Zone = "the DNS zone has no name server"
 	default:
 		rv.Zone = OK
 	}
@@ -580,7 +580,7 @@ func (p *Platform) prerequisites(ctx context.Context, hosting string, m *capabil
 }
 
 // redactedNames are the variables whose values review.json never shows:
-// the lab organization's login, the GitLab group's path and the parked
+// the GitHub organization's login, the GitLab group's path and the parked
 // hook URL.
 var redactedNames = []string{github.EnvOrganization, EnvGitLabGroup, githubapp.EnvParkedURL}
 

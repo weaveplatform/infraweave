@@ -28,8 +28,8 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// labOrganization is the lab GitHub organization the teardown tests name.
-const labOrganization = "lab-org"
+// labOrganization is the GitHub organization the teardown tests name.
+const labOrganization = "run-org"
 
 // finalizer is what a namespace held by a WorkerPool reports.
 const finalizer = "Some content in the namespace has finalizers remaining: workers.infraweave.io/pool in 1 resource instances"

@@ -21,7 +21,7 @@ import (
 // created, or its stage reports a repository other than the run's.
 var ErrSources = errors.New("the run's sources repository")
 
-// The push credentials a cloud run's scenarios write their source files
+// The push credentials a cloud run's gherkin feature scenarios write their source files
 // with: GitHub takes an owner's token as the password of the user
 // x-access-token.
 const (
@@ -117,9 +117,9 @@ func checkSources(raw json.RawMessage, organization, owner string) (deployment.S
 
 // sourcesTestEnv is what a cloud run's Go test process adds to its
 // environment: the hosting environment's test GitHub App, which the
-// scenarios' integration authenticates as, the organization and the
+// gherkin feature scenarios' integration authenticates as, the organization and the
 // run's repository as the hosted github provider's test environment names
-// them, and the owner token the scenarios push their source files with.
+// them, and the owner token the gherkin feature scenarios push their source files with.
 // The run has one repository, so it is also the one the provider's
 // environment calls the other.
 func (p *Platform) sourcesTestEnv(owner string) ([]string, error) {
@@ -143,7 +143,7 @@ func (p *Platform) sourcesTestEnv(owner string) ([]string, error) {
 }
 
 // restoreAppHooks parks the hosting environment's test GitHub App
-// webhook from every cleanup journal a scenario left in directory, as the
+// webhook from every cleanup journal a gherkin feature scenario left in directory, as the
 // hosted github provider restores it. A directory without journals needs
 // no App credentials and parks nothing.
 func (p *Platform) restoreAppHooks(ctx context.Context, directory string) error {

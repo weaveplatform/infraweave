@@ -21,8 +21,8 @@ const (
 	identityObject  = "00000000-0000-0000-0000-000000000002"
 	tenant          = "00000000-0000-0000-0000-000000000003"
 	operatorClient  = "00000000-0000-0000-0000-000000000004"
-	platformAccount = "infraweave-workers-platform@fake-lab-project.iam.gserviceaccount.com"
-	labProject      = "fake-lab-project"
+	platformAccount = "infraweave-workers-platform@fake-main-project.iam.gserviceaccount.com"
+	labProject      = "fake-main-project"
 	awsProvider     = "projects/000000000000/locations/global/workloadIdentityPools/infraweave-lab-servers/providers/aws-server"
 	azureProvider   = "projects/000000000000/locations/global/workloadIdentityPools/infraweave-lab-servers/providers/azure-server"
 	serverRoleName  = "iw-workers-server"
@@ -129,18 +129,18 @@ func TestUnitServerIdentityInputsAreValidatedForForm(t *testing.T) {
 			"serverTrust.webIdentityIssuer " + malformed,
 		},
 		"a malformed identity ID": {inputs.CloudAzure, func(v map[string]any) { obj(v, "serverIdentity")["id"] = "infraweave-lab-server" }, "serverIdentity.id " + malformed},
-		"an upper-case client ID": {
+		"an uppercase client ID": {
 			inputs.CloudAzure,
 			func(v map[string]any) { obj(v, "serverIdentity")["clientId"] = "ABCDEF00-0000-0000-0000-000000000001" },
 			"serverIdentity.clientId " + malformed,
 		},
-		"a malformed tenant": {inputs.CloudAzure, func(v map[string]any) { obj(v, "serverTrust")["tenantId"] = "lab" }, "serverTrust.tenantId " + malformed},
+		"a malformed tenant": {inputs.CloudAzure, func(v map[string]any) { obj(v, "serverTrust")["tenantId"] = "not-a-tenant" }, "serverTrust.tenantId " + malformed},
 		"a malformed account": {
 			inputs.CloudGCP,
 			func(v map[string]any) { obj(v, "serverIdentity")["serviceAccount"] = "platform@example.com" },
 			"serverIdentity.serviceAccount " + malformed,
 		},
-		"a malformed project": {inputs.CloudGCP, func(v map[string]any) { obj(v, "serverTrust")["project"] = "Lab" }, "serverTrust.project " + malformed},
+		"a malformed project": {inputs.CloudGCP, func(v map[string]any) { obj(v, "serverTrust")["project"] = "Main" }, "serverTrust.project " + malformed},
 		"a malformed provider": {
 			inputs.CloudGCP,
 			func(v map[string]any) { obj(v, "serverTrust", "serverProviders")["aws"] = "aws" },

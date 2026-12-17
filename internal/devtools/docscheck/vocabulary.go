@@ -110,8 +110,6 @@ var vocabularyPending = []pending{
 	{"internal/devtools/lab/localk3scluster/", "bare-suite"},
 	{"internal/devtools/lab/localtestcontainers/", "bare-scenario"},
 	{"internal/devtools/lab/localtestcontainers/", "bare-suite"},
-	{"internal/devtools/lab/managedcloudplatform/", "bare-case"},
-	{"internal/devtools/lab/managedcloudplatform/", "bare-partition"},
 	{"internal/devtools/lab/managedcloudplatform/", "bare-scenario"},
 	{"internal/devtools/lab/managedcloudplatform/", "google-cloud-id"},
 	{"internal/devtools/lab/managedcloudplatform/", "retired-lab"},

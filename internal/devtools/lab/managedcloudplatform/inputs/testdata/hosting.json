@@ -14,5 +14,5 @@
     ]
   },
   "setup": {"pool_credentials": {"public": "PUBLIC_CREDENTIALS"}},
-  "hosting": {"zone_name": "lab.example.test", "route53_zone_id": "Z00000000000000000000", "region": "eu-west-1"}
+  "hosting": {"zone_name": "zone.example.test", "route53_zone_id": "Z00000000000000000000", "region": "eu-west-1"}
 }

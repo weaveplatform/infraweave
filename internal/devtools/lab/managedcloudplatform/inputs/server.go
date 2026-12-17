@@ -52,7 +52,7 @@ type ServerTrust struct {
 	// Entra application the aws- and gcp-hosted servers sign in as.
 	TenantID                    string `json:"tenantId,omitempty"`
 	OperatorApplicationClientID string `json:"operatorApplicationClientId,omitempty"`
-	// Project is gcp's lab project, and ServerProviders the workload
+	// Project is gcp's project, and ServerProviders the workload
 	// identity pool providers that admit the aws- and azure-hosted
 	// servers, by hosting environment, as full resource names.
 	Project         string `json:"project,omitempty"`

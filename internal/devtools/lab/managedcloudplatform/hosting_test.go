@@ -44,7 +44,7 @@ import (
 )
 
 // labZone is the test DNS zone the hosting inputs name.
-const labZone = "lab.example.test"
+const labZone = "zone.example.test"
 
 // serverImage is a server image pinned by digest.
 var serverImage = "ghcr.io/weaveplatform/infraweave@sha256:" + strings.Repeat("0", 64)
@@ -203,7 +203,7 @@ func newHosting(t *testing.T) *hosting {
 		Bounds: capabilityprofile.Bounds{ProvisionSeconds: 60, ReadinessSeconds: 1200},
 	}
 	raw, err := json.Marshal(map[string]any{
-		"cloud":   map[string]string{fake.AccountKey: "lab-account"},
+		"cloud":   map[string]string{fake.AccountKey: "run-account"},
 		"cluster": map[string]any{"cluster": map[string]string{"mode": "create"}},
 		"deployment": map[string]any{
 			"cluster": map[string]string{"mode": "create"},
@@ -397,7 +397,7 @@ func TestUnitAFailedHashNamesNoPassword(t *testing.T) {
 }
 
 func TestUnitHostRefusesAPlatformOutputOfAnotherOwner(t *testing.T) {
-	const owner, domain = "iw-lab-0123456789abcdef0123456789abcdef", "abc.lab.example.test"
+	const owner, domain = "iw-lab-0123456789abcdef0123456789abcdef", "abc.zone.example.test"
 	good := map[string]any{"schema": 1, "kind": "platform", "owner": owner, "hosting_environment": "aws", "public_url": "https://" + domain}
 	for name, change := range map[string]func(map[string]any){
 		"another owner":               func(o map[string]any) { o["owner"] = "iw-lab-ffffffffffffffffffffffffffffffff" },
@@ -426,11 +426,11 @@ func TestUnitHostRefusesAPlatformOutputOfAnotherOwner(t *testing.T) {
 }
 
 func TestUnitHostRefusesAPublicURLThatIsNotTheDerivedOrigin(t *testing.T) {
-	const owner, domain = "iw-lab-0123456789abcdef0123456789abcdef", "abc.lab.example.test"
+	const owner, domain = "iw-lab-0123456789abcdef0123456789abcdef", "abc.zone.example.test"
 	for _, u := range []string{
 		"http://" + domain, "https://" + domain + "/", "https://" + domain + "/api", "https://" + domain + "?a=b",
 		"https://" + domain + "#top", "https://user:pass@" + domain, "https://" + domain + ":8443",
-		"https://other.lab.example.test", "https://" + domain + ".", "HTTPS://" + domain, "",
+		"https://other.zone.example.test", "https://" + domain + ".", "HTTPS://" + domain, "",
 	} {
 		raw, _ := json.Marshal(map[string]any{"schema": 1, "kind": "platform", "owner": owner, "hosting_environment": "aws", "public_url": u})
 		_, err := checkPlatform(raw, owner, "aws", domain)
@@ -701,7 +701,7 @@ func TestUnitHostRefusesWhatItCannotBringUp(t *testing.T) {
 	if _, err := broken.host(t); !errors.Is(err, ErrHosting) {
 		t.Errorf("hosted without an environment: %v", err)
 	}
-	worker, err := inputs.Parse([]byte(`{"cloud":{"account":"lab-account"},"cluster":{"cluster":{"mode":"create"}},`+
+	worker, err := inputs.Parse([]byte(`{"cloud":{"account":"run-account"},"cluster":{"cluster":{"mode":"create"}},`+
 		`"deployment":{"cluster":{"mode":"create"},"pools":[{"resource_name":"stable","mode":"Managed","capacity":1}]}}`),
 		"aws", false, fake.New("aws", nil).IdentifierKeys())
 	if err != nil {

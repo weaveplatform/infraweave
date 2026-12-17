@@ -49,7 +49,7 @@
 // in a private file in the credentials directory, removed when the command
 // ends, since object keys never go in a command's arguments. FetchCoverage
 // writes each coverage object below the directory it is given. Coverage
-// object keys, which the lab's own sidecar wrote and which name only a
+// object keys, which infraweave-lab's own sidecar wrote and which name only a
 // task's host name and a coverage file, do go in arguments, and stay out
 // of every error.
 // Nothing else does I/O.

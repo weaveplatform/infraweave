@@ -38,9 +38,9 @@ func serverInputs() map[string]map[string]any {
 			},
 		},
 		"gcp": {
-			"serverIdentity": map[string]any{"serviceAccount": "infraweave-workers-platform@fake-lab-project.iam.gserviceaccount.com"},
+			"serverIdentity": map[string]any{"serviceAccount": "infraweave-workers-platform@fake-main-project.iam.gserviceaccount.com"},
 			"serverTrust": map[string]any{
-				"project": "fake-lab-project",
+				"project": "fake-main-project",
 				"serverProviders": map[string]any{
 					"aws":   "projects/000000000000/locations/global/workloadIdentityPools/infraweave-lab-servers/providers/aws-server",
 					"azure": "projects/000000000000/locations/global/workloadIdentityPools/infraweave-lab-servers/providers/azure-server",
@@ -52,7 +52,7 @@ func serverInputs() map[string]map[string]any {
 
 // withServerInputs gives each cloud's inputs file its server keys, less
 // the serverTrust field drop names for cloud.
-func (l *lab) withServerInputs(t *testing.T, cloud, drop string) {
+func (l *preflightPlatform) withServerInputs(t *testing.T, cloud, drop string) {
 	t.Helper()
 	for path := range l.files {
 		c := strings.TrimSuffix(filepath.Base(path), ".json")
