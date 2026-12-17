@@ -153,12 +153,13 @@ data "aws_iam_policy_document" "boundary" {
   # The server role is a stage role, so it carries this boundary, and a
   # server hosted on aws reaches an AWS integration by assuming the
   # integration's role with the integration's session tags. The ceiling
-  # admits the integration roles alone; a role's policy narrows it
-  # further.
+  # admits the integration roles alone, credential-federation/aws's
+  # <owner>-fed-<key> roles under the stage path; a role's policy narrows
+  # it further.
   statement {
     sid       = "AssumeIntegrationRoles"
     actions   = ["sts:AssumeRole", "sts:TagSession"]
-    resources = ["${local.iam}:role/${local.platform}"]
+    resources = [local.federation_roles]
   }
 }
 

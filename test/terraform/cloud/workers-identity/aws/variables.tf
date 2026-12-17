@@ -74,7 +74,7 @@ variable "gcp_service_accounts" {
 }
 
 variable "gcp_assumable_roles" {
-  description = "The role ARNs, patterns allowed, that the Google-hosted roles may assume from their sessions: the AWS integrations' roles. Empty allows the lab account's iwlab-* roles."
+  description = "The role ARNs, patterns allowed, that the Google-hosted roles may assume from their sessions: the AWS integrations' roles. Empty allows credential-federation/aws's <owner>-fed-<key> roles under iam_path."
   type        = list(string)
   default     = []
 }
@@ -115,7 +115,7 @@ variable "azure_managed_identities" {
 }
 
 variable "azure_assumable_roles" {
-  description = "The role ARNs, patterns allowed, that the Azure-hosted roles may assume from their sessions: the AWS integrations' roles. Empty allows the lab account's iwlab-* roles."
+  description = "The role ARNs, patterns allowed, that the Azure-hosted roles may assume from their sessions: the AWS integrations' roles. Empty allows credential-federation/aws's <owner>-fed-<key> roles under iam_path."
   type        = list(string)
   default     = []
 }

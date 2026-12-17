@@ -41,18 +41,33 @@ func stringsOf(t *testing.T, ctx *hcl.EvalContext, expr hclsyntax.Expression) []
 
 // Every role a stage creates carries the boundary, the aws server role
 // among them, so the boundary admits sts:AssumeRole on the integration
-// roles and on nothing else.
+// roles, local.federation_roles, and on nothing else.
 func TestUnitTheStageBoundaryAssumesTheIntegrationRolesAlone(t *testing.T) {
 	const root = "workers-identity/aws"
 	files := parseRoot(t, root)
-	platform, diags := local(t, files, root, "platform").Value(nil)
-	if diags.HasErrors() || platform.Type() != cty.String {
-		t.Fatalf("%s: local.platform is no literal string: %v", root, diags)
+	path, ok := block(files, "variable", "iam_path")
+	if !ok {
+		t.Fatalf("%s declares no iam_path", root)
+	}
+	iamPath, diags := path.Body.Attributes["default"].Expr.Value(nil)
+	if diags.HasErrors() || iamPath.Type() != cty.String {
+		t.Fatalf("%s: iam_path has no literal default: %v", root, diags)
+	}
+	vars := map[string]cty.Value{
+		"local": cty.ObjectVal(map[string]cty.Value{"iam": cty.StringVal(boundaryIAM)}),
+		"var":   cty.ObjectVal(map[string]cty.Value{"iam_path": iamPath}),
+	}
+	roles, diags := local(t, files, root, "federation_roles").Value(&hcl.EvalContext{Variables: vars})
+	if diags.HasErrors() || roles.Type() != cty.String {
+		t.Fatalf("%s: local.federation_roles is no string this test can evaluate: %v", root, diags)
+	}
+	want := roles.AsString()
+	if want != boundaryIAM+":role"+iamPath.AsString()+"iw-lab-*-fed-*" {
+		t.Fatalf("%s: local.federation_roles is %s, not credential-federation/aws's roles under the stage path", root, want)
 	}
 	ctx := &hcl.EvalContext{Variables: map[string]cty.Value{
-		"local": cty.ObjectVal(map[string]cty.Value{"iam": cty.StringVal(boundaryIAM), "platform": platform}),
+		"local": cty.ObjectVal(map[string]cty.Value{"iam": cty.StringVal(boundaryIAM), "federation_roles": roles}),
 	}}
-	want := boundaryIAM + ":role/iwlab-*"
 
 	boundary, ok := block(files, "data", "aws_iam_policy_document", "boundary")
 	if !ok {
@@ -97,7 +112,7 @@ func TestUnitTheStageBoundaryAssumesTheIntegrationRolesAlone(t *testing.T) {
 		}
 		for _, r := range stringsOf(t, ctx, resources.Expr) {
 			if r != want {
-				t.Errorf("%s: the boundary allows sts:AssumeRole on %s, want the integration roles %s alone", root, r, want)
+				t.Errorf("%s: the boundary allows sts:AssumeRole on %s, want the credential federation roles %s alone", root, r, want)
 			}
 		}
 	}
