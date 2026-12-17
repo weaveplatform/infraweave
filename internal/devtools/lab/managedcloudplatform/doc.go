@@ -276,7 +276,9 @@
 // Down reads the run's journal, secrets.json, each stage's directory and
 // <cloud>/kubeconfig.json, which it writes from the cluster stage's output
 // when missing, and writes cleanup.json: each cloud's stages, setup and
-// readback, the platform's offboarding, the externals and the runner. It
+// readback, the platform's offboarding, the externals and the runner;
+// and evidence/leftovers.json, the stacks and integrations offboarding
+// found left by gherkin feature scenarios, which fail the cleanup. It
 // records the setup's removal and the offboarding in the journal,
 // mirrors the journal to RunState, reaches each cloud through its
 // provider and the GitHub API with LAB_GITHUB_ORGANIZATION and

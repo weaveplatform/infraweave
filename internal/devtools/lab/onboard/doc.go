@@ -17,10 +17,14 @@
 // and a third organization, onboarded the same way on the Business tier
 // with no grant, holds the businessAdmin key. Its Record, journaled as it
 // grows, holds slugs and IDs only, and Evidence is the part a suite
-// publishes. Offboard signs the test user in again, deletes the run space
-// and every key, then has the operator delete each organization, reading
-// each back as 404; it skips what a half-finished onboarding never
-// created. WaitReady waits for the platform's and the provider's discovery
+// publishes. Offboard signs the test user in again and, in each account,
+// lists the stacks and the Azure and AWS integrations whose names carry
+// ScenarioPrefix, hands them to Config.RecordLeftovers, deletes the
+// stacks, then the integrations, then the run space and every key, then
+// has the operator delete each organization, reading each deletion back
+// as 404; it skips what a half-finished onboarding never created, counts
+// what is already absent as done, and fails with ErrLeftovers, once
+// everything is gone, when it found any leftover. WaitReady waits for the platform's and the provider's discovery
 // documents through verified TLS. Leftovers exchanges a key file's key
 // and lists the spaces below the run space whose names carry the
 // ScenarioPrefix every deployed-target gherkin feature scenario's names
@@ -41,7 +45,9 @@
 // issuer named for a host only the platform's network resolves is reached
 // at an address of the caller's choosing, and TLS still verifies its name.
 // Onboard creates each key as <name>.json, mode 0600, in the directory it
-// is given, and Leftovers reads one such file. A Refused error names the step and the HTTP status or the kind
+// is given, and Leftovers reads one such file. Offboard writes nothing
+// itself: Config.RecordLeftovers receives the leftovers it found, each as
+// its kind, its name and its account. A Refused error names the step and the HTTP status or the kind
 // of transport failure, never a host, URL, body or secret; Progress
 // receives step names alone.
 //

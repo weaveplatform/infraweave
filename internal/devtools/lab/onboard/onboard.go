@@ -112,6 +112,12 @@ type Config struct {
 	// scenario reaches; zero onboards the two on the platform's default
 	// tier with no operator call beyond creating and deleting them.
 	PrivateWorkers int
+	// RecordLeftovers, when set, receives from Offboard every stack and
+	// integration whose name carries ScenarioPrefix found so far, each
+	// time an account has been listed and before any of them is deleted.
+	// A record it refuses stops offboarding, so a leak is never deleted
+	// unrecorded.
+	RecordLeftovers func(leftovers []string) error
 
 	transport http.RoundTripper
 	clock     clock
