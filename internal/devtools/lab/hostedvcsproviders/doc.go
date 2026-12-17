@@ -1,19 +1,20 @@
-// Package hostedvcsproviders is the hosted-vcs-providers infrastructure: the vcs suite run against one
-// live VCS provider, which --provider names by the suffix of its
+// Package hostedvcsproviders is the hosted-vcs-providers infrastructure: the
+// vcs-provider-integration capability profile run against one live VCS
+// provider, which --provider names by the suffix of its
 // @version-control-provider: tag. A provider is a package that implements
 // Provider and is registered in infraweave-lab's Registry; this package
 // holds what every provider shares.
 //
 // RunSuite owns the whole run. Preflight admits the provider: a missing
-// prerequisite fails the run unless the suite file lists the provider as
-// optional, which skips it, recorded in result.json as skipped and never
+// prerequisite fails the run unless the capability profile file lists the
+// provider as optional, which skips it, recorded in result.json as skipped and never
 // as passed. Then the provider starts (a hosted service checks its setup;
 // a container is started on the runner), its webhooks get a path to the
 // run (a quick tunnel for a hosted service, the Docker bridge for a
 // container), a quick tunnel is proved reachable before any hook points
 // at it (its hostname resolves through public resolvers and a probe
 // through its public URL arrives at the listener's address, within
-// tunnel.ReachBound), its lab repositories a day old are swept, and its root
+// tunnel.ReachBound), its run repositories a day old are swept, and its root
 // under test/terraform/hosted-vcs-providers is applied with the run's owner and repository
 // suffix, retrying the failures Transient finds. Before each plan an
 // Adopter names the run's repositories the service holds and the state
@@ -25,7 +26,7 @@
 //
 // Down removes what the run made and reads back its absence: each phase's
 // Docker services, then the run's hooks (an App's restored from the hook
-// journals, a repository hook a failed scenario left detached by applying
+// journals, a repository hook a failed gherkin feature scenario left detached by applying
 // the root without one), the root destroyed once its state names the
 // owner, the provider's readback of repositories and hooks, which waits
 // for a repository the provider still answers for after its delete, then
@@ -51,7 +52,7 @@
 // quick tunnel runs the pinned cloudflared. Below the run directory the
 // package writes deployment.json and vcs.json before anything is started,
 // provider/ with the provider's private files, its Terraform stage and
-// the tunnel's session, hooks/ for the scenarios' hook journals, source/
+// the tunnel's session, hooks/ for the gherkin feature scenarios' hook journals, source/
 // with the source contract's coverage and log, a directory for each phase,
 // and result.json and cleanup.json. A phase that fails after a quick tunnel
 // delivered its webhooks keeps the tunnel's cloudflared log and one scrape of

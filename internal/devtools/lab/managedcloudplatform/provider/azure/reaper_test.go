@@ -21,8 +21,8 @@ import (
 const (
 	reaperRole = "test/terraform/cloud/reaper-identity/azure/main.tf"
 	reapOwner  = "iw-lab-0123456789abcdef"
-	zoneName   = "lab.example.com"
-	zoneGroup  = "lab-dns-rg"
+	zoneName   = "zone.example.com"
+	zoneGroup  = "zone-dns-rg"
 	runGroup   = "iw-nodes"
 )
 
@@ -42,7 +42,7 @@ func tagsOf(owner string) string {
 	if owner == "" {
 		return "null"
 	}
-	return fmt.Sprintf(`{"io.infraweave.lab.owner":%q,"team":"lab"}`, owner)
+	return fmt.Sprintf(`{"io.infraweave.lab.owner":%q,"team":"builds"}`, owner)
 }
 
 func owned(kind, id string) provider.Resource {
@@ -340,13 +340,13 @@ func TestUnitDeleteNeverDeletesAnUntaggedGroup(t *testing.T) {
 		tags  string
 	}{
 		{"a group with no tags", "iw-run-a", "null"},
-		{"a group with other tags", "iw-run-a", `{"team":"lab"}`},
+		{"a group with other tags", "iw-run-a", `{"team":"builds"}`},
 		{"a group of another owner", "iw-run-a", tagsOf("iw-lab-fedcba9876543210")},
 		{"a group whose owner tag is a prefix of the owner", "iw-run-a", tagsOf(reapOwner[:len(reapOwner)-1])},
 		{"a group whose owner tag adds to the owner", "iw-run-a", tagsOf(reapOwner + "0")},
 		{"the runs' shared group, even tagged", group, tagsOf(reapOwner)},
-		{"the lab zone's group, even tagged", zoneGroup, tagsOf(reapOwner)},
-		{"the shared group named in another case", strings.ToUpper(group), tagsOf(reapOwner)},
+		{"the DNS zone's group, even tagged", zoneGroup, tagsOf(reapOwner)},
+		{"the shared group named in uppercase", strings.ToUpper(group), tagsOf(reapOwner)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -605,7 +605,7 @@ func TestUnitDeleteOfARecordSetRequiresTheOwnersName(t *testing.T) {
 			}
 		}
 	})
-	t.Run("identifiers without a lab zone", func(t *testing.T) {
+	t.Run("identifiers without a DNS zone", func(t *testing.T) {
 		noZone := provider.Identifiers{azure.TenantKey: tenant, azure.SubscriptionKey: subscription, azure.LocationKey: region, azure.ResourceGroupKey: group}
 		p, rec := reaper(t)
 		if err := p.Delete(

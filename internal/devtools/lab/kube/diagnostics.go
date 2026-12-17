@@ -41,7 +41,7 @@ const (
 
 // Diagnosis is where a cluster's diagnostics go and what they read.
 type Diagnosis struct {
-	// Directory is the suite run's directory; the full file goes to its
+	// Directory is the run's directory; the full file goes to its
 	// evidence directory.
 	Directory string
 	// Where names the cluster in the file name and the lines, such as a

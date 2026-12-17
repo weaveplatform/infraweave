@@ -24,7 +24,7 @@ const mod = "example.com/m/"
 
 // fixtureCatalogue holds a gherkin capability profile placed in its own
 // tag group on the Docker services, a go-packages one, and a deployed one
-// that runs the parallel job partitions' @x scenarios.
+// that runs the parallel job partitions' @x gherkin feature scenarios.
 var fixtureCatalogue = fstest.MapFS{
 	capabilityprofile.PlacementFile: {Data: []byte("capabilityProfileTags:\n  - name: gherkin\n    tags: [\"@gherkin\"]\n" +
 		"parallelJobPartitions:\n  - name: core\n    tags: [\"@x\"]\nfallbackParallelJobPartition: core\nnonPlacingTags: {prefixes: [], tags: []}\n")},
@@ -435,11 +435,11 @@ func TestUnitDecideRunsWhatItCannotDerive(t *testing.T) {
 // are refused.
 func TestUnitChangedRefusesHandListedInputsWithACapabilityProfile(t *testing.T) {
 	for name, edit := range map[string]func(*changed.Settings){
-		"packages":   func(s *changed.Settings) { s.Packages = []string{"./internal/..."} },
-		"paths":      func(s *changed.Settings) { s.Paths = []string{"docs/"} },
-		"partitions": func(s *changed.Settings) { s.ParallelJobPartitions = []string{"core"} },
-		"no hosting": func(s *changed.Settings) { s.HostingEnvironment = "" },
-		"no profile": func(s *changed.Settings) { s.CapabilityProfile = "" },
+		"packages":                func(s *changed.Settings) { s.Packages = []string{"./internal/..."} },
+		"paths":                   func(s *changed.Settings) { s.Paths = []string{"docs/"} },
+		"parallel job partitions": func(s *changed.Settings) { s.ParallelJobPartitions = []string{"core"} },
+		"no hosting":              func(s *changed.Settings) { s.HostingEnvironment = "" },
+		"no profile":              func(s *changed.Settings) { s.CapabilityProfile = "" },
 	} {
 		s := derivedSettings("gherkin")
 		edit(&s)

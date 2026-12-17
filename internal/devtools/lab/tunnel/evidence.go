@@ -23,7 +23,7 @@ const (
 	// MetricsFile names the address of cloudflared's metrics server.
 	MetricsFile = "metrics.json"
 	// LogBound is how many bytes of cloudflared's output LogFile keeps. A
-	// session logs a few lines for each connection event, so a lab phase
+	// session logs a few lines for each connection event, so a run's phase
 	// stays far below it; a log that outgrows it ends with a marker.
 	LogBound = 1 << 20
 	// MetricsBound is how many bytes of the metrics scrape ScrapeMetrics keeps.
@@ -42,7 +42,7 @@ var (
 	// listens, which names the port --metrics 127.0.0.1:0 chose.
 	metricsLine = regexp.MustCompile(`metrics server on (127\.0\.0\.1:[0-9]{1,5})/metrics`)
 	// secretValue matches a credential-named field and its value. cloudflared
-	// logs no credential of the empty config the lab gives it; the match
+	// logs no credential of the empty config infraweave-lab gives it; the match
 	// keeps one it may someday log out of the evidence.
 	secretValue = regexp.MustCompile(`(?i)((?:token|secret|authorization|credential|password|api[_-]?key)[\w-]*["']?\s*[=:]\s*["']?)[^\s"',]+`)
 )

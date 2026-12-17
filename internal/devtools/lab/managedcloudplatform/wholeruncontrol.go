@@ -20,12 +20,12 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
-// standInGo is the go executable the whole-run control's Lab names; the
+// standInGo is the go executable the whole-run control's acceptance run names; the
 // standInTests runner answers it.
 const standInGo = "go"
 
-// standInReport is the cucumber report of one passed gherkin feature
-// scenario that standInTests writes for a passing capability profile.
+// standInReport is the cucumber report of one passed
+// gherkin feature scenario that standInTests writes for a passing capability profile.
 const standInReport = `[{"uri":"features/workers/cross_cloud_workers.feature",` +
 	`"elements":[{"type":"scenario","steps":[{"result":{"status":"passed"}}]}]}]`
 

@@ -64,7 +64,7 @@ func (s ClusterState) String() string {
 	return fmt.Sprintf("ClusterState(%d)", int(s))
 }
 
-// Resource is one cloud resource a lab run owns or left.
+// Resource is one cloud resource an infraweave-lab run owns or left.
 type Resource struct {
 	// Kind is the cloud's own kind, such as service:type; ID the cloud's
 	// identifier and Scope where it lives: a region, global, or the
@@ -165,11 +165,11 @@ func (d Deployment) IsZero() bool {
 	return d.Owner == "" && d.Identifiers == nil && d.Platform == nil && d.Inventory == nil
 }
 
-// Reaper is what infraweave-lab reap needs beyond Provider: every lab
-// resource whatever its owner, and the deletes that remove those an
+// Reaper is what infraweave-lab reap needs beyond Provider: every
+// resource of infraweave-lab's runs whatever its owner, and the deletes that remove those an
 // interrupted run left.
 type Reaper interface {
-	// LabResources are the resources of every lab owner, Owner filled.
+	// LabResources are the resources of every run owner, Owner filled.
 	LabResources(ctx context.Context, ids Identifiers) ([]Resource, error)
 	// DeletionOrder are the kinds Delete removes, in the order a reap
 	// deletes them: what depends on another kind comes first.

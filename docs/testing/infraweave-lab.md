@@ -1355,7 +1355,7 @@ reports that it has no provider.
 | `--worker-artifacts` | `run.worker-artifacts` | Published worker-artifacts.json whose images and chart the worker pool deployments install. | a path to worker-artifacts.json of schema 1, every image pinned by @sha256 and its chart an oci:// reference. | none; any other provisioned test infrastructure refuses it. | with --cloud-inputs, naming the file worker-artifacts.yml published. |
 
 ```sh
-infraweave-lab preflight --hosting-environment aws --directory /tmp/lab-review \
+infraweave-lab preflight --hosting-environment aws --directory /tmp/infraweave-lab-review \
   --cloud-inputs aws=/secure/aws.json,azure=/secure/azure.json,gcp=/secure/gcp.json \
   --worker-artifacts /tmp/worker-artifacts.json \
   --server-image ghcr.io/weaveplatform/infraweave@sha256:<digest>
@@ -1710,7 +1710,7 @@ token is in no argument and no file. git's standard error is passed
 through, so the apply's retry sees a push that failed transiently.
 
 ```sh
-SEED_USER=lab SEED_TOKEN="$token" infraweave-lab seed-repository https://git.example/lab/infra.git
+SEED_USER=seeder SEED_TOKEN="$token" infraweave-lab seed-repository https://git.example/acme/infra.git
 ```
 
 ### `infraweave-lab maps`

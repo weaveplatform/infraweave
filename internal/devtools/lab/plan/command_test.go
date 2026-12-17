@@ -67,8 +67,8 @@ func TestUnitPlanExplain(t *testing.T) {
 }
 
 // --explain <parallel job partition> prints why it runs, down to the
-// changed file, and a capability profile placed in the parallel job
-// partitions continues into each selected one's chain.
+// changed file, and a capability profile placed in the
+// parallel job partitions continues into each selected one's chain.
 func TestUnitPlanExplainsAParallelJobPartition(t *testing.T) {
 	t.Parallel()
 	dir, base := fixtureRepo(t)
@@ -157,6 +157,6 @@ func TestUnitDefaultRunsGitGoAndGH(t *testing.T) {
 		t.Errorf("Default() = %+v", d)
 	}
 	if c, err := d.Catalog(); err != nil || len(c.Definitions()) == 0 {
-		t.Errorf("the embedded suites: %v", err)
+		t.Errorf("the embedded capability profiles: %v", err)
 	}
 }

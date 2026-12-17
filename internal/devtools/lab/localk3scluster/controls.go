@@ -65,7 +65,7 @@ type Controls struct {
 	// Platform is the local-k3s-cluster infrastructure and Cluster its cluster.
 	Platform *localdockerservices.Provisioner
 	Cluster  *Cluster
-	// Suite is the local-k3s-cluster suite both owners deploy.
+	// The capability profile both owners deploy on local-k3s-cluster.
 	Suite capabilityprofile.Definition
 	// Directory is new or empty; each owner's deployment goes to one of
 	// its Invocations.
@@ -229,7 +229,7 @@ func (c *Controls) verify(ctx context.Context, invocations ...invocation) error 
 }
 
 // foreignManifest requires the first deployment's manifest, naming the
-// second owner, to fail attachment: the file as the acceptance suite reads
+// second owner, to fail attachment: the file as the acceptance harness reads
 // it, and its containers checked against that owner.
 func (c *Controls) foreignManifest(ctx context.Context, a, b invocation) error {
 	foreign := *a.manifest

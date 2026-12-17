@@ -95,7 +95,7 @@ func TestUnitLoadReadsTheReadMapAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m.Commit != commit || !slices.Equal(m.Reads["internal/docscheck"].Dirs, []string{RootListing, ".github/workflows", "docs/diagrams"}) ||
-		!slices.Equal(m.Reads["test/acceptance"].Files, []string{"docs/scenarios.json"}) {
+		!slices.Equal(m.Reads["test/acceptance"].Files, []string{"docs/journeys.json"}) {
 		t.Errorf("maps = %+v", m)
 	}
 	dir := t.TempDir()

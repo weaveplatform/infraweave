@@ -106,7 +106,7 @@ func TestUnitPlanSelectsNothingForDocumentation(t *testing.T) {
 	maps := readMaps(t, map[string]selection.Source{
 		"internal/docscheck": {Files: []string{}, Dirs: []string{}},
 		"internal/top":       {Files: []string{"docs/data.json"}, Dirs: []string{}},
-		"test/acceptance":    {Files: []string{"docs/scenarios.json"}, Dirs: []string{}},
+		"test/acceptance":    {Files: []string{"docs/journeys.json"}, Dirs: []string{}},
 	})
 	for name, change := range map[string]func(t *testing.T, dir string){
 		"a new document":     func(t *testing.T, dir string) { write(t, dir, "docs/a.md", "a\n") },
@@ -141,7 +141,7 @@ func TestUnitPlanSelectsNothingForDocumentation(t *testing.T) {
 }
 
 // A change only recorded reads match runs the packages that read it, on
-// Linux, with the native suite when one of them has TestAcc tests, and
+// Linux, with go-acceptance-packages when one of them has TestAcc tests, and
 // records reads but no coverage; a change in a package's directory runs
 // every package on every system. The unsafe direction is a reading
 // package left out, or a change to Go code narrowed to readers.

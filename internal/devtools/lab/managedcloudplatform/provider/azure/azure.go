@@ -132,8 +132,8 @@ func (*Provider) TerraformName() string { return cloudID }
 func (*Provider) Tools() []string { return []string{"az", "kubectl", "kubelogin"} }
 
 // IdentifierKeys are the tenant and subscription, the region and resource
-// group the run lives in, the optional test DNS zone, and the operator
-// application, which only the principal sweep requires.
+// group the run lives in, the hosting environment's optional DNS zone, and
+// the operator principal, which only the principal sweep requires.
 func (*Provider) IdentifierKeys() []provider.Key {
 	return []provider.Key{
 		{Name: TenantKey, Pattern: uuid},

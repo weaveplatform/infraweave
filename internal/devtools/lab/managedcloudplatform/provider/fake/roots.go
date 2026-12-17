@@ -188,7 +188,7 @@ func applyPoolDeployment(v variables) applied {
 			"schema": 1, "kind": "worker-hosting", "hosting_environment": v.Ownership.HostingEnvironment, "expires_at": v.Ownership.ExpiresAt,
 			"owner": reported, "cloud": v.Cloud,
 			"cluster": map[string]any{
-				"id": v.ClusterStage.ID, "name": v.ClusterStage.Name, "cluster_id": "lab-" + v.CloudProvider.Provider,
+				"id": v.ClusterStage.ID, "name": v.ClusterStage.Name, "cluster_id": "fake-" + v.CloudProvider.Provider,
 				"kubernetes_version": "1.34", "managed_profile": "fixture", "owned": v.ClusterStage.Owned,
 				"network_ids": []string{"network-1"},
 			},

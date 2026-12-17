@@ -266,7 +266,7 @@ func TestUnitReapDeletesInTheProvidersOrder(t *testing.T) {
 
 // A cloud whose label values admit no colon stores the expiry lower cased
 // with every colon an underscore; it is read back as the same time.
-func TestUnitReapReadsAGoogleExpiryLabel(t *testing.T) {
+func TestUnitReapReadsAGCPExpiryLabel(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		label string
@@ -661,7 +661,7 @@ func TestUnitReapTouchesNothingOfARunItCannotRead(t *testing.T) {
 	}
 }
 
-// guarded is a provider that is no Reaper: it lists no lab resources and
+// guarded is a provider that is no Reaper: it lists no run's resources and
 // deletes nothing, so what it still finds of an owner remains.
 type guarded struct{ provider.Provider }
 

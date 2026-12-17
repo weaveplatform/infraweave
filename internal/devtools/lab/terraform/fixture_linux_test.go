@@ -49,7 +49,7 @@ output "cluster" {
 }
 `
 
-const token = "lab-token-0123456789"
+const token = "fixture-token-0123456789"
 
 // fixture is a stage of clusterRoot in a new directory clouds/aws/cluster,
 // run by the pinned Terraform release.
@@ -75,7 +75,7 @@ func fixture(t *testing.T) (*terraform.Stage, *bytes.Buffer) {
 		t.Fatal(err)
 	}
 	r := &evidence.Redactor{}
-	r.Secret(token, "[redacted lab token]")
+	r.Secret(token, "[redacted fixture token]")
 	var printed bytes.Buffer
 	return &terraform.Stage{
 		Directory: dir, Root: root, Terraform: bin,
@@ -99,7 +99,7 @@ func TestAccStageDestroysOnlyTheStateItsOwnerApplied(t *testing.T) {
 	if err != nil || version != deps.Terraform.Version {
 		t.Fatalf("Version = %q, %v", version, err)
 	}
-	out, err := s.Up(t.Context(), terraform.Up{Variables: variables(owner, "iw-lab", false), Bound: 5 * time.Minute, Output: "cluster"})
+	out, err := s.Up(t.Context(), terraform.Up{Variables: variables(owner, "fixture-cluster", false), Bound: 5 * time.Minute, Output: "cluster"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestAccStageDestroysOnlyTheStateItsOwnerApplied(t *testing.T) {
 		Owner string `json:"owner"`
 		Name  string `json:"name"`
 	}
-	if err := json.Unmarshal(out, &cluster); err != nil || cluster.Owner != owner || cluster.Name != "iw-lab" {
+	if err := json.Unmarshal(out, &cluster); err != nil || cluster.Owner != owner || cluster.Name != "fixture-cluster" {
 		t.Fatalf("output = %s, %v", out, err)
 	}
 
@@ -133,7 +133,7 @@ func TestAccStageDestroysOnlyTheStateItsOwnerApplied(t *testing.T) {
 
 func TestAccFailedApplyCarriesTerraformsErrorRedacted(t *testing.T) {
 	s, printed := fixture(t)
-	_, err := s.Up(t.Context(), terraform.Up{Variables: variables(owner, "iw-lab", true), Bound: 5 * time.Minute, Output: "cluster"})
+	_, err := s.Up(t.Context(), terraform.Up{Variables: variables(owner, "fixture-cluster", true), Bound: 5 * time.Minute, Output: "cluster"})
 	var failure *terraform.Failure
 	if !errors.As(err, &failure) {
 		t.Fatalf("Up = %v, want a Failure", err)
@@ -142,7 +142,7 @@ func TestAccFailedApplyCarriesTerraformsErrorRedacted(t *testing.T) {
 		t.Errorf("error = %q", err.Error())
 	}
 	excerpt := strings.Join(failure.Excerpt, "\n")
-	if !strings.Contains(excerpt, "Error: local-exec provisioner error") || !strings.Contains(excerpt, "[redacted lab token]") {
+	if !strings.Contains(excerpt, "Error: local-exec provisioner error") || !strings.Contains(excerpt, "[redacted fixture token]") {
 		t.Errorf("excerpt:\n%s", excerpt)
 	}
 	for _, text := range []string{err.Error(), excerpt, printed.String()} {

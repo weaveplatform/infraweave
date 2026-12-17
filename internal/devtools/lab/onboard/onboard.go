@@ -45,7 +45,8 @@ const (
 // The accounts onboarding creates. Account slugs are unique across the
 // installation, so each organization's account has its own.
 const (
-	// AccountSlug is the primary account, which the suite's pools register in.
+	// AccountSlug is the primary account, which a run's worker pools
+	// register in.
 	AccountSlug = "lab"
 	// OtherAccountSlug is the second account of the primary organization.
 	OtherAccountSlug = "lab-other"
@@ -68,7 +69,7 @@ const (
 var ulid = regexp.MustCompile(`^[0-7][0-9A-HJKMNP-TV-Z]{25}$`)
 
 // Platform is where onboarding goes: the platform's public origin and the
-// issuer of the lab's identity provider (Dex).
+// issuer of the run's identity provider (Dex).
 type Platform struct {
 	PublicURL string
 	Issuer    string
@@ -104,12 +105,12 @@ type Config struct {
 	// issuer names a host only its own network resolves, while TLS still
 	// verifies that name.
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
-	// PrivateWorkers, when greater than zero, puts the lab and the other
+	// PrivateWorkers, when greater than zero, puts the primary and the other
 	// organization on the Enterprise tier with billing on, the only place
-	// a limit is enforced, grants the lab organization a private-workers
+	// a limit is enforced, grants the primary organization a private-workers
 	// limit of this value, and onboards a third organization on
-	// BusinessTier with no grant, whose tier's own limit a gherkin feature
-	// scenario reaches; zero onboards the two on the platform's default
+	// BusinessTier with no grant, whose tier's own limit one
+	// gherkin feature scenario reaches; zero onboards the two on the platform's default
 	// tier with no operator call beyond creating and deleting them.
 	PrivateWorkers int
 	// RecordLeftovers, when set, receives from Offboard every stack and
@@ -150,7 +151,7 @@ type Organization struct {
 // Enterprise is the one seeded tier holding multiple-vcs-integrations,
 // which a gherkin feature scenario needs to create a non-default VCS
 // integration in its own space. The tier sets no private-workers value;
-// the grant sets the lab organization's alone, and the second
+// the grant sets the primary organization's alone, and the second
 // organization's private workers are unlimited.
 const (
 	EntitledTier        = "Enterprise"
@@ -186,15 +187,15 @@ type Record struct {
 	// onboarding granted private workers, the business one.
 	Organizations []Organization `json:"organizations"`
 	// RootSpaceID is the primary account's top space, and RunSpaceID the
-	// space under it that the suite creates everything in.
+	// space under it that the run creates everything in.
 	RootSpaceID string `json:"rootSpaceId,omitempty"`
 	RunSpaceID  string `json:"runSpaceId,omitempty"`
 }
 
-// EvidenceFile is the name the suite publishes Evidence under.
+// EvidenceFile is the name a run publishes Evidence under.
 const EvidenceFile = "onboarding.json"
 
-// Evidence is the part of a record a suite publishes.
+// Evidence is the part of a record a run publishes.
 type Evidence struct {
 	Organization   string `json:"organization"`
 	OrganizationID string `json:"organizationId"`
@@ -262,7 +263,7 @@ type onboarding struct {
 }
 
 // Onboard creates the run's organizations, accounts, run space and keys
-// through the platform's public API alone, signing in through the lab's
+// through the platform's public API alone, signing in through the run's
 // identity provider as its test user. directory receives each key as
 // <name>.json, created new with mode 0600, holding its id and secret.
 // journal, when set, is called with the record each time it grows. The
@@ -318,9 +319,9 @@ func (o *onboarding) save() error {
 	return nil
 }
 
-// primary onboards the primary organization: its lab account with the
-// run space and the controller, accountAdmin and noRole keys, and its
-// lab-other account with the otherAccount key.
+// primary onboards the primary organization: its AccountSlug account with
+// the run space and the controller, accountAdmin and noRole keys, and its
+// OtherAccountSlug account with the otherAccount key.
 func (o *onboarding) primary(ctx context.Context) error {
 	org := &o.record.Organizations[0]
 	b, member, err := o.organization(ctx, org)
@@ -352,8 +353,8 @@ func (o *onboarding) primary(ctx context.Context) error {
 		return err
 	}
 
-	lab := &org.Accounts[0]
-	root, err := o.enter(ctx, b, lab)
+	primary := &org.Accounts[0]
+	root, err := o.enter(ctx, b, primary)
 	if err != nil {
 		return err
 	}
@@ -364,7 +365,7 @@ func (o *onboarding) primary(ctx context.Context) error {
 	for _, key := range []struct{ name, role string }{
 		{WorkerPoolController, "worker-pool-controller"}, {AccountAdmin, "space-admin"}, {NoRole, ""},
 	} {
-		if err := o.mint(ctx, b, lab, key.name, key.role, root); err != nil {
+		if err := o.mint(ctx, b, primary, key.name, key.role, root); err != nil {
 			return err
 		}
 	}
@@ -469,7 +470,7 @@ func (o *onboarding) organization(ctx context.Context, org *Organization) (*brow
 }
 
 // entitle puts org on EntitledTier, or the business organization on
-// BusinessTier, with billing on and, for the lab organization, grants
+// BusinessTier, with billing on and, for the primary organization, grants
 // PrivateWorkersLimit, when Config.PrivateWorkers asks for it, recording
 // each as it lands. Billing is the platform's one switch, so every later
 // organization's call finds it on already.
@@ -690,7 +691,7 @@ func rootSpace(ctx context.Context, b *browser) (string, error) {
 }
 
 // runSpace creates the run's space under root, named for its owner. It
-// inherits nothing, so the suite sees only what it creates there.
+// inherits nothing, so the run sees only what it creates there.
 func (o *onboarding) runSpace(ctx context.Context, b *browser, root string) error {
 	const step = "run space create"
 	a, err := b.call(step, func() (*http.Response, error) {

@@ -35,7 +35,7 @@ func variablesOf(p *fake.Provider, kind, owner string) map[string]any {
 	switch kind {
 	case fake.RootHosting:
 		return map[string]any{
-			"ownership": ownership, "provider_name": "fake", "domain_name": "lab.example.test", "operator_keys": []any{},
+			"ownership": ownership, "provider_name": "fake", "domain_name": "zone.example.test", "operator_keys": []any{},
 			"image": "infraweave@sha256:bb",
 		}
 	case fake.RootCluster:
@@ -67,7 +67,7 @@ var outputOf = map[string]string{
 
 // organization is the test GitHub organization every stage's
 // TF_VAR_organization names, which the run-sources root reads.
-const organization = "lab-org"
+const organization = "run-org"
 
 // stage is a stage of the fixture root of kind, run by tf, in a new
 // directory.

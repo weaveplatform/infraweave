@@ -92,7 +92,7 @@ func TestUnitEachHostingRootWritesTheThreeCloudSections(t *testing.T) {
 			"identity": str(
 				"azure",
 			),
-			"project":                    str("fake-lab-project"),
+			"project":                    str("fake-test-project"),
 			"workload_identity_provider": str("projects/0/locations/global/workloadIdentityPools/p/providers/azure-server"),
 			"service_account":            cty.NullVal(cty.String),
 			"audience":                   str("00000000-0000-0000-0000-000000000004"),

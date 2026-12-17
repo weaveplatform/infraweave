@@ -67,8 +67,8 @@ type Settings struct {
 	Terraform string `mapstructure:"terraform"`
 	// StateBucket is the state bucket every root's backend is initialized
 	// with and check and preflight read; empty is the mapping's
-	// state.bucket. S3 bucket names are global, so a second lab names its
-	// own.
+	// state.bucket. S3 bucket names are global, so a fork's test
+	// infrastructure names its own.
 	StateBucket string `mapstructure:"state-bucket"`
 }
 
@@ -178,7 +178,7 @@ func (s *session) redact(value, with string) {
 const minimumRedacted = 6
 
 // redactOutputs redacts every string in outputs of minimumRedacted bytes
-// or more: outputs name the labs' accounts.
+// or more: outputs name the test infrastructure's accounts.
 func (s *session) redactOutputs(outputs map[string]json.RawMessage) {
 	for _, raw := range outputs {
 		var v any

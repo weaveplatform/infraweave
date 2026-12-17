@@ -46,17 +46,18 @@ type RunSettings struct {
 	// show act on.
 	HostingEnvironment string `mapstructure:"hosting-environment"`
 	CapabilityProfile  string `mapstructure:"capability-profile"`
-	// ParallelJobPartition is the pull request partition a capability
-	// profile placed in the parallel job partitions runs; empty runs them
-	// all.
+	// ParallelJobPartition is the pull request parallel job partition a
+	// capability profile placed in the parallel job partitions runs; empty
+	// runs them all.
 	ParallelJobPartition string `mapstructure:"parallel-job-partition"`
 	// ProvisionedTestInfrastructure stands up another infrastructure than
 	// the capability profile's file names.
 	ProvisionedTestInfrastructure string `mapstructure:"provisioned-test-infrastructure"`
-	// Tags narrows the suite's scenarios with a Cucumber tag expression.
+	// Tags narrows the capability profile's gherkin feature scenarios with a
+	// Cucumber tag expression.
 	Tags string `mapstructure:"tags"`
 	// Features are the feature files, relative to test/acceptance, the run
-	// reads instead of the suite's features.
+	// reads instead of the capability profile's features.
 	Features []string `mapstructure:"features"`
 	// Stress is INFRAWEAVE_ACCEPT_STRESS for the run.
 	Stress string `mapstructure:"stress"`
@@ -68,7 +69,7 @@ type RunSettings struct {
 	// names its parallel job partition, and any other when the plan lists
 	// it.
 	Plan string `mapstructure:"plan"`
-	// All runs the native suite with Go's test cache off and its tests
+	// All runs go-acceptance-packages with Go's test cache off and its tests
 	// shuffled.
 	All bool `mapstructure:"all"`
 	// Root is the Terraform root the local-docker-services and
@@ -150,7 +151,7 @@ type tools struct {
 	goTool   string
 	git      string
 	// platforms returns the platforms a command run with c in the
-	// repository at root can run a suite on.
+	// repository at root can run a capability profile on.
 	platforms func(c *Config, root string) *testinfrastructure.Registry
 	// controls returns the failure controls of the local-k3s-cluster infrastructure
 	// a command run with c in the repository at root provisions, from
@@ -207,8 +208,9 @@ func registry(c *Config, root string, providers *provider.Registry) *testinfrast
 // @version-control-provider: tag names it.
 func VersionControlProviders() []string { return vcsProviders().Names() }
 
-// vcsProviders are the providers hosted-vcs-providers runs the vcs suite
-// against; a new provider is its package and one line here.
+// vcsProviders are the providers hosted-vcs-providers runs
+// vcs-provider-integration against; a new provider is its package and one
+// line here.
 func vcsProviders() *hostedvcsproviders.Registry {
 	return hostedvcsproviders.MustRegistry(
 		github.Provider{},
@@ -226,12 +228,13 @@ func newRun(t tools) *cobra.Command {
 		Long: "run runs one capability profile of test/lab/hosting-environments, selected by\n" +
 			"--hosting-environment and --capability-profile, and fails unless it passes:\n\n" +
 			"  - a capability profile of gherkin feature scenarios on local-testcontainers runs\n" +
-			"    TestAccFeatures: testcontainers starts what each scenario needs, and the\n" +
-			"    coverage and cucumber.json go to cover/accept;\n" +
+			"    TestAccFeatures: testcontainers starts what each gherkin feature scenario\n" +
+			"    needs, and the coverage and cucumber.json go to cover/accept;\n" +
 			"  - one on any other infrastructure, its own or the one the flag below names,\n" +
 			"    runs TestE2EFeatures:\n" +
-			"    the platform provisions a deployment, the scenarios run against its manifest\n" +
-			"    acceptance.json, and the platform removes the deployment and verifies its\n" +
+			"    the platform provisions a deployment, the gherkin feature scenarios run\n" +
+			"    against its manifest acceptance.json, and the platform removes the\n" +
+			"    deployment and verifies its\n" +
 			"    absence on every exit; the coverage goes to coverage/ in the run directory;\n" +
 			"  - go-acceptance-packages, which runs go-packages, runs every TestAcc test but\n" +
 			"    TestAccFeatures in every package, with the coverage in cover/go-acceptance-packages; Go's\n" +
@@ -253,8 +256,8 @@ func newRun(t tools) *cobra.Command {
 			"or, without it, any parallel job partition; any other runs when the plan lists\n" +
 			"it. One with nothing selected prints \"nothing selected\" and exits 0;\n" +
 			"go-acceptance-packages always runs. --all runs go-acceptance-packages with Go's test\n" +
-			"cache off and its tests shuffled, as make accept ALL=1 and make gate do; gherkin\n" +
-			"feature scenarios always run uncached.\n\n" +
+			"cache off and its tests shuffled, as make accept ALL=1 and make gate do;\n" +
+			"gherkin feature scenarios always run uncached.\n\n" +
 			"A run of gherkin feature scenarios passes only when at least one ran and every\n" +
 			"step passed, so a skipped or undefined step fails it. The run directory receives\n" +
 			"the platform's records, evidence/acceptance.log and result.json, which run also\n" +
@@ -262,8 +265,8 @@ func newRun(t tools) *cobra.Command {
 		Example: "  # The core parallel job partition; make accept PARALLEL_JOB_PARTITION=core runs the same\n" +
 			"  infraweave-lab run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition core\n\n" +
 			"  # The policy workflows on Terraform-owned Docker services, under FIPS\n" +
-			"  infraweave-lab run --hosting-environment local-machine --capability-profile policy-workflows --fips --directory /tmp/lab-policies\n\n" +
-			"  # Two feature files of the core partition, narrowed to one tag\n" +
+			"  infraweave-lab run --hosting-environment local-machine --capability-profile policy-workflows --fips --directory /tmp/infraweave-lab-policies\n\n" +
+			"  # Two feature files of the core parallel job partition, narrowed to one tag\n" +
 			"  infraweave-lab run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition core \\\n" +
 			"    --features features/stacks/destroy.feature,features/stacks/dependencies.feature --tags @case:success\n\n" +
 			"  # The core parallel job partition, when a plan selects it\n" +
@@ -299,9 +302,9 @@ func newRun(t tools) *cobra.Command {
 		"against Terraform-owned services, such as product-feature-acceptance on\n"+
 		"local-docker-services.")
 	cmd.Flags().String("tags", "", "")
-	setting("tags", "Cucumber tag expression that narrows the capability profile's gherkin feature\n"+
-		"scenarios: the run takes those that match both the capability profile's tag\n"+
-		"expression and this one.\n"+
+	setting("tags", "Cucumber tag expression that narrows the capability profile's\n"+
+		"gherkin feature scenarios: the run takes those that match both the\n"+
+		"capability profile's tag expression and this one.\n"+
 		"Values: a tag expression, such as '@case:success and not @vcs'.\n"+
 		"Default: INFRAWEAVE_ACCEPT_TAGS from the environment, or no narrowing.\n"+
 		"When: to run a few gherkin feature scenarios of a capability profile while you\n"+
@@ -335,8 +338,8 @@ func newRun(t tools) *cobra.Command {
 	cmd.Flags().String("plan", "", "")
 	setting("plan", "Plan file whose selection the run keeps.\n"+
 		"Values: the JSON file infraweave-lab plan printed. A capability profile placed in\n"+
-		"the parallel job partitions runs whole when the plan names its parallel job\n"+
-		"partition, or any with no --parallel-job-partition; any other runs whole when\n"+
+		"the parallel job partitions runs whole when the plan names its\n"+
+		"parallel job partition, or any with no --parallel-job-partition; any other runs whole when\n"+
 		"the plan lists it. One with nothing selected prints \"nothing selected\" and\n"+
 		"exits 0. A plan that selects everything runs every capability profile, and\n"+
 		"go-acceptance-packages always runs: Go's test cache decides its packages.\n"+
@@ -438,7 +441,7 @@ func (t tools) run(cmd *cobra.Command) error {
 	}
 	p, err := t.platforms(c, o.Root).Lookup(o.Platform)
 	if err != nil {
-		return fmt.Errorf("%w: suite %s: %w", ErrRun, s.ID(), err)
+		return fmt.Errorf("%w: capability profile %s: %w", ErrRun, s.ID(), err)
 	}
 	if o.Directory, err = runDirectory(o.Root, c.Run.Directory, s); err != nil {
 		return err
@@ -578,7 +581,7 @@ func appendSummary(file string, r journal.Result, err error) error {
 	case err == nil && r.Passed:
 		line = fmt.Sprintf("- **%s passed**", name)
 		if r.Census != nil {
-			line += fmt.Sprintf(": %d scenarios, %d steps", r.GherkinFeatureScenarios, r.Steps)
+			line += fmt.Sprintf(": %d gherkin feature scenarios, %d steps", r.GherkinFeatureScenarios, r.Steps)
 		}
 	default:
 		var failed []string
@@ -633,12 +636,13 @@ func module(file string) string {
 }
 
 // planned is the reason a plan selects nothing of capability profile s,
-// or empty when s runs, always whole: the plan names whole parallel job
-// partitions, not features. go-acceptance-packages always runs, since
-// Go's test cache decides its packages, and so does every capability
-// profile of a plan that selects everything. One placed in the parallel
-// job partitions runs when the plan names partition, or, with partition
-// empty, any of them; any other runs when the plan lists it.
+// or empty when s runs, always whole: the plan names whole
+// parallel job partitions, not features. go-acceptance-packages always
+// runs, since Go's test cache decides its packages, and so does every
+// capability profile of a plan that selects everything. One placed in the
+// parallel job partitions runs when the plan names the one the third
+// argument names, or, with that argument empty, any of them; any other
+// runs when the plan lists it.
 func planned(pl *plan.Plan, s capabilityprofile.Definition, partition string) string {
 	if s.Runs == capabilityprofile.RunsGoPackages || pl.Everything != nil {
 		return ""
@@ -703,11 +707,11 @@ func newProgress() *cobra.Command {
 		Long: "progress prints the newest record of the first eight progress.jsonl files under\n" +
 			"the directory as one line, \"acceptance progress\" and JSON, at once and every 30\n" +
 			"seconds until it is interrupted. go test buffers a test's output until the test\n" +
-			"ends, and the acceptance suite appends to progress.jsonl as each scenario and\n" +
-			"step runs, so progress shows where a running suite is. Each record keeps only\n" +
-			"bounded scalar fields, never a request body or an error. It reads the trace\n" +
-			"files alone and writes nothing.",
-		Example: "  # Beside a running suite\n" +
+			"ends, and the acceptance harness appends to progress.jsonl as each\n" +
+			"gherkin feature scenario and step runs, so progress shows where a running\n" +
+			"capability profile is. Each record keeps only bounded scalar fields, never a request body\n" +
+			"or an error. It reads the trace files alone and writes nothing.",
+		Example: "  # Beside a running capability profile\n" +
 			"  infraweave-lab progress test/acceptance/out\n\n" +
 			"  # One snapshot\n" +
 			"  infraweave-lab progress test/acceptance/out --once",

@@ -30,8 +30,8 @@ type Settings struct {
 func NewCommand(load func(*cobra.Command) (Settings, error), getenv func(string) string, hooks githubapp.Hooks) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "app",
-		Short: "Set up, check and restore the GitHub lab's dedicated App",
-		Long: "app manages the GitHub App the VCS lab's github provider delivers webhooks\n" +
+		Short: "Set up, check and restore the GitHub provider's dedicated App",
+		Long: "app manages the GitHub App the hosted-vcs-providers github provider delivers webhooks\n" +
 			"through. Between runs its hook is parked at a fixed URL; a run leases it to its\n" +
 			"own tunnel after journaling how to restore it. secret is the operator's one-time\n" +
 			"setup, check proves a run's environment holds a ready App before anything is\n" +
@@ -74,7 +74,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), getenv func(string)
 		Long: "check fails, naming the variable at fault, unless " + githubapp.EnvAppID + " and " + githubapp.EnvAppKey + "\n" +
 			"hold a valid App key, " + githubapp.EnvReady + " is that key's setup readiness, and\n" +
 			githubapp.EnvParkedURL + " is a valid parked hook URL. It makes no API call and writes nothing;\n" +
-			"run it before a GitHub lab run provisions anything.",
+			"run it before a GitHub provider run provisions anything.",
 		Example: "  infraweave-lab app check",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

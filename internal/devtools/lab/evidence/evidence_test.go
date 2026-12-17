@@ -53,7 +53,7 @@ func TestUnitPublishedEvidenceNamesNoAccount(t *testing.T) {
 	r := redactor()
 	cleanup := map[string]any{
 		"clouds": map[string]any{
-			"aws":   map[string]any{"inventory": []map[string]string{{"kind": "cluster", "id": "arn:aws:eks:eu-west-1:123456789012:cluster/lab-workers"}}},
+			"aws":   map[string]any{"inventory": []map[string]string{{"kind": "cluster", "id": "arn:aws:eks:eu-west-1:123456789012:cluster/iw-workers"}}},
 			"azure": map[string]any{"subscription": "/subscriptions/22222222-2222-2222-2222-222222222222", "tenant": "11111111-1111-1111-1111-111111111111"},
 			"gcp":   map[string]any{"project": "projects/iw-lab-project", "number": "987654321"},
 		},
@@ -82,7 +82,7 @@ func TestUnitPublishedEvidenceNamesNoAccount(t *testing.T) {
 	}
 	text := published.String()
 	for _, want := range []string{
-		"arn:aws:eks:eu-west-1:[account_id]:cluster/lab-workers", "/subscriptions/[subscription_id]",
+		"arn:aws:eks:eu-west-1:[account_id]:cluster/iw-workers", "/subscriptions/[subscription_id]",
 		"projects/[project_id]", `"number": "[project_number]"`, "apply in [account_id] <&>", "}\napply",
 	} {
 		if !strings.Contains(text, want) {
@@ -117,9 +117,9 @@ func TestUnitFailureDiagnosticsNeverPublishTheLabPrivateKey(t *testing.T) {
 	representations := []string{key, string(quoted[1 : len(quoted)-1]), base64.StdEncoding.EncodeToString([]byte(key))}
 	log := strings.Join(representations, "\n") + "\nresource creation failed"
 	r := &evidence.Redactor{}
-	r.Secret(key, "[redacted lab private key]")
+	r.Secret(key, "[redacted private key]")
 	r.Secret("", "ignored")
-	text := evidence.PrivateKeyBlock.ReplaceAllLiteralString(r.Redact(log), "[redacted lab private key]")
+	text := evidence.PrivateKeyBlock.ReplaceAllLiteralString(r.Redact(log), "[redacted private key]")
 	dir := t.TempDir()
 	if err := evidence.Publish(dir, "terraform.log", text, nil); err != nil {
 		t.Fatal(err)
@@ -194,13 +194,13 @@ func TestUnitScrubErrorKeepsTheChain(t *testing.T) {
 func TestUnitProgressLinesAndGroups(t *testing.T) {
 	var out bytes.Buffer
 	p := evidence.NewProgress(&out, redactor())
-	p.Line("suite", "workers-gcp: preflight passed; project iw-lab-project")
+	p.Line("profile", "workers-gcp: preflight passed; project iw-lab-project")
 	p.Line("gcp", "cluster: apply (bound "+evidence.Duration(time.Hour)+")")
 	p.Group("gcp cluster apply: Terraform log excerpt", []string{
 		"Error: local-exec provisioner error in 987654321\n", "-----BEGIN PRIVATE KEY-----\nk\n-----END PRIVATE KEY-----",
 	})
 	text := out.String()
-	if !regexp.MustCompile(`\[\+\d\d:\d\d:\d\d] suite    workers-gcp: preflight passed; project \[project_id\]`).MatchString(text) {
+	if !regexp.MustCompile(`\[\+\d\d:\d\d:\d\d] profile  workers-gcp: preflight passed; project \[project_id\]`).MatchString(text) {
 		t.Errorf("no preflight line:\n%s", text)
 	}
 	for _, want := range []string{
@@ -240,7 +240,7 @@ func TestUnitDuration(t *testing.T) {
 }
 
 // Ports test_setup_inputs_name_only_private_files_for_the_secrets_they_create's
-// read_private case and its other refusals.
+// read_private table entry and its other refusals.
 func TestUnitReadPrivate(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, data string, perm os.FileMode) string {

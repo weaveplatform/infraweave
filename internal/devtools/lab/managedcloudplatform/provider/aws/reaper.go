@@ -510,7 +510,7 @@ type target struct {
 	isARN bool
 	// region is the identifiers' region, which every command runs in.
 	region string
-	// owner is the owner the resource carries; zone the lab zone's ID.
+	// owner is the owner the resource carries; zone the hosting environment's zone ID.
 	owner, zone string
 }
 
@@ -526,7 +526,7 @@ func (t target) name() string {
 // DeletionOrder is the kinds Delete removes, in the order it removes them.
 func (*Provider) DeletionOrder() []string { return slices.Clone(deletionOrder) }
 
-// LabResources are the resources of every lab owner: each resource the
+// LabResources are the resources of every run owner: each resource the
 // region's tag search lists that carries the owner tag, whatever its
 // value, that its service still reports, each IAM role under
 // RolePathPrefix and each IAM OIDC provider of the account that carries
@@ -667,7 +667,7 @@ func (p *Provider) ownedIAM(ctx context.Context, region, arn string, args ...str
 // Delete removes r with its kind's commands. A resource its cloud reports
 // as not existing is deleted. It refuses, before any command, a kind
 // outside the deletion order, a resource without a valid owner, an ARN of
-// another account or region, and a record outside the lab zone or whose
+// another account or region, and a record outside the hosting environment's zone or whose
 // name is not the owner's.
 func (p *Provider) Delete(ctx context.Context, ids provider.Identifiers, r provider.Resource) error {
 	rm, ok := removers[r.Kind]
@@ -774,7 +774,7 @@ func (p *Provider) until(ctx context.Context, check func() (bool, error)) error 
 // emptyBucket deletes every object version and delete marker of the bucket
 // t names, a page at a time, until a listing is empty. The page goes to
 // the command in a private file, never in its arguments: object keys are
-// not the lab's to print.
+// not infraweave-lab's to print.
 func (p *Provider) emptyBucket(ctx context.Context, t target) error {
 	for {
 		var listed struct{ Versions, DeleteMarkers []object }
@@ -844,7 +844,7 @@ func emptyAsObject(out []byte) []byte {
 // removeRecord deletes the one record set the ID names, which is
 // "<zone ID>/<name>/<type>". Records carry no tags, so ownership is the
 // name: the owner's short ID is a label of it, as the hosting deployment's
-// domain and its validation records are. The zone must be the lab zone.
+// domain and its validation records are. The zone must be the hosting environment's.
 func removeRecord(ctx context.Context, p *Provider, t target) error {
 	parts := strings.Split(t.id, "/")
 	if len(parts) != 3 || slices.Contains(parts, "") {
@@ -852,7 +852,7 @@ func removeRecord(ctx context.Context, p *Provider, t target) error {
 	}
 	zone, name, kind := parts[0], parts[1], parts[2]
 	if t.zone == "" || zone != t.zone {
-		return fmt.Errorf("%w: the record is outside the lab zone", ErrRefused)
+		return fmt.Errorf("%w: the record is outside the hosting environment's zone", ErrRefused)
 	}
 	if !ownsRecord(t.owner, name) {
 		return fmt.Errorf("%w: the record's name is not the owner's", ErrRefused)

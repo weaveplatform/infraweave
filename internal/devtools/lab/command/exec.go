@@ -17,7 +17,7 @@ type Exec struct{}
 // a file, which a goroutine copies out, so a writer that fails is noticed
 // while the command still runs.
 func (Exec) Start(s Spec) (Process, error) {
-	cmd := exec.Command(s.Path, s.Args...) //nolint:gosec,noctx // the lab runs the commands its caller names; Run owns cancellation
+	cmd := exec.Command(s.Path, s.Args...) //nolint:gosec,noctx // infraweave-lab runs the commands its caller names; Run owns cancellation
 	cmd.Dir, cmd.Env, cmd.Stdin = s.Dir, s.Env, s.Stdin
 	ownGroup(cmd)
 	p := &process{cmd: cmd, exited: make(chan struct{}), drained: make(chan struct{}), done: make(chan struct{})}

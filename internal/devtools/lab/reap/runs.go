@@ -12,7 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 )
 
-// RunStatus is what GitHub says of the workflow run a lab run was started
+// RunStatus is what GitHub says of the workflow run an infraweave-lab run was started
 // in.
 type RunStatus int
 

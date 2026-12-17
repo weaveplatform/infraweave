@@ -1,6 +1,6 @@
 // Package perpackage runs go test once per package on Go's test cache and
-// merges the packages' coverage profiles, for the unit tests and the
-// native acceptance suite.
+// merges the packages' coverage profiles, for the unit tests and
+// go-acceptance-packages.
 //
 // Go's test cache replays a package's result and its -coverprofile when
 // its test binary, the files its tests opened and the variables they read

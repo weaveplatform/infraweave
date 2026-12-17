@@ -232,7 +232,7 @@ func TestUnitCapabilityProfileShowPrintsTheDefinition(t *testing.T) {
 	out, _, _ = run(t, "capability-profile", "show", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance")
 	if !strings.Contains(out, "gherkinPlacement: parallel-job-partitions\ngherkinPlacementTags:\n  - '@terraform-plans'\n") ||
 		!strings.Contains(out, "  - '@postgres'\n") || strings.Contains(out, "'@vcs-provider-integration'") {
-		t.Errorf("capability-profile show product-feature-acceptance names not every pull request partition's tags:\n%s", out)
+		t.Errorf("capability-profile show product-feature-acceptance names not every pull request parallel job partition's tags:\n%s", out)
 	}
 	_, errOut, code := run(t, "capability-profile", "show", "--hosting-environment", "local-machine", "--capability-profile", "nothing")
 	if code != 1 || !strings.Contains(errOut, `infraweave-lab: show: selection: --capability-profile "nothing" is none of hosting environment local-machine's`) {
@@ -381,7 +381,7 @@ func TestUnitPlanSettings(t *testing.T) {
 
 // A merged baseline keeps the entries of every capability profile by ID and
 // of every parallel job partition, by the ID of the capability profile
-// placed in them and the partition's name.
+// placed in them and the parallel job partition's name.
 func TestUnitTheBaselineTreeKeepsCapabilityProfilesAndPartitions(t *testing.T) {
 	root, err := repositoryRoot(".")
 	if err != nil {

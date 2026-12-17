@@ -36,11 +36,11 @@ const (
 	revision       = "0123456789abcdef0123456789abcdef01234567"
 	serverImage    = "ghcr.io/weaveplatform/infraweave@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	inputsTestdata = "internal/devtools/lab/managedcloudplatform/inputs/testdata"
-	labZone        = "lab.example.test"
+	labZone        = "zone.example.test"
 )
 
 // account is the made-up account of cloud, which review.json never shows.
-func account(cloud string) string { return "lab-" + cloud + "-account-7311" }
+func account(cloud string) string { return "fake-" + cloud + "-account-7311" }
 
 // runner answers terraform version -json with version and git rev-parse
 // with revision.
@@ -109,9 +109,9 @@ type tooled struct {
 
 func (t tooled) Tools() []string { return t.tools }
 
-// lab is a managed cloud platform whose every check passes until a test
+// preflightPlatform is a managed cloud platform whose every check passes until a test
 // breaks one.
-type lab struct {
+type preflightPlatform struct {
 	platform  *managedcloudplatform.Platform
 	env       capabilityprofile.Environment
 	fakes     map[string]*fake.Provider
@@ -125,7 +125,7 @@ type lab struct {
 	variables map[string]string
 }
 
-func newLab(t *testing.T) *lab {
+func newLab(t *testing.T) *preflightPlatform {
 	t.Helper()
 	t.Setenv(ciidentity.RequestURLVariable, "")
 	c, err := capabilityprofile.Load()
@@ -136,11 +136,11 @@ func newLab(t *testing.T) *lab {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := &lab{
+	l := &preflightPlatform{
 		env: fake.Environment(e), fakes: map[string]*fake.Provider{}, clouds: map[string]*fake.Cloud{}, files: map[string][]byte{},
 		resolver: &resolver{ns: []*net.NS{{Host: "ns1.example.test."}}}, store: &store{}, progress: &bytes.Buffer{},
 		variables: map[string]string{
-			"LAB_GITHUB_ORGANIZATION": "private-lab-organization", "LAB_GITLAB_GROUP": "private-lab-group",
+			"LAB_GITHUB_ORGANIZATION": "private-organization", "LAB_GITLAB_GROUP": "private-run-group",
 			"LAB_GITHUB_HOOK_PARKED_URL": "https://private-parked.example.test/hook",
 		},
 	}
@@ -242,7 +242,7 @@ func cloudFile(t *testing.T, cloud string, hosting bool, mutate func(map[string]
 	return out
 }
 
-func (l *lab) review(t *testing.T) managedcloudplatform.Review {
+func (l *preflightPlatform) review(t *testing.T) managedcloudplatform.Review {
 	t.Helper()
 	rv, err := l.platform.Review(t.Context(), l.run)
 	if err != nil {
@@ -252,7 +252,7 @@ func (l *lab) review(t *testing.T) managedcloudplatform.Review {
 }
 
 // existing makes cloud's inputs adopt the cluster name.
-func (l *lab) existing(t *testing.T, cloud, name string) {
+func (l *preflightPlatform) existing(t *testing.T, cloud, name string) {
 	t.Helper()
 	for path := range l.files {
 		if filepath.Base(path) == cloud+".json" {
@@ -270,7 +270,7 @@ func (l *lab) existing(t *testing.T, cloud, name string) {
 }
 
 // putCluster records a cluster of name in cloud, ready or creating.
-func (l *lab) putCluster(t *testing.T, cloud, name string, ready bool) {
+func (l *preflightPlatform) putCluster(t *testing.T, cloud, name string, ready bool) {
 	t.Helper()
 	state := "creating"
 	if ready {
@@ -365,7 +365,7 @@ func TestUnitPreflightReportsEveryCloudAndNeverSkipsOne(t *testing.T) {
 
 func TestUnitPreflightReportsMissingCredentialsQuotaAndClusters(t *testing.T) {
 	l := newLab(t)
-	l.fakes["azure"].SignIn(provider.Identifiers{fake.AccountKey: "lab-elsewhere-0001"})
+	l.fakes["azure"].SignIn(provider.Identifiers{fake.AccountKey: "other-account-0001"})
 	l.fakes["gcp"].VCPUs(l.env.ManagedCloudPlatform.Bounds.VCPUs-1, 0)
 	l.putCluster(t, "aws", derivedCluster, true)
 	rv := l.review(t)
@@ -406,7 +406,7 @@ func TestUnitPreflightReportsEveryProblemAtOnce(t *testing.T) {
 	rv := l.review(t)
 	for _, want := range []string{
 		"tools: Terraform 1.0.0 is on PATH", "release: ", "--server-image", "gcp: the vCPU quota headroom is 0",
-		"zone: the lab zone does not resolve", "run state: the run state store refused", "github-app: the App is not installed",
+		"zone: the DNS zone does not resolve", "run state: the run state store refused", "github-app: the App is not installed",
 	} {
 		if !mentions(rv, want) {
 			t.Errorf("the review does not mention %q: %q", want, rv.Lines())
@@ -539,11 +539,11 @@ func TestUnitPreflightRefusesInputsForACloudOutsideTheEnvironment(t *testing.T) 
 func TestUnitPreflightRequiresTheLabZoneToResolve(t *testing.T) {
 	l := newLab(t)
 	l.resolver.ns = nil
-	if rv := l.review(t); rv.Passed || rv.Zone != "the lab zone has no name server" {
+	if rv := l.review(t); rv.Passed || rv.Zone != "the DNS zone has no name server" {
 		t.Errorf("a zone without name servers = %q", rv.Zone)
 	}
 	l.resolver.err = errors.New("no such host")
-	if rv := l.review(t); rv.Passed || !strings.HasPrefix(rv.Zone, "the lab zone does not resolve") {
+	if rv := l.review(t); rv.Passed || !strings.HasPrefix(rv.Zone, "the DNS zone does not resolve") {
 		t.Errorf("an unresolved zone = %q", rv.Zone)
 	}
 	l = newLab(t)
@@ -552,7 +552,7 @@ func TestUnitPreflightRequiresTheLabZoneToResolve(t *testing.T) {
 			delete(l.files, path)
 		}
 	}
-	if rv := l.review(t); rv.Passed || rv.Zone != "the lab zone is unknown until the hosting cloud's inputs pass" || len(l.resolver.asked) != 0 {
+	if rv := l.review(t); rv.Passed || rv.Zone != "the DNS zone is unknown until the hosting cloud's inputs pass" || len(l.resolver.asked) != 0 {
 		t.Errorf("a zone without the hosting cloud's inputs = %q", rv.Zone)
 	}
 }
@@ -575,7 +575,7 @@ func TestUnitPreflightProbesTheRunState(t *testing.T) {
 // group and a hook URL writes none of them.
 func TestUnitReviewCarriesNoIdentifier(t *testing.T) {
 	l := newLab(t)
-	l.fakes["azure"].SignIn(provider.Identifiers{fake.AccountKey: "lab-elsewhere-0001"})
+	l.fakes["azure"].SignIn(provider.Identifiers{fake.AccountKey: "other-account-0001"})
 	leak := fmt.Sprintf("%s in %s, %s and %s", account("aws"), l.variables["LAB_GITHUB_ORGANIZATION"],
 		l.variables["LAB_GITLAB_GROUP"], l.variables["LAB_GITHUB_HOOK_PARKED_URL"])
 	l.platform.Prerequisites[capabilityprofile.PrerequisiteGitHubApp] = stub{err: errors.New(leak), called: &l.calls}
@@ -644,7 +644,7 @@ func TestUnitPreflightFailsOnAnUnregisteredPrerequisite(t *testing.T) {
 }
 
 // setInputs replaces cloud's inputs file with one mutate changed.
-func (l *lab) setInputs(t *testing.T, cloud string, mutate func(map[string]any)) {
+func (l *preflightPlatform) setInputs(t *testing.T, cloud string, mutate func(map[string]any)) {
 	t.Helper()
 	for path := range l.files {
 		if filepath.Base(path) == cloud+".json" {
@@ -671,7 +671,7 @@ func TestUnitPreflightReportsEveryBoundProblemBesideTheOthers(t *testing.T) {
 		"bounds: poolCapacity: azure's pools request a capacity of 6; the bound allows at most 4",
 		"bounds: vcpus: azure's cluster declares 24 vCPUs; the bound allows at most 16",
 		"bounds: ttlMinutes: the job's timeout is 270 minutes",
-		"zone: the lab zone does not resolve",
+		"zone: the DNS zone does not resolve",
 	} {
 		if !mentions(rv, want) {
 			t.Errorf("the review does not mention %q: %q", want, rv.Lines())

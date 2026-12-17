@@ -308,7 +308,7 @@ func newFixture(t *testing.T) *fixture {
 				return record, err
 			}
 		}
-		record.Status, record.RootSpaceID, record.RunSpaceID = onboard.StatusOnboarded, "lab", owner+"-01JSPACE"
+		record.Status, record.RootSpaceID, record.RunSpaceID = onboard.StatusOnboarded, "root", owner+"-01JSPACE"
 		return record, j(record)
 	}
 	f.s.offboard = func(_ context.Context, _ onboard.Config, record onboard.Record) (onboard.Offboarded, error) {

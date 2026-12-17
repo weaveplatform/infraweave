@@ -311,13 +311,13 @@ func (e *environmentControls) line(message string) {
 	}
 }
 
-// The lab GitHub App's settings the controls run with. The organization
+// The GitHub App settings the controls run with. The organization
 // and the token reach the GitHub API stand-in alone.
 const (
 	controlsOrganization = "infraweave-lab-controls"
 	controlsAppID        = "1"
-	controlsParkedURL    = "https://parked.lab.example.test/hooks/github"
-	controlsZone         = "lab.example.test"
+	controlsParkedURL    = "https://parked.zone.example.test/hooks/github"
+	controlsZone         = "zone.example.test"
 	// controlsServerImage is the server image the fixture hosting root
 	// records; nothing pulls it.
 	controlsServerImage = "ghcr.io/weaveplatform/infraweave-server@sha256:" +
@@ -410,7 +410,7 @@ func (e *environmentControls) setUp(ctx context.Context, cat *capabilityprofile.
 }
 
 // account is the fake account of cloud.
-func account(cloud string) string { return "lab-" + cloud }
+func account(cloud string) string { return "fake-" + cloud }
 
 // controlsArtifacts is a worker-artifacts.json of schema 1 whose images
 // and chart the fixture pool deployment root records; nothing pulls them.

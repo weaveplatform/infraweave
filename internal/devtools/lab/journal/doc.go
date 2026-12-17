@@ -1,4 +1,4 @@
-// Package journal reads and writes the records a suite run keeps in its
+// Package journal reads and writes the records an infraweave-lab run keeps in its
 // directory: deployment.json, the journal of who owns the run's resources,
 // and result.json and cleanup.json, what the run did and whether its
 // cleanup verified that nothing it owned remains. testdata keeps a golden
@@ -13,7 +13,7 @@
 // the runner's Dex with the stage that runs it in one write, and Open
 // takes up a journal already written, for a teardown's updates. Decode
 // reads a journal a run-state store kept. SourcesRepository names a run's
-// source repository in the lab organization, infraweave-lab-<owner>-sources,
+// source repository in the test organization, infraweave-lab-<owner>-sources,
 // and SourcesOwner reads the owner back from such a name and refuses every
 // other: the name is the repository's one owner marker.
 //

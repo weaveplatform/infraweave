@@ -35,13 +35,13 @@ const (
 	responseLimit = 4 << 20
 )
 
-// PKIDirectory is the private directory below a suite run's directory that
+// PKIDirectory is the private directory below a run's directory that
 // holds the cluster's exported CA and client identity.
 const PKIDirectory = "pki"
 
 var (
 	// ErrContainerOwner is returned for a cluster container whose labels
-	// name another owner, suite, manager or service.
+	// name another owner, capability profile, manager or service.
 	ErrContainerOwner = errors.New("Kubernetes container ownership mismatch; refusing credential export") //nolint:staticcheck,revive // the message names Kubernetes
 	// ErrInspection is returned for a docker inspect that does not describe
 	// one container.
@@ -62,12 +62,12 @@ var (
 )
 
 // Local is the kubernetes section of a local platform's deployment
-// manifest: the k3s container, its API and the suite's namespace.
+// manifest: the k3s container, its API and the run's namespace.
 type Local struct {
 	Container string `json:"container"`
 	Endpoint  string `json:"endpoint"`
 	Namespace string `json:"namespace"`
-	// Kubeconfig is where the kubeconfig the scenarios use is written.
+	// Kubeconfig is where the kubeconfig the gherkin feature scenarios use is written.
 	Kubeconfig string `json:"kubeconfig"`
 }
 
@@ -76,13 +76,13 @@ type Certificates struct {
 	CA, Cert, Key []byte
 }
 
-// Readiness waits for a local cluster the suite owns to serve its API.
+// Readiness waits for a local cluster the run owns to serve its API.
 type Readiness struct {
-	// Owner and Suite are the run's; the container's labels and the
-	// namespace's annotation must name them.
+	// The run's owner and capability profile ID, which the container's
+	// labels and the namespace's annotation must name.
 	Owner, Suite string
 	Cluster      Local
-	// Directory is the suite run's directory; the exported identity goes
+	// Directory is the run's directory; the exported identity goes
 	// to its PKIDirectory, which must exist.
 	Directory string
 	// Docker is the executable; empty is docker on PATH.

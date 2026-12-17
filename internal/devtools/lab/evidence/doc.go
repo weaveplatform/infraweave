@@ -1,4 +1,4 @@
-// Package evidence keeps what a suite run publishes free of what it must
+// Package evidence keeps what a capability profile run publishes free of what it must
 // not: account identifiers, private keys and the secrets the run was
 // handed. A Redactor replaces each identifier with its key in brackets and
 // each secret, in its raw, JSON-escaped and base64 forms, with a marker;

@@ -562,7 +562,7 @@ func attribute(v cty.Value, path ...string) (string, error) {
 	return v.AsString(), nil
 }
 
-// sha256Func is Terraform's sha256: the lower-case hex SHA-256 of a
+// sha256Func is Terraform's sha256: the lowercase hex SHA-256 of a
 // string's UTF-8 bytes.
 var sha256Func = function.New(&function.Spec{
 	Params: []function.Parameter{{Name: "str", Type: cty.String}},

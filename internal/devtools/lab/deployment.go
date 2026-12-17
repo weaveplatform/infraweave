@@ -93,8 +93,9 @@ func newUp(t tools) *cobra.Command {
 		Short: "Provision a capability profile's infrastructure and write its deployment manifest",
 		Long: "up provisions the infrastructure of the capability profile --hosting-environment and\n" +
 			"--capability-profile select, or --provisioned-test-infrastructure's, into\n" +
-			"a new or empty --directory and runs no scenario. Preflight first checks the\n" +
-			"platform's prerequisites and applies nothing when one is missing. up then writes\n" +
+			"a new or empty --directory and runs no gherkin feature scenario. Preflight first\n" +
+			"checks the platform's prerequisites and applies nothing when one is missing. up\n" +
+			"then writes " +
 			"the journal deployment.json, which names the run's owner, before anything\n" +
 			"exists; applies the owned resources; waits for each service; and writes the\n" +
 			"deployment manifest acceptance.json, which it also prints. A failed up keeps\n" +
@@ -103,9 +104,9 @@ func newUp(t tools) *cobra.Command {
 			"profile of target deployed, whose server's public URL lives only as long as infraweave-lab run.\n\n" +
 			"up provisions; verify reads the deployment, and down destroys it.",
 		Example: "  infraweave-lab up --hosting-environment local-machine --capability-profile policy-workflows \\\n" +
-			"    --directory /tmp/lab-policies\n" +
-			"  infraweave-lab verify --directory /tmp/lab-policies\n" +
-			"  infraweave-lab down --directory /tmp/lab-policies",
+			"    --directory /tmp/infraweave-lab-policies\n" +
+			"  infraweave-lab verify --directory /tmp/infraweave-lab-policies\n" +
+			"  infraweave-lab down --directory /tmp/infraweave-lab-policies",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return t.up(cmd) },
 	}
@@ -146,7 +147,7 @@ func newDown(t tools) *cobra.Command {
 			"tears it down from there, skipping offboarding, for a run whose directory is\n" +
 			"gone.\n\n" +
 			"down destroys; it never provisions.",
-		Example: "  infraweave-lab down --directory /tmp/lab-policies\n" +
+		Example: "  infraweave-lab down --directory /tmp/infraweave-lab-policies\n" +
 			"  infraweave-lab down --owner iw-lab-0123456789abcdef0123456789abcdef \\\n" +
 			"    --run-state s3://infraweave-lab-tfstate --directory /tmp/cloud-cleanup",
 		Args: cobra.NoArgs,
@@ -194,8 +195,8 @@ func newVerify(t tools) *cobra.Command {
 			"verify only reads; it never provisions or destroys. controls kubernetes proves\n" +
 			"the cluster's two-owner controls.",
 		Example: "  infraweave-lab up --hosting-environment local-machine --capability-profile policy-workflows \\\n" +
-			"    --directory /tmp/lab-policies\n" +
-			"  infraweave-lab verify --directory /tmp/lab-policies",
+			"    --directory /tmp/infraweave-lab-policies\n" +
+			"  infraweave-lab verify --directory /tmp/infraweave-lab-policies",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return t.verify(cmd) },
 	}
@@ -276,7 +277,7 @@ func provision(ctx context.Context, p testinfrastructure.Provisioner, r testinfr
 	}
 	j, err := p.Up(ctx, r)
 	if j.Owner == "" && err == nil {
-		return deployment.Manifest{}, fmt.Errorf("%w: infrastructure %s provisions nothing; its scenarios start their own dependencies", ErrDeployment, r.Platform)
+		return deployment.Manifest{}, fmt.Errorf("%w: infrastructure %s provisions nothing; its gherkin feature scenarios start their own dependencies", ErrDeployment, r.Platform)
 	}
 	var d deployment.Manifest
 	if err == nil {
@@ -418,7 +419,7 @@ func printJSON(cmd *cobra.Command, value any) error {
 // managedDeployment returns the managed cloud platform and the run of the
 // deployment in the directory cmd names when its journal is a managed
 // cloud platform's, and a nil platform otherwise, so deployed reports
-// every other case. The platform is not registered for up: it is built
+// every other deployment. The platform is not registered for up: it is built
 // here with the cloud providers verify reads clusters through.
 func (t tools) managedDeployment(cmd *cobra.Command) (verifier, testinfrastructure.Run, error) {
 	c, err := load(cmd)

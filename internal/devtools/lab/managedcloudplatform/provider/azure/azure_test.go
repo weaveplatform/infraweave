@@ -140,7 +140,7 @@ func TestUnitNamesToolsAndKeys(t *testing.T) {
 	if want := []string{"az", "kubectl", "kubelogin"}; !slices.Equal(p.Tools(), want) {
 		t.Errorf("Tools = %v, want %v", p.Tools(), want)
 	}
-	withZone := provider.Identifiers{azure.DNSZoneNameKey: "lab.example.org", azure.DNSZoneResourceGroup: "dns-rg"}
+	withZone := provider.Identifiers{azure.DNSZoneNameKey: "zone.example.org", azure.DNSZoneResourceGroup: "dns-rg"}
 	for k, v := range ids {
 		withZone[k] = v
 	}
@@ -153,13 +153,13 @@ func TestUnitNamesToolsAndKeys(t *testing.T) {
 	}
 	upper[azure.SubscriptionKey] = strings.ToUpper(subscription)
 	if err := provider.CheckIdentifiers(p.IdentifierKeys(), upper); err == nil {
-		t.Error("CheckIdentifiers accepts an upper-case subscription")
+		t.Error("CheckIdentifiers accepts an uppercase subscription")
 	}
 }
 
 func TestUnitClusterCredentialAsksKubeloginForAnEntraIDToken(t *testing.T) {
 	p := newProvider(t, providertest.NewRecorded(t))
-	cred := p.ClusterCredential(ids, "lab-workers")
+	cred := p.ClusterCredential(ids, "run-workers")
 	want := []string{"get-token", "--login", "azurecli", "--server-id", azure.AKSServerID}
 	if cred.Command != "kubelogin" || !slices.Equal(cred.Args, want) || cred.ProvideClusterInfo {
 		t.Errorf("ClusterCredential = %+v, want kubelogin %v", cred, want)
@@ -209,15 +209,15 @@ func TestUnitClusterCredentialUsesWorkloadIdentityInAJob(t *testing.T) {
 func TestUnitClusterIsNamedBySubscriptionGroupAndName(t *testing.T) {
 	rec := providertest.NewRecorded(t, rule("az", 3, "", "(ResourceGroupNotFound) no group", "aks", "show"))
 	p := newProvider(t, rec)
-	state, err := p.Cluster(t.Context(), ids, "lab-workers")
+	state, err := p.Cluster(t.Context(), ids, "run-workers")
 	if err != nil || state != provider.ClusterAbsent {
 		t.Fatalf("Cluster = %v, %v; want absent", state, err)
 	}
-	want := "az aks show --subscription " + subscription + " --resource-group " + group + " --name lab-workers --output json"
+	want := "az aks show --subscription " + subscription + " --resource-group " + group + " --name run-workers --output json"
 	if got := rec.Commands(); !slices.Equal(got, []string{want}) {
 		t.Errorf("commands = %q, want %q", got, want)
 	}
-	if id := p.ClusterID(ids, "lab-workers"); id != clusterARMID("lab-workers") {
+	if id := p.ClusterID(ids, "run-workers"); id != clusterARMID("run-workers") {
 		t.Errorf("ClusterID = %q", id)
 	}
 }

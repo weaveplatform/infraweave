@@ -22,8 +22,8 @@ const requestToken = "request-token-0123456789"
 
 var jobEnvironment = []string{
 	"PATH=/usr/bin", "AWS_ACCESS_KEY_ID=AKIAEXAMPLE", "AWS_SECRET_ACCESS_KEY=secret", "AWS_SESSION_TOKEN=session",
-	"AWS_WEB_IDENTITY_TOKEN_FILE=/stale", "AWS_ROLE_SESSION_NAME=stale", "AWS_ROLE_ARN=arn:aws:iam::210987654321:role/lab",
-	"ACTIONS_ID_TOKEN_REQUEST_URL=http://127.0.0.1:1/token?api-version=2.0", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=" + requestToken, "HOME=/home/lab",
+	"AWS_WEB_IDENTITY_TOKEN_FILE=/stale", "AWS_ROLE_SESSION_NAME=stale", "AWS_ROLE_ARN=arn:aws:iam::210987654321:role/run",
+	"ACTIONS_ID_TOKEN_REQUEST_URL=http://127.0.0.1:1/token?api-version=2.0", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=" + requestToken, "HOME=/home/user",
 }
 
 func TestUnitEnvironmentSwapsStaticKeysForTheWebIdentityFile(t *testing.T) {
@@ -32,8 +32,8 @@ func TestUnitEnvironmentSwapsStaticKeysForTheWebIdentityFile(t *testing.T) {
 	base := slices.Clone(jobEnvironment)
 	got := p.Environment(base)
 	want := []string{
-		"PATH=/usr/bin", "AWS_ROLE_ARN=arn:aws:iam::210987654321:role/lab",
-		"ACTIONS_ID_TOKEN_REQUEST_URL=http://127.0.0.1:1/token?api-version=2.0", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=" + requestToken, "HOME=/home/lab",
+		"PATH=/usr/bin", "AWS_ROLE_ARN=arn:aws:iam::210987654321:role/run",
+		"ACTIONS_ID_TOKEN_REQUEST_URL=http://127.0.0.1:1/token?api-version=2.0", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=" + requestToken, "HOME=/home/user",
 		"AWS_WEB_IDENTITY_TOKEN_FILE=" + filepath.Join(dir, "aws-web-identity-token"), "AWS_ROLE_SESSION_NAME=infraweave-lab",
 	}
 	if !slices.Equal(got, want) {
@@ -46,7 +46,7 @@ func TestUnitEnvironmentSwapsStaticKeysForTheWebIdentityFile(t *testing.T) {
 
 func TestUnitEnvironmentIsUnchangedOutsideAJob(t *testing.T) {
 	p := aws.New(provider.CLI{}, t.TempDir())
-	withoutEndpoint := []string{"PATH=/usr/bin", "AWS_ACCESS_KEY_ID=AKIAEXAMPLE", "AWS_ROLE_ARN=arn:aws:iam::210987654321:role/lab"}
+	withoutEndpoint := []string{"PATH=/usr/bin", "AWS_ACCESS_KEY_ID=AKIAEXAMPLE", "AWS_ROLE_ARN=arn:aws:iam::210987654321:role/run"}
 	withoutRole := []string{
 		"PATH=/usr/bin", "AWS_ACCESS_KEY_ID=AKIAEXAMPLE", "AWS_ROLE_ARN=",
 		"ACTIONS_ID_TOKEN_REQUEST_URL=http://127.0.0.1:1/token?api-version=2.0", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=" + requestToken,
@@ -81,7 +81,7 @@ func TestUnitRefreshWritesAFreshToken(t *testing.T) {
 	s, audiences := tokenEndpoint(t)
 	t.Setenv(ciidentity.RequestURLVariable, s.URL+"/token?api-version=2.0")
 	t.Setenv(ciidentity.RequestTokenVariable, requestToken)
-	t.Setenv("AWS_ROLE_ARN", "arn:aws:iam::210987654321:role/lab")
+	t.Setenv("AWS_ROLE_ARN", "arn:aws:iam::210987654321:role/run")
 	dir := t.TempDir()
 	p := aws.New(provider.CLI{}, dir)
 	path := filepath.Join(dir, "aws-web-identity-token")
@@ -106,7 +106,7 @@ func TestUnitRefreshDoesNothingWithoutAJobAndNamesNoTokenOnFailure(t *testing.T)
 	p := aws.New(provider.CLI{}, dir)
 	t.Setenv(ciidentity.RequestURLVariable, "")
 	t.Setenv(ciidentity.RequestTokenVariable, "")
-	t.Setenv("AWS_ROLE_ARN", "arn:aws:iam::210987654321:role/lab")
+	t.Setenv("AWS_ROLE_ARN", "arn:aws:iam::210987654321:role/run")
 	if err := p.Refresh(t.Context()); err != nil {
 		t.Errorf("Refresh outside a job = %v", err)
 	}
@@ -117,7 +117,7 @@ func TestUnitRefreshDoesNothingWithoutAJobAndNamesNoTokenOnFailure(t *testing.T)
 	if err := p.Refresh(t.Context()); err != nil {
 		t.Errorf("Refresh without a role = %v", err)
 	}
-	t.Setenv("AWS_ROLE_ARN", "arn:aws:iam::210987654321:role/lab")
+	t.Setenv("AWS_ROLE_ARN", "arn:aws:iam::210987654321:role/run")
 	if err := p.Refresh(t.Context()); err == nil || strings.Contains(err.Error(), requestToken) {
 		t.Errorf("Refresh with a refused request token = %v", err)
 	}

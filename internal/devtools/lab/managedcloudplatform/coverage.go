@@ -44,7 +44,7 @@ const (
 // profile's entry.
 const CoverArtifactPrefix = "cover-"
 
-// The worker controller Pods and how the lab reaches their coverage: the
+// The worker controller Pods and how infraweave-lab reaches their coverage: the
 // chart's component label, the sidecar that holds the coverage volume,
 // and the archive command run in it.
 const (
@@ -216,7 +216,7 @@ func (p *Platform) workerCoverage(ctx context.Context, workers deployment.Worker
 	return nil
 }
 
-// How long the lab waits for an archived controller: archive itself, the
+// How long infraweave-lab waits for an archived controller: archive itself, the
 // kubelet's restart of the controller, seen by polling its restart count
 // every restartPoll, and the Deployment's Available condition.
 const (

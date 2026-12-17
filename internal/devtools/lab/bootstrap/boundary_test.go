@@ -11,7 +11,7 @@ import (
 )
 
 // boundaryIAM is the IAM ARN prefix the boundary test evaluates the
-// root's local.iam to: the partition and an account of no one.
+// root's local.iam to: the commercial AWS ARN namespace and an account of no one.
 const boundaryIAM = "arn:aws:iam::123456789012"
 
 // allowsAction reports whether the IAM action pattern, which may hold *

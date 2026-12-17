@@ -58,7 +58,7 @@ func cucumber(features map[string]bool) string {
 }
 
 // fixture writes a pull request's results, where three features failed in
-// the core partition of product-feature-acceptance and one in FIPS policy-workflows, and the base's
+// the core parallel job partition of product-feature-acceptance and one in FIPS policy-workflows, and the base's
 // reruns: x fails again, y passes, z did not run, and p fails.
 func fixture(t *testing.T) (results, reruns string) {
 	t.Helper()
@@ -68,7 +68,7 @@ func fixture(t *testing.T) (results, reruns string) {
 		cucumber(map[string]bool{"features/x.feature": false, "features/y.feature": false, "features/z.feature": false, "features/ok.feature": true}))
 	write(
 		t,
-		filepath.Join(results, "results-local-machine-product-feature-acceptance-core", "lab", misses.ResultFile),
+		filepath.Join(results, "results-local-machine-product-feature-acceptance-core", "run", misses.ResultFile),
 		`{"capabilityProfile": "local-machine/product-feature-acceptance", "parallelJobPartition": "core", "fips": false}`,
 	)
 	write(t, filepath.Join(results, "evidence-local-machine-policy-workflows", "evidence", misses.CucumberFile),

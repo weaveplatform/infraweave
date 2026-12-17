@@ -124,6 +124,15 @@ godog's identifiers (`ScenarioContext`, `godog.Scenario`), are other
 people's words and are not retired. The `@case:` Gherkin tags keep their
 spelling.
 
+`make docs-check` holds to this taxonomy the documents that teach it
+(`docs/testing`, this record, the definition of done, the FIPS CI budgets
+and the glossary's Testing section) and the gherkin feature tags, and holds
+the product surface to the cloud ID `gcp`. It does not read
+`infraweave-lab`'s code, `test/lab`, `test/terraform`, the workflows, the
+Makefile or the test diagrams: the retired words left there are other
+systems' strings or `infraweave-lab`'s own behaviour, which a rename would
+break.
+
 The catalogue of platform capability profiles:
 
 | Hosting environment | Platform capability profile | Provisioned test infrastructure | Run trigger cadence |

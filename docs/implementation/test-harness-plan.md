@@ -354,7 +354,7 @@ maintainer's to overturn.
 
 ## Backlog
 
-The backlog is 129 tickets in 8 epics, one pull request each. A ticket's ID is the first word of its GitHub issue title (`[CLOUD-07] …`); issues carry the full text: outcome, files to read first, the exact changes, what is out of scope, acceptance criteria each with its proof, blockers as native GitHub dependencies, and a suggested implementer.
+The backlog is 126 tickets in 8 epics, one pull request each. A ticket's ID is the first word of its GitHub issue title (`[CLOUD-07] …`); issues carry the full text: outcome, files to read first, the exact changes, what is out of scope, acceptance criteria each with its proof, blockers as native GitHub dependencies, and a suggested implementer.
 
 | Epic | Delivery gate | Priority | Tickets |
 |---|---|---|---|
@@ -429,16 +429,10 @@ The words the test tooling uses mean one thing each, everywhere: in `GLOSSARY.md
   Blocked by: TAXONOMY-12a. Suggested implementer: opus.
 - **TAXONOMY-12e — Reword the command root and the remaining packages.** The lab's root files and its reap, journal, terraform, bootstrap, kube, tunnel, pki, password and ciidentity packages pass the guard with their pending entries deleted.
   Blocked by: TAXONOMY-12a. Suggested implementer: sonnet.
-- **TAXONOMY-12f — Reword test/lab.** `test/lab` passes the guard with its pending entries deleted.
-  Blocked by: TAXONOMY-12a. Suggested implementer: sonnet.
-- **TAXONOMY-12g — Reword test/terraform.** `test/terraform` passes the guard with its pending entries deleted.
-  Blocked by: TAXONOMY-12a. Suggested implementer: sonnet.
-- **TAXONOMY-12h — Reword Makefile and tools.** The Makefile and `tools/infraweave-lab` pass the guard with their pending entries deleted.
-  Blocked by: TAXONOMY-12a. Suggested implementer: sonnet.
-- **TAXONOMY-12i — Scan and reword the diagrams.** The vocabulary guard reads each `docs/diagrams/test` diagram's labels as they render, and every diagram passes with no exemption.
+- **TAXONOMY-12i — Scan and reword the diagrams.** The vocabulary guard reads each `docs/diagrams/test` diagram's labels as they render, and every diagram passes with no exemption; TAXONOMY-12 (#1230) removes that scan with the guard's other lab roots.
   Blocked by: TAXONOMY-12a. Suggested implementer: opus.
-- **TAXONOMY-12 — Delete the vocabulary guard's pending list.** `vocabularyPending` and its machinery are gone: every scanned file passes the vocabulary guard with no exception, and a new violation cannot be parked.
-  Blocked by: TAXONOMY-12a, TAXONOMY-12b, TAXONOMY-12c, TAXONOMY-12d, TAXONOMY-12e, TAXONOMY-12f, TAXONOMY-12g, TAXONOMY-12h, TAXONOMY-12i. Suggested implementer: sonnet.
+- **TAXONOMY-12 — Check the vocabulary only on the product surface and the taxonomy docs.** The vocabulary guard reads the taxonomy's documents and gherkin feature tags, and the product surface for the cloud ID `gcp`; it no longer reads `infraweave-lab`'s code, `test/lab`, `test/terraform`, the workflows and actions, the Makefile or the test diagrams, and the pending list and its machinery are gone.
+  Blocked by: TAXONOMY-12b, TAXONOMY-12c, TAXONOMY-12d, TAXONOMY-12e. Suggested implementer: sonnet.
 
 ### Keep today's runs green while the harness is rebuilt
 

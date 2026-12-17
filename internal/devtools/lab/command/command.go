@@ -28,7 +28,7 @@ var (
 	// SIGTERM, its grace, SIGKILL and the kill grace.
 	ErrNotTerminated = errors.New("the owned command process group did not terminate")
 	// ErrInterrupted is returned by Processes for a command asked to start
-	// after the suite run was interrupted.
+	// after the capability profile run was interrupted.
 	ErrInterrupted = errors.New("the run was interrupted before this Terraform command started")
 )
 

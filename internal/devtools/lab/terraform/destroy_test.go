@@ -99,7 +99,7 @@ func TestUnitDestroyRefusesAStateAnotherOwnerApplied(t *testing.T) {
 			variables: ownership,
 		},
 		{
-			name:      "a Google label",
+			name:      "a GCP label",
 			state:     shown([]map[string]any{resource("google_container_cluster", map[string]any{"resource_labels": map[string]any{"io_infraweave_lab_owner": "iw-lab-foreign"}})}),
 			variables: ownership,
 		},

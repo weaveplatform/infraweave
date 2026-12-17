@@ -27,7 +27,7 @@ var (
 		gcp.ProjectIDKey: project, gcp.ProjectNumberKey: number, gcp.LocationKey: where,
 	}
 	other = provider.Identifiers{
-		gcp.ProjectIDKey: "other-lab-project", gcp.ProjectNumberKey: "987654321098", gcp.LocationKey: "us-central1",
+		gcp.ProjectIDKey: "other-main-project", gcp.ProjectNumberKey: "987654321098", gcp.LocationKey: "us-central1",
 	}
 )
 
@@ -109,7 +109,7 @@ func TestUnitNamesToolsAndKeys(t *testing.T) {
 		t.Errorf("Tools = %v, want %v", p.Tools(), want)
 	}
 	keys := p.IdentifierKeys()
-	zoned := provider.Identifiers{gcp.ProjectIDKey: project, gcp.ProjectNumberKey: number, gcp.LocationKey: where + "-b", gcp.DNSZoneKey: "lab-zone"}
+	zoned := provider.Identifiers{gcp.ProjectIDKey: project, gcp.ProjectNumberKey: number, gcp.LocationKey: where + "-b", gcp.DNSZoneKey: "run-zone"}
 	if err := provider.CheckIdentifiers(keys, zoned); err != nil {
 		t.Errorf("CheckIdentifiers with a zone and the DNS zone = %v", err)
 	}
@@ -139,7 +139,7 @@ func TestUnitCredentialsRenewThemselves(t *testing.T) {
 	}
 }
 
-func TestUnitUnlabelledKindsAreTheKindsGoogleCannotLabel(t *testing.T) {
+func TestUnitUnlabelledKindsAreTheKindsGCPCannotLabel(t *testing.T) {
 	var p provider.Provider = gcp.New(provider.CLI{})
 	u, ok := p.(provider.Unlabelled)
 	if !ok {
@@ -319,37 +319,37 @@ func TestUnitRunningVCPUsRefusesWhatItCannotRead(t *testing.T) {
 
 func TestUnitClusterReadsBackByLocationAndProject(t *testing.T) {
 	p, rec := adapter(t, answer("clusters describe", map[string]string{"status": "RUNNING"}))
-	if got, err := p.Cluster(t.Context(), ids, "lab-workers"); err != nil || got != provider.ClusterReady {
+	if got, err := p.Cluster(t.Context(), ids, "run-workers"); err != nil || got != provider.ClusterReady {
 		t.Fatalf("Cluster = %s, %v", got, err)
 	}
-	if want := []string{"gcloud container clusters describe lab-workers --location " + where + " --project " + project + " --format=json"}; !slices.Equal(rec.Commands(), want) {
+	if want := []string{"gcloud container clusters describe run-workers --location " + where + " --project " + project + " --format=json"}; !slices.Equal(rec.Commands(), want) {
 		t.Errorf("commands = %q, want %q", rec.Commands(), want)
 	}
 	if got, err := p.Cluster(t.Context(), ids, "-bad"); !errors.Is(err, gcp.ErrMalformed) || got != provider.ClusterAbsent {
 		t.Errorf("Cluster of a malformed name = %s, %v", got, err)
 	}
-	if _, err := p.Cluster(t.Context(), provider.Identifiers{}, "lab-workers"); !errors.Is(err, provider.ErrIdentifiers) {
+	if _, err := p.Cluster(t.Context(), provider.Identifiers{}, "run-workers"); !errors.Is(err, provider.ErrIdentifiers) {
 		t.Errorf("Cluster without identifiers = %v", err)
 	}
 	p, _ = adapter(t, providertest.Rule{CLI: "gcloud", Match: []string{"clusters describe"}, Stdout: "not json"})
-	if _, err := p.Cluster(t.Context(), ids, "lab-workers"); !errors.Is(err, provider.ErrUnavailable) {
+	if _, err := p.Cluster(t.Context(), ids, "run-workers"); !errors.Is(err, provider.ErrUnavailable) {
 		t.Errorf("Cluster on malformed JSON = %v", err)
 	}
 	p, _ = adapter(t, refuse("clusters describe", "ERROR: NOT_FOUND: cluster"))
-	if got, err := p.Cluster(t.Context(), ids, "lab-workers"); err != nil || got != provider.ClusterAbsent {
+	if got, err := p.Cluster(t.Context(), ids, "run-workers"); err != nil || got != provider.ClusterAbsent {
 		t.Errorf("Cluster on NOT_FOUND = %s, %v", got, err)
 	}
 }
 
 func TestUnitClusterIDIsTheGKEResourceName(t *testing.T) {
 	p := gcp.New(provider.CLI{})
-	if got, want := p.ClusterID(ids, "lab-workers"), "projects/"+project+"/locations/"+where+"/clusters/lab-workers"; got != want {
+	if got, want := p.ClusterID(ids, "run-workers"), "projects/"+project+"/locations/"+where+"/clusters/run-workers"; got != want {
 		t.Errorf("ClusterID = %q, want %q", got, want)
 	}
 }
 
 func TestUnitClusterCredentialUsesTheGKEPluginWithoutAStoredToken(t *testing.T) {
-	got := gcp.New(provider.CLI{}).ClusterCredential(ids, "lab-workers")
+	got := gcp.New(provider.CLI{}).ClusterCredential(ids, "run-workers")
 	want := kube.Credential{Command: "gke-gcloud-auth-plugin", ProvideClusterInfo: true}
 	if got.Command != want.Command || len(got.Args) != 0 || got.ProvideClusterInfo != want.ProvideClusterInfo {
 		t.Errorf("ClusterCredential = %+v, want %+v", got, want)
@@ -436,20 +436,20 @@ func TestUnitPresentDescribesEachUnlabelledKindByItsID(t *testing.T) {
 		command  string
 	}{
 		{
-			"compute:network", base + "/global/networks/lab-workers",
-			"gcloud compute networks describe lab-workers --project " + project + " --format=json",
+			"compute:network", base + "/global/networks/run-workers",
+			"gcloud compute networks describe run-workers --project " + project + " --format=json",
 		},
 		{
-			"compute:subnetwork", base + "/regions/" + where + "/subnetworks/lab-workers",
-			"gcloud compute networks subnets describe lab-workers --project " + project + " --region " + where + " --format=json",
+			"compute:subnetwork", base + "/regions/" + where + "/subnetworks/run-workers",
+			"gcloud compute networks subnets describe run-workers --project " + project + " --region " + where + " --format=json",
 		},
 		{
-			"compute:router", base + "/regions/" + where + "/routers/lab-workers",
-			"gcloud compute routers describe lab-workers --project " + project + " --region " + where + " --format=json",
+			"compute:router", base + "/regions/" + where + "/routers/run-workers",
+			"gcloud compute routers describe run-workers --project " + project + " --region " + where + " --format=json",
 		},
 		{
-			"container:node-pool", base + "/locations/" + where + "/clusters/lab-cluster/nodePools/workers",
-			"gcloud container node-pools describe workers --project " + project + " --cluster lab-cluster --location " + where + " --format=json",
+			"container:node-pool", base + "/locations/" + where + "/clusters/run-cluster/nodePools/workers",
+			"gcloud container node-pools describe workers --project " + project + " --cluster run-cluster --location " + where + " --format=json",
 		},
 		{
 			"workload-identity-pool", base + "/locations/global/workloadIdentityPools/iwfed-0123456789",
@@ -494,7 +494,7 @@ func TestUnitPresentDescribesEachUnlabelledKindByItsID(t *testing.T) {
 	}
 }
 
-// Google keeps a deleted workload identity pool for 30 days, and a describe
+// Google Cloud keeps a deleted workload identity pool for 30 days, and a describe
 // answers it then in its DELETED state.
 func TestUnitPresentReadsADeletedIdentityPoolAsAbsent(t *testing.T) {
 	r := provider.Resource{Kind: "workload-identity-pool", ID: "projects/" + project + "/locations/global/workloadIdentityPools/iwfed-0123456789"}

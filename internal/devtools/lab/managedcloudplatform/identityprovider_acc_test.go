@@ -39,7 +39,7 @@ func TestAccIdentityProviderServesDiscoveryThroughItsFront(t *testing.T) {
 	}
 	bin := pinnedTerraform(ctx, t)
 	var hash bytes.Buffer
-	if err := password.Hash(password.Bcrypt, strings.NewReader("lab-user-password\n"), &hash); err != nil {
+	if err := password.Hash(password.Bcrypt, strings.NewReader("user-password\n"), &hash); err != nil {
 		t.Fatal(err)
 	}
 	s := newStandIn(t, nil)
@@ -57,7 +57,7 @@ func TestAccIdentityProviderServesDiscoveryThroughItsFront(t *testing.T) {
 		}
 	})
 	held := localdockerservices.DexSecrets{ClientSecret: "acceptance-client-secret", UserPasswordBcrypt: strings.TrimSpace(hash.String())}
-	idp, err := p.startIdentityProvider(ctx, r, held, "https://lab.example.test/auth/oidc/callback")
+	idp, err := p.startIdentityProvider(ctx, r, held, "https://zone.example.test/auth/oidc/callback")
 	if err != nil {
 		t.Fatal(err)
 	}

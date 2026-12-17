@@ -11,7 +11,7 @@
   "provisionedTestInfrastructure": "managed-cloud-platform",
   "clouds": {
     "aws": {
-      "root": "/lab/test/terraform/cloud/workers/aws",
+      "root": "/checkout/test/terraform/cloud/workers/aws",
       "stages": {
         "cluster": "applied",
         "deployment": "pending",
@@ -22,14 +22,14 @@
         "region": "eu-west-1"
       },
       "cluster": {
-        "id": "arn:aws:eks:eu-west-1:123456789012:cluster/lab-workers",
-        "name": "lab-workers",
+        "id": "arn:aws:eks:eu-west-1:123456789012:cluster/run-workers",
+        "name": "run-workers",
         "owned": true
       },
       "inventory": [
         {
           "kind": "cluster",
-          "id": "arn:aws:eks:eu-west-1:123456789012:cluster/lab-workers",
+          "id": "arn:aws:eks:eu-west-1:123456789012:cluster/run-workers",
           "scope": "eu-west-1",
           "owned": true,
           "owner": "iw-lab-0123456789abcdef0123456789abcdef",
@@ -37,12 +37,12 @@
         }
       ],
       "onboarding": {
-        "organization": "lab",
-        "account": "lab-account"
+        "organization": "test-organization",
+        "account": "test-account"
       }
     },
     "azure": {
-      "root": "/lab/test/terraform/cloud/workers/azure",
+      "root": "/checkout/test/terraform/cloud/workers/azure",
       "stages": {
         "cluster": "pending",
         "deployment": "pending"
@@ -54,13 +54,13 @@
         "tenant_id": "11111111-1111-1111-1111-111111111111"
       },
       "cluster": {
-        "name": "lab-workers",
+        "name": "run-workers",
         "owned": true
       },
       "inventory": []
     },
     "gcp": {
-      "root": "/lab/test/terraform/cloud/workers/gcp",
+      "root": "/checkout/test/terraform/cloud/workers/gcp",
       "stages": {
         "cluster": "pending",
         "deployment": "pending"
@@ -71,7 +71,7 @@
         "project_number": "987654321"
       },
       "cluster": {
-        "name": "lab-workers",
+        "name": "run-workers",
         "owned": true
       },
       "inventory": []

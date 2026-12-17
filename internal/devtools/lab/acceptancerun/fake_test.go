@@ -69,9 +69,10 @@ func env(s *command.Spec, key string) string {
 	return ""
 }
 
-// lab is a platform that provisions a journal of owner and hands the
-// scenarios manifest, failing the step fail names.
-type lab struct {
+// infrastructure is a provisioned test infrastructure that provisions a journal of
+// owner and hands the gherkin feature scenarios manifest, failing the step
+// fail names.
+type infrastructure struct {
 	manifest deployment.Manifest
 	fail     string
 	steps    []string
@@ -82,7 +83,7 @@ type lab struct {
 
 var errStep = errors.New("the platform step failed")
 
-func (l *lab) step(name string) error {
+func (l *infrastructure) step(name string) error {
 	l.steps = append(l.steps, name)
 	if l.fail == name {
 		return errStep
@@ -90,11 +91,11 @@ func (l *lab) step(name string) error {
 	return nil
 }
 
-func (l *lab) Preflight(context.Context, testinfrastructure.Run) (testinfrastructure.Prerequisites, error) {
+func (l *infrastructure) Preflight(context.Context, testinfrastructure.Run) (testinfrastructure.Prerequisites, error) {
 	return testinfrastructure.Prerequisites{TerraformVersion: l.terraform}, l.step("preflight")
 }
 
-func (l *lab) Up(_ context.Context, r testinfrastructure.Run) (journal.Deployment, error) {
+func (l *infrastructure) Up(_ context.Context, r testinfrastructure.Run) (journal.Deployment, error) {
 	j := journal.Deployment{Schema: journal.Schema, CapabilityProfile: r.Suite.Name}
 	if l.owned {
 		j.Owner = r.Owner
@@ -103,28 +104,29 @@ func (l *lab) Up(_ context.Context, r testinfrastructure.Run) (journal.Deploymen
 	return j, l.step("up")
 }
 
-func (l *lab) Attach(context.Context, testinfrastructure.Run, journal.Deployment) (deployment.Manifest, error) {
+func (l *infrastructure) Attach(context.Context, testinfrastructure.Run, journal.Deployment) (deployment.Manifest, error) {
 	return l.manifest, l.step("attach")
 }
 
-func (l *lab) Diagnostics(context.Context, testinfrastructure.Run) error {
+func (l *infrastructure) Diagnostics(context.Context, testinfrastructure.Run) error {
 	return l.step("diagnostics")
 }
 
-func (l *lab) Down(_ context.Context, r testinfrastructure.Run) (journal.Cleanup, error) {
+func (l *infrastructure) Down(_ context.Context, r testinfrastructure.Run) (journal.Cleanup, error) {
 	return journal.Cleanup{Owner: r.Owner, Passed: l.fail != "down"}, l.step("down")
 }
 
-// finishing is a lab that finishes a run between its scenarios and Down,
+// finishing is a fake provisioned test infrastructure that finishes a run
+// between its gherkin feature scenarios and Down,
 // and checks that the run it finishes is the one Up provisioned.
 type finishing struct {
-	*lab
+	*infrastructure
 	owner string
 }
 
 func (f *finishing) Up(ctx context.Context, r testinfrastructure.Run) (journal.Deployment, error) {
 	f.owner = r.Owner
-	return f.lab.Up(ctx, r)
+	return f.infrastructure.Up(ctx, r)
 }
 
 func (f *finishing) Finish(_ context.Context, r testinfrastructure.Run) error {

@@ -51,9 +51,9 @@ const (
 
 // The entries' names: one per unit system, one for the Go acceptance
 // packages, one per capability profile,
-// capability-profile/<hosting-environment>/<name>, and one per parallel
-// job partition,
-// capability-profile/<hosting-environment>/<capability-profile>/<partition>.
+// capability-profile/<hosting-environment>/<name>, and one per
+// parallel job partition,
+// capability-profile/<hosting-environment>/<capability-profile>/<parallel job partition>.
 // A capability profile's or parallel job partition's entry holds what its
 // run covered, which a run of some of its features covers only in part;
 // its earlier entries stay beside it as parts named <entry>@<commit> while
@@ -209,8 +209,8 @@ type source struct {
 //   - cover-local-machine-go-acceptance-packages/coverage.out is entry
 //     go-acceptance-packages;
 //   - every GOCOVERDIR in a parallel job partition's artifact,
-//     cover-local-machine-product-feature-acceptance-<partition>, is entry
-//     capability-profile/local-machine/product-feature-acceptance/<partition>;
+//     cover-local-machine-product-feature-acceptance-<parallel job partition>, is entry
+//     capability-profile/local-machine/product-feature-acceptance/<parallel job partition>;
 //   - every GOCOVERDIR in a capability profile's artifact,
 //     cover-<hosting-environment>-<capability-profile>, is entry
 //     capability-profile/<hosting-environment>/<capability-profile>.
@@ -282,10 +282,10 @@ func coverDirs(root string) ([]string, error) {
 
 // Tree is what the merged commit holds: the capability profiles' IDs,
 // <hosting-environment>/<name>, and the parallel job partitions' IDs,
-// <hosting-environment>/<capability-profile>/<partition>. Collect resolves
+// <hosting-environment>/<capability-profile>/<parallel job partition>. Collect resolves
 // the run's artifacts against its IDs, and Merge keeps a base entry only
-// while the tree still has its capability profile or parallel job
-// partition.
+// while the tree still has its capability profile or
+// parallel job partition.
 type Tree struct {
 	CapabilityProfiles    []string
 	ParallelJobPartitions []string
@@ -327,8 +327,8 @@ type Report struct {
 
 // Merge writes the baseline of a run: each entry the run produced, its
 // covdata compacted to one counter file per binary, and each entry of the
-// base the run did not produce whose capability profile or parallel job
-// partition the tree still has; one the tree lost drops out.
+// base the run did not produce whose capability profile or
+// parallel job partition the tree still has; one the tree lost drops out.
 func Merge(ctx context.Context, o Options) (*Report, error) {
 	if !commitPattern.MatchString(o.Commit) {
 		return nil, fmt.Errorf("%w: --commit %q is no full commit hash", ErrBaseline, o.Commit)

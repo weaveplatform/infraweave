@@ -153,7 +153,7 @@ type Commands struct {
 	// Events records each command.
 	Events *Events
 	// Hooks has the first apply leave a hook in the state, as a failed
-	// scenario leaves one on a root with repository hooks.
+	// gherkin feature scenario leaves one on a root with repository hooks.
 	Hooks bool
 	// FailApply holds the Terraform failures the next applies print.
 	FailApply []string
@@ -182,7 +182,7 @@ type stage struct {
 	variables map[string]any
 	applied   bool
 	// applies counts the applies that passed: the first applies the
-	// root, and the fake then holds a hook a failed scenario left, which
+	// root, and the fake then holds a hook a failed gherkin feature scenario left, which
 	// the next apply, the detach, removes.
 	applies int
 }
@@ -360,7 +360,7 @@ func (c *Commands) terraform(s command.Spec, out io.Writer) int {
 		names := hostedvcsproviders.Names(st.variable("suffix"))
 		values := map[string]map[string]string{}
 		for k, v := range map[string]string{
-			"namespace": "lab", "repository": names[0], "other": names[1], "host": "https://localhost", "user": "x-token-auth", "token": "integration-token",
+			"namespace": "tests", "repository": names[0], "other": names[1], "host": "https://localhost", "user": "x-token-auth", "token": "integration-token",
 		} {
 			values[k] = map[string]string{"value": v}
 		}
@@ -369,7 +369,7 @@ func (c *Commands) terraform(s command.Spec, out io.Writer) int {
 		if st.applied {
 			_, _ = fmt.Fprintln(out, "terraform_data.owner")
 			if c.Hooks && st.applies == 1 {
-				_, _ = fmt.Fprintln(out, "lab_hook.lab[0]")
+				_, _ = fmt.Fprintln(out, "fake_hook.run[0]")
 			}
 		}
 	case "show":

@@ -34,13 +34,13 @@ func TestUnitSeedRepositoryNeedsOneURL(t *testing.T) {
 	g := &gitRecorder{}
 	tl, _ := labTools(t, t.TempDir())
 	tl.commands, tl.git = g, "/usr/bin/git"
-	tl.environ = func() []string { return []string{"PATH=/bin", "SEED_USER=lab", "SEED_TOKEN=the-token"} }
-	url := "https://git.example/lab/infra.git"
+	tl.environ = func() []string { return []string{"PATH=/bin", "SEED_USER=seeder", "SEED_TOKEN=the-token"} }
+	url := "https://git.example/acme/infra.git"
 	if _, errOut, code := runWith(t, tl, "seed-repository", url); code != 0 {
 		t.Fatalf("seed-repository = %d, %s", code, errOut)
 	}
 	last := g.specs[len(g.specs)-1]
-	if last.Path != "/usr/bin/git" || last.Args[2] != url || !strings.Contains(strings.Join(last.Env, "\n"), "SEED_USER=lab\nSEED_TOKEN=the-token") {
+	if last.Path != "/usr/bin/git" || last.Args[2] != url || !strings.Contains(strings.Join(last.Env, "\n"), "SEED_USER=seeder\nSEED_TOKEN=the-token") {
 		t.Errorf("seed-repository's last git command = %s %q, environment %q", last.Path, last.Args, last.Env)
 	}
 }

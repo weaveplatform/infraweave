@@ -3,8 +3,8 @@
 //
 // Each FIPS job records its shard's receipt with Record: the job step's
 // outcome, the tested source and run (Identity), the seconds the shard
-// took and, for a passing shard, its proof: a partition's scenario and
-// step census, every step passed, or go-acceptance-packages' certified crypto
+// took and, for a passing shard, its proof: a parallel job partition's
+// gherkin feature scenario and step census, every step passed, or go-acceptance-packages' certified crypto
 // mode. Validate takes the plan's FIPS matrix, whose shards Catalogue
 // checks, the FIPS jobs' results and every receipt of the run's attempts,
 // and passes only when each selected shard's latest attempt succeeded with
@@ -16,7 +16,7 @@
 //
 // # Input and output
 //
-// record reads the start-time file, the suite's cucumber report or crypto
+// record reads the start-time file, the shard's cucumber report or crypto
 // mode below the checkout, the environment's PR_HEAD, PR_BASE,
 // GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT and git's commit and tree, and
 // writes result.json and revision.json. check reads every result.json

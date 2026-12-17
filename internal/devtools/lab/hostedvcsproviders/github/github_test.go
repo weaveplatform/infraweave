@@ -26,7 +26,7 @@ import (
 
 const parked = "https://parked.example.test/hook"
 
-// fake is GitHub's REST API for the lab organization.
+// fake is GitHub's REST API for the test organization.
 type fake struct {
 	hostedvcsproviderstest.Store
 	router chi.Router
@@ -34,7 +34,7 @@ type fake struct {
 
 func newFake() hostedvcsproviderstest.API {
 	f := &fake{router: chi.NewRouter()}
-	f.router.Get("/orgs/lab/repos", func(w http.ResponseWriter, r *http.Request) {
+	f.router.Get("/orgs/tests/repos", func(w http.ResponseWriter, r *http.Request) {
 		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 		size, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
 		names := hostedvcsproviderstest.Page(f.Repositories(), page, size)
@@ -44,14 +44,14 @@ func newFake() hostedvcsproviderstest.API {
 		}
 		_ = json.NewEncoder(w).Encode(out)
 	})
-	f.router.Get("/repos/lab/{name}", func(w http.ResponseWriter, r *http.Request) {
+	f.router.Get("/repos/tests/{name}", func(w http.ResponseWriter, r *http.Request) {
 		if !f.Has(chi.URLParam(r, "name")) {
 			http.NotFound(w, r)
 			return
 		}
 		_, _ = w.Write([]byte(`{}`))
 	})
-	f.router.Delete("/repos/lab/{name}", func(w http.ResponseWriter, r *http.Request) {
+	f.router.Delete("/repos/tests/{name}", func(w http.ResponseWriter, r *http.Request) {
 		if !f.Delete(chi.URLParam(r, "name")) {
 			http.NotFound(w, r)
 			return
@@ -77,7 +77,7 @@ type hooks struct {
 	getErr  error
 }
 
-func (h *hooks) Identity() string { return "lab-app" }
+func (h *hooks) Identity() string { return "test-app" }
 
 func (h *hooks) Get(context.Context) (githubapp.HookConfig, error) {
 	h.mu.Lock()
@@ -115,7 +115,7 @@ func env(t *testing.T) map[string]string {
 	t.Helper()
 	key, ready := appKey(t)
 	return map[string]string{
-		github.EnvOrganization: "lab", github.EnvAdminToken: "admin-token",
+		github.EnvOrganization: "tests", github.EnvAdminToken: "admin-token",
 		githubapp.EnvAppID: "4242", githubapp.EnvAppKey: key, githubapp.EnvReady: ready, githubapp.EnvParkedURL: parked,
 	}
 }
@@ -200,7 +200,7 @@ func TestUnitGitHubRestoresTheAppHookFromTheRunsJournals(t *testing.T) {
 
 func TestUnitGitHubTestsSignInAsTheApp(t *testing.T) {
 	e := env(t)
-	got, err := github.Provider{}.TestEnv(host(e), map[string]string{"namespace": "lab", "repository": "a", "other": "b"})
+	got, err := github.Provider{}.TestEnv(host(e), map[string]string{"namespace": "tests", "repository": "a", "other": "b"})
 	if err != nil || got[hostedvcsproviders.EnvTestUser] != "4242" || got[hostedvcsproviders.EnvTestToken] != e[githubapp.EnvAppKey] {
 		t.Errorf("TestEnv = %v, %v", got, err)
 	}

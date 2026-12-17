@@ -60,12 +60,12 @@ var (
 	// identifiers, the directory, the revision or the store.
 	ErrReap = errors.New("reap")
 	// ErrRemaining is returned by the command when the report did not
-	// pass: something of a lab run may remain.
+	// pass: something of an infraweave-lab run may remain.
 	ErrRemaining = errors.New("lab resources remain")
 	// ErrExpiry is returned by ParseExpiry for a value that is no expiry.
 	ErrExpiry = errors.New("not an expiry")
-	// errUntouched ends an owner reap cannot prove is a lab run's and
-	// expired: it fails, and nothing of it is touched.
+	// errUntouched ends an owner reap cannot prove is an infraweave-lab
+	// run's and expired: it fails, and nothing of it is touched.
 	errUntouched = errors.New("nothing is touched")
 )
 
@@ -155,8 +155,8 @@ type Report struct {
 	FinishedAt time.Time `json:"finishedAt"`
 	DryRun     bool      `json:"dryRun"`
 	Owners     []Owner   `json:"owners"`
-	// Clouds is each registered cloud in registry order: whether its lab
-	// resources were listed, how many, and why not. A cloud absent here was
+	// Clouds is each registered cloud in registry order: whether the
+	// resources of its runs were listed, how many, and why not. A cloud absent here was
 	// not read, so a report that names fewer clouds than the registry holds
 	// shows a gap.
 	Clouds []CloudReport `json:"clouds"`
@@ -888,11 +888,11 @@ type keepState struct{ runstate.Store }
 func (keepState) Delete(context.Context, string) error { return nil }
 
 // errNoLister is the error recorded for a cloud whose provider cannot list
-// lab resources: nothing was read of it.
+// the resources of its runs: nothing was read of it.
 var errNoLister = errors.New("the provider lists no lab resources")
 
-// CloudReport is what Reap read of one cloud: whether its lab resources were
-// listed, how many, and why they could not be.
+// CloudReport is what Reap read of one cloud: whether the resources of its
+// runs were listed, how many, and why they could not be.
 type CloudReport struct {
 	Cloud     string `json:"cloud"`
 	Read      bool   `json:"read"`

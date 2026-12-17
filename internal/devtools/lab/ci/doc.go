@@ -23,8 +23,8 @@
 //
 // gopkg.in/yaml.v3 parses the workflows. The plan package supplies the
 // gate's jobs, its expression, its outputs and the matrices' membership;
-// the lab package supplies the registry of version control providers; the
-// gocache package supplies the publish workflow, its cache job's name and
-// the wait's bound that gocache wait reads; and test/lab/capabilityprofile
+// internal/devtools/lab supplies the registry of version control providers;
+// the gocache package supplies the publish workflow, its cache job's name
+// and the wait's bound that gocache wait reads; and test/lab/capabilityprofile
 // supplies the catalogue.
 package ci

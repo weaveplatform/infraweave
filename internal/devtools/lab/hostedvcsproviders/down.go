@@ -190,8 +190,8 @@ func (p *Provisioner) readBack(ctx context.Context, h Host, pv Provider, rec *re
 }
 
 // detach applies the provider's root with no hooks once its state holds
-// one, reporting whether it did: the scenarios remove the hooks they set,
-// and this removes those a failed scenario left. A root that was never
+// one, reporting whether it did: the gherkin feature scenarios remove the
+// hooks they set, and this removes those a failed one left. A root that was never
 // fully applied holds no hook and is left to the destroy.
 func (p *Provisioner) detach(ctx context.Context, stage *terraform.Stage, pv Provider, owner, suffix string) (bool, error) {
 	if _, err := os.Stat(filepath.Join(stage.Directory, terraform.StateFile)); err != nil {

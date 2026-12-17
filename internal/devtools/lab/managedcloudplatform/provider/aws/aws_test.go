@@ -218,11 +218,11 @@ func TestUnitClusterReadsNotFoundAsAbsentAndAnyOtherFailureAsUnavailable(t *test
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p, rec := adapter(t, tt.rule)
-			got, err := p.Cluster(t.Context(), ids, "lab-workers")
+			got, err := p.Cluster(t.Context(), ids, "run-workers")
 			if tt.err != errors.Is(err, provider.ErrUnavailable) || (err == nil && got != tt.want) {
 				t.Fatalf("Cluster = %s, %v; want %s, error %t", got, err, tt.want, tt.err)
 			}
-			if want := "aws eks describe-cluster --name lab-workers --region eu-west-1 --output json"; rec.Commands()[0] != want {
+			if want := "aws eks describe-cluster --name run-workers --region eu-west-1 --output json"; rec.Commands()[0] != want {
 				t.Errorf("command = %q, want %q", rec.Commands()[0], want)
 			}
 		})
@@ -231,11 +231,11 @@ func TestUnitClusterReadsNotFoundAsAbsentAndAnyOtherFailureAsUnavailable(t *test
 
 func TestUnitClusterIDAndCredentialNameTheCluster(t *testing.T) {
 	p, _ := adapter(t)
-	if got, want := p.ClusterID(ids, "lab-workers"), "arn:aws:eks:eu-west-1:210987654321:cluster/lab-workers"; got != want {
+	if got, want := p.ClusterID(ids, "run-workers"), "arn:aws:eks:eu-west-1:210987654321:cluster/run-workers"; got != want {
 		t.Errorf("ClusterID = %q, want %q", got, want)
 	}
-	want := kube.Credential{Command: "aws", Args: []string{"eks", "get-token", "--cluster-name", "lab-workers", "--region", "eu-west-1", "--output", "json"}}
-	if got := p.ClusterCredential(ids, "lab-workers"); got.Command != want.Command || !slices.Equal(got.Args, want.Args) || got.ProvideClusterInfo {
+	want := kube.Credential{Command: "aws", Args: []string{"eks", "get-token", "--cluster-name", "run-workers", "--region", "eu-west-1", "--output", "json"}}
+	if got := p.ClusterCredential(ids, "run-workers"); got.Command != want.Command || !slices.Equal(got.Args, want.Args) || got.ProvideClusterInfo {
 		t.Errorf("ClusterCredential = %+v, want %+v", got, want)
 	}
 }

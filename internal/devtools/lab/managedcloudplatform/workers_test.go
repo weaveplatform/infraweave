@@ -308,9 +308,9 @@ func newAttachment(t *testing.T, options ...attachmentOption) *attachment {
 		api := newClusterAPI(t, cloud, a.events)
 		a.apis[cloud] = api
 		pr, _ := registry.Lookup(cloud)
-		ids := provider.Identifiers{fake.AccountKey: "lab-" + cloud}
+		ids := provider.Identifiers{fake.AccountKey: "fake-" + cloud}
 		v := map[string]any{
-			"cloud": map[string]string{fake.AccountKey: "lab-" + cloud},
+			"cloud": map[string]string{fake.AccountKey: "fake-" + cloud},
 			"cluster": map[string]any{
 				"cluster": map[string]any{"mode": "create"}, "cluster_id": pr.ClusterID(ids, name), "name": name,
 				"endpoint": api.endpoint, "ca_certificate": api.ca,
@@ -350,7 +350,7 @@ func newAttachment(t *testing.T, options ...attachmentOption) *attachment {
 		Platform: PlatformOutput{PublicURL: "https://" + inputs.DomainName(a.owner, labZone)},
 		Record: onboard.Record{
 			Status: onboard.StatusOnboarded, RootSpaceID: "01JR00TSPACE00000000000000", RunSpaceID: runSpaceID,
-			Organizations: []onboard.Organization{{Slug: "iwlab-org", ID: "01JORGANIZATION00000000000", Accounts: []onboard.Account{{Slug: "lab", ID: accountID}}}},
+			Organizations: []onboard.Organization{{Slug: "iwlab-org", ID: "01JORGANIZATION00000000000", Accounts: []onboard.Account{{Slug: "main-account", ID: accountID}}}},
 		},
 	}
 	artifacts, err := repofiles.Read(t, inputsTestdata+"/worker-artifacts.json")
@@ -556,7 +556,7 @@ func TestUnitPoolDeploymentReceivesTheServerEndpointPinsAccountAndSpace(t *testi
 		stage["endpoint"] != a.apis["aws"].endpoint || len(stage) != len(clusterKeys) {
 		t.Errorf("cluster_stage %s: %v", v["cluster_stage"], err)
 	}
-	if err := json.Unmarshal(v["cloud"], &cloud); err != nil || cloud["provider"] != "aws" || fmt.Sprint(cloud["identifiers"]) != "map[account:lab-aws]" {
+	if err := json.Unmarshal(v["cloud"], &cloud); err != nil || cloud["provider"] != "aws" || fmt.Sprint(cloud["identifiers"]) != "map[account:fake-aws]" {
 		t.Errorf("cloud %s: %v", v["cloud"], err)
 	}
 	var ref map[string]string
@@ -795,7 +795,7 @@ func TestUnitAHostingOutputMismatchFailsBeforeAnyTest(t *testing.T) {
 		problem string
 	}{
 		"owner":         {func(out map[string]any) { out["owner"] = "iw-lab-another-owner" }, "ownership differs"},
-		"cluster ID":    {func(out map[string]any) { section(out, "cluster")["id"] = "accounts/lab-aws/clusters/another" }, "a cluster other than the cluster stage's"},
+		"cluster ID":    {func(out map[string]any) { section(out, "cluster")["id"] = "accounts/fake-aws/clusters/another" }, "a cluster other than the cluster stage's"},
 		"pool capacity": {func(out map[string]any) { out["pools"].([]any)[0].(map[string]any)["capacity"] = 3 }, "differs from the requested mode or capacity"},
 		"artifact digest": {func(out map[string]any) {
 			section(out, "artifacts")["controller_image"] = "ghcr.io/weaveplatform/fixture@sha256:" + strings.Repeat("e", 64)
@@ -836,7 +836,7 @@ func TestUnitClusterNameDerivesFromTheOwnerInCreateMode(t *testing.T) {
 	d, _ := a.journal(t)
 	var cluster map[string]any
 	if err := json.Unmarshal(d.Clouds["aws"].Cluster, &cluster); err != nil || cluster["name"] != want ||
-		cluster["id"] != "accounts/lab-aws/clusters/"+want {
+		cluster["id"] != "accounts/fake-aws/clusters/"+want {
 		t.Errorf("the journal's cluster %s: %v", d.Clouds["aws"].Cluster, err)
 	}
 }

@@ -771,7 +771,7 @@ func TestUnitTheAWSRootRefusesInputsItsTrustsCannotHold(t *testing.T) {
 			func(doc map[string]any) { delete(doc["worker_principal_arns"].(map[string]any), "gcp") },
 			"worker_principal_arns",
 		}, //nolint:forcetypeassert // the example's shape
-		{"another worker pool cloud", worker("google", nil), "worker_principal_arns"},
+		{"another worker pool cloud", worker("oci", nil), "worker_principal_arns"},
 		{"an owner that is not a run's", owner("someone"), "ownership"},
 		{"an owner too long for IAM's role names", owner("iw-lab-" + strings.Repeat("a", 35)), "ownership"},
 		{"labels of another owner", func(doc map[string]any) {

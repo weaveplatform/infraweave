@@ -108,16 +108,16 @@ func newParallelJobPartitionMatrix() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "parallel-job-partitions",
 		Short: "Print the matrix of the parallel job partitions",
-		Long: "parallel-job-partitions prints the GitHub Actions matrix of the acceptance\n" +
-			"partitions: every pull request partition of\n" +
+		Long: "parallel-job-partitions prints the GitHub Actions matrix of the\n" +
+			"parallel job partitions: every pull request parallel job partition of\n" +
 			"test/lab/hosting-environments/gherkin-placement.yaml in placement order, each with a 75-minute job\n" +
 			"budget. --fips prints the certified FIPS jobs' matrix, which puts the\n" +
 			"go-acceptance-packages shard first. --plan keeps only what a plan selects: each\n" +
 			"parallel job partition the plan names, which its shard runs whole; under --fips, nothing unless the plan\n" +
 			"selects FIPS, and then the go-acceptance-packages shard, which runs on Go's test cache, beside\n" +
-			"those partitions. A plan that selects everything keeps every shard, and one that\n" +
-			"selects nothing prints {\"include\":[]}. --names prints each parallel job\n" +
-			"partition's name on a line of its own instead. It reads the embedded capability\n" +
+			"those parallel job partitions. A plan that selects everything keeps every shard, and one that\n" +
+			"selects nothing prints {\"include\":[]}. --names prints each parallel job partition's\n" +
+			"name on a line of its own instead. It reads the embedded capability\n" +
 			"profile files and the plan alone, and writes nothing.",
 		Example: "  infraweave-lab matrix parallel-job-partitions\n" +
 			"  infraweave-lab matrix parallel-job-partitions --fips\n\n" +

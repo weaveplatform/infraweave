@@ -31,10 +31,10 @@ const (
 	bootstrapBound = 30 * time.Second
 )
 
-// The administrator the acceptance suite signs in to Gitea as.
+// The administrator the acceptance harness signs in to Gitea as.
 const (
 	GiteaAdmin         = "infraweave"
-	GiteaAdminPassword = "infraweave-gitea" //nolint:gosec // the lab's fixed Gitea administrator
+	GiteaAdminPassword = "infraweave-gitea" //nolint:gosec // the services' fixed Gitea administrator
 	giteaAdminEmail    = "infraweave@example.invalid"
 )
 

@@ -1,4 +1,4 @@
-// Package kube reads, diagnoses and cleans a suite's Kubernetes cluster.
+// Package kube reads, diagnoses and cleans a run's Kubernetes cluster.
 //
 // WriteKubeconfig writes a private kubeconfig from a cluster stage's
 // output, trusting only the stage's CA and authenticating through the
@@ -16,7 +16,7 @@
 // namespace and waits for it within a bound, printing what still holds it
 // once a minute, and fails at the bound naming its blockers.
 //
-// Readiness waits for the local k3s cluster of the kubernetes suite: it
+// Readiness waits for the local k3s cluster of kubernetes-worker-execution: it
 // refuses a container without the run's owner labels, validates the
 // kubeconfig the cluster exports through Credentials before writing any
 // of it, and probes the API with the exported identity, following no

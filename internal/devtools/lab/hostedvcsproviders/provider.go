@@ -45,7 +45,7 @@ type Prerequisite struct {
 	// Secret is set for a credential, or a value as private as one, which
 	// the hosted-vcs-providers environment keeps as a secret and the run
 	// keeps out of its evidence and masks; the rest are the environment's
-	// variables, such as the names of the lab's organization and projects,
+	// variables, such as the names of the test organization and projects,
 	// which the evidence and the logs keep.
 	Secret bool
 }
@@ -132,7 +132,8 @@ type Remaining struct {
 // Absent reports whether nothing of the run remains.
 func (r Remaining) Absent() bool { return len(r.Repositories) == 0 && len(r.Hooks) == 0 }
 
-// Provider is one VCS provider the vcs platform runs the suite against.
+// Provider is one VCS provider the vcs-provider-integration capability
+// profile runs against.
 // Adding a provider is a package that implements it and one line of
 // infraweave-lab's registry.
 type Provider interface {
@@ -166,13 +167,13 @@ type Provider interface {
 }
 
 // AppHook is a provider whose webhooks are an App's hook, which the
-// scenarios lease and the run parks again, rather than repository hooks
+// gherkin feature scenarios lease and the run parks again, rather than repository hooks
 // its root sets.
 type AppHook interface {
 	// Section is the App's part of the manifest's vcs section.
 	Section(h Host) *deployment.GitHubApp
-	// Restore parks the App's hook again from the scenarios' cleanup
-	// journals in journals.
+	// Restore parks the App's hook again from the
+	// gherkin feature scenarios' cleanup journals in journals.
 	Restore(ctx context.Context, h Host, journals string) error
 }
 
@@ -262,7 +263,7 @@ func (s Spec) Admit(getenv func(string) string, optional []string) error {
 	}
 	reason := fmt.Sprintf("%s needs the hosted-vcs-providers environment's %s, which %s not set", s.Name, strings.Join(missing, ", "), plural(len(missing)))
 	if slices.Contains(optional, s.Name) {
-		return fmt.Errorf("%w: %s; the suite file lists %s as optional", ErrSkipped, reason, s.Name)
+		return fmt.Errorf("%w: %s; the capability profile file lists %s as optional", ErrSkipped, reason, s.Name)
 	}
 	return fmt.Errorf("%w: %s", ErrPrerequisite, reason)
 }

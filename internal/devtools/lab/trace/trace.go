@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 )
 
-// File is the name of the acceptance suite's progress trace.
+// File is the name of the acceptance harness's progress trace.
 const File = "progress.jsonl"
 
 // Fields are the record fields a snapshot keeps, in the order it prints
@@ -236,7 +236,7 @@ func Watch(ctx context.Context, directory string, out io.Writer, interval time.D
 		if _, err := io.WriteString(out, Take(directory).Line()); err != nil {
 			return fmt.Errorf("print the acceptance progress: %w", err)
 		}
-		// select picks at random among ready cases, so a tick that is due
+		// select picks at random among its ready channels, so a tick that is due
 		// when the context ends would otherwise print one line more.
 		if once || ctx.Err() != nil {
 			return nil
