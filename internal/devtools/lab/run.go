@@ -349,7 +349,9 @@ func newRun(t tools) *cobra.Command {
 		"Default: false: the cache replays every unchanged package.\n"+
 		"When: in a local full run, as make accept ALL=1 and make gate do; never in CI.")
 	cmd.Flags().Bool("fips", false, "Build and run under the certified FIPS 140-3 module: GOFIPS140=certified\n"+
-		"and GODEBUG=fips140=only, as the Makefile's FIPS=1 sets.\n"+
+		"and GODEBUG=fips140=only, as the Makefile's FIPS=1 sets. On managed-cloud-platform it also\n"+
+		"deploys every server and worker controller with fips140=only, and fails unless each\n"+
+		"reports that mode on the test binary's module, which evidence/fips.json records.\n"+
 		"Values: true or false.\n"+
 		"Default: false.\n"+
 		"When: to reproduce a FIPS shard; it is the fips setting, so INFRAWEAVE_LAB_FIPS\n"+

@@ -40,6 +40,8 @@ type profileRunner struct {
 	mu      sync.Mutex
 	outcome map[string]string
 	ran     []string
+	// env is each capability profile's go test environment.
+	env map[string][]string
 	// started is called with each capability profile as its go test
 	// starts.
 	started func(name string)
@@ -76,6 +78,10 @@ func (r *profileRunner) Start(s command.Spec) (command.Process, error) {
 	name := filepath.Base(filepath.Dir(filepath.Dir(cucumber)))
 	r.mu.Lock()
 	r.ran = append(r.ran, name)
+	if r.env == nil {
+		r.env = map[string][]string{}
+	}
+	r.env[name] = slices.Clone(s.Env)
 	outcome, started := r.outcome[name], r.started
 	r.mu.Unlock()
 	if started != nil {

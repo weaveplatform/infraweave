@@ -42,7 +42,8 @@
 // kept, which each instance's coverage sidecar uploads under
 // provider.CoveragePrefix within Cloud Run's ten-second shutdown.
 // FetchCoverage downloads and deletes those objects. The service and the
-// bucket come from the deployment's platform output.
+// bucket come from the deployment's platform output. ServerLog reads the
+// service's start lines with gcloud logging read.
 //
 // # Input and output
 //

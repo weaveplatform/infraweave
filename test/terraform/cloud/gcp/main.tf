@@ -551,6 +551,14 @@ resource "google_cloud_run_v2_service" "platform" {
         }
       }
 
+      dynamic "env" {
+        for_each = var.fips140 == "off" ? [] : [var.fips140]
+        content {
+          name  = "GODEBUG"
+          value = "fips140=${env.value}"
+        }
+      }
+
       dynamic "volume_mounts" {
         for_each = var.coverage ? ["coverage"] : []
         content {

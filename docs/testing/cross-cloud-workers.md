@@ -41,7 +41,11 @@ gherkin feature scenarios:
   time:** a run on each of the four pools, all in progress at one moment,
   each on its own pool;
 - **A run on the `<cloud>` pool plans and applies:** one example for each
-  worker pool cloud.
+  worker pool cloud;
+- **Work for a stopped `<cloud>` pool waits and is never rerouted, then
+  finishes once the pool returns:** one example for each worker pool
+  cloud, each with another cloud's pool beside it. See
+  [Disruption](#disruption).
 
 A gherkin feature scenario names its worker pool cloud with the tag
 `@worker-pool-cloud:aws`, `:azure` or `:gcp`, or `:all` when it attaches
@@ -65,9 +69,6 @@ Onboarding grants the run's organization `private-workers` equal to the
 attached pools' capacity together, 4, and onboards the Business
 organization beside it.
 
-A disrupted cloud whose work is never rerouted, and the run under
-certified FIPS, are CLOUD-18d's.
-
 The cloud deployment also runs
 [`deployed-server-journeys`](deployed-server-journeys.md) and
 [`vcs-provider-integration`](vcs-provider-integration.md) for GitHub,
@@ -75,6 +76,58 @@ GitLab, Bitbucket Cloud and Azure DevOps, each a capability profile of
 its own.
 
 **Kind.** `TestE2E`, on outside infrastructure: the managed clouds.
+
+## Disruption
+
+The disruption is a stopped worker controller. `the worker controller of
+the worker pool cloud … is stopped` records the replica count of every
+Deployment in that cloud's workers namespace, which holds only the run's
+controller, scales them all to zero with `kubectl`, through the workers
+entry's kubeconfig, and waits until no controller Pod remains. `… is
+started again` restores the recorded counts and waits for each
+Deployment to be `Available`, and an `After` hook does the same for a
+controller a gherkin feature scenario leaves stopped, whether it passed
+or failed.
+
+With the controller stopped, a run on the other cloud's pool finishes on
+that pool, and `the run … stays unclaimed with no worker for 120 seconds`
+reads the stopped pool's run every second: each read must answer
+`QUEUED` or `READY`, the states of a run no worker has claimed, and no
+attached pool's Worker may be seen assigned it. The pools' watches read
+each cluster's API server, so they keep reading while a controller is at
+zero. Once the controller is back, the run finishes on its own pool, and
+`ran on a worker of the pool` fails had any Worker of the other pool held
+it: the work is never rerouted.
+
+120 seconds is the proof's window, not a product bound: nothing in the
+product moves a run to another pool at any age. The controller stays
+stopped well under the hour after which the server deletes workers that
+stopped polling, so the restarted controller resumes its workers from
+each `Worker` resource's assignment rather than registering new ones,
+which the grant of 4 would refuse.
+
+## FIPS
+
+`--fips` deploys the server and every worker controller under FIPS 140-3
+mode `only` on the certified Go Cryptographic Module, and proves it. It
+sets `fips140 = "only"` in the hosting root, which sets the server
+container's `GODEBUG=fips140=only`, and in each worker pool deployment
+root, which sets the chart's `controller.fips140`. The capability
+profiles' `go test` runs with `GOFIPS140=certified` and
+`GODEBUG=fips140=only`, and records the module its binary reports in
+`fips-test-binary.json` in its evidence; Terraform, `kubectl` and the
+clouds' CLIs run without either setting, since `fips140=only` refuses the
+MD5 Terraform's S3 backend computes.
+
+After the capability profiles and before teardown, the run writes
+`evidence/fips.json`, one `{process, cloud, mode, module}` entry for each
+`server starting` line in the server's log, which the hosting cloud's log
+service keeps (CloudWatch Logs, the Container Apps environment's Log
+Analytics workspace, Cloud Logging), and for each worker controller Pod's
+`worker controller starting` line, read with `kubectl logs`. The run
+fails, naming the process, when the server or a controller logs no start
+line, a mode is not `only`, or a module is `latest`, the uncertified
+snapshot, or differs from the test binary's.
 
 ## Hosting environments
 
@@ -191,6 +244,10 @@ Each run whose placement a gherkin feature scenario reads is listed in
 `profiles/cross-cloud-workers/evidence/placements.json`: the run's ID,
 the pool's ID, the Worker's `status.workerID`, and the pool's worker pool
 cloud and cluster ID.
+
+A `--fips` run's `evidence/fips.json` lists every server process and
+worker controller Pod with its FIPS 140-3 mode and module; see
+[FIPS](#fips).
 
 Before destroying anything, the run copies `GOCOVERDIR` out of the
 server's containers and the workers' Pods. That coverage merges into

@@ -18,7 +18,10 @@
 // RunCoverage holds a provider whose cloud collects coverage to its
 // CoverageSubject's deployment: the zero Deployment is wired, and a flush
 // leaves meta and counters files below a host name that one fetch
-// downloads and deletes, so the next fetch finds nothing.
+// downloads and deletes, so the next fetch finds nothing. RunServerLog
+// holds a provider to its ServerLogSubject's deployment: the two staged
+// start lines read back in order, a refusing cloud is ErrUnavailable, and
+// the zero Deployment is refused.
 //
 // Recorded is a command.Runner that answers each command with the first
 // rule that matches its tool and argument substrings, fails the test on

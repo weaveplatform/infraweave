@@ -126,6 +126,7 @@ func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages
 		return h, fmt.Errorf("%w: %w", ErrHosting, err)
 	}
 	variables := hostingVariables(in, server, e.Journal.Ownership(), rel, domain, s)
+	p.withFIPS(variables)
 	if err := p.withCoverage(variables, st.Root); err != nil {
 		return h, err
 	}

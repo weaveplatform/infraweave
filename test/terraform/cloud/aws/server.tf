@@ -230,6 +230,12 @@ locals {
   task_role_name = var.task_role_name == null ? aws_iam_role.task[0].name : data.aws_iam_role.task[0].name
 }
 
+# The server container's GODEBUG for a FIPS 140-3 mode other than the
+# image's default.
+locals {
+  fips_environment = var.fips140 == "off" ? [] : [{ name = "GODEBUG", value = "fips140=${var.fips140}" }]
+}
+
 data "aws_iam_policy_document" "task" {
   # The s3 driver reads, writes, aborts multipart uploads and deletes, and
   # signs URLs that carry these same grants. s3:ListBucket makes S3 answer
@@ -340,7 +346,7 @@ resource "aws_ecs_task_definition" "platform" {
       command   = ["--config", local.config_file]
       environment = concat([
         { name = "AWS_REGION", value = var.region },
-      ], var.coverage ? [{ name = "GOCOVERDIR", value = local.coverage_dir }] : [])
+      ], var.coverage ? [{ name = "GOCOVERDIR", value = local.coverage_dir }] : [], local.fips_environment)
       portMappings = [for p in values(local.ports) : { containerPort = p, protocol = "tcp" }]
       mountPoints = concat([
         { sourceVolume = "config", containerPath = local.config_dir, readOnly = true },

@@ -18,4 +18,5 @@ module "workers" {
   resources                  = var.resources
   timeouts                   = var.timeouts
   coverage                   = var.coverage
+  fips140                    = var.fips140 == "off" ? null : var.fips140
 }

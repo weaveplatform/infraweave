@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"slices"
 	"strings"
@@ -126,7 +127,18 @@ type Provider interface {
 	// coverage/ into dir, at its key below that prefix, then deletes those
 	// objects, so a second fetch finds only what a later flush wrote.
 	FetchCoverage(ctx context.Context, d Deployment, dir string) error
+	// ServerLog reads the log of the hosting deployment d's server
+	// processes from the cloud's log service, one entry a line as the
+	// server wrote it, oldest first: every entry that holds
+	// ServerStartMessage, and perhaps others. A cloud that cannot answer is
+	// ErrUnavailable.
+	ServerLog(ctx context.Context, d Deployment) (io.ReadCloser, error)
 }
+
+// ServerStartMessage is the message of the line a server process logs as
+// it starts, whose attributes name its commit and its FIPS 140-3 mode and
+// module.
+const ServerStartMessage = "server starting"
 
 // ErrCoverageNotWired is returned by FlushCoverage and FetchCoverage of a
 // cloud whose server runtime does not write its coverage to the object

@@ -3,7 +3,9 @@
 // area's steps share, on the process target, and refuses a deployment
 // manifest; E2EFeatures borrows the deployment an infraweave-lab run's
 // manifest names and runs them on the Target its suite file names
-// (LabTarget), failing rather than skipping without one; RunFeatures runs
+// (LabTarget), failing rather than skipping without one; RunFeatures, once it borrows a
+// manifest, writes the test binary's FIPS 140-3 mode and module
+// (TestBinaryFIPS) to the evidence directory; RunFeatures runs
 // them against any Target. Process starts the
 // build's infraweave on each scenario's database and seeds its tenants
 // there; a Deployed target gives every server step one server at its

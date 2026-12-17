@@ -13,7 +13,10 @@
 // Helm's SDK. On a cloud run it reads each attached pool's WorkerPool and
 // watches its Worker resources through the workers entry's kubeconfig,
 // and appends each placement it reads to placements.json in the suite's
-// evidence directory. It reads the chart's files, the CRDs and the CA
+// evidence directory. It stops and starts a cloud's worker controller with
+// kubectl, which PATH finds, through the same kubeconfig, scaling every
+// Deployment of the workers namespace, and an After hook starts any it
+// left stopped. It reads the chart's files, the CRDs and the CA
 // bundles through test/repofiles under the features' test.
 //
 // # Dependencies

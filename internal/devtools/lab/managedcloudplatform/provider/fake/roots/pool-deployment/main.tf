@@ -32,6 +32,12 @@ variable "coverage" {
   type    = bool
   default = false
 }
+# The FIPS 140-3 mode a --fips run sets, as the cloud roots' variable
+# of the same name says; the fixture holds no process to give it to.
+variable "fips140" {
+  type    = string
+  default = "off"
+}
 variable "fake_cloud_directories" { type = map(string) }
 variable "fail" {
   type    = bool

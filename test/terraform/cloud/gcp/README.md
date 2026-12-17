@@ -114,6 +114,7 @@ leaves both out.
 | `subnet_cidr` | `10.20.0.0/24` | the Direct VPC egress subnet, `/26` or larger, when `network` is null |
 | `database_tier` | `db-custom-1-3840` | the Cloud SQL machine type |
 | `coverage` | `false` | a coverage run sets it, with the `-cover` server image as `image`. See [Coverage](#coverage) |
+| `fips140` | `off` | `off` sets nothing and leaves the image's default mode, `on`; `on` or `only` sets `GODEBUG=fips140=<mode>` in the server container. A `--fips` run sets `only` |
 | `coverage_generation` | `"0"` | the server container's first `COVERAGE_GENERATION` with `coverage` |
 
 Every resource that takes labels carries `ownership.labels` with each key

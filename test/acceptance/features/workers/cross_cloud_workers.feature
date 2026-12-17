@@ -8,8 +8,10 @@ Feature: Private workers on every managed cloud under one deployed server
   registering under the organization's grant of four, and a fifth
   refused; an organization at the Business tier's own limit of three
   refusing a fourth; the two EKS pools each running only their own
-  space's stack; runs on all four pools in progress at one moment; and a
-  run on each cloud's pool planning and applying. A scenario names its
+  space's stack; runs on all four pools in progress at one moment; a
+  run on each cloud's pool planning and applying; and a cloud whose worker
+  controller is stopped keeping its run unclaimed while another cloud's
+  run finishes, then running it once the controller is back. A scenario names its
   worker pool cloud with @worker-pool-cloud:aws, :azure or :gcp, or :all
   when it attaches the pools of every cloud, and --worker-pool-cloud runs
   only those of the clouds it names.
@@ -184,3 +186,40 @@ Feature: Private workers on every managed cloud under one deployed server
     Examples: Google Cloud GKE
       | cloud |
       | gcp   |
+
+  Scenario Outline: Work for a stopped <cloud> pool waits and is never rerouted, then finishes once the pool returns
+    Given the worker pool "p" is attached pool 1 on the worker pool cloud "<cloud>"
+    And the worker pool "q" is attached pool 1 on the worker pool cloud "<other>"
+    And a Git repository "infra" with the files:
+      | main.tf | resource "terraform_data" "this" {\n  input = "<cloud>"\n}\n |
+    And the head of "main" of "infra" is kept as "seed"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"{prefix}stopped",{infra.source},"space":"{team}","workerPool":"{p}","autodeploy":true,"vendorConfig":{"opentofu":{}}},"manageState":true}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"{prefix}running",{infra.source},"space":"{team}","workerPool":"{q}","autodeploy":true,"vendorConfig":{"opentofu":{}}},"manageState":true}' through B
+    And it answers 201
+    And the worker controller of the worker pool cloud "<cloud>" is stopped
+    When token "h" sends "POST /api/v1/stacks/{prefix}stopped/runs" with '{"commitSha":"{seed}"}' through A
+    And the answer's id names "rp"
+    And token "h" sends "POST /api/v1/stacks/{prefix}running/runs" with '{"commitSha":"{seed}"}' through B
+    And the answer's id names "rq"
+    Then token "h" eventually reads the run "rq" in the state "FINISHED" through B
+    And the run "rq" ran on a worker of the pool "q"
+    And the run "rp" stays unclaimed with no worker for 120 seconds
+    When the worker controller of the worker pool cloud "<cloud>" is started again
+    Then token "h" eventually reads the run "rp" in the state "FINISHED" through A
+    And the run "rp" ran on a worker of the pool "p"
+
+    @worker-pool-cloud:all
+    Examples: Amazon EKS stopped, Azure AKS running
+      | cloud | other |
+      | aws   | azure |
+
+    @worker-pool-cloud:all
+    Examples: Azure AKS stopped, Google Cloud GKE running
+      | cloud | other |
+      | azure | gcp   |
+
+    @worker-pool-cloud:all
+    Examples: Google Cloud GKE stopped, Amazon EKS running
+      | cloud | other |
+      | gcp   | aws   |

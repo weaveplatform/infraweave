@@ -560,6 +560,14 @@ resource "azurerm_container_app" "platform" {
         }
       }
 
+      dynamic "env" {
+        for_each = var.fips140 == "off" ? [] : [var.fips140]
+        content {
+          name  = "GODEBUG"
+          value = "fips140=${env.value}"
+        }
+      }
+
       # azidentity's default chain picks the user-assigned identity by
       # its client ID, for PostgreSQL, Blob Storage and Key Vault alike.
       env {
