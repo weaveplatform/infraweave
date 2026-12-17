@@ -19,8 +19,10 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			"once its TTL has passed. A status it cannot read touches nothing. It tears a taken\n" +
 			"run down through its run state, deletes directly what still carries the owner's\n" +
 			"label, reads every cloud back until nothing names the owner, and only then\n" +
-			"deletes the run state. It writes reap.json and result.json in --directory,\n" +
-			"prints one line per owner, and fails when anything may remain. It runs gh, which\n" +
+			"deletes the run state. It deletes the integration principals a cloud's filter\n" +
+			"admits once they are older than the longest run, which name no owner. It writes\n" +
+			"reap.json and result.json in --directory, prints one line per owner and per\n" +
+			"principal sweep, and fails when anything may remain. It runs gh, which\n" +
 			"reads GH_TOKEN and GH_REPO.",
 		Example: "  infraweave-lab reap --run-state s3://infraweave-lab-tfstate \\\n" +
 			"    --cloud-identifiers \"$cloud=$RUNNER_TEMP/$cloud.json\" --directory \"$RUNNER_TEMP/reap\"",
@@ -37,6 +39,12 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			for _, o := range report.Owners {
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s %s %d destroyed %d remaining\n",
 					o.Owner, o.Decision, len(o.StateDestroyed)+len(o.Deleted), len(o.Remaining))
+			}
+			for _, c := range report.Clouds {
+				if p := c.Principals; p != nil {
+					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s integration principals %d deleted %d kept %d remaining\n",
+						c.Cloud, len(p.Deleted), len(p.Kept), len(p.Remaining))
+				}
 			}
 			if !report.Passed {
 				return fmt.Errorf("%w: see %s", ErrRemaining, filepath.Join(s.Directory, ReportFile))

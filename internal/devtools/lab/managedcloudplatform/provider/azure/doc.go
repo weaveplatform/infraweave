@@ -22,13 +22,17 @@
 // delete goes through that one check. Each kind declares the ARM actions its
 // commands need, which the reaper's role must grant.
 //
-// A run's worker deployment adds a federated identity credential named
-// for its owner to LauncherIdentity, workers-identity/azure's launchers'
-// identity, which takes no tags and outlives every run. LabResources,
-// Owned and Present read the credentials of that one identity, each whose
-// name is a run's owner, and Delete removes one only when its ID names
-// that identity and a credential named exactly its owner; it never
-// removes the identity.
+// It is also a provider.PrincipalSweeper of the Entra applications the
+// product creates for Azure integrations, through Microsoft Graph as the
+// CLI's sign-in: Principals lists every application of the tenant, and
+// the filter admits one only when its display name starts with
+// IntegrationPrefix, Graph names a creation time before the cutoff, and
+// its owners include the operator application's service principal, whose
+// object ID the identifiers name. DeletePrincipal reads the application and
+// its owners again, deletes it only when the filter still admits it, and
+// reads it back until Graph answers 404. The delete is Graph's soft delete:
+// the application stays in the tenant's deleted items for 30 days, which
+// the sweep never calls.
 //
 // FlushCoverage restarts the hosting deployment's container app revision:
 // each replica's server writes its counters as it exits, and the replica's
@@ -46,8 +50,10 @@
 //
 // az runs through a command.Runner. Refresh asks the job's token endpoint
 // for a token over HTTPS and writes it to a file readable by its owner
-// alone, below a private directory. FetchCoverage writes each coverage
-// blob below the directory it is given.
+// alone, below a private directory. The principal sweep asks az for a
+// Microsoft Graph token and calls Graph over HTTPS with it, following only
+// links on Graph's endpoint. FetchCoverage writes each coverage blob below
+// the directory it is given.
 //
 // # Dependencies
 //

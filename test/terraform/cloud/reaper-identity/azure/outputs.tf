@@ -30,5 +30,8 @@ output "identifiers" {
     resource_group_name         = var.workers_resource_group_name
     lab_dns_zone_name           = lower(local.lab_dns_zone[1])
     lab_dns_zone_resource_group = local.lab_dns_zone[0]
+    # The service principal whose integration applications the reaper
+    # deletes.
+    operator_principal_id = data.azuread_service_principal.operator.object_id
   })
 }
