@@ -182,8 +182,8 @@ by owner tag or label that nothing owned remains; the hosting
 environment's deployment goes last. A cancelled, failed or lost run's
 cleanup resumes on a fresh runner from its state and journal under
 `runs/`, and both are deleted once readback finds nothing left. Every
-taggable resource carries `io.infraweave.lab.owner` and <!-- vocabulary:allow -->
-`io.infraweave.lab.expires-at`. <!-- vocabulary:allow -->
+taggable resource carries `io.infraweave.lab.owner` and
+`io.infraweave.lab.expires-at`.
 
 - **One-time roots.** `landing-zone/<cloud>`, `dns/<cloud>` and
   `workers-identity/<cloud>`, with remote state, applied through
@@ -887,11 +887,11 @@ unavailable, never as absent.
 | `VerifyIdentity` | `aws sts get-caller-identity` | `Account` equals `account_id` |
 | `AvailableVCPUs` | `aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A`; `aws service-quotas get-service-quota --service-code eks --quota-code L-1194D53C`; `aws eks list-clusters` | the vCPU quota's `Value`; fails when the cluster quota minus the number of clusters is below 1 |
 | `DeclaredVCPUs` | none | not declared: EKS Auto Mode's built-in node pool has no limit |
-| `RunningVCPUs` | `aws ec2 describe-instances --filters Name=tag:io.infraweave.lab.owner,Values=<owner> Name=instance-state-name,Values=pending,running` | sum of `CpuOptions.CoreCount` times `CpuOptions.ThreadsPerCore` | <!-- vocabulary:allow -->
+| `RunningVCPUs` | `aws ec2 describe-instances --filters Name=tag:io.infraweave.lab.owner,Values=<owner> Name=instance-state-name,Values=pending,running` | sum of `CpuOptions.CoreCount` times `CpuOptions.ThreadsPerCore` |
 | `Cluster` | `aws eks describe-cluster --name <name>` | `ResourceNotFoundException` is absent; `cluster.status` `ACTIVE` is ready; any other status is not ready |
 | `ClusterID` | none | `arn:aws:eks:<region>:<account_id>:cluster/<name>` |
 | `ClusterCredential` | none | kubectl runs `aws eks get-token --cluster-name <name> --region <region> --output json` |
-| `Owned` | `aws resourcegroupstaggingapi get-resources --tag-filters Key=io.infraweave.lab.owner,Values=<owner>`, a page at a time | each hit kept only if `Present` | <!-- vocabulary:allow -->
+| `Owned` | `aws resourcegroupstaggingapi get-resources --tag-filters Key=io.infraweave.lab.owner,Values=<owner>`, a page at a time | each hit kept only if `Present` |
 | `Present` | the describe call of the hit's service and resource type, below | gone when the answer says so; a type with no entry is present |
 
 The tag search lags a delete, so `Present` reads a hit back from its own

@@ -347,7 +347,7 @@ the job's matrix is `matrix version-control-providers`, which
 
 Every `run` and `up` works in one run directory: `--directory`, new or
 empty, or for `run` alone
-`test/acceptance/out/lab/<hosting-environment>/<capability-profile>`, emptied first. <!-- vocabulary:allow -->
+`test/acceptance/out/lab/<hosting-environment>/<capability-profile>`, emptied first.
 An existing directory with anything in it is refused, so a run never
 adopts another's resources. An infrastructure that provisions writes,
 before anything exists, the journal `deployment.json`, schema 2: the run's
@@ -482,9 +482,9 @@ or no manifest, as after a failed `up`, is acted on through
 
 ### Ownership
 
-Every run has one owner, `iw-lab-` and 32 hexadecimal digits, made fresh for the run and <!-- vocabulary:allow -->
+Every run has one owner, `iw-lab-` and 32 hexadecimal digits, made fresh for the run and
 written to the journal before anything exists. Every resource the run
-creates carries it: Docker containers, volumes and networks carry the label `io.infraweave.lab.owner`, and <!-- vocabulary:allow -->
+creates carries it: Docker containers, volumes and networks carry the label `io.infraweave.lab.owner`, and
 the Terraform state and variables name it. Cleanup acts only on what
 carries the journal's owner, refuses an owner of any other shape before it
 reaches a filter, and passes only when it reads back an empty Terraform
@@ -988,7 +988,7 @@ inherited ones; the rest of the environment passes through.
 | `--cloud-inputs` | `run.cloud-inputs` | Private inputs file of each cloud a run on managed-cloud-platform uses: its identifiers and the variables of its worker cluster, worker pool deployment and, on the hosting cloud, hosting deployment roots. | <cloud>=<absolute path>, repeated or comma separated, once for each of the hosting environment's worker pool clouds; each file readable by its owner alone, as docs/testing/provisioned-test-infrastructure.md describes. | none; any other provisioned test infrastructure refuses it. | in the managed-cloud-platform workflow, naming the files it writes from the WORKERS_<CLOUD>_INPUTS secrets. |
 | `--cover-images` | `run.cover-images` | images.json files naming the -cover images a --coverage run deploys. | paths, repeated or comma separated: the images.json of the server-image artifact, holding server-cover, and that of the worker-artifacts artifact, holding worker-cover, each pinned by its index digest. | none; preflight refuses a --coverage run that lacks either key. | with --coverage, naming the files the two publications of this commit on main uploaded. |
 | `--coverage` | `run.coverage` | Deploy the -cover server and worker images --cover-images names and collect the deployment's coverage after each capability profile: the server instances are restarted and what they wrote fetched from the deployment's bucket, each worker controller Pod is archived through kubectl exec, and the capability profile's coverage is merged into cover-<hosting-environment>-<capability-profile> in the run directory, the artifact baseline merge records as its entry. | true or false. | false: the run deploys the released images and collects no coverage. | in a managed-cloud-platform run from main that records coverage; preflight refuses it on a hosting environment whose provider cannot collect it. |
-| `--directory` | `run.directory` | Run directory: the platform's records, the deployment manifest, the evidence and result.json, and the coverage of a run on any infrastructure but local-testcontainers. | a new or empty directory. One with anything in it is refused, so an earlier run is never adopted. | `test/acceptance/out/lab/<hosting-environment>/<capability-profile>` in the repository, emptied first. | in CI, to place the run under the runner's temporary directory; locally, to keep two runs' records side by side. | <!-- vocabulary:allow -->
+| `--directory` | `run.directory` | Run directory: the platform's records, the deployment manifest, the evidence and result.json, and the coverage of a run on any infrastructure but local-testcontainers. | a new or empty directory. One with anything in it is refused, so an earlier run is never adopted. | `test/acceptance/out/lab/<hosting-environment>/<capability-profile>` in the repository, emptied first. | in CI, to place the run under the runner's temporary directory; locally, to keep two runs' records side by side. |
 | `--docker` | `run.docker` | Docker CLI the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires it to reach a daemon. | a path, or a name looked up on the PATH. | docker on the PATH. | when the Docker CLI is not on your PATH. |
 | `--features` | `run.features` | Feature files to run instead of the capability profile's features; the run fails unless every gherkin feature scenario came from these files. | paths relative to test/acceptance below the capability profile's feature path, comma separated or repeated, such as features/stacks/destroy.feature. A path outside the capability profile's feature path is refused. | the capability profile's features. | to run the feature files a plan selects, or the one you are writing. |
 | `--fips` | `fips` | Build and run under the certified FIPS 140-3 module: GOFIPS140=certified and GODEBUG=fips140=only, as the Makefile's FIPS=1 sets. | true or false. | false. | to reproduce a FIPS shard; it is the fips setting, so INFRAWEAVE_LAB_FIPS or fips in --config sets it too. |
