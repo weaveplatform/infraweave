@@ -1,13 +1,13 @@
 <mxfile host="localhost">
   <diagram id="test-taxonomy" name="Test taxonomy">
-    <mxGraphModel dx="2727" dy="1657" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1960" pageHeight="1250" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="2004" dy="1427" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1960" pageHeight="1250" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=25;fontColor=#e6e8f0;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="Test taxonomy · one term, one meaning · target state" vertex="1">
           <mxGeometry height="34" width="1880" x="40" y="28" as="geometry" />
         </mxCell>
-        <mxCell id="subtitle" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;fontStyle=0;" value="A test run is named by where the infraweave under test is hosted (&lt;b&gt;platform hosting environment&lt;/b&gt;) and by the capability it proves there (&lt;b&gt;platform capability profile&lt;/b&gt;). A named dimension multiplies a capability profile. The words suite, cell, case, batch, substrate and partition are never used on their own; scenario means only a gherkin feature scenario." vertex="1">
+        <mxCell id="subtitle" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=13;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;fontStyle=0;" value="A test run is named by where the infraweave under test is hosted (&lt;b&gt;platform hosting environment&lt;/b&gt;) and by the capability it proves there (&lt;b&gt;platform capability profile&lt;/b&gt;). A named dimension multiplies a capability profile." vertex="1">
           <mxGeometry height="40" width="1880" x="40" y="68" as="geometry" />
         </mxCell>
         <mxCell id="h-kind" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="TEST DEPENDENCY KIND · set by the name prefix" vertex="1">
@@ -34,35 +34,29 @@
         <mxCell id="h-one" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="ONE TEST" vertex="1">
           <mxGeometry height="18" width="300" x="40" y="498" as="geometry" />
         </mxCell>
-        <mxCell id="one-g" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#17332b;strokeColor=#34d399;spacingLeft=44;" value="&lt;b&gt;gherkin feature scenario&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;one &lt;b&gt;Scenario:&lt;/b&gt; block of a feature file&lt;/font&gt;" vertex="1">
+        <mxCell id="one-f" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#17332b;strokeColor=#34d399;spacingLeft=44;" value="&lt;b&gt;go test function&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;one &lt;b&gt;Test…&lt;/b&gt; function&lt;/font&gt;" vertex="1">
           <mxGeometry height="62" width="300" x="40" y="528" as="geometry" />
         </mxCell>
-        <mxCell id="one-g-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtZmlsZS1jb2RlIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiMzNGQzOTkiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMTAgMTIuNSA4IDE1bDIgMi41IiAvPgogIDxwYXRoIGQ9Im0xNCAxMi41IDIgMi41LTIgMi41IiAvPgogIDxwYXRoIGQ9Ik0xNCAydjRhMiAyIDAgMCAwIDIgMmg0IiAvPgogIDxwYXRoIGQ9Ik0xNSAySDZhMiAyIDAgMCAwLTIgMnYxNmEyIDIgMCAwIDAgMiAyaDEyYTIgMiAwIDAgMCAyLTJWN3oiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
+        <mxCell id="one-f-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtdGVybWluYWwiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzM0ZDM5OSIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwb2x5bGluZSBwb2ludHM9IjQgMTcgMTAgMTEgNCA1IiAvPgogIDxsaW5lIHgxPSIxMiIgeDI9IjIwIiB5MT0iMTkiIHkyPSIxOSIgLz4KPC9zdmc+Cg==;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="24" width="24" x="54" y="540" as="geometry" />
         </mxCell>
-        <mxCell id="one-f" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#17332b;strokeColor=#34d399;spacingLeft=44;" value="&lt;b&gt;go test function&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;one &lt;b&gt;Test…&lt;/b&gt; function&lt;/font&gt;" vertex="1">
-          <mxGeometry height="62" width="300" x="40" y="600" as="geometry" />
-        </mxCell>
-        <mxCell id="one-f-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtdGVybWluYWwiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzM0ZDM5OSIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwb2x5bGluZSBwb2ludHM9IjQgMTcgMTAgMTEgNCA1IiAvPgogIDxsaW5lIHgxPSIxMiIgeDI9IjIwIiB5MT0iMTkiIHkyPSIxOSIgLz4KPC9zdmc+Cg==;imageAspect=1;" value="" vertex="1">
-          <mxGeometry height="24" width="24" x="54" y="612" as="geometry" />
-        </mxCell>
-        <mxCell id="one-q" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#252a35;strokeColor=#94a3b8;spacingLeft=44;" value="&lt;b&gt;scenario&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;only a gherkin feature scenario: one &lt;b&gt;Scenario:&lt;/b&gt; or &lt;b&gt;Example:&lt;/b&gt; block, or one row of an outline. Never the profile level.&lt;/font&gt;" vertex="1">
-          <mxGeometry height="92" width="300" x="40" y="672" as="geometry" />
+        <mxCell id="one-q" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#252a35;strokeColor=#94a3b8;spacingLeft=44;" value="&lt;b&gt;gherkin feature scenario&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;one &lt;b&gt;Scenario:&lt;/b&gt; or &lt;b&gt;Example:&lt;/b&gt; block, or one row of an outline&lt;/font&gt;" vertex="1">
+          <mxGeometry height="92" width="300" x="40" y="600" as="geometry" />
         </mxCell>
         <mxCell id="one-q-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtZmlsZS1jb2RlIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM5NGEzYjgiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMTAgMTIuNSA4IDE1bDIgMi41IiAvPgogIDxwYXRoIGQ9Im0xNCAxMi41IDIgMi41LTIgMi41IiAvPgogIDxwYXRoIGQ9Ik0xNCAydjRhMiAyIDAgMCAwIDIgMmg0IiAvPgogIDxwYXRoIGQ9Ik0xNSAySDZhMiAyIDAgMCAwLTIgMnYxNmEyIDIgMCAwIDAgMiAyaDEyYTIgMiAwIDAgMCAyLTJWN3oiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
-          <mxGeometry height="24" width="24" x="54" y="684" as="geometry" />
+          <mxGeometry height="24" width="24" x="54" y="612" as="geometry" />
         </mxCell>
         <mxCell id="h-words" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="WORDS WITH ONE MEANING" vertex="1">
-          <mxGeometry height="18" width="300" x="40" y="788" as="geometry" />
+          <mxGeometry height="18" width="300" x="40" y="716" as="geometry" />
         </mxCell>
         <mxCell id="w-platform" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#252a35;strokeColor=#94a3b8;spacingLeft=12;" value="&lt;b&gt;platform&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;only the infraweave under test&lt;/font&gt;" vertex="1">
+          <mxGeometry height="62" width="300" x="40" y="746" as="geometry" />
+        </mxCell>
+        <mxCell id="w-lab" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#252a35;strokeColor=#94a3b8;spacingLeft=12;" value="&lt;b&gt;infraweave-lab&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;the tool and its data in &lt;b&gt;test/lab&lt;/b&gt;&lt;/font&gt;" vertex="1">
           <mxGeometry height="62" width="300" x="40" y="818" as="geometry" />
         </mxCell>
-        <mxCell id="w-lab" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#252a35;strokeColor=#94a3b8;spacingLeft=12;" value="&lt;b&gt;lab&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;only the tool &lt;b&gt;infraweave-lab&lt;/b&gt; and its data in &lt;b&gt;test/lab&lt;/b&gt;&lt;/font&gt;" vertex="1">
+        <mxCell id="w-gcp" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#252a35;strokeColor=#94a3b8;spacingLeft=12;" value="&lt;b&gt;gcp&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;the cloud ID everywhere, product and API included&lt;/font&gt;" vertex="1">
           <mxGeometry height="62" width="300" x="40" y="890" as="geometry" />
-        </mxCell>
-        <mxCell id="w-gcp" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#252a35;strokeColor=#94a3b8;spacingLeft=12;" value="&lt;b&gt;gcp&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#cbd5e1&quot;&gt;the cloud ID everywhere, product and API included; never google&lt;/font&gt;" vertex="1">
-          <mxGeometry height="62" width="300" x="40" y="962" as="geometry" />
         </mxCell>
         <mxCell id="h-tree" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#cbd5e1;align=left;verticalAlign=middle;spacing=0;fontStyle=1;" value="PLATFORM HOSTING ENVIRONMENT  →  PLATFORM CAPABILITY PROFILE  →  NAMED DIMENSIONS" vertex="1">
           <mxGeometry height="18" width="1180" x="380" y="130" as="geometry" />

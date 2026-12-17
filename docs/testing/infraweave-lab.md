@@ -560,7 +560,7 @@ build's version and `--help` the help of any command.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--config` | none | YAML file of settings: fips at the top, and the sections plan, matrix, unit, run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline, gocache, issue and reap, whose keys are their commands' flag names; run, up, down, verify and preflight read run, and preflight's repeated --capability-profile is run.capability-profiles. | the path of a YAML file. A key that names no setting fails the command. | none; the settings come from flags and INFRAWEAVE_LAB_* variables alone. | to keep settings across commands, such as run.root and run.terraform for up, verify and down; a flag or variable overrides the file. |
+| `--config` | none | YAML file of settings: fips at the top, and the sections plan, matrix, unit, run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline, gocache, issue, status and reap, whose keys are their commands' flag names; run, up, down, verify and preflight read run, and preflight's repeated --capability-profile is run.capability-profiles. | the path of a YAML file. A key that names no setting fails the command. | none; the settings come from flags and INFRAWEAVE_LAB_* variables alone. | to keep settings across commands, such as run.root and run.terraform for up, verify and down; a flag or variable overrides the file. |
 
 ```sh
 infraweave-lab --config lab.yaml verify
@@ -938,7 +938,11 @@ the `accountAdmin` key and records those whose names start `acc-`, what a
 gherkin feature scenario's cleanup left, in
 `evidence/<name>/leftovers.json` of the run directory, an empty list when
 there are none; any such space, or a list that cannot be read, fails that
-capability profile. Beside them:
+capability profile. The teardown's offboarding records the stacks and
+integrations whose names start `acc-`, in every account of every run
+organization, in `evidence/leftovers.json` of the run directory before it
+deletes them; any it names fails the run once they are deleted, as
+[`infraweave-lab down`](#infraweave-lab-down) describes. Beside them:
 
 - `profiles.json` lists each capability profile:
   `[{capabilityProfile, passed, skipped, error, result}]`, `result` its
@@ -1132,6 +1136,24 @@ describes. With `--owner`, it first rebuilds such a run's directory from
 the run-state store alone into a new or empty `--directory`, for a run
 whose directory is gone, and skips offboarding. It refuses any other
 journal.
+
+Offboarding takes each run organization apart through the platform's API
+as the test user, never its database, in this order. In each account of
+each organization the onboarding record names, it lists the stacks and
+the Azure and AWS integrations whose names start `acc-`, and records
+everything found so far in `evidence/leftovers.json`; then it deletes
+those stacks, whose deletion takes each stack's Google Cloud integration
+and service account with it, then those integrations, each Azure
+deletion taking its Entra application with it, then the run space and
+the keys. Last, the operator deletes each organization. Each deletion is
+read back as 404; whatever is already absent counts as done, so a
+repeated teardown passes, and offboarding never waits on an
+organization's purge. A stack that refuses its deletion, such as one with
+an active run, fails the cleanup naming the stack and the answer, and
+keeps the journal for a retry or the reaper. A leftover is a leak: when
+`evidence/leftovers.json` names anything, offboarding still deletes it
+and finishes, `platform.offboarding` is `offboarded`, and the cleanup and
+the run fail, the `error` naming each leftover.
 
 A managed-cloud-platform `cleanup.json` records:
 
@@ -2055,6 +2077,17 @@ of that name, or matrix leg of it (the name, a space and more), concluded
 success; a run that skipped the job is no pass, and so is a run of another
 head branch. `changed` diffs that run's commit to `HEAD`.
 
+`changed --status-context <context>` takes the last pass from a commit
+status instead of a workflow run: the newest of `main`'s newest 300
+commits whose combined status holds the context in state `success`, read
+with one `gh api graphql` query for each 100 commits. It serves a
+capability profile of a cloud hosting environment, whose job runs every
+profile, so no job name tells one profile's pass from another's. It is
+refused beside `--workflow`, `--job` and `--inputs`, since a status belongs
+to a commit and no run's artifacts exist to compare. A context no commit
+holds counts as a change; everything else about the decision is the same,
+and the Markdown line names the context in place of the job.
+
 A scheduled run of a catalogue capability profile names it with
 `--hosting-environment` and `--capability-profile`, and `changed` derives
 its inputs, refusing `--packages`, `--paths` and
@@ -2129,6 +2162,7 @@ the decision and always runs. The decision needs the full history
 | `--packages` | `changed.packages` | go list patterns whose main-module dependencies, tests included, the job covers. | patterns, comma-separated or repeated, such as ./internal/.../pg; a change to a source, test or embedded file, a Go file of their directories, their testdata, go.mod or go.sum counts. | none. | for a job that tests packages, such as postgres-next. |
 | `--parallel-job-partitions` | `changed.parallel-job-partitions` | Parallel job partitions the job runs. | parallel job partition names; a change counts when the plan from the last pass selects one of them, or everything. | none. | for a job that runs acceptance features, such as stress. |
 | `--paths` | `changed.paths` | Paths the job covers beyond its packages. | slash-separated patterns relative to the repository: one ending in / matches every path below it, any other is matched as path.Match matches. | none. | for a file no package lists, such as an image reference. |
+| `--status-context` | `changed.status-context` | Commit status context whose newest success on main is the last pass. | a context, such as cloud/aws/object-storage-drivers; the last pass is the newest of main's newest 300 commits whose combined status has it in state success. No such commit counts as a change. | none. | for a capability profile of a cloud hosting environment, which one job runs beside others, so no workflow job names its pass; it is refused beside --workflow, --job and --inputs. |
 | `--workflow` | `changed.workflow` | Workflow file whose runs hold the job's passes. | a file name under .github/workflows, such as nightly.yml. | none; required. | always. |
 
 ```sh
@@ -2414,6 +2448,45 @@ with the title `local-machine · vcs-provider-integration failed on
 infraweave-lab issue --title "local-machine · vcs-provider-integration failed on github" --result "$RUNNER_TEMP/vcs/result.json"
 ```
 
+### `infraweave-lab status`
+
+Posts one commit status for each result: the context
+`cloud/<hosting-environment>/<capability-profile>` on `--commit`, linking to
+the Actions run (`GITHUB_SERVER_URL`, `GITHUB_REPOSITORY`, `GITHUB_RUN_ID`).
+`--result` with `--context` posts one; `--directory` with
+`--hosting-environment` posts one for each
+`<directory>/profiles/<capability-profile>/result.json`. The call is
+`gh api --method POST repos/<repository>/statuses/<commit>` with `state`,
+`context`, `description` and `target_url`; `gh` reads `GH_TOKEN`, and the job
+needs `permissions: statuses: write`.
+
+A status is a claim about a commit, so `state` is `success` only when the
+result's `passed` is true and the cleanup of the deployment it ran on is
+recorded clean: the result's own `cleanup` and `cleanupError`, or, for a
+profile of a whole cloud run, those of the run directory's `result.json`,
+since one teardown ends the deployment every profile shared. Otherwise it is
+`failure`; the description, at most 140 characters, is `passed` or the first
+line of the error, the cleanup error or the skip reason. A result whose
+`narrowed` lists anything, from `--tags`, `--features`, a
+parallel job partition or a dimension such as `--worker-pool-cloud`,
+proves less than a status says: nothing is posted and the command exits non-zero naming the
+entries. So does a directory without its own `result.json`, without a
+profile, or with an unreadable one, and a missing `--commit` or run
+variable. A `gh` call that fails does not stop the others; the command
+reports each and exits non-zero.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--commit` | `status.commit` | The commit the statuses describe. | a commit SHA. | none; required. | always. |
+| `--context` | `status.context` | The status's context. | cloud/&lt;hosting-environment&gt;/&lt;capability-profile&gt;. | none. | with --result. |
+| `--directory` | `status.directory` | A whole cloud run's directory, whose profiles/&lt;capability-profile&gt;/result.json each get a status. | a path; its own result.json must exist, for it holds the deployment's cleanup. | none. | with --hosting-environment. |
+| `--hosting-environment` | `status.hosting-environment` | Hosting environment the directory's run ran on. | local-machine, aws, azure or gcp; only a cloud's whole run writes the directory this reads. | none. | with --directory. |
+| `--result` | `status.result` | A result.json to post one status for. | a path. | none. | with --context. |
+
+```sh
+infraweave-lab status --directory "$RUNNER_TEMP/aws" --hosting-environment aws --commit "$GITHUB_SHA"
+```
+
 ### Commands that do not exist
 
 | Command | Why |
@@ -2436,7 +2509,7 @@ setting. A command binds only its own flags, so a file may hold every
 command's settings. The file holds `fips` at the top and one section each
 for `plan`, `matrix`, `run`, `tunnel`, `app`, `tls`, `password`, `maps`,
 `misses`, `bootstrap`, `unit`, `fips-gate`, `changed`, `baseline`,
-`gocache`, `issue` and `reap`, in the order `Config` in
+`gocache`, `issue`, `status` and `reap`, in the order `Config` in
 `internal/devtools/lab` declares them; a section's keys are its
 commands' flag names. Flags that are no setting are never bound:
 `--config`, `--help`, `--version`, `plan --explain`, `progress --once` and
@@ -2523,6 +2596,7 @@ and default.
 | `changed.paths` | `--paths` | `INFRAWEAVE_LAB_CHANGED_PATHS` | `changed` |
 | `changed.parallel-job-partitions` | `--parallel-job-partitions` | `INFRAWEAVE_LAB_CHANGED_PARALLEL_JOB_PARTITIONS` | `changed` |
 | `changed.inputs` | `--inputs` | `INFRAWEAVE_LAB_CHANGED_INPUTS` | `changed` |
+| `changed.status-context` | `--status-context` | `INFRAWEAVE_LAB_CHANGED_STATUS_CONTEXT` | `changed` |
 | `changed.output` | `--output` | `INFRAWEAVE_LAB_CHANGED_OUTPUT` | `changed` |
 | `changed.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_CHANGED_HOSTING_ENVIRONMENT` | `changed` |
 | `changed.capability-profile` | `--capability-profile` | `INFRAWEAVE_LAB_CHANGED_CAPABILITY_PROFILE` | `changed` |
@@ -2538,6 +2612,11 @@ and default.
 | `gocache.systems` | `--systems` | `INFRAWEAVE_LAB_GOCACHE_SYSTEMS` | `gocache wait` |
 | `issue.title` | `--title` | `INFRAWEAVE_LAB_ISSUE_TITLE` | `issue` |
 | `issue.result` | `--result` | `INFRAWEAVE_LAB_ISSUE_RESULT` | `issue` |
+| `status.result` | `--result` | `INFRAWEAVE_LAB_STATUS_RESULT` | `status` |
+| `status.context` | `--context` | `INFRAWEAVE_LAB_STATUS_CONTEXT` | `status` |
+| `status.directory` | `--directory` | `INFRAWEAVE_LAB_STATUS_DIRECTORY` | `status` |
+| `status.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_STATUS_HOSTING_ENVIRONMENT` | `status` |
+| `status.commit` | `--commit` | `INFRAWEAVE_LAB_STATUS_COMMIT` | `status` |
 | `reap.cloud-identifiers` | `--cloud-identifiers` | `INFRAWEAVE_LAB_REAP_CLOUD_IDENTIFIERS` | `reap` |
 | `reap.run-state` | `--run-state` | `INFRAWEAVE_LAB_REAP_RUN_STATE` | `reap` |
 | `reap.run-state-role` | `--run-state-role` | `INFRAWEAVE_LAB_REAP_RUN_STATE_ROLE` | `reap` |

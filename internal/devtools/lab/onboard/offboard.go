@@ -2,11 +2,15 @@ package onboard
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/weaveplatform/infraweave/pkg/client/api"
 )
 
 // readyInterval is the wait between readiness probes.
@@ -19,17 +23,33 @@ type Offboarded struct {
 	// Revoked are the limit grants removed before their organization was
 	// deleted, each as the limit and the organization's slug.
 	Revoked []string `json:"revoked,omitempty"`
+	// Leftovers are the stacks and integrations whose names carry
+	// ScenarioPrefix that offboarding found and deleted, each as its kind,
+	// its name and the account it was in.
+	Leftovers []string `json:"leftovers,omitempty"`
 }
+
+// ErrLeftovers fails an offboarding that found stacks or integrations a
+// gherkin feature scenario's cleanup left behind. Offboarding deletes
+// them first and fails only once everything else is gone too, so the
+// teardown is complete and the leak is still reported.
+var ErrLeftovers = errors.New("gherkin feature scenarios left stacks or integrations behind")
 
 // Offboard removes what record says onboarding created, and reads each
 // removal back as 404. For each organization whose provider was enabled
-// it signs the test user in, and in each account deletes the run space and
-// then every key the record names. Then the operator deletes each
-// organization, after revoking the limit the record says onboarding
-// granted it. Anything the record lacks, onboarding never created; an
-// organization already absent is skipped, so a repeated offboarding
-// passes. Any other answer fails: a run space that still holds what a
-// run created refuses its deletion, and the caller keeps the journal.
+// it signs the test user in, and in each account lists the stacks and the
+// Azure and AWS integrations whose names carry ScenarioPrefix, hands
+// everything found so far to Config.RecordLeftovers, then deletes those
+// stacks, then those integrations, then the run space and every key the
+// record names. Then the operator deletes each organization, after
+// revoking the limit the record says onboarding granted it. Anything the
+// record lacks, onboarding never created; whatever is already absent
+// counts as done, so a repeated offboarding passes. Any other answer
+// fails: a stack that refuses its deletion, such as one with an active
+// run, fails naming the stack, a run space that still holds what a run
+// created refuses its deletion, and the caller keeps the journal. An
+// offboarding that deleted any leftover fails with ErrLeftovers, naming
+// each, after the organizations are gone.
 func Offboard(ctx context.Context, c Config, record Record) (Offboarded, error) {
 	var done Offboarded
 	ob := c.browser()
@@ -52,9 +72,7 @@ func Offboard(ctx context.Context, c Config, record Record) (Offboarded, error) 
 		if i == 0 {
 			runSpace = record.RunSpaceID
 		}
-		absent, err := c.offboardMembers(ctx, org, runSpace)
-		done.Absent = append(done.Absent, absent...)
-		if err != nil {
+		if err := c.offboardMembers(ctx, org, runSpace, &done); err != nil {
 			return done, err
 		}
 	}
@@ -82,31 +100,38 @@ func Offboard(ctx context.Context, c Config, record Record) (Offboarded, error) 
 		}
 		done.Absent = append(done.Absent, "organization "+org.Slug)
 	}
+	if len(done.Leftovers) > 0 {
+		return done, fmt.Errorf("%w: %s", ErrLeftovers, strings.Join(done.Leftovers, ", "))
+	}
 	return done, nil
 }
 
-// offboardMembers signs the test user in to org and removes the run space
-// and the keys of each account the record names.
-func (c *Config) offboardMembers(ctx context.Context, org *Organization, runSpace string) ([]string, error) {
+// offboardMembers signs the test user in to org and, in each account the
+// record names, removes what gherkin feature scenarios left, then the run
+// space and the keys, adding each to done. An account without keys or the
+// run space is skipped: no tenant could create anything in it.
+func (c *Config) offboardMembers(ctx context.Context, org *Organization, runSpace string, done *Offboarded) error {
 	b := c.browser()
 	if err := b.signIn(ctx, signInURL(b, org, ""), c.Secrets.UserEmail, c.Secrets.UserPassword); err != nil {
-		return nil, err
+		return err
 	}
-	var absent []string
 	for i, account := range org.Accounts {
 		if account.ID == "" || (len(account.Keys) == 0 && (i != 0 || runSpace == "")) {
 			continue
 		}
 		if _, err := switchAccount(ctx, b, account.Slug); err != nil {
-			return absent, err
+			return err
+		}
+		if err := c.removeLeftovers(ctx, b, account.Slug, done); err != nil {
+			return err
 		}
 		if i == 0 && runSpace != "" {
 			if err := remove(b, "run space", func() (*http.Response, error) {
 				return b.api.SpaceDelete(ctx, runSpace, nil)
 			}, func() (*http.Response, error) { return b.api.Space(ctx, runSpace) }); err != nil {
-				return absent, err
+				return err
 			}
-			absent = append(absent, "space "+runSpace)
+			done.Absent = append(done.Absent, "space "+runSpace)
 		}
 		names := make([]string, 0, len(account.Keys))
 		for name := range account.Keys {
@@ -123,12 +148,133 @@ func (c *Config) offboardMembers(ctx context.Context, org *Organization, runSpac
 			if err := remove(b, name+" key", func() (*http.Response, error) {
 				return b.api.ApiKeyDelete(ctx, id, nil)
 			}, func() (*http.Response, error) { return b.api.ApiKey(ctx, id) }); err != nil {
-				return absent, err
+				return err
 			}
-			absent = append(absent, "key "+id)
+			done.Absent = append(done.Absent, "key "+id)
 		}
 	}
-	return absent, nil
+	return nil
+}
+
+// leftoverKind is a kind a gherkin feature scenario creates that
+// offboarding deletes before the run space: its name in steps and
+// records, and its list, delete and read routes in an account session.
+type leftoverKind struct {
+	name      string
+	list      func(ctx context.Context, b *browser, cursor *string) (*http.Response, error)
+	del, read func(ctx context.Context, b *browser, id string) (*http.Response, error)
+}
+
+// leftoverKinds are in the order offboarding deletes them. Stacks go
+// first: a stack's deletion also deletes its AWS and Azure attachments
+// and its Google Cloud integration with that integration's service
+// account, which belongs to the stack and has no name or list of its own,
+// so no integration is attached when its own deletion comes.
+var leftoverKinds = []leftoverKind{
+	{
+		name: "stack",
+		list: func(ctx context.Context, b *browser, cursor *string) (*http.Response, error) {
+			return b.api.Stacks(ctx, &api.StacksParams{Cursor: cursor})
+		},
+		del: func(ctx context.Context, b *browser, id string) (*http.Response, error) {
+			return b.api.StackDelete(ctx, id, nil)
+		},
+		read: func(ctx context.Context, b *browser, id string) (*http.Response, error) { return b.api.Stack(ctx, id) },
+	},
+	{
+		name: "azure integration",
+		list: func(ctx context.Context, b *browser, cursor *string) (*http.Response, error) {
+			return b.api.AzureIntegrations(ctx, &api.AzureIntegrationsParams{Cursor: cursor})
+		},
+		del: func(ctx context.Context, b *browser, id string) (*http.Response, error) {
+			return b.api.AzureIntegrationDelete(ctx, id, nil)
+		},
+		read: func(ctx context.Context, b *browser, id string) (*http.Response, error) {
+			return b.api.AzureIntegration(ctx, id)
+		},
+	},
+	{
+		name: "aws integration",
+		list: func(ctx context.Context, b *browser, cursor *string) (*http.Response, error) {
+			return b.api.AwsIntegrations(ctx, &api.AwsIntegrationsParams{Cursor: cursor})
+		},
+		del: func(ctx context.Context, b *browser, id string) (*http.Response, error) {
+			return b.api.AwsIntegrationDelete(ctx, id, nil)
+		},
+		read: func(ctx context.Context, b *browser, id string) (*http.Response, error) {
+			return b.api.AwsIntegration(ctx, id)
+		},
+	},
+}
+
+// named is the part of a listed stack or integration offboarding reads.
+type named struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// removeLeftovers lists every leftover kind in b's account session, adds
+// what it found to done.Leftovers and hands the whole list to
+// RecordLeftovers before it deletes anything, so a cleanup never removes
+// a leak no record names. Then it deletes each, kind by kind, reading it
+// back as 404; one already gone counts as done.
+func (c *Config) removeLeftovers(ctx context.Context, b *browser, account string, done *Offboarded) error {
+	found := make([][]named, len(leftoverKinds))
+	for i, k := range leftoverKinds {
+		items, err := listLeftovers(ctx, b, k)
+		if err != nil {
+			return err
+		}
+		found[i] = items
+		for _, item := range items {
+			done.Leftovers = append(done.Leftovers, k.name+" "+item.Name+" in "+account)
+		}
+	}
+	if c.RecordLeftovers != nil {
+		if err := c.RecordLeftovers(append([]string{}, done.Leftovers...)); err != nil {
+			return fmt.Errorf("record the leftovers: %w", err)
+		}
+	}
+	for i, k := range leftoverKinds {
+		for _, item := range found[i] {
+			if err := remove(b, k.name, func() (*http.Response, error) { return k.del(ctx, b, item.ID) },
+				func() (*http.Response, error) { return k.read(ctx, b, item.ID) }); err != nil {
+				return fmt.Errorf("%s %s in %s: %w", k.name, item.Name, account, err)
+			}
+			done.Absent = append(done.Absent, k.name+" "+item.ID)
+		}
+	}
+	return nil
+}
+
+// listLeftovers reads every page of k in b's account session and returns
+// those whose names carry ScenarioPrefix.
+func listLeftovers(ctx context.Context, b *browser, k leftoverKind) ([]named, error) {
+	step := k.name + " list"
+	var found []named
+	var cursor *string
+	for {
+		a, err := b.call(step, func() (*http.Response, error) { return k.list(ctx, b, cursor) }, http.StatusOK)
+		if err != nil {
+			return nil, err
+		}
+		var page struct {
+			Items      []named `json:"items"`
+			NextCursor *string `json:"nextCursor"`
+		}
+		if err := a.decode(step, &page); err != nil {
+			return nil, err
+		}
+		for _, item := range page.Items {
+			if strings.HasPrefix(item.Name, ScenarioPrefix) {
+				found = append(found, item)
+			}
+		}
+		if page.NextCursor == nil || *page.NextCursor == "" {
+			return found, nil
+		}
+		cursor = page.NextCursor
+	}
 }
 
 // remove deletes what step names, accepting one already gone, and reads

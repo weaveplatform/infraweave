@@ -399,3 +399,30 @@ func lookup(env []string, key string) string {
 	}
 	return ""
 }
+
+// narrowedPartition is the parallel job partition's entry in Narrowed.
+const narrowedPartition = "parallel-job-partition"
+
+// Narrowed lists what o selects fewer gherkin feature scenarios by than
+// the capability profile's file does: the parallel job partition, each
+// dimension as <dimension>=<values>, and tags or features, the tag
+// expression counting whether the flag or INFRAWEAVE_ACCEPT_TAGS gave it.
+// Result.Narrowed records it, so a status never claims more than ran.
+func (o Options) Narrowed() []string {
+	var n []string
+	if o.ParallelJobPartition != "" {
+		n = append(n, narrowedPartition+"="+o.ParallelJobPartition)
+	}
+	for _, d := range slices.Sorted(maps.Keys(o.Dimensions)) {
+		if len(o.Dimensions[d]) > 0 {
+			n = append(n, d+"="+strings.Join(o.Dimensions[d], ","))
+		}
+	}
+	if o.Tags != "" || lookup(o.Environ, EnvTags) != "" {
+		n = append(n, "tags")
+	}
+	if len(o.Features) > 0 {
+		n = append(n, "features")
+	}
+	return n
+}

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -81,6 +82,10 @@ type recordingOnboarder struct {
 	leftovers    []string
 	leftoversErr error
 	looked       []string
+	// leaked, when set, is what Offboard records as left by gherkin
+	// feature scenarios before it deletes them, failing with
+	// onboard.ErrLeftovers once it has.
+	leaked []string
 }
 
 func (o *recordingOnboarder) WaitReady(_ context.Context, c onboard.Config, deadline time.Time) error {
@@ -125,9 +130,17 @@ func (o *recordingOnboarder) Offboard(_ context.Context, c onboard.Config, recor
 	if o.offboardErr != nil {
 		return onboard.Offboarded{}, o.offboardErr
 	}
-	var done onboard.Offboarded
+	done := onboard.Offboarded{Leftovers: o.leaked}
+	if o.leaked != nil {
+		if err := c.RecordLeftovers(slices.Clone(o.leaked)); err != nil {
+			return done, err
+		}
+	}
 	for _, org := range record.Organizations {
 		done.Absent = append(done.Absent, "organization "+org.Slug)
+	}
+	if len(o.leaked) > 0 {
+		return done, fmt.Errorf("%w: %s", onboard.ErrLeftovers, strings.Join(o.leaked, ", "))
 	}
 	return done, nil
 }

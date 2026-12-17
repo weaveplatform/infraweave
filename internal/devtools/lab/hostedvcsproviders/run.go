@@ -36,7 +36,7 @@ import (
 // returns no error. It writes result.json into the run directory, which
 // must exist.
 func (p *Provisioner) RunSuite(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options) (journal.Result, error) {
-	result := journal.Result{CapabilityProfile: o.Suite.ID(), VersionControlProvider: p.Provider}
+	result := journal.Result{CapabilityProfile: o.Suite.ID(), VersionControlProvider: p.Provider, Narrowed: o.Narrowed()}
 	if p.Out == nil {
 		p.Out = l.Out
 	}

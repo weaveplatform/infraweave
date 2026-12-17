@@ -47,7 +47,7 @@ against the deployment manifest it writes.
 
 **Removed by.** Every exit path destroys the root, then reads back an
 empty state and no container, volume or network with the run's
-`io.infraweave.lab.*` owner labels; `infraweave-lab down` resumes a <!-- vocabulary:allow -->
+`io.infraweave.lab.*` owner labels; `infraweave-lab down` resumes a
 cleanup and verifies absence again. Private keys and the saved plan are
 deleted only after absence is verified.
 
@@ -549,6 +549,41 @@ deployment is still usable at all.
 | the cleanup deadline is reached | later ones skipped as failed (`the run's TTL leaves no time before cleanup`) | runs, with its full bound | failed |
 | teardown | already ran; their results stand | reported; the reaper follows | failed |
 
+### Commit statuses and scheduled runs
+
+`infraweave-lab status` reports each capability profile of a cloud run on
+the commit it tested, as the commit status
+`cloud/<hosting-environment>/<capability-profile>`, with a link to the
+Actions run. `--directory <run directory> --hosting-environment <cloud>`
+posts one for each `profiles/<name>/result.json`; `--result <file>
+--context <context>` posts one.
+
+- **`success`** only when the profile's `result.json` has `passed` true and
+  the cleanup of the deployment it ran on is recorded clean. A profile's own
+  `result.json` never holds that cleanup, because one teardown ends the
+  deployment every profile shared, so the run directory's `result.json`
+  supplies it: its `cleanup` is recorded and its `cleanupError` is empty.
+  A directory without that file posts nothing and the command fails.
+- **`failure`** otherwise, its description the first line of the profile's
+  `error` or the run's `cleanupError`, at most 140 characters. A failed
+  teardown therefore fails every profile of the run, since the deployment
+  they ran on may still exist.
+- **Nothing** for a narrowed run. A result lists in `narrowed` each
+  dimension flag (`worker-pool-cloud=gcp`), `tags` and `features` it was
+  given, and a parallel job partition; such a run selected fewer
+  gherkin feature scenarios than the capability profile's file lists, so
+  it proves less than a status says. `status` posts no status of the run, fails
+  naming the entries, and the run's last pass stays what it was.
+
+A scheduled run decides what to run from those statuses:
+`infraweave-lab changed --status-context cloud/<hosting-environment>/<capability-profile>`
+takes the last pass from the newest of `main`'s newest 300 commits whose
+combined status holds the context in state `success`, then diffs that
+commit to `HEAD` over the capability profile's derived inputs. One job runs
+every capability profile of a hosting environment, so no workflow job names
+one profile's pass; the status does. A context no commit has counts as a
+change. The job that posts needs `permissions: statuses: write`.
+
 ### Teardown
 
 [`infraweave-lab down`](infraweave-lab.md#infraweave-lab-down) tears a
@@ -565,7 +600,7 @@ down at once. One cloud's failure never stops another's teardown.
 | 3. **Order.** Every App webhook lease a gherkin feature scenario journalled in the run directory and never restored is parked; then the stages of roles added after the four a run applies, `run-sources` among them, last applied first; then per worker pool cloud: pool deployment, setup removal, cluster, readback; then offboarding, the hosting deployment, its readback, the readback outside the clouds and the runner. | The pools leave the platform's run space before offboarding deletes it, and a cluster outlives what its controllers own in the cloud. | The failing cloud's `error`; the other clouds' records show them torn down. |
 | 4. **Setup removal.** Delete the Secrets setup created and, when setup owns it, the namespace, reporting what holds a terminating namespace while it waits and, past the bound, as the error. | A namespace held by a finalizer keeps cloud resources its controller owns. | `setup: namespace iw-workers still terminating after …: <blockers>`; past the bound the cloud fails naming them, and its cluster is kept. |
 | 4a. **Unverified removal.** When kubectl cannot verify the removal, the cluster is kept and the cloud fails; with `AbandonSetup`, the cluster goes and the journal records `abandoned-with-cluster`. | A retry can still remove what the setup's objects own while the cluster exists. | `…; the cluster is kept so a retry can remove what the setup's objects own`. |
-| 5. **Offboarding.** Unless resumed, a run with an onboarding record, a platform and its secrets offboards. `platform.offboarding` is `offboarded`, `never-onboarded`, `unreachable`, `skipped-resumed` or `failed`. | The test organizations live in the platform, not in any state; a fresh process has lost the tunnel the issuer needs. | A failed offboarding still destroys the hosting deployment, fails the run and keeps the secrets for a retry. |
+| 5. **Offboarding.** Unless resumed, a run with an onboarding record, a platform and its secrets offboards, through the platform's API as the test user and never its database. In each organization the record names, and in each of its accounts: list the stacks and the Azure and AWS integrations whose names start `acc-`, and record everything found so far in `evidence/leftovers.json`; delete those stacks, each deletion taking the stack's Google Cloud integration and service account with it; delete those integrations, each Azure deletion taking its Entra application with it; then delete the run space and the keys. Then the operator deletes each organization. Each deletion is read back as 404, and whatever is already absent counts as done, so a repeated teardown passes. Offboarding never waits on an organization's purge. `platform.offboarding` is `offboarded`, `never-onboarded`, `unreachable`, `skipped-resumed` or `failed`. | The test organizations live in the platform, not in any state; a fresh process has lost the tunnel the issuer needs. Each stack and integration goes through its own call before its organization, so nothing a run created in Entra or in the Google Cloud integration project is left for the organization's purge, and the record comes before the deletion, so cleaning up never hides a leak. | A failed offboarding still destroys the hosting deployment, fails the run and keeps the secrets for a retry; a stack that refuses its deletion, such as one with an active run, is named with the answer. When `evidence/leftovers.json` names anything, offboarding deletes it and is `offboarded`, and the cleanup still fails, its `error` naming each leftover. |
 | 6. **Hosting.** Destroy the hosting deployment, then read the hosting cloud back. | The deployment goes last: everything else reaches the platform through it. | The hosting cloud's `error` and `readback`. |
 | 7. **Readback.** Every 15 seconds until the deadline: the owner search is empty, an owned cluster is absent, and every inventory entry of a kind the owner search cannot list is absent by `Present`. Inventory the run does not own is `borrowed`. | Owner searches lag behind deletes; some kinds carry no labels. | `still present at the deadline`, listing what remains; an answer the cloud cannot give is `unknown` at once, never absent. |
 | 8. **Outside the clouds.** Every owned entry of a kind an `External` reads, and the run's source repository by name, polled until absent; an entry of such a kind is seen present before its stage is destroyed. | A credential that cannot see a private repository is told it is absent. | `externals` records `present` or `unknown` with the error; an owned kind nothing reads fails, naming it. |

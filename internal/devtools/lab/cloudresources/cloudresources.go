@@ -186,7 +186,7 @@ type identityRecord struct {
 // replaced by the variable's name. result.json and identities.json go
 // beside the logs.
 func (p *Provisioner) RunSuite(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options) (journal.Result, error) {
-	result := journal.Result{CapabilityProfile: o.Suite.ID()}
+	result := journal.Result{CapabilityProfile: o.Suite.ID(), Narrowed: o.Narrowed()}
 	dir := filepath.Join(o.Directory, ProfilesDirectory, o.Suite.Name)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return result, fmt.Errorf("%w: %w", ErrRun, err)

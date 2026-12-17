@@ -40,6 +40,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/readmap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/reap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/reap/githubsources"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/status"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -99,6 +100,9 @@ type Config struct {
 	// Issue holds issue's settings: INFRAWEAVE_LAB_ISSUE_TITLE sets
 	// issue.title.
 	Issue issue.Settings `mapstructure:"issue"`
+	// Status holds status's settings: INFRAWEAVE_LAB_STATUS_COMMIT sets
+	// status.commit.
+	Status status.Settings `mapstructure:"status"`
 	// Reap holds reap's settings: INFRAWEAVE_LAB_REAP_BOUND sets
 	// reap.bound.
 	Reap reap.Settings `mapstructure:"reap"`
@@ -108,7 +112,7 @@ type Config struct {
 // the command's name: tunnel url's --session-directory is
 // tunnel.session-directory.
 var sections = []string{
-	"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap", "fips-gate", "changed", "baseline", "gocache", "issue", "reap",
+	"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap", "fips-gate", "changed", "baseline", "gocache", "issue", "status", "reap",
 }
 
 // Execute runs infraweave-lab with the process's arguments, cancelling the
@@ -200,7 +204,7 @@ func newRoot(t tools) *cobra.Command {
 	}
 	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, matrix, unit,\n"+
 		"run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed,\n"+
-		"baseline, gocache, issue and reap, whose keys are their commands' flag names;\n"+
+		"baseline, gocache, issue, status and reap, whose keys are their commands' flag names;\n"+
 		"run, up, down, verify and preflight read run, and preflight's repeated\n"+
 		"--capability-profile is run.capability-profiles.\n"+
 		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
@@ -228,6 +232,8 @@ func newRoot(t tools) *cobra.Command {
 		gocache.NewCommand(section(func(c *Config) gocache.Settings { return c.GoCache }), gocache.Tools{Now: time.Now, Sleep: gocache.Sleep, Getenv: os.Getenv}),
 		issue.NewCommand(section(func(c *Config) issue.Settings { return c.Issue }),
 			issue.Tools{Commands: t.commands, GH: "gh", Getenv: os.Getenv}),
+		status.NewCommand(section(func(c *Config) status.Settings { return c.Status }),
+			status.Tools{Commands: t.commands, GH: "gh", Getenv: os.Getenv}),
 		newReap(t),
 	)
 	return root

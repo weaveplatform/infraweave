@@ -144,8 +144,9 @@ var quotedCodeForms = []quotedCode{
 	// creates; a new name would replace the group and what it holds.
 	{form: regexp.MustCompile(`infraweave-workers-lab-rg`), rules: []string{"retired-lab"}},
 	// The Docker labels and cloud tags internal/devtools/lab/journal/journal.go
-	// names, which the runs write and the reapers read.
-	{form: regexp.MustCompile(`io\.infraweave\.lab\.[a-z-]+`), rules: []string{"retired-lab"}},
+	// names, which the runs write and the reapers read; io.infraweave.lab.*
+	// is all of them.
+	{form: regexp.MustCompile(`io\.infraweave\.lab\.[a-z*-]+`), rules: []string{"retired-lab"}},
 	// The run directory internal/devtools/lab/run.go writes; a run creates
 	// it, so the existing-path allowance cannot see it.
 	{form: regexp.MustCompile(`test/acceptance/out/lab\b`), rules: []string{"retired-lab"}},
@@ -163,11 +164,12 @@ var vocabularyUnsettled = []string{
 type scanKind int
 
 const (
-	scanDocs scanKind = iota // markdown outside fenced code
-	scanData                 // YAML comments and name: values
-	scanMake                 // Makefile help lines and target names
-	scanGo                   // Go comments and string literals
-	scanTags                 // Gherkin tag lines
+	scanDocs   scanKind = iota // markdown outside fenced code
+	scanData                   // YAML comments and name: values
+	scanMake                   // Makefile help lines and target names
+	scanGo                     // Go comments and string literals
+	scanTags                   // Gherkin tag lines
+	scanDrawio                 // draw.io cell labels, without their HTML
 )
 
 // vocabularyRoot is a tree the check walks, the files of it that it reads
@@ -203,6 +205,9 @@ var vocabularyRoots = []vocabularyRoot{
 	{"tools/infraweave-lab", scanGo, hasExt(".go")},
 	{"test/lab", scanGo, hasExt(".go")},
 	{"test/acceptance/features", scanTags, hasExt(".feature")},
+	// A .drawio.svg beside a diagram is its export, whose labels are the
+	// .drawio file's; its extension is .svg, so it is not read twice.
+	{"docs/diagrams/test", scanDrawio, hasExt(".drawio")},
 	{"Makefile", scanMake, func(p string) bool { return p == "Makefile" }},
 }
 
@@ -434,9 +439,16 @@ const (
 func (c *checker) vocabularyText(p string, kind scanKind, src string, report func(p string, line int, rule, format string, args ...any)) {
 	var text []scanned
 	var markers []textMarker
-	if kind == scanDocs {
+	switch kind {
+	case scanDocs:
 		text, markers = docsText(src)
-	} else {
+	case scanDrawio:
+		var err error
+		if text, err = drawioText(src); err != nil {
+			c.add(p, 1, "vocabulary: the labels cannot be read: %v", err)
+			return
+		}
+	default:
 		text = scanText(kind, src)
 	}
 	hidden := map[int]bool{}
