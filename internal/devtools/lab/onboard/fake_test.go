@@ -309,7 +309,7 @@ func (f *fake) tierSet(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Tier string `json:"tier"`
 	}
-	if !decodeBody(r, &body) || body.Tier != EntitledTier {
+	if !decodeBody(r, &body) || (body.Tier != EntitledTier && body.Tier != BusinessTier) {
 		f.answer(w, http.StatusUnprocessableEntity, nil)
 		return
 	}

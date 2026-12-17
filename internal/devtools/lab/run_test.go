@@ -570,6 +570,84 @@ func TestUnitRunOnACloudHostingEnvironmentUsesTheWholeRun(t *testing.T) {
 	}
 }
 
+// cloudRun runs the run command with args on the aws hosting environment
+// against a whole run that records its options, and returns them.
+func cloudRun(t *testing.T, args ...string) (*wholeRun, string, int) {
+	t.Helper()
+	w := &wholeRun{}
+	tl, _ := labTools(t, repository(t))
+	tl.platforms = func(*Config, string) *testinfrastructure.Registry {
+		var r testinfrastructure.Registry
+		r.Register(capabilityprofile.InfrastructureManagedCloudPlatform, w)
+		return &r
+	}
+	base := []string{
+		"run", "--hosting-environment", "aws", "--directory", filepath.Join(t.TempDir(), "run"),
+		"--cloud-inputs", "aws=/inputs/aws.json", "--worker-artifacts", "/worker-artifacts.json",
+		"--server-image", "x@sha256:" + strings.Repeat("a", 64), "--run-state", runStateURI(t.TempDir()),
+	}
+	_, errOut, code := runWith(t, tl, append(base, args...)...)
+	return w, errOut, code
+}
+
+// A run of cross-cloud-workers with --worker-pool-cloud hands its features
+// run a tag expression that keeps only the gherkin feature scenarios
+// tagged for the clouds it names.
+func TestUnitWorkerPoolCloudNarrowsTheTagExpression(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--worker-pool-cloud", "gcp"}, "@worker-pool-cloud:gcp"},
+		{[]string{"--worker-pool-cloud", "gcp", "--tags", "@target:deployed"}, "(@target:deployed) and @worker-pool-cloud:gcp"},
+		{[]string{"--worker-pool-cloud", "aws,azure"}, "(@worker-pool-cloud:aws or @worker-pool-cloud:azure)"},
+	} {
+		w, errOut, code := cloudRun(t, append([]string{"--capability-profile", "cross-cloud-workers"}, tc.args...)...)
+		if code != 1 || len(w.options) != 1 {
+			t.Fatalf("%v: %d %s, %d runs", tc.args, code, errOut, len(w.options))
+		}
+		o := w.options[0]
+		o.Root, o.Directory, o.Manifest = "/repo", "/run", "/run/acceptance.json"
+		d, err := capabilityprofile.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if o.Suite, err = d.ByID("aws/cross-cloud-workers"); err != nil {
+			t.Fatal(err)
+		}
+		inv, err := acceptancerun.Build(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := lookupEnv(inv.Env, acceptancerun.EnvTags); got != tc.want || inv.Tags != tc.want {
+			t.Errorf("%v: INFRAWEAVE_ACCEPT_TAGS = %q, tags %q; want %q", tc.args, got, inv.Tags, tc.want)
+		}
+	}
+}
+
+// A worker pool cloud the hosting environment attaches no pools on is
+// refused before the run provisions anything.
+func TestUnitAnUnknownWorkerPoolCloudIsRefusedBeforeProvisioning(t *testing.T) {
+	w, errOut, code := cloudRun(t, "--capability-profile", "cross-cloud-workers", "--worker-pool-cloud", "gcp,oracle")
+	want := `--worker-pool-cloud "oracle" is no worker pool cloud of aws/cross-cloud-workers; it attaches aws, azure, gcp`
+	if code != 1 || !strings.Contains(errOut, want) {
+		t.Errorf("run: %d %s; want %q", code, errOut, want)
+	}
+	if len(w.options) != 0 {
+		t.Errorf("a refused run reached RunSuite: %+v", w.options)
+	}
+}
+
+// lookupEnv is the value of the variable name in env.
+func lookupEnv(env []string, name string) string {
+	for _, e := range env {
+		if v, ok := strings.CutPrefix(e, name+"="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
 func TestUnitTheVCSPlatformRunsEveryProviderTheSuiteTags(t *testing.T) {
 	want := []string{"github", "gitlab", "bitbucket-cloud", "azure-devops", "bitbucket-data-center"}
 	if got := vcsProviders().Names(); !slices.Equal(got, want) {

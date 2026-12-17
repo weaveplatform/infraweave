@@ -11,7 +11,8 @@
 // a scenario creates ({prefix}, beside the space it creates in, {space}:
 // the run space the manifest names or the account's top space, and each
 // tenant's key ID {<tenant>.key}), deletes what the scenario created
-// through the API and reads each back as not found. Steps registered with
+// through the API, with the home key's token or, where that finds nothing,
+// the creating tenant's, and reads each back as not found. Steps registered with
 // ProcessOnly need the process target; on a deployed target the run
 // refuses a selected scenario using one, naming the step, before any
 // scenario starts, and the World refuses the database, a server's

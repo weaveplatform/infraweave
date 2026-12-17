@@ -389,6 +389,7 @@ func TestUnitACloudWorkersEntryNeedsAKubeconfig(t *testing.T) {
 	for name, kubeconfig := range map[string]any{"missing": nil, "relative": "aws/kubeconfig.json", "empty": ""} {
 		m := asMap(t, fixture(t, "manifest-cloud.json"))
 		entry := m["workers"].([]any)[0].(map[string]any)
+		m["platform"].(map[string]any)["privateWorkers"] = 12
 		if kubeconfig == nil {
 			delete(entry, "kubeconfig")
 		} else {
@@ -406,9 +407,9 @@ func TestUnitACloudWorkersEntryNeedsAKubeconfig(t *testing.T) {
 
 func TestUnitTheGrantCoversEveryAttachedPool(t *testing.T) {
 	t.Parallel()
-	// aws's poolCapacity is 4 and the fixture attaches three worker pool
-	// clouds, so the grant must be at least 12.
-	for grant, ok := range map[any]bool{12: true, 13: true, 11: false, 4: false, 3: false, nil: false, -1: false} {
+	// The fixture's pools hold 2, 1 and 1 slots on its three worker pool
+	// clouds, so the grant must be at least 4.
+	for grant, ok := range map[any]bool{4: true, 5: true, 12: true, 3: false, 1: false, nil: false, -1: false} {
 		m := asMap(t, fixture(t, "manifest-cloud.json"))
 		platform := m["platform"].(map[string]any)
 		if grant == nil {
@@ -426,6 +427,29 @@ func TestUnitTheGrantCoversEveryAttachedPool(t *testing.T) {
 	}
 	if d := fixture(t, "manifest-deployed.json"); d.Platform.PrivateWorkers != 0 {
 		t.Errorf("the deployed manifest grants %d", d.Platform.PrivateWorkers)
+	}
+}
+
+func TestUnitAWorkersEntryHoldsASlotForEachPoolWithinTheBound(t *testing.T) {
+	t.Parallel()
+	// aws's pool capacity bound is 4, and the fixture's aws entry has two
+	// pools.
+	for capacity, ok := range map[any]bool{2: true, 4: true, 1: false, 5: false, nil: false} {
+		m := asMap(t, fixture(t, "manifest-cloud.json"))
+		entry := m["workers"].([]any)[0].(map[string]any)
+		m["platform"].(map[string]any)["privateWorkers"] = 12
+		if capacity == nil {
+			delete(entry, "capacity")
+		} else {
+			entry["capacity"] = capacity
+		}
+		_, err := Decode(encode(t, m))
+		switch {
+		case ok && err != nil:
+			t.Errorf("a capacity of %v for two pools: %v", capacity, err)
+		case !ok && (!errors.Is(err, ErrManifest) || !strings.Contains(err.Error(), "aws hosting's capacity is below one slot a pool or above the pool capacity bound")):
+			t.Errorf("a capacity of %v for two pools: %v", capacity, err)
+		}
 	}
 }
 

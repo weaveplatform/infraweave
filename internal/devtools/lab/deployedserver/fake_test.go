@@ -301,6 +301,9 @@ func newFixture(t *testing.T) *fixture {
 			return record, errFake
 		}
 		for name, file := range onboard.KeyFiles(dir) {
+			if name == onboard.BusinessAdmin {
+				continue // onboarding mints it only for a private-workers grant
+			}
 			if err := os.WriteFile(file, []byte(`{"id":"`+name+`","secret":"s"}`), 0o600); err != nil {
 				return record, err
 			}

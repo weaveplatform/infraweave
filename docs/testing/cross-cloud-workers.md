@@ -14,24 +14,59 @@ environment's deployment runs on its own cloud's services:
 - **`gcp`:** `test/terraform/cloud/gcp` (Cloud Run, Cloud SQL, GCS,
   Cloud KMS).
 
-Each attaches an EKS, an AKS and a GKE worker pool, one per worker pool
-cloud (`aws`, `azure`, `gcp`). Through the deployed server, a stack in
-the run space selects a pool; a registered worker on that cluster claims
-the run, which executes in a Pod of its runner image, and its state, logs
-and outputs read back through the API. Every pool runs the same
-gherkin feature scenarios of `features/workers/cross_cloud_workers.feature`,
-concurrently:
+Each attaches four worker pools of one slot each: pools A and B in one
+EKS cluster under one worker controller, pool C on AKS and pool D on GKE,
+one cluster per worker pool cloud (`aws`, `azure`, `gcp`). Through the
+deployed server, a stack in the run space selects a pool; a registered
+worker on that cluster claims the run, which executes in a Pod of its
+runner image, and its state reads back through the API.
+`features/workers/cross_cloud_workers.feature` holds these
+gherkin feature scenarios:
 
-- a gherkin feature scenario puts its own organization on the Business
-  tier, whose default of three private workers refuses a fourth, then the
-  operator API grants it four;
-- pools on every cloud, two in one cluster: selection, capacity, account
-  and space isolation, and signed initialization; another tenant's run
-  never lands on a pool;
-- one cloud disrupted: the others continue, and its work stays queued or
-  follows loss and recovery, never rerouted; the pool recovers and its
-  queued work completes;
-- the run under certified FIPS.
+- the worker pool API under the control plane: a pool created and
+  removed, denied to a space reader, and a malformed certificate request
+  refused;
+- **Four private workers register under a grant of four, and a fifth is
+  refused:** pools A to D each read one connected worker, and a fifth
+  worker, registered from the test process into a pool of its own, is
+  refused `limit-reached` at 4;
+- **An organization at the Business default admits three private workers
+  and refuses a fourth:** in the organization of the `businessAdmin` key,
+  on the Business tier with no grant, which shows that the grant is what
+  admits the fourth worker of the run's organization;
+- **Two pools in one cluster each run only their own space's stack:** a
+  stack in each of two spaces, bound to pool A and to pool B, runs on its
+  own pool, and another account's stack cannot name pool A;
+- **Runs on Amazon EKS, Azure AKS and Google Cloud GKE finish at the same
+  time:** a run on each of the four pools, all in progress at one moment,
+  each on its own pool;
+- **A run on the `<cloud>` pool plans and applies:** one example for each
+  worker pool cloud.
+
+A gherkin feature scenario names its worker pool cloud with the tag
+`@worker-pool-cloud:aws`, `:azure` or `:gcp`, or `:all` when it attaches
+the pools of every cloud; the three pool API ones name none.
+`--worker-pool-cloud <cloud>` narrows the run's tag expression to those
+of the clouds it names, and a value the hosting environment's
+`workerPoolClouds` does not list is refused before provisioning.
+
+The manifest's workers entry names each pool by its `WorkerPool`
+resource and holds the pools' capacity together. The step that attaches
+a pool reads the pool's ID from the resource's `status.poolID` through
+the entry's kubeconfig. Placement is read from the cluster, since
+neither the Run API nor Spacelift's names a run's worker or pool: from
+attachment on, the step watches the pool's `workers.workers.infraweave.io`
+resources, whose `status.assignment.runID` names the run a Worker holds
+while the run is active, and `the run … ran on a worker of the pool …`
+fails unless a Worker of that pool, and of no other attached pool, was
+assigned the run.
+
+Onboarding grants the run's organization `private-workers` equal to the
+attached pools' capacity together, 4, and onboards the Business
+organization beside it.
+
+A disrupted cloud whose work is never rerouted, and the run under
+certified FIPS, are CLOUD-18d's.
 
 The cloud deployment also runs
 [`deployed-server-journeys`](deployed-server-journeys.md) and
@@ -118,6 +153,9 @@ infraweave-lab run --hosting-environment azure --capability-profile cross-cloud-
 infraweave-lab run --hosting-environment gcp --capability-profile cross-cloud-workers --fips
 ```
 
+`--worker-pool-cloud gcp`, repeated or comma separated, runs only the
+gherkin feature scenarios of the worker pool clouds it names.
+
 None of these is runnable yet, and no Make target or CI job calls them.
 
 Preflight checks, in every cloud, the committed roots and lock files,
@@ -134,7 +172,7 @@ signs the test user in, as a customer would, creates the organization,
 the account and one run space, and writes the tenants' key files.
 Gherkin feature scenarios authenticate with those key files only and
 create everything in the run space, which `{space}` names. The capability
-profile's target is `process` in its file; its gherkin feature scenarios
+profile's target is `deployed` in its file; its gherkin feature scenarios
 carry `@target:deployed @cross-cloud-workers` and run through
 `TestE2EFeatures`.
 
@@ -147,6 +185,12 @@ and post-destroy absence checks, and the review, result and cleanup
 records, at exact revisions and image and chart pins, with account,
 tenant, subscription and project IDs replaced by names. Journals, inputs
 and state stay private.
+
+Each run whose placement a gherkin feature scenario reads is listed in
+`evidence/placements.json`, which a whole cloud run writes to
+`profiles/cross-cloud-workers/evidence/placements.json`: the run's ID,
+the pool's ID, the Worker's `status.workerID`, and the pool's worker pool
+cloud and cluster ID.
 
 Before destroying anything, the run copies `GOCOVERDIR` out of the
 server's containers and the workers' Pods. That coverage merges into

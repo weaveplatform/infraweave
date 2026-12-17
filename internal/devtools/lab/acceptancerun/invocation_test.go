@@ -89,6 +89,10 @@ func TestUnitBuildMatchesTheGoldenCommands(t *testing.T) {
 		{"policies", acceptancerun.Options{Suite: suiteNamed(t, "local-machine/policy-workflows"), Manifest: manifest, Tags: "@policy-check"}},
 		{"core-local-docker-services", acceptancerun.Options{Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), ParallelJobPartition: "core", Platform: capabilityprofile.InfrastructureLocalDockerServices, Manifest: manifest}},
 		{"workers-aws", acceptancerun.Options{Suite: suiteNamed(t, "aws/cross-cloud-workers"), Manifest: manifest, FIPS: true}},
+		{"workers-aws-worker-pool-clouds", acceptancerun.Options{
+			Suite: suiteNamed(t, "aws/cross-cloud-workers"), Manifest: manifest, Tags: "@target:deployed",
+			Dimensions: map[string][]string{"worker-pool-cloud": {"azure", "gcp"}},
+		}},
 		{"native", acceptancerun.Options{Suite: suiteNamed(t, "local-machine/go-acceptance-packages")}},
 		{"native-fips", acceptancerun.Options{Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), FIPS: true}},
 		{"native-all", acceptancerun.Options{Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), All: true}},

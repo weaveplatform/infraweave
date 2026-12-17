@@ -31,6 +31,16 @@ type deployedAPI struct {
 	kept        map[string][]string
 	undeletable string
 	deletes     []string
+	// isolated is a token whose members no other token finds, as another
+	// organization's; isolatedBy are the members it created.
+	isolated   string
+	isolatedBy []string
+}
+
+// hidden reports whether r may not see the member id of c: one the
+// isolated token created, read with another token.
+func (a *deployedAPI) hidden(r *http.Request, c, id string) bool {
+	return a.isolated != "" && slices.Contains(a.isolatedBy, c+"/"+id) && r.Header.Get("Authorization") != "Bearer "+a.isolated
 }
 
 func (a *deployedAPI) router() http.Handler {
@@ -76,13 +86,17 @@ func (a *deployedAPI) router() http.Handler {
 		defer a.mu.Unlock()
 		c := chi.URLParam(r, "collection")
 		a.kept[c] = append(a.kept[c], body.Name)
+		if a.isolated != "" && r.Header.Get("Authorization") == "Bearer "+a.isolated {
+			a.isolatedBy = append(a.isolatedBy, c+"/"+body.Name)
+		}
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(map[string]string{"id": body.Name})
 	})
 	r.Get("/api/v1/{collection}/{id}", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		if !slices.Contains(a.kept[chi.URLParam(r, "collection")], chi.URLParam(r, "id")) {
+		c, id := chi.URLParam(r, "collection"), chi.URLParam(r, "id")
+		if !slices.Contains(a.kept[c], id) || a.hidden(r, c, id) {
 			http.Error(w, `{"status":404}`, http.StatusNotFound)
 		}
 	})
@@ -90,6 +104,10 @@ func (a *deployedAPI) router() http.Handler {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		c, id := chi.URLParam(r, "collection"), chi.URLParam(r, "id")
+		if a.hidden(r, c, id) {
+			http.Error(w, `{"status":404}`, http.StatusNotFound)
+			return
+		}
 		a.deletes = append(a.deletes, c+"/"+id)
 		if id != a.undeletable {
 			a.kept[c] = slices.DeleteFunc(a.kept[c], func(k string) bool { return k == id })
@@ -251,7 +269,7 @@ func TestUnitADeployedTargetDeletesWhatAScenarioCreatedNewestFirst(t *testing.T)
 		}
 	}
 	prefix := w.IDs[PrefixID]
-	if got, want := w.created(), []string{
+	if got, want := paths(w.created()), []string{
 		"/api/v1/spaces/" + prefix + "team", "/api/v1/gitlab-integrations/" + prefix + "lab", "/api/v1/stacks/" + prefix + "infra",
 	}; !slices.Equal(got, want) {
 		t.Errorf("created %v; want %v", got, want)
@@ -271,6 +289,49 @@ func TestUnitADeployedTargetDeletesWhatAScenarioCreatedNewestFirst(t *testing.T)
 	}
 }
 
+// paths are the API paths of created.
+func paths(created []createdResource) []string {
+	out := make([]string, 0, len(created))
+	for _, r := range created {
+		out = append(out, r.path)
+	}
+	return out
+}
+
+// A member another organization's tenant created is not found by the home
+// key, so cleanup deletes it with its creator's token and reads it back
+// gone through that token.
+func TestUnitADeployedCleanupDeletesAnotherTenantsMemberWithItsCreatorsToken(t *testing.T) {
+	api := &deployedAPI{kept: map[string][]string{}, isolated: "token-" + noRoleName + "-key"}
+	d := deployedFixture(t, api)
+	w := deployedWorld(t, d)
+	if err := w.TwoReplicas(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.Tokens["h"], w.Tokens["b"] = w.APITokens[0], api.isolated
+	for _, send := range []struct{ token, path, body string }{
+		{"h", "/api/v1/spaces", `{"name":"{prefix}home"}`},
+		{"b", "/api/v1/worker-pools", `{"name":"{prefix}business"}`},
+	} {
+		if err := w.SendAs(t.Context(), `token "`+send.token+`"`, http.MethodPost, send.path, send.body, "A"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := w.created(); len(got) != 2 || got[0].token != w.homeToken || got[1].token != api.isolated {
+		t.Fatalf("created %+v", got)
+	}
+	if err := d.end(t.Context(), w); err != nil {
+		t.Fatal(err)
+	}
+	prefix := w.IDs[PrefixID]
+	if want := []string{"worker-pools/" + prefix + "business", "spaces/" + prefix + "home"}; !slices.Equal(api.deletes, want) {
+		t.Errorf("deleted %v; want %v", api.deletes, want)
+	}
+	if len(api.kept["worker-pools"]) != 0 || len(api.kept["spaces"]) != 0 {
+		t.Errorf("cleanup left %v", api.kept)
+	}
+}
+
 func TestUnitADeployedCleanupThatLeavesAResourceFails(t *testing.T) {
 	api := &deployedAPI{kept: map[string][]string{}, undeletable: "stuck"}
 	d := deployedFixture(t, api)
@@ -285,7 +346,7 @@ func TestUnitADeployedCleanupThatLeavesAResourceFails(t *testing.T) {
 		t.Errorf("a cleanup that leaves a space: %v", err)
 	}
 	orphan := deployedWorld(t, d)
-	orphan.create("/api/v1/spaces/x")
+	orphan.create("/api/v1/spaces/x", "")
 	if err := d.end(t.Context(), orphan); !errors.Is(err, ErrStep) {
 		t.Errorf("a scenario that created without a token: %v", err)
 	}
@@ -472,7 +533,7 @@ func TestUnitALedgerKeepsTheAnswerItRecords(t *testing.T) {
 	var body struct {
 		ID string `json:"id"`
 	}
-	if json.NewDecoder(resp.Body).Decode(&body) != nil || body.ID != "ctx" || !slices.Equal(w.created(), []string{"/api/v1/contexts/ctx"}) {
+	if json.NewDecoder(resp.Body).Decode(&body) != nil || body.ID != "ctx" || !slices.Equal(paths(w.created()), []string{"/api/v1/contexts/ctx"}) {
 		t.Errorf("the answer %q, created %v", body.ID, w.created())
 	}
 }

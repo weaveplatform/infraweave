@@ -114,7 +114,13 @@ through the public API. Onboarding alone signs in through Dex: it signs
 the test user in, as a customer would, creates the organization, the
 account and one run space, and writes the tenants' key files.
 Gherkin feature scenarios authenticate with those key files only, and create
-everything in the run space.
+everything in the run space. A cloud run, which grants its organization
+private workers, also onboards a third organization, `<owner>-business`,
+on the Business tier with no grant, and writes its space-admin key file
+`businessAdmin`; offboarding deletes it and reads it back as 404, as it
+does the other two. A deployed target's cleanup deletes what a
+gherkin feature scenario created with the home key's token, or, for what
+another organization's tenant created, with that tenant's token.
 
 Dex's issuer, `https://dex:5556`, is one address for both sides. The
 server resolves `dex` on the run's network. Onboarding on the host dials
@@ -131,9 +137,10 @@ The manifest's `platform` section is the deployed target:
   authority `platform.caFile` names;
 - the run space, `platform.runSpace`;
 - the tenants' key files, each a private JSON object of the key's `id`
-  and `secret`, named `accountAdmin`, `noRole`, `otherAccount` and
-  `otherOrg`, beside the worker-pool controller's
-  `workerPoolController`; `accountAdmin` is required.
+  and `secret`, named `accountAdmin`, `noRole`, `otherAccount`,
+  `otherOrg` and, on a cloud run, `businessAdmin`, beside the
+  worker-pool controller's `workerPoolController`; `accountAdmin` is
+  required.
 
 The `services` section adds Dex (`services.dex`: its container, loopback
 endpoint and issuer) and the URL the server clones the run's Gitea

@@ -89,11 +89,11 @@ func TestUnitEveryCapabilityProfileFileLoads(t *testing.T) {
 			t.Errorf("%s: features %s: %v", s.ID(), s.GherkinFeaturePath, err)
 		}
 		want := capabilityprofile.TargetProcess
-		if s.ID() == "local-machine/deployed-server-journeys" {
+		if s.ID() == "local-machine/deployed-server-journeys" || s.Name == "cross-cloud-workers" {
 			want = capabilityprofile.TargetDeployed
 		}
 		if s.Target != want {
-			t.Errorf("%s: target %s; want %s: deployed-server-journeys alone runs a deployed server", s.ID(), s.Target, want)
+			t.Errorf("%s: target %s; want %s: deployed-server-journeys and cross-cloud-workers alone run a deployed server", s.ID(), s.Target, want)
 		}
 		for _, r := range s.TerraformRoots {
 			if fi, err := fs.Stat(repofiles.FS(t, "."), r); err != nil || !fi.IsDir() {

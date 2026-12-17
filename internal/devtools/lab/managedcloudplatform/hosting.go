@@ -161,15 +161,18 @@ func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages
 		return h, fmt.Errorf("%w: %w", ErrHosting, err)
 	}
 	// The limit caps the organization's private workers on every cloud at
-	// once, and each worker pool cloud's pools hold up to the pool
-	// capacity bound together, so the grant covers every cloud the run
-	// attaches and never holds back a run inside its bounds; the second
-	// organization keeps its tier's limit.
+	// once, so the grant is the slots of every pool the run attaches
+	// together: each attached slot registers, and one worker more is
+	// refused. The other organizations keep their tier's limit.
+	granted := 0
+	for _, c := range m.WorkerPoolClouds {
+		granted += clouds[c].PoolCapacity()
+	}
 	h.Config = onboard.Config{
 		Platform:       onboard.Platform{PublicURL: out.PublicURL, Issuer: idp.Issuer},
 		Secrets:        s.onboarding(),
 		Progress:       func(step string) { progress(r, e.Progress, "onboarding: "+step) },
-		PrivateWorkers: e.Bounds.PoolCapacity * len(m.WorkerPoolClouds),
+		PrivateWorkers: granted,
 	}
 	bound := time.Duration(e.Bounds.ReadinessSeconds) * time.Second
 	progress(r, e.Progress, "waiting for the deployment and Dex to answer (bound "+evidence.Duration(bound)+")")

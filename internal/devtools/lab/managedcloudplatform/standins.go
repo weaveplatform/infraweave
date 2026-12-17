@@ -282,9 +282,10 @@ const (
 )
 
 // controlsOnboarder stands in for onboarding: the deployment is ready at
-// once, Onboard journals a creating and then a complete record of both
-// organizations, with the entitlement onboarding records for the
-// Config's PrivateWorkers, and writes every key file onboarding writes,
+// once, Onboard journals a creating and then a complete record of the
+// organizations onboarding creates, with the entitlements onboarding
+// records for the Config's PrivateWorkers, and writes the key file of
+// every key onboarding mints,
 // and Offboard removes the organizations it onboarded. It counts the
 // Offboards it answered.
 type controlsOnboarder struct {
@@ -300,6 +301,9 @@ func (*controlsOnboarder) Onboard(_ context.Context, c onboard.Config, owner, di
 		return record, err
 	}
 	for name, file := range onboard.KeyFiles(directory) {
+		if name == onboard.BusinessAdmin && c.PrivateWorkers == 0 {
+			continue
+		}
 		key, _ := json.Marshal(map[string]string{"id": standInKeyIDs[name], "secret": "iwk_controls-" + name}) //nolint:errchkjson // strings always encode
 		f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)                                  //nolint:gosec // the run's own onboarding directory
 		if err != nil {
@@ -321,8 +325,16 @@ func (*controlsOnboarder) Onboard(_ context.Context, c onboard.Config, owner, di
 		}
 		other.Entitlement = &onboard.Entitlement{Tier: onboard.EntitledTier, Billing: true}
 	}
+	orgs := []onboard.Organization{org, other}
+	if c.PrivateWorkers > 0 {
+		orgs = append(orgs, onboard.Organization{
+			Slug:        onboard.BusinessOrganizationSlug(owner),
+			Accounts:    []onboard.Account{{Slug: onboard.BusinessAccount, Keys: map[string]string{onboard.BusinessAdmin: standInKeyIDs[onboard.BusinessAdmin]}}},
+			Entitlement: &onboard.Entitlement{Tier: onboard.BusinessTier, Billing: true},
+		})
+	}
 	record = onboard.Record{
-		Status: onboard.StatusOnboarded, Organizations: []onboard.Organization{org, other},
+		Status: onboard.StatusOnboarded, Organizations: orgs,
 		RootSpaceID: standInRootSpaceID, RunSpaceID: standInRunSpaceID,
 	}
 	return record, j(record)
@@ -344,6 +356,7 @@ var standInKeyIDs = map[string]string{
 	onboard.NoRole:               "01JC0NTR0LSKEYN0R0LE000000",
 	onboard.OtherAccount:         "01JC0NTR0LSKEY0THERACC0000",
 	onboard.OtherOrg:             "01JC0NTR0LSKEY0THER0RG0000",
+	onboard.BusinessAdmin:        "01JC0NTR0LSKEYBVS1NESS0000",
 	onboard.WorkerPoolController: "01JC0NTR0LSKEYC0NTR0LLER00",
 }
 

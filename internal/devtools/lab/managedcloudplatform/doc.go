@@ -87,8 +87,8 @@
 // and the root's inventory. It then waits up to the readiness bound for
 // the deployment's and Dex's discovery documents, reached as the internet
 // reaches them, and onboards the run through the Onboarder, the onboard
-// package unless replaced, with a private-workers grant of the pool
-// capacity bound times the worker pool clouds the run attaches,
+// package unless replaced, with a private-workers grant of the capacity
+// of every pool the run attaches, as the cloud inputs give it,
 // journalling each partial record so a failed onboarding
 // is offboarded, and publishes the onboarding evidence. Attach names the
 // grant in the manifest's platform section and each cloud's kubeconfig in

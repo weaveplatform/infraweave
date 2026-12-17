@@ -208,7 +208,7 @@ func TestUnitCapabilityProfileListCoversEveryDefinition(t *testing.T) {
 func TestUnitCapabilityProfileShowPrintsTheDefinition(t *testing.T) {
 	out, _, code := run(t, "capability-profile", "show", "--hosting-environment", "aws", "--capability-profile", "cross-cloud-workers")
 	for _, want := range []string{
-		"hostingEnvironment: aws\ncapabilityProfile: cross-cloud-workers\n", "target: process\n",
+		"hostingEnvironment: aws\ncapabilityProfile: cross-cloud-workers\n", "target: deployed\n",
 		"gherkinPlacement: cross-cloud-workers\n", "gherkinPlacementTags:\n  - '@cross-cloud-workers'\n",
 		"provisionedTestInfrastructure: managed-cloud-platform\n", "terraformRoots:\n  - test/terraform/local-docker-services\n  - test/terraform/cloud/aws\n",
 		"workerPoolClouds:\n  - aws\n  - azure\n  - gcp\n", "  ttlMinutes: 300\n", "digest: ",

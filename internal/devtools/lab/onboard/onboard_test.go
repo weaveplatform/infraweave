@@ -194,29 +194,40 @@ func TestUnitOnboardingCreatesTheOrganizationsAndMintsEveryKey(t *testing.T) {
 func TestUnitOnboardingGrantsThePrivateWorkersLimitToTheLabOrganizationOnly(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)
-	// A three-cloud run at a pool capacity of 4 asks for 12.
-	r := onboardRun(t, f, func(c *Config) { c.PrivateWorkers = 12 })
+	// Four attached pools of one slot each ask for 4.
+	r := onboardRun(t, f, func(c *Config) { c.PrivateWorkers = 4 })
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
-	slug, other := OrganizationSlug(testOwner), OtherOrganizationSlug(testOwner)
+	slug, other, business := OrganizationSlug(testOwner), OtherOrganizationSlug(testOwner), BusinessOrganizationSlug(testOwner)
 	want := []string{
 		"PUT /operator/v1/organizations/" + slug + "/tier", "PUT /operator/v1/billing",
 		"PUT /operator/v1/organizations/" + slug + "/grants/limits/private-workers",
 		"PUT /operator/v1/organizations/" + other + "/tier", "PUT /operator/v1/billing",
+		"PUT /operator/v1/organizations/" + business + "/tier", "PUT /operator/v1/billing",
 	}
 	if got := f.operatorCalls(); !slices.Equal(got, want) {
 		t.Fatalf("operator calls = %v; want %v", got, want)
 	}
-	if f.orgs[slug].tier != EntitledTier || f.orgs[slug].limits[PrivateWorkersLimit] != 12 || !f.billing ||
-		f.orgs[other].tier != EntitledTier || len(f.orgs[other].limits) != 0 {
-		t.Fatalf("lab %+v, other %+v, billing %t", f.orgs[slug], f.orgs[other], f.billing)
+	if f.orgs[slug].tier != EntitledTier || f.orgs[slug].limits[PrivateWorkersLimit] != 4 || !f.billing ||
+		f.orgs[other].tier != EntitledTier || len(f.orgs[other].limits) != 0 || f.orgs[business].tier != BusinessTier || len(f.orgs[business].limits) != 0 {
+		t.Fatalf("lab %+v, other %+v, business %+v, billing %t", f.orgs[slug], f.orgs[other], f.orgs[business], f.billing)
 	}
-	if got := mustJSON(t, r.record.Organizations[0].Entitlement); got != `{"limit":"private-workers","granted":12,"tier":"Enterprise","billing":true}` {
+	if got := mustJSON(t, r.record.Organizations[0].Entitlement); got != `{"limit":"private-workers","granted":4,"tier":"Enterprise","billing":true}` {
 		t.Errorf("the lab organization's entitlement = %s", got)
 	}
 	if got := mustJSON(t, r.record.Organizations[1].Entitlement); got != `{"tier":"Enterprise","billing":true}` {
 		t.Errorf("the other organization's entitlement = %s", got)
+	}
+	if len(r.record.Organizations) != 3 || r.record.Organizations[2].Slug != business || r.record.Organizations[2].Accounts[0].Slug != BusinessAccount ||
+		r.record.Organizations[2].Accounts[0].Keys[BusinessAdmin] == "" {
+		t.Fatalf("the record's organizations = %+v", r.record.Organizations)
+	}
+	if got := mustJSON(t, r.record.Organizations[2].Entitlement); got != `{"tier":"Business","billing":true}` {
+		t.Errorf("the business organization's entitlement = %s", got)
+	}
+	if files := r.record.PlatformSection("aws", "https://lab.example.test", r.dir).KeyFiles; files[BusinessAdmin] != KeyFile(r.dir, BusinessAdmin) {
+		t.Errorf("the platform section names the key files %v; want businessAdmin's", files)
 	}
 	if got := mustJSON(t, r.record.Evidence().Entitlements); !strings.Contains(got, `"limit":"private-workers"`) {
 		t.Errorf("the evidence's entitlements = %s", got)
@@ -233,7 +244,7 @@ func TestUnitOnboardingGrantsThePrivateWorkersLimitToTheLabOrganizationOnly(t *t
 func TestUnitAnOrganizationOnboardedWithPrivateWorkersHoldsMultipleVCSIntegrationsAndTheGrant(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)
-	r := onboardRun(t, f, func(c *Config) { c.PrivateWorkers = 12 })
+	r := onboardRun(t, f, func(c *Config) { c.PrivateWorkers = 4 })
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
@@ -255,8 +266,13 @@ func TestUnitAnOrganizationOnboardedWithPrivateWorkersHoldsMultipleVCSIntegratio
 			t.Errorf("%s holds %v; want multiple-vcs-integrations and vcs-integrations", e.Name, e.Features)
 		}
 	}
-	if got, ok := lab.Limits[PrivateWorkersLimit]; !ok || got != 12 {
-		t.Errorf("the lab organization's private-workers limit = %d, %t; want the grant of 12", got, ok)
+	if got, ok := lab.Limits[PrivateWorkersLimit]; !ok || got != 4 {
+		t.Errorf("the lab organization's private-workers limit = %d, %t; want the grant of 4", got, ok)
+	}
+	// The Business tier's own limit is what the gherkin feature scenario of
+	// the business organization's refusal counts to.
+	if got, ok := entitlement(BusinessOrganizationSlug(testOwner)).Limits[PrivateWorkersLimit]; !ok || got != 3 {
+		t.Errorf("the business organization's private-workers limit = %d, %t; want the Business tier's 3", got, ok)
 	}
 	if got, ok := other.Limits[PrivateWorkersLimit]; ok {
 		t.Errorf("the other organization's private-workers limit = %d; want the tier's, none", got)
@@ -275,6 +291,9 @@ func TestUnitOffboardingRevokesTheGrant(t *testing.T) {
 	done, err := Offboard(context.Background(), f.config(), r.record)
 	if err != nil || !slices.Equal(done.Revoked, []string{PrivateWorkersLimit + " " + slug}) || len(f.orgs) != 0 {
 		t.Fatalf("offboarded %+v, %v", done, err)
+	}
+	if !slices.Contains(done.Absent, "organization "+BusinessOrganizationSlug(testOwner)) {
+		t.Errorf("offboarding read back %v; want the business organization absent", done.Absent)
 	}
 	calls := f.operatorCalls()[before:]
 	if !slices.Equal(calls, []string{"DELETE /operator/v1/organizations/" + slug + "/grants/limits/private-workers"}) {
