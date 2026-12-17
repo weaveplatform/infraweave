@@ -9,10 +9,12 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
@@ -167,6 +169,9 @@ type wholeRun struct {
 	r        testinfrastructure.Run
 	result   *journal.Result
 	outcomes []ProfileOutcome
+	// manifest is the deployment manifest attach wrote, which each
+	// capability profile reads under its own name.
+	manifest deployment.Manifest
 }
 
 func (w *wholeRun) line(message string) {
@@ -222,6 +227,7 @@ func (w *wholeRun) attach(ctx context.Context, j journal.Deployment) (string, er
 	if err := deployment.Write(file, &m); err != nil {
 		return "", fmt.Errorf("attach: %w", err)
 	}
+	w.manifest = m
 	return file, nil
 }
 
@@ -266,11 +272,13 @@ func (w *wholeRun) profilesOn(ctx context.Context, j journal.Deployment, manifes
 
 // profile runs one capability profile into its own directory, its Go
 // test started with the sources repository's test environment beside
-// the run's and ending at lastStart; on a coverage run, collects the
+// the run's, against the manifest under the capability profile's own
+// name, and ending at lastStart; on a coverage run, collects the
 // deployment's coverage once the test ends, whatever its outcome, which
-// fails the capability profile when it cannot be collected; and writes
-// its result.json and, when it failed, the run's diagnostics into its
-// evidence. It reports whether it passed.
+// fails the capability profile when it cannot be collected; on a
+// deployed target, fails it when its gherkin feature scenarios left a
+// space behind; and writes its result.json and, when it failed, the
+// run's diagnostics into its evidence. It reports whether it passed.
 func (w *wholeRun) profile(ctx context.Context, j journal.Deployment, d capabilityprofile.Definition, manifest string, lastStart time.Time) bool {
 	directory := filepath.Join(w.o.Directory, ProfilesDirectory, d.Name)
 	res := journal.Result{
@@ -281,15 +289,22 @@ func (w *wholeRun) profile(ctx context.Context, j journal.Deployment, d capabili
 	if err == nil {
 		sources, err = w.p.sourcesTestEnv(w.r.Owner)
 	}
+	own := manifest
+	if err == nil {
+		own, err = w.profileManifest(manifest, d, directory)
+	}
 	if err == nil {
 		o := w.o
-		o.Suite, o.Platform, o.Directory, o.Manifest = d, capabilityprofile.InfrastructureManagedCloudPlatform, directory, manifest
+		o.Suite, o.Platform, o.Directory, o.Manifest = d, capabilityprofile.InfrastructureManagedCloudPlatform, directory, own
 		o.Environ = append(slices.Clone(w.o.Environ), sources...)
 		pctx, cancel := context.WithTimeout(ctx, lastStart.Sub(w.p.now()))
 		err = w.l.Profile(pctx, o, &res)
 		cancel()
 		if w.p.Settings.Coverage {
 			err = errors.Join(err, w.coverage(ctx, j, manifest, directory, d.Name))
+		}
+		if d.Target == capabilityprofile.TargetDeployed {
+			err = errors.Join(err, w.leftovers(ctx, d.Name))
 		}
 	}
 	if err != nil {
@@ -303,6 +318,84 @@ func (w *wholeRun) profile(ctx context.Context, j journal.Deployment, d capabili
 	}
 	w.record(d.Name, res, "")
 	return res.Passed
+}
+
+// profileManifest is the manifest capability profile d reads: shared,
+// when it names d, or a copy in d's directory that names d in its
+// envelope and its workers entries. The acceptance harness takes its
+// target from the capability profile its manifest names, so a profile
+// that reads another's manifest would run on that profile's target. The
+// harness decodes and validates the copy as it borrows it.
+func (w *wholeRun) profileManifest(shared string, d capabilityprofile.Definition, directory string) (string, error) {
+	if w.manifest.CapabilityProfile == d.ID() {
+		return shared, nil
+	}
+	m := w.manifest
+	m.CapabilityProfile = d.ID()
+	m.Workers = slices.Clone(w.manifest.Workers)
+	for i := range m.Workers {
+		m.Workers[i].CapabilityProfile = d.ID()
+	}
+	raw, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("%w: the manifest of %s: %w", ErrRun, d.Name, err)
+	}
+	file := filepath.Join(directory, acceptancerun.ManifestFile)
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the capability profile's own directory
+	if err == nil {
+		_, err = f.Write(append(raw, '\n'))
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}
+	if err != nil {
+		return "", fmt.Errorf("%w: the manifest of %s: %w", ErrRun, d.Name, err)
+	}
+	return file, nil
+}
+
+// LeftoversFile is where, below the run's evidence directory and a
+// directory named for the capability profile, a deployed target's
+// leftover check records the spaces it found.
+const LeftoversFile = "leftovers.json"
+
+// ErrLeftovers fails a capability profile whose gherkin feature scenarios
+// left a space in the run space.
+var ErrLeftovers = errors.New("gherkin feature scenarios left spaces behind")
+
+// leftovers lists, with the accountAdmin key, the spaces below the run
+// space whose names carry the prefix of a gherkin feature scenario's
+// names: what a cleanup did not delete, which offboarding's deletion of
+// the run space would otherwise refuse only at teardown, naming no
+// capability profile. It records their names, an empty list when there
+// are none, in <evidence>/<name>/leftovers.json and fails when it found
+// any or could not look.
+func (w *wholeRun) leftovers(ctx context.Context, name string) error {
+	v, ok := w.p.hosted.Load(w.r.Owner)
+	if !ok || w.manifest.Platform == nil {
+		return fmt.Errorf("%w: the leftover check: the run holds no onboarded deployment", ErrRun)
+	}
+	keyFile := w.manifest.Platform.KeyFiles[onboard.AccountAdmin]
+	names, err := w.p.onboarder().Leftovers(ctx, v.(onboard.Config), keyFile, w.manifest.Platform.RunSpace) //nolint:forcetypeassert // only Up stores
+	if err != nil {
+		return fmt.Errorf("%w: the leftover check: %w", ErrRun, err)
+	}
+	if names == nil {
+		names = []string{}
+	}
+	dir := filepath.Join(w.o.Directory, evidence.Directory, name)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("%w: the leftover check: %w", ErrRun, err)
+	}
+	if err := journal.WriteJSON(filepath.Join(dir, LeftoversFile), names); err != nil {
+		return fmt.Errorf("%w: the leftover check: %w", ErrRun, err)
+	}
+	if len(names) > 0 {
+		w.line(name + " left " + strconv.Itoa(len(names)) + " spaces in the run space")
+		return fmt.Errorf("%w: %s left %s in the run space; %s/%s/%s lists them",
+			ErrLeftovers, name, strings.Join(names, ", "), evidence.Directory, name, LeftoversFile)
+	}
+	return nil
 }
 
 // healthy is the gate after a capability profile: after a failure, Dex

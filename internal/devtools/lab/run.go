@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/cloudresources"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/deployedserver"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
@@ -197,6 +198,7 @@ func registry(c *Config, root string, providers *provider.Registry) *testinfrast
 		hostedvcsproviders.New(hostedvcsproviders.Settings{Services: c.Run.services(), Provider: c.Run.VersionControlProvider}, root, vcsProviders()),
 	)
 	r.Register(capabilityprofile.InfrastructureManagedCloudPlatform, managedcloudplatform.New(c.Run.cloud(), providers, root))
+	r.Register(capabilityprofile.InfrastructureBootstrappedCloudResources, cloudresources.New())
 	return &r
 }
 

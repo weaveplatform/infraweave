@@ -21,7 +21,10 @@
 // and every key, then has the operator delete each organization, reading
 // each back as 404; it skips what a half-finished onboarding never
 // created. WaitReady waits for the platform's and the provider's discovery
-// documents through verified TLS.
+// documents through verified TLS. Leftovers exchanges a key file's key
+// and lists the spaces below the run space whose names carry the
+// ScenarioPrefix every deployed-target gherkin feature scenario's names
+// carry: what a gherkin feature scenario's cleanup left behind.
 //
 // Redirects are never followed implicitly: each hop is checked to stay on
 // the platform or the provider, and the provider must return to the
@@ -38,7 +41,7 @@
 // issuer named for a host only the platform's network resolves is reached
 // at an address of the caller's choosing, and TLS still verifies its name.
 // Onboard creates each key as <name>.json, mode 0600, in the directory it
-// is given. A Refused error names the step and the HTTP status or the kind
+// is given, and Leftovers reads one such file. A Refused error names the step and the HTTP status or the kind
 // of transport failure, never a host, URL, body or secret; Progress
 // receives step names alone.
 //

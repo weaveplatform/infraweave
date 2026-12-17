@@ -12,8 +12,9 @@ name: go | Nightly acceptance
 # so an upstream regression never stops a merge: a failure opens an issue,
 # or comments on the open one, and a stress failure is triaged as a
 # product defect or a harness assumption. The hosted version control
-# providers (vcs-provider-integration.yml) and the real-cloud object store
-# (objectstore-cloud.yml) run in workflows of their own.
+# providers (vcs-provider-integration.yml) and the cloud hosting
+# environments (cloud-hosting-environments.yml) run in workflows of their
+# own.
 # ref: decision 0016
 on:
   schedule:

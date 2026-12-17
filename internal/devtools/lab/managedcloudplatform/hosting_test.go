@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -75,6 +76,11 @@ type recordingOnboarder struct {
 	fail        error
 	offboardErr error
 	events      *events
+	// leftovers and leftoversErr are what Leftovers answers; looked records
+	// each key file and run space it was asked about.
+	leftovers    []string
+	leftoversErr error
+	looked       []string
 }
 
 func (o *recordingOnboarder) WaitReady(_ context.Context, c onboard.Config, deadline time.Time) error {
@@ -124,6 +130,13 @@ func (o *recordingOnboarder) Offboard(_ context.Context, c onboard.Config, recor
 		done.Absent = append(done.Absent, "organization "+org.Slug)
 	}
 	return done, nil
+}
+
+func (o *recordingOnboarder) Leftovers(_ context.Context, _ onboard.Config, keyFile, runSpace string) ([]string, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.looked = append(o.looked, keyFile+" "+runSpace)
+	return slices.Clone(o.leftovers), o.leftoversErr
 }
 
 // offboards are the Offboards the recording onboarder answered.
@@ -766,5 +779,15 @@ func TestUnitHostRetainsTheServicesSectionForAttach(t *testing.T) {
 	s, ok := h.platform.attachedServices(h.run.Owner)
 	if !ok || s.Dex == nil || s.Dex.Issuer != got.IdentityProvider.Issuer {
 		t.Errorf("held services: %+v %t", s, ok)
+	}
+}
+
+// The platform's own Onboarder looks for leftovers through the onboard
+// package, which reads the key file before it calls the deployment.
+func TestUnitThePackageOnboarderReadsTheLeftoverKeyFileFirst(t *testing.T) {
+	t.Parallel()
+	missing := filepath.Join(t.TempDir(), "accountAdmin.json")
+	if _, err := (&Platform{}).onboarder().Leftovers(t.Context(), onboard.Config{}, missing, "space-1"); !errors.Is(err, onboard.ErrKeyFile) {
+		t.Errorf("Leftovers = %v; want the missing key file refused", err)
 	}
 }

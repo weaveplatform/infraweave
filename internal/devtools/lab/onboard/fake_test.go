@@ -27,8 +27,10 @@ var testSecrets = Secrets{
 }
 
 const (
-	testOwner       = "iw-lab-0123456789abcdef0123456789abcdef"
-	operatorJWT     = "op-jwt"
+	testOwner   = "iw-lab-0123456789abcdef0123456789abcdef"
+	operatorJWT = "op-jwt"
+	// keyJWTPrefix and a minted key's ID are the token its exchange answers.
+	keyJWTPrefix    = "key-jwt-"
 	sessionName     = "__Host-infraweave_session"
 	requestName     = "__Host-infraweave_oidc"
 	viewerLogin     = "oidc::lab-user"
@@ -173,6 +175,11 @@ func (f *fake) setSession(w http.ResponseWriter, s *session) {
 }
 
 func (f *fake) session(r *http.Request) *session {
+	if id, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "+keyJWTPrefix); ok {
+		if k := f.keys[id]; k != nil {
+			return &session{kind: "account", account: k.account}
+		}
+	}
 	c, err := r.Cookie(sessionName)
 	if err != nil {
 		return nil
@@ -251,7 +258,15 @@ func (f *fake) platformRoutes() http.Handler {
 
 func (f *fake) token(w http.ResponseWriter, r *http.Request) {
 	var body map[string]string
-	if !decodeBody(r, &body) || body["id"] != testSecrets.OperatorID || body["secret"] != testSecrets.OperatorSecret {
+	if !decodeBody(r, &body) {
+		f.answer(w, http.StatusUnauthorized, map[string]string{"code": "unauthorized"})
+		return
+	}
+	if k := f.keys[body["id"]]; k != nil && body["secret"] == "iwk_key-s3cret-"+body["id"] {
+		f.answer(w, http.StatusOK, map[string]string{"jwt": keyJWTPrefix + body["id"]})
+		return
+	}
+	if body["id"] != testSecrets.OperatorID || body["secret"] != testSecrets.OperatorSecret {
 		f.answer(w, http.StatusUnauthorized, map[string]string{"code": "unauthorized"})
 		return
 	}
@@ -655,7 +670,7 @@ func (f *fake) spaceList(w http.ResponseWriter, r *http.Request) {
 		if s.account != account {
 			continue
 		}
-		item := map[string]any{"id": strings.TrimPrefix(key, account+"/")}
+		item := map[string]any{"id": strings.TrimPrefix(key, account+"/"), "name": strings.TrimPrefix(key, account+"/")}
 		if s.parent != "" {
 			item["parentSpace"] = s.parent
 		}

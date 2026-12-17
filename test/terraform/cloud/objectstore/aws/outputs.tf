@@ -1,5 +1,5 @@
-# The values the objectstore-cloud.yml workflow reads as its environment's
-# secrets.
+# The values the object-storage-drivers capability profile files of
+# cloud-hosting-environments.yml read as their environment's secrets.
 
 output "bucket" {
   value = aws_s3_bucket.objectstore.bucket

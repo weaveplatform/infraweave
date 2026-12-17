@@ -74,7 +74,7 @@ variable "gcp_service_accounts" {
 }
 
 variable "gcp_assumable_roles" {
-  description = "The role ARNs, patterns allowed, that the Google-hosted roles may assume from their sessions: the AWS integrations' roles. Empty allows the lab account's iwlab-* roles."
+  description = "The role ARNs, patterns allowed, that the Google-hosted roles may assume from their sessions: the AWS integrations' roles. Empty allows credential-federation/aws's <owner>-fed-<key> roles under iam_path."
   type        = list(string)
   default     = []
 }
@@ -91,7 +91,7 @@ variable "azure_tenant_id" {
 }
 
 variable "azure_application_client_id" {
-  description = "The client ID of the Entra application the managed identities' tokens are for: the IAM OIDC provider's one client ID and the processes' cloud.aws.audience. Its manifest asks for v2.0 access tokens."
+  description = "The client ID of the Entra operator application the managed identities' tokens are for: the IAM OIDC provider's one client ID and the processes' cloud.aws.audience, workers-identity/azure's operator_application.client_id. It issues v2.0 access tokens."
   type        = string
   default     = null
 
@@ -115,7 +115,7 @@ variable "azure_managed_identities" {
 }
 
 variable "azure_assumable_roles" {
-  description = "The role ARNs, patterns allowed, that the Azure-hosted roles may assume from their sessions: the AWS integrations' roles. Empty allows the lab account's iwlab-* roles."
+  description = "The role ARNs, patterns allowed, that the Azure-hosted roles may assume from their sessions: the AWS integrations' roles. Empty allows credential-federation/aws's <owner>-fed-<key> roles under iam_path."
   type        = list(string)
   default     = []
 }

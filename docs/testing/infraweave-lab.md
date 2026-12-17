@@ -41,9 +41,9 @@ one directory of
 | Hosting environment | Directory | Capability profiles today |
 |---|---|---|
 | `local-machine` | `test/lab/hosting-environments/local-machine` | `deployed-server-journeys`, `go-acceptance-packages`, `kubernetes-worker-execution`, `policy-workflows`, `product-feature-acceptance`, `scim-protocol-compliance`, `vcs-provider-integration` |
-| `aws` | `test/lab/hosting-environments/aws` | `cross-cloud-workers` |
-| `azure` | `test/lab/hosting-environments/azure` | `cross-cloud-workers` |
-| `gcp` | `test/lab/hosting-environments/gcp` | `cross-cloud-workers` |
+| `aws` | `test/lab/hosting-environments/aws` | `cross-cloud-workers`, `deployed-server-journeys` |
+| `azure` | `test/lab/hosting-environments/azure` | `cross-cloud-workers`, `deployed-server-journeys` |
+| `gcp` | `test/lab/hosting-environments/gcp` | `cross-cloud-workers`, `deployed-server-journeys` |
 
 `--hosting-environment` takes exactly these four names, which
 `capabilityprofile.HostingEnvironments` lists; any other fails, listing
@@ -66,14 +66,17 @@ them.
 
 | Key | Meaning | Values |
 |---|---|---|
-| `runs` | what the capability profile runs | empty: gherkin feature scenarios; `go-packages`: every `TestAcc` go test function beside the code but `TestAccFeatures` (`go-acceptance-packages` alone) |
+| `runs` | what the capability profile runs | empty: gherkin feature scenarios; `go-packages`: on `local-testcontainers`, every `TestAcc` go test function beside the code but `TestAccFeatures` (`go-acceptance-packages`), and on `bootstrapped-cloud-resources` the `packages` it lists |
 | `target` | the infraweave the gherkin feature scenarios run against | `process`: built from the checkout and started by the harness; `deployed`: a server the capability profile deploys; empty for `go-packages` |
-| `provisionedTestInfrastructure` | what `infraweave-lab` provisions before anything runs ([below](#provisioned-test-infrastructure-and-the-registry)); required | `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers` or `managed-cloud-platform`; a cloud hosting environment's files name `managed-cloud-platform` |
+| `provisionedTestInfrastructure` | what `infraweave-lab` provisions before anything runs ([below](#provisioned-test-infrastructure-and-the-registry)); required | `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform` or `bootstrapped-cloud-resources`; a cloud hosting environment's files name one of the last two |
 | `terraformRoots` | the Terraform roots the capability profile applies; a change under one selects it. A `managed-cloud-platform` file names none: it applies its hosting environment's `environment.yaml` roots, which `capability-profile show` prints here | repository paths under `test/terraform`, such as `test/terraform/local-docker-services` |
 | `gherkinPlacement` | the placement group whose gherkin feature scenarios it runs ([below](#gherkin-placement-and-parallel-job-partitions)) | a capability profile tag group's name, such as `vcs-provider-integration`; `parallel-job-partitions`, every parallel job partition, one CI job each; empty: every gherkin feature scenario outside the capability profile tag groups |
 | `gherkinTagExpression` | narrows the placement | a Cucumber tag expression, such as `@policy-workflows` or `@target:deployed and not @cross-cloud-workers` |
 | `gherkinFeaturePath` | the feature directory or file | a path relative to `test/acceptance`, such as `features` or `features/workers/cross_cloud_workers.feature` |
 | `optionalVersionControlProviders` | version control providers whose missing prerequisites skip their run, reported as skipped, never as passed | provider names, such as `bitbucket-data-center` |
+| `packages` | a `bootstrapped-cloud-resources` file's go test functions, each `{path, run}`; required there and refused elsewhere | `path` a clean package path under `./internal/`; `run` an anchored `TestE2E` pattern, such as `^TestE2ES3Cloud$` |
+| `inputs` | the variables its go test functions read, each `{from, to}`: `to` takes the value of `from`, which the run reads from its own environment, where the GitHub environment's secret of that name puts it; required there and refused elsewhere | variable names, `^[A-Z][A-Z0-9_]*$`; no `to` twice |
+| `identities` | the cloud principals it signs in as, in order, each `{name, aws\|azure\|gcp}`; required there and refused elsewhere | one or two of `writer`, `deleter` and `ci`, each once, with exactly one cloud block, the hosting environment's: `aws: {role, region}`, `azure: {clientId, tenantId, subscriptionId}` or `gcp: {workloadIdentityProvider, serviceAccount}`, each value the name of a variable, never an identifier |
 
 `infraweave-lab capability-profile list` prints them all and
 `capability-profile show` one, with its SHA-256 digest, which a deployment
@@ -136,6 +139,7 @@ and so whether a pull request may run it at all.
 | `local-k3s-cluster` | the Docker services and a privileged k3s cluster beside them | yes | yes, `localk3scluster` |
 | `hosted-vcs-providers` | one version control provider's repositories, from its root in `test/terraform/hosted-vcs-providers`, its webhook path, its container for GitLab and Bitbucket Data Center, and the Docker services once for each feature file | no | yes, `hostedvcsproviders`, with its five version control providers |
 | `managed-cloud-platform` | the platform in the hosting environment's cloud and worker pools in all three clouds | no; its controls run on the fake provider on the runner | yes, `managedcloudplatform`, with the `aws`, `azure` and `gcp` providers |
+| `bootstrapped-cloud-resources` | nothing: its go test functions reach the resources of the hosting environment's one-time bootstrap roots, signed in as each identity through the job's GitHub token | no | yes, `cloudresources` |
 
 The registry (`registry` in `internal/devtools/lab/run.go`, a
 `testinfrastructure.Registry`) maps each provisioned test infrastructure
@@ -882,6 +886,24 @@ on a deployment of its own. `--tags` narrows every phase beside its
 `@version-control-provider:<provider>` tag, and `--features` is refused,
 since it runs its three feature files and its coverage is the capability profile's entry of `main`'s baseline.
 
+On `bootstrapped-cloud-resources`, `run --hosting-environment <cloud>
+--capability-profile object-storage-drivers` provisions nothing. Its
+preflight names, in one error, every variable the file's `inputs` and
+`identities` read that is unset or empty, and fails outside a GitHub
+Actions job with `permissions: id-token: write`; it never skips. Then,
+for each identity in the file's order, it signs in through the job's
+token endpoint, writing the token and any credentials file into
+`sign-in/<identity>` of the run directory, and runs `go test -count=1 -v
+-run <run> <path>` for each package, with every ambient cloud credential
+removed from the environment, `GOWORK=off`, each input, the sign-in's
+variables and `INFRAWEAVE_TEST_CLOUD_IDENTITY=<identity>`. Each identity
+is one phase; every package of an identity runs, and a failed identity
+ends the run. `profiles/<capability-profile>/` holds each identity's log,
+the values of every variable the file reads replaced by `[<variable>]`,
+`result.json` and `identities.json`, which names each identity's cloud
+and variables and never their values. `--features` and `--tags` are
+refused.
+
 `run --hosting-environment local-machine --capability-profile
 deployed-server-journeys` builds the pull request's server image with
 `-cover`, deploys it beside the Docker services behind an HTTPS front it
@@ -897,8 +919,10 @@ every capability profile the hosting environment's `environment.yaml`
 lists under `managedCloudPlatform.capabilityProfiles`, in that order, on
 one `managed-cloud-platform` deployment: Preflight with only those
 capability profiles' prerequisites, Up and Attach once, each capability
-profile's `TestE2EFeatures` against the shared `acceptance.json`, and
-Down once. `--capability-profile <name>` runs that one alone on a
+profile's `TestE2EFeatures` against the deployment, and Down once. The
+shared `acceptance.json` names the first capability profile; each other
+one reads a copy in `profiles/<name>/acceptance.json` that names it, so
+the acceptance harness runs it on its own target. `--capability-profile <name>` runs that one alone on a
 deployment of its own; a name the hosting environment does not list is
 refused before anything is provisioned.
 [One deployment, every capability profile](provisioned-test-infrastructure.md#one-deployment-every-capability-profile)
@@ -908,7 +932,13 @@ failure costs.
 Each capability profile runs in `profiles/<name>/` of the run directory,
 with its own `coverage/`, `evidence/acceptance.log`,
 `evidence/cucumber.json` and `result.json`, and, when it failed, the
-deployment's diagnostics in its `evidence/`. Beside them:
+deployment's diagnostics in its `evidence/`. After a capability profile
+on the deployed target, the run lists the spaces below the run space with
+the `accountAdmin` key and records those whose names start `acc-`, what a
+gherkin feature scenario's cleanup left, in
+`evidence/<name>/leftovers.json` of the run directory, an empty list when
+there are none; any such space, or a list that cannot be read, fails that
+capability profile. Beside them:
 
 - `profiles.json` lists each capability profile:
   `[{capabilityProfile, passed, skipped, error, result}]`, `result` its
@@ -966,7 +996,7 @@ inherited ones; the rest of the environment passes through.
 | `--job-timeout-minutes` | `run.job-timeout-minutes` | Timeout of the CI job that runs the cloud run, in minutes; preflight refuses one shorter than the hosting environment's ttlMinutes bound. | a whole number of minutes. | 0, the run is not in a workflow job; preflight refuses 0 where GITHUB_ACTIONS is true. | in the managed-cloud-platform workflow, naming the job's timeout-minutes. |
 | `--parallel-job-partition` | `run.parallel-job-partition` | Pull request parallel job partition whose gherkin feature scenarios the run takes, for a capability profile placed in the parallel job partitions, such as product-feature-acceptance; any other capability profile refuses it. | a parallel job partition of gherkin-placement.yaml, such as core or terraform. | none; the run takes every parallel job partition's gherkin feature scenarios in one go test. | in each pull request job, which runs one parallel job partition; locally, to run the parallel job partition a failing job ran. |
 | `--plan` | `run.plan` | Plan file whose selection the run keeps. | the JSON file infraweave-lab plan printed. A capability profile placed in the parallel job partitions runs whole when the plan names its parallel job partition, or any with no --parallel-job-partition; any other runs whole when the plan lists it. One with nothing selected prints "nothing selected" and exits 0. A plan that selects everything runs every capability profile, and go-acceptance-packages always runs: Go's test cache decides its packages. --features with --plan is refused. | none; the capability profile runs whole. | to run only what a change selects. |
-| `--provisioned-test-infrastructure` | `run.provisioned-test-infrastructure` | Provisioned test infrastructure to run the capability profile on, in place of the one its file names. | local-testcontainers provisions nothing, and testcontainers starts what each gherkin feature scenario needs; local-docker-services applies Terraform-owned PostgreSQL, RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those services and a k3s cluster beside them; hosted-vcs-providers, which run alone provisions, starts the provider --version-control-provider names and runs each feature file on services of its own; managed-cloud-platform hosts the platform on the cloud of the hosting environment, with a worker cluster and pools on each of its worker pool clouds, from --cloud-inputs, --worker-artifacts, --server-image and --run-state, which it requires. | the capability profile's provisioned test infrastructure. | to run a local-testcontainers capability profile's gherkin feature scenarios against Terraform-owned services, such as product-feature-acceptance on local-docker-services. |
+| `--provisioned-test-infrastructure` | `run.provisioned-test-infrastructure` | Provisioned test infrastructure to run the capability profile on, in place of the one its file names. | local-testcontainers provisions nothing, and testcontainers starts what each gherkin feature scenario needs; local-docker-services applies Terraform-owned PostgreSQL, RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those services and a k3s cluster beside them; hosted-vcs-providers, which run alone provisions, starts the provider --version-control-provider names and runs each feature file on services of its own; managed-cloud-platform hosts the platform on the cloud of the hosting environment, with a worker cluster and pools on each of its worker pool clouds, from --cloud-inputs, --worker-artifacts, --server-image and --run-state, which it requires; bootstrapped-cloud-resources, which run alone provisions, provisions nothing and runs the capability profile's go test functions against the bootstrap roots' resources as each of its identities. | the capability profile's provisioned test infrastructure. | to run a local-testcontainers capability profile's gherkin feature scenarios against Terraform-owned services, such as product-feature-acceptance on local-docker-services. |
 | `--root` | `run.root` | Terraform root the local-docker-services and local-k3s-cluster infrastructures apply; other infrastructures ignore it. | a directory, relative to the repository or absolute. | test/terraform/local-docker-services. | to try a changed copy of the services root. up, verify and down of one deployment must name the same root. |
 | `--run-state` | `run.run-state` | Run-state store a managed-cloud-platform run keeps its journal, each stage's variables and the state of a stage on the local backend in, below `runs/<owner>/`, so a fresh process can clean the run up; other infrastructures ignore it. | `s3://<bucket>`, the state bucket, whose S3 backend then keeps each stage's state; or `file:///<absolute directory>`, a directory store whose stages stay on the local backend. | none; a managed-cloud-platform run fails without it. No bucket is built in. | on every managed-cloud-platform run, naming bootstrap.yaml's state.bucket. |
 | `--run-state-region` | `run.run-state-region` | AWS region of the S3 run-state store's bucket; a file:// store ignores it. | an AWS region name. | eu-north-1. | when the state bucket lives in another region. |
@@ -1025,7 +1055,7 @@ between runs while you work against it, and `down` when you are done.
 | `--docker` | `run.docker` | Docker CLI the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires it to reach a daemon. | a path, or a name looked up on the PATH. | docker on the PATH. | when the Docker CLI is not on your PATH. |
 | `--hosting-environment` | `run.hosting-environment` | Platform hosting environment of the capability profile: the directory of test/lab/hosting-environments that holds its file. | local-machine, aws, azure, gcp. | none; it is required. | always, with --capability-profile. |
 | `--job-timeout-minutes` | `run.job-timeout-minutes` | Timeout of the CI job that runs the cloud run, in minutes; preflight refuses one shorter than the hosting environment's ttlMinutes bound. | a whole number of minutes. | 0, the run is not in a workflow job; preflight refuses 0 where GITHUB_ACTIONS is true. | in the managed-cloud-platform workflow, naming the job's timeout-minutes. |
-| `--provisioned-test-infrastructure` | `run.provisioned-test-infrastructure` | Provisioned test infrastructure to stand up, in place of the one the capability profile's file names. | local-testcontainers provisions nothing, and testcontainers starts what each gherkin feature scenario needs; local-docker-services applies Terraform-owned PostgreSQL, RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those services and a k3s cluster beside them; hosted-vcs-providers, which run alone provisions, starts the provider --version-control-provider names and runs each feature file on services of its own. managed-cloud-platform hosts the platform on the cloud of the hosting environment, with a worker cluster and pools on each of its worker pool clouds, from --cloud-inputs, --worker-artifacts, --server-image and --run-state, which it requires. | the capability profile's provisioned test infrastructure. | to provision Terraform-owned services for a capability profile whose own infrastructure is local-testcontainers. |
+| `--provisioned-test-infrastructure` | `run.provisioned-test-infrastructure` | Provisioned test infrastructure to stand up, in place of the one the capability profile's file names. | local-testcontainers provisions nothing, and testcontainers starts what each gherkin feature scenario needs; local-docker-services applies Terraform-owned PostgreSQL, RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those services and a k3s cluster beside them; hosted-vcs-providers, which run alone provisions, starts the provider --version-control-provider names and runs each feature file on services of its own. managed-cloud-platform hosts the platform on the cloud of the hosting environment, with a worker cluster and pools on each of its worker pool clouds, from --cloud-inputs, --worker-artifacts, --server-image and --run-state, which it requires; bootstrapped-cloud-resources, which run alone provisions, provisions nothing and runs the capability profile's go test functions against the bootstrap roots' resources as each of its identities. | the capability profile's provisioned test infrastructure. | to provision Terraform-owned services for a capability profile whose own infrastructure is local-testcontainers. |
 | `--root` | `run.root` | Terraform root the local-docker-services and local-k3s-cluster infrastructures apply; other infrastructures ignore it. | a directory, relative to the repository or absolute. | test/terraform/local-docker-services. | to try a changed copy of the services root. up, verify and down of one deployment must name the same root. |
 | `--run-state` | `run.run-state` | Run-state store a managed-cloud-platform run keeps its journal, each stage's variables and the state of a stage on the local backend in, below `runs/<owner>/`, so a fresh process can clean the run up; other infrastructures ignore it. | `s3://<bucket>`, the state bucket, whose S3 backend then keeps each stage's state; or `file:///<absolute directory>`, a directory store whose stages stay on the local backend. | none; a managed-cloud-platform run fails without it. No bucket is built in. | on every managed-cloud-platform run, naming bootstrap.yaml's state.bucket. |
 | `--run-state-region` | `run.run-state-region` | AWS region of the S3 run-state store's bucket; a file:// store ignores it. | an AWS region name. | eu-north-1. | when the state bucket lives in another region. |
@@ -1370,13 +1400,14 @@ requires, in order:
 6. a resource put back into the fake cloud under the
    owner's label makes a further Down fail, its readback inventory naming
    it `present`;
-7. a whole `--coverage` run of two capability profiles on a third
-   deployment, the catalogue's first and a stand-in, on stand-in `-cover`
-   images, with a stand-in `go test` that fails the first, records the
-   first failed and the second passed, each with its own `result.json`
-   and the coverage the fake cloud's server and each worker pool cloud's
-   controller Pod yield merged into its `cover-<hosting
-   environment>-<capability profile>/`, and tears down once, leaving
+7. a whole `--coverage` run of the hosting environment's capability
+   profiles on a third deployment, on stand-in `-cover` images, with a
+   stand-in `go test` that fails the first, records the first failed and
+   the others passed, each with its own `result.json` and the coverage
+   the fake cloud's server and each worker pool cloud's controller Pod
+   yield merged into its `cover-<hosting environment>-<capability
+   profile>/`, records an empty `leftovers.json` for each on the deployed
+   target, `deployed-server-journeys`, and tears down once, leaving
    nothing on any cloud or in the store.
 
 Each hosting environment's cleanup bound is lowered to two minutes, and

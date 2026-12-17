@@ -1033,8 +1033,10 @@ echo "$GITHUB_OIDC_PROVIDER_ARN $RUN_STATE_ROLE_ARN"
 
 The optional cross-cloud inputs (`gcp_service_accounts`,
 `azure_tenant_id`, `azure_managed_identities`, `entra_web_identity_roles`
-and `entra_application_object_id`, among others) come from the hosting
-deployments, so they're empty on a first setup. The
+and `azure_application_client_id`, `workers-identity/azure`'s
+`operator_application.client_id`, among others) come from the other
+`workers-identity` roots and the hosting deployments, so they're empty on
+a first setup. The
 [cloud README](../../test/terraform/cloud/README.md) says what each adds.
 
 **Common failures:**
@@ -1086,8 +1088,10 @@ touches the bucket itself.
   `object-storage-drivers` environment.
 - **When:** once, after the cloud's landing zone, and on AWS after
   `workers-identity/aws`.
-- **Why:** `objectstore-cloud.yml` runs the object store contract against <!-- vocabulary:allow -->
-  them every night. It reads the `OBJECTSTORE_*` secrets these roots write.
+- **Why:** `cloud-hosting-environments.yml` runs the object store
+  contract against them each week when its inputs changed. Its
+  `object-storage-drivers` capability profile files read the
+  `OBJECTSTORE_*` secrets these roots write.
 
 ```sh
 cat > test/terraform/cloud/objectstore/aws/terraform.tfvars <<EOF
@@ -1490,13 +1494,15 @@ Troubleshooter can't evaluate, proves nothing about the grant.
 
 - **What:** runs the object store contract against the three clouds with the
   identities from 6.3.
-- **When:** after 8.1 passes. After that, it runs nightly on `main`.
+- **When:** after 8.1 passes. After that, it runs each Monday on `main`
+  for each cloud whose inputs changed.
 - **Why:** it's the first proof that GitHub's token federates into each
   cloud and that the grants are right.
 
 ```sh
-gh workflow run objectstore-cloud.yml --repo "$GITHUB_REPO" --ref main
-gh run list --workflow objectstore-cloud.yml --repo "$GITHUB_REPO" --limit 1
+gh workflow run cloud-hosting-environments.yml --repo "$GITHUB_REPO" --ref main \
+  -f hosting-environment=all -f capability-profile=object-storage-drivers
+gh run list --workflow cloud-hosting-environments.yml --repo "$GITHUB_REPO" --limit 1
 ```
 
 The run waits for your approval in the `object-storage-drivers`
@@ -1507,12 +1513,14 @@ listing.
 
 **Expected:** three jobs, `aws · object-storage-drivers`,
 `gcp · object-storage-drivers` and `azure · object-storage-drivers`,
-each passing.
+each passing, each log showing a `writer` phase then a `deleter`
+phase.
 
 **Common failures:**
 
-- `objectstore-cloud <cloud> is not configured`: the error names the <!-- vocabulary:allow -->
-  secrets that are missing, and the job fails before it signs in.
+- `<cloud>/object-storage-drivers reads <secrets>, unset or empty`: the
+  error names the secrets that are missing, and the run fails in
+  preflight, before it signs in.
   Bootstrap that cloud's `objectstore` root again.
 - `Not authorized to perform sts:AssumeRoleWithWebIdentity`, or
   `AADSTS70021` on Azure, or a Google `unauthorized_client`: the token's

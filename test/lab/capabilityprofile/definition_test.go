@@ -72,7 +72,9 @@ func TestUnitEveryCapabilityProfileFileLoads(t *testing.T) {
 		t.Errorf("the embedded capability profile files differ from %s", root)
 	}
 	want := []string{
-		"aws/cross-cloud-workers", "azure/cross-cloud-workers", "gcp/cross-cloud-workers",
+		"aws/cross-cloud-workers", "aws/deployed-server-journeys", "aws/object-storage-drivers",
+		"azure/cross-cloud-workers", "azure/deployed-server-journeys", "azure/object-storage-drivers",
+		"gcp/cross-cloud-workers", "gcp/deployed-server-journeys", "gcp/object-storage-drivers",
 		"local-machine/deployed-server-journeys", "local-machine/go-acceptance-packages",
 		"local-machine/kubernetes-worker-execution", "local-machine/policy-workflows",
 		"local-machine/product-feature-acceptance", "local-machine/scim-protocol-compliance",
@@ -82,18 +84,29 @@ func TestUnitEveryCapabilityProfileFileLoads(t *testing.T) {
 		t.Errorf("definitions %v; want %v, ordered by ID", got, want)
 	}
 	for _, s := range embedded.Definitions() {
+		for _, p := range s.Packages {
+			if fi, err := fs.Stat(repofiles.FS(t, "."), strings.TrimPrefix(p.Path, "./")); err != nil || !fi.IsDir() {
+				t.Errorf("%s: package %s is no directory: %v", s.ID(), p.Path, err)
+			}
+		}
 		if s.Runs == capabilityprofile.RunsGoPackages {
+			for _, r := range s.TerraformRoots {
+				if fi, err := fs.Stat(repofiles.FS(t, "."), r); err != nil || !fi.IsDir() {
+					t.Errorf("%s: root %s is no directory: %v", s.ID(), r, err)
+				}
+			}
 			continue
 		}
 		if _, err := fs.Stat(repofiles.FS(t, "."), path.Join("test/acceptance", s.GherkinFeaturePath)); err != nil {
 			t.Errorf("%s: features %s: %v", s.ID(), s.GherkinFeaturePath, err)
 		}
 		want := capabilityprofile.TargetProcess
-		if s.ID() == "local-machine/deployed-server-journeys" || s.Name == "cross-cloud-workers" {
+		if s.Name == "deployed-server-journeys" || s.Name == "cross-cloud-workers" {
 			want = capabilityprofile.TargetDeployed
 		}
 		if s.Target != want {
-			t.Errorf("%s: target %s; want %s: deployed-server-journeys and cross-cloud-workers alone run a deployed server", s.ID(), s.Target, want)
+			t.Errorf("%s: target %s; want %s: each hosting environment's deployed-server-journeys and cross-cloud-workers alone run a deployed server",
+				s.ID(), s.Target, want)
 		}
 		for _, r := range s.TerraformRoots {
 			if fi, err := fs.Stat(repofiles.FS(t, "."), r); err != nil || !fi.IsDir() {
@@ -142,9 +155,11 @@ func TestUnitEveryPlacementHasADefinition(t *testing.T) {
 	}
 }
 
-// A cloud hosting environment holds its cross-cloud workers file, whose
-// provisioned test infrastructure is the managed cloud platform, and local-machine every
-// capability profile that runs on the runner.
+// A cloud hosting environment holds its cross-cloud workers and deployed
+// journeys files, whose provisioned test infrastructure is the managed
+// cloud platform, and its object storage drivers file on its bootstrapped
+// cloud resources, and local-machine every capability profile that runs on
+// the runner.
 func TestUnitEveryHostingEnvironmentHasACrossCloudWorkersFileOrIsLocalMachine(t *testing.T) {
 	c := catalog(t)
 	for _, h := range capabilityprofile.HostingEnvironments {
@@ -157,8 +172,48 @@ func TestUnitEveryHostingEnvironmentHasACrossCloudWorkersFileOrIsLocalMachine(t 
 			}
 			continue
 		}
-		if got := ids(in); !slices.Equal(got, []string{h + "/cross-cloud-workers"}) || in[0].ProvisionedTestInfrastructure != capabilityprofile.InfrastructureManagedCloudPlatform {
-			t.Errorf("hosting environment %s holds %v; want its cross-cloud-workers file on the managed cloud platform", h, got)
+		want := []string{h + "/cross-cloud-workers", h + "/deployed-server-journeys", h + "/object-storage-drivers"}
+		if got := ids(in); !slices.Equal(got, want) || slices.ContainsFunc(in, func(d capabilityprofile.Definition) bool {
+			infrastructure := capabilityprofile.InfrastructureManagedCloudPlatform
+			if d.Name == "object-storage-drivers" {
+				infrastructure = capabilityprofile.InfrastructureBootstrappedCloudResources
+			}
+			return d.ProvisionedTestInfrastructure != infrastructure
+		}) {
+			t.Errorf("hosting environment %s holds %v; want %v, object-storage-drivers on its bootstrapped cloud resources and the rest on the managed cloud platform",
+				h, got, want)
+		}
+	}
+}
+
+// Every hosting environment's deployed-server-journeys selects the same
+// gherkin feature scenarios: one tag expression and one feature path, so a
+// cloud deployment runs the feature text the local machine runs.
+func TestUnitDeployedJourneysSelectTheSameScenariosOnEveryHostingEnvironment(t *testing.T) {
+	c := catalog(t)
+	local, err := c.Definition(capabilityprofile.HostingEnvironmentLocalMachine, "deployed-server-journeys")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if local.GherkinTagExpression == "" || local.GherkinFeaturePath == "" {
+		t.Fatalf("local-machine/deployed-server-journeys selects by tags %q and features %q", local.GherkinTagExpression, local.GherkinFeaturePath)
+	}
+	for _, h := range capabilityprofile.HostingEnvironments {
+		d, err := c.Definition(h, "deployed-server-journeys")
+		if err != nil {
+			t.Errorf("%s: %v", h, err)
+			continue
+		}
+		if d.GherkinTagExpression != local.GherkinTagExpression || d.GherkinFeaturePath != local.GherkinFeaturePath ||
+			d.GherkinPlacement != local.GherkinPlacement || d.Target != capabilityprofile.TargetDeployed {
+			t.Errorf("%s selects tags %q, features %q and placement %q on target %s; want %s's %q, %q and %q on %s",
+				d.ID(), d.GherkinTagExpression, d.GherkinFeaturePath, d.GherkinPlacement, d.Target,
+				local.ID(), local.GherkinTagExpression, local.GherkinFeaturePath, local.GherkinPlacement, capabilityprofile.TargetDeployed)
+		}
+	}
+	for _, tag := range []string{"@cross-cloud-workers", "@vcs-provider-integration", "@cloud-credential-federation", "@target:process-only"} {
+		if !strings.Contains(local.GherkinTagExpression, "not "+tag) {
+			t.Errorf("the deployed journeys' tag expression %q keeps %s", local.GherkinTagExpression, tag)
 		}
 	}
 }
@@ -189,8 +244,125 @@ func TestUnitGoAcceptancePackagesRunsGoPackages(t *testing.T) {
 			packages = append(packages, s.ID())
 		}
 	}
-	if !slices.Equal(packages, []string{"local-machine/go-acceptance-packages"}) {
-		t.Errorf("capability profiles that run go-packages %v; want go-acceptance-packages alone", packages)
+	want := []string{"aws/object-storage-drivers", "azure/object-storage-drivers", "gcp/object-storage-drivers", "local-machine/go-acceptance-packages"}
+	if !slices.Equal(packages, want) {
+		t.Errorf("capability profiles that run go-packages %v; want %v", packages, want)
+	}
+}
+
+// bootstrappedProfile is a valid aws bootstrapped-cloud-resources file.
+const bootstrappedProfile = `runTriggerCadence: weekly-if-changed
+runs: go-packages
+provisionedTestInfrastructure: bootstrapped-cloud-resources
+terraformRoots: [test/terraform/cloud/objectstore/aws]
+packages:
+  - {path: ./internal/platform/objectstore/s3, run: ^TestE2ES3Cloud$}
+inputs:
+  - {from: OBJECTSTORE_AWS_BUCKET, to: INFRAWEAVE_TEST_S3_BUCKET}
+identities:
+  - name: writer
+    aws: {role: WRITER_ROLE, region: REGION}
+  - name: deleter
+    aws: {role: DELETER_ROLE, region: REGION}
+`
+
+// A bootstrapped-cloud-resources file runs go-packages with its packages,
+// inputs and identities, each identity of its own hosting environment's
+// cloud and naming variables, never identifiers; no other infrastructure
+// takes those keys.
+func TestUnitBootstrappedProfileRequiresPackagesInputsAndIdentities(t *testing.T) {
+	disk := onDisk(t)
+	parse := func(file, data string) (*capabilityprofile.Catalog, error) {
+		return capabilityprofile.Parse(fstest.MapFS{
+			capabilityprofile.PlacementFile: disk[capabilityprofile.PlacementFile],
+			file:                            {Data: []byte(data)},
+		})
+	}
+	c, err := parse("aws/drivers.yaml", bootstrappedProfile)
+	if err != nil {
+		t.Fatalf("the valid fixture: %v", err)
+	}
+	d, err := c.Definition("aws", "drivers")
+	if err != nil || len(d.Identities) != 2 || d.Identities[0].Cloud() != "aws" ||
+		!slices.Equal(d.Identities[1].Variables(), []string{"DELETER_ROLE", "REGION"}) {
+		t.Fatalf("the valid fixture decodes as %+v, %v", d, err)
+	}
+	azure := strings.NewReplacer(
+		"aws: {role: WRITER_ROLE, region: REGION}", "azure: {clientId: WRITER, tenantId: TENANT, subscriptionId: SUBSCRIPTION}",
+		"aws: {role: DELETER_ROLE, region: REGION}", "azure: {clientId: DELETER, tenantId: TENANT, subscriptionId: SUBSCRIPTION}",
+	).Replace(bootstrappedProfile)
+	gcp := strings.NewReplacer(
+		"aws: {role: WRITER_ROLE, region: REGION}", "gcp: {workloadIdentityProvider: PROVIDER, serviceAccount: WRITER}",
+		"aws: {role: DELETER_ROLE, region: REGION}", "gcp: {workloadIdentityProvider: PROVIDER, serviceAccount: DELETER}",
+	).Replace(bootstrappedProfile)
+	for file, data := range map[string]string{"azure/drivers.yaml": azure, "gcp/drivers.yaml": gcp} {
+		c, err := parse(file, data)
+		if err != nil {
+			t.Errorf("%s: %v", file, err)
+			continue
+		}
+		h, n := capabilityprofile.SplitID(strings.TrimSuffix(file, ".yaml"))
+		if d, err := c.Definition(h, n); err != nil || d.Identities[0].Cloud() != h || len(d.Identities[0].Variables()) == 0 {
+			t.Errorf("%s decodes as %+v, %v", file, d, err)
+		}
+	}
+	replace := func(old, new string) string {
+		if !strings.Contains(bootstrappedProfile, old) {
+			t.Fatalf("the fixture lacks %q", old)
+		}
+		return strings.Replace(bootstrappedProfile, old, new, 1)
+	}
+	section := func(key string) string {
+		start := strings.Index(bootstrappedProfile, key+":\n")
+		end := start + len(key) + 2
+		for end < len(bootstrappedProfile) && strings.HasPrefix(bootstrappedProfile[end:], "  ") {
+			end += strings.Index(bootstrappedProfile[end:], "\n") + 1
+		}
+		return bootstrappedProfile[:start] + bootstrappedProfile[end:]
+	}
+	for name, tt := range map[string]struct{ file, data, want string }{
+		"no packages":            {"aws/drivers.yaml", section("packages"), "packages: a bootstrapped-cloud-resources profile lists at least one"},
+		"no inputs":              {"aws/drivers.yaml", section("inputs"), "inputs: a bootstrapped-cloud-resources profile lists at least one"},
+		"no identities":          {"aws/drivers.yaml", section("identities"), "identities: a bootstrapped-cloud-resources profile signs in as 1 to 2 identities, not 0"},
+		"an identity of another": {"azure/drivers.yaml", bootstrappedProfile, "identities[0]: writer names one cloud block, azure"},
+		"two cloud blocks":       {"aws/drivers.yaml", replace("region: REGION}\n  - name: deleter", "region: REGION}\n    gcp: {workloadIdentityProvider: P, serviceAccount: S}\n  - name: deleter"), "identities[0]: writer names one cloud block, aws"},
+		"no cloud block":         {"aws/drivers.yaml", replace("    aws: {role: WRITER_ROLE, region: REGION}\n", ""), "identities[0]: writer names one cloud block"},
+		"an identifier":          {"aws/drivers.yaml", replace("role: WRITER_ROLE", "role: arn:aws:iam::role/writer"), `identities[0].aws: "arn:aws:iam::role/writer" is not the name of a variable`},
+		"an empty variable":      {"aws/drivers.yaml", replace("region: REGION}\n  - name: deleter", "region: ''}\n  - name: deleter"), `identities[0].aws: "" is not the name`},
+		"an unknown identity":    {"aws/drivers.yaml", replace("name: writer", "name: admin"), `identities[0].name: "admin" is none of [writer deleter ci]`},
+		"an identity twice":      {"aws/drivers.yaml", replace("name: deleter", "name: writer"), "identities[1].name: writer is listed twice"},
+		"three identities":       {"aws/drivers.yaml", bootstrappedProfile + "  - name: ci\n    aws: {role: R, region: G}\n", "signs in as 1 to 2 identities, not 3"},
+		"an unknown cloud key":   {"aws/drivers.yaml", replace("region: REGION}\n  - name: deleter", "region: REGION, account: A}\n  - name: deleter"), "field account not found"},
+		"a lab package":          {"aws/drivers.yaml", replace("./internal/platform/objectstore/s3", "./tools/infraweave-lab"), `packages[0].path: "./tools/infraweave-lab" is not a clean package path under ./internal/`},
+		"an unclean package":     {"aws/drivers.yaml", replace("./internal/platform/objectstore/s3", "./internal/../tools"), "packages[0].path"},
+		"a bare package":         {"aws/drivers.yaml", replace("./internal/platform/objectstore/s3", "internal/platform/objectstore/s3"), "packages[0].path"},
+		"an unanchored run":      {"aws/drivers.yaml", replace("^TestE2ES3Cloud$", "TestE2ES3Cloud"), `packages[0].run: "TestE2ES3Cloud" is not an anchored pattern`},
+		"a TestAcc run":          {"aws/drivers.yaml", replace("^TestE2ES3Cloud$", "^TestAccS3$"), "packages[0].run"},
+		"a lowercase from":       {"aws/drivers.yaml", replace("from: OBJECTSTORE_AWS_BUCKET", "from: bucket"), `inputs[0].from: "bucket" is not a variable name`},
+		"a lowercase to":         {"aws/drivers.yaml", replace("to: INFRAWEAVE_TEST_S3_BUCKET", "to: s3_bucket"), `inputs[0].to: "s3_bucket" is not a variable name`},
+		"a to twice":             {"aws/drivers.yaml", replace("to: INFRAWEAVE_TEST_S3_BUCKET}\n", "to: INFRAWEAVE_TEST_S3_BUCKET}\n  - {from: OTHER, to: INFRAWEAVE_TEST_S3_BUCKET}\n"), "inputs[1].to: INFRAWEAVE_TEST_S3_BUCKET is set twice"},
+		"gherkin features":       {"aws/drivers.yaml", replace("runs: go-packages\n", "runs: go-packages\ngherkinFeaturePath: features\n"), "runs go-packages, with no target"},
+		"gherkin runs":           {"aws/drivers.yaml", replace("runs: go-packages\n", ""), "runs go-packages, with no target"},
+		"on the local machine":   {"local-machine/drivers.yaml", bootstrappedProfile, "runs in a cloud hosting environment, one of [aws azure gcp], not \"local-machine\""},
+		"a root outside":         {"aws/drivers.yaml", replace("test/terraform/cloud/objectstore/aws", "deploy/terraform"), `root "deploy/terraform" is not a distinct, clean directory`},
+		"on a pull request":      {"aws/drivers.yaml", replace("weekly-if-changed", "pull-request"), "needs a runner-local provisioned test infrastructure"},
+		"keys on another":        {"local-machine/drivers.yaml", localProfile + "inputs:\n  - {from: A, to: B}\n", "packages, inputs and identities belong to a definition that runs go-packages on provisionedTestInfrastructure bootstrapped-cloud-resources"},
+		"identities on another":  {"aws/cross-cloud-workers.yaml", cloudProfile + "identities:\n  - name: ci\n    aws: {role: R, region: G}\n", "packages, inputs and identities belong to"},
+		"packages on go-packages": {
+			"local-machine/go-acceptance-packages.yaml",
+			"runTriggerCadence: pull-request\nruns: go-packages\nprovisionedTestInfrastructure: local-testcontainers\npackages:\n  - {path: ./internal/x, run: ^TestE2EX$}\n",
+			"packages, inputs and identities belong to",
+		},
+	} {
+		fsys := fstest.MapFS{capabilityprofile.PlacementFile: disk[capabilityprofile.PlacementFile], tt.file: {Data: []byte(tt.data)}}
+		if dir := path.Dir(tt.file); tt.file == "aws/cross-cloud-workers.yaml" {
+			fsys[dir+"/"+capabilityprofile.EnvironmentFile] = &fstest.MapFile{Data: []byte(environmentFixture)}
+		}
+		_, err := capabilityprofile.Parse(fsys)
+		if !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), tt.want) ||
+			!strings.Contains(err.Error(), strings.TrimSuffix(tt.file, ".yaml")) {
+			t.Errorf("%s: %v; want a refusal of %s that says %q", name, err, tt.file, tt.want)
+		}
 	}
 }
 

@@ -30,11 +30,13 @@ const OnboardingDirectory = "onboarding"
 var ErrHosting = errors.New("the hosting deployment")
 
 // Onboarder waits for a deployment and onboards and offboards it through
-// its public API; the onboard package is the one a run uses.
+// its public API, and lists what a gherkin feature scenario left in the
+// run space; the onboard package is the one a run uses.
 type Onboarder interface {
 	WaitReady(ctx context.Context, c onboard.Config, deadline time.Time) error
 	Onboard(ctx context.Context, c onboard.Config, owner, directory string, journal func(onboard.Record) error) (onboard.Record, error)
 	Offboard(ctx context.Context, c onboard.Config, record onboard.Record) (onboard.Offboarded, error)
+	Leftovers(ctx context.Context, c onboard.Config, keyFile, runSpace string) ([]string, error)
 }
 
 // onboardPackage is the Onboarder of the onboard package.
@@ -50,6 +52,10 @@ func (onboardPackage) Onboard(ctx context.Context, c onboard.Config, owner, dire
 
 func (onboardPackage) Offboard(ctx context.Context, c onboard.Config, record onboard.Record) (onboard.Offboarded, error) {
 	return onboard.Offboard(ctx, c, record) //nolint:wrapcheck // the caller names the step
+}
+
+func (onboardPackage) Leftovers(ctx context.Context, c onboard.Config, keyFile, runSpace string) ([]string, error) {
+	return onboard.Leftovers(ctx, c, keyFile, runSpace) //nolint:wrapcheck // the caller names the step
 }
 
 func (p *Platform) onboarder() Onboarder {

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -20,6 +21,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // The stand-in test runner's outcomes of a capability profile's go test.
@@ -527,5 +530,122 @@ func TestUnitAWholeRunNeedsAManagedCloudPlatformAndARevision(t *testing.T) {
 	lab := acceptancerun.Lab{Commands: &profileRunner{}, Go: "go", Git: "no-such-git"}
 	if _, err := (&Platform{}).RunSuite(t.Context(), lab, cloud); !errors.Is(err, ErrRun) || !strings.Contains(err.Error(), "no-such-git") {
 		t.Errorf("a run without a revision = %v", err)
+	}
+}
+
+// leftBehind answers Leftovers with names or err, recording each key file
+// and run space it is asked about, and hands every other call to the
+// Onboarder it wraps.
+type leftBehind struct {
+	Onboarder
+	names  []string
+	err    error
+	mu     sync.Mutex
+	looked []string
+}
+
+func (l *leftBehind) Leftovers(_ context.Context, _ onboard.Config, keyFile, runSpace string) ([]string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.looked = append(l.looked, filepath.Base(keyFile)+" "+runSpace)
+	return slices.Clone(l.names), l.err
+}
+
+// journeysRun is a whole run of cross-cloud-workers, standing in for a
+// capability profile on the process target, and then
+// deployed-server-journeys on the deployed target, whose leftover check
+// answers as left does.
+func journeysRun(t *testing.T, left *leftBehind) (*wholeRunHarness, journal.Result, error) {
+	t.Helper()
+	h := newWholeRun(t, nil)
+	h.env.env.ManagedCloudPlatform.CapabilityProfiles = []string{first, journeys}
+	definition := h.inv.platform.Definition
+	h.inv.platform.Definition = func(env, name string) (capabilityprofile.Definition, error) {
+		d, err := definition(env, name)
+		d.Target = capabilityprofile.TargetProcess
+		if name == journeys {
+			d.Target = capabilityprofile.TargetDeployed
+		}
+		return d, err
+	}
+	left.Onboarder = h.inv.platform.Onboarder
+	h.inv.platform.Onboarder = left
+	r, err := h.run(t)
+	return h, r, err
+}
+
+const journeys = "deployed-server-journeys"
+
+func TestUnitALeftoverSpaceFailsTheJourneysResult(t *testing.T) {
+	left := &leftBehind{names: []string{"acc-0a1b2c3d-Inner", "acc-0a1b2c3d-Team"}}
+	h, r, err := journeysRun(t, left)
+	if !errors.Is(err, acceptancerun.ErrFailed) || r.Passed {
+		t.Fatalf("a run that left spaces passed: %v", err)
+	}
+	if got := phases(r); !slices.Equal(got, []string{first + " passed", journeys + " failed"}) || r.Cleanup == nil {
+		t.Errorf("phases %v, cleanup %s", got, r.CleanupError)
+	}
+	if !strings.Contains(r.Phases[1].Error, ErrLeftovers.Error()) || !strings.Contains(r.Phases[1].Error, "acc-0a1b2c3d-Team") {
+		t.Errorf("the journeys failed with %q; want the leftover spaces named", r.Phases[1].Error)
+	}
+	if want := []string{onboard.AccountAdmin + ".json " + standInRunSpaceID}; !slices.Equal(left.looked, want) {
+		t.Errorf("the leftover check looked at %v; want %v alone, the deployed target's", left.looked, want)
+	}
+	var recorded []string
+	if err := journal.ReadJSON(filepath.Join(h.inv.run.Directory, evidence.Directory, journeys, LeftoversFile), &recorded); err != nil ||
+		!slices.Equal(recorded, left.names) {
+		t.Errorf("leftovers.json = %v, %v; want %v", recorded, err, left.names)
+	}
+	if _, err := os.Stat(filepath.Join(h.inv.run.Directory, evidence.Directory, first, LeftoversFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the process target's capability profile was checked for leftovers: %v", err)
+	}
+	h.absent(t)
+}
+
+// A clean run space passes the journeys, each capability profile reading
+// the manifest under its own name, and a check that cannot look fails
+// them.
+func TestUnitACleanRunSpacePassesTheJourneysAndACheckThatCannotLookFailsThem(t *testing.T) {
+	h, r, err := journeysRun(t, &leftBehind{})
+	if err != nil || !r.Passed {
+		t.Fatalf("a clean run = %+v, %v", phases(r), err)
+	}
+	raw, err := repofiles.Read(t, filepath.Join(h.inv.run.Directory, evidence.Directory, journeys, LeftoversFile))
+	if err != nil || strings.TrimSpace(string(raw)) != "[]" {
+		t.Errorf("leftovers.json = %q, %v; want an empty list", raw, err)
+	}
+	eachProfileReadsItsOwnManifest(t, h)
+	_, r, err = journeysRun(t, &leftBehind{err: errors.New("leftover space list answered 503")})
+	if err == nil || r.Passed || !strings.Contains(r.Phases[1].Error, "the leftover check: leftover space list answered 503") {
+		t.Errorf("a check that could not look = %+v, %v", r.Phases, err)
+	}
+}
+
+// eachProfileReadsItsOwnManifest checks that each capability profile of
+// the journeys run read the manifest under its own name, so the harness
+// gave each its own target: the first the shared one, the journeys a copy.
+func eachProfileReadsItsOwnManifest(t *testing.T, h *wholeRunHarness) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(h.inv.run.Directory, ProfilesDirectory, first, acceptancerun.ManifestFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the first capability profile has a manifest of its own: %v", err)
+	}
+	m, err := deployment.Read(filepath.Join(h.inv.run.Directory, ProfilesDirectory, journeys, acceptancerun.ManifestFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared, err := deployment.Read(filepath.Join(h.inv.run.Directory, acceptancerun.ManifestFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.CapabilityProfile != "aws/"+journeys || shared.CapabilityProfile != "aws/"+first || len(m.Workers) != len(shared.Workers) {
+		t.Fatalf("the journeys' manifest names %s with %d workers entries; the shared one %s", m.CapabilityProfile, len(m.Workers), shared.CapabilityProfile)
+	}
+	for i, w := range m.Workers {
+		if w.CapabilityProfile != m.CapabilityProfile || w.ClusterID != shared.Workers[i].ClusterID {
+			t.Errorf("workers entry %d = %+v", i, w)
+		}
+	}
+	if !reflect.DeepEqual(m.Platform, shared.Platform) {
+		t.Errorf("the journeys' platform %+v differs from %+v", m.Platform, shared.Platform)
 	}
 }

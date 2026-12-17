@@ -602,3 +602,48 @@ func TestUnitDerivedInputsCoverTheFormerVCSList(t *testing.T) {
 		}
 	}
 }
+
+// A bootstrapped-cloud-resources capability profile's test binaries are
+// its own packages alone, never every package with TestAcc tests, and its
+// inputs hold its file, its hosting environment's file, its root and its
+// infrastructure's package; a package the import graph lacks fails.
+func TestUnitInputsOfABootstrappedCapabilityProfileAreItsOwnPackages(t *testing.T) {
+	in, g := realInputs(t, "aws", "object-storage-drivers")
+	s3 := g.InDir("internal/platform/objectstore/s3")
+	if s3 == nil {
+		t.Fatal("the import graph has no internal/platform/objectstore/s3")
+	}
+	if !slices.Equal(in.TestBinaries, []string{s3.ImportPath}) {
+		t.Errorf("the test binaries are %v; want %s alone", in.TestBinaries, s3.ImportPath)
+	}
+	for _, p := range []string{
+		"test/lab/hosting-environments/aws/object-storage-drivers.yaml", "test/lab/hosting-environments/aws/environment.yaml",
+		"test/terraform/cloud/objectstore/aws/", "go.mod",
+	} {
+		if !slices.Contains(in.Paths, p) {
+			t.Errorf("the inputs lack %s: %v", p, in.Paths)
+		}
+	}
+	if !has(in, s3.ImportPath, changed.RuleTestBinary) ||
+		!slices.ContainsFunc(in.Packages, func(ip string) bool {
+			return strings.HasSuffix(ip, "/cloudresources") && has(in, ip, changed.RuleInfrastructure)
+		}) {
+		t.Errorf("the packages lack the driver or the infrastructure: %v", in.Packages)
+	}
+	if acc := g.InDir(plan.AcceptanceDir); acc == nil || slices.Contains(in.Packages, acc.ImportPath) {
+		t.Errorf("the drivers' inputs hold the acceptance features' test binary: %v", in.Packages)
+	}
+
+	c, err := capabilityprofile.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := c.Definition("aws", "object-storage-drivers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Packages = []capabilityprofile.Package{{Path: "./internal/nowhere", Run: "^TestE2EX$"}}
+	if _, err := changed.Inputs(c, g, nil, repofiles.FS(t, "."), d, nil); !errors.Is(err, changed.ErrDerive) || !strings.Contains(err.Error(), "./internal/nowhere") {
+		t.Errorf("a package the graph lacks: %v", err)
+	}
+}

@@ -1,0 +1,117 @@
+package onboard
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/weaveplatform/infraweave/pkg/client/api"
+)
+
+// ScenarioPrefix starts the name of everything a gherkin feature scenario
+// creates on a deployed target, which then reads acc-<8 hex>-<name>. It is
+// test/acceptance/internal/harness's scenarioPrefix.
+const ScenarioPrefix = "acc-"
+
+// keyFileLimit bounds a key file, which holds one ID and one secret.
+const keyFileLimit = 4 << 10
+
+// Leftovers lists, through the platform of c with the key in keyFile,
+// every space below runSpace whose name starts with ScenarioPrefix: what
+// a gherkin feature scenario created there and its cleanup did not
+// delete. It returns their names, sorted. A key file it cannot read, a
+// refused exchange or a refused or malformed page fails, so a check that
+// could not look never passes.
+func Leftovers(ctx context.Context, c Config, keyFile, runSpace string) ([]string, error) {
+	id, secret, err := readKeyFile(keyFile)
+	if err != nil {
+		return nil, err
+	}
+	b := c.browser()
+	token, err := exchange(ctx, b, "leftover key exchange", id, secret)
+	if err != nil {
+		return nil, err
+	}
+	spaces, err := listSpaces(ctx, b, token)
+	if err != nil {
+		return nil, err
+	}
+	parent := map[string]string{}
+	for _, s := range spaces {
+		if s.ParentSpace != nil {
+			parent[s.Id] = *s.ParentSpace
+		}
+	}
+	var names []string
+	for _, s := range spaces {
+		if strings.HasPrefix(s.Name, ScenarioPrefix) && below(parent, s.Id, runSpace) {
+			names = append(names, s.Name)
+		}
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
+// below reports whether the space id lies under ancestor, following
+// parent; a cycle, which no platform answers, ends the walk.
+func below(parent map[string]string, id, ancestor string) bool {
+	for range len(parent) {
+		p, ok := parent[id]
+		if !ok {
+			return false
+		}
+		if p == ancestor {
+			return true
+		}
+		id = p
+	}
+	return false
+}
+
+// listSpaces reads every page of the spaces the bearer of token may read.
+func listSpaces(ctx context.Context, b *browser, token string) ([]api.Space, error) {
+	const step = "leftover space list"
+	var all []api.Space
+	var cursor *string
+	for {
+		a, err := b.call(step, func() (*http.Response, error) {
+			return b.api.Spaces(ctx, &api.SpacesParams{Cursor: cursor}, bearer(token))
+		}, http.StatusOK)
+		if err != nil {
+			return nil, err
+		}
+		var page api.SpacePage
+		if err := a.decode(step, &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page.Items...)
+		if page.NextCursor == nil || *page.NextCursor == "" {
+			return all, nil
+		}
+		cursor = page.NextCursor
+	}
+}
+
+// readKeyFile reads the ID and secret of a key file onboarding wrote.
+func readKeyFile(path string) (id, secret string, err error) {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > keyFileLimit {
+		return "", "", fmt.Errorf("%w %s: not a regular file of at most 4 KiB", ErrKeyFile, path)
+	}
+	raw, err := os.ReadFile(path) //nolint:gosec // a key file of the run's own onboarding directory
+	if err != nil {
+		return "", "", fmt.Errorf("%w %s: %w", ErrKeyFile, path, err)
+	}
+	var key struct {
+		ID     string `json:"id"`
+		Secret string `json:"secret"`
+	}
+	if json.Unmarshal(raw, &key) != nil || key.ID == "" || key.Secret == "" {
+		return "", "", fmt.Errorf("%w %s: not a JSON object of a key's id and secret", ErrKeyFile, path)
+	}
+	return key.ID, key.Secret, nil
+}

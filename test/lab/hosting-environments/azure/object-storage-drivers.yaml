@@ -1,0 +1,24 @@
+# Azure Blob Storage through the driver contract, as the application that
+# may write and never delete, then as the application that may delete.
+runTriggerCadence: weekly-if-changed
+runs: go-packages
+provisionedTestInfrastructure: bootstrapped-cloud-resources
+terraformRoots:
+  - test/terraform/cloud/objectstore/azure
+packages:
+  - path: ./internal/platform/objectstore/azureblob
+    run: ^TestE2EAzureBlobCloud$
+inputs:
+  - {from: OBJECTSTORE_AZURE_ACCOUNT_URL, to: INFRAWEAVE_TEST_AZUREBLOB_ACCOUNT_URL}
+  - {from: OBJECTSTORE_AZURE_CONTAINER, to: INFRAWEAVE_TEST_AZUREBLOB_CONTAINER}
+identities:
+  - name: writer
+    azure:
+      clientId: OBJECTSTORE_AZURE_WRITER_CLIENT_ID
+      tenantId: OBJECTSTORE_AZURE_TENANT_ID
+      subscriptionId: OBJECTSTORE_AZURE_SUBSCRIPTION_ID
+  - name: deleter
+    azure:
+      clientId: OBJECTSTORE_AZURE_DELETER_CLIENT_ID
+      tenantId: OBJECTSTORE_AZURE_TENANT_ID
+      subscriptionId: OBJECTSTORE_AZURE_SUBSCRIPTION_ID

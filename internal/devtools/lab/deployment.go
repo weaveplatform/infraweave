@@ -42,7 +42,9 @@ const infrastructureValues = "Values: local-testcontainers provisions nothing, a
 	"feature file on services of its own; managed-cloud-platform hosts the platform\n" +
 	"on the cloud of the hosting environment, with a worker cluster and pools on each\n" +
 	"of its worker pool clouds, from --cloud-inputs, --worker-artifacts,\n" +
-	"--server-image and --run-state, which it requires.\n"
+	"--server-image and --run-state, which it requires; bootstrapped-cloud-resources,\n" +
+	"which run alone provisions, provisions nothing and runs the capability profile's\n" +
+	"go test functions against the bootstrap roots' resources as each of its identities.\n"
 
 // dockerServicesFlags adds the settings the local-docker-services,
 // local-k3s-cluster and hosted-vcs-providers infrastructures share to cmd.

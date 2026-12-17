@@ -216,12 +216,15 @@ var ErrUnknownInfrastructure = errors.New("no package provisions the infrastruct
 
 // infrastructurePackages names the package under platformsDir that
 // provisions each infrastructure: a change to it reruns what runs on it.
-// The managed cloud platform has none, since a pull request never runs it.
+// The managed cloud platform has none, since a pull request never runs it;
+// no pull request runs the bootstrapped cloud resources either, and only
+// a scheduled run's derived inputs read their entry.
 var infrastructurePackages = map[capabilityprofile.Infrastructure]string{
-	capabilityprofile.InfrastructureLocalTestcontainers: "localtestcontainers",
-	capabilityprofile.InfrastructureLocalDockerServices: "localdockerservices",
-	capabilityprofile.InfrastructureLocalK3sCluster:     "localk3scluster",
-	capabilityprofile.InfrastructureHostedVCSProviders:  "hostedvcsproviders",
+	capabilityprofile.InfrastructureLocalTestcontainers:        "localtestcontainers",
+	capabilityprofile.InfrastructureLocalDockerServices:        "localdockerservices",
+	capabilityprofile.InfrastructureLocalK3sCluster:            "localk3scluster",
+	capabilityprofile.InfrastructureHostedVCSProviders:         "hostedvcsproviders",
+	capabilityprofile.InfrastructureBootstrappedCloudResources: "cloudresources",
 }
 
 // managedCloudPlatformPackage provisions the managed cloud platform, which

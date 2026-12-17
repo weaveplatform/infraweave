@@ -81,13 +81,18 @@ const (
 	// the profile's hosting environment, with worker pools on every cloud
 	// attached to it.
 	InfrastructureManagedCloudPlatform Infrastructure = "managed-cloud-platform"
+	// InfrastructureBootstrappedCloudResources runs go test functions
+	// against the cloud resources of the hosting environment's one-time
+	// bootstrap roots, signed in as each identity the profile names. It
+	// provisions nothing.
+	InfrastructureBootstrappedCloudResources Infrastructure = "bootstrapped-cloud-resources"
 )
 
 // Infrastructures are the provisioned test infrastructures a capability
 // profile file may name.
 var Infrastructures = []Infrastructure{
 	InfrastructureLocalTestcontainers, InfrastructureLocalDockerServices, InfrastructureLocalK3sCluster,
-	InfrastructureHostedVCSProviders, InfrastructureManagedCloudPlatform,
+	InfrastructureHostedVCSProviders, InfrastructureManagedCloudPlatform, InfrastructureBootstrappedCloudResources,
 }
 
 // RunnerLocal reports whether the infrastructure runs entirely on the CI
@@ -169,6 +174,12 @@ type Definition struct {
 	// provider is required. A provider is named as its
 	// @version-control-provider: tag's suffix, such as bitbucket-data-center.
 	OptionalVersionControlProviders []string `yaml:"optionalVersionControlProviders,omitempty"`
+	// Packages, Inputs and Identities are what a bootstrapped-cloud-resources
+	// profile runs: each package's go test functions, once signed in as each
+	// identity in order, with each input's variable set.
+	Packages   []Package  `yaml:"packages,omitempty"`
+	Inputs     []Input    `yaml:"inputs,omitempty"`
+	Identities []Identity `yaml:"identities,omitempty"`
 	// Digest is the SHA-256 of the file, which a deployment journal
 	// records. A managed cloud platform profile's digest covers its file's
 	// bytes followed by its environment.yaml's, so a change of the bounds a
@@ -304,6 +315,13 @@ func (d Definition) validate(p *Placement) error {
 	if err := d.validateInfrastructure(); err != nil {
 		return err
 	}
+	if d.ProvisionedTestInfrastructure == InfrastructureBootstrappedCloudResources {
+		return d.validateBootstrapped()
+	}
+	if len(d.Packages) > 0 || len(d.Inputs) > 0 || len(d.Identities) > 0 {
+		return fmt.Errorf("%w: packages, inputs and identities belong to a definition that runs %s on provisionedTestInfrastructure %s",
+			ErrInvalidDefinition, RunsGoPackages, InfrastructureBootstrappedCloudResources)
+	}
 	if d.Runs == RunsGoPackages {
 		return d.validatePackages()
 	}
@@ -326,10 +344,11 @@ func (d Definition) validate(p *Placement) error {
 // validateInfrastructure holds the provisioned test infrastructure to the
 // hosting environment: a managed cloud platform runs in a cloud hosting
 // environment, whose environment.yaml supplies its roots, worker pool
-// clouds and bounds, and every other infrastructure runs on the local
-// machine. No capability profile file names worker pool clouds or bounds:
-// they are what a reviewer approves for the hosting environment's one
-// deployment, which every profile on it shares.
+// clouds and bounds, bootstrapped cloud resources run in the cloud hosting
+// environment whose resources they reach, and every other infrastructure
+// runs on the local machine. No capability profile file names worker pool
+// clouds or bounds: they are what a reviewer approves for the hosting
+// environment's one deployment, which every profile on it shares.
 func (d Definition) validateInfrastructure() error {
 	if !slices.Contains(Infrastructures, d.ProvisionedTestInfrastructure) {
 		return fmt.Errorf("%w: provisionedTestInfrastructure %q is not a provisioned test infrastructure", ErrInvalidDefinition, d.ProvisionedTestInfrastructure)
@@ -337,6 +356,13 @@ func (d Definition) validateInfrastructure() error {
 	if len(d.WorkerPoolClouds) > 0 || d.Bounds != nil {
 		return fmt.Errorf("%w: workerPoolClouds and bounds belong to a cloud hosting environment's %s, not a capability profile file",
 			ErrInvalidDefinition, EnvironmentFile)
+	}
+	if d.ProvisionedTestInfrastructure == InfrastructureBootstrappedCloudResources && !slices.Contains(WorkerPoolClouds, d.HostingEnvironment) {
+		return fmt.Errorf("%w: provisionedTestInfrastructure %s runs in a cloud hosting environment, one of %v, not %q",
+			ErrInvalidDefinition, d.ProvisionedTestInfrastructure, WorkerPoolClouds, d.HostingEnvironment)
+	}
+	if d.ProvisionedTestInfrastructure == InfrastructureBootstrappedCloudResources {
+		return nil
 	}
 	if d.ProvisionedTestInfrastructure != InfrastructureManagedCloudPlatform {
 		if d.HostingEnvironment != HostingEnvironmentLocalMachine {

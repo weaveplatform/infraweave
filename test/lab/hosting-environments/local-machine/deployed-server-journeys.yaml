@@ -1,12 +1,16 @@
-# The @target:deployed scenarios against a server container from the pull
-# request's own server image, built with coverage, beside the Docker
-# services and Dex the local Terraform root applies on the runner, and
-# onboarded through Dex as a customer would. The cross-cloud workers'
-# scenarios need the cloud worker pools.
+# The @target:deployed gherkin feature scenarios against a server container
+# from the pull request's own server image, built with coverage, beside the
+# Docker services and Dex the local Terraform root applies on the runner,
+# and onboarded through Dex as a customer would. The tag expression leaves
+# out every cloud capability profile's placement tag, since those gherkin
+# feature scenarios need the cloud worker pools, the hosted providers or the
+# relying parties, and the gherkin feature scenarios that need the process
+# target. Each cloud hosting environment's deployed-server-journeys.yaml
+# carries the same expression and features.
 runTriggerCadence: pull-request
 target: deployed
 provisionedTestInfrastructure: local-docker-services
 terraformRoots:
   - test/terraform/local-docker-services
-gherkinTagExpression: "@target:deployed and not @cross-cloud-workers"
+gherkinTagExpression: "@target:deployed and not @cross-cloud-workers and not @vcs-provider-integration and not @cloud-credential-federation and not @target:process-only"
 gherkinFeaturePath: features

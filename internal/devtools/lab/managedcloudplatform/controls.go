@@ -43,7 +43,8 @@ const (
 	ControlFailedUp       = "a failed up's teardown leaves nothing on any cloud"
 	ControlResumed        = "a fresh process resumes from the run-state store and leaves nothing"
 	ControlLeftBehind     = "a resource left under the owner's label fails the teardown, which names it"
-	ControlWholeRun       = "a whole coverage run of two capability profiles, the first failing, records one failed and one passed, collects each one's coverage and tears down once"
+	ControlWholeRun       = "a whole coverage run of the hosting environment's capability profiles, the first failing, records it failed and the others passed, " +
+		"checks each deployed target's run space for leftovers, collects each one's coverage and tears down once"
 )
 
 // ControlNames are the controls in the order they run.
@@ -224,6 +225,9 @@ type environmentControls struct {
 	// coverImages are the images.json files of the -cover images the
 	// whole-run control deploys.
 	coverImages []string
+	// catalog is the catalogue the controls read, whose capability profiles
+	// give the whole-run control's their targets.
+	catalog *capabilityprofile.Catalog
 
 	owned []*invocation
 }
@@ -337,6 +341,7 @@ func (e *environmentControls) setUp(ctx context.Context, cat *capabilityprofile.
 	m := *e.env.ManagedCloudPlatform
 	m.Bounds.CleanupSeconds = e.cleanupSeconds()
 	e.env.ManagedCloudPlatform = &m
+	e.catalog = cat
 	if e.suite, err = cat.Definition(e.name, m.CapabilityProfiles[0]); err != nil {
 		return fmt.Errorf("the capability profile: %w", err)
 	}
