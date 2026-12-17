@@ -34,6 +34,11 @@ type Result struct {
 	Error        string           `json:"error,omitempty"`
 	Cleanup      *json.RawMessage `json:"cleanup,omitempty"`
 	CleanupError string           `json:"cleanupError,omitempty"`
+	// Narrowed lists what the run was given that selects fewer gherkin
+	// feature scenarios than the capability profile's file does, each as
+	// <dimension>=<value>, or tags or features. A narrowed run proves less
+	// than its capability profile, so no commit status reports it.
+	Narrowed []string `json:"narrowed,omitempty"`
 }
 
 // Phase is one part of a run that ran apart: what it ran, where its

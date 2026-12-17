@@ -22,6 +22,12 @@
 // inputs file that differs from the one the pass uploaded as
 // inputs-<job>.
 //
+// With a status context, the last pass is the newest of main's newest 300
+// commits whose combined commit status has the context in state success,
+// read by LastPassByStatus with one GraphQL query per 100 commits; a status
+// belongs to a commit, so --inputs, which compares with a run's artifact, is
+// refused beside it. No such commit counts as a change.
+//
 // Whatever it cannot establish counts as a change, so the job runs. Write
 // prints the decision as one Markdown line, and the command appends
 // <key>=<true|false> and last-pass=<commit> to --output, $GITHUB_OUTPUT in
@@ -31,8 +37,8 @@
 //
 // # Input and output
 //
-// It runs gh api against the repository's workflow runs, jobs, artifacts
-// and recorded reads, git cat-file and git diff in the repository, go
+// It runs gh api against the repository's workflow runs, jobs, artifacts,
+// commit statuses and recorded reads, git cat-file and git diff in the repository, go
 // list, and the plan from the pass's commit, all through the Tools it is
 // given; reads the embedded catalogue, the checkout's feature files and
 // Terraform roots, and the --inputs file; prints to standard output; and

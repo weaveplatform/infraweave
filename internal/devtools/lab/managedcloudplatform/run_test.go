@@ -649,3 +649,28 @@ func eachProfileReadsItsOwnManifest(t *testing.T, h *wholeRunHarness) {
 		t.Errorf("the journeys' platform %+v differs from %+v", m.Platform, shared.Platform)
 	}
 }
+
+func TestUnitANarrowedProfileRunRecordsWhatNarrowedIt(t *testing.T) {
+	h := newWholeRun(t, nil)
+	if _, err := h.inv.platform.RunSuite(t.Context(), h.lab, acceptancerun.Options{
+		Suite: h.env.suite, Root: h.env.Root, Directory: h.inv.run.Directory, CapabilityProfiles: []string{first}, Tags: "@case:success",
+		Dimensions: map[string][]string{"worker-pool-cloud": {"gcp"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var res journal.Result
+	if err := journal.ReadJSON(filepath.Join(h.inv.run.Directory, ProfilesDirectory, first, journal.ResultFile), &res); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.Narrowed, []string{"worker-pool-cloud=gcp", "tags"}) {
+		t.Errorf("narrowed %q", res.Narrowed)
+	}
+	h = newWholeRun(t, nil)
+	if _, err := h.run(t, first); err != nil {
+		t.Fatal(err)
+	}
+	res = journal.Result{}
+	if err := journal.ReadJSON(filepath.Join(h.inv.run.Directory, ProfilesDirectory, first, journal.ResultFile), &res); err != nil || len(res.Narrowed) != 0 {
+		t.Errorf("a whole profile's result: %+v, %v", res, err)
+	}
+}

@@ -283,6 +283,7 @@ func (w *wholeRun) profile(ctx context.Context, j journal.Deployment, d capabili
 	directory := filepath.Join(w.o.Directory, ProfilesDirectory, d.Name)
 	res := journal.Result{
 		CapabilityProfile: d.ID(), Revision: w.result.Revision, Dirty: w.result.Dirty, TerraformVersion: w.result.TerraformVersion,
+		Narrowed: w.o.Narrowed(),
 	}
 	err := os.MkdirAll(directory, 0o700)
 	var sources []string
