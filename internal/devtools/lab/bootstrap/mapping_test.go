@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/bootstrap"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -153,7 +154,7 @@ var workflowSecret = regexp.MustCompile(`secrets\.([A-Z][A-Z0-9_]*)`)
 func TestUnitTheMappingCoversEverySecretTheCloudWorkflowsRead(t *testing.T) {
 	_, roots := repositoryMapping(t).Environments()
 	for workflow, env := range map[string]string{
-		".github/workflows/objectstore-cloud.yml": "object-storage-drivers",
+		".github/workflows/cloud-hosting-environments.yml": "object-storage-drivers",
 	} {
 		raw, err := repofiles.Read(t, workflow)
 		if err != nil {
@@ -251,5 +252,46 @@ func TestUnitEachCloudHostingEnvironmentHasItsOwnGitHubAppSecrets(t *testing.T) 
 		if r.Environment != "managed-cloud-platform" {
 			t.Errorf("workers-identity/%s writes to %q", cloud, r.Environment)
 		}
+	}
+}
+
+// Every variable an object-storage-drivers capability profile file reads,
+// each input and each identity's, is a secret bootstrap writes into the
+// object-storage-drivers environment, so a run on any cloud hosting
+// environment fails in preflight only when a secret is unset.
+func TestUnitEveryProfileInputIsASecretOfItsEnvironment(t *testing.T) {
+	_, roots := repositoryMapping(t).Environments()
+	var expected []string
+	for _, r := range roots["object-storage-drivers"] {
+		expected = append(expected, r.Expected()...)
+	}
+	c, err := capabilityprofile.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for _, d := range c.Definitions() {
+		if d.Name != "object-storage-drivers" {
+			continue
+		}
+		checked++
+		var read []string
+		for _, in := range d.Inputs {
+			read = append(read, in.From)
+		}
+		for _, id := range d.Identities {
+			read = append(read, id.Variables()...)
+		}
+		if len(read) == 0 {
+			t.Errorf("%s reads no variable", d.ID())
+		}
+		for _, v := range read {
+			if !slices.Contains(expected, v) {
+				t.Errorf("%s reads %s, which bootstrap.yaml gives object-storage-drivers no root for", d.ID(), v)
+			}
+		}
+	}
+	if checked != 3 {
+		t.Errorf("%d object-storage-drivers capability profile files, want one per cloud hosting environment", checked)
 	}
 }

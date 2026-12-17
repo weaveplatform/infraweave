@@ -124,7 +124,7 @@ var gateExact = exactValues{
 }
 
 // testedWorkflows are the settled workflows with jobs that run tests.
-var testedWorkflows = []string{"quality-gate.yml", "vcs-provider-integration.yml", "objectstore-cloud.yml"}
+var testedWorkflows = []string{"quality-gate.yml", "vcs-provider-integration.yml", "cloud-hosting-environments.yml"}
 
 // pullRequestWorkflows are the workflows a pull request triggers: the
 // gate and the title and dependency checks. A workflow that goes takes its
@@ -132,9 +132,10 @@ var testedWorkflows = []string{"quality-gate.yml", "vcs-provider-integration.yml
 var pullRequestWorkflows = []string{"dependency-review.yml", "pr-title-validation.yml", "quality-gate.yml"}
 
 // scheduleExempt are the scheduled workflows that run tests with no
-// changed job: the object store drivers' cloud run, which has no
-// capability profile file. A workflow that goes takes its entry with it.
-var scheduleExempt = []string{"objectstore-cloud.yml"}
+// changed job: none, since every scheduled run of a capability profile
+// derives its inputs from the file. A workflow that goes takes its entry
+// with it.
+var scheduleExempt []string
 
 // handListed are the scheduled workflows whose changed steps list their
 // inputs by hand, because their runs have no catalogue row: nightly.yml's
@@ -1651,7 +1652,7 @@ func scheduledGated(w *Workflows, cfg *config) []Finding {
 // expression that prints nothing for the others.
 var taxonomyJobName = func() *regexp.Regexp {
 	expression := `\$\{\{ matrix\.\w+ \}\}`
-	hosting := `(?:local-machine|aws|azure|gcp|\$\{\{ matrix\.cloud \}\})`
+	hosting := `(?:local-machine|aws|azure|gcp|\$\{\{ matrix\.hosting-environment \}\})`
 	profile := `(?:[a-z][a-z-]*|` + expression + `)`
 	dimension := ` · [a-z][a-z-]*=(?:[a-z0-9][a-z0-9-]*|` + expression + `)`
 	optional := `\$\{\{ matrix\.\w+ && format\(' · [a-z][a-z-]*=\{0\}', matrix\.\w+\) \|\| '' \}\}`

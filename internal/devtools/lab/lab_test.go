@@ -153,7 +153,7 @@ func TestUnitCapabilityProfileMatrixCommand(t *testing.T) {
 		t.Errorf("--cadence nightly-if-changed = %q (%d)", out, code)
 	}
 	if out, _, code := run(t, "matrix", "capability-profiles", "--cadence", "weekly-if-changed", "--hosting-environment", "gcp", "--names"); code != 0 ||
-		out != "cross-cloud-workers\ndeployed-server-journeys\n" {
+		out != "cross-cloud-workers\ndeployed-server-journeys\nobject-storage-drivers\n" {
 		t.Errorf("--cadence weekly-if-changed --hosting-environment gcp = %q (%d)", out, code)
 	}
 	if _, errOut, code := run(t, "matrix", "capability-profiles", "--cadence", "weekly-if-changed", "--plan", selected); code != 1 || !strings.Contains(errOut, "matrix") {
@@ -196,7 +196,7 @@ func TestUnitCapabilityProfileListCoversEveryDefinition(t *testing.T) {
 		t.Errorf("an empty column is not a dash:\n%s", out)
 	}
 	out, _, code = run(t, "capability-profile", "list", "--hosting-environment", "gcp")
-	if lines := strings.Split(strings.TrimSpace(out), "\n"); code != 0 || len(lines) != 3 || !strings.HasPrefix(lines[1], "gcp ") || !strings.HasPrefix(lines[2], "gcp ") {
+	if lines := strings.Split(strings.TrimSpace(out), "\n"); code != 0 || len(lines) != 4 || !strings.HasPrefix(lines[1], "gcp ") || !strings.HasPrefix(lines[3], "gcp ") {
 		t.Errorf("capability-profile list --hosting-environment gcp (%d):\n%s", code, out)
 	}
 	if _, errOut, code := run(t, "capability-profile", "list", "--hosting-environment", "google"); code != 1 ||

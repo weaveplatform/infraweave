@@ -16,7 +16,7 @@ it say what they prove there.
 | `local-k3s-cluster` | `internal/devtools/lab/localk3scluster` | yes | [`kubernetes-worker-execution`](kubernetes-worker-execution.md) |
 | `hosted-vcs-providers` | `internal/devtools/lab/hostedvcsproviders` | yes | [`vcs-provider-integration`](vcs-provider-integration.md) on `local-machine` |
 | `managed-cloud-platform` | `internal/devtools/lab/managedcloudplatform` | no | [`cross-cloud-workers`](cross-cloud-workers.md), [`cloud-credential-federation`](cloud-credential-federation.md), and `deployed-server-journeys` and `vcs-provider-integration` on `aws`, `azure` and `gcp` |
-| `bootstrapped-cloud-resources` | none | no | [`object-storage-drivers`](object-storage-drivers.md), [`key-encryption-keys`](key-encryption-keys.md) |
+| `bootstrapped-cloud-resources` | `internal/devtools/lab/cloudresources` | yes | [`object-storage-drivers`](object-storage-drivers.md), [`key-encryption-keys`](key-encryption-keys.md) |
 
 ## local-testcontainers
 
@@ -989,6 +989,16 @@ renew their own tokens.
 [bootstrap](bootstrap.md) applies in each cloud's dedicated account, and
 takes its cloud identity from the GitHub environment's secrets those
 roots feed. No cloud deployment, cluster or root is applied for a run.
+
+**Runs.** `cloudresources` runs the capability profile itself. Its
+preflight names every variable the file's `inputs` and `identities` read
+that is unset or empty, and fails without GitHub's OIDC token endpoint.
+For each identity in the file's order, `ciidentity` signs in through
+that endpoint with the cloud's audience and writes the token, and on
+`gcp` an external account credentials file, `0600` under the run
+directory's `sign-in/<identity>`; then each package of the file runs
+under `go test` with every ambient cloud credential removed. Each
+identity is one phase, and the first that fails ends the run.
 
 **Terraform roots.** `objectstore/<cloud>` (a bucket that deletes objects
 after a day, and the writer and deleter identities) and `kek/<cloud>`

@@ -121,7 +121,9 @@ func committedEnvironments(t *testing.T) []capabilityprofile.Environment {
 // Each committed cloud hosting environment passes its own bounds with the
 // timeout the workflow's capability-profiles matrix gives its job, the TTL
 // and then the cleanup bound, as a workflow job whose clusters declare the
-// most the bounds allow.
+// most the bounds allow. A bootstrapped-cloud-resources job of the same
+// matrix provisions no cluster, and its hosting environment's bounds do
+// not apply to it.
 func TestUnitCheckBoundsAcceptsTheCommittedHostingEnvironments(t *testing.T) {
 	c, err := capabilityprofile.Load()
 	if err != nil {
@@ -143,6 +145,9 @@ func TestUnitCheckBoundsAcceptsTheCommittedHostingEnvironments(t *testing.T) {
 			t.Errorf("%s: the matrix lists no job", e.Name)
 		}
 		for _, job := range jobs {
+			if job.ProvisionedTestInfrastructure != string(capabilityprofile.InfrastructureManagedCloudPlatform) {
+				continue
+			}
 			timeout := job.Timeout
 			if want := m.Bounds.TTLMinutes + (m.Bounds.CleanupSeconds+59)/60; timeout != want {
 				t.Errorf("%s: the matrix gives %s a job of %d minutes; want the TTL and the cleanup bound, %d", e.Name, job.CapabilityProfile, timeout, want)
