@@ -13,7 +13,7 @@
 # ref: decision 0020 § "Hosting on Google Cloud"
 
 locals {
-  gcp_assumable = coalescelist(var.gcp_assumable_roles, ["${local.iam}:role/iwlab-*"])
+  gcp_assumable = coalescelist(var.gcp_assumable_roles, [local.federation_roles])
 }
 
 data "aws_iam_policy_document" "gcp_trust" {

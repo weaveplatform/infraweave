@@ -71,9 +71,9 @@ locals {
 # EKS managed policies use, so attaching them works unchanged, what the
 # platform's execution and server roles use (objects, keys, the database
 # login and secrets, each narrowed by the role's own policy, and the
-# server's web identity tokens for Entra ID and Google Cloud alone), and no
-# IAM beyond instance profiles, service-linked roles and passing stage
-# roles.
+# server's web identity tokens for Entra ID and Google Cloud alone, and its
+# assumption of the integration roles), and no IAM beyond instance
+# profiles, service-linked roles and passing stage roles.
 # ec2:* and elasticloadbalancing:* are broader than any one attached policy
 # needs: Auto Mode's compute, networking, storage and load balancing
 # policies together use most of both services, and they remain bounded by
@@ -148,6 +148,18 @@ data "aws_iam_policy_document" "boundary" {
       variable = "sts:IdentityTokenAudience"
       values   = compact(["api://AzureADTokenExchange", local.gcp_server_audience])
     }
+  }
+
+  # The server role is a stage role, so it carries this boundary, and a
+  # server hosted on aws reaches an AWS integration by assuming the
+  # integration's role with the integration's session tags. The ceiling
+  # admits the integration roles alone, credential-federation/aws's
+  # <owner>-fed-<key> roles under the stage path; a role's policy narrows
+  # it further.
+  statement {
+    sid       = "AssumeIntegrationRoles"
+    actions   = ["sts:AssumeRole", "sts:TagSession"]
+    resources = [local.federation_roles]
   }
 }
 
