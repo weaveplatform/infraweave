@@ -19,15 +19,15 @@ The system pool's `CriticalAddonsOnly` taint keeps the controller and the runs
 on the user pool, whose OS disk holds the runs' Pod-local storage and the
 controller's staging cache. Given `launcher`, from the inputs'
 `launcherIdentity`, `deployment/` adds a federated identity credential,
-named for the run's owner, to `workers-identity/azure`'s launchers' identity
-`infraweave-lab-launcher` for the cluster's OIDC issuer and the controller's
-service account, labels the controller's Pods and annotates its service
-account for AKS workload identity, and declares the identity as each
-WorkerPool's. Destroying the stage removes the credential, and the reaper
-removes one whose run is gone. Its `launcher_identity` output is the provider,
-issuer, subject and AWS principal the coordinator records in the manifest's
-workers entry. Without `launcher` the controller holds no Azure identity. The
-run Pods hold none either way: the runs' Terraform is provider-free.
+named for the run's owner, to the launchers' identity the azure inputs
+name, for the cluster's OIDC issuer and the controller's service account,
+labels the controller's Pods and annotates its service account for AKS
+workload identity, and declares the identity as each WorkerPool's.
+Destroying the stage removes the credential. Its `launcher_identity` output
+is the provider, issuer, subject and AWS principal the coordinator records
+in the manifest's workers entry. Without `launcher` the controller holds no
+Azure identity. The run Pods hold none either way: the runs' Terraform is
+provider-free.
 
 Every resource carries `ownership.labels` and `io.infraweave.lab.expires-at`
 as tags. Role assignments take no tags; Terraform destroys them with their
@@ -114,8 +114,8 @@ The coordinator sets:
 - `launcher`: the azure inputs' `launcherIdentity` (`id`, `clientId`,
   `principalId`) and the AWS role it federates to, the aws inputs'
   `launcherIdentity.hostRoleArns.azure`, with the audience of the operator
-  application, once the inputs complete every worker pool cloud's launcher,
-  as `docs/testing/bootstrap.md` describes; otherwise none.
+  application, once the inputs complete every worker pool cloud's launcher;
+  otherwise none.
 - Each Managed pool's `account` and `space`: the ID of the account onboarding
   creates, which the controller compares with its management key's account,
   and that account's top space by slug.

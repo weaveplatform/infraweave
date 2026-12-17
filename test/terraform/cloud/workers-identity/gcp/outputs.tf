@@ -52,27 +52,6 @@ output "server_service_account" {
   }
 }
 
-# The service account every GKE worker pool's launchers run as: the
-# subject of the GCP_SERVICE_ACCOUNT identity each GKE pool declares, and
-# workers-identity/aws's gcp_service_accounts.launcher.
-output "launcher_service_account" {
-  value = {
-    email     = google_service_account.launcher.email
-    unique_id = google_service_account.launcher.unique_id
-  }
-}
-
-# The launcherIdentity key of WORKERS_GCP_INPUTS, spelled as the inputs
-# file takes it, which the maintainer pastes unchanged.
-output "launcher_inputs" {
-  value = {
-    launcherIdentity = {
-      serviceAccount = google_service_account.launcher.email
-      uniqueId       = google_service_account.launcher.unique_id
-    }
-  }
-}
-
 # The serverIdentity and serverTrust keys of WORKERS_GCP_INPUTS, spelled as
 # the inputs file takes them, which the maintainer pastes unchanged.
 output "server_inputs" {

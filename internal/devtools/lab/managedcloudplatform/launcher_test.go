@@ -26,8 +26,7 @@ const (
 )
 
 // withLauncherInputs gives each cloud's inputs the keys its
-// workers-identity root's launcher_inputs and server_inputs print that a
-// launcher identity reads, less those drop names as "<cloud> <key>".
+// launcherIdentity and serverTrust keys that a launcher identity reads, less those drop names as "<cloud> <key>".
 func withLauncherInputs(drop ...string) attachmentOption {
 	return func(cloud string, v map[string]any) {
 		switch cloud {

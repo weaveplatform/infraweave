@@ -1336,8 +1336,9 @@ the `workers-identity` root that supplies it; and `launcher-cloud-identity`,
 where a selected capability profile lists it: every `launcherIdentity`
 value, and the `serverTrust` values the launchers read, that each worker
 pool cloud's launchers need from the three clouds' inputs files, each
-missing key named with the `launcher_inputs` output that supplies it. A name in
-`environment.yaml` with no check is a problem.
+missing key named, which the maintainer sets in that cloud's
+`WORKERS_<CLOUD>_INPUTS` secret. A name in `environment.yaml` with no check
+is a problem.
 
 It writes `review.json`, redacted of account identifiers, the test
 organization's login, the GitLab group's path and the parked hook URL,

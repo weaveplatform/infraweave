@@ -236,9 +236,9 @@ func (LauncherCloudIdentity) CheckRun(_ context.Context, run PrerequisiteRun) er
 	}
 	if len(missing) > 0 {
 		slices.Sort(missing)
-		return fmt.Errorf("%w: the launchers' cloud identity: the inputs lack %s; add each cloud's launcherIdentity "+
-			"from `terraform output -json launcher_inputs` of its workers-identity root, and its serverTrust from server_inputs, "+
-			"as docs/testing/bootstrap.md describes", ErrPrerequisite, strings.Join(missing, ", "))
+		return fmt.Errorf("%w: the launchers' cloud identity: the inputs lack %s; the maintainer sets each key in that cloud's run "+
+			"inputs secret, WORKERS_<CLOUD>_INPUTS of the managed-cloud-platform environment",
+			ErrPrerequisite, strings.Join(missing, ", "))
 	}
 	return nil
 }

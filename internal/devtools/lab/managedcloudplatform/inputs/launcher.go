@@ -6,8 +6,8 @@ import (
 )
 
 // LauncherIdentity is the stable identity the launchers of the cloud's
-// worker pools run as, which the cloud's workers-identity root makes and
-// outputs as launcher_inputs. Each cloud fills its own fields; an absent
+// worker pools run as, which the maintainer sets in the cloud's inputs
+// secret. Each cloud fills its own fields; an absent
 // field is empty.
 type LauncherIdentity struct {
 	// RoleName and RoleARN are aws's launcher role, and HostRoleARNs the

@@ -24,7 +24,7 @@ const (
 	launcherNotAField = " is not a field of launcherIdentity"
 )
 
-// launcherKeys are each cloud's launcher_inputs output, as JSON values.
+// launcherKeys are each cloud's launcherIdentity key, as JSON values.
 func launcherKeys() map[string]map[string]any {
 	return map[string]map[string]any{
 		inputs.CloudAWS: {"launcherIdentity": map[string]any{
@@ -71,7 +71,7 @@ func launcherClouds(t *testing.T, drop ...string) inputs.Clouds {
 }
 
 func TestUnitLauncherIdentityInputsAreValidatedForForm(t *testing.T) {
-	t.Run("each cloud's launcher_inputs are read", func(t *testing.T) {
+	t.Run("each cloud's launcherIdentity is read", func(t *testing.T) {
 		got := launcherClouds(t)
 		want := map[string]inputs.LauncherIdentity{
 			inputs.CloudAWS: {

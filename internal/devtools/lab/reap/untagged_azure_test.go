@@ -60,7 +60,7 @@ func azureCloud(owner, identity string, st *azureState) *cloudFake {
 				"id": resourceID, "type": "Microsoft.ManagedIdentity/userAssignedIdentities", "location": "uksouth",
 				"tags": map[string]string{journal.OwnerLabel: owner},
 			}}), true
-		case strings.HasPrefix(argv, "group list"), strings.HasPrefix(argv, "identity federated-credential list"):
+		case strings.HasPrefix(argv, "group list"):
 			return "[]", true
 		case strings.HasPrefix(argv, "account get-access-token --resource-type ms-graph"):
 			return `{"accessToken":"graph-token"}`, true

@@ -223,7 +223,7 @@ variable "coverage" {
 }
 
 variable "launcher" {
-  description = "Supplied by the lab coordinator from the inputs file: workers-identity/aws's launcher role, which the launchers run as, and the account's web identity issuer, which the pools declare. Null deploys launchers with no cloud identity."
+  description = "Supplied by the lab coordinator from the inputs file: the launcher role the aws inputs name, which the launchers run as, and the account's web identity issuer, which the pools declare. Null deploys launchers with no cloud identity."
   type = object({
     role_arn            = string
     web_identity_issuer = string

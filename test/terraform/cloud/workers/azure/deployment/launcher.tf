@@ -1,13 +1,12 @@
-# The launchers run as workers-identity/azure's launcher identity: a
+# The launchers run as the launcher identity the azure inputs name: a
 # federated identity credential on it, named for the run's owner, trusts
 # the cluster's OIDC issuer for the controller's service account, which
 # AKS's workload identity webhook gives the identity's token through the
 # client-id annotation and the Pod label. The launchers assume their AWS
-# role, workers-identity/aws's azure_role_arns.launcher, with that
+# role, the aws inputs' launcherIdentity.hostRoleArns.azure, with that
 # identity's token for the operator application, and every pool
 # declares the identity as an AZURE_MANAGED_IDENTITY of the tenant's v2.0
-# issuer. The run's teardown deletes the credential; the reaper deletes
-# one whose run is gone.
+# issuer. The run's teardown deletes the credential.
 
 locals {
   controller_service_account = trimsuffix(substr("${var.installation.release_name}-worker-controller", 0, 63), "-")

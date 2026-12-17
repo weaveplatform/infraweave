@@ -89,7 +89,6 @@ func TestUnitLabResourcesListsTaggedGroupsAndResources(t *testing.T) {
 	other := "iw-lab-fedcba9876543210"
 	p, rec := reaper(
 		t,
-		rule("az", 0, `[{"name":"`+other+`"},{"name":"github-x"}]`, "", "identity", "federated-credential", "list"),
 		rule(
 			"az",
 			0,
@@ -119,7 +118,6 @@ func TestUnitLabResourcesListsTaggedGroupsAndResources(t *testing.T) {
 	want := []provider.Resource{
 		{Kind: "resources:group", ID: groupID("iw-nodes"), Scope: "uksouth", Owner: reapOwner, WorkflowRun: "42"},
 		{Kind: "microsoft.network/virtualnetworks", ID: arm("Microsoft.Network/virtualNetworks/v"), Scope: "uksouth", Owner: other, ExpiresAt: "2026-12-08T12:00:00Z"},
-		{Kind: azure.KindLauncherCredential, ID: launcherCredential(other), Scope: "global", Owner: other},
 	}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("LabResources = %+v, %v; want %+v", got, err, want)
@@ -128,9 +126,6 @@ func TestUnitLabResourcesListsTaggedGroupsAndResources(t *testing.T) {
 	wantCommands := []string{
 		az("group list --subscription " + subscription + " --query " + query + " --output json"),
 		az("resource list --subscription " + subscription + " --query " + query + " --output json"),
-		az(
-			"identity federated-credential list --identity-name infraweave-lab-launcher --resource-group infraweave-workers-ci-rg --subscription " + subscription + " --output json",
-		),
 	}
 	if !slices.Equal(rec.Commands(), wantCommands) {
 		t.Errorf("commands = %q, want %q", rec.Commands(), wantCommands)
@@ -163,7 +158,7 @@ func TestUnitDeletionOrderIsTheFixedOrderOfEveryKind(t *testing.T) {
 		"microsoft.operationalinsights/workspaces", "microsoft.dbforpostgresql/flexibleservers", "microsoft.keyvault/vaults", "microsoft.storage/storageaccounts",
 		"microsoft.network/privatednszones/virtualnetworklinks", "microsoft.network/privatednszones",
 		"microsoft.network/natgateways", "microsoft.network/publicipaddresses", "microsoft.network/virtualnetworks",
-		"microsoft.managedidentity/userassignedidentities", "microsoft.managedidentity/userassignedidentities/federatedidentitycredentials", "network:dns-record",
+		"microsoft.managedidentity/userassignedidentities", "network:dns-record",
 	}
 	got := p.DeletionOrder()
 	if !slices.Equal(got, want) {
@@ -748,8 +743,6 @@ func TestUnitTheReaperDeletesAnOrphanedRunsRelyingPartiesInTheRunGroup(t *testin
 			return []providertest.Rule{rule("az", 0, "[]", "", "group list")}
 		case strings.HasPrefix(args, "network dns record-set list"):
 			return []providertest.Rule{rule("az", 0, "[]", "", "record-set list")}
-		case strings.HasPrefix(args, "identity federated-credential list"):
-			return []providertest.Rule{rule("az", 0, "[]", "", "federated-credential list")}
 		case strings.HasPrefix(args, "storage container-rm list"):
 			return []providertest.Rule{rule("az", 0, assignmentsJSON(container("token"), container("worker-azure")), "", "container-rm list")}
 		case strings.HasPrefix(args, "role assignment list"):

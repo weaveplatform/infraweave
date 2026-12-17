@@ -11,7 +11,7 @@ committed roots, and feed their secrets. The one-time roots under
 | `state/aws` | the state bucket every other root keeps its state in, and each cloud run's state under `runs/`; applied first by hand, then by `bootstrap` | every root's backend |
 | `landing-zone/<cloud>` | the dedicated AWS account in the Organization, Azure subscription or Google project | every other root's account input |
 | `dns/<cloud>` | the DNS zones under `infraweave-lab.weaveplatform.run` | the cloud deployments' zone inputs |
-| `workers-identity/<cloud>` | the CI identity the `managed-cloud-platform` environment federates to, the hosting environment's server identity, the worker pool cloud's launcher identity and, on AWS, the run-state role | the `WORKERS_*` secrets |
+| `workers-identity/<cloud>` | the CI identity the `managed-cloud-platform` environment federates to and, on AWS, the run-state role | the `WORKERS_*` secrets |
 | `reaper-identity/<cloud>` | the reaper's identity, which reads the dedicated account's inventory and deletes only owner-tagged resources, and on AWS assumes the run-state role | the `REAPER_*` secrets of `cloud-cleanup` |
 | `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `object-storage-drivers` |
 | `kek/<cloud>` | the KEK and signing keys, and the CI identity the `key-encryption-keys` environment federates to, with rights on those keys alone | the `key-encryption-keys` environment's `INFRAWEAVE_TEST_*` secrets and `KEK_AWS_ROLE`, `KEK_AWS_REGION`, `KEK_AZURE_CLIENT_ID`, `KEK_AZURE_TENANT_ID`, `KEK_AZURE_SUBSCRIPTION_ID`, `KEK_GCP_WORKLOAD_IDENTITY_PROVIDER` and `KEK_GCP_SERVICE_ACCOUNT` |
@@ -317,47 +317,36 @@ and change no key; the new secrets are `KEK_AWS_ROLE`,
 `KEK_AZURE_SUBSCRIPTION_ID`, `KEK_GCP_WORKLOAD_IDENTITY_PROVIDER` and
 `KEK_GCP_SERVICE_ACCOUNT`, beside the `INFRAWEAVE_TEST_*` ones.
 
-Each hosting environment's server, and each worker pool cloud's
-launchers, run as a stable identity the other two clouds trust, so the
-`workers-identity` roots apply in a fixed order, each pass with the
-previous passes' outputs in its `terraform.tfvars`, as the cloud roots'
-README lists for
-[server identities](../../test/terraform/cloud/README.md#server-identities)
-and [launcher identities](../../test/terraform/cloud/README.md#launcher-identities):
+Each hosting environment's server runs as a stable identity the other two
+clouds trust, so the `workers-identity` roots apply in a fixed order, each
+pass with the previous passes' outputs in its `terraform.tfvars`, as
+[the cloud roots' README](../../test/terraform/cloud/README.md#server-identities)
+lists:
 
 1. `workers-identity/aws`, which creates the server role
-   `iw-workers-server` and the launcher role `iw-workers-launcher`
-   and turns on the account's outbound identity federation;
-   `web_identity_issuer` and `server_role` are the next passes' inputs.
+   `iw-workers-server` and turns on the account's outbound identity
+   federation; `web_identity_issuer` and `server_role` are the next passes'
+   inputs.
 2. `workers-identity/azure`, signed in as a tenant administrator, because
    it assigns the server identity and the operator application's service
    principal Microsoft Graph's `Application.ReadWrite.OwnedBy`, which needs
    admin consent. It creates the server identity and the Entra operator
    application, single tenant and issuing v2.0 access tokens, whose object
-   ID and client ID `operator_application` outputs for the next passes,
-   and the launchers' identity `infraweave-lab-launcher`, whose
-   `launcher_identity` is step 4's input. With `aws_web_identity_issuer`
-   and `aws_roles = { server = ... }` set, it adds the federated
-   credentials for the aws server role.
+   ID and client ID `operator_application` outputs for the next passes.
+   With `aws_web_identity_issuer` and `aws_roles = { server = ... }` set,
+   it adds the federated credentials for the aws server role.
 3. `workers-identity/gcp`, with both issuers, both server principals and
    `azure_operator_application_client_id`, the operator application's
    client ID, adds the `infraweave-lab-servers` pool and its `aws-server`
-   and `azure-server` providers. It always creates the launchers' service
-   account `infraweave-lab-launcher`, whose `launcher_service_account` is
-   step 4's input.
+   and `azure-server` providers.
 4. `workers-identity/aws` again, with `azure_tenant_id`,
    `azure_application_client_id`, the operator application's client ID,
-   `azure_managed_identities = { server = ..., launcher =
-   <launcher_identity.principal_id> }`, `gcp_service_accounts = { server =
-   ..., launcher = <launcher_service_account.unique_id> }` and
-   `gcp_server_provider`, adds the `infraweave-azure-server`,
-   `infraweave-gcp-server`, `infraweave-azure-launcher` and
-   `infraweave-gcp-launcher` roles and the server role's token audience
-   for Google.
+   `azure_managed_identities`, `gcp_service_accounts` and
+   `gcp_server_provider`, adds the `infraweave-azure-server` and
+   `infraweave-gcp-server` roles and the server role's token audience for
+   Google.
 5. `reaper-identity/aws`, with `server_role_arn`, lets the reaper delete a
    dead run's inline policy on the server role.
-6. `reaper-identity/azure`, with `launcher_identity_id`, lets the reaper
-   delete a dead run's federated credential on the launchers' identity.
 
 Before step 3, read back that the operator application step 2 created
 issues v2.0 tokens, since the `azure-server` provider trusts the tenant's
@@ -371,15 +360,7 @@ prints `2`. After each pass, `terraform output -json server_inputs` is
 that cloud's `serverIdentity` and `serverTrust`, which the maintainer adds
 unchanged to its `WORKERS_<CLOUD>_INPUTS` file. A run whose hosting
 environment lacks one fails preflight's `server-cloud-trust`, naming the
-missing input. Likewise `terraform output -json launcher_inputs` is
-that cloud's `launcherIdentity`, which goes unchanged into the same file;
-the aws one also holds `hostRoleArns`, the two roles step 4 adds, so it is
-read after step 4. A run with a worker pool cloud whose `launcherIdentity`,
-or the `serverTrust` keys its launcher reads, is incomplete fails
-preflight's `launcher-cloud-identity`, naming the missing input. Each
-file is set again with `gh secret set WORKERS_<CLOUD>_INPUTS --env
-managed-cloud-platform < inputs.json`: the secrets are `manual:`, so the
-bootstrap never writes them.
+missing input.
 
 `reaper-identity/azure` follows `dns/azure` and `workers-identity/azure`
 and needs the `cloud-cleanup` environment. Its `terraform.tfvars` takes
@@ -387,12 +368,10 @@ and needs the `cloud-cleanup` environment. Its `terraform.tfvars` takes
 `resource_group_name` and `platform_resource_group_name`;
 `lab_dns_zone_id`, the resource ID of `dns/azure`'s zone
 (`az network dns zone show -g <resource group> -n <zone> --query id -o tsv`
-with `dns/azure`'s `dns_zone`); `workers_resource_group_name` and
+with `dns/azure`'s `dns_zone`); and `workers_resource_group_name` and
 `workers_location`, `workers-identity/azure`'s `resource_group_name` and
-`location`; and, once `workers-identity/azure` has made the launchers'
-identity, `launcher_identity_id`, that root's `launcher_identity.id`. The
-maintainer applies it signed in to the subscription as an Owner, since it
-creates role definitions and assignments:
+`location`. The maintainer applies it signed in to the subscription as an
+Owner, since it creates role definitions and assignments:
 
 ```sh
 infraweave-lab bootstrap reaper-identity/azure --directory ~/infraweave-lab-bootstrap/reaper-identity-azure
@@ -401,9 +380,8 @@ az role assignment list --assignee <REAPER_AZURE_CLIENT_ID> --all --query '[].{r
 ```
 
 The last command lists `Reader` at the subscription, the delete role at
-each run resource group, the record role at the zone and, given
-`launcher_identity_id`, the launcher credential role at that identity, and
-nothing else.
+each run resource group and the record role at the zone, and nothing
+else.
 
 `reaper-identity/gcp` follows `dns/gcp`, `workers-identity/gcp`,
 `objectstore/gcp` and `kek/gcp`. Its `terraform.tfvars` takes

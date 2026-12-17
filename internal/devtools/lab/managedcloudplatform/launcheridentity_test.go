@@ -11,8 +11,8 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
-// launcherInputs are made-up launcher_inputs outputs of the three clouds'
-// workers-identity roots, as each inputs file takes them.
+// launcherInputs are made-up launcherIdentity keys of the three clouds'
+// inputs files.
 func launcherInputs() map[string]map[string]any {
 	return map[string]map[string]any{
 		"aws": {"launcherIdentity": map[string]any{
@@ -61,7 +61,7 @@ func TestUnitLauncherIdentityPreflightNamesTheMissingInput(t *testing.T) {
 	for _, want := range []string{
 		"aws: launcherIdentity.roleArn", "aws: launcherIdentity.hostRoleArns.azure", "aws: serverTrust.webIdentityIssuer",
 		"azure: launcherIdentity.principalId", "azure: serverTrust.operatorApplicationClientId", "gcp: launcherIdentity.uniqueId",
-		"terraform output -json launcher_inputs", "workers-identity", "docs/testing/bootstrap.md",
+		"the maintainer sets each key in that cloud's run inputs secret, WORKERS_<CLOUD>_INPUTS of the managed-cloud-platform environment",
 	} {
 		if rv.Passed || !strings.Contains(got, want) {
 			t.Errorf("no launcher inputs: launcher-cloud-identity = %q, passed %t; want it naming %q", got, rv.Passed, want)
