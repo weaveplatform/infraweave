@@ -33,17 +33,28 @@ a gap deletes its row, under the done rule in
 | Cloud cleanup without a human | reaper every two hours; budget alerts (50 USD a month on each cloud, 15 USD a day on aws) | the `budget-alerts/<cloud>` roots; `infraweave-lab reap` decides, tears down and deletes directly on aws, azure and gcp, and `cloud-resource-reaper.yml` runs it at minute 17 of every second hour | SAFETY-04 (#1203) to SAFETY-08 (#1222) |
 | Next-PostgreSQL, stress and upstream release index runs | catalogue rows not settled (owner decision 12) | jobs `postgres-next` and `stress` of `nightly.yml`; `vendors-upstream.yml` | a later ticket |
 
-## Names today and their targets
+## The vocabulary guard
 
-The pages under `docs/testing/` and the code still use these names. Each
-ticket deletes its rows when it lands; TAXONOMY-12 (#1230) deletes this
-section.
-`make docs-check` holds the files outside its pending list to this
-vocabulary (`internal/devtools/docscheck/vocabulary.go`).
+`make docs-check` holds two places to the [glossary](../../GLOSSARY.md#testing)'s
+test vocabulary (`internal/devtools/docscheck/vocabulary.go`):
 
-| Today | Target | Renamed by |
-|---|---|---|
-| cloud ID `google` | `gcp` | CLOUD-27a (#1184) (Terraform root directories, state keys, secrets), CLOUD-27b (#1226) (identifiers inside the Terraform roots and modules, the product worker module and its `provider` value) | <!-- vocabulary:allow -->
+- **The taxonomy's documents and tags.** The prose of `docs/testing`,
+  of `docs/implementation`'s definition of done and FIPS CI budgets, of
+  decision 0016 and of the glossary's Testing section, and the gherkin
+  feature tags of `test/acceptance/features`.
+- **The product surface.** `api/src`, `cmd`, `internal` outside
+  `internal/devtools`, `pkg`, `deploy/helm`, `test/acceptance` and
+  `test/fixtures/federation`, read line by line: there the cloud ID is
+  `gcp`.
+
+It does not read `infraweave-lab`'s Go code, `test/lab`, `test/terraform`,
+the workflows and actions, the Makefile or the test diagrams. The words
+the vocabulary retires that are left there are other systems' strings or
+`infraweave-lab`'s own behaviour, such as an HCL address, a JSON field or a step
+id, which a rename would break. A document quotes such a string through a
+quoted-code form of `vocabulary.go`, and a markdown line that names a
+retired word on purpose ends in `<!-- vocabulary:allow -->`; a form or a
+marker that allows nothing is itself a finding.
 
 ## Test dependency kinds
 
@@ -97,9 +108,6 @@ signer tests are `TestE2E` go test functions, run on
 `TestE2EAzureBlobCloud` and the `TestE2E…Live` KEK and signer tests.
 
 ## Platform capability profiles
-
-The [Names today and their targets](#names-today-and-their-targets) table
-maps the entry points below to the target names.
 
 | Hosting environment | Platform capability profile | Provisioned test infrastructure | Run trigger cadence | Page | Entry point |
 |---|---|---|---|---|---|

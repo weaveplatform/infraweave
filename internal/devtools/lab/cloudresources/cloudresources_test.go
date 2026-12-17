@@ -72,7 +72,7 @@ func drivers() capabilityprofile.Definition {
 // secrets are the values of the object-storage-drivers environment the
 // fixture's variables hold.
 var secrets = []string{
-	"OBJECTSTORE_AWS_BUCKET=lab-bucket-000000000000",
+	"OBJECTSTORE_AWS_BUCKET=fixture-bucket-000000000000",
 	"OBJECTSTORE_AWS_REGION=eu-west-1",
 	"OBJECTSTORE_AWS_WRITER_ROLE=arn:aws:iam::000000000000:role/objectstore-writer",
 	"OBJECTSTORE_AWS_DELETER_ROLE=arn:aws:iam::000000000000:role/objectstore-deleter",
@@ -205,7 +205,7 @@ func TestUnitEachIdentityRunsEveryPackageInOrder(t *testing.T) {
 			t.Errorf("%s runs %s in %s", id, s.Path, s.Dir)
 		}
 		for key, want := range map[string]string{
-			"GOWORK": "off", "INFRAWEAVE_TEST_S3_BUCKET": "lab-bucket-000000000000", "INFRAWEAVE_TEST_S3_REGION": "eu-west-1",
+			"GOWORK": "off", "INFRAWEAVE_TEST_S3_BUCKET": "fixture-bucket-000000000000", "INFRAWEAVE_TEST_S3_REGION": "eu-west-1",
 			"AWS_ROLE_SESSION_NAME": "infraweave-lab-" + id, "AWS_REGION": "eu-west-1",
 		} {
 			if v, _ := env(s, key); v != want {
@@ -332,11 +332,11 @@ func TestUnitAmbientCloudCredentialsNeverReachTheTests(t *testing.T) {
 	}
 }
 
-// Each identity's log and the lab's output carry the variables' names in
+// Each identity's log and infraweave-lab's output carry the variables' names in
 // place of their values, even a value split across two writes.
 func TestUnitTheLogsNameTheVariablesAndNeverTheirValues(t *testing.T) {
 	c := &commands{answer: func(_ command.Spec, out io.Writer) int {
-		_, _ = io.WriteString(out, "PUT s3://lab-bucket-")
+		_, _ = io.WriteString(out, "PUT s3://fixture-bucket-")
 		_, _ = io.WriteString(out, "000000000000/key as arn:aws:iam::000000000000:role/objectstore-writer in eu-west-1\nno newline")
 		return 0
 	}}

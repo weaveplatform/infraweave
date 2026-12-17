@@ -51,24 +51,25 @@ func newControls(t tools) *cobra.Command {
 			"reach the other's resources, and cleanup removes each owner alone. It prints the\n" +
 			"help of its subcommands: kubernetes proves local-k3s-cluster, and\n" +
 			"managed-cloud-platform proves the managed cloud platform on the fake provider.",
-		Example: "  infraweave-lab controls kubernetes --directory /tmp/lab-controls\n" +
+		Example: "  infraweave-lab controls kubernetes --directory /tmp/infraweave-lab-controls\n" +
 			"  infraweave-lab controls managed-cloud-platform --directory /tmp/cloud-controls",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	kubernetes := &cobra.Command{
 		Use:   "kubernetes",
-		Short: "Prove the kubernetes suite's cluster ownership and readiness controls",
-		Long: "kubernetes provisions two owners' deployments of the kubernetes suite on\n" +
-			"local-k3s-cluster into a new or empty --directory and requires: both verify; a manifest\n" +
-			"naming the other owner fails attachment; a cleanup journal naming the other owner\n" +
+		Short: "Prove local-k3s-cluster's cluster ownership and readiness controls",
+		Long: "kubernetes provisions two owners' deployments of the kubernetes-worker-execution\n" +
+			"capability profile on local-k3s-cluster into a new or empty --directory and\n" +
+			"requires: both verify; a manifest naming the other owner fails attachment; a\n" +
+			"cleanup journal naming the other owner\n" +
 			"is refused before anything is destroyed; a paused cluster fails verify and,\n" +
 			"resumed, the same cluster verifies again; and destroying the first owner, then\n" +
 			"cleaning it again, verifies absence while the second still verifies. It destroys\n" +
 			"both owners on every exit path, writes controls.json, prints it, and fails naming\n" +
 			"the first control that fails.\n\n" +
 			"verify reads one deployment; controls kubernetes provisions and destroys two.",
-		Example: "  infraweave-lab controls kubernetes --directory /tmp/lab-controls",
+		Example: "  infraweave-lab controls kubernetes --directory /tmp/infraweave-lab-controls",
 		Args:    cobra.NoArgs,
 		RunE:    func(cmd *cobra.Command, _ []string) error { return t.controlsRun(cmd, "kubernetes-worker-execution") },
 	}
@@ -171,7 +172,13 @@ func (t tools) controlsRun(cmd *cobra.Command, name string) error {
 		return fmt.Errorf("%w: %w", ErrDeployment, err)
 	}
 	if s.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureLocalK3sCluster {
-		return fmt.Errorf("%w: suite %s is on %s, and controls prove %s", ErrDeployment, s.ID(), s.ProvisionedTestInfrastructure, capabilityprofile.InfrastructureLocalK3sCluster)
+		return fmt.Errorf(
+			"%w: capability profile %s is on %s, and controls prove %s",
+			ErrDeployment,
+			s.ID(),
+			s.ProvisionedTestInfrastructure,
+			capabilityprofile.InfrastructureLocalK3sCluster,
+		)
 	}
 	root, err := repositoryRoot(t.dir)
 	if err != nil {

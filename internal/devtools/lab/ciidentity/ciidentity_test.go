@@ -42,11 +42,11 @@ func endpoint(t *testing.T, status int, body string) (*httptest.Server, *[]strin
 func TestUnitTokenIsFetchedForTheAudienceWithTheRequestToken(t *testing.T) {
 	s, audiences := endpoint(t, http.StatusOK, `{"count":1,"value":"minted-for-AUDIENCE"}`)
 	src := ciidentity.Source{URL: s.URL + "/token?api-version=2.0", RequestToken: requestToken}
-	got, err := src.Token(t.Context(), "api://Lab Exchange&x")
-	if err != nil || got != "minted-for-api://Lab Exchange&x" {
+	got, err := src.Token(t.Context(), "api://Federation Exchange&x")
+	if err != nil || got != "minted-for-api://Federation Exchange&x" {
 		t.Fatalf("Token = %q, %v", got, err)
 	}
-	if len(*audiences) != 1 || (*audiences)[0] != "api://Lab Exchange&x" {
+	if len(*audiences) != 1 || (*audiences)[0] != "api://Federation Exchange&x" {
 		t.Errorf("audiences = %q", *audiences)
 	}
 	src.Client = s.Client()

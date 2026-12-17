@@ -1,6 +1,6 @@
 // Package plan is infraweave-lab plan: it reads a change and prints the
-// one plan that CI and developers run from, the pull-request parallel job
-// partitions of the product gherkin feature scenarios, the runner-local
+// one plan that CI and developers run from, the pull-request
+// parallel job partitions of the product gherkin feature scenarios, the runner-local
 // capability profiles and images the change selects, whether the FIPS
 // shards run, which Go jobs run and whether the workflow lint runs, each
 // with its reasons, or everything with the rule that forced it. The Go
@@ -56,13 +56,13 @@
 // change adds or deletes, both sides of a rename included. The features'
 // test binary is the one package whose recorded reads select anything
 // beyond the Go tests. A change to the local testcontainers
-// infrastructure's package, or a package it links, selects every parallel
-// job partition too, since the capability profile placed in them runs on
+// infrastructure's package, or a package it links, selects every
+// parallel job partition too, since the capability profile placed in them runs on
 // it.
 //
 // A capability profile is selected only when its provisioned test
-// infrastructure runs on the runner, and then, when it runs gherkin feature
-// scenarios, for every change that selects every parallel job partition,
+// infrastructure runs on the runner, and then, when it runs
+// gherkin feature scenarios, for every change that selects every parallel job partition,
 // for a changed feature file one of whose gherkin feature scenarios it
 // runs, and, when it is placed in the parallel job partitions, for each
 // selected one. Any capability profile is also selected when a root it
@@ -104,7 +104,7 @@
 // a package's directory or one a package of the tree read, as the read map
 // records;
 // the build for a package's source; the lint for a Go file, the depguard
-// fixtures, a lab root or the pinned linter version or its
+// fixtures, a provisioned test infrastructure root or the pinned linter version or its
 // configuration. The workflow lint runs for
 // a change under .github/workflows or .github/actions. The reference check
 // (make verify-reference) runs for a change to a reference, a spec it
@@ -162,7 +162,7 @@
 // internal/devtools/image for the bake file's targets and their names,
 // and internal/devtools/image/runnerimage for the runner kinds and the
 // candidates of versions.json;
-// test/lab/capabilityprofile for the capability profiles and parallel job
-// partitions; the gherkin parser and Cucumber tag expressions to place
+// test/lab/capabilityprofile for the capability profiles and
+// parallel job partitions; the gherkin parser and Cucumber tag expressions to place
 // gherkin feature scenarios and match capability profiles' tags.
 package plan

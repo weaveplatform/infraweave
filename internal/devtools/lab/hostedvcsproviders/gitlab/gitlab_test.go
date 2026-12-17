@@ -23,7 +23,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/hostedvcsproviderstest"
 )
 
-// fake is the GitLab container's API for the lab group. A delete marks
+// fake is the GitLab container's API for the root's group. A delete marks
 // a project for deletion, into the Store's bin, and renames it, so its
 // path no longer answers; a delete of a marked project, by its id, with
 // permanently_remove and the renamed path as full_path, removes it for
@@ -56,7 +56,7 @@ func (f *fake) id(name string) int {
 	return len(f.ids)
 }
 
-// named is the project an id or a path in the lab group names, and
+// named is the project an id or a path in the root's group names, and
 // whether it was named by its id.
 func (f *fake) named(r *http.Request) (string, bool) {
 	ref := strings.TrimPrefix(r.URL.Path, "/api/v4/projects/")
@@ -134,7 +134,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) { f.router.Serv
 func TestUnitGitLabPassesTheProviderContract(t *testing.T) {
 	hostedvcsproviderstest.Run(t, hostedvcsproviderstest.Contract{
 		New: func(api string) hostedvcsproviders.Provider {
-			return gitlab.Provider{Host: api, Image: "gitlab/gitlab-ce:lab"}
+			return gitlab.Provider{Host: api, Image: "gitlab/gitlab-ce:pinned"}
 		},
 		API: func() hostedvcsproviderstest.API { return newFake() },
 		Env: func(string) map[string]string { return map[string]string{} },
@@ -353,7 +353,7 @@ func TestUnitGitLabNamesItsContainerForTheTests(t *testing.T) {
 	server := httptest.NewServer(newFake())
 	t.Cleanup(server.Close)
 	h := host(t, server, &docker{})
-	env, err := gitlab.Provider{}.TestEnv(h, map[string]string{"namespace": "lab", "repository": "a", "other": "b", "host": "https://gitlab.example", "token": "t"})
+	env, err := gitlab.Provider{}.TestEnv(h, map[string]string{"namespace": "group", "repository": "a", "other": "b", "host": "https://gitlab.example", "token": "t"})
 	if err != nil || env[hostedvcsproviders.EnvTestContainer] != "iw-lab-gitlab-gitlab" {
 		t.Fatalf("environment %v, %v", env, err)
 	}

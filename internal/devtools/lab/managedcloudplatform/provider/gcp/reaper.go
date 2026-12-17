@@ -22,12 +22,12 @@ var (
 	// whose ID is not of its kind in the project, or that no owner mark or
 	// owner-derived name ties to the owner.
 	ErrRefused = errors.New("the resource is refused")
-	// ErrNotDeleted is returned when a deletion Google completes
+	// ErrNotDeleted is returned when a deletion Google Cloud completes
 	// asynchronously has not finished when the bound ends.
 	ErrNotDeleted = errors.New("the resource is not yet deleted")
 )
 
-// PollInterval is the wait between two readbacks of a deletion Google
+// PollInterval is the wait between two readbacks of a deletion Google Cloud
 // completes asynchronously, when Provider.PollInterval names none.
 const PollInterval = 15 * time.Second
 
@@ -44,7 +44,7 @@ const (
 	workersPrefix = "iw-workers-"
 	// federationPrefix starts the workload identity pool and the service
 	// account IDs of the relying-party root, followed by the owner's short
-	// ID: Google labels neither.
+	// ID: Google Cloud labels neither.
 	federationPrefix = "iwfed-"
 	// platformPrefix and platformRole name the hosting root's network and
 	// custom role, which carry the first eight digits of the owner's short
@@ -217,7 +217,7 @@ func buildRemovers() map[string]remover {
 	return m
 }
 
-// netRemover deletes a network, a subnetwork or a router, kinds Google
+// netRemover deletes a network, a subnetwork or a router, kinds Google Cloud
 // cannot label: only a name derived from the owner ties one to it.
 func netRemover(scope, collection string, cmd []string, flag string, permissions []string) remover {
 	layout := []string{scope, collection}
@@ -345,7 +345,7 @@ func (p *Provider) until(ctx context.Context, describe []string) error {
 
 // Delete removes r when its kind is in the deletion order, its ID names a
 // resource of that kind in the project and r.Owner is a valid owner. A kind
-// Google cannot label is deleted only by a name derived from the owner or
+// Google Cloud cannot label is deleted only by a name derived from the owner or
 // by the owner's mark.
 func (p *Provider) Delete(ctx context.Context, ids provider.Identifiers, r provider.Resource) error {
 	rm, ok := removers[r.Kind]
@@ -464,7 +464,7 @@ func poolOf(id, project string) (string, bool) {
 func federationPool(owner string) string { return federationPrefix + journal.ShortID(owner) }
 
 // removePool deletes the relying-party root's workload identity pool of
-// the owner, which takes its providers with it. Google keeps a deleted
+// the owner, which takes its providers with it. Google Cloud keeps a deleted
 // pool for 30 days, in which a list no longer shows it.
 func removePool(ctx context.Context, p *Provider, t target) error {
 	pool, ok := poolOf(t.ID, t.project)
@@ -483,9 +483,9 @@ func (p *Provider) readInto(ctx context.Context, v any, args ...string) (bool, e
 	return found, nil
 }
 
-// LabResources are the resources labelled with any owner in the lab project
+// LabResources are the resources labelled with any owner in the main project
 // and the federation project, except Cloud KMS keys and key rings, and then
-// the kinds Google cannot label: networks, subnetworks and routers, a
+// the kinds Google Cloud cannot label: networks, subnetworks and routers, a
 // workload identity pool, a service account, the hosting root's custom
 // role, the service networking connection of a network and the records of
 // the test DNS zone; of those, the federation project holds only pools and
@@ -542,8 +542,8 @@ func derived(name string) bool {
 	return strings.HasPrefix(name, workersPrefix) || strings.HasPrefix(name, platformPrefix)
 }
 
-// unlabelled lists the kinds Google cannot label and attributes them to the
-// known owners: every kind in the lab project, and the pools and service
+// unlabelled lists the kinds Google Cloud cannot label and attributes them to the
+// known owners: every kind in the main project, and the pools and service
 // accounts in the federation project.
 func (p *Provider) unlabelled(ctx context.Context, ids provider.Identifiers, known []string) ([]provider.Resource, error) {
 	project := ids[ProjectIDKey]
@@ -623,9 +623,9 @@ func (p *Provider) unlabelled(ctx context.Context, ids provider.Identifiers, kno
 }
 
 // pools lists the relying-party root's workload identity pools, which
-// Google cannot label: a pool named iwfed-<short ID> of a known owner is
+// Google Cloud cannot label: a pool named iwfed-<short ID> of a known owner is
 // that owner's, and one of no known owner is listed without an owner. A
-// deleted pool, which Google keeps for 30 days, is not listed.
+// deleted pool, which Google Cloud keeps for 30 days, is not listed.
 func (p *Provider) pools(ctx context.Context, project string, known []string) ([]provider.Resource, error) {
 	var pools []struct{ Name, State string }
 	if err := p.gcloud(ctx, &pools, "iam", "workload-identity-pools", "list", "--location", "global", "--project", project); err != nil {
@@ -650,7 +650,7 @@ func (p *Provider) pools(ctx context.Context, project string, known []string) ([
 	return out, nil
 }
 
-// marked lists the lab project's service accounts, custom roles and records
+// marked lists the main project's service accounts, custom roles and records
 // an owner's mark or derived name ties to a known owner.
 func (p *Provider) marked(ctx context.Context, ids provider.Identifiers, known []string) ([]provider.Resource, error) {
 	project := ids[ProjectIDKey]

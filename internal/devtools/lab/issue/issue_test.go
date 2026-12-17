@@ -65,7 +65,7 @@ func TestUnitTheBodyNamesEachFailedPhase(t *testing.T) {
 		CapabilityProfile: "local-machine/vcs-provider-integration", VersionControlProvider: "github", Revision: "abc",
 		Phases: []journal.Phase{
 			{Name: "source", Passed: true},
-			{Name: "webhooks", Error: "the scenario failed\nstack"},
+			{Name: "webhooks", Error: "the step failed\nstack"},
 			{Name: "feedback", Error: strings.Repeat("x", 400)},
 		},
 		CleanupError: "the run's resources remain: infraweave-lab-1-run",
@@ -73,7 +73,7 @@ func TestUnitTheBodyNamesEachFailedPhase(t *testing.T) {
 	body := issue.Body(r, nil, getenv)
 	for _, want := range []string{
 		"The local-machine/vcs-provider-integration run on github failed at abc: https://github.com/o/r/actions/runs/9",
-		"- `webhooks`: the scenario failed\n", strings.Repeat("x", 300) + "...", "The cleanup failed too", "infraweave-lab-1-run",
+		"- `webhooks`: the step failed\n", strings.Repeat("x", 300) + "...", "The cleanup failed too", "infraweave-lab-1-run",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the body lacks %q:\n%s", want, body)

@@ -165,7 +165,7 @@ func TestUnitRecordWritesTheReceiptAndTheRevision(t *testing.T) {
 		t.Errorf("revision %s: %v", raw, err)
 	}
 	if _, err := gate(t, root, nil, "record", "--shard", "core", "--status", "success", "--started", started, "--directory", dir); !errors.Is(err, fipsgate.ErrGate) {
-		t.Errorf("a passing partition without its report: %v", err)
+		t.Errorf("a passing parallel job partition without its report: %v", err)
 	}
 	if _, err := gate(t, root, nil, "record", "--shard", "unit", "--directory", dir); !errors.Is(err, fipsgate.ErrGate) {
 		t.Errorf("without --status and --started: %v", err)

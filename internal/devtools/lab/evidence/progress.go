@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Progress prints a suite run's timestamped lifecycle lines and GitHub
+// Progress prints a capability profile run's timestamped lifecycle lines and GitHub
 // Actions log groups, each scrubbed, so that a value, a private key or an
 // account identifier never reaches the job log. Lines name steps, stages,
 // durations and counts. It is safe for concurrent use.
@@ -20,8 +20,8 @@ type Progress struct {
 	redactor *Redactor
 }
 
-// NewProgress prints to out, timing every line from now; the lab passes
-// standard error. r may change until the first line.
+// NewProgress prints to out, timing every line from now; infraweave-lab
+// passes standard error. r may change until the first line.
 func NewProgress(out io.Writer, r *Redactor) *Progress {
 	return &Progress{out: out, started: time.Now(), now: time.Now, redactor: r}
 }

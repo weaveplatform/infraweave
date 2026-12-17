@@ -47,7 +47,7 @@ func TestUnitACheckedClusterOutputRefusesEveryMismatch(t *testing.T) {
 	}
 	for name, c := range map[string]checkCase{
 		"valid":               {func(map[string]any) {}, ""},
-		"an ID in other case": {func(v map[string]any) { v["id"] = strings.ToUpper(want.id) }, ""},
+		"an uppercase ID":     {func(v map[string]any) { v["id"] = strings.ToUpper(want.id) }, ""},
 		"a final slash":       {func(v map[string]any) { v["endpoint"] = "https://cluster.example.test:443/" }, ""},
 		"an extra key":        {func(v map[string]any) { v["extra"] = 1 }, "exactly the keys"},
 		"a missing key":       {func(v map[string]any) { delete(v, "inventory") }, "exactly the keys"},
@@ -111,7 +111,7 @@ func hostingCase(t *testing.T) (map[string]any, hostingWant) {
 		"schema": 1, "kind": "worker-hosting", "owner": ownership.Owner, "hosting_environment": "aws", "expires_at": ownership.ExpiresAt,
 		"cloud": map[string]any{"provider": "aws", "identifiers": map[string]string{"account_id": "000000000000"}},
 		"cluster": map[string]any{
-			"id": "cluster-id", "name": "iw-workers-x", "cluster_id": "lab-aws", "kubernetes_version": "1.34",
+			"id": "cluster-id", "name": "iw-workers-x", "cluster_id": "fake-aws", "kubernetes_version": "1.34",
 			"managed_profile": "eks-auto-mode", "owned": true, "network_ids": []string{"vpc-1"},
 		},
 		"namespace": map[string]any{"name": "iw-workers", "uid": "uid-1", "owned": true},

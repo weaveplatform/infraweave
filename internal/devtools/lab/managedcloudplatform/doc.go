@@ -20,7 +20,7 @@
 // profiles/<name>/ through acceptancerun's Lab.Profile, its go test given
 // the hosted github provider's test environment for the sources
 // repository and SEED_USER and SEED_TOKEN, the admin token, which the
-// scenarios push with, then one Down. Each capability profile reads the
+// gherkin feature scenarios push with, then one Down. Each capability profile reads the
 // manifest under its own name, the shared one for the first and a copy in
 // its directory for the others, so the acceptance harness runs each on
 // its own target. After one on the deployed target, the Onboarder lists
@@ -110,8 +110,8 @@
 // returns still carries Dex for the caller's teardown.
 //
 // sources applies the run-sources root, the private GitHub repository of
-// the lab organization the run's scenarios push their source files to,
-// once the hosting deployment is ready and before any worker pool cloud,
+// the GitHub organization the run's gherkin feature scenarios push their
+// source files to, once the hosting deployment is ready and before any worker pool cloud,
 // with the run's ownership as its only variable and the organization's
 // login and admin token, LAB_GITHUB_ORGANIZATION and
 // LAB_GITHUB_ADMIN_TOKEN, in TF_VAR_organization and TF_VAR_token of that
@@ -176,7 +176,7 @@
 // variables and state name the journal's owner, before it mirrors the
 // journal to RunState. It parks the App webhook of every app-hook-*.json
 // lease journal in the run directory through the hosted github
-// provider's Restore, so a scenario that died holding the lease leaves
+// provider's Restore, so a gherkin feature scenario that died holding the lease leaves
 // it parked, then destroys the stages of roles added after the four a
 // run applies, the run-sources stage among them, last applied first; then, for each worker pool
 // cloud at most the bounds' parallelism at once, the pool deployment,
@@ -220,7 +220,7 @@
 // and each provider's tools on the PATH; the release pins; each worker
 // pool cloud's inputs, then its credentials, then its vCPU quota against
 // the bounds and its cluster, absent in create mode and ready in
-// existing mode; the run state store; the lab zone of the hosting cloud's
+// existing mode; the run state store; the DNS zone of the hosting cloud's
 // inputs; and every prerequisite outside the clouds the selected
 // capability profiles require. A provider that cannot answer is a
 // problem, never a pass. Preflight writes the review, redacted, as
@@ -237,8 +237,8 @@
 // CheckRunning fails with ErrBounds when the instances a run owns on a
 // cloud run more vCPUs than the bound.
 //
-// The prerequisites are GitHubApp, the hosting environment's lab GitHub
-// App: set up, installed on the lab organization for every repository,
+// The prerequisites are GitHubApp, the hosting environment's own GitHub
+// App: set up, installed on the run's GitHub organization for every repository,
 // and with its webhook parked, compared by the hosted github provider's
 // Parked; and GitLabToken, the gitlab.com group's token. Neither ever
 // parks a webhook: a leased one is a person's to park.
@@ -336,7 +336,7 @@
 // internal/devtools/lab's localdockerservices for the services root,
 // tunnel for the quick tunnel, pki for the run's CA, command for the
 // runner of Terraform and Docker, evidence for private files and
-// redaction, deployedserver for the lab's Dex client and user and the
+// redaction, deployedserver for the run's Dex client and user and the
 // server's callback, password for the in-process hashes, onboard for
 // readiness and onboarding, stages for the hosting and worker stages, and
 // kube for the worker clusters' kubeconfig and kubectl;

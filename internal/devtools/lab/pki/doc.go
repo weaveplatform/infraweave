@@ -1,4 +1,4 @@
-// Package pki issues the TLS fixture of a lab deployment: a CA, Gitea's
+// Package pki issues the TLS fixture of a local deployment: a CA, Gitea's
 // server certificate it signs for localhost, gitea, 127.0.0.1 and ::1,
 // and, for a deployment that runs them, the same CA's certificates for
 // Dex at its network alias and for a deployed server's TLS front, with

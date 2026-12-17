@@ -12,7 +12,7 @@ import (
 )
 
 // Leftovers names the spaces below the run space, at any depth, whose
-// names carry the scenario prefix, and none outside it or without it.
+// names carry the gherkin feature scenario prefix, and none outside it or without it.
 func TestUnitLeftoversNameThePrefixedSpacesBelowTheRunSpace(t *testing.T) {
 	f := newFake(t)
 	r := onboardRun(t, f)

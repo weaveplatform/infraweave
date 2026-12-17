@@ -26,11 +26,12 @@ import (
 // Cloud refuses it as a hook URL. Bitbucket Cloud resolved it after 9m56s
 // once, and Cloudflare's own incident reports delays of more than 22
 // minutes and names that never appear, so no bound guarantees a run. Ten
-// minutes covers the measured case and fails far inside a provider job's
-// 75, with the DNS status of each resolver's last answer in the error.
+// minutes covers the measured resolution and fails far inside a provider
+// job's 75, with the DNS status of each resolver's last answer in the error.
 //
-// test/lab/vcslive's ResolutionBound, how long a scenario retries a hook
-// Bitbucket Cloud refuses as unresolvable, is the same bound.
+// test/lab/vcslive's ResolutionBound, how long a gherkin feature scenario
+// retries a hook Bitbucket Cloud refuses as unresolvable, is the same
+// bound.
 const ReachBound = 10 * time.Minute
 
 // ReachPoll is the interval between Reach's rounds of checks.

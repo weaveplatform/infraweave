@@ -25,7 +25,7 @@ func newSeedRepository(t tools) *cobra.Command {
 			"With SEED_TOKEN set, git authenticates as SEED_USER (git when unset) with that\n" +
 			"token through a credential helper that reads both from the environment;\n" +
 			"otherwise git's own credentials apply. git's standard error is passed through.",
-		Example: "  SEED_USER=lab SEED_TOKEN=... infraweave-lab seed-repository https://git.example/lab/infra.git",
+		Example: "  SEED_USER=seeder SEED_TOKEN=... infraweave-lab seed-repository https://git.example/acme/infra.git",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			environ := t.environ()

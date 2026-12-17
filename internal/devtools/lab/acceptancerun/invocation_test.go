@@ -63,8 +63,8 @@ func render(inv acceptancerun.Invocation) string {
 		fmt.Fprintf(&b, "  %s\n", norm(e))
 	}
 	fmt.Fprintf(&b, "cover: %s\ncucumber: %s\nlog: %s\npartition: %s\ntags: %s\nfeatures: %s\nlisted: %t\nlab: %t\n",
-		norm(inv.Cover), norm(inv.Cucumber), norm(inv.Log), inv.Partition, inv.Tags,
-		strings.Join(inv.Features, acceptancerun.FeatureSeparator), inv.Listed, inv.Lab)
+		norm(inv.Cover), norm(inv.Cucumber), norm(inv.Log), inv.GherkinPlacement, inv.Tags,
+		strings.Join(inv.Features, acceptancerun.FeatureSeparator), inv.Listed, inv.Deployed)
 	return b.String()
 }
 
@@ -88,8 +88,8 @@ func TestUnitBuildMatchesTheGoldenCommands(t *testing.T) {
 		}},
 		{"policies", acceptancerun.Options{Suite: suiteNamed(t, "local-machine/policy-workflows"), Manifest: manifest, Tags: "@policy-check"}},
 		{"core-local-docker-services", acceptancerun.Options{Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), ParallelJobPartition: "core", Platform: capabilityprofile.InfrastructureLocalDockerServices, Manifest: manifest}},
-		{"workers-aws", acceptancerun.Options{Suite: suiteNamed(t, "aws/cross-cloud-workers"), Manifest: manifest, FIPS: true}},
-		{"workers-aws-worker-pool-clouds", acceptancerun.Options{
+		{"aws-cross-cloud-workers", acceptancerun.Options{Suite: suiteNamed(t, "aws/cross-cloud-workers"), Manifest: manifest, FIPS: true}},
+		{"aws-cross-cloud-workers-worker-pool-clouds", acceptancerun.Options{
 			Suite: suiteNamed(t, "aws/cross-cloud-workers"), Manifest: manifest, Tags: "@target:deployed",
 			Dimensions: map[string][]string{"worker-pool-cloud": {"azure", "gcp"}},
 		}},
@@ -144,18 +144,18 @@ func TestUnitListedFeaturesJoinWithASemicolon(t *testing.T) {
 
 func TestUnitBuildRefusesWhatASuiteCannotRun(t *testing.T) {
 	for name, o := range map[string]acceptancerun.Options{
-		"an infrastructure without a manifest": {Suite: suiteNamed(t, "local-machine/policy-workflows")},
-		"a partition of an unsplit profile":    {Suite: suiteNamed(t, "local-machine/policy-workflows"), Manifest: "/run/acceptance.json", ParallelJobPartition: "core"},
-		"a partition of the packages suite":    {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), ParallelJobPartition: "core"},
-		"tags for the packages suite":          {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Tags: "@x"},
-		"features for the packages suite":      {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Features: []string{"features/a.feature"}},
-		"the packages suite on a lab":          {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Platform: capabilityprofile.InfrastructureLocalDockerServices},
-		"a manifest for the packages suite":    {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Manifest: "/run/acceptance.json"},
-		"all for a features suite":             {Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), All: true},
-		"a feature outside the features":       {Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), Features: []string{"features/../go.mod"}},
-		"a directory":                          {Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), Features: []string{"features/auth"}},
-		"an unclean path":                      {Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), Features: []string{"features//auth/x.feature"}},
-		"a feature of another suite": {
+		"an infrastructure without a manifest":               {Suite: suiteNamed(t, "local-machine/policy-workflows")},
+		"a parallel job partition of an unsplit profile":     {Suite: suiteNamed(t, "local-machine/policy-workflows"), Manifest: "/run/acceptance.json", ParallelJobPartition: "core"},
+		"a parallel job partition of go-acceptance-packages": {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), ParallelJobPartition: "core"},
+		"tags for go-acceptance-packages":                    {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Tags: "@x"},
+		"features for go-acceptance-packages":                {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Features: []string{"features/a.feature"}},
+		"go-acceptance-packages on local-docker-services":    {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Platform: capabilityprofile.InfrastructureLocalDockerServices},
+		"a manifest for go-acceptance-packages":              {Suite: suiteNamed(t, "local-machine/go-acceptance-packages"), Manifest: "/run/acceptance.json"},
+		"all for a gherkin features profile":                 {Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), All: true},
+		"a feature outside the features":                     {Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), Features: []string{"features/../go.mod"}},
+		"a directory":                                        {Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), Features: []string{"features/auth"}},
+		"an unclean path":                                    {Suite: suiteNamed(t, "local-machine/product-feature-acceptance"), Features: []string{"features//auth/x.feature"}},
+		"a feature of another capability profile": {
 			Suite: suiteNamed(t, "aws/cross-cloud-workers"), Manifest: "/run/acceptance.json", Features: []string{"features/auth/x.feature"},
 		},
 	} {

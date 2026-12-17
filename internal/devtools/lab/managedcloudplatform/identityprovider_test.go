@@ -28,7 +28,7 @@ import (
 
 var secrets = localdockerservices.DexSecrets{ClientSecret: "client-secret", UserPasswordBcrypt: "$2a$10$hash"}
 
-const redirectURI = "https://lab.example.test/auth/oidc/callback"
+const redirectURI = "https://zone.example.test/auth/oidc/callback"
 
 func start(t *testing.T, h *host, s *standIn) (*IdentityProvider, error) {
 	t.Helper()

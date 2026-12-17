@@ -27,9 +27,9 @@ func environment(t *testing.T, base []string) []string {
 	return f.calls[0].env
 }
 
-// A lab run under --fips sets Go's FIPS-only mode for itself; Terraform,
-// whose S3 backend and provider installer use MD5 and SHA-1, never
-// inherits it.
+// An infraweave-lab run under --fips sets Go's FIPS-only mode for itself;
+// Terraform, whose S3 backend and provider installer use MD5 and SHA-1,
+// never inherits it.
 func TestUnitStageEnvironmentNeverCarriesFIPSOnly(t *testing.T) {
 	for _, base := range [][]string{
 		{"PATH=/bin", "GOFIPS140=certified", "GODEBUG=fips140=only"},

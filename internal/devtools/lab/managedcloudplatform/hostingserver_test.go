@@ -24,9 +24,9 @@ var serverKeys = map[string]map[string]any{
 		"serverTrust":    map[string]any{"tenantId": "00000000-0000-0000-0000-000000000003", "operatorApplicationClientId": "00000000-0000-0000-0000-000000000004"},
 	},
 	"gcp": {
-		"serverIdentity": map[string]any{"serviceAccount": "infraweave-workers-platform@fake-lab-project.iam.gserviceaccount.com"},
+		"serverIdentity": map[string]any{"serviceAccount": "infraweave-workers-platform@fake-main-project.iam.gserviceaccount.com"},
 		"serverTrust": map[string]any{
-			"project":         "fake-lab-project",
+			"project":         "fake-main-project",
 			"serverProviders": map[string]any{"aws": "projects/000000000000/locations/global/workloadIdentityPools/infraweave-lab-servers/providers/aws-server"},
 		},
 	},
@@ -39,7 +39,7 @@ func (h *hosting) withServer(t *testing.T) {
 	parse := func(cloud string, hosting bool, extra map[string]any) inputs.Cloud {
 		t.Helper()
 		v := map[string]any{
-			"cloud":   map[string]string{fake.AccountKey: "lab-account"},
+			"cloud":   map[string]string{fake.AccountKey: "run-account"},
 			"cluster": map[string]any{"cluster": map[string]string{"mode": "create"}},
 			"deployment": map[string]any{
 				"cluster": map[string]string{"mode": "create"},
@@ -87,9 +87,9 @@ func TestUnitTheHostingStageReceivesTheServerIdentity(t *testing.T) {
 			"aws":   {"identity": "default"},
 			"azure": {"identity": "aws", "tenant_id": "00000000-0000-0000-0000-000000000003", "client_id": "00000000-0000-0000-0000-000000000004"},
 			"gcp": {
-				"identity": "aws", "project": "fake-lab-project",
+				"identity": "aws", "project": "fake-main-project",
 				"workload_identity_provider": "projects/000000000000/locations/global/workloadIdentityPools/infraweave-lab-servers/providers/aws-server",
-				"service_account":            "infraweave-workers-platform@fake-lab-project.iam.gserviceaccount.com",
+				"service_account":            "infraweave-workers-platform@fake-main-project.iam.gserviceaccount.com",
 			},
 		}
 		if !maps.EqualFunc(got, want, maps.Equal) {

@@ -3,9 +3,9 @@
 // calls Run with its Contract.
 //
 // The contract holds a provider to its spec and to the rule that a
-// missing prerequisite fails a run unless the capability profile lists the provider as
-// optional, which skips it, recorded as skipped and never as passed. It
-// sweeps only lab repositories a day old, following every page; retries
+// missing prerequisite fails a run unless the capability profile lists the
+// provider as optional, which skips it, recorded as skipped and never as
+// passed. It sweeps only run repositories a day old, following every page; retries
 // transient server errors and fails on persistent ones; and reads back,
 // deletes and reports what a destroy left, purging what the provider
 // keeps after a delete. A whole run goes from the provider's start, its

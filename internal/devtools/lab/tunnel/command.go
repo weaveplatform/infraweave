@@ -29,18 +29,18 @@ type Settings struct {
 func NewCommand(load func(*cobra.Command) (Settings, error), tool Tool) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "tunnel",
-		Short: "Install, run, read and stop the VCS lab's account-free quick tunnel",
-		Long: "tunnel runs the VCS lab's webhook path: a cloudflared quick tunnel, which needs\n" +
-			"no account, from a public trycloudflare.com URL to the lab's local webhook\n" +
-			"ingress, so GitHub, Bitbucket Cloud and Azure DevOps can deliver webhooks to a\n" +
-			"run on the runner. install writes the pinned cloudflared; run supervises one\n" +
-			"tunnel in a session directory until stop; url prints its public URL. The\n" +
-			"session directory's files are readable by their owner alone, and cloudflared's\n" +
-			"own output never reaches an error or the log.",
-		Example: "  infraweave-lab tunnel install --destination \"$lab/cloudflared\"\n" +
-			"  infraweave-lab tunnel run --binary \"$lab/cloudflared\" --origin http://127.0.0.1:8099 --session-directory \"$lab/tunnel\" &\n" +
-			"  infraweave-lab tunnel url --session-directory \"$lab/tunnel\"\n" +
-			"  infraweave-lab tunnel stop --session-directory \"$lab/tunnel\"",
+		Short: "Install, run, read and stop the hosted VCS providers' account-free quick tunnel",
+		Long: "tunnel runs the hosted VCS providers' webhook path: a cloudflared quick tunnel,\n" +
+			"which needs no account, from a public trycloudflare.com URL to the run's local\n" +
+			"webhook ingress, so GitHub, Bitbucket Cloud and Azure DevOps can deliver\n" +
+			"webhooks to a run on the runner. install writes the pinned cloudflared; run\n" +
+			"supervises one tunnel in a session directory until stop; url prints its public\n" +
+			"URL. The session directory's files are readable by their owner alone, and\n" +
+			"cloudflared's own output never reaches an error or the log.",
+		Example: "  infraweave-lab tunnel install --destination \"$RUNNER_TEMP/cloudflared\"\n" +
+			"  infraweave-lab tunnel run --binary \"$RUNNER_TEMP/cloudflared\" --origin http://127.0.0.1:8099 --session-directory \"$RUNNER_TEMP/tunnel\" &\n" +
+			"  infraweave-lab tunnel url --session-directory \"$RUNNER_TEMP/tunnel\"\n" +
+			"  infraweave-lab tunnel stop --session-directory \"$RUNNER_TEMP/tunnel\"",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
@@ -49,7 +49,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), tool Tool) *cobra.C
 		Short: "Install the checksum-pinned Linux cloudflared as a new file",
 		Long: "install downloads the cloudflared release test/deps pins, verifies its checksum\n" +
 			"and writes it to --destination, a new file executable by its owner. It runs on\n" +
-			"Linux only, where the lab's CI runs, and never replaces an existing file.",
+			"Linux only, where infraweave-lab's CI runs, and never replaces an existing file.",
 		Example: "  infraweave-lab tunnel install --destination \"$RUNNER_TEMP/cloudflared\"",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -73,7 +73,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), tool Tool) *cobra.C
 			"and stops a tunnel that has not opened within " + OpenBound.String() + ". It runs until tunnel\n" +
 			"stop or an interrupt, and records how the session ended in result.json for stop\n" +
 			"to verify.",
-		Example: "  infraweave-lab tunnel run --binary \"$lab/cloudflared\" --origin http://127.0.0.1:8099 --session-directory \"$lab/tunnel\" &",
+		Example: "  infraweave-lab tunnel run --binary \"$RUNNER_TEMP/cloudflared\" --origin http://127.0.0.1:8099 --session-directory \"$RUNNER_TEMP/tunnel\" &",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)
@@ -110,7 +110,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), tool Tool) *cobra.C
 			"--wait of 0 checks once. It fails, naming the bound, when the tunnel does not\n" +
 			"open within " + OpenBound.String() + " or within the wait. It reads the session directory\n" +
 			"alone and writes nothing.",
-		Example: "  public=$(infraweave-lab tunnel url --session-directory \"$lab/tunnel\" --wait 2m)",
+		Example: "  public=$(infraweave-lab tunnel url --session-directory \"$RUNNER_TEMP/tunnel\" --wait 2m)",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)
@@ -134,7 +134,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), tool Tool) *cobra.C
 		Long: "stop writes stop.json to ask the session's tunnel run to stop, waits up to 15s\n" +
 			"for it to record how the session ended, and fails when a tunnel that opened\n" +
 			"exited on its own rather than on request.",
-		Example: "  infraweave-lab tunnel stop --session-directory \"$lab/tunnel\"",
+		Example: "  infraweave-lab tunnel stop --session-directory \"$RUNNER_TEMP/tunnel\"",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := session(cmd, load)

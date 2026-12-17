@@ -188,7 +188,7 @@ func TestUnitEachCoveredChangeRuns(t *testing.T) {
 		"deleted go file": {[]string{"internal/store/pg/gone.go"}, nil, "gone.go"},
 		"testdata":        {[]string{"internal/store/pg/testdata/rows.json"}, nil, "testdata/rows.json"},
 		"go.sum":          {[]string{"go.sum"}, nil, "changed go.sum"},
-		"partition": {
+		"parallel job partition": {
 			nil, func(s *changed.Settings, _ *world) { s.ParallelJobPartitions = []string{"core"} },
 			"the plan from its last pass selects parallel job partition core",
 		},

@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	ids   = provider.Identifiers{fake.AccountKey: "lab-account-7f3a9c", fake.LocationKey: "north-2"}
+	ids   = provider.Identifiers{fake.AccountKey: "run-account-7f3a9c", fake.LocationKey: "north-2"}
 	other = provider.Identifiers{fake.AccountKey: "other-account-91c4e"}
 )
 

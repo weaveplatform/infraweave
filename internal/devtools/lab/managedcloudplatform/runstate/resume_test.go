@@ -63,13 +63,13 @@ func variables(st stages.Stage) map[string]any {
 	ownership := journal.Ownership{Owner: owner, HostingEnvironment: "east", Labels: map[string]string{journal.OwnerLabel: owner}}
 	if st.Role == capabilityprofile.RootHostingDeployment {
 		return map[string]any{
-			"ownership": ownership, "provider_name": "fake", "domain_name": "lab.example.test",
+			"ownership": ownership, "provider_name": "fake", "domain_name": "zone.example.test",
 			"operator_keys": []string{}, "image": "server",
 		}
 	}
 	return map[string]any{
 		"ownership": ownership, "cloud": map[string]string{"provider": st.Cloud},
-		"cluster_id": "east-cluster", "name": "lab-workers", "endpoint": "https://cluster.example.test",
+		"cluster_id": "east-cluster", "name": "run-workers", "endpoint": "https://cluster.example.test",
 		"ca_certificate": "ca",
 	}
 }

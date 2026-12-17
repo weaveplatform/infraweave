@@ -174,7 +174,7 @@ type operatorKey struct {
 }
 
 // operatorKeys is the hosting root's operator_keys: the key's ID and the
-// lower-case hex SHA-256 of its secret.
+// lowercase hex SHA-256 of its secret.
 func (s Secrets) operatorKeys() []operatorKey {
 	sum := sha256.Sum256([]byte(s.Operator.Secret))
 	return []operatorKey{{ID: s.Operator.ID, SecretSHA256: hex.EncodeToString(sum[:])}}

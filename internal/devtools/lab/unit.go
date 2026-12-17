@@ -52,7 +52,7 @@ var fullRunFlags = []string{"-count=1", "-shuffle=on"}
 var runVariablePrefixes = []string{"GITHUB_", "RUNNER_", "ACTIONS_"}
 
 // unitEnviron is env without the variables runVariablePrefixes name.
-// Windows names variables without regard to case, so the names compare in
+// Windows names variables case-insensitively, so the names compare in
 // upper case.
 func unitEnviron(env []string) []string {
 	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {

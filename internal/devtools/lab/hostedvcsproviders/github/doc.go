@@ -1,4 +1,4 @@
-// Package github is GitHub as a provider of the vcs platform: the lab
+// Package github is GitHub as a provider of the vcs platform: the test
 // organization's repositories, which the run's root creates with the
 // organization administrator's token, and the GitHub App the product
 // signs in as, whose one webhook the run leases from its parked URL and
@@ -9,8 +9,8 @@
 // its parked configuration, which a cloud run's preflight shares, failing
 // with ParkInstruction, how a person parks it. Sweep pages the
 // organization's repositories, and Remaining reads back the run's two by
-// name. Section hands the scenarios the App's parking, and Restore parks
-// the hook from the run's journals.
+// name. Section hands the gherkin feature scenarios the App's parking,
+// and Restore parks the hook from the run's journals.
 //
 // # Input and output
 //

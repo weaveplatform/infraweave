@@ -91,8 +91,8 @@ type config struct {
 
 // exactValues are what the gate's jobs must name exactly because a file or
 // tool outside the workflow reads it: .testcoverage.yml and make cover read
-// the coverage directories, make verify-parity reads the merged parallel
-// job partitions, go-cache-pack's name keys the published cache, and the
+// the coverage directories, make verify-parity reads the merged
+// parallel job partitions, go-cache-pack's name keys the published cache, and the
 // progress reporter tails the acceptance output directory.
 type exactValues struct {
 	// coverPaths are the path each job's cover- upload takes, by job ID.
@@ -291,7 +291,7 @@ const (
 var (
 	// labRun is a step that runs infraweave-lab run, directly or through
 	// an args array. The miss report's reruns go through the base's own
-	// build, "$lab", and are not a test run of the job's.
+	// build of infraweave-lab and are not a test run of the job's.
 	labRun     = regexp.MustCompile(`infraweave-lab"? run |(?s)args=\(run .*infraweave-lab" "\$\{args\[@\]\}"`)
 	makeAccept = regexp.MustCompile(`\bmake accept`)
 	liveGoTest = regexp.MustCompile(`\bgo test\b[^\n]* -run '\^TestE2E`)
@@ -361,8 +361,8 @@ func (cfg *config) profilesRun(j *Job) []capabilityprofile.Definition {
 }
 
 // gherkinJobs are the gate workflow's jobs that run the pull-request
-// gherkin feature scenarios outside FIPS: those of the parallel job
-// partitions, of the capability-profiles matrix and of the deployed
+// gherkin feature scenarios outside FIPS: those of the
+// parallel job partitions, of the capability-profiles matrix and of the deployed
 // target.
 func gherkinJobs(g *Workflow) []string {
 	var ids []string
@@ -378,8 +378,8 @@ func gherkinJobs(g *Workflow) []string {
 }
 
 // narrowsByFeature reports a step that narrows a run to features or
-// records a feature map: a run is a whole capability profile or parallel
-// job partition.
+// records a feature map: a run is a whole capability profile or
+// parallel job partition.
 func narrowsByFeature(s Step) bool {
 	return strings.Contains(s.Run, "-features") || s.Env["FEATURES"] != "" || strings.HasPrefix(s.With["name"], "features-")
 }
@@ -463,8 +463,8 @@ func capabilityProfilesRun(w *Workflows, cfg *config) []Finding {
 }
 
 // runsWhole holds the job running d to a whole run: no feature narrowing,
-// and Docker required on local-testcontainers, where a gherkin feature
-// scenario skipped for want of a daemon would pass unseen.
+// and Docker required on local-testcontainers, where a
+// gherkin feature scenario skipped for want of a daemon would pass unseen.
 func runsWhole(fs *findings, file string, j *Job, d capabilityprofile.Definition) {
 	for _, s := range j.Steps {
 		if narrowsByFeature(s) {

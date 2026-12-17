@@ -168,11 +168,11 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 			want{goJobs: "tests"},
 		},
 		"read by the features' test binary": {
-			func(t *testing.T, dir string) { edit(t, dir, "docs/scenarios.json") },
+			func(t *testing.T, dir string) { edit(t, dir, "docs/journeys.json") },
 			every("tests"),
 		},
 		"added under a directory the features' test binary walks": {
-			func(t *testing.T, dir string) { write(t, dir, "docs/scenarios/new.json", "{}\n") },
+			func(t *testing.T, dir string) { write(t, dir, "docs/journeys/new.json", "{}\n") },
 			every("tests"),
 		},
 		"added at the root": {
@@ -244,7 +244,7 @@ func TestUnitPlanSelectsWhatAChangeAffects(t *testing.T) {
 			want{suites: []string{"local-machine/kubernetes-worker-execution"}, goJobs: "tests"},
 		},
 		"feature file outside the runner": {
-			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/features/vcs/lab.feature") },
+			func(t *testing.T, dir string) { edit(t, dir, "test/acceptance/features/vcs/hosted_provider.feature") },
 			want{goJobs: "tests"},
 		},
 		"new feature file": {
@@ -386,14 +386,14 @@ func TestUnitPlanSelectsEveryParallelJobPartitionForAPackageTheFeaturesTestBinar
 	}
 }
 
-// docs/scenarios.json is in the read map's entry for test/acceptance.
+// docs/journeys.json is in the read map's entry for test/acceptance.
 func TestUnitPlanSelectsEveryParallelJobPartitionForAFileTheFeaturesTestBinaryRead(t *testing.T) {
 	t.Parallel()
-	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, "docs/scenarios.json") })
+	p := planFor(t, func(t *testing.T, dir string) { edit(t, dir, "docs/journeys.json") })
 	if got := partitionNames(p.Features); !slices.Equal(got, []string{"terraform", "core"}) {
 		t.Fatalf("parallel job partitions = %v; want terraform and core", got)
 	}
-	const reason = "the features' test binary reads docs/scenarios.json (recorded)"
+	const reason = "the features' test binary reads docs/journeys.json (recorded)"
 	for _, name := range []string{"terraform", "core"} {
 		if got := reasonsOf(t, p, name); !slices.Equal(got, []string{reason}) {
 			t.Errorf("%s reasons = %v; want [%s]", name, got, reason)
@@ -467,7 +467,7 @@ func TestUnitPlanAbsencesFromTheReadMap(t *testing.T) {
 		change func(t *testing.T, dir string)
 		want   want
 	}{
-		"a file the recorded run read":     {func(t *testing.T, dir string) { edit(t, dir, "docs/scenarios.json") }, want{}},
+		"a file the recorded run read":     {func(t *testing.T, dir string) { edit(t, dir, "docs/journeys.json") }, want{}},
 		"a package a shipped binary links": {func(t *testing.T, dir string) { edit(t, dir, "internal/mid/mid.go") }, every("tests build lint", image.TargetServer, image.TargetWorker)},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -555,7 +555,7 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 			write(t, dir, "test/acceptance/features/bad.feature", "not gherkin\n")
 			return Settings{Base: base, Maps: fixtureMaps(t)}
 		}},
-		"unplaced scenario": {RuleFeatures, func(t *testing.T, dir, base string) Settings {
+		"unplaced gherkin feature scenario": {RuleFeatures, func(t *testing.T, dir, base string) Settings {
 			write(t, dir, "test/acceptance/features/bad.feature", "@nowhere\nFeature: Bad\n  Scenario: x\n    Given y\n")
 			return Settings{Base: base, Maps: fixtureMaps(t)}
 		}},
@@ -601,7 +601,7 @@ func TestUnitPlanEverythingRules(t *testing.T) {
 					"local-machine/product-feature-acceptance",
 				},
 			) {
-				t.Errorf("suites %v; want every runner-local suite", got)
+				t.Errorf("capability profiles %v; want every runner-local capability profile", got)
 			}
 			if got := names(p.Images.Entries); !slices.Equal(got, allImages()) {
 				t.Errorf("images %v", got)
@@ -655,7 +655,7 @@ func TestUnitPlanOutsideARepository(t *testing.T) {
 	pl := planner(t, ".")
 	pl.Catalog = func() (*suiteCatalog, error) { return nil, os.ErrNotExist }
 	if _, err := pl.Plan(context.Background(), Settings{}); err == nil {
-		t.Error("unreadable suite files did not fail the plan")
+		t.Error("unreadable capability profile files did not fail the plan")
 	}
 }
 

@@ -1,5 +1,5 @@
 // Package app is infraweave-lab's app command: the operator's one-time
-// setup of the GitHub lab's dedicated App, the check a run makes before it
+// setup of the GitHub provider's dedicated App, the check a run makes before it
 // provisions anything, and the restore of every hook a failed run left
 // leased, from its journals or, when none survive, by parking it.
 //
@@ -24,5 +24,5 @@
 //
 // cobra for the commands, test/lab/githubapp for the App,
 // internal/devtools/lab/evidence to scrub errors and internal/vcs/labrepo
-// for the lab's variables.
+// for the variables that name the provider to the tests.
 package app

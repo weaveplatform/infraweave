@@ -177,12 +177,12 @@ type identityRecord struct {
 // RunSuite runs the capability profile: preflight, then, for each
 // identity in the file's order, a sign-in through the job's token endpoint
 // and go test -count=1 -v -run <run> <path> of each package in the file's
-// order, in the repository, with the environment the lab was started
+// order, in the repository, with the environment infraweave-lab was started
 // with, cleaned of every cloud credential, plus GOWORK=off, each input,
 // the sign-in and IdentityVariable. Every package of an identity runs; a
 // failed identity ends the run before the next. Each identity is one
 // phase, with its output in profiles/<capability profile>/<identity>.log
-// and on the lab's output, the values of every variable the file reads
+// and on infraweave-lab's output, the values of every variable the file reads
 // replaced by the variable's name. result.json and identities.json go
 // beside the logs.
 func (p *Provisioner) RunSuite(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options) (journal.Result, error) {

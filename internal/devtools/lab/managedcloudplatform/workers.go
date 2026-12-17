@@ -57,7 +57,7 @@ var (
 	dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 	// ulidPattern is a ULID in Crockford base32.
 	ulidPattern = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{26}$`)
-	// hex64 is a lower-case SHA-256 in hex.
+	// hex64 is a lowercase SHA-256 in hex.
 	hex64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	// privateKeyBlock finds the start of a PEM private key of any type.
 	privateKeyBlock = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`)
@@ -402,7 +402,7 @@ var clusterKeys = []string{
 // checkCluster decodes a cluster output and holds it to w: exactly
 // clusterKeys; schema 1 of kind worker-cluster; the run's owner, hosting
 // environment and provider; the cluster ID the provider derives from the
-// name, which cloud IDs compare without case; an https origin; a PEM
+// name, which cloud IDs compare case-insensitively; an https origin; a PEM
 // certificate as its CA; and owned exactly when the run creates it.
 func checkCluster(raw json.RawMessage, w clusterWant) (clusterOutput, error) {
 	var c clusterOutput

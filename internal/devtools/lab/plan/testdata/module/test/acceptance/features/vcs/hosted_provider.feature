@@ -1,5 +1,5 @@
 @vcs-provider-integration
-Feature: Lab
+Feature: Hosted provider
 
   Scenario: repo
     Given a repository

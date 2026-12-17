@@ -55,7 +55,8 @@ const (
 // What the Go jobs read beyond the main module's packages.
 var (
 	// lintDirs are the lint job's other inputs: the depguard fixtures, a
-	// module of their own that make lint-fixtures lints, and the lab roots
+	// module of their own that make lint-fixtures lints, and the provisioned
+	// test infrastructure roots
 	// make terraform-validate-cloud-roots and terraform-validate-hosted-vcs-providers validate.
 	lintDirs = []string{"test/depguard", "test/terraform"}
 	// lintFiles are the version of the golangci-lint the lint job
@@ -111,7 +112,7 @@ var (
 	}
 	// managedCloudPlatformDir and labCommandDir hold the packages whose
 	// sources select the cloud controls: every package below the first,
-	// and the lab tool's command package in the second.
+	// and infraweave-lab's command package in the second.
 	managedCloudPlatformDir = "internal/devtools/lab/managedcloudplatform"
 	labCommandDir           = "internal/devtools/lab"
 )
@@ -293,7 +294,7 @@ func choose(in input) (*Plan, error) {
 	if err := s.images(); err != nil {
 		return nil, err
 	}
-	if err := s.suites(); err != nil {
+	if err := s.capabilityProfiles(); err != nil {
 		return nil, err
 	}
 	s.fips()
@@ -385,9 +386,10 @@ func isProfileFile(p string) bool { return under(p, profileDir) && strings.HasSu
 
 // profileFileCauses is a cause for each changed file of profileDir that
 // defines how st runs: its own capability profile file, the settings file
-// of its hosting environment, and, with placement, when st runs gherkin
-// feature scenarios, the placement file, which decides the gherkin feature
-// scenarios each tag group and parallel job partition holds.
+// of its hosting environment, and, with placement, when st runs
+// gherkin feature scenarios, the placement file, which decides the
+// gherkin feature scenarios each tag group and parallel job partition
+// holds.
 func (s *selected) profileFileCauses(st capabilityprofile.Definition, placement bool) []cause {
 	own := path.Join(profileDir, st.HostingEnvironment, st.Name+".yaml")
 	environment := path.Join(profileDir, st.HostingEnvironment, capabilityprofile.EnvironmentFile)
@@ -437,8 +439,8 @@ func (s *selected) linked(links map[string]string, self, text string) []cause {
 	return cs
 }
 
-// selectParallelJobPartitions selects each pull-request parallel job
-// partition that places a gherkin feature scenario of a changed feature
+// selectParallelJobPartitions selects each pull-request
+// parallel job partition that places a gherkin feature scenario of a changed feature
 // file, and every one for a change that reaches whatever the features run
 // (featureRun) or the local testcontainers infrastructure that a
 // capability profile placed in them runs on. The placement file, which
@@ -493,8 +495,8 @@ func isFeatureFile(p string) bool {
 	return under(p, path.Join(AcceptanceDir, "features")) && strings.HasSuffix(p, ".feature")
 }
 
-// featureRun is a cause for each change that reaches what every gherkin
-// feature scenario runs, so it selects every parallel job partition and
+// featureRun is a cause for each change that reaches what every
+// gherkin feature scenario runs, so it selects every parallel job partition and
 // every capability profile that runs gherkin feature scenarios: a file of
 // the features' test binary's directory other than a feature file, a
 // package that binary links with its tests, step packages included, a path
@@ -549,8 +551,8 @@ func ShippedBinaries(g *graph.Graph) []*graph.Package {
 
 // onLocalTestcontainers is a cause for each changed package the local
 // testcontainers infrastructure's package is or links, through each
-// capability profile on that infrastructure placed in the parallel job
-// partitions: their jobs run its gherkin feature scenarios on it, so they
+// capability profile on that infrastructure placed in the
+// parallel job partitions: their jobs run its gherkin feature scenarios on it, so they
 // are what select it.
 func (s *selected) onLocalTestcontainers() ([]cause, error) {
 	var cs []cause
@@ -570,16 +572,16 @@ func (s *selected) onLocalTestcontainers() ([]cause, error) {
 	return cs, nil
 }
 
-// PlacedInParallelJobPartitions reports whether st runs the gherkin
-// feature scenarios of the pull-request parallel job partitions, each of
+// PlacedInParallelJobPartitions reports whether st runs the
+// gherkin feature scenarios of the pull-request parallel job partitions, each of
 // which its run takes whole, rather than those of a capability profile tag
 // group or a tag expression.
 func PlacedInParallelJobPartitions(st capabilityprofile.Definition) bool {
 	return st.Runs != capabilityprofile.RunsGoPackages && st.GherkinPlacement == capabilityprofile.PlacementParallelJobPartitions
 }
 
-// inParallelJobPartitions reports whether st may run a gherkin feature
-// scenario of a pull-request parallel job partition: one placed there, or
+// inParallelJobPartitions reports whether st may run a
+// gherkin feature scenario of a pull-request parallel job partition: one placed there, or
 // one with no placement, which a tag expression filters from them.
 func inParallelJobPartitions(st capabilityprofile.Definition) bool {
 	return st.Runs != capabilityprofile.RunsGoPackages &&
@@ -627,14 +629,14 @@ func (s *selected) deployedCauses() []cause {
 	return append(cs, s.labPackageCauses(deployedPackage, "the deployed server's package ")...)
 }
 
-// suites selects each runner-local capability profile that a change to
+// capabilityProfiles selects each runner-local capability profile that a change to
 // what gherkin feature scenarios run reaches (featureRun), that runs a
 // gherkin feature scenario of a changed feature file or a selected
 // parallel job partition, that applies a changed Terraform root, whose
 // provisioned test infrastructure's package is or links a changed package,
 // or whose capability profile file, hosting environment settings or
 // placement changed (profileFileCauses).
-func (s *selected) suites() error {
+func (s *selected) capabilityProfiles() error {
 	p := s.in.catalog.Placement()
 	for _, st := range s.in.catalog.Definitions() {
 		if !st.ProvisionedTestInfrastructure.RunnerLocal() {
@@ -711,9 +713,9 @@ func (s *selected) selectGo(name string, cs []cause) {
 var linuxOnly = []string{"linux"}
 
 // selectTests selects the Go tests in mode for cs: in mode all every
-// package on every system with the native suite, in mode packages the
-// packages of dirs on Linux, with the native suite when one of them has
-// TestAcc tests.
+// package on every system with go-acceptance-packages, in mode packages
+// the packages of dirs on Linux, with go-acceptance-packages when one of
+// them has TestAcc tests.
 func (s *selected) selectTests(mode string, dirs []string, cs []cause) {
 	s.add(goPrefix+GoTests, cs...)
 	t := &s.plan.Go.Tests

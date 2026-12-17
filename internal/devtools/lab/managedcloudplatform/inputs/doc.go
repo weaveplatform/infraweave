@@ -47,7 +47,7 @@
 // # Input and output
 //
 // It reads the files it is given and runs git rev-parse HEAD in the
-// checkout through acceptancerun.Lab. It writes nothing and touches no
+// checkout through acceptancerun's Lab.Revision. It writes nothing and touches no
 // network.
 //
 // # Dependencies

@@ -10,6 +10,10 @@ import (
 	"strings"
 )
 
+// googleFile holds the kept google forms; a form that allows nothing is
+// reported against it.
+const googleFile = "internal/devtools/docscheck/vocabulary_google.go"
+
 // googleRoots are the product and acceptance trees whose files are read line
 // by line for the word google.
 var googleRoots = []string{
@@ -19,20 +23,22 @@ var googleRoots = []string{
 // googleUnscanned are trees the word google may fill: the upstream policy
 // catalogue and recorded vendor responses are third-party documents, an
 // acceptance run writes its output under test/acceptance/out, and
-// docscheck's own source and fixtures spell the banned forms to refuse them.
+// internal/devtools is tooling rather than product, where docscheck spells
+// the banned forms to refuse them and infraweave-lab quotes Google's own
+// strings.
 var googleUnscanned = []string{
 	"internal/policies/internal/catalogue/upstream",
 	"test/fixtures/captures",
 	"test/acceptance/out",
-	"internal/devtools/docscheck",
+	"internal/devtools",
 }
 
 // googleKeep is one form of the word google a product file may carry, and
 // the google-cloud-id rule of the vocabulary admits it too. The forms are
-// the vendors' own strings, the Google provider's Terraform resource and
-// data types, Spacelift's sign-in enum values and the prose names of the
-// product Google Cloud; everything else names the cloud gcp. A form with
-// only set applies to the files it lists.
+// the vendors' own strings, Spacelift's sign-in enum values and the prose
+// names of the product Google Cloud; everything else names the cloud gcp. A
+// form with only set applies to the files it lists. A form that allows
+// nothing is itself a finding, so the list only holds forms still in use.
 type googleKeep struct {
 	re   *regexp.Regexp
 	only []string
@@ -44,7 +50,6 @@ var googleKeeps = []googleKeep{
 	{re: regexp.MustCompile(`GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_OAUTH|IdentityProviderGOOGLE|"GOOGLE"|(?:- |: )GOOGLE\b`)},
 	{re: regexp.MustCompile(`google\.(?:subject|groups|protobuf)|\bgoogle\.[A-Z]\w*|Metadata-Flavor[^G\n]*Google|GoogleAccessID`)},
 	{re: regexp.MustCompile(`Google (?:Cloud|service account|ID token|registry)|Google's|Google-managed`)},
-	{re: regexp.MustCompile(`\bgoogle_[a-z][a-z_]*`)},
 	// The CEL variable and attribute prefix of a workload identity
 	// provider's mapping are Google's own names.
 	{re: regexp.MustCompile("\"google\\.?\"|`google\\.?`"), only: []string{"internal/cloud/gcpfake/gcpfake.go", "internal/cloud/gcpfake/gcpfake_test.go"}},
@@ -58,14 +63,18 @@ var googleKeeps = []googleKeep{
 var wordGoogleAnyCase = regexp.MustCompile(`(?i)google`)
 
 // googleAllowed reports whether the google at line[s:e] of file p lies
-// inside one of the kept forms.
-func googleAllowed(p, line string, s, e int) bool {
-	for _, k := range googleKeeps {
+// inside one of the checker's kept forms, and marks the form used. A
+// checker that never ran the vocabulary check marks nothing.
+func (c *checker) googleAllowed(p, line string, s, e int) bool {
+	for i, k := range c.keeps {
 		if k.only != nil && !slices.Contains(k.only, p) {
 			continue
 		}
 		for _, m := range k.re.FindAllStringIndex(line, -1) {
 			if m[0] <= s && e <= m[1] {
+				if i < len(c.keepUsed) {
+					c.keepUsed[i] = true
+				}
 				return true
 			}
 		}
@@ -112,7 +121,7 @@ func (c *checker) googleIdentifiers(report func(p string, line int, rule, format
 func (c *checker) googleLines(p, src string, report func(p string, line int, rule, format string, args ...any)) {
 	for i, l := range strings.Split(src, "\n") {
 		for _, m := range wordGoogleAnyCase.FindAllStringIndex(l, -1) {
-			if googleAllowed(p, l, m[0], m[1]) || c.quotedCodeAllowed("google-cloud-id", p, l, m[0], m[1]) {
+			if c.googleAllowed(p, l, m[0], m[1]) || c.quotedCodeAllowed("google-cloud-id", p, l, m[0], m[1]) {
 				continue
 			}
 			report(p, i+1, "google-cloud-id", "%q names the cloud google; write gcp, or Google Cloud in prose", l[m[0]:m[1]])

@@ -21,7 +21,7 @@ func commitAll(t *testing.T, dir string) string {
 	var out []byte
 	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}, {"commit", "-q", "-m", "tree"}, {"rev-parse", "HEAD"}} {
 		cmd := exec.CommandContext(t.Context(), "git", append([]string{
-			"-c", "user.name=lab", "-c", "user.email=lab@example.com", "-c", "commit.gpgsign=false",
+			"-c", "user.name=infraweave-lab", "-c", "user.email=infraweave-lab@example.com", "-c", "commit.gpgsign=false",
 			"-c", "core.hooksPath=" + os.DevNull, "-c", "init.defaultBranch=main",
 		}, args...)...)
 		cmd.Dir = dir

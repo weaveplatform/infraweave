@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/providertest"
 )
 
-var logGroup = arn("logs", "log-group:/iw-lab/iw-lab-owner/server")
+var logGroup = arn("logs", "log-group:/iw-run/iw-lab-owner/server")
 
 // serverLogDeployment is the coverage deployment with its server's log
 // group, as the inventory lists it.
@@ -49,7 +49,7 @@ func TestUnitServerLogContract(t *testing.T) {
 		Arrange: func(_ *testing.T, r bool) { refused = r },
 	})
 	want := []string{
-		"logs", "filter-log-events", "--log-group-name", "/iw-lab/iw-lab-owner/server", "--log-stream-name-prefix",
+		"logs", "filter-log-events", "--log-group-name", "/iw-run/iw-lab-owner/server", "--log-stream-name-prefix",
 		"infraweave/infraweave/", "--filter-pattern", `"server starting"`, "--region", "eu-west-1", "--output", "json",
 	}
 	if e.calls[0] != strings.Join(want, " ") {

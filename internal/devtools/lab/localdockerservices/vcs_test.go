@@ -20,21 +20,21 @@ type section struct {
 
 func (s section) Section() (deployment.VCS, error) { return s.vcs, s.err }
 
-var errSection = errors.New("the VCS lab file")
+var errSection = errors.New("the vcs section file")
 
-// labVCS is a GitLab run's vcs section.
-func labVCS() deployment.VCS {
+// gitlabVCS is a GitLab run's vcs section.
+func gitlabVCS() deployment.VCS {
 	return deployment.VCS{
-		PublicURL: "https://lab.trycloudflare.com", WebhookListen: "127.0.0.1:8765",
-		HookJournals: "/lab/vcs-provider-integration-hooks", TerraformRoot: "/lab/test/terraform/hosted-vcs-providers/gitlab",
-		TerraformData: "/lab/run/provider/terraform/terraform-data", TerraformVariables: "/lab/run/provider/terraform/variables.tfvars.json",
+		PublicURL: "https://run.trycloudflare.com", WebhookListen: "127.0.0.1:8765",
+		HookJournals: "/work/vcs-provider-integration-hooks", TerraformRoot: "/work/test/terraform/hosted-vcs-providers/gitlab",
+		TerraformData: "/work/run/provider/terraform/terraform-data", TerraformVariables: "/work/run/provider/terraform/variables.tfvars.json",
 	}
 }
 
 func TestUnitAVCSMakesThePlatformVCS(t *testing.T) {
 	h := newHost(t)
 	p := h.platform(root(t))
-	p.VCS = section{vcs: labVCS()}
+	p.VCS = section{vcs: gitlabVCS()}
 	if p.Name() != capabilityprofile.InfrastructureHostedVCSProviders {
 		t.Errorf("named %s", p.Name())
 	}
@@ -46,7 +46,7 @@ func TestUnitAVCSMakesThePlatformVCS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.DeployedOn != capabilityprofile.InfrastructureHostedVCSProviders || d.Services == nil || d.Kubernetes != nil || d.VCS == nil || *d.VCS != labVCS() {
+	if d.DeployedOn != capabilityprofile.InfrastructureHostedVCSProviders || d.Services == nil || d.Kubernetes != nil || d.VCS == nil || *d.VCS != gitlabVCS() {
 		t.Fatalf("manifest %+v", d)
 	}
 	if runtime.GOOS != "windows" {
@@ -63,14 +63,14 @@ func TestUnitAVCSMakesThePlatformVCS(t *testing.T) {
 func TestUnitAVCSPreflightReadsItsSectionAndAdmitsOptionalProviders(t *testing.T) {
 	h := newHost(t)
 	p := h.platform(root(t))
-	p.VCS = section{vcs: labVCS()}
+	p.VCS = section{vcs: gitlabVCS()}
 	r, _ := newRun(t)
 	r.Suite = suiteNamed(t, "local-machine/vcs-provider-integration")
 	if len(r.Suite.OptionalVersionControlProviders) == 0 {
-		t.Fatal("the vcs suite declares no optional provider")
+		t.Fatal("the vcs-provider-integration capability profile declares no optional provider")
 	}
 	if _, err := p.Preflight(t.Context(), r); err != nil {
-		t.Fatalf("Preflight of the vcs suite = %v", err)
+		t.Fatalf("Preflight of the vcs-provider-integration capability profile = %v", err)
 	}
 	p.VCS = section{err: errSection}
 	if _, err := p.Preflight(t.Context(), r); !errors.Is(err, localdockerservices.ErrPrerequisite) || !errors.Is(err, errSection) {

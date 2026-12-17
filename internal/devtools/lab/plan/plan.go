@@ -27,8 +27,8 @@ const (
 	RulePath = "path"
 	// RuleGoList: go list failed, or a package it lists has an error.
 	RuleGoList = "go-list"
-	// RuleFeatures: a feature file does not parse, or a scenario's tags
-	// place it in no parallel job partition.
+	// RuleFeatures: a feature file does not parse, or a
+	// gherkin feature scenario's tags place it in no parallel job partition.
 	RuleFeatures = "features"
 	// RuleMaps: a map is missing, of another schema, undecodable, or the two
 	// were recorded at different commits.
@@ -116,7 +116,7 @@ type Checks struct {
 	// CloudControls is infraweave-lab controls managed-cloud-platform,
 	// which a change to a cloud hosting environment's files, to a root the
 	// controls apply, or to a source of the managed cloud platform's
-	// packages, of the lab tool's command package or of a package they
+	// packages, of infraweave-lab's command package or of a package they
 	// link, selects.
 	CloudControls Verdict `json:"cloudControls"`
 }
@@ -161,8 +161,8 @@ type Entry struct {
 }
 
 // FeaturesSection lists the selected pull-request parallel job partitions
-// in placement order, each with its reasons. A selected parallel job
-// partition runs whole; one that is not listed does not start.
+// in placement order, each with its reasons. A selected
+// parallel job partition runs whole; one that is not listed does not start.
 type FeaturesSection struct {
 	ParallelJobPartitions []Entry `json:"parallelJobPartitions"`
 	// Reason says why no parallel job partition is selected.
@@ -182,18 +182,18 @@ type Verdict struct {
 // the coverage baseline, the selection maps and the Go cache main
 // published stand in for its results.
 type Go struct {
-	// Tests are the unit tests and the native suite: which packages they
+	// Tests are the unit tests and go-acceptance-packages: which packages they
 	// run, on which systems.
 	Tests Tests `json:"tests"`
 	// Build is the cross-compile of every cmd binary and govulncheck.
 	Build Verdict `json:"build"`
-	// Lint is golangci-lint, its fixtures, the signatures and the lab
-	// roots' terraform validate.
+	// Lint is golangci-lint, its fixtures, the signatures and the
+	// provisioned test infrastructure roots' terraform validate.
 	Lint Verdict `json:"lint"`
 }
 
 // Tests is the Go tests' verdict. In mode TestsAll every package runs on
-// Go's test cache on every system and the native suite runs, so each
+// Go's test cache on every system and go-acceptance-packages runs, so each
 // system's published cache is packed from all its jobs. In mode
 // TestsPackages no Go code changed, so every package but those whose
 // recorded reads a change matches would replay from the cache: only those

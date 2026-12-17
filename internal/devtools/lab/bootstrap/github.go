@@ -18,8 +18,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 )
 
-// DefaultRepository is the repository whose environments hold the labs'
-// secrets.
+// DefaultRepository is the repository whose environments hold the test
+// infrastructure's secrets.
 const DefaultRepository = "weaveplatform/infraweave"
 
 // ghTimeout bounds gh auth token.

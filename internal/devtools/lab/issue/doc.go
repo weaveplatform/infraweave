@@ -2,8 +2,8 @@
 // scheduled job's failures. The first failure opens an issue of the given
 // title, and each later one comments on it, until a person closes it.
 //
-// Body renders a run's result.json as the issue's text: the suite and
-// provider, the commit, the Actions run, and each phase that failed with
+// Body renders a run's result.json as the issue's text: the capability
+// profile and version control provider, the commit, the Actions run, and each phase that failed with
 // the first line of its error. File finds the open issue whose title is
 // the title exactly, and comments on it or opens one.
 //

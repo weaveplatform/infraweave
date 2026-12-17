@@ -26,7 +26,7 @@ type failing struct {
 }
 
 // failingReport is a cucumber report of the feature features/f.feature in
-// which each scenario fails as it says.
+// which each gherkin feature scenario fails as it says.
 func failingReport(scenarios ...failing) string {
 	type result struct {
 		Status       string `json:"status"`
@@ -89,19 +89,19 @@ func markdown(t *testing.T, r *misses.Report) string {
 }
 
 // A dependency the registry refuses, or a Before hook that fails, stops a
-// scenario before its own steps run: when that is every failure on either
+// gherkin feature scenario before its own steps run: when that is every failure on either
 // side, the feature says nothing of main and is no miss, which the report
 // still names and the misses file leaves out.
 func TestUnitAFeatureThatFailsInSetupOnBothSidesIsNoMiss(t *testing.T) {
 	hook := "before scenario hook failed: scenario dir: no space left on device"
 	nested := "step failed: no evidence out/server.stdout:\n  Given a running infraweave server\n    \x1b[1;31m" + registryRefused + "\x1b[0m"
 	for name, c := range map[string]struct{ pr, base []failing }{
-		"the registry refuses both":           {[]failing{{"S", 5, registryRefused}}, []failing{{"S", 5, registryRefused}}},
-		"a Before hook fails on both":         {[]failing{{"S", 5, hook}}, []failing{{"S", 5, hook}}},
-		"a nested run's dependency on both":   {[]failing{{"S", 5, nested}}, []failing{{"S", 5, nested}}},
-		"setup on the pull request alone":     {[]failing{{"S", 5, registryRefused}}, []failing{{"S", 5, "expected 200, got 500"}}},
-		"setup on the base alone":             {[]failing{{"S", 5, "expected 200, got 500"}}, []failing{{"S", 5, registryRefused}}},
-		"every scenario in setup on one side": {[]failing{{"S", 5, registryRefused}, {"T", 6, hook}}, []failing{{"S", 5, "expected 200"}}},
+		"the registry refuses both":                           {[]failing{{"S", 5, registryRefused}}, []failing{{"S", 5, registryRefused}}},
+		"a Before hook fails on both":                         {[]failing{{"S", 5, hook}}, []failing{{"S", 5, hook}}},
+		"a nested run's dependency on both":                   {[]failing{{"S", 5, nested}}, []failing{{"S", 5, nested}}},
+		"setup on the pull request alone":                     {[]failing{{"S", 5, registryRefused}}, []failing{{"S", 5, "expected 200, got 500"}}},
+		"setup on the base alone":                             {[]failing{{"S", 5, "expected 200, got 500"}}, []failing{{"S", 5, registryRefused}}},
+		"every gherkin feature scenario in setup on one side": {[]failing{{"S", 5, registryRefused}, {"T", 6, hook}}, []failing{{"S", 5, "expected 200"}}},
 	} {
 		r := buildOne(t, c.pr, c.base)
 		if len(r.Misses) != 0 || len(r.Output().Misses) != 0 {
@@ -115,13 +115,14 @@ func TestUnitAFeatureThatFailsInSetupOnBothSidesIsNoMiss(t *testing.T) {
 	}
 }
 
-// A base that fails the feature in another step, or in another scenario,
+// A base that fails the feature in another step, or in another
+// gherkin feature scenario,
 // fails for another reason than the pull request: no miss, and the report
 // says it failed differently.
 func TestUnitAFeatureThatFailsInADifferentStepOnTheBaseIsNoMiss(t *testing.T) {
 	for name, c := range map[string]struct{ pr, base []failing }{
-		"another step":     {[]failing{{"S", 5, "expected 200, got 500"}}, []failing{{"S", 6, "expected 200, got 500"}}},
-		"another scenario": {[]failing{{"S", 5, "expected 200, got 500"}}, []failing{{"T", 5, "expected 200, got 500"}}},
+		"another step":                     {[]failing{{"S", 5, "expected 200, got 500"}}, []failing{{"S", 6, "expected 200, got 500"}}},
+		"another gherkin feature scenario": {[]failing{{"S", 5, "expected 200, got 500"}}, []failing{{"T", 5, "expected 200, got 500"}}},
 		"the shared step in setup on the pull request": {
 			[]failing{{"S", 5, registryRefused}, {"T", 6, "expected 200"}}, []failing{{"S", 5, "expected 200"}, {"T", 7, "expected 200"}},
 		},
@@ -140,10 +141,10 @@ func TestUnitAFeatureThatFailsInADifferentStepOnTheBaseIsNoMiss(t *testing.T) {
 	}
 }
 
-// A scenario that fails in the same step of its own on both sides is a
-// confirmed miss, whatever its error says and whatever else failed beside
-// it; Failed records each failing scenario's first failed or undefined
-// step.
+// A gherkin feature scenario that fails in the same step of its own on
+// both sides is a confirmed miss, whatever its error says and whatever else
+// failed beside it; Failed records each failing gherkin feature scenario's
+// first failed or undefined step.
 func TestUnitAFeatureThatFailsInTheSameStepOnBothSidesIsAMiss(t *testing.T) {
 	for name, c := range map[string]struct{ pr, base []failing }{
 		"the same error":     {[]failing{{"S", 5, "expected 200, got 500"}}, []failing{{"S", 5, "expected 200, got 500"}}},
@@ -162,18 +163,19 @@ func TestUnitAFeatureThatFailsInTheSameStepOnBothSidesIsAMiss(t *testing.T) {
 		}
 	}
 	r := buildOne(t, []failing{{"S", 5, "expected 200"}, {"T", 6, registryRefused}}, []failing{{"S", 5, "expected 200"}})
-	want := []misses.Scenario{
+	want := []misses.FailedScenario{
 		{Name: "S", Keyword: "When", Text: "step F", Line: 5},
 		{Name: "T", Keyword: "When", Text: "step G", Line: 6, Setup: true},
 	}
-	if got := r.Failures[0].Scenarios; !slices.Equal(got, want) {
-		t.Errorf("scenarios = %+v, want %+v", got, want)
+	if got := r.Failures[0].FailedScenarios; !slices.Equal(got, want) {
+		t.Errorf("failed gherkin feature scenarios = %+v, want %+v", got, want)
 	}
 }
 
 // A registry that refuses the runner's login fails every feature in
 // setup on the pull request and on its base alike, in a Background's step,
-// in a scenario's own first step, and in a nested run's output: no miss.
+// in a gherkin feature scenario's own first step, and in a nested run's
+// output: no miss.
 func TestUnitARegistryRefusingTheRunnersLoginConfirmsNoMiss(t *testing.T) {
 	r, err := misses.Build(misses.Inputs{
 		Results: filepath.Join("testdata", "registry-refused", "results"), BaseResults: filepath.Join("testdata", "registry-refused", "base"), Base: base,
@@ -193,12 +195,12 @@ func TestUnitARegistryRefusingTheRunnersLoginConfirmsNoMiss(t *testing.T) {
 		got["features/selftest/harness.feature"] != misses.BaseFailed+", "+misses.ReasonSetup {
 		t.Errorf("unconfirmed = %v of %d failures, want updates and harness, failed in setup", got, len(r.Failures))
 	}
-	updates := []misses.Scenario{{
+	updates := []misses.FailedScenario{{
 		Name: "On a stack, a PATCH keeps what it leaves out and a PUT resets it", Keyword: "Given",
 		Text: "two infraweave servers, A and B, on one database", Line: 14, Setup: true,
 	}}
-	if !slices.Equal(r.Failures[0].Scenarios, updates) || len(r.Failures[1].Scenarios) != 2 ||
-		!r.Failures[1].Scenarios[0].Setup || !r.Failures[1].Scenarios[1].Setup || r.Failures[1].Scenarios[1].Line != 81 {
-		t.Errorf("scenarios = %+v and %+v", r.Failures[0].Scenarios, r.Failures[1].Scenarios)
+	if !slices.Equal(r.Failures[0].FailedScenarios, updates) || len(r.Failures[1].FailedScenarios) != 2 ||
+		!r.Failures[1].FailedScenarios[0].Setup || !r.Failures[1].FailedScenarios[1].Setup || r.Failures[1].FailedScenarios[1].Line != 81 {
+		t.Errorf("failed gherkin feature scenarios = %+v and %+v", r.Failures[0].FailedScenarios, r.Failures[1].FailedScenarios)
 	}
 }

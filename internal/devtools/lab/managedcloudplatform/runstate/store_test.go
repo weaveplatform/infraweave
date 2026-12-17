@@ -391,7 +391,7 @@ func TestUnitOpenRefusesAMalformedURI(t *testing.T) {
 		{"gs://" + bucket, "", region},
 		{"file://relative/dir", "", region},
 		{"file:relative", "", region},
-		{"s3://" + bucket, "infraweave-lab-run-state", region},
+		{"s3://" + bucket, "infraweave-planted-run-state", region},
 		{"s3://" + bucket, role, ""},
 		{"s3://" + bucket, role, "Europe"},
 		{"%zz", "", region},

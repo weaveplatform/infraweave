@@ -24,7 +24,7 @@ var testSecrets = Secrets{
 	OperatorID: "01JABCDEFGHJKMNPQRSTVWXYZ0", OperatorSecret: "operator-s3cret-value",
 	BreakGlassPassword: "glass-s3cret-value", BreakGlassHash: "$pbkdf2-sha256$i=600000$c2FsdA$aGFzaA",
 	ClientID: "infraweave-lab", ClientSecret: "client-s3cret-value",
-	UserEmail: "lab-user@example.com", UserPassword: "user-s3cret-value",
+	UserEmail: "test-user@example.com", UserPassword: "user-s3cret-value",
 }
 
 const (
@@ -34,12 +34,12 @@ const (
 	keyJWTPrefix    = "key-jwt-"
 	sessionName     = "__Host-infraweave_session"
 	requestName     = "__Host-infraweave_oidc"
-	viewerLogin     = "oidc::lab-user"
+	viewerLogin     = "oidc::test-user"
 	otherLogin      = "oidc::other"
 	authorizeCode   = "c0de"
 	providerRequest = "req1"
 	failureSecret   = "s3cret in a problem body"
-	runSpaceParent  = "lab"
+	runSpaceParent  = AccountSlug
 )
 
 type fakeAccount struct {

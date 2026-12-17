@@ -16,7 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 )
 
-// KindGitHubRepository is the inventory kind of a repository in the lab
+// KindGitHubRepository is the inventory kind of a repository in the run's
 // GitHub organization, whose ID is <organization>/<name>.
 const KindGitHubRepository = "github:repository"
 
@@ -42,7 +42,7 @@ func (p *Platform) externals() []External {
 	return []External{githubRepository{getenv: p.getenv(), client: &http.Client{Timeout: discoveryRequestBound}}}
 }
 
-// githubRepository reads a repository of the lab organization by its
+// githubRepository reads a repository of the run's GitHub organization by its
 // <organization>/<name> through GitHub's REST API, with the organization
 // administrator's token.
 type githubRepository struct {
@@ -89,7 +89,7 @@ func (t *teardown) outside(kind string) bool {
 }
 
 // key is how the teardown tells one resource outside the clouds from
-// another: GitHub compares names without case.
+// another: GitHub compares names case-insensitively.
 func key(kind, id string) string { return kind + "\x00" + strings.ToLower(id) }
 
 // seenPresent returns the check a stage of cloud passes before it is

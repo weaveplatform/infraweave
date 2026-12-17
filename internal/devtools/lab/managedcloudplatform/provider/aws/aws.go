@@ -31,7 +31,7 @@ var ErrDifferentAccount = errors.New("aws credentials resolve to a different acc
 // room for one more cluster.
 var ErrNoClusterSlot = errors.New("the EKS cluster quota has no headroom")
 
-// The tags a lab resource carries besides its owner.
+// The tags a run's resource carries besides its owner.
 const (
 	expiresAtTag   = "io.infraweave.lab.expires-at"
 	workflowRunTag = "io.infraweave.lab.workflow-run"
@@ -88,8 +88,8 @@ func (*Provider) TerraformName() string { return "aws" }
 // Tools are the aws CLI and kubectl.
 func (*Provider) Tools() []string { return []string{"aws", "kubectl"} }
 
-// IdentifierKeys are the account, the region and optionally the lab's
-// Route 53 zone.
+// IdentifierKeys are the account, the region and optionally the
+// hosting environment's Route 53 zone.
 func (*Provider) IdentifierKeys() []provider.Key { return append([]provider.Key(nil), keys...) }
 
 // aws runs one aws command in the region as JSON and decodes its answer
@@ -284,7 +284,7 @@ func (p *Provider) search(ctx context.Context, region, filter string) ([]hit, er
 	}
 }
 
-// resource is what a tag search hit names, with the lab's tags read.
+// resource is what a tag search hit names, with the run's tags read.
 func resource(region, owner string, tags map[string]string, arn string) provider.Resource {
 	return provider.Resource{
 		Kind: kindOf(arn), ID: arn, Scope: region, Owner: owner,
@@ -294,7 +294,7 @@ func resource(region, owner string, tags map[string]string, arn string) provider
 
 // Owned are the resources tagged with owner that their service still
 // reports, in the order the tag search lists them, then the owner's
-// records in the lab zone and its inline policy on ServerRole, which carry
+// records in the hosting environment's zone and its inline policy on ServerRole, which carry
 // no tags. The search is read a page at a time.
 func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner string) ([]provider.Resource, error) {
 	region := ids[RegionKey]

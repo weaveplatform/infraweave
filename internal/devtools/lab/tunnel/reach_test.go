@@ -101,16 +101,16 @@ func newReachFixture(t *testing.T, resolvers ...tunnel.Resolver) *reachFixture {
 // ends the wait.
 func TestUnitAQuickTunnelThatResolvesLateIsProvedReachable(t *testing.T) {
 	cloudflare := &lateResolver{name: "Cloudflare 1.1.1.1", after: 1}
-	google := &lateResolver{name: "Google 8.8.8.8", after: 3}
-	f := newReachFixture(t, cloudflare, google)
+	publicDNS := &lateResolver{name: "Google 8.8.8.8", after: 3}
+	f := newReachFixture(t, cloudflare, publicDNS)
 	if err := f.reach.Prove(t.Context(), reachPublic, "127.0.0.1:8765"); err != nil {
 		t.Fatalf("Prove = %v", err)
 	}
 	if f.waited != 2*tunnel.ReachPoll {
-		t.Errorf("waited %s; want two polls while Google learned the name", f.waited)
+		t.Errorf("waited %s; want two polls while Google 8.8.8.8 learned the name", f.waited)
 	}
-	if cloudflare.asked != 1 || google.asked != 3 {
-		t.Errorf("asked Cloudflare %d and Google %d times; a resolver that resolved is not asked again", cloudflare.asked, google.asked)
+	if cloudflare.asked != 1 || publicDNS.asked != 3 {
+		t.Errorf("asked Cloudflare %d and Google 8.8.8.8 %d times; a resolver that resolved is not asked again", cloudflare.asked, publicDNS.asked)
 	}
 	if f.probes != 1 {
 		t.Errorf("sent %d probes; want one, after both resolved", f.probes)
@@ -282,8 +282,9 @@ func TestUnitThePublicResolversAreTwoOperatorsAddresses(t *testing.T) {
 	}
 }
 
-// A scenario retries Bitbucket Cloud's refusal of an unresolvable hook
-// URL for as long as the lab waits for the tunnel to resolve.
+// A gherkin feature scenario retries Bitbucket Cloud's refusal of an
+// unresolvable hook URL for as long as infraweave-lab waits for the tunnel
+// to resolve.
 func TestUnitTheHookResolutionRetryIsTheReachBound(t *testing.T) {
 	if vcslive.ResolutionBound != tunnel.ReachBound {
 		t.Errorf("vcslive.ResolutionBound = %s; want tunnel.ReachBound, %s", vcslive.ResolutionBound, tunnel.ReachBound)

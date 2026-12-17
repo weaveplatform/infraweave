@@ -32,16 +32,16 @@ const (
 	plantedAccount      = "123456789012"
 	plantedTenant       = "11111111-2222-3333-4444-555555555555"
 	plantedSubscription = "66666666-7777-8888-9999-000000000000"
-	plantedProject      = "lab-project-481516"
+	plantedProject      = "main-project-481516"
 	plantedProjectNum   = "987654321098"
 	plantedEmail        = "operator.person@example.org"
 	plantedStateAccount = "210987654321"
-	plantedRoleARN      = "arn:aws:iam::" + plantedStateAccount + ":role/lab-run-state"
+	plantedRoleARN      = "arn:aws:iam::" + plantedStateAccount + ":role/planted-run-state"
 	plantedJWT          = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJsYWIifQ.c2lnbmF0dXJlMDAwMQ"
 	plantedEnvSecret    = "ghs_plantedEnvironmentSecret0123"
 	plantedFileToken    = "web-identity-token-file-contents-0001"
 	plantedRequestToken = "request-token-of-the-job-0001"
-	plantedGroup        = "lab-gitlab-group"
+	plantedGroup        = "run-gitlab-group"
 	plantedPassword     = "pa55-planted-in-a-url"
 	plantedPEM          = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\n-----END PRIVATE KEY-----"
 )
@@ -57,7 +57,7 @@ var plantedValues = []string{
 // error or a tool's echo does.
 var leak = strings.Join([]string{
 	"Error: AccessDenied on account " + plantedAccount + " as " + plantedRoleARN,
-	"tenant " + plantedTenant + " /subscriptions/" + plantedSubscription + "/resourceGroups/lab",
+	"tenant " + plantedTenant + " /subscriptions/" + plantedSubscription + "/resourceGroups/planted-rg",
 	"project " + plantedProject + " number " + plantedProjectNum + " projects/" + plantedProjectNum + "/zones",
 	"contact " + plantedEmail + " token " + plantedJWT,
 	"postgres://infraweave:" + plantedPassword + "@127.0.0.1:5432/infraweave",
@@ -665,7 +665,7 @@ func TestUnitTheFormsFindWhatTheRedactorWasNeverHanded(t *testing.T) {
 		{"/Subscriptions/AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/resourceGroups/g", "/Subscriptions/[subscription_id]/resourceGroups/g"},
 		{"arn:aws:iam::123456789012:role/x arn:aws-us-gov:eks:eu-west-1:210987654321:cluster/c", "arn:aws:iam::[account_id]:role/x arn:aws-us-gov:eks:eu-west-1:[account_id]:cluster/c"},
 		{"projects/123456789/locations", "projects/[project_number]/locations"},
-		{"projects/lab-project/locations and https://example.org/a@b", "projects/lab-project/locations and https://example.org/a@b"},
+		{"projects/main-project/locations and https://example.org/a@b", "projects/main-project/locations and https://example.org/a@b"},
 	} {
 		if got := r.Redact(c.in); got != c.want {
 			t.Errorf("Redact(%q) = %q, want %q", c.in, got, c.want)

@@ -122,7 +122,7 @@ func TestUnitACancelledKubectlIsNotUnavailable(t *testing.T) {
 
 func TestUnitWriteKubeconfigTrustsTheStageCAAndStoresNoToken(t *testing.T) {
 	cluster := kube.Cluster{
-		Endpoint:      "https://lab-workers.example.test",
+		Endpoint:      "https://run-workers.example.test",
 		CACertificate: "-----BEGIN CERTIFICATE-----\nMIIBlab\n-----END CERTIFICATE-----\n",
 	}
 	for _, tc := range []struct {
@@ -130,7 +130,7 @@ func TestUnitWriteKubeconfigTrustsTheStageCAAndStoresNoToken(t *testing.T) {
 		cred   kube.Credential
 	}{
 		{testdata + "/kubeconfig-aws.json", kube.Credential{Command: "aws", Args: []string{
-			"eks", "get-token", "--cluster-name", "lab-workers", "--region", "eu-west-1", "--output", "json",
+			"eks", "get-token", "--cluster-name", "run-workers", "--region", "eu-west-1", "--output", "json",
 		}}},
 		{testdata + "/kubeconfig-gcp.json", kube.Credential{Command: "gke-gcloud-auth-plugin", ProvideClusterInfo: true}},
 	} {

@@ -28,8 +28,8 @@ func allImages() []string {
 // runner is the entry name of kind's runner image.
 func runner(kind string) string { return image.RunnerPrefix + kind }
 
-// fixtureVersions is the fixture module's versions.json, which each case
-// rewrites by replacing one string.
+// fixtureVersions is the fixture module's versions.json, which each table
+// entry rewrites by replacing one string.
 const fixtureVersions = "deploy/images/versions.json"
 
 // replaceIn replaces old, which name holds, with replacement.
@@ -326,7 +326,7 @@ func TestUnitVersionsChange(t *testing.T) {
 // job runs only when runner-images-any is true. A path the recipe hashes
 // that no runner image's inputs hold selects every runner image; a path
 // it does not hash selects none. The recipe and the check decide, not a
-// copy of their rule: each case states whether the recipe changes, and a
+// copy of their rule: each table entry states whether the recipe changes, and a
 // plan that skips the check must leave a recipe the check passes.
 func TestUnitEveryRecipeChangeTheCheckCouldRefuseRunsIt(t *testing.T) {
 	t.Parallel()
@@ -392,7 +392,7 @@ func TestUnitEveryRecipeChangeTheCheckCouldRefuseRunsIt(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got := before != now; got != c.recipe {
-				t.Fatalf("the change changes the recipe: %v; the case says %v", got, c.recipe)
+				t.Fatalf("the change changes the recipe: %v; the table entry says %v", got, c.recipe)
 			}
 			p, err := planner(t, dir).Plan(context.Background(), Settings{Base: base, Maps: fixtureMaps(t)})
 			if err != nil {

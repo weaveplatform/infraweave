@@ -1,8 +1,8 @@
 // Package bitbucketcloud is Bitbucket Cloud as a provider of the vcs
-// platform: the lab workspace's repositories in its lab project, which
+// platform: the test workspace's repositories in its test project, which
 // the run's root creates with an Atlassian API token.
 //
-// Sweep follows the workspace's pages of lab repositories, refusing a next
+// Sweep follows the workspace's pages of run repositories, refusing a next
 // page on another host, so the token is sent to the API alone; Remaining
 // reads back the run's two by slug. The repositories' hooks go with them.
 // Adopt names the run's repositories the workspace holds and the root's

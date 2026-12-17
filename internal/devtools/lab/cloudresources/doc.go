@@ -13,7 +13,7 @@
 // mint tokens; neither ever skips. RunSuite then signs in as each identity
 // in the file's order through ciidentity.SignIn and runs go test -count=1
 // -v -run <run> <path> for each package in the file's order, in the
-// repository, with ciidentity.Clean of the lab's environment, GOWORK=off,
+// repository, with ciidentity.Clean of infraweave-lab's environment, GOWORK=off,
 // each input's to=<value of from>, the sign-in's variables and
 // INFRAWEAVE_TEST_CLOUD_IDENTITY=<identity>. Each identity is one
 // journal.Phase named after it; every package of an identity runs, and a
@@ -22,10 +22,10 @@
 // # Input and output
 //
 // It reads the capability profile definition, the environment it is
-// handed and the job's token endpoint, and runs go through the lab's
+// handed and the job's token endpoint, and runs go through infraweave-lab's
 // command.Runner. Below the run directory it writes
 // profiles/<capability profile>/: each identity's log, <identity>.log,
-// which the lab's output also receives, with the value of every variable
+// which infraweave-lab's output also receives, with the value of every variable
 // the file reads replaced by [<variable>]; result.json, the
 // journal.Result; and identities.json, each identity's name, cloud and
 // the names, never the values, of the variables that held its principal.
@@ -35,7 +35,7 @@
 // # Dependencies
 //
 // internal/devtools/lab/ciidentity signs in, internal/devtools/lab/command
-// runs go, internal/devtools/lab/acceptancerun supplies the Lab and the
+// runs go, internal/devtools/lab/acceptancerun supplies the run and the
 // run's options, internal/devtools/lab/journal the records,
 // internal/devtools/lab/evidence the redaction and progress lines,
 // internal/devtools/lab/testinfrastructure the interface it implements,

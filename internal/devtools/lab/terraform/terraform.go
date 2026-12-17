@@ -22,7 +22,7 @@ import (
 )
 
 // Timeout bounds every Terraform command but an apply or a destroy, whose
-// bounds the suite gives.
+// bounds the capability profile gives.
 const Timeout = 600 * time.Second
 
 // VersionTimeout bounds reading Terraform's version.
@@ -66,8 +66,8 @@ var (
 // can print credentials and request bodies.
 var unloggedEnv = []string{"TF_LOG", "TF_LOG_CORE", "TF_LOG_PROVIDER", "TF_LOG_PATH"}
 
-// Terraform never starts in Go's FIPS-only mode, which a lab run under
-// --fips sets for itself: Terraform's S3 backend computes MD5 checksums
+// Terraform never starts in Go's FIPS-only mode, which an infraweave-lab
+// run under --fips sets for itself: Terraform's S3 backend computes MD5 checksums
 // and its provider installer verifies OpenPGP signatures with SHA-1, and
 // FIPS-only mode refuses both. GOFIPS140 is dropped and the fips140
 // element is removed from GODEBUG, whose other settings stay.

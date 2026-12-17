@@ -48,7 +48,7 @@ const (
 	// TunnelDirectory is the quick tunnel's session, below
 	// ProviderDirectory.
 	TunnelDirectory = "tunnel"
-	// HookDirectory holds the scenarios' hook cleanup journals.
+	// HookDirectory holds the gherkin feature scenarios' hook cleanup journals.
 	HookDirectory = "hooks"
 	// SourcePhase is the source contract's phase and directory.
 	SourcePhase = "source"
@@ -63,14 +63,14 @@ const (
 
 // Phases are the feature files a provider's run runs, in order, each on a
 // Docker services deployment of its own: the source history checks finish
-// before a webhook scenario pushes to main.
+// before a webhook gherkin feature scenario pushes to main.
 var Phases = []string{"sources", "webhooks", "feedback"}
 
 // FeatureFile is the feature file of phase, relative to test/acceptance.
 func FeatureFile(phase string) string { return "features/vcs/" + phase + ".feature" }
 
-// Listener is the port the scenarios' webhook ingress listens on, which a
-// tunnel or the Docker bridge reaches.
+// Listener is the port the gherkin feature scenarios' webhook ingress
+// listens on, which a tunnel or the Docker bridge reaches.
 const Listener = "8765"
 
 // Bounds and retries.
@@ -108,9 +108,10 @@ type Tunnels interface {
 	Stop(ctx context.Context, directory string) error
 }
 
-// Provisioner runs the vcs suite against one provider: its root applied for
-// the run, its webhooks reaching the run, its source contract, and each
-// feature file on a Docker services deployment of its own.
+// Provisioner runs the vcs-provider-integration capability profile against
+// one provider: its root applied for the run, its webhooks reaching the
+// run, its source contract, and each feature file on a Docker services
+// deployment of its own.
 type Provisioner struct {
 	// Repository is the repository's root.
 	Repository string
@@ -139,8 +140,8 @@ type Provisioner struct {
 	// on listen before any webhook points at it; nil is tunnel.Reach's
 	// Prove.
 	Reach func(ctx context.Context, public, listen string) error
-	// RunPhase runs one feature phase on a services platform; nil is the
-	// Lab's Run.
+	// RunPhase runs one feature phase on a services platform; nil is
+	// acceptancerun.Lab.Run.
 	RunPhase func(ctx context.Context, l acceptancerun.Lab, p testinfrastructure.Provisioner, o acceptancerun.Options) (journal.Result, error)
 	// Executable returns the path of the infraweave-lab executable each
 	// root's seed provisioner runs; nil is os.Executable.

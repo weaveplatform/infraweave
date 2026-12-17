@@ -46,7 +46,7 @@ var ErrLeftovers = errors.New("gherkin feature scenarios left stacks or integrat
 // record lacks, onboarding never created; whatever is already absent
 // counts as done, so a repeated offboarding passes. Any other answer
 // fails: a stack that refuses its deletion, such as one with an active
-// run, fails naming the stack, a run space that still holds what a suite
+// run, fails naming the stack, a run space that still holds what a run
 // created refuses its deletion, and the caller keeps the journal. An
 // offboarding that deleted any leftover fails with ErrLeftovers, naming
 // each, after the organizations are gone.

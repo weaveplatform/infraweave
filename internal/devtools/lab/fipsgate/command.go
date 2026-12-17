@@ -39,7 +39,7 @@ type Tools struct {
 	// Git runs git in the checkout and returns its standard output.
 	Git func(ctx context.Context, args ...string) (string, error)
 	// Root returns the checkout's root, below which record reads the
-	// suite's reports.
+	// shard's reports.
 	Root func() (string, error)
 	// Now is the time record measures a shard's seconds to.
 	Now func() time.Time
@@ -60,9 +60,9 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		Short: "Record each certified FIPS shard's execution and require every selected shard to pass",
 		Long: "fips-gate is the fips-only check. Each FIPS job records its shard's receipt\n" +
 			"with record: its outcome, the source and run it tested, its seconds and, for a\n" +
-			"passing shard, its scenario census or the application's crypto mode. check reads\n" +
-			"every receipt the run's attempts uploaded and fails unless every shard the plan\n" +
-			"selects passed on the tested source.",
+			"passing shard, its gherkin feature scenario census or the application's crypto\n" +
+			"mode. check reads every receipt the run's attempts uploaded and fails unless\n" +
+			"every shard the plan selects passed on the tested source.",
 		Example: "  infraweave-lab fips-gate record --shard core --status success \\\n" +
 			"    --started \"$RUNNER_TEMP/fips-started\" --directory \"$RUNNER_TEMP/validation\"\n" +
 			"  infraweave-lab fips-gate check --directory \"$RUNNER_TEMP/fips-results\" \\\n" +
@@ -82,10 +82,10 @@ func newRecord(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Comm
 			"tested, into --directory. The source is PR_HEAD, PR_BASE, GITHUB_RUN_ID,\n" +
 			"GITHUB_RUN_ATTEMPT and the checkout's commit and tree. A shard whose step\n" +
 			"succeeded must prove it: a parallel job partition by a cucumber report under\n" +
-			"cover/accept with at least one scenario and step and every step passed,\n" +
-			"go-acceptance-packages by the certified crypto mode under\n" +
-			"cover/go-acceptance-packages. The receipt holds counts, never a scenario's name\n" +
-			"or text.",
+			"cover/accept with at least one gherkin feature scenario and step and every step\n" +
+			"passed, go-acceptance-packages by the certified crypto mode under\n" +
+			"cover/go-acceptance-packages. The receipt holds counts, never a\n" +
+			"gherkin feature scenario's name or text.",
 		Example: "  infraweave-lab fips-gate record --shard go-acceptance-packages --status \"$SUITE_STATUS\" \\\n" +
 			"    --started \"$RUNNER_TEMP/fips-started\" --directory \"$RUNNER_TEMP/validation\"",
 		Args: cobra.NoArgs,
