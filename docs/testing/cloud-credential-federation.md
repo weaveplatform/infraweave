@@ -80,7 +80,9 @@ other two with no key or client secret:
 
 On `azure` the server identity owns the applications integrations
 register, through Microsoft Graph's `Application.ReadWrite.OwnedBy`; on
-`aws` and `gcp` the operator application does. The `server-cloud-trust`
+`aws` and `gcp` the operator application does, which
+`workers-identity/azure` creates, single tenant and issuing v2.0 access
+tokens, and grants that app role. The `server-cloud-trust`
 prerequisite fails preflight, naming the missing input and the
 maintainer step that supplies it, when any value of the hosting
 environment's row is absent.
