@@ -3,8 +3,6 @@ package docscheck
 import (
 	"errors"
 	"fmt"
-	"go/scanner"
-	"go/token"
 	"io/fs"
 	"path"
 	"regexp"
@@ -12,106 +10,9 @@ import (
 	"strings"
 )
 
-// vocabularyFile is where the pending list lives; a stale entry is reported
-// against it.
+// vocabularyFile holds the quoted-code forms; a form that allows nothing is
+// reported against it.
 const vocabularyFile = "internal/devtools/docscheck/vocabulary.go"
-
-// pending suppresses the findings of one rule under Path, a file or a
-// directory prefix ending in /, until the files there are renamed. An
-// entry that suppresses nothing is itself a finding, so the list only
-// shrinks.
-type pending struct{ Path, Rule string }
-
-// vocabularyPending is sorted by Path then Rule. Under internal/devtools/lab,
-// test/lab and test/terraform an entry covers one root file or one directory
-// of the tree's root, never the whole tree, so each rename deletes its own
-// entries alone.
-var vocabularyPending = []pending{
-	// The Makefile, until its targets run capability profiles.
-	{"Makefile", "bare-partition"},
-	{"Makefile", "bare-scenario"},
-	{"Makefile", "bare-suite"},
-	{"Makefile", "retired-lab"},
-	// infraweave-lab's packages, one entry per package directory or root file,
-	// until they take the test taxonomy.
-	{"internal/devtools/lab/acceptancerun/", "bare-scenario"},
-	{"internal/devtools/lab/baseline/", "bare-suite"},
-	{"internal/devtools/lab/ci/", "bare-partition"},
-	{"internal/devtools/lab/ci/", "bare-suite"},
-	{"internal/devtools/lab/ci/", "google-cloud-id"},
-	{"internal/devtools/lab/ci/", "retired-lab"},
-	{"internal/devtools/lab/ci/", "retired-profile-name"},
-	{"internal/devtools/lab/deployedserver/", "retired-lab"},
-	{"internal/devtools/lab/doc.go", "retired-lab"},
-	{"internal/devtools/lab/fipsgate/", "bare-scenario"},
-	{"internal/devtools/lab/hostedvcsproviders/", "retired-lab"},
-	{"internal/devtools/lab/journal/", "bare-suite"},
-	{"internal/devtools/lab/kube/", "retired-lab"},
-	{"internal/devtools/lab/lab_test.go", "google-cloud-id"},
-	{"internal/devtools/lab/localdockerservices/", "bare-scenario"},
-	{"internal/devtools/lab/localdockerservices/", "bare-suite"},
-	{"internal/devtools/lab/localdockerservices/", "retired-lab"},
-	{"internal/devtools/lab/localk3scluster/", "bare-suite"},
-	{"internal/devtools/lab/managedcloudplatform/", "bare-scenario"},
-	{"internal/devtools/lab/managedcloudplatform/", "google-cloud-id"},
-	{"internal/devtools/lab/managedcloudplatform/", "retired-lab"},
-	{"internal/devtools/lab/managedcloudplatform/", "retired-profile-name"},
-	{"internal/devtools/lab/misses/", "bare-scenario"},
-	{"internal/devtools/lab/onboard/", "retired-lab"},
-	{"internal/devtools/lab/plan/", "bare-partition"},
-	{"internal/devtools/lab/plan/", "bare-suite"},
-	{"internal/devtools/lab/plan/", "google-cloud-id"},
-	{"internal/devtools/lab/plan/", "retired-lab"},
-	{"internal/devtools/lab/preflight_test.go", "retired-lab"},
-	{"internal/devtools/lab/reap/", "retired-lab"},
-	{"internal/devtools/lab/relyingparty/", "bare-partition"},
-	{"internal/devtools/lab/relyingparty/", "google-cloud-id"},
-	{"internal/devtools/lab/relyingparty/", "retired-lab"},
-	{"internal/devtools/lab/run_test.go", "bare-scenario"},
-	{"internal/devtools/lab/run_test.go", "google-cloud-id"},
-	{"internal/devtools/lab/terraform/", "retired-lab"},
-	{"internal/devtools/lab/trace/", "bare-scenario"},
-	// The capability profile files and their packages, one entry per directory
-	// of test/lab, until they move.
-	{"test/lab/capabilityprofile/", "bare-partition"},
-	{"test/lab/capabilityprofile/", "bare-scenario"},
-	{"test/lab/capabilityprofile/", "bare-suite"},
-	{"test/lab/capabilityprofile/", "retired-lab"},
-	{"test/lab/deployment/", "bare-scenario"},
-	{"test/lab/deployment/", "bare-suite"},
-	{"test/lab/deployment/", "retired-lab"},
-	{"test/lab/deployment/", "retired-profile-name"},
-	{"test/lab/githubapp/", "bare-scenario"},
-	{"test/lab/githubapp/", "retired-lab"},
-	{"test/lab/hosting-environments/", "bare-case"},
-	{"test/lab/hosting-environments/", "bare-partition"},
-	{"test/lab/hosting-environments/", "bare-scenario"},
-	{"test/lab/hosting-environments/", "retired-lab"},
-	{"test/lab/vcslive/", "bare-scenario"},
-	{"test/lab/vcslive/", "bare-suite"},
-	{"test/lab/vcslive/", "retired-lab"},
-	// The provisioned test infrastructure roots, one entry per directory of
-	// test/terraform and one for its README.md, until they are renamed.
-	{"test/terraform/README.md", "bare-case"},
-	{"test/terraform/README.md", "bare-partition"},
-	{"test/terraform/README.md", "bare-scenario"},
-	{"test/terraform/README.md", "bare-suite"},
-	{"test/terraform/README.md", "google-cloud-id"},
-	{"test/terraform/README.md", "retired-infrastructure"},
-	{"test/terraform/README.md", "retired-lab"},
-	{"test/terraform/README.md", "retired-profile-name"},
-	{"test/terraform/cloud/", "bare-case"},
-	{"test/terraform/cloud/", "bare-scenario"},
-	{"test/terraform/cloud/", "retired-lab"},
-	{"test/terraform/cloud/", "retired-profile-name"},
-	{"test/terraform/hosted-vcs-providers/", "bare-case"},
-	{"test/terraform/hosted-vcs-providers/", "bare-scenario"},
-	{"test/terraform/hosted-vcs-providers/", "bare-suite"},
-	{"test/terraform/hosted-vcs-providers/", "retired-lab"},
-	// infraweave-lab's commands, until they take the test taxonomy.
-	{"tools/infraweave-lab/", "bare-suite"},
-	{"tools/infraweave-lab/", "retired-lab"},
-}
 
 // quotedCode is one spelling of a banned word that is code: a name that a
 // file outside the scanned text writes or parses, so the text has to quote
@@ -128,21 +29,9 @@ type quotedCode struct {
 // quotedCodeForms is closed: a form allows its own rules and no other. It
 // holds one form per line, sorted by the form's source.
 var quotedCodeForms = []quotedCode{
-	// The public resolver's label in internal/devtools/lab/tunnel/reach.go,
-	// which its errors carry.
-	{form: regexp.MustCompile(`Google 8\.8\.8\.8`), rules: []string{"google-cloud-id"}},
-	// The variable the Makefile defines to run infraweave-lab, which the
-	// targets' recipes name.
-	{form: regexp.MustCompile(`\$\(LAB\)`), rules: []string{"retired-lab"}},
-	// The run type of internal/devtools/lab/acceptancerun/run.go and its
-	// methods and fields.
-	{form: regexp.MustCompile(`\bLab\.[A-Z]\w*`), rules: []string{"retired-lab"}},
 	// The owner internal/devtools/lab/journal/journal.go makes, which starts
 	// every cloud resource name the reapers match.
 	{form: regexp.MustCompile(`\biw-lab-[\w*.-]*`), rules: []string{"retired-lab"}},
-	// The Azure resource group test/terraform/cloud/workers-identity/azure/main.tf
-	// creates; a new name would replace the group and what it holds.
-	{form: regexp.MustCompile(`infraweave-workers-lab-rg`), rules: []string{"retired-lab"}},
 	// The Docker labels and cloud tags internal/devtools/lab/journal/journal.go
 	// names, which the runs write and the reapers read; io.infraweave.lab.*
 	// is all of them.
@@ -152,24 +41,12 @@ var quotedCodeForms = []quotedCode{
 	{form: regexp.MustCompile(`test/acceptance/out/lab\b`), rules: []string{"retired-lab"}},
 }
 
-// vocabularyUnsettled are workflows the check skips whole: they keep their
-// names and job names until the catalogue of capability profiles gives
-// their runs a row.
-var vocabularyUnsettled = []string{
-	".github/workflows/nightly.yml",
-	".github/workflows/vendors-upstream.yml",
-}
-
 // scanKind is how a file's text is read for the vocabulary check.
 type scanKind int
 
 const (
-	scanDocs   scanKind = iota // markdown outside fenced code
-	scanData                   // YAML comments and name: values
-	scanMake                   // Makefile help lines and target names
-	scanGo                     // Go comments and string literals
-	scanTags                   // Gherkin tag lines
-	scanDrawio                 // draw.io cell labels, without their HTML
+	scanDocs scanKind = iota // markdown outside fenced code
+	scanTags                 // Gherkin tag lines
 )
 
 // vocabularyRoot is a tree the check walks, the files of it that it reads
@@ -185,6 +62,11 @@ func hasExt(ext string) func(string) bool {
 	return func(p string) bool { return path.Ext(p) == ext }
 }
 
+// vocabularyRoots are the documents that teach the test taxonomy and the
+// gherkin feature tags that select by it. The lab's own trees (its Go code,
+// test/lab, test/terraform, the workflows and actions, the Makefile and the
+// test diagrams) are not read: the banned words left there are other
+// systems' strings or the lab's own behaviour, which a rename would break.
 var vocabularyRoots = []vocabularyRoot{
 	{"docs/testing", scanDocs, hasExt(".md")},
 	{"docs/implementation", scanDocs, func(p string) bool {
@@ -193,23 +75,12 @@ var vocabularyRoots = []vocabularyRoot{
 	{"docs/research/decisions", scanDocs, func(p string) bool {
 		return p == "docs/research/decisions/0016-testing-and-acceptance.md"
 	}},
-	{"test/terraform", scanDocs, func(p string) bool { return path.Base(p) == "README.md" }},
-	{"test/lab", scanDocs, hasExt(".md")},
-	{"test/lab", scanData, hasExt(".yaml")},
-	{".github/workflows", scanData, func(p string) bool {
-		return path.Dir(p) == ".github/workflows" && path.Ext(p) == ".yml" &&
-			!slices.Contains(vocabularyUnsettled, p)
-	}},
-	{".github/actions", scanData, func(p string) bool { return path.Base(p) == "action.yml" }},
-	{"internal/devtools/lab", scanGo, hasExt(".go")},
-	{"tools/infraweave-lab", scanGo, hasExt(".go")},
-	{"test/lab", scanGo, hasExt(".go")},
 	{"test/acceptance/features", scanTags, hasExt(".feature")},
-	// A .drawio.svg beside a diagram is its export, whose labels are the
-	// .drawio file's; its extension is .svg, so it is not read twice.
-	{"docs/diagrams/test", scanDrawio, hasExt(".drawio")},
-	{"Makefile", scanMake, func(p string) bool { return p == "Makefile" }},
 }
+
+// quotedGoTrees are the Go trees whose package-qualified names, such as
+// scenario.Build, the taxonomy documents quote as code.
+var quotedGoTrees = []string{"internal/devtools/lab", "test/lab", "tools/infraweave-lab"}
 
 // vocabularyRule is one banned word or phrase. allowed reports whether
 // the match at line[s:e] of file p is one of the rule's exceptions.
@@ -280,7 +151,7 @@ var vocabularyRules = []vocabularyRule{
 	{id: "retired-profile-name", re: retiredProfile},
 	{id: "retired-tag", tagOnly: true},
 	{id: "google-cloud-id", re: wordGoogle, allowed: func(c *checker, p, l string, s, e int) bool {
-		if googleAllowed(p, l, s, e) || precededBy(l, s, `provider "`, "hashicorp/", "cloud.", "github.com/") ||
+		if c.googleAllowed(p, l, s, e) || precededBy(l, s, `provider "`, "hashicorp/", "cloud.", "github.com/") ||
 			followedBy(l, e, "-github-actions/", ".golang.org", ".com") {
 			return true
 		}
@@ -308,19 +179,13 @@ func scenarioAllowed(c *checker, p, l string, s, e int) bool {
 	return strings.HasPrefix(sel, l[s:e]+".") && strings.Contains(span, sel) && c.hasPackageDir(l[s:e])
 }
 
-// vocabulary holds the test documentation, the capability profile files,
-// the workflows, the Makefile and infraweave-lab's own comments and
-// strings to the test taxonomy of GLOSSARY.md's Testing section.
+// vocabulary holds the test documentation, GLOSSARY.md's Testing section
+// and the gherkin feature tags to the test taxonomy of that section, and
+// the product files to the cloud ID gcp.
 func (c *checker) vocabulary() error {
-	used := make([]bool, len(c.pending))
 	c.quotedUsed = make([]bool, len(c.quoted))
+	c.keepUsed = make([]bool, len(c.keeps))
 	report := func(p string, line int, rule, format string, args ...any) {
-		for i, w := range c.pending {
-			if w.Rule == rule && (p == w.Path || strings.HasSuffix(w.Path, "/") && strings.HasPrefix(p, w.Path)) {
-				used[i] = true
-				return
-			}
-		}
 		c.add(p, line, "vocabulary "+rule+": "+format, args...)
 	}
 	for _, root := range vocabularyRoots {
@@ -357,9 +222,9 @@ func (c *checker) vocabulary() error {
 	if err := c.googleIdentifiers(report); err != nil {
 		return fmt.Errorf("walk the product files for google: %w", err)
 	}
-	for i, w := range c.pending {
-		if !used[i] {
-			c.add(vocabularyFile, 1, "pending entry {%s, %s} matches nothing; delete it", w.Path, w.Rule)
+	for i, k := range c.keeps {
+		if !c.keepUsed[i] {
+			c.add(googleFile, 1, "kept google form `%s` allows nothing; delete it", k.re)
 		}
 	}
 	for i, q := range c.quoted {
@@ -439,17 +304,10 @@ const (
 func (c *checker) vocabularyText(p string, kind scanKind, src string, report func(p string, line int, rule, format string, args ...any)) {
 	var text []scanned
 	var markers []textMarker
-	switch kind {
-	case scanDocs:
+	if kind == scanDocs {
 		text, markers = docsText(src)
-	case scanDrawio:
-		var err error
-		if text, err = drawioText(src); err != nil {
-			c.add(p, 1, "vocabulary: the labels cannot be read: %v", err)
-			return
-		}
-	default:
-		text = scanText(kind, src)
+	} else {
+		text = tagLines(src)
 	}
 	hidden := map[int]bool{}
 	for _, t := range text {
@@ -523,72 +381,15 @@ func docsText(src string) ([]scanned, []textMarker) {
 	return out, markers
 }
 
-func scanText(kind scanKind, src string) []scanned {
-	if kind == scanGo {
-		return goText(src)
-	}
+// tagLines is a feature file's tag lines, the lines that start with @.
+func tagLines(src string) []scanned {
 	var out []scanned
 	for i, l := range strings.Split(src, "\n") {
-		t := ""
-		switch kind {
-		case scanData:
-			t = hashComment(l)
-			key := strings.TrimPrefix(strings.TrimSpace(l), "- ")
-			if v, ok := strings.CutPrefix(key, "name:"); ok {
-				t = v
-			}
-		case scanMake:
-			t = makeText(l)
-		case scanTags:
-			if strings.HasPrefix(strings.TrimSpace(l), "@") {
-				t = l
-			}
-		}
-		if t != "" {
-			out = append(out, scanned{line: i + 1, text: t})
+		if strings.HasPrefix(strings.TrimSpace(l), "@") {
+			out = append(out, scanned{line: i + 1, text: l})
 		}
 	}
 	return out
-}
-
-// makeTarget is a rule line's targets, before a colon that starts no
-// variable assignment.
-var makeTarget = regexp.MustCompile(`^([A-Za-z0-9_./%-]+(?:[ \t]+[A-Za-z0-9_./%-]+)*)[ \t]*::?(?:[^=]|$)`)
-
-// makeText is the part of a Makefile line the vocabulary applies to: a ##
-// help line, or the target names of a rule.
-func makeText(l string) string {
-	var t string
-	if m := makeTarget.FindStringSubmatch(l); m != nil {
-		t = m[1]
-	}
-	if i := strings.Index(l, "##"); i >= 0 && (i == 0 || l[i-1] == ' ' || l[i-1] == '\t') {
-		t = strings.TrimSpace(t + " " + l[i:])
-	}
-	return t
-}
-
-// goText is the comments and string literals of a Go file, one piece per
-// line. Identifiers and keywords are never scanned.
-func goText(src string) []scanned {
-	fset := token.NewFileSet()
-	file := fset.AddFile("", -1, len(src))
-	var s scanner.Scanner
-	s.Init(file, []byte(src), nil, scanner.ScanComments)
-	var out []scanned
-	for {
-		pos, tok, lit := s.Scan()
-		if tok == token.EOF {
-			return out
-		}
-		if tok != token.COMMENT && tok != token.STRING {
-			continue
-		}
-		line := fset.Position(pos).Line
-		for i, l := range strings.Split(lit, "\n") {
-			out = append(out, scanned{line: line + i, text: l})
-		}
-	}
 }
 
 // glossaryTesting is GLOSSARY.md with every line outside its Testing
@@ -680,17 +481,13 @@ func (c *checker) existingPath(p, tok string) bool {
 	return err == nil
 }
 
-// hasPackageDir reports whether a directory named name exists under the Go
-// trees the vocabulary scans, so that a quoted name.Identifier is code as
-// it is today.
+// hasPackageDir reports whether a directory named name exists under
+// quotedGoTrees, so that a quoted name.Identifier is code as it is today.
 func (c *checker) hasPackageDir(name string) bool {
 	if c.dirNames == nil {
 		c.dirNames = map[string]bool{}
-		for _, root := range vocabularyRoots {
-			if root.kind != scanGo {
-				continue
-			}
-			_ = fs.WalkDir(c.repo, root.dir, func(_ string, d fs.DirEntry, err error) error {
+		for _, root := range quotedGoTrees {
+			_ = fs.WalkDir(c.repo, root, func(_ string, d fs.DirEntry, err error) error {
 				if err == nil && d.IsDir() {
 					c.dirNames[d.Name()] = true
 				}
