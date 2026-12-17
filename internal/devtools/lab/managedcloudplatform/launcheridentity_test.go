@@ -35,7 +35,7 @@ func launcherInputs() map[string]map[string]any {
 
 // withLauncherInputs gives each cloud's inputs file its server and
 // launcher keys, less the launcherIdentity field drop names for cloud.
-func (l *lab) withLauncherInputs(t *testing.T, cloud, drop string) {
+func (l *preflightPlatform) withLauncherInputs(t *testing.T, cloud, drop string) {
 	t.Helper()
 	for path := range l.files {
 		c := strings.TrimSuffix(filepath.Base(path), ".json")

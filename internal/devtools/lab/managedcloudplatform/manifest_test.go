@@ -94,10 +94,12 @@ func newManifestFixture(t *testing.T) *manifestFixture {
 		ids := map[string]string{fake.AccountKey: "fake-" + cloud}
 		f.clouds[cloud] = &fake.Cloud{Directory: t.TempDir()}
 		cluster, _ := json.Marshal(clusterRecord{ID: fake.New(cloud, nil).ClusterID(ids, name), Name: name})
-		hosting, _ := json.Marshal(HostingRecord{Namespace: "iw-workers", NamespaceUID: "uid-" + cloud, Pools: []string{"stable"}, Capacity: 1, Identity: &deployment.WorkerIdentity{
-			Provider: launcherProviders[cloud], Issuer: "https://issuer.example", Subject: "launcher-" + cloud,
-			AWSPrincipalARN: "arn:aws:iam::123456789012:role/" + cloud + "-launcher",
-		}})
+		hosting, _ := json.Marshal(
+			HostingRecord{Namespace: "iw-workers", NamespaceUID: "uid-" + cloud, Pools: []string{"stable"}, Capacity: 1, Identity: &deployment.WorkerIdentity{
+				Provider: launcherProviders[cloud], Issuer: "https://issuer.example", Subject: "launcher-" + cloud,
+				AWSPrincipalARN: "arn:aws:iam::123456789012:role/" + cloud + "-launcher",
+			}},
+		)
 		entry := &journal.Cloud{Identifiers: ids, Cluster: cluster, Hosting: hosting}
 		if cloud == "aws" {
 			entry.Platform, entry.Onboarding, entry.Sources = platform, record, sources
