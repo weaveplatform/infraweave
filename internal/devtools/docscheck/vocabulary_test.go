@@ -70,6 +70,8 @@ func TestUnitVocabularyRefusesEachBannedBareWord(t *testing.T) {
 		"test/lab/a.go":                                          file("package a\n\n" + lines("// ", "")),
 		"test/acceptance/features/a.feature":                     file(tags + "@lab:github @policies\nFeature: f\n"),
 		"GLOSSARY.md":                                            file("# G\n\n### Testing\n\n" + lines("", "")),
+		"docs/diagrams/test/a.drawio": file(`<mxfile><diagram name="p"><mxGraphModel><root>` + "\n" +
+			lines(`<mxCell style="text;html=1;" value="&lt;b&gt;`, `&lt;/b&gt;"/>`) + "</root></mxGraphModel></diagram></mxfile>\n"),
 	}
 	want := make([]string, 0, len(words)*len(repo)+4)
 	for p := range repo {
@@ -79,6 +81,8 @@ func TestUnitVocabularyRefusesEachBannedBareWord(t *testing.T) {
 			start = 4
 		case strings.HasSuffix(p, ".go"):
 			start = 3
+		case strings.HasSuffix(p, ".drawio"):
+			start = 2
 		case p == "GLOSSARY.md":
 			start = 5
 		}
@@ -144,6 +148,12 @@ func TestUnitVocabularyAdmitsTheQualifiedTerms(t *testing.T) {
 		"test/acceptance/steps.go":                         file("// the suite\npackage acceptance\n"),
 		"GLOSSARY.md": file("# G\n\nthe suite\n\n### Testing\n\n**Term**:\nA term.\n_Avoid_: suite, scenario, lab\n\n" +
 			"### Other\n\nthe suite\n"),
+		"docs/diagrams/test/a.drawio": file(`<mxfile><diagram name="p"><mxGraphModel><root>` + "\n" +
+			`<mxCell id="suite" style="text;html=1;suite=1;" value="one &lt;b&gt;gherkin feature scenario&lt;/b&gt;"/>` + "\n" +
+			`<mxCell id="lab" style="html=1;" value="&amp;lt;short id&amp;gt;.&amp;lt;test DNS zone&amp;gt; through infraweave-lab"/>` + "\n" +
+			"</root></mxGraphModel></diagram></mxfile>\n"),
+		"docs/diagrams/test/a.drawio.svg": file(`<svg content="the suite">the suite</svg>` + "\n"),
+		"docs/diagrams/other/a.drawio":    file(`<mxfile><diagram name="p"><mxCell value="the suite"/></diagram></mxfile>` + "\n"),
 	}
 	if got := vocabularyFindings(t, repo, nil); len(got) != 0 {
 		t.Errorf("findings:\n%s", strings.Join(got, "\n"))
@@ -295,6 +305,47 @@ func TestUnitVocabularyRejectsAMarkerThatHidesNothing(t *testing.T) {
 	want := []string{
 		`docs/testing/a.md:1: vocabulary marker: the allow marker hides no banned word; delete it`,
 		`docs/testing/a.md:3: vocabulary marker: the off/on block hides no banned word; delete it`,
+	}
+	if got := vocabularyFindings(t, repo, nil); !slices.Equal(got, want) {
+		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestUnitVocabularyReadsDiagramLabelsAsTheyRender checks that a diagram
+// cell's label is read line by line as it renders, at the line of the
+// element that holds it, including a cell wrapped in an <object> for its
+// own data, and that a diagram whose labels cannot be read is a finding.
+func TestUnitVocabularyReadsDiagramLabelsAsTheyRender(t *testing.T) {
+	cells := strings.Join([]string{
+		`<mxfile host="h">`,
+		`  <diagram name="p">`,
+		`    <mxGraphModel><root>`,
+		`      <mxCell id="br" style="rounded=1;html=1;" value="&lt;b&gt;lab&lt;/b&gt;&lt;br&gt;zone"`,
+		`        vertex="1"><mxGeometry as="geometry"/></mxCell>`,
+		`      <mxCell id="plain" style="text;" value="the&#xa;batch"/>`,
+		`      <mxCell id="nbsp" style="html=1;" value="a&amp;nbsp;cell"/>`,
+		`      <object id="data" label="the &lt;i&gt;substrate&lt;/i&gt;" owner="ops">`,
+		`        <mxCell style="html=1;" vertex="1"/>`,
+		`      </object>`,
+		`      <mxCell id="after" style="html=1;" value="a partition"/>`,
+		`    </root></mxGraphModel>`,
+		`  </diagram>`,
+		`</mxfile>`,
+	}, "\n")
+	repo := fstest.MapFS{
+		"docs/diagrams/test/a.drawio":          file(cells + "\n"),
+		"docs/diagrams/test/compressed.drawio": file(`<mxfile><diagram name="Page-1">7V1rd6</diagram></mxfile>` + "\n"),
+		"docs/diagrams/test/broken.drawio":     file(`<mxfile><diagram>` + "\n"),
+	}
+	retired := `is retired; use the terms of GLOSSARY.md's Testing section`
+	want := []string{
+		`docs/diagrams/test/a.drawio:11: vocabulary bare-partition: "partition" ` + retired,
+		`docs/diagrams/test/a.drawio:4: vocabulary retired-lab: "lab" ` + retired,
+		`docs/diagrams/test/a.drawio:6: vocabulary bare-batch: "batch" ` + retired,
+		`docs/diagrams/test/a.drawio:7: vocabulary bare-cell: "cell" ` + retired,
+		`docs/diagrams/test/a.drawio:8: vocabulary bare-substrate: "substrate" ` + retired,
+		`docs/diagrams/test/broken.drawio:1: vocabulary: the labels cannot be read: XML syntax error on line 2: unexpected EOF`,
+		`docs/diagrams/test/compressed.drawio:1: vocabulary: the labels cannot be read: page "Page-1" is compressed; save it uncompressed`,
 	}
 	if got := vocabularyFindings(t, repo, nil); !slices.Equal(got, want) {
 		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
