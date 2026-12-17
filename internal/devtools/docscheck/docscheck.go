@@ -51,13 +51,14 @@ func (f Finding) String() string {
 // findings sorted by path and line. An error means the tree couldn't be read,
 // not that it failed a check.
 func Check(repo fs.FS) ([]Finding, error) {
-	return check(repo, vocabularyPending)
+	return check(repo, vocabularyPending, quotedCodeForms)
 }
 
-// check is Check with waiting as the vocabulary's pending list, so a
-// fixture tree is checked without the entries this repository needs.
-func check(repo fs.FS, waiting []pending) ([]Finding, error) {
-	c := &checker{repo: repo, docs: map[string]*doc{}, pending: waiting}
+// check is Check with waiting as the vocabulary's pending list and quoted as
+// its quoted-code forms, so a fixture tree is checked without the entries
+// and forms this repository needs.
+func check(repo fs.FS, waiting []pending, quoted []quotedCode) ([]Finding, error) {
+	c := &checker{repo: repo, docs: map[string]*doc{}, pending: waiting, quoted: quoted}
 	err := fs.WalkDir(repo, docsDir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || path.Ext(p) != ".md" {
 			return err
@@ -116,12 +117,15 @@ func check(repo fs.FS, waiting []pending) ([]Finding, error) {
 }
 
 type checker struct {
-	repo     fs.FS
-	docs     map[string]*doc
-	regs     []*register
-	found    []Finding
-	pending  []pending
-	dirNames map[string]bool
+	repo    fs.FS
+	docs    map[string]*doc
+	regs    []*register
+	found   []Finding
+	pending []pending
+	quoted  []quotedCode
+	// quotedUsed marks the quoted forms that allowed a match.
+	quotedUsed []bool
+	dirNames   map[string]bool
 }
 
 func (c *checker) add(p string, line int, format string, args ...any) {

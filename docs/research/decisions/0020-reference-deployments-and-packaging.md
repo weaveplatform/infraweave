@@ -196,8 +196,13 @@ subcommands:
 | `deploy/compose` | one `infraweave all` plus one `infraweave launcher` on Docker | `postgres` container, volume | local disk volume (decision 0005) | local key file | none | `default`: the AWS SDK's chain and the Azure SDK's environment |
 | `deploy/helm` on any Kubernetes | chart Deployments | operator-supplied | any driver of decision 0005: S3-compatible, Cloud Storage, Blob Storage or a local persistent volume | local key in a Secret | none | `default`; `gcp` on GKE (see [Hosting on Google Cloud](#hosting-on-google-cloud)); `azure` for AWS on AKS, `aws` or `platform` for Entra ID on EKS (see [Hosting across AWS and Azure](#hosting-across-aws-and-azure)) |
 | `deploy/terraform/modules/aws` | EKS, Auto Mode | RDS for PostgreSQL, Multi-AZ, IAM authentication | S3, one bucket with store prefixes | AWS KMS | EKS Pod Identity | `default`: EKS Pod Identity for AWS; `aws`: the Pod's role's web identity token for Entra ID, with no client secret ([Hosting across AWS and Azure](#hosting-across-aws-and-azure)) |
-| `deploy/terraform/modules/azure` | AKS | Azure Database for PostgreSQL Flexible Server, private access, Entra authentication | Blob Storage, one account | Azure Key Vault key | Microsoft Entra Workload ID | `azure`: the workload identity's token for AWS, with no AWS key ([Hosting across AWS and Azure](#hosting-across-aws-and-azure)); `default`: Microsoft Entra Workload ID for Entra ID |
-| `deploy/terraform/modules/google` | GKE Autopilot, private nodes | Cloud SQL for PostgreSQL, private IP, IAM authentication | Cloud Storage | Cloud KMS | GKE Workload Identity Federation | `gcp`: the service account's ID token, with no AWS key or client secret ([Hosting on Google Cloud](#hosting-on-google-cloud)) |
+| `deploy/terraform/modules/azure` | AKS | Azure Database for PostgreSQL Flexible Server, private access, Entra authentication | Blob Storage, one account | Azure Key Vault key | Microsoft Entra Workload ID | `azure`: the workload identity's token for AWS, with no AWS key, and for Entra ID a client assertion of the operator application, with no client secret ([Hosting across AWS and Azure](#hosting-across-aws-and-azure)) |
+| `deploy/terraform/modules/gcp` | GKE Autopilot, private nodes | Cloud SQL for PostgreSQL, private IP, IAM authentication | Cloud Storage | Cloud KMS | GKE Workload Identity Federation | `gcp`: the service account's ID token, with no AWS key or client secret ([Hosting on Google Cloud](#hosting-on-google-cloud)) |
+
+Every reference deployment that serves Azure or Google Cloud integrations
+signs in to Entra ID as the installation's one operator application and
+creates Google service accounts in a project of their own, whatever cloud
+it runs on ([Installation identities](#installation-identities)).
 
 Rules every cloud module follows:
 
@@ -212,7 +217,9 @@ Rules every cloud module follows:
   transaction-mode pooler in front of the database.
 - **Images.** It pins the chart and images to the module's own release.
 - **No static credentials.** Workloads use the cloud's workload identity,
-  one identity per process mode, with least privilege: `scheduler` deletes expired
+  one identity per process mode, which the module's `server-identity`
+  submodule creates or takes ([Installation identities](#installation-identities)),
+  with least privilege: `scheduler` deletes expired
   objects and `serve` does not, because `serve` holds no delete
   ([0005](0005-persistence-postgresql.md#object-storage)). Object storage is
   private, and browsers and workers reach it through pre-signed URLs only.
@@ -232,7 +239,12 @@ Rules every cloud module follows:
   object, and `serve` never overwrites one (0005's keys are written once),
   so create alone suffices. S3 answers `403` rather than `404` for a key
   that does not exist unless the caller holds `s3:ListBucket`, so without
-  it the driver could not tell a missing object from a refused one.
+  it the driver could not tell a missing object from a refused one. The
+  grants that reach integrations' clouds are the same for both process
+  modes, because `serve` creates integrations and hands runs their
+  credentials and `scheduler` rotates client secrets and reconciles
+  federated credentials; [Installation identities](#installation-identities)
+  lists them.
 - **Outputs.** It outputs the server URL and the worker registration
   endpoint.
 - **Examples.** Each module has one example root per scenario under
@@ -266,7 +278,7 @@ no static cloud credential at all.
 | `cloud.aws.identity: gcp`, `cloud.aws.role_arn` | The server assumes `role_arn` with `sts:AssumeRoleWithWebIdentity` and a token for `sts.amazonaws.com`, session `infraweave-server`, and assumes each AWS integration's role from that session. |
 | `cloud.azure.identity: gcp` | The server signs in as the operator's Entra application, `cloud.azure.client_id`, with a client assertion: a token for `api://AzureADTokenExchange`. |
 | `launcher.cloud.aws.identity: gcp`, `launcher.cloud.aws.role_arn` (`worker_controller.cloud.aws.*`, chart `cloud.aws.*`) | The launcher assumes `role_arn` the same way, session `infraweave-launcher`, and each `WORKER_CREDENTIALS` integration's role from it. |
-| `cloud.gcp.project`, `cloud.gcp.identity: default` | The server creates each stack's Google Cloud integration's service account in `project` and mints its access tokens as its host's own service account, whose token the metadata server issues for the `cloud-platform` scope. That account holds `roles/iam.serviceAccountAdmin` and `roles/iam.serviceAccountTokenCreator` in `project`. A `project` on a host whose metadata server answers no token stops the server, naming `cloud.gcp.identity`. |
+| `cloud.gcp.project`, `cloud.gcp.identity: default` | The server creates each stack's Google Cloud integration's service account in `project`, the installation's integration project, and mints its access tokens as its host's own service account, whose token the metadata server issues for the `cloud-platform` scope. That account lives in the hosting project and holds `roles/iam.serviceAccountAdmin` and `roles/iam.serviceAccountTokenCreator` in the integration project only. A `project` on a host whose metadata server answers no token stops the server, naming `cloud.gcp.identity`. |
 
 `default` keeps each SDK's own chain. Both settings are strict: `gcp`
 needs `role_arn` for AWS, and `role_arn` without `gcp` is refused. A
@@ -324,13 +336,14 @@ On Cloud Run and Compute Engine the metadata server answers ID tokens of
 the attached service account. On GKE, Workload Identity Federation for
 GKE answers ID tokens only when the Kubernetes service account is bound
 to an IAM service account (`iam.gke.io/gcp-service-account`), so
-`deploy/terraform/modules/google` binds one and the workers chart sets
+`deploy/terraform/modules/gcp` binds one and the workers chart sets
 the annotation through `serviceAccount.annotations`; a
 principal identifier alone gets access tokens but no ID token. Each
 process reads the metadata server at `169.254.169.254:80`, which a
 network policy must admit, and refreshes its AWS session hourly.
-`test/terraform/cloud/gcp`, `workers-identity/aws` and
-`workers-identity/azure` create this trust for the lab.
+`deploy/terraform/modules/aws/cross-cloud-role` creates the AWS role and
+`deploy/terraform/modules/azure/operator-application` the federated
+credential ([Installation identities](#installation-identities)).
 
 ### Hosting across AWS and Azure
 
@@ -344,6 +357,7 @@ identity, through the same token seam as on Google Cloud.
 | `launcher.cloud.aws.identity: azure`, `launcher.cloud.aws.role_arn`, `launcher.cloud.aws.audience` (`worker_controller.cloud.aws.*`, chart `cloud.aws.*`) | The launcher assumes `role_arn` the same way, session `infraweave-launcher`, and each `WORKER_CREDENTIALS` integration's role from it. |
 | `cloud.azure.identity: aws` | The server signs in as the operator's Entra application with a client assertion that AWS's outbound identity federation issues: `sts:GetWebIdentityToken` for `api://AzureADTokenExchange`, RS256, five minutes, called with the host's role session at `cloud.aws.sts_endpoint` or the SDK's regional endpoint. |
 | `cloud.azure.identity: platform` | The server signs in with an assertion its own federation key ring signs: `iss` the installation's federation issuer, `sub` `infraweave.server`, `aud` `api://AzureADTokenExchange`, five minutes. |
+| `cloud.azure.identity: azure` | The Azure-hosted server signs in as the operator's Entra application with a client assertion: its managed identity's token, or AKS workload identity's, for `api://AzureADTokenExchange`, whose `iss` is the tenant's v2.0 issuer and whose `sub` is the identity's object ID. `AZURE_CLIENT_ID`, when set, names the managed identity, not the application. |
 | `cloud.gcp.identity: aws`, `cloud.gcp.workload_identity_provider`, `cloud.gcp.service_account` | The server exchanges its role's web identity token, for the audience `https://iam.googleapis.com/` and the provider's name, at Google's Security Token Service through `workload_identity_provider`, and impersonates `service_account`, which holds `roles/iam.serviceAccountAdmin` and `roles/iam.serviceAccountTokenCreator` in `cloud.gcp.project`. |
 | `cloud.gcp.identity: azure`, `cloud.gcp.workload_identity_provider`, `cloud.gcp.service_account`, `cloud.gcp.audience` | The same with its managed identity's token for the Entra application `audience` names, which the provider allows. |
 | Pool identity `AWS_IAM_ROLE` | A `WORKER_IDENTITY` Azure integration's application trusts the pool's account issuer and role ARN, and the launcher exchanges `sts:GetWebIdentityToken`'s token for its role at Entra ID before each phase. |
@@ -382,8 +396,10 @@ The role is chained to each integration's role as on Google Cloud, so
 an integration's `durationSeconds` above 3600 fails on an Azure-hosted
 server or launcher. On AKS the workers chart labels the controller's Pod
 `azure.workload.identity/use` when `cloud.aws.identity` is `azure`, and
-the service account carries the `azure.workload.identity/client-id`
-annotation through `serviceAccount.annotations`.
+`controller.podLabels` adds the label for a launcher that signs in to
+Entra ID only; the service account carries the
+`azure.workload.identity/client-id` annotation through
+`serviceAccount.annotations`.
 
 On AWS, `aws` needs the account to enable outbound identity federation
 (`iam:EnableOutboundWebIdentityFederation`), which gives the account
@@ -411,19 +427,149 @@ reachable from Entra ID, which a run's federation already needs. Which
 of `aws` and `platform` the AWS reference deployment uses is settled by
 the real-cloud proof (RV-30); both ship, and `aws` is the default the
 module documents.
-`test/terraform/cloud/workers-identity/aws` and
-`workers-identity/azure` create the cross-cloud trust for the lab.
+`deploy/terraform/modules/aws/cross-cloud-role` and
+`deploy/terraform/modules/azure/operator-application` create this
+cross-cloud trust ([Installation identities](#installation-identities)).
+
+### Installation identities
+
+An installation holds cloud identities of two kinds. **Process
+identities** are what its server process modes and its launchers run as;
+the modules create or take them, and output what the other clouds need
+to trust them. **Integration principals** are what the server creates at
+run time for Azure and Google Cloud integrations; each cloud has exactly
+one owner for them per installation, so the installation can always list
+and delete what it created.
+
+| Identity | Used by | Created by | May do |
+|---|---|---|---|
+| Server identity, one per process mode | `serve` and `scheduler` | `deploy/terraform/modules/<cloud>/server-identity`, or the operator when the submodule is given existing identities | the storage, database and key grants of [Reference deployments](#reference-deployments), and the integration grants below |
+| Launcher identity, one per worker pool | `infraweave worker-controller` and `infraweave launcher` | the operator; the worker module takes it as `launcher_identity` and creates none | only what the integrations that trust it allow |
+| Operator application, one per installation | the server's sign-in to Entra ID, on every host | `deploy/terraform/modules/azure/operator-application`, or the operator | Microsoft Graph's `Application.ReadWrite.OwnedBy`, nothing else |
+| Installation service account | the server's Google identity when it is hosted off Google Cloud | `deploy/terraform/modules/gcp/integration-project` | `roles/iam.serviceAccountAdmin` and `roles/iam.serviceAccountTokenCreator` in the integration project |
+| Integration application, one per Azure integration | the integration's runs | the server, signed in as the operator application, which owns it | what the customer's tenant consents to and grants |
+| Integration service account `iw-<stack ULID>` | a server-minted Google Cloud integration's runs | the server, in the integration project | what the customer grants it |
+| AWS integration role | an AWS integration's runs | the customer | what the customer grants it |
+
+The installation creates no AWS principal: every AWS role is the
+customer's, as in Spacelift.
+
+**Server identity per host.** `server-identity` takes the names, the
+process modes (`serve` and `scheduler` by default) and the compute that
+assumes the identity, and creates one identity per process mode, unless
+it is given existing ones; either way it grants the integration grants
+and outputs, per process mode, the identity, the issuer and the subject
+that the other clouds' trust names:
+
+| Host | Identity | Existing identities taken as | Integration grants | Issuer and subject it outputs |
+|---|---|---|---|---|
+| aws | an IAM role that `pods.eks.amazonaws.com` assumes, or the service principal the caller names, under an optional `role_scope` (path, name prefix, permissions boundary) | `roles`, role ARNs | `sts:AssumeRole` and `sts:TagSession` on `integration_role_arns`, every role by default, because customers' roles live in their own accounts; `sts:GetWebIdentityToken` when `outbound_web_identity` is true | the account's outbound identity federation issuer and the role's ARN |
+| azure | a user-assigned managed identity, with a federated credential for each Kubernetes service account in `kubernetes_subjects` | `identities`, resource IDs | none in Microsoft Graph: it signs in as the operator application with `cloud.azure.identity: azure` | `https://login.microsoftonline.com/<tenant>/v2.0` and the identity's object ID |
+| gcp | a service account in the hosting project, bound to each Kubernetes service account in `kubernetes_service_accounts` | `service_accounts`, emails | the integration project's grants, given by `integration-project`; none in the hosting project | `https://accounts.google.com` and the account's unique ID |
+
+**Trust in each target cloud.** A server or launcher hosted on one cloud
+reaches the other two through one module per target cloud, which takes
+the issuers and subjects the hosting cloud's modules output:
+
+- **AWS.** `deploy/terraform/modules/aws/cross-cloud-role` creates one role
+  per foreign identity with the trust templates of
+  [Hosting on Google Cloud](#hosting-on-google-cloud) and
+  [Hosting across AWS and Azure](#hosting-across-aws-and-azure), and the
+  IAM OIDC provider of the Entra tenant's v2.0 issuer when an Azure
+  identity is among them. Each role may only `sts:AssumeRole` and
+  `sts:TagSession` the integration roles. It outputs the roles' ARNs, the
+  `role_arn` of `cloud.aws` and of `launcher.cloud.aws`.
+- **Entra ID.** `deploy/terraform/modules/azure/operator-application`
+  creates the installation's operator application in the operator's
+  tenant, single tenant, with `requestedAccessTokenVersion: 2`, and assigns
+  its service principal Microsoft Graph's `Application.ReadWrite.OwnedBy`,
+  which needs a privileged role administrator's consent; or it takes an
+  existing application's IDs and creates only its federated credentials.
+  It holds one federated identity credential per server identity, whatever
+  the host: the AWS issuer and the role's ARN, Google's issuer and the
+  account's unique ID, the tenant's v2.0 issuer and the managed identity's
+  object ID, or the installation's federation issuer and
+  `infraweave.server` for `platform`. It outputs the tenant and client IDs
+  of `cloud.azure`.
+- **Google Cloud.** `deploy/terraform/modules/gcp/integration-project`
+  creates the integration project in a folder or organization the operator
+  names, or takes an existing empty one, and grants the server's members
+  Service Account Admin and Token Creator in it. For a server hosted off
+  Google Cloud it creates, in an identity project the operator names, the
+  installation service account, a workload identity pool with one provider
+  per foreign server identity, each pinning the exact `sub`, and
+  `roles/iam.workloadIdentityUser` on the account for each. It outputs
+  `cloud.gcp.project`, `workload_identity_provider` and `service_account`.
+
+**One operator application owns every integration application.** The
+installation has one operator application, and on every host the server
+signs in to Entra ID as it: `aws` or `platform` from AWS, `gcp` from Google
+Cloud, `azure` from Azure. No server identity holds a Microsoft Graph
+permission of its own. Moving an installation to another host changes the
+operator application's federated credentials and nothing else, so every
+integration application keeps its owner. Two installations never share an
+operator application, so the applications it owns are exactly the
+applications the installation created.
+
+**The integration project holds only integration service accounts.**
+`cloud.gcp.project` is required to be a project of its own, holding only
+the `iw-` accounts the server creates. Service Account Admin authorizes
+`iam.serviceAccounts.create` on the project, which no IAM condition on an
+account's name narrows, and together with Token Creator it reaches every
+account in the project. In a project of its own that reach is the
+installation's own accounts. The server's own service accounts, the
+installation service account and the workload identity pool live outside
+it. The documentation of every module and of `cloud.gcp` states the
+requirement.
+
+**The launcher's identity.** A launcher runs as the identity its pool's
+controller service account is bound to, which the operator creates, as
+Spacelift leaves a private worker's identity to its customer. It may
+assume the AWS roles of `WORKER_CREDENTIALS` integrations (directly on
+AWS, through its `cross-cloud-role` from Azure or Google Cloud) and
+present its own token to the applications of `WORKER_IDENTITY` Azure
+integrations and to customers' workload identity providers. It holds no
+Microsoft Graph permission, no Google IAM administration and no grant on
+the installation's storage, database or keys. Run Pods receive no cloud
+identity. The pool declares the identity in `identity`, and the worker
+never reports it. `deploy/terraform/examples/<cloud>/worker-pool-launcher-identity`
+creates one on each cloud around the worker module: an EKS Pod Identity
+role, an AKS workload identity or a GKE service account, with its
+`cross-cloud-role` where it reaches AWS from elsewhere, and passes it as
+`launcher_identity`.
+
+**Uninstall.** `infraweave uninstall --delete` removes an installation's
+data through the server's API, with the calls that already delete one
+thing at a time, organization by organization: it deletes the
+organization's stacks, each of which deletes the stack's Google Cloud
+service account in the same call; then its Azure, Google Cloud and AWS
+integrations, the Azure one deleting its Entra application first and
+staying, so the call can be retried, when Microsoft Graph refuses; it reads
+each deletion back as a `404`, and deletes the organization last, reading
+it back as a `404`. The organization's purge then finds no cloud principal
+left. Last, it lists the Entra applications the operator application still
+owns and the service accounts of `cloud.gcp.project` whose ID starts
+`iw-`, which only a failed call leaves, and deletes them with the cloud
+calls the API's deletions make. Without `--delete` it lists what it would
+delete. One thing it cannot delete is named and makes it exit non-zero. It
+runs while the server serves, before the process modes stop and the
+modules are destroyed, which then removes the operator application, the
+integration project and the process identities. It says that the
+installation created no AWS principal, that Entra keeps a deleted
+application restorable for 30 days, and that each customer tenant keeps
+its service principal of an integration application until that tenant's
+administrator removes it.
 
 ### Worker hosting subset
 
-P14 pulls forward only `deploy/terraform/modules/workers/{aws,azure,google}`
+P14 pulls forward only `deploy/terraform/modules/workers/{aws,azure,gcp}`
 and `deploy/helm/infraweave-workers`, with managed EKS Auto Mode, AKS and GKE
 Standard hosting or explicitly named existing managed clusters. The strict
 chart/config/CRD/secret-reference contract is [worker pool contracts](../../implementation/worker-pool-contracts.md#hosting-chart-and-evidence).
 The [managed Kubernetes hosting contract](../../implementation/worker-hosting-contracts.md)
 settles shared semantic inputs/outputs, explicit cloud IDs, secret transport,
 managed-profile compatibility and cleanup ownership. Every cloud delivery ships
-its `test/terraform/cloud/workers/{aws,azure,google}` acceptance root calling the
+its `test/terraform/cloud/workers/{aws,azure,gcp}` acceptance root calling the
 shared module in the same PR; modules alone do not complete cloud delivery.
 Cluster infrastructure and worker deployment use separate state so finalizers,
 protocol deregistration and ownership release finish before cluster teardown.
@@ -439,14 +585,16 @@ this introduces no queue-driven cross-cloud autoscaler.
 
 Terraform cloud provisioner, scoped controller management API key, pool protocol
 key/certificate and worker-session/run credentials have separate authority.
-Run pods receive no automatic cloud-admin identity; workload integration stays
-P15. Full server/database/object-store/key-root modules above stay packaging
-work, rather than becoming prerequisites of worker hosting. Keep published
+Run pods receive no cloud identity. The launchers' cloud identity is the
+operator's, which the worker modules take as `launcher_identity`
+([Installation identities](#installation-identities)). Full
+server/database/object-store/key-root modules above stay packaging work,
+rather than becoming prerequisites of worker hosting. Keep published
 runner CLIs and explicit version overrides; Terraform acceptance infrastructure
 is not a replacement tool-image build.
 
 Local Kubernetes infrastructure extends `test/terraform/local-docker-services`; real-cloud roots
-are `test/terraform/cloud/workers/{aws,azure,google}`. Retain isolated owner/state,
+are `test/terraform/cloud/workers/{aws,azure,gcp}`. Retain isolated owner/state,
 exact version evidence and destroy plus real cloud absence checks, including
 another owner's survival. k3s success cannot stand in for managed-cloud proof.
 
@@ -516,6 +664,27 @@ another owner's survival. k3s success cannot stand in for managed-cloud proof.
   download host would add egress and a second trust root.
 - **Strict configuration end to end.** The repository's strict YAML rule
   would be undermined if the chart silently dropped unknown values.
+- **One operator application on every host, not the server's own identity
+  on Azure.** With the managed identity as owner on Azure and the operator
+  application elsewhere, an installation's applications would have two
+  possible owners, re-hosting would orphan them, and no single sign-in
+  could list them. One owner per installation makes ownership the list
+  of what the installation created, which is what uninstall deletes.
+- **A dedicated Google project, not a condition on the grant.** An IAM
+  condition on the account name cannot limit `iam.serviceAccounts.create`,
+  which is authorized on the project, so only a project of its own bounds
+  what the server's Service Account Admin and Token Creator reach.
+- **Uninstall through the API's own deletions.** Each deletion the API
+  serves already removes its cloud principal in the same call, so the
+  command, like the cloud runs' teardown, runs those calls in sequence and
+  adds no second way to delete a principal; the owner and the project then
+  find what a failed call left.
+- **No Spacelift precedent for cross-cloud server identities.**
+  Self-hosted Spacelift integrates with AWS only
+  ([26 section 2.3](../reference/26-scope-and-tiers.md#23-self-hosted)) and
+  leaves a private worker's identity to its customer; infraweave's
+  launcher identity follows the latter, and its server identities are its
+  own design.
 - **Departure from Spacelift:** no ECS or CloudFormation reference
   deployment.
 - **Departure from Spacelift:** modules and chart share the application's
@@ -563,7 +732,27 @@ another owner's survival. k3s success cannot stand in for managed-cloud proof.
     example;
   - `tofu test` with mocked providers for the module contract: inputs,
     outputs, workload identity, no static keys, and the bucket rules
-    decision 0005 names.
+    decision 0005 names;
+  - `tofu test` for the identity submodules: `server-identity` creates one
+    identity per process mode or takes the given ones, grants exactly the
+    integration grants and outputs each issuer and subject;
+    `cross-cloud-role` trusts exactly the subjects it is given;
+    `operator-application` holds one federated credential per server
+    identity and the Graph permission `Application.ReadWrite.OwnedBy` only;
+    `integration-project` grants Service Account Admin and Token Creator in
+    the integration project and nowhere else.
+- `test/acceptance/features/deploy/uninstall.feature` (`@postgres`): against
+  the Entra ID and Google Cloud fakes, `infraweave uninstall --delete`
+  deletes each organization's stacks, integrations and the organization
+  through the API, each read back as a `404`, and leaves none of the
+  applications and accounts the installation created and every one of
+  another installation's; a Microsoft Graph refusal keeps its integration
+  and the command exits non-zero naming it.
+- The cloud credential federation proof's 27 combinations pass live on each
+  hosting environment ([0016](0016-testing-and-acceptance.md)), with the
+  lab's hosting roots calling these submodules, and its teardown deletes
+  through the API every stack and integration the run created, each read
+  back as a `404`, before it deletes the run's organizations.
 - `test/acceptance/features/deploy/compose.feature` (`@postgres`): the
   compose file starts, a launcher downloads and verifies its binary from
   the server, and a tracked run finishes on it.
