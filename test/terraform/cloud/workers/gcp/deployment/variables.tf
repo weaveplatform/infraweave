@@ -245,3 +245,13 @@ variable "launcher" {
     error_message = "A launcher identity needs namespace.name iw-workers and installation.release_name workers, the service account workers-identity/gcp's grant names."
   }
 }
+
+variable "fips140" {
+  description = "The worker controllers' FIPS 140-3 mode: on or only sets the chart's controller.fips140, and off leaves the chart's default of on. infraweave-lab sets only on a --fips run."
+  type        = string
+  default     = "off"
+  validation {
+    condition     = contains(["off", "on", "only"], var.fips140)
+    error_message = "fips140 is off, on or only."
+  }
+}

@@ -1,4 +1,4 @@
-// Package password hashes the passwords the lab's deployments sign in
+// Package password hashes the passwords infraweave-lab's deployments sign in
 // with: the break-glass credential of an organization, in the PBKDF2-SHA256
 // format the access domain verifies, and a Dex static user's, in bcrypt.
 // NewCommand serves Hash as infraweave-lab's password hash.

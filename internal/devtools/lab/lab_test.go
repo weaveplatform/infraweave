@@ -153,7 +153,7 @@ func TestUnitCapabilityProfileMatrixCommand(t *testing.T) {
 		t.Errorf("--cadence nightly-if-changed = %q (%d)", out, code)
 	}
 	if out, _, code := run(t, "matrix", "capability-profiles", "--cadence", "weekly-if-changed", "--hosting-environment", "gcp", "--names"); code != 0 ||
-		out != "cross-cloud-workers\ndeployed-server-journeys\n" {
+		out != "cross-cloud-workers\ndeployed-server-journeys\nobject-storage-drivers\n" {
 		t.Errorf("--cadence weekly-if-changed --hosting-environment gcp = %q (%d)", out, code)
 	}
 	if _, errOut, code := run(t, "matrix", "capability-profiles", "--cadence", "weekly-if-changed", "--plan", selected); code != 1 || !strings.Contains(errOut, "matrix") {
@@ -196,7 +196,7 @@ func TestUnitCapabilityProfileListCoversEveryDefinition(t *testing.T) {
 		t.Errorf("an empty column is not a dash:\n%s", out)
 	}
 	out, _, code = run(t, "capability-profile", "list", "--hosting-environment", "gcp")
-	if lines := strings.Split(strings.TrimSpace(out), "\n"); code != 0 || len(lines) != 3 || !strings.HasPrefix(lines[1], "gcp ") || !strings.HasPrefix(lines[2], "gcp ") {
+	if lines := strings.Split(strings.TrimSpace(out), "\n"); code != 0 || len(lines) != 4 || !strings.HasPrefix(lines[1], "gcp ") || !strings.HasPrefix(lines[3], "gcp ") {
 		t.Errorf("capability-profile list --hosting-environment gcp (%d):\n%s", code, out)
 	}
 	if _, errOut, code := run(t, "capability-profile", "list", "--hosting-environment", "google"); code != 1 ||
@@ -208,7 +208,7 @@ func TestUnitCapabilityProfileListCoversEveryDefinition(t *testing.T) {
 func TestUnitCapabilityProfileShowPrintsTheDefinition(t *testing.T) {
 	out, _, code := run(t, "capability-profile", "show", "--hosting-environment", "aws", "--capability-profile", "cross-cloud-workers")
 	for _, want := range []string{
-		"hostingEnvironment: aws\ncapabilityProfile: cross-cloud-workers\n", "target: process\n",
+		"hostingEnvironment: aws\ncapabilityProfile: cross-cloud-workers\n", "target: deployed\n",
 		"gherkinPlacement: cross-cloud-workers\n", "gherkinPlacementTags:\n  - '@cross-cloud-workers'\n",
 		"provisionedTestInfrastructure: managed-cloud-platform\n", "terraformRoots:\n  - test/terraform/local-docker-services\n  - test/terraform/cloud/aws\n",
 		"workerPoolClouds:\n  - aws\n  - azure\n  - gcp\n", "  ttlMinutes: 300\n", "digest: ",
@@ -232,7 +232,7 @@ func TestUnitCapabilityProfileShowPrintsTheDefinition(t *testing.T) {
 	out, _, _ = run(t, "capability-profile", "show", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance")
 	if !strings.Contains(out, "gherkinPlacement: parallel-job-partitions\ngherkinPlacementTags:\n  - '@terraform-plans'\n") ||
 		!strings.Contains(out, "  - '@postgres'\n") || strings.Contains(out, "'@vcs-provider-integration'") {
-		t.Errorf("capability-profile show product-feature-acceptance names not every pull request partition's tags:\n%s", out)
+		t.Errorf("capability-profile show product-feature-acceptance names not every pull request parallel job partition's tags:\n%s", out)
 	}
 	_, errOut, code := run(t, "capability-profile", "show", "--hosting-environment", "local-machine", "--capability-profile", "nothing")
 	if code != 1 || !strings.Contains(errOut, `infraweave-lab: show: selection: --capability-profile "nothing" is none of hosting environment local-machine's`) {
@@ -381,7 +381,7 @@ func TestUnitPlanSettings(t *testing.T) {
 
 // A merged baseline keeps the entries of every capability profile by ID and
 // of every parallel job partition, by the ID of the capability profile
-// placed in them and the partition's name.
+// placed in them and the parallel job partition's name.
 func TestUnitTheBaselineTreeKeepsCapabilityProfilesAndPartitions(t *testing.T) {
 	root, err := repositoryRoot(".")
 	if err != nil {

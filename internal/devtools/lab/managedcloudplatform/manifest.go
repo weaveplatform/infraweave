@@ -24,13 +24,14 @@ var ErrManifest = errors.New("the deployment manifest")
 
 // HostingRecord is what a cloud's journal keeps of its worker pool
 // deployment's hosting output: the namespace the workers run in and the
-// resource name of each pool, which the manifest's workers entry names,
-// and the identity every pool declares, from the launcher_identity
-// output, when the run gave its launchers one.
+// resource name of each pool and their capacity together, which the
+// manifest's workers entry names, and the identity every pool declares,
+// from the launcher_identity output, when the run gave its launchers one.
 type HostingRecord struct {
 	Namespace    string                     `json:"namespace"`
 	NamespaceUID string                     `json:"namespaceUid"`
 	Pools        []string                   `json:"pools"`
+	Capacity     int                        `json:"capacity"`
 	Identity     *deployment.WorkerIdentity `json:"identity,omitempty"`
 }
 
@@ -88,6 +89,7 @@ func hostingRecord(raw, identity json.RawMessage, cloud string, declared bool) (
 	record := HostingRecord{Namespace: n.Name, NamespaceUID: n.UID, Pools: make([]string, 0, len(pools))}
 	for _, p := range pools {
 		record.Pools = append(record.Pools, p.ResourceName)
+		record.Capacity += p.Capacity
 	}
 	declaredIdentity, err := launcherIdentity(identity, cloud, declared)
 	if err != nil {
@@ -174,7 +176,7 @@ func (p *Platform) Attach(_ context.Context, r testinfrastructure.Run, j journal
 		}
 		m.Workers = append(m.Workers, deployment.WorkerHosting{
 			Provider: cloud, Owner: j.Owner, CapabilityProfile: m.CapabilityProfile, ClusterID: cluster.ID,
-			Namespace: hosting.Namespace, NamespaceUID: hosting.NamespaceUID, Pools: hosting.Pools, Kubeconfig: kubeconfig,
+			Namespace: hosting.Namespace, NamespaceUID: hosting.NamespaceUID, Pools: hosting.Pools, Capacity: hosting.Capacity, Kubeconfig: kubeconfig,
 			Identity: hosting.Identity,
 		})
 	}

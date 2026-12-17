@@ -247,3 +247,13 @@ variable "launcher" {
     error_message = "launcher.identity_id must be a user-assigned identity's resource ID, client_id, principal_id and aws_audience GUIDs, and aws_role_arn an IAM role ARN."
   }
 }
+
+variable "fips140" {
+  description = "The worker controllers' FIPS 140-3 mode: on or only sets the chart's controller.fips140, and off leaves the chart's default of on. infraweave-lab sets only on a --fips run."
+  type        = string
+  default     = "off"
+  validation {
+    condition     = contains(["off", "on", "only"], var.fips140)
+    error_message = "fips140 is off, on or only."
+  }
+}

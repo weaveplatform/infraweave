@@ -25,7 +25,10 @@
 // Engine.Interrupt stops every Terraform process group the
 // engine started and refuses later ones; Engine.KeepFresh renews
 // credentials while the run lasts. Engine.Inventory holds a stage's
-// inventory to its shape and to the run's owner.
+// inventory to its shape and to the run's owner. Terraform starts from
+// the process's environment without its FIPS settings, WithoutFIPS's
+// GOFIPS140 and GODEBUG's fips140, since fips140=only refuses the MD5 the
+// S3 backend computes.
 //
 // The package names no cloud: each comes from a provider.Provider.
 //

@@ -26,7 +26,7 @@ import (
 
 const (
 	manifestIssuer    = "https://dex-issuer.example.test"
-	manifestPublicURL = "https://aws.lab.example.test"
+	manifestPublicURL = "https://aws.zone.example.test"
 )
 
 // manifestFixture is a finished run of the aws hosting environment's
@@ -73,8 +73,8 @@ func newManifestFixture(t *testing.T) *manifestFixture {
 	record, err := json.Marshal(onboard.Record{
 		Status: onboard.StatusOnboarded, RootSpaceID: "01JR00TSPACE00000000000000", RunSpaceID: "01JRUNSPACE0000000000000000",
 		Organizations: []onboard.Organization{{
-			Slug: "iwlab-org", ID: "01JORGANIZATION00000000000", Accounts: []onboard.Account{{Slug: "lab", ID: "01JACCOUNT0000000000000000"}},
-			Entitlement: &onboard.Entitlement{Limit: onboard.PrivateWorkersLimit, Granted: 12, Tier: onboard.EntitledTier, Billing: true},
+			Slug: "iwlab-org", ID: "01JORGANIZATION00000000000", Accounts: []onboard.Account{{Slug: "main-account", ID: "01JACCOUNT0000000000000000"}},
+			Entitlement: &onboard.Entitlement{Limit: onboard.PrivateWorkersLimit, Granted: 3, Tier: onboard.EntitledTier, Billing: true},
 		}},
 	})
 	if err != nil {
@@ -91,10 +91,10 @@ func newManifestFixture(t *testing.T) *manifestFixture {
 	}
 	for _, cloud := range r.Suite.WorkerPoolClouds {
 		name := ClusterNamePrefix + journal.ShortID(r.Owner)
-		ids := map[string]string{fake.AccountKey: "lab-" + cloud}
+		ids := map[string]string{fake.AccountKey: "fake-" + cloud}
 		f.clouds[cloud] = &fake.Cloud{Directory: t.TempDir()}
 		cluster, _ := json.Marshal(clusterRecord{ID: fake.New(cloud, nil).ClusterID(ids, name), Name: name})
-		hosting, _ := json.Marshal(HostingRecord{Namespace: "iw-workers", NamespaceUID: "uid-" + cloud, Pools: []string{"stable"}, Identity: &deployment.WorkerIdentity{
+		hosting, _ := json.Marshal(HostingRecord{Namespace: "iw-workers", NamespaceUID: "uid-" + cloud, Pools: []string{"stable"}, Capacity: 1, Identity: &deployment.WorkerIdentity{
 			Provider: launcherProviders[cloud], Issuer: "https://issuer.example", Subject: "launcher-" + cloud,
 			AWSPrincipalARN: "arn:aws:iam::123456789012:role/" + cloud + "-launcher",
 		}})
@@ -137,7 +137,7 @@ func TestUnitAttachBuildsTheManifestFromTheJournalAlone(t *testing.T) {
 		cluster := clusterRecord{}
 		_ = json.Unmarshal(f.journal.Clouds[w.Provider].Cluster, &cluster)
 		if w.Owner != f.run.Owner || w.CapabilityProfile != m.CapabilityProfile || w.ClusterID != cluster.ID ||
-			w.Namespace != "iw-workers" || w.NamespaceUID != "uid-"+w.Provider || !slices.Equal(w.Pools, []string{"stable"}) {
+			w.Namespace != "iw-workers" || w.NamespaceUID != "uid-"+w.Provider || !slices.Equal(w.Pools, []string{"stable"}) || w.Capacity != 1 {
 			t.Errorf("%s worker: %+v", w.Provider, w)
 		}
 	}
@@ -145,7 +145,7 @@ func TestUnitAttachBuildsTheManifestFromTheJournalAlone(t *testing.T) {
 		t.Errorf("workers: %v", providers)
 	}
 	p := m.Platform
-	if p == nil || p.Provider != "aws" || p.PublicURL != manifestPublicURL || p.Organization != "iwlab-org" || p.Account != "lab" ||
+	if p == nil || p.Provider != "aws" || p.PublicURL != manifestPublicURL || p.Organization != "iwlab-org" || p.Account != "main-account" ||
 		p.RunSpace != "01JRUNSPACE0000000000000000" || p.KeyFiles[onboard.AccountAdmin] != onboard.KeyFile(filepath.Join(f.run.Directory, OnboardingDirectory), onboard.AccountAdmin) {
 		t.Errorf("platform: %+v", p)
 	}
@@ -334,7 +334,7 @@ func TestUnitAttachRefusesAJournalThatRecordsLessThanTheManifestNeeds(t *testing
 		"no onboarding":      func(f *manifestFixture) { f.journal.Clouds["aws"].Onboarding = nil },
 		"no sources":         func(f *manifestFixture) { f.journal.Clouds["aws"].Sources = nil },
 		"another's sources": func(f *manifestFixture) {
-			f.journal.Clouds["aws"].Sources = []byte(`{"provider":"github","organization":"lab-org","name":"infraweave-lab-iw-lab-other-sources","url":"https://github.com/lab-org/infraweave-lab-iw-lab-other-sources.git"}`)
+			f.journal.Clouds["aws"].Sources = []byte(`{"provider":"github","organization":"run-org","name":"infraweave-lab-iw-lab-other-sources","url":"https://github.com/run-org/infraweave-lab-iw-lab-other-sources.git"}`)
 		},
 		"no worker cloud":     func(f *manifestFixture) { delete(f.journal.Clouds, "azure") },
 		"no cluster":          func(f *manifestFixture) { f.journal.Clouds["azure"].Cluster = nil },
@@ -350,9 +350,9 @@ func TestUnitAttachRefusesAJournalThatRecordsLessThanTheManifestNeeds(t *testing
 	}
 }
 
-func TestUnitHostingRecordKeepsTheNamespaceAndPoolNames(t *testing.T) {
+func TestUnitHostingRecordKeepsTheNamespacePoolNamesAndCapacity(t *testing.T) {
 	raw, err := hostingRecord(
-		json.RawMessage(`{"namespace":{"name":"iw-workers","uid":"u1"},"pools":[{"resource_name":"a"},{"resource_name":"b"}]}`),
+		json.RawMessage(`{"namespace":{"name":"iw-workers","uid":"u1"},"pools":[{"resource_name":"a","capacity":1},{"resource_name":"b","capacity":2}]}`),
 		json.RawMessage("null"),
 		"aws",
 		false,
@@ -361,7 +361,11 @@ func TestUnitHostingRecordKeepsTheNamespaceAndPoolNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got HostingRecord
-	if err := json.Unmarshal(raw, &got); err != nil || got.Namespace != "iw-workers" || got.NamespaceUID != "u1" || !slices.Equal(got.Pools, []string{"a", "b"}) {
+	if err := json.Unmarshal(
+		raw,
+		&got,
+	); err != nil || got.Namespace != "iw-workers" || got.NamespaceUID != "u1" || !slices.Equal(got.Pools, []string{"a", "b"}) ||
+		got.Capacity != 3 {
 		t.Errorf("%s %v", raw, err)
 	}
 	for _, bad := range []string{`[]`, `{"namespace":[]}`, `{"namespace":{},"pools":{}}`} {

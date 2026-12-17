@@ -144,14 +144,26 @@ func (d *Derived) packages(g *graph.Graph, s capabilityprofile.Definition) error
 			d.add(&d.Packages, ip, rule)
 		}
 	}
-	if s.Runs == capabilityprofile.RunsGoPackages {
+	switch {
+	case len(s.Packages) > 0:
+		// A bootstrapped-cloud-resources profile runs the test binaries of
+		// its own packages alone.
+		for _, pkg := range s.Packages {
+			p := g.InDir(strings.TrimPrefix(pkg.Path, "./"))
+			if p == nil {
+				return fmt.Errorf("%w: the import graph has no package in %s", ErrDerive, pkg.Path)
+			}
+			d.add(&d.TestBinaries, p.ImportPath, RuleTestBinary)
+			link(p.ImportPath, true, RuleTestBinary)
+		}
+	case s.Runs == capabilityprofile.RunsGoPackages:
 		for _, p := range g.Packages() {
 			if p.Acc {
 				d.add(&d.TestBinaries, p.ImportPath, RuleTestBinary)
 				link(p.ImportPath, true, RuleTestBinary)
 			}
 		}
-	} else {
+	default:
 		acc := g.InDir(plan.AcceptanceDir)
 		if acc == nil {
 			return fmt.Errorf("%w: the import graph has no package in %s", ErrDerive, plan.AcceptanceDir)

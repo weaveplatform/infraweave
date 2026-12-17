@@ -128,6 +128,10 @@ The coordinator sets:
   waiting for the controller to restart and the Deployment to be Available
   before the next Pod. `false`, the default, renders the chart as without
   it.
+- `fips140`: `only` on an `infraweave-lab run --fips`, passed to the
+  module's `fips140` and so to the chart's `controller.fips140`, which sets
+  the controller's `GODEBUG=fips140=only`. `on` sets that mode, and `off`,
+  the default, leaves the chart's default, `on`.
 
 So the file holds only what stays fixed across commits and publishes: the
 account, sizes and names. When this cloud hosts the run's platform, the

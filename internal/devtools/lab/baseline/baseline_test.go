@@ -27,8 +27,8 @@ const (
 	landed = "3333333333333333333333333333333333333333"
 )
 
-// corePartition is the tree's product-feature-acceptance partition whose artifact
-// the tests write.
+// corePartition is the tree's product-feature-acceptance
+// parallel job partition whose artifact the tests write.
 var corePartition = []string{"local-machine/product-feature-acceptance/core"}
 
 // testModule copies testdata/cov to a new directory through repofiles, so
@@ -37,7 +37,7 @@ var corePartition = []string{"local-machine/product-feature-acceptance/core"}
 func testModule(t *testing.T) string {
 	t.Helper()
 	module := filepath.Join(t.TempDir(), "cov")
-	if err := os.CopyFS(module, repofiles.FS(t, filepath.Join(repofiles.Root(t), "internal", "devtools", "lab", "baseline", "testdata", "cov"))); err != nil {
+	if err := os.CopyFS(module, repofiles.FS(t, filepath.Join(repofiles.Root(t), filepath.FromSlash("internal/devtools/lab/baseline/testdata/cov")))); err != nil {
 		t.Fatal(err)
 	}
 	return module
@@ -313,7 +313,7 @@ func TestUnitMergeRefusesWhatItCannotPlace(t *testing.T) {
 		"a capability profile the tree lacks": func(run string) {
 			runCovered(t, bin, filepath.Join(run, "cover-local-machine-kubernetes-worker-execution"), "a")
 		},
-		"a partition the tree lacks": func(run string) {
+		"a parallel job partition the tree lacks": func(run string) {
 			runCovered(t, bin, filepath.Join(run, "cover-local-machine-product-feature-acceptance-runs"), "a")
 		},
 		"a capability profile name without its hosting environment": func(run string) {
@@ -356,7 +356,7 @@ func TestUnitMergeRefusesWhatItCannotPlace(t *testing.T) {
 func TestUnitLoadRefusesABaselineItDoesNotKnow(t *testing.T) {
 	for name, content := range map[string]string{
 		"another schema":   `{"schema": 1, "commit": "` + first + `", "entries": {"native": {"kind": "profile", "commit": "` + first + `"}}}`,
-		"a suite entry":    `{"schema": 3, "commit": "` + first + `", "entries": {"suite/core": {"kind": "covdata", "commit": "` + first + `"}}}`,
+		"a retired prefix": `{"schema": 3, "commit": "` + first + `", "entries": {"suite/core": {"kind": "covdata", "commit": "` + first + `"}}}`,
 		"an unknown key":   `{"schema": 3, "commit": "` + first + `", "entries": {}, "extra": 1}`,
 		"no commit hash":   `{"schema": 3, "commit": "HEAD", "entries": {}}`,
 		"an unknown entry": `{"schema": 3, "commit": "` + first + `", "entries": {"other/x": {"kind": "profile", "commit": "` + first + `"}}}`,
@@ -639,9 +639,9 @@ func TestUnitExpandDropsTheBlocksOfFilesChangedSinceAnEntrysCommit(t *testing.T)
 	}
 }
 
-// A run of some of a partition's features covers less through the test
-// binary and the shared processes than main's run of all of them: main's
-// suite entry stays as a part while it covers a block the newer entries
+// A run of some of a parallel job partition's features covers less
+// through the test binary and the shared processes than main's run of all
+// of them: main's parallel job partition entry stays as a part while it covers a block the newer entries
 // lack, and goes once they cover all of it, or once each block it alone
 // covers is of a file changed since its commit.
 func TestUnitASuiteKeepsItsEarlierPartsWhileTheyCoverWhatTheNewerLack(t *testing.T) {
@@ -673,7 +673,7 @@ func TestUnitASuiteKeepsItsEarlierPartsWhileTheyCoverWhatTheNewerLack(t *testing
 	if _, r := merge(narrow, partition("b", "c"), landed, layout(nil)); !slices.Equal(slices.Sorted(slices.Values(r.Superseded)), both) || len(r.Kept) != 0 {
 		t.Errorf("after a full run: %+v", r)
 	}
-	// Only the full run covered package c and main's case for it.
+	// Only the full run covered package c and main's branch for it.
 	changed := layout(map[string][]string{first: {"c/c.go", "main.go"}})
 	if _, r := merge(narrow, partition("b"), landed, changed); !slices.Equal(slices.Sorted(slices.Values(r.Superseded)), both) || len(r.Kept) != 0 {
 		t.Errorf("after c and main changed: %+v", r)
@@ -697,7 +697,7 @@ func TestUnitASuiteKeepsItsEarlierPartsWhileTheyCoverWhatTheNewerLack(t *testing
 	writeFile(t, filepath.Join(dir, baseline.File), `{"schema": 3, "commit": "`+first+`", "entries": {`+
 		`"go-acceptance-packages@`+first+`": {"kind": "profile", "commit": "`+first+`"}}}`)
 	if _, err := baseline.Load(dir); !errors.Is(err, baseline.ErrBaseline) {
-		t.Errorf("a part of no suite: %v", err)
+		t.Errorf("a part of no entry: %v", err)
 	}
 }
 
@@ -778,8 +778,8 @@ func TestUnitFetchRekeysTheLandedRunsBaseline(t *testing.T) {
 	}
 }
 
-// The vcs lab's merge replaces the vcs-provider-integration profile's
-// entry and keeps main's as a part, so it reads the files changed since
+// The vcs-provider-integration run's merge replaces that capability
+// profile's entry and keeps main's as a part, so it reads the files changed since
 // that part's commit. A checkout without that commit fails the merge
 // partway, after the entries and meta files are written and before
 // baseline.json is; Check refuses what is left, and with the history the
@@ -837,13 +837,13 @@ func TestUnitCheckRefusesWhatAMergeThatCannotReadAPartsHistoryLeaves(t *testing.
 		t.Fatal(err)
 	}
 	if !slices.Equal(r.Ran, []string{"capability-profile/local-machine/vcs-provider-integration"}) {
-		t.Errorf("the merge ran %v; want the vcs suite's entry", r.Ran)
+		t.Errorf("the merge ran %v; want vcs-provider-integration's entry", r.Ran)
 	}
 	if err := baseline.Check(merged, second); err != nil {
 		t.Errorf("Check of the merged baseline: %v", err)
 	}
 	if b, err := baseline.Load(merged); err != nil || b.Entries["capability-profile/local-machine/vcs-provider-integration"].Commit != second {
-		t.Errorf("the merged baseline = %+v, %v; want suite/vcs at %s", b, err, second)
+		t.Errorf("the merged baseline = %+v, %v; want vcs-provider-integration's entry at %s", b, err, second)
 	}
 	if err := baseline.Check(merged, first); !errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), first) {
 		t.Errorf("Check for another commit = %v", err)

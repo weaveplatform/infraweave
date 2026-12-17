@@ -91,7 +91,7 @@ private variables and TLS keys never leave the runner.
 ## Cleanup and readback
 
 Every exit path destroys the root, then reads back an empty state and no
-container, volume or network with the run's `io.infraweave.lab.*` owner <!-- vocabulary:allow -->
+container, volume or network with the run's `io.infraweave.lab.*` owner
 labels. Private keys and the saved plan are deleted only after absence is
 verified. A second `down` verifies absence again.
 

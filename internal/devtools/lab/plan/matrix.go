@@ -35,7 +35,8 @@ type Shard struct {
 }
 
 // JobBudget is every shard's Actions budget in minutes: the sixty-minute
-// Go package deadline of a partition and of the native suite, plus setup,
+// Go package deadline of a parallel job partition and of
+// go-acceptance-packages, plus setup,
 // compilation and coverage upload, so the Go deadline, which names the
 // test still running, fires before Actions cancels the job.
 const JobBudget = 75
@@ -47,7 +48,7 @@ const JobBudget = 75
 // select everything, it keeps each parallel job partition the plan names,
 // which the shard runs whole; under FIPS it keeps no shard unless the plan
 // selects FIPS, and then go-acceptance-packages, which runs on Go's test
-// cache, beside those partitions.
+// cache, beside those parallel job partitions.
 func ParallelJobPartitionMatrix(p *capabilityprofile.Placement, fips bool, pl *Plan) map[string][]Shard {
 	narrow := pl != nil && pl.Everything == nil
 	jobs := make([]Shard, 0, 1+len(p.ParallelJobPartitions))
@@ -84,8 +85,8 @@ type CapabilityProfileJob struct {
 }
 
 // InGateMatrix reports whether the gate workflow's capability-profiles
-// matrix runs d: a pull-request capability profile of gherkin feature
-// scenarios outside the parallel job partitions whose target is a
+// matrix runs d: a pull-request capability profile of
+// gherkin feature scenarios outside the parallel job partitions whose target is a
 // process. The gate runs the parallel job partitions, the Go packages and
 // the deployed target in jobs of their own.
 func InGateMatrix(d capabilityprofile.Definition) bool {

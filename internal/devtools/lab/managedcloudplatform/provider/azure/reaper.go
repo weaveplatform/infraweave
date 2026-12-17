@@ -43,7 +43,8 @@ const PollInterval = 15 * time.Second
 // grant hangs on; then the hosting root's types, compute before database
 // before network before identity; then a run's credential on the
 // launchers' identity, which nothing of the run hangs on; then the records
-// in the lab zone, which outlive the resources they point at.
+// in the hosting environment's DNS zone, which outlive the resources they
+// point at.
 var deletionOrder = []string{
 	groupKind,
 	clusterKind,
@@ -515,14 +516,14 @@ func assignmentScope(subscription, id string) (string, error) {
 	return a.base + "/" + strings.Join(a.segments[:4], "/"), nil
 }
 
-// removeRecordSet deletes a record set of the lab zone: A, CNAME or TXT,
+// removeRecordSet deletes a record set of the hosting environment's DNS zone: A, CNAME or TXT,
 // named by the owner's short ID or below it. A record set carries no tags,
 // so the name, the zone and its group, all from the identifiers, are the
 // attribution.
 func removeRecordSet(ctx context.Context, p *Provider, t target) error {
 	zone, zoneGroup := t.ids[DNSZoneNameKey], t.ids[DNSZoneResourceGroup]
 	if zone == "" || zoneGroup == "" {
-		return fmt.Errorf("%w: the identifiers name no lab zone", ErrRefused)
+		return fmt.Errorf("%w: the identifiers name no DNS zone", ErrRefused)
 	}
 	a, err := parseID(t.subscription, t.ID)
 	if err != nil {
@@ -535,7 +536,7 @@ func removeRecordSet(ctx context.Context, p *Provider, t target) error {
 	}
 	kind, name := a.segments[4], a.segments[5]
 	if !strings.EqualFold(a.group, zoneGroup) || !strings.EqualFold(a.segments[3], zone) {
-		return fmt.Errorf("%w: the record set is outside the lab zone", ErrRefused)
+		return fmt.Errorf("%w: the record set is outside the DNS zone", ErrRefused)
 	}
 	if !slices.ContainsFunc(recordTypes, func(t string) bool { return strings.EqualFold(t, kind) }) {
 		return fmt.Errorf("%w: the record type is not one the reaper deletes", ErrRefused)

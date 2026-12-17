@@ -158,19 +158,19 @@ func TestUnitControlsRefuseWhatTheyCannotProve(t *testing.T) {
 			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)
 		}
 	}
-	for suiteName, want := range map[string]string{"missing": "missing", "policy-workflows": "controls prove local-k3s-cluster"} {
+	for profile, want := range map[string]string{"missing": "missing", "policy-workflows": "controls prove local-k3s-cluster"} {
 		tl := controlTools(t, &controlRun{})
 		root := newRoot(tl)
 		cmd, _, err := root.Find([]string{"controls", "kubernetes"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		cmd.RunE = func(cmd *cobra.Command, _ []string) error { return tl.controlsRun(cmd, suiteName) }
+		cmd.RunE = func(cmd *cobra.Command, _ []string) error { return tl.controlsRun(cmd, profile) }
 		root.SetArgs([]string{"controls", "kubernetes", "--directory", t.TempDir()})
 		root.SetOut(io.Discard)
 		root.SetErr(io.Discard)
 		if err := root.ExecuteContext(context.Background()); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("controls of suite %s: %v; want %q", suiteName, err, want)
+			t.Errorf("controls of capability profile %s: %v; want %q", profile, err, want)
 		}
 	}
 	tl := controlTools(t, &controlRun{})
@@ -215,10 +215,10 @@ func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
 		Owner: owner, CapabilityProfile: "local-machine/kubernetes-worker-execution",
 		Postgres:    deployment.Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave@127.0.0.1:5432/infraweave"},
 		ObjectStore: deployment.ObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
-		Gitea:       deployment.Gitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/lab/pki/gitea-ca.pem"},
+		Gitea:       deployment.Gitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: "/run/pki/gitea-ca.pem"},
 		Kubernetes: &deployment.Kubernetes{
 			Container: strings.Repeat("d", 64), Endpoint: "https://127.0.0.1:6443",
-			Namespace: deployment.KubernetesNamespace(owner), Kubeconfig: "/lab/pki/kubernetes.json",
+			Namespace: deployment.KubernetesNamespace(owner), Kubeconfig: "/run/pki/kubernetes.json",
 		},
 	}, capabilityprofile.InfrastructureLocalK3sCluster)
 	if err := deployment.Write(filepath.Join(dir, acceptancerun.ManifestFile), &d); err != nil {

@@ -22,7 +22,8 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
-// passedReport is a cucumber report of one scenario whose step passed.
+// passedReport is a cucumber report of one gherkin feature scenario whose
+// step passed.
 const passedReport = `[{"uri": "features/policies/a.feature", "elements": [{"type": "scenario", "steps": [{"result": {"status": "passed"}}]}]}]`
 
 // goTool stands in for git and go: go test writes report and exits with
@@ -66,9 +67,10 @@ func (g *goTool) Start(s command.Spec) (command.Process, error) {
 	return p, nil
 }
 
-// runSuite runs the policies suite on the platform of h, as infraweave-lab
-// run does, and returns its result and error.
-func runSuite(ctx context.Context, t *testing.T, h *host, g *goTool) (string, journal.Result, error) {
+// runProfile runs the policy-workflows capability profile on the
+// infrastructure of h, as infraweave-lab run does, and returns its result
+// and error.
+func runProfile(ctx context.Context, t *testing.T, h *host, g *goTool) (string, journal.Result, error) {
 	t.Helper()
 	if h.services == nil {
 		h.services = &services{answers: []string{"200"}}
@@ -96,7 +98,7 @@ func TestUnitFailedAndSuccessfulRunsAlwaysCleanUp(t *testing.T) {
 	for _, code := range []int{0, 1} {
 		h := newHost(t)
 		g := &goTool{report: passedReport, code: code, started: make(chan command.Spec, 1)}
-		directory, _, err := runSuite(t.Context(), t, h, g)
+		directory, _, err := runProfile(t.Context(), t, h, g)
 		if (err == nil) != (code == 0) {
 			t.Errorf("go test exiting %d: %v", code, err)
 		}
@@ -145,7 +147,7 @@ func TestUnitAnInterruptedRunStillCleansUp(t *testing.T) {
 		<-g.started
 		cancel(errInterrupted)
 	}()
-	directory, _, err := runSuite(ctx, t, h, g)
+	directory, _, err := runProfile(ctx, t, h, g)
 	if !errors.Is(err, errInterrupted) {
 		t.Errorf("Run = %v", err)
 	}
@@ -169,7 +171,7 @@ func TestUnitAnInterruptedApplyStillCleansUp(t *testing.T) {
 		h.mu.Unlock()
 		cancel(errInterrupted)
 	}()
-	directory, _, err := runSuite(ctx, t, h, &goTool{})
+	directory, _, err := runProfile(ctx, t, h, &goTool{})
 	if !errors.Is(err, errInterrupted) {
 		t.Errorf("Run = %v", err)
 	}
@@ -182,7 +184,7 @@ func TestUnitAnInterruptedApplyStillCleansUp(t *testing.T) {
 func TestUnitACleanupFailureCannotReportSuccess(t *testing.T) {
 	h := newHost(t)
 	h.remain = true
-	directory, result, err := runSuite(t.Context(), t, h, &goTool{report: passedReport})
+	directory, result, err := runProfile(t.Context(), t, h, &goTool{report: passedReport})
 	if !errors.Is(err, localdockerservices.ErrAbsence) || result.Passed {
 		t.Errorf("Run = %+v, %v", result, err)
 	}
@@ -200,7 +202,7 @@ func TestUnitACleanupFailureCannotReportSuccess(t *testing.T) {
 func TestUnitAPreflightFailureProvisionsNothing(t *testing.T) {
 	h := newHost(t)
 	h.noTerraform = true
-	directory, _, err := runSuite(t.Context(), t, h, &goTool{report: passedReport})
+	directory, _, err := runProfile(t.Context(), t, h, &goTool{report: passedReport})
 	if !errors.Is(err, localdockerservices.ErrPrerequisite) {
 		t.Errorf("Run = %v", err)
 	}

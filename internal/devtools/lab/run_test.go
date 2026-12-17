@@ -32,7 +32,7 @@ import (
 )
 
 // fakeGo answers git and go list, and passes every go test, a features run with a report
-// of one passed scenario.
+// of one passed gherkin feature scenario.
 type fakeGo struct {
 	mu    sync.Mutex
 	tests []command.Spec
@@ -157,7 +157,7 @@ func TestUnitRunOneParallelJobPartitionAsMakeAcceptDoes(t *testing.T) {
 func TestUnitRunSettingsComeFromTheFileAndEnvironment(t *testing.T) {
 	repo := repository(t)
 	tl, f := labTools(t, repo)
-	config := filepath.Join(t.TempDir(), "lab.yaml")
+	config := filepath.Join(t.TempDir(), "infraweave-lab.yaml")
 	if err := os.WriteFile(config, []byte("run:\n  tags: '@op:file'\n  features: [features/auth/x.feature]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -330,7 +330,7 @@ func TestUnitRunRefusesWhatCannotStart(t *testing.T) {
 	}{
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "nothing"}, `--capability-profile "nothing" is none of hosting environment local-machine's capability profiles deployed-server-journeys, go-acceptance-packages`},
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--provisioned-test-infrastructure", "laptop"}, `provisioned test infrastructure "laptop" is not one of`},
-		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows"}, "suite local-machine/policy-workflows: the platform is not available to infraweave-lab: local-docker-services"},
+		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows"}, "capability profile local-machine/policy-workflows: the platform is not available to infraweave-lab: local-docker-services"},
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--provisioned-test-infrastructure", "local-k3s-cluster"}, "local-k3s-cluster (available: [local-testcontainers])"},
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--directory", used}, "is not empty; an existing run is never adopted"},
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--directory", notDir}, "run:"},
@@ -348,16 +348,17 @@ func TestUnitRunRefusesWhatCannotStart(t *testing.T) {
 }
 
 // --parallel-job-partition narrows only a capability profile placed in the
-// parallel job partitions, and only to a pull request partition; without
-// it product-feature-acceptance runs every partition in one go test.
+// parallel job partitions, and only to a pull request parallel job partition;
+// without it product-feature-acceptance runs every parallel job partition in
+// one go test.
 func TestUnitRunRefusesAParallelJobPartitionForAnUnsplitCapabilityProfile(t *testing.T) {
 	repo := repository(t)
 	tl, f := labTools(t, repo)
 	for args, want := range map[string]string{
 		"policy-workflows core":                               "capability profile local-machine/policy-workflows is not placed in the parallel job partitions, so --parallel-job-partition is refused",
 		"scim-protocol-compliance core":                       "capability profile local-machine/scim-protocol-compliance is not placed in the parallel job partitions",
-		"product-feature-acceptance vcs-provider-integration": `--parallel-job-partition "vcs-provider-integration" is none of the pull request partitions terraform-plans, terraform-vcs`,
-		"product-feature-acceptance nothing":                  `--parallel-job-partition "nothing" is none of the pull request partitions`,
+		"product-feature-acceptance vcs-provider-integration": `--parallel-job-partition "vcs-provider-integration" is none of the pull request parallel job partitions terraform-plans, terraform-vcs`,
+		"product-feature-acceptance nothing":                  `--parallel-job-partition "nothing" is none of the pull request parallel job partitions`,
 	} {
 		profile, partition, _ := strings.Cut(args, " ")
 		_, errOut, code := runWith(t, tl, "run", "--hosting-environment", "local-machine", "--capability-profile", profile,
@@ -437,8 +438,14 @@ func TestUnitTheShippedRegistryProvisionsEveryLocalInfrastructure(t *testing.T) 
 		capabilityprofile.InfrastructureLocalK3sCluster,
 		capabilityprofile.InfrastructureHostedVCSProviders,
 		capabilityprofile.InfrastructureManagedCloudPlatform,
+		capabilityprofile.InfrastructureBootstrappedCloudResources,
 	}) {
 		t.Errorf("platforms %v", got)
+	}
+	if p, err := r.Lookup(capabilityprofile.InfrastructureBootstrappedCloudResources); err != nil {
+		t.Errorf("bootstrapped-cloud-resources = %v", err)
+	} else if _, ok := p.(acceptancerun.SuiteRunner); !ok {
+		t.Errorf("bootstrapped-cloud-resources = %T, which runs no capability profile itself", p)
 	}
 	for _, name := range []capabilityprofile.Infrastructure{capabilityprofile.InfrastructureLocalDockerServices, capabilityprofile.InfrastructureLocalK3sCluster} {
 		p, err := r.Lookup(name)
@@ -452,7 +459,7 @@ func TestUnitTheShippedRegistryProvisionsEveryLocalInfrastructure(t *testing.T) 
 		t.Fatalf("the vcs platform is %+v", p)
 	}
 	if _, ok := p.(acceptancerun.SuiteRunner); !ok {
-		t.Error("the vcs platform runs no suite of its own")
+		t.Error("the vcs platform runs no capability profile of its own")
 	}
 }
 
@@ -463,7 +470,7 @@ func TestUnitRegistryProvidesManagedCloudPlatform(t *testing.T) {
 	settings := RunSettings{
 		CloudInputs: []string{"aws=/inputs/aws.json"}, WorkerArtifacts: "/worker-artifacts.json", ServerImage: "x@sha256:" + strings.Repeat("a", 64),
 		JobTimeoutMinutes: 30, Terraform: "/bin/terraform", Docker: "/bin/docker",
-		RunState: "s3://iw-lab-state-fixture", RunStateRole: "lab-run-state", RunStateRegion: "eu-west-1",
+		RunState: "s3://iw-lab-state-fixture", RunStateRole: "run-state-role", RunStateRegion: "eu-west-1",
 		Coverage: true, CoverImages: []string{"/server-images.json", "/worker-images.json"},
 	}
 	tl := defaultTools()
@@ -570,6 +577,84 @@ func TestUnitRunOnACloudHostingEnvironmentUsesTheWholeRun(t *testing.T) {
 	}
 }
 
+// cloudRun runs the run command with args on the aws hosting environment
+// against a whole run that records its options, and returns them.
+func cloudRun(t *testing.T, args ...string) (*wholeRun, string, int) {
+	t.Helper()
+	w := &wholeRun{}
+	tl, _ := labTools(t, repository(t))
+	tl.platforms = func(*Config, string) *testinfrastructure.Registry {
+		var r testinfrastructure.Registry
+		r.Register(capabilityprofile.InfrastructureManagedCloudPlatform, w)
+		return &r
+	}
+	base := []string{
+		"run", "--hosting-environment", "aws", "--directory", filepath.Join(t.TempDir(), "run"),
+		"--cloud-inputs", "aws=/inputs/aws.json", "--worker-artifacts", "/worker-artifacts.json",
+		"--server-image", "x@sha256:" + strings.Repeat("a", 64), "--run-state", runStateURI(t.TempDir()),
+	}
+	_, errOut, code := runWith(t, tl, append(base, args...)...)
+	return w, errOut, code
+}
+
+// A run of cross-cloud-workers with --worker-pool-cloud hands its features
+// run a tag expression that keeps only the gherkin feature scenarios
+// tagged for the clouds it names.
+func TestUnitWorkerPoolCloudNarrowsTheTagExpression(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--worker-pool-cloud", "gcp"}, "@worker-pool-cloud:gcp"},
+		{[]string{"--worker-pool-cloud", "gcp", "--tags", "@target:deployed"}, "(@target:deployed) and @worker-pool-cloud:gcp"},
+		{[]string{"--worker-pool-cloud", "aws,azure"}, "(@worker-pool-cloud:aws or @worker-pool-cloud:azure)"},
+	} {
+		w, errOut, code := cloudRun(t, append([]string{"--capability-profile", "cross-cloud-workers"}, tc.args...)...)
+		if code != 1 || len(w.options) != 1 {
+			t.Fatalf("%v: %d %s, %d runs", tc.args, code, errOut, len(w.options))
+		}
+		o := w.options[0]
+		o.Root, o.Directory, o.Manifest = "/repo", "/run", "/run/acceptance.json"
+		d, err := capabilityprofile.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if o.Suite, err = d.ByID("aws/cross-cloud-workers"); err != nil {
+			t.Fatal(err)
+		}
+		inv, err := acceptancerun.Build(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := lookupEnv(inv.Env, acceptancerun.EnvTags); got != tc.want || inv.Tags != tc.want {
+			t.Errorf("%v: INFRAWEAVE_ACCEPT_TAGS = %q, tags %q; want %q", tc.args, got, inv.Tags, tc.want)
+		}
+	}
+}
+
+// A worker pool cloud the hosting environment attaches no pools on is
+// refused before the run provisions anything.
+func TestUnitAnUnknownWorkerPoolCloudIsRefusedBeforeProvisioning(t *testing.T) {
+	w, errOut, code := cloudRun(t, "--capability-profile", "cross-cloud-workers", "--worker-pool-cloud", "gcp,oracle")
+	want := `--worker-pool-cloud "oracle" is no worker pool cloud of aws/cross-cloud-workers; it attaches aws, azure, gcp`
+	if code != 1 || !strings.Contains(errOut, want) {
+		t.Errorf("run: %d %s; want %q", code, errOut, want)
+	}
+	if len(w.options) != 0 {
+		t.Errorf("a refused run reached RunSuite: %+v", w.options)
+	}
+}
+
+// lookupEnv is the value of the variable name in env.
+func lookupEnv(env []string, name string) string {
+	for _, e := range env {
+		if v, ok := strings.CutPrefix(e, name+"="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
 func TestUnitTheVCSPlatformRunsEveryProviderTheSuiteTags(t *testing.T) {
 	want := []string{"github", "gitlab", "bitbucket-cloud", "azure-devops", "bitbucket-data-center"}
 	if got := vcsProviders().Names(); !slices.Equal(got, want) {
@@ -577,7 +662,7 @@ func TestUnitTheVCSPlatformRunsEveryProviderTheSuiteTags(t *testing.T) {
 	}
 }
 
-// suiteRunner is a platform that runs its suites itself.
+// suiteRunner is a platform that runs its capability profiles itself.
 type suiteRunner struct {
 	testinfrastructure.Provisioner
 	result journal.Result
@@ -622,7 +707,7 @@ func TestUnitRunHandsASuiteToThePlatformThatRunsItAndSummarisesIt(t *testing.T) 
 		t.Fatalf("run vcs: %d\n%s\n%s", code, out, errOut)
 	}
 	raw, err := repofiles.Read(t, summary)
-	if err != nil || string(raw) != "- **local-machine/vcs-provider-integration on gitlab passed**: 4 scenarios, 20 steps\n" {
+	if err != nil || string(raw) != "- **local-machine/vcs-provider-integration on gitlab passed**: 4 gherkin feature scenarios, 20 steps\n" {
 		t.Errorf("the summary %q, %v", raw, err)
 	}
 	r.Register(
@@ -645,7 +730,7 @@ func TestUnitRunHandsASuiteToThePlatformThatRunsItAndSummarisesIt(t *testing.T) 
 		"--summary",
 		summary,
 	); code != 1 {
-		t.Error("a failed suite passed")
+		t.Error("a failed capability profile passed")
 	}
 	if raw, _ := repofiles.Read(t, summary); !strings.HasSuffix(string(raw), "- **local-machine/vcs-provider-integration on github failed**: up on vcs: start\n") {
 		t.Errorf("the summary %q", raw)

@@ -103,9 +103,10 @@ func (f *fixture) host(t *testing.T, cmds *Commands) hostedvcsproviders.Host {
 }
 
 // Run holds the provider of c to the contract every provider passes:
-// a valid spec; prerequisites that fail a run unless the capability profile lists the
-// provider as optional, which skips it, reported as skipped and never as
-// passed; a sweep that deletes only lab repositories a day old;
+// a valid spec; prerequisites that fail a run unless the capability
+// profile lists the provider as optional, which skips it, reported as
+// skipped and never as passed; a sweep that deletes only run repositories
+// a day old;
 // transient server errors retried and persistent ones failing; a readback
 // that finds, deletes and reports what a destroy left; any one call the
 // API refuses failing the sweep or readback that makes it; and a whole run,
@@ -288,7 +289,7 @@ func (c Contract) options(t *testing.T, repo string, optional []string) acceptan
 		Platform:  capabilityprofile.InfrastructureHostedVCSProviders,
 		Root:      repo,
 		Directory: t.TempDir(),
-		Environ:   []string{"HOME=/home/lab"},
+		Environ:   []string{"HOME=/home/runner"},
 	}
 }
 
@@ -326,7 +327,7 @@ func (c Contract) optional(t *testing.T) {
 	}
 }
 
-// stale is a lab repository name made the given time before now.
+// stale is a run repository name made the given time before now.
 func stale(age time.Duration, run int) string {
 	return hostedvcsproviders.RepositoryPrefix + strconv.FormatInt(time.Now().Add(-age).Unix(), 10) + "-" + strconv.Itoa(run)
 }

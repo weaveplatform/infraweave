@@ -181,8 +181,8 @@ func serveClusterAPI(ctx context.Context, cert loopbackCertificate) (*loopbackSe
 	return serveLoopback(ctx, r, &cert)
 }
 
-// gitHubStandIn models what a run reads of GitHub as the lab App and as the
-// organization's admin: the App's installation on the lab organization,
+// gitHubStandIn models what a run reads of GitHub as the hosting environment's GitHub App and as the
+// organization's admin: the App's installation on the organization,
 // for all its repositories; the App's webhook configuration, parked or,
 // once a lease patches it, pointed elsewhere; and each repository, present while the
 // hosting cloud holds the record the run-sources fixture root writes.
@@ -197,7 +197,7 @@ type gitHubStandIn struct {
 
 // leasedHookURL is where a leased App's webhook points, the one
 // destination other than the parked URL a patch may set.
-const leasedHookURL = "https://leased.lab.example.test/hooks/github"
+const leasedHookURL = "https://leased.zone.example.test/hooks/github"
 
 func newGitHubStandIn(ctx context.Context, parked string, repositories *fake.Cloud) (*gitHubStandIn, error) {
 	g := &gitHubStandIn{parked: parked, repositories: repositories}
@@ -252,7 +252,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// appKey is a new RSA private key in PKCS#8 PEM, the lab App's key the
+// appKey is a new RSA private key in PKCS#8 PEM, the GitHub App's key the
 // GitHub API stand-in accepts.
 func appKey() ([]byte, error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -266,11 +266,11 @@ func appKey() ([]byte, error) {
 	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), nil
 }
 
-// staticResolver answers every lab zone with one name server.
+// staticResolver answers every DNS zone with one name server.
 type staticResolver struct{}
 
 func (staticResolver) LookupNS(context.Context, string) ([]*net.NS, error) {
-	return []*net.NS{{Host: "ns.lab.example.test."}}, nil
+	return []*net.NS{{Host: "ns.zone.example.test."}}, nil
 }
 
 // The onboarded IDs the recording onboarder reports, each a ULID.
@@ -282,9 +282,10 @@ const (
 )
 
 // controlsOnboarder stands in for onboarding: the deployment is ready at
-// once, Onboard journals a creating and then a complete record of both
-// organizations, with the entitlement onboarding records for the
-// Config's PrivateWorkers, and writes every key file onboarding writes,
+// once, Onboard journals a creating and then a complete record of the
+// organizations onboarding creates, with the entitlements onboarding
+// records for the Config's PrivateWorkers, and writes the key file of
+// every key onboarding mints,
 // and Offboard removes the organizations it onboarded. It counts the
 // Offboards it answered.
 type controlsOnboarder struct {
@@ -300,6 +301,9 @@ func (*controlsOnboarder) Onboard(_ context.Context, c onboard.Config, owner, di
 		return record, err
 	}
 	for name, file := range onboard.KeyFiles(directory) {
+		if name == onboard.BusinessAdmin && c.PrivateWorkers == 0 {
+			continue
+		}
 		key, _ := json.Marshal(map[string]string{"id": standInKeyIDs[name], "secret": "iwk_controls-" + name}) //nolint:errchkjson // strings always encode
 		f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)                                  //nolint:gosec // the run's own onboarding directory
 		if err != nil {
@@ -313,7 +317,7 @@ func (*controlsOnboarder) Onboard(_ context.Context, c onboard.Config, owner, di
 			return record, fmt.Errorf("%w: %w", errStandIn, err)
 		}
 	}
-	org.ID, org.Accounts = standInOrganizationID, []onboard.Account{{Slug: "lab", ID: standInAccountID}}
+	org.ID, org.Accounts = standInOrganizationID, []onboard.Account{{Slug: onboard.AccountSlug, ID: standInAccountID}}
 	other := onboard.Organization{Slug: onboard.OtherOrganizationSlug(owner)}
 	if c.PrivateWorkers > 0 {
 		org.Entitlement = &onboard.Entitlement{
@@ -321,8 +325,16 @@ func (*controlsOnboarder) Onboard(_ context.Context, c onboard.Config, owner, di
 		}
 		other.Entitlement = &onboard.Entitlement{Tier: onboard.EntitledTier, Billing: true}
 	}
+	orgs := []onboard.Organization{org, other}
+	if c.PrivateWorkers > 0 {
+		orgs = append(orgs, onboard.Organization{
+			Slug:        onboard.BusinessOrganizationSlug(owner),
+			Accounts:    []onboard.Account{{Slug: onboard.BusinessAccount, Keys: map[string]string{onboard.BusinessAdmin: standInKeyIDs[onboard.BusinessAdmin]}}},
+			Entitlement: &onboard.Entitlement{Tier: onboard.BusinessTier, Billing: true},
+		})
+	}
 	record = onboard.Record{
-		Status: onboard.StatusOnboarded, Organizations: []onboard.Organization{org, other},
+		Status: onboard.StatusOnboarded, Organizations: orgs,
 		RootSpaceID: standInRootSpaceID, RunSpaceID: standInRunSpaceID,
 	}
 	return record, j(record)
@@ -337,8 +349,8 @@ func (o *controlsOnboarder) Offboard(_ context.Context, _ onboard.Config, record
 	return done, nil
 }
 
-// Leftovers answers none: the stand-in deployment keeps nothing a gherkin
-// feature scenario creates.
+// Leftovers answers none: the stand-in deployment keeps nothing
+// a gherkin feature scenario creates.
 func (*controlsOnboarder) Leftovers(context.Context, onboard.Config, string, string) ([]string, error) {
 	return nil, nil
 }
@@ -350,6 +362,7 @@ var standInKeyIDs = map[string]string{
 	onboard.NoRole:               "01JC0NTR0LSKEYN0R0LE000000",
 	onboard.OtherAccount:         "01JC0NTR0LSKEY0THERACC0000",
 	onboard.OtherOrg:             "01JC0NTR0LSKEY0THER0RG0000",
+	onboard.BusinessAdmin:        "01JC0NTR0LSKEYBVS1NESS0000",
 	onboard.WorkerPoolController: "01JC0NTR0LSKEYC0NTR0LLER00",
 }
 

@@ -66,14 +66,17 @@ them.
 
 | Key | Meaning | Values |
 |---|---|---|
-| `runs` | what the capability profile runs | empty: gherkin feature scenarios; `go-packages`: every `TestAcc` go test function beside the code but `TestAccFeatures` (`go-acceptance-packages` alone) |
+| `runs` | what the capability profile runs | empty: gherkin feature scenarios; `go-packages`: on `local-testcontainers`, every `TestAcc` go test function beside the code but `TestAccFeatures` (`go-acceptance-packages`), and on `bootstrapped-cloud-resources` the `packages` it lists |
 | `target` | the infraweave the gherkin feature scenarios run against | `process`: built from the checkout and started by the harness; `deployed`: a server the capability profile deploys; empty for `go-packages` |
-| `provisionedTestInfrastructure` | what `infraweave-lab` provisions before anything runs ([below](#provisioned-test-infrastructure-and-the-registry)); required | `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers` or `managed-cloud-platform`; a cloud hosting environment's files name `managed-cloud-platform` |
+| `provisionedTestInfrastructure` | what `infraweave-lab` provisions before anything runs ([below](#provisioned-test-infrastructure-and-the-registry)); required | `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform` or `bootstrapped-cloud-resources`; a cloud hosting environment's files name one of the last two |
 | `terraformRoots` | the Terraform roots the capability profile applies; a change under one selects it. A `managed-cloud-platform` file names none: it applies its hosting environment's `environment.yaml` roots, which `capability-profile show` prints here | repository paths under `test/terraform`, such as `test/terraform/local-docker-services` |
 | `gherkinPlacement` | the placement group whose gherkin feature scenarios it runs ([below](#gherkin-placement-and-parallel-job-partitions)) | a capability profile tag group's name, such as `vcs-provider-integration`; `parallel-job-partitions`, every parallel job partition, one CI job each; empty: every gherkin feature scenario outside the capability profile tag groups |
 | `gherkinTagExpression` | narrows the placement | a Cucumber tag expression, such as `@policy-workflows` or `@target:deployed and not @cross-cloud-workers` |
 | `gherkinFeaturePath` | the feature directory or file | a path relative to `test/acceptance`, such as `features` or `features/workers/cross_cloud_workers.feature` |
 | `optionalVersionControlProviders` | version control providers whose missing prerequisites skip their run, reported as skipped, never as passed | provider names, such as `bitbucket-data-center` |
+| `packages` | a `bootstrapped-cloud-resources` file's go test functions, each `{path, run}`; required there and refused elsewhere | `path` a clean package path under `./internal/`; `run` an anchored `TestE2E` pattern, such as `^TestE2ES3Cloud$` |
+| `inputs` | the variables its go test functions read, each `{from, to}`: `to` takes the value of `from`, which the run reads from its own environment, where the GitHub environment's secret of that name puts it; required there and refused elsewhere | variable names, `^[A-Z][A-Z0-9_]*$`; no `to` twice |
+| `identities` | the cloud principals it signs in as, in order, each `{name, aws\|azure\|gcp}`; required there and refused elsewhere | one or two of `writer`, `deleter` and `ci`, each once, with exactly one cloud block, the hosting environment's: `aws: {role, region}`, `azure: {clientId, tenantId, subscriptionId}` or `gcp: {workloadIdentityProvider, serviceAccount}`, each value the name of a variable, never an identifier |
 
 `infraweave-lab capability-profile list` prints them all and
 `capability-profile show` one, with its SHA-256 digest, which a deployment
@@ -136,6 +139,7 @@ and so whether a pull request may run it at all.
 | `local-k3s-cluster` | the Docker services and a privileged k3s cluster beside them | yes | yes, `localk3scluster` |
 | `hosted-vcs-providers` | one version control provider's repositories, from its root in `test/terraform/hosted-vcs-providers`, its webhook path, its container for GitLab and Bitbucket Data Center, and the Docker services once for each feature file | no | yes, `hostedvcsproviders`, with its five version control providers |
 | `managed-cloud-platform` | the platform in the hosting environment's cloud and worker pools in all three clouds | no; its controls run on the fake provider on the runner | yes, `managedcloudplatform`, with the `aws`, `azure` and `gcp` providers |
+| `bootstrapped-cloud-resources` | nothing: its go test functions reach the resources of the hosting environment's one-time bootstrap roots, signed in as each identity through the job's GitHub token | no | yes, `cloudresources` |
 
 The registry (`registry` in `internal/devtools/lab/run.go`, a
 `testinfrastructure.Registry`) maps each provisioned test infrastructure
@@ -343,7 +347,7 @@ the job's matrix is `matrix version-control-providers`, which
 
 Every `run` and `up` works in one run directory: `--directory`, new or
 empty, or for `run` alone
-`test/acceptance/out/lab/<hosting-environment>/<capability-profile>`, emptied first. <!-- vocabulary:allow -->
+`test/acceptance/out/lab/<hosting-environment>/<capability-profile>`, emptied first.
 An existing directory with anything in it is refused, so a run never
 adopts another's resources. An infrastructure that provisions writes,
 before anything exists, the journal `deployment.json`, schema 2: the run's
@@ -482,9 +486,9 @@ or no manifest, as after a failed `up`, is acted on through
 
 ### Ownership
 
-Every run has one owner, `iw-lab-` and 32 hexadecimal digits, made fresh for the run and <!-- vocabulary:allow -->
+Every run has one owner, `iw-lab-` and 32 hexadecimal digits, made fresh for the run and
 written to the journal before anything exists. Every resource the run
-creates carries it: Docker containers, volumes and networks carry the label `io.infraweave.lab.owner`, and <!-- vocabulary:allow -->
+creates carries it: Docker containers, volumes and networks carry the label `io.infraweave.lab.owner`, and
 the Terraform state and variables name it. Cleanup acts only on what
 carries the journal's owner, refuses an owner of any other shape before it
 reaches a filter, and passes only when it reads back an empty Terraform
@@ -560,7 +564,7 @@ build's version and `--help` the help of any command.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--config` | none | YAML file of settings: fips at the top, and the sections plan, matrix, unit, run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline, gocache, issue and reap, whose keys are their commands' flag names; run, up, down, verify and preflight read run, and preflight's repeated --capability-profile is run.capability-profiles. | the path of a YAML file. A key that names no setting fails the command. | none; the settings come from flags and INFRAWEAVE_LAB_* variables alone. | to keep settings across commands, such as run.root and run.terraform for up, verify and down; a flag or variable overrides the file. |
+| `--config` | none | YAML file of settings: fips at the top, and the sections plan, matrix, unit, run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline, gocache, issue, status and reap, whose keys are their commands' flag names; run, up, down, verify and preflight read run, and preflight's repeated --capability-profile is run.capability-profiles. | the path of a YAML file. A key that names no setting fails the command. | none; the settings come from flags and INFRAWEAVE_LAB_* variables alone. | to keep settings across commands, such as run.root and run.terraform for up, verify and down; a flag or variable overrides the file. |
 
 ```sh
 infraweave-lab --config lab.yaml verify
@@ -886,6 +890,24 @@ on a deployment of its own. `--tags` narrows every phase beside its
 `@version-control-provider:<provider>` tag, and `--features` is refused,
 since it runs its three feature files and its coverage is the capability profile's entry of `main`'s baseline.
 
+On `bootstrapped-cloud-resources`, `run --hosting-environment <cloud>
+--capability-profile object-storage-drivers` provisions nothing. Its
+preflight names, in one error, every variable the file's `inputs` and
+`identities` read that is unset or empty, and fails outside a GitHub
+Actions job with `permissions: id-token: write`; it never skips. Then,
+for each identity in the file's order, it signs in through the job's
+token endpoint, writing the token and any credentials file into
+`sign-in/<identity>` of the run directory, and runs `go test -count=1 -v
+-run <run> <path>` for each package, with every ambient cloud credential
+removed from the environment, `GOWORK=off`, each input, the sign-in's
+variables and `INFRAWEAVE_TEST_CLOUD_IDENTITY=<identity>`. Each identity
+is one phase; every package of an identity runs, and a failed identity
+ends the run. `profiles/<capability-profile>/` holds each identity's log,
+the values of every variable the file reads replaced by `[<variable>]`,
+`result.json` and `identities.json`, which names each identity's cloud
+and variables and never their values. `--features` and `--tags` are
+refused.
+
 `run --hosting-environment local-machine --capability-profile
 deployed-server-journeys` builds the pull request's server image with
 `-cover`, deploys it beside the Docker services behind an HTTPS front it
@@ -920,7 +942,11 @@ the `accountAdmin` key and records those whose names start `acc-`, what a
 gherkin feature scenario's cleanup left, in
 `evidence/<name>/leftovers.json` of the run directory, an empty list when
 there are none; any such space, or a list that cannot be read, fails that
-capability profile. Beside them:
+capability profile. The teardown's offboarding records the stacks and
+integrations whose names start `acc-`, in every account of every run
+organization, in `evidence/leftovers.json` of the run directory before it
+deletes them; any it names fails the run once they are deleted, as
+[`infraweave-lab down`](#infraweave-lab-down) describes. Beside them:
 
 - `profiles.json` lists each capability profile:
   `[{capabilityProfile, passed, skipped, error, result}]`, `result` its
@@ -970,15 +996,15 @@ inherited ones; the rest of the environment passes through.
 | `--cloud-inputs` | `run.cloud-inputs` | Private inputs file of each cloud a run on managed-cloud-platform uses: its identifiers and the variables of its worker cluster, worker pool deployment and, on the hosting cloud, hosting deployment roots. | <cloud>=<absolute path>, repeated or comma separated, once for each of the hosting environment's worker pool clouds; each file readable by its owner alone, as docs/testing/provisioned-test-infrastructure.md describes. | none; any other provisioned test infrastructure refuses it. | in the managed-cloud-platform workflow, naming the files it writes from the WORKERS_<CLOUD>_INPUTS secrets. |
 | `--cover-images` | `run.cover-images` | images.json files naming the -cover images a --coverage run deploys. | paths, repeated or comma separated: the images.json of the server-image artifact, holding server-cover, and that of the worker-artifacts artifact, holding worker-cover, each pinned by its index digest. | none; preflight refuses a --coverage run that lacks either key. | with --coverage, naming the files the two publications of this commit on main uploaded. |
 | `--coverage` | `run.coverage` | Deploy the -cover server and worker images --cover-images names and collect the deployment's coverage after each capability profile: the server instances are restarted and what they wrote fetched from the deployment's bucket, each worker controller Pod is archived through kubectl exec, and the capability profile's coverage is merged into cover-<hosting-environment>-<capability-profile> in the run directory, the artifact baseline merge records as its entry. | true or false. | false: the run deploys the released images and collects no coverage. | in a managed-cloud-platform run from main that records coverage; preflight refuses it on a hosting environment whose provider cannot collect it. |
-| `--directory` | `run.directory` | Run directory: the platform's records, the deployment manifest, the evidence and result.json, and the coverage of a run on any infrastructure but local-testcontainers. | a new or empty directory. One with anything in it is refused, so an earlier run is never adopted. | `test/acceptance/out/lab/<hosting-environment>/<capability-profile>` in the repository, emptied first. | in CI, to place the run under the runner's temporary directory; locally, to keep two runs' records side by side. | <!-- vocabulary:allow -->
+| `--directory` | `run.directory` | Run directory: the platform's records, the deployment manifest, the evidence and result.json, and the coverage of a run on any infrastructure but local-testcontainers. | a new or empty directory. One with anything in it is refused, so an earlier run is never adopted. | `test/acceptance/out/lab/<hosting-environment>/<capability-profile>` in the repository, emptied first. | in CI, to place the run under the runner's temporary directory; locally, to keep two runs' records side by side. |
 | `--docker` | `run.docker` | Docker CLI the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires it to reach a daemon. | a path, or a name looked up on the PATH. | docker on the PATH. | when the Docker CLI is not on your PATH. |
 | `--features` | `run.features` | Feature files to run instead of the capability profile's features; the run fails unless every gherkin feature scenario came from these files. | paths relative to test/acceptance below the capability profile's feature path, comma separated or repeated, such as features/stacks/destroy.feature. A path outside the capability profile's feature path is refused. | the capability profile's features. | to run the feature files a plan selects, or the one you are writing. |
-| `--fips` | `fips` | Build and run under the certified FIPS 140-3 module: GOFIPS140=certified and GODEBUG=fips140=only, as the Makefile's FIPS=1 sets. | true or false. | false. | to reproduce a FIPS shard; it is the fips setting, so INFRAWEAVE_LAB_FIPS or fips in --config sets it too. |
+| `--fips` | `fips` | Build and run under the certified FIPS 140-3 module: GOFIPS140=certified and GODEBUG=fips140=only, as the Makefile's FIPS=1 sets. On managed-cloud-platform it also deploys every server and worker controller with fips140=only, and fails unless each reports that mode on the test binary's module, which evidence/fips.json records. | true or false. | false. | to reproduce a FIPS shard; it is the fips setting, so INFRAWEAVE_LAB_FIPS or fips in --config sets it too. |
 | `--hosting-environment` | `run.hosting-environment` | Platform hosting environment of the capability profile: the directory of test/lab/hosting-environments that holds its file. | local-machine, aws, azure, gcp. | none; it is required. | always, with --capability-profile. |
 | `--job-timeout-minutes` | `run.job-timeout-minutes` | Timeout of the CI job that runs the cloud run, in minutes; preflight refuses one shorter than the hosting environment's ttlMinutes bound. | a whole number of minutes. | 0, the run is not in a workflow job; preflight refuses 0 where GITHUB_ACTIONS is true. | in the managed-cloud-platform workflow, naming the job's timeout-minutes. |
 | `--parallel-job-partition` | `run.parallel-job-partition` | Pull request parallel job partition whose gherkin feature scenarios the run takes, for a capability profile placed in the parallel job partitions, such as product-feature-acceptance; any other capability profile refuses it. | a parallel job partition of gherkin-placement.yaml, such as core or terraform. | none; the run takes every parallel job partition's gherkin feature scenarios in one go test. | in each pull request job, which runs one parallel job partition; locally, to run the parallel job partition a failing job ran. |
 | `--plan` | `run.plan` | Plan file whose selection the run keeps. | the JSON file infraweave-lab plan printed. A capability profile placed in the parallel job partitions runs whole when the plan names its parallel job partition, or any with no --parallel-job-partition; any other runs whole when the plan lists it. One with nothing selected prints "nothing selected" and exits 0. A plan that selects everything runs every capability profile, and go-acceptance-packages always runs: Go's test cache decides its packages. --features with --plan is refused. | none; the capability profile runs whole. | to run only what a change selects. |
-| `--provisioned-test-infrastructure` | `run.provisioned-test-infrastructure` | Provisioned test infrastructure to run the capability profile on, in place of the one its file names. | local-testcontainers provisions nothing, and testcontainers starts what each gherkin feature scenario needs; local-docker-services applies Terraform-owned PostgreSQL, RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those services and a k3s cluster beside them; hosted-vcs-providers, which run alone provisions, starts the provider --version-control-provider names and runs each feature file on services of its own; managed-cloud-platform hosts the platform on the cloud of the hosting environment, with a worker cluster and pools on each of its worker pool clouds, from --cloud-inputs, --worker-artifacts, --server-image and --run-state, which it requires. | the capability profile's provisioned test infrastructure. | to run a local-testcontainers capability profile's gherkin feature scenarios against Terraform-owned services, such as product-feature-acceptance on local-docker-services. |
+| `--provisioned-test-infrastructure` | `run.provisioned-test-infrastructure` | Provisioned test infrastructure to run the capability profile on, in place of the one its file names. | local-testcontainers provisions nothing, and testcontainers starts what each gherkin feature scenario needs; local-docker-services applies Terraform-owned PostgreSQL, RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those services and a k3s cluster beside them; hosted-vcs-providers, which run alone provisions, starts the provider --version-control-provider names and runs each feature file on services of its own; managed-cloud-platform hosts the platform on the cloud of the hosting environment, with a worker cluster and pools on each of its worker pool clouds, from --cloud-inputs, --worker-artifacts, --server-image and --run-state, which it requires; bootstrapped-cloud-resources, which run alone provisions, provisions nothing and runs the capability profile's go test functions against the bootstrap roots' resources as each of its identities. | the capability profile's provisioned test infrastructure. | to run a local-testcontainers capability profile's gherkin feature scenarios against Terraform-owned services, such as product-feature-acceptance on local-docker-services. |
 | `--root` | `run.root` | Terraform root the local-docker-services and local-k3s-cluster infrastructures apply; other infrastructures ignore it. | a directory, relative to the repository or absolute. | test/terraform/local-docker-services. | to try a changed copy of the services root. up, verify and down of one deployment must name the same root. |
 | `--run-state` | `run.run-state` | Run-state store a managed-cloud-platform run keeps its journal, each stage's variables and the state of a stage on the local backend in, below `runs/<owner>/`, so a fresh process can clean the run up; other infrastructures ignore it. | `s3://<bucket>`, the state bucket, whose S3 backend then keeps each stage's state; or `file:///<absolute directory>`, a directory store whose stages stay on the local backend. | none; a managed-cloud-platform run fails without it. No bucket is built in. | on every managed-cloud-platform run, naming bootstrap.yaml's state.bucket. |
 | `--run-state-region` | `run.run-state-region` | AWS region of the S3 run-state store's bucket; a file:// store ignores it. | an AWS region name. | eu-north-1. | when the state bucket lives in another region. |
@@ -989,7 +1015,7 @@ inherited ones; the rest of the environment passes through.
 | `--tags` | `run.tags` | Cucumber tag expression that narrows the capability profile's gherkin feature scenarios: the run takes those that match both the capability profile's tag expression and this one. | a tag expression, such as '@case:success and not @vcs'. | INFRAWEAVE_ACCEPT_TAGS from the environment, or no narrowing. | to run a few gherkin feature scenarios of a capability profile while you work on them. |
 | `--terraform` | `run.terraform` | Terraform executable the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires the release test/deps pins, and fails naming both versions when it differs. | a path, or a name looked up on the PATH. | terraform on the PATH. | when the terraform on your PATH is not the pinned release. |
 | `--version-control-provider` | `run.version-control-provider` | Version control provider a run on hosted-vcs-providers reaches; other infrastructures ignore it. | github, gitlab, bitbucket-cloud, azure-devops, bitbucket-data-center, as each provider's @version-control-provider: tag names it. | none; a run on hosted-vcs-providers fails without it. | with --capability-profile vcs-provider-integration, once for each provider, as vcs-provider-integration.yml's matrix does. |
-| `--worker-pool-cloud` | `run.worker-pool-cloud` | Worker pool cloud dimension a cloud capability profile's run narrows to, handed to the capability profile's run unread by the tool. | aws, azure or gcp, repeated or comma separated. | none; the capability profile's run takes every worker pool cloud. | with --capability-profile on a cloud hosting environment; without it the flag is refused. |
+| `--worker-pool-cloud` | `run.worker-pool-cloud` | Worker pool cloud dimension a cloud capability profile's run narrows to: the gherkin feature scenarios tagged `@worker-pool-cloud:<value>` for any value. | the hosting environment's `workerPoolClouds` (aws, azure, gcp), repeated or comma separated; any other value is refused before provisioning. | none; the capability profile's run takes every worker pool cloud. | with --capability-profile on a cloud hosting environment; without it the flag is refused. |
 | `--worker-artifacts` | `run.worker-artifacts` | Published worker-artifacts.json whose images and chart the worker pool deployments install. | a path to worker-artifacts.json of schema 1, every image pinned by @sha256 and its chart an oci:// reference. | none; any other provisioned test infrastructure refuses it. | with --cloud-inputs, naming the file worker-artifacts.yml published. |
 
 ```sh
@@ -1037,7 +1063,7 @@ between runs while you work against it, and `down` when you are done.
 | `--docker` | `run.docker` | Docker CLI the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires it to reach a daemon. | a path, or a name looked up on the PATH. | docker on the PATH. | when the Docker CLI is not on your PATH. |
 | `--hosting-environment` | `run.hosting-environment` | Platform hosting environment of the capability profile: the directory of test/lab/hosting-environments that holds its file. | local-machine, aws, azure, gcp. | none; it is required. | always, with --capability-profile. |
 | `--job-timeout-minutes` | `run.job-timeout-minutes` | Timeout of the CI job that runs the cloud run, in minutes; preflight refuses one shorter than the hosting environment's ttlMinutes bound. | a whole number of minutes. | 0, the run is not in a workflow job; preflight refuses 0 where GITHUB_ACTIONS is true. | in the managed-cloud-platform workflow, naming the job's timeout-minutes. |
-| `--provisioned-test-infrastructure` | `run.provisioned-test-infrastructure` | Provisioned test infrastructure to stand up, in place of the one the capability profile's file names. | local-testcontainers provisions nothing, and testcontainers starts what each gherkin feature scenario needs; local-docker-services applies Terraform-owned PostgreSQL, RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those services and a k3s cluster beside them; hosted-vcs-providers, which run alone provisions, starts the provider --version-control-provider names and runs each feature file on services of its own. managed-cloud-platform hosts the platform on the cloud of the hosting environment, with a worker cluster and pools on each of its worker pool clouds, from --cloud-inputs, --worker-artifacts, --server-image and --run-state, which it requires. | the capability profile's provisioned test infrastructure. | to provision Terraform-owned services for a capability profile whose own infrastructure is local-testcontainers. |
+| `--provisioned-test-infrastructure` | `run.provisioned-test-infrastructure` | Provisioned test infrastructure to stand up, in place of the one the capability profile's file names. | local-testcontainers provisions nothing, and testcontainers starts what each gherkin feature scenario needs; local-docker-services applies Terraform-owned PostgreSQL, RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those services and a k3s cluster beside them; hosted-vcs-providers, which run alone provisions, starts the provider --version-control-provider names and runs each feature file on services of its own. managed-cloud-platform hosts the platform on the cloud of the hosting environment, with a worker cluster and pools on each of its worker pool clouds, from --cloud-inputs, --worker-artifacts, --server-image and --run-state, which it requires; bootstrapped-cloud-resources, which run alone provisions, provisions nothing and runs the capability profile's go test functions against the bootstrap roots' resources as each of its identities. | the capability profile's provisioned test infrastructure. | to provision Terraform-owned services for a capability profile whose own infrastructure is local-testcontainers. |
 | `--root` | `run.root` | Terraform root the local-docker-services and local-k3s-cluster infrastructures apply; other infrastructures ignore it. | a directory, relative to the repository or absolute. | test/terraform/local-docker-services. | to try a changed copy of the services root. up, verify and down of one deployment must name the same root. |
 | `--run-state` | `run.run-state` | Run-state store a managed-cloud-platform run keeps its journal, each stage's variables and the state of a stage on the local backend in, below `runs/<owner>/`, so a fresh process can clean the run up; other infrastructures ignore it. | `s3://<bucket>`, the state bucket, whose S3 backend then keeps each stage's state; or `file:///<absolute directory>`, a directory store whose stages stay on the local backend. | none; a managed-cloud-platform run fails without it. No bucket is built in. | on every managed-cloud-platform run, naming bootstrap.yaml's state.bucket. |
 | `--run-state-region` | `run.run-state-region` | AWS region of the S3 run-state store's bucket; a file:// store ignores it. | an AWS region name. | eu-north-1. | when the state bucket lives in another region. |
@@ -1114,6 +1140,24 @@ describes. With `--owner`, it first rebuilds such a run's directory from
 the run-state store alone into a new or empty `--directory`, for a run
 whose directory is gone, and skips offboarding. It refuses any other
 journal.
+
+Offboarding takes each run organization apart through the platform's API
+as the test user, never its database, in this order. In each account of
+each organization the onboarding record names, it lists the stacks and
+the Azure and AWS integrations whose names start `acc-`, and records
+everything found so far in `evidence/leftovers.json`; then it deletes
+those stacks, whose deletion takes each stack's Google Cloud integration
+and service account with it, then those integrations, each Azure
+deletion taking its Entra application with it, then the run space and
+the keys. Last, the operator deletes each organization. Each deletion is
+read back as 404; whatever is already absent counts as done, so a
+repeated teardown passes, and offboarding never waits on an
+organization's purge. A stack that refuses its deletion, such as one with
+an active run, fails the cleanup naming the stack and the answer, and
+keeps the journal for a retry or the reaper. A leftover is a leak: when
+`evidence/leftovers.json` names anything, offboarding still deletes it
+and finishes, `platform.offboarding` is `offboarded`, and the cleanup and
+the run fail, the `error` naming each leftover.
 
 A managed-cloud-platform `cleanup.json` records:
 
@@ -1305,7 +1349,7 @@ reports that it has no provider.
 | `--worker-artifacts` | `run.worker-artifacts` | Published worker-artifacts.json whose images and chart the worker pool deployments install. | a path to worker-artifacts.json of schema 1, every image pinned by @sha256 and its chart an oci:// reference. | none; any other provisioned test infrastructure refuses it. | with --cloud-inputs, naming the file worker-artifacts.yml published. |
 
 ```sh
-infraweave-lab preflight --hosting-environment aws --directory /tmp/lab-review \
+infraweave-lab preflight --hosting-environment aws --directory /tmp/infraweave-lab-review \
   --cloud-inputs aws=/secure/aws.json,azure=/secure/azure.json,gcp=/secure/gcp.json \
   --worker-artifacts /tmp/worker-artifacts.json \
   --server-image ghcr.io/weaveplatform/infraweave@sha256:<digest>
@@ -1660,7 +1704,7 @@ token is in no argument and no file. git's standard error is passed
 through, so the apply's retry sees a push that failed transiently.
 
 ```sh
-SEED_USER=lab SEED_TOKEN="$token" infraweave-lab seed-repository https://git.example/lab/infra.git
+SEED_USER=seeder SEED_TOKEN="$token" infraweave-lab seed-repository https://git.example/acme/infra.git
 ```
 
 ### `infraweave-lab maps`
@@ -2041,6 +2085,17 @@ of that name, or matrix leg of it (the name, a space and more), concluded
 success; a run that skipped the job is no pass, and so is a run of another
 head branch. `changed` diffs that run's commit to `HEAD`.
 
+`changed --status-context <context>` takes the last pass from a commit
+status instead of a workflow run: the newest of `main`'s newest 300
+commits whose combined status holds the context in state `success`, read
+with one `gh api graphql` query for each 100 commits. It serves a
+capability profile of a cloud hosting environment, whose job runs every
+profile, so no job name tells one profile's pass from another's. It is
+refused beside `--workflow`, `--job` and `--inputs`, since a status belongs
+to a commit and no run's artifacts exist to compare. A context no commit
+holds counts as a change; everything else about the decision is the same,
+and the Markdown line names the context in place of the job.
+
 A scheduled run of a catalogue capability profile names it with
 `--hosting-environment` and `--capability-profile`, and `changed` derives
 its inputs, refusing `--packages`, `--paths` and
@@ -2115,6 +2170,7 @@ the decision and always runs. The decision needs the full history
 | `--packages` | `changed.packages` | go list patterns whose main-module dependencies, tests included, the job covers. | patterns, comma-separated or repeated, such as ./internal/.../pg; a change to a source, test or embedded file, a Go file of their directories, their testdata, go.mod or go.sum counts. | none. | for a job that tests packages, such as postgres-next. |
 | `--parallel-job-partitions` | `changed.parallel-job-partitions` | Parallel job partitions the job runs. | parallel job partition names; a change counts when the plan from the last pass selects one of them, or everything. | none. | for a job that runs acceptance features, such as stress. |
 | `--paths` | `changed.paths` | Paths the job covers beyond its packages. | slash-separated patterns relative to the repository: one ending in / matches every path below it, any other is matched as path.Match matches. | none. | for a file no package lists, such as an image reference. |
+| `--status-context` | `changed.status-context` | Commit status context whose newest success on main is the last pass. | a context, such as cloud/aws/object-storage-drivers; the last pass is the newest of main's newest 300 commits whose combined status has it in state success. No such commit counts as a change. | none. | for a capability profile of a cloud hosting environment, which one job runs beside others, so no workflow job names its pass; it is refused beside --workflow, --job and --inputs. |
 | `--workflow` | `changed.workflow` | Workflow file whose runs hold the job's passes. | a file name under .github/workflows, such as nightly.yml. | none; required. | always. |
 
 ```sh
@@ -2400,6 +2456,45 @@ with the title `local-machine · vcs-provider-integration failed on
 infraweave-lab issue --title "local-machine · vcs-provider-integration failed on github" --result "$RUNNER_TEMP/vcs/result.json"
 ```
 
+### `infraweave-lab status`
+
+Posts one commit status for each result: the context
+`cloud/<hosting-environment>/<capability-profile>` on `--commit`, linking to
+the Actions run (`GITHUB_SERVER_URL`, `GITHUB_REPOSITORY`, `GITHUB_RUN_ID`).
+`--result` with `--context` posts one; `--directory` with
+`--hosting-environment` posts one for each
+`<directory>/profiles/<capability-profile>/result.json`. The call is
+`gh api --method POST repos/<repository>/statuses/<commit>` with `state`,
+`context`, `description` and `target_url`; `gh` reads `GH_TOKEN`, and the job
+needs `permissions: statuses: write`.
+
+A status is a claim about a commit, so `state` is `success` only when the
+result's `passed` is true and the cleanup of the deployment it ran on is
+recorded clean: the result's own `cleanup` and `cleanupError`, or, for a
+profile of a whole cloud run, those of the run directory's `result.json`,
+since one teardown ends the deployment every profile shared. Otherwise it is
+`failure`; the description, at most 140 characters, is `passed` or the first
+line of the error, the cleanup error or the skip reason. A result whose
+`narrowed` lists anything, from `--tags`, `--features`, a
+parallel job partition or a dimension such as `--worker-pool-cloud`,
+proves less than a status says: nothing is posted and the command exits non-zero naming the
+entries. So does a directory without its own `result.json`, without a
+profile, or with an unreadable one, and a missing `--commit` or run
+variable. A `gh` call that fails does not stop the others; the command
+reports each and exits non-zero.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--commit` | `status.commit` | The commit the statuses describe. | a commit SHA. | none; required. | always. |
+| `--context` | `status.context` | The status's context. | cloud/&lt;hosting-environment&gt;/&lt;capability-profile&gt;. | none. | with --result. |
+| `--directory` | `status.directory` | A whole cloud run's directory, whose profiles/&lt;capability-profile&gt;/result.json each get a status. | a path; its own result.json must exist, for it holds the deployment's cleanup. | none. | with --hosting-environment. |
+| `--hosting-environment` | `status.hosting-environment` | Hosting environment the directory's run ran on. | local-machine, aws, azure or gcp; only a cloud's whole run writes the directory this reads. | none. | with --directory. |
+| `--result` | `status.result` | A result.json to post one status for. | a path. | none. | with --context. |
+
+```sh
+infraweave-lab status --directory "$RUNNER_TEMP/aws" --hosting-environment aws --commit "$GITHUB_SHA"
+```
+
 ### Commands that do not exist
 
 | Command | Why |
@@ -2422,7 +2517,7 @@ setting. A command binds only its own flags, so a file may hold every
 command's settings. The file holds `fips` at the top and one section each
 for `plan`, `matrix`, `run`, `tunnel`, `app`, `tls`, `password`, `maps`,
 `misses`, `bootstrap`, `unit`, `fips-gate`, `changed`, `baseline`,
-`gocache`, `issue` and `reap`, in the order `Config` in
+`gocache`, `issue`, `status` and `reap`, in the order `Config` in
 `internal/devtools/lab` declares them; a section's keys are its
 commands' flag names. Flags that are no setting are never bound:
 `--config`, `--help`, `--version`, `plan --explain`, `progress --once` and
@@ -2509,6 +2604,7 @@ and default.
 | `changed.paths` | `--paths` | `INFRAWEAVE_LAB_CHANGED_PATHS` | `changed` |
 | `changed.parallel-job-partitions` | `--parallel-job-partitions` | `INFRAWEAVE_LAB_CHANGED_PARALLEL_JOB_PARTITIONS` | `changed` |
 | `changed.inputs` | `--inputs` | `INFRAWEAVE_LAB_CHANGED_INPUTS` | `changed` |
+| `changed.status-context` | `--status-context` | `INFRAWEAVE_LAB_CHANGED_STATUS_CONTEXT` | `changed` |
 | `changed.output` | `--output` | `INFRAWEAVE_LAB_CHANGED_OUTPUT` | `changed` |
 | `changed.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_CHANGED_HOSTING_ENVIRONMENT` | `changed` |
 | `changed.capability-profile` | `--capability-profile` | `INFRAWEAVE_LAB_CHANGED_CAPABILITY_PROFILE` | `changed` |
@@ -2524,6 +2620,11 @@ and default.
 | `gocache.systems` | `--systems` | `INFRAWEAVE_LAB_GOCACHE_SYSTEMS` | `gocache wait` |
 | `issue.title` | `--title` | `INFRAWEAVE_LAB_ISSUE_TITLE` | `issue` |
 | `issue.result` | `--result` | `INFRAWEAVE_LAB_ISSUE_RESULT` | `issue` |
+| `status.result` | `--result` | `INFRAWEAVE_LAB_STATUS_RESULT` | `status` |
+| `status.context` | `--context` | `INFRAWEAVE_LAB_STATUS_CONTEXT` | `status` |
+| `status.directory` | `--directory` | `INFRAWEAVE_LAB_STATUS_DIRECTORY` | `status` |
+| `status.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_STATUS_HOSTING_ENVIRONMENT` | `status` |
+| `status.commit` | `--commit` | `INFRAWEAVE_LAB_STATUS_COMMIT` | `status` |
 | `reap.cloud-identifiers` | `--cloud-identifiers` | `INFRAWEAVE_LAB_REAP_CLOUD_IDENTIFIERS` | `reap` |
 | `reap.run-state` | `--run-state` | `INFRAWEAVE_LAB_REAP_RUN_STATE` | `reap` |
 | `reap.run-state-role` | `--run-state-role` | `INFRAWEAVE_LAB_REAP_RUN_STATE_ROLE` | `reap` |

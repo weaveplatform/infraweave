@@ -18,12 +18,12 @@ import (
 // Module is the module whose packages the runs cover.
 const Module = "github.com/weaveplatform/infraweave"
 
-// The test functions a suite runs.
+// The test functions a capability profile that runs gherkin features runs.
 const (
-	// FeaturesOnLocalTestcontainers runs the features of a suite on the
+	// FeaturesOnLocalTestcontainers runs the features of a capability profile on the
 	// local-testcontainers infrastructure, its dependencies started by testcontainers.
 	FeaturesOnLocalTestcontainers = "TestAccFeatures"
-	// FeaturesOnProvisionedInfrastructure runs the features of a suite on every other infrastructure,
+	// FeaturesOnProvisionedInfrastructure runs the features of a capability profile on every other infrastructure,
 	// against the deployment its manifest names.
 	FeaturesOnProvisionedInfrastructure = "TestE2EFeatures"
 	// CryptoMode checks the application's crypto mode and, given a
@@ -31,7 +31,7 @@ const (
 	CryptoMode = "TestAccRuntimeCryptoMode"
 )
 
-// The acceptance suite's environment, as test/acceptance/internal/harness
+// The acceptance harness's environment, as test/acceptance/internal/harness
 // and test/deps read it.
 const (
 	EnvGherkinPlacement = "INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT"
@@ -65,16 +65,17 @@ const EnvNoGitLocks = "GIT_OPTIONAL_LOCKS=0"
 // the Makefile's FIPS=1.
 var FIPSEnv = []string{"GOFIPS140=certified", "GODEBUG=fips140=only"}
 
-// The layout of a run. Coverage of a features suite on local-testcontainers
-// and its cucumber report go to cover/accept, go-acceptance-packages' to
-// cover/go-acceptance-packages, where make cover merges them; every other
-// suite's below its run directory, beside the deployment it ran against.
+// The layout of a run. Coverage of a capability profile that runs gherkin
+// features on local-testcontainers and its cucumber report go to
+// cover/accept, go-acceptance-packages' to cover/go-acceptance-packages,
+// where make cover merges them; every other capability profile's below its
+// run directory, beside the deployment it ran against.
 const (
 	CoverAccept      = "cover/accept"
 	CoverNative      = "cover/go-acceptance-packages"
 	CoverProvisioned = "coverage"
 	CucumberFile     = "cucumber.json"
-	// ProfileFile is the native suite's merged coverage profile in
+	// ProfileFile is go-acceptance-packages' merged coverage profile in
 	// cover/go-acceptance-packages.
 	ProfileFile = "coverage.out"
 	// ReadsDirectory is where, below the run directory, the features'
@@ -89,7 +90,7 @@ const (
 	DefaultFeatures = "features"
 )
 
-// ErrOptions is returned for options a suite cannot run with.
+// ErrOptions is returned for options a capability profile cannot run with.
 var ErrOptions = errors.New("run options")
 
 // Options are what the run command of infraweave-lab hands one capability
@@ -100,13 +101,15 @@ type Options struct {
 	// definition placed in capabilityprofile.PlacementParallelJobPartitions
 	// runs; empty runs every one of them.
 	ParallelJobPartition string
-	// Platform is where the scenarios run; empty is the suite's.
+	// Platform is the provisioned test infrastructure the
+	// gherkin feature scenarios run on; empty is the capability profile's.
 	Platform capabilityprofile.Infrastructure
-	// Tags narrows the suite's scenarios with a Cucumber tag expression;
+	// Tags narrows the capability profile's gherkin feature scenarios with a
+	// Cucumber tag expression;
 	// empty takes INFRAWEAVE_ACCEPT_TAGS from Environ.
 	Tags string
 	// Features are feature files relative to test/acceptance, each under
-	// the suite's features; the run reads exactly these.
+	// the capability profile's features; the run reads exactly these.
 	Features []string
 	FIPS     bool
 	// Stress is INFRAWEAVE_ACCEPT_STRESS; empty leaves Environ's.
@@ -117,29 +120,33 @@ type Options struct {
 	Manifest string
 	// Environ is the environment infraweave-lab was started with.
 	Environ []string
-	// All runs a suite of kind packages with Go's test cache off and its
-	// tests shuffled; a features suite always runs with -count=1.
+	// All runs a capability profile that runs Go packages with Go's test
+	// cache off and its tests shuffled; one that runs gherkin features always
+	// runs with -count=1.
 	All bool
 	// CapabilityProfiles are the capability profiles a platform that runs
 	// a whole hosting environment on one deployment runs, by name; empty
 	// is every one the hosting environment lists.
 	CapabilityProfiles []string
 	// Dimensions are the dimension selections the run was given, such as
-	// worker-pool-cloud, by dimension, which a capability profile's own
-	// run reads; Build passes them on unread.
+	// worker-pool-cloud, by dimension. Build narrows the tag expression to
+	// the gherkin feature scenarios tagged @<dimension>:<value> for any of
+	// a dimension's values.
 	Dimensions map[string][]string
 }
 
-// Invocation is the go test command a suite run is, and where it writes.
+// Invocation is the go test command a capability profile run is, and where
+// it writes.
 type Invocation struct {
-	// Entry is the test function, or "TestAcc" for a suite of kind
-	// packages.
+	// Entry is the test function, or "TestAcc" for a capability profile that
+	// runs Go packages.
 	Entry string
 	// Args are go's arguments; Env its whole environment; Dir the
-	// directory it runs in. For a suite of kind packages, Args are the go
-	// test flags each package of Packages runs with, one go test each.
+	// directory it runs in. For a capability profile that runs Go packages,
+	// Args are the go test flags each package of Packages runs with, one go test each.
 	Args []string
-	// Packages are the go list patterns of a suite of kind packages.
+	// Packages are the go list patterns of a capability profile that runs Go
+	// packages.
 	Packages []string
 	// Fresh, when set, are go's arguments for a run after the packages
 	// that Go's test cache never replays.
@@ -148,18 +155,19 @@ type Invocation struct {
 	Dir   string
 	// Cover is the coverage directory, which the run starts empty.
 	Cover string
-	// Cucumber is the cucumber report a features suite writes; Log the
+	// Cucumber is the cucumber report a gherkin features run writes; Log the
 	// file the command's output is copied to.
 	Cucumber, Log string
-	// Partition, Tags and Features are what the run hands the acceptance
-	// suite, for result.json; Features lists the paths it reads.
-	Partition, Tags string
-	Features        []string
+	// GherkinPlacement, Tags and Features are what the run hands the
+	// acceptance harness, for result.json; Features lists the paths it reads.
+	GherkinPlacement, Tags string
+	Features               []string
 	// Listed is set when Features are the files --features named.
 	Listed bool
-	// Lab is set for a run against a provisioned infrastructure's deployment, which
-	// reads the deployment manifest instead of starting the services.
-	Lab bool
+	// Deployed is set for a run against a provisioned test infrastructure's
+	// deployment, which reads the deployment manifest instead of starting the
+	// services.
+	Deployed bool
 	// Reads is the directory the features' test binary records the
 	// repository files it opens into, test/repofiles' EnvVar, which the
 	// run starts empty; empty for a run of kind packages, whose recording
@@ -172,7 +180,8 @@ var owned = []string{
 	EnvGherkinPlacement, EnvTags, EnvFeatures, EnvCucumber, EnvOut, EnvBinary, deployment.EnvManifest, "GOWORK",
 }
 
-// Entry is the test function that runs a features suite on platform p.
+// Entry is the test function that runs gherkin features on the provisioned
+// test infrastructure p.
 func Entry(p capabilityprofile.Infrastructure) string {
 	if p == capabilityprofile.InfrastructureLocalTestcontainers {
 		return FeaturesOnLocalTestcontainers
@@ -180,13 +189,14 @@ func Entry(p capabilityprofile.Infrastructure) string {
 	return FeaturesOnProvisionedInfrastructure
 }
 
-// Build returns the go test command that runs o: for a features suite on
-// local-testcontainers, TestAccFeatures; on any other platform,
-// TestE2EFeatures against the deployment's manifest; for the suite of kind
-// packages, every TestAcc but TestAccFeatures, one package at a time on
-// Go's test cache. A containers or native run has sixty minutes, well
-// above the longest partition under certified FIPS, so a slow runner
-// never times out a passing suite.
+// Build returns the go test command that runs o: for a capability profile
+// that runs gherkin features on local-testcontainers, TestAccFeatures; on
+// any other platform, TestE2EFeatures against the deployment's manifest;
+// for the capability profile that runs Go packages, every TestAcc but
+// TestAccFeatures, one package at a time on Go's test cache. A
+// local-testcontainers or go-acceptance-packages run has sixty minutes, well
+// above the longest parallel job partition under certified FIPS, so a slow
+// runner never times out a passing run.
 func Build(o Options) (Invocation, error) {
 	if o.Platform == "" {
 		o.Platform = o.Suite.ProvisionedTestInfrastructure
@@ -195,10 +205,10 @@ func Build(o Options) (Invocation, error) {
 		return buildPackages(o)
 	}
 	if o.All {
-		return Invocation{}, fmt.Errorf("%w: suite %s runs feature files, always with Go's test cache off; only the native suite takes all",
+		return Invocation{}, fmt.Errorf("%w: capability profile %s runs feature files, always with Go's test cache off; only go-acceptance-packages takes all",
 			ErrOptions, o.Suite.ID())
 	}
-	partition, err := o.partition()
+	placement, err := o.gherkinPlacement()
 	if err != nil {
 		return Invocation{}, err
 	}
@@ -207,10 +217,10 @@ func Build(o Options) (Invocation, error) {
 		return Invocation{}, err
 	}
 	inv := Invocation{
-		Entry: Entry(o.Platform), Dir: o.Root, Partition: partition, Tags: o.tags(),
-		Features: features, Listed: listed, Lab: o.Platform != capabilityprofile.InfrastructureLocalTestcontainers,
+		Entry: Entry(o.Platform), Dir: o.Root, GherkinPlacement: placement, Tags: o.tags(),
+		Features: features, Listed: listed, Deployed: o.Platform != capabilityprofile.InfrastructureLocalTestcontainers,
 	}
-	set := map[string]string{"GOWORK": "off", EnvGherkinPlacement: inv.Partition}
+	set := map[string]string{"GOWORK": "off", EnvGherkinPlacement: inv.GherkinPlacement}
 	// Step code runs in the features' test binary, so its reads are
 	// recorded under test/acceptance. The binary always runs with Go's test
 	// cache off, so the variable never keys a cached result.
@@ -219,10 +229,10 @@ func Build(o Options) (Invocation, error) {
 	if inv.Tags != "" {
 		set[EnvTags] = inv.Tags
 	}
-	if inv.Lab || !slices.Equal(features, []string{DefaultFeatures}) {
+	if inv.Deployed || !slices.Equal(features, []string{DefaultFeatures}) {
 		set[EnvFeatures] = strings.Join(features, FeatureSeparator)
 	}
-	if inv.Lab {
+	if inv.Deployed {
 		inv.Args = []string{"test", "-v", "-count=1", "-run", "^" + inv.Entry + "$", "-timeout=20m"}
 		inv.Cover = filepath.Join(o.Directory, CoverProvisioned)
 		inv.Cucumber = filepath.Join(o.Directory, evidence.Directory, CucumberFile)
@@ -230,7 +240,7 @@ func Build(o Options) (Invocation, error) {
 		set[EnvOut] = filepath.Join(o.Directory, evidence.Directory)
 		set[EnvRequireDocker] = "1"
 		if o.Manifest == "" {
-			return Invocation{}, fmt.Errorf("%w: suite %s on platform %s runs against a deployment manifest, and its platform handed none",
+			return Invocation{}, fmt.Errorf("%w: capability profile %s on %s runs against a deployment manifest, and its provisioned test infrastructure handed none",
 				ErrOptions, o.Suite.ID(), o.Platform)
 		}
 	} else {
@@ -250,7 +260,7 @@ func Build(o Options) (Invocation, error) {
 func buildPackages(o Options) (Invocation, error) {
 	if o.Platform != capabilityprofile.InfrastructureLocalTestcontainers || o.Tags != "" || len(o.Features) > 0 || o.Manifest != "" ||
 		o.ParallelJobPartition != "" {
-		return Invocation{}, fmt.Errorf("%w: suite %s runs packages on platform %s, without tags, features or a deployment",
+		return Invocation{}, fmt.Errorf("%w: capability profile %s runs packages on %s, without tags, features or a deployment",
 			ErrOptions, o.Suite.ID(), capabilityprofile.InfrastructureLocalTestcontainers)
 	}
 	inv := Invocation{
@@ -283,11 +293,11 @@ func coverArgs(packages, cover string) []string {
 	return append(out, "-args", "-test.gocoverdir="+cover)
 }
 
-// partition is the INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT of the run: the selected
+// gherkinPlacement is the INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT of the run: the selected
 // parallel job partition of a definition placed in the pull request's
 // parallel job partitions, where empty runs them all, or the definition's
 // reserved group.
-func (o Options) partition() (string, error) {
+func (o Options) gherkinPlacement() (string, error) {
 	if o.Suite.GherkinPlacement == capabilityprofile.PlacementParallelJobPartitions {
 		return o.ParallelJobPartition, nil
 	}
@@ -298,24 +308,47 @@ func (o Options) partition() (string, error) {
 	return o.Suite.GherkinPlacement, nil
 }
 
-// tags is the suite's tag expression narrowed by the run's focus: both in
-// parentheses, joined by and.
+// tags is the capability profile's tag expression narrowed by the run's focus, both in
+// parentheses and joined by and, and then by each dimension in its name's
+// order: and @<dimension>:<value>, or its values' tags joined by or in
+// parentheses.
 func (o Options) tags() string {
 	focus := o.Tags
 	if focus == "" {
 		focus = lookup(o.Environ, EnvTags)
 	}
+	var expression string
 	switch {
 	case o.Suite.GherkinTagExpression == "":
-		return focus
+		expression = focus
 	case focus == "":
-		return o.Suite.GherkinTagExpression
+		expression = o.Suite.GherkinTagExpression
+	default:
+		expression = "(" + o.Suite.GherkinTagExpression + ") and (" + focus + ")"
 	}
-	return "(" + o.Suite.GherkinTagExpression + ") and (" + focus + ")"
+	for _, d := range slices.Sorted(maps.Keys(o.Dimensions)) {
+		var values []string
+		for _, v := range o.Dimensions[d] {
+			values = append(values, "@"+d+":"+v)
+		}
+		clause := strings.Join(values, " or ")
+		switch {
+		case len(values) == 0:
+			continue
+		case len(values) > 1:
+			clause = "(" + clause + ")"
+		}
+		if expression == "" {
+			expression = clause
+		} else {
+			expression = "(" + expression + ") and " + clause
+		}
+	}
+	return expression
 }
 
 // features are the paths the run reads, and whether --features listed
-// them: each a clean .feature file under the suite's features.
+// them: each a clean .feature file under the capability profile's features.
 func (o Options) features() ([]string, bool, error) {
 	if len(o.Features) == 0 {
 		return []string{o.Suite.GherkinFeaturePath}, false, nil
@@ -325,7 +358,7 @@ func (o Options) features() ([]string, bool, error) {
 		f = filepath.ToSlash(f)
 		if path.Clean(f) != f || path.Ext(f) != ".feature" ||
 			f != o.Suite.GherkinFeaturePath && !strings.HasPrefix(f, o.Suite.GherkinFeaturePath+"/") {
-			return nil, false, fmt.Errorf("%w: feature %q is not a .feature file under suite %s's %s, relative to %s",
+			return nil, false, fmt.Errorf("%w: feature %q is not a .feature file under capability profile %s's %s, relative to %s",
 				ErrOptions, f, o.Suite.ID(), o.Suite.GherkinFeaturePath, FeaturesRoot)
 		}
 		if !slices.Contains(out, f) {
@@ -365,4 +398,31 @@ func lookup(env []string, key string) string {
 		}
 	}
 	return ""
+}
+
+// narrowedPartition is the parallel job partition's entry in Narrowed.
+const narrowedPartition = "parallel-job-partition"
+
+// Narrowed lists what o selects fewer gherkin feature scenarios by than
+// the capability profile's file does: the parallel job partition, each
+// dimension as <dimension>=<values>, and tags or features, the tag
+// expression counting whether the flag or INFRAWEAVE_ACCEPT_TAGS gave it.
+// Result.Narrowed records it, so a status never claims more than ran.
+func (o Options) Narrowed() []string {
+	var n []string
+	if o.ParallelJobPartition != "" {
+		n = append(n, narrowedPartition+"="+o.ParallelJobPartition)
+	}
+	for _, d := range slices.Sorted(maps.Keys(o.Dimensions)) {
+		if len(o.Dimensions[d]) > 0 {
+			n = append(n, d+"="+strings.Join(o.Dimensions[d], ","))
+		}
+	}
+	if o.Tags != "" || lookup(o.Environ, EnvTags) != "" {
+		n = append(n, "tags")
+	}
+	if len(o.Features) > 0 {
+		n = append(n, "features")
+	}
+	return n
 }

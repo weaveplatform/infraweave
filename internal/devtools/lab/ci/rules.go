@@ -91,8 +91,8 @@ type config struct {
 
 // exactValues are what the gate's jobs must name exactly because a file or
 // tool outside the workflow reads it: .testcoverage.yml and make cover read
-// the coverage directories, make verify-parity reads the merged parallel
-// job partitions, go-cache-pack's name keys the published cache, and the
+// the coverage directories, make verify-parity reads the merged
+// parallel job partitions, go-cache-pack's name keys the published cache, and the
 // progress reporter tails the acceptance output directory.
 type exactValues struct {
 	// coverPaths are the path each job's cover- upload takes, by job ID.
@@ -124,7 +124,7 @@ var gateExact = exactValues{
 }
 
 // testedWorkflows are the settled workflows with jobs that run tests.
-var testedWorkflows = []string{"quality-gate.yml", "vcs-provider-integration.yml", "objectstore-cloud.yml"}
+var testedWorkflows = []string{"quality-gate.yml", "vcs-provider-integration.yml", "cloud-hosting-environments.yml"}
 
 // pullRequestWorkflows are the workflows a pull request triggers: the
 // gate and the title and dependency checks. A workflow that goes takes its
@@ -132,9 +132,10 @@ var testedWorkflows = []string{"quality-gate.yml", "vcs-provider-integration.yml
 var pullRequestWorkflows = []string{"dependency-review.yml", "pr-title-validation.yml", "quality-gate.yml"}
 
 // scheduleExempt are the scheduled workflows that run tests with no
-// changed job: the object store drivers' cloud run, which has no
-// capability profile file. A workflow that goes takes its entry with it.
-var scheduleExempt = []string{"objectstore-cloud.yml"}
+// changed job: none, since every scheduled run of a capability profile
+// derives its inputs from the file. A workflow that goes takes its entry
+// with it.
+var scheduleExempt []string
 
 // handListed are the scheduled workflows whose changed steps list their
 // inputs by hand, because their runs have no catalogue row: nightly.yml's
@@ -290,7 +291,7 @@ const (
 var (
 	// labRun is a step that runs infraweave-lab run, directly or through
 	// an args array. The miss report's reruns go through the base's own
-	// build, "$lab", and are not a test run of the job's.
+	// build of infraweave-lab and are not a test run of the job's.
 	labRun     = regexp.MustCompile(`infraweave-lab"? run |(?s)args=\(run .*infraweave-lab" "\$\{args\[@\]\}"`)
 	makeAccept = regexp.MustCompile(`\bmake accept`)
 	liveGoTest = regexp.MustCompile(`\bgo test\b[^\n]* -run '\^TestE2E`)
@@ -360,8 +361,8 @@ func (cfg *config) profilesRun(j *Job) []capabilityprofile.Definition {
 }
 
 // gherkinJobs are the gate workflow's jobs that run the pull-request
-// gherkin feature scenarios outside FIPS: those of the parallel job
-// partitions, of the capability-profiles matrix and of the deployed
+// gherkin feature scenarios outside FIPS: those of the
+// parallel job partitions, of the capability-profiles matrix and of the deployed
 // target.
 func gherkinJobs(g *Workflow) []string {
 	var ids []string
@@ -377,8 +378,8 @@ func gherkinJobs(g *Workflow) []string {
 }
 
 // narrowsByFeature reports a step that narrows a run to features or
-// records a feature map: a run is a whole capability profile or parallel
-// job partition.
+// records a feature map: a run is a whole capability profile or
+// parallel job partition.
 func narrowsByFeature(s Step) bool {
 	return strings.Contains(s.Run, "-features") || s.Env["FEATURES"] != "" || strings.HasPrefix(s.With["name"], "features-")
 }
@@ -462,8 +463,8 @@ func capabilityProfilesRun(w *Workflows, cfg *config) []Finding {
 }
 
 // runsWhole holds the job running d to a whole run: no feature narrowing,
-// and Docker required on local-testcontainers, where a gherkin feature
-// scenario skipped for want of a daemon would pass unseen.
+// and Docker required on local-testcontainers, where a
+// gherkin feature scenario skipped for want of a daemon would pass unseen.
 func runsWhole(fs *findings, file string, j *Job, d capabilityprofile.Definition) {
 	for _, s := range j.Steps {
 		if narrowsByFeature(s) {
@@ -1651,7 +1652,7 @@ func scheduledGated(w *Workflows, cfg *config) []Finding {
 // expression that prints nothing for the others.
 var taxonomyJobName = func() *regexp.Regexp {
 	expression := `\$\{\{ matrix\.\w+ \}\}`
-	hosting := `(?:local-machine|aws|azure|gcp|\$\{\{ matrix\.cloud \}\})`
+	hosting := `(?:local-machine|aws|azure|gcp|\$\{\{ matrix\.hosting-environment \}\})`
 	profile := `(?:[a-z][a-z-]*|` + expression + `)`
 	dimension := ` · [a-z][a-z-]*=(?:[a-z0-9][a-z0-9-]*|` + expression + `)`
 	optional := `\$\{\{ matrix\.\w+ && format\(' · [a-z][a-z-]*=\{0\}', matrix\.\w+\) \|\| '' \}\}`

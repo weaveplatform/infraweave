@@ -8,7 +8,7 @@ const (
 	CleanupFile = "cleanup.json"
 )
 
-// Result is result.json: what a suite run ran, against which checkout, and
+// Result is result.json: what a run ran, against which checkout, and
 // whether it passed with its cleanup verified.
 type Result struct {
 	// CapabilityProfile is the capability profile's ID,
@@ -18,9 +18,9 @@ type Result struct {
 	Dirty             bool   `json:"dirty"`
 	Passed            bool   `json:"passed"`
 	TerraformVersion  string `json:"terraformVersion"`
-	// Run is set once the platform is up and the scenarios start.
+	// Run is set once the platform is up and the gherkin feature scenarios start.
 	*Run
-	// Census is set once every selected scenario passed.
+	// Census is set once every selected gherkin feature scenario passed.
 	*Census
 	// VersionControlProvider is the provider a vcs run reached, as its
 	// @version-control-provider: tag's suffix names it.
@@ -34,6 +34,11 @@ type Result struct {
 	Error        string           `json:"error,omitempty"`
 	Cleanup      *json.RawMessage `json:"cleanup,omitempty"`
 	CleanupError string           `json:"cleanupError,omitempty"`
+	// Narrowed lists what the run was given that selects fewer gherkin
+	// feature scenarios than the capability profile's file does, each as
+	// <dimension>=<value>, or tags or features. A narrowed run proves less
+	// than its capability profile, so no commit status reports it.
+	Narrowed []string `json:"narrowed,omitempty"`
 }
 
 // Phase is one part of a run that ran apart: what it ran, where its
@@ -42,15 +47,15 @@ type Phase struct {
 	Name      string `json:"name"`
 	Directory string `json:"directory"`
 	Passed    bool   `json:"passed"`
-	// Census is set once every selected scenario of a feature phase
-	// passed.
+	// Census is set once every selected gherkin feature scenario of a
+	// feature phase passed.
 	*Census
 	Error string `json:"error,omitempty"`
 	// Skipped is why a phase never ran; a skipped phase never passed.
 	Skipped string `json:"skipped,omitempty"`
 }
 
-// Run is what a suite run handed the acceptance suite.
+// Run is what a run handed the acceptance harness.
 type Run struct {
 	Features             string            `json:"features"`
 	Tags                 string            `json:"tags"`

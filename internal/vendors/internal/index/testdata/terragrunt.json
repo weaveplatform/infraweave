@@ -1,7 +1,26 @@
 {
   "source": "https://api.github.com/repos/gruntwork-io/terragrunt/releases",
-  "fetched": "2026-12-14",
+  "fetched": "2026-12-17",
   "body": [
+    {
+      "assets_url": "https://api.github.com/repos/gruntwork-io/terragrunt/releases/483125101/assets",
+      "created_at": "2026-12-14T14:27:59Z",
+      "draft": false,
+      "html_url": "https://github.com/gruntwork-io/terragrunt/releases/tag/v1.3.0-rc1",
+      "id": 483125101,
+      "immutable": true,
+      "name": "v1.3.0-rc1",
+      "node_id": "RE_kwDOA4w8Zc4cy-dt",
+      "prerelease": true,
+      "published_at": "2026-12-15T13:50:41Z",
+      "tag_name": "v1.3.0-rc1",
+      "tarball_url": "https://api.github.com/repos/gruntwork-io/terragrunt/tarball/v1.3.0-rc1",
+      "target_commitish": "476d38a908851a113901a353622d890943431cdf",
+      "updated_at": "2026-12-15T13:50:41Z",
+      "upload_url": "https://uploads.github.com/repos/gruntwork-io/terragrunt/releases/483125101/assets{?name,label}",
+      "url": "https://api.github.com/repos/gruntwork-io/terragrunt/releases/483125101",
+      "zipball_url": "https://api.github.com/repos/gruntwork-io/terragrunt/zipball/v1.3.0-rc1"
+    },
     {
       "assets_url": "https://api.github.com/repos/gruntwork-io/terragrunt/releases/466944333/assets",
       "created_at": "2026-12-03T11:22:36Z",
@@ -21,26 +40,6 @@
       "upload_url": "https://uploads.github.com/repos/gruntwork-io/terragrunt/releases/466944333/assets{?name,label}",
       "url": "https://api.github.com/repos/gruntwork-io/terragrunt/releases/466944333",
       "zipball_url": "https://api.github.com/repos/gruntwork-io/terragrunt/zipball/v1.2.4"
-    },
-    {
-      "assets_url": "https://api.github.com/repos/gruntwork-io/terragrunt/releases/414016732/assets",
-      "created_at": "2026-10-15T14:55:04Z",
-      "discussion_url": "https://github.com/gruntwork-io/terragrunt/discussions/7139",
-      "draft": false,
-      "html_url": "https://github.com/gruntwork-io/terragrunt/releases/tag/v1.2.0-rc3",
-      "id": 414016732,
-      "immutable": true,
-      "name": "v1.2.0-rc3",
-      "node_id": "RE_kwDOA4w8Zc4YrWTc",
-      "prerelease": true,
-      "published_at": "2026-10-15T17:13:25Z",
-      "tag_name": "v1.2.0-rc3",
-      "tarball_url": "https://api.github.com/repos/gruntwork-io/terragrunt/tarball/v1.2.0-rc3",
-      "target_commitish": "6f1a6a6fdba8e82fcbd032915f632cea6e34612d",
-      "updated_at": "2026-10-15T17:13:25Z",
-      "upload_url": "https://uploads.github.com/repos/gruntwork-io/terragrunt/releases/414016732/assets{?name,label}",
-      "url": "https://api.github.com/repos/gruntwork-io/terragrunt/releases/414016732",
-      "zipball_url": "https://api.github.com/repos/gruntwork-io/terragrunt/zipball/v1.2.0-rc3"
     },
     {
       "assets_url": "https://api.github.com/repos/gruntwork-io/terragrunt/releases/203085594/assets",

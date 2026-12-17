@@ -26,8 +26,8 @@ const AcceptanceDir = "test/acceptance"
 // tag group places.
 var errFeatures = errors.New("features")
 
-// feature is one feature file and where each of its gherkin feature
-// scenarios is placed.
+// feature is one feature file and where each of its
+// gherkin feature scenarios is placed.
 type feature struct {
 	// path is relative to AcceptanceDir: features/<area>/<topic>.feature.
 	path      string
@@ -40,7 +40,7 @@ type scenario struct {
 }
 
 // readFeatures parses every .feature file under AcceptanceDir/features in
-// root and places each scenario.
+// root and places each gherkin feature scenario.
 func readFeatures(root string, p *capabilityprofile.Placement) ([]feature, error) {
 	base := filepath.Join(root, filepath.FromSlash(AcceptanceDir))
 	var out []feature
@@ -108,10 +108,10 @@ func (f feature) pullRequestPartitions(p *capabilityprofile.Placement) []string 
 }
 
 // runs reports whether the definition s runs one of the feature's
-// scenarios: one under its feature path, in its reserved group (or, with
-// none or placed in the parallel job partitions, in a pull request
-// partition, as a run of none excludes the reserved groups), that its tag
-// expression accepts.
+// gherkin feature scenarios: one under its feature path, in its reserved
+// group (or, with none or placed in the parallel job partitions, in a
+// pull-request parallel job partition, as a run of none excludes the
+// reserved groups), that its tag expression accepts.
 func (f feature) runs(s capabilityprofile.Definition, p *capabilityprofile.Placement) (bool, error) {
 	if f.path != s.GherkinFeaturePath && !strings.HasPrefix(f.path, s.GherkinFeaturePath+"/") {
 		return false, nil
@@ -120,7 +120,7 @@ func (f feature) runs(s capabilityprofile.Definition, p *capabilityprofile.Place
 	if s.GherkinTagExpression != "" {
 		e, err := tagexpressions.Parse(s.GherkinTagExpression)
 		if err != nil {
-			return false, fmt.Errorf("%w: suite %s tags %q: %w", errFeatures, s.ID(), s.GherkinTagExpression, err)
+			return false, fmt.Errorf("%w: capability profile %s tags %q: %w", errFeatures, s.ID(), s.GherkinTagExpression, err)
 		}
 		expr = e
 	}
@@ -139,8 +139,8 @@ func (f feature) runs(s capabilityprofile.Definition, p *capabilityprofile.Place
 // repoPath is the feature's path relative to the repository.
 func (f feature) repoPath() string { return path.Join(AcceptanceDir, f.path) }
 
-// Features are a checkout's parsed feature files, each gherkin feature
-// scenario placed as the plan places it.
+// Features are a checkout's parsed feature files, each
+// gherkin feature scenario placed as the plan places it.
 type Features struct {
 	files     []feature
 	placement *capabilityprofile.Placement

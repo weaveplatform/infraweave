@@ -43,6 +43,6 @@
   {"cli": "aws", "match": ["iam delete-role --"]},
   {"cli": "aws", "match": ["iam delete-open-id-connect-provider"]},
   {"cli": "aws", "match": ["ssm delete-parameter"]},
-  {"cli": "aws", "match": ["route53 list-resource-record-sets"], "stdout": "{\"ResourceRecordSets\": [{\"Name\": \"other.lab.example.com.\", \"Type\": \"A\", \"TTL\": 60, \"ResourceRecords\": [{\"Value\": \"192.0.2.9\"}]}, {\"Name\": \"@SHORT@.lab.example.com.\", \"Type\": \"A\", \"TTL\": 60, \"ResourceRecords\": [{\"Value\": \"192.0.2.1\"}]}]}"},
+  {"cli": "aws", "match": ["route53 list-resource-record-sets"], "stdout": "{\"ResourceRecordSets\": [{\"Name\": \"other.zone.example.com.\", \"Type\": \"A\", \"TTL\": 60, \"ResourceRecords\": [{\"Value\": \"192.0.2.9\"}]}, {\"Name\": \"@SHORT@.zone.example.com.\", \"Type\": \"A\", \"TTL\": 60, \"ResourceRecords\": [{\"Value\": \"192.0.2.1\"}]}]}"},
   {"cli": "aws", "match": ["route53 change-resource-record-sets"], "stdout": "{\"ChangeInfo\": {\"Status\": \"PENDING\"}}"}
 ]

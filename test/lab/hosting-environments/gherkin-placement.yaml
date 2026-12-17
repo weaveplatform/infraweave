@@ -65,8 +65,10 @@ fallbackParallelJobPartition: core
 # that needs the process target: a process-only step, or a fact only the
 # process target gives, such as the account's default integration in its top
 # space. Each @vcs-provider-integration scenario carries one of the two.
+# @worker-pool-cloud: names the worker pool clouds a @cross-cloud-workers
+# scenario attaches pools on, which --worker-pool-cloud selects.
 nonPlacingTags:
-  prefixes: ["@op:", "@case:", "@provider:", "@version-control-provider:", "@target:"]
+  prefixes: ["@op:", "@case:", "@provider:", "@version-control-provider:", "@target:", "@worker-pool-cloud:"]
   tags:
     - "@policy-workflows"
     - "@policy-sampling"

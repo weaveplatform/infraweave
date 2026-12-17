@@ -25,7 +25,7 @@ const (
 	DNSZoneKey       = "lab_dns_managed_zone"
 	// FederationProjectIDKey and FederationProjectNumberKey name the
 	// project the credential federation relying parties live in, apart
-	// from the lab project's identities.
+	// from the main project's identities.
 	FederationProjectIDKey     = "federation_project_id"
 	FederationProjectNumberKey = "federation_project_number"
 )
@@ -39,7 +39,7 @@ const (
 	cloudID    = "gcp"
 	cpusMetric = "CPUS"
 	// expiresAtLabel and workflowRunLabel are the label keys the roots
-	// write: Google label keys admit no dots, so dots become underscores.
+	// write: Google Cloud label keys admit no dots, so dots become underscores.
 	expiresAtLabel   = "io_infraweave_lab_expires_at"
 	workflowRunLabel = "io_infraweave_lab_workflow-run"
 	// kmsAssetPrefix is the Cloud Asset Inventory type prefix of Cloud KMS
@@ -55,13 +55,13 @@ var ErrDifferentProject = errors.New("gcp credentials resolve to a different pro
 // or cluster output the commands cannot be built from or read.
 var ErrMalformed = errors.New("gcp input is malformed")
 
-// Unlabelled are the inventory kinds Google cannot label: an owner search
+// Unlabelled are the inventory kinds Google Cloud cannot label: an owner search
 // never lists them, so only Present, by ID, can tell whether one remains.
 var Unlabelled = []string{
 	"compute:network", "compute:subnetwork", "compute:router", "container:node-pool", "workload-identity-pool", "service-account",
 }
 
-// deletedState is the state of a workload identity pool Google keeps for
+// deletedState is the state of a workload identity pool Google Cloud keeps for
 // 30 days after its deletion, which a describe still answers.
 const deletedState = "DELETED"
 
@@ -75,14 +75,14 @@ var (
 		{Name: FederationProjectNumberKey, Pattern: regexp.MustCompile(`^[0-9]+$`), Optional: true},
 	}
 
-	// name is a Google resource name; it never starts with a dash, so it
+	// name is a Google Cloud resource name; it never starts with a dash, so it
 	// cannot read as a flag.
 	name        = regexp.MustCompile(`^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$`)
 	zone        = regexp.MustCompile(`^[a-z]+-[a-z]+[0-9]+-[a-z]$`)
 	ownerShape  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 	locationEnd = regexp.MustCompile(`-[a-z]$`)
-	// storedExpiry is an RFC 3339 UTC time as a label value holds it: lower
-	// case, with underscores for the colons.
+	// storedExpiry is an RFC 3339 UTC time as a label value holds it:
+	// lowercase, with underscores for the colons.
 	storedExpiry = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})t(\d{2})_(\d{2})_(\d{2})z$`)
 
 	absentMarkers   = []string{"NOT_FOUND", "Not found"}
@@ -118,14 +118,14 @@ func (*Provider) TerraformName() string { return terraformName }
 func (*Provider) Tools() []string { return []string{"gcloud", "kubectl", "gke-gcloud-auth-plugin"} }
 
 // IdentifierKeys are the project's ID and number, the location its
-// resources live in and optionally the lab's Cloud DNS zone.
+// resources live in and optionally the hosting environment's Cloud DNS zone.
 func (*Provider) IdentifierKeys() []provider.Key { return slices.Clone(keys) }
 
 // UnlabelledKinds are the inventory kinds an owner search cannot list.
 func (*Provider) UnlabelledKinds() []string { return slices.Clone(Unlabelled) }
 
-// Environment is base: the credential file google-github-actions/auth
-// writes is read by gcloud, the plugin and Terraform's provider as it is.
+// Environment is base: the credential file Google Cloud's GitHub Actions auth
+// action writes is read by gcloud, the plugin and Terraform's provider as it is.
 func (*Provider) Environment(base []string) []string { return base }
 
 // Refresh does nothing: the credential file names GitHub's token endpoint
@@ -149,7 +149,7 @@ func (p *Provider) gcloud(ctx context.Context, v any, args ...string) error {
 
 // check refuses identifiers that miss a key the gcloud commands need, and
 // a federation project that is named without its number, or the other
-// way round, or that is the lab project itself.
+// way round, or that is the main project itself.
 func check(ids provider.Identifiers) error {
 	if err := provider.CheckIdentifiers(keys, ids); err != nil {
 		return fmt.Errorf("gcp: %w", err)
@@ -160,7 +160,7 @@ func check(ids provider.Identifiers) error {
 	case id != number:
 		return fmt.Errorf("gcp: %w: %s and %s are named together", provider.ErrIdentifiers, FederationProjectIDKey, FederationProjectNumberKey)
 	case id && ids[FederationProjectIDKey] == ids[ProjectIDKey]:
-		return fmt.Errorf("gcp: %w: %s is not the lab project", provider.ErrIdentifiers, FederationProjectIDKey)
+		return fmt.Errorf("gcp: %w: %s names the %s project", provider.ErrIdentifiers, FederationProjectIDKey, ProjectIDKey)
 	}
 	return nil
 }
@@ -169,7 +169,7 @@ func check(ids provider.Identifiers) error {
 // ones of the federation project.
 var federationKinds = []string{"bucket", poolKind, accountKind}
 
-// projects are the projects an owner's resources live in: the lab
+// projects are the projects an owner's resources live in: the main
 // project and, when the identifiers name one, the federation project.
 func projects(ids provider.Identifiers) []string {
 	if fed := ids[FederationProjectIDKey]; fed != "" {
@@ -179,7 +179,7 @@ func projects(ids provider.Identifiers) []string {
 }
 
 // projectOf is the project r's ID names: the federation project for a
-// federation kind's ID there, and the lab project for anything else. A
+// federation kind's ID there, and the main project for anything else. A
 // bucket's ID names no project, and a bucket's name is global, so its
 // delete reaches either project's.
 func projectOf(ids provider.Identifiers, r provider.Resource) string {
@@ -393,7 +393,7 @@ func (*Provider) ClusterCredential(provider.Identifiers, string) kube.Credential
 }
 
 // Owned are the resources the asset search lists with owner's label, in
-// the lab project and the federation project, except Cloud KMS keys and
+// the main project and the federation project, except Cloud KMS keys and
 // key rings, and the unlabelled kinds whose name or mark derives from
 // owner. A kind a reap deletes is named as DeletionOrder names it.
 func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner string) ([]provider.Resource, error) {
@@ -509,7 +509,7 @@ func (p *Provider) Present(ctx context.Context, ids provider.Identifiers, r prov
 	return found, nil
 }
 
-// poolPresent describes a workload identity pool by its ID, in the lab
+// poolPresent describes a workload identity pool by its ID, in the main
 // project or the federation project. A deleted
 // pool is described for 30 days, in its DELETED state, and is absent.
 func (p *Provider) poolPresent(ctx context.Context, ids provider.Identifiers, r provider.Resource) (bool, error) {

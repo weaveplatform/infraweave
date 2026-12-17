@@ -19,4 +19,5 @@ module "workers" {
   timeouts                   = var.timeouts
   coverage                   = var.coverage
   launcher_identity          = local.launcher_identity
+  fips140                    = var.fips140 == "off" ? null : var.fips140
 }

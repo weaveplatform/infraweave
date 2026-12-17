@@ -47,7 +47,7 @@ func TestUnitIdentityProviderAppliesDexWithoutAServer(t *testing.T) {
 	p := h.platform(root(t))
 	idp := &identityProvider{issuer: "https://unit.trycloudflare.com"}
 	p.IdentityProvider = idp
-	// A deployed suite's run applies Dex alone too: the deployment it
+	// A target deployed run applies Dex alone too: the deployment it
 	// serves is not on this runner.
 	r := deployedRun(t)
 	j, err := p.Up(t.Context(), r)

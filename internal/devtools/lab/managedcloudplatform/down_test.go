@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/inputs"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
@@ -441,6 +442,34 @@ func TestUnitAFailedOffboardingDestroysTheHostingDeploymentAndFailsTheRun(t *tes
 	}
 }
 
+// What gherkin feature scenarios left is recorded in evidence/leftovers.json
+// and deleted by offboarding, which then counts as done, and the cleanup
+// still fails naming it; a retry passes without offboarding again.
+func TestUnitALeftStackFailsTheCleanupAfterOffboardingDeletedIt(t *testing.T) {
+	r := newTeardownRun(t)
+	r.up(t)
+	leaked := []string{"stack acc-0a1b2c3d-left in " + onboard.AccountSlug}
+	r.onboarder.mu.Lock()
+	r.onboarder.leaked = leaked
+	r.onboarder.mu.Unlock()
+	c, err := r.down(t, DownOptions{})
+	errorIs(t, err, ErrCleanup, onboard.ErrLeftovers)
+	if c.Platform.Offboarding != Offboarded || c.Platform.Passed || !strings.Contains(c.Platform.Error, leaked[0]) {
+		t.Errorf("the platform's cleanup %+v", c.Platform)
+	}
+	var recorded []string
+	if err := journal.ReadJSON(filepath.Join(r.directory, evidence.Directory, LeftoversFile), &recorded); err != nil || !slices.Equal(recorded, leaked) {
+		t.Errorf("leftovers.json = %v, %v; want %v", recorded, err, leaked)
+	}
+	if aws := cloudOf(t, c, "aws"); aws.Stages["hosting-deployment"].State != stages.Destroyed {
+		t.Errorf("the hosting deployment %+v", aws.Stages)
+	}
+	again, err := r.down(t, DownOptions{})
+	if err != nil || again.Platform.Offboarding != Offboarded || len(r.onboarder.offboards()) != 1 {
+		t.Fatalf("the retry %+v %v after %d offboardings", again.Platform, err, len(r.onboarder.offboards()))
+	}
+}
+
 // A resumed cleanup never offboards, whether the journal says it was
 // resumed or the caller does.
 func TestUnitAResumedCleanupSkipsOffboarding(t *testing.T) {
@@ -575,7 +604,7 @@ func TestUnitUnknownOrRemainingResourcesAreNeverReportedAbsent(t *testing.T) {
 func TestUnitBorrowedInventoryIsNeverDestroyedOrCounted(t *testing.T) {
 	r := newTeardownRun(t)
 	r.up(t)
-	zone := fake.Record{Kind: "zone", ID: "zones/lab", Labels: map[string]string{fake.OwnerLabel: "iw-lab-another"}}
+	zone := fake.Record{Kind: "zone", ID: "zones/other", Labels: map[string]string{fake.OwnerLabel: "iw-lab-another"}}
 	if err := r.clouds["azure"].Put(zone); err != nil {
 		t.Fatal(err)
 	}
@@ -852,7 +881,7 @@ func TestUnitAnAddedStageWithoutARootFailsItsCloud(t *testing.T) {
 	}
 }
 
-// repository is a journalled repository entry of the lab organization.
+// repository is a journalled repository entry of the run's GitHub organization.
 func repository(owner, id string) map[string]any {
 	return map[string]any{"kind": KindGitHubRepository, "id": id, "scope": "global", "owned": true, "owner": owner, "lifecycle": "deployment"}
 }

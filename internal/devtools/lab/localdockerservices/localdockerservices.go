@@ -60,7 +60,7 @@ var (
 	// journal; an existing deployment is never adopted.
 	ErrAdopt = errors.New("the run directory already holds a deployment journal; an existing deployment is never adopted")
 	// ErrOutput is returned for a services output that does not decode or
-	// names another owner or suite.
+	// names another owner or capability profile.
 	ErrOutput = errors.New("the services output")
 	// ErrIdentityProvider is returned when the IdentityProvider fails to
 	// prepare Dex's inputs.
@@ -108,8 +108,8 @@ type Provisioner struct {
 	// VCS, when set, makes this the vcs platform: the run's manifest
 	// carries the vcs section VCS reads beside the services.
 	VCS VCS
-	// Deployed, when set, deploys the server a suite of target deployed
-	// runs against: the root applies Dex and the server container beside
+	// Deployed, when set, deploys the server a capability profile of
+	// target deployed runs against: the root applies Dex and the server container beside
 	// the services, and Deployed builds the server's image, starts and
 	// onboards it, and finishes it before Down.
 	Deployed Deployed
@@ -143,7 +143,8 @@ type VCS interface {
 	Section() (deployment.VCS, error)
 }
 
-// Deployed is what a suite of target deployed adds to the services: Dex,
+// Deployed is what a capability profile of target deployed adds to the
+// services: Dex,
 // which onboarding signs the test user in through, and a server container
 // from the image the run builds of the checkout, which onboarding reaches
 // through its public URL alone.
@@ -220,7 +221,7 @@ func (p *Provisioner) environ() []string {
 }
 
 // Services is the services root's output: what it applied for the owner
-// and suite it names.
+// and capability profile it names.
 type Services struct {
 	Schema            int                    `json:"schema"`
 	Owner             string                 `json:"owner"`
@@ -241,8 +242,9 @@ type Server struct {
 }
 
 // Variables are the services root's variables: the image pins of
-// test/deps, the owner and suite every resource is labelled with, the
-// directory of the TLS fixture and, for a deployed suite, Dex and the
+// test/deps, the owner and capability profile every resource is labelled
+// with, the directory of the TLS fixture and, for a capability profile of
+// target deployed, Dex and the
 // server container.
 type Variables struct {
 	PostgresImage     string           `json:"postgres_image"`    //nolint:tagliatelle // the root's variable
@@ -292,18 +294,18 @@ func Pins() map[string]string {
 	}
 }
 
-// Preflight requires a suite that declares nothing optional, a reachable
+// Preflight requires a capability profile that declares nothing optional, a reachable
 // Docker daemon, the Terraform release test/deps pins and the services
 // root, and returns that Terraform's version.
 func (p *Provisioner) Preflight(ctx context.Context, r testinfrastructure.Run) (testinfrastructure.Prerequisites, error) {
 	// The vcs section names the one provider the run reaches, so whether
 	// an optional provider runs is decided where the section is prepared.
 	if len(r.Suite.OptionalVersionControlProviders) > 0 && p.VCS == nil {
-		return testinfrastructure.Prerequisites{}, fmt.Errorf("%w: suite %s declares optional providers %v, and nothing on %s is optional",
+		return testinfrastructure.Prerequisites{}, fmt.Errorf("%w: capability profile %s declares optional providers %v, and nothing on %s is optional",
 			ErrPrerequisite, r.Suite.ID(), r.Suite.OptionalVersionControlProviders, p.Name())
 	}
 	if p.deploys(r) && (p.Deployed == nil || p.Name() != capabilityprofile.InfrastructureLocalDockerServices) {
-		return testinfrastructure.Prerequisites{}, fmt.Errorf("%w: suite %s targets a deployed server, which platform %s does not deploy",
+		return testinfrastructure.Prerequisites{}, fmt.Errorf("%w: capability profile %s targets a deployed server, which platform %s does not deploy",
 			ErrPrerequisite, r.Suite.ID(), p.Name())
 	}
 	var out bytes.Buffer
@@ -470,7 +472,7 @@ func (p *Provisioner) prepareIdentityProvider(ctx context.Context, r testinfrast
 	return nil
 }
 
-// deploys reports whether r's suite runs against a server the platform
+// deploys reports whether r's capability profile runs against a server the platform
 // deploys.
 func (*Provisioner) deploys(r testinfrastructure.Run) bool {
 	return r.Suite.Target == capabilityprofile.TargetDeployed
@@ -484,7 +486,7 @@ type readiness struct {
 }
 
 // decodeServices decodes the services output, refusing an unknown key and
-// an output that names another owner or suite than the journal's.
+// an output that names another owner or capability profile than the journal's.
 func decodeServices(raw json.RawMessage, j journal.Deployment) (Services, error) {
 	var s Services
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -493,7 +495,7 @@ func decodeServices(raw json.RawMessage, j journal.Deployment) (Services, error)
 		return Services{}, fmt.Errorf("%w: %w", ErrOutput, err)
 	}
 	if s.Owner != j.Owner || s.CapabilityProfile != j.CapabilityProfile {
-		return Services{}, fmt.Errorf("%w names owner %q and suite %q, not the journal's", ErrOutput, s.Owner, s.CapabilityProfile)
+		return Services{}, fmt.Errorf("%w names owner %q and capability profile %q, not the journal's", ErrOutput, s.Owner, s.CapabilityProfile)
 	}
 	return s, nil
 }
@@ -584,7 +586,7 @@ func (p *Provisioner) Diagnostics(ctx context.Context, r testinfrastructure.Run)
 	return err
 }
 
-// Finish finishes the deployed server of r once its scenarios have run:
+// Finish finishes the deployed server of r once its gherkin feature scenarios have run:
 // it offboards the server and copies its coverage into the run's coverage
 // directory. A run without one has nothing to finish.
 func (p *Provisioner) Finish(ctx context.Context, r testinfrastructure.Run) error {
@@ -636,7 +638,7 @@ func (p *Provisioner) Down(ctx context.Context, r testinfrastructure.Run) (journ
 	r.Suite.HostingEnvironment, r.Suite.Name = capabilityprofile.SplitID(j.CapabilityProfile)
 	r.Owner = j.Owner
 	// Offboarding needs the server, which the destroy removes, so a run
-	// whose scenarios ended before Finish finishes here.
+	// whose gherkin feature scenarios ended before Finish finishes here.
 	finished := p.Finish(ctx, r)
 	stage, err := p.stage(ctx, r.Directory, j.Terraform, r)
 	if err != nil {
@@ -678,7 +680,7 @@ func (p *Provisioner) Down(ctx context.Context, r testinfrastructure.Run) (journ
 }
 
 // Owned lists the containers, volumes and networks that carry owner's
-// label, refusing an owner outside the lab's pattern before any filter
+// label, refusing an owner outside journal.CheckOwner's pattern before any filter
 // reaches Docker.
 func (p *Provisioner) Owned(ctx context.Context, owner string) (journal.Resources, error) {
 	if err := journal.CheckOwner(owner); err != nil {

@@ -342,8 +342,11 @@ func (d *Deployed) topSpace(ctx context.Context) (string, error) {
 }
 
 // end deletes, newest first, everything the scenario created through the
-// deployed server, with the home key's token, and reads each back as not
-// found.
+// deployed server, and reads each back as not found: with the home key's
+// token, and, when that answers not found for a member another tenant's
+// token created, with the creator's token. A member of another
+// organization is not found by the home key, so its own readback alone
+// shows it gone.
 func (d *Deployed) end(ctx context.Context, w *World) error {
 	created := w.created()
 	if len(created) == 0 {
@@ -354,16 +357,33 @@ func (d *Deployed) end(ctx context.Context, w *World) error {
 		return fmt.Errorf("%w: the scenario created %d resources and holds no token to delete them", ErrStep, len(created))
 	}
 	var err error
-	for _, path := range slices.Backward(created) {
-		err = errors.Join(err, deleteCreated(ctx, c, path))
+	for _, r := range slices.Backward(created) {
+		clients := []*sdk.Client{c}
+		if r.token != "" && r.token != w.homeToken {
+			creator, cerr := w.Client("A", r.token)
+			if cerr != nil {
+				err = errors.Join(err, cerr)
+				continue
+			}
+			clients = append(clients, creator)
+		}
+		err = errors.Join(err, deleteCreated(ctx, clients, r.path))
 	}
 	return err
 }
 
 // deleteCreated deletes the resource at path, which a scenario may have
-// deleted already, and reads it back as not found.
-func deleteCreated(ctx context.Context, c *sdk.Client, path string) error {
-	resp, err := c.Do(ctx, http.MethodDelete, path, nil)
+// deleted already, with the first of clients that finds it, and reads it
+// back through that client as not found.
+func deleteCreated(ctx context.Context, clients []*sdk.Client, path string) error {
+	var c *sdk.Client
+	var resp *sdk.Response
+	var err error
+	for _, c = range clients {
+		if resp, err = c.Do(ctx, http.MethodDelete, path, nil); resp == nil || resp.Status != http.StatusNotFound {
+			break
+		}
+	}
 	if resp == nil {
 		return fmt.Errorf("cleanup: DELETE %s: %w", path, err)
 	}
@@ -389,7 +409,8 @@ var cleaned = regexp.MustCompile(`^/api/v1/(spaces|stacks|worker-pools|contexts|
 	`azure-dev-ops-repo-integrations)$`)
 
 // ledger is the transport of a scenario's requests to the deployed server,
-// which records each member of a cleaned collection it creates.
+// which records each member of a cleaned collection it creates, with the
+// token that created it.
 type ledger struct {
 	base http.RoundTripper
 	w    *World
@@ -411,7 +432,8 @@ func (l *ledger) RoundTrip(req *http.Request) (*http.Response, error) {
 		ID string `json:"id"`
 	}
 	if json.Unmarshal(body, &created) == nil && created.ID != "" {
-		l.w.create(req.URL.Path + "/" + url.PathEscape(created.ID))
+		token, _ := strings.CutPrefix(req.Header.Get("Authorization"), "Bearer ")
+		l.w.create(req.URL.Path+"/"+url.PathEscape(created.ID), token)
 	}
 	return resp, nil
 }

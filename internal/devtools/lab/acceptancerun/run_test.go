@@ -24,7 +24,8 @@ import (
 
 const revision = "0123456789abcdef0123456789abcdef01234567"
 
-// passed is a cucumber report of one feature whose scenario passed.
+// passed is a cucumber report of one feature whose gherkin feature scenario
+// passed.
 const passed = `[{"uri": "features/auth/sessions_unavailable.feature", "elements": [
   {"type": "background", "steps": [{"result": {"status": "passed"}}]},
   {"type": "scenario", "steps": [{"result": {"status": "passed"}}, {"result": {"status": "passed"}}]}]}]`
@@ -64,8 +65,8 @@ func newRun(t *testing.T, id string) (acceptancerun.Options, *bytes.Buffer) {
 	return acceptancerun.Options{Suite: suiteNamed(t, id), Root: t.TempDir(), Directory: t.TempDir(), Environ: inherited}, &progress
 }
 
-// newPartitionRun runs product-feature-acceptance's parallel job partition
-// partition.
+// newPartitionRun runs one parallel job partition of
+// product-feature-acceptance, the one its argument names.
 func newPartitionRun(t *testing.T, partition string) (acceptancerun.Options, *bytes.Buffer) {
 	t.Helper()
 	o, progress := newRun(t, "local-machine/product-feature-acceptance")
@@ -305,7 +306,7 @@ func servicesManifest(t *testing.T) deployment.Manifest {
 
 func TestUnitALabRunHandsOverItsManifestAndCleansUp(t *testing.T) {
 	o, progress := newRun(t, "local-machine/policy-workflows")
-	p := &lab{manifest: servicesManifest(t), owned: true, terraform: "1.17.2"}
+	p := &infrastructure{manifest: servicesManifest(t), owned: true, terraform: "1.17.2"}
 	c := goTest(passed, 0)
 	if _, err := labOf(c, nil, progress).Run(t.Context(), p, o); err != nil {
 		t.Fatal(err)
@@ -334,7 +335,7 @@ func TestUnitALabRunHandsOverItsManifestAndCleansUp(t *testing.T) {
 
 func TestUnitAFinisherFinishesAfterPassingScenariosAndBeforeDown(t *testing.T) {
 	o, progress := newRun(t, "local-machine/policy-workflows")
-	p := &finishing{lab: &lab{manifest: servicesManifest(t), owned: true}}
+	p := &finishing{infrastructure: &infrastructure{manifest: servicesManifest(t), owned: true}}
 	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +343,7 @@ func TestUnitAFinisherFinishesAfterPassingScenariosAndBeforeDown(t *testing.T) {
 		t.Errorf("steps %v", p.steps)
 	}
 	o, progress = newRun(t, "local-machine/policy-workflows")
-	p = &finishing{lab: &lab{manifest: servicesManifest(t), owned: true, fail: "finish"}}
+	p = &finishing{infrastructure: &infrastructure{manifest: servicesManifest(t), owned: true, fail: "finish"}}
 	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); !errors.Is(err, errStep) || !strings.Contains(err.Error(), "finish on") {
 		t.Errorf("a failed finish = %v", err)
 	}
@@ -350,18 +351,18 @@ func TestUnitAFinisherFinishesAfterPassingScenariosAndBeforeDown(t *testing.T) {
 		t.Errorf("steps %v", p.steps)
 	}
 	o, progress = newRun(t, "local-machine/policy-workflows")
-	p = &finishing{lab: &lab{manifest: servicesManifest(t), owned: true}}
+	p = &finishing{infrastructure: &infrastructure{manifest: servicesManifest(t), owned: true}}
 	if _, err := labOf(goTest(passed, 1), nil, progress).Run(t.Context(), p, o); err == nil {
 		t.Fatal("a failed test passed")
 	}
 	if slices.Contains(p.steps, "finish") {
-		t.Errorf("failed scenarios were finished before Down: %v", p.steps)
+		t.Errorf("failed gherkin feature scenarios were finished before Down: %v", p.steps)
 	}
 }
 
 func TestUnitALabRunNeedsEveryStepPassed(t *testing.T) {
 	o, progress := newRun(t, "local-machine/policy-workflows")
-	p := &lab{manifest: servicesManifest(t), owned: true}
+	p := &infrastructure{manifest: servicesManifest(t), owned: true}
 	skipped := strings.Replace(passed, `"passed"}}]}]}]`, `"skipped"}}]}]}]`, 1)
 	_, err := labOf(goTest(skipped, 0), nil, progress).Run(t.Context(), p, o)
 	if !errors.Is(err, acceptancerun.ErrCensus) || !strings.Contains(err.Error(), "1 of 2 steps passed") {
@@ -372,7 +373,14 @@ func TestUnitALabRunNeedsEveryStepPassed(t *testing.T) {
 	}
 	for _, report := range []string{`[]`, `[{"uri": "f", "elements": [{"type": "scenario"}]}]`, `{`} {
 		o, progress := newRun(t, "local-machine/policy-workflows")
-		if _, err := labOf(goTest(report, 0), nil, progress).Run(t.Context(), &lab{manifest: servicesManifest(t), owned: true}, o); !errors.Is(err, acceptancerun.ErrCensus) {
+		if _, err := labOf(
+			goTest(report, 0),
+			nil,
+			progress,
+		).Run(t.Context(), &infrastructure{manifest: servicesManifest(t), owned: true}, o); !errors.Is(
+			err,
+			acceptancerun.ErrCensus,
+		) {
 			t.Errorf("report %s: %v", report, err)
 		}
 	}
@@ -391,7 +399,7 @@ func TestUnitPlatformFailuresAreRecorded(t *testing.T) {
 		{"down", true, []string{"preflight", "up", "attach", "down", "diagnostics"}},
 	} {
 		o, progress := newRun(t, "local-machine/policy-workflows")
-		p := &lab{manifest: servicesManifest(t), owned: tc.owned, fail: tc.fail}
+		p := &infrastructure{manifest: servicesManifest(t), owned: tc.owned, fail: tc.fail}
 		_, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o)
 		if !errors.Is(err, errStep) || !slices.Equal(p.steps, tc.steps) {
 			t.Errorf("%s failing: %v after %v; want %v", tc.fail, err, p.steps, tc.steps)
@@ -405,12 +413,12 @@ func TestUnitPlatformFailuresAreRecorded(t *testing.T) {
 
 func TestUnitAManifestTheSuiteCannotReadFailsTheRun(t *testing.T) {
 	o, progress := newRun(t, "local-machine/policy-workflows")
-	p := &lab{manifest: deployment.Manifest{Schema: deployment.Schema, CapabilityProfile: "local-machine/policy-workflows"}, owned: true}
+	p := &infrastructure{manifest: deployment.Manifest{Schema: deployment.Schema, CapabilityProfile: "local-machine/policy-workflows"}, owned: true}
 	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), p, o); !errors.Is(err, deployment.ErrManifest) {
 		t.Errorf("Run = %v", err)
 	}
 	o, progress = newRun(t, "local-machine/policy-workflows")
-	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), &lab{}, o); !errors.Is(err, acceptancerun.ErrOptions) {
+	if _, err := labOf(goTest(passed, 0), nil, progress).Run(t.Context(), &infrastructure{}, o); !errors.Is(err, acceptancerun.ErrOptions) {
 		t.Errorf("an infrastructure that hands over no manifest: %v", err)
 	}
 }

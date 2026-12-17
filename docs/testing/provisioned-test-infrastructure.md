@@ -16,7 +16,7 @@ it say what they prove there.
 | `local-k3s-cluster` | `internal/devtools/lab/localk3scluster` | yes | [`kubernetes-worker-execution`](kubernetes-worker-execution.md) |
 | `hosted-vcs-providers` | `internal/devtools/lab/hostedvcsproviders` | yes | [`vcs-provider-integration`](vcs-provider-integration.md) on `local-machine` |
 | `managed-cloud-platform` | `internal/devtools/lab/managedcloudplatform` | no | [`cross-cloud-workers`](cross-cloud-workers.md), [`cloud-credential-federation`](cloud-credential-federation.md), and `deployed-server-journeys` and `vcs-provider-integration` on `aws`, `azure` and `gcp` |
-| `bootstrapped-cloud-resources` | none | no | [`object-storage-drivers`](object-storage-drivers.md), [`key-encryption-keys`](key-encryption-keys.md) |
+| `bootstrapped-cloud-resources` | `internal/devtools/lab/cloudresources` | yes | [`object-storage-drivers`](object-storage-drivers.md), [`key-encryption-keys`](key-encryption-keys.md) |
 
 ## local-testcontainers
 
@@ -47,7 +47,7 @@ against the deployment manifest it writes.
 
 **Removed by.** Every exit path destroys the root, then reads back an
 empty state and no container, volume or network with the run's
-`io.infraweave.lab.*` owner labels; `infraweave-lab down` resumes a <!-- vocabulary:allow -->
+`io.infraweave.lab.*` owner labels; `infraweave-lab down` resumes a
 cleanup and verifies absence again. Private keys and the saved plan are
 deleted only after absence is verified.
 
@@ -182,8 +182,8 @@ by owner tag or label that nothing owned remains; the hosting
 environment's deployment goes last. A cancelled, failed or lost run's
 cleanup resumes on a fresh runner from its state and journal under
 `runs/`, and both are deleted once readback finds nothing left. Every
-taggable resource carries `io.infraweave.lab.owner` and <!-- vocabulary:allow -->
-`io.infraweave.lab.expires-at`. <!-- vocabulary:allow -->
+taggable resource carries `io.infraweave.lab.owner` and
+`io.infraweave.lab.expires-at`.
 
 - **One-time roots.** `landing-zone/<cloud>`, `dns/<cloud>` and
   `workers-identity/<cloud>`, with remote state, applied through
@@ -270,7 +270,9 @@ its `existing_id`. The hosting deployment's domain is `<short ID>.<zone>`.
 Errors name the key and the rule, never a value.
 
 Redacted examples, as each cloud's file looks on the cloud that hosts the
-deployment; on the other clouds the file has no `hosting` key:
+deployment; on the other clouds the file has no `hosting` key. The
+`cross-cloud-workers` gherkin feature scenarios attach two `aws` pools and
+one on each other cloud, each of capacity 1:
 
 ```json
 {
@@ -284,7 +286,8 @@ deployment; on the other clouds the file has no `hosting` key:
   "deployment": {
     "cluster": {"mode": "create", "kubernetes_version": "1.33"},
     "namespace": {"name": "infraweave-workers", "setup_owned": true},
-    "pools": [{"resource_name": "stable", "mode": "Managed", "capacity": 1, "credentials_ref": "stable-credentials"}]
+    "pools": [{"resource_name": "stable", "mode": "Managed", "capacity": 1, "credentials_ref": "stable-credentials"},
+              {"resource_name": "second", "mode": "Managed", "capacity": 1, "credentials_ref": "second-credentials"}]
   },
   "hosting": {"region": "eu-west-1", "route53_zone_id": "<zone ID>", "zone_name": "infraweave-lab.weaveplatform.run",
               "landing_zone_role_arn": "<arn>"}
@@ -404,18 +407,23 @@ repository in eight steps:
    `multiple-vcs-integrations`, which each gherkin feature scenario needs
    to create its own non-default VCS integration in its own space.
    Onboarding grants the run's organization a `private-workers` limit
-   of the hosting environment's `poolCapacity` bound times the number of
-   worker pool clouds the run attaches (12 for three clouds at
-   `poolCapacity` 4): the limit caps the organization's private workers
-   on every cloud at once, so it never holds back a run inside its
-   bounds. Enterprise sets no limit of its own, so the second
-   organization's private workers are unlimited.
+   of the capacity of every pool the run attaches together, as the cloud
+   inputs give it (4 for two `aws` pools and one each on `azure` and
+   `gcp`, every pool one slot): the limit caps the organization's
+   private workers on every cloud at once, so each attached slot
+   registers and one worker more is refused. Enterprise sets no limit of
+   its own, so the second organization's private workers are unlimited.
+   A third organization, `<owner>-business`, goes on the `Business` tier
+   with no grant, whose own limit of three a gherkin feature scenario
+   reaches; its space-admin key file is `businessAdmin`.
    The record, and `evidence/onboarding.json` under `entitlements`,
    carry `{"limit":"private-workers","granted":<n>,"tier":"Enterprise","billing":true}`
-   for the run's organization and `{"tier":"Enterprise","billing":true}` for
-   the second; offboarding revokes the grant before it deletes the
-   organization. The manifest's `platform.privateWorkers` is the grant,
-   and each `workers` entry names its cluster's `kubeconfig`.
+   for the run's organization, `{"tier":"Enterprise","billing":true}` for
+   the second and `{"tier":"Business","billing":true}` for the third;
+   offboarding revokes the grant before it deletes the organization. The
+   manifest's `platform.privateWorkers` is the grant, at least the
+   `capacity` its `workers` entries hold together, and each entry names
+   its cluster's `kubeconfig`.
 
 8. **Run sources.** Once the deployment is ready, the `run-sources` stage
    applies `test/terraform/hosted-vcs-providers/github-run-sources`: one
@@ -541,6 +549,41 @@ deployment is still usable at all.
 | the cleanup deadline is reached | later ones skipped as failed (`the run's TTL leaves no time before cleanup`) | runs, with its full bound | failed |
 | teardown | already ran; their results stand | reported; the reaper follows | failed |
 
+### Commit statuses and scheduled runs
+
+`infraweave-lab status` reports each capability profile of a cloud run on
+the commit it tested, as the commit status
+`cloud/<hosting-environment>/<capability-profile>`, with a link to the
+Actions run. `--directory <run directory> --hosting-environment <cloud>`
+posts one for each `profiles/<name>/result.json`; `--result <file>
+--context <context>` posts one.
+
+- **`success`** only when the profile's `result.json` has `passed` true and
+  the cleanup of the deployment it ran on is recorded clean. A profile's own
+  `result.json` never holds that cleanup, because one teardown ends the
+  deployment every profile shared, so the run directory's `result.json`
+  supplies it: its `cleanup` is recorded and its `cleanupError` is empty.
+  A directory without that file posts nothing and the command fails.
+- **`failure`** otherwise, its description the first line of the profile's
+  `error` or the run's `cleanupError`, at most 140 characters. A failed
+  teardown therefore fails every profile of the run, since the deployment
+  they ran on may still exist.
+- **Nothing** for a narrowed run. A result lists in `narrowed` each
+  dimension flag (`worker-pool-cloud=gcp`), `tags` and `features` it was
+  given, and a parallel job partition; such a run selected fewer
+  gherkin feature scenarios than the capability profile's file lists, so
+  it proves less than a status says. `status` posts no status of the run, fails
+  naming the entries, and the run's last pass stays what it was.
+
+A scheduled run decides what to run from those statuses:
+`infraweave-lab changed --status-context cloud/<hosting-environment>/<capability-profile>`
+takes the last pass from the newest of `main`'s newest 300 commits whose
+combined status holds the context in state `success`, then diffs that
+commit to `HEAD` over the capability profile's derived inputs. One job runs
+every capability profile of a hosting environment, so no workflow job names
+one profile's pass; the status does. A context no commit has counts as a
+change. The job that posts needs `permissions: statuses: write`.
+
 ### Teardown
 
 [`infraweave-lab down`](infraweave-lab.md#infraweave-lab-down) tears a
@@ -557,7 +600,7 @@ down at once. One cloud's failure never stops another's teardown.
 | 3. **Order.** Every App webhook lease a gherkin feature scenario journalled in the run directory and never restored is parked; then the stages of roles added after the four a run applies, `run-sources` among them, last applied first; then per worker pool cloud: pool deployment, setup removal, cluster, readback; then offboarding, the hosting deployment, its readback, the readback outside the clouds and the runner. | The pools leave the platform's run space before offboarding deletes it, and a cluster outlives what its controllers own in the cloud. | The failing cloud's `error`; the other clouds' records show them torn down. |
 | 4. **Setup removal.** Delete the Secrets setup created and, when setup owns it, the namespace, reporting what holds a terminating namespace while it waits and, past the bound, as the error. | A namespace held by a finalizer keeps cloud resources its controller owns. | `setup: namespace iw-workers still terminating after …: <blockers>`; past the bound the cloud fails naming them, and its cluster is kept. |
 | 4a. **Unverified removal.** When kubectl cannot verify the removal, the cluster is kept and the cloud fails; with `AbandonSetup`, the cluster goes and the journal records `abandoned-with-cluster`. | A retry can still remove what the setup's objects own while the cluster exists. | `…; the cluster is kept so a retry can remove what the setup's objects own`. |
-| 5. **Offboarding.** Unless resumed, a run with an onboarding record, a platform and its secrets offboards. `platform.offboarding` is `offboarded`, `never-onboarded`, `unreachable`, `skipped-resumed` or `failed`. | The test organizations live in the platform, not in any state; a fresh process has lost the tunnel the issuer needs. | A failed offboarding still destroys the hosting deployment, fails the run and keeps the secrets for a retry. |
+| 5. **Offboarding.** Unless resumed, a run with an onboarding record, a platform and its secrets offboards, through the platform's API as the test user and never its database. In each organization the record names, and in each of its accounts: list the stacks and the Azure and AWS integrations whose names start `acc-`, and record everything found so far in `evidence/leftovers.json`; delete those stacks, each deletion taking the stack's Google Cloud integration and service account with it; delete those integrations, each Azure deletion taking its Entra application with it; then delete the run space and the keys. Then the operator deletes each organization. Each deletion is read back as 404, and whatever is already absent counts as done, so a repeated teardown passes. Offboarding never waits on an organization's purge. `platform.offboarding` is `offboarded`, `never-onboarded`, `unreachable`, `skipped-resumed` or `failed`. | The test organizations live in the platform, not in any state; a fresh process has lost the tunnel the issuer needs. Each stack and integration goes through its own call before its organization, so nothing a run created in Entra or in the Google Cloud integration project is left for the organization's purge, and the record comes before the deletion, so cleaning up never hides a leak. | A failed offboarding still destroys the hosting deployment, fails the run and keeps the secrets for a retry; a stack that refuses its deletion, such as one with an active run, is named with the answer. When `evidence/leftovers.json` names anything, offboarding deletes it and is `offboarded`, and the cleanup still fails, its `error` naming each leftover. |
 | 6. **Hosting.** Destroy the hosting deployment, then read the hosting cloud back. | The deployment goes last: everything else reaches the platform through it. | The hosting cloud's `error` and `readback`. |
 | 7. **Readback.** Every 15 seconds until the deadline: the owner search is empty, an owned cluster is absent, and every inventory entry of a kind the owner search cannot list is absent by `Present`. Inventory the run does not own is `borrowed`. | Owner searches lag behind deletes; some kinds carry no labels. | `still present at the deadline`, listing what remains; an answer the cloud cannot give is `unknown` at once, never absent. |
 | 8. **Outside the clouds.** Every owned entry of a kind an `External` reads, and the run's source repository by name, polled until absent; an entry of such a kind is seen present before its stage is destroyed. | A credential that cannot see a private repository is told it is absent. | `externals` records `present` or `unknown` with the error; an owned kind nothing reads fails, naming it. |
@@ -887,11 +930,11 @@ unavailable, never as absent.
 | `VerifyIdentity` | `aws sts get-caller-identity` | `Account` equals `account_id` |
 | `AvailableVCPUs` | `aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A`; `aws service-quotas get-service-quota --service-code eks --quota-code L-1194D53C`; `aws eks list-clusters` | the vCPU quota's `Value`; fails when the cluster quota minus the number of clusters is below 1 |
 | `DeclaredVCPUs` | none | not declared: EKS Auto Mode's built-in node pool has no limit |
-| `RunningVCPUs` | `aws ec2 describe-instances --filters Name=tag:io.infraweave.lab.owner,Values=<owner> Name=instance-state-name,Values=pending,running` | sum of `CpuOptions.CoreCount` times `CpuOptions.ThreadsPerCore` | <!-- vocabulary:allow -->
+| `RunningVCPUs` | `aws ec2 describe-instances --filters Name=tag:io.infraweave.lab.owner,Values=<owner> Name=instance-state-name,Values=pending,running` | sum of `CpuOptions.CoreCount` times `CpuOptions.ThreadsPerCore` |
 | `Cluster` | `aws eks describe-cluster --name <name>` | `ResourceNotFoundException` is absent; `cluster.status` `ACTIVE` is ready; any other status is not ready |
 | `ClusterID` | none | `arn:aws:eks:<region>:<account_id>:cluster/<name>` |
 | `ClusterCredential` | none | kubectl runs `aws eks get-token --cluster-name <name> --region <region> --output json` |
-| `Owned` | `aws resourcegroupstaggingapi get-resources --tag-filters Key=io.infraweave.lab.owner,Values=<owner>`, a page at a time | each hit kept only if `Present` | <!-- vocabulary:allow -->
+| `Owned` | `aws resourcegroupstaggingapi get-resources --tag-filters Key=io.infraweave.lab.owner,Values=<owner>`, a page at a time | each hit kept only if `Present` |
 | `Present` | the describe call of the hit's service and resource type, below | gone when the answer says so; a type with no entry is present |
 
 The tag search lags a delete, so `Present` reads a hit back from its own
@@ -989,6 +1032,16 @@ renew their own tokens.
 [bootstrap](bootstrap.md) applies in each cloud's dedicated account, and
 takes its cloud identity from the GitHub environment's secrets those
 roots feed. No cloud deployment, cluster or root is applied for a run.
+
+**Runs.** `cloudresources` runs the capability profile itself. Its
+preflight names every variable the file's `inputs` and `identities` read
+that is unset or empty, and fails without GitHub's OIDC token endpoint.
+For each identity in the file's order, `ciidentity` signs in through
+that endpoint with the cloud's audience and writes the token, and on
+`gcp` an external account credentials file, `0600` under the run
+directory's `sign-in/<identity>`; then each package of the file runs
+under `go test` with every ambient cloud credential removed. Each
+identity is one phase, and the first that fails ends the run.
 
 **Terraform roots.** `objectstore/<cloud>` (a bucket that deletes objects
 after a day, and the writer and deleter identities) and `kek/<cloud>`

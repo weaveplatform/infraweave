@@ -327,7 +327,7 @@ func TestUnitCloudTrustMatchesEachRootsExpectation(t *testing.T) {
 }
 
 // trustFixture is a Google Cloud root that admits main and cloud-run/
-// branches in the environment e, which each case of
+// branches in the environment e, which each subtest of
 // TestUnitCloudTrustCheckRefusesABroaderTrust breaks one way.
 const trustFixture = `
 variable "repository" { default = "o/r" }

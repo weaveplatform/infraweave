@@ -1,5 +1,5 @@
-# The values the objectstore-cloud.yml workflow reads as its environment's
-# secrets.
+# The values the object-storage-drivers capability profile files of
+# cloud-hosting-environments.yml read as their environment's secrets.
 
 output "account_url" {
   value = azurerm_storage_account.objectstore.primary_blob_endpoint

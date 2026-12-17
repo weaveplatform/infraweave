@@ -37,8 +37,8 @@ const CryptoModePrefix = "FIPS 140-3 mode only, Go Cryptographic Module v"
 const CryptoModeFile = "runtime-crypto-mode.txt"
 
 // The budget of a FIPS shard, in minutes. It exceeds the sixty-minute
-// package deadline the lab gives a suite, so the deadline, which names
-// the running test, fires first.
+// package deadline infraweave-lab gives a capability profile run, so the
+// deadline, which names the running test, fires first.
 const (
 	minTimeout = 60
 	maxTimeout = 90
@@ -58,7 +58,8 @@ type Source struct {
 }
 
 // Receipt is result.json: one shard's bounded execution facts. It holds
-// counts and the crypto mode, never a scenario's name or text.
+// counts and the crypto mode, never a gherkin feature scenario's name or
+// text.
 type Receipt struct {
 	Schema int    `json:"schema"`
 	Shard  string `json:"shard"`
@@ -145,9 +146,10 @@ func Catalogue(m Matrix, unit, everything bool) ([]string, error) {
 
 // Record returns the receipt of shard, which ended with status, a job
 // step outcome such as success or failure, in the checkout at root. The
-// started file holds the Unix time the shard began. A successful scenario
-// shard must have run at least one scenario and step, with every step
-// passed, by its cucumber report under cover/accept; a successful
+// started file holds the Unix time the shard began. A successful
+// parallel job partition shard must have run at least one
+// gherkin feature scenario and step, with every step passed, by its
+// cucumber report under cover/accept; a successful
 // go-acceptance-packages shard must have recorded the certified crypto
 // mode under cover/go-acceptance-packages.
 func Record(shard, status, started, root string, src Source, now time.Time) (Receipt, error) {
@@ -166,7 +168,7 @@ func Record(shard, status, started, root string, src Source, now time.Time) (Rec
 	switch shard {
 	case Unit:
 	case GoAcceptancePackages:
-		mode, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(acceptancerun.CoverNative), CryptoModeFile)) //nolint:gosec // the suite's own record
+		mode, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(acceptancerun.CoverNative), CryptoModeFile)) //nolint:gosec // go-acceptance-packages' own record
 		if err != nil || !strings.HasPrefix(strings.TrimSpace(string(mode)), CryptoModePrefix) {
 			return Receipt{}, fmt.Errorf("%w: go-acceptance-packages did not verify the application's crypto mode", ErrGate)
 		}
@@ -174,7 +176,7 @@ func Record(shard, status, started, root string, src Source, now time.Time) (Rec
 	default:
 		c, err := acceptancerun.ReadCensus(filepath.Join(root, filepath.FromSlash(acceptancerun.CoverAccept), acceptancerun.CucumberFile))
 		if err != nil || c.Scenarios == 0 || c.Steps == 0 || c.Empty > 0 || c.Passed != c.Steps {
-			return Receipt{}, fmt.Errorf("%w: the partition did not pass nonempty scenarios and every step", ErrGate)
+			return Receipt{}, fmt.Errorf("%w: the parallel job partition did not pass nonempty gherkin feature scenarios and every step", ErrGate)
 		}
 		r.Scenarios, r.Steps = c.Scenarios, c.Steps
 	}
@@ -196,7 +198,8 @@ type Summary struct {
 // own and src's source, once per shard and attempt; the greatest attempt
 // of each shard decides it, so a partial rerun keeps an earlier attempt's
 // success. That attempt must have succeeded, with the crypto mode for
-// go-acceptance-packages and a nonempty census for a partition.
+// go-acceptance-packages and a nonempty census for a
+// parallel job partition.
 func Validate(m Matrix, receipts []Receipt, children map[string]string, src Source, unit, everything bool) (Summary, error) {
 	expected, err := Catalogue(m, unit, everything)
 	if err != nil {
@@ -251,7 +254,7 @@ func Validate(m Matrix, receipts []Receipt, children map[string]string, src Sour
 		case name == GoAcceptancePackages && !strings.HasPrefix(r.CryptoMode, CryptoModePrefix):
 			return Summary{}, fmt.Errorf("%w: missing go-acceptance-packages' crypto proof", ErrGate)
 		case name != GoAcceptancePackages && name != Unit && (r.Scenarios <= 0 || r.Steps <= 0):
-			return Summary{}, fmt.Errorf("%w: missing shard %s's scenario execution proof", ErrGate, name)
+			return Summary{}, fmt.Errorf("%w: missing shard %s's gherkin feature scenario execution proof", ErrGate, name)
 		}
 		s.Shards = append(s.Shards, r)
 	}

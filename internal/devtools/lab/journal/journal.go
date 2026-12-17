@@ -17,7 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 )
 
-// File is the deployment journal's name in a suite run's directory.
+// File is the deployment journal's name in a run's directory.
 const File = "deployment.json"
 
 // Schema is the journal schema this package reads and writes.
@@ -29,7 +29,7 @@ const Schema = 2
 const KindManagedCloudPlatform = "managed-cloud-platform"
 
 // OwnerLabel is the label, or the annotation, that names a resource's owner
-// on Docker, Kubernetes and every cloud but Google.
+// on Docker, Kubernetes and every cloud but Google Cloud.
 const OwnerLabel = "io.infraweave.lab.owner"
 
 // CapabilityProfileLabel is the label, or the annotation, that names the
@@ -49,8 +49,8 @@ const WorkflowRunLabel = "io.infraweave.lab.workflow-run"
 // RFC 3339 timestamp in UTC.
 const ExpiresAtLabel = "io.infraweave.lab.expires-at"
 
-// ManagedByLabel is the label that marks a resource as created by the lab's
-// Terraform roots.
+// ManagedByLabel is the label that marks a resource as created by
+// infraweave-lab's Terraform roots.
 const ManagedByLabel = "io.infraweave.lab.managed-by"
 
 // GCPOwnerLabel is OwnerLabel as GCP label keys admit it, without
@@ -95,8 +95,8 @@ func CheckOwner(owner string) error {
 	return nil
 }
 
-// Deployment is deployment.json: who owns a suite run's resources and, for
-// a managed cloud suite, each cloud's stages and inventory, in the order
+// Deployment is deployment.json: who owns a run's resources and, for
+// a managed-cloud-platform run, each cloud's stages and inventory, in the order
 // its golden files keep.
 type Deployment struct {
 	Schema int    `json:"schema"`
@@ -113,7 +113,8 @@ type Deployment struct {
 	// "local"; see WorkflowRun.
 	WorkflowRun string `json:"workflowRun,omitempty"`
 	Terraform   string `json:"terraform"`
-	// DefinitionSHA256 is the suite file's digest.
+	// DefinitionSHA256 is the digest of the definition file the run deployed
+	// from.
 	DefinitionSHA256 string `json:"definitionSHA256,omitempty"` //nolint:tagliatelle // the journal's own key, which spells the digest's algorithm in capitals
 	Parallelism      int    `json:"parallelism,omitempty"`
 	CleanupSeconds   int    `json:"cleanupSeconds,omitempty"`
@@ -217,7 +218,7 @@ func WriteJSON(path string, value any) error {
 
 // ReadJSON decodes the JSON file at path into out, refusing unknown keys.
 func ReadJSON(path string, out any) error {
-	f, err := os.Open(path) //nolint:gosec // the lab reads its own run directory
+	f, err := os.Open(path) //nolint:gosec // infraweave-lab reads its own run directory
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
@@ -230,7 +231,7 @@ func ReadJSON(path string, out any) error {
 	return nil
 }
 
-// Read returns the journal of the suite run in directory, refusing one of
+// Read returns the journal of the run in directory, refusing one of
 // another schema, with a malformed owner or without a hosting environment.
 func Read(directory string) (*Deployment, error) {
 	var d Deployment
@@ -277,7 +278,7 @@ func check(d *Deployment) error {
 	return nil
 }
 
-// Write writes d as the journal of the suite run in directory, refusing
+// Write writes d as the journal of the run in directory, refusing
 // what Read refuses but the schema. It replaces the journal in one rename,
 // so a run killed while it writes leaves the previous journal whole and a
 // cleanup can still read every stage that journal names.
@@ -336,7 +337,7 @@ func replace(path string, data []byte) error {
 // ErrUnknownCloud is returned for a cloud the journal has no entry for.
 var ErrUnknownCloud = errors.New("the journal has no such cloud")
 
-// Journal is a managed cloud suite's journal while it runs: the stages of
+// Journal is a managed-cloud-platform run's journal while it runs: the stages of
 // every cloud update it under one lock and each update is written at once,
 // so a cleanup after an interruption reads every stage applied so far.
 type Journal struct {
@@ -373,7 +374,7 @@ func (j *Journal) send() error {
 	return nil
 }
 
-// Create writes d as the journal of the suite run in directory and returns
+// Create writes d as the journal of the run in directory and returns
 // it for updates.
 func Create(directory string, d *Deployment) (*Journal, error) {
 	if err := Write(directory, d); err != nil {

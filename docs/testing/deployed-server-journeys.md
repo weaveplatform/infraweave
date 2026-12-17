@@ -134,7 +134,13 @@ through the public API. Onboarding alone signs in through Dex: it signs
 the test user in, as a customer would, creates the organization, the
 account and one run space, and writes the tenants' key files.
 Gherkin feature scenarios authenticate with those key files only, and create
-everything in the run space.
+everything in the run space. A cloud run, which grants its organization
+private workers, also onboards a third organization, `<owner>-business`,
+on the Business tier with no grant, and writes its space-admin key file
+`businessAdmin`; offboarding deletes it and reads it back as 404, as it
+does the other two. A deployed target's cleanup deletes what a
+gherkin feature scenario created with the home key's token, or, for what
+another organization's tenant created, with that tenant's token.
 
 Dex's issuer, `https://dex:5556`, is one address for both sides. The
 server resolves `dex` on the run's network. Onboarding on the host dials
@@ -151,9 +157,10 @@ The manifest's `platform` section is the deployed target:
   authority `platform.caFile` names;
 - the run space, `platform.runSpace`;
 - the tenants' key files, each a private JSON object of the key's `id`
-  and `secret`, named `accountAdmin`, `noRole`, `otherAccount` and
-  `otherOrg`, beside the worker-pool controller's
-  `workerPoolController`; `accountAdmin` is required.
+  and `secret`, named `accountAdmin`, `noRole`, `otherAccount`,
+  `otherOrg` and, on a cloud run, `businessAdmin`, beside the
+  worker-pool controller's `workerPoolController`; `accountAdmin` is
+  required.
 
 The `services` section adds Dex (`services.dex`: its container, loopback
 endpoint and issuer) and the URL the server clones the run's Gitea
@@ -204,10 +211,17 @@ and to each version control provider's integrations
 (`/api/v1/{github-enterprise,gitlab,bitbucket-cloud,bitbucket-datacenter,azure-dev-ops-repo}-integrations`),
 answered 201 is recorded. After the gherkin feature scenario the target
 deletes each, newest first, with the accountAdmin key's token, and reads
-it back as 404. Offboarding then signs the test user in again, deletes
-the run space and every key, has the operator delete both organizations,
-and reads each back as 404; a run space that still holds anything refuses
-its deletion and fails the run. On a cloud hosting environment, after the
+it back as 404. Offboarding then signs the test user in again and, in
+each account, deletes the stacks and the Azure and AWS integrations whose
+names start `acc-`, then the run space and every key, has the operator
+delete the organizations last, and reads each deletion back as 404; a
+run space that still holds anything refuses its deletion and fails the
+run, and any stack or integration offboarding deleted fails it too,
+`evidence/offboarding.json` naming it under `leftovers`.
+[Provisioned test infrastructure](provisioned-test-infrastructure.md#teardown)
+and [`infraweave-lab down`](infraweave-lab.md#infraweave-lab-down)
+describe the teardown order and the leaks rule. On a cloud hosting
+environment, after the
 capability profile ends and before teardown, the run lists the spaces
 below the run space with the `accountAdmin` key and fails the capability
 profile when any whose name starts `acc-` remains, recording their names,

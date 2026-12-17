@@ -1,7 +1,8 @@
-// Package localtestcontainers is the local-testcontainers infrastructure: the acceptance suite
-// starts each dependency a scenario's tags name on the runner's Docker
-// through testcontainers, so the infrastructure provisions, hands over and
-// removes nothing. Its suites run TestAccFeatures.
+// Package localtestcontainers is the local-testcontainers infrastructure:
+// the acceptance harness starts each dependency a
+// gherkin feature scenario's tags name on the runner's Docker through
+// testcontainers, so the infrastructure provisions, hands over and
+// removes nothing. Its capability profiles run TestAccFeatures.
 //
 // # Input and output
 //

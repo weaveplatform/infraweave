@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,7 +24,7 @@ var testSecrets = Secrets{
 	OperatorID: "01JABCDEFGHJKMNPQRSTVWXYZ0", OperatorSecret: "operator-s3cret-value",
 	BreakGlassPassword: "glass-s3cret-value", BreakGlassHash: "$pbkdf2-sha256$i=600000$c2FsdA$aGFzaA",
 	ClientID: "infraweave-lab", ClientSecret: "client-s3cret-value",
-	UserEmail: "lab-user@example.com", UserPassword: "user-s3cret-value",
+	UserEmail: "test-user@example.com", UserPassword: "user-s3cret-value",
 }
 
 const (
@@ -33,12 +34,12 @@ const (
 	keyJWTPrefix    = "key-jwt-"
 	sessionName     = "__Host-infraweave_session"
 	requestName     = "__Host-infraweave_oidc"
-	viewerLogin     = "oidc::lab-user"
+	viewerLogin     = "oidc::test-user"
 	otherLogin      = "oidc::other"
 	authorizeCode   = "c0de"
 	providerRequest = "req1"
 	failureSecret   = "s3cret in a problem body"
-	runSpaceParent  = "lab"
+	runSpaceParent  = AccountSlug
 )
 
 type fakeAccount struct {
@@ -66,6 +67,21 @@ type fakeSpace struct {
 	entities        int
 }
 
+// The routes of the kinds a gherkin feature scenario leaves behind, below
+// /api/v1, as the fake's entities key them.
+const (
+	stacksRoute = "stacks"
+	azureRoute  = "azure-integrations"
+	awsRoute    = "aws-integrations"
+)
+
+// fakeEntity is a stack or an integration. A stack in a space keeps that
+// space from being deleted; refuse, when set, answers its deletion.
+type fakeEntity struct {
+	account, name, space string
+	refuse               int
+}
+
 type session struct {
 	org, kind, account string
 }
@@ -89,7 +105,8 @@ type fake struct {
 	orgs     map[string]*fakeOrg
 	accounts map[string]*fakeAccount // by slug, which is unique across the installation
 	keys     map[string]*fakeKey
-	spaces   map[string]*fakeSpace // by account/slug
+	spaces   map[string]*fakeSpace  // by account/slug
+	entities map[string]*fakeEntity // by route/id
 	sessions map[string]*session
 	pending  map[string]pending
 	seq      int
@@ -115,7 +132,7 @@ func newFake(t *testing.T) *fake {
 	t.Helper()
 	f := &fake{
 		t: t, orgs: map[string]*fakeOrg{}, accounts: map[string]*fakeAccount{}, keys: map[string]*fakeKey{},
-		spaces: map[string]*fakeSpace{}, sessions: map[string]*session{}, pending: map[string]pending{},
+		spaces: map[string]*fakeSpace{}, entities: map[string]*fakeEntity{}, sessions: map[string]*session{}, pending: map[string]pending{},
 		fail: map[string]int{},
 	}
 	f.platform = tlsServer(t, f.platformRoutes())
@@ -252,6 +269,11 @@ func (f *fake) platformRoutes() http.Handler {
 		r.Post("/api-keys", f.keyCreate)
 		r.Get("/api-keys/{key}", f.keyRead)
 		r.Delete("/api-keys/{key}", f.keyDelete)
+		for _, route := range []string{stacksRoute, azureRoute, awsRoute} {
+			r.Get("/"+route, f.entityList(route))
+			r.Get("/"+route+"/{id}", f.entityRead(route))
+			r.Delete("/"+route+"/{id}", f.entityDelete(route))
+		}
 	})
 	return r
 }
@@ -324,7 +346,7 @@ func (f *fake) tierSet(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Tier string `json:"tier"`
 	}
-	if !decodeBody(r, &body) || body.Tier != EntitledTier {
+	if !decodeBody(r, &body) || (body.Tier != EntitledTier && body.Tier != BusinessTier) {
 		f.answer(w, http.StatusUnprocessableEntity, nil)
 		return
 	}
@@ -426,6 +448,11 @@ func (f *fake) organizationDelete(w http.ResponseWriter, r *http.Request) {
 				for id, k := range f.keys {
 					if k.account == a.id {
 						delete(f.keys, id)
+					}
+				}
+				for id, e := range f.entities {
+					if e.account == a.id {
+						delete(f.entities, id)
 					}
 				}
 			}
@@ -718,11 +745,99 @@ func (f *fake) spaceDelete(w http.ResponseWriter, r *http.Request) {
 	switch s := f.spaces[key]; {
 	case s == nil:
 		f.answer(w, http.StatusNotFound, map[string]string{"code": "not-found"})
-	case s.entities > 0:
+	case s.entities > 0 || f.holds(account, chi.URLParam(r, "space")):
 		f.answer(w, http.StatusConflict, map[string]string{"code": "invalid-state"})
 	default:
 		delete(f.spaces, key)
 		f.answer(w, http.StatusOK, map[string]string{"id": chi.URLParam(r, "space")})
+	}
+}
+
+// holds reports whether a stack of account sits in space.
+func (f *fake) holds(account, space string) bool {
+	for id, e := range f.entities {
+		if strings.HasPrefix(id, stacksRoute+"/") && e.account == account && e.space == space {
+			return true
+		}
+	}
+	return false
+}
+
+// addEntity puts a stack or integration named name into the account slug,
+// in space, and returns its ID.
+func (f *fake) addEntity(route, slug, name, space string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.seq++
+	id := ulidOf("NT", f.seq)
+	f.entities[route+"/"+id] = &fakeEntity{account: f.accounts[slug].id, name: name, space: space}
+	return id
+}
+
+// entityList answers the account's entities of route a page of one at a
+// time, in ID order, so every listing follows a cursor.
+func (f *fake) entityList(route string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		account := f.inAccount(w, r)
+		if account == "" {
+			return
+		}
+		var ids []string
+		for key, e := range f.entities {
+			if id, ok := strings.CutPrefix(key, route+"/"); ok && e.account == account {
+				ids = append(ids, id)
+			}
+		}
+		slices.Sort(ids)
+		from, _ := strconv.Atoi(r.URL.Query().Get("cursor"))
+		page := map[string]any{"items": []map[string]string{}}
+		if from < len(ids) {
+			page["items"] = []map[string]string{{"id": ids[from], "name": f.entities[route+"/"+ids[from]].name}}
+		}
+		if from+1 < len(ids) {
+			page["nextCursor"] = strconv.Itoa(from + 1)
+		}
+		f.answer(w, http.StatusOK, page)
+	}
+}
+
+// entity answers the account's entity of route the request names, or nil
+// after answering 404.
+func (f *fake) entity(w http.ResponseWriter, r *http.Request, route, account string) *fakeEntity {
+	e := f.entities[route+"/"+chi.URLParam(r, "id")]
+	if e == nil || e.account != account {
+		f.answer(w, http.StatusNotFound, map[string]string{"code": "not-found"})
+		return nil
+	}
+	return e
+}
+
+func (f *fake) entityRead(route string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		account := f.inAccount(w, r)
+		if account == "" {
+			return
+		}
+		if e := f.entity(w, r, route, account); e != nil {
+			f.answer(w, http.StatusOK, map[string]string{"id": chi.URLParam(r, "id"), "name": e.name})
+		}
+	}
+}
+
+func (f *fake) entityDelete(route string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		account := f.inAccount(w, r)
+		if account == "" {
+			return
+		}
+		switch e := f.entity(w, r, route, account); {
+		case e == nil:
+		case e.refuse != 0:
+			f.answer(w, e.refuse, map[string]string{"code": "invalid-state"})
+		default:
+			delete(f.entities, route+"/"+chi.URLParam(r, "id"))
+			f.answer(w, http.StatusOK, map[string]string{"id": chi.URLParam(r, "id"), "name": e.name})
+		}
 	}
 }
 

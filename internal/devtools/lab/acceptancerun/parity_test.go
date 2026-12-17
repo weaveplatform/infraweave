@@ -124,7 +124,7 @@ func TestUnitNoMakeTargetRunsAnAcceptanceTestDirectly(t *testing.T) {
 	for target, recipe := range m.recipes {
 		for _, line := range recipe {
 			if strings.Contains(line, "$(GO) test") && (strings.Contains(line, "TestAcc") || strings.Contains(line, "TestE2E")) {
-				t.Errorf("make %s runs %q; it runs the acceptance suite through infraweave-lab run", target, line)
+				t.Errorf("make %s runs %q; it runs the acceptance tests through infraweave-lab run", target, line)
 			}
 		}
 	}
@@ -138,10 +138,10 @@ func TestUnitNoMakeTargetRunsAnAcceptanceTestDirectly(t *testing.T) {
 func TestUnitFIPSAndStressAreTheMakefiles(t *testing.T) {
 	m := readMakefile(t)
 	if got := m.expand(m.vars["INFRAWEAVE_ACCEPT_STRESS"]); got != acceptancerun.DefaultStress {
-		t.Errorf("make accept-stress's default %q; the lab's %q", got, acceptancerun.DefaultStress)
+		t.Errorf("make accept-stress's default %q; infraweave-lab's %q", got, acceptancerun.DefaultStress)
 	}
 	if got := []string{"GOFIPS140=" + m.vars["GOFIPS140"], "GODEBUG=" + m.vars["GODEBUG"]}; !slices.Equal(got, acceptancerun.FIPSEnv) {
-		t.Errorf("make FIPS=1 exports %v; the lab sets %v", got, acceptancerun.FIPSEnv)
+		t.Errorf("make FIPS=1 exports %v; infraweave-lab sets %v", got, acceptancerun.FIPSEnv)
 	}
 	if !slices.Contains(m.recipes["accept-stress"], "INFRAWEAVE_ACCEPT_STRESS='$(INFRAWEAVE_ACCEPT_STRESS)' $(MAKE) accept PARALLEL_JOB_PARTITION=$(PARALLEL_JOB_PARTITION)") {
 		t.Errorf("make accept-stress no longer hands accept the stress: %v", m.recipes["accept-stress"])

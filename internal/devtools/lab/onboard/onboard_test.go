@@ -194,29 +194,40 @@ func TestUnitOnboardingCreatesTheOrganizationsAndMintsEveryKey(t *testing.T) {
 func TestUnitOnboardingGrantsThePrivateWorkersLimitToTheLabOrganizationOnly(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)
-	// A three-cloud run at a pool capacity of 4 asks for 12.
-	r := onboardRun(t, f, func(c *Config) { c.PrivateWorkers = 12 })
+	// Four attached pools of one slot each ask for 4.
+	r := onboardRun(t, f, func(c *Config) { c.PrivateWorkers = 4 })
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
-	slug, other := OrganizationSlug(testOwner), OtherOrganizationSlug(testOwner)
+	slug, other, business := OrganizationSlug(testOwner), OtherOrganizationSlug(testOwner), BusinessOrganizationSlug(testOwner)
 	want := []string{
 		"PUT /operator/v1/organizations/" + slug + "/tier", "PUT /operator/v1/billing",
 		"PUT /operator/v1/organizations/" + slug + "/grants/limits/private-workers",
 		"PUT /operator/v1/organizations/" + other + "/tier", "PUT /operator/v1/billing",
+		"PUT /operator/v1/organizations/" + business + "/tier", "PUT /operator/v1/billing",
 	}
 	if got := f.operatorCalls(); !slices.Equal(got, want) {
 		t.Fatalf("operator calls = %v; want %v", got, want)
 	}
-	if f.orgs[slug].tier != EntitledTier || f.orgs[slug].limits[PrivateWorkersLimit] != 12 || !f.billing ||
-		f.orgs[other].tier != EntitledTier || len(f.orgs[other].limits) != 0 {
-		t.Fatalf("lab %+v, other %+v, billing %t", f.orgs[slug], f.orgs[other], f.billing)
+	if f.orgs[slug].tier != EntitledTier || f.orgs[slug].limits[PrivateWorkersLimit] != 4 || !f.billing ||
+		f.orgs[other].tier != EntitledTier || len(f.orgs[other].limits) != 0 || f.orgs[business].tier != BusinessTier || len(f.orgs[business].limits) != 0 {
+		t.Fatalf("primary %+v, other %+v, business %+v, billing %t", f.orgs[slug], f.orgs[other], f.orgs[business], f.billing)
 	}
-	if got := mustJSON(t, r.record.Organizations[0].Entitlement); got != `{"limit":"private-workers","granted":12,"tier":"Enterprise","billing":true}` {
-		t.Errorf("the lab organization's entitlement = %s", got)
+	if got := mustJSON(t, r.record.Organizations[0].Entitlement); got != `{"limit":"private-workers","granted":4,"tier":"Enterprise","billing":true}` {
+		t.Errorf("the primary organization's entitlement = %s", got)
 	}
 	if got := mustJSON(t, r.record.Organizations[1].Entitlement); got != `{"tier":"Enterprise","billing":true}` {
 		t.Errorf("the other organization's entitlement = %s", got)
+	}
+	if len(r.record.Organizations) != 3 || r.record.Organizations[2].Slug != business || r.record.Organizations[2].Accounts[0].Slug != BusinessAccount ||
+		r.record.Organizations[2].Accounts[0].Keys[BusinessAdmin] == "" {
+		t.Fatalf("the record's organizations = %+v", r.record.Organizations)
+	}
+	if got := mustJSON(t, r.record.Organizations[2].Entitlement); got != `{"tier":"Business","billing":true}` {
+		t.Errorf("the business organization's entitlement = %s", got)
+	}
+	if files := r.record.PlatformSection("aws", "https://platform.example.test", r.dir).KeyFiles; files[BusinessAdmin] != KeyFile(r.dir, BusinessAdmin) {
+		t.Errorf("the platform section names the key files %v; want businessAdmin's", files)
 	}
 	if got := mustJSON(t, r.record.Evidence().Entitlements); !strings.Contains(got, `"limit":"private-workers"`) {
 		t.Errorf("the evidence's entitlements = %s", got)
@@ -233,7 +244,7 @@ func TestUnitOnboardingGrantsThePrivateWorkersLimitToTheLabOrganizationOnly(t *t
 func TestUnitAnOrganizationOnboardedWithPrivateWorkersHoldsMultipleVCSIntegrationsAndTheGrant(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)
-	r := onboardRun(t, f, func(c *Config) { c.PrivateWorkers = 12 })
+	r := onboardRun(t, f, func(c *Config) { c.PrivateWorkers = 4 })
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
@@ -255,8 +266,13 @@ func TestUnitAnOrganizationOnboardedWithPrivateWorkersHoldsMultipleVCSIntegratio
 			t.Errorf("%s holds %v; want multiple-vcs-integrations and vcs-integrations", e.Name, e.Features)
 		}
 	}
-	if got, ok := lab.Limits[PrivateWorkersLimit]; !ok || got != 12 {
-		t.Errorf("the lab organization's private-workers limit = %d, %t; want the grant of 12", got, ok)
+	if got, ok := lab.Limits[PrivateWorkersLimit]; !ok || got != 4 {
+		t.Errorf("the primary organization's private-workers limit = %d, %t; want the grant of 4", got, ok)
+	}
+	// The Business tier's own limit is what the gherkin feature scenario of
+	// the business organization's refusal counts to.
+	if got, ok := entitlement(BusinessOrganizationSlug(testOwner)).Limits[PrivateWorkersLimit]; !ok || got != 3 {
+		t.Errorf("the business organization's private-workers limit = %d, %t; want the Business tier's 3", got, ok)
 	}
 	if got, ok := other.Limits[PrivateWorkersLimit]; ok {
 		t.Errorf("the other organization's private-workers limit = %d; want the tier's, none", got)
@@ -275,6 +291,9 @@ func TestUnitOffboardingRevokesTheGrant(t *testing.T) {
 	done, err := Offboard(context.Background(), f.config(), r.record)
 	if err != nil || !slices.Equal(done.Revoked, []string{PrivateWorkersLimit + " " + slug}) || len(f.orgs) != 0 {
 		t.Fatalf("offboarded %+v, %v", done, err)
+	}
+	if !slices.Contains(done.Absent, "organization "+BusinessOrganizationSlug(testOwner)) {
+		t.Errorf("offboarding read back %v; want the business organization absent", done.Absent)
 	}
 	calls := f.operatorCalls()[before:]
 	if !slices.Equal(calls, []string{"DELETE /operator/v1/organizations/" + slug + "/grants/limits/private-workers"}) {
@@ -370,7 +389,7 @@ func TestUnitEachRefusedStepNamesTheStepAndStatusButNoSecret(t *testing.T) {
 		{"identity provider list", "GET /api/v1/organization/identity-providers", 503},
 		{"viewer", "GET /api/v1/viewer", 401},
 		{"member list", "GET /api/v1/organization/members", 403},
-		{"account claim", "POST /api/v1/organization/accounts/lab/claim", 409},
+		{"account claim", "POST /api/v1/organization/accounts/" + AccountSlug + "/claim", 409},
 		{"other account create", "POST /api/v1/organization/accounts", 409},
 		{"account list", "GET /api/v1/auth/accounts", 500},
 		{"account session", "POST /api/v1/auth/session/account", 403},
@@ -408,15 +427,15 @@ func TestUnitAnAccountIDOtherThanTheSwitchedAccountsIsRefused(t *testing.T) {
 
 func TestUnitAClaimNamesTheMemberTheViewerSignedInAs(t *testing.T) {
 	for name, members := range map[string]string{
-		"deactivated": `{"items":[{"id":"01JMEMBER00000000000000000","login":"oidc::lab-user","status":"DEACTIVATED"}]}`,
+		"deactivated": `{"items":[{"id":"01JMEMBER00000000000000000","login":"oidc::test-user","status":"DEACTIVATED"}]}`,
 		"absent":      `{"items":[]}`,
-		"twice": `{"items":[{"id":"01JMEMBER00000000000000000","login":"oidc::lab-user","status":"ACTIVE"},` +
-			`{"id":"01JMEMBER00000000000000001","login":"oidc::lab-user","status":"ACTIVE"}]}`,
-		"not a ULID": `{"items":[{"id":"member","login":"oidc::lab-user","status":"ACTIVE"}]}`,
+		"twice": `{"items":[{"id":"01JMEMBER00000000000000000","login":"oidc::test-user","status":"ACTIVE"},` +
+			`{"id":"01JMEMBER00000000000000001","login":"oidc::test-user","status":"ACTIVE"}]}`,
+		"not a ULID": `{"items":[{"id":"member","login":"oidc::test-user","status":"ACTIVE"}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := cannedBrowser(t, map[string]string{
-				"/api/v1/viewer":               `{"id":"oidc::lab-user"}`,
+				"/api/v1/viewer":               `{"id":"oidc::test-user"}`,
 				"/api/v1/organization/members": members,
 			})
 			if _, err := memberID(context.Background(), b); err == nil || err.Error() != "member list failed" {
@@ -503,7 +522,7 @@ func TestUnitADroppedReadIsSentAgainAndADroppedWriteIsNot(t *testing.T) {
 		{"a read that never answers", []any{reset}, read, readAttempts, "identity provider list failed (connection reset)"},
 		{"a write", []any{reset, 200}, func(b *browser) error {
 			_, err := b.call("account claim", func() (*http.Response, error) {
-				return b.api.OrganizationAccountClaim(context.Background(), "lab", nil, api.OrganizationAccountClaimRequest{Admin: "x"})
+				return b.api.OrganizationAccountClaim(context.Background(), AccountSlug, nil, api.OrganizationAccountClaimRequest{Admin: "x"})
 			}, http.StatusOK)
 			return err
 		}, 1, "account claim failed (connection reset)"},
@@ -789,7 +808,7 @@ func TestUnitTheEvidenceAndPlatformSectionNameNoSecret(t *testing.T) {
 	}
 
 	keys := filepath.Join(t.TempDir(), "onboarding")
-	section := r.record.PlatformSection("aws", "https://aws.lab.example.test", keys)
+	section := r.record.PlatformSection("aws", "https://aws.platform.example.test", keys)
 	if section.RunSpace != testOwner || section.Organization != e.Organization || section.Account != AccountSlug ||
 		section.KeyFiles[WorkerPoolController] != filepath.Join(keys, "workerPoolController.json") ||
 		section.KeyFiles[NoRole] != filepath.Join(keys, "noRole.json") || len(section.KeyFiles) != 5 {

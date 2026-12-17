@@ -24,7 +24,7 @@ variable "repository_id" {
 variable "workflow" {
   description = "The one workflow file that may federate."
   type        = string
-  default     = ".github/workflows/objectstore-cloud.yml"
+  default     = ".github/workflows/cloud-hosting-environments.yml"
 }
 
 variable "environment" {

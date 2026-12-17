@@ -26,8 +26,8 @@ const (
 var ErrScheme = errors.New("password hash: --scheme must be " + PBKDF2 + " or " + Bcrypt)
 
 // BcryptCost is bcrypt's work factor for Dex's static password. Dex refuses
-// a cost below 10 and pays the cost on every sign-in, and the lab signs in
-// a handful of times per run.
+// a cost below 10 and pays the cost on every sign-in, and infraweave-lab
+// signs in a handful of times per run.
 const BcryptCost = 12
 
 // Settings are the password command's settings, the password section of
@@ -42,8 +42,8 @@ type Settings struct {
 func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "password",
-		Short: "Hash the passwords the lab's deployments sign in with",
-		Long: "password hashes a password read on standard input, for a lab deployment's\n" +
+		Short: "Hash the passwords infraweave-lab's deployments sign in with",
+		Long: "password hashes a password read on standard input, for a local deployment's\n" +
 			"configuration: an organization's break-glass credential or Dex's static user.\n" +
 			"The password is never a flag or a setting, so it never appears in a process\n" +
 			"list or a file.",

@@ -62,7 +62,7 @@ func (s *serverRole) cloud() *cloudFake {
 		case strings.Contains(argv, "iam list-open-id-connect-providers"):
 			return `{"OpenIDConnectProviderList": []}`, true
 		case strings.Contains(argv, "route53 get-hosted-zone"):
-			return `{"HostedZone": {"Name": "lab.example.com."}}`, true
+			return `{"HostedZone": {"Name": "runs.example.com."}}`, true
 		case strings.Contains(argv, "route53 list-resource-record-sets"):
 			return `{"ResourceRecordSets": []}`, true
 		case value("--role-name") != aws.ServerRole:

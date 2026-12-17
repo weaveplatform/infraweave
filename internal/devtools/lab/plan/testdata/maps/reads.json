@@ -56,22 +56,22 @@
     },
     "test/acceptance": {
       "files": [
-        "docs/scenarios.json"
+        "docs/journeys.json"
       ],
       "dirs": [
         ".",
-        "docs/scenarios"
+        "docs/journeys"
       ],
       "sources": {
         "local-machine/product-feature-acceptance/core": {
           "files": [],
           "dirs": [
-            "docs/scenarios"
+            "docs/journeys"
           ]
         },
         "unit-linux": {
           "files": [
-            "docs/scenarios.json"
+            "docs/journeys.json"
           ],
           "dirs": [
             "."

@@ -74,19 +74,19 @@ func gcpExampleOf(t *testing.T) gcpExample {
 	return x
 }
 
-// google is a root evaluated for the example inputs with what Google
+// gcpEval is a root evaluated for the example inputs with what Google Cloud
 // computes in place of each reference: the names of the pool, the
 // providers, the service accounts, the buckets and the objects.
-type google struct {
+type gcpEval struct {
 	e        relyingparty.Evaluation
 	x        gcpExample
 	resolved *strings.Replacer
 	pool     string
 }
 
-func googleOf(t *testing.T, r relyingparty.Root, edits ...func(map[string]any)) google {
+func gcpEvalOf(t *testing.T, r relyingparty.Root, edits ...func(map[string]any)) gcpEval {
 	t.Helper()
-	g := google{e: evaluate(t, r, inputsOf(t, gcpInputs, edits...)), x: gcpExampleOf(t)}
+	g := gcpEval{e: evaluate(t, r, inputsOf(t, gcpInputs, edits...)), x: gcpExampleOf(t)}
 	for _, edit := range edits {
 		doc := map[string]any{"project_id": g.x.project, "project_number": g.x.number}
 		edit(doc)
@@ -118,19 +118,19 @@ func googleOf(t *testing.T, r relyingparty.Root, edits ...func(map[string]any)) 
 }
 
 // value is an instance's attribute with every reference resolved.
-func (g google) value(t *testing.T, in relyingparty.Instance, attr string) string {
+func (g gcpEval) value(t *testing.T, in relyingparty.Instance, attr string) string {
 	t.Helper()
 	return g.resolved.Replace(str(t, in, attr))
 }
 
-// wif is a workload identity provider as Google holds it.
+// wif is a workload identity provider as Google Cloud holds it.
 type wif struct {
 	key, name, issuer, condition string
 	audiences                    []string
 	mapping                      map[string]string
 }
 
-func (g google) provider(t *testing.T, key string) wif {
+func (g gcpEval) provider(t *testing.T, key string) wif {
 	t.Helper()
 	in := instance(t, g.e, "google_iam_workload_identity_pool_provider", key)
 	if g.value(t, in, "workload_identity_pool_provider_id") != key || g.value(t, in, "workload_identity_pool_id") != lastPart(g.pool) {
@@ -248,7 +248,7 @@ func (id federated) is(pool, member string) bool {
 // reads reports whether a token exchanged at the provider key, then
 // impersonating the service account account unless it is empty, may read
 // the bucket key's object.
-func (g google) reads(t *testing.T, key, account, bucket string, tok gtoken) bool {
+func (g gcpEval) reads(t *testing.T, key, account, bucket string, tok gtoken) bool {
 	t.Helper()
 	id, ok := exchange(t, g.provider(t, key), tok)
 	if !ok {
@@ -273,13 +273,14 @@ func (g google) reads(t *testing.T, key, account, bucket string, tok gtoken) boo
 
 // target is what a relying party's principal and value name: the provider,
 // the service account and the bucket, by their keys.
-func (g google) target(t *testing.T, rp relyingparty.RelyingParty) (key, account, bucket string) {
+func (g gcpEval) target(t *testing.T, rp relyingparty.RelyingParty) (key, account, bucket string) {
 	t.Helper()
 	key = lastPart(g.resolved.Replace(rp.Principal.WorkloadIdentityProvider))
 	if sa := g.resolved.Replace(rp.Principal.ServiceAccount); sa != "" {
 		account = strings.TrimPrefix(strings.Split(sa, "@")[0], lastPart(g.pool)+"-")
 	}
-	m := regexp.MustCompile(`^https://storage\.googleapis\.com/storage/v1/b/([^/]+)/o/value\?alt=media$`).FindStringSubmatch(g.resolved.Replace(rp.Value.Locator))
+	m := regexp.MustCompile(`^` + regexp.QuoteMeta("https://storage.googleapis.com/storage/v1/b/") + `([^/]+)/o/value\?alt=media$`).
+		FindStringSubmatch(g.resolved.Replace(rp.Value.Locator))
 	if m == nil {
 		t.Fatalf("%s's locator %q is no object URL", rp.Name, g.resolved.Replace(rp.Value.Locator))
 	}
@@ -297,7 +298,7 @@ func (x gcpExample) run(space, stack, runType, scope string) gtoken {
 // on EKS and GKE for the provider's default audience, https: and its full
 // resource name; on AKS for the integration's audience.
 // ref: internal/agent/cloudauth/gcp.go
-func (g google) launcher(cloud string, rp relyingparty.RelyingParty) gtoken {
+func (g gcpEval) launcher(cloud string, rp relyingparty.RelyingParty) gtoken {
 	w := g.x.workers[cloud]
 	aud := "https://iam.googleapis.com/" + g.resolved.Replace(rp.Principal.WorkloadIdentityProvider)
 	if cloud == "azure" {
@@ -307,7 +308,7 @@ func (g google) launcher(cloud string, rp relyingparty.RelyingParty) gtoken {
 }
 
 // admitted reports whether rp's principal reads its object with tok.
-func (g google) admitted(t *testing.T, rp relyingparty.RelyingParty, tok gtoken) bool {
+func (g gcpEval) admitted(t *testing.T, rp relyingparty.RelyingParty, tok gtoken) bool {
 	t.Helper()
 	key, account, bucket := g.target(t, rp)
 	return g.reads(t, key, account, bucket, tok)
@@ -315,7 +316,7 @@ func (g google) admitted(t *testing.T, rp relyingparty.RelyingParty, tok gtoken)
 
 func TestUnitTheGCPRelyingPartiesPairEachPathWithARefusal(t *testing.T) {
 	t.Parallel()
-	g := googleOf(t, loadGCP(t))
+	g := gcpEvalOf(t, loadGCP(t))
 	rps := byName(g.e.RelyingParties)
 	if got := slices.Sorted(maps.Keys(rps)); !slices.Equal(got, gcpParties) || len(g.e.RelyingParties) != len(gcpParties) {
 		t.Fatalf("the relying parties are %q, want %q", got, gcpParties)
@@ -356,9 +357,9 @@ func TestUnitTheGCPRelyingPartiesPairEachPathWithARefusal(t *testing.T) {
 		}
 	}
 
-	// Every principal, written out with what Google computes.
+	// Every principal, written out with what Google Cloud computes.
 	sa := func(key string) string {
-		return "iwfed-4f27ed7b8e-" + key + "@fake-lab-project.iam.gserviceaccount.com"
+		return "iwfed-4f27ed7b8e-" + key + "@fake-hosting-project.iam.gserviceaccount.com"
 	}
 	wifName := func(key string) string {
 		return "projects/123456789012/locations/global/workloadIdentityPools/iwfed-4f27ed7b8e/providers/" + key
@@ -368,8 +369,8 @@ func TestUnitTheGCPRelyingPartiesPairEachPathWithARefusal(t *testing.T) {
 		"token-impersonated": {provider: wifName("deployment"), account: sa("token")},
 		"token-direct":       {provider: wifName("deployment")},
 		"token-other-space":  {provider: wifName("other-space"), account: sa("token")},
-		"server":             {project: "fake-lab-project", bucket: g.x.owner + "-fed-server"},
-		"server-ungranted":   {project: "fake-lab-project", bucket: g.x.owner + "-fed-server-ungranted"},
+		"server":             {project: "fake-hosting-project", bucket: g.x.owner + "-fed-server"},
+		"server-ungranted":   {project: "fake-hosting-project", bucket: g.x.owner + "-fed-server-ungranted"},
 		"worker-aws":         {provider: wifName("worker-aws"), account: sa("worker"), audience: g.x.workers["aws"].audience},
 		"worker-azure":       {provider: wifName("worker-azure"), account: sa("worker"), audience: "api://infraweave-lab-workers"},
 		"worker-gcp":         {provider: wifName("worker-gcp"), account: sa("worker"), audience: g.x.workers["gcp"].audience},
@@ -462,7 +463,7 @@ func TestUnitTheGCPRelyingPartiesPairEachPathWithARefusal(t *testing.T) {
 
 func TestUnitEachGCPRelyingPartyAdmitsOnlyTheRunsItsPathPresents(t *testing.T) {
 	t.Parallel()
-	g := googleOf(t, loadGCP(t))
+	g := gcpEvalOf(t, loadGCP(t))
 	x := g.x
 	rps := byName(g.e.RelyingParties)
 	check := func(name string, tok gtoken, want bool, why string) {
@@ -547,7 +548,7 @@ func TestUnitEachGCPRelyingPartyAdmitsOnlyTheRunsItsPathPresents(t *testing.T) {
 
 func TestUnitTheGCPRootCreatesNoWorkerProviderForADetachedPool(t *testing.T) {
 	t.Parallel()
-	g := googleOf(t, loadGCP(t), func(doc map[string]any) {
+	g := gcpEvalOf(t, loadGCP(t), func(doc map[string]any) {
 		if w, ok := doc["worker_identities"].(map[string]any); ok {
 			w["azure"] = nil
 		}
@@ -578,7 +579,7 @@ func TestUnitTheGCPRootCreatesNoWorkerProviderForADetachedPool(t *testing.T) {
 // principal its own buckets: every bucket member is objectViewer, every
 // service account member workloadIdentityUser, no member names the
 // server-assumed buckets, and no other IAM resource exists.
-func gcpGrantViolations(t *testing.T, g google) []string {
+func gcpGrantViolations(t *testing.T, g gcpEval) []string {
 	t.Helper()
 	var out []string
 	readers := map[string][]string{}
@@ -624,7 +625,7 @@ func gcpGrantViolations(t *testing.T, g google) []string {
 
 func TestUnitTheGCPRootGrantsEachPrincipalOnlyItsOwnBuckets(t *testing.T) {
 	t.Parallel()
-	g := googleOf(t, loadGCP(t))
+	g := gcpEvalOf(t, loadGCP(t))
 	if v := gcpGrantViolations(t, g); len(v) != 0 {
 		t.Errorf("the grants: %q", v)
 	}
@@ -633,10 +634,10 @@ func TestUnitTheGCPRootGrantsEachPrincipalOnlyItsOwnBuckets(t *testing.T) {
 		impersonators[g.value(t, m, "member")] = lastPart(g.value(t, m, "service_account_id"))
 	}
 	want := map[string]string{
-		"principalSet://iam.googleapis.com/" + g.pool + "/attribute.caller/fed-gcp-token": "iwfed-4f27ed7b8e-token@fake-lab-project.iam.gserviceaccount.com",
+		"principalSet://iam.googleapis.com/" + g.pool + "/attribute.caller/fed-gcp-token": "iwfed-4f27ed7b8e-token@fake-hosting-project.iam.gserviceaccount.com",
 	}
 	for _, w := range g.x.workers {
-		want["principal://iam.googleapis.com/"+g.pool+"/subject/"+w.subject] = "iwfed-4f27ed7b8e-worker@fake-lab-project.iam.gserviceaccount.com"
+		want["principal://iam.googleapis.com/"+g.pool+"/subject/"+w.subject] = "iwfed-4f27ed7b8e-worker@fake-hosting-project.iam.gserviceaccount.com"
 	}
 	if !maps.Equal(impersonators, want) {
 		t.Errorf("the impersonators = %v\nwant %v", impersonators, want)
@@ -704,47 +705,47 @@ func TestUnitAWrongGCPTrustOrGrantFailsTheRules(t *testing.T) {
 	tests := []struct {
 		name, old, replacement string
 		party                  string
-		tok                    func(google) gtoken
+		tok                    func(gcpEval) gtoken
 		want                   bool
 	}{
 		{
 			"a deployment provider of another space", `condition = "attribute.space == '${var.space_id}'"`, `condition = "attribute.space == 'legacy'"`,
-			"token-impersonated", func(google) gtoken { return trackedRead }, true,
+			"token-impersonated", func(gcpEval) gtoken { return trackedRead }, true,
 		},
 		{
 			"a deployment provider of the issuer with a slash",
 			"deployment = {\n        issuer    = var.issuer", "deployment = {\n        issuer    = \"${var.issuer}/\"",
-			"token-direct", func(google) gtoken { return trackedRead }, true,
+			"token-direct", func(gcpEval) gtoken { return trackedRead }, true,
 		},
 		{
 			"a deployment provider of Google's default audience",
 			"deployment = {\n        issuer    = var.issuer\n        audiences = [var.audience]", "deployment = {\n        issuer    = var.issuer\n        audiences = null",
-			"token-impersonated", func(google) gtoken { return trackedRead }, true,
+			"token-impersonated", func(gcpEval) gtoken { return trackedRead }, true,
 		},
 		{
 			"a refusal of the run space", `condition = "attribute.space == 'other-${local.short}'"`, `condition = "attribute.space == '${var.space_id}'"`,
-			"token-other-space", func(google) gtoken { return trackedRead }, false,
+			"token-other-space", func(gcpEval) gtoken { return trackedRead }, false,
 		},
 		{
 			"a token impersonator of every caller",
 			`"token/token-runs" = { account = "token", member = "principalSet://${local.pool_principal}/attribute.caller/${local.token_stack}" }`,
 			`"token/token-runs" = { account = "token", member = "principalSet://${local.pool_principal}/*" }`,
-			"token-impersonated", func(google) gtoken { return x.run(x.space, "infra", "TRACKED", "read") }, false,
+			"token-impersonated", func(gcpEval) gtoken { return x.run(x.space, "infra", "TRACKED", "read") }, false,
 		},
 		{
 			"a caller mapped from the space", `"attribute.caller" = "assertion.callerId"`, `"attribute.caller" = "assertion.spaceId"`,
-			"token-direct", func(google) gtoken { return trackedRead }, true,
+			"token-direct", func(gcpEval) gtoken { return trackedRead }, true,
 		},
 		{
 			"a worker provider of the deployment's issuer", "issuer    = w.issuer", "issuer    = var.issuer",
-			"worker-gcp", func(g google) gtoken { return g.launcher("gcp", byName(g.e.RelyingParties)["worker-gcp"]) }, true,
+			"worker-gcp", func(g gcpEval) gtoken { return g.launcher("gcp", byName(g.e.RelyingParties)["worker-gcp"]) }, true,
 		},
 		{
 			"a worker refusal of the gcp launcher",
 			`condition = "assertion.sub == 'nobody-${local.short}'"`,
 			`condition = "assertion.sub == '${var.worker_identities.gcp.subject}'"`,
 			"worker-untrusted",
-			func(g google) gtoken { return g.launcher("gcp", byName(g.e.RelyingParties)["worker-untrusted"]) },
+			func(g gcpEval) gtoken { return g.launcher("gcp", byName(g.e.RelyingParties)["worker-untrusted"]) },
 			false,
 		},
 	}
@@ -755,7 +756,7 @@ func TestUnitAWrongGCPTrustOrGrantFailsTheRules(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			g := googleOf(t, r)
+			g := gcpEvalOf(t, r)
 			if g.admitted(t, byName(g.e.RelyingParties)[tt.party], tt.tok(g)) == tt.want {
 				t.Errorf("the mutated %s still answers %t; the rules would not catch it", tt.party, tt.want)
 			}
@@ -780,7 +781,7 @@ func TestUnitAWrongGCPTrustOrGrantFailsTheRules(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if v := gcpGrantViolations(t, googleOf(t, r)); len(v) == 0 {
+			if v := gcpGrantViolations(t, gcpEvalOf(t, r)); len(v) == 0 {
 				t.Error("the mutated grants pass the rules")
 			}
 		})
@@ -805,7 +806,7 @@ func TestUnitTheGCPRootRefusesInputsItsProvidersCannotHold(t *testing.T) {
 		edit     func(map[string]any)
 		variable string
 	}{
-		{"a project ID of capitals", set("project_id", "Fake-Lab-Project"), "project_id"},
+		{"a project ID of capitals", set("project_id", "Fake-Hosting-Project"), "project_id"},
 		{"a project number that is no number", set("project_number", "fake"), "project_number"},
 		{"a region that is a zone", set("region", "us-central1-a"), "region"},
 		{"an audience of another host", set("audience", "elsewhere.infraweave.test/acme"), "audience"},
@@ -820,7 +821,7 @@ func TestUnitTheGCPRootRefusesInputsItsProvidersCannotHold(t *testing.T) {
 			func(doc map[string]any) { delete(doc["worker_identities"].(map[string]any), "gcp") },
 			"worker_identities",
 		}, //nolint:forcetypeassert // the example's shape
-		{"another worker pool cloud", worker("google", nil), "worker_identities"},
+		{"another worker pool cloud", worker("oci", nil), "worker_identities"},
 		{"a worker issuer over http", workerAttr("gcp", "issuer", "http://accounts.google.com"), "worker_identities"},
 		{"a worker subject with a quote", workerAttr("aws", "subject", "arn:aws:iam::111111111111:role/x' || true"), "worker_identities"},
 		{"a worker subject past 127 bytes", workerAttr("aws", "subject", "a"+strings.Repeat("b", 127)), "worker_identities"},
@@ -946,7 +947,7 @@ func TestUnitTheGCPProvidersMapTheTokenAsTheFakesFixtureDoes(t *testing.T) {
 	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	g := googleOf(t, loadGCP(t))
+	g := gcpEvalOf(t, loadGCP(t))
 	for _, key := range []string{"deployment", "other-space"} {
 		p := g.provider(t, key)
 		for target, claim := range fixture.AttributeMapping {
@@ -985,7 +986,7 @@ func TestUnitTheGCPBucketsCarryTheOwnersLabelsAndExpiry(t *testing.T) {
 
 func TestUnitTheGCPInventoryListsEverythingTheReaperDeletes(t *testing.T) {
 	t.Parallel()
-	g := googleOf(t, loadGCP(t))
+	g := gcpEvalOf(t, loadGCP(t))
 	raw, err := ctyjson.Marshal(g.e.Outputs["inventory"], g.e.Outputs["inventory"].Type())
 	if err != nil {
 		t.Fatal(err)
@@ -1028,7 +1029,7 @@ func TestUnitTheGCPInventoryListsEverythingTheReaperDeletes(t *testing.T) {
 	}) {
 		t.Errorf("the root's resources are %v; a new kind needs an inventory entry and a reaper deletion", got)
 	}
-	// The kinds Google cannot label are read back by their IDs, as the
+	// The kinds Google Cloud cannot label are read back by their IDs, as the
 	// provider's resource IDs are: projects/<project ID>/...
 	for _, kind := range []string{"workload-identity-pool", "service-account"} {
 		if !slices.Contains(gcp.Unlabelled, kind) {
@@ -1039,7 +1040,7 @@ func TestUnitTheGCPInventoryListsEverythingTheReaperDeletes(t *testing.T) {
 
 func TestUnitTheGCPRelyingPartiesAreTheOnesTheReaperDeletes(t *testing.T) {
 	t.Parallel()
-	g := googleOf(t, loadGCP(t))
+	g := gcpEvalOf(t, loadGCP(t))
 	ids := provider.Identifiers{gcp.ProjectIDKey: g.x.project, gcp.ProjectNumberKey: g.x.number, gcp.LocationKey: "us-central1"}
 	// What a reap lists of the root: the buckets by the owner label, the
 	// pool by its ID and the accounts by the owner's mark.
@@ -1093,7 +1094,7 @@ const (
 )
 
 // gcpIdentityRoots are the one-time roots whose identities, pools and
-// service accounts live in the lab project.
+// service accounts live in the hosting environment's project.
 var gcpIdentityRoots = []string{
 	gcpWorkersIdentity, gcpReaperIdentity, "test/terraform/cloud/kek/gcp", "test/terraform/cloud/objectstore/gcp",
 }
@@ -1102,7 +1103,7 @@ var quotedRole = regexp.MustCompile(`"(roles/[A-Za-z0-9_.]+)"`)
 
 func TestUnitTheGCPRelyingPartiesAreTheOnesTheCIIdentityAndTheReaperManage(t *testing.T) {
 	t.Parallel()
-	// The landing zone creates the federation project beside the lab
+	// The landing zone creates the federation project beside the hosting
 	// project and turns its audit logs on; the root applies into it.
 	zone := parseHCL(t, gcpLandingZone+"/main.tf")
 	fed := zone.block(t, "resource", "google_project", "federation")
@@ -1111,7 +1112,7 @@ func TestUnitTheGCPRelyingPartiesAreTheOnesTheCIIdentityAndTheReaperManage(t *te
 	}
 	for _, attr := range []string{"billing_account", "org_id", "folder_id"} {
 		if zone.text(t, fed, attr) != zone.text(t, zone.block(t, "resource", "google_project", "lab"), attr) {
-			t.Errorf("the federation project's %s is not the lab project's", attr)
+			t.Errorf("the federation project's %s is not the hosting environment's project's", attr)
 		}
 	}
 	if zone.text(t, zone.block(t, "resource", "google_project_iam_audit_config", "data_access"), "project") != "google_project.federation.project_id" {
@@ -1167,7 +1168,7 @@ func TestUnitTheGCPRelyingPartiesAreTheOnesTheCIIdentityAndTheReaperManage(t *te
 		}
 	}
 	// Nothing else the CI's root grants names the federation project, and
-	// no identity root creates a pool or a service account outside the lab
+	// no identity root creates a pool or a service account outside the hosting
 	// project.
 	for _, dir := range gcpIdentityRoots {
 		for _, file := range []string{"main.tf", "platform.tf", "federation.tf", "versions.tf"} {
@@ -1239,7 +1240,7 @@ func TestUnitTheGCPBudgetCoversTheFederationProject(t *testing.T) {
 	}
 	want := cty.TupleVal([]cty.Value{cty.StringVal("projects/111111111111"), cty.StringVal("projects/222222222222")})
 	if !got.RawEquals(want) {
-		t.Errorf("the budget filters on %#v, want the lab and the federation project", got)
+		t.Errorf("the budget filters on %#v, want the hosting environment's and the federation project", got)
 	}
 	vars := parseHCL(t, gcpBudget+"/variables.tf")
 	fed := vars.block(t, "variable", "federation_project_number")

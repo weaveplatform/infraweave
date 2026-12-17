@@ -12,12 +12,13 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// googleAllowed are the places a Terraform root or worker module may still
-// say google: the provider's own names, vendor-fixed strings, and prose that
-// names a Google product. Identifier-shaped matches ignore case because
-// Google's API enums are upper case (GOOGLE_SYMMETRIC_ENCRYPTION); the prose
-// forms are case-sensitive so a lower-case word google never passes as prose.
-var googleAllowed = []*regexp.Regexp{
+// vendorForms are the places a Terraform root or worker module may spell
+// the vendor's name instead of the cloud ID gcp: the provider's own names,
+// vendor-fixed strings, and prose that names a Google Cloud product.
+// Identifier-shaped forms ignore capitalisation, because the
+// vendor's API enums, such as a key's purpose, are uppercase; the prose
+// form matches only as written, so a lowercase word never passes as prose.
+var vendorForms = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)provider "google`),
 	regexp.MustCompile(`(?i)hashicorp/google`),
 	regexp.MustCompile(`(?i)^\s*google(-beta)? = \{`),
@@ -28,17 +29,17 @@ var googleAllowed = []*regexp.Regexp{
 	// google.subject is the attribute-mapping key Workload Identity
 	// Federation fixes.
 	regexp.MustCompile(`google\.subject`),
-	// platform-google.drawio is the diagram's file name, which its own ticket renames.
+	// platform-google.drawio is the diagram file a gcp root's ref: line names.
 	regexp.MustCompile(`platform-google\.drawio`),
 	regexp.MustCompile(`\bGoogle\b`),
 }
 
-var googleWord = regexp.MustCompile(`(?i)google`)
+var vendorWord = regexp.MustCompile(`(?i)google`)
 
 // terraformDirs are the trees the vocabulary applies to.
 var terraformDirs = []string{"test/terraform/cloud", "deploy/terraform/modules/workers"}
 
-func TestUnitTerraformRootsNameGoogleOnlyWhereTheProviderRequires(t *testing.T) {
+func TestUnitTerraformRootsSpellTheVendorNameOnlyWhereTheProviderRequires(t *testing.T) {
 	var offending []string
 	for _, dir := range terraformDirs {
 		err := repofiles.Walk(t, dir, func(p string, d fs.DirEntry, err error) error {
@@ -59,7 +60,7 @@ func TestUnitTerraformRootsNameGoogleOnlyWhereTheProviderRequires(t *testing.T) 
 				return err
 			}
 			for i, line := range strings.Split(string(src), "\n") {
-				if googleWord.MatchString(line) && !slices.ContainsFunc(googleAllowed, func(re *regexp.Regexp) bool { return re.MatchString(line) }) {
+				if vendorWord.MatchString(line) && !slices.ContainsFunc(vendorForms, func(re *regexp.Regexp) bool { return re.MatchString(line) }) {
 					offending = append(offending, p+":"+strconv.Itoa(i+1))
 				}
 			}
@@ -70,7 +71,7 @@ func TestUnitTerraformRootsNameGoogleOnlyWhereTheProviderRequires(t *testing.T) 
 		}
 	}
 	if len(offending) > 0 {
-		t.Errorf("google appears where neither the provider nor a vendor string requires it; write gcp:\n%s", strings.Join(offending, "\n"))
+		t.Errorf("the vendor's name appears where neither the provider nor a vendor string requires it; write gcp:\n%s", strings.Join(offending, "\n"))
 	}
 }
 

@@ -311,13 +311,13 @@ func (e *environmentControls) line(message string) {
 	}
 }
 
-// The lab GitHub App's settings the controls run with. The organization
+// The GitHub App settings the controls run with. The organization
 // and the token reach the GitHub API stand-in alone.
 const (
 	controlsOrganization = "infraweave-lab-controls"
 	controlsAppID        = "1"
-	controlsParkedURL    = "https://parked.lab.example.test/hooks/github"
-	controlsZone         = "lab.example.test"
+	controlsParkedURL    = "https://parked.zone.example.test/hooks/github"
+	controlsZone         = "zone.example.test"
 	// controlsServerImage is the server image the fixture hosting root
 	// records; nothing pulls it.
 	controlsServerImage = "ghcr.io/weaveplatform/infraweave-server@sha256:" +
@@ -410,7 +410,7 @@ func (e *environmentControls) setUp(ctx context.Context, cat *capabilityprofile.
 }
 
 // account is the fake account of cloud.
-func account(cloud string) string { return "lab-" + cloud }
+func account(cloud string) string { return "fake-" + cloud }
 
 // controlsArtifacts is a worker-artifacts.json of schema 1 whose images
 // and chart the fixture pool deployment root records; nothing pulls them.
@@ -451,6 +451,13 @@ func (e *environmentControls) deployment(name string, failing ...string) (*invoc
 		if slices.Contains(failing, cloud) {
 			cluster["fail"] = true
 		}
+		// aws attaches two pools, as the cross-cloud gherkin feature scenarios
+		// ask, so the grant is the pools' slots and not one a cloud.
+		//nolint:gosec // credentials_ref names a Secret; it holds no credential
+		pools := []any{map[string]any{"resource_name": "stable", "mode": "Managed", "capacity": 1, "credentials_ref": "stable-credentials"}}
+		if cloud == "aws" {
+			pools = append(pools, map[string]any{"resource_name": "second", "mode": "Managed", "capacity": 1, "credentials_ref": "second-credentials"})
+		}
 		v := map[string]any{
 			"cloud":   map[string]string{fake.AccountKey: account(cloud)},
 			"cluster": cluster,
@@ -459,9 +466,7 @@ func (e *environmentControls) deployment(name string, failing ...string) (*invoc
 				"namespace":                  map[string]any{"name": "iw-workers", "setup_owned": true},
 				"management_credentials_ref": map[string]any{"name": "management", "id_key": "id", "secret_key": "secret"},
 				//nolint:gosec // credentials_ref names a Secret; it holds no credential
-				"pools": []any{map[string]any{
-					"resource_name": "stable", "mode": "Managed", "capacity": 1, "credentials_ref": "stable-credentials",
-				}},
+				"pools": pools,
 			},
 			"setup": map[string]any{},
 		}
@@ -595,17 +600,19 @@ func (e *environmentControls) attached(ctx context.Context) error {
 	if _, err := deployment.Read(file); err != nil {
 		return err //nolint:wrapcheck // the manifest names its problem
 	}
-	mcp := e.env.ManagedCloudPlatform
-	granted := mcp.Bounds.PoolCapacity * len(mcp.WorkerPoolClouds)
-	if m.Platform.PrivateWorkers != granted {
-		return fmt.Errorf("%w: the manifest's private-workers grant is %d, not the pool capacity of every worker pool cloud, %d",
+	granted := 0
+	for _, h := range m.Workers {
+		granted += h.Capacity
+	}
+	if granted == 0 || m.Platform.PrivateWorkers != granted {
+		return fmt.Errorf("%w: the manifest's private-workers grant is %d, not the attached pools' capacity, %d",
 			errUnmet, m.Platform.PrivateWorkers, granted)
 	}
 	var onboarded onboard.Evidence
 	if err := journal.ReadJSON(filepath.Join(inv.run.Directory, evidence.Directory, onboard.EvidenceFile), &onboarded); err != nil {
 		return err //nolint:wrapcheck // journal names the file
 	}
-	if len(onboarded.Entitlements) != 2 || onboarded.Entitlements[0].Limit != onboard.PrivateWorkersLimit ||
+	if len(onboarded.Entitlements) != 3 || onboarded.Entitlements[0].Limit != onboard.PrivateWorkersLimit ||
 		onboarded.Entitlements[0].Granted != granted {
 		return fmt.Errorf("%w: the onboarding evidence records no private-workers grant: %+v", errUnmet, onboarded.Entitlements)
 	}

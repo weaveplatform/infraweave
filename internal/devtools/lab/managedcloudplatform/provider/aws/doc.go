@@ -32,7 +32,8 @@
 // exited 0 and for the service to run its desired count again before the
 // next. FetchCoverage downloads and deletes those objects. The cluster
 // and service come from the deployment's inventory, the bucket from its
-// platform output.
+// platform output. ServerLog reads the server container's start lines with
+// logs filter-log-events on the log group the inventory names.
 //
 // A job that can mint GitHub tokens lets the CLI, Terraform's provider and
 // its S3 backend assume AWS_ROLE_ARN themselves: Environment swaps static
@@ -48,7 +49,7 @@
 // in a private file in the credentials directory, removed when the command
 // ends, since object keys never go in a command's arguments. FetchCoverage
 // writes each coverage object below the directory it is given. Coverage
-// object keys, which the lab's own sidecar wrote and which name only a
+// object keys, which infraweave-lab's own sidecar wrote and which name only a
 // task's host name and a coverage file, do go in arguments, and stay out
 // of every error.
 // Nothing else does I/O.

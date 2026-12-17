@@ -48,7 +48,7 @@ resource "google_storage_bucket" "objectstore" {
 resource "google_iam_workload_identity_pool" "github" {
   workload_identity_pool_id = "infraweave-ci"
   display_name              = "infraweave CI"
-  description               = "The infraweave objectstore-cloud.yml workflow on main or a cloud-run/ branch"
+  description               = "The infraweave cloud-hosting-environments.yml workflow on main or a cloud-run/ branch"
 
   depends_on = [google_project_service.apis]
 }

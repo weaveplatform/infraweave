@@ -17,17 +17,17 @@ import (
 // infraweave-lab-<Unix time>-<run>, and the second ends -other.
 const RepositoryPrefix = "infraweave-lab-"
 
-// StaleAfter is how old a lab repository is before a sweep deletes it.
+// StaleAfter is how old a run repository is before a sweep deletes it.
 const StaleAfter = 24 * time.Hour
 
-// labRepository reads a lab repository's creation time from its name.
-var labRepository = regexp.MustCompile(`^` + RepositoryPrefix + `([0-9]+)-[0-9A-Za-z-]+$`)
+// runRepository reads a run repository's creation time from its name.
+var runRepository = regexp.MustCompile(`^` + RepositoryPrefix + `([0-9]+)-[0-9A-Za-z-]+$`)
 
-// Stale reports whether name is a lab repository made more than
+// Stale reports whether name is a run repository made more than
 // StaleAfter before now, as its name records: some providers record no
 // creation time of their own.
 func Stale(name string, now time.Time) bool {
-	m := labRepository.FindStringSubmatch(name)
+	m := runRepository.FindStringSubmatch(name)
 	if m == nil {
 		return false
 	}

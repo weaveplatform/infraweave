@@ -1,7 +1,7 @@
 // Package localk3scluster is the local-k3s-cluster infrastructure: the localdockerservices
 // platform with a privileged k3s cluster at the ImageK3s digest beside
 // its services, on the same owned network, publishing its API to a
-// random loopback port. Its suites run TestE2EFeatures against the
+// random loopback port. Its capability profiles run TestE2EFeatures against the
 // services and the cluster.
 //
 // New returns the local-docker-services infrastructure with a Cluster. Preflight is
@@ -38,6 +38,6 @@
 // lifecycle, kube for the cluster's readiness and diagnostics, testinfrastructure,
 // journal, evidence, acceptancerun and terraform for the run's records and
 // refusals; test/deps for the manifest, its namespace and the attachment
-// check the acceptance suite shares; test/lab/capabilityprofile for the
+// check the acceptance harness shares; test/lab/capabilityprofile for the
 // capability profile.
 package localk3scluster

@@ -26,8 +26,10 @@
       "namespace": "iw-workers",
       "namespaceUid": "af8244cd-1424-3bd0-9e33-5c19238cd719",
       "pools": [
-        "stable"
+        "stable",
+        "second"
       ],
+      "capacity": 2,
       "kubeconfig": "/lab/run/aws/kubeconfig.json",
       "identity": {
         "provider": "AWS_IAM_ROLE",
@@ -46,6 +48,7 @@
       "pools": [
         "stable"
       ],
+      "capacity": 1,
       "kubeconfig": "/lab/run/azure/kubeconfig.json",
       "identity": {
         "provider": "AZURE_MANAGED_IDENTITY",
@@ -64,6 +67,7 @@
       "pools": [
         "stable"
       ],
+      "capacity": 1,
       "kubeconfig": "/lab/run/gcp/kubeconfig.json",
       "identity": {
         "provider": "GCP_SERVICE_ACCOUNT",
@@ -82,7 +86,7 @@
     "keyFiles": {
       "admin": "/lab/run/onboarding/admin.json"
     },
-    "privateWorkers": 12
+    "privateWorkers": 4
   },
   "sources": {
     "provider": "github",

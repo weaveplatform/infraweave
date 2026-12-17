@@ -106,6 +106,7 @@ reach the data plane, so the download retries a refusal for two minutes.
 | `identity_id` | no | `workers-identity/azure`'s `server_identity.id`: the stable user-assigned identity the app runs as, which the other clouds' trust names, in place of one the root creates. The run's role assignments name its principal, and `inventory` lists it as borrowed. Null creates an identity for the run |
 | `cloud_identity` | no | `{aws, azure, gcp}`, each optional, written as the server's `cloud` section with null fields left out; on azure the run sets `cloud.azure.identity` `default` with the identity's client ID, `cloud.aws.identity` `azure` with `workers-identity/aws`'s `infraweave-azure-server` role, and `cloud.gcp.identity` `azure` with `workers-identity/gcp`'s `server_providers.azure` and platform service account |
 | `coverage` | no | `false`; a coverage run sets it, with the `-cover` server image as `image`. See [Coverage](#coverage) |
+| `fips140` | no | `off`, which sets nothing and leaves the image's default mode, `on`; `on` or `only` sets `GODEBUG=fips140=<mode>` in the server container. A `--fips` run sets `only` |
 | `location` | no | `uksouth` |
 | `vnet_cidr` | no | `10.72.0.0/16`, a /22 or larger |
 | `cpu`, `memory` | no | Each replica's size: `1` and `2Gi` |

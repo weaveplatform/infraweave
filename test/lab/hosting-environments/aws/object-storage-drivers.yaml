@@ -1,0 +1,18 @@
+# Amazon S3 through the driver contract, as the role that may write and
+# never delete, then as the role that may delete.
+runTriggerCadence: weekly-if-changed
+runs: go-packages
+provisionedTestInfrastructure: bootstrapped-cloud-resources
+terraformRoots:
+  - test/terraform/cloud/objectstore/aws
+packages:
+  - path: ./internal/platform/objectstore/s3
+    run: ^TestE2ES3Cloud$
+inputs:
+  - {from: OBJECTSTORE_AWS_BUCKET, to: INFRAWEAVE_TEST_S3_BUCKET}
+  - {from: OBJECTSTORE_AWS_REGION, to: INFRAWEAVE_TEST_S3_REGION}
+identities:
+  - name: writer
+    aws: {role: OBJECTSTORE_AWS_WRITER_ROLE, region: OBJECTSTORE_AWS_REGION}
+  - name: deleter
+    aws: {role: OBJECTSTORE_AWS_DELETER_ROLE, region: OBJECTSTORE_AWS_REGION}

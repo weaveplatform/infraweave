@@ -38,7 +38,7 @@ const (
 	// whatever its method: readiness passes on the first resolver that
 	// answers, and others keep the negative answer they cached before the
 	// record existed for up to the zone's negative TTL, the lesser of its
-	// SOA record's TTL and minimum: 300 seconds on the Azure and Google
+	// SOA record's TTL and minimum: 300 seconds on the Azure and Google Cloud
 	// zones and 900 on the Route 53 one.
 	unsentWindow   = 930 * time.Second
 	unsentInterval = 10 * time.Second

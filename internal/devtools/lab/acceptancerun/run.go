@@ -27,15 +27,17 @@ var ErrFailed = errors.New("acceptance failed")
 // queryBound bounds each git and go list a run asks before its tests.
 const queryBound = 2 * time.Minute
 
-// SuiteRunner is a platform that runs a whole suite itself, because its
-// run is more than one deployment: the vcs platform runs its provider's
-// source contract and then each feature file on a deployment of its own.
-// run hands it the Lab and the options it would hand Run.
+// SuiteRunner is a provisioned test infrastructure that runs a whole
+// capability profile itself, because its run is more than one deployment:
+// hosted-vcs-providers runs its provider's source contract and then each
+// feature file on a deployment of its own. Lab.Run hands it the run and
+// the options it would hand Run.
 type SuiteRunner interface {
 	RunSuite(ctx context.Context, l Lab, o Options) (journal.Result, error)
 }
 
-// Lab runs suites: the commands it starts and where their output goes.
+// The run of a capability profile: Lab.Run starts the commands, and its
+// fields say where their output goes.
 type Lab struct {
 	Commands command.Runner
 	// Go and Git are the executables.
@@ -50,7 +52,7 @@ type Lab struct {
 // once Up has provisioned anything. It writes result.json into the run
 // directory, which must exist, and returns the result.
 func (l Lab) Run(ctx context.Context, p testinfrastructure.Provisioner, o Options) (journal.Result, error) {
-	result := journal.Result{CapabilityProfile: o.Suite.ID()}
+	result := journal.Result{CapabilityProfile: o.Suite.ID(), Narrowed: o.Narrowed()}
 	revision, changed, err := l.Revision(ctx, o.Root)
 	if err != nil {
 		return result, err
@@ -144,7 +146,7 @@ func (l Lab) profile(ctx context.Context, o Options, result *journal.Result, fin
 		return err
 	}
 	result.Run = &journal.Run{
-		Features: strings.Join(inv.Features, FeatureSeparator), Tags: inv.Tags, ParallelJobPartition: inv.Partition,
+		Features: strings.Join(inv.Features, FeatureSeparator), Tags: inv.Tags, ParallelJobPartition: inv.GherkinPlacement,
 		FIPS: o.FIPS, Images: Images(), OPA: strings.TrimSpace(opa),
 	}
 	if err := l.test(ctx, inv, o); err != nil {
@@ -233,7 +235,7 @@ func (l Lab) goTest(ctx context.Context, inv Invocation, where string, out io.Wr
 		if errors.Is(err, command.ErrExit) {
 			return fmt.Errorf("%w: %w", errTests, err)
 		}
-		return err //nolint:wrapcheck // test names the suite
+		return err //nolint:wrapcheck // test names the capability profile
 	}
 	if len(inv.Packages) == 0 {
 		return run(inv.Args, "go test "+where)

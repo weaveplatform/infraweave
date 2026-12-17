@@ -40,6 +40,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/readmap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/reap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/reap/githubsources"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/status"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -99,6 +100,9 @@ type Config struct {
 	// Issue holds issue's settings: INFRAWEAVE_LAB_ISSUE_TITLE sets
 	// issue.title.
 	Issue issue.Settings `mapstructure:"issue"`
+	// Status holds status's settings: INFRAWEAVE_LAB_STATUS_COMMIT sets
+	// status.commit.
+	Status status.Settings `mapstructure:"status"`
 	// Reap holds reap's settings: INFRAWEAVE_LAB_REAP_BOUND sets
 	// reap.bound.
 	Reap reap.Settings `mapstructure:"reap"`
@@ -108,7 +112,7 @@ type Config struct {
 // the command's name: tunnel url's --session-directory is
 // tunnel.session-directory.
 var sections = []string{
-	"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap", "fips-gate", "changed", "baseline", "gocache", "issue", "reap",
+	"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap", "fips-gate", "changed", "baseline", "gocache", "issue", "status", "reap",
 }
 
 // Execute runs infraweave-lab with the process's arguments, cancelling the
@@ -147,21 +151,21 @@ func NewRoot() *cobra.Command { return newRoot(defaultTools()) }
 func newRoot(t tools) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "infraweave-lab",
-		Short: "Plan, run and provision the acceptance suites and prepare the labs' fixtures",
-		Long: "infraweave-lab is the entry point to the acceptance suites, locally and in CI. It\n" +
+		Short: "Plan, run and provision the capability profiles and prepare their fixtures",
+		Long: "infraweave-lab is the entry point to the acceptance runs, locally and in CI. It\n" +
 			"reads the capability profile files of test/lab/hosting-environments, the\n" +
-			"definitions the acceptance harness places scenarios by, and:\n\n" +
+			"definitions the acceptance harness places gherkin feature scenarios by, and:\n\n" +
 			"  - lists the capability profiles and prints the CI matrix built from them\n" +
 			"    (capability-profile, matrix);\n" +
 			"  - prints what a change selects, and why (plan);\n" +
 			"  - runs the unit tests one package at a time on Go's test cache (unit);\n" +
 			"  - runs a capability profile on its platform (run), or provisions, checks and removes a\n" +
 			"    platform's deployment on its own (up, verify, down), and prints a running\n" +
-			"    suite's progress (progress);\n" +
+			"    capability profile's progress (progress);\n" +
 			"  - checks everything a cloud run needs before a reviewer approves it, and\n" +
 			"    writes the review (preflight);\n" +
-			"  - prepares the VCS lab's fixtures: its tunnel, its GitHub App, its TLS fixture\n" +
-			"    and its password hashes (tunnel, app, tls, password);\n" +
+			"  - prepares the hosted VCS providers' fixtures: their tunnel, their GitHub App,\n" +
+			"    their TLS fixture and their password hashes (tunnel, app, tls, password);\n" +
 			"  - pushes the fixed history to each repository the hosted-vcs-providers roots\n" +
 			"    create (seed-repository);\n" +
 			"  - applies the one-time cloud roots and writes the GitHub environment secrets\n" +
@@ -189,9 +193,9 @@ func newRoot(t tools) *cobra.Command {
 			"    --parallel-job-partition core\n\n" +
 			"  # Provision the Docker services, check them and remove them\n" +
 			"  infraweave-lab up --hosting-environment local-machine --capability-profile policy-workflows \\\n" +
-			"    --directory /tmp/lab-policies\n" +
-			"  infraweave-lab verify --directory /tmp/lab-policies\n" +
-			"  infraweave-lab down --directory /tmp/lab-policies",
+			"    --directory /tmp/infraweave-lab-policies\n" +
+			"  infraweave-lab verify --directory /tmp/infraweave-lab-policies\n" +
+			"  infraweave-lab down --directory /tmp/infraweave-lab-policies",
 		Version:       buildinfo.Version(),
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
@@ -200,7 +204,7 @@ func newRoot(t tools) *cobra.Command {
 	}
 	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, matrix, unit,\n"+
 		"run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed,\n"+
-		"baseline, gocache, issue and reap, whose keys are their commands' flag names;\n"+
+		"baseline, gocache, issue, status and reap, whose keys are their commands' flag names;\n"+
 		"run, up, down, verify and preflight read run, and preflight's repeated\n"+
 		"--capability-profile is run.capability-profiles.\n"+
 		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
@@ -228,6 +232,8 @@ func newRoot(t tools) *cobra.Command {
 		gocache.NewCommand(section(func(c *Config) gocache.Settings { return c.GoCache }), gocache.Tools{Now: time.Now, Sleep: gocache.Sleep, Getenv: os.Getenv}),
 		issue.NewCommand(section(func(c *Config) issue.Settings { return c.Issue }),
 			issue.Tools{Commands: t.commands, GH: "gh", Getenv: os.Getenv}),
+		status.NewCommand(section(func(c *Config) status.Settings { return c.Status }),
+			status.Tools{Commands: t.commands, GH: "gh", Getenv: os.Getenv}),
 		newReap(t),
 	)
 	return root
@@ -289,7 +295,7 @@ func baselineTree(string) (baseline.Tree, error) {
 
 // newBaseline returns baseline, which runs go tool covdata and gh in the
 // repository holding the working directory and keeps the entries of its
-// feature files, capability profiles and partitions.
+// feature files, capability profiles and parallel job partitions.
 func newBaseline(t tools) *cobra.Command {
 	gh := t.gh
 	if gh == nil {

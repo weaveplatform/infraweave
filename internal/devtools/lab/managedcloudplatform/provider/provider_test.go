@@ -69,7 +69,7 @@ func (p *process) Terminate(time.Duration, time.Duration) error {
 	return nil
 }
 
-const secret = "lab-secret-0123456789"
+const secret = "run-secret-0123456789"
 
 func scrubbing() *evidence.Redactor {
 	r := &evidence.Redactor{}

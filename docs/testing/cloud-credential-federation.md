@@ -271,11 +271,15 @@ maintainer approves each run once in the GitHub environment
 - FEDERATION-04a ([#1289](https://github.com/weaveplatform/infraweave/issues/1289)) to
   FEDERATION-04c ([#1291](https://github.com/weaveplatform/infraweave/issues/1291)):
   the capability profile, its dimensions and its relying parties, and the
-  three credential issuing paths on fakes and on clouds.
-- FEDERATION-05 ([#1292](https://github.com/weaveplatform/infraweave/issues/1292)) to
-  FEDERATION-08 ([#1295](https://github.com/weaveplatform/infraweave/issues/1295)):
-  the live runs on `aws`, `azure` and `gcp`, and the delivery proof.
+  three credential issuing paths on fakes and on the process target.
 - FEDERATION-12 ([#1286](https://github.com/weaveplatform/infraweave/issues/1286)):
   a stable server identity the other two clouds trust.
 - FEDERATION-13 ([#1288](https://github.com/weaveplatform/infraweave/issues/1288)):
-  a cloud identity for each worker pool's launchers.
+  the product worker module's `launcher_identity` input, and the launcher
+  identity each attached pool declares in a run on the fake provider.
+- DEPLOY-06 ([#1773](https://github.com/weaveplatform/infraweave/issues/1773)) to DEPLOY-08 ([#1775](https://github.com/weaveplatform/infraweave/issues/1775)): the one-time roots' server and launcher
+  identities built from the product's identity modules, and the grant
+  steps on a cloud deployment.
+- DEPLOY-09 ([#1292](https://github.com/weaveplatform/infraweave/issues/1292)) to
+  DEPLOY-12 ([#1295](https://github.com/weaveplatform/infraweave/issues/1295)):
+  the live runs on `aws`, `azure` and `gcp`, and the delivery proof.

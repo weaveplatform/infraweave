@@ -4,13 +4,13 @@
 // A baseline holds one entry per unit system, unit/<system>, one for the
 // Go acceptance packages, go-acceptance-packages, one per capability
 // profile,
-// capability-profile/<hosting-environment>/<name>, and one per parallel
-// job partition,
-// capability-profile/<hosting-environment>/<capability-profile>/<partition>.
+// capability-profile/<hosting-environment>/<name>, and one per
+// parallel job partition,
+// capability-profile/<hosting-environment>/<capability-profile>/<parallel job partition>.
 // Unit and go-acceptance-packages entries are text profiles from go test
 // -coverprofile, which Go's test cache replays, so a run always produces
-// them; the other entries are the counters of the GOCOVERDIRs a parallel
-// job partition's and a capability profile's run write. A meta file
+// them; the other entries are the counters of the GOCOVERDIRs a
+// parallel job partition's and a capability profile's run write. A meta file
 // describes a whole binary and every entry whose run ran it would hold a
 // copy, so the baseline keeps one copy of each in its meta directory and
 // each covdata entry its counters alone, compacted to one file per binary

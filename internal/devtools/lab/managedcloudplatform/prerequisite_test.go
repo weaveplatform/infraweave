@@ -19,9 +19,9 @@ import (
 
 const (
 	appID        = "918273"
-	organization = "private-lab-organization"
+	organization = "private-organization"
 	parkedURL    = "https://private-parked.example.test/hook"
-	gitlabGroup  = "private/lab-group"
+	gitlabGroup  = "private/run-group"
 	gitlabToken  = "glpat-private-token-value"
 	adminToken   = "ghp_private-admin-token"
 )
@@ -36,7 +36,7 @@ type app struct {
 	patches   int
 }
 
-func (a *app) Identity() string                                  { return "lab-app" }
+func (a *app) Identity() string                                  { return "test-app" }
 func (a *app) Get(context.Context) (githubapp.HookConfig, error) { return a.hook, nil }
 func (a *app) Patch(_ context.Context, c githubapp.HookConfig) error {
 	a.patches++
@@ -69,7 +69,7 @@ func parkedApp(t *testing.T) *app {
 	return &app{hook: parked, found: true, selection: "all"}
 }
 
-// appEnv is the environment of a ready App on the lab organization.
+// appEnv is the environment of a ready App on the GitHub organization.
 func appEnv(t *testing.T) map[string]string {
 	t.Helper()
 	key, err := repofiles.Read(t, "test/lab/githubapp/testdata/synthetic-app-key.pem")
@@ -97,7 +97,7 @@ func check(t *testing.T, a githubapp.AppHooks, env map[string]string) error {
 	return g.Check(t.Context(), func(name string) string { return env[name] })
 }
 
-const appProblem = "the lab GitHub App of the run's hosting environment"
+const appProblem = "the GitHub App of the run's hosting environment"
 
 func TestUnitGitHubAppFailsNamingTheUnsetVariable(t *testing.T) {
 	for _, name := range []string{
@@ -133,7 +133,7 @@ func TestUnitGitHubAppFailsWhenTheAppIsNotInstalled(t *testing.T) {
 	a := parkedApp(t)
 	a.found = false
 	err := check(t, a, appEnv(t))
-	if !errors.Is(err, managedcloudplatform.ErrPrerequisite) || !strings.Contains(err.Error(), appProblem+" is not installed on the lab organization") {
+	if !errors.Is(err, managedcloudplatform.ErrPrerequisite) || !strings.Contains(err.Error(), appProblem+" is not installed on the GitHub organization") {
 		t.Errorf("an App not installed = %v", err)
 	}
 	if len(a.asked) != 1 || a.asked[0] != organization {
@@ -196,7 +196,7 @@ func gitlab(t *testing.T, status int) string {
 		switch {
 		case req.Header.Get("PRIVATE-TOKEN") != gitlabToken:
 			w.WriteHeader(http.StatusUnauthorized)
-		case chi.URLParam(req, "group") != "private%2Flab-group" && req.URL.RawPath != "/api/v4/groups/private%2Flab-group":
+		case chi.URLParam(req, "group") != "private%2Frun-group" && req.URL.RawPath != "/api/v4/groups/private%2Frun-group":
 			w.WriteHeader(http.StatusNotFound)
 		default:
 			w.WriteHeader(status)
@@ -281,7 +281,7 @@ func TestUnitPrerequisiteProblemsCarryNoSecretOrIdentifier(t *testing.T) {
 			t.Error("a broken prerequisite passed")
 			continue
 		}
-		for _, private := range []string{appID, organization, parkedURL, gitlabGroup, "lab-group", gitlabToken, adminToken, key, "BEGIN"} {
+		for _, private := range []string{appID, organization, parkedURL, gitlabGroup, "run-group", gitlabToken, adminToken, key, "BEGIN"} {
 			if strings.Contains(err.Error(), private) {
 				t.Errorf("%q carries %q", err, private)
 			}

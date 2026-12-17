@@ -23,7 +23,7 @@ import (
 // makes, so a sweep must follow next.
 const pageSize = 7
 
-// fake is Bitbucket Cloud's REST API for the lab workspace.
+// fake is Bitbucket Cloud's REST API for the test workspace.
 type fake struct {
 	hostedvcsproviderstest.Store
 	router chi.Router
@@ -36,7 +36,7 @@ type fake struct {
 
 func newFake() *fake {
 	f := &fake{router: chi.NewRouter()}
-	f.router.Get("/repositories/lab", func(w http.ResponseWriter, r *http.Request) {
+	f.router.Get("/repositories/tests", func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.URL.Query().Get("q"), `name ~ "infraweave-lab-"`) {
 			http.Error(w, "unfiltered", http.StatusBadRequest)
 			return
@@ -69,14 +69,14 @@ func newFake() *fake {
 		}
 		_ = json.NewEncoder(w).Encode(out)
 	})
-	f.router.Get("/repositories/lab/{slug}", func(w http.ResponseWriter, r *http.Request) {
+	f.router.Get("/repositories/tests/{slug}", func(w http.ResponseWriter, r *http.Request) {
 		if f.unseen || !f.Has(chi.URLParam(r, "slug")) {
 			http.NotFound(w, r)
 			return
 		}
 		_, _ = w.Write([]byte(`{}`))
 	})
-	f.router.Delete("/repositories/lab/{slug}", func(w http.ResponseWriter, r *http.Request) {
+	f.router.Delete("/repositories/tests/{slug}", func(w http.ResponseWriter, r *http.Request) {
 		if f.unseen || !f.Delete(chi.URLParam(r, "slug")) {
 			http.NotFound(w, r)
 			return
@@ -87,7 +87,7 @@ func newFake() *fake {
 }
 
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if user, password, ok := r.BasicAuth(); !ok || user != "lab@infraweave.invalid" || password != "api-token" {
+	if user, password, ok := r.BasicAuth(); !ok || user != "tests@infraweave.invalid" || password != "api-token" {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -96,8 +96,8 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func env() map[string]string {
 	return map[string]string{
-		bitbucketcloud.EnvWorkspace: "lab", bitbucketcloud.EnvProjectKey: "LAB",
-		bitbucketcloud.EnvEmail: "lab@infraweave.invalid", bitbucketcloud.EnvAPIToken: "api-token",
+		bitbucketcloud.EnvWorkspace: "tests", bitbucketcloud.EnvProjectKey: "TESTS",
+		bitbucketcloud.EnvEmail: "tests@infraweave.invalid", bitbucketcloud.EnvAPIToken: "api-token",
 	}
 }
 
@@ -116,7 +116,7 @@ func TestUnitBitbucketCloudSendsItsCredentialsToItsAPIAlone(t *testing.T) {
 	for i := range 2 * pageSize {
 		f.Create(hostedvcsproviders.RepositoryPrefix + strconv.FormatInt(time.Now().Add(-48*time.Hour).Unix(), 10) + "-" + strconv.Itoa(i))
 	}
-	f.next = "https://elsewhere.example.test/repositories/lab?page=2"
+	f.next = "https://elsewhere.example.test/repositories/tests?page=2"
 	e := env()
 	h := hostedvcsproviders.Host{Getenv: func(k string) string { return e[k] }, Client: server.Client(), Now: time.Now}
 	if _, err := (bitbucketcloud.Provider{API: server.URL}).Sweep(t.Context(), h); !errors.Is(err, hostedvcsproviders.ErrAPI) {
@@ -127,8 +127,8 @@ func TestUnitBitbucketCloudSendsItsCredentialsToItsAPIAlone(t *testing.T) {
 func TestUnitBitbucketCloudTestsSignInWithTheAPIToken(t *testing.T) {
 	e := env()
 	h := hostedvcsproviders.Host{Getenv: func(k string) string { return e[k] }}
-	got, err := bitbucketcloud.Provider{}.TestEnv(h, map[string]string{"namespace": "lab", "repository": "a", "other": "b"})
-	if err != nil || got[hostedvcsproviders.EnvTestUser] != "lab@infraweave.invalid" || got[hostedvcsproviders.EnvTestToken] != "api-token" {
+	got, err := bitbucketcloud.Provider{}.TestEnv(h, map[string]string{"namespace": "tests", "repository": "a", "other": "b"})
+	if err != nil || got[hostedvcsproviders.EnvTestUser] != "tests@infraweave.invalid" || got[hostedvcsproviders.EnvTestToken] != "api-token" {
 		t.Errorf("TestEnv = %v, %v", got, err)
 	}
 	if err := (bitbucketcloud.Provider{}).Check(t.Context(), h); err != nil {

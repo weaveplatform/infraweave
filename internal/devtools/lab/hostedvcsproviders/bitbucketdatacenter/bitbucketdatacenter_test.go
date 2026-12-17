@@ -19,7 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/hostedvcsproviderstest"
 )
 
-// fake is the Bitbucket Data Center container's API for the lab project.
+// fake is the Bitbucket Data Center container's API for the root's project.
 type fake struct {
 	hostedvcsproviderstest.Store
 	router chi.Router
@@ -68,7 +68,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func TestUnitBitbucketDCPassesTheProviderContract(t *testing.T) {
 	hostedvcsproviderstest.Run(t, hostedvcsproviderstest.Contract{
 		New: func(api string) hostedvcsproviders.Provider {
-			return bitbucketdatacenter.Provider{Host: api, Image: "atlassian/bitbucket:lab"}
+			return bitbucketdatacenter.Provider{Host: api, Image: "atlassian/bitbucket:pinned"}
 		},
 		API: func() hostedvcsproviderstest.API { return newFake() },
 		Env: func(string) map[string]string { return map[string]string{bitbucketdatacenter.EnvLicense: "licence"} },
@@ -130,7 +130,7 @@ func TestUnitBitbucketDCKeepsItsLicenceAndPasswordsOutOfTheArguments(t *testing.
 	if !strings.Contains(args, "SERVER_SSL_KEY_STORE_TYPE=PKCS12") {
 		t.Errorf("docker run %s", args)
 	}
-	got, err := p.TestEnv(h, map[string]string{"namespace": "LAB", "repository": "a", "other": "b", "host": server.URL, "user": "x", "token": "y"})
+	got, err := p.TestEnv(h, map[string]string{"namespace": "PROJECT", "repository": "a", "other": "b", "host": server.URL, "user": "x", "token": "y"})
 	if err != nil || got[hostedvcsproviders.EnvTestHost] != server.URL {
 		t.Errorf("TestEnv = %v, %v", got, err)
 	}

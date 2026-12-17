@@ -3,7 +3,9 @@
 // area's steps share, on the process target, and refuses a deployment
 // manifest; E2EFeatures borrows the deployment an infraweave-lab run's
 // manifest names and runs them on the Target its suite file names
-// (LabTarget), failing rather than skipping without one; RunFeatures runs
+// (LabTarget), failing rather than skipping without one; RunFeatures, once it borrows a
+// manifest, writes the test binary's FIPS 140-3 mode and module
+// (TestBinaryFIPS) to the evidence directory; RunFeatures runs
 // them against any Target. Process starts the
 // build's infraweave on each scenario's database and seeds its tenants
 // there; a Deployed target gives every server step one server at its
@@ -11,7 +13,8 @@
 // a scenario creates ({prefix}, beside the space it creates in, {space}:
 // the run space the manifest names or the account's top space, and each
 // tenant's key ID {<tenant>.key}), deletes what the scenario created
-// through the API and reads each back as not found. Steps registered with
+// through the API, with the home key's token or, where that finds nothing,
+// the creating tenant's, and reads each back as not found. Steps registered with
 // ProcessOnly need the process target; on a deployed target the run
 // refuses a selected scenario using one, naming the step, before any
 // scenario starts, and the World refuses the database, a server's

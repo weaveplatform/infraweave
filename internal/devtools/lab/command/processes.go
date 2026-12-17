@@ -5,7 +5,7 @@ import (
 	"sync"
 )
 
-// Processes is the set of commands a suite run owns: a Runner that tracks
+// Processes is the set of commands a capability profile run owns: a Runner that tracks
 // each command it starts until it is done, so an interruption terminates
 // them together before cleanup runs destroy against the same state.
 type Processes struct {

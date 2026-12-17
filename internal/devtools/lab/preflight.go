@@ -30,15 +30,15 @@ func newPreflight(t tools) *cobra.Command {
 			"committed versions.tf and .terraform.lock.hcl, the pinned Terraform, every cloud\n" +
 			"provider's tools, each worker pool cloud's inputs, credentials, vCPU quota and\n" +
 			"cluster, the environment's bounds against the pools, the declared vCPUs and\n" +
-			"--job-timeout-minutes, the release pins, the run state store, the lab zone, and what the run\n" +
-			"needs outside the clouds: the lab GitHub App of the hosting environment, installed\n" +
+			"--job-timeout-minutes, the release pins, the run state store, the DNS zone, and what the run\n" +
+			"needs outside the clouds: the test GitHub App of the hosting environment, installed\n" +
 			"for every repository with its webhook parked, and the gitlab.com token where a\n" +
 			"selected capability profile uses it. It reports every problem at once and never\n" +
 			"skips a cloud, writes review.json, redacted, to a new or empty --directory and\n" +
 			"prints it, and exits non-zero on any problem. It mints an owner for the derived\n" +
 			"names and prints it; a later run mints its own.\n\n" +
 			"preflight applies nothing and parks no webhook.",
-		Example: "  infraweave-lab preflight --hosting-environment aws --directory /tmp/lab-review \\\n" +
+		Example: "  infraweave-lab preflight --hosting-environment aws --directory /tmp/infraweave-lab-review \\\n" +
 			"    --cloud-inputs aws=/secure/aws.json,azure=/secure/azure.json,gcp=/secure/gcp.json \\\n" +
 			"    --worker-artifacts /tmp/worker-artifacts.json \\\n" +
 			"    --server-image ghcr.io/weaveplatform/infraweave@sha256:<digest>",

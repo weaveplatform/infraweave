@@ -44,7 +44,7 @@ const (
 // profile's entry.
 const CoverArtifactPrefix = "cover-"
 
-// The worker controller Pods and how the lab reaches their coverage: the
+// The worker controller Pods and how infraweave-lab reaches their coverage: the
 // chart's component label, the sidecar that holds the coverage volume,
 // and the archive command run in it.
 const (
@@ -94,30 +94,40 @@ func (p *Platform) coverageWired(ctx context.Context, hostingEnvironment string)
 	return ""
 }
 
-// variableDeclaration matches a root's declaration of CoverageVariable.
-var variableDeclaration = regexp.MustCompile(`(?m)^\s*variable\s+"` + CoverageVariable + `"\s*\{`)
-
 // withCoverage sets CoverageVariable in v for a coverage run when the
 // root, relative to the repository, declares it in one of its .tf files.
 func (p *Platform) withCoverage(v map[string]any, root string) error {
 	if !p.Settings.Coverage {
 		return nil
 	}
+	declared, err := p.declares(root, CoverageVariable)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrCoverage, err)
+	}
+	if declared {
+		v[CoverageVariable] = true
+	}
+	return nil
+}
+
+// declares reports whether the root, relative to the repository, declares
+// the variable name in one of its .tf files.
+func (p *Platform) declares(root, name string) (bool, error) {
 	files, err := filepath.Glob(filepath.Join(p.Root, filepath.FromSlash(root), "*.tf"))
 	if err != nil {
-		return fmt.Errorf("%w: %s: %w", ErrCoverage, root, err)
+		return false, fmt.Errorf("%s: %w", root, err)
 	}
+	declaration := regexp.MustCompile(`(?m)^\s*variable\s+"` + regexp.QuoteMeta(name) + `"\s*\{`)
 	for _, f := range files {
 		raw, err := os.ReadFile(f) //nolint:gosec // a committed root's own file
 		if err != nil {
-			return fmt.Errorf("%w: %w", ErrCoverage, err)
+			return false, err //nolint:wrapcheck // the path names the file
 		}
-		if variableDeclaration.Match(raw) {
-			v[CoverageVariable] = true
-			return nil
+		if declaration.Match(raw) {
+			return true, nil
 		}
 	}
-	return nil
+	return false, nil
 }
 
 // hostingDeployment is the hosting deployment of j as its cloud's
@@ -206,7 +216,7 @@ func (p *Platform) workerCoverage(ctx context.Context, workers deployment.Worker
 	return nil
 }
 
-// How long the lab waits for an archived controller: archive itself, the
+// How long infraweave-lab waits for an archived controller: archive itself, the
 // kubelet's restart of the controller, seen by polling its restart count
 // every restartPoll, and the Deployment's Available condition.
 const (

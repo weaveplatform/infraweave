@@ -301,11 +301,14 @@ func newFixture(t *testing.T) *fixture {
 			return record, errFake
 		}
 		for name, file := range onboard.KeyFiles(dir) {
+			if name == onboard.BusinessAdmin {
+				continue // onboarding mints it only for a private-workers grant
+			}
 			if err := os.WriteFile(file, []byte(`{"id":"`+name+`","secret":"s"}`), 0o600); err != nil {
 				return record, err
 			}
 		}
-		record.Status, record.RootSpaceID, record.RunSpaceID = onboard.StatusOnboarded, "lab", owner+"-01JSPACE"
+		record.Status, record.RootSpaceID, record.RunSpaceID = onboard.StatusOnboarded, "root", owner+"-01JSPACE"
 		return record, j(record)
 	}
 	f.s.offboard = func(_ context.Context, _ onboard.Config, record onboard.Record) (onboard.Offboarded, error) {

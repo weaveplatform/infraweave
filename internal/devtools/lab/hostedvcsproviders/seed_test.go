@@ -22,7 +22,7 @@ func bareRepository(t *testing.T) (string, func(args ...string) string) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Fatalf("the seed's test pushes with git: %v", err)
 	}
-	bare := filepath.Join(t.TempDir(), "lab.git")
+	bare := filepath.Join(t.TempDir(), "seed.git")
 	git := func(args ...string) string {
 		t.Helper()
 		out, err := exec.CommandContext(t.Context(), "git", args...).CombinedOutput()
@@ -94,7 +94,7 @@ func TestUnitSeedReadsNoUserOrSystemConfiguration(t *testing.T) {
 	checkHistory(t, git)
 
 	cmds := hostedvcsproviderstest.NewCommands(t, nil, &hostedvcsproviderstest.Events{}, false)
-	settings := hostedvcsproviders.SeedSettings{URL: "https://git.example/lab.git"}
+	settings := hostedvcsproviders.SeedSettings{URL: "https://git.example/seed.git"}
 	if err := hostedvcsproviders.Seed(t.Context(), cmds, "git", []string{"GIT_CONFIG_GLOBAL=" + global}, nil, settings); err != nil {
 		t.Fatal(err)
 	}
@@ -135,9 +135,9 @@ func TestUnitSeedSetsTheCredentialHelperOnlyWithAToken(t *testing.T) {
 		settings hostedvcsproviders.SeedSettings
 		user     string
 	}{
-		"no token":   {settings: hostedvcsproviders.SeedSettings{URL: "https://git.example/lab.git", User: "lab"}},
-		"token":      {settings: hostedvcsproviders.SeedSettings{URL: "https://git.example/lab.git", Token: "the-token"}, user: "git"},
-		"user token": {settings: hostedvcsproviders.SeedSettings{URL: "https://git.example/lab.git", User: "lab", Token: "the-token"}, user: "lab"},
+		"no token":   {settings: hostedvcsproviders.SeedSettings{URL: "https://git.example/seed.git", User: "seeder"}},
+		"token":      {settings: hostedvcsproviders.SeedSettings{URL: "https://git.example/seed.git", Token: "the-token"}, user: "git"},
+		"user token": {settings: hostedvcsproviders.SeedSettings{URL: "https://git.example/seed.git", User: "seeder", Token: "the-token"}, user: "seeder"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cmds := hostedvcsproviderstest.NewCommands(t, nil, &hostedvcsproviderstest.Events{}, false)
@@ -174,7 +174,7 @@ func TestUnitSeedSetsTheCredentialHelperOnlyWithAToken(t *testing.T) {
 // repository's first branch as its default takes main.
 func TestUnitSeedPushesMainBeforeDevAndTheTag(t *testing.T) {
 	cmds := hostedvcsproviderstest.NewCommands(t, nil, &hostedvcsproviderstest.Events{}, false)
-	url := "https://git.example/lab.git"
+	url := "https://git.example/seed.git"
 	if err := hostedvcsproviders.Seed(t.Context(), cmds, "git", nil, nil, hostedvcsproviders.SeedSettings{URL: url}); err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestUnitSeedFailsNamingTheGitCommand(t *testing.T) {
 	} {
 		cmds := hostedvcsproviderstest.NewCommands(t, nil, &hostedvcsproviderstest.Events{}, false)
 		cmds.Fail[verb] = 128
-		url := "https://user@git.example/lab.git"
+		url := "https://user@git.example/seed.git"
 		err := hostedvcsproviders.Seed(t.Context(), cmds, "git", nil, nil, hostedvcsproviders.SeedSettings{URL: url})
 		if !errors.Is(err, command.ErrExit) || !strings.HasPrefix(err.Error(), want) || strings.Contains(err.Error(), url) {
 			t.Errorf("a failing %s = %v, want %q…", verb, err, want)

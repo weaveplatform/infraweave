@@ -220,6 +220,16 @@ variable "coverage" {
   default     = false
 }
 
+variable "fips140" {
+  description = "The controller's FIPS 140-3 mode, the chart's controller.fips140: on or only. Null keeps the chart's default, on."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.fips140 == null || contains(["on", "only"], coalesce(var.fips140, "on"))
+    error_message = "fips140 is null, on or only."
+  }
+}
+
 variable "timeouts" {
   description = "How long the install may wait for the controller to be ready."
   type = object({

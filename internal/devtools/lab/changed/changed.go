@@ -68,6 +68,12 @@ type Settings struct {
 	// ParallelJobPartitions are parallel job partitions: a change counts
 	// when the plan from the last pass selects one of them, or everything.
 	ParallelJobPartitions []string `mapstructure:"parallel-job-partitions"`
+	// StatusContext is a commit status context, such as
+	// cloud/aws/object-storage-drivers, whose newest success on Branch is the
+	// last pass in place of a workflow run of Job. It excludes Workflow, Job
+	// and Inputs: a status belongs to a commit, not a run, so no run's
+	// artifacts exist for an inputs file to be compared with.
+	StatusContext string `mapstructure:"status-context"`
 	// Inputs is a file of the job's inputs from outside the repository,
 	// such as the release indexes it reads; it counts when it differs from
 	// the file the last pass uploaded as inputs-<job>.
@@ -137,7 +143,11 @@ func (s Settings) derived() bool { return s.HostingEnvironment != "" || s.Capabi
 // check holds s to naming a workflow, a job and something the job covers:
 // a capability profile, whose inputs are derived, or hand-listed ones.
 func (s Settings) check() error {
-	if s.Workflow == "" || s.Job == "" {
+	if s.StatusContext != "" {
+		if s.Workflow != "" || s.Job != "" || s.Inputs != "" {
+			return fmt.Errorf("%w: --status-context takes the last pass from a commit status; --workflow, --job and --inputs name a workflow run's", ErrSettings)
+		}
+	} else if s.Workflow == "" || s.Job == "" {
 		return fmt.Errorf("%w: --workflow and --job are required", ErrSettings)
 	}
 	if s.derived() {
@@ -152,7 +162,7 @@ func (s Settings) check() error {
 	}
 	if len(s.Packages) == 0 && len(s.Paths) == 0 && len(s.ParallelJobPartitions) == 0 && s.Inputs == "" {
 		return fmt.Errorf("%w: name what %s covers with --hosting-environment and --capability-profile, or with --packages, --paths, --parallel-job-partitions or --inputs",
-			ErrSettings, s.Job)
+			ErrSettings, s.name())
 	}
 	for _, p := range s.Paths {
 		if _, err := path.Match(strings.TrimSuffix(p, "/"), ""); err != nil || p == "" || path.IsAbs(p) {
@@ -169,9 +179,18 @@ func Run(ctx context.Context, s Settings, t Tools) (Decision, error) {
 	if err := s.check(); err != nil {
 		return Decision{}, err
 	}
-	pass, err := LastPass(ctx, t.GH, s.Workflow, s.Job, t.RunID)
+	var pass *Pass
+	var err error
+	if s.StatusContext != "" {
+		pass, err = LastPassByStatus(ctx, t.GH, s.StatusContext)
+	} else {
+		pass, err = LastPass(ctx, t.GH, s.Workflow, s.Job, t.RunID)
+	}
 	if err != nil {
 		return Decision{Run: true, Reasons: []string{"its last pass could not be found: " + err.Error()}}, nil
+	}
+	if pass == nil && s.StatusContext != "" {
+		return Decision{Run: true, Reasons: []string{fmt.Sprintf("none of the newest %d commits of %s has status %s in state success", StatusWindow, Branch, s.StatusContext)}}, nil
 	}
 	if pass == nil {
 		return Decision{Run: true, Reasons: []string{fmt.Sprintf("none of the newest %d completed runs of %s on %s passed it", Window, s.Workflow, Branch)}}, nil

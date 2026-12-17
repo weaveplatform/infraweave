@@ -64,12 +64,12 @@ type Settings struct {
 func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "tls",
-		Short: "Issue the lab's TLS fixture",
-		Long: "tls issues the TLS fixture a lab deployment's Gitea serves: a CA and a server\n" +
+		Short: "Issue a local deployment's TLS fixture",
+		Long: "tls issues the TLS fixture a local deployment's Gitea serves: a CA and a server\n" +
 			"certificate it signs for localhost, 127.0.0.1 and ::1, with FIPS-compatible keys.\n" +
 			"The local-docker-services infrastructure issues its own during up; tls issue writes one for\n" +
 			"a deployment made another way.",
-		Example: "  infraweave-lab tls issue --directory /tmp/lab-pki",
+		Example: "  infraweave-lab tls issue --directory /tmp/infraweave-lab-pki",
 		Args:    cobra.NoArgs,
 		RunE:    func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
@@ -79,7 +79,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 		Long: "issue creates --directory, readable by its owner alone, and writes " + CA + ",\n" +
 			Certificate + " and " + Key + " in it. It refuses an existing directory, so a fixture\n" +
 			"is never replaced.",
-		Example: "  infraweave-lab tls issue --directory /tmp/lab-pki",
+		Example: "  infraweave-lab tls issue --directory /tmp/infraweave-lab-pki",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)

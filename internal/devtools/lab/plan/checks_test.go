@@ -62,7 +62,7 @@ func TestUnitPlanSelectsTheGeneratedCheck(t *testing.T) {
 }
 
 // The cloud controls run for a change to the managed cloud platform's
-// code, the lab tool's command package, a cloud hosting environment's
+// code, infraweave-lab's command package, a cloud hosting environment's
 // files or a root the controls apply, and for nothing else: not for every
 // Go change, nor for a local-machine capability profile.
 func TestUnitPlanSelectsTheCloudControls(t *testing.T) {
@@ -72,7 +72,7 @@ func TestUnitPlanSelectsTheCloudControls(t *testing.T) {
 			"internal/devtools/lab/managedcloudplatform/stages/x.go", "package stages\n", true,
 			"changed internal/devtools/lab/managedcloudplatform/stages/x.go, a source of package example.com/fixture/internal/devtools/lab/managedcloudplatform/stages",
 		},
-		"a source of the lab tool's command package": {
+		"a source of infraweave-lab's command package": {
 			"internal/devtools/lab/run.go", "package lab\n", true,
 			"changed internal/devtools/lab/run.go, a source of package example.com/fixture/internal/devtools/lab",
 		},

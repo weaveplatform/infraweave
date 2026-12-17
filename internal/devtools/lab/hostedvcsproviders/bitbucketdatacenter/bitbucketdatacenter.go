@@ -51,7 +51,7 @@ const (
 var ErrStart = errors.New("bitbucket Data Center did not start")
 
 // Provider is Bitbucket Data Center in a container the run starts with
-// the lab's licence. It serves Host under a certificate the run issues,
+// the licence EnvLicense holds. It serves Host under a certificate the run issues,
 // with a system administrator whose password the run makes, and its hooks
 // reach the run over the Docker bridge. It is the one provider without a
 // hosted service, so vcs-provider-integration lists it as optional.
@@ -262,7 +262,7 @@ func (Provider) TestEnv(_ hostedvcsproviders.Host, outputs map[string]string) (m
 // Sweep sweeps nothing: the container lives for one run.
 func (Provider) Sweep(context.Context, hostedvcsproviders.Host) ([]string, error) { return nil, nil }
 
-// Remaining reads back the run's repositories in the lab project; their
+// Remaining reads back the run's repositories in the root's project; their
 // hooks go with them.
 func (p Provider) Remaining(ctx context.Context, h hostedvcsproviders.Host, r hostedvcsproviders.Readback) (hostedvcsproviders.Remaining, error) {
 	s, err := readSecrets(h)

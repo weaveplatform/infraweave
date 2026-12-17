@@ -38,7 +38,7 @@ const (
 )
 
 // omnibus configures the container: the run's certificate, and the
-// services the lab never calls off, which shortens the start.
+// services a run never calls turned off, which shortens the start.
 const omnibus = `external_url '` + Host + `'
 letsencrypt['enable'] = false
 nginx['ssl_certificate'] = '/lab-ssl/cert.pem'
@@ -237,7 +237,7 @@ func (p Provider) TestEnv(h hostedvcsproviders.Host, outputs map[string]string) 
 // Sweep sweeps nothing: the container lives for one run.
 func (Provider) Sweep(context.Context, hostedvcsproviders.Host) ([]string, error) { return nil, nil }
 
-// Remaining reads back the run's projects in the lab group; their hooks
+// Remaining reads back the run's projects in the root's group; their hooks
 // go with them.
 func (p Provider) Remaining(ctx context.Context, h hostedvcsproviders.Host, r hostedvcsproviders.Readback) (hostedvcsproviders.Remaining, error) {
 	t, err := token(h)

@@ -182,7 +182,7 @@ resource "helm_release" "workers" {
       resources      = var.resources.controller
       cacheSizeLimit = var.resources.storage.controller_cache
       nodeSelector   = local.node_selector
-    }, local.launcher_controller)
+    }, local.launcher_controller, var.fips140 == null ? {} : { fips140 = var.fips140 })
     bootstrapImage = { repository = local.bootstrap[0], digest = local.bootstrap[1] }
     coverage       = { enabled = var.coverage }
     managementCredentialsRef = var.management_credentials_ref == null ? null : {

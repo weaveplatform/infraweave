@@ -39,7 +39,7 @@ const (
 	fixtureRoot = "fixture/aws"
 	fixtureEnv  = "fixture-cloud"
 	stateBucket = "iw-lab-fixture-state"
-	// secondStateBucket is a second lab's state bucket.
+	// secondStateBucket is the state bucket of a fork's test infrastructure.
 	secondStateBucket = "iw-lab-second-state"
 	terraformBin      = "terraform"
 )

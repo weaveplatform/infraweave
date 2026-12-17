@@ -22,7 +22,9 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			"input of the main-module packages --packages and their tests depend on, or makes\n" +
 			"the plan from the last pass select one of --parallel-job-partitions,\n" +
 			"or when the --inputs file differs from the inputs-<job> artifact the last pass\n" +
-			"uploaded.\n\n" +
+			"uploaded. With --status-context the last pass is instead the newest of main's newest " + strconv.Itoa(StatusWindow) + "\n" +
+			"commits whose combined commit status has that context in state success, which is\n" +
+			"how a capability profile that shares its job with others is told apart.\n\n" +
 			"Whatever it cannot establish counts as a change, so the job runs: no pass, or a\n" +
 			"gh, git or go list failure. It prints its decision as one Markdown line, for the\n" +
 			"job summary, and appends run=<true|false> and last-pass=<commit> to --output. It\n" +
@@ -47,7 +49,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			if err != nil {
 				return err
 			}
-			if err := Write(cmd.OutOrStdout(), s.Job, d); err != nil {
+			if err := Write(cmd.OutOrStdout(), s.name(), d); err != nil {
 				return err
 			}
 			if s.Output == "" {
@@ -65,6 +67,14 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		"as does a job whose name holds it as one of its \" · \"-separated parts, such as postgres=next.\n"+
 		"Default: none; required.\n"+
 		"When: always.")
+	cmd.Flags().String("status-context", "", "Commit status context whose newest success on main is the last pass.\n"+
+		"Values: a context, such as cloud/aws/object-storage-drivers; the last pass is the\n"+
+		"newest of main's newest "+strconv.Itoa(StatusWindow)+" commits whose combined status has it in state\n"+
+		"success. No such commit counts as a change.\n"+
+		"Default: none.\n"+
+		"When: for a capability profile of a cloud hosting environment, which one job runs\n"+
+		"beside others, so no workflow job names its pass; it is refused beside --workflow,\n"+
+		"--job and --inputs.")
 	cmd.Flags().String("hosting-environment", "", "Hosting environment of the capability profile whose inputs the job covers.\n"+
 		"Values: local-machine, aws, azure or gcp.\n"+
 		"Default: none.\n"+

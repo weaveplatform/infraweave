@@ -28,7 +28,7 @@ func (e *NamespaceError) Error() string { return e.message }
 // Is makes a NamespaceError ErrNamespaceRemains.
 func (e *NamespaceError) Is(target error) bool { return target == ErrNamespaceRemains }
 
-// NamespaceDeletion is the namespace a suite's setup created and the bound
+// NamespaceDeletion is the namespace a run's setup created and the bound
 // on its deletion.
 type NamespaceDeletion struct {
 	// Where names the cluster in the lines and the error, such as a cloud.

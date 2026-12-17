@@ -118,7 +118,7 @@ func Run(t *testing.T, s Subject) {
 func names(t *testing.T, s Subject) {
 	id := s.Provider.ID()
 	if id == "" || id != strings.ToLower(id) || strings.ContainsFunc(id, unicode.IsSpace) {
-		t.Errorf("ID = %q, want a non-empty lower-case word", id)
+		t.Errorf("ID = %q, want a non-empty lowercase word", id)
 	}
 	if s.Provider.TerraformName() == "" {
 		t.Error("TerraformName is empty")
@@ -294,7 +294,7 @@ func refresh(t *testing.T, s Subject, e *errs) {
 
 // 11. Environment never drops PATH and HOME.
 func environment(t *testing.T, s Subject) {
-	base := []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=/home/lab", "LANG=C.UTF-8"}
+	base := []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=/home/user", "LANG=C.UTF-8"}
 	got := s.Provider.Environment(slices.Clone(base))
 	for _, kv := range base[:2] {
 		if !slices.Contains(got, kv) {
@@ -329,7 +329,7 @@ func RunReaper(t *testing.T, s Subject) {
 	if !ok {
 		t.Fatalf("%T is not a provider.Reaper", s.Provider)
 	}
-	t.Run("lab resources", func(t *testing.T) {
+	t.Run("every owner's resources", func(t *testing.T) {
 		s.Arrange(t, OwnedSome)
 		got, err := r.LabResources(t.Context(), s.Identifiers)
 		if err != nil {

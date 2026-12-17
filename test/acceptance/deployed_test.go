@@ -68,7 +68,7 @@ func TestUnitProcessOnlyStepsIncludeTheOperatorKeyAndTheDatabase(t *testing.T) {
 	}
 	for _, generic := range []string{
 		`^two infraweave servers, A and B, on one database$`,
-		`^the (accountAdmin|noRole|otherAccount|otherOrg) key is exchanged through ([AB]) for token "(\w+)"$`,
+		`^the (accountAdmin|noRole|otherAccount|otherOrg|businessAdmin) key is exchanged through ([AB]) for token "(\w+)"$`,
 	} {
 		if slices.Contains(steps, generic) {
 			t.Errorf("%s is process-only", generic)
@@ -179,5 +179,72 @@ func TestUnitEveryHostedProviderScenarioIsDeployedOrNamedProcessOnly(t *testing.
 	}
 	if targets[deployedTag] == 0 || targets[processOnlyTag] == 0 {
 		t.Errorf("the hosted-provider scenarios by target are %v; want some of each", targets)
+	}
+}
+
+// crossCloudFeature is the feature file of the cross-cloud-workers
+// capability profile.
+const crossCloudFeature = "features/workers/cross_cloud_workers.feature"
+
+// workerPoolCloudTag begins the tag naming the worker pool cloud a
+// cross-cloud scenario attaches pools on.
+const workerPoolCloudTag = "@worker-pool-cloud:"
+
+func TestUnitCrossCloudWorkersFeatureUsesNoProcessOnlyStep(t *testing.T) {
+	uses, err := harness.ProcessOnlyUses([]string{crossCloudFeature}, "", areas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range uses {
+		t.Error(u)
+	}
+	undefined, err := harness.UndefinedSteps([]string{crossCloudFeature}, areas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range undefined {
+		t.Errorf("%s: scenario %q uses the step %q, which no step definition matches", u.Feature, u.Scenario, u.Step)
+	}
+	probe := filepath.Join(t.TempDir(), "probe.feature")
+	if err := os.WriteFile(probe, []byte("Feature: probe\n  Scenario: one\n    Given it answers 200\n    And no step reads this\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if undefined, err := harness.UndefinedSteps([]string{probe}, areas); err != nil || len(undefined) != 1 || undefined[0].Step != "no step reads this" {
+		t.Errorf("the census of a feature with one undefined step = %v, %v", undefined, err)
+	}
+}
+
+func TestUnitEveryCrossCloudScenarioNamesItsWorkerPoolCloud(t *testing.T) {
+	features, err := godog.TestSuite{Options: &godog.Options{Paths: []string{crossCloudFeature}}}.RetrieveFeatures()
+	if err != nil || len(features) != 1 {
+		t.Fatalf("%s: %d features, %v", crossCloudFeature, len(features), err)
+	}
+	poolAPI := []string{
+		"The worker API creates and removes a pool under the control plane",
+		"The worker API denies pool creation to a space reader under the control plane",
+		"The worker API refuses a malformed pool certificate request under the control plane",
+	}
+	clouds := map[string]int{}
+	for _, p := range features[0].Pickles {
+		var named []string
+		for _, tag := range p.Tags {
+			if cloud, ok := strings.CutPrefix(tag.Name, workerPoolCloudTag); ok {
+				named = append(named, cloud)
+			}
+		}
+		switch {
+		case slices.Contains(poolAPI, p.Name) && len(named) != 0:
+			t.Errorf("%q, a pool API scenario, names the worker pool clouds %v", p.Name, named)
+		case slices.Contains(poolAPI, p.Name):
+		case len(named) != 1 || !slices.Contains([]string{"aws", "azure", "gcp", "all"}, named[0]):
+			t.Errorf("%q names the worker pool clouds %v; want exactly one of aws, azure, gcp and all", p.Name, named)
+		default:
+			clouds[named[0]]++
+		}
+	}
+	for _, cloud := range []string{"aws", "azure", "gcp", "all"} {
+		if clouds[cloud] == 0 {
+			t.Errorf("no scenario names the worker pool cloud %s; by cloud %v", cloud, clouds)
+		}
 	}
 }

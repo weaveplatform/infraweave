@@ -5,14 +5,14 @@
 // describe, and an owner's resources are Cloud Asset Inventory's answer to
 // a search on the owner label.
 //
-// Google cannot label networks, subnetworks, routers, node pools, workload
+// Google Cloud cannot label networks, subnetworks, routers, node pools, workload
 // identity pools or service accounts, so an owner search never lists them; Present describes each by its ID, and
 // UnlabelledKinds names those kinds so a readback checks them without
 // naming a cloud. Cloud KMS keeps the record of a destroyed key for good,
 // so a key or key ring the search lists is dropped.
 //
 // The provider is also a provider.Reaper: LabResources lists every labelled
-// resource whatever its owner, then attributes the kinds Google cannot label
+// resource whatever its owner, then attributes the kinds Google Cloud cannot label
 // through names and marks derived from an owner a label names, DeletionOrder
 // names the kinds Delete removes, and Delete removes one after checking its ID
 // against the project, its kind and the owner. A network named for a cluster
@@ -29,7 +29,7 @@
 //
 // kubectl reaches the cluster through gke-gcloud-auth-plugin, which
 // mints a token from the caller's credentials on each connection. In a job
-// the credential file google-github-actions/auth writes names GitHub's
+// the credential file Google Cloud's GitHub Actions auth action writes names GitHub's
 // token endpoint as its credential source, so gcloud, the plugin and
 // Terraform's provider renew their own tokens: Refresh does nothing and
 // Environment returns its input.
@@ -42,7 +42,8 @@
 // kept, which each instance's coverage sidecar uploads under
 // provider.CoveragePrefix within Cloud Run's ten-second shutdown.
 // FetchCoverage downloads and deletes those objects. The service and the
-// bucket come from the deployment's platform output.
+// bucket come from the deployment's platform output. ServerLog reads the
+// service's start lines with gcloud logging read.
 //
 // # Input and output
 //

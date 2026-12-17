@@ -1,8 +1,8 @@
-// Package lab is infraweave-lab, the developer command that reads the lab's
-// capability profiles and runs them. Its capability profiles and the
-// acceptance partitions come from test/lab/capabilityprofile, the
-// definition the acceptance harness places scenarios by, so the two never
-// disagree.
+// Package lab is infraweave-lab, the developer command that reads the
+// capability profiles under test/lab and runs them. Its capability profiles
+// and their parallel job partitions come from test/lab/capabilityprofile,
+// the definition the acceptance harness places gherkin feature scenarios
+// by, so the two never disagree.
 //
 // The commands:
 //   - capability-profile list prints every capability profile, or one
@@ -15,8 +15,8 @@
 //     files as compact JSON, the only source of a workflow's matrices:
 //     matrix parallel-job-partitions (plan.ParallelJobPartitionMatrix,
 //     which the plan's github-output format shares) every pull request
-//     partition as a shard naming its capability profile and parallel job
-//     partition, with the go-acceptance-packages shard first under --fips,
+//     parallel job partition as a shard naming its capability profile and
+//     parallel job partition, with the go-acceptance-packages shard first under --fips,
 //     and only the parallel job partitions a plan names under --plan, each
 //     run whole; matrix capability-profiles
 //     (plan.CapabilityProfileMatrix) the capability profiles of one run
@@ -31,7 +31,7 @@
 //     <capability-profile> runs a capability profile on its provisioned test
 //     infrastructure, or on --provisioned-test-infrastructure, and is what make accept and make accept-go-packages
 //     call: a capability profile on local-testcontainers through
-//     TestAccFeatures, narrowed to one pull request partition by
+//     TestAccFeatures, narrowed to one pull request parallel job partition by
 //     --parallel-job-partition, any other through TestE2EFeatures against
 //     its infrastructure's deployment, and go-acceptance-packages, which runs
 //     go-packages, over every package on Go's test cache; --plan keeps
@@ -50,8 +50,8 @@
 //   - misses --results <directory> --base-results <directory> --base
 //     <commit> compares a pull request's failed features with their rerun
 //     on its base, a feature that fails on both being a confirmed
-//     selection miss, with the capability profile, parallel job
-//     partition and FIPS mode that ran it, and misses rerun lists the reruns the base needs (the subpackage
+//     selection miss, with the capability profile, parallel job partition
+//     and FIPS mode that ran it, and misses rerun lists the reruns the base needs (the subpackage
 //     misses);
 //   - up --hosting-environment <hosting-environment> --capability-profile
 //     <capability-profile> provisions its infrastructure, or
@@ -63,7 +63,7 @@
 //     without provisioning or destroying anything: readiness, Terraform
 //     state ownership and the owner-labelled resources, failing naming
 //     the first that fails, and, for a deployment with a cluster, the
-//     cluster control the acceptance suite attaches with; down and verify
+//     cluster control the acceptance harness attaches with; down and verify
 //     use the infrastructure the manifest names as having deployed it;
 //   - controls prints its help; controls kubernetes provisions two
 //     owners' deployments of kubernetes-worker-execution on local-k3s-cluster
@@ -73,19 +73,19 @@
 //   - progress <directory> prints the acceptance progress traces under the
 //     directory every 30 seconds, or --once (the subpackage trace).
 //   - tunnel install, run, url and stop install, run, read and stop the
-//     VCS lab's quick tunnel (the subpackage tunnel); url waits up to
+//     hosted VCS provider's quick tunnel (the subpackage tunnel); url waits up to
 //     --wait, 60s by default, and fails, naming the bound, when the tunnel
 //     does not open;
-//   - app secret, check and restore set up, check and restore the GitHub
-//     lab's dedicated App (the subpackage app, over test/lab/githubapp);
+//   - app secret, check and restore set up, check and restore the
+//     hosting environment's test GitHub App (the subpackage app, over test/lab/githubapp);
 //     check fails, naming the variable at fault, when the App is not ready;
-//   - tls issue writes the TLS fixture of a lab deployment's Gitea (the
+//   - tls issue writes the TLS fixture of a local deployment's Gitea (the
 //     subpackage pki);
 //   - password hash prints the pbkdf2 or bcrypt hash of the password on
 //     standard input (the subpackage password);
 //   - changed decides whether a scheduled job has something to run: it
 //     finds the job's last pass and reports whether a path, package
-//     input, partition's feature or inputs file it covers changed since
+//     input, parallel job partition's feature or inputs file it covers changed since
 //     (the subpackage changed);
 //   - unit runs every TestUnit test, one go test per package on Go's test
 //     cache (the subpackages perpackage and mtimes);
@@ -129,9 +129,10 @@
 // and evidence hold the run directory's records and what may be published
 // from it; command runs an external command within its bound, terraform
 // runs one owned Terraform stage, and kube reads, diagnoses and cleans a
-// suite's Kubernetes cluster. onboard creates and removes a deployed
-// platform's lab organizations, accounts, run space and keys through its
-// public API. testinfrastructure is what a suite runs on, and run's
+// capability profile's Kubernetes cluster. onboard creates and removes a
+// deployed platform's test organizations, accounts, run space and keys
+// through its public API. testinfrastructure is what a capability profile
+// runs on, and run's
 // Registry holds localtestcontainers, localdockerservices, localk3scluster
 // and hostedvcsproviders, the subpackages that provision the
 // local-testcontainers, local-docker-services, local-k3s-cluster and
@@ -170,7 +171,7 @@
 //
 // cobra and viper for the command line and its settings, yaml.v3 to print
 // a capability profile, test/lab/capabilityprofile for the capability
-// profiles and partitions, the subpackages
+// profiles and parallel job partitions, the subpackages
 // app (over test/lab/githubapp), baseline, bootstrap, changed, command,
 // deployedserver, drift, evidence, fipsgate, gocache,
 // hostedvcsproviders, issue, journal, kube, localdockerservices,

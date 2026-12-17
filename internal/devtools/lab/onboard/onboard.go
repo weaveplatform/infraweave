@@ -33,6 +33,10 @@ const (
 	OtherAccount = "otherAccount"
 	// OtherOrg is the admin key of an account of another organization.
 	OtherOrg = "otherOrg"
+	// BusinessAdmin is the admin key of the account of the organization on
+	// BusinessTier, which onboarding creates only when it grants private
+	// workers.
+	BusinessAdmin = "businessAdmin"
 	// WorkerPoolController is the key the deployment stage registers
 	// Managed pools with.
 	WorkerPoolController = "workerPoolController"
@@ -41,14 +45,17 @@ const (
 // The accounts onboarding creates. Account slugs are unique across the
 // installation, so each organization's account has its own.
 const (
-	// AccountSlug is the primary account, which the suite's pools register in.
+	// AccountSlug is the primary account, which a run's worker pools
+	// register in.
 	AccountSlug = "lab"
 	// OtherAccountSlug is the second account of the primary organization.
 	OtherAccountSlug = "lab-other"
 	// OtherOrgAccount is the account of the other organization.
 	OtherOrgAccount = "lab-other-org"
-	// BreakGlassLogin is the break-glass credential's login in both
-	// organizations.
+	// BusinessAccount is the account of the organization on BusinessTier.
+	BusinessAccount = "lab-business"
+	// BreakGlassLogin is the break-glass credential's login in every
+	// organization.
 	BreakGlassLogin = "lab-break-glass"
 )
 
@@ -62,7 +69,7 @@ const (
 var ulid = regexp.MustCompile(`^[0-7][0-9A-HJKMNP-TV-Z]{25}$`)
 
 // Platform is where onboarding goes: the platform's public origin and the
-// issuer of the lab's identity provider (Dex).
+// issuer of the run's identity provider (Dex).
 type Platform struct {
 	PublicURL string
 	Issuer    string
@@ -98,12 +105,20 @@ type Config struct {
 	// issuer names a host only its own network resolves, while TLS still
 	// verifies that name.
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
-	// PrivateWorkers, when greater than zero, puts both organizations on
-	// the Enterprise tier with billing on, the only place a limit is
-	// enforced, and grants the lab organization a private-workers limit
-	// of this value; zero onboards both on the platform's default tier
-	// with no operator call beyond creating and deleting them.
+	// PrivateWorkers, when greater than zero, puts the primary and the other
+	// organization on the Enterprise tier with billing on, the only place
+	// a limit is enforced, grants the primary organization a private-workers
+	// limit of this value, and onboards a third organization on
+	// BusinessTier with no grant, whose tier's own limit one
+	// gherkin feature scenario reaches; zero onboards the two on the platform's default
+	// tier with no operator call beyond creating and deleting them.
 	PrivateWorkers int
+	// RecordLeftovers, when set, receives from Offboard every stack and
+	// integration whose name carries ScenarioPrefix found so far, each
+	// time an account has been listed and before any of them is deleted.
+	// A record it refuses stops offboarding, so a leak is never deleted
+	// unrecorded.
+	RecordLeftovers func(leftovers []string) error
 
 	transport http.RoundTripper
 	clock     clock
@@ -136,11 +151,14 @@ type Organization struct {
 // Enterprise is the one seeded tier holding multiple-vcs-integrations,
 // which a gherkin feature scenario needs to create a non-default VCS
 // integration in its own space. The tier sets no private-workers value;
-// the grant sets the lab organization's alone, and the second
+// the grant sets the primary organization's alone, and the second
 // organization's private workers are unlimited.
 const (
 	EntitledTier        = "Enterprise"
 	PrivateWorkersLimit = "private-workers"
+	// BusinessTier is the tier of the third organization, whose
+	// private-workers value is the tier's own.
+	BusinessTier = "Business"
 )
 
 // Entitlement is the tier, the billing switch and the limit grant
@@ -165,18 +183,19 @@ type Account struct {
 // onboarding is offboarded. It holds IDs and slugs, never a secret.
 type Record struct {
 	Status string `json:"status"`
-	// Organizations are the primary organization and then the other one.
+	// Organizations are the primary organization, the other one and, when
+	// onboarding granted private workers, the business one.
 	Organizations []Organization `json:"organizations"`
 	// RootSpaceID is the primary account's top space, and RunSpaceID the
-	// space under it that the suite creates everything in.
+	// space under it that the run creates everything in.
 	RootSpaceID string `json:"rootSpaceId,omitempty"`
 	RunSpaceID  string `json:"runSpaceId,omitempty"`
 }
 
-// EvidenceFile is the name the suite publishes Evidence under.
+// EvidenceFile is the name a run publishes Evidence under.
 const EvidenceFile = "onboarding.json"
 
-// Evidence is the part of a record a suite publishes.
+// Evidence is the part of a record a run publishes.
 type Evidence struct {
 	Organization   string `json:"organization"`
 	OrganizationID string `json:"organizationId"`
@@ -217,6 +236,9 @@ func OrganizationSlug(owner string) string {
 // OtherOrganizationSlug is the run's second organization.
 func OtherOrganizationSlug(owner string) string { return OrganizationSlug(owner) + "-other" }
 
+// BusinessOrganizationSlug is the run's organization on BusinessTier.
+func BusinessOrganizationSlug(owner string) string { return OrganizationSlug(owner) + "-business" }
+
 // KeyFile is the file in directory that holds the key name names.
 func KeyFile(directory, name string) string { return filepath.Join(directory, name+".json") }
 
@@ -224,7 +246,7 @@ func KeyFile(directory, name string) string { return filepath.Join(directory, na
 // name, as the deployment manifest's platform section names them.
 func KeyFiles(directory string) map[string]string {
 	files := map[string]string{}
-	for _, name := range []string{AccountAdmin, NoRole, OtherAccount, OtherOrg, WorkerPoolController} {
+	for _, name := range []string{AccountAdmin, NoRole, OtherAccount, OtherOrg, BusinessAdmin, WorkerPoolController} {
 		files[name] = KeyFile(directory, name)
 	}
 	return files
@@ -241,7 +263,7 @@ type onboarding struct {
 }
 
 // Onboard creates the run's organizations, accounts, run space and keys
-// through the platform's public API alone, signing in through the lab's
+// through the platform's public API alone, signing in through the run's
 // identity provider as its test user. directory receives each key as
 // <name>.json, created new with mode 0600, holding its id and secret.
 // journal, when set, is called with the record each time it grows. The
@@ -269,8 +291,19 @@ func Onboard(ctx context.Context, c Config, owner, directory string, journal fun
 	if err := o.save(); err != nil {
 		return o.record, err
 	}
-	if err := o.other(ctx); err != nil {
+	if err := o.admin(ctx, 1, OtherOrg); err != nil {
 		return o.record, err
+	}
+	if c.PrivateWorkers > 0 {
+		o.record.Organizations = append(o.record.Organizations, Organization{
+			Slug: BusinessOrganizationSlug(owner), Accounts: []Account{{Slug: BusinessAccount}},
+		})
+		if err := o.save(); err != nil {
+			return o.record, err
+		}
+		if err := o.admin(ctx, len(o.record.Organizations)-1, BusinessAdmin); err != nil {
+			return o.record, err
+		}
 	}
 	o.record.Status = StatusOnboarded
 	return o.record, o.save()
@@ -286,9 +319,9 @@ func (o *onboarding) save() error {
 	return nil
 }
 
-// primary onboards the primary organization: its lab account with the
-// run space and the controller, accountAdmin and noRole keys, and its
-// lab-other account with the otherAccount key.
+// primary onboards the primary organization: its AccountSlug account with
+// the run space and the controller, accountAdmin and noRole keys, and its
+// OtherAccountSlug account with the otherAccount key.
 func (o *onboarding) primary(ctx context.Context) error {
 	org := &o.record.Organizations[0]
 	b, member, err := o.organization(ctx, org)
@@ -320,8 +353,8 @@ func (o *onboarding) primary(ctx context.Context) error {
 		return err
 	}
 
-	lab := &org.Accounts[0]
-	root, err := o.enter(ctx, b, lab)
+	primary := &org.Accounts[0]
+	root, err := o.enter(ctx, b, primary)
 	if err != nil {
 		return err
 	}
@@ -332,7 +365,7 @@ func (o *onboarding) primary(ctx context.Context) error {
 	for _, key := range []struct{ name, role string }{
 		{WorkerPoolController, "worker-pool-controller"}, {AccountAdmin, "space-admin"}, {NoRole, ""},
 	} {
-		if err := o.mint(ctx, b, lab, key.name, key.role, root); err != nil {
+		if err := o.mint(ctx, b, primary, key.name, key.role, root); err != nil {
 			return err
 		}
 	}
@@ -344,9 +377,10 @@ func (o *onboarding) primary(ctx context.Context) error {
 	return o.mint(ctx, b, otherAccount, OtherAccount, "space-admin", otherRoot)
 }
 
-// other onboards the other organization: its account and the otherOrg key.
-func (o *onboarding) other(ctx context.Context) error {
-	org := &o.record.Organizations[1]
+// admin onboards the record's i-th organization: its account and the
+// space-admin key name on its top space.
+func (o *onboarding) admin(ctx context.Context, i int, name string) error {
+	org := &o.record.Organizations[i]
 	b, _, err := o.organization(ctx, org)
 	if err != nil {
 		return err
@@ -356,7 +390,7 @@ func (o *onboarding) other(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return o.mint(ctx, b, account, OtherOrg, "space-admin", root)
+	return o.mint(ctx, b, account, name, "space-admin", root)
 }
 
 // organization creates org with its first account and the break-glass
@@ -435,20 +469,25 @@ func (o *onboarding) organization(ctx context.Context, org *Organization) (*brow
 	return b, member, nil
 }
 
-// entitle puts org on EntitledTier with billing on and, for the lab
-// organization, grants PrivateWorkersLimit, when Config.PrivateWorkers
-// asks for it, recording each as it lands. Billing is the platform's one
-// switch, so the second organization's call finds it on already.
+// entitle puts org on EntitledTier, or the business organization on
+// BusinessTier, with billing on and, for the primary organization, grants
+// PrivateWorkersLimit, when Config.PrivateWorkers asks for it, recording
+// each as it lands. Billing is the platform's one switch, so every later
+// organization's call finds it on already.
 func (o *onboarding) entitle(ctx context.Context, b *browser, org *Organization) error {
 	if o.c.PrivateWorkers <= 0 {
 		return nil
 	}
+	tier := EntitledTier
+	if org.Slug == BusinessOrganizationSlug(o.owner) {
+		tier = BusinessTier
+	}
 	if _, err := b.call("organization tier set", func() (*http.Response, error) {
-		return b.operator.OrganizationTierSet(ctx, org.Slug, operator.TierChoice{Tier: EntitledTier}, bearer(o.operator))
+		return b.operator.OrganizationTierSet(ctx, org.Slug, operator.TierChoice{Tier: tier}, bearer(o.operator))
 	}, http.StatusOK); err != nil {
 		return err
 	}
-	org.Entitlement = &Entitlement{Tier: EntitledTier}
+	org.Entitlement = &Entitlement{Tier: tier}
 	if err := o.save(); err != nil {
 		return err
 	}
@@ -652,7 +691,7 @@ func rootSpace(ctx context.Context, b *browser) (string, error) {
 }
 
 // runSpace creates the run's space under root, named for its owner. It
-// inherits nothing, so the suite sees only what it creates there.
+// inherits nothing, so the run sees only what it creates there.
 func (o *onboarding) runSpace(ctx context.Context, b *browser, root string) error {
 	const step = "run space create"
 	a, err := b.call(step, func() (*http.Response, error) {
@@ -724,11 +763,27 @@ func writeKey(path, id, secret string) error {
 
 // PlatformSection is the deployment manifest's platform section for a
 // platform record onboarded, with the key files onboarding wrote to
-// directory.
+// directory: businessAdmin's only when the record minted it.
 func (r Record) PlatformSection(provider, publicURL, directory string) deployment.Platform {
 	e := r.Evidence()
+	files := KeyFiles(directory)
+	if !r.minted(BusinessAdmin) {
+		delete(files, BusinessAdmin)
+	}
 	return deployment.Platform{
 		Provider: provider, PublicURL: publicURL, Organization: e.Organization, Account: e.Account,
-		KeyFiles: KeyFiles(directory), RunSpace: r.RunSpaceID,
+		KeyFiles: files, RunSpace: r.RunSpaceID,
 	}
+}
+
+// minted reports whether an account of r holds the key name.
+func (r Record) minted(name string) bool {
+	for _, o := range r.Organizations {
+		for _, a := range o.Accounts {
+			if _, ok := a.Keys[name]; ok {
+				return true
+			}
+		}
+	}
+	return false
 }

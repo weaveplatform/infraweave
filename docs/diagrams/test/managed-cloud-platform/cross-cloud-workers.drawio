@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="cross-cloud-workers" name="cross-cloud-workers">
-    <mxGraphModel dx="3272" dy="1988" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1770" pageHeight="1050" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="2004" dy="1427" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1770" pageHeight="1050" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -55,7 +55,7 @@
         <mxCell id="coord-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="infraweave-lab" vertex="1">
           <mxGeometry height="22" width="122" x="104" y="624" as="geometry" />
         </mxCell>
-        <mxCell id="coord-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="preflight of roots, inputs, credentials, bounds, quota, DNS, the lab GitHub App and run-state access to runs/ · cloud/&amp;lt;cloud&amp;gt;, then cluster/ and deployment/ in all three clouds in parallel · destroy in reverse, the hosting deployment last · cleanup with owner tag or label readback" vertex="1">
+        <mxCell id="coord-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="preflight of roots, inputs, credentials, bounds, quota, DNS, the test GitHub App and run-state access to runs/ · cloud/&amp;lt;cloud&amp;gt;, then cluster/ and deployment/ in all three clouds in parallel · destroy in reverse, the hosting deployment last · cleanup with owner tag or label readback" vertex="1">
           <mxGeometry height="84" width="240" x="45" y="652" as="geometry" />
         </mxCell>
         <mxCell id="cp" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
@@ -88,7 +88,7 @@
         <mxCell id="aws-id-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="managed-cloud-platform role" vertex="1">
           <mxGeometry height="22" width="130" x="345" y="254" as="geometry" />
         </mxCell>
-        <mxCell id="aws-id-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="cloud/workers-identity/aws · OIDC from managed-cloud-platform · 4 h sessions · iw-workers- prefix, boundary, owner tag · grants for the hosting deployment root and the lab DNS zone · the run-state role, confined to runs/*" vertex="1">
+        <mxCell id="aws-id-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="cloud/workers-identity/aws · OIDC from managed-cloud-platform · 4 h sessions · iw-workers- prefix, boundary, owner tag · grants for the hosting deployment root and the test DNS zone · the run-state role, confined to runs/*" vertex="1">
           <mxGeometry height="110" width="134" x="346" y="282" as="geometry" />
         </mxCell>
         <mxCell id="aws-cl" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
@@ -230,7 +230,7 @@
         <mxCell id="azure-id-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="CI managed identity" vertex="1">
           <mxGeometry height="22" width="137" x="341.5" y="544" as="geometry" />
         </mxCell>
-        <mxCell id="azure-id-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="cloud/workers-identity/azure · federated credential for managed-cloud-platform · Contributor on infraweave-workers-lab-rg · scoped RBAC admin · custom reader role (quota, inventory, AKS reads) · grants for the hosting deployment root and the lab DNS zone" vertex="1">
+        <mxCell id="azure-id-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="cloud/workers-identity/azure · federated credential for managed-cloud-platform · Contributor on infraweave-workers-lab-rg · scoped RBAC admin · custom reader role (quota, inventory, AKS reads) · grants for the hosting deployment root and the test DNS zone" vertex="1">
           <mxGeometry height="110" width="134" x="346" y="572" as="geometry" />
         </mxCell>
         <mxCell id="azure-cl" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
@@ -372,7 +372,7 @@
         <mxCell id="gcp-id-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="WIF pool · CI SA" vertex="1">
           <mxGeometry height="22" width="118" x="351" y="834" as="geometry" />
         </mxCell>
-        <mxCell id="gcp-id-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="cloud/workers-identity/gcp · condition: environment, workflow, repository · infraweave-workers-ci: container.admin, compute.networkAdmin, cloudasset.viewer · grants for the hosting deployment root and the lab DNS zone" vertex="1">
+        <mxCell id="gcp-id-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="cloud/workers-identity/gcp · condition: environment, workflow, repository · infraweave-workers-ci: container.admin, compute.networkAdmin, cloudasset.viewer · grants for the hosting deployment root and the test DNS zone" vertex="1">
           <mxGeometry height="110" width="134" x="346" y="862" as="geometry" />
         </mxCell>
         <mxCell id="gcp-cl" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
