@@ -104,3 +104,55 @@ func refusalError(refusals []ProcessOnlyUse) error {
 	return fmt.Errorf("%w: the deployed target refuses %d steps:\n%s", ErrProcessOnly, len(refusals),
 		strings.Join(lines, "\n"))
 }
+
+// ansi matches the colour codes godog writes around each step definition
+// it lists, whatever NoColors says.
+var ansi = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+// UndefinedSteps are the steps of the scenarios of paths that no step
+// expression of areas matches, each as a ProcessOnlyUse names it, in the
+// features' order. The expressions are the step definitions godog lists
+// for the areas, so no scenario runs.
+func UndefinedSteps(paths []string, areas []func(*godog.ScenarioContext, *World)) ([]ProcessOnlyUse, error) {
+	var listed strings.Builder
+	godog.TestSuite{
+		ScenarioInitializer: func(sc *godog.ScenarioContext) {
+			w := newWorld(&Suite{target: Process})
+			for _, register := range areas {
+				register(sc, w)
+			}
+		},
+		Options: &godog.Options{Format: "progress", ShowStepDefinitions: true, Output: &listed},
+	}.Run()
+	var exprs []*regexp.Regexp
+	for line := range strings.Lines(ansi.ReplaceAllString(listed.String(), "")) {
+		end := strings.LastIndex(line, " # ")
+		if end < 0 {
+			continue
+		}
+		expr := line[:end]
+		re, err := regexp.Compile(strings.TrimSpace(expr))
+		if err != nil {
+			return nil, fmt.Errorf("the step definition %q: %w", expr, err)
+		}
+		exprs = append(exprs, re)
+	}
+	if len(exprs) == 0 {
+		return nil, fmt.Errorf("godog listed no step definition of the areas: %q", listed.String())
+	}
+	features, err := godog.TestSuite{Options: &godog.Options{Paths: paths}}.RetrieveFeatures()
+	if err != nil {
+		return nil, fmt.Errorf("the features of %s: %w", strings.Join(paths, ", "), err)
+	}
+	var out []ProcessOnlyUse
+	for _, f := range features {
+		for _, p := range f.Pickles {
+			for _, st := range p.Steps {
+				if !slices.ContainsFunc(exprs, func(re *regexp.Regexp) bool { return re.MatchString(st.Text) }) {
+					out = append(out, ProcessOnlyUse{Feature: f.Uri, Scenario: p.Name, Step: st.Text})
+				}
+			}
+		}
+	}
+	return out, nil
+}

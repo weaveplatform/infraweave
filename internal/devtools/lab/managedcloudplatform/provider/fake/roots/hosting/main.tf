@@ -18,6 +18,12 @@ variable "coverage" {
   type    = bool
   default = false
 }
+# The FIPS 140-3 mode a --fips run sets, as the cloud roots' variable
+# of the same name says; the fixture holds no process to give it to.
+variable "fips140" {
+  type    = string
+  default = "off"
+}
 # The server identity and trust a hosting root takes, typed as the cloud
 # roots type them; the fixture holds no server to give them to.
 variable "task_role_name" {

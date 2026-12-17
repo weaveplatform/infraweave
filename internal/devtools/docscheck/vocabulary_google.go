@@ -27,10 +27,12 @@ var googleUnscanned = []string{
 	"internal/devtools/docscheck",
 }
 
-// googleKeep is one form of the word google a product file may carry. The
-// forms are the vendors' own strings, Spacelift's sign-in enum values and
-// the prose names of the product Google Cloud; everything else names the
-// cloud gcp. A form with only set applies to the files it lists.
+// googleKeep is one form of the word google a product file may carry, and
+// the google-cloud-id rule of the vocabulary admits it too. The forms are
+// the vendors' own strings, the Google provider's Terraform resource and
+// data types, Spacelift's sign-in enum values and the prose names of the
+// product Google Cloud; everything else names the cloud gcp. A form with
+// only set applies to the files it lists.
 type googleKeep struct {
 	re   *regexp.Regexp
 	only []string
@@ -42,6 +44,7 @@ var googleKeeps = []googleKeep{
 	{re: regexp.MustCompile(`GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_OAUTH|IdentityProviderGOOGLE|"GOOGLE"|(?:- |: )GOOGLE\b`)},
 	{re: regexp.MustCompile(`google\.(?:subject|groups|protobuf)|\bgoogle\.[A-Z]\w*|Metadata-Flavor[^G\n]*Google|GoogleAccessID`)},
 	{re: regexp.MustCompile(`Google (?:Cloud|service account|ID token|registry)|Google's|Google-managed`)},
+	{re: regexp.MustCompile(`\bgoogle_[a-z][a-z_]*`)},
 	// The CEL variable and attribute prefix of a workload identity
 	// provider's mapping are Google's own names.
 	{re: regexp.MustCompile("\"google\\.?\"|`google\\.?`"), only: []string{"internal/cloud/gcpfake/gcpfake.go", "internal/cloud/gcpfake/gcpfake_test.go"}},
@@ -109,7 +112,7 @@ func (c *checker) googleIdentifiers(report func(p string, line int, rule, format
 func (c *checker) googleLines(p, src string, report func(p string, line int, rule, format string, args ...any)) {
 	for i, l := range strings.Split(src, "\n") {
 		for _, m := range wordGoogleAnyCase.FindAllStringIndex(l, -1) {
-			if googleAllowed(p, l, m[0], m[1]) {
+			if googleAllowed(p, l, m[0], m[1]) || c.quotedCodeAllowed("google-cloud-id", p, l, m[0], m[1]) {
 				continue
 			}
 			report(p, i+1, "google-cloud-id", "%q names the cloud google; write gcp, or Google Cloud in prose", l[m[0]:m[1]])

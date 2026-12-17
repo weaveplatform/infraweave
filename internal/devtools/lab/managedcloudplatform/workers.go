@@ -186,6 +186,7 @@ func (p *Platform) provision(ctx context.Context, e *stages.Engine, cloud string
 	if err != nil {
 		return err
 	}
+	p.withFIPS(vars)
 	if err := p.withCoverage(vars, poolStage.Root); err != nil {
 		return err
 	}
@@ -231,11 +232,13 @@ func (p *Platform) kubeRunner() command.Runner {
 	return p.commands()
 }
 
+// environ is the environment kubectl and the clouds' CLIs start from:
+// Environ's, or the process's, without its FIPS settings.
 func (p *Platform) environ() []string {
 	if p.Environ != nil {
-		return p.Environ()
+		return stages.WithoutFIPS(p.Environ())
 	}
-	return os.Environ()
+	return stages.WithoutFIPS(os.Environ())
 }
 
 // poolLine prints a progress line under cloud.

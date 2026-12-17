@@ -125,8 +125,9 @@ type Options struct {
 	// is every one the hosting environment lists.
 	CapabilityProfiles []string
 	// Dimensions are the dimension selections the run was given, such as
-	// worker-pool-cloud, by dimension, which a capability profile's own
-	// run reads; Build passes them on unread.
+	// worker-pool-cloud, by dimension. Build narrows the tag expression to
+	// the gherkin feature scenarios tagged @<dimension>:<value> for any of
+	// a dimension's values.
 	Dimensions map[string][]string
 }
 
@@ -298,20 +299,43 @@ func (o Options) partition() (string, error) {
 	return o.Suite.GherkinPlacement, nil
 }
 
-// tags is the suite's tag expression narrowed by the run's focus: both in
-// parentheses, joined by and.
+// tags is the suite's tag expression narrowed by the run's focus, both in
+// parentheses and joined by and, and then by each dimension in its name's
+// order: and @<dimension>:<value>, or its values' tags joined by or in
+// parentheses.
 func (o Options) tags() string {
 	focus := o.Tags
 	if focus == "" {
 		focus = lookup(o.Environ, EnvTags)
 	}
+	var expression string
 	switch {
 	case o.Suite.GherkinTagExpression == "":
-		return focus
+		expression = focus
 	case focus == "":
-		return o.Suite.GherkinTagExpression
+		expression = o.Suite.GherkinTagExpression
+	default:
+		expression = "(" + o.Suite.GherkinTagExpression + ") and (" + focus + ")"
 	}
-	return "(" + o.Suite.GherkinTagExpression + ") and (" + focus + ")"
+	for _, d := range slices.Sorted(maps.Keys(o.Dimensions)) {
+		var values []string
+		for _, v := range o.Dimensions[d] {
+			values = append(values, "@"+d+":"+v)
+		}
+		clause := strings.Join(values, " or ")
+		switch {
+		case len(values) == 0:
+			continue
+		case len(values) > 1:
+			clause = "(" + clause + ")"
+		}
+		if expression == "" {
+			expression = clause
+		} else {
+			expression = "(" + expression + ") and " + clause
+		}
+	}
+	return expression
 }
 
 // features are the paths the run reads, and whether --features listed

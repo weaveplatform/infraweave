@@ -285,8 +285,9 @@ func newRun(t tools) *cobra.Command {
 		"capability profile alone on a deployment of its own.")
 	cmd.Flags().StringSlice("worker-pool-cloud", nil, "")
 	setting("worker-pool-cloud", "Worker pool cloud dimension a cloud capability profile's run narrows to,\n"+
-		"handed to the capability profile's run unread by the tool.\n"+
-		"Values: aws, azure or gcp, repeated or comma separated.\n"+
+		"the gherkin feature scenarios tagged @worker-pool-cloud:<value> for any value.\n"+
+		"Values: the hosting environment's workerPoolClouds (aws, azure, gcp), repeated\n"+
+		"or comma separated; any other value is refused before provisioning.\n"+
 		"Default: none; the capability profile's run takes every worker pool cloud.\n"+
 		"When: with --capability-profile on a cloud hosting environment; without it the\n"+
 		"flag is refused.")
@@ -350,7 +351,9 @@ func newRun(t tools) *cobra.Command {
 		"Default: false: the cache replays every unchanged package.\n"+
 		"When: in a local full run, as make accept ALL=1 and make gate do; never in CI.")
 	cmd.Flags().Bool("fips", false, "Build and run under the certified FIPS 140-3 module: GOFIPS140=certified\n"+
-		"and GODEBUG=fips140=only, as the Makefile's FIPS=1 sets.\n"+
+		"and GODEBUG=fips140=only, as the Makefile's FIPS=1 sets. On managed-cloud-platform it also\n"+
+		"deploys every server and worker controller with fips140=only, and fails unless each\n"+
+		"reports that mode on the test binary's module, which evidence/fips.json records.\n"+
 		"Values: true or false.\n"+
 		"Default: false.\n"+
 		"When: to reproduce a FIPS shard; it is the fips setting, so INFRAWEAVE_LAB_FIPS\n"+
@@ -484,8 +487,9 @@ func runSelection(cat *capabilityprofile.Catalog, rs RunSettings) (capabilitypro
 
 // cloudSelection hands a run on managed-cloud-platform its selection and
 // dimensions, and refuses what such a run does not read: --features,
-// since a cloud run's coverage is collected from the deployment, and a
-// dimension without --capability-profile, returning why it refused
+// since a cloud run's coverage is collected from the deployment, a
+// dimension without --capability-profile, and a worker pool cloud the
+// hosting environment attaches no pools on, returning why it refused
 // what it refused.
 func cloudSelection(o *acceptancerun.Options, rs RunSettings, whole bool) string {
 	if o.Platform != capabilityprofile.InfrastructureManagedCloudPlatform {
@@ -502,6 +506,12 @@ func cloudSelection(o *acceptancerun.Options, rs RunSettings, whole bool) string
 	if len(rs.WorkerPoolClouds) > 0 {
 		if whole {
 			return "--worker-pool-cloud narrows one capability profile's run; name it with --capability-profile"
+		}
+		for _, c := range rs.WorkerPoolClouds {
+			if !slices.Contains(o.Suite.WorkerPoolClouds, c) {
+				return fmt.Sprintf("--worker-pool-cloud %q is no worker pool cloud of %s; it attaches %s",
+					c, o.Suite.ID(), strings.Join(o.Suite.WorkerPoolClouds, ", "))
+			}
 		}
 		o.Dimensions = map[string][]string{"worker-pool-cloud": slices.Clone(rs.WorkerPoolClouds)}
 	}

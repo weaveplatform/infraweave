@@ -74,7 +74,7 @@ func newManifestFixture(t *testing.T) *manifestFixture {
 		Status: onboard.StatusOnboarded, RootSpaceID: "01JR00TSPACE00000000000000", RunSpaceID: "01JRUNSPACE0000000000000000",
 		Organizations: []onboard.Organization{{
 			Slug: "iwlab-org", ID: "01JORGANIZATION00000000000", Accounts: []onboard.Account{{Slug: "lab", ID: "01JACCOUNT0000000000000000"}},
-			Entitlement: &onboard.Entitlement{Limit: onboard.PrivateWorkersLimit, Granted: 12, Tier: onboard.EntitledTier, Billing: true},
+			Entitlement: &onboard.Entitlement{Limit: onboard.PrivateWorkersLimit, Granted: 3, Tier: onboard.EntitledTier, Billing: true},
 		}},
 	})
 	if err != nil {
@@ -94,7 +94,7 @@ func newManifestFixture(t *testing.T) *manifestFixture {
 		ids := map[string]string{fake.AccountKey: "lab-" + cloud}
 		f.clouds[cloud] = &fake.Cloud{Directory: t.TempDir()}
 		cluster, _ := json.Marshal(clusterRecord{ID: fake.New(cloud, nil).ClusterID(ids, name), Name: name})
-		hosting, _ := json.Marshal(HostingRecord{Namespace: "iw-workers", NamespaceUID: "uid-" + cloud, Pools: []string{"stable"}})
+		hosting, _ := json.Marshal(HostingRecord{Namespace: "iw-workers", NamespaceUID: "uid-" + cloud, Pools: []string{"stable"}, Capacity: 1})
 		entry := &journal.Cloud{Identifiers: ids, Cluster: cluster, Hosting: hosting}
 		if cloud == "aws" {
 			entry.Platform, entry.Onboarding, entry.Sources = platform, record, sources
@@ -134,7 +134,7 @@ func TestUnitAttachBuildsTheManifestFromTheJournalAlone(t *testing.T) {
 		cluster := clusterRecord{}
 		_ = json.Unmarshal(f.journal.Clouds[w.Provider].Cluster, &cluster)
 		if w.Owner != f.run.Owner || w.CapabilityProfile != m.CapabilityProfile || w.ClusterID != cluster.ID ||
-			w.Namespace != "iw-workers" || w.NamespaceUID != "uid-"+w.Provider || !slices.Equal(w.Pools, []string{"stable"}) {
+			w.Namespace != "iw-workers" || w.NamespaceUID != "uid-"+w.Provider || !slices.Equal(w.Pools, []string{"stable"}) || w.Capacity != 1 {
 			t.Errorf("%s worker: %+v", w.Provider, w)
 		}
 	}
@@ -347,13 +347,17 @@ func TestUnitAttachRefusesAJournalThatRecordsLessThanTheManifestNeeds(t *testing
 	}
 }
 
-func TestUnitHostingRecordKeepsTheNamespaceAndPoolNames(t *testing.T) {
-	raw, err := hostingRecord(json.RawMessage(`{"namespace":{"name":"iw-workers","uid":"u1"},"pools":[{"resource_name":"a"},{"resource_name":"b"}]}`))
+func TestUnitHostingRecordKeepsTheNamespacePoolNamesAndCapacity(t *testing.T) {
+	raw, err := hostingRecord(json.RawMessage(`{"namespace":{"name":"iw-workers","uid":"u1"},"pools":[{"resource_name":"a","capacity":1},{"resource_name":"b","capacity":2}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got HostingRecord
-	if err := json.Unmarshal(raw, &got); err != nil || got.Namespace != "iw-workers" || got.NamespaceUID != "u1" || !slices.Equal(got.Pools, []string{"a", "b"}) {
+	if err := json.Unmarshal(
+		raw,
+		&got,
+	); err != nil || got.Namespace != "iw-workers" || got.NamespaceUID != "u1" || !slices.Equal(got.Pools, []string{"a", "b"}) ||
+		got.Capacity != 3 {
 		t.Errorf("%s %v", raw, err)
 	}
 	for _, bad := range []string{`[]`, `{"namespace":[]}`, `{"namespace":{},"pools":{}}`} {

@@ -46,6 +46,15 @@
 // cover-<hosting-environment>-<capability-profile>. Coverage that cannot
 // be collected fails that capability profile.
 //
+// With Settings.FIPS, which RunSuite sets from --fips, Up passes
+// FIPSVariable as FIPSMode to the hosting and worker pool deployment
+// roots, and after the capability profiles the server's start lines,
+// through the provider's ServerLog, and each worker controller Pod's,
+// through kubectl logs, are held to that mode and to the module the
+// profiles' test binary recorded; FIPSFile lists them. Terraform, kubectl
+// and the clouds' CLIs start without GOFIPS140 or GODEBUG's fips140
+// (stages.WithoutFIPS).
+//
 // Controls proves all of it on the fake provider for each hosting
 // environment with a managed cloud platform: the fixture roots in place
 // of the cloud roots, applied by real Terraform into a fake cloud
@@ -92,8 +101,8 @@
 // and the root's inventory. It then waits up to the readiness bound for
 // the deployment's and Dex's discovery documents, reached as the internet
 // reaches them, and onboards the run through the Onboarder, the onboard
-// package unless replaced, with a private-workers grant of the pool
-// capacity bound times the worker pool clouds the run attaches,
+// package unless replaced, with a private-workers grant of the capacity
+// of every pool the run attaches, as the cloud inputs give it,
 // journalling each partial record so a failed onboarding
 // is offboarded, and publishes the onboarding evidence. Attach names the
 // grant in the manifest's platform section and each cloud's kubeconfig in
@@ -300,7 +309,7 @@
 // whatever Up and Down write. A coverage run adds, below each capability
 // profile's coverage/, server/<host>/ and workers-<cloud>/<pod>/, and
 // beside profiles/ one cover-<hosting-environment>-<capability-profile>/
-// of merged coverage for each.
+// of merged coverage for each. A --fips run adds evidence/fips.json.
 //
 // Controls writes below its directory one directory per hosting
 // environment, holding each deployment's run directory, the fake clouds,

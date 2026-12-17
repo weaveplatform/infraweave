@@ -66,6 +66,11 @@ type Settings struct {
 	// the deployment's coverage after each capability profile.
 	Coverage    bool
 	CoverImages []string
+	// FIPS deploys every server and worker controller with FIPSVariable
+	// set to FIPSMode and, after the capability profiles, holds each to
+	// that mode and the test binary's certified module; RunSuite sets it
+	// from the run's --fips.
+	FIPS bool
 }
 
 // Resolver resolves the lab zone's name servers.

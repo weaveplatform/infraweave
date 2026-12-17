@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"io/fs"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -13,10 +14,11 @@ import (
 )
 
 // vocabularyFindings runs the vocabulary check alone over repo with the
-// pending list waiting and returns its findings as strings.
-func vocabularyFindings(t *testing.T, repo fs.FS, waiting []pending) []string {
+// pending list waiting and the quoted-code forms quoted, and returns its
+// findings as strings.
+func vocabularyFindings(t *testing.T, repo fs.FS, waiting []pending, quoted []quotedCode) []string {
 	t.Helper()
-	c := &checker{repo: repo, pending: waiting}
+	c := &checker{repo: repo, pending: waiting, quoted: quoted}
 	if err := c.vocabulary(); err != nil {
 		t.Fatal(err)
 	}
@@ -56,6 +58,32 @@ func TestUnitVocabularyRefusesEachBannedBareWord(t *testing.T) {
 	}
 	tags := lines("@", "")
 	tags = strings.NewReplacer(" ", "-").Replace(tags)
+	// quoted is one comment line per quoted-code form and kept google form,
+	// which pass, and per near miss of them, which is refused with refused.
+	const retired, cloud = "is retired; use the terms of GLOSSARY.md's Testing section",
+		"names the cloud google; write gcp, or Google Cloud in prose"
+	quoted := []struct{ text, refused string }{
+		{"io.infraweave.lab.owner", ""},
+		{"iw-lab-0123-state", ""},
+		{"infraweave-workers-lab-rg", ""},
+		{"$(LAB) run", ""},
+		{"Lab.Run", ""},
+		{"test/acceptance/out/lab/aws", ""},
+		{"Google 8.8.8.8", ""},
+		{"google_storage_bucket", ""},
+		{"google.subject", ""},
+		{"the lab", `retired-lab: "lab" ` + retired},
+		{"iw-labs", `retired-lab: "labs" ` + retired},
+		{"the Lab runs", `retired-lab: "Lab" ` + retired},
+		{"$(LABS)", `retired-lab: "LABS" ` + retired},
+		{"io.infraweave.labs", `retired-lab: "labs" ` + retired},
+		{"infraweave-workers-lab", `retired-lab: "lab" ` + retired},
+		{"Google 8.8.4.4", `google-cloud-id: "Google" ` + cloud},
+	}
+	quotedGo := "package a\n\n"
+	for _, q := range quoted {
+		quotedGo += "// " + q.text + "\n"
+	}
 	repo := fstest.MapFS{
 		"docs/testing/a.md": file(lines("", "")),
 		"docs/research/decisions/0016-testing-and-acceptance.md": file(lines("", "")),
@@ -105,8 +133,15 @@ func TestUnitVocabularyRefusesEachBannedBareWord(t *testing.T) {
 		`internal/devtools/lab/a.go:13: vocabulary google-cloud-id: "google" names the cloud google; write gcp, or Google Cloud in prose`,
 		`test/acceptance/features/a.feature:11: vocabulary google-cloud-id: "google" names the cloud google; write gcp, or Google Cloud in prose`,
 	)
+	repo["internal/devtools/lab/quoted.go"] = file(quotedGo)
+	for i, q := range quoted {
+		if q.refused != "" {
+			f := Finding{Path: "internal/devtools/lab/quoted.go", Line: 3 + i, Message: "vocabulary " + q.refused}
+			want = append(want, f.String())
+		}
+	}
 	slices.Sort(want)
-	if got := vocabularyFindings(t, repo, nil); !slices.Equal(got, want) {
+	if got := vocabularyFindings(t, repo, nil, quotedCodeForms); !slices.Equal(got, want) {
 		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
@@ -155,7 +190,7 @@ func TestUnitVocabularyAdmitsTheQualifiedTerms(t *testing.T) {
 		"docs/diagrams/test/a.drawio.svg": file(`<svg content="the suite">the suite</svg>` + "\n"),
 		"docs/diagrams/other/a.drawio":    file(`<mxfile><diagram name="p"><mxCell value="the suite"/></diagram></mxfile>` + "\n"),
 	}
-	if got := vocabularyFindings(t, repo, nil); len(got) != 0 {
+	if got := vocabularyFindings(t, repo, nil, nil); len(got) != 0 {
 		t.Errorf("findings:\n%s", strings.Join(got, "\n"))
 	}
 }
@@ -179,7 +214,7 @@ func TestUnitVocabularyRefusesTheRetiredScenarioPhrases(t *testing.T) {
 		`docs/testing/a.md:7: vocabulary bare-scenario: "scenario" is retired; write "gherkin feature scenario"`,
 		`docs/testing/a.md:8: vocabulary bare-scenario: "scenario" is retired; write "gherkin feature scenario"`,
 	}
-	if got := vocabularyFindings(t, repo, nil); !slices.Equal(got, want) {
+	if got := vocabularyFindings(t, repo, nil, nil); !slices.Equal(got, want) {
 		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
@@ -195,7 +230,7 @@ func TestUnitVocabularyScansGoCommentsAndStringsOnly(t *testing.T) {
 		`tools/infraweave-lab/a.go:3: vocabulary bare-suite: "suite" is retired; use the terms of GLOSSARY.md's Testing section`,
 		`tools/infraweave-lab/a.go:4: vocabulary bare-suite: "suite" is retired; use the terms of GLOSSARY.md's Testing section`,
 	}
-	if got := vocabularyFindings(t, repo, nil); !slices.Equal(got, want) {
+	if got := vocabularyFindings(t, repo, nil, nil); !slices.Equal(got, want) {
 		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
@@ -219,7 +254,7 @@ func TestUnitVocabularyPendingEntriesMustStillMatch(t *testing.T) {
 		`docs/testing/b.md:1: vocabulary bare-batch: "batch" is retired; use the terms of GLOSSARY.md's Testing section`,
 		vocabularyFile + `:1: pending entry {docs/testing/clean.md, bare-cell} matches nothing; delete it`,
 	}
-	if got := vocabularyFindings(t, repo, waiting); !slices.Equal(got, want) {
+	if got := vocabularyFindings(t, repo, waiting, nil); !slices.Equal(got, want) {
 		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
@@ -242,6 +277,132 @@ func TestUnitVocabularyPendingListIsSorted(t *testing.T) {
 	for _, w := range vocabularyPending {
 		if !slices.Contains(ids, w.Rule) {
 			t.Errorf("pending entry {%s, %s} names no rule", w.Path, w.Rule)
+		}
+	}
+}
+
+// quotedCodeExamples is a text each quoted-code form matches whole, keyed by
+// the form's source; every form of quotedCodeForms has one.
+var quotedCodeExamples = map[string]string{
+	`Google 8\.8\.8\.8`:            "Google 8.8.8.8",
+	`\$\(LAB\)`:                    "$(LAB)",
+	`\bLab\.[A-Z]\w*`:              "Lab.Run",
+	`\biw-lab-[\w*.-]*`:            "iw-lab-0123-state",
+	`infraweave-workers-lab-rg`:    "infraweave-workers-lab-rg",
+	`io\.infraweave\.lab\.[a-z-]+`: "io.infraweave.lab.owner",
+	`test/acceptance/out/lab\b`:    "test/acceptance/out/lab",
+}
+
+// TestUnitVocabularyQuotedCodeFormsMustStillMatch checks that a form allows
+// its rule's words inside its match and nothing else, and that a form which
+// allows nothing, because it matches no text, only words of other rules or
+// only files outside its own, is itself a finding.
+func TestUnitVocabularyQuotedCodeFormsMustStillMatch(t *testing.T) {
+	repo := fstest.MapFS{
+		"docs/testing/a.md": file("the iw-lab-x owner\nthe suite\nthe only-lab owner\n"),
+	}
+	forms := []quotedCode{
+		{form: regexp.MustCompile(`iw-lab-\w+`), rules: []string{"retired-lab"}},
+		{form: regexp.MustCompile(`nowhere-lab`), rules: []string{"retired-lab"}},
+		{form: regexp.MustCompile(`only-lab`), rules: []string{"retired-lab"}, only: []string{"docs/testing/b.md"}},
+		{form: regexp.MustCompile(`the suite`), rules: []string{"retired-lab"}},
+	}
+	want := []string{
+		`docs/testing/a.md:2: vocabulary bare-suite: "suite" is retired; use the terms of GLOSSARY.md's Testing section`,
+		`docs/testing/a.md:3: vocabulary retired-lab: "lab" is retired; use the terms of GLOSSARY.md's Testing section`,
+		vocabularyFile + ":1: quoted-code form `nowhere-lab` allows nothing; delete it",
+		vocabularyFile + ":1: quoted-code form `only-lab` allows nothing; delete it",
+		vocabularyFile + ":1: quoted-code form `the suite` allows nothing; delete it",
+	}
+	if got := vocabularyFindings(t, repo, nil, forms); !slices.Equal(got, want) {
+		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestUnitVocabularyQuotedCodeFormsAreClosedPerRule checks that each form of
+// quotedCodeForms allows its example under its own rules and under no other
+// rule, and that a banned word of another rule inside a form's match is
+// still refused.
+func TestUnitVocabularyQuotedCodeFormsAreClosedPerRule(t *testing.T) {
+	for _, q := range quotedCodeForms {
+		ex, ok := quotedCodeExamples[q.form.String()]
+		if !ok {
+			t.Errorf("quoted-code form `%s` has no example in quotedCodeExamples", q.form)
+			continue
+		}
+		if m := q.form.FindStringIndex(ex); m == nil || m[0] != 0 || m[1] != len(ex) {
+			t.Errorf("quoted-code form `%s` does not match its example %q whole", q.form, ex)
+		}
+		c := &checker{quoted: []quotedCode{q}, quotedUsed: make([]bool, 1)}
+		for _, r := range vocabularyRules {
+			if got, want := c.quotedCodeAllowed(r.id, "docs/testing/a.md", ex, 0, len(ex)), slices.Contains(q.rules, r.id); got != want {
+				t.Errorf("quoted-code form `%s` allows rule %s over %q: %v, want %v", q.form, r.id, ex, got, want)
+			}
+		}
+	}
+	if len(quotedCodeExamples) != len(quotedCodeForms) {
+		t.Errorf("quotedCodeExamples has %d examples for %d forms", len(quotedCodeExamples), len(quotedCodeForms))
+	}
+	repo := fstest.MapFS{
+		"docs/testing/a.md": file("iw-lab-suite-google\nio.infraweave.lab.scenario\nLab.Batch\n$(LAB) test/acceptance/out/lab infraweave-workers-lab-rg\n"),
+		"internal/x/a.go":   file("// Google 8.8.8.8\n"),
+	}
+	want := []string{
+		`docs/testing/a.md:1: vocabulary bare-suite: "suite" is retired; use the terms of GLOSSARY.md's Testing section`,
+		`docs/testing/a.md:1: vocabulary google-cloud-id: "google" is retired; use the terms of GLOSSARY.md's Testing section`,
+		`docs/testing/a.md:2: vocabulary bare-scenario: "scenario" is retired; write "gherkin feature scenario"`,
+		`docs/testing/a.md:3: vocabulary bare-batch: "Batch" is retired; use the terms of GLOSSARY.md's Testing section`,
+	}
+	if got := vocabularyFindings(t, repo, nil, quotedCodeForms); !slices.Equal(got, want) {
+		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestUnitVocabularyQuotedCodeFormsAreSorted keeps quotedCodeForms sorted by
+// the form's source with no duplicates, each naming rules that exist, so the
+// forms each rename adds merge without conflict.
+func TestUnitVocabularyQuotedCodeFormsAreSorted(t *testing.T) {
+	if !slices.IsSortedFunc(quotedCodeForms, func(a, b quotedCode) int { return cmp.Compare(a.form.String(), b.form.String()) }) {
+		t.Error("quotedCodeForms is not sorted by the form's source")
+	}
+	ids := make([]string, 0, len(vocabularyRules))
+	for _, r := range vocabularyRules {
+		ids = append(ids, r.id)
+	}
+	for i, q := range quotedCodeForms {
+		if i > 0 && q.form.String() == quotedCodeForms[i-1].form.String() {
+			t.Errorf("quoted-code form `%s` is listed twice", q.form)
+		}
+		if len(q.rules) == 0 {
+			t.Errorf("quoted-code form `%s` names no rule", q.form)
+		}
+		for _, r := range q.rules {
+			if !slices.Contains(ids, r) {
+				t.Errorf("quoted-code form `%s` names rule %s, which does not exist", q.form, r)
+			}
+		}
+	}
+}
+
+// TestUnitVocabularyGoogleRuleAdmitsTheKeptForms checks that the vocabulary's
+// google-cloud-id rule admits each kept form of googleKeeps that the
+// product-file scan admits.
+func TestUnitVocabularyGoogleRuleAdmitsTheKeptForms(t *testing.T) {
+	for _, text := range []string{
+		"accounts.google.com", "google.golang.org", "github.com/google/uuid", "golang.org/x/oauth2/google",
+		"google.subject", "google.groups", "google.protobuf", "google.Credentials", "google_storage_bucket",
+	} {
+		c := &checker{repo: fstest.MapFS{"internal/x/a.go": file("// " + text + "\n")}}
+		n := 0
+		if err := c.googleIdentifiers(func(string, int, string, string, ...any) { n++ }); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Errorf("the product-file scan refuses %q", text)
+		}
+		repo := fstest.MapFS{"docs/testing/a.md": file(text + "\n")}
+		if got := vocabularyFindings(t, repo, nil, nil); len(got) != 0 {
+			t.Errorf("the google-cloud-id rule refuses %q:\n%s", text, strings.Join(got, "\n"))
 		}
 	}
 }
@@ -271,7 +432,7 @@ func TestUnitVocabularySkipsMarkedLines(t *testing.T) {
 		"GLOSSARY.md": file("# G\n\n### Testing\n\n" + markerOff + "\n**Lab**:\nA tool.\n_Avoid_: lab\n" + markerOn + "\n" +
 			"The word \"scenario\". " + markerAllow + "\n"),
 	}
-	if got := vocabularyFindings(t, repo, nil); len(got) != 0 {
+	if got := vocabularyFindings(t, repo, nil, nil); len(got) != 0 {
 		t.Errorf("findings:\n%s", strings.Join(got, "\n"))
 	}
 }
@@ -289,7 +450,7 @@ func TestUnitVocabularyRejectsAnUnbalancedMarker(t *testing.T) {
 		`docs/testing/a.md:3: vocabulary marker: ` + markerOff + ` has no ` + markerOn,
 		`docs/testing/b.md:1: vocabulary marker: ` + markerOff + ` has no ` + markerOn,
 	}
-	if got := vocabularyFindings(t, repo, nil); !slices.Equal(got, want) {
+	if got := vocabularyFindings(t, repo, nil, nil); !slices.Equal(got, want) {
 		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
@@ -306,7 +467,7 @@ func TestUnitVocabularyRejectsAMarkerThatHidesNothing(t *testing.T) {
 		`docs/testing/a.md:1: vocabulary marker: the allow marker hides no banned word; delete it`,
 		`docs/testing/a.md:3: vocabulary marker: the off/on block hides no banned word; delete it`,
 	}
-	if got := vocabularyFindings(t, repo, nil); !slices.Equal(got, want) {
+	if got := vocabularyFindings(t, repo, nil, nil); !slices.Equal(got, want) {
 		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
@@ -357,7 +518,7 @@ func TestUnitVocabularyReadsDiagramLabelsAsTheyRender(t *testing.T) {
 // still name the cloud google. It reads the whole tree, so it runs in make
 // docs-check alone.
 func TestUnitRepositoryNamesGoogleCloudGCPInProductCode(t *testing.T) {
-	for _, f := range vocabularyFindings(t, repofiles.FS(t, "."), vocabularyPending) {
+	for _, f := range vocabularyFindings(t, repofiles.FS(t, "."), vocabularyPending, quotedCodeForms) {
 		if strings.Contains(f, "google-cloud-id") {
 			t.Error(f)
 		}
@@ -405,11 +566,11 @@ func TestUnitVocabularyRefusesAGoogleIdentifier(t *testing.T) {
 // suppress a finding of a product file like any other rule's.
 func TestUnitVocabularyReportsAProductFileFinding(t *testing.T) {
 	repo := fstest.MapFS{"internal/x/a.go": file("package x\n\nfunc NewGoogle() {}\n")}
-	got := vocabularyFindings(t, repo, nil)
+	got := vocabularyFindings(t, repo, nil, nil)
 	if len(got) != 1 || !strings.Contains(got[0], "internal/x/a.go:3") || !strings.Contains(got[0], "google-cloud-id") {
 		t.Fatalf("findings = %q", got)
 	}
-	if got := vocabularyFindings(t, repo, []pending{{"internal/x/", "google-cloud-id"}}); len(got) != 0 {
+	if got := vocabularyFindings(t, repo, []pending{{"internal/x/", "google-cloud-id"}}, nil); len(got) != 0 {
 		t.Fatalf("findings with the entry waiting = %q", got)
 	}
 }

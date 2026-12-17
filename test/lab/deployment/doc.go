@@ -18,7 +18,9 @@
 // Borrowed is what test/deps borrows of a manifest, and Borrow reads,
 // verifies and lends one to a Dependencies. WorkerHosting,
 // DeployedPlatform and DeployedVCS return copies of their sections and
-// fail when the run deployed none.
+// fail when the run deployed none. TestBinaryFIPS is the record the
+// suite's test binary keeps of its own FIPS 140-3 mode and module, in
+// TestBinaryFIPSFile.
 //
 // ref: decision 0016
 //
