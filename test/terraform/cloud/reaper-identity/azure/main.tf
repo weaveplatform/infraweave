@@ -110,11 +110,11 @@ resource "azurerm_role_assignment" "records" {
 
 # The Entra applications the runs' servers create for Azure integrations
 # as the operator application, which a run that died before its teardown
-# leaves. The custom role holds only what the sweep calls Microsoft Graph
-# for: reading applications' standard properties and owners, and deleting
-# an application. With no Graph application permission, the reaper can
-# neither add a credential to an application nor act as one; Graph
-# honours the role in the reaper's app-only token. The role reaches every
+# leaves. Microsoft Graph refuses the reaper's app-only listing of
+# applications without an application permission, so the reaper holds
+# Application.Read.All, which reads applications and their owners and
+# writes nothing. The custom role adds only the delete. Neither lets the
+# reaper add a credential to an application or act as one. Both reach every
 # application of the tenant, so the limit is infraweave-lab reap's filter,
 # which deletes an application only when the operator application owns
 # it, its display name has the integration prefix and it is older than the
@@ -145,10 +145,23 @@ resource "azuread_directory_role_assignment" "applications" {
   directory_scope_id  = "/"
 }
 
+# Assigning the app role is the tenant's admin consent to it, which a
+# Privileged Role Administrator gives by applying this root.
+data "azuread_application_published_app_ids" "well_known" {}
+
+data "azuread_service_principal" "graph" {
+  client_id = data.azuread_application_published_app_ids.well_known.result["MicrosoftGraph"]
+}
+
+resource "azuread_app_role_assignment" "read_applications" {
+  app_role_id         = data.azuread_service_principal.graph.app_role_ids["Application.Read.All"]
+  principal_object_id = azurerm_user_assigned_identity.reaper.principal_id
+  resource_object_id  = data.azuread_service_principal.graph.object_id
+}
+
 # The operator application's service principal, which owns the
-# integrations' applications. Graph lists an owner to the reaper by object
-# ID alone, because the role reads applications and not service
-# principals, so the identifiers carry this object ID.
+# integrations' applications. The sweep compares an application's owners
+# by object ID, so the identifiers carry this one.
 data "azuread_service_principal" "operator" {
   client_id = var.operator_application_client_id
 }

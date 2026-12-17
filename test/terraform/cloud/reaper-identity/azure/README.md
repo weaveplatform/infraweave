@@ -12,7 +12,7 @@ reaches this identity.
 | `Reader` | the subscription | the readback's search for the owner tag; it changes nothing |
 | `infraweave lab reaper` | each group in `run_resource_group_names` | every read and delete, the subnet, NAT gateway and public address writes that detach a NAT gateway before its delete, and deployments; never a lock's delete |
 | `infraweave lab record reaper` | the zone `lab_dns_zone_id` names | reading the zone and deleting its A, CNAME and TXT record sets; never the zone |
-| `infraweave reaper applications`, a custom directory role holding only `microsoft.directory/applications/delete`, `microsoft.directory/applications/standard/read` and `microsoft.directory/applications/owners/read` | the tenant, `/` | listing every Entra application and its owners, and deleting the integrations' applications a run left; no Microsoft Graph application permission, so it cannot add a credential to an application or act as one; `infraweave-lab reap` deletes only one the operator application owns, whose display name starts `infraweave-` and that is older than the longest run |
+| `infraweave reaper applications`, a custom directory role holding only `microsoft.directory/applications/delete`, `microsoft.directory/applications/standard/read` and `microsoft.directory/applications/owners/read` | the tenant, `/` | listing every Entra application and its owners, and deleting the integrations' applications a run left; with Microsoft Graph's read-only `Application.Read.All` for the listing, so it cannot add a credential to an application or act as one; `infraweave-lab reap` deletes only one the operator application owns, whose display name starts `infraweave-` and that is older than the longest run |
 
 ## Why the limit is the scope
 
@@ -59,11 +59,12 @@ operator application. The reaper does not own them, so it needs a grant
 that reads and deletes any application. Microsoft Graph's application
 permission for that, `Application.ReadWrite.All`, also lets its holder add
 a credential to any application and sign in as it, so the root holds
-none. Instead its custom directory role holds only the three application
-actions the sweep calls Graph for, and Graph honours a role assigned to a
-service principal in its app-only token
-([Graph permissions](https://learn.microsoft.com/en-us/graph/permissions-overview),
-[app registration permissions](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/custom-available-permissions)).
+none. Graph refuses an app-only listing of applications without an
+application permission, so the reaper holds the read-only
+`Application.Read.All`, the narrowest one
+([List applications](https://learn.microsoft.com/en-us/graph/api/application-list?view=graph-rest-1.0)),
+and its custom directory role adds only the delete
+([app registration permissions](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/custom-available-permissions)).
 
 The role is assigned at the tenant scope, so it reaches every
 application, and the reaper's filter is the limit: an application is
@@ -71,8 +72,7 @@ deleted only when its owners include the operator application's service
 principal, its display name starts `infraweave-`, the prefix the product
 gives an integration's application, and Graph names a creation time
 older than the longest run. Every other application is kept and reported
-as kept in `reap.json`. The role reads applications and not service
-principals, so Graph lists an owner by object ID alone; the identifiers
+as kept in `reap.json`. The sweep compares owners by object ID; the identifiers
 carry the operator service principal's object ID, which this root reads
 from `operator_application_client_id`.
 
