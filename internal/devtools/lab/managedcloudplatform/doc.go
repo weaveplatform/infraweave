@@ -69,9 +69,11 @@
 // owner's label that fails a further teardown, which names it, and a
 // whole coverage run of the hosting environment's capability profiles,
 // the first failing under a stand-in go test, that records it failed and
-// the others passed, records an empty leftovers.json for each on the
-// deployed target, collects each one's coverage from the fake cloud and
-// the kubectl stand-in, and tears down once. Whatever happens it tears
+// the others passed but FederationProfile, which applies the fixture
+// relying-party roots and fails naming exactly its unproven grid,
+// records an empty leftovers.json for each on the deployed target,
+// collects each one's coverage from the fake cloud and the kubectl
+// stand-in, and tears down once. Whatever happens it tears
 // down every deployment it brought up and writes controls.json.
 //
 // startIdentityProvider starts that Dex. The cloud deployment fetches its
@@ -166,6 +168,36 @@
 // services section is the one this process started, so Attach fails in
 // another process.
 //
+// federate applies, when the run selects FederationProfile, as an empty
+// selection does, the credential-federation root of each run deploys
+// into cloud Settings.RunDeploysIntoClouds narrows to, or of every one
+// the capability profile's file declares, as a stage of that cloud once
+// every worker pool cloud attached and CheckRunning passed. Every root
+// takes the ownership, the deployment's public URL as issuer, the
+// issuer's host and the account's slug as audience, and the run space;
+// the target provider's provider.RelyingPartyRoot adds its identifier
+// variables; aws adds the account slug, the server's principal, each
+// attached pool's launcher principal and, when the inputs name them, the
+// CI role's scope and the landing zone role; gcp adds what each attached
+// pool's launchers present. It holds each relying_parties output to its
+// cloud and journals it and the stage's inventory under the cloud, and
+// the federation section under the hosting cloud. Attach writes them
+// into the manifest's relyingParties and federation sections, which
+// every capability profile's copy carries.
+//
+// After the FederationProfile's tests, federationEvidence reads the
+// steps' admissions.json from the directory
+// INFRAWEAVE_TEST_FEDERATION_EVIDENCE names, writes combinations.json,
+// one record per combination of the run's grid, proven or missing, and
+// fails the capability profile naming each missing one; then it waits up
+// to AuditBound for each proven aws or gcp combination's audit record
+// and writes audit.json, a combination still without one being audit
+// pending, a note of the result that fails nothing. The principals the
+// server creates for integrations are no stage's: the gherkin feature
+// scenarios' After hooks delete the integrations, the product deletes
+// their principals, and the reaper's principal sweep removes those of a
+// run that died first, so teardown destroys none.
+//
 // Verify checks a finished run in its directory without changing it, in
 // order: acceptance.json is the journal's, each cloud's provider reports
 // its worker cluster ready, and the deployment and Dex answer their
@@ -183,7 +215,8 @@
 // lease journal in the run directory through the hosted github
 // provider's Restore, so a gherkin feature scenario that died holding the lease leaves
 // it parked, then destroys the stages of roles added after the four a
-// run applies, the run-sources stage among them, last applied first; then, for each worker pool
+// run applies, the credential-federation and run-sources stages among
+// them, last applied first; then, for each worker pool
 // cloud at most the bounds' parallelism at once, the pool deployment,
 // the setup, verified gone through kubectl, and the cluster, which is kept
 // when the setup's removal cannot be verified, before it reads the cloud
@@ -317,8 +350,10 @@
 // coverage/, evidence/, result.json and, for all but the first,
 // acceptance.json, evidence/<name>/leftovers.json for each one on the
 // deployed target, profiles.json listing them, and
-// the run's result.json with one phase per capability profile; and
-// whatever Up and Down write. A coverage run adds, below each capability
+// the run's result.json with one phase per capability profile; for the
+// FederationProfile, combinations.json and audit.json in its directory,
+// beside the admissions.json its steps write; and whatever Up and Down
+// write. A coverage run adds, below each capability
 // profile's coverage/, server/<host>/ and workers-<cloud>/<pod>/, and
 // beside profiles/ one cover-<hosting-environment>-<capability-profile>/
 // of merged coverage for each. A --fips run adds evidence/fips.json.

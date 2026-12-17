@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kube"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
 // ErrUnavailable is returned when a cloud could not answer. It is never
@@ -133,6 +134,21 @@ type Provider interface {
 	// ServerStartMessage, and perhaps others. A cloud that cannot answer is
 	// ErrUnavailable.
 	ServerLog(ctx context.Context, d Deployment) (io.ReadCloser, error)
+	// ServerPrincipal is the principal the server of the hosting
+	// deployment d presents to targetCloud's relying parties; asked of
+	// the hosting cloud's provider. A value it needs that d lacks is an
+	// error naming it, never an empty principal.
+	ServerPrincipal(ctx context.Context, d Deployment, targetCloud string) (TrustedPrincipal, error)
+	// WorkerPrincipal is the principal the launchers of the worker
+	// installation w present to target's relying parties; asked of the
+	// provider of w's cloud. A missing identity or value is an error
+	// naming it.
+	WorkerPrincipal(ctx context.Context, w deployment.WorkerHosting, target Target) (TrustedPrincipal, error)
+	// AuditRecords are the records the cloud of ids keeps since since of
+	// the relying parties' use by any of runs, each matched to its run. A
+	// cloud that keeps none returns ErrNoAuditSource; one that cannot
+	// answer, ErrUnavailable.
+	AuditRecords(ctx context.Context, ids Identifiers, since time.Time, runs []string) ([]AuditRecord, error)
 }
 
 // ServerStartMessage is the message of the line a server process logs as
@@ -151,18 +167,21 @@ const CoveragePrefix = "coverage"
 
 // Deployment is one hosting deployment as the run's journal records it:
 // the run's owner, the hosting cloud's identifiers, and the hosting
-// root's platform and inventory outputs.
+// root's platform and inventory outputs. ServerPrincipalARN is the AWS
+// role the server's sessions come from, which the run's inputs name for
+// its hosting environment; empty when they name none.
 type Deployment struct {
-	Owner       string
-	Identifiers Identifiers
-	Platform    json.RawMessage
-	Inventory   []json.RawMessage
+	Owner              string
+	Identifiers        Identifiers
+	Platform           json.RawMessage
+	Inventory          []json.RawMessage
+	ServerPrincipalARN string
 }
 
 // IsZero reports whether d is the zero Deployment FlushCoverage is asked
 // about wiring with.
 func (d Deployment) IsZero() bool {
-	return d.Owner == "" && d.Identifiers == nil && d.Platform == nil && d.Inventory == nil
+	return d.Owner == "" && d.Identifiers == nil && d.Platform == nil && d.Inventory == nil && d.ServerPrincipalARN == ""
 }
 
 // Reaper is what infraweave-lab reap needs beyond Provider: every

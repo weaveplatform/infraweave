@@ -153,6 +153,14 @@ type Cloud struct {
 	// SourcesInventory is that stage's inventory.
 	Sources          json.RawMessage   `json:"sources,omitempty"`
 	SourcesInventory []json.RawMessage `json:"sourcesInventory,omitempty"`
+	// RelyingParties is a run-deploys-into cloud's credential federation
+	// stage's relying_parties output, RelyingPartiesInventory that
+	// stage's inventory; Federation, on the hosting cloud's entry, the
+	// manifest's federation section: identifiers a grant step needs and
+	// never a secret.
+	RelyingParties          json.RawMessage   `json:"relyingParties,omitempty"`
+	RelyingPartiesInventory []json.RawMessage `json:"relyingPartiesInventory,omitempty"`
+	Federation              json.RawMessage   `json:"federation,omitempty"`
 }
 
 // Redactor redacts the account identifiers of every cloud of d.

@@ -28,6 +28,15 @@ managedCloudPlatform:
     - role: worker-pool-deployment
       workerPoolCloud: gcp
       path: test/terraform/cloud/workers/gcp/deployment
+    - role: credential-federation
+      runDeploysIntoCloud: aws
+      path: test/terraform/cloud/credential-federation/aws
+    - role: credential-federation
+      runDeploysIntoCloud: azure
+      path: test/terraform/cloud/credential-federation/azure
+    - role: credential-federation
+      runDeploysIntoCloud: gcp
+      path: test/terraform/cloud/credential-federation/gcp
   workerPoolClouds: [aws, azure, gcp]
   bounds:
     parallelism: 3
@@ -40,5 +49,10 @@ managedCloudPlatform:
   capabilityProfiles:
     - cross-cloud-workers
     - deployed-server-journeys
+    - cloud-credential-federation
   prerequisites:
     - name: github-app      # every run: its source repository is cloned through this hosting environment's lab GitHub App
+    - name: server-cloud-trust       # the server's stable identity, which the relying parties of the server-assumed path trust
+      capabilityProfiles: [cloud-credential-federation]
+    - name: launcher-cloud-identity  # each worker pool cloud's launcher identity, which those of the worker-assumed path trust
+      capabilityProfiles: [cloud-credential-federation]

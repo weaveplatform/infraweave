@@ -74,6 +74,12 @@ type Platform struct {
 	// ClusterReachBound bounds the wait for a verified TLS handshake with
 	// each worker cluster's API; zero is ClusterReachBound.
 	ClusterReachBound time.Duration
+	// AuditBound bounds the wait for the audit records of the proven
+	// credential federation combinations; zero is AuditBound.
+	AuditBound time.Duration
+	// AuditInterval is the pause between two reads of the audit records;
+	// zero is AuditInterval.
+	AuditInterval time.Duration
 	// RunState is the run-state store a teardown destroys through: it
 	// gives each stage its backend and keeps the state each destroy
 	// leaves. Down fails without one.

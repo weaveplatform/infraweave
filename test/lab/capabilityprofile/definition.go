@@ -174,6 +174,11 @@ type Definition struct {
 	// provider is required. A provider is named as its
 	// @version-control-provider: tag's suffix, such as bitbucket-data-center.
 	OptionalVersionControlProviders []string `yaml:"optionalVersionControlProviders,omitempty"`
+	// Dimensions are a managed cloud platform profile's dimensions, by
+	// name, each with the values its gherkin feature scenarios are tagged
+	// @<dimension>:<value> for. Every combination of their values is in
+	// scope: no key excludes one.
+	Dimensions map[string][]string `yaml:"dimensions,omitempty"`
 	// Packages, Inputs and Identities are what a bootstrapped-cloud-resources
 	// profile runs: each package's go test functions, once signed in as each
 	// identity in order, with each input's variable set.
@@ -313,6 +318,9 @@ func (d Definition) validate(p *Placement) error {
 		return fmt.Errorf("%w: runs %q is neither empty nor %s", ErrInvalidDefinition, d.Runs, RunsGoPackages)
 	}
 	if err := d.validateInfrastructure(); err != nil {
+		return err
+	}
+	if err := d.validateDimensions(); err != nil {
 		return err
 	}
 	if d.ProvisionedTestInfrastructure == InfrastructureBootstrappedCloudResources {

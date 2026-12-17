@@ -1,5 +1,5 @@
 {
-  "schema": 6,
+  "schema": 7,
   "owner": "iw-lab-00000000000000000000000000000000",
   "capabilityProfile": "local-machine/deployed-server-journeys",
   "services": {

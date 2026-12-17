@@ -45,6 +45,11 @@ func variablesOf(p *fake.Provider, kind, owner string) map[string]any {
 		}
 	case fake.RootRunSources:
 		return map[string]any{"ownership": ownership}
+	case fake.RootCredentialFederation:
+		return map[string]any{
+			"ownership": ownership, "issuer": "https://platform.example.test", "audience": "platform.example.test/lab",
+			"space_id": "01JFAKESPACE", fake.RelyingPartyVariable: "fake",
+		}
 	}
 	return map[string]any{
 		"ownership": ownership, "cloud": cloud,
@@ -66,6 +71,7 @@ func variablesOf(p *fake.Provider, kind, owner string) map[string]any {
 // outputOf is the output each fixture root's stage returns.
 var outputOf = map[string]string{
 	fake.RootHosting: "platform", fake.RootCluster: "cluster", fake.RootPoolDeployment: "hosting", fake.RootRunSources: "sources",
+	fake.RootCredentialFederation: "relying_parties",
 }
 
 // organization is the test GitHub organization every stage's
@@ -97,16 +103,21 @@ func TestUnitTerraformCreatesAndRemovesWhatARootDeclares(t *testing.T) {
 	tf := &fake.Terraform{Cloud: cloud}
 	clusterID := p.ClusterID(ids, clusterOf)
 	want := map[string]fake.Record{
-		fake.RootHosting:        {Kind: fake.KindPlatform, ID: "platform/" + owner, Scope: "region"},
-		fake.RootCluster:        {Kind: fake.KindCluster, ID: clusterID, Scope: "region", State: fake.ClusterReadyState},
-		fake.RootPoolDeployment: {Kind: fake.KindNamespace, ID: clusterID + "/namespace/iw-workers", Scope: clusterID},
-		fake.RootRunSources:     {Kind: fake.KindGitHubRepository, ID: organization + "/infraweave-lab-" + owner + "-sources", Scope: "global"},
+		fake.RootHosting:              {Kind: fake.KindPlatform, ID: "platform/" + owner, Scope: "region"},
+		fake.RootCluster:              {Kind: fake.KindCluster, ID: clusterID, Scope: "region", State: fake.ClusterReadyState},
+		fake.RootPoolDeployment:       {Kind: fake.KindNamespace, ID: clusterID + "/namespace/iw-workers", Scope: clusterID},
+		fake.RootRunSources:           {Kind: fake.KindGitHubRepository, ID: organization + "/infraweave-lab-" + owner + "-sources", Scope: "global"},
+		fake.RootCredentialFederation: {Kind: fake.KindRelyingParties, ID: "relying-parties/" + owner, Scope: "region"},
 	}
 	stages := map[string]*terraform.Stage{}
 	for _, kind := range fake.RootKinds {
 		st := stage(t, tf, kind)
 		stages[kind] = st
 		out := up(t, st, p, kind)
+		if kind == fake.RootCredentialFederation {
+			relyingPartiesCreated(t, st, cloud, out)
+			continue
+		}
 		var o struct {
 			Inventory []map[string]any `json:"inventory"`
 			Owner     string           `json:"owner"`
@@ -429,5 +440,32 @@ func TestUnitThePoolDeploymentPrintsTheLaunchersIdentityOfItsShape(t *testing.T)
 				t.Errorf("launcher_identity = %s, %v; want %s", raw, err, c.want)
 			}
 		})
+	}
+}
+
+// relyingPartiesCreated holds the credential federation root's stage to
+// its record, its relying parties and its inventory.
+func relyingPartiesCreated(t *testing.T, st *terraform.Stage, cloud *fake.Cloud, out json.RawMessage) {
+	t.Helper()
+	got, ok, err := cloud.Get(fake.KindRelyingParties, "relying-parties/"+owner)
+	if err != nil || !ok || got.Labels[fake.OwnerLabel] != owner || got.Labels[fake.WorkflowRunLabel] != "4242" {
+		t.Fatalf("the relying parties' record = %+v, %t, %v", got, ok, err)
+	}
+	var parties []struct {
+		Name  string `json:"name"`
+		Value struct {
+			SHA256 string `json:"sha256"`
+		} `json:"value"`
+	}
+	if err := json.Unmarshal(out, &parties); err != nil || len(parties) != 8 {
+		t.Fatalf("relying_parties = %s, %v", out, err)
+	}
+	if parties[0].Name != "token" || parties[0].Value.SHA256 != fake.ValueSHA256(owner, "fake", "token") {
+		t.Errorf("the first relying party = %+v", parties[0])
+	}
+	all, err := st.Outputs(t.Context())
+	var inventory []map[string]any
+	if err != nil || json.Unmarshal(all["inventory"], &inventory) != nil || len(inventory) != 1 || inventory[0]["id"] != got.ID {
+		t.Errorf("the relying parties' inventory = %s, %v", all["inventory"], err)
 	}
 }

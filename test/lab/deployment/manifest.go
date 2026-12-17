@@ -27,7 +27,7 @@ const EnvManifest = "INFRAWEAVE_LAB_MANIFEST"
 
 // Schema is the manifest version this package reads and writes; a
 // manifest of another version is refused.
-const Schema = 6
+const Schema = 7
 
 // limit bounds the manifest read; the largest, a managed cloud run's, is a
 // few kilobytes.
@@ -67,6 +67,13 @@ type Manifest struct {
 	// the local machine has none: its scenarios push to the services'
 	// Gitea.
 	Sources *Sources `json:"sources,omitempty"`
+	// RelyingParties are the credential federation relying parties a
+	// managed cloud run that proves cloud-credential-federation applied in
+	// each cloud it deploys into, and Federation the identifiers of those
+	// clouds a grant step names; a run that proves no federation has
+	// neither.
+	RelyingParties []RelyingParty `json:"relyingParties,omitempty"`
+	Federation     *Federation    `json:"federation,omitempty"`
 }
 
 // Services are the Docker services every suite run deploys. Dex is there
@@ -221,19 +228,24 @@ type GitHubApp struct {
 
 // The manifest's sections, as its keys name them and its errors report.
 const (
-	sectionServices   = "services"
-	sectionKubernetes = "kubernetes"
-	sectionWorkers    = "workers"
-	sectionPlatform   = "platform"
-	sectionVCS        = "vcs"
-	sectionSources    = "sources"
+	sectionServices       = "services"
+	sectionKubernetes     = "kubernetes"
+	sectionWorkers        = "workers"
+	sectionPlatform       = "platform"
+	sectionVCS            = "vcs"
+	sectionSources        = "sources"
+	sectionRelyingParties = "relyingParties"
+	sectionFederation     = "federation"
 )
 
 var (
 	labOwner     = regexp.MustCompile(`^iw-lab-[a-z0-9-]{1,60}$`)
 	labContainer = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	envelopeKeys = []string{"schema", "owner", "capabilityProfile", "deployedOn"}
-	sectionKeys  = []string{sectionServices, sectionKubernetes, sectionWorkers, sectionPlatform, sectionVCS, sectionSources}
+	sectionKeys  = []string{
+		sectionServices, sectionKubernetes, sectionWorkers, sectionPlatform, sectionVCS, sectionSources,
+		sectionRelyingParties, sectionFederation,
+	}
 )
 
 func sectionError(section, problem string) error {
@@ -308,11 +320,13 @@ func Decode(data []byte) (*Manifest, error) {
 	targets := map[string]any{
 		sectionServices: &d.Services, sectionKubernetes: &d.Kubernetes, sectionWorkers: &d.Workers,
 		sectionPlatform: &d.Platform, sectionVCS: &d.VCS, sectionSources: &d.Sources,
+		sectionRelyingParties: &d.RelyingParties, sectionFederation: &d.Federation,
 	}
+	optional := optionalSections(deployedBy)
 	for _, section := range sectionKeys {
 		raw, present := keys[section]
 		switch {
-		case present && !slices.Contains(deployed, section):
+		case present && !slices.Contains(deployed, section) && !slices.Contains(optional, section):
 			return nil, sectionError(section, "platform "+string(deployedBy)+" does not deploy it")
 		case !present && slices.Contains(deployed, section):
 			return nil, sectionError(section, "missing; platform "+string(deployedBy)+" deploys it")
@@ -328,6 +342,9 @@ func Decode(data []byte) (*Manifest, error) {
 		if err := d.validate(section, s, poolCapacity); err != nil {
 			return nil, err
 		}
+	}
+	if err := d.validateFederation(keys); err != nil {
+		return nil, err
 	}
 	return &d, nil
 }

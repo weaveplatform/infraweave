@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
 // standInGo is the go executable the whole-run control's acceptance run names; the
@@ -91,8 +92,13 @@ func (exitedProcess) Terminate(time.Duration, time.Duration) error { return nil 
 // and the coverage collected after it, each on the deployed target with
 // an empty leftovers.json, and one teardown that passed and left nothing
 // of the run on any cloud or in the store. Each capability profile is the
-// first one's definition under its own name with the catalogue's target,
-// so every one reads the controls' fixture roots.
+// first one's definition under its own name with the catalogue's target
+// and dimensions, so every one reads the controls' fixture roots.
+//
+// The FederationProfile applies its run-deploys-into clouds' fixture
+// relying-party roots after attach and fails naming exactly the
+// combinations controlsUnproven lists, with one missing record each in
+// its combinations.json, and the teardown leaves none of their records.
 func (e *environmentControls) wholeRun(ctx context.Context) error {
 	inv, err := e.deployment("whole")
 	if err != nil {
@@ -113,7 +119,7 @@ func (e *environmentControls) wholeRun(ctx context.Context) error {
 		if err != nil {
 			return d, err //nolint:wrapcheck // the catalogue names the capability profile
 		}
-		d.Target = listed.Target
+		d.Target, d.Dimensions = listed.Target, listed.Dimensions
 		if d.Target == capabilityprofile.TargetDeployed && !slices.Contains(deployed, name) {
 			deployed = append(deployed, name)
 		}
@@ -135,9 +141,10 @@ func (e *environmentControls) wholeRun(ctx context.Context) error {
 	for _, ph := range r.Phases {
 		got = append(got, fmt.Sprintf("%s:%t:%s", ph.Name, ph.Passed, ph.Skipped))
 	}
-	want := []string{first + ":false:"}
-	for _, name := range profiles[1:] {
-		want = append(want, name+":true:")
+	passes := func(name string) bool { return name != first && name != FederationProfile }
+	var want []string
+	for _, name := range profiles {
+		want = append(want, fmt.Sprintf("%s:%t:", name, passes(name)))
 	}
 	if !slices.Equal(got, want) {
 		return fmt.Errorf("%w: the whole run's capability profiles are %v, not %v", errUnmet, got, want)
@@ -147,7 +154,7 @@ func (e *environmentControls) wholeRun(ctx context.Context) error {
 		if err := journal.ReadJSON(filepath.Join(inv.run.Directory, ProfilesDirectory, name, journal.ResultFile), &res); err != nil {
 			return err //nolint:wrapcheck // journal names the file
 		}
-		if res.Passed == (name == first) {
+		if res.Passed != passes(name) {
 			return fmt.Errorf("%w: %s's result.json records passed %t", errUnmet, name, res.Passed)
 		}
 	}
@@ -165,6 +172,11 @@ func (e *environmentControls) wholeRun(ctx context.Context) error {
 	}
 	if err := leftoversRecorded(inv.run.Directory, deployed); err != nil {
 		return err
+	}
+	if slices.Contains(profiles, FederationProfile) {
+		if err := e.unprovenRecorded(inv.run.Directory); err != nil {
+			return err
+		}
 	}
 	return e.collected(inv.run.Directory, profiles)
 }
@@ -227,4 +239,55 @@ func holdsCoverage(dir string) bool {
 		counters = counters || strings.HasPrefix(e.Name(), coverflush.CountersPrefix)
 	}
 	return meta && counters
+}
+
+// unprovenRecorded requires the FederationProfile of the whole run in run
+// to have read a manifest with relying parties of every run-deploys-into
+// cloud, and to have failed naming exactly controlsUnproven, each missing
+// in its combinations.json. The stand-in go test records no admission, so
+// controlsUnproven is the profile's full grid; it empties once the
+// stand-in records a granted and a refused admission of each combination
+// against the fixture relying parties' value hashes.
+func (e *environmentControls) unprovenRecorded(run string) error {
+	d, err := e.catalog.Definition(e.name, FederationProfile)
+	if err != nil {
+		return err //nolint:wrapcheck // the catalogue names the capability profile
+	}
+	var controlsUnproven []CombinationRecord
+	for _, c := range d.Combinations(nil) {
+		r := record(c)
+		r.Outcome = OutcomeMissing
+		controlsUnproven = append(controlsUnproven, r)
+	}
+	directory := filepath.Join(run, ProfilesDirectory, FederationProfile)
+	m, err := deployment.Read(filepath.Join(directory, acceptancerun.ManifestFile))
+	if err != nil {
+		return fmt.Errorf("%w: %s read no manifest: %w", errUnmet, FederationProfile, err)
+	}
+	for _, cloud := range d.Dimensions[capabilityprofile.DimensionRunDeploysIntoCloud] {
+		if !slices.ContainsFunc(m.RelyingParties, func(rp deployment.RelyingParty) bool { return rp.Cloud == cloud }) {
+			return fmt.Errorf("%w: %s's manifest names no relying party of %s", errUnmet, FederationProfile, cloud)
+		}
+	}
+	var got []CombinationRecord
+	if err := journal.ReadJSON(filepath.Join(directory, CombinationsFile), &got); err != nil {
+		return err //nolint:wrapcheck // journal names the file
+	}
+	if !slices.Equal(got, controlsUnproven) {
+		return fmt.Errorf("%w: %s's %s lists %v, not %v", errUnmet, FederationProfile, CombinationsFile, got, controlsUnproven)
+	}
+	var res journal.Result
+	if err := journal.ReadJSON(filepath.Join(directory, journal.ResultFile), &res); err != nil {
+		return err //nolint:wrapcheck // journal names the file
+	}
+	missing := fmt.Sprintf("%d of %d are missing", len(controlsUnproven), len(controlsUnproven))
+	if !strings.Contains(res.Error, ErrCombinationsMissing.Error()) || !strings.Contains(res.Error, missing) {
+		return fmt.Errorf("%w: %s failed by %q, not by its %s", errUnmet, FederationProfile, res.Error, missing)
+	}
+	for _, r := range controlsUnproven {
+		if !strings.Contains(res.Error, r.String()) {
+			return fmt.Errorf("%w: %s failed without naming %s", errUnmet, FederationProfile, r)
+		}
+	}
+	return nil
 }

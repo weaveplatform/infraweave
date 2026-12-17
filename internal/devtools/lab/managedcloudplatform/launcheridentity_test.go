@@ -51,6 +51,7 @@ func (l *preflightPlatform) withLauncherInputs(t *testing.T, cloud, drop string)
 
 func TestUnitLauncherIdentityPreflightNamesTheMissingInput(t *testing.T) {
 	l := newLab(t)
+	l.withoutIdentities(t)
 	l.env.ManagedCloudPlatform.Prerequisites = append(l.env.ManagedCloudPlatform.Prerequisites,
 		capabilityprofile.Prerequisite{Name: capabilityprofile.PrerequisiteLauncherCloudIdentity, CapabilityProfiles: []string{"cross-cloud-workers"}})
 	l.platform.Prerequisites[capabilityprofile.PrerequisiteLauncherCloudIdentity] = managedcloudplatform.Registered()[capabilityprofile.PrerequisiteLauncherCloudIdentity]

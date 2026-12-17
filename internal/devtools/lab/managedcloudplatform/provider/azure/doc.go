@@ -44,7 +44,10 @@
 // from the deployment's inventory, the storage account and container from
 // its platform output. ServerLog queries the Log Analytics workspace the
 // inventory names, through az monitor log-analytics, for the server
-// container's start lines.
+// container's start lines. ServerPrincipal and WorkerPrincipal are
+// provider.ServerPrincipalOf and provider.WorkerPrincipalOf; AuditRecords
+// returns provider.ErrNoAuditSource, since an Azure relying party's use is
+// proven by its value hash alone.
 //
 // # Input and output
 //
@@ -61,6 +64,7 @@
 // the CLI, internal/devtools/coverflush for the coverage file names,
 // internal/devtools/lab/ciidentity for the token endpoint,
 // internal/devtools/lab/command for the runner, internal/devtools/lab/evidence
-// to scrub failures and internal/devtools/lab/kube for the cluster
-// credential.
+// to scrub failures, internal/devtools/lab/kube for the cluster
+// credential and test/lab/deployment for the worker installation whose
+// launchers' principal it names.
 package azure

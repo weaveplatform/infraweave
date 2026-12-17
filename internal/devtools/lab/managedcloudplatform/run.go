@@ -105,6 +105,7 @@ func (p *Platform) RunSuite(ctx context.Context, l acceptancerun.Lab, o acceptan
 	}
 	p.Settings.CapabilityProfiles = selection
 	p.Settings.FIPS = o.FIPS
+	p.Settings.RunDeploysIntoClouds = o.Dimensions[capabilityprofile.DimensionRunDeploysIntoCloud]
 	err = w.run(ctx)
 	err = errors.Join(err, w.write(err == nil))
 	if err == nil && !result.Passed {
@@ -298,9 +299,19 @@ func (w *wholeRun) profile(ctx context.Context, j journal.Deployment, d capabili
 		o := w.o
 		o.Suite, o.Platform, o.Directory, o.Manifest = d, capabilityprofile.InfrastructureManagedCloudPlatform, directory, own
 		o.Environ = append(slices.Clone(w.o.Environ), sources...)
+		federation := d.Name == FederationProfile
+		if federation {
+			o.Environ = append(o.Environ, EnvFederationEvidence+"="+directory)
+		}
+		since := w.p.now()
 		pctx, cancel := context.WithTimeout(ctx, lastStart.Sub(w.p.now()))
 		err = w.l.Profile(pctx, o, &res)
 		cancel()
+		if federation {
+			notes, ferr := w.federationEvidence(ctx, j, d, directory, since)
+			res.Notes = notes
+			err = errors.Join(err, ferr)
+		}
 		if w.p.Settings.Coverage {
 			err = errors.Join(err, w.coverage(ctx, j, manifest, directory, d.Name))
 		}
@@ -439,7 +450,7 @@ func (w *wholeRun) skip(from int, reason string) {
 // never ran.
 func (w *wholeRun) record(name string, res journal.Result, skipped string) {
 	dir := path.Join(ProfilesDirectory, name)
-	ph := journal.Phase{Name: name, Directory: dir, Passed: res.Passed, Census: res.Census, Error: res.Error, Skipped: skipped}
+	ph := journal.Phase{Name: name, Directory: dir, Passed: res.Passed, Census: res.Census, Error: res.Error, Skipped: skipped, Note: strings.Join(res.Notes, "; ")}
 	w.result.Phases = append(w.result.Phases, ph)
 	w.outcomes = append(w.outcomes, ProfileOutcome{
 		CapabilityProfile: name, Passed: res.Passed, Skipped: skipped, Error: res.Error, Result: path.Join(dir, journal.ResultFile),

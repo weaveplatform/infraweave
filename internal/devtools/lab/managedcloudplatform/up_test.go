@@ -146,7 +146,8 @@ func TestUnitUpJournalsBeforeItAppliesAnything(t *testing.T) {
 
 // Up hosts the deployment before it attaches any worker pool cloud, and
 // only then holds the running vCPUs to the bound: a cloud running more
-// fails it, every stage applied.
+// fails it, every stage applied but the credential federation stages,
+// which follow the check and stay pending.
 func TestUnitUpHostsThenAttachesThenChecksRunningVCPUs(t *testing.T) {
 	u := newUpRun(t)
 	bound := u.env.env.ManagedCloudPlatform.Bounds.VCPUs
@@ -163,7 +164,11 @@ func TestUnitUpHostsThenAttachesThenChecksRunningVCPUs(t *testing.T) {
 			t.Errorf("%s: hosting at %d, cluster at %d, pools at %d: %v", cloud, hosting, cluster, pools, ran)
 		}
 		for role, status := range j.Clouds[cloud].Stages {
-			if status != stages.StatusApplied {
+			want := stages.StatusApplied
+			if role == string(capabilityprofile.RootCredentialFederation) {
+				want = stages.StatusPending
+			}
+			if status != want {
 				t.Errorf("%s %s is %s", cloud, role, status)
 			}
 		}

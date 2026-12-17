@@ -180,6 +180,9 @@ func (p *Platform) Attach(_ context.Context, r testinfrastructure.Run, j journal
 			Identity: hosting.Identity,
 		})
 	}
+	if m.RelyingParties, m.Federation, err = journalledFederation(j, slices.Sorted(maps.Keys(j.Clouds))); err != nil {
+		return deployment.Manifest{}, err
+	}
 	if err := verifyManifest(m, j); err != nil {
 		return deployment.Manifest{}, err
 	}

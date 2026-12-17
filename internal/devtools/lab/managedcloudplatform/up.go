@@ -118,7 +118,7 @@ func (p *Platform) Up(ctx context.Context, r testinfrastructure.Run) (journal.De
 	}
 	var all []stages.Stage
 	for _, root := range m.Roots {
-		all = append(all, stages.Stage{Cloud: root.WorkerPoolCloud, Role: root.Role, Root: root.Path})
+		all = append(all, stages.Stage{Cloud: root.Cloud(), Role: root.Role, Root: root.Path})
 	}
 	j, err := stages.Create(ctx, r.Directory, d, all, store)
 	if err != nil {
@@ -151,6 +151,9 @@ func (p *Platform) Up(ctx context.Context, r testinfrastructure.Run) (journal.De
 		return *j.Value(), fmt.Errorf("%w: %w", ErrUp, err)
 	}
 	if err := CheckRunning(ctx, p.providers(), identifiers, r.Owner, m.Bounds); err != nil {
+		return *j.Value(), fmt.Errorf("%w: %w", ErrUp, err)
+	}
+	if err := p.federate(ctx, e, m, clouds, h); err != nil {
 		return *j.Value(), fmt.Errorf("%w: %w", ErrUp, err)
 	}
 	return *j.Value(), nil

@@ -30,9 +30,19 @@ refused by the cloud itself.
 
 | Hosting environment | Capability profile file | Provisioned test infrastructure | Status |
 |---|---|---|---|
-| `aws` | none | `managed-cloud-platform` and the relying-party roots | not built |
-| `azure` | none | `managed-cloud-platform` and the relying-party roots | not built |
-| `gcp` | none | `managed-cloud-platform` and the relying-party roots | not built |
+| `aws` | [`test/lab/hosting-environments/aws/cloud-credential-federation.yaml`](../../test/lab/hosting-environments/aws/cloud-credential-federation.yaml) | `managed-cloud-platform` and the relying-party roots | proven on the fake provider; no live run |
+| `azure` | [`test/lab/hosting-environments/azure/cloud-credential-federation.yaml`](../../test/lab/hosting-environments/azure/cloud-credential-federation.yaml) | `managed-cloud-platform` and the relying-party roots | proven on the fake provider; no live run |
+| `gcp` | [`test/lab/hosting-environments/gcp/cloud-credential-federation.yaml`](../../test/lab/hosting-environments/gcp/cloud-credential-federation.yaml) | `managed-cloud-platform` and the relying-party roots | proven on the fake provider; no live run |
+
+Each file declares the three dimensions, `credential-issuing-path`,
+`worker-pool-cloud` and `run-deploys-into-cloud`, with all three values
+each: a grid of 27 combinations, none excluded. Its gherkin feature file is
+[`test/acceptance/features/cloud/cloud_credential_federation.feature`](../../test/acceptance/features/cloud/cloud_credential_federation.feature),
+in which every combination is one gherkin feature scenario tagged
+`@credential-issuing-path:<path>`, `@worker-pool-cloud:<cloud>` and
+`@run-deploys-into-cloud:<cloud>`. `cloud-credential-federation` is the last
+capability profile each `environment.yaml` lists, so a whole run proves it
+on a deployment the other capability profiles have already used.
 
 ## Run trigger cadence
 
@@ -57,8 +67,28 @@ account, then in each of the three clouds' dedicated accounts the worker
 pool and the relying parties: roles and their trust of the deployment's
 issuer, the hosting environment's server identity and all three pools'
 identities, and one readable value per role, so each run proves which
-role it holds. The `aws`, `azure` and `gcp` relying-party roots are built,
-below, and no run applies any of them yet. The one-time roots
+role it holds. Each `environment.yaml` lists one `credential-federation`
+root per run deploys into cloud,
+`test/terraform/cloud/credential-federation/<cloud>`. A run that selects
+`cloud-credential-federation`, as a run of every capability profile does,
+applies the root of each run deploys into cloud it selects as a stage of
+that cloud, once onboarding and every worker pool cloud's attach have
+passed and before any gherkin feature scenario starts. Its state is kept at
+`runs/<owner>/<cloud>/credential-federation/` in the run-state store. Every
+root takes `ownership`, `issuer` (the deployment's public URL), `audience`
+(the issuer's host and the account's slug, `<host>/<account>`) and
+`space_id` (the run space onboarding created). The `aws` root also takes
+the account's slug, the server's principal, each attached pool's launcher
+principal and, when the aws inputs name them, the CI role's `role_scope`
+and the `landing_zone_role_arn`. The `azure` root takes the subscription and
+the worker stages' resource group. The `gcp` root takes the federation
+project's ID and number, `federation_project_id` and
+`federation_project_number` of the gcp inputs, which fail the stage
+naming both when either is absent, and what each attached pool's launchers present to Google. A pool
+cloud that never attached is `null`, so its root creates no worker relying
+party for it. The run holds each root's `relying_parties` output to that
+cloud's relying parties and journals it and the root's `inventory` under
+the cloud. The one-time roots
 and their secrets come from [bootstrap](bootstrap.md). Everything
 [`cross-cloud-workers`](cross-cloud-workers.md#provisioned-test-infrastructure-and-prerequisites)
 needs applies. No cloud is optional.
@@ -215,7 +245,20 @@ infraweave-lab run --hosting-environment azure --capability-profile cloud-creden
 infraweave-lab run --hosting-environment gcp --capability-profile cloud-credential-federation
 ```
 
-None of these is runnable yet, and no Make target or CI job calls them.
+Three flags narrow a run to part of the grid, each repeatable or
+comma-separated: `--credential-issuing-path`, `--worker-pool-cloud` and
+`--run-deploys-into-cloud`. `--run-deploys-into-cloud` also narrows the
+credential-federation roots the run applies to those clouds'. A narrowed
+run proves less than the capability profile, so its `result.json` lists
+what narrowed it and no commit status reports it.
+
+`controls managed-cloud-platform` runs the capability profile on the fake
+provider in each hosting environment's whole run: it applies the fixture
+credential-federation root of every run deploys into cloud after attach and
+destroys them first at teardown. Its stand-in `go test` records no
+admission, so all 27 combinations are `missing`, the capability profile
+fails naming each, and the control holds the failure to exactly that grid.
+No live run exists yet: no CI job runs the commands above.
 
 ## System under test
 
@@ -229,12 +272,42 @@ everything in the run space.
 ## Evidence
 
 The run's journal: exact revisions and image digests, Cucumber counts
-with every step passing, the cloud's audit records of each assumed
-session (CloudTrail on `aws`; on `gcp` the Data Access audit logs of the
-Security Token Service, IAM Credentials and Cloud Storage, which
-`landing-zone/gcp` turns on in the federation project; the `azure` ticket
-chooses its source), and the post-destroy inventory. Account and tenant
-IDs are redacted.
+with every step passing, and the post-destroy inventory. Account and
+tenant IDs are redacted.
+
+The deployment manifest carries every run deploys into cloud's relying
+parties as `relyingParties` and, beside it, `federation`: azure's tenant,
+subscription and the client ID of the principal that owns the
+applications the server creates, and gcp's federation project, which the
+grant steps need.
+
+The capability profile's directory, `profiles/cloud-credential-federation/`,
+holds three files, and `INFRAWEAVE_TEST_FEDERATION_EVIDENCE` names it to the
+go test:
+
+- **`admissions.json`**, which the gherkin steps append to: a list of
+  `{credentialIssuingPath, workerPoolCloud, runDeploysIntoCloud,
+  relyingParty, expect, run, valueSHA256}`, one per run a relying party
+  admitted (`granted`) or refused (`refused`). A missing file means no
+  admissions; a malformed one fails the capability profile.
+- **`combinations.json`**, one record per combination of the run's grid,
+  `{credentialIssuingPath, workerPoolCloud, runDeploysIntoCloud, outcome}`.
+  A combination is `proven` when a granted admission read the value of a
+  relying party of its cloud and path, of its worker pool cloud or of every
+  one, that the manifest says grants, its SHA-256 the manifest's, and a
+  refused admission refused one of its runs; otherwise it is `missing`. Any
+  missing record fails the capability profile, which names each. An
+  un-narrowed run has 27 records.
+- **`audit.json`**, written after the tests: for each proven combination
+  into `aws` or `gcp`, the cloud audit records of its runs, waited for up to
+  15 minutes. On `aws` they are CloudTrail's, matched by the granted runs'
+  IDs; on `gcp` they are the Data Access audit logs of the Security Token
+  Service, IAM Credentials and Cloud Storage in the federation project,
+  matched by those IDs and by the stack of the relying party that admitted
+  them, since a gcp principal names the stack and not the run. A
+  combination without a record is `audit pending`, which the run's summary
+  shows and which fails nothing. `azure` keeps no audit log a run reads, so
+  its combinations rest on the value's hash alone.
 
 The coverage the run copies out of the server's containers and the
 workers' Pods before destroying them merges into `main`'s coverage
@@ -242,16 +315,26 @@ baseline.
 
 ## Cleanup and readback
 
-Copy out coverage, then destroy in reverse, per cloud: the relying
-parties, then the pool; the hosting environment's cloud deployment last.
-Readback by owner tag or label shows no role, provider, parameter or key
-the run owned.
+Copy out coverage, then destroy in reverse: the credential-federation
+stages first, the last applied first, then each cloud's pool, and the
+hosting environment's cloud deployment last. Readback by owner tag or
+label, which covers each credential-federation stage's inventory, shows no
+role, provider, parameter, container, bucket or key the run owned.
+
+The principals the server creates for integrations, an Entra application
+per Azure integration and a service account per stack's Google Cloud
+integration, are no stage's. The gherkin feature scenarios' After hooks
+delete the integrations they create, and the product deletes each
+integration's principal with it; the reaper's
+[principal sweep](provisioned-test-infrastructure.md#the-integration-principals-the-reaper-deletes)
+removes those of a run that died first.
 
 ## Pass, skip and fail rules
 
 - Pass: every credential issuing path succeeds from every pool into every
   cloud with the expected role per phase, every refusal is the cloud's,
-  and cleanup readback is clean.
+  `combinations.json` holds no `missing` record, and cleanup readback is
+  clean. An `audit pending` combination fails nothing.
 - Fail: a missing credential or quota, any failed step, or a failed
   cleanup.
 - Skip: none; a missing prerequisite fails.

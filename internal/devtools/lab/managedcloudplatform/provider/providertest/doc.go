@@ -21,7 +21,15 @@
 // downloads and deletes, so the next fetch finds nothing. RunServerLog
 // holds a provider to its ServerLogSubject's deployment: the two staged
 // start lines read back in order, a refusing cloud is ErrUnavailable, and
-// the zero Deployment is refused.
+// the zero Deployment is refused. RunFederation holds a provider to its
+// FederationSubject: the server's principal for aws is the deployment's
+// ARN and every other answer is ErrNoPrincipal; each FederationWorkers
+// installation's principal is its declared identity, with the gcp
+// audience its exchange requests; a worker without an identity, a gcp
+// target without its federation project number and an unknown cloud are
+// ErrNoPrincipal naming what is missing; and AuditRecords returns the
+// staged records of the runs asked for alone, ErrUnavailable from a
+// refusing cloud, or ErrNoAuditSource from a cloud that keeps none.
 //
 // Recorded is a command.Runner that answers each command with the first
 // rule that matches its tool and argument substrings, fails the test on
@@ -38,5 +46,6 @@
 //
 // internal/devtools/lab/managedcloudplatform/provider for the interface,
 // internal/devtools/lab/ciidentity for the token endpoint,
-// internal/devtools/lab/command for the runner, and test/repofiles.
+// internal/devtools/lab/command for the runner, test/lab/deployment for
+// the worker installations RunFederation asks about, and test/repofiles.
 package providertest

@@ -39,3 +39,34 @@ func (m *Manifest) DeployedVCS() (*VCS, error) {
 	}
 	return &v, nil
 }
+
+// DeployedRelyingParties returns a copy of the credential federation relying
+// parties m names, or fails when the run applied none.
+func (m *Manifest) DeployedRelyingParties() ([]RelyingParty, error) {
+	if m == nil || len(m.RelyingParties) == 0 {
+		return nil, sectionError(sectionRelyingParties, "this run applied no credential federation relying parties")
+	}
+	out := slices.Clone(m.RelyingParties)
+	for i := range out {
+		out[i].Principal = maps.Clone(out[i].Principal)
+	}
+	return out, nil
+}
+
+// DeployedFederation returns a copy of the federation identifiers m
+// names, or fails when the run names none.
+func (m *Manifest) DeployedFederation() (*Federation, error) {
+	if m == nil || m.Federation == nil {
+		return nil, sectionError(sectionFederation, "this run names no federation identifiers")
+	}
+	f := Federation{}
+	if a := m.Federation.Azure; a != nil {
+		azure := *a
+		f.Azure = &azure
+	}
+	if g := m.Federation.GCP; g != nil {
+		gcp := *g
+		f.GCP = &gcp
+	}
+	return &f, nil
+}

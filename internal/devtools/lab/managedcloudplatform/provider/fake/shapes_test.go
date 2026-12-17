@@ -151,15 +151,19 @@ func TestUnitFixtureRootsPrintTheRealOutputShapes(t *testing.T) {
 	// The run-sources root is one for every cloud: the repository lives
 	// in the test GitHub organization, whichever cloud hosts the run.
 	sources := []string{"test/terraform/hosted-vcs-providers/github-run-sources"}
+	// Each run-deploys-into cloud has its own relying-party root.
+	federation := subdirectories(t, "test/terraform/cloud/credential-federation")
 	imitated := map[string]map[string][]string{
-		fake.RootHosting:        {"platform": hosting, "inventory": hosting},
-		fake.RootCluster:        {"cluster": clusters},
-		fake.RootPoolDeployment: {"hosting": modules, "launcher_identity": deployments},
-		fake.RootRunSources:     {"sources": sources, "inventory": sources},
+		fake.RootHosting:              {"platform": hosting, "inventory": hosting},
+		fake.RootCluster:              {"cluster": clusters},
+		fake.RootPoolDeployment:       {"hosting": modules, "launcher_identity": deployments},
+		fake.RootRunSources:           {"sources": sources, "inventory": sources},
+		fake.RootCredentialFederation: {"relying_parties": federation, "inventory": federation},
 	}
 	roots := map[string][]string{
 		fake.RootHosting: {"platform", "inventory"}, fake.RootCluster: {"cluster"}, fake.RootPoolDeployment: {"hosting", "launcher_identity"},
-		fake.RootRunSources: {"sources", "inventory"},
+		fake.RootRunSources:           {"sources", "inventory"},
+		fake.RootCredentialFederation: {"relying_parties", "inventory"},
 	}
 	cloud := &fake.Cloud{Directory: t.TempDir()}
 	p := fake.New("fake", cloud)
@@ -190,13 +194,23 @@ func TestUnitFixtureRootsPrintTheRealOutputShapes(t *testing.T) {
 			if kind != fake.RootRunSources && len(imitated[kind][output]) < 3 {
 				t.Fatalf("found %v declaring %s, want a root or module of every cloud", imitated[kind][output], output)
 			}
+			// Each cloud's relying parties hand a run a principal of that
+			// cloud's shape, so the fixture's keys are held to the keys
+			// some relying-party root declares.
+			some := map[string]bool{}
 			for _, dir := range imitated[kind][output] {
 				r := parse(t, dir)
 				want := r.keys(r.outputs[output], true)
+				maps.Copy(some, want)
 				for k := range declared {
-					if !want[k] {
+					if !want[k] && kind != fake.RootCredentialFederation {
 						t.Errorf("%s's %s output prints %s, which %s does not declare", kind, output, k, dir)
 					}
+				}
+			}
+			for k := range declared {
+				if !some[k] {
+					t.Errorf("%s's %s output prints %s, which no root of %v declares", kind, output, k, imitated[kind][output])
 				}
 			}
 			var value any

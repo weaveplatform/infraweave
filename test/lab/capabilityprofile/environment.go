@@ -97,10 +97,17 @@ const (
 	// RootWorkerPoolDeployment is the worker installation and pools on a
 	// worker pool cloud's cluster.
 	RootWorkerPoolDeployment RootRole = "worker-pool-deployment"
+	// RootCredentialFederation is the relying parties a run deploys into
+	// one cloud: what the platform's credential issuing paths are proven
+	// against there. A run applies it only for the cloud-credential-federation
+	// capability profile, after its worker pools attach.
+	RootCredentialFederation RootRole = "credential-federation"
 )
 
 // RootRoles are the roles a root may take.
-var RootRoles = []RootRole{RootRunnerServices, RootHostingDeployment, RootRunSources, RootWorkerCluster, RootWorkerPoolDeployment}
+var RootRoles = []RootRole{
+	RootRunnerServices, RootHostingDeployment, RootRunSources, RootWorkerCluster, RootWorkerPoolDeployment, RootCredentialFederation,
+}
 
 // Root is one Terraform root of a managed cloud platform.
 type Root struct {
@@ -110,14 +117,28 @@ type Root struct {
 	// WorkerPoolCloud is the cloud a worker-cluster or
 	// worker-pool-deployment root provisions; the other roles have none.
 	WorkerPoolCloud string `yaml:"workerPoolCloud,omitempty"`
+	// RunDeploysIntoCloud is the cloud a credential-federation root's
+	// relying parties live in; the other roles have none.
+	RunDeploysIntoCloud string `yaml:"runDeploysIntoCloud,omitempty"`
+}
+
+// Cloud is the cloud the root belongs to: its worker pool cloud, its run
+// deploys into cloud, or empty for a root of the hosting environment
+// alone.
+func (r Root) Cloud() string {
+	if r.WorkerPoolCloud != "" {
+		return r.WorkerPoolCloud
+	}
+	return r.RunDeploysIntoCloud
 }
 
 // perCloud reports whether a root of role provisions one worker pool cloud.
 func (r RootRole) perCloud() bool { return r == RootWorkerCluster || r == RootWorkerPoolDeployment }
 
-// Root returns the root of role, and for a per-cloud role of cloud.
+// Root returns the root of role, and for a role of one cloud, a worker
+// pool cloud or a run deploys into cloud, that cloud's.
 func (m ManagedCloudPlatform) Root(role RootRole, cloud string) (Root, bool) {
-	i := slices.IndexFunc(m.Roots, func(r Root) bool { return r.Role == role && r.WorkerPoolCloud == cloud })
+	i := slices.IndexFunc(m.Roots, func(r Root) bool { return r.Role == role && r.Cloud() == cloud })
 	if i < 0 {
 		return Root{}, false
 	}
@@ -205,9 +226,12 @@ func (m *ManagedCloudPlatform) validate(definitions []Definition) error {
 
 // validateRoots holds the roots to runner-services, hosting-deployment,
 // run-sources, then each worker pool cloud's worker-cluster before its
-// worker-pool-deployment, each once, at clean repository-relative paths.
+// worker-pool-deployment, each once, at clean repository-relative paths,
+// and after them at most one credential-federation root for each cloud.
 // run-sources follows hosting-deployment because the run applies it once
-// the deployment is ready, before any worker pool attaches.
+// the deployment is ready, before any worker pool attaches; the
+// credential-federation roots come last because their relying parties
+// trust the attached pools' launchers.
 func (m *ManagedCloudPlatform) validateRoots() error {
 	want := make([]Root, 0, 3+2*len(m.WorkerPoolClouds))
 	want = append(want, Root{Role: RootRunnerServices}, Root{Role: RootHostingDeployment}, Root{Role: RootRunSources})
@@ -215,21 +239,8 @@ func (m *ManagedCloudPlatform) validateRoots() error {
 		want = append(want, Root{Role: RootWorkerCluster, WorkerPoolCloud: c}, Root{Role: RootWorkerPoolDeployment, WorkerPoolCloud: c})
 	}
 	for i, r := range m.Roots {
-		key := fmt.Sprintf("roots[%d]", i)
-		switch {
-		case !slices.Contains(RootRoles, r.Role):
-			return fmt.Errorf("%s.role: %w: %q is none of %v", key, ErrInvalidDefinition, r.Role, RootRoles)
-		case r.Role.perCloud() && !slices.Contains(m.WorkerPoolClouds, r.WorkerPoolCloud):
-			return fmt.Errorf("%s.workerPoolCloud: %w: a %s root names one of the worker pool clouds %v, not %q",
-				key, ErrInvalidDefinition, r.Role, m.WorkerPoolClouds, r.WorkerPoolCloud)
-		case !r.Role.perCloud() && r.WorkerPoolCloud != "":
-			return fmt.Errorf("%s.workerPoolCloud: %w: a %s root provisions no worker pool cloud", key, ErrInvalidDefinition, r.Role)
-		case !cleanRelative(r.Path):
-			return fmt.Errorf("%s.path: %w: %q is not a clean repository-relative path", key, ErrInvalidDefinition, r.Path)
-		case slices.ContainsFunc(m.Roots[:i], func(o Root) bool { return o.Path == r.Path }):
-			return fmt.Errorf("%s.path: %w: %s is listed twice", key, ErrInvalidDefinition, r.Path)
-		case slices.ContainsFunc(m.Roots[:i], func(o Root) bool { return o.Role == r.Role && o.WorkerPoolCloud == r.WorkerPoolCloud }):
-			return fmt.Errorf("%s: %w: a second %s root%s", key, ErrInvalidDefinition, r.Role, cloudSuffix(r.WorkerPoolCloud))
+		if err := m.validateRoot(i, r); err != nil {
+			return err
 		}
 	}
 	for i, w := range want {
@@ -239,8 +250,45 @@ func (m *ManagedCloudPlatform) validateRoots() error {
 		if r := m.Roots[i]; r.Role != w.Role || r.WorkerPoolCloud != w.WorkerPoolCloud {
 			return fmt.Errorf("roots[%d]: %w: %s%s where %s%s belongs: the order is runner-services, hosting-deployment, run-sources, "+
 				"then each worker pool cloud's worker-cluster before its worker-pool-deployment",
-				i, ErrInvalidDefinition, r.Role, cloudSuffix(r.WorkerPoolCloud), w.Role, cloudSuffix(w.WorkerPoolCloud))
+				i, ErrInvalidDefinition, r.Role, cloudSuffix(r.Cloud()), w.Role, cloudSuffix(w.WorkerPoolCloud))
 		}
+	}
+	for i := len(want); i < len(m.Roots); i++ {
+		if r := m.Roots[i]; r.Role != RootCredentialFederation {
+			return fmt.Errorf("roots[%d]: %w: %s%s after the worker pool clouds' roots, where only %s roots belong",
+				i, ErrInvalidDefinition, r.Role, cloudSuffix(r.Cloud()), RootCredentialFederation)
+		}
+	}
+	return nil
+}
+
+// validateRoot holds the root at index i to its role: a known role, the
+// worker pool cloud a per-cloud role names and no other role does, the
+// run deploys into cloud a credential-federation root names and no other
+// root does, a clean path listed once, and a role listed once for its
+// cloud.
+func (m *ManagedCloudPlatform) validateRoot(i int, r Root) error {
+	key := fmt.Sprintf("roots[%d]", i)
+	federation := r.Role == RootCredentialFederation
+	switch {
+	case !slices.Contains(RootRoles, r.Role):
+		return fmt.Errorf("%s.role: %w: %q is none of %v", key, ErrInvalidDefinition, r.Role, RootRoles)
+	case r.Role.perCloud() && !slices.Contains(m.WorkerPoolClouds, r.WorkerPoolCloud):
+		return fmt.Errorf("%s.workerPoolCloud: %w: a %s root names one of the worker pool clouds %v, not %q",
+			key, ErrInvalidDefinition, r.Role, m.WorkerPoolClouds, r.WorkerPoolCloud)
+	case !r.Role.perCloud() && r.WorkerPoolCloud != "":
+		return fmt.Errorf("%s.workerPoolCloud: %w: a %s root provisions no worker pool cloud", key, ErrInvalidDefinition, r.Role)
+	case federation && !slices.Contains(WorkerPoolClouds, r.RunDeploysIntoCloud):
+		return fmt.Errorf("%s.runDeploysIntoCloud: %w: a %s root names one of %v, not %q",
+			key, ErrInvalidDefinition, r.Role, WorkerPoolClouds, r.RunDeploysIntoCloud)
+	case !federation && r.RunDeploysIntoCloud != "":
+		return fmt.Errorf("%s.runDeploysIntoCloud: %w: a %s root deploys no relying parties", key, ErrInvalidDefinition, r.Role)
+	case !cleanRelative(r.Path):
+		return fmt.Errorf("%s.path: %w: %q is not a clean repository-relative path", key, ErrInvalidDefinition, r.Path)
+	case slices.ContainsFunc(m.Roots[:i], func(o Root) bool { return o.Path == r.Path }):
+		return fmt.Errorf("%s.path: %w: %s is listed twice", key, ErrInvalidDefinition, r.Path)
+	case slices.ContainsFunc(m.Roots[:i], func(o Root) bool { return o.Role == r.Role && o.Cloud() == r.Cloud() }):
+		return fmt.Errorf("%s: %w: a second %s root%s", key, ErrInvalidDefinition, r.Role, cloudSuffix(r.Cloud()))
 	}
 	return nil
 }

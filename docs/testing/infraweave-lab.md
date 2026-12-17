@@ -404,11 +404,11 @@ reads the file `INFRAWEAVE_LAB_MANIFEST` names, and `run` sets that
 variable. Its type, its decoder and its validation are in the public
 package `test/lab/deployment`, which `infraweave-lab` writes through and
 the harness reads through; `test/deps` only starts dependencies. It is
-strict JSON, schema 6:
+strict JSON, schema 7:
 
 ```json
 {
-  "schema": 6,
+  "schema": 7,
   "owner": "iw-lab-<32 hex>",
   "capabilityProfile": "local-machine/policy-workflows",
   "services": {
@@ -440,6 +440,8 @@ refuse any other section and any unknown key:
 | `workers` | `managed-cloud-platform` | each cloud's worker installation: cluster, namespace, pools, the private kubeconfig file that reaches the cluster and, when its launchers hold one, the cloud `identity` every pool declares |
 | `platform` | `local-docker-services` for `deployed-server-journeys`, and `managed-cloud-platform` | the deployed infraweave: provider, public URL, organization, account, and `keyFiles`, each tenant's private API key file; a key never appears in the manifest |
 | `sources` | `managed-cloud-platform` | the run's private GitHub repository the gherkin feature scenarios push their source files to: `provider` (`github`), the test organization, the repository's name, `infraweave-lab-<owner>-sources`, and its `url`, `https://github.com/<organization>/<name>.git` |
+| `relyingParties` | `managed-cloud-platform`, when the run applied a credential-federation root | each run deploys into cloud's relying parties: `cloud`, `credentialIssuingPath`, `workerPoolCloud` (absent when every pool's), `name`, `expect` (`granted` or `refused`), `grant` (`direct`, `granted-at-run-time` or `never`), `stack`, the `principal` a run presents, and `value`, the readable value's `locator` and its `sha256`, never the value; every `workers` entry then declares an `identity` |
+| `federation` | `managed-cloud-platform`, only beside `relyingParties` | the identifiers a grant step needs: `azure`'s `tenantId`, `subscriptionId` and `operatorClientId`, and `gcp`'s `project`; never a secret |
 
 The `platform` section also holds `caFile`, the absolute path of the CA
 the harness trusts beside the system roots, and `runSpace`, the run space
@@ -451,7 +453,9 @@ use only the key files.
 
 The manifest of a `managed-cloud-platform` run, which `Attach` builds from
 the run's journal and `verify` checks against it, carries `services`,
-`workers`, `platform` and `sources` and no `deployedOn`. `services` is the runner's
+`workers`, `platform` and `sources` and no `deployedOn`, and, once the run
+applied its credential-federation roots, `relyingParties` and `federation`,
+which every capability profile's copy carries. `services` is the runner's
 services root as its Dex-only stage reported it, with `dex.issuer` the
 tunnel's URL the journal records. `workers` has one entry for each worker
 pool cloud of the capability profile, in the catalogue's order, each named
@@ -979,9 +983,14 @@ be collected fails that capability profile.
 `--summary` gets one line for each capability profile,
 `<hosting environment> · <capability profile>: passed`, `failed: <first
 line>` or `skipped: <reason>`, and one for the cleanup.
-`--worker-pool-cloud` narrows one capability profile's run and is refused
-without `--capability-profile`; the tool hands it to the capability
-profile's run unread. `--features` is refused on a cloud hosting
+`--worker-pool-cloud`, `--credential-issuing-path` and
+`--run-deploys-into-cloud` each narrow one capability profile's run and
+are refused without `--capability-profile`: each adds
+`and @<dimension>:<value>`, its values joined by `or`, to the tag
+expression, is recorded in `result.json`'s `narrowed`, and is refused
+before provisioning for a value the capability profile's `dimensions`
+do not declare, or for `--worker-pool-cloud` on one that declares no
+dimensions, a cloud the hosting environment attaches no pools on. `--features` is refused on a cloud hosting
 environment: a cloud run's coverage is collected from the deployment.
 
 The variables `run` sets for the acceptance harness
@@ -1016,6 +1025,8 @@ inherited ones; the rest of the environment passes through.
 | `--terraform` | `run.terraform` | Terraform executable the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires the release test/deps pins, and fails naming both versions when it differs. | a path, or a name looked up on the PATH. | terraform on the PATH. | when the terraform on your PATH is not the pinned release. |
 | `--version-control-provider` | `run.version-control-provider` | Version control provider a run on hosted-vcs-providers reaches; other infrastructures ignore it. | github, gitlab, bitbucket-cloud, azure-devops, bitbucket-data-center, as each provider's @version-control-provider: tag names it. | none; a run on hosted-vcs-providers fails without it. | with --capability-profile vcs-provider-integration, once for each provider, as vcs-provider-integration.yml's matrix does. |
 | `--worker-pool-cloud` | `run.worker-pool-cloud` | Worker pool cloud dimension a cloud capability profile's run narrows to: the gherkin feature scenarios tagged `@worker-pool-cloud:<value>` for any value. | the hosting environment's `workerPoolClouds` (aws, azure, gcp), repeated or comma separated; any other value is refused before provisioning. | none; the capability profile's run takes every worker pool cloud. | with --capability-profile on a cloud hosting environment; without it the flag is refused. |
+| `--credential-issuing-path` | `run.credential-issuing-path` | Credential issuing path dimension a cloud capability profile's run narrows to: the gherkin feature scenarios tagged `@credential-issuing-path:<value>` for any value. | the capability profile's declared credential issuing paths (infraweave-issued-oidc-token, server-assumed-cloud-role, worker-assumed-cloud-role), repeated or comma separated; any other value, or a capability profile that declares no such dimension, is refused before provisioning. | none; the capability profile's run takes every credential issuing path. | with --capability-profile cloud-credential-federation on a cloud hosting environment; without --capability-profile the flag is refused. |
+| `--run-deploys-into-cloud` | `run.run-deploys-into-cloud` | Run deploys into cloud dimension a cloud capability profile's run narrows to: the gherkin feature scenarios tagged `@run-deploys-into-cloud:<value>` for any value, the clouds whose relying parties the runs reach. | the capability profile's declared clouds (aws, azure, gcp), repeated or comma separated; any other value, or a capability profile that declares no such dimension, is refused before provisioning. | none; the capability profile's run takes every cloud it declares. | with --capability-profile cloud-credential-federation on a cloud hosting environment; without --capability-profile the flag is refused. |
 | `--worker-artifacts` | `run.worker-artifacts` | Published worker-artifacts.json whose images and chart the worker pool deployments install. | a path to worker-artifacts.json of schema 1, every image pinned by @sha256 and its chart an oci:// reference. | none; any other provisioned test infrastructure refuses it. | with --cloud-inputs, naming the file worker-artifacts.yml published. |
 
 ```sh
@@ -1448,7 +1459,10 @@ requires, in order:
 7. a whole `--coverage` run of the hosting environment's capability
    profiles on a third deployment, on stand-in `-cover` images, with a
    stand-in `go test` that fails the first, records the first failed and
-   the others passed, each with its own `result.json` and the coverage
+   the others passed but `cloud-credential-federation`, which applies the
+   fixture credential-federation root of every run deploys into cloud and
+   fails naming exactly its 27 unproven combinations, the stand-in
+   recording no admission, each with its own `result.json` and the coverage
    the fake cloud's server and each worker pool cloud's controller Pod
    yield merged into its `cover-<hosting environment>-<capability
    profile>/`, records an empty `leftovers.json` for each on the deployed
@@ -2578,6 +2592,8 @@ and default.
 | `run.run-state-role` | `--run-state-role` | `INFRAWEAVE_LAB_RUN_RUN_STATE_ROLE` | `down`, `run`, `up` |
 | `run.run-state-region` | `--run-state-region` | `INFRAWEAVE_LAB_RUN_RUN_STATE_REGION` | `down`, `run`, `up` |
 | `run.worker-pool-cloud` | `--worker-pool-cloud` | `INFRAWEAVE_LAB_RUN_WORKER_POOL_CLOUD` | `run` |
+| `run.credential-issuing-path` | `--credential-issuing-path` | `INFRAWEAVE_LAB_RUN_CREDENTIAL_ISSUING_PATH` | `run` |
+| `run.run-deploys-into-cloud` | `--run-deploys-into-cloud` | `INFRAWEAVE_LAB_RUN_RUN_DEPLOYS_INTO_CLOUD` | `run` |
 | `run.owner` | `--owner` | `INFRAWEAVE_LAB_RUN_OWNER` | `down` |
 | `tunnel.destination` | `--destination` | `INFRAWEAVE_LAB_TUNNEL_DESTINATION` | `tunnel install` |
 | `tunnel.binary` | `--binary` | `INFRAWEAVE_LAB_TUNNEL_BINARY` | `tunnel run` |

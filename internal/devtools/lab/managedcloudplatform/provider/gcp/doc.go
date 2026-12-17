@@ -51,7 +51,12 @@
 // provider.CoveragePrefix within Cloud Run's ten-second shutdown.
 // FetchCoverage downloads and deletes those objects. The service and the
 // bucket come from the deployment's platform output. ServerLog reads the
-// service's start lines with gcloud logging read.
+// service's start lines with gcloud logging read. ServerPrincipal and
+// WorkerPrincipal are provider.ServerPrincipalOf and
+// provider.WorkerPrincipalOf. AuditRecords reads the federation project's
+// Data Access audit log entries of the Security Token Service, IAM
+// Credentials and Cloud Storage since a time and keeps those whose
+// caller's principal subject or email names a run asked for.
 //
 // # Input and output
 //
@@ -66,5 +71,6 @@
 // internal/devtools/lab/command for the exit error,
 // internal/devtools/lab/journal for the owner label,
 // internal/devtools/lab/kube for the cluster credential and oklog's ulid
-// for the time an integration account's ID carries.
+// for the time an integration account's ID carries, and test/lab/deployment
+// for the worker installation whose launchers' principal it names.
 package gcp

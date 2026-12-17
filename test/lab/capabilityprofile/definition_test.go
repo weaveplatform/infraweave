@@ -72,9 +72,9 @@ func TestUnitEveryCapabilityProfileFileLoads(t *testing.T) {
 		t.Errorf("the embedded capability profile files differ from %s", root)
 	}
 	want := []string{
-		"aws/cross-cloud-workers", "aws/deployed-server-journeys", "aws/object-storage-drivers",
-		"azure/cross-cloud-workers", "azure/deployed-server-journeys", "azure/object-storage-drivers",
-		"gcp/cross-cloud-workers", "gcp/deployed-server-journeys", "gcp/object-storage-drivers",
+		"aws/cloud-credential-federation", "aws/cross-cloud-workers", "aws/deployed-server-journeys", "aws/object-storage-drivers",
+		"azure/cloud-credential-federation", "azure/cross-cloud-workers", "azure/deployed-server-journeys", "azure/object-storage-drivers",
+		"gcp/cloud-credential-federation", "gcp/cross-cloud-workers", "gcp/deployed-server-journeys", "gcp/object-storage-drivers",
 		"local-machine/deployed-server-journeys", "local-machine/go-acceptance-packages",
 		"local-machine/kubernetes-worker-execution", "local-machine/policy-workflows",
 		"local-machine/product-feature-acceptance", "local-machine/scim-protocol-compliance",
@@ -101,11 +101,11 @@ func TestUnitEveryCapabilityProfileFileLoads(t *testing.T) {
 			t.Errorf("%s: features %s: %v", s.ID(), s.GherkinFeaturePath, err)
 		}
 		want := capabilityprofile.TargetProcess
-		if s.Name == "deployed-server-journeys" || s.Name == "cross-cloud-workers" {
+		if s.Name == "deployed-server-journeys" || s.Name == "cross-cloud-workers" || s.Name == "cloud-credential-federation" {
 			want = capabilityprofile.TargetDeployed
 		}
 		if s.Target != want {
-			t.Errorf("%s: target %s; want %s: each hosting environment's deployed-server-journeys and cross-cloud-workers alone run a deployed server",
+			t.Errorf("%s: target %s; want %s: each hosting environment's deployed-server-journeys, cross-cloud-workers and cloud-credential-federation alone run a deployed server",
 				s.ID(), s.Target, want)
 		}
 		for _, r := range s.TerraformRoots {
@@ -172,7 +172,7 @@ func TestUnitEveryHostingEnvironmentHasACrossCloudWorkersFileOrIsLocalMachine(t 
 			}
 			continue
 		}
-		want := []string{h + "/cross-cloud-workers", h + "/deployed-server-journeys", h + "/object-storage-drivers"}
+		want := []string{h + "/cloud-credential-federation", h + "/cross-cloud-workers", h + "/deployed-server-journeys", h + "/object-storage-drivers"}
 		if got := ids(in); !slices.Equal(got, want) || slices.ContainsFunc(in, func(d capabilityprofile.Definition) bool {
 			infrastructure := capabilityprofile.InfrastructureManagedCloudPlatform
 			if d.Name == "object-storage-drivers" {
@@ -629,5 +629,114 @@ func TestUnitJobTimeoutLeavesTheCleanupBoundAfterTheTTL(t *testing.T) {
 		if got := b.JobTimeoutMinutes(); got != tc.want {
 			t.Errorf("ttlMinutes %d and cleanupSeconds %d give a job of %d minutes; want %d", tc.ttl, tc.cleanup, got, tc.want)
 		}
+	}
+}
+
+// A dimensions key belongs to a managed cloud platform profile alone: on
+// every other provisioned test infrastructure it is refused, naming the
+// file, and on the managed cloud platform an unknown dimension, an empty
+// one or a repeated or malformed value is refused too.
+func TestUnitDimensionsAreRefusedOffTheManagedCloudPlatform(t *testing.T) {
+	disk := onDisk(t)
+	parse := func(file, data string) error {
+		fsys := fstest.MapFS{capabilityprofile.PlacementFile: disk[capabilityprofile.PlacementFile]}
+		if dir := path.Dir(file); slices.Contains(capabilityprofile.WorkerPoolClouds, dir) {
+			fsys[dir+"/"+capabilityprofile.EnvironmentFile] = &fstest.MapFile{Data: []byte(environmentFixture)}
+		}
+		fsys[file] = &fstest.MapFile{Data: []byte(data)}
+		_, err := capabilityprofile.Parse(fsys)
+		return err
+	}
+	const dimensions = "dimensions:\n  worker-pool-cloud: [aws, azure, gcp]\n"
+	if err := parse("aws/cross-cloud-workers.yaml", cloudProfile+dimensions); err != nil {
+		t.Fatalf("dimensions on the managed cloud platform: %v", err)
+	}
+	for name, data := range map[string]string{
+		"local-testcontainers":  localProfile + dimensions,
+		"local-docker-services": strings.Replace(localProfile, "local-testcontainers", "local-docker-services", 1) + dimensions,
+		"hosted-vcs-providers":  "runTriggerCadence: weekly-if-changed\ntarget: process\nprovisionedTestInfrastructure: hosted-vcs-providers\ngherkinFeaturePath: features\n" + dimensions,
+		"go-packages":           "runTriggerCadence: pull-request\nruns: go-packages\nprovisionedTestInfrastructure: local-testcontainers\n" + dimensions,
+	} {
+		err := parse("local-machine/"+name+".yaml", data)
+		if !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), "local-machine/"+name) ||
+			!strings.Contains(err.Error(), "dimensions belong to") {
+			t.Errorf("%s: %v; want dimensions refused off the managed cloud platform", name, err)
+		}
+	}
+	bootstrapped := "runTriggerCadence: weekly-if-changed\nprovisionedTestInfrastructure: bootstrapped-cloud-resources\n" +
+		"packages: [{path: ./internal/x}]\nidentities: [{name: ci}]\n" + dimensions
+	if err := parse("aws/object-storage-drivers.yaml", bootstrapped); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) ||
+		!strings.Contains(err.Error(), "dimensions belong to") {
+		t.Errorf("bootstrapped-cloud-resources: %v; want dimensions refused", err)
+	}
+	for name, extra := range map[string]string{
+		"unknown dimension": "dimensions:\n  region: [eu]\n",
+		"no values":         "dimensions:\n  worker-pool-cloud: []\n",
+		"repeated value":    "dimensions:\n  worker-pool-cloud: [aws, aws]\n",
+		"malformed value":   "dimensions:\n  worker-pool-cloud: [AWS]\n",
+		"an exclusion list": dimensions + "exclusions: [{worker-pool-cloud: aws}]\n",
+	} {
+		if err := parse("aws/cross-cloud-workers.yaml", cloudProfile+extra); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) ||
+			!strings.Contains(err.Error(), "aws/cross-cloud-workers") {
+			t.Errorf("%s: %v; want a refusal naming the file", name, err)
+		}
+	}
+}
+
+// Each cloud hosting environment's cloud-credential-federation file
+// declares the three dimensions with all three values each, so all 27
+// combinations are in scope, and a narrowing keeps only the combinations
+// of the values it names.
+func TestUnitTheFederationProfileDeclaresAllTwentySevenCombinations(t *testing.T) {
+	want := map[string][]string{
+		capabilityprofile.DimensionCredentialIssuingPath: capabilityprofile.CredentialIssuingPaths,
+		capabilityprofile.DimensionWorkerPoolCloud:       capabilityprofile.WorkerPoolClouds,
+		capabilityprofile.DimensionRunDeploysIntoCloud:   capabilityprofile.WorkerPoolClouds,
+	}
+	for _, cloud := range capabilityprofile.WorkerPoolClouds {
+		d, err := catalog(t).ByID(cloud + "/cloud-credential-federation")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(d.Dimensions) != len(want) {
+			t.Errorf("%s: dimensions %v; want %v", d.ID(), d.Dimensions, want)
+		}
+		for name, values := range want {
+			if !slices.Equal(d.Dimensions[name], values) {
+				t.Errorf("%s: dimension %s = %v; want %v", d.ID(), name, d.Dimensions[name], values)
+			}
+		}
+		if d.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureManagedCloudPlatform || d.GherkinPlacement != "" ||
+			d.GherkinTagExpression != "@cloud-credential-federation and @target:deployed" ||
+			d.GherkinFeaturePath != "features/cloud/cloud_credential_federation.feature" {
+			t.Errorf("%s: %+v; want the federation feature file on the managed cloud platform", d.ID(), d)
+		}
+		all := d.Combinations(nil)
+		seen := map[string]bool{}
+		for _, c := range all {
+			seen[c.String()] = true
+		}
+		if len(all) != 27 || len(seen) != 27 {
+			t.Errorf("%s: %d combinations, %d distinct; want 27", d.ID(), len(all), len(seen))
+		}
+		if first := all[0].String(); first != "credential-issuing-path=infraweave-issued-oidc-token,worker-pool-cloud=aws,run-deploys-into-cloud=aws" {
+			t.Errorf("%s: first combination %s; want the file's first values", d.ID(), first)
+		}
+		narrowed := d.Combinations(map[string][]string{
+			capabilityprofile.DimensionCredentialIssuingPath: {capabilityprofile.CredentialIssuingPathWorkerAssumed},
+			capabilityprofile.DimensionRunDeploysIntoCloud:   {"azure", "gcp"},
+		})
+		if len(narrowed) != 6 {
+			t.Errorf("%s: narrowed to %d combinations; want 6", d.ID(), len(narrowed))
+		}
+		for _, c := range narrowed {
+			if c[capabilityprofile.DimensionCredentialIssuingPath] != capabilityprofile.CredentialIssuingPathWorkerAssumed ||
+				c[capabilityprofile.DimensionRunDeploysIntoCloud] == "aws" {
+				t.Errorf("%s: narrowed combination %s outside the narrowing", d.ID(), c)
+			}
+		}
+	}
+	if got := (capabilityprofile.Definition{}).Combinations(nil); got != nil {
+		t.Errorf("a definition without dimensions has combinations %v", got)
 	}
 }

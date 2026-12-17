@@ -175,7 +175,7 @@ func newLab(t *testing.T) *preflightPlatform {
 		l.fakes[cloud] = f
 		registry.Register(f)
 		path := filepath.Join(inputsDir, cloud+".json")
-		l.files[path] = cloudFile(t, cloud, cloud == "aws", nil)
+		l.files[path] = cloudFile(t, cloud, cloud == "aws", identities(cloud))
 		cloudInputs = append(cloudInputs, cloud+"="+path)
 	}
 	l.platform = &managedcloudplatform.Platform{
@@ -201,7 +201,9 @@ func newLab(t *testing.T) *preflightPlatform {
 		Store:    func(context.Context) (managedcloudplatform.StateProbe, error) { return l.store, nil },
 		Lookup:   func(name string) (string, error) { return "/usr/bin/" + name, nil },
 		Prerequisites: map[string]managedcloudplatform.Prerequisite{
-			capabilityprofile.PrerequisiteGitHubApp: stub{called: &l.calls},
+			capabilityprofile.PrerequisiteGitHubApp:             stub{called: &l.calls},
+			capabilityprofile.PrerequisiteServerCloudTrust:      managedcloudplatform.Registered()[capabilityprofile.PrerequisiteServerCloudTrust],
+			capabilityprofile.PrerequisiteLauncherCloudIdentity: managedcloudplatform.Registered()[capabilityprofile.PrerequisiteLauncherCloudIdentity],
 		},
 		Getenv: func(name string) string { return l.variables[name] },
 	}
@@ -728,5 +730,33 @@ func TestUnitReviewStatesTheConcurrentTotal(t *testing.T) {
 		if !bytes.Contains(raw, []byte(key)) {
 			t.Errorf("review.json lacks %s: %s", key, raw)
 		}
+	}
+}
+
+// fakeProjectNumber is the gcp federation project number the fake gcp
+// cloud's identifiers carry, which the audience its relying parties
+// expect of another cloud's launchers names.
+const fakeProjectNumber = "000000000000"
+
+// identities gives cloud's inputs file the server and launcher keys a
+// run of every capability profile needs, and gcp's the federation
+// project number.
+func identities(cloud string) func(map[string]any) {
+	return func(v map[string]any) {
+		maps.Copy(v, serverInputs()[cloud])
+		maps.Copy(v, launcherInputs()[cloud])
+		if cloud == "gcp" {
+			v["cloud"].(map[string]any)[provider.GCPFederationProjectNumberKey] = fakeProjectNumber //nolint:forcetypeassert // the fixture's shape
+		}
+	}
+}
+
+// withoutIdentities gives each cloud's inputs file none of the server and
+// launcher keys identities adds.
+func (l *preflightPlatform) withoutIdentities(t *testing.T) {
+	t.Helper()
+	for path := range l.files {
+		c := strings.TrimSuffix(filepath.Base(path), ".json")
+		l.files[path] = cloudFile(t, c, c == "aws", nil)
 	}
 }
