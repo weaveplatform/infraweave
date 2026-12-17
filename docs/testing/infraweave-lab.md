@@ -938,7 +938,11 @@ the `accountAdmin` key and records those whose names start `acc-`, what a
 gherkin feature scenario's cleanup left, in
 `evidence/<name>/leftovers.json` of the run directory, an empty list when
 there are none; any such space, or a list that cannot be read, fails that
-capability profile. Beside them:
+capability profile. The teardown's offboarding records the stacks and
+integrations whose names start `acc-`, in every account of every run
+organization, in `evidence/leftovers.json` of the run directory before it
+deletes them; any it names fails the run once they are deleted, as
+[`infraweave-lab down`](#infraweave-lab-down) describes. Beside them:
 
 - `profiles.json` lists each capability profile:
   `[{capabilityProfile, passed, skipped, error, result}]`, `result` its
@@ -1132,6 +1136,24 @@ describes. With `--owner`, it first rebuilds such a run's directory from
 the run-state store alone into a new or empty `--directory`, for a run
 whose directory is gone, and skips offboarding. It refuses any other
 journal.
+
+Offboarding takes each run organization apart through the platform's API
+as the test user, never its database, in this order. In each account of
+each organization the onboarding record names, it lists the stacks and
+the Azure and AWS integrations whose names start `acc-`, and records
+everything found so far in `evidence/leftovers.json`; then it deletes
+those stacks, whose deletion takes each stack's Google Cloud integration
+and service account with it, then those integrations, each Azure
+deletion taking its Entra application with it, then the run space and
+the keys. Last, the operator deletes each organization. Each deletion is
+read back as 404; whatever is already absent counts as done, so a
+repeated teardown passes, and offboarding never waits on an
+organization's purge. A stack that refuses its deletion, such as one with
+an active run, fails the cleanup naming the stack and the answer, and
+keeps the journal for a retry or the reaper. A leftover is a leak: when
+`evidence/leftovers.json` names anything, offboarding still deletes it
+and finishes, `platform.offboarding` is `offboarded`, and the cleanup and
+the run fail, the `error` naming each leftover.
 
 A managed-cloud-platform `cleanup.json` records:
 

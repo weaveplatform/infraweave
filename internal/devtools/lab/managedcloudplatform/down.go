@@ -567,6 +567,10 @@ func (t *teardown) hosting(ctx context.Context) (*journal.Cleanup, error) {
 // record goes, and records how it ended in pc. It needs the platform's
 // output and the run's secrets; a record without them is unreachable.
 // A resumed cleanup skips it, and a record already offboarded is done.
+// Offboarding records the stacks and integrations gherkin feature
+// scenarios left in evidence/leftovers.json before it deletes them; when
+// it found any, the record is offboarded, since nothing is left to
+// delete, and the cleanup still fails, naming them.
 func (t *teardown) offboard(ctx context.Context, pc *journal.Cleanup) error {
 	cloud := t.d.HostingEnvironment
 	entry := t.d.Clouds[cloud]
@@ -594,15 +598,19 @@ func (t *teardown) offboard(ctx context.Context, pc *journal.Cleanup) error {
 		pc.Offboarding = Unreachable
 		return fmt.Errorf("%w: offboarding: the run has an onboarding record but not its platform output and secrets", ErrCleanup)
 	}
-	t.line(cloud, "offboarding: keys and organizations")
+	t.line(cloud, "offboarding: leftover stacks and integrations, keys and organizations")
 	c := onboard.Config{
 		Platform: onboard.Platform{PublicURL: out.PublicURL, Issuer: t.d.Issuer},
 		Secrets:  s.onboarding(),
 		Progress: func(step string) { t.line(cloud, "offboarding: "+step) },
+		RecordLeftovers: func(leftovers []string) error {
+			return evidence.Publish(t.r.Directory, LeftoversFile, leftovers, t.e.Redactor) //nolint:wrapcheck // offboarding names the record
+		},
 	}
-	if _, err := t.p.onboarder().Offboard(ctx, c, record); err != nil {
+	_, leak := t.p.onboarder().Offboard(ctx, c, record)
+	if leak != nil && !errors.Is(leak, onboard.ErrLeftovers) {
 		pc.Offboarding = OffboardingFailed
-		return fmt.Errorf("%w: offboarding: %w", ErrCleanup, err)
+		return fmt.Errorf("%w: offboarding: %w", ErrCleanup, leak)
 	}
 	// A repeated teardown, once the secrets are removed, finds it done.
 	record.Status = Offboarded
@@ -615,6 +623,9 @@ func (t *teardown) offboard(ctx context.Context, pc *journal.Cleanup) error {
 		return fmt.Errorf("%w: offboarding journal: %w", ErrCleanup, err)
 	}
 	pc.Offboarding = Offboarded
+	if leak != nil {
+		return fmt.Errorf("%w: offboarding: %w; %s/%s lists them", ErrCleanup, leak, evidence.Directory, LeftoversFile)
+	}
 	return nil
 }
 
