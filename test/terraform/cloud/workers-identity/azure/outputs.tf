@@ -40,10 +40,19 @@ output "server_identity" {
   }
 }
 
+# The Entra operator application: its object ID is what
+# `az ad app show --id` reads back, and its client ID is
+# workers-identity/aws's azure_application_client_id and
+# workers-identity/gcp's azure_operator_application_client_id.
+output "operator_application" {
+  value = {
+    object_id = azuread_application.operator.object_id
+    client_id = azuread_application.operator.client_id
+  }
+}
+
 # The serverIdentity and serverTrust keys of WORKERS_AZURE_INPUTS, spelled
 # as the inputs file takes them, which the maintainer pastes unchanged.
-# operatorApplicationClientId is null while entra_application_object_id
-# is.
 output "server_inputs" {
   value = {
     serverIdentity = {
@@ -53,7 +62,7 @@ output "server_inputs" {
     }
     serverTrust = {
       tenantId                    = azurerm_user_assigned_identity.server.tenant_id
-      operatorApplicationClientId = one(data.azuread_application.operator[*].client_id)
+      operatorApplicationClientId = azuread_application.operator.client_id
     }
   }
 }
