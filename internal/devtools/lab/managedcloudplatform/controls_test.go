@@ -86,8 +86,9 @@ func (c *controlsRunner) Start(s command.Spec) (command.Process, error) {
 }
 
 // newControls returns the controls of the aws hosting environment on the
-// fake Terraform and the host stand-in, in a new directory, with short
-// teardown bounds.
+// fake Terraform and the host stand-in, in a new directory. The cleanup
+// bound is one a runner under the race detector meets while three fake
+// clouds are torn down; the left-behind bound stays short.
 func newControls(t *testing.T) (*Controls, *controlsRunner) {
 	t.Helper()
 	// The fake providers fetch a token when a job's token endpoint is set;
@@ -110,7 +111,7 @@ func newControls(t *testing.T) (*Controls, *controlsRunner) {
 	return &Controls{
 		Root: repofiles.Root(t), Terraform: "terraform", Docker: "docker", Commands: runner,
 		Directory: directory, Progress: evidence.NewProgress(io.Discard, &evidence.Redactor{}),
-		Environments: []string{"aws"}, CleanupSeconds: 1, LeftBehindSeconds: 1, secrets: reusedSecrets,
+		Environments: []string{"aws"}, CleanupSeconds: 60, LeftBehindSeconds: 1, secrets: reusedSecrets,
 	}, runner
 }
 
