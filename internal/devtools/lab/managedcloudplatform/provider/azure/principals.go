@@ -15,16 +15,22 @@ import (
 )
 
 const (
-	// OperatorApplicationKey is the identifier that names the client ID of
-	// the operator application, the principal the runs' servers create
-	// integrations' Entra applications as. The reaper's sweep requires it;
-	// a run needs none.
-	OperatorApplicationKey = "operator_application_client_id"
+	// OperatorPrincipalKey is the identifier that names the object ID of the
+	// operator application's service principal, which the runs' servers
+	// sign in as to create integrations' Entra applications. The owners an
+	// application lists are matched on object ID alone: the reaper's
+	// directory role reads applications, not service principals, so Graph
+	// names no other property of an owner. The reaper's sweep requires it; a
+	// run needs none.
+	OperatorPrincipalKey = "operator_principal_id"
 	// GraphURL is Microsoft Graph's v1.0 endpoint, when Provider.Graph names
 	// none.
 	GraphURL = "https://graph.microsoft.com/v1.0"
 	// ApplicationKind is the kind of an Entra application the sweep lists.
 	ApplicationKind = "graph:application"
+	// SoftDeleted is what Graph's delete leaves of an application: the
+	// reaper's directory role holds no permanent delete.
+	SoftDeleted = "soft-deleted: the application stays in the tenant's deleted items for 30 days"
 	// IntegrationPrefix starts the display name the product gives an
 	// integration's Entra application, infraweave-<account>-<integration>.
 	// It must match core.DisplayName of internal/cloud.
@@ -54,13 +60,13 @@ type application struct {
 }
 
 func (a application) principal() provider.Principal {
-	return provider.Principal{Kind: ApplicationKind, ID: a.ID, Name: a.DisplayName, CreatedAt: a.CreatedDateTime}
+	return provider.Principal{Kind: ApplicationKind, ID: a.ID, Name: a.DisplayName, CreatedAt: a.CreatedDateTime, Deletion: SoftDeleted}
 }
 
 // owner is a directory object that owns an application.
 type owner struct {
-	Type  string `json:"@odata.type"` //nolint:tagliatelle // Graph's annotation
-	AppID string `json:"appId"`
+	Type string `json:"@odata.type"` //nolint:tagliatelle // Graph's annotation
+	ID   string `json:"id"`
 }
 
 // graphSession is one sweep's token and the endpoint it calls.
@@ -177,16 +183,17 @@ func (g *graphSession) application(id string) string {
 // owners are the owners of the application id.
 func (g *graphSession) owners(ctx context.Context, id string) ([]owner, error) {
 	var out []owner
-	err := list(ctx, g, g.application(id)+"/owners?$select=id,appId", func(o owner) { out = append(out, o) })
+	err := list(ctx, g, g.application(id)+"/owners?$select=id", func(o owner) { out = append(out, o) })
 	return out, err
 }
 
-// operatorOf is the operator application's client ID the identifiers name.
+// operatorOf is the object ID of the operator application's service
+// principal the identifiers name.
 func (p *Provider) operatorOf(ids provider.Identifiers) (string, error) {
 	if err := p.check(ids); err != nil {
 		return "", err
 	}
-	operator := ids[OperatorApplicationKey]
+	operator := ids[OperatorPrincipalKey]
 	if operator == "" {
 		return "", fmt.Errorf("azure: %w: %w", provider.ErrIdentifiers, errNoOperator)
 	}
@@ -211,7 +218,7 @@ func (g *graphSession) keep(ctx context.Context, a application, operator string,
 		return "", err
 	}
 	for _, o := range owners {
-		if o.Type == servicePrincipalType && strings.EqualFold(o.AppID, operator) {
+		if o.Type == servicePrincipalType && strings.EqualFold(o.ID, operator) {
 			return "", nil
 		}
 	}
@@ -221,8 +228,10 @@ func (g *graphSession) keep(ctx context.Context, a application, operator string,
 // Principals lists every Entra application of the tenant and keeps each
 // one whose display name lacks IntegrationPrefix, that was created after
 // cutoff or at no time Graph names, or that the operator application does
-// not own. Reading every application needs the reaper's Microsoft Graph
-// Application.ReadWrite.All.
+// not own. Reading every application needs the reaper's directory role's
+// microsoft.directory/applications/standard/read, and reading owners its
+// microsoft.directory/applications/owners/read. A property the role does
+// not let Graph return reads as absent, which the filter keeps.
 func (p *Provider) Principals(ctx context.Context, ids provider.Identifiers, cutoff time.Time) ([]provider.Principal, error) {
 	operator, err := p.operatorOf(ids)
 	if err != nil {
@@ -251,7 +260,10 @@ func (p *Provider) Principals(ctx context.Context, ids provider.Identifiers, cut
 
 // DeletePrincipal reads the application pr names again and deletes it only
 // when the filter still admits it, then reads it back every PollInterval
-// until Graph answers 404 or ctx ends. One already gone is deleted.
+// until Graph answers 404 or ctx ends. One already gone is deleted. The
+// delete is Graph's soft delete: the application waits in the tenant's
+// deleted items for 30 days, and the reaper's role holds no permission to
+// delete it permanently, so the sweep never calls deletedItems.
 func (p *Provider) DeletePrincipal(ctx context.Context, ids provider.Identifiers, pr provider.Principal, cutoff time.Time) error {
 	operator, err := p.operatorOf(ids)
 	if err != nil {

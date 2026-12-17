@@ -23,11 +23,12 @@ import (
 )
 
 const (
-	// operatorClient is the operator application's client ID.
-	operatorClient = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
-	// otherClient is another application's client ID.
-	otherClient = "5f4e3d2c-1b0a-4987-a6b5-c4d3e2f1a0b9"
-	graphToken  = "graph-token-7c41"
+	// operatorPrincipal is the object ID of the operator application's
+	// service principal.
+	operatorPrincipal = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+	// otherPrincipal is another application's service principal.
+	otherPrincipal = "5f4e3d2c-1b0a-4987-a6b5-c4d3e2f1a0b9"
+	graphToken     = "graph-token-7c41"
 )
 
 // sweepNow is the clock of every sweep, and sweepCutoff the cutoff a
@@ -39,7 +40,7 @@ var (
 
 func withOperator() provider.Identifiers {
 	out := maps.Clone(ids)
-	out[azure.OperatorApplicationKey] = operatorClient
+	out[azure.OperatorPrincipalKey] = operatorPrincipal
 	return out
 }
 
@@ -50,8 +51,11 @@ type app struct {
 	owners   []map[string]string
 }
 
-func spOwner(client string) map[string]string {
-	return map[string]string{"@odata.type": "#microsoft.graph.servicePrincipal", "id": "11111111-2222-4333-8444-555555555555", "appId": client}
+// spOwner is a service principal owner as Graph lists it to a caller that
+// may read applications but not service principals: its type and object ID
+// alone.
+func spOwner(id string) map[string]string {
+	return map[string]string{"@odata.type": "#microsoft.graph.servicePrincipal", "id": id}
 }
 
 // graphModel models Microsoft Graph's applications collection: listing in
@@ -140,6 +144,10 @@ func newGraph(t *testing.T, apps ...app) (*graphModel, *httptest.Server) {
 	r.Get("/v1.0/applications/{id}/owners", func(w http.ResponseWriter, req *http.Request) {
 		g.mu.Lock()
 		defer g.mu.Unlock()
+		if req.URL.Query().Get("$select") != "id" {
+			writeGraphError(w, http.StatusBadRequest, "BadRequest")
+			return
+		}
 		a, ok := g.apps[chi.URLParam(req, "id")]
 		if !ok {
 			writeGraphError(w, http.StatusNotFound, "Request_ResourceNotFound")
@@ -233,12 +241,12 @@ const (
 // dead run left, and one each that a single condition of the filter keeps.
 func tenantApps() []app {
 	old := sweepCutoff.Add(-time.Hour)
-	operator := []map[string]string{spOwner(operatorClient)}
+	operator := []map[string]string{spOwner(operatorPrincipal)}
 	return []app{
 		{id: integrationID, name: azure.IntegrationPrefix + "acct-01KCQ0S5W3J8M9N2P4R6T8V0X2", created: old, owners: operator},
 		{
 			id: foreignID, name: azure.IntegrationPrefix + "acct-01KCQ0S5W3J8M9N2P4R6T8V0X3", created: old,
-			owners: []map[string]string{spOwner(otherClient), {"@odata.type": "#microsoft.graph.user", "id": "u", "appId": operatorClient}},
+			owners: []map[string]string{spOwner(otherPrincipal), {"@odata.type": "#microsoft.graph.user", "id": operatorPrincipal}},
 		},
 		{id: unprefixedID, name: "infraweave operator", created: old, owners: operator},
 		{id: recentID, name: azure.IntegrationPrefix + "acct-01KCQ0S5W3J8M9N2P4R6T8V0X4", created: sweepCutoff.Add(time.Minute), owners: operator},
@@ -273,7 +281,7 @@ func TestUnitTheReaperDeletesOnlyApplicationsTheOperatorOwns(t *testing.T) {
 		if pr.Keep != "" {
 			continue
 		}
-		if pr.Name != azure.IntegrationPrefix+"acct-01KCQ0S5W3J8M9N2P4R6T8V0X2" || !pr.CreatedAt.Equal(sweepCutoff.Add(-time.Hour)) {
+		if pr.Name != azure.IntegrationPrefix+"acct-01KCQ0S5W3J8M9N2P4R6T8V0X2" || !pr.CreatedAt.Equal(sweepCutoff.Add(-time.Hour)) || pr.Deletion != azure.SoftDeleted {
 			t.Errorf("the admitted application is %+v", pr)
 		}
 		if err := p.DeletePrincipal(t.Context(), withOperator(), pr, sweepCutoff); err != nil {
@@ -283,6 +291,14 @@ func TestUnitTheReaperDeletesOnlyApplicationsTheOperatorOwns(t *testing.T) {
 	if got := g.deletes(); !slices.Equal(got, []string{integrationID}) {
 		t.Errorf("Graph deleted %v, want only the operator's integration application", got)
 	}
+	// The delete is soft: the sweep never asks deleted items to purge it.
+	g.mu.Lock()
+	for _, r := range g.requests {
+		if strings.Contains(r, "deletedItems") {
+			t.Errorf("the sweep called %s", r)
+		}
+	}
+	g.mu.Unlock()
 	// The readback asks until Graph answers 404, past the reads that still
 	// see the deleted application.
 	g.mu.Lock()
@@ -320,7 +336,7 @@ func TestUnitARecentOrForeignApplicationIsKept(t *testing.T) {
 		}
 		g.mu.Lock()
 		a := g.apps[integrationID]
-		a.owners = []map[string]string{spOwner(otherClient)}
+		a.owners = []map[string]string{spOwner(otherPrincipal)}
 		g.apps[integrationID] = a
 		g.mu.Unlock()
 		if err := p.DeletePrincipal(t.Context(), withOperator(), listed[0], sweepCutoff); !errors.Is(err, azure.ErrRefused) || g.deleteRequests() != 0 {
@@ -488,7 +504,7 @@ func TestUnitTheSweepCallsGraphByDefault(t *testing.T) {
 		t.Errorf("CheckIdentifiers with the operator application = %v", err)
 	}
 	bad := withOperator()
-	bad[azure.OperatorApplicationKey] = "not-a-guid"
+	bad[azure.OperatorPrincipalKey] = "not-a-guid"
 	if err := provider.CheckIdentifiers(p.IdentifierKeys(), bad); err == nil {
 		t.Error("CheckIdentifiers accepts an operator application that is no client ID")
 	}

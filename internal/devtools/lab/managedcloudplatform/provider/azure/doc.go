@@ -27,10 +27,12 @@
 // CLI's sign-in: Principals lists every application of the tenant, and
 // the filter admits one only when its display name starts with
 // IntegrationPrefix, Graph names a creation time before the cutoff, and
-// its owners include the service principal of the operator application
-// the identifiers name. DeletePrincipal reads the application and its
-// owners again, deletes it only when the filter still admits it, and reads
-// it back until Graph answers 404.
+// its owners include the operator application's service principal, whose
+// object ID the identifiers name. DeletePrincipal reads the application and
+// its owners again, deletes it only when the filter still admits it, and
+// reads it back until Graph answers 404. The delete is Graph's soft delete:
+// the application stays in the tenant's deleted items for 30 days, which
+// the sweep never calls.
 //
 // FlushCoverage restarts the hosting deployment's container app revision:
 // each replica's server writes its counters as it exits, and the replica's

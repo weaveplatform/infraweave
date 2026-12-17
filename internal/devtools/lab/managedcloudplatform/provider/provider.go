@@ -204,6 +204,9 @@ type Principal struct {
 	// Keep is why the filter keeps the principal, one of the Keep
 	// reasons; empty when the filter admits it.
 	Keep string
+	// Deletion is what a delete leaves of the principal, when the cloud
+	// keeps something; empty when nothing stays.
+	Deletion string
 }
 
 // The reasons a PrincipalSweeper's filter keeps a principal.

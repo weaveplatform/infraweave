@@ -142,7 +142,7 @@ func (*Provider) IdentifierKeys() []provider.Key {
 		{Name: ResourceGroupKey, Pattern: group},
 		{Name: DNSZoneNameKey, Pattern: dnsZone, Optional: true},
 		{Name: DNSZoneResourceGroup, Pattern: group, Optional: true},
-		{Name: OperatorApplicationKey, Pattern: uuid, Optional: true},
+		{Name: OperatorPrincipalKey, Pattern: uuid, Optional: true},
 	}
 }
 

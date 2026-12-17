@@ -54,7 +54,7 @@ variable "workers_location" {
 }
 
 variable "operator_application_client_id" {
-  description = "The client ID of the operator application, which owns the integrations' Entra applications the reaper deletes: workers-identity/azure's operator_application.client_id output."
+  description = "The client ID of the operator application, whose service principal owns the integrations' Entra applications the reaper deletes: workers-identity/azure's operator_application.client_id output."
   type        = string
 
   validation {

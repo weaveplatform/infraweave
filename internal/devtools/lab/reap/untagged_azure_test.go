@@ -27,7 +27,7 @@ func azIdentifiers() map[string]string {
 	return map[string]string{
 		azure.TenantKey: "7b6a5948-3726-4150-9e8d-7c6b5a493827", azure.SubscriptionKey: azSubscription, azure.LocationKey: "uksouth",
 		azure.ResourceGroupKey: azGroup, azure.DNSZoneNameKey: azZone, azure.DNSZoneResourceGroup: azZoneGroup,
-		azure.OperatorApplicationKey: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+		azure.OperatorPrincipalKey: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
 	}
 }
 

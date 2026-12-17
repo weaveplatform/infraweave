@@ -32,6 +32,9 @@ type Principal struct {
 	CreatedAt time.Time `json:"createdAt,omitzero"`
 	// Reason is why it is kept, or why its delete failed.
 	Reason string `json:"reason,omitempty"`
+	// Deletion is what the delete of a deleted principal leaves, as its
+	// cloud names it.
+	Deletion string `json:"deletion,omitempty"`
 }
 
 func principalOf(p provider.Principal, reason string) Principal {
@@ -84,7 +87,9 @@ func (r *reaper) sweepCloud(ctx context.Context, s provider.PrincipalSweeper, id
 				out.Remaining = append(out.Remaining, principalOf(p, err.Error()))
 				continue
 			}
-			out.Deleted = append(out.Deleted, principalOf(p, ""))
+			deleted := principalOf(p, "")
+			deleted.Deletion = p.Deletion
+			out.Deleted = append(out.Deleted, deleted)
 		}
 	}
 	if err := errors.Join(errs...); err != nil {

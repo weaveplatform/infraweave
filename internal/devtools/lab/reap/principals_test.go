@@ -52,7 +52,7 @@ func (s *sweeping) DeletePrincipal(_ context.Context, _ provider.Identifiers, p 
 func leftPrincipals() []provider.Principal {
 	created := now.Add(-13 * time.Hour)
 	return []provider.Principal{
-		{Kind: "graph:application", ID: "app-left", Name: "infraweave-lab-01", CreatedAt: created},
+		{Kind: "graph:application", ID: "app-left", Name: "infraweave-lab-01", CreatedAt: created, Deletion: "soft-deleted"},
 		{Kind: "graph:application", ID: "app-foreign", Name: "infraweave-lab-02", CreatedAt: created, Keep: provider.KeepOwner},
 		{Kind: "graph:application", ID: "app-recent", Name: "infraweave-lab-03", CreatedAt: now.Add(-time.Hour), Keep: provider.KeepRecent},
 	}
@@ -87,7 +87,8 @@ func TestUnitReapRecordsEachPrincipalSweepUnderItsCloud(t *testing.T) {
 	if got == nil || !got.Cutoff.Equal(cutoff) {
 		t.Fatalf("azure's sweep is %+v, want one at %s", got, cutoff)
 	}
-	if len(got.Deleted) != 1 || got.Deleted[0].ID != "app-left" || got.Deleted[0].Name != "infraweave-lab-01" || got.Deleted[0].Reason != "" {
+	if len(got.Deleted) != 1 || got.Deleted[0].ID != "app-left" || got.Deleted[0].Name != "infraweave-lab-01" || got.Deleted[0].Reason != "" ||
+		got.Deleted[0].Deletion != "soft-deleted" {
 		t.Errorf("deleted %+v", got.Deleted)
 	}
 	kept := map[string]string{}
@@ -110,7 +111,7 @@ func TestUnitReapRecordsEachPrincipalSweepUnderItsCloud(t *testing.T) {
 	}
 	var written reap.Report
 	f.read(t, reap.ReportFile, &written)
-	if p := written.Clouds[1].Principals; p == nil || len(p.Deleted) != 1 || len(p.Kept) != 2 {
+	if p := written.Clouds[1].Principals; p == nil || len(p.Deleted) != 1 || p.Deleted[0].Deletion != "soft-deleted" || len(p.Kept) != 2 {
 		t.Errorf("reap.json records azure's sweep as %+v", p)
 	}
 }

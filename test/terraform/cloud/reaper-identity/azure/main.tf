@@ -6,9 +6,9 @@
 # lab zone. Azure role assignments cannot be conditioned on a resource's
 # tag, so the scope is the limit, and the reaper checks the owner tag
 # itself before every delete. In the tenant's directory it holds one
-# Microsoft Graph application permission, Application.ReadWrite.All, for
-# the integrations' Entra applications a run left; nothing is registered
-# there.
+# custom directory role that reads and deletes Entra applications, for the
+# integrations' applications a run left, and no Microsoft Graph
+# application permission; nothing is registered there.
 
 locals {
   subscription = "/subscriptions/${var.subscription_id}"
@@ -109,23 +109,46 @@ resource "azurerm_role_assignment" "records" {
 }
 
 # The Entra applications the runs' servers create for Azure integrations
-# as the operator application, which a run that died before its
-# teardown leaves. Application.ReadWrite.All is Microsoft Graph's narrowest
-# application permission that can delete an application the reaper does
-# not own, and it reaches every application of the tenant: Graph cannot
-# condition it, so the limit is infraweave-lab reap's filter, which
-# deletes an application only when the operator application owns it, its
-# display name has the integration prefix and it is older than the longest
-# run. Assigning the app role is the tenant's admin consent to it, so the
-# maintainer applies this root as a Privileged Role Administrator.
-data "azuread_application_published_app_ids" "well_known" {}
+# as the operator application, which a run that died before its teardown
+# leaves. The custom role holds only what the sweep calls Microsoft Graph
+# for: reading applications' standard properties and owners, and deleting
+# an application. With no Graph application permission, the reaper can
+# neither add a credential to an application nor act as one; Graph
+# honours the role in the reaper's app-only token. The role reaches every
+# application of the tenant, so the limit is infraweave-lab reap's filter,
+# which deletes an application only when the operator application owns
+# it, its display name has the integration prefix and it is older than the
+# longest run. A delete is soft: the application stays in the tenant's
+# deleted items for 30 days, and the role holds no permanent delete.
+# Custom directory roles need Entra ID P1, and creating and assigning one
+# needs a Privileged Role Administrator, who applies this root.
+resource "azuread_custom_directory_role" "applications" {
+  display_name = "infraweave reaper applications"
+  description  = "Reads Entra applications and their owners, and deletes the integration applications cloud runs leave."
+  enabled      = true
+  version      = "1.0"
 
-data "azuread_service_principal" "graph" {
-  client_id = data.azuread_application_published_app_ids.well_known.result["MicrosoftGraph"]
+  permissions {
+    allowed_resource_actions = [
+      "microsoft.directory/applications/delete",
+      "microsoft.directory/applications/owners/read",
+      "microsoft.directory/applications/standard/read",
+    ]
+  }
 }
 
-resource "azuread_app_role_assignment" "applications" {
-  app_role_id         = data.azuread_service_principal.graph.app_role_ids["Application.ReadWrite.All"]
+# A custom role is assigned by its object ID; the tenant scope "/" is the
+# only scope that reaches applications no administrative unit holds.
+resource "azuread_directory_role_assignment" "applications" {
+  role_id             = azuread_custom_directory_role.applications.object_id
   principal_object_id = azurerm_user_assigned_identity.reaper.principal_id
-  resource_object_id  = data.azuread_service_principal.graph.object_id
+  directory_scope_id  = "/"
+}
+
+# The operator application's service principal, which owns the
+# integrations' applications. Graph lists an owner to the reaper by object
+# ID alone, because the role reads applications and not service
+# principals, so the identifiers carry this object ID.
+data "azuread_service_principal" "operator" {
+  client_id = var.operator_application_client_id
 }

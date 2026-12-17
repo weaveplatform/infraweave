@@ -27,8 +27,8 @@ terraform {
   }
 }
 
-# The tenant of the signed-in principal, which main.tf grants the
-# reaper's identity a Microsoft Graph app role in.
+# The tenant of the signed-in principal, which main.tf defines the
+# reaper's directory role in and assigns it to the reaper's identity.
 provider "azuread" {}
 
 provider "azurerm" {
