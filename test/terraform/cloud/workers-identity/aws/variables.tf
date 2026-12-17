@@ -91,7 +91,7 @@ variable "azure_tenant_id" {
 }
 
 variable "azure_application_client_id" {
-  description = "The client ID of the Entra application the managed identities' tokens are for: the IAM OIDC provider's one client ID and the processes' cloud.aws.audience. Its manifest asks for v2.0 access tokens."
+  description = "The client ID of the Entra operator application the managed identities' tokens are for: the IAM OIDC provider's one client ID and the processes' cloud.aws.audience, workers-identity/azure's operator_application.client_id. It issues v2.0 access tokens."
   type        = string
   default     = null
 

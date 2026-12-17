@@ -106,7 +106,7 @@ variable "azure_tenant_id" {
 }
 
 variable "azure_operator_application_client_id" {
-  description = "The client ID of the Entra operator application, the audience of the server identity's tokens and the azure provider's one allowed audience: workers-identity/azure's server_inputs.serverTrust.operatorApplicationClientId."
+  description = "The client ID of the Entra operator application, the audience of the server identity's tokens and the azure provider's one allowed audience: workers-identity/azure's operator_application.client_id."
   type        = string
   default     = null
 

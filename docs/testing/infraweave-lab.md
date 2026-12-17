@@ -41,9 +41,9 @@ one directory of
 | Hosting environment | Directory | Capability profiles today |
 |---|---|---|
 | `local-machine` | `test/lab/hosting-environments/local-machine` | `deployed-server-journeys`, `go-acceptance-packages`, `kubernetes-worker-execution`, `policy-workflows`, `product-feature-acceptance`, `scim-protocol-compliance`, `vcs-provider-integration` |
-| `aws` | `test/lab/hosting-environments/aws` | `cross-cloud-workers` |
-| `azure` | `test/lab/hosting-environments/azure` | `cross-cloud-workers` |
-| `gcp` | `test/lab/hosting-environments/gcp` | `cross-cloud-workers` |
+| `aws` | `test/lab/hosting-environments/aws` | `cross-cloud-workers`, `deployed-server-journeys` |
+| `azure` | `test/lab/hosting-environments/azure` | `cross-cloud-workers`, `deployed-server-journeys` |
+| `gcp` | `test/lab/hosting-environments/gcp` | `cross-cloud-workers`, `deployed-server-journeys` |
 
 `--hosting-environment` takes exactly these four names, which
 `capabilityprofile.HostingEnvironments` lists; any other fails, listing
@@ -897,8 +897,10 @@ every capability profile the hosting environment's `environment.yaml`
 lists under `managedCloudPlatform.capabilityProfiles`, in that order, on
 one `managed-cloud-platform` deployment: Preflight with only those
 capability profiles' prerequisites, Up and Attach once, each capability
-profile's `TestE2EFeatures` against the shared `acceptance.json`, and
-Down once. `--capability-profile <name>` runs that one alone on a
+profile's `TestE2EFeatures` against the deployment, and Down once. The
+shared `acceptance.json` names the first capability profile; each other
+one reads a copy in `profiles/<name>/acceptance.json` that names it, so
+the acceptance harness runs it on its own target. `--capability-profile <name>` runs that one alone on a
 deployment of its own; a name the hosting environment does not list is
 refused before anything is provisioned.
 [One deployment, every capability profile](provisioned-test-infrastructure.md#one-deployment-every-capability-profile)
@@ -908,7 +910,13 @@ failure costs.
 Each capability profile runs in `profiles/<name>/` of the run directory,
 with its own `coverage/`, `evidence/acceptance.log`,
 `evidence/cucumber.json` and `result.json`, and, when it failed, the
-deployment's diagnostics in its `evidence/`. Beside them:
+deployment's diagnostics in its `evidence/`. After a capability profile
+on the deployed target, the run lists the spaces below the run space with
+the `accountAdmin` key and records those whose names start `acc-`, what a
+gherkin feature scenario's cleanup left, in
+`evidence/<name>/leftovers.json` of the run directory, an empty list when
+there are none; any such space, or a list that cannot be read, fails that
+capability profile. Beside them:
 
 - `profiles.json` lists each capability profile:
   `[{capabilityProfile, passed, skipped, error, result}]`, `result` its
@@ -1370,13 +1378,14 @@ requires, in order:
 6. a resource put back into the fake cloud under the
    owner's label makes a further Down fail, its readback inventory naming
    it `present`;
-7. a whole `--coverage` run of two capability profiles on a third
-   deployment, the catalogue's first and a stand-in, on stand-in `-cover`
-   images, with a stand-in `go test` that fails the first, records the
-   first failed and the second passed, each with its own `result.json`
-   and the coverage the fake cloud's server and each worker pool cloud's
-   controller Pod yield merged into its `cover-<hosting
-   environment>-<capability profile>/`, and tears down once, leaving
+7. a whole `--coverage` run of the hosting environment's capability
+   profiles on a third deployment, on stand-in `-cover` images, with a
+   stand-in `go test` that fails the first, records the first failed and
+   the others passed, each with its own `result.json` and the coverage
+   the fake cloud's server and each worker pool cloud's controller Pod
+   yield merged into its `cover-<hosting environment>-<capability
+   profile>/`, records an empty `leftovers.json` for each on the deployed
+   target, `deployed-server-journeys`, and tears down once, leaving
    nothing on any cloud or in the store.
 
 Each hosting environment's cleanup bound is lowered to two minutes, and
