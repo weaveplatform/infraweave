@@ -47,7 +47,7 @@ against the deployment manifest it writes.
 
 **Removed by.** Every exit path destroys the root, then reads back an
 empty state and no container, volume or network with the run's
-`io.infraweave.lab.*` owner labels; `infraweave-lab down` resumes a <!-- vocabulary:allow -->
+`io.infraweave.lab.*` owner labels; `infraweave-lab down` resumes a
 cleanup and verifies absence again. Private keys and the saved plan are
 deleted only after absence is verified.
 
