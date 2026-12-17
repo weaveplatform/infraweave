@@ -4,8 +4,11 @@
 // renewed, and the readbacks preflight, the run and cleanup decide on:
 // identity, vCPU quota and use, one exact cluster, the resources an owner's
 // tags or labels name, and one resource by its ID. Reaper adds what a reap
-// of resources an interrupted run left needs. A readback that cannot reach
-// the cloud returns ErrUnavailable, which is never read as absent.
+// of resources an interrupted run left needs, and PrincipalSweeper the
+// sweep of the principals the product creates for integrations, which name
+// no run's owner and are kept or deleted by a filter and an age bound. A
+// readback that cannot reach the cloud returns ErrUnavailable, which is
+// never read as absent.
 //
 // FlushCoverage and FetchCoverage collect a coverage run's server
 // coverage: the first makes every server instance of a Deployment exit

@@ -88,8 +88,12 @@ type Provider struct {
 	Environ func() []string
 	// Redactor scrubs a failure's text before it is returned.
 	Redactor *evidence.Redactor
-	// Client sends the token request; nil is the token source's own.
+	// Client sends the token request and the Microsoft Graph calls; nil is
+	// the token source's own and http.DefaultClient.
 	Client *http.Client
+	// Graph is Microsoft Graph's endpoint the principal sweep calls; empty
+	// is GraphURL.
+	Graph string
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 	// PollInterval is the wait between two readbacks of a deletion Azure
@@ -128,7 +132,8 @@ func (*Provider) TerraformName() string { return cloudID }
 func (*Provider) Tools() []string { return []string{"az", "kubectl", "kubelogin"} }
 
 // IdentifierKeys are the tenant and subscription, the region and resource
-// group the run lives in, and the hosting environment's optional DNS zone.
+// group the run lives in, the hosting environment's optional DNS zone, and
+// the operator principal, which only the principal sweep requires.
 func (*Provider) IdentifierKeys() []provider.Key {
 	return []provider.Key{
 		{Name: TenantKey, Pattern: uuid},
@@ -137,6 +142,7 @@ func (*Provider) IdentifierKeys() []provider.Key {
 		{Name: ResourceGroupKey, Pattern: group},
 		{Name: DNSZoneNameKey, Pattern: dnsZone, Optional: true},
 		{Name: DNSZoneResourceGroup, Pattern: group, Optional: true},
+		{Name: OperatorPrincipalKey, Pattern: uuid, Optional: true},
 	}
 }
 

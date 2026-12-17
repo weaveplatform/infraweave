@@ -163,7 +163,8 @@ type Report struct {
 	// Sweepers is what each sweeper listed, or why it could not.
 	Sweepers []SweeperReport `json:"sweepers"`
 	// Passed is true when no owner failed, no reaped owner has anything
-	// remaining and every listing, of the clouds and of the sweepers, was read.
+	// remaining, every listing, of the clouds and of the sweepers, was read,
+	// and every principal sweep deleted what its filter admits.
 	Passed bool `json:"passed"`
 	// Error is why a listing of owners could not be read: a store or a
 	// cloud that did not answer hides the owners only it holds.
@@ -252,6 +253,7 @@ func Reap(ctx context.Context, s Settings, t Tools) (Report, error) {
 	if listErr != nil {
 		report.Error = redactor.Scrub(listErr.Error())
 	}
+	r.sweepPrincipals(ctx, &report)
 	for _, owner := range owners {
 		report.Owners = append(report.Owners, r.owner(ctx, owner, labelled[owner], leftovers[owner]))
 	}
@@ -773,9 +775,10 @@ func unknown(cloud, owner string, last []found) []Resource {
 }
 
 // passed reports whether no owner failed, no reaped owner has anything
-// remaining and every listing was read.
+// remaining, every listing was read and every principal sweep deleted
+// what its filter admits.
 func passed(r Report) bool {
-	if r.Error != "" {
+	if r.Error != "" || !principalsPassed(r) {
 		return false
 	}
 	for _, s := range r.Sweepers {
@@ -895,4 +898,7 @@ type CloudReport struct {
 	Read      bool   `json:"read"`
 	Resources int    `json:"resources"`
 	Error     string `json:"error,omitempty"`
+	// Principals is the sweep of the cloud's integration principals;
+	// absent for a cloud whose provider sweeps none.
+	Principals *PrincipalReport `json:"principals,omitempty"`
 }
