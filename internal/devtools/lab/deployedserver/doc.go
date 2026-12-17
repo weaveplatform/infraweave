@@ -1,5 +1,5 @@
-// Package deployedserver deploys the server a suite of target deployed runs
-// against on the local-docker-services infrastructure, as that platform's Deployed:
+// Package deployedserver deploys the server a deployed-server-journeys run
+// tests against on the local-docker-services infrastructure, as that platform's Deployed:
 // the pull request's own server image with coverage, on the run's Docker
 // services, onboarded through Dex as a customer would.
 //
@@ -14,8 +14,8 @@
 // points the front at its published API port, waits for the server's and
 // Dex's discovery documents, and onboards the server through
 // internal/devtools/lab/onboard. Onboarding on the host reaches Dex at its
-// loopback port under the issuer the server resolves on the suite's
-// network, so TLS verifies one issuer name on both. Finish offboards,
+// loopback port under the issuer the server resolves on the run's
+// Docker network, so TLS verifies one issuer name on both. Finish offboards,
 // stops the server, which writes its coverage as it exits, and copies the
 // coverage out. Remove deletes the image and the private inputs once Down
 // has verified the root's absence.

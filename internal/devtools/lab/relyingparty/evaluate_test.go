@@ -300,7 +300,7 @@ func TestUnitEvaluateReplacesAndConvertsAsTerraformDoes(t *testing.T) {
 	r, err := relyingparty.LoadFS(root(`
 output "o" {
   value = [
-    replace(lower("IO.Infraweave.Lab"), "/[^a-z0-9_-]/", "_"),
+    replace(lower("IO.Infraweave.Run"), "/[^a-z0-9_-]/", "_"),
     replace("a.b.c", ".", "-"),
     replace("/", "/", "x"),
     replace("aXbXc", "/(X)/", "<$1>"),
@@ -316,7 +316,7 @@ output "o" {
 		t.Fatal(err)
 	}
 	want := cty.TupleVal([]cty.Value{
-		cty.StringVal("io_infraweave_lab"), cty.StringVal("a-b-c"), cty.StringVal("x"), cty.StringVal("a<X>b<X>c"), cty.NumberIntVal(2),
+		cty.StringVal("io_infraweave_run"), cty.StringVal("a-b-c"), cty.StringVal("x"), cty.StringVal("a<X>b<X>c"), cty.NumberIntVal(2),
 	})
 	if got := e.Outputs["o"]; !got.RawEquals(want) {
 		t.Errorf("o = %#v, want %#v", got, want)

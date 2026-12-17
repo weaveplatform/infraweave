@@ -1,10 +1,11 @@
-// Package testinfrastructure is what infraweave-lab runs a suite on. A Provisioner
-// checks its prerequisites and returns the tools it found, which
-// result.json records (Preflight), provisions what the scenarios run
-// against (Up), hands it to them as a deployment manifest (Attach),
+// Package testinfrastructure is what infraweave-lab runs a capability
+// profile on. A Provisioner checks its prerequisites and returns the tools it found, which
+// result.json records (Preflight), provisions what the
+// gherkin feature scenarios run against (Up), hands it to them as a
+// deployment manifest (Attach),
 // retains evidence of a failed run (Diagnostics) and removes everything
 // the run owns (Down). A Finisher also finishes a run between its passing
-// scenarios and Down, while what it deployed still runs. A Registry maps
+// gherkin feature scenarios and Down, while what it deployed still runs. A Registry maps
 // each capability profile platform of
 // test/lab/capabilityprofile to the Provisioner that provides it; a platform without an
 // entry cannot run.

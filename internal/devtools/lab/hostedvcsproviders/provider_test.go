@@ -62,7 +62,7 @@ func (p *provider) Environment(h hostedvcsproviders.Host) (map[string]string, er
 	if err := p.errs["environment"]; err != nil {
 		return nil, err
 	}
-	return map[string]string{"TF_VAR_token": h.Getenv("LAB_HOSTED_TOKEN"), "SEED_USER": "lab", "SEED_TOKEN": h.Getenv("LAB_HOSTED_TOKEN")}, nil
+	return map[string]string{"TF_VAR_token": h.Getenv("LAB_HOSTED_TOKEN"), "SEED_USER": "seeder", "SEED_TOKEN": h.Getenv("LAB_HOSTED_TOKEN")}, nil
 }
 
 func (p *provider) TestEnv(_ hostedvcsproviders.Host, outputs map[string]string) (map[string]string, error) {
@@ -199,12 +199,12 @@ func TestUnitAdmitNamesEveryMissingSecret(t *testing.T) {
 }
 
 func TestUnitOutputsNamesEveryEmptyVariable(t *testing.T) {
-	_, err := hostedvcsproviders.Outputs(map[string]string{"namespace": "lab"}, map[string]string{hostedvcsproviders.EnvTestHost: ""})
+	_, err := hostedvcsproviders.Outputs(map[string]string{"namespace": "tests"}, map[string]string{hostedvcsproviders.EnvTestHost: ""})
 	if !errors.Is(err, hostedvcsproviders.ErrOutputs) ||
 		!strings.Contains(err.Error(), hostedvcsproviders.EnvTestHost+", "+hostedvcsproviders.EnvTestOther+", "+hostedvcsproviders.EnvTestRepository+" are empty") {
 		t.Errorf("Outputs = %v", err)
 	}
-	if _, err := hostedvcsproviders.Outputs(map[string]string{"namespace": "lab", "repository": "a"}, map[string]string{"other": "x"}); err == nil {
+	if _, err := hostedvcsproviders.Outputs(map[string]string{"namespace": "tests", "repository": "a"}, map[string]string{"other": "x"}); err == nil {
 		t.Error("one empty output passed")
 	}
 }

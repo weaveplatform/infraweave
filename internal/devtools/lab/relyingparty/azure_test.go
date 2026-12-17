@@ -644,7 +644,7 @@ func TestUnitTheAzureRootRefusesInputsItsCredentialsCannotHold(t *testing.T) {
 		{"a space with a colon", set("space_id", "fed:stack"), "space_id"},
 		{"a space with a wildcard", set("space_id", "*"), "space_id"},
 		{"a space that makes a subject past Entra's 600 characters", set("space_id", strings.Repeat("s", 540)), "space_id"},
-		{"a subscription that is no GUID", set("subscription_id", "lab"), "subscription_id"},
+		{"a subscription that is no GUID", set("subscription_id", "not-a-guid"), "subscription_id"},
 		{"a subscription in upper case", set("subscription_id", "00000000-0000-4000-8000-00000000FED0"), "subscription_id"},
 		{"a one-time root's identity group", set("resource_group_name", "infraweave-workers-ci-rg"), "resource_group_name"},
 		{"a group name ending in a period", set("resource_group_name", "infraweave-workers-lab-rg."), "resource_group_name"},

@@ -12,10 +12,11 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
-// Run is one suite run as its platform sees it.
+// Run is one capability profile run as its infrastructure sees it.
 type Run struct {
 	Suite capabilityprofile.Definition
-	// Platform is where the run's scenarios run: the suite's platform, or
+	// Platform is where the run's gherkin feature scenarios run: the
+	// capability profile's infrastructure, or
 	// the one the run names instead.
 	Platform capabilityprofile.Infrastructure
 	// Directory is the run directory, absolute; the platform keeps its
@@ -33,8 +34,8 @@ type Prerequisites struct {
 	TerraformVersion string
 }
 
-// Provisioner provisions what a suite's scenarios run against, hands it to
-// them, and removes it.
+// Provisioner provisions what a capability profile's
+// gherkin feature scenarios run against, hands it to them, and removes it.
 type Provisioner interface {
 	// Preflight fails, naming the missing prerequisite, before anything is
 	// provisioned, and returns the versions of the tools it found.
@@ -43,10 +44,10 @@ type Provisioner interface {
 	// without an owner records that nothing was provisioned, and the run
 	// then calls neither Diagnostics nor Down.
 	Up(ctx context.Context, r Run) (journal.Deployment, error)
-	// Attach returns the deployment manifest the scenarios read for the
+	// Attach returns the deployment manifest the gherkin feature scenarios read for the
 	// journal j of the run r. A platform reads the run's directory and
 	// capability profile from r when its manifest needs them. A manifest of
-	// schema 0 hands the scenarios nothing, and they start their own
+	// schema 0 hands the gherkin feature scenarios nothing, and they start their own
 	// dependencies.
 	Attach(ctx context.Context, r Run, j journal.Deployment) (deployment.Manifest, error)
 	// Diagnostics retains the evidence of a failed run.
@@ -55,10 +56,10 @@ type Provisioner interface {
 	Down(ctx context.Context, r Run) (journal.Cleanup, error)
 }
 
-// Finisher is a platform with work between a run's passing scenarios and
-// Down, such as copying a deployed server's coverage out of it while it
-// still runs, so the capability profile's coverage holds it. Down
-// finishes a run whose scenarios ended first.
+// Finisher is a platform with work between a run's passing
+// gherkin feature scenarios and Down, such as copying a deployed server's
+// coverage out of it while it still runs, so the capability profile's coverage holds it. Down
+// finishes a run whose gherkin feature scenarios ended first.
 type Finisher interface {
 	Finish(ctx context.Context, r Run) error
 }
@@ -66,7 +67,8 @@ type Finisher interface {
 // ErrUnregistered is returned for a platform no Registry entry provides.
 var ErrUnregistered = errors.New("the platform is not available to infraweave-lab")
 
-// Registry holds the platforms infraweave-lab can run a suite on.
+// Registry holds the platforms infraweave-lab can run a capability profile
+// on.
 type Registry struct {
 	platforms map[capabilityprofile.Infrastructure]Provisioner
 }

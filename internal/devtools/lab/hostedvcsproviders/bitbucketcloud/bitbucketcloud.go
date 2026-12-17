@@ -22,8 +22,8 @@ const (
 // API is Bitbucket Cloud's REST API.
 const API = "https://api.bitbucket.org/2.0"
 
-// Provider is Bitbucket Cloud: repositories in the lab workspace's
-// project, which the lab account's API token creates, and repository
+// Provider is Bitbucket Cloud: repositories in the test workspace's
+// project, which the test account's API token creates, and repository
 // hooks the root sets.
 type Provider struct {
 	// API is the REST API's base URL; empty is API.
@@ -92,18 +92,18 @@ func (p Provider) remove(h hostedvcsproviders.Host) func(context.Context, string
 	}
 }
 
-// Sweep deletes the workspace's lab repositories a day old.
+// Sweep deletes the workspace's run repositories a day old.
 func (p Provider) Sweep(ctx context.Context, h hostedvcsproviders.Host) ([]string, error) {
-	names, err := p.labRepositories(ctx, h)
+	names, err := p.runRepositories(ctx, h)
 	if err != nil {
 		return nil, err
 	}
 	return hostedvcsproviders.SweepStale(ctx, h, names, p.remove(h))
 }
 
-// labRepositories lists the slugs of the workspace's lab repositories,
+// runRepositories lists the slugs of the workspace's run repositories,
 // following the listing's next page.
-func (p Provider) labRepositories(ctx context.Context, h hostedvcsproviders.Host) ([]string, error) {
+func (p Provider) runRepositories(ctx context.Context, h hostedvcsproviders.Host) ([]string, error) {
 	names := []string{}
 	next := p.repositories(h) + "?pagelen=100&q=" + url.QueryEscape(`name ~ "`+hostedvcsproviders.RepositoryPrefix+`"`)
 	for next != "" {
@@ -172,7 +172,7 @@ func (p Provider) present(ctx context.Context, h hostedvcsproviders.Host, name s
 	if err != nil || found {
 		return found, err
 	}
-	listed, err := p.labRepositories(ctx, h)
+	listed, err := p.runRepositories(ctx, h)
 	return slices.Contains(listed, name), err
 }
 

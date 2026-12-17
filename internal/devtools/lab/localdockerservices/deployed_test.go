@@ -51,7 +51,7 @@ func (s *server) Start(_ context.Context, r testinfrastructure.Run, sv localdock
 	return deployment.Platform{
 		Provider: string(capabilityprofile.InfrastructureLocalDockerServices), PublicURL: "https://127.0.0.1:8443",
 		CAFile: filepath.Join(r.Directory, localdockerservices.PKIDirectory, pki.CA), Organization: "iwlab-0000000000",
-		Account: "lab", KeyFiles: map[string]string{"accountAdmin": filepath.Join(r.Directory, "keys", "accountAdmin.json")},
+		Account: "acme", KeyFiles: map[string]string{"accountAdmin": filepath.Join(r.Directory, "keys", "accountAdmin.json")},
 	}, s.hook("start")
 }
 
@@ -61,7 +61,7 @@ func (s *server) Diagnostics(context.Context, testinfrastructure.Run) error {
 }
 func (s *server) Remove(context.Context, testinfrastructure.Run) error { return s.hook("remove") }
 
-// deployedRun is a run of the deployed suite.
+// deployedRun is a run of a capability profile of target deployed.
 func deployedRun(t *testing.T) testinfrastructure.Run {
 	t.Helper()
 	r, _ := newRun(t)
@@ -121,7 +121,7 @@ func TestUnitAProcessSuiteNeverReachesTheDeployedServer(t *testing.T) {
 	p.Deployed = s
 	r := up(t, h, p)
 	if h.variables["dex"] != nil || h.variables["server"] != nil {
-		t.Errorf("a process suite's variables %v name Dex or a server", h.variables)
+		t.Errorf("a target process run's variables %v name Dex or a server", h.variables)
 	}
 	d, err := p.Attach(t.Context(), r, journal.Deployment{Owner: r.Owner})
 	if err != nil || d.Platform != nil || d.Services.Dex != nil {
@@ -143,7 +143,7 @@ func TestUnitADeployedSuiteNeedsADeployedServerOnDockerServices(t *testing.T) {
 		t.Errorf("Preflight without a Deployed = %v", err)
 	}
 	p.Deployed = &server{}
-	p.VCS = section{vcs: labVCS()}
+	p.VCS = section{vcs: gitlabVCS()}
 	if _, err := p.Preflight(t.Context(), r); !errors.Is(err, localdockerservices.ErrPrerequisite) {
 		t.Errorf("Preflight on vcs = %v", err)
 	}
@@ -175,7 +175,7 @@ func TestUnitAFailedDeployedHookFailsTheRun(t *testing.T) {
 	}
 }
 
-// Offboarding needs the server, so Down finishes a run whose scenarios
+// Offboarding needs the server, so Down finishes a run whose gherkin feature scenarios
 // ended first; a failed finish or removal fails Down, yet the root is
 // destroyed and its absence read back.
 func TestUnitDownFinishesTheServerBeforeTheDestroyAndRemovesItAfter(t *testing.T) {

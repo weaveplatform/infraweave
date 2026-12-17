@@ -15,7 +15,8 @@ import (
 )
 
 // KubeconfigFile is the kubeconfig the services root names in the run's
-// PKI directory, which the readiness writes and the scenarios read.
+// PKI directory, which the readiness writes and the gherkin feature scenarios
+// read.
 const KubeconfigFile = "kubernetes.json"
 
 // DiagnosticsPhase names the evidence file Diagnostics writes:
@@ -47,7 +48,7 @@ var _ localdockerservices.Cluster = (*Cluster)(nil)
 // Ready waits for the cluster of the services s: its container carries
 // the run's owner labels, and the kubeconfig it exports reaches a ready
 // API with one Ready node and the namespace annotated with the owner. It
-// then writes the kubeconfig the scenarios read.
+// then writes the kubeconfig the gherkin feature scenarios read.
 func (c *Cluster) Ready(ctx context.Context, r testinfrastructure.Run, s localdockerservices.Services) error {
 	if s.Kubernetes == nil {
 		return fmt.Errorf("%w: no kubernetes section", localdockerservices.ErrOutput)
@@ -56,10 +57,10 @@ func (c *Cluster) Ready(ctx context.Context, r testinfrastructure.Run, s localdo
 }
 
 // Wait waits for the cluster k of the run in directory, which owner and
-// suite label, as Ready does.
-func (c *Cluster) Wait(ctx context.Context, directory, owner, suiteName string, k deployment.Kubernetes) error {
+// capability profile label, as Ready does.
+func (c *Cluster) Wait(ctx context.Context, directory, owner, profile string, k deployment.Kubernetes) error {
 	w := kube.Readiness{
-		Owner: owner, Suite: suiteName, Directory: directory,
+		Owner: owner, Suite: profile, Directory: directory,
 		Cluster: kube.Local{Container: k.Container, Endpoint: k.Endpoint, Namespace: k.Namespace, Kubeconfig: k.Kubeconfig},
 		Docker:  c.Services.Docker, Runner: c.Services.Runner, Bound: c.Bound, Interval: c.Interval,
 	}

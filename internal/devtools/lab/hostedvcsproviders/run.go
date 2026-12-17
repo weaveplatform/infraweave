@@ -26,14 +26,15 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
-// RunSuite runs the vcs suite against the platform's provider:
-// Preflight, then the provider started, its webhook path open, its stale
-// repositories swept and its root applied; its source contract; each
-// feature file of Phases on a Docker services deployment of its own; and
-// Down on every exit once anything was started. An optional provider
-// whose prerequisites are missing runs nothing: result.json records it
-// skipped and not passed, and RunSuite returns no error. It writes
-// result.json into the run directory, which must exist.
+// RunSuite runs the vcs-provider-integration capability profile against
+// the provisioner's provider: Preflight, then the provider started, its
+// webhook path open, its stale repositories swept and its root applied;
+// its source contract; each feature file of Phases on a Docker services
+// deployment of its own; and Down on every exit once anything was
+// started. An optional provider whose prerequisites are missing runs
+// nothing: result.json records it skipped and not passed, and RunSuite
+// returns no error. It writes result.json into the run directory, which
+// must exist.
 func (p *Provisioner) RunSuite(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options) (journal.Result, error) {
 	result := journal.Result{CapabilityProfile: o.Suite.ID(), VersionControlProvider: p.Provider}
 	if p.Out == nil {
@@ -63,7 +64,7 @@ func (p *Provisioner) RunSuite(ctx context.Context, l acceptancerun.Lab, o accep
 	var owned bool
 	if err == nil {
 		result.TerraformVersion = pre.TerraformVersion
-		owned, err = p.suite(ctx, l, o, r, &result)
+		owned, err = p.runProfile(ctx, l, o, r, &result)
 	} else {
 		err = fmt.Errorf("preflight on %s: %w", capabilityprofile.InfrastructureHostedVCSProviders, err)
 	}
@@ -105,10 +106,10 @@ func (p *Provisioner) line(r testinfrastructure.Run, message string) {
 	}
 }
 
-// suite starts the provider and runs the source contract and the phases,
+// runProfile starts the provider and runs the source contract and the phases,
 // reporting whether the run owns anything Down must remove. Every phase
 // runs even after one fails, so a night's run reports them all.
-func (p *Provisioner) suite(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options, r testinfrastructure.Run, result *journal.Result) (bool, error) {
+func (p *Provisioner) runProfile(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options, r testinfrastructure.Run, result *journal.Result) (bool, error) {
 	pv, err := p.provider()
 	if err != nil {
 		return false, err

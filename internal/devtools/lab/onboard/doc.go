@@ -1,23 +1,24 @@
-// Package onboard creates and removes a deployed platform's lab
+// Package onboard creates and removes a deployed platform's test
 // organizations through the platform's public HTTP API, as a customer
 // would: the platform's database is never touched.
 //
 // Onboard takes an operator token, creates the run's organization with a
-// break-glass credential, registers the lab's identity provider (Dex)
+// break-glass credential, registers the run's identity provider (Dex)
 // through the break-glass session and enables it by signing its test user
-// in, claims the lab account for that user, creates the lab-other account
-// and, in the lab account's session, one run space under the top space,
-// named for the run's owner, that inherits nothing. It mints the
-// worker-pool controller's key and the scenario tenants' keys: accountAdmin
-// and noRole in lab, otherAccount in lab-other, and otherOrg in a
-// second organization onboarded the same way. With Config.PrivateWorkers
+// in, claims the primary account, AccountSlug, for that user, creates the
+// second account, OtherAccountSlug, and, in the primary account's
+// session, one run space under the top space, named for the run's owner,
+// that inherits nothing. It mints the worker-pool controller's key and the
+// gherkin feature scenarios' tenant keys: accountAdmin and noRole in the
+// primary account, otherAccount in the second, and otherOrg in a second
+// organization onboarded the same way. With Config.PrivateWorkers
 // set, both go onto the Enterprise tier with billing on as soon as they
-// exist, the lab organization alone is granted a private-workers limit of
+// exist, the primary organization alone is granted a private-workers limit of
 // that value, which Offboard revokes before it deletes the organization,
 // and a third organization, onboarded the same way on the Business tier
 // with no grant, holds the businessAdmin key. Its Record, journaled as it
-// grows, holds slugs and IDs only, and Evidence is the part a suite
-// publishes. Offboard signs the test user in again, deletes the run space
+// grows, holds slugs and IDs only, and Evidence is the part a capability
+// profile run publishes. Offboard signs the test user in again, deletes the run space
 // and every key, then has the operator delete each organization, reading
 // each back as 404; it skips what a half-finished onboarding never
 // created. WaitReady waits for the platform's and the provider's discovery

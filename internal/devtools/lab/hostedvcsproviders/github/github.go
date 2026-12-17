@@ -29,9 +29,9 @@ const pageSize = 100
 // ErrHook is returned for an App hook that is not parked before a run.
 var ErrHook = errors.New("the GitHub App's hook is not parked")
 
-// Provider is GitHub: repositories in the lab organization, which an
+// Provider is GitHub: repositories in the test organization, which an
 // organization owner's token creates, and the dedicated App's hook, which
-// the scenarios lease.
+// the gherkin feature scenarios lease.
 type Provider struct {
 	// API is the REST API's base URL; empty is API.
 	API string
@@ -144,7 +144,7 @@ func (p Provider) remove(h hostedvcsproviders.Host) func(context.Context, string
 	}
 }
 
-// Sweep deletes the organization's lab repositories a day old.
+// Sweep deletes the organization's run repositories a day old.
 func (p Provider) Sweep(ctx context.Context, h hostedvcsproviders.Host) ([]string, error) {
 	var names []string
 	for page := 1; ; page++ {
@@ -181,12 +181,14 @@ func (p Provider) Remaining(ctx context.Context, h hostedvcsproviders.Host, r ho
 	}, p.remove(h))
 }
 
-// Section names the App's readiness and parked hook to the scenarios.
+// Section names the App's readiness and parked hook to the
+// gherkin feature scenarios.
 func (Provider) Section(h hostedvcsproviders.Host) *deployment.GitHubApp {
 	return &deployment.GitHubApp{Ready: h.Getenv(githubapp.EnvReady), ParkedURL: h.Getenv(githubapp.EnvParkedURL)}
 }
 
-// Restore parks the App's hook from every journal the scenarios left.
+// Restore parks the App's hook from every journal the
+// gherkin feature scenarios left.
 func (p Provider) Restore(ctx context.Context, h hostedvcsproviders.Host, journals string) error {
 	if err := githubapp.RestoreAll(ctx, journals, p.hooks(), h.Getenv(githubapp.EnvAppID), []byte(h.Getenv(githubapp.EnvAppKey))); err != nil {
 		return fmt.Errorf("restore the App's hook: %w", err)

@@ -29,7 +29,7 @@ type Offboarded struct {
 // granted it. Anything the record lacks, onboarding never created; an
 // organization already absent is skipped, so a repeated offboarding
 // passes. Any other answer fails: a run space that still holds what a
-// suite created refuses its deletion, and the caller keeps the journal.
+// run created refuses its deletion, and the caller keeps the journal.
 func Offboard(ctx context.Context, c Config, record Record) (Offboarded, error) {
 	var done Offboarded
 	ob := c.browser()

@@ -1,12 +1,12 @@
-// Package localdockerservices is the local-docker-services infrastructure: a suite's
-// PostgreSQL, RustFS object store and TLS Gitea run as Terraform-owned
+// Package localdockerservices is the local-docker-services infrastructure: a
+// capability profile run's PostgreSQL, RustFS object store and TLS Gitea run as Terraform-owned
 // containers on the runner's Docker, on a network and volumes of their
 // own, each labelled with the run's owner and published to a random
-// loopback port. Its suites run TestE2EFeatures against them.
+// loopback port. Its capability profiles run TestE2EFeatures against them.
 //
 // Preflight requires a reachable Docker daemon, the Terraform release
-// test/deps pins and the services root, and refuses a suite that declares
-// an optional provider, since nothing on this platform is optional. Up
+// test/deps pins and the services root, and refuses a capability profile that
+// declares an optional provider, since nothing on this platform is optional. Up
 // writes the run's journal before anything exists, issues the Gitea TLS
 // fixture, applies the services root with the image pins of test/deps,
 // waits for each service, creates Gitea's administrator and records the
@@ -22,25 +22,26 @@
 // every service passes readiness, the Terraform state holds resources the
 // journal's owner owns, Docker lists the owner-labelled resources and, for
 // a deployment with a cluster, test/deps attaches it as the acceptance
-// suite does. It stops at the first control that fails and records them
+// harness does. It stops at the first control that fails and records them
 // in verify.json.
 //
 // A Cluster makes local-k3s-cluster: Up applies the root with the
 // k3s cluster enabled and waits for it through the Cluster once the
 // services are ready, Attach's manifest carries the cluster and names the
 // platform that deployed it, and Diagnostics adds the cluster's. A VCS
-// makes the hosted-vcs-providers: Preflight reads its section and admits a suite's
-// optional providers, since the section names the one provider the run
+// makes the hosted-vcs-providers: Preflight reads its section and admits a capability
+// profile's optional providers, since the section names the one provider the run
 // reaches, and Attach's manifest carries the section and names hosted-vcs-providers.
 //
-// A Deployed deploys the server a suite of target deployed runs against,
+// A Deployed deploys the server a capability profile of target deployed
+// runs against,
 // on local-docker-services alone. Up issues Dex's and the server front's
 // certificates beside Gitea's, has Deployed prepare the server's inputs,
 // applies the root with Dex and a server container that the root creates
 // stopped, and once the services are ready has Deployed start and onboard
 // the server; Attach's manifest carries Dex, Gitea's address on the
 // services' network and the platform section onboarding returned. Finish,
-// which the run calls once the scenarios have passed, and Down, before
+// which the run calls once the gherkin feature scenarios have passed, and Down, before
 // the destroy, have Deployed offboard the server and copy its coverage
 // out; Down has it remove its image and private inputs once the root's
 // absence is read back, and Diagnostics adds the server's and Dex's logs.

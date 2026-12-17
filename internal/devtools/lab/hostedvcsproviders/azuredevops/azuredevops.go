@@ -20,7 +20,7 @@ const (
 // version is the REST API version every call names.
 const version = "api-version=7.1"
 
-// Provider is Azure DevOps: repositories in the lab organization's
+// Provider is Azure DevOps: repositories in the test organization's
 // project, which a personal access token creates, and the project's
 // service hook subscriptions the root sets. A deleted repository waits in
 // the project's recycle bin until it is purged, so a readback purges the
@@ -111,7 +111,7 @@ func purge(ctx context.Context, h hostedvcsproviders.Host, id string) error {
 	return hostedvcsproviders.Delete(ctx, h, git(h)+"/recycleBin/repositories/"+url.PathEscape(id)+"?"+version, auth(h))
 }
 
-// Sweep deletes and purges the project's lab repositories a day old, and
+// Sweep deletes and purges the project's run repositories a day old, and
 // purges those a day old that wait in the recycle bin.
 func (Provider) Sweep(ctx context.Context, h hostedvcsproviders.Host) ([]string, error) {
 	repos, err := list(ctx, h, git(h)+"/repositories?"+version)

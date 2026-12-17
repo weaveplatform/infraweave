@@ -59,7 +59,7 @@ type Control struct {
 // owner, every service passes readiness, the Terraform state holds
 // resources whose ownership is the journal's, and Docker lists the
 // manifest's containers and owned volumes and networks. A deployment with
-// a cluster adds the check the acceptance suite attaches with: each
+// a cluster adds the check the acceptance harness attaches with: each
 // container running, labelled with the owner and publishing its endpoint's
 // port, and the run's kubeconfig reaching a ready API with one Ready node
 // and the namespace annotated with the owner. It stops at the first

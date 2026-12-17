@@ -64,8 +64,8 @@ const (
 // onboarded or finished.
 var ErrServer = errors.New("deployed server")
 
-// Server deploys the server a suite of target deployed runs against, as
-// the local-docker-services infrastructure's Deployed: it builds the image, fronts the
+// Server deploys the server a deployed-server-journeys run tests against,
+// as the local-docker-services infrastructure's Deployed: it builds the image, fronts the
 // server with its public URL, onboards it through Dex, and offboards it
 // and copies its coverage out before Down.
 type Server struct {
@@ -404,7 +404,7 @@ func (s *Server) exited(ctx context.Context, container string) string {
 
 // dialer reaches the issuer's host at Dex's loopback endpoint, and every
 // other address as it is, so onboarding on the host names Dex by the
-// issuer the server container resolves on the suite's network, and TLS
+// issuer the server container resolves on the run's Docker network, and TLS
 // verifies that one name on both.
 func dialer(issuer, endpoint string) (func(context.Context, string, string) (net.Conn, error), error) {
 	from, err := url.Parse(issuer)

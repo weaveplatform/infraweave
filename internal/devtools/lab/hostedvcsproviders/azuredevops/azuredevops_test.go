@@ -14,7 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/hostedvcsproviderstest"
 )
 
-// fake is Azure DevOps' REST API for the lab organization's project, whose
+// fake is Azure DevOps' REST API for the test organization's project, whose
 // deleted repositories wait in the recycle bin until they are purged.
 type fake struct {
 	hostedvcsproviderstest.Store
@@ -42,7 +42,7 @@ func byID(names []string, want string) string {
 
 func newFake() hostedvcsproviderstest.API {
 	f := &fake{Store: hostedvcsproviderstest.Store{Bin: true}, router: chi.NewRouter()}
-	f.router.Route("/lab/_apis/git", func(r chi.Router) {
+	f.router.Route("/tests/_apis/git", func(r chi.Router) {
 		r.Get("/repositories", func(w http.ResponseWriter, _ *http.Request) {
 			_ = json.NewEncoder(w).Encode(repositories(f.Repositories()))
 		})
@@ -104,7 +104,7 @@ func (f *fake) Hook(url string)       { f.AddHook(url) }
 func (f *fake) Hooked(url string) int { return f.HookCount(url) }
 
 func env(api string) map[string]string {
-	return map[string]string{azuredevops.EnvOrganizationURL: api + "/", azuredevops.EnvProject: "lab", azuredevops.EnvPAT: "pat"}
+	return map[string]string{azuredevops.EnvOrganizationURL: api + "/", azuredevops.EnvProject: "tests", azuredevops.EnvPAT: "pat"}
 }
 
 func TestUnitAzureDevOpsPassesTheProviderContract(t *testing.T) {
@@ -116,10 +116,10 @@ func TestUnitAzureDevOpsPassesTheProviderContract(t *testing.T) {
 }
 
 func TestUnitAzureDevOpsTestsSignInWithThePAT(t *testing.T) {
-	e := env("https://dev.azure.com/lab")
+	e := env("https://dev.azure.com/tests")
 	h := hostedvcsproviders.Host{Getenv: func(k string) string { return e[k] }}
-	got, err := azuredevops.Provider{}.TestEnv(h, map[string]string{"namespace": "lab", "repository": "a", "other": "b"})
-	if err != nil || got[hostedvcsproviders.EnvTestHost] != "https://dev.azure.com/lab/" || got[hostedvcsproviders.EnvTestToken] != "pat" {
+	got, err := azuredevops.Provider{}.TestEnv(h, map[string]string{"namespace": "tests", "repository": "a", "other": "b"})
+	if err != nil || got[hostedvcsproviders.EnvTestHost] != "https://dev.azure.com/tests/" || got[hostedvcsproviders.EnvTestToken] != "pat" {
 		t.Errorf("TestEnv = %v, %v", got, err)
 	}
 	environment, _ := azuredevops.Provider{}.Environment(h)

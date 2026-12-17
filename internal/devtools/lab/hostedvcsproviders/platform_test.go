@@ -62,7 +62,7 @@ func newRun(t *testing.T, pv hostedvcsproviders.Provider, store *hostedvcsprovid
 	}
 	r := &run{
 		events: &hostedvcsproviderstest.Events{},
-		env:    map[string]string{"LAB_HOSTED_ORGANIZATION": "hosted-lab", "LAB_HOSTED_TOKEN": "hosted-token"},
+		env:    map[string]string{"LAB_HOSTED_ORGANIZATION": "hosted-org", "LAB_HOSTED_TOKEN": "hosted-token"},
 		out:    &strings.Builder{},
 	}
 	r.cmds = hostedvcsproviderstest.NewCommands(t, api{store}, r.events, true)
@@ -370,7 +370,7 @@ func TestUnitAVCSRunCountsItsPhasesScenarios(t *testing.T) {
 	if !strings.Contains(r.out.String(), "::add-mask::hosted-token") {
 		t.Error("the token is not masked in Actions")
 	}
-	if strings.Contains(r.out.String(), "::add-mask::hosted-lab") {
+	if strings.Contains(r.out.String(), "::add-mask::hosted-org") {
 		t.Error("the organization's name, a variable, is masked as a credential")
 	}
 	var rec map[string]any
@@ -580,7 +580,7 @@ func (a *adopter) Adopt(_ context.Context, _ hostedvcsproviders.Host, suffix str
 	adopt := []string{}
 	for i, name := range hostedvcsproviders.Names(suffix) {
 		if a.store.Has(name) {
-			adopt = append(adopt, []string{"lab", "other"}[i])
+			adopt = append(adopt, []string{"first", "other"}[i])
 		}
 	}
 	return adopt, nil
@@ -589,7 +589,7 @@ func (a *adopter) Adopt(_ context.Context, _ hostedvcsproviders.Host, suffix str
 // lostOnCreate is how Terraform reports a resource the provider's read
 // dropped straight after its create.
 const lostOnCreate = "Error: Provider produced inconsistent result after apply\n\n" +
-	"When applying changes to hosted_repository.lab[\"other\"], provider produced an\n" +
+	"When applying changes to hosted_repository.run[\"other\"], provider produced an\n" +
 	"unexpected new value: Root object was present, but now absent.\n\n" +
 	"This is a bug in the provider, which should be reported in the provider's own\nissue tracker."
 
