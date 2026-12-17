@@ -22,36 +22,230 @@ const vocabularyFile = "internal/devtools/docscheck/vocabulary.go"
 // shrinks.
 type pending struct{ Path, Rule string }
 
-// vocabularyPending is sorted by Path then Rule; each later rename deletes
-// its own entries.
+// vocabularyPending is sorted by Path then Rule. Under internal/devtools/lab,
+// test/lab and test/terraform an entry covers one root file or one directory
+// of the tree's root, never the whole tree, so each rename deletes its own
+// entries alone.
 var vocabularyPending = []pending{
-	{"Makefile", "bare-partition"},                         // until the make targets run capability profiles
-	{"Makefile", "bare-scenario"},                          // until the make targets run capability profiles
-	{"Makefile", "bare-suite"},                             // until the make targets run capability profiles
-	{"Makefile", "retired-lab"},                            // until the make targets run capability profiles
-	{"internal/devtools/lab/", "bare-case"},                // until infraweave-lab's packages take the test taxonomy
-	{"internal/devtools/lab/", "bare-partition"},           // until infraweave-lab's packages take the test taxonomy
-	{"internal/devtools/lab/", "bare-scenario"},            // until infraweave-lab's packages take the test taxonomy
-	{"internal/devtools/lab/", "bare-suite"},               // until infraweave-lab's packages take the test taxonomy
-	{"internal/devtools/lab/", "google-cloud-id"},          // until the cloud ID is gcp
-	{"internal/devtools/lab/", "retired-lab"},              // until infraweave-lab's packages take the test taxonomy
-	{"internal/devtools/lab/", "retired-profile-name"},     // until infraweave-lab's packages take the test taxonomy
-	{"test/lab/", "bare-case"},                             // until the capability profile files move
-	{"test/lab/", "bare-partition"},                        // until the capability profile files move
-	{"test/lab/", "bare-scenario"},                         // until the capability profile files move
-	{"test/lab/", "bare-suite"},                            // until the capability profile files move
-	{"test/lab/", "retired-lab"},                           // until the capability profile files move
-	{"test/lab/", "retired-profile-name"},                  // until the capability profile files move
-	{"test/terraform/", "bare-case"},                       // until the provisioned test infrastructure roots are renamed
-	{"test/terraform/", "bare-scenario"},                   // until the provisioned test infrastructure roots are renamed
-	{"test/terraform/", "bare-suite"},                      // until the provisioned test infrastructure roots are renamed
-	{"test/terraform/", "google-cloud-id"},                 // until the cloud ID is gcp
-	{"test/terraform/", "retired-lab"},                     // until the provisioned test infrastructure roots are renamed
-	{"test/terraform/", "retired-profile-name"},            // until the provisioned test infrastructure roots are renamed
-	{"test/terraform/README.md", "bare-partition"},         // until the provisioned test infrastructure roots are renamed
-	{"test/terraform/README.md", "retired-infrastructure"}, // until the provisioned test infrastructure roots are renamed
-	{"tools/infraweave-lab/", "bare-suite"},                // until infraweave-lab's commands take the test taxonomy
-	{"tools/infraweave-lab/", "retired-lab"},               // until infraweave-lab's commands take the test taxonomy
+	// The Makefile, until its targets run capability profiles.
+	{"Makefile", "bare-partition"},
+	{"Makefile", "bare-scenario"},
+	{"Makefile", "bare-suite"},
+	{"Makefile", "retired-lab"},
+	// infraweave-lab's packages, one entry per package directory or root file,
+	// until they take the test taxonomy.
+	{"internal/devtools/lab/acceptancerun/", "bare-partition"},
+	{"internal/devtools/lab/acceptancerun/", "bare-scenario"},
+	{"internal/devtools/lab/acceptancerun/", "bare-suite"},
+	{"internal/devtools/lab/acceptancerun/", "retired-lab"},
+	{"internal/devtools/lab/acceptancerun/", "retired-profile-name"},
+	{"internal/devtools/lab/app/", "retired-lab"},
+	{"internal/devtools/lab/baseline/", "bare-case"},
+	{"internal/devtools/lab/baseline/", "bare-partition"},
+	{"internal/devtools/lab/baseline/", "bare-suite"},
+	{"internal/devtools/lab/baseline/", "retired-lab"},
+	{"internal/devtools/lab/baseline_test.go", "retired-lab"},
+	{"internal/devtools/lab/bootstrap/", "bare-case"},
+	{"internal/devtools/lab/bootstrap/", "bare-partition"},
+	{"internal/devtools/lab/bootstrap/", "retired-lab"},
+	{"internal/devtools/lab/capabilityprofile.go", "bare-partition"},
+	{"internal/devtools/lab/changed/", "bare-partition"},
+	{"internal/devtools/lab/changed/", "bare-scenario"},
+	{"internal/devtools/lab/ci/", "bare-partition"},
+	{"internal/devtools/lab/ci/", "bare-scenario"},
+	{"internal/devtools/lab/ci/", "bare-suite"},
+	{"internal/devtools/lab/ci/", "google-cloud-id"},
+	{"internal/devtools/lab/ci/", "retired-lab"},
+	{"internal/devtools/lab/ci/", "retired-profile-name"},
+	{"internal/devtools/lab/ciidentity/", "retired-lab"},
+	{"internal/devtools/lab/cloudresources/", "retired-lab"},
+	{"internal/devtools/lab/command/", "bare-suite"},
+	{"internal/devtools/lab/command/", "retired-lab"},
+	{"internal/devtools/lab/commands_test.go", "retired-lab"},
+	{"internal/devtools/lab/controls.go", "bare-suite"},
+	{"internal/devtools/lab/controls.go", "retired-lab"},
+	{"internal/devtools/lab/controls_test.go", "bare-suite"},
+	{"internal/devtools/lab/controls_test.go", "retired-lab"},
+	{"internal/devtools/lab/deployedserver/", "bare-suite"},
+	{"internal/devtools/lab/deployedserver/", "retired-lab"},
+	{"internal/devtools/lab/deployment.go", "bare-case"},
+	{"internal/devtools/lab/deployment.go", "bare-scenario"},
+	{"internal/devtools/lab/deployment.go", "retired-lab"},
+	{"internal/devtools/lab/deployment_test.go", "retired-lab"},
+	{"internal/devtools/lab/doc.go", "bare-partition"},
+	{"internal/devtools/lab/doc.go", "bare-scenario"},
+	{"internal/devtools/lab/doc.go", "bare-suite"},
+	{"internal/devtools/lab/doc.go", "retired-lab"},
+	{"internal/devtools/lab/evidence/", "bare-case"},
+	{"internal/devtools/lab/evidence/", "bare-suite"},
+	{"internal/devtools/lab/evidence/", "retired-lab"},
+	{"internal/devtools/lab/fipsgate/", "bare-case"},
+	{"internal/devtools/lab/fipsgate/", "bare-partition"},
+	{"internal/devtools/lab/fipsgate/", "bare-scenario"},
+	{"internal/devtools/lab/fipsgate/", "bare-suite"},
+	{"internal/devtools/lab/fipsgate/", "retired-lab"},
+	{"internal/devtools/lab/fipsgate_test.go", "retired-lab"},
+	{"internal/devtools/lab/hostedvcsproviders/", "bare-scenario"},
+	{"internal/devtools/lab/hostedvcsproviders/", "bare-suite"},
+	{"internal/devtools/lab/hostedvcsproviders/", "retired-lab"},
+	{"internal/devtools/lab/issue/", "bare-scenario"},
+	{"internal/devtools/lab/issue/", "bare-suite"},
+	{"internal/devtools/lab/journal/", "bare-scenario"},
+	{"internal/devtools/lab/journal/", "bare-suite"},
+	{"internal/devtools/lab/journal/", "google-cloud-id"},
+	{"internal/devtools/lab/journal/", "retired-lab"},
+	{"internal/devtools/lab/kube/", "bare-scenario"},
+	{"internal/devtools/lab/kube/", "bare-suite"},
+	{"internal/devtools/lab/kube/", "retired-lab"},
+	{"internal/devtools/lab/lab.go", "bare-partition"},
+	{"internal/devtools/lab/lab.go", "bare-scenario"},
+	{"internal/devtools/lab/lab.go", "bare-suite"},
+	{"internal/devtools/lab/lab.go", "retired-lab"},
+	{"internal/devtools/lab/lab_test.go", "bare-partition"},
+	{"internal/devtools/lab/lab_test.go", "google-cloud-id"},
+	{"internal/devtools/lab/localdockerservices/", "bare-scenario"},
+	{"internal/devtools/lab/localdockerservices/", "bare-suite"},
+	{"internal/devtools/lab/localdockerservices/", "retired-lab"},
+	{"internal/devtools/lab/localk3scluster/", "bare-scenario"},
+	{"internal/devtools/lab/localk3scluster/", "bare-suite"},
+	{"internal/devtools/lab/localtestcontainers/", "bare-scenario"},
+	{"internal/devtools/lab/localtestcontainers/", "bare-suite"},
+	{"internal/devtools/lab/managedcloudplatform/", "bare-case"},
+	{"internal/devtools/lab/managedcloudplatform/", "bare-partition"},
+	{"internal/devtools/lab/managedcloudplatform/", "bare-scenario"},
+	{"internal/devtools/lab/managedcloudplatform/", "google-cloud-id"},
+	{"internal/devtools/lab/managedcloudplatform/", "retired-lab"},
+	{"internal/devtools/lab/managedcloudplatform/", "retired-profile-name"},
+	{"internal/devtools/lab/matrix.go", "bare-partition"},
+	{"internal/devtools/lab/misses/", "bare-partition"},
+	{"internal/devtools/lab/misses/", "bare-scenario"},
+	{"internal/devtools/lab/misses/", "bare-suite"},
+	{"internal/devtools/lab/misses/", "retired-lab"},
+	{"internal/devtools/lab/mtimes_test.go", "retired-lab"},
+	{"internal/devtools/lab/onboard/", "bare-scenario"},
+	{"internal/devtools/lab/onboard/", "bare-suite"},
+	{"internal/devtools/lab/onboard/", "google-cloud-id"},
+	{"internal/devtools/lab/onboard/", "retired-lab"},
+	{"internal/devtools/lab/password/", "retired-lab"},
+	{"internal/devtools/lab/perpackage/", "bare-suite"},
+	{"internal/devtools/lab/pki/", "retired-lab"},
+	{"internal/devtools/lab/plan/", "bare-case"},
+	{"internal/devtools/lab/plan/", "bare-partition"},
+	{"internal/devtools/lab/plan/", "bare-scenario"},
+	{"internal/devtools/lab/plan/", "bare-suite"},
+	{"internal/devtools/lab/plan/", "google-cloud-id"},
+	{"internal/devtools/lab/plan/", "retired-lab"},
+	{"internal/devtools/lab/preflight.go", "retired-lab"},
+	{"internal/devtools/lab/preflight_test.go", "retired-lab"},
+	{"internal/devtools/lab/readmap/", "bare-partition"},
+	{"internal/devtools/lab/reap/", "google-cloud-id"},
+	{"internal/devtools/lab/reap/", "retired-lab"},
+	{"internal/devtools/lab/relyingparty/", "bare-case"},
+	{"internal/devtools/lab/relyingparty/", "bare-partition"},
+	{"internal/devtools/lab/relyingparty/", "google-cloud-id"},
+	{"internal/devtools/lab/relyingparty/", "retired-lab"},
+	{"internal/devtools/lab/run.go", "bare-partition"},
+	{"internal/devtools/lab/run.go", "bare-scenario"},
+	{"internal/devtools/lab/run.go", "bare-suite"},
+	{"internal/devtools/lab/run.go", "retired-lab"},
+	{"internal/devtools/lab/run_test.go", "bare-partition"},
+	{"internal/devtools/lab/run_test.go", "bare-scenario"},
+	{"internal/devtools/lab/run_test.go", "bare-suite"},
+	{"internal/devtools/lab/run_test.go", "google-cloud-id"},
+	{"internal/devtools/lab/run_test.go", "retired-lab"},
+	{"internal/devtools/lab/seedrepository.go", "retired-lab"},
+	{"internal/devtools/lab/seedrepository_test.go", "retired-lab"},
+	{"internal/devtools/lab/terraform/", "bare-suite"},
+	{"internal/devtools/lab/terraform/", "google-cloud-id"},
+	{"internal/devtools/lab/terraform/", "retired-lab"},
+	{"internal/devtools/lab/testinfrastructure/", "bare-scenario"},
+	{"internal/devtools/lab/testinfrastructure/", "bare-suite"},
+	{"internal/devtools/lab/trace/", "bare-case"},
+	{"internal/devtools/lab/trace/", "bare-scenario"},
+	{"internal/devtools/lab/trace/", "bare-suite"},
+	{"internal/devtools/lab/tunnel/", "bare-case"},
+	{"internal/devtools/lab/tunnel/", "bare-scenario"},
+	{"internal/devtools/lab/tunnel/", "google-cloud-id"},
+	{"internal/devtools/lab/tunnel/", "retired-lab"},
+	{"internal/devtools/lab/unit.go", "bare-case"},
+	// The capability profile files and their packages, one entry per directory
+	// of test/lab, until they move.
+	{"test/lab/capabilityprofile/", "bare-partition"},
+	{"test/lab/capabilityprofile/", "bare-scenario"},
+	{"test/lab/capabilityprofile/", "bare-suite"},
+	{"test/lab/capabilityprofile/", "retired-lab"},
+	{"test/lab/deployment/", "bare-scenario"},
+	{"test/lab/deployment/", "bare-suite"},
+	{"test/lab/deployment/", "retired-lab"},
+	{"test/lab/deployment/", "retired-profile-name"},
+	{"test/lab/githubapp/", "bare-scenario"},
+	{"test/lab/githubapp/", "retired-lab"},
+	{"test/lab/hosting-environments/", "bare-case"},
+	{"test/lab/hosting-environments/", "bare-partition"},
+	{"test/lab/hosting-environments/", "bare-scenario"},
+	{"test/lab/hosting-environments/", "retired-lab"},
+	{"test/lab/vcslive/", "bare-scenario"},
+	{"test/lab/vcslive/", "bare-suite"},
+	{"test/lab/vcslive/", "retired-lab"},
+	// The provisioned test infrastructure roots, one entry per directory of
+	// test/terraform and one for its README.md, until they are renamed.
+	{"test/terraform/README.md", "bare-case"},
+	{"test/terraform/README.md", "bare-partition"},
+	{"test/terraform/README.md", "bare-scenario"},
+	{"test/terraform/README.md", "bare-suite"},
+	{"test/terraform/README.md", "google-cloud-id"},
+	{"test/terraform/README.md", "retired-infrastructure"},
+	{"test/terraform/README.md", "retired-lab"},
+	{"test/terraform/README.md", "retired-profile-name"},
+	{"test/terraform/cloud/", "bare-case"},
+	{"test/terraform/cloud/", "bare-scenario"},
+	{"test/terraform/cloud/", "retired-lab"},
+	{"test/terraform/cloud/", "retired-profile-name"},
+	{"test/terraform/hosted-vcs-providers/", "bare-case"},
+	{"test/terraform/hosted-vcs-providers/", "bare-scenario"},
+	{"test/terraform/hosted-vcs-providers/", "bare-suite"},
+	{"test/terraform/hosted-vcs-providers/", "retired-lab"},
+	// infraweave-lab's commands, until they take the test taxonomy.
+	{"tools/infraweave-lab/", "bare-suite"},
+	{"tools/infraweave-lab/", "retired-lab"},
+}
+
+// quotedCode is one spelling of a banned word that is code: a name that a
+// file outside the scanned text writes or parses, so the text has to quote
+// it as it is. A match of a rule in rules is allowed when it lies inside a
+// match of form, and only in the files of only when only is set. A form
+// that allows nothing is itself a finding, so the list only holds spellings
+// that are still code.
+type quotedCode struct {
+	form  *regexp.Regexp
+	rules []string
+	only  []string
+}
+
+// quotedCodeForms is closed: a form allows its own rules and no other. It
+// holds one form per line, sorted by the form's source.
+var quotedCodeForms = []quotedCode{
+	// The public resolver's label in internal/devtools/lab/tunnel/reach.go,
+	// which its errors carry.
+	{form: regexp.MustCompile(`Google 8\.8\.8\.8`), rules: []string{"google-cloud-id"}},
+	// The variable the Makefile defines to run infraweave-lab, which the
+	// targets' recipes name.
+	{form: regexp.MustCompile(`\$\(LAB\)`), rules: []string{"retired-lab"}},
+	// The run type of internal/devtools/lab/acceptancerun/run.go and its
+	// methods and fields.
+	{form: regexp.MustCompile(`\bLab\.[A-Z]\w*`), rules: []string{"retired-lab"}},
+	// The owner internal/devtools/lab/journal/journal.go makes, which starts
+	// every cloud resource name the reapers match.
+	{form: regexp.MustCompile(`\biw-lab-[\w*.-]*`), rules: []string{"retired-lab"}},
+	// The Azure resource group test/terraform/cloud/workers-identity/azure/main.tf
+	// creates; a new name would replace the group and what it holds.
+	{form: regexp.MustCompile(`infraweave-workers-lab-rg`), rules: []string{"retired-lab"}},
+	// The Docker labels and cloud tags internal/devtools/lab/journal/journal.go
+	// names, which the runs write and the reapers read.
+	{form: regexp.MustCompile(`io\.infraweave\.lab\.[a-z-]+`), rules: []string{"retired-lab"}},
+	// The run directory internal/devtools/lab/run.go writes; a run creates
+	// it, so the existing-path allowance cannot see it.
+	{form: regexp.MustCompile(`test/acceptance/out/lab\b`), rules: []string{"retired-lab"}},
 }
 
 // vocabularyUnsettled are workflows the check skips whole: they keep their
@@ -178,7 +372,7 @@ var vocabularyRules = []vocabularyRule{
 	{id: "retired-profile-name", re: retiredProfile},
 	{id: "retired-tag", tagOnly: true},
 	{id: "google-cloud-id", re: wordGoogle, allowed: func(c *checker, p, l string, s, e int) bool {
-		if precededBy(l, s, `provider "`, "hashicorp/", "cloud.", "github.com/") ||
+		if googleAllowed(p, l, s, e) || precededBy(l, s, `provider "`, "hashicorp/", "cloud.", "github.com/") ||
 			followedBy(l, e, "-github-actions/", ".golang.org", ".com") {
 			return true
 		}
@@ -211,6 +405,7 @@ func scenarioAllowed(c *checker, p, l string, s, e int) bool {
 // strings to the test taxonomy of GLOSSARY.md's Testing section.
 func (c *checker) vocabulary() error {
 	used := make([]bool, len(c.pending))
+	c.quotedUsed = make([]bool, len(c.quoted))
 	report := func(p string, line int, rule, format string, args ...any) {
 		for i, w := range c.pending {
 			if w.Rule == rule && (p == w.Path || strings.HasSuffix(w.Path, "/") && strings.HasPrefix(p, w.Path)) {
@@ -259,7 +454,29 @@ func (c *checker) vocabulary() error {
 			c.add(vocabularyFile, 1, "pending entry {%s, %s} matches nothing; delete it", w.Path, w.Rule)
 		}
 	}
+	for i, q := range c.quoted {
+		if !c.quotedUsed[i] {
+			c.add(vocabularyFile, 1, "quoted-code form `%s` allows nothing; delete it", q.form)
+		}
+	}
 	return nil
+}
+
+// quotedCodeAllowed reports whether the match of rule at line[s:e] of file
+// p lies inside a quoted-code form of that rule, and marks the form used.
+func (c *checker) quotedCodeAllowed(rule, p, line string, s, e int) bool {
+	for i, q := range c.quoted {
+		if !slices.Contains(q.rules, rule) || q.only != nil && !slices.Contains(q.only, p) {
+			continue
+		}
+		for _, m := range q.form.FindAllStringIndex(line, -1) {
+			if m[0] <= s && e <= m[1] {
+				c.quotedUsed[i] = true
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // vocabularyLine reports every banned word of one scanned piece of text.
@@ -278,7 +495,7 @@ func (c *checker) vocabularyLine(p string, t scanned, tags bool, report func(p s
 		}
 		for _, m := range r.re.FindAllStringIndex(t.text, -1) {
 			s, e := m[0], m[1]
-			if r.allowed != nil && r.allowed(c, p, t.text, s, e) {
+			if r.allowed != nil && r.allowed(c, p, t.text, s, e) || c.quotedCodeAllowed(r.id, p, t.text, s, e) {
 				continue
 			}
 			word := t.text[s:e]

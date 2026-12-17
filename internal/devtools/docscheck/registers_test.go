@@ -62,7 +62,7 @@ func registerTree(t *testing.T) fstest.MapFS {
 }
 
 func TestUnitRegistersPass(t *testing.T) {
-	found, err := check(registerTree(t), nil)
+	found, err := check(registerTree(t), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +284,7 @@ func TestUnitRegisterFindings(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := registerTree(t)
 			tc.edit(m)
-			found, err := check(m, nil)
+			found, err := check(m, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
