@@ -18,20 +18,20 @@ contract's checks.
 
 | Hosting environment | Capability profile file | Provisioned test infrastructure | Status |
 |---|---|---|---|
-| `aws` | none | `bootstrapped-cloud-resources` | runs, outside `infraweave-lab`: the `aws · object-storage-drivers` job |
-| `azure` | none | `bootstrapped-cloud-resources` | runs, outside `infraweave-lab`: the `azure · object-storage-drivers` job |
-| `gcp` | none | `bootstrapped-cloud-resources` | runs, outside `infraweave-lab`: the `gcp · object-storage-drivers` job |
+| `aws` | `test/lab/hosting-environments/aws/object-storage-drivers.yaml` | `bootstrapped-cloud-resources` | runs: the `aws · object-storage-drivers` job of `cloud-hosting-environments.yml` |
+| `azure` | `test/lab/hosting-environments/azure/object-storage-drivers.yaml` | `bootstrapped-cloud-resources` | runs: the `azure · object-storage-drivers` job of `cloud-hosting-environments.yml` |
+| `gcp` | `test/lab/hosting-environments/gcp/object-storage-drivers.yaml` | `bootstrapped-cloud-resources` | runs: the `gcp · object-storage-drivers` job of `cloud-hosting-environments.yml` |
 
 ## Run trigger cadence
 
-`weekly-if-changed` on `main`, each run approved once by a maintainer,
-and skipped when nothing the capability profile covers changed since its
-last pass; `pre-release` and `manual-dispatch` always run, and their
-pre-release runs post the statuses the release waits for
+`weekly-if-changed` on `main`, each Monday (`17 4 * * 1`), each run
+approved once by a maintainer. Each hosting environment decides apart:
+its job runs only when something its capability profile file covers
+changed since its last pass, as `infraweave-lab changed` derives it from
+the file. A dispatch, which may name one hosting environment and one
+capability profile, always runs what it selects. `pre-release` and `manual-dispatch` always
+run, and their pre-release runs post the statuses the release waits for
 ([before a release](cross-cloud-workers.md#before-a-release)).
-
-Today the workflow runs it every night on `main` (`17 4 * * *`),
-whatever changed, and on dispatch.
 
 ## Selection
 
@@ -50,11 +50,13 @@ objects after a day, and the writer and deleter identities. Bootstrap
 writes its outputs as the `OBJECTSTORE_*` secrets of the GitHub
 environment `object-storage-drivers`.
 
-The run takes its cloud identity from those secrets: GitHub's OIDC
-token, issued in that environment, federates to the identities the
-secrets name. On AWS it federates through the account's one GitHub OIDC
-provider, which `workers-identity/aws` owns; `objectstore/aws` requires
-its ARN as `github_oidc_provider_arn` and creates no provider, so the
+The capability profile file names those secrets as its `inputs` and as
+the variables of its `identities`, `writer` then `deleter`; the job
+gives each secret under its own name. The run signs in itself: GitHub's
+OIDC token, issued in that environment, federates to the identities the
+secrets name, and no workflow step logs in to a cloud. On AWS it
+federates through the account's one GitHub OIDC provider, which
+`workers-identity/aws` owns; `objectstore/aws` requires its ARN as `github_oidc_provider_arn` and creates no provider, so the
 provider has one owner: `workers-identity/aws` is destroyed after
 `objectstore/aws`, never before. No key is stored. The environment admits `main` and
 `cloud-run/*` and names the maintainer as required reviewer. No cloud deployment, cluster
@@ -63,19 +65,19 @@ or root is applied for a run. No cloud is optional.
 ## Entry point
 
 ```sh
-# target, not built: no capability profile file names it yet
 infraweave-lab run --hosting-environment aws|azure|gcp --capability-profile object-storage-drivers
-# today, per cloud and identity, as the workflow runs it
-go test -count=1 -v -run '^TestE2ES3Cloud$' ./internal/platform/objectstore/s3
-go test -count=1 -v -run '^TestE2EGCSCloud$' ./internal/platform/objectstore/gcs
-go test -count=1 -v -run '^TestE2EAzureBlobCloud$' ./internal/platform/objectstore/azureblob
 ```
 
-Today the job `<cloud> · object-storage-drivers` of `objectstore-cloud.yml` <!-- vocabulary:allow -->
-signs in as the writer, runs the cloud's `go test` with
-`INFRAWEAVE_TEST_CLOUD_IDENTITY=writer`, then signs in as the deleter
-and runs it again with `deleter`. Its configuration step names every
-secret the cloud lacks before any sign-in.
+Preflight names, in one error, every secret the capability profile file
+reads that is unset or empty, and fails outside a job that may request
+GitHub's OIDC token. For `writer` and then `deleter`, the run signs in
+through that token, removes every ambient cloud credential from the
+environment, and runs each package of the file, such as
+`go test -count=1 -v -run '^TestE2ES3Cloud$' ./internal/platform/objectstore/s3`,
+with `GOWORK=off`, the file's inputs, the sign-in's variables and
+`INFRAWEAVE_TEST_CLOUD_IDENTITY=<identity>`. The job
+`<cloud> · object-storage-drivers` of `cloud-hosting-environments.yml`
+runs it with the environment's secrets.
 
 ## System under test
 
@@ -84,10 +86,14 @@ against the real cloud services. No server runs.
 
 ## Evidence
 
-Per cloud: the `go test` log of each identity's run, and the job's
-result. Account, subscription and project IDs are masked. The target run
-merges its coverage into `main`'s coverage baseline; today's run
-collects none.
+Per cloud, the artifact `cloud-<cloud>-object-storage-drivers-evidence`:
+`<identity>.log`, the `go test` log of each identity's phase, with the
+value of every variable the capability profile file reads replaced by
+the variable's name; `result.json`, with one phase per identity; and
+`identities.json`, which names each identity's cloud and variables and
+never their values. The sign-in's token and credentials files stay on
+the runner. The run collects no coverage: the pull request's runs
+against the emulators cover the drivers' statements.
 
 ## Cleanup and readback
 
@@ -97,9 +103,10 @@ bucket's one-day lifecycle rule clears what a failed run leaves.
 ## Pass, skip and fail rules
 
 - Pass: every check passes on every cloud, as each identity.
-- Fail: a cloud's secret is missing (the configuration step names each
-  one, and the test names the variable it reads), a sign-in fails, or any
-  check fails. A missing prerequisite never passes and never skips.
+- Fail: a cloud's secret is missing (preflight names each one before any
+  sign-in), a sign-in fails, or any check fails as either identity; a
+  failed `writer` phase ends the run before `deleter`. A missing
+  prerequisite never passes and never skips.
 - Skip: none.
 - A failure opens an issue for that cloud, titled
   `<cloud> · object-storage-drivers failed`, or comments on the open

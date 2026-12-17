@@ -1,0 +1,17 @@
+# Cloud Storage through the driver contract, as the service account that
+# may write and never delete, then as the service account that may delete.
+runTriggerCadence: weekly-if-changed
+runs: go-packages
+provisionedTestInfrastructure: bootstrapped-cloud-resources
+terraformRoots:
+  - test/terraform/cloud/objectstore/gcp
+packages:
+  - path: ./internal/platform/objectstore/gcs
+    run: ^TestE2EGCSCloud$
+inputs:
+  - {from: OBJECTSTORE_GCP_BUCKET, to: INFRAWEAVE_TEST_GCS_BUCKET}
+identities:
+  - name: writer
+    gcp: {workloadIdentityProvider: OBJECTSTORE_GCP_WORKLOAD_IDENTITY_PROVIDER, serviceAccount: OBJECTSTORE_GCP_WRITER}
+  - name: deleter
+    gcp: {workloadIdentityProvider: OBJECTSTORE_GCP_WORKLOAD_IDENTITY_PROVIDER, serviceAccount: OBJECTSTORE_GCP_DELETER}

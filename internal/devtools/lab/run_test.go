@@ -437,8 +437,14 @@ func TestUnitTheShippedRegistryProvisionsEveryLocalInfrastructure(t *testing.T) 
 		capabilityprofile.InfrastructureLocalK3sCluster,
 		capabilityprofile.InfrastructureHostedVCSProviders,
 		capabilityprofile.InfrastructureManagedCloudPlatform,
+		capabilityprofile.InfrastructureBootstrappedCloudResources,
 	}) {
 		t.Errorf("platforms %v", got)
+	}
+	if p, err := r.Lookup(capabilityprofile.InfrastructureBootstrappedCloudResources); err != nil {
+		t.Errorf("bootstrapped-cloud-resources = %v", err)
+	} else if _, ok := p.(acceptancerun.SuiteRunner); !ok {
+		t.Errorf("bootstrapped-cloud-resources = %T, which runs no capability profile itself", p)
 	}
 	for _, name := range []capabilityprofile.Infrastructure{capabilityprofile.InfrastructureLocalDockerServices, capabilityprofile.InfrastructureLocalK3sCluster} {
 		p, err := r.Lookup(name)

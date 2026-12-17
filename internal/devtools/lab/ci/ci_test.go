@@ -81,16 +81,16 @@ func TestUnitTaxonomyJobNameGrammar(t *testing.T) {
 	for name, want := range map[string]bool{
 		"local-machine · go-acceptance-packages":                                                                 true,
 		"local-machine · ${{ matrix.capabilityProfile }}":                                                        true,
-		"${{ matrix.cloud }} · object-storage-drivers":                                                           true,
+		"${{ matrix.hosting-environment }} · object-storage-drivers":                                             true,
 		"local-machine · product-feature-acceptance · parallel-job-partition=${{ matrix.parallelJobPartition }}": true,
 		"local-machine · ${{ matrix.capabilityProfile }} · fips=true${{ matrix.parallelJobPartition && " +
 			"format(' · parallel-job-partition={0}', matrix.parallelJobPartition) || '' }}": true,
-		"accept-native":                          false,
-		"Deployed suite":                         false,
-		"SCIM compliance (scim2-tester)":         false,
-		"local-machine - go-acceptance-packages": false,
-		"objectstore ${{ matrix.cloud }}":        false,
-		"cloud · object-storage-drivers":         false,
+		"accept-native":                                false,
+		"Deployed suite":                               false,
+		"SCIM compliance (scim2-tester)":               false,
+		"local-machine - go-acceptance-packages":       false,
+		"${{ matrix.cloud }} · object-storage-drivers": false,
+		"cloud · object-storage-drivers":               false,
 	} {
 		if got := taxonomyJobName.MatchString(name); got != want {
 			t.Errorf("the grammar admits %q: %t, want %t", name, got, want)

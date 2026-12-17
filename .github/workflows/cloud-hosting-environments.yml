@@ -1,0 +1,251 @@
+name: Cloud hosting environments
+
+# The capability profiles that run in the cloud hosting environments aws,
+# azure and gcp, each through infraweave-lab run --hosting-environment
+# <cloud> --capability-profile <name>. object-storage-drivers runs each
+# driver's object store contract against its cloud's bucket, signed in
+# first as the writer identity, whose delete the cloud must refuse, then as
+# the deleter. The run signs in itself from GitHub's OIDC token, so no
+# step here logs in to a cloud, and no key is stored. Its inputs are the
+# object-storage-drivers environment's secrets, which infraweave-lab
+# bootstrap writes from test/terraform/cloud/objectstore: none is a
+# credential, but they name the clouds' accounts, and a public
+# repository's logs mask only secrets. A missing one fails the run in
+# preflight, naming it; no hosting environment is skipped for want of
+# one.
+#
+# Each Monday on main, a hosting environment runs only when something its
+# capability profile file covers changed since its last pass, which
+# infraweave-lab changed derives from the file; a dispatched run always
+# runs what its inputs select. Each hosting environment's job waits for
+# its own approval in the environment and never waits for another's. The
+# jobs are informational: the quality gate does not need them, and a
+# failure opens an issue per hosting environment, or comments on the open
+# one.
+# ref: decision 0016
+# ref: docs/testing/object-storage-drivers.md
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      hosting-environment:
+        description: 'The cloud hosting environment to run, or all'
+        type: choice
+        options: [all, aws, azure, gcp]
+        default: all
+      capability-profile:
+        description: 'The capability profile to run, or all'
+        type: choice
+        options: [all, object-storage-drivers]
+        default: all
+
+permissions: {}
+
+env:
+  GOWORK: 'off'
+
+jobs:
+  # Whether each hosting environment has something to run. changed diffs
+  # from the last pass's commit, so the checkout holds the full history. A
+  # job's matrix cannot be read in its own if, so this job also prints the
+  # hosting environments the object-storage-drivers job runs.
+  changed:
+    name: Changed since the last pass
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # changed reads the workflow's runs and jobs.
+      actions: read
+      contents: read
+    outputs:
+      aws-object-storage-drivers: ${{ github.event_name != 'schedule' || steps.aws-object-storage-drivers.outputs.run == 'true' }}
+      azure-object-storage-drivers: ${{ github.event_name != 'schedule' || steps.azure-object-storage-drivers.outputs.run == 'true' }}
+      gcp-object-storage-drivers: ${{ github.event_name != 'schedule' || steps.gcp-object-storage-drivers.outputs.run == 'true' }}
+      object-storage-drivers: ${{ steps.object-storage-drivers.outputs.hosting-environments }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ github.sha }}
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      - name: Decide whether aws runs object-storage-drivers
+        id: aws-object-storage-drivers
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment aws --capability-profile object-storage-drivers \
+            --workflow cloud-hosting-environments.yml --job "aws · object-storage-drivers" \
+            --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Decide whether azure runs object-storage-drivers
+        id: azure-object-storage-drivers
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment azure --capability-profile object-storage-drivers \
+            --workflow cloud-hosting-environments.yml --job "azure · object-storage-drivers" \
+            --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Decide whether gcp runs object-storage-drivers
+        id: gcp-object-storage-drivers
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment gcp --capability-profile object-storage-drivers \
+            --workflow cloud-hosting-environments.yml --job "gcp · object-storage-drivers" \
+            --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The hosting environments whose decision is true and that a
+      # dispatch's inputs select, as the object-storage-drivers job's
+      # matrix: each decision is its job output's expression.
+      - name: Choose the hosting environments that run object-storage-drivers
+        id: object-storage-drivers
+        env:
+          HOSTING_ENVIRONMENT: ${{ inputs.hosting-environment || 'all' }}
+          CAPABILITY_PROFILE: ${{ inputs.capability-profile || 'all' }}
+          DECISION_AWS: ${{ github.event_name != 'schedule' || steps.aws-object-storage-drivers.outputs.run == 'true' }}
+          DECISION_AZURE: ${{ github.event_name != 'schedule' || steps.azure-object-storage-drivers.outputs.run == 'true' }}
+          DECISION_GCP: ${{ github.event_name != 'schedule' || steps.gcp-object-storage-drivers.outputs.run == 'true' }}
+        run: |
+          set -euo pipefail
+          chosen=()
+          for hosting_environment in aws azure gcp; do
+            decision="DECISION_${hosting_environment^^}"
+            if [ "${!decision}" = true ] &&
+              { [ "$HOSTING_ENVIRONMENT" = all ] || [ "$HOSTING_ENVIRONMENT" = "$hosting_environment" ]; } &&
+              { [ "$CAPABILITY_PROFILE" = all ] || [ "$CAPABILITY_PROFILE" = object-storage-drivers ]; }; then
+              chosen+=("$hosting_environment")
+            fi
+          done
+          echo "hosting-environments=$(jq -cn '$ARGS.positional' --args "${chosen[@]}")" | tee -a "$GITHUB_OUTPUT"
+
+  # One leg per hosting environment the changed job chose. Each leg's
+  # concurrency group is its own, so two runs of one hosting environment
+  # never overlap and the three never wait for each other.
+  object-storage-drivers:
+    name: '${{ matrix.hosting-environment }} · object-storage-drivers'
+    needs: [changed]
+    if: needs.changed.outputs.object-storage-drivers != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        hosting-environment: ${{ fromJSON(needs.changed.outputs.object-storage-drivers) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The AWS and Azure trust admits this environment's token subject, and
+    # the environment's deployment branch rule admits main and cloud-run/*;
+    # the Google Cloud provider also admits only this workflow file.
+    environment: object-storage-drivers
+    concurrency:
+      group: cloud-${{ matrix.hosting-environment }}-object-storage-drivers
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # Each identity's sign-in is a token from GitHub's OIDC endpoint.
+      id-token: write
+      issues: write
+    env:
+      HOSTING_ENVIRONMENT: ${{ matrix.hosting-environment }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ github.sha }}
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      # Every secret of the environment, each under its own name, which the
+      # capability profile file's inputs and identities read.
+      - name: Run object-storage-drivers on the hosting environment
+        env:
+          OBJECTSTORE_AWS_BUCKET: ${{ secrets.OBJECTSTORE_AWS_BUCKET }}
+          OBJECTSTORE_AWS_REGION: ${{ secrets.OBJECTSTORE_AWS_REGION }}
+          OBJECTSTORE_AWS_WRITER_ROLE: ${{ secrets.OBJECTSTORE_AWS_WRITER_ROLE }}
+          OBJECTSTORE_AWS_DELETER_ROLE: ${{ secrets.OBJECTSTORE_AWS_DELETER_ROLE }}
+          OBJECTSTORE_AZURE_ACCOUNT_URL: ${{ secrets.OBJECTSTORE_AZURE_ACCOUNT_URL }}
+          OBJECTSTORE_AZURE_CONTAINER: ${{ secrets.OBJECTSTORE_AZURE_CONTAINER }}
+          OBJECTSTORE_AZURE_TENANT_ID: ${{ secrets.OBJECTSTORE_AZURE_TENANT_ID }}
+          OBJECTSTORE_AZURE_SUBSCRIPTION_ID: ${{ secrets.OBJECTSTORE_AZURE_SUBSCRIPTION_ID }}
+          OBJECTSTORE_AZURE_WRITER_CLIENT_ID: ${{ secrets.OBJECTSTORE_AZURE_WRITER_CLIENT_ID }}
+          OBJECTSTORE_AZURE_DELETER_CLIENT_ID: ${{ secrets.OBJECTSTORE_AZURE_DELETER_CLIENT_ID }}
+          OBJECTSTORE_GCP_BUCKET: ${{ secrets.OBJECTSTORE_GCP_BUCKET }}
+          OBJECTSTORE_GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.OBJECTSTORE_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          OBJECTSTORE_GCP_WRITER: ${{ secrets.OBJECTSTORE_GCP_WRITER }}
+          OBJECTSTORE_GCP_DELETER: ${{ secrets.OBJECTSTORE_GCP_DELETER }}
+        run: |
+          "$RUNNER_TEMP/bin/infraweave-lab" run --hosting-environment "$HOSTING_ENVIRONMENT" --capability-profile object-storage-drivers \
+            --directory "$RUNNER_TEMP/run" --summary "$GITHUB_STEP_SUMMARY"
+
+      # One open issue per hosting environment tracks its failing runs: the
+      # first failure opens it, and each later one comments on it until a
+      # person closes it.
+      - name: Open or update the hosting environment's issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          "$RUNNER_TEMP/bin/infraweave-lab" issue --title "$HOSTING_ENVIRONMENT · object-storage-drivers failed" \
+            --result "$RUNNER_TEMP/run/profiles/object-storage-drivers/result.json"
+
+      # Each identity's log, result.json and identities.json; the sign-in
+      # files lie outside profiles and stay on the runner.
+      - name: Retain the run's records and evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloud-${{ matrix.hosting-environment }}-object-storage-drivers-evidence
+          path: ${{ runner.temp }}/run/profiles
+          if-no-files-found: ignore
+          retention-days: 14
