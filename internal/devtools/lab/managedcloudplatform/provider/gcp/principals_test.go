@@ -169,7 +169,7 @@ func TestUnitTheReaperRoleCoversTheIntegrationAccountSweep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := string(raw)
+	body := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	start := strings.Index(body, `resource "google_project_iam_custom_role" "reaper"`)
 	end := strings.Index(body[max(start, 0):], "\n}\n")
 	if start < 0 || end < 0 {
