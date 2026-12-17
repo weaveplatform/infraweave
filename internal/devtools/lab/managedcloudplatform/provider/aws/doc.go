@@ -34,6 +34,11 @@
 // and service come from the deployment's inventory, the bucket from its
 // platform output. ServerLog reads the server container's start lines with
 // logs filter-log-events on the log group the inventory names.
+// ServerPrincipal and WorkerPrincipal are provider.ServerPrincipalOf and
+// provider.WorkerPrincipalOf. AuditRecords looks up the CloudTrail events
+// AssumeRoleWithWebIdentity and AssumeRole in the region since a time and
+// keeps those whose role session name starts with a run asked for, which
+// the product starts every session name with.
 //
 // A job that can mint GitHub tokens lets the CLI, Terraform's provider and
 // its S3 backend assume AWS_ROLE_ARN themselves: Environment swaps static
@@ -60,6 +65,7 @@
 // the CLI, internal/devtools/coverflush for the coverage file names,
 // internal/devtools/lab/ciidentity for the token endpoint,
 // internal/devtools/lab/command for the exit error, internal/devtools/lab/journal
-// for the owner tag and internal/devtools/lab/kube for the cluster
-// credential.
+// for the owner tag, internal/devtools/lab/kube for the cluster
+// credential and test/lab/deployment for the worker installation whose
+// launchers' principal it names.
 package aws

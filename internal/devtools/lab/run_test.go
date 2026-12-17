@@ -506,7 +506,7 @@ func (w *wholeRun) RunSuite(_ context.Context, _ acceptancerun.Lab, o acceptance
 		CapabilityProfile: o.Suite.HostingEnvironment, CleanupError: "the readback failed\nmore",
 		Phases: []journal.Phase{
 			{Name: "first", Error: "acceptance failed\nmore"},
-			{Name: "second", Passed: true},
+			{Name: "second", Passed: true, Note: "audit pending: a combination"},
 			{Name: "third", Skipped: "deployment unhealthy after first"},
 		},
 	}, errStep
@@ -515,7 +515,8 @@ func (w *wholeRun) RunSuite(_ context.Context, _ acceptancerun.Lab, o acceptance
 // run on a cloud hosting environment without --capability-profile runs
 // every capability profile on one deployment through the managed cloud
 // platform's whole run; with one it runs that one alone; and it writes a
-// summary line for each capability profile and the cleanup.
+// summary line for each capability profile, with its note, and the
+// cleanup.
 func TestUnitRunOnACloudHostingEnvironmentUsesTheWholeRun(t *testing.T) {
 	w := &wholeRun{}
 	tl, _ := labTools(t, repository(t))
@@ -534,7 +535,7 @@ func TestUnitRunOnACloudHostingEnvironmentUsesTheWholeRun(t *testing.T) {
 		t.Fatalf("run: %d %s", code, errOut)
 	}
 	raw, err := repofiles.Read(t, summary)
-	want := "- aws · first: failed: acceptance failed\n- aws · second: passed\n- aws · third: skipped: deployment unhealthy after first\n" +
+	want := "- aws · first: failed: acceptance failed\n- aws · second: passed (audit pending: a combination)\n- aws · third: skipped: deployment unhealthy after first\n" +
 		"- aws · cleanup: failed: the readback failed\n"
 	if err != nil || string(raw) != want {
 		t.Errorf("summary = %q, %v; want %q", raw, err, want)
@@ -839,5 +840,106 @@ func TestUnitVersionControlProviderJobSetsEveryPrerequisite(t *testing.T) {
 	directory := DefaultRunDirectory + "/local-machine/vcs-provider-integration"
 	if job.Env["RUN_DIRECTORY"] != directory || !strings.Contains(string(raw), "hashFiles('"+directory+"/deployment.json')") {
 		t.Errorf("vcs-provider-integration.yml's run directory %q or its cleanup's hashFiles is not %s", job.Env["RUN_DIRECTORY"], directory)
+	}
+}
+
+// A run of cloud-credential-federation hands its features run a tag
+// expression narrowed by each dimension flag it is given, and records each
+// one in the result's narrowing.
+func TestUnitEachFederationDimensionNarrowsTheTagExpression(t *testing.T) {
+	const profile = "@cloud-credential-federation and @target:deployed"
+	for _, tc := range []struct {
+		args     []string
+		want     string
+		narrowed []string
+	}{
+		{
+			[]string{"--credential-issuing-path", "infraweave-issued-oidc-token"},
+			"(" + profile + ") and @credential-issuing-path:infraweave-issued-oidc-token",
+			[]string{"credential-issuing-path=infraweave-issued-oidc-token"},
+		},
+		{
+			[]string{"--run-deploys-into-cloud", "azure,gcp"},
+			"(" + profile + ") and (@run-deploys-into-cloud:azure or @run-deploys-into-cloud:gcp)",
+			[]string{"run-deploys-into-cloud=azure,gcp"},
+		},
+		{
+			[]string{"--worker-pool-cloud", "gcp"},
+			"(" + profile + ") and @worker-pool-cloud:gcp",
+			[]string{"worker-pool-cloud=gcp"},
+		},
+		{
+			[]string{
+				"--credential-issuing-path", "infraweave-issued-oidc-token", "--worker-pool-cloud", "gcp",
+				"--run-deploys-into-cloud", "azure",
+			},
+			"(((" + profile + ") and @credential-issuing-path:infraweave-issued-oidc-token) and @run-deploys-into-cloud:azure) and @worker-pool-cloud:gcp",
+			[]string{"credential-issuing-path=infraweave-issued-oidc-token", "run-deploys-into-cloud=azure", "worker-pool-cloud=gcp"},
+		},
+	} {
+		w, errOut, code := cloudRun(t, append([]string{"--capability-profile", "cloud-credential-federation"}, tc.args...)...)
+		if code != 1 || len(w.options) != 1 {
+			t.Fatalf("%v: %d %s, %d runs", tc.args, code, errOut, len(w.options))
+		}
+		o := w.options[0]
+		if !slices.Equal(o.CapabilityProfiles, []string{"cloud-credential-federation"}) || !slices.Equal(o.Narrowed(), tc.narrowed) {
+			t.Errorf("%v: capability profiles %v, narrowed %v; want %v", tc.args, o.CapabilityProfiles, o.Narrowed(), tc.narrowed)
+		}
+		o.Root, o.Directory, o.Manifest = "/repo", "/run", "/run/acceptance.json"
+		inv, err := acceptancerun.Build(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := lookupEnv(inv.Env, acceptancerun.EnvTags); got != tc.want || inv.Tags != tc.want {
+			t.Errorf("%v: INFRAWEAVE_ACCEPT_TAGS = %q, tags %q; want %q", tc.args, got, inv.Tags, tc.want)
+		}
+	}
+}
+
+// A dimension value the capability profile does not declare, or a
+// dimension it declares none of, is refused before the run provisions
+// anything, naming the value and what the profile declares; so is a
+// dimension flag without --capability-profile or off the managed cloud
+// platform.
+func TestUnitAnUndeclaredDimensionValueIsRefusedBeforeProvisioning(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{
+			[]string{"--capability-profile", "cloud-credential-federation", "--run-deploys-into-cloud", "azure,mars"},
+			`--run-deploys-into-cloud "mars" is no run-deploys-into-cloud value of aws/cloud-credential-federation; it declares aws, azure, gcp`,
+		},
+		{
+			[]string{"--capability-profile", "cloud-credential-federation", "--credential-issuing-path", "static-key"},
+			`--credential-issuing-path "static-key" is no credential-issuing-path value of aws/cloud-credential-federation; ` +
+				"it declares infraweave-issued-oidc-token, server-assumed-cloud-role, worker-assumed-cloud-role",
+		},
+		{
+			[]string{"--capability-profile", "cloud-credential-federation", "--worker-pool-cloud", "oracle"},
+			`--worker-pool-cloud "oracle" is no worker-pool-cloud value of aws/cloud-credential-federation; it declares aws, azure, gcp`,
+		},
+		{
+			[]string{"--capability-profile", "cross-cloud-workers", "--run-deploys-into-cloud", "aws"},
+			"--run-deploys-into-cloud narrows a capability profile that declares the dimension run-deploys-into-cloud; " +
+				"aws/cross-cloud-workers declares none",
+		},
+		{
+			[]string{"--credential-issuing-path", "server-assumed-cloud-role"},
+			"--credential-issuing-path narrows one capability profile's run; name it with --capability-profile",
+		},
+	} {
+		w, errOut, code := cloudRun(t, tc.args...)
+		if code != 1 || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)
+		}
+		if len(w.options) != 0 {
+			t.Errorf("%v: a refused run reached RunSuite: %+v", tc.args, w.options)
+		}
+	}
+	_, errOut, code := run(t, "run", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows",
+		"--run-deploys-into-cloud", "aws")
+	if code != 1 || !strings.Contains(errOut, "--run-deploys-into-cloud is a dimension of a run on managed-cloud-platform") {
+		t.Errorf("a dimension on local-machine: %d %s", code, errOut)
 	}
 }

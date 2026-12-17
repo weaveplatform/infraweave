@@ -39,6 +39,9 @@ type Result struct {
 	// <dimension>=<value>, or tags or features. A narrowed run proves less
 	// than its capability profile, so no commit status reports it.
 	Narrowed []string `json:"narrowed,omitempty"`
+	// Notes are what the run reports beside its outcome without failing
+	// it, such as a proof still pending.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // Phase is one part of a run that ran apart: what it ran, where its
@@ -53,6 +56,9 @@ type Phase struct {
 	Error string `json:"error,omitempty"`
 	// Skipped is why a phase never ran; a skipped phase never passed.
 	Skipped string `json:"skipped,omitempty"`
+	// Note is what a phase reports beside its outcome without failing it,
+	// such as a proof still pending, its notes joined by "; ".
+	Note string `json:"note,omitempty"`
 }
 
 // Run is what a run handed the acceptance harness.

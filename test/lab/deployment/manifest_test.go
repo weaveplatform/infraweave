@@ -541,3 +541,40 @@ func TestUnitASourcesSectionNamesAPrivateGitHubRepository(t *testing.T) {
 		t.Error("Validate accepts another owner's repository")
 	}
 }
+
+func TestUnitAWorkersEntryWithAnIdentityDeclaresAllOfIt(t *testing.T) {
+	t.Parallel()
+	d := fixture(t, "manifest-cloud.json")
+	if id := d.Workers[1].Identity; id == nil || id.Provider != "AZURE_MANAGED_IDENTITY" || id.Subject != "44444444-4444-4444-4444-444444444444" ||
+		id.AWSPrincipalARN != "arn:aws:iam::123456789012:role/infraweave-azure/infraweave-azure-launcher" {
+		t.Errorf("azure identity = %+v", id)
+	}
+	for field, value := range map[string]any{
+		"provider": "OIDC", "issuer": "http://accounts.google.com", "subject": "", "awsPrincipalArn": "infraweave-gcp-launcher",
+	} {
+		for _, drop := range []bool{false, true} {
+			m := asMap(t, fixture(t, "manifest-cloud.json"))
+			identity := m["workers"].([]any)[2].(map[string]any)["identity"].(map[string]any)
+			if drop {
+				delete(identity, field)
+			} else {
+				identity[field] = value
+			}
+			_, err := Decode(encode(t, m))
+			if !errors.Is(err, ErrManifest) || !strings.Contains(err.Error(), "gcp hosting declares an incomplete identity") {
+				t.Errorf("an identity with %s %v (dropped %t): %v", field, value, drop, err)
+			}
+		}
+	}
+	m := asMap(t, fixture(t, "manifest-cloud.json"))
+	m["workers"].([]any)[0].(map[string]any)["identity"].(map[string]any)["audience"] = "sts.amazonaws.com"
+	if _, err := Decode(encode(t, m)); !errors.Is(err, ErrManifest) {
+		t.Errorf("an identity with an unknown key: %v", err)
+	}
+	// An entry whose launchers hold no identity carries none.
+	m = asMap(t, fixture(t, "manifest-cloud.json"))
+	delete(m["workers"].([]any)[0].(map[string]any), "identity")
+	if d, err := Decode(encode(t, m)); err != nil || d.Workers[0].Identity != nil {
+		t.Errorf("an entry without an identity: %+v, %v", d, err)
+	}
+}

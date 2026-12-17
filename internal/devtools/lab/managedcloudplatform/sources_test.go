@@ -87,8 +87,9 @@ func TestUnitTheRunSourcesRootNamesTheRepositoryTheJournalNames(t *testing.T) {
 // Up applies the run-sources stage once the hosting deployment is ready
 // and before any worker pool cloud, with the organization's admin token
 // and login, keeps its state under runs/<owner>/run-sources/ and journals
-// the repository the manifest names; Down destroys it before any stage a
-// run applies and reads it back absent.
+// the repository the manifest names; Down destroys it before any stage
+// but the credential federation stages applied after it, and reads it
+// back absent.
 func TestUnitTheRunSourcesStageIsAppliedAfterTheDeploymentAndDestroyedFirst(t *testing.T) {
 	u := newUpRun(t)
 	j, err := u.up(t.Context())
@@ -155,8 +156,12 @@ func TestUnitTheRunSourcesStageIsAppliedAfterTheDeploymentAndDestroyedFirst(t *t
 			destroyed = append(destroyed, stage)
 		}
 	}
-	if len(destroyed) == 0 || destroyed[0] != "run-sources" {
-		t.Errorf("destroyed %v; want run-sources first", destroyed)
+	// Only the credential federation stages, applied after it, go first.
+	after := slices.IndexFunc(destroyed, func(s string) bool {
+		return !strings.HasSuffix(s, "/"+string(capabilityprofile.RootCredentialFederation))
+	})
+	if after < 0 || destroyed[after] != "run-sources" {
+		t.Errorf("destroyed %v; want run-sources first after the credential federation stages", destroyed)
 	}
 	if _, present, err := u.env.fakes.Clouds["aws"].Get(fake.KindGitHubRepository, repository); err != nil || present {
 		t.Errorf("the organization still holds %s: %v", repository, err)

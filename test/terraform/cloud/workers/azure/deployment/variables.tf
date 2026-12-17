@@ -227,6 +227,27 @@ variable "coverage" {
   default     = false
 }
 
+variable "launcher" {
+  description = "Supplied by the lab coordinator from the inputs files: the launcher identity the azure inputs name (its resource ID, client ID and principal ID), which the launchers run as, the AWS role it assumes (the aws inputs' launcherIdentity.hostRoleArns.azure) and the client ID of the Entra application its token is for. Null deploys launchers with no cloud identity."
+  type = object({
+    identity_id  = string
+    client_id    = string
+    principal_id = string
+    aws_role_arn = string
+    aws_audience = string
+  })
+  default = null
+
+  validation {
+    condition = var.launcher == null ? true : (
+      can(regex("^/subscriptions/[^/]+/resource[gG]roups/[^/]+/providers/Microsoft\\.ManagedIdentity/userAssignedIdentities/[^/]+$", var.launcher.identity_id)) &&
+      alltrue([for id in [var.launcher.client_id, var.launcher.principal_id, var.launcher.aws_audience] : can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", id))]) &&
+      can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$", var.launcher.aws_role_arn))
+    )
+    error_message = "launcher.identity_id must be a user-assigned identity's resource ID, client_id, principal_id and aws_audience GUIDs, and aws_role_arn an IAM role ARN."
+  }
+}
+
 variable "fips140" {
   description = "The worker controllers' FIPS 140-3 mode: on or only sets the chart's controller.fips140, and off leaves the chart's default of on. infraweave-lab sets only on a --fips run."
   type        = string

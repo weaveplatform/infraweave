@@ -440,7 +440,7 @@ func (t *teardown) stages() ([]planned, error) {
 			}
 			added := !slices.Contains(appliedRoles, role)
 			rootOf := func(c string) int {
-				return slices.IndexFunc(t.m.Roots, func(r capabilityprofile.Root) bool { return r.Role == role && r.WorkerPoolCloud == c })
+				return slices.IndexFunc(t.m.Roots, func(r capabilityprofile.Root) bool { return r.Role == role && r.Cloud() == c })
 			}
 			i := rootOf(cloud)
 			if role == capabilityprofile.RootHostingDeployment || added && i < 0 {

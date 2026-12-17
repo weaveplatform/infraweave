@@ -27,7 +27,7 @@ const (
 // engine held every entry to its shape when it was journalled.
 func entries(c *journal.Cloud) []stages.Entry {
 	var out []stages.Entry
-	for _, raw := range slices.Concat(c.Inventory, c.PlatformInventory, c.SourcesInventory) {
+	for _, raw := range slices.Concat(c.Inventory, c.PlatformInventory, c.SourcesInventory, c.RelyingPartiesInventory) {
 		var e stages.Entry
 		if json.Unmarshal(raw, &e) == nil {
 			out = append(out, e)

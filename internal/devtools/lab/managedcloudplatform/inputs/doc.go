@@ -8,12 +8,13 @@
 // cloud, the hosting deployment root's variables, the pools and the
 // optional Kubernetes setup. It refuses a file that others may read, that
 // is larger than InputLimit, that holds a private key, that has other keys
-// than cloud, cluster, deployment, setup, serverIdentity and serverTrust,
-// plus hosting on the hosting cloud alone, whose identifiers the
-// provider's keys refuse, or that sets a variable the tool sets: the
-// ownership, credentials, images, domain, server identity and release
-// pins of the run. A created cluster's name and the hosting deployment's
-// domain derive from the run's owner, so the file names neither.
+// than cloud, cluster, deployment, setup, serverIdentity, serverTrust and
+// launcherIdentity, plus hosting on the hosting cloud alone, whose
+// identifiers the provider's keys refuse, or that sets a variable the tool
+// sets: the ownership, credentials, images, domain, server and launcher
+// identities and release pins of the run. A created cluster's name and the
+// hosting deployment's domain derive from the run's owner, so the file
+// names neither.
 // ReadSetup reads the pools' credentials files the setup names.
 //
 // serverIdentity and serverTrust are what the cloud's workers-identity
@@ -31,6 +32,16 @@
 // they lack. ServerPrincipalARN is the AWS principal a hosting
 // environment's server sessions come from, and ApplicationOwnerClientID
 // the Entra principal that owns the applications its server creates.
+//
+// launcherIdentity is the launchers' identity the maintainer sets in the
+// cloud's inputs secret: on aws, the launcher role's roleName and roleArn
+// and hostRoleArns.azure and hostRoleArns.gcp, the roles the azure and gcp
+// launchers assume; on azure, the launcher identity's id, clientId and
+// principalId; on gcp, the launcher service account's serviceAccount and
+// uniqueId. Its fields are held as the server keys' are. Clouds.Launcher
+// composes from the three clouds the launcher variable of a worker pool
+// cloud's deployment root, empty unless the inputs complete it, and
+// LauncherMissing names the keys it lacks.
 //
 // ReadRelease reads the pins of one run: the checkout's HEAD, the
 // published worker-artifacts.json and the server image, each pinned by

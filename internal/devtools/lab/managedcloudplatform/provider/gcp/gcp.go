@@ -27,7 +27,7 @@ const (
 	// project the credential federation relying parties live in, apart
 	// from the main project's identities.
 	FederationProjectIDKey     = "federation_project_id"
-	FederationProjectNumberKey = "federation_project_number"
+	FederationProjectNumberKey = provider.GCPFederationProjectNumberKey
 )
 
 // terraformName is the cloud.provider value this cloud's roots validate.

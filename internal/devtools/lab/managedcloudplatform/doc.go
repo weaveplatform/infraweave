@@ -69,9 +69,11 @@
 // owner's label that fails a further teardown, which names it, and a
 // whole coverage run of the hosting environment's capability profiles,
 // the first failing under a stand-in go test, that records it failed and
-// the others passed, records an empty leftovers.json for each on the
-// deployed target, collects each one's coverage from the fake cloud and
-// the kubectl stand-in, and tears down once. Whatever happens it tears
+// the others passed but FederationProfile, which applies the fixture
+// relying-party roots and fails naming exactly its unproven grid,
+// records an empty leftovers.json for each on the deployed target,
+// collects each one's coverage from the fake cloud and the kubectl
+// stand-in, and tears down once. Whatever happens it tears
 // down every deployment it brought up and writes controls.json.
 //
 // startIdentityProvider starts that Dex. The cloud deployment fetches its
@@ -142,16 +144,21 @@
 // the worker pool deployment root with the inputs' deployment object, the
 // cluster output as cluster_stage, the deployment's public URL as the
 // server the controller dials, the release's module revision and
-// artifacts, and each Managed pool's onboarded account and run space, and
-// holds the hosting output to the run, the cluster stage, the release and
-// the requested pools before it journals the inventory.
+// artifacts, and each Managed pool's onboarded account and run space, and,
+// when the three clouds' inputs complete it, the cloud's launcher
+// variable, the launchers' identity; holds the hosting output to the run,
+// the cluster stage, the release and the requested pools; reads the
+// launcher_identity output, null exactly when no launcher was given and
+// otherwise the provider, issuer, subject and AWS principal of the
+// cloud's launchers; and journals the inventory and the hosting record.
 //
 // Attach builds the deployment manifest from the run and its journal: the
 // services section the run's Dex-only services root reported, with Dex's
 // issuer the journalled tunnel URL; one workers entry for each worker
 // pool cloud of the capability profile, named by the cloud ID, from the
 // journalled cluster and the hosting record provision keeps (namespace,
-// its UID and the pool names); and the platform section with the
+// its UID, the pool names and the launchers' identity, when they hold
+// one); and the platform section with the
 // onboarded organization, account and run space and the key files in the
 // run directory's onboarding directory. It returns the manifest only once
 // verifyManifest holds it to the journal: the journal's owner, one workers
@@ -160,6 +167,36 @@
 // read, and the journalled sources repository as the sources section. The
 // services section is the one this process started, so Attach fails in
 // another process.
+//
+// federate applies, when the run selects FederationProfile, as an empty
+// selection does, the credential-federation root of each run deploys
+// into cloud Settings.RunDeploysIntoClouds narrows to, or of every one
+// the capability profile's file declares, as a stage of that cloud once
+// every worker pool cloud attached and CheckRunning passed. Every root
+// takes the ownership, the deployment's public URL as issuer, the
+// issuer's host and the account's slug as audience, and the run space;
+// the target provider's provider.RelyingPartyRoot adds its identifier
+// variables; aws adds the account slug, the server's principal, each
+// attached pool's launcher principal and, when the inputs name them, the
+// CI role's scope and the landing zone role; gcp adds what each attached
+// pool's launchers present. It holds each relying_parties output to its
+// cloud and journals it and the stage's inventory under the cloud, and
+// the federation section under the hosting cloud. Attach writes them
+// into the manifest's relyingParties and federation sections, which
+// every capability profile's copy carries.
+//
+// After the FederationProfile's tests, federationEvidence reads the
+// steps' admissions.json from the directory
+// INFRAWEAVE_TEST_FEDERATION_EVIDENCE names, writes combinations.json,
+// one record per combination of the run's grid, proven or missing, and
+// fails the capability profile naming each missing one; then it waits up
+// to AuditBound for each proven aws or gcp combination's audit record
+// and writes audit.json, a combination still without one being audit
+// pending, a note of the result that fails nothing. The principals the
+// server creates for integrations are no stage's: the gherkin feature
+// scenarios' After hooks delete the integrations, the product deletes
+// their principals, and the reaper's principal sweep removes those of a
+// run that died first, so teardown destroys none.
 //
 // Verify checks a finished run in its directory without changing it, in
 // order: acceptance.json is the journal's, each cloud's provider reports
@@ -178,7 +215,8 @@
 // lease journal in the run directory through the hosted github
 // provider's Restore, so a gherkin feature scenario that died holding the lease leaves
 // it parked, then destroys the stages of roles added after the four a
-// run applies, the run-sources stage among them, last applied first; then, for each worker pool
+// run applies, the credential-federation and run-sources stages among
+// them, last applied first; then, for each worker pool
 // cloud at most the bounds' parallelism at once, the pool deployment,
 // the setup, verified gone through kubectl, and the cluster, which is kept
 // when the setup's removal cannot be verified, before it reads the cloud
@@ -241,7 +279,12 @@
 // App: set up, installed on the run's GitHub organization for every repository,
 // and with its webhook parked, compared by the hosted github provider's
 // Parked; and GitLabToken, the gitlab.com group's token. Neither ever
-// parks a webhook: a leased one is a person's to park.
+// parks a webhook: a leased one is a person's to park. ServerCloudTrust
+// and LauncherCloudIdentity read the run's inputs: the hosting
+// environment's server row, and each worker pool cloud's launcher
+// variable, which fail naming every key the inputs lack: the server's
+// with the workers-identity output that supplies it, the launchers' with
+// the inputs secret the maintainer sets it in.
 //
 // # Input and output
 //
@@ -307,8 +350,10 @@
 // coverage/, evidence/, result.json and, for all but the first,
 // acceptance.json, evidence/<name>/leftovers.json for each one on the
 // deployed target, profiles.json listing them, and
-// the run's result.json with one phase per capability profile; and
-// whatever Up and Down write. A coverage run adds, below each capability
+// the run's result.json with one phase per capability profile; for the
+// FederationProfile, combinations.json and audit.json in its directory,
+// beside the admissions.json its steps write; and whatever Up and Down
+// write. A coverage run adds, below each capability
 // profile's coverage/, server/<host>/ and workers-<cloud>/<pod>/, and
 // beside profiles/ one cover-<hosting-environment>-<capability-profile>/
 // of merged coverage for each. A --fips run adds evidence/fips.json.

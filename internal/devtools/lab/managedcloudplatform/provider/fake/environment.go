@@ -14,6 +14,7 @@ var fixtureRoles = map[capabilityprofile.RootRole]string{
 	capabilityprofile.RootRunSources:           RootRunSources,
 	capabilityprofile.RootWorkerCluster:        RootCluster,
 	capabilityprofile.RootWorkerPoolDeployment: RootPoolDeployment,
+	capabilityprofile.RootCredentialFederation: RootCredentialFederation,
 }
 
 // Environment is e with each cloud root's path replaced by the fixture

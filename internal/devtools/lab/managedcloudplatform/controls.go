@@ -43,8 +43,8 @@ const (
 	ControlFailedUp       = "a failed up's teardown leaves nothing on any cloud"
 	ControlResumed        = "a fresh process resumes from the run-state store and leaves nothing"
 	ControlLeftBehind     = "a resource left under the owner's label fails the teardown, which names it"
-	ControlWholeRun       = "a whole coverage run of the hosting environment's capability profiles, the first failing, records it failed and the others passed, " +
-		"checks each deployed target's run space for leftovers, collects each one's coverage and tears down once"
+	ControlWholeRun       = "a whole coverage run of the hosting environment's capability profiles, the first failing, records it failed and the others passed " +
+		"but cloud-credential-federation, which fails by its unproven combinations alone, checks each deployed target's run space for leftovers, collects each one's coverage and tears down once"
 )
 
 // ControlNames are the controls in the order they run.
@@ -412,6 +412,64 @@ func (e *environmentControls) setUp(ctx context.Context, cat *capabilityprofile.
 // account is the fake account of cloud.
 func account(cloud string) string { return "fake-" + cloud }
 
+// controlsProjectNumber is the federation project number of the fake gcp
+// cloud, which names the audience its relying parties expect of another
+// cloud's launchers.
+const controlsProjectNumber = "000000000000"
+
+// controlsIdentities are each fake cloud's server and launcher keys in the
+// shape the server-cloud-trust and launcher-cloud-identity prerequisites
+// check. They name no account: 123456789012 and the zero GUIDs are the
+// clouds' documentation placeholders, and the fake clouds trust whatever
+// principal a relying party names.
+var controlsIdentities = map[string]map[string]any{
+	provider.CloudAWS: {
+		"serverIdentity": map[string]any{"roleName": "iw-workers-server", "roleArn": "arn:aws:iam::123456789012:role/infraweave-workers/iw-workers-server"},
+		"serverTrust": map[string]any{
+			"roleArns": map[string]any{
+				"azure": "arn:aws:iam::123456789012:role/infraweave-azure/infraweave-azure-server",
+				"gcp":   "arn:aws:iam::123456789012:role/infraweave-gcp/infraweave-gcp-server",
+			},
+			"webIdentityIssuer": "https://00000000-0000.tokens.sts.global.api.aws",
+		},
+		"launcherIdentity": map[string]any{
+			"roleName": "iw-workers-launcher", "roleArn": "arn:aws:iam::123456789012:role/infraweave-launcher/iw-workers-launcher",
+			"hostRoleArns": map[string]any{
+				"azure": "arn:aws:iam::123456789012:role/infraweave-azure/infraweave-azure-launcher",
+				"gcp":   "arn:aws:iam::123456789012:role/infraweave-gcp/infraweave-gcp-launcher",
+			},
+		},
+	},
+	provider.CloudAzure: {
+		"serverIdentity": map[string]any{
+			"id":          "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/infraweave-controls/providers/Microsoft.ManagedIdentity/userAssignedIdentities/infraweave-server",
+			"clientId":    "00000000-0000-0000-0000-000000000001",
+			"principalId": "00000000-0000-0000-0000-000000000002",
+		},
+		"serverTrust": map[string]any{
+			"tenantId": "00000000-0000-0000-0000-000000000003", "operatorApplicationClientId": "00000000-0000-0000-0000-000000000004",
+		},
+		"launcherIdentity": map[string]any{
+			"id":          "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/infraweave-controls/providers/Microsoft.ManagedIdentity/userAssignedIdentities/infraweave-launcher",
+			"clientId":    "00000000-0000-0000-0000-000000000005",
+			"principalId": "00000000-0000-0000-0000-000000000006",
+		},
+	},
+	provider.CloudGCP: {
+		"serverIdentity": map[string]any{"serviceAccount": "infraweave-server@fake-controls-project.iam.gserviceaccount.com"},
+		"serverTrust": map[string]any{
+			"project": "fake-controls-project",
+			"serverProviders": map[string]any{
+				"aws":   "projects/000000000000/locations/global/workloadIdentityPools/infraweave-servers/providers/aws-server",
+				"azure": "projects/000000000000/locations/global/workloadIdentityPools/infraweave-servers/providers/azure-server",
+			},
+		},
+		"launcherIdentity": map[string]any{
+			"serviceAccount": "infraweave-launcher@fake-controls-project.iam.gserviceaccount.com", "uniqueId": "100000000000000000002",
+		},
+	},
+}
+
 // controlsArtifacts is a worker-artifacts.json of schema 1 whose images
 // and chart the fixture pool deployment root records; nothing pulls them.
 var controlsArtifacts = map[string]any{
@@ -458,8 +516,12 @@ func (e *environmentControls) deployment(name string, failing ...string) (*invoc
 		if cloud == "aws" {
 			pools = append(pools, map[string]any{"resource_name": "second", "mode": "Managed", "capacity": 1, "credentials_ref": "second-credentials"})
 		}
+		identifiers := map[string]string{fake.AccountKey: account(cloud)}
+		if cloud == provider.CloudGCP {
+			identifiers[provider.GCPFederationProjectNumberKey] = controlsProjectNumber
+		}
 		v := map[string]any{
-			"cloud":   map[string]string{fake.AccountKey: account(cloud)},
+			"cloud":   identifiers,
 			"cluster": cluster,
 			"deployment": map[string]any{
 				"cluster":                    map[string]any{"mode": "create"},
@@ -473,6 +535,7 @@ func (e *environmentControls) deployment(name string, failing ...string) (*invoc
 		if cloud == e.name {
 			v["hosting"] = map[string]any{"zone_name": controlsZone, "provider_name": cloud}
 		}
+		maps.Copy(v, controlsIdentities[cloud])
 		file := filepath.Join(inputsDirectory, cloud+".json")
 		if err := journal.WriteJSON(file, v); err != nil {
 			return nil, err //nolint:wrapcheck // journal names the file
@@ -507,6 +570,8 @@ func (e *environmentControls) platform(cloudInputs []string) *Platform {
 		capabilityprofile.PrerequisiteGitHubApp: GitHubApp{Hooks: func(appID string, privateKey []byte) (githubapp.AppHooks, error) {
 			return githubapp.NewAppHooksAt(appID, privateKey, e.github.server.URL+"/") //nolint:wrapcheck // the prerequisite names the client
 		}},
+		capabilityprofile.PrerequisiteServerCloudTrust:      ServerCloudTrust{},
+		capabilityprofile.PrerequisiteLauncherCloudIdentity: LauncherCloudIdentity{},
 	}
 	p.Onboarder = e.onboarder
 	p.Kube = &kubeStandIn{}

@@ -1,5 +1,5 @@
 {
-  "schema": 5,
+  "schema": 7,
   "owner": "iw-lab-00000000000000000000000000000000",
   "capabilityProfile": "aws/cross-cloud-workers",
   "services": {
@@ -30,7 +30,13 @@
         "second"
       ],
       "capacity": 2,
-      "kubeconfig": "/lab/run/aws/kubeconfig.json"
+      "kubeconfig": "/lab/run/aws/kubeconfig.json",
+      "identity": {
+        "provider": "AWS_IAM_ROLE",
+        "issuer": "https://00000000-0000-0000-0000-000000000000.tokens.sts.global.api.aws",
+        "subject": "arn:aws:iam::123456789012:role/infraweave-launcher/iw-workers-launcher",
+        "awsPrincipalArn": "arn:aws:iam::123456789012:role/infraweave-launcher/iw-workers-launcher"
+      }
     },
     {
       "provider": "azure",
@@ -43,7 +49,13 @@
         "stable"
       ],
       "capacity": 1,
-      "kubeconfig": "/lab/run/azure/kubeconfig.json"
+      "kubeconfig": "/lab/run/azure/kubeconfig.json",
+      "identity": {
+        "provider": "AZURE_MANAGED_IDENTITY",
+        "issuer": "https://login.microsoftonline.com/33333333-3333-3333-3333-333333333333/v2.0",
+        "subject": "44444444-4444-4444-4444-444444444444",
+        "awsPrincipalArn": "arn:aws:iam::123456789012:role/infraweave-azure/infraweave-azure-launcher"
+      }
     },
     {
       "provider": "gcp",
@@ -56,7 +68,13 @@
         "stable"
       ],
       "capacity": 1,
-      "kubeconfig": "/lab/run/gcp/kubeconfig.json"
+      "kubeconfig": "/lab/run/gcp/kubeconfig.json",
+      "identity": {
+        "provider": "GCP_SERVICE_ACCOUNT",
+        "issuer": "https://accounts.google.com",
+        "subject": "100000000000000000002",
+        "awsPrincipalArn": "arn:aws:iam::123456789012:role/infraweave-gcp/infraweave-gcp-launcher"
+      }
     }
   ],
   "platform": {

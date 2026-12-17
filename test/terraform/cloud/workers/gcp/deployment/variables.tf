@@ -223,6 +223,29 @@ variable "coverage" {
   default     = false
 }
 
+variable "launcher" {
+  description = "Supplied by the lab coordinator from the inputs files: the launcher service account the gcp inputs name (its e-mail and unique ID), which the launchers run as, and the AWS role it assumes (the aws inputs' launcherIdentity.hostRoleArns.gcp). The account's Workload Identity grant names the controller's service account in the namespace iw-workers of the release workers alone, so a launcher identity needs those names. Null deploys launchers with no cloud identity."
+  type = object({
+    service_account = string
+    unique_id       = string
+    aws_role_arn    = string
+  })
+  default = null
+
+  validation {
+    condition = var.launcher == null ? true : (
+      can(regex("^[a-z][-a-z0-9]{4,28}[a-z0-9]@[a-z][-a-z0-9]{4,28}[a-z0-9]\\.iam\\.gserviceaccount\\.com$", var.launcher.service_account)) &&
+      can(regex("^[0-9]{21}$", var.launcher.unique_id)) &&
+      can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$", var.launcher.aws_role_arn))
+    )
+    error_message = "launcher.service_account must be a service account e-mail, unique_id its 21-digit unique ID and aws_role_arn an IAM role ARN."
+  }
+  validation {
+    condition     = var.launcher == null ? true : var.namespace.name == "iw-workers" && var.installation.release_name == "workers"
+    error_message = "A launcher identity needs namespace.name iw-workers and installation.release_name workers, the service account the launcher account's Workload Identity grant names."
+  }
+}
+
 variable "fips140" {
   description = "The worker controllers' FIPS 140-3 mode: on or only sets the chart's controller.fips140, and off leaves the chart's default of on. infraweave-lab sets only on a --fips run."
   type        = string

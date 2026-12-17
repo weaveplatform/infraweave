@@ -108,9 +108,13 @@ type RunSettings struct {
 	// Owner is the owner of a managed-cloud-platform run down rebuilds
 	// from the run-state store alone.
 	Owner string `mapstructure:"owner"`
-	// WorkerPoolClouds is the worker-pool-cloud dimension selection a
-	// cloud capability profile's run reads.
-	WorkerPoolClouds []string `mapstructure:"worker-pool-cloud"`
+	// WorkerPoolClouds, CredentialIssuingPaths and RunDeploysIntoClouds
+	// are the worker-pool-cloud, credential-issuing-path and
+	// run-deploys-into-cloud dimension selections a cloud capability
+	// profile's run reads.
+	WorkerPoolClouds       []string `mapstructure:"worker-pool-cloud"`
+	CredentialIssuingPaths []string `mapstructure:"credential-issuing-path"`
+	RunDeploysIntoClouds   []string `mapstructure:"run-deploys-into-cloud"`
 	// Coverage runs a managed-cloud-platform run on the -cover images
 	// CoverImages name, the images.json files of the server-image and
 	// worker-artifacts publications, and collects the deployment's
@@ -294,6 +298,27 @@ func newRun(t tools) *cobra.Command {
 		"Default: none; the capability profile's run takes every worker pool cloud.\n"+
 		"When: with --capability-profile on a cloud hosting environment; without it the\n"+
 		"flag is refused.")
+	cmd.Flags().StringSlice("credential-issuing-path", nil, "")
+	setting("credential-issuing-path", "Credential issuing path dimension a cloud capability profile's run narrows to,\n"+
+		"the gherkin feature scenarios tagged @credential-issuing-path:<value> for any value.\n"+
+		"Values: the capability profile's declared credential issuing paths\n"+
+		"(infraweave-issued-oidc-token, server-assumed-cloud-role,\n"+
+		"worker-assumed-cloud-role), repeated or comma separated; any other value, or\n"+
+		"a capability profile that declares no such dimension, is refused before\n"+
+		"provisioning.\n"+
+		"Default: none; the capability profile's run takes every credential issuing path.\n"+
+		"When: with --capability-profile cloud-credential-federation on a cloud hosting\n"+
+		"environment; without --capability-profile the flag is refused.")
+	cmd.Flags().StringSlice("run-deploys-into-cloud", nil, "")
+	setting("run-deploys-into-cloud", "Run deploys into cloud dimension a cloud capability profile's run narrows to,\n"+
+		"the gherkin feature scenarios tagged @run-deploys-into-cloud:<value> for any value:\n"+
+		"the clouds whose relying parties the runs reach.\n"+
+		"Values: the capability profile's declared clouds (aws, azure, gcp), repeated or\n"+
+		"comma separated; any other value, or a capability profile that declares no\n"+
+		"such dimension, is refused before provisioning.\n"+
+		"Default: none; the capability profile's run takes every cloud it declares.\n"+
+		"When: with --capability-profile cloud-credential-federation on a cloud hosting\n"+
+		"environment; without --capability-profile the flag is refused.")
 	cmd.Flags().String("provisioned-test-infrastructure", "", "")
 	setting("provisioned-test-infrastructure", "Provisioned test infrastructure to run the capability profile on, in place of the\n"+
 		"one its file names.\n"+infrastructureValues+
@@ -488,17 +513,35 @@ func runSelection(cat *capabilityprofile.Catalog, rs RunSettings) (capabilitypro
 	return d, false, err
 }
 
+// dimensionSelections are rs's dimension selections by dimension, each
+// dimension's flag named after it, in the order the flags are checked.
+func dimensionSelections(rs RunSettings) []dimensionSelection {
+	return []dimensionSelection{
+		{capabilityprofile.DimensionCredentialIssuingPath, rs.CredentialIssuingPaths},
+		{capabilityprofile.DimensionWorkerPoolCloud, rs.WorkerPoolClouds},
+		{capabilityprofile.DimensionRunDeploysIntoCloud, rs.RunDeploysIntoClouds},
+	}
+}
+
+type dimensionSelection struct {
+	dimension string
+	values    []string
+}
+
 // cloudSelection hands a run on managed-cloud-platform its selection and
 // dimensions, and refuses what such a run does not read: --features,
 // since a cloud run's coverage is collected from the deployment, a
-// dimension without --capability-profile, and a worker pool cloud the
-// hosting environment attaches no pools on, returning why it refused
-// what it refused.
+// dimension without --capability-profile, and a value the capability
+// profile does not declare for its dimension, or for worker-pool-cloud on
+// one that declares no dimensions a worker pool cloud the hosting
+// environment attaches no pools on, returning why it refused what it
+// refused.
 func cloudSelection(o *acceptancerun.Options, rs RunSettings, whole bool) string {
+	selections := slices.DeleteFunc(dimensionSelections(rs), func(s dimensionSelection) bool { return len(s.values) == 0 })
 	if o.Platform != capabilityprofile.InfrastructureManagedCloudPlatform {
-		if len(rs.WorkerPoolClouds) > 0 {
-			return fmt.Sprintf("--worker-pool-cloud is a dimension of a run on %s; %s reads none of it",
-				capabilityprofile.InfrastructureManagedCloudPlatform, o.Platform)
+		if len(selections) > 0 {
+			return fmt.Sprintf("--%s is a dimension of a run on %s; %s reads none of it",
+				selections[0].dimension, capabilityprofile.InfrastructureManagedCloudPlatform, o.Platform)
 		}
 		return ""
 	}
@@ -506,17 +549,17 @@ func cloudSelection(o *acceptancerun.Options, rs RunSettings, whole bool) string
 		return "--features is refused on a cloud hosting environment: a cloud run's coverage is collected from the deployment, " +
 			"and each capability profile runs its own feature files"
 	}
-	if len(rs.WorkerPoolClouds) > 0 {
+	for _, s := range selections {
 		if whole {
-			return "--worker-pool-cloud narrows one capability profile's run; name it with --capability-profile"
+			return "--" + s.dimension + " narrows one capability profile's run; name it with --capability-profile"
 		}
-		for _, c := range rs.WorkerPoolClouds {
-			if !slices.Contains(o.Suite.WorkerPoolClouds, c) {
-				return fmt.Sprintf("--worker-pool-cloud %q is no worker pool cloud of %s; it attaches %s",
-					c, o.Suite.ID(), strings.Join(o.Suite.WorkerPoolClouds, ", "))
-			}
+		if refused := undeclared(o.Suite, s); refused != "" {
+			return refused
 		}
-		o.Dimensions = map[string][]string{"worker-pool-cloud": slices.Clone(rs.WorkerPoolClouds)}
+		if o.Dimensions == nil {
+			o.Dimensions = map[string][]string{}
+		}
+		o.Dimensions[s.dimension] = slices.Clone(s.values)
 	}
 	if !whole {
 		o.CapabilityProfiles = []string{o.Suite.Name}
@@ -524,9 +567,38 @@ func cloudSelection(o *acceptancerun.Options, rs RunSettings, whole bool) string
 	return ""
 }
 
+// undeclared is why a value of s is refused for the capability profile d:
+// one d's dimensions do not declare, or, on a profile that declares no
+// worker-pool-cloud dimension, a worker pool cloud its hosting environment
+// attaches no pools on; empty when every value is admitted.
+func undeclared(d capabilityprofile.Definition, s dimensionSelection) string {
+	declared, ok := d.Dimensions[s.dimension]
+	if !ok && s.dimension == capabilityprofile.DimensionWorkerPoolCloud {
+		for _, c := range s.values {
+			if !slices.Contains(d.WorkerPoolClouds, c) {
+				return fmt.Sprintf("--worker-pool-cloud %q is no worker pool cloud of %s; it attaches %s",
+					c, d.ID(), strings.Join(d.WorkerPoolClouds, ", "))
+			}
+		}
+		return ""
+	}
+	if !ok {
+		return fmt.Sprintf("--%s narrows a capability profile that declares the dimension %s; %s declares none",
+			s.dimension, s.dimension, d.ID())
+	}
+	for _, v := range s.values {
+		if !slices.Contains(declared, v) {
+			return fmt.Sprintf("--%s %q is no %s value of %s; it declares %s",
+				s.dimension, v, s.dimension, d.ID(), strings.Join(declared, ", "))
+		}
+	}
+	return ""
+}
+
 // appendCloudSummary appends a whole cloud run's outcome to file: one
 // Markdown line for each capability profile, passed, failed with the
-// first line of its error, or skipped with why, and one for the cleanup.
+// first line of its error, or skipped with why, and its note, such as an
+// audit record still pending; and one for the cleanup.
 func appendCloudSummary(file, hostingEnvironment string, r journal.Result) error {
 	var b strings.Builder
 	for _, ph := range r.Phases {
@@ -536,6 +608,9 @@ func appendCloudSummary(file, hostingEnvironment string, r journal.Result) error
 			outcome = "skipped: " + ph.Skipped
 		case !ph.Passed:
 			outcome = "failed: " + strings.SplitN(cmp.Or(ph.Error, "failed"), "\n", 2)[0]
+		}
+		if ph.Note != "" {
+			outcome += " (" + ph.Note + ")"
 		}
 		fmt.Fprintf(&b, "- %s · %s: %s\n", hostingEnvironment, ph.Name, outcome)
 	}

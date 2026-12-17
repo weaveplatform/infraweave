@@ -535,18 +535,21 @@ func TestUnitWorkerChartRefusesInvalidValues(t *testing.T) {
 		change func(map[string]any)
 		want   string
 	}{
-		"an unknown key":             {func(v map[string]any) { v["privileged"] = true }, "privileged"},
-		"an unknown controller key":  {func(v map[string]any) { ctl(v)["securityContext"] = map[string]any{} }, "securityContext"},
-		"an unknown pool spec key":   {func(v map[string]any) { spec(v)["pod"].(map[string]any)["privileged"] = true }, "privileged"},
-		"an image without a digest":  {func(v map[string]any) { ctl(v)["image"] = map[string]any{"digest": ""} }, "digest"},
-		"a tag for a digest":         {func(v map[string]any) { ctl(v)["image"] = map[string]any{"digest": "latest"} }, "digest"},
-		"no cluster ID":              {func(v map[string]any) { delete(v, "clusterID") }, "clusterID"},
-		"no watch namespace":         {func(v map[string]any) { v["watchNamespaces"] = []any{} }, "watchNamespaces"},
-		"a repeated watch namespace": {func(v map[string]any) { v["watchNamespaces"] = []any{"pools-a", "pools-a"} }, "watchNamespaces"},
-		"no replica":                 {func(v map[string]any) { ctl(v)["replicas"] = 0 }, "replicas"},
-		"a FIPS mode off":            {func(v map[string]any) { ctl(v)["fips140"] = "off" }, "fips140"},
-		"a resource quantity":        {func(v map[string]any) { ctl(v)["cacheSizeLimit"] = "lots" }, "cacheSizeLimit"},
-		"a tool mirror scheme":       {func(v map[string]any) { v["toolMirror"] = "ftp://mirror.example" }, "toolMirror"},
+		"an unknown key":                {func(v map[string]any) { v["privileged"] = true }, "privileged"},
+		"an unknown controller key":     {func(v map[string]any) { ctl(v)["securityContext"] = map[string]any{} }, "securityContext"},
+		"an unknown pool spec key":      {func(v map[string]any) { spec(v)["pod"].(map[string]any)["privileged"] = true }, "privileged"},
+		"an image without a digest":     {func(v map[string]any) { ctl(v)["image"] = map[string]any{"digest": ""} }, "digest"},
+		"a tag for a digest":            {func(v map[string]any) { ctl(v)["image"] = map[string]any{"digest": "latest"} }, "digest"},
+		"no cluster ID":                 {func(v map[string]any) { delete(v, "clusterID") }, "clusterID"},
+		"no watch namespace":            {func(v map[string]any) { v["watchNamespaces"] = []any{} }, "watchNamespaces"},
+		"a repeated watch namespace":    {func(v map[string]any) { v["watchNamespaces"] = []any{"pools-a", "pools-a"} }, "watchNamespaces"},
+		"no replica":                    {func(v map[string]any) { ctl(v)["replicas"] = 0 }, "replicas"},
+		"a FIPS mode off":               {func(v map[string]any) { ctl(v)["fips140"] = "off" }, "fips140"},
+		"a resource quantity":           {func(v map[string]any) { ctl(v)["cacheSizeLimit"] = "lots" }, "cacheSizeLimit"},
+		"a chart label for a Pod label": {func(v map[string]any) { ctl(v)["podLabels"] = map[string]any{"app.kubernetes.io/name": "other"} }, "invalid propertyName 'app.kubernetes.io/name'"},
+		"a Helm label for a Pod label":  {func(v map[string]any) { ctl(v)["podLabels"] = map[string]any{"helm.sh/chart": "other"} }, "invalid propertyName 'helm.sh/chart'"},
+		"a Pod label value":             {func(v map[string]any) { ctl(v)["podLabels"] = map[string]any{"team": "not a value"} }, "podLabels"},
+		"a tool mirror scheme":          {func(v map[string]any) { v["toolMirror"] = "ftp://mirror.example" }, "toolMirror"},
 		"an egress CIDR": {func(v map[string]any) {
 			v["networkPolicy"] = map[string]any{"runEgress": []any{map[string]any{"cidr": "everywhere"}}}
 		}, "cidr"},
@@ -671,5 +674,38 @@ func TestUnitWorkerChartCollectsCoverageOnlyWhenEnabled(t *testing.T) {
 	}
 	if !slices.ContainsFunc(pod.Volumes, func(v corev1.Volume) bool { return v.Name == "coverage" && v.EmptyDir != nil }) {
 		t.Fatalf("no coverage emptyDir: %+v", pod.Volumes)
+	}
+}
+
+// controller.podLabels label the controller's Pod beside the chart's own
+// labels, and the label AKS's webhook reads is rendered once when both
+// podLabels and an azure AWS identity ask for it.
+func TestUnitWorkerChartLabelsTheControllerPod(t *testing.T) {
+	v := values()
+	ctl(v)["podLabels"] = map[string]any{"azure.workload.identity/use": "true", "team": "lab"}
+	v["cloud"] = map[string]any{"aws": map[string]any{
+		"identity": "azure", "roleArn": "arn:aws:iam::333333333333:role/azure-workers", "audience": "api://infraweave-aws",
+	}}
+	rel, err := render(t, "alpha", releaseNamespace, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := find(t, objects(t, rel), "Deployment", releaseNamespace, "alpha-worker-controller")
+	dep := decode[*appsv1.Deployment](t, o)
+	labels := dep.Spec.Template.Labels
+	if labels["azure.workload.identity/use"] != "true" || labels["team"] != "lab" ||
+		labels["app.kubernetes.io/component"] != "worker-controller" || labels["app.kubernetes.io/instance"] != "alpha" {
+		t.Fatalf("pod labels = %v", labels)
+	}
+	if n := bytes.Count(o.raw, []byte("azure.workload.identity/use:")); n != 1 {
+		t.Fatalf("the webhook's label is rendered %d times", n)
+	}
+	rel, err = render(t, "alpha", releaseNamespace, values())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dep = decode[*appsv1.Deployment](t, find(t, objects(t, rel), "Deployment", releaseNamespace, "alpha-worker-controller"))
+	if _, ok := dep.Spec.Template.Labels["team"]; ok || len(dep.Spec.Template.Labels) != 6 {
+		t.Fatalf("pod labels without podLabels = %v", dep.Spec.Template.Labels)
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
@@ -26,7 +27,7 @@ const EnvManifest = "INFRAWEAVE_LAB_MANIFEST"
 
 // Schema is the manifest version this package reads and writes; a
 // manifest of another version is refused.
-const Schema = 5
+const Schema = 7
 
 // limit bounds the manifest read; the largest, a managed cloud run's, is a
 // few kilobytes.
@@ -66,6 +67,13 @@ type Manifest struct {
 	// the local machine has none: its scenarios push to the services'
 	// Gitea.
 	Sources *Sources `json:"sources,omitempty"`
+	// RelyingParties are the credential federation relying parties a
+	// managed cloud run that proves cloud-credential-federation applied in
+	// each cloud it deploys into, and Federation the identifiers of those
+	// clouds a grant step names; a run that proves no federation has
+	// neither.
+	RelyingParties []RelyingParty `json:"relyingParties,omitempty"`
+	Federation     *Federation    `json:"federation,omitempty"`
 }
 
 // Services are the Docker services every suite run deploys. Dex is there
@@ -139,7 +147,25 @@ type WorkerHosting struct {
 	// authenticates through its cloud's exec plugin, so the file holds no
 	// credential. Every entry of a cloud worker pool cloud has one.
 	Kubeconfig string `json:"kubeconfig,omitempty"`
+	// Identity is the cloud identity every pool of the installation
+	// declares and its launchers run as, or nil when they hold none.
+	Identity *WorkerIdentity `json:"identity,omitempty"`
 }
+
+// WorkerIdentity is the identity a worker installation's pools declare:
+// the WorkerPool identity's provider, issuer and subject, as the relying
+// parties of the other clouds trust them, and AWSPrincipalARN, the AWS
+// role the launchers present to AWS: their own role on EKS, the role
+// their identity assumes elsewhere.
+type WorkerIdentity struct {
+	Provider        string `json:"provider"`
+	Issuer          string `json:"issuer"`
+	Subject         string `json:"subject"`
+	AWSPrincipalARN string `json:"awsPrincipalArn"`
+}
+
+// workerIdentityProviders are the WorkerPool identity providers.
+var workerIdentityProviders = []string{"AWS_IAM_ROLE", "AZURE_MANAGED_IDENTITY", "GCP_SERVICE_ACCOUNT"}
 
 // Platform is the platform a managed cloud suite, or the deployed suite on
 // Docker services, deployed and the organization and account onboarding
@@ -202,19 +228,24 @@ type GitHubApp struct {
 
 // The manifest's sections, as its keys name them and its errors report.
 const (
-	sectionServices   = "services"
-	sectionKubernetes = "kubernetes"
-	sectionWorkers    = "workers"
-	sectionPlatform   = "platform"
-	sectionVCS        = "vcs"
-	sectionSources    = "sources"
+	sectionServices       = "services"
+	sectionKubernetes     = "kubernetes"
+	sectionWorkers        = "workers"
+	sectionPlatform       = "platform"
+	sectionVCS            = "vcs"
+	sectionSources        = "sources"
+	sectionRelyingParties = "relyingParties"
+	sectionFederation     = "federation"
 )
 
 var (
 	labOwner     = regexp.MustCompile(`^iw-lab-[a-z0-9-]{1,60}$`)
 	labContainer = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	envelopeKeys = []string{"schema", "owner", "capabilityProfile", "deployedOn"}
-	sectionKeys  = []string{sectionServices, sectionKubernetes, sectionWorkers, sectionPlatform, sectionVCS, sectionSources}
+	sectionKeys  = []string{
+		sectionServices, sectionKubernetes, sectionWorkers, sectionPlatform, sectionVCS, sectionSources,
+		sectionRelyingParties, sectionFederation,
+	}
 )
 
 func sectionError(section, problem string) error {
@@ -289,11 +320,13 @@ func Decode(data []byte) (*Manifest, error) {
 	targets := map[string]any{
 		sectionServices: &d.Services, sectionKubernetes: &d.Kubernetes, sectionWorkers: &d.Workers,
 		sectionPlatform: &d.Platform, sectionVCS: &d.VCS, sectionSources: &d.Sources,
+		sectionRelyingParties: &d.RelyingParties, sectionFederation: &d.Federation,
 	}
+	optional := optionalSections(deployedBy)
 	for _, section := range sectionKeys {
 		raw, present := keys[section]
 		switch {
-		case present && !slices.Contains(deployed, section):
+		case present && !slices.Contains(deployed, section) && !slices.Contains(optional, section):
 			return nil, sectionError(section, "platform "+string(deployedBy)+" does not deploy it")
 		case !present && slices.Contains(deployed, section):
 			return nil, sectionError(section, "missing; platform "+string(deployedBy)+" deploys it")
@@ -309,6 +342,9 @@ func Decode(data []byte) (*Manifest, error) {
 		if err := d.validate(section, s, poolCapacity); err != nil {
 			return nil, err
 		}
+	}
+	if err := d.validateFederation(keys); err != nil {
+		return nil, err
 	}
 	return &d, nil
 }
@@ -435,6 +471,10 @@ func (d *Manifest) validateWorkers(clouds []string, poolCapacity int) error {
 		}
 		if slices.Contains(capabilityprofile.WorkerPoolClouds, h.Provider) && !absolute(h.Kubeconfig) {
 			return sectionError(sectionWorkers, h.Provider+" hosting names no absolute kubeconfig")
+		}
+		if id := h.Identity; id != nil && (!slices.Contains(workerIdentityProviders, id.Provider) ||
+			!strings.HasPrefix(id.Issuer, "https://") || id.Subject == "" || !strings.HasPrefix(id.AWSPrincipalARN, "arn:")) {
+			return sectionError(sectionWorkers, h.Provider+" hosting declares an incomplete identity")
 		}
 		providers = append(providers, h.Provider)
 	}

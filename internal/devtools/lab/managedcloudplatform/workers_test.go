@@ -374,7 +374,11 @@ const inputsTestdata = "internal/devtools/lab/managedcloudplatform/inputs/testda
 
 func (a *attachment) provision(t *testing.T, cloud string) error {
 	t.Helper()
-	return a.platform.provision(t.Context(), a.engine, cloud, a.inputs[cloud], a.hosted, a.release)
+	launcher, err := inputs.Clouds(a.inputs).Launcher(cloud)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a.platform.provision(t.Context(), a.engine, cloud, a.inputs[cloud], launcher, a.hosted, a.release)
 }
 
 func (a *attachment) attach(t *testing.T) error {

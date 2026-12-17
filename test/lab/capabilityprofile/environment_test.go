@@ -104,6 +104,12 @@ func TestUnitEnvironmentsDescribeTheManagedCloudPlatform(t *testing.T) {
 				}
 			}
 		}
+		for _, into := range capabilityprofile.WorkerPoolClouds {
+			want := "test/terraform/cloud/credential-federation/" + into
+			if r, ok := m.Root(capabilityprofile.RootCredentialFederation, into); !ok || r.Path != want || r.Cloud() != into {
+				t.Errorf("%s: credential-federation root of %s = %+v, %v; want %s", cloud, into, r, ok, want)
+			}
+		}
 		if _, ok := m.Root(capabilityprofile.RootWorkerCluster, "other"); ok {
 			t.Errorf("%s: a worker-cluster root of an unlisted cloud", cloud)
 		}
@@ -140,8 +146,19 @@ func TestUnitCloudHostingEnvironmentsKeepTheApprovedBounds(t *testing.T) {
 		if got := e.ManagedCloudPlatform.WorkerPoolClouds; !slices.Equal(got, []string{"aws", "azure", "gcp"}) {
 			t.Errorf("%s: worker pool clouds %v; want aws, azure, gcp", cloud, got)
 		}
-		if got := e.ManagedCloudPlatform.Required(nil); !slices.Equal(got, []string{capabilityprofile.PrerequisiteGitHubApp}) {
-			t.Errorf("%s: prerequisites %v; want github-app alone", cloud, got)
+		all := []string{
+			capabilityprofile.PrerequisiteGitHubApp, capabilityprofile.PrerequisiteServerCloudTrust, capabilityprofile.PrerequisiteLauncherCloudIdentity,
+		}
+		if got := e.ManagedCloudPlatform.Required(nil); !slices.Equal(got, all) {
+			t.Errorf("%s: prerequisites %v; want %v", cloud, got, all)
+		}
+		for _, selected := range []string{"cross-cloud-workers", "deployed-server-journeys"} {
+			if got := e.ManagedCloudPlatform.Required([]string{selected}); !slices.Equal(got, all[:1]) {
+				t.Errorf("%s: %s requires %v; want github-app alone", cloud, selected, got)
+			}
+		}
+		if got := e.ManagedCloudPlatform.Required([]string{"cloud-credential-federation"}); !slices.Equal(got, all) {
+			t.Errorf("%s: cloud-credential-federation requires %v; want %v", cloud, got, all)
 		}
 	}
 }
@@ -162,6 +179,9 @@ func TestUnitEnvironmentRefusesInvalidFiles(t *testing.T) {
 	const services = "    - {role: runner-services, path: test/terraform/local-docker-services}\n"
 	const hosting = "    - {role: hosting-deployment, path: test/terraform/cloud/aws}\n"
 	const sources = "    - {role: run-sources, path: test/terraform/hosted-vcs-providers/github-run-sources}\n"
+	federation := func(cloud string) string {
+		return "    - {role: credential-federation, runDeploysIntoCloud: " + cloud + ", path: test/terraform/cloud/credential-federation/" + cloud + "}\n"
+	}
 	edit := func(old, replacement string) string {
 		if !strings.Contains(environmentFixture, old) {
 			t.Fatalf("the fixture lacks %q", old)
@@ -174,51 +194,58 @@ func TestUnitEnvironmentRefusesInvalidFiles(t *testing.T) {
 		key      string
 	}
 	for name, tc := range map[string]invalid{
-		"unknown-key":                {data: edit("  workerPoolClouds:", "  region: eu-west-1\n  workerPoolClouds:"), key: "region"},
-		"host-key":                   {data: environmentFixture + "hostCloud: gcp\n", key: "hostCloud"},
-		"old-key":                    {data: edit("workerPoolClouds:", "clouds:"), key: "clouds"},
-		"unknown-bound":              {data: edit("    vcpus: 16\n", "    vcpus: 16\n    gpus: 1\n"), key: "gpus"},
-		"missing-bound":              {data: edit("    ttlMinutes: 300\n", ""), key: "managedCloudPlatform.bounds.ttlMinutes"},
-		"bound-out-of-range":         {data: edit("vcpus: 16", "vcpus: 1000"), key: "managedCloudPlatform.bounds.vcpus"},
-		"parallelism":                {data: edit("parallelism: 3", "parallelism: 4"), key: "managedCloudPlatform.bounds.parallelism"},
-		"boolean-bound":              {data: edit("parallelism: 3", "parallelism: true"), key: "!!bool"},
-		"missing-root-role":          {data: edit(services, "    - {path: test/terraform/local-docker-services}\n"), key: "managedCloudPlatform.roots[0].role"},
-		"unknown-root-role":          {data: edit(services, "    - {role: services, path: test/terraform/local-docker-services}\n"), key: "managedCloudPlatform.roots[0].role"},
-		"missing-root":               {data: edit(hosting, ""), key: "managedCloudPlatform.roots[1]"},
-		"missing-last-root":          {data: edit(gcpDeployment, ""), key: "managedCloudPlatform.roots: "},
-		"repeated-root":              {data: edit(gcpDeployment, gcpDeployment+"    - {role: worker-cluster, workerPoolCloud: aws, path: test/terraform/other}\n"), key: "managedCloudPlatform.roots[9]"},
-		"repeated-path":              {data: edit(hosting, hosting+"    - {role: hosting-deployment, path: test/terraform/cloud/aws}\n"), key: "managedCloudPlatform.roots[2].path"},
-		"cluster-after-deployment":   {data: edit(awsCluster+awsDeployment, awsDeployment+awsCluster), key: "managedCloudPlatform.roots[3]"},
-		"hosting-before-services":    {data: edit(services+hosting, hosting+services), key: "managedCloudPlatform.roots[0]"},
-		"deployment-unlisted-cloud":  {data: edit(gcpDeployment, strings.Replace(gcpDeployment, "workerPoolCloud: gcp", "workerPoolCloud: other", 1)), key: "managedCloudPlatform.roots[8].workerPoolCloud"},
-		"cluster-without-cloud":      {data: edit(awsCluster, "    - {role: worker-cluster, path: test/terraform/cloud/workers/aws/cluster}\n"), key: "managedCloudPlatform.roots[3].workerPoolCloud"},
-		"two-run-sources-roots":      {data: edit(sources, sources+"    - {role: run-sources, path: test/terraform/other}\n"), key: "managedCloudPlatform.roots[3]"},
-		"run-sources-before-hosting": {data: edit(hosting+sources, sources+hosting), key: "managedCloudPlatform.roots[1]"},
-		"missing-run-sources":        {data: edit(sources, ""), key: "managedCloudPlatform.roots[2]"},
-		"run-sources-with-cloud":     {data: edit(sources, "    - {role: run-sources, workerPoolCloud: aws, path: test/terraform/hosted-vcs-providers/github-run-sources}\n"), key: "managedCloudPlatform.roots[2].workerPoolCloud"},
-		"hosting-with-cloud":         {data: edit(hosting, "    - {role: hosting-deployment, workerPoolCloud: aws, path: test/terraform/cloud/aws}\n"), key: "managedCloudPlatform.roots[1].workerPoolCloud"},
-		"reordered-clouds":           {data: edit("[aws, azure, gcp]", "[azure, aws, gcp]"), key: "managedCloudPlatform.workerPoolClouds"},
-		"missing-cloud":              {data: edit("[aws, azure, gcp]", "[aws, azure]"), key: "managedCloudPlatform.workerPoolClouds"},
-		"own-cloud-only":             {data: edit("[aws, azure, gcp]", "[aws]"), key: "managedCloudPlatform.workerPoolClouds"},
-		"path-leaves-repository":     {data: edit("path: test/terraform/cloud/aws}", "path: ../infraweave/test/terraform/cloud/aws}"), key: "managedCloudPlatform.roots[1].path"},
-		"path-unclean":               {data: edit("path: test/terraform/cloud/aws}", "path: test/terraform/cloud/../cloud/aws}"), key: "managedCloudPlatform.roots[1].path"},
-		"path-absolute":              {data: edit("path: test/terraform/cloud/aws}", "path: /test/terraform/cloud/aws}"), key: "managedCloudPlatform.roots[1].path"},
-		"path-backslash":             {data: edit("path: test/terraform/cloud/aws}", `path: test\terraform\cloud\aws}`), key: "managedCloudPlatform.roots[1].path"},
-		"unlisted-profile-file":      {data: environmentFixture, profiles: map[string]string{"other": untagged}, key: "managedCloudPlatform.capabilityProfiles: "},
-		"listed-profile-no-file":     {data: edit("[cross-cloud-workers]", "[cross-cloud-workers, other]"), key: "managedCloudPlatform.capabilityProfiles[1]"},
-		"listed-profile-not-managed": {data: edit("[cross-cloud-workers]", "[cross-cloud-workers, other]"), profiles: map[string]string{"other": localProfile}, key: "aws/other"},
-		"repeated-profile":           {data: edit("[cross-cloud-workers]", "[cross-cloud-workers, cross-cloud-workers]"), key: "managedCloudPlatform.capabilityProfiles[1]"},
-		"no-profiles":                {data: edit("[cross-cloud-workers]", "[]"), key: "managedCloudPlatform.capabilityProfiles"},
-		"unknown-prerequisite":       {data: environmentFixture + "    - name: slack-token\n", key: "managedCloudPlatform.prerequisites[1].name"},
-		"repeated-prerequisite":      {data: environmentFixture + "    - name: github-app\n", key: "managedCloudPlatform.prerequisites[1].name"},
-		"repeated-server-trust":      {data: environmentFixture + "    - name: server-cloud-trust\n    - name: server-cloud-trust\n", key: "managedCloudPlatform.prerequisites[2].name"},
-		"missing-github-app":         {data: edit("name: github-app", "name: gitlab-token"), key: "managedCloudPlatform.prerequisites: "},
-		"github-app-limited":         {data: environmentFixture + "      capabilityProfiles: [cross-cloud-workers]\n", key: "managedCloudPlatform.prerequisites[0].capabilityProfiles"},
-		"prerequisite-unlisted":      {data: environmentFixture + "    - name: gitlab-token\n      capabilityProfiles: [other]\n", key: "managedCloudPlatform.prerequisites[1].capabilityProfiles[0]"},
-		"prerequisite-profile-twice": {data: environmentFixture + "    - name: gitlab-token\n      capabilityProfiles: [cross-cloud-workers, cross-cloud-workers]\n", key: "managedCloudPlatform.prerequisites[1].capabilityProfiles[1]"},
-		"no-managed-cloud-platform":  {data: "{}\n", key: "aws/cross-cloud-workers"},
-		"two-documents":              {data: environmentFixture + "---\nmanagedCloudPlatform: {}\n", key: "more than one document"},
-		"empty":                      {data: "", key: "empty"},
+		"unknown-key":               {data: edit("  workerPoolClouds:", "  region: eu-west-1\n  workerPoolClouds:"), key: "region"},
+		"host-key":                  {data: environmentFixture + "hostCloud: gcp\n", key: "hostCloud"},
+		"old-key":                   {data: edit("workerPoolClouds:", "clouds:"), key: "clouds"},
+		"unknown-bound":             {data: edit("    vcpus: 16\n", "    vcpus: 16\n    gpus: 1\n"), key: "gpus"},
+		"missing-bound":             {data: edit("    ttlMinutes: 300\n", ""), key: "managedCloudPlatform.bounds.ttlMinutes"},
+		"bound-out-of-range":        {data: edit("vcpus: 16", "vcpus: 1000"), key: "managedCloudPlatform.bounds.vcpus"},
+		"parallelism":               {data: edit("parallelism: 3", "parallelism: 4"), key: "managedCloudPlatform.bounds.parallelism"},
+		"boolean-bound":             {data: edit("parallelism: 3", "parallelism: true"), key: "!!bool"},
+		"missing-root-role":         {data: edit(services, "    - {path: test/terraform/local-docker-services}\n"), key: "managedCloudPlatform.roots[0].role"},
+		"unknown-root-role":         {data: edit(services, "    - {role: services, path: test/terraform/local-docker-services}\n"), key: "managedCloudPlatform.roots[0].role"},
+		"missing-root":              {data: edit(hosting, ""), key: "managedCloudPlatform.roots[1]"},
+		"missing-last-root":         {data: edit(gcpDeployment, ""), key: "managedCloudPlatform.roots: "},
+		"repeated-root":             {data: edit(gcpDeployment, gcpDeployment+"    - {role: worker-cluster, workerPoolCloud: aws, path: test/terraform/other}\n"), key: "managedCloudPlatform.roots[9]"},
+		"repeated-path":             {data: edit(hosting, hosting+"    - {role: hosting-deployment, path: test/terraform/cloud/aws}\n"), key: "managedCloudPlatform.roots[2].path"},
+		"cluster-after-deployment":  {data: edit(awsCluster+awsDeployment, awsDeployment+awsCluster), key: "managedCloudPlatform.roots[3]"},
+		"hosting-before-services":   {data: edit(services+hosting, hosting+services), key: "managedCloudPlatform.roots[0]"},
+		"deployment-unlisted-cloud": {data: edit(gcpDeployment, strings.Replace(gcpDeployment, "workerPoolCloud: gcp", "workerPoolCloud: other", 1)), key: "managedCloudPlatform.roots[8].workerPoolCloud"},
+		"cluster-without-cloud":     {data: edit(awsCluster, "    - {role: worker-cluster, path: test/terraform/cloud/workers/aws/cluster}\n"), key: "managedCloudPlatform.roots[3].workerPoolCloud"},
+		"credential-federation root without a cloud":         {data: edit(gcpDeployment, gcpDeployment+"    - {role: credential-federation, path: test/terraform/cloud/credential-federation/aws}\n"), key: "managedCloudPlatform.roots[9].runDeploysIntoCloud"},
+		"credential-federation root of an unknown cloud":     {data: edit(gcpDeployment, gcpDeployment+federation("other")), key: "managedCloudPlatform.roots[9].runDeploysIntoCloud"},
+		"two for one cloud":                                  {data: edit(gcpDeployment, gcpDeployment+federation("aws")+"    - {role: credential-federation, runDeploysIntoCloud: aws, path: test/terraform/other}\n"), key: "managedCloudPlatform.roots[10]: "},
+		"runDeploysIntoCloud on a hosting root":              {data: edit(hosting, "    - {role: hosting-deployment, runDeploysIntoCloud: aws, path: test/terraform/cloud/aws}\n"), key: "managedCloudPlatform.roots[1].runDeploysIntoCloud"},
+		"credential-federation root before the worker roots": {data: edit(awsCluster, federation("aws")+awsCluster), key: "managedCloudPlatform.roots[3]: "},
+		"worker root after a credential-federation root":     {data: edit(gcpDeployment, federation("aws")+gcpDeployment), key: "managedCloudPlatform.roots[8]: "},
+		"two-run-sources-roots":                              {data: edit(sources, sources+"    - {role: run-sources, path: test/terraform/other}\n"), key: "managedCloudPlatform.roots[3]"},
+		"run-sources-before-hosting":                         {data: edit(hosting+sources, sources+hosting), key: "managedCloudPlatform.roots[1]"},
+		"missing-run-sources":                                {data: edit(sources, ""), key: "managedCloudPlatform.roots[2]"},
+		"run-sources-with-cloud":                             {data: edit(sources, "    - {role: run-sources, workerPoolCloud: aws, path: test/terraform/hosted-vcs-providers/github-run-sources}\n"), key: "managedCloudPlatform.roots[2].workerPoolCloud"},
+		"hosting-with-cloud":                                 {data: edit(hosting, "    - {role: hosting-deployment, workerPoolCloud: aws, path: test/terraform/cloud/aws}\n"), key: "managedCloudPlatform.roots[1].workerPoolCloud"},
+		"reordered-clouds":                                   {data: edit("[aws, azure, gcp]", "[azure, aws, gcp]"), key: "managedCloudPlatform.workerPoolClouds"},
+		"missing-cloud":                                      {data: edit("[aws, azure, gcp]", "[aws, azure]"), key: "managedCloudPlatform.workerPoolClouds"},
+		"own-cloud-only":                                     {data: edit("[aws, azure, gcp]", "[aws]"), key: "managedCloudPlatform.workerPoolClouds"},
+		"path-leaves-repository":                             {data: edit("path: test/terraform/cloud/aws}", "path: ../infraweave/test/terraform/cloud/aws}"), key: "managedCloudPlatform.roots[1].path"},
+		"path-unclean":                                       {data: edit("path: test/terraform/cloud/aws}", "path: test/terraform/cloud/../cloud/aws}"), key: "managedCloudPlatform.roots[1].path"},
+		"path-absolute":                                      {data: edit("path: test/terraform/cloud/aws}", "path: /test/terraform/cloud/aws}"), key: "managedCloudPlatform.roots[1].path"},
+		"path-backslash":                                     {data: edit("path: test/terraform/cloud/aws}", `path: test\terraform\cloud\aws}`), key: "managedCloudPlatform.roots[1].path"},
+		"unlisted-profile-file":                              {data: environmentFixture, profiles: map[string]string{"other": untagged}, key: "managedCloudPlatform.capabilityProfiles: "},
+		"listed-profile-no-file":                             {data: edit("[cross-cloud-workers]", "[cross-cloud-workers, other]"), key: "managedCloudPlatform.capabilityProfiles[1]"},
+		"listed-profile-not-managed":                         {data: edit("[cross-cloud-workers]", "[cross-cloud-workers, other]"), profiles: map[string]string{"other": localProfile}, key: "aws/other"},
+		"repeated-profile":                                   {data: edit("[cross-cloud-workers]", "[cross-cloud-workers, cross-cloud-workers]"), key: "managedCloudPlatform.capabilityProfiles[1]"},
+		"no-profiles":                                        {data: edit("[cross-cloud-workers]", "[]"), key: "managedCloudPlatform.capabilityProfiles"},
+		"unknown-prerequisite":                               {data: environmentFixture + "    - name: slack-token\n", key: "managedCloudPlatform.prerequisites[1].name"},
+		"repeated-prerequisite":                              {data: environmentFixture + "    - name: github-app\n", key: "managedCloudPlatform.prerequisites[1].name"},
+		"repeated-server-trust":                              {data: environmentFixture + "    - name: server-cloud-trust\n    - name: server-cloud-trust\n", key: "managedCloudPlatform.prerequisites[2].name"},
+		"repeated-launcher-identity":                         {data: environmentFixture + "    - name: launcher-cloud-identity\n    - name: launcher-cloud-identity\n", key: "managedCloudPlatform.prerequisites[2].name"},
+		"missing-github-app":                                 {data: edit("name: github-app", "name: gitlab-token"), key: "managedCloudPlatform.prerequisites: "},
+		"github-app-limited":                                 {data: environmentFixture + "      capabilityProfiles: [cross-cloud-workers]\n", key: "managedCloudPlatform.prerequisites[0].capabilityProfiles"},
+		"prerequisite-unlisted":                              {data: environmentFixture + "    - name: gitlab-token\n      capabilityProfiles: [other]\n", key: "managedCloudPlatform.prerequisites[1].capabilityProfiles[0]"},
+		"prerequisite-profile-twice":                         {data: environmentFixture + "    - name: gitlab-token\n      capabilityProfiles: [cross-cloud-workers, cross-cloud-workers]\n", key: "managedCloudPlatform.prerequisites[1].capabilityProfiles[1]"},
+		"no-managed-cloud-platform":                          {data: "{}\n", key: "aws/cross-cloud-workers"},
+		"two-documents":                                      {data: environmentFixture + "---\nmanagedCloudPlatform: {}\n", key: "more than one document"},
+		"empty":                                              {data: "", key: "empty"},
 	} {
 		if tc.profiles == nil {
 			tc.profiles = map[string]string{}
@@ -230,9 +257,11 @@ func TestUnitEnvironmentRefusesInvalidFiles(t *testing.T) {
 			t.Errorf("%s: %v; want a refusal naming the file and %q", name, err, tc.key)
 		}
 	}
-	admitted := environmentFixture + "    - name: " + capabilityprofile.PrerequisiteServerCloudTrust + "\n      capabilityProfiles: [cross-cloud-workers]\n"
-	if _, err := capabilityprofile.Parse(cloudFS(t, admitted, map[string]string{"cross-cloud-workers": cloudProfile})); err != nil {
-		t.Errorf("server-cloud-trust: %v; want it admitted", err)
+	for _, name := range []string{capabilityprofile.PrerequisiteServerCloudTrust, capabilityprofile.PrerequisiteLauncherCloudIdentity} {
+		admitted := environmentFixture + "    - name: " + name + "\n      capabilityProfiles: [cross-cloud-workers]\n"
+		if _, err := capabilityprofile.Parse(cloudFS(t, admitted, map[string]string{"cross-cloud-workers": cloudProfile})); err != nil {
+			t.Errorf("%s: %v; want it admitted", name, err)
+		}
 	}
 	for name, fsys := range map[string]fstest.MapFS{
 		"local-machine": {

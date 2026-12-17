@@ -71,6 +71,11 @@ type Settings struct {
 	// that mode and the test binary's certified module; RunSuite sets it
 	// from the run's --fips.
 	FIPS bool
+	// RunDeploysIntoClouds are the run-deploys-into clouds whose
+	// credential federation roots a run of cloud-credential-federation
+	// applies; empty is every one its file declares. RunSuite sets it from
+	// the run's --run-deploys-into-cloud.
+	RunDeploysIntoClouds []string
 }
 
 // Resolver resolves the name servers of the hosting environment's DNS zone.
@@ -569,7 +574,7 @@ func (p *Platform) prerequisites(ctx context.Context, hosting string, m *capabil
 		}
 		err := pre.Check(ctx, p.getenv())
 		if run, ok := pre.(RunPrerequisite); ok {
-			err = run.CheckRun(ctx, PrerequisiteRun{Getenv: p.getenv(), HostingEnvironment: hosting, Inputs: read})
+			err = run.CheckRun(ctx, PrerequisiteRun{Getenv: p.getenv(), HostingEnvironment: hosting, Inputs: read, WorkerPoolClouds: m.WorkerPoolClouds})
 		}
 		if err != nil {
 			rv.Prerequisites[name] = err.Error()

@@ -24,13 +24,17 @@ node's zone, machine type and allocatable CPU, memory, ephemeral storage and
 Pods. GKE creates the cluster without a default node pool from 1.36, so
 `kubernetes_version` is 1.36 or later.
 
-The controller and the run Pods hold no Google identity: the controller
-speaks to the Kubernetes API and the infraweave server, and the runs'
-Terraform is provider-free, so the root binds no service account through
-Workload Identity Federation. The GKE metadata server still keeps the node
-service account's token from every Pod. A later workload integration sets
-the chart's `serviceAccount.annotations`, as its
-[README](../../../../../deploy/helm/infraweave-workers/README.md) describes.
+Given `launcher`, from the inputs' `launcherIdentity`, `deployment/`
+annotates the controller's service account with the launchers' service
+account the gcp inputs name, whose Workload Identity Federation for GKE
+grant admits `iw-workers/workers-worker-controller` alone, so the root
+requires the namespace `iw-workers` and the release `workers`; and declares
+the account as each WorkerPool's identity. Its `launcher_identity` output
+is the provider, issuer, subject and AWS principal the coordinator records
+in the manifest's workers entry. Without `launcher` the controller holds no
+Google identity. The run Pods hold none either way:
+the runs' Terraform is provider-free, and the GKE metadata server keeps the
+node service account's token from every Pod.
 
 The cluster and the nodes' instances and disks carry `ownership.labels` and
 `io_infraweave_lab_expires_at`, with the characters Google labels refuse
@@ -117,6 +121,10 @@ refuses inputs that set them:
 The coordinator sets:
 
 - `server`: the platform's public origin, trusted through the system roots.
+- `launcher`: the gcp inputs' `launcherIdentity` (`serviceAccount`,
+  `uniqueId`) and the AWS role it federates to, the aws inputs'
+  `launcherIdentity.hostRoleArns.gcp`, once the inputs complete every worker
+  pool cloud's launcher; otherwise none.
 - Each Managed pool's `account` and `space`: the ID of the account onboarding
   creates, which the controller compares with its management key's account,
   and that account's top space by slug.

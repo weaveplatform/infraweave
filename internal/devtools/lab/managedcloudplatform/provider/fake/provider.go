@@ -73,6 +73,8 @@ type Provider struct {
 	available   int
 	running     int
 	refreshes   int
+	audit       []provider.AuditRecord
+	noAudit     bool
 }
 
 var _ interface {
@@ -156,11 +158,14 @@ func (p *Provider) TerraformName() string { return p.id }
 // Tools are none: the fake runs no command line tool.
 func (p *Provider) Tools() []string { return []string{} }
 
-// IdentifierKeys are the account and an optional location.
+// IdentifierKeys are the account, an optional location and an optional
+// federation project number, which a gcp target's worker audience
+// names, so a fake cloud can stand in for the gcp relying parties.
 func (p *Provider) IdentifierKeys() []provider.Key {
 	return []provider.Key{
 		{Name: AccountKey, Pattern: regexp.MustCompile(`^[a-z0-9][a-z0-9-]{2,39}$`)},
 		{Name: LocationKey, Pattern: regexp.MustCompile(`^[a-z0-9-]{2,30}$`), Optional: true},
+		{Name: provider.GCPFederationProjectNumberKey, Pattern: regexp.MustCompile(`^[0-9]+$`), Optional: true},
 	}
 }
 

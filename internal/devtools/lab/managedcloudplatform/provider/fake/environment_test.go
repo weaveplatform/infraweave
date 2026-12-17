@@ -22,6 +22,7 @@ func TestUnitEnvironmentSwapsEachRoleForItsFixtureRoot(t *testing.T) {
 		capabilityprofile.RootRunSources:           fake.Root(fake.RootRunSources),
 		capabilityprofile.RootWorkerCluster:        fake.Root(fake.RootCluster),
 		capabilityprofile.RootWorkerPoolDeployment: fake.Root(fake.RootPoolDeployment),
+		capabilityprofile.RootCredentialFederation: fake.Root(fake.RootCredentialFederation),
 	}
 	for _, cloud := range capabilityprofile.WorkerPoolClouds {
 		committed, err := c.Environment(cloud)
@@ -44,8 +45,8 @@ func TestUnitEnvironmentSwapsEachRoleForItsFixtureRoot(t *testing.T) {
 			if !swaps {
 				path = m.Roots[i].Path
 			}
-			if r.Role != m.Roots[i].Role || r.WorkerPoolCloud != m.Roots[i].WorkerPoolCloud || r.Path != path {
-				t.Errorf("%s: root %d = %+v; want role %s of %q at %s", cloud, i, r, m.Roots[i].Role, m.Roots[i].WorkerPoolCloud, path)
+			if r.Role != m.Roots[i].Role || r.Cloud() != m.Roots[i].Cloud() || r.Path != path {
+				t.Errorf("%s: root %d = %+v; want role %s of %q at %s", cloud, i, r, m.Roots[i].Role, m.Roots[i].Cloud(), path)
 			}
 		}
 		if services, ok := got.Root(capabilityprofile.RootRunnerServices, ""); !ok || services.Path != "test/terraform/local-docker-services" {

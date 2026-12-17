@@ -67,6 +67,7 @@ func (l *preflightPlatform) withServerInputs(t *testing.T, cloud, drop string) {
 
 func TestUnitServerCloudTrustPreflightNamesTheMissingInput(t *testing.T) {
 	l := newLab(t)
+	l.withoutIdentities(t)
 	l.env.ManagedCloudPlatform.Prerequisites = append(l.env.ManagedCloudPlatform.Prerequisites,
 		capabilityprofile.Prerequisite{Name: capabilityprofile.PrerequisiteServerCloudTrust, CapabilityProfiles: []string{"cross-cloud-workers"}})
 	l.platform.Prerequisites[capabilityprofile.PrerequisiteServerCloudTrust] = managedcloudplatform.Registered()[capabilityprofile.PrerequisiteServerCloudTrust]

@@ -66,10 +66,25 @@ fallbackParallelJobPartition: core
 # process target gives, such as the account's default integration in its top
 # space. Each @vcs-provider-integration scenario carries one of the two.
 # @worker-pool-cloud: names the worker pool clouds a @cross-cloud-workers
-# scenario attaches pools on, which --worker-pool-cloud selects.
+# scenario attaches pools on, which --worker-pool-cloud selects, or the
+# cloud of the pool a @cloud-credential-federation scenario's run is placed
+# on. @cloud-credential-federation selects the credential federation
+# scenarios, which their @run-credentials tag places in run-credentials on
+# the local machine, and @credential-issuing-path: and
+# @run-deploys-into-cloud: name each one's other two dimensions, which
+# --credential-issuing-path and --run-deploys-into-cloud select.
 nonPlacingTags:
-  prefixes: ["@op:", "@case:", "@provider:", "@version-control-provider:", "@target:", "@worker-pool-cloud:"]
+  prefixes:
+    - "@op:"
+    - "@case:"
+    - "@provider:"
+    - "@version-control-provider:"
+    - "@target:"
+    - "@worker-pool-cloud:"
+    - "@credential-issuing-path:"
+    - "@run-deploys-into-cloud:"
   tags:
+    - "@cloud-credential-federation"
     - "@policy-workflows"
     - "@policy-sampling"
     - "@policy-evidence"

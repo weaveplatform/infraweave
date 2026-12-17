@@ -222,6 +222,23 @@ variable "coverage" {
   default     = false
 }
 
+variable "launcher" {
+  description = "Supplied by the lab coordinator from the inputs file: the launcher role the aws inputs name, which the launchers run as, and the account's web identity issuer, which the pools declare. Null deploys launchers with no cloud identity."
+  type = object({
+    role_arn            = string
+    web_identity_issuer = string
+  })
+  default = null
+
+  validation {
+    condition = var.launcher == null ? true : (
+      can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$", var.launcher.role_arn)) &&
+      can(regex("^https://[^/?#@ ]+$", var.launcher.web_identity_issuer))
+    )
+    error_message = "launcher.role_arn must be an IAM role ARN and launcher.web_identity_issuer an HTTPS origin."
+  }
+}
+
 variable "fips140" {
   description = "The worker controllers' FIPS 140-3 mode: on or only sets the chart's controller.fips140, and off leaves the chart's default of on. infraweave-lab sets only on a --fips run."
   type        = string

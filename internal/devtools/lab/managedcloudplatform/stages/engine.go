@@ -85,6 +85,8 @@ func (s Stage) Output() string {
 		return "cluster"
 	case capabilityprofile.RootWorkerPoolDeployment:
 		return "hosting"
+	case capabilityprofile.RootCredentialFederation:
+		return "relying_parties"
 	}
 	return ""
 }

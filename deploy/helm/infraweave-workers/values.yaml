@@ -36,6 +36,10 @@ controller:
   # binaries and each slot's workspace staging; it is no reservation.
   cacheSizeLimit: 12Gi
   nodeSelector: {}
+  # podLabels are added to the controller Pod's labels, such as
+  # azure.workload.identity/use for AKS's workload identity webhook; the
+  # chart's own app.kubernetes.io and helm.sh labels cannot be replaced.
+  podLabels: {}
   tolerations: []
   # fips140 is the GODEBUG fips140 mode: "on", the default of a release
   # build, or "only", which refuses every non-approved algorithm.

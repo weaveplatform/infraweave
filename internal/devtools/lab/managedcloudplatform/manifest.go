@@ -1,6 +1,7 @@
 package managedcloudplatform
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,17 +25,55 @@ var ErrManifest = errors.New("the deployment manifest")
 // HostingRecord is what a cloud's journal keeps of its worker pool
 // deployment's hosting output: the namespace the workers run in and the
 // resource name of each pool and their capacity together, which the
-// manifest's workers entry names.
+// manifest's workers entry names, and the identity every pool declares,
+// from the launcher_identity output, when the run gave its launchers one.
 type HostingRecord struct {
-	Namespace    string   `json:"namespace"`
-	NamespaceUID string   `json:"namespaceUid"`
-	Pools        []string `json:"pools"`
-	Capacity     int      `json:"capacity"`
+	Namespace    string                     `json:"namespace"`
+	NamespaceUID string                     `json:"namespaceUid"`
+	Pools        []string                   `json:"pools"`
+	Capacity     int                        `json:"capacity"`
+	Identity     *deployment.WorkerIdentity `json:"identity,omitempty"`
+}
+
+// launcherProviders are the WorkerPool identity provider of each worker
+// pool cloud's launchers.
+var launcherProviders = map[string]string{
+	"aws": "AWS_IAM_ROLE", "azure": "AZURE_MANAGED_IDENTITY", "gcp": "GCP_SERVICE_ACCOUNT",
+}
+
+// launcherIdentity decodes a launcher_identity output: null when declared
+// is false, as a deployment without a launcher variable prints, and
+// otherwise exactly provider, issuer, subject and aws_principal_arn, the
+// provider cloud's launchers declare.
+func launcherIdentity(raw json.RawMessage, cloud string, declared bool) (*deployment.WorkerIdentity, error) {
+	if string(bytes.TrimSpace(raw)) == "null" {
+		if declared {
+			return nil, fmt.Errorf("%w: the %s worker pool deployment was given a launcher identity and printed none", ErrWorkers, cloud)
+		}
+		return nil, nil //nolint:nilnil // a deployment without a launcher identity records none
+	}
+	if !declared {
+		return nil, fmt.Errorf("%w: the %s worker pool deployment printed a launcher identity it was not given", ErrWorkers, cloud)
+	}
+	fields, err := exactKeys(raw, "the "+cloud+" launcher_identity output", "provider", "issuer", "subject", "aws_principal_arn")
+	if err != nil {
+		return nil, err
+	}
+	var id deployment.WorkerIdentity
+	for name, into := range map[string]*string{"provider": &id.Provider, "issuer": &id.Issuer, "subject": &id.Subject, "aws_principal_arn": &id.AWSPrincipalARN} {
+		if err := json.Unmarshal(fields[name], into); err != nil || *into == "" {
+			return nil, fmt.Errorf("%w: the %s launcher_identity output's %s is not a string", ErrWorkers, cloud, name)
+		}
+	}
+	if id.Provider != launcherProviders[cloud] {
+		return nil, fmt.Errorf("%w: the %s launcher_identity output's provider is not %s's", ErrWorkers, cloud, cloud)
+	}
+	return &id, nil
 }
 
 // hostingRecord is the part of a checked hosting output the journal
-// keeps.
-func hostingRecord(raw json.RawMessage) (json.RawMessage, error) {
+// keeps, with the identity of the deployment's launcher_identity output.
+func hostingRecord(raw, identity json.RawMessage, cloud string, declared bool) (json.RawMessage, error) {
 	var h hostingOutput
 	var n hostingNamespace
 	var pools []hostingPool
@@ -52,6 +91,11 @@ func hostingRecord(raw json.RawMessage) (json.RawMessage, error) {
 		record.Pools = append(record.Pools, p.ResourceName)
 		record.Capacity += p.Capacity
 	}
+	declaredIdentity, err := launcherIdentity(identity, cloud, declared)
+	if err != nil {
+		return nil, err
+	}
+	record.Identity = declaredIdentity
 	out, err := json.Marshal(record)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrWorkers, err)
@@ -133,7 +177,11 @@ func (p *Platform) Attach(_ context.Context, r testinfrastructure.Run, j journal
 		m.Workers = append(m.Workers, deployment.WorkerHosting{
 			Provider: cloud, Owner: j.Owner, CapabilityProfile: m.CapabilityProfile, ClusterID: cluster.ID,
 			Namespace: hosting.Namespace, NamespaceUID: hosting.NamespaceUID, Pools: hosting.Pools, Capacity: hosting.Capacity, Kubeconfig: kubeconfig,
+			Identity: hosting.Identity,
 		})
+	}
+	if m.RelyingParties, m.Federation, err = journalledFederation(j, slices.Sorted(maps.Keys(j.Clouds))); err != nil {
+		return deployment.Manifest{}, err
 	}
 	if err := verifyManifest(m, j); err != nil {
 		return deployment.Manifest{}, err

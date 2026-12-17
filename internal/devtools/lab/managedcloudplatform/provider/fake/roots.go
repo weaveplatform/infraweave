@@ -22,6 +22,9 @@ const (
 	RootCluster        = "cluster"
 	RootPoolDeployment = "pool-deployment"
 	RootRunSources     = "run-sources"
+	// RootCredentialFederation stands in for a run-deploys-into cloud's
+	// relying-party root.
+	RootCredentialFederation = "credential-federation" //nolint:gosec // G101 reads the root kind's name as a credential
 )
 
 // errNoRoot is returned for a root kind no fixture root has.
@@ -32,7 +35,7 @@ var errNoRoot = errors.New("no fixture root of the kind")
 var errNoOrganization = errors.New("No value for required variable: organization") //nolint:staticcheck,revive // Terraform's message
 
 // RootKinds are the fixture root kinds.
-var RootKinds = []string{RootHosting, RootCluster, RootPoolDeployment, RootRunSources}
+var RootKinds = []string{RootHosting, RootCluster, RootPoolDeployment, RootRunSources, RootCredentialFederation}
 
 // Root is the fixture root of kind, relative to the repository.
 func Root(kind string) string { return path.Join(RootsDirectory, kind) }
@@ -46,6 +49,10 @@ var required = map[string][]string{
 	// The organization and the token come from TF_VAR_organization and
 	// TF_VAR_token, never the variables file.
 	RootRunSources: {"ownership"},
+	// The credential federation root takes the cloud it records in from
+	// its target_cloud, which the fake provider's RelyingPartyVariables
+	// names.
+	RootCredentialFederation: {"ownership", "issuer", "audience", "space_id", RelyingPartyVariable},
 }
 
 // variables are what a stage's variables file holds, as the fixture roots
@@ -82,8 +89,13 @@ type variables struct {
 		BootstrapImage  string          `json:"bootstrap_image"`  //nolint:tagliatelle // the roots' variable
 		RunnerImages    json.RawMessage `json:"runner_images"`    //nolint:tagliatelle // the roots' variable
 	} `json:"artifacts"`
-	ReportedOwner string `json:"reported_owner"` //nolint:tagliatelle // the roots' variable
-	Fail          bool   `json:"fail"`
+	ReportedOwner string            `json:"reported_owner"` //nolint:tagliatelle // the roots' variable
+	Launcher      map[string]string `json:"launcher"`
+	Issuer        string            `json:"issuer"`
+	Audience      string            `json:"audience"`
+	SpaceID       string            `json:"space_id"`     //nolint:tagliatelle // the roots' variable
+	TargetCloud   string            `json:"target_cloud"` //nolint:tagliatelle // the roots' variable
+	Fail          bool              `json:"fail"`
 	// Organization is the run-sources root's, which TF_VAR_organization
 	// sets, never the variables file.
 	Organization string `json:"-"`
@@ -142,6 +154,8 @@ func apply(kind string, v variables) (applied, error) {
 		return applyPoolDeployment(v), nil
 	case RootRunSources:
 		return applyRunSources(v)
+	case RootCredentialFederation:
+		return applyCredentialFederation(v), nil
 	}
 	return applied{}, fmt.Errorf("%w: %q", errNoRoot, kind)
 }
@@ -205,6 +219,7 @@ func applyPoolDeployment(v variables) applied {
 			"resources": map[string]any{"controller": map[string]any{}},
 			"inventory": inventory(r, owner, "setup"),
 		},
+		"launcher_identity": launcherIdentity(v.Launcher),
 	}}
 }
 
@@ -233,4 +248,22 @@ func parseVariables(kind string, raw []byte) (variables, []string, error) {
 		}
 	}
 	return v, slices.Clip(missing), nil
+}
+
+// launcherIdentity is the launcher_identity output the pool deployment
+// fixture root prints for its launcher variable: nil without one, and
+// otherwise the identity of the worker pool cloud whose shape it has.
+func launcherIdentity(l map[string]string) any {
+	switch {
+	case l == nil:
+		return nil
+	case l["web_identity_issuer"] != "":
+		return map[string]any{"provider": "AWS_IAM_ROLE", "issuer": l["web_identity_issuer"], "subject": l["role_arn"], "aws_principal_arn": l["role_arn"]}
+	case l["identity_id"] != "":
+		return map[string]any{
+			"provider": "AZURE_MANAGED_IDENTITY", "issuer": "https://login.microsoftonline.com/fake/v2.0",
+			"subject": l["principal_id"], "aws_principal_arn": l["aws_role_arn"],
+		}
+	}
+	return map[string]any{"provider": "GCP_SERVICE_ACCOUNT", "issuer": "https://accounts.google.com", "subject": l["unique_id"], "aws_principal_arn": l["aws_role_arn"]}
 }

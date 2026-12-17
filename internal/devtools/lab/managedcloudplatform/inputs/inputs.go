@@ -54,7 +54,7 @@ var (
 	// deployment's origin, and what changes with each commit or publish,
 	// so a fixed inputs file never pins it, and coverage, which only a
 	// coverage run sets, with the -cover worker image.
-	deploymentReserved = []string{"ownership", "cloud", "cluster_stage", "server", "module_revision", "artifacts", "coverage"}
+	deploymentReserved = []string{"ownership", "cloud", "cluster_stage", "server", "module_revision", "artifacts", "coverage", "launcher"}
 	// managedPoolReserved are a Managed pool's fields onboarding supplies:
 	// the account the controller compares with its management key's, and
 	// the run space the pool serves.
@@ -105,6 +105,9 @@ type Cloud struct {
 	// serverTrust keys, empty where the file has none.
 	ServerIdentity ServerIdentity
 	ServerTrust    ServerTrust
+	// LauncherIdentity is the cloud's launcherIdentity key, empty where
+	// the file has none.
+	LauncherIdentity LauncherIdentity
 	// SHA256 is the hexadecimal digest of the file's bytes.
 	SHA256 string
 
@@ -207,7 +210,7 @@ func Parse(raw []byte, cloud string, hosting bool, keys []provider.Key) (Cloud, 
 	if err := provider.CheckIdentifiers(keys, c.Identifiers); err != nil {
 		return Cloud{}, fmt.Errorf("%w: %s: cloud: %w", ErrInputs, where, err)
 	}
-	if err := c.server(top, where); err != nil {
+	if err := c.identities(top, where); err != nil {
 		return Cloud{}, err
 	}
 	var err error
@@ -279,7 +282,7 @@ func topKeys(top map[string]json.RawMessage, hosting bool, where string) error {
 	}
 	for _, k := range slices.Sorted(maps.Keys(top)) {
 		switch {
-		case slices.Contains(required, k), k == keySetup, k == keyServerIdentity, k == keyServerTrust:
+		case slices.Contains(required, k), k == keySetup, k == keyServerIdentity, k == keyServerTrust, k == keyLauncherIdentity:
 		case k == keyHosting:
 			problems = append(problems, "hosting is only for the cloud that hosts the deployment")
 		default:
@@ -287,8 +290,11 @@ func topKeys(top map[string]json.RawMessage, hosting bool, where string) error {
 		}
 	}
 	if len(problems) > 0 {
-		return invalid(where, "it must have exactly cloud, cluster and deployment, optionally setup, serverIdentity and serverTrust, and hosting on the hosting cloud alone: "+
-			strings.Join(problems, "; "))
+		return invalid(
+			where,
+			"it must have exactly cloud, cluster and deployment, optionally setup, serverIdentity, serverTrust and launcherIdentity, and hosting on the hosting cloud alone: "+
+				strings.Join(problems, "; "),
+		)
 	}
 	return nil
 }

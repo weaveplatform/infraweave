@@ -94,7 +94,12 @@ func newManifestFixture(t *testing.T) *manifestFixture {
 		ids := map[string]string{fake.AccountKey: "fake-" + cloud}
 		f.clouds[cloud] = &fake.Cloud{Directory: t.TempDir()}
 		cluster, _ := json.Marshal(clusterRecord{ID: fake.New(cloud, nil).ClusterID(ids, name), Name: name})
-		hosting, _ := json.Marshal(HostingRecord{Namespace: "iw-workers", NamespaceUID: "uid-" + cloud, Pools: []string{"stable"}, Capacity: 1})
+		hosting, _ := json.Marshal(
+			HostingRecord{Namespace: "iw-workers", NamespaceUID: "uid-" + cloud, Pools: []string{"stable"}, Capacity: 1, Identity: &deployment.WorkerIdentity{
+				Provider: launcherProviders[cloud], Issuer: "https://issuer.example", Subject: "launcher-" + cloud,
+				AWSPrincipalARN: "arn:aws:iam::123456789012:role/" + cloud + "-launcher",
+			}},
+		)
 		entry := &journal.Cloud{Identifiers: ids, Cluster: cluster, Hosting: hosting}
 		if cloud == "aws" {
 			entry.Platform, entry.Onboarding, entry.Sources = platform, record, sources
@@ -348,7 +353,12 @@ func TestUnitAttachRefusesAJournalThatRecordsLessThanTheManifestNeeds(t *testing
 }
 
 func TestUnitHostingRecordKeepsTheNamespacePoolNamesAndCapacity(t *testing.T) {
-	raw, err := hostingRecord(json.RawMessage(`{"namespace":{"name":"iw-workers","uid":"u1"},"pools":[{"resource_name":"a","capacity":1},{"resource_name":"b","capacity":2}]}`))
+	raw, err := hostingRecord(
+		json.RawMessage(`{"namespace":{"name":"iw-workers","uid":"u1"},"pools":[{"resource_name":"a","capacity":1},{"resource_name":"b","capacity":2}]}`),
+		json.RawMessage("null"),
+		"aws",
+		false,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +371,7 @@ func TestUnitHostingRecordKeepsTheNamespacePoolNamesAndCapacity(t *testing.T) {
 		t.Errorf("%s %v", raw, err)
 	}
 	for _, bad := range []string{`[]`, `{"namespace":[]}`, `{"namespace":{},"pools":{}}`} {
-		if _, err := hostingRecord(json.RawMessage(bad)); !errors.Is(err, ErrWorkers) {
+		if _, err := hostingRecord(json.RawMessage(bad), json.RawMessage("null"), "aws", false); !errors.Is(err, ErrWorkers) {
 			t.Errorf("%s: %v", bad, err)
 		}
 	}
