@@ -241,8 +241,9 @@ var quotedCodeForms = []quotedCode{
 	// creates; a new name would replace the group and what it holds.
 	{form: regexp.MustCompile(`infraweave-workers-lab-rg`), rules: []string{"retired-lab"}},
 	// The Docker labels and cloud tags internal/devtools/lab/journal/journal.go
-	// names, which the runs write and the reapers read.
-	{form: regexp.MustCompile(`io\.infraweave\.lab\.[a-z-]+`), rules: []string{"retired-lab"}},
+	// names, which the runs write and the reapers read; io.infraweave.lab.*
+	// is all of them.
+	{form: regexp.MustCompile(`io\.infraweave\.lab\.[a-z*-]+`), rules: []string{"retired-lab"}},
 	// The run directory internal/devtools/lab/run.go writes; a run creates
 	// it, so the existing-path allowance cannot see it.
 	{form: regexp.MustCompile(`test/acceptance/out/lab\b`), rules: []string{"retired-lab"}},

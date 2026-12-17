@@ -284,13 +284,13 @@ func TestUnitVocabularyPendingListIsSorted(t *testing.T) {
 // quotedCodeExamples is a text each quoted-code form matches whole, keyed by
 // the form's source; every form of quotedCodeForms has one.
 var quotedCodeExamples = map[string]string{
-	`Google 8\.8\.8\.8`:            "Google 8.8.8.8",
-	`\$\(LAB\)`:                    "$(LAB)",
-	`\bLab\.[A-Z]\w*`:              "Lab.Run",
-	`\biw-lab-[\w*.-]*`:            "iw-lab-0123-state",
-	`infraweave-workers-lab-rg`:    "infraweave-workers-lab-rg",
-	`io\.infraweave\.lab\.[a-z-]+`: "io.infraweave.lab.owner",
-	`test/acceptance/out/lab\b`:    "test/acceptance/out/lab",
+	`Google 8\.8\.8\.8`:             "Google 8.8.8.8",
+	`\$\(LAB\)`:                     "$(LAB)",
+	`\bLab\.[A-Z]\w*`:               "Lab.Run",
+	`\biw-lab-[\w*.-]*`:             "iw-lab-0123-state",
+	`infraweave-workers-lab-rg`:     "infraweave-workers-lab-rg",
+	`io\.infraweave\.lab\.[a-z*-]+`: "io.infraweave.lab.*",
+	`test/acceptance/out/lab\b`:     "test/acceptance/out/lab",
 }
 
 // TestUnitVocabularyQuotedCodeFormsMustStillMatch checks that a form allows
@@ -508,7 +508,7 @@ func TestUnitVocabularyReadsDiagramLabelsAsTheyRender(t *testing.T) {
 		`docs/diagrams/test/broken.drawio:1: vocabulary: the labels cannot be read: XML syntax error on line 2: unexpected EOF`,
 		`docs/diagrams/test/compressed.drawio:1: vocabulary: the labels cannot be read: page "Page-1" is compressed; save it uncompressed`,
 	}
-	if got := vocabularyFindings(t, repo, nil); !slices.Equal(got, want) {
+	if got := vocabularyFindings(t, repo, nil, nil); !slices.Equal(got, want) {
 		t.Errorf("findings:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
