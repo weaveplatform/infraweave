@@ -116,8 +116,9 @@ type client struct {
 	passwords         map[string]PasswordCredential
 }
 
-// issued is whom a token was issued to: the client and its tenant.
-type issued struct{ client, tenant string }
+// issued is whom a token was issued to: the client, its tenant and the
+// scope the token request asked for.
+type issued struct{ client, tenant, scope string }
 
 // Fake is Entra's token endpoint and Graph's application routes.
 type Fake struct {
@@ -134,6 +135,7 @@ type Fake struct {
 	secrets        map[string]string
 	appCredentials map[string][]FederatedCredential
 	consents       map[string]map[string]string
+	blobs          map[string]blob
 	unreplied      map[string]int
 	replicas       int
 	next           Fault
@@ -159,6 +161,7 @@ func New() *Fake {
 		apps: map[string]*Application{}, unreplied: map[string]int{}, retryAfter: 1,
 		secrets: map[string]string{}, appCredentials: map[string][]FederatedCredential{},
 		consents: map[string]map[string]string{},
+		blobs:    map[string]blob{},
 		verifier: federationtest.NewVerifier(),
 	}
 	f.idle = sync.NewCond(&f.mu)
@@ -178,6 +181,7 @@ func New() *Fake {
 		r.Delete("/{id}/federatedIdentityCredentials/{name}", f.deleteCredential)
 	})
 	r.Get("/v1.0/servicePrincipals", f.servicePrincipals)
+	f.storageRoutes(r)
 	f.router = r
 	return f
 }
@@ -387,7 +391,7 @@ func (f *Fake) token(w http.ResponseWriter, r *http.Request) {
 	}
 	tok := "eyJ0eXAiOiJKV1QifQ." + random(24)
 	f.mu.Lock()
-	f.tokens[tok] = issued{client: id, tenant: c.Tenant}
+	f.tokens[tok] = issued{client: id, tenant: c.Tenant, scope: c.Scope}
 	f.mu.Unlock()
 	c.Client, c.Status = id, http.StatusOK
 	writeJSON(w, http.StatusOK, map[string]any{

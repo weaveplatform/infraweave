@@ -36,12 +36,16 @@ var errStandInFailure = errors.New("the stand-in capability profile fails")
 // standInTests stands in for a capability profile's go test in the
 // whole-run control: go test fails for the capability profile failing
 // names and otherwise writes standInReport where the run reads its
-// cucumber report; go list answers a version; go tool, which merges a
+// cucumber report and, for the FederationProfile, whose environment names
+// its evidence directory, the admissions the gherkin feature scenarios of
+// the feature file federation record against its manifest's relying
+// parties; go list answers a version; go tool, which merges a
 // coverage run's coverage, runs the go on PATH; every other command goes
 // to next.
 type standInTests struct {
-	failing string
-	next    command.Runner
+	failing    string
+	federation string
+	next       command.Runner
 }
 
 func (s standInTests) Start(spec command.Spec) (command.Process, error) {
@@ -62,16 +66,24 @@ func (s standInTests) Start(spec command.Spec) (command.Process, error) {
 	case len(spec.Args) == 0 || spec.Args[0] != "test":
 		return nil, fmt.Errorf("%w: the stand-in go answers no %v", errStandIn, spec.Args)
 	}
-	cucumber := ""
+	cucumber, admissions := "", ""
 	for _, kv := range spec.Env {
 		if v, ok := strings.CutPrefix(kv, acceptancerun.EnvCucumber+"="); ok {
 			cucumber = v
+		}
+		if v, ok := strings.CutPrefix(kv, EnvFederationEvidence+"="); ok {
+			admissions = v
 		}
 	}
 	// The cucumber report is <run>/profiles/<name>/evidence/cucumber.json.
 	if filepath.Base(filepath.Dir(filepath.Dir(cucumber))) == s.failing {
 		write("--- FAIL: " + errStandInFailure.Error() + "\n")
 		return exitedProcess{code: 1}, nil
+	}
+	if admissions != "" && s.federation != "" {
+		if err := s.admit(admissions); err != nil {
+			return nil, err
+		}
 	}
 	if err := evidence.WritePrivate(cucumber, []byte(standInReport)); err != nil {
 		return nil, fmt.Errorf("%w: %w", errStandIn, err)
@@ -131,7 +143,16 @@ func (e *environmentControls) wholeRun(ctx context.Context) error {
 	if next == nil {
 		next = command.Exec{}
 	}
-	l := acceptancerun.Lab{Commands: standInTests{failing: first, next: next}, Go: standInGo, Git: p.git(), Progress: e.Progress}
+	// The fake clouds keep no audit record of a proven combination, so the
+	// run reads their audit logs once.
+	p.AuditBound = time.Nanosecond
+	federation, err := e.federationFeature()
+	if err != nil {
+		return err
+	}
+	l := acceptancerun.Lab{
+		Commands: standInTests{failing: first, federation: federation, next: next}, Go: standInGo, Git: p.git(), Progress: e.Progress,
+	}
 	r, err := p.RunSuite(ctx, l, acceptancerun.Options{Suite: e.suite, Root: e.Root, Directory: inv.run.Directory})
 	inv.cleaned = r.Cleanup != nil
 	if !errors.Is(err, acceptancerun.ErrFailed) || r.Passed {
@@ -241,23 +262,56 @@ func holdsCoverage(dir string) bool {
 	return meta && counters
 }
 
+// federationFeature is the FederationProfile's feature file, whose
+// gherkin feature scenarios the stand-in go test records the admissions
+// of; empty when the environment does not list the profile.
+func (e *environmentControls) federationFeature() (string, error) {
+	if !slices.Contains(e.env.ManagedCloudPlatform.CapabilityProfiles, FederationProfile) {
+		return "", nil
+	}
+	d, err := e.catalog.Definition(e.name, FederationProfile)
+	if err != nil {
+		return "", err //nolint:wrapcheck // the catalogue names the capability profile
+	}
+	return filepath.Join(e.Root, "test", "acceptance", filepath.FromSlash(d.GherkinFeaturePath)), nil
+}
+
 // unprovenRecorded requires the FederationProfile of the whole run in run
 // to have read a manifest with relying parties of every run-deploys-into
-// cloud, and to have failed naming exactly controlsUnproven, each missing
-// in its combinations.json. The stand-in go test records no admission, so
-// controlsUnproven is the profile's full grid; it empties once the
-// stand-in records a granted and a refused admission of each combination
-// against the fixture relying parties' value hashes.
+// cloud, and to have recorded in its combinations.json each combination
+// its feature holds a granted and a refused gherkin feature scenario of
+// as proven, from the admissions the stand-in go test recorded against
+// the fixture relying parties' value hashes, and every other as missing,
+// the controlsUnproven it failed naming exactly.
 func (e *environmentControls) unprovenRecorded(run string) error {
 	d, err := e.catalog.Definition(e.name, FederationProfile)
 	if err != nil {
 		return err //nolint:wrapcheck // the catalogue names the capability profile
 	}
-	var controlsUnproven []CombinationRecord
+	feature, err := e.federationFeature()
+	if err != nil {
+		return err
+	}
+	scenarios, err := federationScenarios(feature)
+	if err != nil {
+		return err
+	}
+	var want, controlsUnproven []CombinationRecord
 	for _, c := range d.Combinations(nil) {
 		r := record(c)
+		granted := slices.ContainsFunc(scenarios, func(s featureScenario) bool {
+			return s.combination == r && s.expect == deployment.ExpectGranted
+		})
+		refused := slices.ContainsFunc(scenarios, func(s featureScenario) bool {
+			return s.combination == r && s.expect == deployment.ExpectRefused
+		})
 		r.Outcome = OutcomeMissing
-		controlsUnproven = append(controlsUnproven, r)
+		if granted && refused {
+			r.Outcome = OutcomeProven
+		} else {
+			controlsUnproven = append(controlsUnproven, r)
+		}
+		want = append(want, r)
 	}
 	directory := filepath.Join(run, ProfilesDirectory, FederationProfile)
 	m, err := deployment.Read(filepath.Join(directory, acceptancerun.ManifestFile))
@@ -273,14 +327,14 @@ func (e *environmentControls) unprovenRecorded(run string) error {
 	if err := journal.ReadJSON(filepath.Join(directory, CombinationsFile), &got); err != nil {
 		return err //nolint:wrapcheck // journal names the file
 	}
-	if !slices.Equal(got, controlsUnproven) {
-		return fmt.Errorf("%w: %s's %s lists %v, not %v", errUnmet, FederationProfile, CombinationsFile, got, controlsUnproven)
+	if !slices.Equal(got, want) {
+		return fmt.Errorf("%w: %s's %s lists %v, not %v", errUnmet, FederationProfile, CombinationsFile, got, want)
 	}
 	var res journal.Result
 	if err := journal.ReadJSON(filepath.Join(directory, journal.ResultFile), &res); err != nil {
 		return err //nolint:wrapcheck // journal names the file
 	}
-	missing := fmt.Sprintf("%d of %d are missing", len(controlsUnproven), len(controlsUnproven))
+	missing := fmt.Sprintf("%d of %d are missing", len(controlsUnproven), len(want))
 	if !strings.Contains(res.Error, ErrCombinationsMissing.Error()) || !strings.Contains(res.Error, missing) {
 		return fmt.Errorf("%w: %s failed by %q, not by its %s", errUnmet, FederationProfile, res.Error, missing)
 	}
@@ -288,6 +342,24 @@ func (e *environmentControls) unprovenRecorded(run string) error {
 		if !strings.Contains(res.Error, r.String()) {
 			return fmt.Errorf("%w: %s failed without naming %s", errUnmet, FederationProfile, r)
 		}
+	}
+	return nil
+}
+
+// admit writes the admissions the federation feature's gherkin feature
+// scenarios record against the relying parties of the manifest in
+// directory to its admissions.json.
+func (s standInTests) admit(directory string) error {
+	m, err := deployment.Read(filepath.Join(directory, acceptancerun.ManifestFile))
+	if err != nil {
+		return fmt.Errorf("%w: %w", errStandIn, err)
+	}
+	admissions, err := standInAdmissions(s.federation, m.RelyingParties)
+	if err != nil {
+		return err
+	}
+	if err := journal.WriteJSON(filepath.Join(directory, AdmissionsFile), admissions); err != nil {
+		return fmt.Errorf("%w: %w", errStandIn, err)
 	}
 	return nil
 }

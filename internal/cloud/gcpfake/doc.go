@@ -1,5 +1,5 @@
-// Package gcpfake is Google's Security Token Service, IAM Credentials and
-// IAM's service accounts for tests: Fake holds workload identity pool providers, each with the
+// Package gcpfake is Google's Security Token Service, IAM Credentials,
+// IAM's service accounts and Cloud Storage's object reads for tests: Fake holds workload identity pool providers, each with the
 // OIDC issuer and allowed audiences it trusts, an attribute mapping and an
 // attribute condition in CEL, and service accounts with the IAM policy
 // whose roles/iam.workloadIdentityUser bindings name the federated
@@ -25,7 +25,11 @@
 // token impersonation issued for that account; it alone creates, reads
 // and deletes accounts, and generateAccessToken issues it a token for any
 // account the fake's IAM created, recording the scopes, the lifetime and
-// the token.
+// the token. AddObject registers a Cloud Storage object whose bucket only
+// the IAM members it names read: a service account by the access tokens
+// impersonation issued it, or a federated principal by its subject, an
+// attribute or its pool, so a run proves which principal it holds by the
+// content it read.
 //
 // # Input and output
 //
@@ -43,7 +47,11 @@
 // /v1/projects/{project}/serviceAccounts/{email}, answering 404 NOT_FOUND
 // for an account it does not hold; each answers 401 UNAUTHENTICATED for a
 // bearer that is not the installation's and 403 PERMISSION_DENIED for
-// another project. Created lists the accounts it holds. Issuers are
+// another project. It serves GET /storage/v1/b/{bucket}/o/{object},
+// answering an object's content with alt=media and its metadata
+// without, 401 UNAUTHENTICATED for a bearer it did not issue, 404
+// NOT_FOUND for an object it does not hold and 403 PERMISSION_DENIED for
+// a bearer no member names. Created lists the accounts it holds. Issuers are
 // discovered through SetIssuerClient's client, and SetClock moves the
 // time tokens expire against.
 //

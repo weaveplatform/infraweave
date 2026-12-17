@@ -3,6 +3,7 @@ package fake
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 )
 
 // KindRelyingParties is the record the credential federation fixture
@@ -16,12 +17,32 @@ type relyingParty struct {
 	name, path, pool, expect string
 }
 
-// relyingParties are the fixture root's relying parties, as the real
-// roots name them: a granting and a refusing one for each credential
-// issuing path, and a granting worker one for each worker pool cloud.
+// tokenParties are each cloud's relying parties of the
+// infraweave-issued-oidc-token path, as its real root names them: on gcp
+// one granting party reads as an impersonated service account and one
+// with the federated token itself, and azure's refusing one trusts
+// another stack where the others' trust another space. A cloud with no
+// root of its own takes aws's.
+var tokenParties = map[string][]relyingParty{
+	"aws": {
+		{"token", "infraweave-issued-oidc-token", "", "granted"},
+		{"token-other-space", "infraweave-issued-oidc-token", "", "refused"},
+	},
+	"azure": {
+		{"token", "infraweave-issued-oidc-token", "", "granted"},
+		{"token-other-stack", "infraweave-issued-oidc-token", "", "refused"},
+	},
+	"gcp": {
+		{"token-impersonated", "infraweave-issued-oidc-token", "", "granted"},
+		{"token-direct", "infraweave-issued-oidc-token", "", "granted"},
+		{"token-other-space", "infraweave-issued-oidc-token", "", "refused"},
+	},
+}
+
+// relyingParties are the fixture root's relying parties of the assumed-role
+// paths: a granting and a refusing one for the server-assumed path, and
+// a refusing worker one and a granting one for each worker pool cloud.
 var relyingParties = []relyingParty{
-	{"token", "infraweave-issued-oidc-token", "", "granted"},
-	{"token-other-space", "infraweave-issued-oidc-token", "", "refused"},
 	{"server", "server-assumed-cloud-role", "", "granted"},
 	{"server-other-stack", "server-assumed-cloud-role", "", "refused"},
 	{"worker-untrusted", "worker-assumed-cloud-role", "", "refused"},
@@ -54,10 +75,15 @@ func ValueSHA256(owner, cloud, name string) string {
 }
 
 // RelyingParties is the relying_parties output the credential federation
-// fixture root prints on cloud for owner, in the real roots' shape.
+// fixture root prints on cloud for owner, in the real roots' shape and
+// with their names.
 func RelyingParties(owner, cloud string) []any {
-	parties := make([]any, 0, len(relyingParties))
-	for _, p := range relyingParties {
+	parties := make([]any, 0, len(tokenParties["gcp"])+len(relyingParties))
+	token, ok := tokenParties[cloud]
+	if !ok {
+		token = tokenParties["aws"]
+	}
+	for _, p := range slices.Concat(token, relyingParties) {
 		var pool any
 		if p.pool != "" {
 			pool = p.pool

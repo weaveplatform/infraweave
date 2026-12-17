@@ -55,9 +55,53 @@ profile covers changed since its last pass. `pre-release` and
 
 | Run trigger cadence | What runs |
 |---|---|
-| `pull-request` | never: pull requests run run credentials against `awsfake`, `entrafake` and `gcpfake` in the `run-credentials` parallel job partition |
+| `pull-request` | never as a capability profile: the gherkin feature file runs on the local machine against `awsfake`, `entrafake` and `gcpfake` in the `run-credentials` parallel job partition |
 | `main-publish`, `nightly-if-changed` | nothing |
 | `weekly-if-changed`, `pre-release`, `manual-dispatch` | `aws/cloud-credential-federation`, `azure/cloud-credential-federation` and `gcp/cloud-credential-federation` |
+
+## Gherkin feature scenarios
+
+The gherkin feature file holds, for each credential issuing path it
+proves, a `Scenario Outline` of granted runs and one of refused runs, each
+with nine `Examples:` blocks of one row, one per worker pool cloud and run
+deploys into cloud. `infraweave-issued-oidc-token` is proven: its granted
+rows reach `token` on `aws` and `azure`, `token-direct` from `gcp` pools
+and `token-impersonated` from the others on `gcp`, and its refused rows
+reach `token-other-space` on `aws` and `gcp` and `token-other-stack` on
+`azure`. The two granting `gcp` relying parties share the stack
+`fed-gcp-token`, and a gherkin feature scenario holds one stack, so each is proven from
+some pools. Every step is target-neutral; `TestUnitTheFederationFeatureUsesNoProcessOnlyStep`
+and `TestUnitEveryFederationExampleNamesItsThreeDimensions` in
+`test/acceptance` hold the file to that and to one granted and one
+refused row per combination of each path it proves.
+
+A run proves which relying party admitted it by what it read. Its stack,
+named with the relying party's `stack` slug in the run space, tracks a
+repository holding one `terraform_data` resource,
+[`federation-read.sh`](../../test/fixtures/federation/federation-read.sh)
+and each cloud's exchange script, and its `beforePlan` hook runs
+`federation-read.sh` with the variables a context attached to the stack
+sets. The script exchanges the run's token as the cloud's SDK does, reads
+the relying party's value with the credential it got, using curl alone
+(`ssm:GetParameter` signed with `curl --aws-sigv4`, Get Blob with a
+storage token, or `objects.get` with an access token), and prints
+`federation: admitted <principal>` and `federation: value sha256 <hash>`,
+or `federation: refused <code>`, never a token, a credential or the
+value; `TestAccFederationReadScriptPrintsNoSecret` runs it in the
+OpenTofu runner image against the fakes and scans its output. The
+verdict step reads the run's `PLANNING` log, holds the principal and hash
+to the relying party's, and appends the admission to `admissions.json`.
+
+| Step | Local machine | Cloud hosting environment |
+|---|---|---|
+| the relying parties of a cloud | serves `awsfake`, `entrafake` and `gcpfake`, holding the relying parties of `test/fixtures/federation/<cloud>/relying-party-<name>.json`, each with a value of random content only its principal reads | the manifest's `relyingParties` of that cloud; none fails the step |
+| a worker pool on a worker pool cloud | creates a pool whose launcher holds that cloud's fake host identity, which the pool declares | attached pool 1 of that cloud |
+| the stack of a relying party | the fakes' endpoints | the cloud's own endpoints; a gherkin feature scenario holds the stack's slug until it ends, since parallel ones share one server |
+| the verdict | the log, and the fake's record of the exchange and the read | the log |
+
+The release index steps of the background serve the recorded indexes on
+the local machine, where a run resolves its OpenTofu version from them,
+and leave a deployment its own.
 
 ## Provisioned test infrastructure and prerequisites
 
@@ -255,9 +299,12 @@ what narrowed it and no commit status reports it.
 `controls managed-cloud-platform` runs the capability profile on the fake
 provider in each hosting environment's whole run: it applies the fixture
 credential-federation root of every run deploys into cloud after attach and
-destroys them first at teardown. Its stand-in `go test` records no
-admission, so all 27 combinations are `missing`, the capability profile
-fails naming each, and the control holds the failure to exactly that grid.
+destroys them first at teardown. Its stand-in `go test` records the
+admissions the gherkin feature scenarios record against the fixture
+root's relying parties, which carry the real roots' names, so each
+combination the gherkin feature file proves is `proven` and every other
+`missing`; the capability profile fails naming the missing ones, and the
+control holds the failure to exactly those.
 No live run exists yet: no CI job runs the commands above.
 
 ## System under test

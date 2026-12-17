@@ -23,7 +23,9 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	s.register(sc)
 	e := &entraSteps{w: w}
 	e.register(sc)
-	(&federationSteps{w: w, sts: s}).register(sc)
+	f := &federationSteps{w: w, sts: s}
+	f.register(sc)
+	(&relyingPartySteps{w: w, fed: f}).register(sc)
 	g := &gcpSteps{w: w, sts: s, entra: e}
 	g.register(sc)
 	h := &hostSteps{w: w, sts: s, entra: e}

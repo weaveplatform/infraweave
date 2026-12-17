@@ -57,19 +57,34 @@ locals {
   # replaced by _>-<the first 12 hex digits of the id's SHA-256>.json
   file = "${var.fake_cloud_directories[var.target_cloud]}/${local.record.kind}/${replace(local.record.id, "/[^A-Za-z0-9._-]/", "_")}-${substr(sha256(local.record.id), 0, 12)}.json"
 
-  # A granting and a refusing relying party for each credential issuing
-  # path, and a granting worker one for each worker pool cloud, as
-  # fake.Terraform prints them.
-  parties = [
-    { name = "token", path = "infraweave-issued-oidc-token", pool = null, expect = "granted" },
-    { name = "token-other-space", path = "infraweave-issued-oidc-token", pool = null, expect = "refused" },
+  # Each cloud's token relying parties as its real root names them, aws's
+  # for a cloud with no root of its own, then
+  # a granting and a refusing relying party of the server-assumed path, a
+  # refusing worker one and a granting worker one for each worker pool
+  # cloud, as fake.Terraform prints them.
+  token_parties = {
+    aws = [
+      { name = "token", path = "infraweave-issued-oidc-token", pool = null, expect = "granted" },
+      { name = "token-other-space", path = "infraweave-issued-oidc-token", pool = null, expect = "refused" },
+    ]
+    azure = [
+      { name = "token", path = "infraweave-issued-oidc-token", pool = null, expect = "granted" },
+      { name = "token-other-stack", path = "infraweave-issued-oidc-token", pool = null, expect = "refused" },
+    ]
+    gcp = [
+      { name = "token-impersonated", path = "infraweave-issued-oidc-token", pool = null, expect = "granted" },
+      { name = "token-direct", path = "infraweave-issued-oidc-token", pool = null, expect = "granted" },
+      { name = "token-other-space", path = "infraweave-issued-oidc-token", pool = null, expect = "refused" },
+    ]
+  }
+  parties = concat(lookup(local.token_parties, var.target_cloud, local.token_parties.aws), [
     { name = "server", path = "server-assumed-cloud-role", pool = null, expect = "granted" },
     { name = "server-other-stack", path = "server-assumed-cloud-role", pool = null, expect = "refused" },
     { name = "worker-untrusted", path = "worker-assumed-cloud-role", pool = null, expect = "refused" },
     { name = "worker-aws", path = "worker-assumed-cloud-role", pool = "aws", expect = "granted" },
     { name = "worker-azure", path = "worker-assumed-cloud-role", pool = "azure", expect = "granted" },
     { name = "worker-gcp", path = "worker-assumed-cloud-role", pool = "gcp", expect = "granted" },
-  ]
+  ])
 }
 
 resource "terraform_data" "relying_parties" {
