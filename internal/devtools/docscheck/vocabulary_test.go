@@ -505,7 +505,7 @@ func TestUnitVocabularyReadsDiagramLabelsAsTheyRender(t *testing.T) {
 		`docs/diagrams/test/a.drawio:6: vocabulary bare-batch: "batch" ` + retired,
 		`docs/diagrams/test/a.drawio:7: vocabulary bare-cell: "cell" ` + retired,
 		`docs/diagrams/test/a.drawio:8: vocabulary bare-substrate: "substrate" ` + retired,
-		`docs/diagrams/test/broken.drawio:1: vocabulary: the labels cannot be read: XML syntax error on line 2: unexpected EOF`,
+		`docs/diagrams/test/broken.drawio:1: vocabulary: the labels cannot be read: read the XML: XML syntax error on line 2: unexpected EOF`,
 		`docs/diagrams/test/compressed.drawio:1: vocabulary: the labels cannot be read: page "Page-1" is compressed; save it uncompressed`,
 	}
 	if got := vocabularyFindings(t, repo, nil, nil); !slices.Equal(got, want) {

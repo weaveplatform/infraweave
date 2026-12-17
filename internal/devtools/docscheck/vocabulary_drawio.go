@@ -17,6 +17,10 @@ var (
 	labelTag   = regexp.MustCompile(`<[^>]*>`)
 )
 
+// errCompressedPage is a page whose labels draw.io stored compressed, so
+// they cannot be read.
+var errCompressedPage = errors.New("is compressed; save it uncompressed")
+
 // drawioCell is what the vocabulary reads of one cell: its label, its
 // style, and the line of the element that holds the label, the <mxCell> or
 // the <object> that wraps a cell with data of its own. name is a page's
@@ -56,7 +60,7 @@ func drawioText(src string) ([]scanned, error) {
 			return out, nil
 		}
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("read the XML: %w", err)
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
@@ -87,7 +91,7 @@ func drawioText(src string) ([]scanned, error) {
 			}
 		case xml.CharData:
 			if inPage && strings.TrimSpace(string(t)) != "" {
-				return nil, fmt.Errorf("page %q is compressed; save it uncompressed", page)
+				return nil, fmt.Errorf("page %q %w", page, errCompressedPage)
 			}
 		case xml.EndElement:
 			switch t.Name.Local {
