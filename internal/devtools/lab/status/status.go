@@ -138,8 +138,8 @@ func plan(s Settings) ([]Status, error) {
 	return out, nil
 }
 
-// refuseNarrowed fails for a result that selected fewer gherkin feature
-// scenarios than its capability profile's file does.
+// refuseNarrowed fails for a result that selected fewer
+// gherkin feature scenarios than its capability profile's file does.
 func refuseNarrowed(context string, r journal.Result) error {
 	if len(r.Narrowed) == 0 {
 		return nil
@@ -227,8 +227,8 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			"it ran on is recorded clean: the result's own Cleanup and CleanupError, or, for a\n" +
 			"whole cloud run's profile, the run directory's result.json, whose absence posts\n" +
 			"nothing. Otherwise it is failure, its description the first line of the error or of\n" +
-			"the cleanup error. A result that was narrowed, by --tags, --features, a parallel job\n" +
-			"partition or a dimension such as --worker-pool-cloud, proves less than a status\n" +
+			"the cleanup error. A result that was narrowed, by --tags, --features, a\n" +
+			"parallel job partition or a dimension such as --worker-pool-cloud, proves less than a status\n" +
 			"claims: nothing is posted and the command exits non-zero naming what narrowed it.\n" +
 			"It runs gh, which reads GH_TOKEN and GH_REPO, and the job needs statuses: write.",
 		Example: "  infraweave-lab status --directory \"$RUNNER_TEMP/aws\" --hosting-environment aws --commit \"$GITHUB_SHA\"\n\n" +
