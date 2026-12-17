@@ -32,7 +32,8 @@
 // exited 0 and for the service to run its desired count again before the
 // next. FetchCoverage downloads and deletes those objects. The cluster
 // and service come from the deployment's inventory, the bucket from its
-// platform output.
+// platform output. ServerLog reads the server container's start lines with
+// logs filter-log-events on the log group the inventory names.
 //
 // A job that can mint GitHub tokens lets the CLI, Terraform's provider and
 // its S3 backend assume AWS_ROLE_ARN themselves: Environment swaps static

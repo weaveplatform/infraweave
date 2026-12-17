@@ -152,7 +152,7 @@ func TestUnitParallelJobPartitionOrder(t *testing.T) {
 	if got := strings.Join(p.Names(), " "); got != want {
 		t.Errorf("placement groups = %s; want %s", got, want)
 	}
-	if len(p.NonPlacingTags.Tags) != 34 || len(p.NonPlacingTags.Prefixes) != 5 {
-		t.Errorf("nonPlacingTags lists %d tags and %d prefixes; want 34 and 5", len(p.NonPlacingTags.Tags), len(p.NonPlacingTags.Prefixes))
+	if len(p.NonPlacingTags.Tags) != 34 || len(p.NonPlacingTags.Prefixes) != 6 {
+		t.Errorf("nonPlacingTags lists %d tags and %d prefixes; want 34 and 6", len(p.NonPlacingTags.Tags), len(p.NonPlacingTags.Prefixes))
 	}
 }

@@ -270,7 +270,9 @@ its `existing_id`. The hosting deployment's domain is `<short ID>.<zone>`.
 Errors name the key and the rule, never a value.
 
 Redacted examples, as each cloud's file looks on the cloud that hosts the
-deployment; on the other clouds the file has no `hosting` key:
+deployment; on the other clouds the file has no `hosting` key. The
+`cross-cloud-workers` gherkin feature scenarios attach two `aws` pools and
+one on each other cloud, each of capacity 1:
 
 ```json
 {
@@ -284,7 +286,8 @@ deployment; on the other clouds the file has no `hosting` key:
   "deployment": {
     "cluster": {"mode": "create", "kubernetes_version": "1.33"},
     "namespace": {"name": "infraweave-workers", "setup_owned": true},
-    "pools": [{"resource_name": "stable", "mode": "Managed", "capacity": 1, "credentials_ref": "stable-credentials"}]
+    "pools": [{"resource_name": "stable", "mode": "Managed", "capacity": 1, "credentials_ref": "stable-credentials"},
+              {"resource_name": "second", "mode": "Managed", "capacity": 1, "credentials_ref": "second-credentials"}]
   },
   "hosting": {"region": "eu-west-1", "route53_zone_id": "<zone ID>", "zone_name": "infraweave-lab.weaveplatform.run",
               "landing_zone_role_arn": "<arn>"}
@@ -404,18 +407,23 @@ repository in eight steps:
    `multiple-vcs-integrations`, which each gherkin feature scenario needs
    to create its own non-default VCS integration in its own space.
    Onboarding grants the run's organization a `private-workers` limit
-   of the hosting environment's `poolCapacity` bound times the number of
-   worker pool clouds the run attaches (12 for three clouds at
-   `poolCapacity` 4): the limit caps the organization's private workers
-   on every cloud at once, so it never holds back a run inside its
-   bounds. Enterprise sets no limit of its own, so the second
-   organization's private workers are unlimited.
+   of the capacity of every pool the run attaches together, as the cloud
+   inputs give it (4 for two `aws` pools and one each on `azure` and
+   `gcp`, every pool one slot): the limit caps the organization's
+   private workers on every cloud at once, so each attached slot
+   registers and one worker more is refused. Enterprise sets no limit of
+   its own, so the second organization's private workers are unlimited.
+   A third organization, `<owner>-business`, goes on the `Business` tier
+   with no grant, whose own limit of three a gherkin feature scenario
+   reaches; its space-admin key file is `businessAdmin`.
    The record, and `evidence/onboarding.json` under `entitlements`,
    carry `{"limit":"private-workers","granted":<n>,"tier":"Enterprise","billing":true}`
-   for the run's organization and `{"tier":"Enterprise","billing":true}` for
-   the second; offboarding revokes the grant before it deletes the
-   organization. The manifest's `platform.privateWorkers` is the grant,
-   and each `workers` entry names its cluster's `kubeconfig`.
+   for the run's organization, `{"tier":"Enterprise","billing":true}` for
+   the second and `{"tier":"Business","billing":true}` for the third;
+   offboarding revokes the grant before it deletes the organization. The
+   manifest's `platform.privateWorkers` is the grant, at least the
+   `capacity` its `workers` entries hold together, and each entry names
+   its cluster's `kubeconfig`.
 
 8. **Run sources.** Once the deployment is ready, the `run-sources` stage
    applies `test/terraform/hosted-vcs-providers/github-run-sources`: one

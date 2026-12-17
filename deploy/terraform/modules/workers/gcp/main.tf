@@ -152,13 +152,13 @@ resource "helm_release" "workers" {
   values = [yamlencode({
     clusterID       = var.cluster.cluster_id
     watchNamespaces = [var.namespace.name]
-    controller = {
+    controller = merge({
       image          = { repository = local.controller[0], digest = local.controller[1] }
       replicas       = var.controller_replicas
       resources      = var.resources.controller
       cacheSizeLimit = var.resources.storage.controller_cache
       nodeSelector   = local.node_selector
-    }
+    }, var.fips140 == null ? {} : { fips140 = var.fips140 })
     bootstrapImage = { repository = local.bootstrap[0], digest = local.bootstrap[1] }
     coverage       = { enabled = var.coverage }
     managementCredentialsRef = var.management_credentials_ref == null ? null : {

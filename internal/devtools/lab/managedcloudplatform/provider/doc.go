@@ -13,7 +13,10 @@
 // objects below CoveragePrefix of its bucket into a directory. A
 // provider whose server runtime does not collect coverage returns
 // ErrCoverageNotWired from both, and from FlushCoverage of a zero
-// Deployment, which preflight asks before anything exists.
+// Deployment, which preflight asks before anything exists. ServerLog
+// reads a Deployment's server log from the cloud's log service, every
+// ServerStartMessage line among it, which a --fips run reads each server
+// process's FIPS 140-3 mode and module from.
 //
 // CheckIdentifiers holds a cloud's identifiers to its keys and names keys
 // only in its errors. CLI runs a cloud's command line tools within

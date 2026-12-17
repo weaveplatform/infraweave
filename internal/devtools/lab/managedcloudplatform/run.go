@@ -68,10 +68,13 @@ type ProfileOutcome struct {
 // test ending at the last moment a capability profile may start; and
 // Down once on every path on which Up returned the run's journal. A
 // failed capability profile does not stop the next unless the deployment
-// it leaves fails the health gate. It writes each capability profile's
-// result.json, profiles.json and the run's result.json, whose phases are
-// the capability profiles, and fails unless every capability profile and
-// the teardown passed.
+// it leaves fails the health gate. A --fips run deploys every root with
+// FIPSVariable set to FIPSMode and, after the capability profiles and
+// before Down, writes FIPSFile and fails naming each process that does
+// not report that mode on the test binary's certified module. It writes
+// each capability profile's result.json, profiles.json and the run's
+// result.json, whose phases are the capability profiles, and fails
+// unless every capability profile and the teardown passed.
 func (p *Platform) RunSuite(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options) (journal.Result, error) {
 	result := journal.Result{CapabilityProfile: o.Suite.HostingEnvironment}
 	env, err := p.environment(o.Suite.HostingEnvironment)
@@ -101,6 +104,7 @@ func (p *Platform) RunSuite(ctx context.Context, l acceptancerun.Lab, o acceptan
 		Directory: o.Directory, Owner: p.newOwner(), Progress: l.Progress,
 	}
 	p.Settings.CapabilityProfiles = selection
+	p.Settings.FIPS = o.FIPS
 	err = w.run(ctx)
 	err = errors.Join(err, w.write(err == nil))
 	if err == nil && !result.Passed {
@@ -199,6 +203,13 @@ func (w *wholeRun) run(ctx context.Context) error {
 		}
 	} else {
 		err = w.profilesOn(ctx, j, manifest)
+		if w.o.FIPS {
+			ferr := w.fips(context.WithoutCancel(ctx), j, manifest)
+			if ferr != nil && w.result.Error == "" {
+				w.result.Error = ferr.Error()
+			}
+			err = errors.Join(err, ferr)
+		}
 	}
 	if owned {
 		err = errors.Join(err, w.down(ctx))

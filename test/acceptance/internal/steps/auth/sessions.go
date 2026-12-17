@@ -33,7 +33,7 @@ type authSteps struct {
 
 func (a *authSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(
-		`^the (accountAdmin|noRole|otherAccount|otherOrg) key is exchanged through ([AB]) for token "(\w+)"$`,
+		`^the (accountAdmin|noRole|otherAccount|otherOrg|businessAdmin) key is exchanged through ([AB]) for token "(\w+)"$`,
 		a.exchange,
 	)
 	sc.Step(

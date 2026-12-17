@@ -33,6 +33,10 @@ const (
 	OtherAccount = "otherAccount"
 	// OtherOrg is the admin key of an account of another organization.
 	OtherOrg = "otherOrg"
+	// BusinessAdmin is the admin key of the account of the organization on
+	// BusinessTier, which onboarding creates only when it grants private
+	// workers.
+	BusinessAdmin = "businessAdmin"
 	// WorkerPoolController is the key the deployment stage registers
 	// Managed pools with.
 	WorkerPoolController = "workerPoolController"
@@ -47,8 +51,10 @@ const (
 	OtherAccountSlug = "lab-other"
 	// OtherOrgAccount is the account of the other organization.
 	OtherOrgAccount = "lab-other-org"
-	// BreakGlassLogin is the break-glass credential's login in both
-	// organizations.
+	// BusinessAccount is the account of the organization on BusinessTier.
+	BusinessAccount = "lab-business"
+	// BreakGlassLogin is the break-glass credential's login in every
+	// organization.
 	BreakGlassLogin = "lab-break-glass"
 )
 
@@ -98,11 +104,13 @@ type Config struct {
 	// issuer names a host only its own network resolves, while TLS still
 	// verifies that name.
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
-	// PrivateWorkers, when greater than zero, puts both organizations on
-	// the Enterprise tier with billing on, the only place a limit is
-	// enforced, and grants the lab organization a private-workers limit
-	// of this value; zero onboards both on the platform's default tier
-	// with no operator call beyond creating and deleting them.
+	// PrivateWorkers, when greater than zero, puts the lab and the other
+	// organization on the Enterprise tier with billing on, the only place
+	// a limit is enforced, grants the lab organization a private-workers
+	// limit of this value, and onboards a third organization on
+	// BusinessTier with no grant, whose tier's own limit a gherkin feature
+	// scenario reaches; zero onboards the two on the platform's default
+	// tier with no operator call beyond creating and deleting them.
 	PrivateWorkers int
 
 	transport http.RoundTripper
@@ -141,6 +149,9 @@ type Organization struct {
 const (
 	EntitledTier        = "Enterprise"
 	PrivateWorkersLimit = "private-workers"
+	// BusinessTier is the tier of the third organization, whose
+	// private-workers value is the tier's own.
+	BusinessTier = "Business"
 )
 
 // Entitlement is the tier, the billing switch and the limit grant
@@ -165,7 +176,8 @@ type Account struct {
 // onboarding is offboarded. It holds IDs and slugs, never a secret.
 type Record struct {
 	Status string `json:"status"`
-	// Organizations are the primary organization and then the other one.
+	// Organizations are the primary organization, the other one and, when
+	// onboarding granted private workers, the business one.
 	Organizations []Organization `json:"organizations"`
 	// RootSpaceID is the primary account's top space, and RunSpaceID the
 	// space under it that the suite creates everything in.
@@ -217,6 +229,9 @@ func OrganizationSlug(owner string) string {
 // OtherOrganizationSlug is the run's second organization.
 func OtherOrganizationSlug(owner string) string { return OrganizationSlug(owner) + "-other" }
 
+// BusinessOrganizationSlug is the run's organization on BusinessTier.
+func BusinessOrganizationSlug(owner string) string { return OrganizationSlug(owner) + "-business" }
+
 // KeyFile is the file in directory that holds the key name names.
 func KeyFile(directory, name string) string { return filepath.Join(directory, name+".json") }
 
@@ -224,7 +239,7 @@ func KeyFile(directory, name string) string { return filepath.Join(directory, na
 // name, as the deployment manifest's platform section names them.
 func KeyFiles(directory string) map[string]string {
 	files := map[string]string{}
-	for _, name := range []string{AccountAdmin, NoRole, OtherAccount, OtherOrg, WorkerPoolController} {
+	for _, name := range []string{AccountAdmin, NoRole, OtherAccount, OtherOrg, BusinessAdmin, WorkerPoolController} {
 		files[name] = KeyFile(directory, name)
 	}
 	return files
@@ -269,8 +284,19 @@ func Onboard(ctx context.Context, c Config, owner, directory string, journal fun
 	if err := o.save(); err != nil {
 		return o.record, err
 	}
-	if err := o.other(ctx); err != nil {
+	if err := o.admin(ctx, 1, OtherOrg); err != nil {
 		return o.record, err
+	}
+	if c.PrivateWorkers > 0 {
+		o.record.Organizations = append(o.record.Organizations, Organization{
+			Slug: BusinessOrganizationSlug(owner), Accounts: []Account{{Slug: BusinessAccount}},
+		})
+		if err := o.save(); err != nil {
+			return o.record, err
+		}
+		if err := o.admin(ctx, len(o.record.Organizations)-1, BusinessAdmin); err != nil {
+			return o.record, err
+		}
 	}
 	o.record.Status = StatusOnboarded
 	return o.record, o.save()
@@ -344,9 +370,10 @@ func (o *onboarding) primary(ctx context.Context) error {
 	return o.mint(ctx, b, otherAccount, OtherAccount, "space-admin", otherRoot)
 }
 
-// other onboards the other organization: its account and the otherOrg key.
-func (o *onboarding) other(ctx context.Context) error {
-	org := &o.record.Organizations[1]
+// admin onboards the record's i-th organization: its account and the
+// space-admin key name on its top space.
+func (o *onboarding) admin(ctx context.Context, i int, name string) error {
+	org := &o.record.Organizations[i]
 	b, _, err := o.organization(ctx, org)
 	if err != nil {
 		return err
@@ -356,7 +383,7 @@ func (o *onboarding) other(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return o.mint(ctx, b, account, OtherOrg, "space-admin", root)
+	return o.mint(ctx, b, account, name, "space-admin", root)
 }
 
 // organization creates org with its first account and the break-glass
@@ -435,20 +462,25 @@ func (o *onboarding) organization(ctx context.Context, org *Organization) (*brow
 	return b, member, nil
 }
 
-// entitle puts org on EntitledTier with billing on and, for the lab
-// organization, grants PrivateWorkersLimit, when Config.PrivateWorkers
-// asks for it, recording each as it lands. Billing is the platform's one
-// switch, so the second organization's call finds it on already.
+// entitle puts org on EntitledTier, or the business organization on
+// BusinessTier, with billing on and, for the lab organization, grants
+// PrivateWorkersLimit, when Config.PrivateWorkers asks for it, recording
+// each as it lands. Billing is the platform's one switch, so every later
+// organization's call finds it on already.
 func (o *onboarding) entitle(ctx context.Context, b *browser, org *Organization) error {
 	if o.c.PrivateWorkers <= 0 {
 		return nil
 	}
+	tier := EntitledTier
+	if org.Slug == BusinessOrganizationSlug(o.owner) {
+		tier = BusinessTier
+	}
 	if _, err := b.call("organization tier set", func() (*http.Response, error) {
-		return b.operator.OrganizationTierSet(ctx, org.Slug, operator.TierChoice{Tier: EntitledTier}, bearer(o.operator))
+		return b.operator.OrganizationTierSet(ctx, org.Slug, operator.TierChoice{Tier: tier}, bearer(o.operator))
 	}, http.StatusOK); err != nil {
 		return err
 	}
-	org.Entitlement = &Entitlement{Tier: EntitledTier}
+	org.Entitlement = &Entitlement{Tier: tier}
 	if err := o.save(); err != nil {
 		return err
 	}
@@ -724,11 +756,27 @@ func writeKey(path, id, secret string) error {
 
 // PlatformSection is the deployment manifest's platform section for a
 // platform record onboarded, with the key files onboarding wrote to
-// directory.
+// directory: businessAdmin's only when the record minted it.
 func (r Record) PlatformSection(provider, publicURL, directory string) deployment.Platform {
 	e := r.Evidence()
+	files := KeyFiles(directory)
+	if !r.minted(BusinessAdmin) {
+		delete(files, BusinessAdmin)
+	}
 	return deployment.Platform{
 		Provider: provider, PublicURL: publicURL, Organization: e.Organization, Account: e.Account,
-		KeyFiles: KeyFiles(directory), RunSpace: r.RunSpaceID,
+		KeyFiles: files, RunSpace: r.RunSpaceID,
 	}
+}
+
+// minted reports whether an account of r holds the key name.
+func (r Record) minted(name string) bool {
+	for _, o := range r.Organizations {
+		for _, a := range o.Accounts {
+			if _, ok := a.Keys[name]; ok {
+				return true
+			}
+		}
+	}
+	return false
 }

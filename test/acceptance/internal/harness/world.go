@@ -111,10 +111,16 @@ type World struct {
 	// homeToken is the home key's token that API holds on a deployed
 	// server.
 	homeToken string
-	// createdMu guards createdPaths, the API paths of what the scenario
-	// created on a deployed server, oldest first.
+	// createdMu guards createdPaths, what the scenario created on a
+	// deployed server, oldest first.
 	createdMu    sync.Mutex
-	createdPaths []string
+	createdPaths []createdResource
+}
+
+// createdResource is the API path of a member a scenario created, and the
+// bearer token the request that created it carried.
+type createdResource struct {
+	path, token string
 }
 
 // target is what the scenario's servers and tenants come from.
@@ -153,13 +159,13 @@ func (w *World) processOnly(what string) error {
 	return nil
 }
 
-func (w *World) create(path string) {
+func (w *World) create(path, token string) {
 	w.createdMu.Lock()
 	defer w.createdMu.Unlock()
-	w.createdPaths = append(w.createdPaths, path)
+	w.createdPaths = append(w.createdPaths, createdResource{path: path, token: token})
 }
 
-func (w *World) created() []string {
+func (w *World) created() []createdResource {
 	w.createdMu.Lock()
 	defer w.createdMu.Unlock()
 	return slices.Clone(w.createdPaths)

@@ -30,7 +30,9 @@
 // and deletes those blobs as the caller, retrying for two minutes a
 // refusal that a role assignment not yet in force explains. The app comes
 // from the deployment's inventory, the storage account and container from
-// its platform output.
+// its platform output. ServerLog queries the Log Analytics workspace the
+// inventory names, through az monitor log-analytics, for the server
+// container's start lines.
 //
 // # Input and output
 //
