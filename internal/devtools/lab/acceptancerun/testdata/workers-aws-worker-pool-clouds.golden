@@ -1,0 +1,36 @@
+entry: TestE2EFeatures
+dir: /repo
+args:
+  test
+  -v
+  -count=1
+  -run
+  ^TestE2EFeatures$
+  -timeout=20m
+  -covermode=atomic
+  -cover
+  -coverpkg=github.com/weaveplatform/infraweave/...
+  ./test/acceptance
+  -args
+  -test.gocoverdir=/run/coverage
+env:
+  PATH=/usr/bin
+  INFRAWEAVE_ACCEPT_PROGRESS=1
+  GODEBUG=http2debug=1
+  GOWORK=off
+  INFRAWEAVE_ACCEPT_CUCUMBER=/run/evidence/cucumber.json
+  INFRAWEAVE_ACCEPT_FEATURES=features/workers/cross_cloud_workers.feature
+  INFRAWEAVE_ACCEPT_GHERKIN_PLACEMENT=cross-cloud-workers
+  INFRAWEAVE_ACCEPT_OUT=/run/evidence
+  INFRAWEAVE_ACCEPT_REQUIRE_DOCKER=1
+  INFRAWEAVE_ACCEPT_TAGS=(@target:deployed) and (@worker-pool-cloud:azure or @worker-pool-cloud:gcp)
+  INFRAWEAVE_LAB_MANIFEST=/run/acceptance.json
+  INFRAWEAVE_TEST_READS=/run/reads
+cover: /run/coverage
+cucumber: /run/evidence/cucumber.json
+log: /run/evidence/acceptance.log
+partition: cross-cloud-workers
+tags: (@target:deployed) and (@worker-pool-cloud:azure or @worker-pool-cloud:gcp)
+features: features/workers/cross_cloud_workers.feature
+listed: false
+lab: true

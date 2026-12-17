@@ -135,10 +135,11 @@ func (e *Engine) cloud(st Stage) string {
 // name is how messages name the stage: its journal cloud and role.
 func (e *Engine) name(st Stage) string { return e.cloud(st) + " " + string(st.Role) }
 
-// environment is st's process environment: the process's passed through
-// every provider's Environment, then what Env adds for st.
+// environment is st's process environment: the process's without its
+// FIPS settings, passed through every provider's Environment, then what
+// Env adds for st.
 func (e *Engine) environment(st Stage) []string {
-	env := os.Environ()
+	env := WithoutFIPS(os.Environ())
 	for _, p := range e.Providers {
 		env = p.Environment(env)
 	}

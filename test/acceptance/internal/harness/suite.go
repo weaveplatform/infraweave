@@ -303,7 +303,8 @@ func E2EFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World)) {
 
 // RunFeatures runs the features of the suite's settings that run selects
 // with godog against run's target, each scenario with the steps areas
-// register. On a deployed target, a selected scenario that uses a
+// register. Once it borrows run's manifest it writes the test binary's
+// FIPS 140-3 record (TestBinaryFIPS) to the evidence directory. On a deployed target, a selected scenario that uses a
 // ProcessOnly step fails the run before any scenario starts, naming the
 // step.
 func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run Run) {
@@ -312,6 +313,9 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 	s.areas = areas
 	if run.Manifest != "" {
 		if err := s.borrow(t, run.Manifest); err != nil {
+			t.Fatal(err)
+		}
+		if err := WriteTestBinaryFIPS(s.Out); err != nil {
 			t.Fatal(err)
 		}
 	}

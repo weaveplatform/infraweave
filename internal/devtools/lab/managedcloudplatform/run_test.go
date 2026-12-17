@@ -43,6 +43,8 @@ type profileRunner struct {
 	mu      sync.Mutex
 	outcome map[string]string
 	ran     []string
+	// env is each capability profile's go test environment.
+	env map[string][]string
 	// started is called with each capability profile as its go test
 	// starts.
 	started func(name string)
@@ -79,6 +81,10 @@ func (r *profileRunner) Start(s command.Spec) (command.Process, error) {
 	name := filepath.Base(filepath.Dir(filepath.Dir(cucumber)))
 	r.mu.Lock()
 	r.ran = append(r.ran, name)
+	if r.env == nil {
+		r.env = map[string][]string{}
+	}
+	r.env[name] = slices.Clone(s.Env)
 	outcome, started := r.outcome[name], r.started
 	r.mu.Unlock()
 	if started != nil {
@@ -545,9 +551,10 @@ func (l *leftBehind) Leftovers(_ context.Context, _ onboard.Config, keyFile, run
 	return slices.Clone(l.names), l.err
 }
 
-// journeysRun is a whole run of cross-cloud-workers and then
-// deployed-server-journeys, the second on the deployed target, whose
-// leftover check answers as left does.
+// journeysRun is a whole run of cross-cloud-workers, standing in for a
+// capability profile on the process target, and then
+// deployed-server-journeys on the deployed target, whose leftover check
+// answers as left does.
 func journeysRun(t *testing.T, left *leftBehind) (*wholeRunHarness, journal.Result, error) {
 	t.Helper()
 	h := newWholeRun(t, nil)
@@ -555,6 +562,7 @@ func journeysRun(t *testing.T, left *leftBehind) (*wholeRunHarness, journal.Resu
 	definition := h.inv.platform.Definition
 	h.inv.platform.Definition = func(env, name string) (capabilityprofile.Definition, error) {
 		d, err := definition(env, name)
+		d.Target = capabilityprofile.TargetProcess
 		if name == journeys {
 			d.Target = capabilityprofile.TargetDeployed
 		}

@@ -18,7 +18,9 @@
 // a deployment whose platform the Cloud holds puts the files of
 // CoverageFixture, a meta and a counters file a -cover build wrote, at
 // coverage/CoverageHost/ in the owner's store, and FetchCoverage moves
-// every object below coverage/ into a directory.
+// every object below coverage/ into a directory. ServerLog answers the
+// object ServerLogKey of the owner's store, empty when the deployment's
+// servers logged nothing.
 //
 // The fixture roots, under roots/ (hosting, run-sources, cluster and
 // pool-deployment), are the same four roots for real Terraform: they take

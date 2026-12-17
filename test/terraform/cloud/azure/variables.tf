@@ -59,6 +59,16 @@ variable "coverage" {
   default     = false
 }
 
+variable "fips140" {
+  description = "The server's FIPS 140-3 mode: on or only sets GODEBUG=fips140=<mode> in the server container, and off sets nothing, which leaves the image's default of on. infraweave-lab sets only on a --fips run."
+  type        = string
+  default     = "off"
+  validation {
+    condition     = contains(["off", "on", "only"], var.fips140)
+    error_message = "fips140 is off, on or only."
+  }
+}
+
 variable "domain_name" {
   description = "The lab domain the platform answers at, server.public_url's host. It lies below dns_zone, where its verification and CNAME records are created, and Container Apps issues its managed certificate."
   type        = string

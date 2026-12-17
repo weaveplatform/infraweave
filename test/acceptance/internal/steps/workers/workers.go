@@ -71,6 +71,7 @@ func (w *workerSteps) register(sc *godog.ScenarioContext) {
 		w.token,
 	)
 	sc.Step(`^the answer's pool token names the pool "(\w+)" and certifies the key of "(\w+)"$`, w.certifies)
+	sc.Step(`^the answer's pool token names the pool "(\w+)" and certifies the key of "(\w+)", kept as "(\w+)"$`, w.certifiesKept)
 	harness.ProcessOnly(sc, `^worker "(\w+)" liveness is kept as "(\w+)"$`, w.keepLiveness)
 	harness.ProcessOnly(sc, `^worker "(\w+)" liveness matches "(\w+)"$`, w.sameLiveness)
 	sc.Step(`^worker token "(\w+)" carries certificate generation "(\w+)"$`, w.tokenGeneration)
@@ -265,6 +266,22 @@ func (w *workerSteps) certifies(pool, csr string) error {
 	if !ok || !public.Equal(cert.PublicKey) {
 		return fmt.Errorf("%w: the pool certificate certifies another key than %q's", harness.ErrStep, csr)
 	}
+	return nil
+}
+
+// certifiesKept checks what certifies checks and keeps the pool's
+// certificate as name, for the steps that bind its pool and register its
+// workers. It reads no database, so it runs on either target; the chain to
+// the pool CA is the process-only token step's proof.
+func (w *workerSteps) certifiesKept(pool, csr, name string) error {
+	if err := w.certifies(pool, csr); err != nil {
+		return err
+	}
+	id, cert, err := w.poolToken(pool)
+	if err != nil {
+		return err
+	}
+	w.certs[name] = poolCert{cert: cert, pool: id}
 	return nil
 }
 

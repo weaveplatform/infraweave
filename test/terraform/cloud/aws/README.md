@@ -85,6 +85,7 @@ grant already covers the upload.
 | `ingress_cidrs` | no | who may reach 443; default `0.0.0.0/0`, since the runner and three clouds' clusters call it |
 | `bootstrap_image` | no | default the acceptance tests' `postgres:18.7` digest |
 | `coverage` | no | default false; a coverage run sets it, with the `-cover` server image as `image`. See [Coverage](#coverage) |
+| `fips140` | no | default `off`, which sets nothing and leaves the image's default mode, `on`; `on` or `only` sets `GODEBUG=fips140=<mode>` in the `infraweave` container. A `--fips` run sets `only` |
 | `vpc_cidr` | no | default `10.64.0.0/16`; /20 or larger |
 | `cpu_architecture`, `task_cpu`, `task_memory` | no | default `ARM64`, 1024, 2048 |
 | `postgres_version`, `db_instance_class` | no | default `18`, `db.t4g.micro` |

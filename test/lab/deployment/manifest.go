@@ -121,13 +121,19 @@ type Kubernetes struct {
 
 // WorkerHosting is one cloud's attached, non-secret worker installation.
 type WorkerHosting struct {
-	Provider          string   `json:"provider"`
-	Owner             string   `json:"owner"`
-	CapabilityProfile string   `json:"capabilityProfile"`
-	ClusterID         string   `json:"clusterId"`
-	Namespace         string   `json:"namespace"`
-	NamespaceUID      string   `json:"namespaceUid"`
-	Pools             []string `json:"pools"`
+	Provider          string `json:"provider"`
+	Owner             string `json:"owner"`
+	CapabilityProfile string `json:"capabilityProfile"`
+	ClusterID         string `json:"clusterId"`
+	Namespace         string `json:"namespace"`
+	NamespaceUID      string `json:"namespaceUid"`
+	// Pools are the WorkerPool resource names of the cloud's pools in
+	// Namespace. A pool's ID is its resource's status.poolID, which only
+	// the cluster records for a Managed pool.
+	Pools []string `json:"pools"`
+	// Capacity is the pools' logical run slots together: at least one a
+	// pool, and at most the hosting environment's pool capacity bound.
+	Capacity int `json:"capacity"`
 	// Kubeconfig is the absolute path of the kubeconfig, readable by its
 	// owner alone, that reaches the cluster; a cloud cluster's
 	// authenticates through its cloud's exec plugin, so the file holds no
@@ -154,9 +160,9 @@ type Platform struct {
 	// take the top space the API lists.
 	RunSpace string `json:"runSpace,omitempty"`
 	// PrivateWorkers is the private-workers limit onboarding granted the
-	// organization: at least the hosting environment's poolCapacity for
-	// each attached worker pool cloud, so the grant never holds back a
-	// run inside its bounds; zero is the tier's own limit.
+	// organization: at least the attached pools' capacity together, so
+	// the grant never holds back an attached slot; zero is the tier's own
+	// limit.
 	PrivateWorkers int `json:"privateWorkers,omitempty"`
 }
 
@@ -327,7 +333,7 @@ func (d *Manifest) validate(section string, s capabilityprofile.Definition, pool
 	case sectionKubernetes:
 		return d.validateKubernetes()
 	case sectionWorkers:
-		return d.validateWorkers(s.WorkerPoolClouds)
+		return d.validateWorkers(s.WorkerPoolClouds, poolCapacity)
 	case sectionPlatform:
 		// A cloud hosting environment hosts the platform itself; on the
 		// local machine the provisioned test infrastructure does.
@@ -335,7 +341,7 @@ func (d *Manifest) validate(section string, s capabilityprofile.Definition, pool
 		if provider == capabilityprofile.HostingEnvironmentLocalMachine {
 			provider = string(s.ProvisionedTestInfrastructure)
 		}
-		return d.validatePlatform(provider, poolCapacity)
+		return d.validatePlatform(provider)
 	case sectionVCS:
 		return d.validateVCS(s.Target)
 	case sectionSources:
@@ -412,7 +418,7 @@ func KubernetesNamespace(owner string) string {
 	return "iw-" + hex.EncodeToString(sum[:16])
 }
 
-func (d *Manifest) validateWorkers(clouds []string) error {
+func (d *Manifest) validateWorkers(clouds []string, poolCapacity int) error {
 	var providers []string
 	for _, h := range d.Workers {
 		if h.Owner != d.Owner || h.CapabilityProfile != d.CapabilityProfile {
@@ -423,6 +429,9 @@ func (d *Manifest) validateWorkers(clouds []string) error {
 		}
 		if h.ClusterID == "" || h.Namespace == "" || h.NamespaceUID == "" || len(h.Pools) == 0 || slices.Contains(h.Pools, "") {
 			return sectionError(sectionWorkers, h.Provider+" hosting is incomplete")
+		}
+		if h.Capacity < len(h.Pools) || (poolCapacity > 0 && h.Capacity > poolCapacity) {
+			return sectionError(sectionWorkers, h.Provider+" hosting's capacity is below one slot a pool or above the pool capacity bound")
 		}
 		if slices.Contains(capabilityprofile.WorkerPoolClouds, h.Provider) && !absolute(h.Kubeconfig) {
 			return sectionError(sectionWorkers, h.Provider+" hosting names no absolute kubeconfig")
@@ -435,7 +444,7 @@ func (d *Manifest) validateWorkers(clouds []string) error {
 	return nil
 }
 
-func (d *Manifest) validatePlatform(cloud string, poolCapacity int) error {
+func (d *Manifest) validatePlatform(cloud string) error {
 	p := d.Platform
 	if p == nil {
 		return sectionError(sectionPlatform, "missing")
@@ -461,10 +470,13 @@ func (d *Manifest) validatePlatform(cloud string, poolCapacity int) error {
 			return sectionError(sectionPlatform, "a tenant key file is not an absolute path")
 		}
 	}
-	// Each attached worker pool cloud's pools hold up to poolCapacity
-	// workers together, and the grant caps the organization's workers on
-	// every cloud at once, so it must cover them all.
-	if p.PrivateWorkers < 0 || (len(d.Workers) > 0 && p.PrivateWorkers < poolCapacity*len(d.Workers)) {
+	// The grant caps the organization's workers on every cloud at once,
+	// so it covers every attached pool's slots.
+	capacity := 0
+	for _, h := range d.Workers {
+		capacity += h.Capacity
+	}
+	if p.PrivateWorkers < 0 || (len(d.Workers) > 0 && p.PrivateWorkers < capacity) {
 		return sectionError(sectionPlatform, "the private-workers grant is smaller than the attached pools' capacity")
 	}
 	return nil
