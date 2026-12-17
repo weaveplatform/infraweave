@@ -228,10 +228,10 @@ func (g *graphSession) keep(ctx context.Context, a application, operator string,
 // Principals lists every Entra application of the tenant and keeps each
 // one whose display name lacks IntegrationPrefix, that was created after
 // cutoff or at no time Graph names, or that the operator application does
-// not own. Reading every application needs the reaper's directory role's
-// microsoft.directory/applications/standard/read, and reading owners its
-// microsoft.directory/applications/owners/read. A property the role does
-// not let Graph return reads as absent, which the filter keeps.
+// not own. Graph answers the listing and the owners to an app-only caller
+// only with an application permission, Application.Read.All for the
+// reaper. A property Graph does not return reads as absent, which the
+// filter keeps.
 func (p *Provider) Principals(ctx context.Context, ids provider.Identifiers, cutoff time.Time) ([]provider.Principal, error) {
 	operator, err := p.operatorOf(ids)
 	if err != nil {
