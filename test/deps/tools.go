@@ -75,13 +75,13 @@ var OpenTofu = Tool{
 // bare Linux builds current alongside the infrastructure tools.
 var Cloudflared = Tool{
 	Name:     "cloudflared",
-	Version:  "2026.12.0",
+	Version:  "2026.12.1",
 	Download: "https://github.com/cloudflare/cloudflared/releases/download/%s/",
 	Build:    "cloudflared-linux-{arch}",
 	Bare:     true,
 	SHA256: map[string]string{
-		"cloudflared-linux-amd64": "55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef",
-		"cloudflared-linux-arm64": "113022beb797eb4bb1fa4a32f451aac7ea013dbfad1a55ee22b59c424bf2d373",
+		"cloudflared-linux-amd64": "0b11d07d65a43a66da5f9a883a8defe8aa5da0d69b4cfcf461601cd32cbf7657",
+		"cloudflared-linux-arm64": "b577984c074b37547753266775915340caf31b43893d26f62093bec172b89ae9",
 	},
 }
 
