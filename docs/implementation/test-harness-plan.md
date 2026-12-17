@@ -354,7 +354,7 @@ maintainer's to overturn.
 
 ## Backlog
 
-The backlog is 119 tickets in 8 epics, one pull request each. A ticket's ID is the first word of its GitHub issue title (`[CLOUD-07] …`); issues carry the full text: outcome, files to read first, the exact changes, what is out of scope, acceptance criteria each with its proof, blockers as native GitHub dependencies, and a suggested implementer.
+The backlog is 129 tickets in 8 epics, one pull request each. A ticket's ID is the first word of its GitHub issue title (`[CLOUD-07] …`); issues carry the full text: outcome, files to read first, the exact changes, what is out of scope, acceptance criteria each with its proof, blockers as native GitHub dependencies, and a suggested implementer.
 
 | Epic | Delivery gate | Priority | Tickets |
 |---|---|---|---|
@@ -419,8 +419,26 @@ The words the test tooling uses mean one thing each, everywhere: in `GLOSSARY.md
   Blocked by: TAXONOMY-10. Suggested implementer: sonnet.
 - **TAXONOMY-13b — Name Google Cloud gcp in product Go identifiers, fakes and feature files.** No Go identifier, file name, fake's platform value, step placeholder or test name in product or acceptance code calls the cloud `Google` or `google`. The word remains only in vendor-fixed strings, in Spacelift's sign-in enum values, in third-party recorded documents, and in prose as the product name "Google Cloud". The vocabulary guard holds product code to that.
   Blocked by: TAXONOMY-13a. Suggested implementer: sonnet.
+- **TAXONOMY-12a — Add the quoted-code list and split the pending entries by tree.** Strings that mirror real code (the `iw-lab-` owner prefix, `io.infraweave.lab.*` labels, `infraweave-workers-lab-rg`, `$(LAB)`, `Lab.<Field>`, `test/acceptance/out/lab`, the `Google 8.8.8.8` resolver label and Terraform `google_*` types) keep their spelling through one exact, closed list whose stale forms are reported; the tree-wide pending entries split per package, root file or second-level directory.
+  Blocked by: none. Suggested implementer: opus.
+- **TAXONOMY-12b — Reword managedcloudplatform.** `internal/devtools/lab/managedcloudplatform` passes the vocabulary guard with its pending entries deleted.
+  Blocked by: TAXONOMY-12a. Suggested implementer: sonnet.
+- **TAXONOMY-12c — Reword the infrastructure drivers and relying parties.** The lab's VCS, relying-party, onboarding, local-service, cloud-resource and deployed-server packages pass the guard with their pending entries deleted.
+  Blocked by: TAXONOMY-12a. Suggested implementer: opus.
+- **TAXONOMY-12d — Reword plan, selection, run and CI rules.** The lab's planning, selection, run, CI-rule and evidence packages pass the guard with their pending entries deleted.
+  Blocked by: TAXONOMY-12a. Suggested implementer: opus.
+- **TAXONOMY-12e — Reword the command root and the remaining packages.** The lab's root files and its reap, journal, terraform, bootstrap, kube, tunnel, pki, password and ciidentity packages pass the guard with their pending entries deleted.
+  Blocked by: TAXONOMY-12a. Suggested implementer: sonnet.
+- **TAXONOMY-12f — Reword test/lab.** `test/lab` passes the guard with its pending entries deleted.
+  Blocked by: TAXONOMY-12a. Suggested implementer: sonnet.
+- **TAXONOMY-12g — Reword test/terraform.** `test/terraform` passes the guard with its pending entries deleted.
+  Blocked by: TAXONOMY-12a. Suggested implementer: sonnet.
+- **TAXONOMY-12h — Reword Makefile and tools.** The Makefile and `tools/infraweave-lab` pass the guard with their pending entries deleted.
+  Blocked by: TAXONOMY-12a. Suggested implementer: sonnet.
+- **TAXONOMY-12i — Scan and reword the diagrams.** The vocabulary guard reads each `docs/diagrams/test` diagram's labels as they render, and every diagram passes with no exemption.
+  Blocked by: TAXONOMY-12a. Suggested implementer: opus.
 - **TAXONOMY-12 — Delete the vocabulary guard's pending list.** `vocabularyPending` and its machinery are gone: every scanned file passes the vocabulary guard with no exception, and a new violation cannot be parked.
-  Blocked by: TAXONOMY-01b, TAXONOMY-08a, TAXONOMY-08b, TAXONOMY-09, TAXONOMY-11, TAXONOMY-13b, DOCS-01, DOCS-02, DOCS-03, DOCS-04, DOCS-05, CLOUD-17a, CLOUD-27a, CLOUD-27b, SELECTION-07. Suggested implementer: sonnet.
+  Blocked by: TAXONOMY-12a, TAXONOMY-12b, TAXONOMY-12c, TAXONOMY-12d, TAXONOMY-12e, TAXONOMY-12f, TAXONOMY-12g, TAXONOMY-12h, TAXONOMY-12i. Suggested implementer: sonnet.
 
 ### Keep today's runs green while the harness is rebuilt
 
@@ -527,6 +545,8 @@ Before any cloud run starts from new code, three independent guards exist. Budge
   Blocked by: CLOUD-01, CLOUD-07. Suggested implementer: sonnet.
 - **SAFETY-10 — Give each key-encryption root a CI identity trusted only by its environment.** Each of `kek/aws`, `kek/azure` and `kek/gcp` creates one identity that only a job in the `key-encryption-keys` GitHub environment can assume, with rights on that root's own keys and nothing else, and writes what a workflow needs to sign in as secrets of that environment. The key-encryption-keys capability profile (CLOUD-17b) can then run in CI without a maintainer's credentials.
   Blocked by: TAXONOMY-08b. Suggested implementer: sonnet. Needs the maintainer.
+- **SAFETY-13 — Tear each run organization down stacks first and the organization last.** Offboarding deletes each run organization's scenario stacks, then its scenario integrations, through the API's existing atomic calls, reads each back as a `404`, and deletes the run space, keys and organization last; each stack deletion removes its Google Cloud service account and each Azure integration deletion its Entra application, so the organization's purge has no cloud principal left. What it deletes is first recorded in `leftovers.json`, so a scenario that leaks still fails the run.
+  Blocked by: none. Blocks: CLOUD-23. Suggested implementer: opus.
 
 ### Prove infraweave on aws, azure and gcp from one Go entry point
 
@@ -660,7 +680,7 @@ The live proofs wait for the installation identities of the plan's P27 task 1. T
   Blocked by: none. Suggested implementer: opus.
 - **DEPLOY-05 — Give each cloud an example launcher identity around the product worker module.** `deploy/terraform/examples/{aws,azure,gcp}/worker-pool-launcher-identity` create a launcher identity, its cross-cloud role where it reaches AWS from elsewhere, and pass it as `launcher_identity`.
   Blocked by: FEDERATION-13, DEPLOY-01. Suggested implementer: opus.
-- **DEPLOY-06 — Build the lab's server identities from the product modules.** The hosting roots and the server parts of `workers-identity` call `server-identity`, `cross-cloud-role`, `operator-application` and `integration-project`; the operator application owns every integration application on every hosting environment, a dedicated lab project holds the `iw-` accounts, and the GitHub job no longer signs in as an owner of the product's applications. The run's teardown deletes each run organization's stacks and integrations through the API, reads each back as a `404`, and then deletes the organization; the reaper stays the backstop for a run that died before teardown.
+- **DEPLOY-06 — Build the lab's server identities from the product modules.** The hosting roots and the server parts of `workers-identity` call `server-identity`, `cross-cloud-role`, `operator-application` and `integration-project`; the operator application owns every integration application on every hosting environment, a dedicated lab project holds the `iw-` accounts, and the GitHub job no longer signs in as an owner of the product's applications. The run's teardown is SAFETY-13's, run on these identities with no step signing in as an owner of an integration's principal.
   Blocked by: DEPLOY-01, DEPLOY-02, DEPLOY-03. Suggested implementer: opus. Needs the maintainer.
 - **DEPLOY-07 — Give each worker pool cloud's lab launchers a stable identity built like the product's example.** Each worker pool cloud's launchers run as a stable identity, built as DEPLOY-05's example builds it, which the other clouds trust and each attached pool declares; the run's inputs secrets carry it into the deployment roots, and the reaper removes a dead run's federated credential on it. Whether the aws launcher sits under the stage permissions boundary is an open question for the maintainer on the ticket.
   Blocked by: FEDERATION-13, DEPLOY-05, DEPLOY-06. Suggested implementer: opus. Needs the maintainer.
