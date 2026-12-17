@@ -123,8 +123,8 @@ func TestUnitTheReaperDirectoryRoleIsAssignedToTheReaperAlone(t *testing.T) {
 }
 
 // No root names Graph's Application.ReadWrite.All, by name or ID, outside
-// a comment, and reaper-identity/azure is assigned no Graph application
-// permission at all.
+// a comment, and reaper-identity/azure is assigned one Graph application
+// permission, the read-only Application.Read.All.
 func TestUnitNoRootGrantsGraphsApplicationReadWriteAll(t *testing.T) {
 	var holders []string
 	err := repofiles.Walk(t, bootstrap.RootsDirectory, func(p string, d fs.DirEntry, err error) error {
@@ -149,8 +149,10 @@ func TestUnitNoRootGrantsGraphsApplicationReadWriteAll(t *testing.T) {
 	if len(holders) != 0 {
 		t.Errorf("%s is named by %q", readWriteAll, holders)
 	}
-	if grants := resources(parseRoot(t, reaperAzure), "azuread_app_role_assignment"); len(grants) != 0 {
-		t.Errorf("%s assigns %d app roles, want none", reaperAzure, len(grants))
+	files := parseRoot(t, reaperAzure)
+	grants := resources(files, "azuread_app_role_assignment")
+	if len(grants) != 1 || !strings.Contains(source(t, files, grants[0], "app_role_id"), `app_role_ids["Application.Read.All"]`) {
+		t.Errorf("%s assigns app roles %v, want Graph's Application.Read.All alone", reaperAzure, grants)
 	}
 }
 
