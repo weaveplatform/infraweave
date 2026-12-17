@@ -253,8 +253,9 @@ maintainer approves each run once in the GitHub environment
 - FEDERATION-12 ([#1286](https://github.com/weaveplatform/infraweave/issues/1286)):
   a stable server identity the other two clouds trust.
 - FEDERATION-13 ([#1288](https://github.com/weaveplatform/infraweave/issues/1288)):
-  the product worker module's `launcher_identity` input.
-- DEPLOY-06 to DEPLOY-08: the one-time roots' server and launcher
+  the product worker module's `launcher_identity` input, and the launcher
+  identity each attached pool declares in a run on the fake provider.
+- DEPLOY-06 ([#1773](https://github.com/weaveplatform/infraweave/issues/1773)) to DEPLOY-08 ([#1775](https://github.com/weaveplatform/infraweave/issues/1775)): the one-time roots' server and launcher
   identities built from the product's identity modules, and the grant
   steps on a cloud deployment.
 - DEPLOY-09 ([#1292](https://github.com/weaveplatform/infraweave/issues/1292)) to
