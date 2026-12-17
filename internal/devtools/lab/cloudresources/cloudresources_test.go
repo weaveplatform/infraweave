@@ -259,8 +259,11 @@ func TestUnitEachIdentityRunsEveryPackageInOrder(t *testing.T) {
 	}
 	// Each identity's tests read its own token, which is gone once they
 	// have run.
-	if len(c.tokens) != 4 || !strings.HasSuffix(c.tokens[0], "=minted-for-sts.amazonaws.com") || !strings.Contains(c.tokens[2], "/deleter/") {
-		t.Errorf("the tests read the tokens %q", c.tokens)
+	token := func(id string) string {
+		return filepath.Join(dir, cloudresources.SignInDirectory, id, ciidentity.AWSTokenFile) + "=minted-for-" + ciidentity.AWSAudience
+	}
+	if want := []string{token("writer"), token("writer"), token("deleter"), token("deleter")}; !slices.Equal(c.tokens, want) {
+		t.Errorf("the tests read the tokens %q; want %q", c.tokens, want)
 	}
 	if _, err := os.Stat(filepath.Join(dir, cloudresources.SignInDirectory, "writer")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the writer's sign-in outlived its tests: %v", err)
