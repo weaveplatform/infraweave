@@ -1,0 +1,104 @@
+package gcp
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/oklog/ulid/v2"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
+)
+
+// IntegrationAccountKind is the kind of an integration's service account
+// the sweep lists.
+const IntegrationAccountKind = "integration-service-account"
+
+// integrationAccount is the account ID the product gives a stack's service
+// account: iw- and the stack's ULID in lower case, which is
+// core.GCPAccountID of internal/cloud. The ULID's first ten characters are
+// the stack's creation time, which an integration of the stack follows.
+var integrationAccount = regexp.MustCompile(`^iw-[0-7][0-9a-hjkmnp-tv-z]{25}$`)
+
+// integrationPermissions are what the sweep's listing, delete and readback
+// need, which the reaper's custom role must grant in the test project.
+var integrationPermissions = []string{"iam.serviceAccounts.list", "iam.serviceAccounts.delete", "iam.serviceAccounts.get"}
+
+var _ provider.PrincipalSweeper = (*Provider)(nil)
+
+// integrationCreated is when the stack an integration account is named
+// for was created; false for an account ID that is no integration's.
+func integrationCreated(accountID string) (time.Time, bool) {
+	if !integrationAccount.MatchString(accountID) {
+		return time.Time{}, false
+	}
+	id, err := ulid.ParseStrict(strings.ToUpper(strings.TrimPrefix(accountID, "iw-")))
+	if err != nil {
+		return time.Time{}, false
+	}
+	return ulid.Time(id.Time()).UTC(), true
+}
+
+// accountPrincipal is the principal of the account email in project, with
+// Keep set as the filter decides: an account ID that is not an
+// integration's is kept, and so is one whose stack was created after
+// cutoff. A stack never outlives the run that created it, so a stack older
+// than the longest run is a dead run's, and so is its account.
+func accountPrincipal(project, email string, cutoff time.Time) provider.Principal {
+	accountID, _, _ := strings.Cut(email, "@")
+	pr := provider.Principal{Kind: IntegrationAccountKind, ID: "projects/" + project + "/serviceAccounts/" + email, Name: accountID}
+	created, ok := integrationCreated(accountID)
+	switch {
+	case !ok:
+		pr.Keep = provider.KeepName
+	case created.After(cutoff):
+		pr.CreatedAt, pr.Keep = created, provider.KeepRecent
+	default:
+		pr.CreatedAt = created
+	}
+	return pr
+}
+
+// Principals lists every service account of the test project, where the
+// runs' servers create stacks' integration accounts, and keeps each one
+// that is no integration's or whose stack was created after cutoff.
+func (p *Provider) Principals(ctx context.Context, ids provider.Identifiers, cutoff time.Time) ([]provider.Principal, error) {
+	if err := check(ids); err != nil {
+		return nil, err
+	}
+	project := ids[ProjectIDKey]
+	var accounts []struct{ Email string }
+	if err := p.gcloud(ctx, &accounts, "iam", "service-accounts", "list", "--project", project); err != nil {
+		return nil, err
+	}
+	out := make([]provider.Principal, 0, len(accounts))
+	for _, a := range accounts {
+		out = append(out, accountPrincipal(project, a.Email, cutoff))
+	}
+	return out, nil
+}
+
+// DeletePrincipal deletes the integration account pr names once its ID is
+// an account of the test project that the filter admits, through the delete
+// every service account's removal runs, and reads it back until it is not
+// found.
+func (p *Provider) DeletePrincipal(ctx context.Context, ids provider.Identifiers, pr provider.Principal, cutoff time.Time) error {
+	if err := check(ids); err != nil {
+		return err
+	}
+	project := ids[ProjectIDKey]
+	email, ok := strings.CutPrefix(pr.ID, "projects/"+project+"/serviceAccounts/")
+	m := emailRe.FindStringSubmatch(email)
+	if pr.Kind != IntegrationAccountKind || !ok || m == nil || m[1] != project {
+		return fmt.Errorf("%w: the principal is no service account of the test project", ErrRefused)
+	}
+	if keep := accountPrincipal(project, email, cutoff).Keep; keep != "" {
+		return fmt.Errorf("%w: the service account is kept: %s", ErrRefused, keep)
+	}
+	if err := p.remove(ctx, project, []string{"iam", "service-accounts", "delete", email}); err != nil {
+		return err
+	}
+	return p.until(ctx, []string{"iam", "service-accounts", "describe", email, "--project", project})
+}

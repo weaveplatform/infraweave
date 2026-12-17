@@ -783,6 +783,35 @@ permission the reaper's custom role grants. The one-time resources of the
 project carry no owner label and no derived name, so no command reaches
 them.
 
+#### The integration principals the reaper deletes
+
+The runs' servers create principals for integrations, an Entra
+application for each Azure integration and a service account for each
+stack's Google Cloud integration. The run's teardown deletes them through
+the platform's API, but a run that dies first leaves them, and they carry
+no owner label: their names name the account and the integration, never
+the run. So the reaper sweeps them apart from the owners, once a reap,
+and is the one job that deletes what a teardown left. A principal is
+deleted only when its cloud's filter admits it and it is older than
+the longest run, `ttlMinutes`' largest value: no run lives longer, so an
+older principal outlived the run that created it. `reap.json` records
+each sweep under its cloud's `principals`, with the `cutoff`, each
+deleted principal, each kept one with its reason, and each the filter
+admits that remains, with why. A sweep that cannot list, or a delete that
+fails, fails the report; a dry run lists what it would delete as
+remaining. The aws hosting environment creates no principal for an
+integration: an AWS integration names a role in the customer's account.
+
+| Cloud | What the sweep deletes | Filter | Readback | Grant |
+|---|---|---|---|---|
+| azure | the tenant's Entra applications, listed through Microsoft Graph as the reaper's own sign-in | its owners include the service principal of the operator application the identifier `operator_application_client_id` names, its display name starts `infraweave-`, and Graph names a creation time before the cutoff; read again before the `DELETE` | `GET` until Graph answers 404 | `reaper-identity/azure`'s Microsoft Graph `Application.ReadWrite.All`, the narrowest application permission that deletes an application its holder does not own; it reaches the whole tenant, so the filter is the limit |
+| gcp | the test project's service accounts, where a run's server creates stacks' integration accounts | its ID is `iw-` and a ULID in lower case, and the ULID's time, the stack's creation, is before the cutoff; checked again before the delete | `gcloud iam service-accounts delete`, then `describe` until it is not found, as every service account's delete | `reaper-identity/gcp`'s `infraweaveLabReaper` on the test project: `iam.serviceAccounts.list`, `get` and `delete`, which it holds for the runs' service accounts too |
+
+Every other application or account is kept. The worker and hosting
+accounts `iw-workers-` and `iw-platform-` start `iw-` but carry no ULID,
+so the integration sweep keeps them, and the owner sweep above takes them
+by their owner's mark.
+
 #### What the reaper deletes outside the clouds
 
 A run's source repository lives in the test GitHub organization, which

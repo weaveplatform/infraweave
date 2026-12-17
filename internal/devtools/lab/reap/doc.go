@@ -40,6 +40,18 @@
 // that cannot list is recorded in the report, fails it, and never counts as
 // an empty listing.
 //
+// The principals the product creates for integrations name no run's owner,
+// so a provider that is also a provider.PrincipalSweeper sweeps them apart
+// from the owners, once a reap, before any owner is taken. Its filter keeps
+// what is not an integration's or not the runs', and reap's age bound keeps
+// whatever was created less than MaxTTL before the reap started: no run
+// lives longer, so an older principal outlived the run that created it.
+// Each principal the filter admits is deleted and read back as absent
+// within the bound, and the sweep is recorded under its cloud in
+// reap.json, every deleted, kept and remaining principal with its reason.
+// A listing or a delete that fails fails the report; a dry run lists what
+// it would delete as remaining.
+//
 // # Input and output
 //
 // Reap reads the identifiers files, the run-state store's owners and
@@ -47,10 +59,11 @@
 // through git; runs gh api for each workflow run's status, with GH_TOKEN
 // and GH_REPO; through a taken owner's teardown runs Terraform and the
 // readers outside the clouds, and writes the resumed run directory below
-// the owner's name; deletes through each Reaper and the store; and writes
-// reap.json and result.json, redacted of every value that names an
-// account, in its new or empty directory. NewCommand prints one line per
-// owner and fails with ErrRemaining when the report did not pass.
+// the owner's name; deletes through each Reaper, each PrincipalSweeper and
+// the store; and writes reap.json and result.json, redacted of every value
+// that names an account, in its new or empty directory. NewCommand prints
+// one line per owner and per principal sweep and fails with ErrRemaining
+// when the report did not pass.
 //
 // # Dependencies
 //

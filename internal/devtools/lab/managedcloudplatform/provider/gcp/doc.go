@@ -21,6 +21,14 @@
 // owner. Each kind declares the permissions its commands need, which the
 // reaper's custom role must grant. Cloud KMS is never deleted.
 //
+// It is also a provider.PrincipalSweeper of the service accounts the
+// product creates in the test project for stacks, iw- and the stack's ULID
+// in lower case: Principals lists every service account of the project and
+// the filter admits one only when its ID has that form and the ULID's time
+// is before the cutoff. DeletePrincipal checks the ID again and deletes it
+// with the command and the not-found readback every service account's
+// delete uses.
+//
 // Identifiers that name a federation project, the project of the
 // credential federation relying parties, extend every search, listing and
 // readback to it, for its buckets, workload identity pools and service
@@ -56,6 +64,7 @@
 // internal/devtools/lab/managedcloudplatform/provider for the interface and
 // the CLI, internal/devtools/coverflush for the coverage file names,
 // internal/devtools/lab/command for the exit error,
-// internal/devtools/lab/journal for the owner label and
-// internal/devtools/lab/kube for the cluster credential.
+// internal/devtools/lab/journal for the owner label,
+// internal/devtools/lab/kube for the cluster credential and oklog's ulid
+// for the time an integration account's ID carries.
 package gcp

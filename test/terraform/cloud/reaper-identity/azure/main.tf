@@ -5,8 +5,10 @@
 # runs' resources, and deletes only the A, CNAME and TXT record sets of the
 # lab zone. Azure role assignments cannot be conditioned on a resource's
 # tag, so the scope is the limit, and the reaper checks the owner tag
-# itself before every delete. Nothing is registered in the tenant's
-# directory.
+# itself before every delete. In the tenant's directory it holds one
+# Microsoft Graph application permission, Application.ReadWrite.All, for
+# the integrations' Entra applications a run left; nothing is registered
+# there.
 
 locals {
   subscription = "/subscriptions/${var.subscription_id}"
@@ -104,4 +106,26 @@ resource "azurerm_role_assignment" "records" {
   role_definition_id = azurerm_role_definition.records.role_definition_resource_id
   principal_id       = azurerm_user_assigned_identity.reaper.principal_id
   principal_type     = "ServicePrincipal"
+}
+
+# The Entra applications the runs' servers create for Azure integrations
+# as the operator application, which a run that died before its
+# teardown leaves. Application.ReadWrite.All is Microsoft Graph's narrowest
+# application permission that can delete an application the reaper does
+# not own, and it reaches every application of the tenant: Graph cannot
+# condition it, so the limit is infraweave-lab reap's filter, which
+# deletes an application only when the operator application owns it, its
+# display name has the integration prefix and it is older than the longest
+# run. Assigning the app role is the tenant's admin consent to it, so the
+# maintainer applies this root as a Privileged Role Administrator.
+data "azuread_application_published_app_ids" "well_known" {}
+
+data "azuread_service_principal" "graph" {
+  client_id = data.azuread_application_published_app_ids.well_known.result["MicrosoftGraph"]
+}
+
+resource "azuread_app_role_assignment" "applications" {
+  app_role_id         = data.azuread_service_principal.graph.app_role_ids["Application.ReadWrite.All"]
+  principal_object_id = azurerm_user_assigned_identity.reaper.principal_id
+  resource_object_id  = data.azuread_service_principal.graph.object_id
 }

@@ -148,6 +148,10 @@ resource "google_project_iam_custom_role" "reaper" {
     "iam.roles.delete",
     "iam.roles.get",
     "iam.roles.list",
+    # Service accounts a run created: those an owner's mark ties to a run,
+    # and the stacks' integration accounts a run's server creates here,
+    # iw- and the stack's ULID, which the reaper deletes once the ULID's
+    # time is older than the longest run.
     "iam.serviceAccounts.delete",
     "iam.serviceAccounts.get",
     "iam.serviceAccounts.list",

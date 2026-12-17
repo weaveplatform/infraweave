@@ -52,3 +52,13 @@ variable "workers_location" {
   description = "The worker stages' region, which the reaper's identifiers name: workers-identity/azure's location output."
   type        = string
 }
+
+variable "operator_application_client_id" {
+  description = "The client ID of the operator application, which owns the integrations' Entra applications the reaper deletes: workers-identity/azure's operator_application.client_id output."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.operator_application_client_id))
+    error_message = "operator_application_client_id must be an application's client ID, a lower-case GUID."
+  }
+}

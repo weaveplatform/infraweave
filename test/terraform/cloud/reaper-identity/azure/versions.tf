@@ -20,8 +20,16 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "5.16.0"
     }
+    azuread = {
+      source  = "hashicorp/azuread"
+      version = "3.10.0"
+    }
   }
 }
+
+# The tenant of the signed-in principal, which main.tf grants the
+# reaper's identity a Microsoft Graph app role in.
+provider "azuread" {}
 
 provider "azurerm" {
   features {}

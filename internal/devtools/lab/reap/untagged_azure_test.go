@@ -2,10 +2,14 @@ package reap_test
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/azure"
@@ -23,6 +27,7 @@ func azIdentifiers() map[string]string {
 	return map[string]string{
 		azure.TenantKey: "7b6a5948-3726-4150-9e8d-7c6b5a493827", azure.SubscriptionKey: azSubscription, azure.LocationKey: "uksouth",
 		azure.ResourceGroupKey: azGroup, azure.DNSZoneNameKey: azZone, azure.DNSZoneResourceGroup: azZoneGroup,
+		azure.OperatorApplicationKey: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
 	}
 }
 
@@ -57,6 +62,8 @@ func azureCloud(owner, identity string, st *azureState) *cloudFake {
 			}}), true
 		case strings.HasPrefix(argv, "group list"):
 			return "[]", true
+		case strings.HasPrefix(argv, "account get-access-token --resource-type ms-graph"):
+			return `{"accessToken":"graph-token"}`, true
 		case strings.HasPrefix(argv, "resource show"):
 			return marshal(map[string]string{journal.OwnerLabel: owner}), true
 		case strings.HasPrefix(argv, "role assignment list"):
@@ -101,7 +108,7 @@ func TestUnitReapDeletesAnOrphanedRoleAssignmentAndRecordSetOfTheOwnerAndNoOther
 	}
 	st := &azureState{resource: true, assignments: []string{"a1"}, sets: slices.Concat([][2]string{{short, "A"}, {"verify." + short, "TXT"}}, kept)}
 	cloud := azureCloud(owner, "identity", st)
-	p := &azure.Provider{Commands: cloud, Environ: func() []string { return []string{"PATH=/bin"} }, PollInterval: time.Millisecond}
+	p := &azure.Provider{Commands: cloud, Environ: func() []string { return []string{"PATH=/bin"} }, PollInterval: time.Millisecond, Graph: emptyTenant(t)}
 	r := reapWith(t, f, p, "azure", azIdentifiers(), owner)
 	o := ownerOf(t, r, owner)
 	kinds := make([]string, 0, len(o.Deleted))
@@ -116,4 +123,18 @@ func TestUnitReapDeletesAnOrphanedRoleAssignmentAndRecordSetOfTheOwnerAndNoOther
 	if len(st.assignments) != 0 || !slices.Equal(st.sets, kept) {
 		t.Errorf("the cloud holds assignments %v and record sets %v, want only %v", st.assignments, st.sets, kept)
 	}
+}
+
+// emptyTenant is the endpoint of a Microsoft Graph whose tenant holds no
+// application, so the principal sweep finds nothing to delete.
+func emptyTenant(t *testing.T) string {
+	t.Helper()
+	r := chi.NewRouter()
+	r.Get("/v1.0/applications", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"value":[]}`))
+	})
+	s := httptest.NewServer(r)
+	t.Cleanup(s.Close)
+	return s.URL + "/v1.0"
 }

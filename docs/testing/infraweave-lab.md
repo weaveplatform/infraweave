@@ -1244,9 +1244,20 @@ state stays while it remains. A listing that fails is recorded under
 `sweepers` and fails the reap while the clouds are still reaped. Only a
 name that is exactly the source repository of its owner is ever deleted.
 
+Before it takes any owner, reap sweeps the principals the runs' servers
+create for integrations, which name no owner: the Entra applications of
+azure's tenant and the service accounts of gcp's test project, as
+[the integration sweep](provisioned-test-infrastructure.md#the-integration-principals-the-reaper-deletes)
+describes. It deletes, within `--bound`, each one its cloud's filter
+admits that was created more than 720 minutes before the reap started,
+reads it back as absent, and keeps every other. azure's sweep needs the
+identifier `operator_application_client_id` and fails without it.
+
 It writes `reap.json` and `result.json` in `--directory`, with every
 cloud's identifiers redacted, prints `<owner> <decision> <n> destroyed
-<m> remaining` for each owner, and fails when the report did not pass.
+<m> remaining` for each owner and `<cloud> integration principals <n>
+deleted <k> kept <m> remaining` for each principal sweep, and fails when
+the report did not pass.
 `reap.json` records:
 
 | Field | What |
@@ -1258,8 +1269,9 @@ cloud's identifiers redacted, prints `<owner> <decision> <n> destroyed
 | `owners[].deleted`, `.remaining` | `[{cloud, kind, id, scope, outcome}]` deleted directly, and what may remain, `present` or `unknown` |
 | `sweepers[]` | `{name, leftovers, error}` for each sweeper outside the clouds: how many leftovers it listed, or why it could not; a leftover appears in `owners[].deleted` and `.remaining` as `{cloud: <sweeper>, kind, id}` |
 | `clouds[]` | `{cloud, read, resources, error}` for each registered cloud, in registry order: whether its listing was read, how many resources it listed, and why it could not; a cloud whose provider cannot list is recorded with `read` false, and any cloud with `read` false fails the reap |
+| `clouds[].principals` | `{cutoff, deleted, kept, remaining, error}` for a cloud whose provider sweeps integration principals: the latest creation time a deleted principal may have, and `[{kind, id, name, createdAt, reason}]` deleted, kept with the filter's reason, and admitted but not deleted, by a dry run or with its delete's error; an error, or a principal remaining outside a dry run, fails the reap |
 | `owners[].error` | why the owner failed |
-| `passed`, `error` | whether no owner failed and every listing was read, every registered cloud included, and the listing that was not |
+| `passed`, `error` | whether no owner failed, every listing was read, every registered cloud included, and every principal sweep deleted what its filter admits; and the listing that was not |
 
 `result.json` is the `journal.Result` that
 [`issue`](#infraweave-lab-issue) files: capability profile

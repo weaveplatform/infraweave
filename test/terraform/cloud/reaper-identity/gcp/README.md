@@ -13,7 +13,7 @@ re-apply of this root, since the condition names it.
 | Grant | Where | What it allows |
 |---|---|---|
 | `roles/cloudasset.viewer`, `roles/browser` | the project | the owner search (`gcloud asset search-all-resources`) and the project's metadata |
-| `infraweaveLabReaper` | the project | get, list and delete of GKE clusters, VPC networks, subnetworks and routers, the load balancer's parts, global addresses, Cloud Run services, Cloud SQL instances, Secret Manager secrets, Artifact Registry repositories, service accounts, custom roles and workload identity pools, and delete of their providers; removing a network's peering; the operation reads a delete waits on |
+| `infraweaveLabReaper` | the project | get, list and delete of GKE clusters, VPC networks, subnetworks and routers, the load balancer's parts, global addresses, Cloud Run services, Cloud SQL instances, Secret Manager secrets, Artifact Registry repositories, service accounts, among them the stacks' integration accounts a run's server creates in the project, custom roles and workload identity pools, and delete of their providers; removing a network's peering; the operation reads a delete waits on |
 | `infraweaveLabReaperBuckets` | the project, except each bucket in `protected_bucket_names` | get, list and delete of buckets and their objects |
 | `infraweaveLabReaperKeys` | the project, except the key ring `protected_key_ring` | get and list of keys, and list and destroy of key versions |
 | `infraweaveLabReaperRecords` | the zone `lab_dns_managed_zone` | list and delete of record sets through a change; never the zone |
@@ -52,8 +52,9 @@ delete:
   `infraweave-reaper`;
 - this root's own service account and custom roles.
 
-None of them carries the owner label or the relying-party pool's ID
-`iwfed-<short ID>`, so `infraweave-lab reap` never deletes one;
+None of them carries the owner label, the relying-party pool's ID
+`iwfed-<short ID>` or an integration account's ID, `iw-` and a ULID,
+so `infraweave-lab reap` never deletes one;
 re-applying its root restores any of them but a pool, whose ID Google
 keeps for 30 days after a delete: `gcloud iam workload-identity-pools
 undelete` restores it, with its providers.

@@ -179,6 +179,48 @@ type Reaper interface {
 	Delete(ctx context.Context, ids Identifiers, r Resource) error
 }
 
+// PrincipalSweeper is what a cloud adds when the product creates
+// principals in it for integrations. They carry no run's owner, so a run
+// that dies before its teardown leaves them behind, and reap deletes each
+// one the cloud's filter admits once it is older than reap's age bound.
+type PrincipalSweeper interface {
+	// Principals lists every principal the sweep reads, each with Keep set
+	// when the filter keeps it. cutoff is the latest creation time a
+	// deleted principal may have. A listing that fails is an error, never
+	// an empty list.
+	Principals(ctx context.Context, ids Identifiers, cutoff time.Time) ([]Principal, error)
+	// DeletePrincipal checks p against the filter again, deletes it only
+	// when the filter still admits it, and reads it back until it is
+	// absent. A principal already gone is not an error.
+	DeletePrincipal(ctx context.Context, ids Identifiers, p Principal, cutoff time.Time) error
+}
+
+// Principal is one principal a PrincipalSweeper lists: its kind, the
+// cloud's ID and name for it, and when it was created, zero when the
+// cloud names no time.
+type Principal struct {
+	Kind, ID, Name string
+	CreatedAt      time.Time
+	// Keep is why the filter keeps the principal, one of the Keep
+	// reasons; empty when the filter admits it.
+	Keep string
+}
+
+// The reasons a PrincipalSweeper's filter keeps a principal.
+const (
+	// KeepName is a principal whose name is not one the product gives an
+	// integration's principal.
+	KeepName = "not named as an integration's principal"
+	// KeepOwner is a principal that another principal than the one the
+	// product creates integrations' principals as owns.
+	KeepOwner = "not owned by the principal that creates integrations"
+	// KeepRecent is a principal created inside the age bound.
+	KeepRecent = "created inside the age bound"
+	// KeepUndated is a principal whose creation time the cloud does not
+	// name, whose age is therefore unknown.
+	KeepUndated = "no creation time"
+)
+
 // Unlabelled is what a cloud adds when it cannot label some kinds of
 // resource: an owner search never lists them, so a readback asks Present
 // about each inventory resource of these kinds.
