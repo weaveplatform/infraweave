@@ -11,7 +11,11 @@ holds the integration grants as its one inline policy, `infraweave-integrations`
 - `sts:GetWebIdentityToken`, when `outbound_web_identity` is true: the web
   identity token the server signs in to Entra ID with
   (`cloud.azure.identity: aws`) and exchanges at Google's Security Token
-  Service (`cloud.gcp.identity: aws`).
+  Service (`cloud.gcp.identity: aws`). With `web_identity_token_audiences`
+  set, a role may ask a token only for those audiences
+  (`sts:IdentityTokenAudience`, under `ForAllValues:StringEquals`), and a
+  request that names no audience is refused; unset, it may ask for any
+  audience.
 
 The storage, database and key grants are the hosting module's, which
 attaches them to the roles this module outputs. The installation creates no
@@ -38,6 +42,7 @@ call.
 | `role_scope` | `null` | `{path, name_prefix, permissions_boundary}`: the IAM path and permissions boundary every created role carries, and a prefix its name must start with. |
 | `integration_role_arns` | `["arn:aws:iam::*:role/*"]` | The roles the server may assume for AWS integrations. Narrow it only when you know every integration's account. |
 | `outbound_web_identity` | `false` | Grant `sts:GetWebIdentityToken` and output the account's issuer. |
+| `web_identity_token_audiences` | `null` | The only audiences the roles may ask a web identity token for: `api://AzureADTokenExchange` for `cloud.azure.identity: aws`, and the `https://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>` name of each Google provider for `cloud.gcp.identity: aws`. Null allows every audience. Needs `outbound_web_identity`. |
 
 ## Outputs
 

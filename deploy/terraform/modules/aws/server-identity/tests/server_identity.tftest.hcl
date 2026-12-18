@@ -168,6 +168,75 @@ run "grants_web_identity_tokens_with_outbound_web_identity" {
   }
 }
 
+run "grants_web_identity_tokens_for_every_audience_without_named_audiences" {
+  command = apply
+
+  variables {
+    outbound_web_identity = true
+  }
+
+  assert {
+    condition     = alltrue([for s in jsondecode(aws_iam_role_policy.integration["serve"].policy).Statement : !can(s.Condition)])
+    error_message = "Without web_identity_token_audiences, no condition limits the audiences a role may ask a token for."
+  }
+}
+
+run "grants_web_identity_tokens_only_for_named_audiences" {
+  command = apply
+
+  variables {
+    outbound_web_identity = true
+    web_identity_token_audiences = [
+      "api://AzureADTokenExchange",
+      "https://iam.googleapis.com/projects/000000000000/locations/global/workloadIdentityPools/infraweave/providers/server",
+    ]
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role_policy.integration["serve"].policy).Statement[1] == {
+      Sid      = "GetWebIdentityToken"
+      Effect   = "Allow"
+      Action   = ["sts:GetWebIdentityToken"]
+      Resource = "*"
+      Condition = {
+        "ForAllValues:StringEquals" = {
+          "sts:IdentityTokenAudience" = [
+            "api://AzureADTokenExchange",
+            "https://iam.googleapis.com/projects/000000000000/locations/global/workloadIdentityPools/infraweave/providers/server",
+          ]
+        }
+        Null = { "sts:IdentityTokenAudience" = "false" }
+      }
+    }
+    error_message = "With web_identity_token_audiences, a role may ask a token only for those audiences, and a request naming no audience is refused."
+  }
+  assert {
+    condition     = alltrue([for p in aws_iam_role_policy.integration : p.policy == aws_iam_role_policy.integration["serve"].policy])
+    error_message = "Every process mode holds the same audience limit."
+  }
+}
+
+run "refuses_an_empty_audience_list" {
+  command = plan
+
+  variables {
+    outbound_web_identity        = true
+    web_identity_token_audiences = []
+  }
+
+  expect_failures = [var.web_identity_token_audiences]
+}
+
+run "refuses_audiences_without_outbound_web_identity" {
+  command = plan
+
+  variables {
+    web_identity_token_audiences = ["api://AzureADTokenExchange"]
+  }
+
+  expect_failures = [var.web_identity_token_audiences]
+}
+
 run "outputs_issuer_and_subject" {
   command = apply
 

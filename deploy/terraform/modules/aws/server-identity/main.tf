@@ -5,7 +5,8 @@
 # integrations' roles, which name it in their trust with the
 # integration's external ID, and, with outbound_web_identity, ask STS for
 # web identity tokens, the client assertion it signs in to Entra ID and
-# Google Cloud with. The storage, database and key grants are the hosting
+# Google Cloud with, for every audience or only those of
+# web_identity_token_audiences. The storage, database and key grants are the hosting
 # module's, which attaches them to the roles this module outputs.
 #
 # The role's ARN is the subject of its web identity tokens, so the
@@ -63,12 +64,22 @@ locals {
         Action   = ["sts:AssumeRole", "sts:TagSession"]
         Resource = var.integration_role_arns
       }],
-      var.outbound_web_identity ? [{
-        Sid      = "GetWebIdentityToken"
-        Effect   = "Allow"
-        Action   = ["sts:GetWebIdentityToken"]
-        Resource = "*"
-      }] : [],
+      var.outbound_web_identity ? [merge(
+        {
+          Sid      = "GetWebIdentityToken"
+          Effect   = "Allow"
+          Action   = ["sts:GetWebIdentityToken"]
+          Resource = "*"
+        },
+        # ForAllValues holds for a request without the key, so the
+        # request must also name an audience.
+        var.web_identity_token_audiences == null ? {} : {
+          Condition = {
+            "ForAllValues:StringEquals" = { "sts:IdentityTokenAudience" = var.web_identity_token_audiences }
+            Null                        = { "sts:IdentityTokenAudience" = "false" }
+          }
+        },
+      )] : [],
     )
   }
 }

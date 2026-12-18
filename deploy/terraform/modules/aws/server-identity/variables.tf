@@ -71,3 +71,18 @@ variable "outbound_web_identity" {
   type        = bool
   default     = false
 }
+
+variable "web_identity_token_audiences" {
+  description = "The only sts:IdentityTokenAudience values the roles may ask STS for a web identity token of, such as api://AzureADTokenExchange and the full names of Google workload identity pool providers. Null allows every audience."
+  type        = list(string)
+  default     = null
+
+  validation {
+    condition     = var.web_identity_token_audiences == null || length(coalesce(var.web_identity_token_audiences, [])) > 0
+    error_message = "web_identity_token_audiences must name at least one audience, or be null to allow every audience."
+  }
+  validation {
+    condition     = var.web_identity_token_audiences == null || var.outbound_web_identity
+    error_message = "web_identity_token_audiences needs outbound_web_identity: without it the roles may ask for no web identity token."
+  }
+}
