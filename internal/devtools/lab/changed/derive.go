@@ -13,9 +13,9 @@ import (
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/zclconf/go-cty/cty"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/graph"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -84,7 +84,7 @@ func (d *Derived) add(list *[]string, input, rule string) {
 // Inputs derives the inputs of capability profile s of catalogue c from
 // the import graph g, the checkout's feature files and tree fsys, and
 // main's recorded reads.
-func Inputs(c *capabilityprofile.Catalog, g *graph.Graph, features *plan.Features, fsys fs.FS, s capabilityprofile.Definition, reads *selection.Maps) (Derived, error) {
+func Inputs(c *capabilityprofile.Catalog, g *graph.Graph, features *testselection.Features, fsys fs.FS, s capabilityprofile.Definition, reads *selection.Maps) (Derived, error) {
 	d := Derived{rules: map[string][]string{}}
 	gherkin := s.Runs == capabilityprofile.RunsGherkinFeatures
 	d.add(&d.Paths, path.Join(catalogueDir, s.HostingEnvironment, s.Name+".yaml"), RuleFiles)
@@ -164,14 +164,14 @@ func (d *Derived) packages(g *graph.Graph, s capabilityprofile.Definition) error
 			}
 		}
 	default:
-		acc := g.InDir(plan.AcceptanceDir)
+		acc := g.InDir(testselection.AcceptanceDir)
 		if acc == nil {
-			return fmt.Errorf("%w: the import graph has no package in %s", ErrDerive, plan.AcceptanceDir)
+			return fmt.Errorf("%w: the import graph has no package in %s", ErrDerive, testselection.AcceptanceDir)
 		}
 		d.add(&d.TestBinaries, acc.ImportPath, RuleTestBinary)
 		link(acc.ImportPath, true, RuleTestBinary)
 	}
-	dir, err := plan.InfrastructurePackageDir(s.ProvisionedTestInfrastructure)
+	dir, err := testselection.InfrastructurePackageDir(s.ProvisionedTestInfrastructure)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrDerive, err)
 	}
@@ -189,14 +189,14 @@ func (d *Derived) packages(g *graph.Graph, s capabilityprofile.Definition) error
 		return fmt.Errorf("%w: the import graph has no package in %s", ErrDerive, dir)
 	}
 	if s.Target == capabilityprofile.TargetProcess {
-		for _, bin := range plan.ShippedBinaries(g) {
+		for _, bin := range testselection.ShippedBinaries(g) {
 			link(bin.ImportPath, false, RuleShipped)
 		}
 	}
 	if s.Target == capabilityprofile.TargetDeployed || s.ProvisionedTestInfrastructure == capabilityprofile.InfrastructureManagedCloudPlatform {
-		bin := g.InDir(plan.ImageBinaryDir)
+		bin := g.InDir(testselection.ImageBinaryDir)
 		if bin == nil {
-			return fmt.Errorf("%w: the import graph has no package in %s", ErrDerive, plan.ImageBinaryDir)
+			return fmt.Errorf("%w: the import graph has no package in %s", ErrDerive, testselection.ImageBinaryDir)
 		}
 		link(bin.ImportPath, false, RuleImages)
 	}

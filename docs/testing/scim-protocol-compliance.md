@@ -24,14 +24,14 @@ target, and needs Docker on the runner.
 
 ## Run trigger cadence
 
-`pull-request`, when the plan selects it, and `developer-machine`.
+`pull-request`, when the test selection selects it, and `developer-machine`.
 `main-publish` runs no tests.
 
 ## Selection
 
 | Run trigger cadence | What runs |
 |---|---|
-| `pull-request` | `local-machine/scim-protocol-compliance` when `infraweave-lab plan` selects it: a package the features' test binary or a shipped binary under `cmd/` links, among them the SCIM server adapter, the SCIM core, the SCIM store and the step package with its embedded departures, a file the features' test binary read, the feature file, or the `local-testcontainers` package changes |
+| `pull-request` | `local-machine/scim-protocol-compliance` when `infraweave-lab select-tests` selects it: a package the features' test binary or a shipped binary under `cmd/` links, among them the SCIM server adapter, the SCIM core, the SCIM store and the step package with its embedded departures, a file the features' test binary read, the feature file, or the `local-testcontainers` package changes |
 | `main-publish`, `nightly-if-changed`, `weekly-if-changed` | nothing |
 
 No path filter selects it. The `scim-protocol-compliance` tag group of
@@ -97,7 +97,7 @@ containers.
   records a departure.
 - Fail: any other failed check, a report of no check, a tester exit other
   than 0 or 1, an image that does not pull, or a failed step.
-- The job is a job of the quality gate, which needs it whenever the plan
+- The job is a job of the quality gate, which needs it whenever the test selection
   selects it.
 
 ## Cost and approval
@@ -107,5 +107,5 @@ Free GitHub-hosted runners. No approval.
 ## Owning tickets
 
 - SELECTION-07 ([#1229](https://github.com/weaveplatform/infraweave/issues/1229)):
-  selected through the plan as a job of the quality gate, with scim2-cli
+  selected through the test selection as a job of the quality gate, with scim2-cli
   from a digest-pinned container.

@@ -144,7 +144,7 @@ func TestUnitTheMatrixCannotDuplicateOrSilentlyReselectWork(t *testing.T) {
 func TestUnitASelectionRequiresExactlyTheSelectedShards(t *testing.T) {
 	core := fipsgate.Matrix{Include: []fipsgate.Job{matrix().Include[1]}}
 	rows := []fipsgate.Receipt{receipts()[2]}
-	kids := map[string]string{"plan": "success", "fips-unit": "skipped", "fips-tests": "success"}
+	kids := map[string]string{"test-selection": "success", "fips-unit": "skipped", "fips-tests": "success"}
 	s, err := fipsgate.Validate(core, rows, kids, source, false, false)
 	if err != nil || len(s.Shards) != 1 || s.Shards[0].Shard != "core" {
 		t.Fatalf("Validate = %+v, %v", s, err)

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -16,18 +16,18 @@ import (
 const testdata = "internal/devtools/lab/ci/testdata"
 
 // fixtureGateJobs are the gate jobs of testdata/valid/gate.yml.
-var fixtureGateJobs = []plan.GateJob{
-	{Job: "plan"},
+var fixtureGateJobs = []testselection.GateJob{
+	{Job: "test-selection"},
 	{Job: "docs"},
-	{Job: "unit", Output: plan.OutputGoTests},
-	{Job: "product-feature-acceptance", Output: plan.OutputParallelJobPartitionsAny},
-	{Job: "go-acceptance-packages", Output: plan.OutputGoAcceptance},
-	{Job: "local-machine-capability-profile", Output: plan.OutputCapabilityProfilesAny},
-	{Job: "deployed-server-journeys", Output: plan.OutputDeployedServerJourneys},
-	{Job: "fips-only", Output: plan.OutputFIPS},
-	{Job: "parity", Output: plan.OutputEverything},
-	{Job: "coverage", Output: plan.OutputRecordsCoverage},
-	{Job: "maps", Output: plan.OutputRecordsReads},
+	{Job: "unit", Output: testselection.OutputGoTests},
+	{Job: "product-feature-acceptance", Output: testselection.OutputParallelJobPartitionsAny},
+	{Job: "go-acceptance-packages", Output: testselection.OutputGoAcceptance},
+	{Job: "local-machine-capability-profile", Output: testselection.OutputCapabilityProfilesAny},
+	{Job: "deployed-server-journeys", Output: testselection.OutputDeployedServerJourneys},
+	{Job: "fips-only", Output: testselection.OutputFIPS},
+	{Job: "parity", Output: testselection.OutputEverything},
+	{Job: "coverage", Output: testselection.OutputRecordsCoverage},
+	{Job: "maps", Output: testselection.OutputRecordsReads},
 }
 
 // fixtureConfig holds testdata/valid to testdata/catalogue.
@@ -39,12 +39,12 @@ func fixtureConfig(t *testing.T) *config {
 	}
 	return &config{
 		catalog: c, gateJobs: fixtureGateJobs,
-		planOutputs: []string{
-			plan.OutputEverything, plan.OutputMaps, plan.OutputParallelJobPartitions, plan.OutputParallelJobPartitionsAny,
-			plan.OutputFIPS, plan.OutputFIPSPartitions, plan.OutputFIPSPartitionsAny, plan.OutputCapabilityProfiles,
-			plan.OutputCapabilityProfilesAny, plan.OutputDeployedServerJourneys, plan.OutputGoTests, plan.OutputGoTestsMode,
-			plan.OutputGoTestsPackages, plan.OutputUnitSystems, plan.OutputGoAcceptance, plan.OutputRecordsCoverage,
-			plan.OutputRecordsReads, plan.OutputSkippable,
+		selectionOutputs: []string{
+			testselection.OutputEverything, testselection.OutputMaps, testselection.OutputParallelJobPartitions, testselection.OutputParallelJobPartitionsAny,
+			testselection.OutputFIPS, testselection.OutputFIPSPartitions, testselection.OutputFIPSPartitionsAny, testselection.OutputCapabilityProfiles,
+			testselection.OutputCapabilityProfilesAny, testselection.OutputDeployedServerJourneys, testselection.OutputGoTests, testselection.OutputGoTestsMode,
+			testselection.OutputGoTestsPackages, testselection.OutputUnitSystems, testselection.OutputGoAcceptance, testselection.OutputRecordsCoverage,
+			testselection.OutputRecordsReads, testselection.OutputSkippable,
 		},
 		pullRequestWorkflows:    []string{"gate.yml"},
 		scheduleExempt:          []string{"cloud.yml"},

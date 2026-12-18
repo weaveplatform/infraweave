@@ -33,7 +33,7 @@ capability profile file yet.
 
 | Run trigger cadence | What runs |
 |---|---|
-| `pull-request` | the parallel job partitions `infraweave-lab plan` selects, each run whole; the FIPS jobs when the plan selects FIPS, with the same selection |
+| `pull-request` | the parallel job partitions `infraweave-lab select-tests` selects, each run whole; the FIPS jobs when the test selection selects FIPS, with the same selection |
 | `main-publish` | nothing |
 | `nightly-if-changed` | postgres=next on the `core` and `identity` parallel job partitions (`nightly.yml`), when the store packages or the next major's image changed |
 | `weekly-if-changed`, `manual-dispatch` | stress on the `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs` parallel job partitions; the weekly run only when something it covers changed |
@@ -63,7 +63,7 @@ capability profile file yet.
   lists one of its tags, after the capability profiles' tag groups have
   taken theirs; `core` takes every gherkin feature scenario no group
   lists.
-- **FIPS.** The plan selects the FIPS jobs only when a change touches
+- **FIPS.** The test selection selects the FIPS jobs only when a change touches
   `go.mod` or `go.sum`, a package that imports a `crypto/...` or
   `golang.org/x/crypto/...` package directly, or the build flags.
 
@@ -95,14 +95,14 @@ infraweave-lab run --hosting-environment local-machine --capability-profile prod
 infraweave-lab run --hosting-environment local-machine --capability-profile product-feature-acceptance --parallel-job-partition identity \
   --features features/auth/sessions_unavailable.feature
 infraweave-lab progress test/acceptance/out    # the bounded progress trace while go test buffers output
-make accept                        # the parallel job partitions the plan selects, then go-acceptance-packages on the cache
+make accept                        # the parallel job partitions the test selection selects, then go-acceptance-packages on the cache
 make accept ALL=1                  # every parallel job partition, and go-acceptance-packages with the cache off and shuffled
 make accept-stress PARALLEL_JOB_PARTITION=runs   # one parallel job partition under the default stress
 ```
 
 In CI, the `quality-gate.yml` job
 `local-machine · product-feature-acceptance · parallel-job-partition=<parallel job partition>`
-runs the first command for each parallel job partition the plan selects,
+runs the first command for each parallel job partition the test selection selects,
 and `local-machine · product-feature-acceptance · fips=true · parallel-job-partition=<parallel job partition>`
 adds `--fips`. In `nightly.yml`, `local-machine · product-feature-acceptance · postgres=next · parallel-job-partition=core` and
 `local-machine · product-feature-acceptance · postgres=next · parallel-job-partition=identity` call `make accept PARALLEL_JOB_PARTITION=<parallel job partition>`
@@ -141,7 +141,7 @@ database, object store prefix and server. Steps drive the API through
 Each FIPS job runs the same selection with the binary built with
 `GOFIPS140=certified` and every process run with `GODEBUG=fips140=only`.
 The required aggregate, `fips-only`, is an `infraweave-lab` command.
-FIPS coverage is not merged. The FIPS jobs run only when the plan selects
+FIPS coverage is not merged. The FIPS jobs run only when the test selection selects
 FIPS (see [Selection](#selection)).
 
 ### postgres-next
@@ -211,10 +211,10 @@ Free GitHub-hosted runners. No approval.
 ## Owning tickets
 
 - SELECTION-02 ([#1193](https://github.com/weaveplatform/infraweave/issues/1193)):
-  the plan diffs a pull request from its merge base only.
+  the test selection diffs a pull request from its merge base only.
 - SELECTION-03b ([#1236](https://github.com/weaveplatform/infraweave/issues/1236)):
   a narrower run-everything list.
 - SELECTION-05 ([#1194](https://github.com/weaveplatform/infraweave/issues/1194)):
-  workflow outputs from the plan instead of the `jq` blocks.
+  workflow outputs from the test selection instead of the `jq` blocks.
 - SELECTION-06 ([#1195](https://github.com/weaveplatform/infraweave/issues/1195)):
   CI matrices generated from the capability profile files.

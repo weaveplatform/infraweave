@@ -1,10 +1,10 @@
 // Package drift is infraweave-lab maps check, the check that the read map
 // keeps up with main, which publish runs after each push.
 //
-// The plan selects a pull request's Go tests, and through the features'
+// The test selection selects a pull request's Go tests, and through the features'
 // test binary's entry every parallel job partition, from the read map
 // publish takes from the landed pull request's run, so a read map that
-// stops being published, or that leaves out a package, makes the plan
+// stops being published, or that leaves out a package, makes the test selection
 // select too little without failing. Check takes the newest read map of
 // HEAD or its first parents, or a directory holding one, and reports how
 // much older its commit is than HEAD and each package of HEAD with
@@ -22,7 +22,7 @@
 //
 // # Dependencies
 //
-// cobra for the command; internal/devtools/lab/plan's repo, graph and maps
+// cobra for the command; internal/devtools/lab/testselection's repo, graph and maps
 // for the repository, the package graph and the read map's format and
 // fetch.
 package drift

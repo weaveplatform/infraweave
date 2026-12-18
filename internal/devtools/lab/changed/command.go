@@ -20,7 +20,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			"every job of that name, or matrix leg of it, concluded success, diffs that run's\n" +
 			"commit to HEAD, and reports a change when a changed path matches --paths, is an\n" +
 			"input of the main-module packages --packages and their tests depend on, or makes\n" +
-			"the plan from the last pass select one of --parallel-job-partitions,\n" +
+			"the test selection from the last pass select one of --parallel-job-partitions,\n" +
 			"or when the --inputs file differs from the inputs-<job> artifact the last pass\n" +
 			"uploaded. With --status-context the last pass is instead the newest of main's newest " + strconv.Itoa(StatusWindow) + "\n" +
 			"commits whose combined commit status has that context in state success, which is\n" +
@@ -99,7 +99,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		"Default: none.\n"+
 		"When: for a file no package lists, such as an image reference.")
 	cmd.Flags().StringSlice("parallel-job-partitions", nil, "Parallel job partitions the job runs.\n"+
-		"Values: parallel job partition names; a change counts when the plan from the last\n"+
+		"Values: parallel job partition names; a change counts when the test selection from the last\n"+
 		"pass selects one of them, or everything.\n"+
 		"Default: none.\n"+
 		"When: for a job that runs acceptance features, such as stress.")

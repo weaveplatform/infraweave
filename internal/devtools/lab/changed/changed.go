@@ -15,9 +15,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/graph"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -66,7 +66,7 @@ type Settings struct {
 	// path.Match's.
 	Paths []string `mapstructure:"paths"`
 	// ParallelJobPartitions are parallel job partitions: a change counts
-	// when the plan from the last pass selects one of them, or everything.
+	// when the test selection from the last pass selects one of them, or everything.
 	ParallelJobPartitions []string `mapstructure:"parallel-job-partitions"`
 	// StatusContext is a commit status context, such as
 	// cloud/aws/object-storage-drivers, whose newest success on Branch is the
@@ -95,15 +95,15 @@ type Git func(ctx context.Context, args ...string) (string, error)
 // Go runs go with args in the repository and returns its standard output.
 type Go func(ctx context.Context, args ...string) ([]byte, error)
 
-// Plan plans the change from base to the checked-out HEAD.
-type Plan func(ctx context.Context, base string) (*plan.Plan, error)
+// Selection selects the change from base to the checked-out HEAD.
+type Selection func(ctx context.Context, base string) (*testselection.Selection, error)
 
 // Tools are what Decide runs.
 type Tools struct {
-	GH   GH
-	Git  Git
-	Go   Go
-	Plan Plan
+	GH        GH
+	Git       Git
+	Go        Go
+	Selection Selection
 	// Catalog is the capability profile catalogue of the checkout.
 	Catalog func() (*capabilityprofile.Catalog, error)
 	// Graph is the checkout's import graph.
@@ -228,7 +228,7 @@ func Decide(ctx context.Context, s Settings, pass Pass, t Tools) (Decision, erro
 		d.Reasons = append(d.Reasons, matchPackages(ctx, t.Go, s.Packages, paths)...)
 	}
 	if len(s.ParallelJobPartitions) > 0 {
-		d.Reasons = append(d.Reasons, matchPartitions(ctx, t.Plan, pass.Commit, s.ParallelJobPartitions)...)
+		d.Reasons = append(d.Reasons, matchPartitions(ctx, t.Selection, pass.Commit, s.ParallelJobPartitions)...)
 	}
 	if s.Inputs != "" {
 		d.Reasons = append(d.Reasons, matchInputs(ctx, t.GH, pass.Run, s.Job, s.Inputs)...)
@@ -316,7 +316,7 @@ func matchDerived(ctx context.Context, s Settings, t Tools, changed []string) []
 	if err != nil {
 		return fail("the checkout", err)
 	}
-	features, err := plan.ReadFeatures(root, c.Placement())
+	features, err := testselection.ReadFeatures(root, c.Placement())
 	if err != nil {
 		return fail("the feature files", err)
 	}
@@ -473,20 +473,20 @@ func underTestdata(dirs map[string]bool, p string) bool {
 	return false
 }
 
-// matchPartitions reports whether the plan from base selects one of the
+// matchPartitions reports whether the test selection from base selects one of the
 // parallel job partitions, or everything.
-func matchPartitions(ctx context.Context, planFrom Plan, base string, partitions []string) []string {
-	p, err := planFrom(ctx, base)
+func matchPartitions(ctx context.Context, selectionFrom Selection, base string, partitions []string) []string {
+	p, err := selectionFrom(ctx, base)
 	if err != nil {
-		return []string{"the plan from its last pass failed: " + err.Error()}
+		return []string{"the test selection from its last pass failed: " + err.Error()}
 	}
 	if p.Everything != nil {
-		return []string{fmt.Sprintf("the plan from its last pass selects everything (%s: %s)", p.Everything.Rule, p.Everything.Detail)}
+		return []string{fmt.Sprintf("the test selection from its last pass selects everything (%s: %s)", p.Everything.Rule, p.Everything.Detail)}
 	}
 	var reasons []string
 	for _, part := range p.Features.ParallelJobPartitions {
 		if slices.Contains(partitions, part.Name) {
-			reasons = append(reasons, "the plan from its last pass selects parallel job partition "+part.Name)
+			reasons = append(reasons, "the test selection from its last pass selects parallel job partition "+part.Name)
 		}
 	}
 	return reasons

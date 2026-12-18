@@ -35,7 +35,7 @@ type Layout struct {
 // Expand writes the baseline in dir as one text profile at
 // cover/ExpandedProfile. An entry recorded at an older commit holds the
 // blocks of each file changed since at the file's old line ranges, beside
-// the blocks this tree's runs record; a feature the plan skipped covers
+// the blocks this tree's runs record; a feature the test selection skipped covers
 // nothing in a changed package, so its blocks there are uncovered
 // statements this tree no longer has, which would lower their package's
 // coverage. Expand drops each entry's blocks of the files changed since

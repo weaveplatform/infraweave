@@ -57,7 +57,7 @@ jobs:
   # Whether postgres-next and stress have something to run. On its
   # schedule each runs only when something it covers changed since its
   # last pass: postgres-next's store packages, their dependencies and
-  # tests, and the next major's image; stress's features, as the plan
+  # tests, and the next major's image; stress's features, as the test selection
   # from its last pass selects them. A dispatched run runs what it asks
   # for. changed diffs from the last pass's commit, so the checkout holds
   # the full history.
@@ -68,7 +68,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      # changed reads the workflow's runs and jobs, and the plan the
+      # changed reads the workflow's runs and jobs, and the test selection the
       # selection-maps-<commit> artifact.
       actions: read
     outputs:

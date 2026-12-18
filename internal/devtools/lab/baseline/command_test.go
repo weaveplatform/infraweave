@@ -12,7 +12,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/baseline"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
 )
 
 // repository is a Repository whose root is root and whose tree keeps every

@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/mtimes"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/perpackage"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
 )
 
 // UnitSettings are unit's settings, the unit section of infraweave-lab's
@@ -94,7 +94,7 @@ func newUnit(t tools) *cobra.Command {
 		},
 	}
 	setting := func(name, key string) {
-		_ = cmd.Flags().SetAnnotation(name, plan.SettingKey, []string{key})
+		_ = cmd.Flags().SetAnnotation(name, testselection.SettingKey, []string{key})
 	}
 	cmd.Flags().String("packages", "./...", "Packages to run, as go list patterns.\n"+
 		"Values: space-separated patterns relative to the repository root.\n"+

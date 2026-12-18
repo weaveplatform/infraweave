@@ -5,7 +5,7 @@
 // outcome, the tested source and run (Identity), the seconds the shard
 // took and, for a passing shard, its proof: a parallel job partition's
 // gherkin feature scenario and step census, every step passed, or go-acceptance-packages' certified crypto
-// mode. Validate takes the plan's FIPS matrix, whose shards Catalogue
+// mode. Validate takes the test selection's FIPS matrix, whose shards Catalogue
 // checks, the FIPS jobs' results and every receipt of the run's attempts,
 // and passes only when each selected shard's latest attempt succeeded with
 // its proof on the tested source, refusing duplicate, foreign and future

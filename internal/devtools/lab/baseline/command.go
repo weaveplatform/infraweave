@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
 )
 
 // Settings are the baseline commands' settings, the baseline section of
@@ -21,7 +21,7 @@ type Settings struct {
 	// Commit is the commit the run tested, or for baseline publish the
 	// main commit it publishes for.
 	Commit string `mapstructure:"commit"`
-	// Base is the directory of main's baseline the run's plan named.
+	// Base is the directory of main's baseline the run's test selection named.
 	Base string `mapstructure:"base"`
 	// Cover is the directory baseline merge lays the merged coverage out
 	// in for make cover.
@@ -62,7 +62,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), repo Repository) *c
 		Short: "Merge, check, fetch and publish main's coverage baseline",
 		Long: "baseline keeps main's coverage baseline: one entry per unit system, for the Go\n" +
 			"acceptance packages, per capability profile and per parallel job partition. A\n" +
-			"pull request's coverage job fetches the baseline its plan named, merges the run's\n" +
+			"pull request's coverage job fetches the baseline its test selection named, merges the run's\n" +
 			"coverage into it, replacing the entries the run produced and dropping those of\n" +
 			"deleted capability profiles and parallel job partitions, enforces the\n" +
 			"gate over the result with make cover and uploads it as the run's baseline; the\n" +
@@ -150,12 +150,12 @@ func newMerge(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 	}
 	outputFlag(merge)
 	commitFlag(merge, "Commit the run tested, which the baseline names")
-	merge.Flags().String("base", "", "Directory of main's baseline that the run's plan named, whose entries fill in\n"+
+	merge.Flags().String("base", "", "Directory of main's baseline that the run's test selection named, whose entries fill in\n"+
 		"what the run did not produce.\n"+
 		"Values: a directory holding "+File+", as baseline fetch writes it.\n"+
-		"Default: none; the baseline holds what the run produced alone, as a plan that\n"+
+		"Default: none; the baseline holds what the run produced alone, as a test selection that\n"+
 		"selects everything produces every entry.\n"+
-		"When: in CI, whenever the plan read maps.")
+		"When: in CI, whenever the test selection read maps.")
 	merge.Flags().String("cover", "", "Directory to write the merged coverage to for make cover, as the one text\n"+
 		"profile "+ExpandedProfile+", which holds the blocks of the checked-out tree:\n"+
 		"each entry's blocks of a file changed since its commit are left out.\n"+
@@ -220,12 +220,12 @@ func newFetch(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 			"the output directory and checks that it is that commit's. The record is the\n" +
 			selection.BaselinePrefix + "<commit> artifact main published, or, before the publish\n" +
 			"workflow finishes, the one the landed pull request's run uploaded for its merge\n" +
-			"commit of the same tree, rekeyed to the commit as baseline publish does. The plan\n" +
+			"commit of the same tree, rekeyed to the commit as baseline publish does. The test selection\n" +
 			"names the commit: the one whose maps it read. It takes an ancestor's baseline only\n" +
 			"where the landed record does, when that run recorded no coverage and the commit\n" +
 			"holds its first parent's: it exits " + fmt.Sprint(ExitNoBaseline) + " for a commit without a record, and 1\n" +
 			"on any other failure.",
-		Example: "  infraweave-lab baseline fetch -o base \"$(jq -r .maps plan.json)\"",
+		Example: "  infraweave-lab baseline fetch -o base \"$(jq -r .maps test-selection.json)\"",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := load(cmd)

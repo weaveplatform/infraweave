@@ -36,7 +36,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 			"capability profiles' cucumber.json and result.json, and the reruns of its\n" +
 			"failed features on its base, laid out alike. A feature that failed the same way\n" +
 			"on the pull request and on the base, in the same gherkin feature scenario and the\n" +
-			"same step of its own past setup, is a confirmed miss: an earlier change broke it while no plan\n" +
+			"same step of its own past setup, is a confirmed miss: an earlier change broke it while no test selection\n" +
 			"selected it, and main is red. Each is a bug in the selector, which is fixed in\n" +
 			"the selector's code. A feature that failed on the base in setup, a Before hook or\n" +
 			"a dependency the Docker daemon would not start, or in another step, is listed as\n" +

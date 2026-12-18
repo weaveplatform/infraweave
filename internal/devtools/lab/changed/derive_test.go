@@ -12,9 +12,9 @@ import (
 	"testing/fstest"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/changed"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/graph"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -135,7 +135,7 @@ var fixtureReads = &selection.Maps{Commit: passCommit, Reads: map[string]selecti
 func inputs(t *testing.T, name string) changed.Derived {
 	t.Helper()
 	root, c, g, tree := derivedFixture(t)
-	features, err := plan.ReadFeatures(root, c.Placement())
+	features, err := testselection.ReadFeatures(root, c.Placement())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func TestUnitInputsFollowLocalTerraformModules(t *testing.T) {
 		t.Fatal(err)
 	}
 	root, _, g, _ := derivedFixture(t)
-	features, err := plan.ReadFeatures(root, c.Placement())
+	features, err := testselection.ReadFeatures(root, c.Placement())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -499,7 +499,7 @@ func realInputs(t *testing.T, hostingEnvironment, name string) (changed.Derived,
 	if err != nil {
 		t.Fatal(err)
 	}
-	features, err := plan.ReadFeatures(root, c.Placement())
+	features, err := testselection.ReadFeatures(root, c.Placement())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -569,7 +569,7 @@ func TestUnitDerivedInputsCoverTheFormerVCSList(t *testing.T) {
 	// the infrastructure's directory.
 	linked := map[string]map[string]string{
 		changed.RuleShipped:    links("cmd/infraweave", false),
-		changed.RuleTestBinary: links(plan.AcceptanceDir, true),
+		changed.RuleTestBinary: links(testselection.AcceptanceDir, true),
 	}
 	for pattern, rule := range packages {
 		dir := strings.TrimSuffix(strings.TrimPrefix(pattern, "./"), "/...")
@@ -630,7 +630,7 @@ func TestUnitInputsOfABootstrappedCapabilityProfileAreItsOwnPackages(t *testing.
 		}) {
 		t.Errorf("the packages lack the driver or the infrastructure: %v", in.Packages)
 	}
-	if acc := g.InDir(plan.AcceptanceDir); acc == nil || slices.Contains(in.Packages, acc.ImportPath) {
+	if acc := g.InDir(testselection.AcceptanceDir); acc == nil || slices.Contains(in.Packages, acc.ImportPath) {
 		t.Errorf("the drivers' inputs hold the acceptance features' test binary: %v", in.Packages)
 	}
 

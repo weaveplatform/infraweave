@@ -24,7 +24,7 @@ type Settings struct {
 	// Commit is the main commit whose publish run gocache wait waits for.
 	Commit string `mapstructure:"commit"`
 	// Systems is the JSON list of runner systems whose go cache gocache
-	// wait waits for, as the plan's unit-systems output prints it.
+	// wait waits for, as the test selection's unit-systems output prints it.
 	Systems string `mapstructure:"systems"`
 }
 
@@ -125,9 +125,9 @@ func newWait(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Comman
 	wait.Flags().String("commit", "", "Main commit whose publish run to wait for.\n"+
 		"Values: a full 40-character commit hash.\n"+
 		"Default: none; the command refuses to run without it.\n"+
-		"When: always; the gate's plan job passes the commit its checkout merges into.")
+		"When: always; the gate's test selection job passes the commit its checkout merges into.")
 	wait.Flags().String("systems", "", "Runner systems whose go cache to wait for.\n"+
-		"Values: a JSON list of runner labels, as the plan's unit-systems output prints it.\n"+
+		"Values: a JSON list of runner labels, as the test selection's unit-systems output prints it.\n"+
 		"Default: none; the command refuses to run without it.\n"+
 		"When: always; the systems the unit jobs run on.")
 	return wait

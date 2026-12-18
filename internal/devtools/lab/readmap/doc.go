@@ -1,5 +1,5 @@
 // Package readmap builds, fetches and publishes the read map, reads.json:
-// what each package's tests read from the repository, which the plan
+// what each package's tests read from the repository, which the test selection
 // reads to select the Go tests and, through the features' test binary's
 // entry, every parallel job partition.
 //
@@ -34,7 +34,7 @@
 // # Dependencies
 //
 // cobra for the command, whose settings infraweave-lab loads, and
-// internal/devtools/lab's evidence and plan/maps for owner-only files and
-// the read map's format, which the plan reads, and test/repofiles to merge
+// internal/devtools/lab's evidence and testselection/maps for owner-only files and
+// the read map's format, which the test selection reads, and test/repofiles to merge
 // the recorded reads.
 package readmap
