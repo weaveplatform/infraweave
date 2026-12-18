@@ -5,10 +5,13 @@ name: Cloud hosting environments
 # <cloud> --capability-profile <name>. object-storage-drivers runs each
 # driver's object store contract against its cloud's bucket, signed in
 # first as the writer identity, whose delete the cloud must refuse, then as
-# the deleter. The run signs in itself from GitHub's OIDC token, so no
-# step here logs in to a cloud, and no key is stored. Its inputs are the
-# object-storage-drivers environment's secrets, which infraweave-lab
-# bootstrap writes from test/terraform/cloud/objectstore: none is a
+# the deleter. key-encryption-keys runs each cloud's key-encryption-key
+# provider and signing backend contracts against the keys of its
+# test/terraform/cloud/kek root, signed in as that root's CI identity.
+# Each run signs in itself from GitHub's OIDC token, so no step here logs
+# in to a cloud, and no key is stored. Each job's inputs are its
+# environment's secrets, which infraweave-lab bootstrap writes from
+# test/terraform/cloud/objectstore and test/terraform/cloud/kek: none is a
 # credential, but they name the clouds' accounts, and a public
 # repository's logs mask only secrets. A missing one fails the run in
 # preflight, naming it; no hosting environment is skipped for want of
@@ -24,6 +27,7 @@ name: Cloud hosting environments
 # one.
 # ref: decision 0016
 # ref: docs/testing/object-storage-drivers.md
+# ref: docs/testing/key-encryption-keys.md
 on:
   schedule:
     - cron: '17 4 * * 1'
@@ -37,7 +41,7 @@ on:
       capability-profile:
         description: 'The capability profile to run, or all'
         type: choice
-        options: [all, object-storage-drivers]
+        options: [all, object-storage-drivers, key-encryption-keys]
         default: all
 
 permissions: {}
@@ -49,7 +53,7 @@ jobs:
   # Whether each hosting environment has something to run. changed diffs
   # from the last pass's commit, so the checkout holds the full history. A
   # job's matrix cannot be read in its own if, so this job also prints the
-  # hosting environments the object-storage-drivers job runs.
+  # hosting environments each capability profile's job runs.
   changed:
     name: Changed since the last pass
     runs-on: ubuntu-latest
@@ -63,6 +67,10 @@ jobs:
       azure-object-storage-drivers: ${{ github.event_name != 'schedule' || steps.azure-object-storage-drivers.outputs.run == 'true' }}
       gcp-object-storage-drivers: ${{ github.event_name != 'schedule' || steps.gcp-object-storage-drivers.outputs.run == 'true' }}
       object-storage-drivers: ${{ steps.object-storage-drivers.outputs.hosting-environments }}
+      aws-key-encryption-keys: ${{ github.event_name != 'schedule' || steps.aws-key-encryption-keys.outputs.run == 'true' }}
+      azure-key-encryption-keys: ${{ github.event_name != 'schedule' || steps.azure-key-encryption-keys.outputs.run == 'true' }}
+      gcp-key-encryption-keys: ${{ github.event_name != 'schedule' || steps.gcp-key-encryption-keys.outputs.run == 'true' }}
+      key-encryption-keys: ${{ steps.key-encryption-keys.outputs.hosting-environments }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -145,6 +153,63 @@ jobs:
             if [ "${!decision}" = true ] &&
               { [ "$HOSTING_ENVIRONMENT" = all ] || [ "$HOSTING_ENVIRONMENT" = "$hosting_environment" ]; } &&
               { [ "$CAPABILITY_PROFILE" = all ] || [ "$CAPABILITY_PROFILE" = object-storage-drivers ]; }; then
+              chosen+=("$hosting_environment")
+            fi
+          done
+          echo "hosting-environments=$(jq -cn '$ARGS.positional' --args "${chosen[@]}")" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Decide whether aws runs key-encryption-keys
+        id: aws-key-encryption-keys
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment aws --capability-profile key-encryption-keys \
+            --workflow cloud-hosting-environments.yml --job "aws · key-encryption-keys" \
+            --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Decide whether azure runs key-encryption-keys
+        id: azure-key-encryption-keys
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment azure --capability-profile key-encryption-keys \
+            --workflow cloud-hosting-environments.yml --job "azure · key-encryption-keys" \
+            --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Decide whether gcp runs key-encryption-keys
+        id: gcp-key-encryption-keys
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment gcp --capability-profile key-encryption-keys \
+            --workflow cloud-hosting-environments.yml --job "gcp · key-encryption-keys" \
+            --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The hosting environments whose decision is true and that a
+      # dispatch's inputs select, as the key-encryption-keys job's
+      # matrix: each decision is its job output's expression.
+      - name: Choose the hosting environments that run key-encryption-keys
+        id: key-encryption-keys
+        env:
+          HOSTING_ENVIRONMENT: ${{ inputs.hosting-environment || 'all' }}
+          CAPABILITY_PROFILE: ${{ inputs.capability-profile || 'all' }}
+          DECISION_AWS: ${{ github.event_name != 'schedule' || steps.aws-key-encryption-keys.outputs.run == 'true' }}
+          DECISION_AZURE: ${{ github.event_name != 'schedule' || steps.azure-key-encryption-keys.outputs.run == 'true' }}
+          DECISION_GCP: ${{ github.event_name != 'schedule' || steps.gcp-key-encryption-keys.outputs.run == 'true' }}
+        run: |
+          set -euo pipefail
+          chosen=()
+          for hosting_environment in aws azure gcp; do
+            decision="DECISION_${hosting_environment^^}"
+            if [ "${!decision}" = true ] &&
+              { [ "$HOSTING_ENVIRONMENT" = all ] || [ "$HOSTING_ENVIRONMENT" = "$hosting_environment" ]; } &&
+              { [ "$CAPABILITY_PROFILE" = all ] || [ "$CAPABILITY_PROFILE" = key-encryption-keys ]; }; then
               chosen+=("$hosting_environment")
             fi
           done
@@ -246,6 +311,109 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cloud-${{ matrix.hosting-environment }}-object-storage-drivers-evidence
+          path: ${{ runner.temp }}/run/profiles
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # One leg per hosting environment the changed job chose. Each leg's
+  # concurrency group is its own, so two runs of one hosting environment
+  # never overlap and the three never wait for each other.
+  key-encryption-keys:
+    name: '${{ matrix.hosting-environment }} · key-encryption-keys'
+    needs: [changed]
+    if: needs.changed.outputs.key-encryption-keys != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        hosting-environment: ${{ fromJSON(needs.changed.outputs.key-encryption-keys) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The AWS and Azure trust admits this environment's token subject, and
+    # the environment's deployment branch rule admits main and cloud-run/*;
+    # the Google Cloud provider also admits only this workflow file.
+    environment: key-encryption-keys
+    concurrency:
+      group: cloud-${{ matrix.hosting-environment }}-key-encryption-keys
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # Each identity's sign-in is a token from GitHub's OIDC endpoint.
+      id-token: write
+      issues: write
+    env:
+      HOSTING_ENVIRONMENT: ${{ matrix.hosting-environment }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ github.sha }}
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      # Every secret of the environment, each under its own name, which the
+      # capability profile file's inputs and identities read.
+      - name: Run key-encryption-keys on the hosting environment
+        env:
+          INFRAWEAVE_TEST_AWSKMS_KEY: ${{ secrets.INFRAWEAVE_TEST_AWSKMS_KEY }}
+          INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY: ${{ secrets.INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY }}
+          INFRAWEAVE_TEST_AWSKMS_FEDERATION_KEY: ${{ secrets.INFRAWEAVE_TEST_AWSKMS_FEDERATION_KEY }}
+          KEK_AWS_ROLE: ${{ secrets.KEK_AWS_ROLE }}
+          KEK_AWS_REGION: ${{ secrets.KEK_AWS_REGION }}
+          INFRAWEAVE_TEST_AZUREKV_URL: ${{ secrets.INFRAWEAVE_TEST_AZUREKV_URL }}
+          INFRAWEAVE_TEST_AZUREKV_SIGNING_KEY: ${{ secrets.INFRAWEAVE_TEST_AZUREKV_SIGNING_KEY }}
+          INFRAWEAVE_TEST_AZUREKV_FEDERATION_KEY: ${{ secrets.INFRAWEAVE_TEST_AZUREKV_FEDERATION_KEY }}
+          KEK_AZURE_CLIENT_ID: ${{ secrets.KEK_AZURE_CLIENT_ID }}
+          KEK_AZURE_TENANT_ID: ${{ secrets.KEK_AZURE_TENANT_ID }}
+          KEK_AZURE_SUBSCRIPTION_ID: ${{ secrets.KEK_AZURE_SUBSCRIPTION_ID }}
+          INFRAWEAVE_TEST_GCPKMS_KEY: ${{ secrets.INFRAWEAVE_TEST_GCPKMS_KEY }}
+          INFRAWEAVE_TEST_GCPKMS_SIGNING_KEY: ${{ secrets.INFRAWEAVE_TEST_GCPKMS_SIGNING_KEY }}
+          INFRAWEAVE_TEST_GCPKMS_FEDERATION_PKCS1_KEY: ${{ secrets.INFRAWEAVE_TEST_GCPKMS_FEDERATION_PKCS1_KEY }}
+          INFRAWEAVE_TEST_GCPKMS_FEDERATION_PSS_KEY: ${{ secrets.INFRAWEAVE_TEST_GCPKMS_FEDERATION_PSS_KEY }}
+          KEK_GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.KEK_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          KEK_GCP_SERVICE_ACCOUNT: ${{ secrets.KEK_GCP_SERVICE_ACCOUNT }}
+        run: |
+          "$RUNNER_TEMP/bin/infraweave-lab" run --hosting-environment "$HOSTING_ENVIRONMENT" --capability-profile key-encryption-keys \
+            --directory "$RUNNER_TEMP/run" --summary "$GITHUB_STEP_SUMMARY"
+
+      # One open issue per hosting environment tracks its failing runs: the
+      # first failure opens it, and each later one comments on it until a
+      # person closes it.
+      - name: Open or update the hosting environment's issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          "$RUNNER_TEMP/bin/infraweave-lab" issue --title "$HOSTING_ENVIRONMENT · key-encryption-keys failed" \
+            --result "$RUNNER_TEMP/run/profiles/key-encryption-keys/result.json"
+
+      # Each identity's log, result.json and identities.json; the sign-in
+      # files lie outside profiles and stay on the runner.
+      - name: Retain the run's records and evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloud-${{ matrix.hosting-environment }}-key-encryption-keys-evidence
           path: ${{ runner.temp }}/run/profiles
           if-no-files-found: ignore
           retention-days: 14

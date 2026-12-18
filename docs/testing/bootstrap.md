@@ -317,6 +317,11 @@ and change no key; the new secrets are `KEK_AWS_ROLE`,
 `KEK_AZURE_SUBSCRIPTION_ID`, `KEK_GCP_WORKLOAD_IDENTITY_PROVIDER` and
 `KEK_GCP_SERVICE_ACCOUNT`, beside the `INFRAWEAVE_TEST_*` ones.
 
+`kek/aws` also holds the symmetric key the `awskms` key-encryption-key
+provider's live test wraps with (about 1 USD a month), and widens its
+role to it: re-running the root adds the key and its grant, changes no
+other key, and writes the secret `INFRAWEAVE_TEST_AWSKMS_KEY`.
+
 Each hosting environment's server runs as a stable identity the other two
 clouds trust, so the `workers-identity` roots apply in a fixed order, each
 pass with the previous passes' outputs in its `terraform.tfvars`, as

@@ -1,12 +1,21 @@
-# The AWS keys the awskms signing backend's live test signs tokens with
-# (decision 0006): an ECC_NIST_P256 KMS key for SIGN_VERIFY, which signs
-# ES256, and an RSA_3072 one, which signs the federation keys' RS256 and
-# PS256. The account's key policy default lets its administrators sign
-# with them, and the root grants one identity: a role that only a job in
-# the repository's key-encryption-keys environment can assume, through
-# GitHub's OIDC token, which signs with these two keys alone. No key
-# material leaves KMS. The awskms KEK provider has no live test: moto
-# serves its contract.
+# The three AWS keys of the key-encryption-keys live tests: the symmetric
+# key the awskms key-encryption-key provider wraps data keys with, and the
+# two keys the awskms signing backend signs tokens with (decision 0006),
+# an ECC_NIST_P256 KMS key for SIGN_VERIFY, which signs ES256, and an
+# RSA_3072 one, which signs the federation keys' RS256 and PS256. The
+# account's key policy default lets its administrators use them, and the
+# root grants one identity: a role that only a job in the repository's
+# key-encryption-keys environment can assume, through GitHub's OIDC
+# token, which wraps and unwraps with the first key and signs with the
+# other two, and reaches no other key. No key material leaves KMS.
+
+resource "aws_kms_key" "kek" {
+  description              = "infraweave awskms KEK provider live test"
+  key_usage                = "ENCRYPT_DECRYPT"
+  customer_master_key_spec = "SYMMETRIC_DEFAULT"
+  enable_key_rotation      = true
+  deletion_window_in_days  = 7
+}
 
 resource "aws_kms_key" "signing" {
   description              = "infraweave awskms signing backend live test"
@@ -49,8 +58,9 @@ data "aws_iam_policy_document" "trust" {
   }
 }
 
-# The key-encryption-keys environment's identity, which signs and verifies
-# with this root's two keys and reaches no other key.
+# The key-encryption-keys environment's identity, which wraps and unwraps
+# with the key-encryption key, signs and verifies with the two signing
+# keys, and reaches no other key.
 resource "aws_iam_role" "ci" {
   name                 = "infraweave-kek-ci"
   assume_role_policy   = data.aws_iam_policy_document.trust.json
@@ -61,6 +71,11 @@ data "aws_iam_policy_document" "ci" {
   statement {
     actions   = ["kms:Sign", "kms:Verify", "kms:GetPublicKey", "kms:DescribeKey"]
     resources = [aws_kms_key.signing.arn, aws_kms_key.federation.arn]
+  }
+
+  statement {
+    actions   = ["kms:Encrypt", "kms:Decrypt", "kms:DescribeKey"]
+    resources = [aws_kms_key.kek.arn]
   }
 }
 

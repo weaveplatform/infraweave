@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -66,6 +68,33 @@ func TestAccAWSKMS(t *testing.T) {
 		}
 		kektest.Contract(t, p, "awskms:"+id)
 	}
+}
+
+// KeyEnv names the symmetric KMS key the live test wraps with, by its ARN,
+// which test/terraform/cloud/kek/aws creates.
+const KeyEnv = "INFRAWEAVE_TEST_AWSKMS_KEY"
+
+// keyRegion matches a KMS key ARN and captures its region, which the
+// provider wraps in.
+var keyRegion = regexp.MustCompile("^arn:aws[a-z-]*:kms:([a-z0-9-]+):[0-9]{12}:key/[0-9a-f-]+$")
+
+// TestE2EAWSKMSLive runs the contract against AWS KMS with the AWS SDK's
+// default credentials, under the key KeyEnv names by its ARN. It sets no
+// static test credentials, which would hide the job's.
+func TestE2EAWSKMSLive(t *testing.T) {
+	key := os.Getenv(KeyEnv)
+	if key == "" {
+		t.Fatalf("%s is not set: key-encryption-keys provides the KMS key to test against", KeyEnv)
+	}
+	m := keyRegion.FindStringSubmatch(key)
+	if m == nil {
+		t.Fatalf("%s=%q is not a KMS key ARN", KeyEnv, key)
+	}
+	p, err := awskms.New(t.Context(), kek.AWSKMSConfig{KeyID: key, Region: m[1]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kektest.Contract(t, p, "awskms:"+key)
 }
 
 // kmsError models KMS answering every call with the error typ.

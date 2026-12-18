@@ -72,9 +72,9 @@ func TestUnitEveryCapabilityProfileFileLoads(t *testing.T) {
 		t.Errorf("the embedded capability profile files differ from %s", root)
 	}
 	want := []string{
-		"aws/cloud-credential-federation", "aws/cross-cloud-workers", "aws/deployed-server-journeys", "aws/object-storage-drivers",
-		"azure/cloud-credential-federation", "azure/cross-cloud-workers", "azure/deployed-server-journeys", "azure/object-storage-drivers",
-		"gcp/cloud-credential-federation", "gcp/cross-cloud-workers", "gcp/deployed-server-journeys", "gcp/object-storage-drivers",
+		"aws/cloud-credential-federation", "aws/cross-cloud-workers", "aws/deployed-server-journeys", "aws/key-encryption-keys", "aws/object-storage-drivers",
+		"azure/cloud-credential-federation", "azure/cross-cloud-workers", "azure/deployed-server-journeys", "azure/key-encryption-keys", "azure/object-storage-drivers",
+		"gcp/cloud-credential-federation", "gcp/cross-cloud-workers", "gcp/deployed-server-journeys", "gcp/key-encryption-keys", "gcp/object-storage-drivers",
 		"local-machine/deployed-server-journeys", "local-machine/go-acceptance-packages",
 		"local-machine/kubernetes-worker-execution", "local-machine/policy-workflows",
 		"local-machine/product-feature-acceptance", "local-machine/scim-protocol-compliance",
@@ -172,16 +172,20 @@ func TestUnitEveryHostingEnvironmentHasACrossCloudWorkersFileOrIsLocalMachine(t 
 			}
 			continue
 		}
-		want := []string{h + "/cloud-credential-federation", h + "/cross-cloud-workers", h + "/deployed-server-journeys", h + "/object-storage-drivers"}
+		want := []string{h + "/cloud-credential-federation", h + "/cross-cloud-workers", h + "/deployed-server-journeys", h + "/key-encryption-keys", h + "/object-storage-drivers"}
 		if got := ids(in); !slices.Equal(got, want) || slices.ContainsFunc(in, func(d capabilityprofile.Definition) bool {
 			infrastructure := capabilityprofile.InfrastructureManagedCloudPlatform
-			if d.Name == "object-storage-drivers" {
+			if d.Name == "object-storage-drivers" || d.Name == "key-encryption-keys" {
 				infrastructure = capabilityprofile.InfrastructureBootstrappedCloudResources
 			}
 			return d.ProvisionedTestInfrastructure != infrastructure
 		}) {
-			t.Errorf("hosting environment %s holds %v; want %v, object-storage-drivers on its bootstrapped cloud resources and the rest on the managed cloud platform",
-				h, got, want)
+			t.Errorf(
+				"hosting environment %s holds %v; want %v, object-storage-drivers and key-encryption-keys on its bootstrapped cloud resources and the rest on the managed cloud platform",
+				h,
+				got,
+				want,
+			)
 		}
 	}
 }
@@ -244,7 +248,10 @@ func TestUnitGoAcceptancePackagesRunsGoPackages(t *testing.T) {
 			packages = append(packages, s.ID())
 		}
 	}
-	want := []string{"aws/object-storage-drivers", "azure/object-storage-drivers", "gcp/object-storage-drivers", "local-machine/go-acceptance-packages"}
+	want := []string{
+		"aws/key-encryption-keys", "aws/object-storage-drivers", "azure/key-encryption-keys", "azure/object-storage-drivers",
+		"gcp/key-encryption-keys", "gcp/object-storage-drivers", "local-machine/go-acceptance-packages",
+	}
 	if !slices.Equal(packages, want) {
 		t.Errorf("capability profiles that run go-packages %v; want %v", packages, want)
 	}
