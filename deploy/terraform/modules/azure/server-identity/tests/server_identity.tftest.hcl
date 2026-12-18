@@ -5,6 +5,9 @@
 # configure.
 
 mock_provider "azurerm" {
+  mock_data "azurerm_client_config" {
+    defaults = { tenant_id = "00000000-0000-0000-0000-00000000000a" }
+  }
   mock_resource "azurerm_user_assigned_identity" {
     defaults = {
       id           = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/infraweave/providers/Microsoft.ManagedIdentity/userAssignedIdentities/infraweave-mode"

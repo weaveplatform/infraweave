@@ -285,7 +285,7 @@ parity-baseline:
 
 ## terraform-validate-cloud-roots: terraform validate each cloud-platform lab root under test/terraform/cloud (the landing zones, object-storage-drivers, the KMS live tests, the managed cloud worker identities and each managed cloud worker stage)
 ## terraform-validate-hosted-vcs-providers: terraform validate each VCS lab root under test/terraform/hosted-vcs-providers (vcs-provider-integration.yml)
-## terraform-test-deploy-modules: terraform validate and terraform test each product module under deploy/terraform/modules that has a tests/ directory, against mock providers
+## terraform-test-deploy-modules: terraform validate and terraform test each product module under deploy/terraform/modules and each example under deploy/terraform/examples that has a tests/ directory, against mock providers
 # Each root initializes without its backend and against its committed lock
 # file, which init must not change, so a provider bump missing from a lock
 # fails here. The roots share one plugin cache. Managed cloud worker roots
@@ -298,7 +298,7 @@ TERRAFORM_ROOTS_HOSTED_VCS_PROVIDERS = $(sort $(dir $(wildcard test/terraform/ho
 # The product modules whose terraform test files run against mock
 # providers, so no cloud is reached. Each is initialized against its
 # committed lock file, as the roots are.
-TERRAFORM_TESTED_DEPLOY_MODULES = $(sort $(patsubst %tests/,%,$(dir $(wildcard deploy/terraform/modules/*/*/tests/*.tftest.hcl))))
+TERRAFORM_TESTED_DEPLOY_MODULES = $(sort $(patsubst %tests/,%,$(dir $(wildcard deploy/terraform/modules/*/*/tests/*.tftest.hcl deploy/terraform/examples/*/*/tests/*.tftest.hcl))))
 TF_PLUGIN_CACHE_DIR ?= $(CURDIR)/.terraform.d/plugin-cache
 export TF_PLUGIN_CACHE_DIR
 define terraform-validate-roots

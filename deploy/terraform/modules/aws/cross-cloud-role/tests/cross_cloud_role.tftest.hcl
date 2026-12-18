@@ -162,3 +162,12 @@ run "refuses_the_v1_entra_issuer" {
 
   expect_failures = [var.identities]
 }
+
+run "outputs_each_roles_policy" {
+  command = apply
+
+  assert {
+    condition     = jsondecode(output.policies["gcp-serve"]).Statement == jsondecode(aws_iam_role_policy.integration["gcp-serve"].policy).Statement && length(output.policies) == 3
+    error_message = "The module outputs each role's inline policy."
+  }
+}

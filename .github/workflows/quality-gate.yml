@@ -1367,7 +1367,7 @@ jobs:
 
       # Every product module with terraform test files, validated against
       # its committed lock file and tested against mock providers.
-      - name: Validate and test the product deployment modules
+      - name: Validate and test the product deployment modules and examples
         run: make terraform-test-deploy-modules
 
   # actionlint over every workflow, when the test selection selects it: a change

@@ -3,3 +3,9 @@
 output "role_arns" {
   value = { for name, role in aws_iam_role.this : name => role.arn }
 }
+
+# Each identity's role's one inline policy, by name, as the JSON IAM
+# holds: what the role may do beyond its trust.
+output "policies" {
+  value = { for name, policy in aws_iam_role_policy.integration : name => policy.policy }
+}

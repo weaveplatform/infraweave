@@ -27,5 +27,13 @@ clouds' trust names; the target clouds' modules take those outputs.
 | `azure/operator-application` | The installation's one operator application, which every server signs in to Entra ID as and which owns every integration application, holding Microsoft Graph's `Application.ReadWrite.OwnedBy` alone and one federated credential per server identity. |
 | `gcp/integration-project` | The integration project, `cloud.gcp.project`: a project of its own holding only the server's `iw-` service accounts, the one project where the server holds Service Account Admin and Token Creator; and, for a server hosted on AWS or Azure, the installation service account and its workload identity pool in another project. |
 
+## Examples
+
+`../examples/<cloud>/worker-pool-launcher-identity`, for `aws`, `azure` and
+`gcp`: a private worker pool whose launchers have a cloud identity, built
+around the worker module and, where the launchers reach AWS from Azure or
+Google Cloud, `aws/cross-cloud-role`.
+
 `make terraform-test-deploy-modules` validates and runs the `terraform test`
-files of every module with a `tests/` directory, against mock providers.
+files of every module and example with a `tests/` directory, against mock
+providers.

@@ -48,3 +48,4 @@ hosted on Azure or Google Cloud. The roles' maximum session duration is
 | Name | Value | Where it goes |
 |---|---|---|
 | `role_arns` | each identity's role ARN, by name | a server's `cloud.aws.role_arn`, with `cloud.aws.identity: azure` and `cloud.aws.audience` (the Entra application) or `cloud.aws.identity: gcp`; a launcher's `launcher.cloud.aws.role_arn` the same way |
+| `policies` | each identity's role's inline policy, by name, as IAM holds it | a reader checking what each role may do beyond its trust |
