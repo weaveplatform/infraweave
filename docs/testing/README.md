@@ -65,8 +65,8 @@ prefixes.
 | Kind | Needs | On a pull request | Runs |
 |---|---|---|---|
 | `TestUnit` | nothing outside the test process | every package, on Go's test cache from `main`, which skips the unchanged, when Go code changed; only the packages that read a changed file, on Linux, when nothing else did; the repository-wide `TestUnitRepository*` of docscheck in the docs check, always | on Linux, macOS and Windows |
-| `TestAcc` | only Docker on the runner: testcontainers, the binary built from the checkout, and emulators | native packages as unit packages are; `TestAccFeatures` per feature file the plan selects | native packages as `infraweave-lab run --hosting-environment local-machine --capability-profile go-acceptance-packages`, the one platform capability profile that runs Go packages; `TestAccFeatures` against the process target, in its parallel job partitions, for platform capability profiles on `local-testcontainers` only |
-| `TestE2E` | infrastructure `infraweave-lab` provisions, or a live service | only a platform capability profile whose provisioned test infrastructure runs entirely on the runner, when the plan selects it | see below |
+| `TestAcc` | only Docker on the runner: testcontainers, the binary built from the checkout, and emulators | native packages as unit packages are; `TestAccFeatures` per feature file the test selection selects | native packages as `infraweave-lab run --hosting-environment local-machine --capability-profile go-acceptance-packages`, the one platform capability profile that runs Go packages; `TestAccFeatures` against the process target, in its parallel job partitions, for platform capability profiles on `local-testcontainers` only |
+| `TestE2E` | infrastructure `infraweave-lab` provisions, or a live service | only a platform capability profile whose provisioned test infrastructure runs entirely on the runner, when the test selection selects it | see below |
 
 A `TestE2E` go test function fails, and never skips, when a prerequisite
 is missing. A version control provider its capability profile file
@@ -79,7 +79,7 @@ declares optional reports as skipped, never as passed.
   [`policy-workflows`](policy-workflows.md),
   [`kubernetes-worker-execution`](kubernetes-worker-execution.md) and
   [`deployed-server-journeys`](deployed-server-journeys.md) on `local-machine`)
-  runs on a pull request when the plan selects it.
+  runs on a pull request when the test selection selects it.
 - **Outside infrastructure.** A platform capability profile that needs
   managed clouds, live version control providers, or real buckets and
   keys never runs on a pull request.
@@ -155,7 +155,7 @@ a package whose test binary, the files its tests opened and the
 environment variables they read are unchanged, and replays its result and
 its `-coverprofile`. That decides every unit package and every native
 `TestAcc` package on Linux, macOS and Windows alike: each system's job
-runs `./...` on its own cache when the plan's Go tests mode is `all`. Go keys an opened file by its size and
+runs `./...` on its own cache when the test selection's Go tests mode is `all`. Go keys an opened file by its size and
 modification time, so CI sets each checked-out file's modification time to
 a time derived from its content, the same in a pull request's run and in
 its squash merge on `main`, and every directory's to one fixed time; with
@@ -168,26 +168,26 @@ the whole run, so CI never shuffles. The cache `main` publishes holds the
 entries the landed run used or wrote and every output those entries name,
 so a package that reran there replays in the next pull request.
 
-**`infraweave-lab plan` decides the rest.** One selector reads the diff
-and prints one plan for what the cache cannot see: the
+**`infraweave-lab select-tests` decides the rest.** One selector reads the diff
+and prints one test selection for what the cache cannot see: the
 parallel job partitions `TestAccFeatures` runs, the capability profiles, the images
 and FIPS. It also decides whether each Go job runs at all. Each entry carries
-the reason it was selected. CI fans out from the plan, and a developer
+the reason it was selected. CI fans out from the test selection, and a developer
 runs the same command locally.
 
-- **Base.** The plan diffs the pull request's head against its merge-base
+- **Base.** The test selection diffs the pull request's head against its merge-base
   with `main`, reading the read map of the merge-base's record. The record
   of a `main` commit `C` is, in this order: the `selection-maps-<C>` and
   `coverage-baseline-<C>` artifacts a run on `main` of this repository
   uploaded (published; a run of any other branch or a fork never counts);
   else the `selection-maps-<M>` and `coverage-baseline-<M>` artifacts of
   the successful pull-request run of the pull request that landed as `C`
-  whose `plan` artifact names a merge commit `M` with `C`'s tree (landed);
-  else none. A landed run whose plan was not due to record the read map
+  whose `test-selection` artifact names a merge commit `M` with `C`'s tree (landed);
+  else none. A landed run whose test selection was not due to record the read map
   or the coverage, as a documentation change's, uploads neither: `C`'s
   tree then holds what its first parent's record describes, and the
   record takes that parent's artifact, at most 3 parents deep; an
-  artifact that was due and is missing leaves `C` no record. The plan
+  artifact that was due and is missing leaves `C` no record. The test selection
   takes the record of the nearest first parent of the merge-base that has
   one, the merge-base first, looking for a landed record on the first 3
   and a published one on up to 50. The maps and the coverage baseline
@@ -195,13 +195,13 @@ runs the same command locally.
   the merge-base, while the Publish workflow is still running too, since
   the landed run recorded the merge-base's tree. A merge-base no run
   tested, as a pull request merged behind `main` or with a red or
-  unfinished run, or a direct push, has no record: the plan diffs from the
+  unfinished run, or a direct push, has no record: the test selection diffs from the
   nearest recorded ancestor `A`, selects what `A..merge-base` changed as
-  its own, and says `no pull request run recorded <merge-base>; planning
+  its own, and says `no pull request run recorded <merge-base>; selecting
   from <A>`. That never selects less than a diff from where the maps were
   recorded, and the widening ends with the next pull request whose run
   tested the tree that lands.
-- **Change classes.** The plan labels a change by its paths, as `class`:
+- **Change classes.** The test selection labels a change by its paths, as `class`:
   `release-only` when every changed path is one of release-please's files
   (`CHANGELOG.md`, `.release-please-manifest.json`), `documentation-only`
   when every one is a release-please file, a path under `docs/` or a
@@ -211,11 +211,11 @@ runs the same command locally.
   the jobs that run on release-please's pull request alone. A release
   pull request changes only `CHANGELOG.md` and
   `.release-please-manifest.json`, neither a test input, so it runs
-  `plan`, the docs check and the gate; the worker chart's `version` and
+  `test-selection`, the docs check and the gate; the worker chart's `version` and
   `appVersion` stay `0.0.0` in the tree, and publishing stamps the
   release's version into both when it packages the chart. A documentation
   change that no test reads selects nothing, and its run is the same.
-- **Parallel job partitions.** The plan selects whole
+- **Parallel job partitions.** The test selection selects whole
   parallel job partitions; nothing is recorded per feature. A changed
   feature file selects each parallel job partition that places one of its
   gherkin feature scenarios. Every parallel job partition is selected by a change
@@ -250,7 +250,7 @@ runs the same command locally.
   shipped binary under `cmd/` links, or the features' test binary read. A
   capability profile whose
   `target` is `deployed` runs the server image, so it is also selected
-  when the plan selects the `server` image or
+  when the test selection selects the `server` image or
   `internal/devtools/lab/deployedserver`, which deploys that image, or a
   package it links changes. A capability profile that needs outside
   infrastructure is never selected.
@@ -267,13 +267,13 @@ runs the same command locally.
   runner image recipe hashes that no runner image's inputs hold, such as
   a `tests/` directory elsewhere under `deploy/images/` or a
   `runner-<kind>/` directory without a bake target, selects every runner
-  image, so the plan job's revision check, which runs when a runner image
+  image, so the test selection job's revision check, which runs when a runner image
   is selected, runs on every recipe change it could refuse. Every image is also selected by the bake file and by a
   source of `tools/infraweave-image/` or a package it links. The
   `-cover` targets have no entry: the capability profiles that run them
   are selected as above. The runner image lock and the notes select no
   runner image, and a change that only advances `revision`, which every
-  runner recipe change makes, none. The plan's `runnerImages` is the matrix of
+  runner recipe change makes, none. The test selection's `runnerImages` is the matrix of
   every candidate of `versions.json` whose kind is selected, at its
   default and approved other versions, which the gate's `images` job
   builds; on `main`, `runner-images.yml` still publishes every runner
@@ -323,7 +323,7 @@ runs the same command locally.
   (`tools/openapi-bundle`, `tools/stubgen`, `tools/specref`,
   `tools/dataview`, `tools/workerchart`, `tools/infraweave-image`).
   `oapi-codegen`'s version is in the `Makefile`, which selects everything.
-  Tests in `internal/devtools/lab/plan` hold the lists to the `Makefile`'s
+  Tests in `internal/devtools/lab/testselection` hold the lists to the `Makefile`'s
   recipes, to `specref`'s products and to the tree.
 - **Non-Go files.** Tests read repository files only through
   `test/repofiles` (see [go-unit-tests.md](go-unit-tests.md#repository-reads)). A package
@@ -336,11 +336,11 @@ runs the same command locally.
   whole tree, so they run once, in the docs check, and record no reads;
   the unit jobs skip them. A diagram-only change therefore selects
   nothing. A path nothing reads selects nothing.
-- **Everything.** The plan selects everything when any of these change or
+- **Everything.** The test selection selects everything when any of these change or
   are missing: `go.mod` or `go.sum`, the `Makefile`, which holds every
   job's flags, `.testcoverage.yml`, which decides the verdict of a job
   that reads every package, the selector itself
-  (`internal/devtools/lab/plan`), whose defect would under-select without
+  (`internal/devtools/lab/testselection`), whose defect would under-select without
   a sign, the gate workflow and the local actions and reusable workflows
   it uses, or the read map. The gate workflow is a changed workflow with a
   job named `Quality gate`, read at the head, or at the base when the head
@@ -348,14 +348,14 @@ runs the same command locally.
   `uses: ./…` its jobs and steps reach, through the composite actions and
   reusable workflows they name. When a workflow or a used action cannot be
   followed, or no workflow is the gate, every changed workflow and local
-  action counts as used. Anything the plan
+  action counts as used. Anything the test selection
   cannot attribute also selects everything: a base or head that does not
   resolve, a `go list` failure, a feature it cannot parse or place.
   Everything is every parallel job partition, every runner-local capability profile, every image,
   FIPS, every Go job and every check, each with the rule as its reason; Go's cache
   still decides the packages. None of these is an error exit.
 
-The plan is JSON, `schema: 8`; `infraweave-lab` refuses a plan of another
+The test selection is JSON, `schema: 8`; `infraweave-lab` refuses a test selection of another
 schema:
 
 ```json
@@ -392,7 +392,7 @@ schema:
 prints the chain of reasons behind an entry.
 The read map's format is in [go-unit-tests.md](go-unit-tests.md#repository-reads).
 
-A selection miss is a test the plan should have selected and did not.
+A selection miss is a test the test selection should have selected and did not.
 When a job of a pull request fails, and no newer push has superseded the
 run, the `miss report` job runs each failed feature again on the pull
 request's base, in the capability profile, parallel job partition and
@@ -445,9 +445,9 @@ GitHub blocks no merge; a maintainer merges only when every job of the
 merges. A maintainer merges each pull request by squash, dependency
 updates included; nothing merges on its own.
 
-`quality-gate.yml` runs on `pull_request`. The `plan` job comes first and
-runs `infraweave-lab plan --head <merge commit>`, whose base is the
-merge-base with `main`, uploads the plan as the `plan` artifact and hands
+`quality-gate.yml` runs on `pull_request`. The `test-selection` job comes first and
+runs `infraweave-lab select-tests --head <merge commit>`, whose base is the
+merge-base with `main`, uploads the test selection as the `test-selection` artifact and hands
 each job its part:
 
 Each test job is named for its platform hosting environment and platform
@@ -458,31 +458,31 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
 
 - `docs` (`Docs check`) runs `make docs-check`, the repository-wide
   `TestUnitRepository*` tests of `internal/devtools/docscheck`, on every
-  pull request, beside `plan` and needing nothing;
-- `unit` (`go-unit-tests · os=<system>`) runs the plan's `go-tests-packages`
+  pull request, beside `test-selection` and needing nothing;
+- `unit` (`go-unit-tests · os=<system>`) runs the test selection's `go-tests-packages`
   on its `unit-systems`: every package on three systems in mode `all`, the
   packages that read a changed file on `ubuntu-latest` in mode `packages`,
   each on the cache restored from `main`; `go-acceptance-packages`
-  (`local-machine · go-acceptance-packages`) runs when the plan's
+  (`local-machine · go-acceptance-packages`) runs when the test selection's
   `go-acceptance` is true;
-- `lint`, `build` and `vuln` run when the plan selects `lint` and
+- `lint`, `build` and `vuln` run when the test selection selects `lint` and
   `build`;
-- `workflows` (`Workflow lint`) runs `make actionlint` when the plan
+- `workflows` (`Workflow lint`) runs `make actionlint` when the test selection
   selects `check:workflows`, for a change under `.github/workflows/` or
   `.github/actions/`;
 - `reference` (`Spacelift reference up to date`) runs
-  `make verify-reference` when the plan selects `check:reference`, and
+  `make verify-reference` when the test selection selects `check:reference`, and
   `generated` (`Generated code up to date`) runs `make verify-generate`
   when it selects `check:generated`;
 - `cloud-controls` (`managed-cloud-platform controls (fake provider)`)
-  runs `infraweave-lab controls managed-cloud-platform` when the plan
+  runs `infraweave-lab controls managed-cloud-platform` when the test selection
   selects `check:cloud-controls`: for a change to a cloud hosting
   environment's files, the fake provider's fixture roots, the runner
   services root, or a source of the managed cloud platform's packages, of
   `internal/devtools/lab` or of a package they link. It reads no other
   output, so a Go change elsewhere leaves it skipped, and it uses no
   cloud, secret or quick tunnel;
-- the jobs that only build a tool and run no test (`plan`, `workflows`,
+- the jobs that only build a tool and run no test (`test-selection`, `workflows`,
   `reference`, `generated`, `fips-only`, the coverage gate, `selection maps`
   and the publish workflow's `Find the landed run` and
   `Publish the selection maps and coverage baseline`) restore the tools
@@ -502,27 +502,27 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
   (`local-machine · product-feature-acceptance · parallel-job-partition=<parallel job partition>`)
   and `fips-tests`
   (`local-machine · <capability profile> · fips=true[ · parallel-job-partition=<parallel job partition>]`)
-  take the matrices the plan's `parallel-job-partitions` and
+  take the matrices the test selection's `parallel-job-partitions` and
   `fips-parallel-job-partitions` outputs hold;
 - `local-machine-capability-profile` (`local-machine · <capability profile>`)
   runs the `local-machine/policy-workflows`,
   `local-machine/kubernetes-worker-execution` and
-  `local-machine/scim-protocol-compliance` capability profiles the plan's
+  `local-machine/scim-protocol-compliance` capability profiles the test selection's
   `capabilityProfiles` lists, as `local-machine · policy-workflows`,
   `local-machine · kubernetes-worker-execution` and
   `local-machine · scim-protocol-compliance`, and
   `local-machine · deployed-server-journeys` runs
   `local-machine/deployed-server-journeys`, each through
   `infraweave-lab run`;
-- `go-unit-tests · fips=true` and the `fips=true` jobs run when the plan
+- `go-unit-tests · fips=true` and the `fips=true` jobs run when the test selection
   selects FIPS, and `fips-only` then checks each one's receipt;
 - `Runner image (<candidate>, <platform>)` builds each candidate of the
   plan's `runner-images` matrix when `runner-images-any` is true, and
   holds it to its kind's contract with `infraweave-image runner contract`;
-  `Worker artifacts` and `Server image` run when the plan selects the
+  `Worker artifacts` and `Server image` run when the test selection selects the
   `worker` and `server` images (`worker-image`, `server-image`);
 - `parity`, which needs every parallel job partition's results, runs only
-  when the plan selects everything;
+  when the test selection selects everything;
 - `Coverage gate (≥95% total, ≥90% per package)`, when the run records
   coverage, merges the run's coverage with `main`'s baseline for what the
   run skipped, keyed
@@ -534,25 +534,25 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
   `miss report` runs when a job failed, and `timings` writes each job's
   queue and run time when the run records reads.
 
-The plan's `records` says what the run is due to record: coverage when
+The test selection's `records` says what the run is due to record: coverage when
 the Go tests' mode is `all` or a parallel job partition or capability
 profile is selected, reads when the Go tests run at all or one of those
-is. A run that records nothing, as a documentation change's, is `plan`,
+is. A run that records nothing, as a documentation change's, is `test-selection`,
 `Docs check` and `Quality gate`.
 
-A job with nothing selected is skipped. The `plan` job writes its outputs
-and its summary with `infraweave-lab plan --read plan.json --format
+A job with nothing selected is skipped. The `test-selection` job writes its outputs
+and its summary with `infraweave-lab select-tests --read test-selection.json --format
 github-output` and `--format github-summary`: one `name=value` line per
 output, among them the matrices, the booleans each job's `if` reads and
-`skippable`, a JSON object that is true for each gate job the plan lets be
+`skippable`, a JSON object that is true for each gate job the test selection lets be
 skipped. `Quality gate` has one step that fails, under an expression
-`plan.GateExpression` builds from `plan.GateJobs`, the one list where a gate
+`test selection.GateExpression` builds from `test selection.GateJobs`, the one list where a gate
 job is registered: it fails when any job it needs failed or was cancelled,
-and passes a skipped job only when `skippable` says the plan selected
-nothing for it; a job with no `skippable` entry, `plan` and `docs`, must
-succeed. When `plan` itself fails, no job is skippable and the gate fails.
+and passes a skipped job only when `skippable` says the test selection selected
+nothing for it; a job with no `skippable` entry, `test-selection` and `docs`, must
+succeed. When `test-selection` itself fails, no job is skippable and the gate fails.
 
-Every run records what the next plan reads: its `go-unit-tests · os=<system>`
+Every run records what the next test selection reads: its `go-unit-tests · os=<system>`
 and `local-machine · go-acceptance-packages` jobs set
 `INFRAWEAVE_TEST_READS`, and every run of the features' test binary records
 into its run directory's `reads`. Each job uploads its recording as
@@ -571,7 +571,7 @@ entries name, into `go-cache-<kind>-<system>-<arch>-<job>` at their end
 the go jobs pack only in mode `all`.
 
 Every job that restores `main`'s Go cache restores the cache of the
-commit its checkout merges into. The `plan` job's `merge-base` step names
+commit its checkout merges into. The `test-selection` job's `merge-base` step names
 it, the first parent of the merge commit, as the job's `merge-base`
 output, and each job passes it to the `go-cache` action as `commit`: the
 key `go-cache-v1-<kind>-<system>-<arch>-<commit>` falls back to the
@@ -580,12 +580,12 @@ request's recorded base can lag behind the commit the checkout merges
 into, so no job keys on it; the `go-cache` rule of
 `ci.TestUnitWorkflowsRunTheCatalogue` refuses any other key, and a
 workflow no pull request runs keys on the commit it runs on. When the
-unit jobs run, `plan` then runs
+unit jobs run, `test-selection` then runs
 [`infraweave-lab gocache wait`](infraweave-lab.md#infraweave-lab-gocache-wait),
 which waits for the Publish workflow's run of the merge base to end its
-`Publish Go's go cache (<os>)` job of each of the plan's `unit-systems`,
+`Publish Go's go cache (<os>)` job of each of the test selection's `unit-systems`,
 at most 25 minutes after that run started (`gocache.PublishBound`; the
-`plan` job's timeout of 35 minutes holds its own 10 and the bound). It
+`test-selection` job's timeout of 35 minutes holds its own 10 and the bound). It
 reads the run with the job's `actions: read`. It does not wait when no
 publish run of the merge base exists or is queued, when that run's cache
 jobs are skipped because the landed run packed no cache, when the run
@@ -612,9 +612,9 @@ which `maps landed` names as `maps-from` and `baseline-from` and the job
 fetches with `maps fetch` and `baseline fetch` and republishes; a run
 that packed no cache, in mode `packages`, leaves `main`'s caches as they
 are. A push no passing run tested publishes
-nothing and says so in its summary; the next plans diff from the nearest
+nothing and says so in its summary; the next selects diff from the nearest
 recorded ancestor, so what landed unrecorded stays selected. `publish`
-finds the run with `infraweave-lab maps landed`, the lookup the plan makes
+finds the run with `infraweave-lab maps landed`, the lookup the test selection makes
 for a merge-base whose record is not published yet.
 
 ### Ruleset
@@ -657,20 +657,20 @@ control providers comes from `infraweave-lab matrix` over those files;
 `ci.TestUnitWorkflowsRunTheCatalogue` holds the workflows to the
 catalogue. No workflow sets `paths` or `paths-ignore` on its `pull_request`
 trigger, which its `no-pull-request-path-filters` rule holds: what a pull
-request runs is the plan's decision alone.
+request runs is the test selection's decision alone.
 
 | Platform capability profile | Kind | Pull request | Push to `main` | Nightly | Weekly, pre-release, dispatch |
 |---|---|---|---|---|---|
 | [go-unit-tests](go-unit-tests.md), three systems: `go-unit-tests · os=<system>` | `TestUnit` | every package, the cache skipping the unchanged, when Go code changed; only the packages that read a changed file, on Linux, when no Go code changed; none for a documentation-only or release-only change | – | – | – |
 | [product-feature-acceptance](product-feature-acceptance.md): `local-machine · product-feature-acceptance · parallel-job-partition=<parallel job partition>` | `TestAcc` | selected parallel job partitions, run whole | – | – | stress (`local-machine · product-feature-acceptance · stress=true · parallel-job-partition=<parallel job partition>`): weekly when changed, and on dispatch; not approved |
 | [go-acceptance-packages](go-acceptance-packages.md): `local-machine · go-acceptance-packages` | `TestAcc` | every package, the cache skipping the unchanged, when the Go tests run every package or a package that read a changed file has `TestAcc` tests | – | – | – |
-| [FIPS](product-feature-acceptance.md#fips): `go-unit-tests · fips=true`, `local-machine · <capability profile> · fips=true[ · parallel-job-partition=<parallel job partition>]` | as above | when the plan selects FIPS | – | – | – |
+| [FIPS](product-feature-acceptance.md#fips): `go-unit-tests · fips=true`, `local-machine · <capability profile> · fips=true[ · parallel-job-partition=<parallel job partition>]` | as above | when the test selection selects FIPS | – | – | – |
 | [postgres=next](product-feature-acceptance.md#postgres-next): `local-machine · product-feature-acceptance · postgres=next · parallel-job-partition=<core or identity>`, `local-machine · go-acceptance-packages · postgres=next` | `TestAcc` | – | – | `core`, `identity` and `go-acceptance-packages`, when their inputs changed | – |
 | Newest tool releases: `vendors-upstream` | `TestAcc` | – | – | when a release index changed | – |
 | [policy-workflows](policy-workflows.md), [kubernetes-worker-execution](kubernetes-worker-execution.md): `local-machine · policy-workflows`, `local-machine · kubernetes-worker-execution` | `TestE2E`, on the runner | when selected | – | – | – |
 | [deployed-server-journeys](deployed-server-journeys.md): `local-machine · deployed-server-journeys` | `TestE2E`, on the runner | when selected | – | – | – |
 | [scim-protocol-compliance](scim-protocol-compliance.md): `local-machine · scim-protocol-compliance` | `TestAcc` | when selected | – | – | – |
-| [`managed-cloud-platform controls (fake provider)`](provisioned-test-infrastructure.md#managed-cloud-platform): `controls managed-cloud-platform` for `aws`, `azure` and `gcp` | controls, on the runner | when the plan selects `check:cloud-controls` | – | – | – |
+| [`managed-cloud-platform controls (fake provider)`](provisioned-test-infrastructure.md#managed-cloud-platform): `controls managed-cloud-platform` for `aws`, `azure` and `gcp` | controls, on the runner | when the test selection selects `check:cloud-controls` | – | – | – |
 | [vcs-provider-integration](vcs-provider-integration.md) (`vcs-provider-integration.yml`): `local-machine · vcs-provider-integration · version-control-provider=<provider>` | `TestE2E`, outside | – | – | all five, when what they cover changed; feeds the baseline | – |
 | [object-storage-drivers](object-storage-drivers.md) (`cloud-hosting-environments.yml`): `<cloud> · object-storage-drivers` | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
 | [key-encryption-keys](key-encryption-keys.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
@@ -721,16 +721,16 @@ request runs is the plan's decision alone.
 
 Every run of `quality-gate.yml` and `nightly.yml` ends with a `timings`
 job, which writes each job's queue time (`created_at` to `started_at`)
-and run time to the run's summary; the plan job's summary records the
+and run time to the run's summary; the test selection job's summary records the
 selection's size. Larger runners are a separate decision, taken a month
 after selection is on.
 
 ## Local development
 
 `make test` runs every package on the local Go cache, which skips the
-unchanged ones. `make accept` runs the plan for the working tree against
-`origin/main`, writes it to `cover/plan.json`, and calls
-`infraweave-lab run` for each parallel job partition the plan selects,
+unchanged ones. `make accept` runs the test selection for the working tree against
+`origin/main`, writes it to `cover/test-selection.json`, and calls
+`infraweave-lab run` for each parallel job partition the test selection selects,
 then for `go-acceptance-packages`. `ALL=1` runs everything with the cache off and
 tests in random order (`-count=1 -shuffle=on`), and `make gate` always
 does; these local full runs are the only ones that shuffle.
@@ -753,21 +753,21 @@ to the test harness alone:
 - **Deployment manifest.** `acceptance.json`, the one file the
   provisioned test infrastructure hands the gherkin feature scenarios,
   typed in `test/lab/deployment`.
-- **Plan.** `infraweave-lab plan`'s output: the parallel job partitions,
+- **Test selection.** `infraweave-lab select-tests`'s output: the parallel job partitions,
   platform capability profiles, images and FIPS a change selects, each with its
   reason.
 - **Selection maps.** `reads.json`, the read map, recorded by each pull
-  request's run and published by `main`, which the plan reads.
+  request's run and published by `main`, which the test selection reads.
 - **Coverage baseline.** `main`'s coverage per unit system, platform
   capability profile and parallel job partition, which a pull request's gate merges for what
   it skipped.
-- **Selection miss.** A test the plan should have selected and did not,
+- **Selection miss.** A test the test selection should have selected and did not,
   confirmed by its failing the same way on `main`.
 
 ## Diagrams
 
 Diagrams marked target state show the target of the
-[test harness plan](../implementation/test-harness-plan.md), in its
+[test harness test selection](../implementation/test-harness-test selection.md), in its
 vocabulary, and name parts not yet built; the pages above describe what
 runs today. The [diagram index](../diagrams/README.md#test) describes each
 one.
@@ -782,7 +782,7 @@ one.
   the capability profile files and the Terraform roots.
 - [scheduling-and-selection](../diagrams/test/scheduling-and-selection.drawio.svg):
   target state: when each test dependency kind runs, and what decides each
-  run: the Go cache, the plan's parallel job partition selection,
+  run: the Go cache, the test selection's parallel job partition selection,
   capability profile selection or FIPS rule, or a change since the last
   pass.
 - [terraform-layout](../diagrams/test/terraform-layout.drawio.svg): target

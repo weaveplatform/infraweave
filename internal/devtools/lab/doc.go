@@ -13,20 +13,20 @@
 //     YAML, with its placement's selecting tags and its file's digest;
 //   - matrix prints a GitHub Actions matrix from the capability profile
 //     files as compact JSON, the only source of a workflow's matrices:
-//     matrix parallel-job-partitions (plan.ParallelJobPartitionMatrix,
-//     which the plan's github-output format shares) every pull request
+//     matrix parallel-job-partitions (testselection.ParallelJobPartitionMatrix,
+//     which the test selection's github-output format shares) every pull request
 //     parallel job partition as a shard naming its capability profile and
 //     parallel job partition, with the go-acceptance-packages shard first under --fips,
-//     and only the parallel job partitions a plan names under --plan, each
+//     and only the parallel job partitions a test selection names under --test-selection, each
 //     run whole; matrix capability-profiles
-//     (plan.CapabilityProfileMatrix) the capability profiles of one run
+//     (testselection.CapabilityProfileMatrix) the capability profiles of one run
 //     trigger cadence, by default the quality gate's; and matrix
-//     version-control-providers (plan.VersionControlProviderMatrix) the
+//     version-control-providers (testselection.VersionControlProviderMatrix) the
 //     runs of a hosted-vcs-providers capability profile, one per
 //     provider of the registry;
-//   - plan prints the parallel job partitions, capability profiles,
+//   - test selection prints the parallel job partitions, capability profiles,
 //     images, FIPS shards and Go jobs a change selects, as JSON of schema
-//     3 (the subpackage plan);
+//     3 (the subpackage testselection);
 //   - run --hosting-environment <hosting-environment> --capability-profile
 //     <capability-profile> runs a capability profile on its provisioned test
 //     infrastructure, or on --provisioned-test-infrastructure, and is what make accept and make accept-go-packages
@@ -34,8 +34,8 @@
 //     TestAccFeatures, narrowed to one pull request parallel job partition by
 //     --parallel-job-partition, any other through TestE2EFeatures against
 //     its infrastructure's deployment, and go-acceptance-packages, which runs
-//     go-packages, over every package on Go's test cache; --plan keeps
-//     what a plan selects, always whole, --features runs exactly the
+//     go-packages, over every package on Go's test cache; --test-selection keeps
+//     what a test selection selects, always whole, --features runs exactly the
 //     listed feature files, --tags narrows the gherkin feature scenarios,
 //     and --fips and --stress set what the Makefile sets (the subpackage
 //     acceptancerun);
@@ -92,7 +92,7 @@
 //   - bootstrap applies a one-time cloud root on remote state and writes
 //     its GitHub environment secrets (the subpackage bootstrap);
 //   - fips-gate record writes a FIPS shard's receipt and the revision it
-//     tested, and fips-gate check fails unless every FIPS shard the plan
+//     tested, and fips-gate check fails unless every FIPS shard the test selection
 //     selects passed on the tested source (the subpackage fipsgate);
 //   - mtimes sets each tracked file's modification time to a time derived
 //     from its content, so Go's test cache hits in every checkout (the
@@ -111,8 +111,8 @@
 //
 // The root cancels the command's context on an interrupt or SIGTERM.
 // Settings come from flag > INFRAWEAVE_LAB_* environment > the --config
-// YAML file, decoded strictly; plan's sit under plan, so --base,
-// INFRAWEAVE_LAB_PLAN_BASE and plan.base in the file are one setting, and
+// YAML file, decoded strictly; test selection's sit under select-tests, so --base,
+// INFRAWEAVE_LAB_SELECT_TESTS_BASE and select-tests.base in the file are one setting, and
 // the flags of tunnel, app, tls, password, maps, misses, bootstrap,
 // fips-gate, changed, baseline, gocache and issue sit under their command's
 // name, so tunnel url's --session-directory is tunnel.session-directory.
@@ -150,7 +150,7 @@
 // The commands read the embedded capability profile files and print to standard output;
 // errors and run's progress lines go to standard error, prefixed
 // infraweave-lab:. --config names a YAML file to read; matrix reads the
-// plan file --plan names. capability-profile and matrix write nothing; plan runs git, go and gh, and reaches the network to
+// select-tests file --test-selection names. capability-profile and matrix write nothing; test selection runs git, go and gh, and reaches the network to
 // fetch the read map. run runs git and go from the repository
 // holding the working directory, writes coverage to cover/accept or
 // cover/go-acceptance-packages, or below the run directory, and the log and result.json
@@ -176,7 +176,7 @@
 // deployedserver, drift, evidence, fipsgate, gocache,
 // hostedvcsproviders, issue, journal, kube, localdockerservices,
 // localk3scluster, localtestcontainers, misses, mtimes, onboard,
-// perpackage, pki, password, plan, readmap, acceptancerun, terraform, testinfrastructure,
+// perpackage, pki, password, sel, readmap, acceptancerun, terraform, testinfrastructure,
 // trace and tunnel for their commands, test/deps for the
 // deployment manifest, and internal/platform/buildinfo for the version.
 // tools/infraweave-lab runs Execute. It may import test/deps,

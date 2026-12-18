@@ -15,7 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/drift"
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -205,7 +205,7 @@ func TestUnitCommandFailsOnDrift(t *testing.T) {
 // TestedDirs lists the fixture module, whose tree the walk records as
 // this test's read, and keeps the packages with tests.
 func TestUnitTestedDirsListsThePackagesWithTests(t *testing.T) {
-	const fixture = "internal/devtools/lab/plan/testdata/module"
+	const fixture = "internal/devtools/lab/testselection/testdata/module"
 	if err := repofiles.Walk(t, fixture, func(string, fs.DirEntry, error) error { return nil }); err != nil {
 		t.Fatal(err)
 	}

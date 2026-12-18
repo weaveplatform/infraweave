@@ -16,7 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -35,7 +35,7 @@ type Settings struct {
 	// names, or for maps publish and maps landed the main commit it
 	// publishes for.
 	Commit string `mapstructure:"commit"`
-	// Base is the directory of main's read map the run's plan read, which
+	// Base is the directory of main's read map the run's test selection read, which
 	// maps reads joins with the run's recordings.
 	Base string `mapstructure:"base"`
 	// Directory and MaxAge are maps check's settings.
@@ -55,7 +55,7 @@ type Repository struct {
 	// the features' test binary.
 	Catalogue func(ctx context.Context) ([]string, error)
 	// Fetch returns the read map of the record of commit, or of the newest
-	// of its first parents that has one, as plan finds it.
+	// of its first parents that has one, as test selection finds it.
 	Fetch func(ctx context.Context, commit string) (*selection.Maps, error)
 	// Landed returns the record of the pull-request run that tested the
 	// tree of commit, or nil when none did.
@@ -71,11 +71,11 @@ var ErrNoOutput = errors.New("maps: --output names no file")
 func NewCommand(load func(*cobra.Command) (Settings, error), repo Repository) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "maps",
-		Short: "Build the read map the plan reads",
-		Long: "maps builds the read map, " + selection.ReadsFile + ", that infraweave-lab plan reads to choose\n" +
+		Short: "Build the read map the test selection reads",
+		Long: "maps builds the read map, " + selection.ReadsFile + ", that infraweave-lab select-tests reads to choose\n" +
 			"what a change runs. Each pull request's run merges what its tests recorded with\n" +
 			"main's read map for what Go's test cache replayed into the read map a commit's\n" +
-			"selection-maps artifact carries, and main publishes the landed run's; plan uses\n" +
+			"selection-maps artifact carries, and main publishes the landed run's; test selection uses\n" +
 			"the read map at a pull request's merge-base, or the newest older one, and runs\n" +
 			"everything when none exists.",
 		Example: "  # Merge the reads the unit and native runs recorded with main's\n" +
@@ -147,11 +147,11 @@ func newReads(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 		"Values: a full 40-hex commit hash; anything else is refused.\n"+
 		"Default: none; the command refuses to run without it.\n"+
 		"When: always; in CI, the commit the pull request's run tested, $GITHUB_SHA.")
-	reads.Flags().String("base", "", "Directory of main's read map that the run's plan read, whose "+selection.ReadsFile+" fills in\n"+
+	reads.Flags().String("base", "", "Directory of main's read map that the run's test selection read, whose "+selection.ReadsFile+" fills in\n"+
 		"what the run did not record.\n"+
 		"Values: a directory holding "+selection.ReadsFile+", as maps fetch writes it.\n"+
 		"Default: none; the map holds what the run recorded alone.\n"+
-		"When: in CI, whenever the plan read a read map.")
+		"When: in CI, whenever the test selection read a read map.")
 	return reads
 }
 
@@ -295,14 +295,14 @@ func newFetch(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 		Use:   "fetch -o <directory> <commit>",
 		Short: "Download the read map of a commit or its newest first parent that has one",
 		Long: "fetch downloads, with gh, the read map of the record of the commit given, or of\n" +
-			"the newest of its 50 first parents that has one, as plan finds the read map of a\n" +
+			"the newest of its 50 first parents that has one, as test selection finds the read map of a\n" +
 			"merge-base, and writes its " + selection.ReadsFile + " into --output, which it creates. A\n" +
 			"commit's record is the selection-maps-<commit> artifact main published, or, before\n" +
 			"the publish workflow finishes, the one the landed pull request's run uploaded for\n" +
 			"its merge commit of the same tree, rekeyed to the commit. Finding none, or an\n" +
 			"artifact of another schema or commit or holding any other file, fails it.",
-		Example: "  # main's read map for a pull request's base, which its plan read\n" +
-			"  infraweave-lab maps fetch -o main-maps \"$(jq -r .base plan.json)\"",
+		Example: "  # main's read map for a pull request's base, which its test selection read\n" +
+			"  infraweave-lab maps fetch -o main-maps \"$(jq -r .base test-selection.json)\"",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := load(cmd)
@@ -338,11 +338,11 @@ func newLanded(load func(*cobra.Command) (Settings, error), repo Repository) *co
 		Use:   "landed --commit <commit> --output <file>",
 		Short: "Find the pull-request run that tested the tree a main commit holds",
 		Long: "landed finds, with gh, the successful pull-request run of the quality gate of the\n" +
-			"pull request that landed as --commit whose plan artifact names a merge commit with\n" +
+			"pull request that landed as --commit whose test selection artifact names a merge commit with\n" +
 			"--commit's tree, and appends run=<run id>, merge=<merge commit> and\n" +
 			"packs=<true or false> to --output, as the publish workflow's outputs, for that\n" +
 			"workflow to publish the run's selection-maps and coverage-baseline artifacts and\n" +
-			"its Go cache packs under --commit. A run whose plan was not due to record the read\n" +
+			"its Go cache packs under --commit. A run whose test selection was not due to record the read\n" +
 			"map or the coverage uploads no such artifact; --commit's tree then has what its\n" +
 			"first parent's record holds, and landed appends maps-from=<parent> or\n" +
 			"baseline-from=<parent> for the workflow to fetch and republish. packs is false\n" +
@@ -350,7 +350,7 @@ func newLanded(load func(*cobra.Command) (Settings, error), repo Repository) *co
 			"cache. A commit no pull request landed, or whose pull request no successful run\n" +
 			"tested on that tree, as one merged behind main or with a red run, or whose run\n" +
 			"lacks an artifact it was due to upload, appends nothing, says so and exits 0: the\n" +
-			"plans after it then diff from the newest older record. A failed lookup exits 1.",
+			"selects after it then diff from the newest older record. A failed lookup exits 1.",
 		Example: "  # The publish workflow's find job\n" +
 			"  infraweave-lab maps landed --commit \"$GITHUB_SHA\" --output \"$GITHUB_OUTPUT\"",
 		Args: cobra.NoArgs,
@@ -483,7 +483,7 @@ func newPublish(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 }
 
 // writeMaps writes the read map m into dir, which it creates, refusing one
-// the plan could not read back.
+// the test selection could not read back.
 func writeMaps(dir string, m *selection.Maps) error {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("%w: %w", ErrRecord, err)

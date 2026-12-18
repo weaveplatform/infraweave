@@ -301,7 +301,7 @@ func (w *Workflow) IDs() []string {
 }
 
 // MatrixExpression is the job's matrix when it is one expression, such as
-// ${{ fromJSON(needs.plan.outputs.capability-profiles) }}; empty for a
+// ${{ fromJSON(needs.test-selection.outputs.capability-profiles) }}; empty for a
 // literal matrix or none.
 func (j *Job) MatrixExpression() string {
 	if j.Matrix.Kind == yaml.ScalarNode {

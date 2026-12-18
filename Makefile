@@ -137,14 +137,14 @@ build:
 LAB = $(if $(filter 1,$(FIPS)),env -u GOFIPS140 -u GODEBUG )$(GO) run ./tools/infraweave-lab
 LAB_FIPS = $(if $(filter 1,$(FIPS)),--fips)
 
-## accept: the acceptance suites through infraweave-lab run: make accept CAPABILITY_PROFILE=<name> runs one capability profile of test/lab/hosting-environments/local-machine (scim-protocol-compliance, policy-workflows on Terraform-owned Docker services, ...) in full, and make accept PARALLEL_JOB_PARTITION=<partition> one parallel job partition of product-feature-acceptance (core, identity, ...); with neither, the parallel job partitions infraweave-lab plan selects for the working tree against origin/main, each run whole, as a pull request's product-feature-acceptance jobs run them, each partition into cover/accept-<partition> with their cucumber.json joined in cover/accept, then go-acceptance-packages, on Go's test cache, into cover/go-acceptance-packages; ALL=1 runs every partition in full and go-acceptance-packages with the cache off and shuffled, as make gate does (INFRAWEAVE_ACCEPT_TAGS='@a or (@b and not @c)' narrows a run with Cucumber's or, and, not and parentheses, and fails when it selects no scenario)
-# The plan goes to cover/plan.json; infraweave-lab plan --format text
+## accept: the acceptance suites through infraweave-lab run: make accept CAPABILITY_PROFILE=<name> runs one capability profile of test/lab/hosting-environments/local-machine (scim-protocol-compliance, policy-workflows on Terraform-owned Docker services, ...) in full, and make accept PARALLEL_JOB_PARTITION=<partition> one parallel job partition of product-feature-acceptance (core, identity, ...); with neither, the parallel job partitions infraweave-lab select-tests selects for the working tree against origin/main, each run whole, as a pull request's product-feature-acceptance jobs run them, each partition into cover/accept-<partition> with their cucumber.json joined in cover/accept, then go-acceptance-packages, on Go's test cache, into cover/go-acceptance-packages; ALL=1 runs every partition in full and go-acceptance-packages with the cache off and shuffled, as make gate does (INFRAWEAVE_ACCEPT_TAGS='@a or (@b and not @c)' narrows a run with Cucumber's or, and, not and parentheses, and fails when it selects no scenario)
+# The test selection goes to cover/test-selection.json; infraweave-lab select-tests --format text
 # prints its reasons for a reader. Without gh, or with no maps of main
-# published, the plan selects everything under rule maps, so a local run
+# published, the test selection selects everything under rule maps, so a local run
 # never runs less than a pull request's would.
 # ref: docs/testing/README.md
 accept:
-	@rm -rf $(COVER_DIR)/accept $(COVER_DIR)/accept-* $(COVER_DIR)/plan.json
+	@rm -rf $(COVER_DIR)/accept $(COVER_DIR)/accept-* $(COVER_DIR)/test-selection.json
 ifneq ($(strip $(CAPABILITY_PROFILE)),)
 	$(LAB) run --hosting-environment local-machine --capability-profile $(CAPABILITY_PROFILE) $(LAB_FIPS)
 else ifneq ($(strip $(PARALLEL_JOB_PARTITION)),)
@@ -152,16 +152,16 @@ else ifneq ($(strip $(PARALLEL_JOB_PARTITION)),)
 		--parallel-job-partition $(PARALLEL_JOB_PARTITION) $(LAB_FIPS)
 else
 	@set -euo pipefail; \
-	plan=; \
+	selection=; \
 	if [ "$(ALL)" != 1 ]; then \
 		mkdir -p $(COVER_DIR); \
-		$(LAB) plan > $(COVER_DIR)/plan.json; \
-		plan=$(COVER_DIR)/plan.json; \
-		$(LAB) plan --read "$$plan" --format text; \
+		$(LAB) select-tests > $(COVER_DIR)/test-selection.json; \
+		selection=$(COVER_DIR)/test-selection.json; \
+		$(LAB) select-tests --read "$$selection" --format text; \
 	fi; \
-	for p in $$($(LAB) matrix parallel-job-partitions --names $${plan:+--plan "$$plan"}); do \
+	for p in $$($(LAB) matrix parallel-job-partitions --names $${selection:+--test-selection "$$selection"}); do \
 		$(LAB) run --hosting-environment local-machine --capability-profile product-feature-acceptance \
-			--parallel-job-partition "$$p" $(LAB_FIPS) $${plan:+--plan "$$plan"}; \
+			--parallel-job-partition "$$p" $(LAB_FIPS) $${selection:+--test-selection "$$selection"}; \
 		mv $(COVER_DIR)/accept $(COVER_DIR)/accept-$$p; \
 	done; \
 	mkdir -p $(COVER_DIR)/accept; \

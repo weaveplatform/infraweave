@@ -4,7 +4,7 @@ name: go | Quality gate
 # queue. Each test job is named for its platform hosting environment and
 # platform capability profile, then any dimension it varies, as
 # `local-machine · product-feature-acceptance · parallel-job-partition=core`.
-# The plan job runs infraweave-lab plan against the merge-base, and the
+# The test selection job runs infraweave-lab test selection against the merge-base, and the
 # docs check runs beside it on every pull request. The Go unit tests run
 # every package on Linux, macOS and Windows on the Go cache restored from
 # main when Go code or a run-everything path changed, and only the
@@ -13,25 +13,25 @@ name: go | Quality gate
 # package with TestAcc tests. product-feature-acceptance's parallel job partitions, their
 # FIPS 140-only twins, the policy-workflows and kubernetes-worker-execution
 # capability profiles, deployed-server-journeys and the images fan out
-# from the plan, each job starting only when the plan selects something
-# for it. A change the plan cannot attribute selects everything. The
-# generated code and reference checks run when the plan selects them; vet
+# from the test selection, each job starting only when the test selection selects something
+# for it. A change the test selection cannot attribute selects everything. The
+# generated code and reference checks run when the test selection selects them; vet
 # runs in the unit job when every package runs, lint, govulncheck, the
-# cross-compile and the worker artifacts run when the plan selects their
+# cross-compile and the worker artifacts run when the test selection selects their
 # Go job, and the workflow lint when a workflow or local action changed.
 #
-# A run that tests records what the next plan reads and what main
+# A run that tests records what the next test selection reads and what main
 # publishes when the pull request lands: the Go unit tests and
 # go-acceptance-packages record the repository files their tests read, the
 # maps job joins them with main's read map for what the run skipped, the
 # coverage job merges the run's coverage with main's baseline and enforces
 # >=95% total and >=90% per package, and the jobs that run every package
-# on the cache pack what they used of it. The plan says what the run is
+# on the cache pack what they used of it. The test selection says what the run is
 # due to record: a change of documentation alone records nothing, and its
-# run is the plan, the docs check and the gate. selection-maps.yml
+# run is the test selection, the docs check and the gate. selection-maps.yml
 # publishes what was recorded on the push to main and runs no test. The job named `Quality gate` is the gate: it fails when a job it
 # needs failed or was cancelled, and passes a skipped job only when the
-# plan selected nothing for it. A failed parallel job partition or
+# test selection selected nothing for it. A failed parallel job partition or
 # local-machine capability profile also runs the miss report. The timings
 # job writes each job's wait for a runner and running time to the run's
 # summary.
@@ -58,61 +58,61 @@ env:
   TESTCONTAINERS_RYUK_DISABLED: 'true'
 
 jobs:
-  # What the change selects. On a pull request, infraweave-lab plan diffs
+  # What the change selects. On a pull request, infraweave-lab test selection diffs
   # the merge commit against its merge-base with main, reading the
   # selection maps recorded there or at the newest older commit, and every
-  # output narrows to the plan; without maps, or when a run-everything path
-  # changed, the plan selects everything. The Go tests' mode says whether
+  # output narrows to the test selection; without maps, or when a run-everything path
+  # changed, the test selection selects everything. The Go tests' mode says whether
   # the unit jobs run every package on the cache restored from main or the
-  # listed packages that read a changed file. The plan job names the
+  # listed packages that read a changed file. The test selection job names the
   # commit the checkout merges into, merge-base, which every job that
   # restores main's Go cache keys on, and, when the unit jobs run, waits for
   # main's publish of that commit's go cache, within gocache.PublishBound
-  # of the publish run's start. The FIPS path's budgets: plan 10 and the
+  # of the publish run's start. The FIPS path's budgets: test selection 10 and the
   # wait's 25, fips-unit 40, a FIPS shard 75 and fips-only 10.
-  plan:
-    name: plan
+  test-selection:
+    name: test-selection
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
       contents: read
-      # plan fetches the record of a main commit: its selection-maps
+      # test selection fetches the record of a main commit: its selection-maps
       # artifact, or the one the landed pull request's run uploaded, which
       # it finds through the commit's pull requests.
       actions: read
       pull-requests: read
     outputs:
-      everything: ${{ steps.plan.outputs.everything }}
-      maps: ${{ steps.plan.outputs.maps }}
-      parallel-job-partitions: ${{ steps.plan.outputs.parallel-job-partitions }}
-      parallel-job-partitions-any: ${{ steps.plan.outputs.parallel-job-partitions-any }}
-      fips: ${{ steps.plan.outputs.fips }}
-      fips-parallel-job-partitions: ${{ steps.plan.outputs.fips-parallel-job-partitions }}
-      fips-parallel-job-partitions-any: ${{ steps.plan.outputs.fips-parallel-job-partitions-any }}
-      capability-profiles: ${{ steps.plan.outputs.capability-profiles }}
-      capability-profiles-any: ${{ steps.plan.outputs.capability-profiles-any }}
-      deployed-server-journeys: ${{ steps.plan.outputs.deployed-server-journeys }}
-      runner-images: ${{ steps.plan.outputs.runner-images }}
-      runner-images-any: ${{ steps.plan.outputs.runner-images-any }}
-      server-image: ${{ steps.plan.outputs.server-image }}
-      worker-image: ${{ steps.plan.outputs.worker-image }}
-      go-tests: ${{ steps.plan.outputs.go-tests }}
-      go-build: ${{ steps.plan.outputs.go-build }}
-      go-lint: ${{ steps.plan.outputs.go-lint }}
-      go-tests-mode: ${{ steps.plan.outputs.go-tests-mode }}
-      go-tests-packages: ${{ steps.plan.outputs.go-tests-packages }}
-      unit-systems: ${{ steps.plan.outputs.unit-systems }}
-      go-acceptance: ${{ steps.plan.outputs.go-acceptance }}
-      workflows: ${{ steps.plan.outputs.workflows }}
-      reference: ${{ steps.plan.outputs.reference }}
-      generated: ${{ steps.plan.outputs.generated }}
-      cloud-controls: ${{ steps.plan.outputs.cloud-controls }}
-      records-coverage: ${{ steps.plan.outputs.records-coverage }}
-      records-reads: ${{ steps.plan.outputs.records-reads }}
-      class: ${{ steps.plan.outputs.class }}
-      release-pull-request: ${{ steps.plan.outputs.release-pull-request }}
+      everything: ${{ steps.test-selection.outputs.everything }}
+      maps: ${{ steps.test-selection.outputs.maps }}
+      parallel-job-partitions: ${{ steps.test-selection.outputs.parallel-job-partitions }}
+      parallel-job-partitions-any: ${{ steps.test-selection.outputs.parallel-job-partitions-any }}
+      fips: ${{ steps.test-selection.outputs.fips }}
+      fips-parallel-job-partitions: ${{ steps.test-selection.outputs.fips-parallel-job-partitions }}
+      fips-parallel-job-partitions-any: ${{ steps.test-selection.outputs.fips-parallel-job-partitions-any }}
+      capability-profiles: ${{ steps.test-selection.outputs.capability-profiles }}
+      capability-profiles-any: ${{ steps.test-selection.outputs.capability-profiles-any }}
+      deployed-server-journeys: ${{ steps.test-selection.outputs.deployed-server-journeys }}
+      runner-images: ${{ steps.test-selection.outputs.runner-images }}
+      runner-images-any: ${{ steps.test-selection.outputs.runner-images-any }}
+      server-image: ${{ steps.test-selection.outputs.server-image }}
+      worker-image: ${{ steps.test-selection.outputs.worker-image }}
+      go-tests: ${{ steps.test-selection.outputs.go-tests }}
+      go-build: ${{ steps.test-selection.outputs.go-build }}
+      go-lint: ${{ steps.test-selection.outputs.go-lint }}
+      go-tests-mode: ${{ steps.test-selection.outputs.go-tests-mode }}
+      go-tests-packages: ${{ steps.test-selection.outputs.go-tests-packages }}
+      unit-systems: ${{ steps.test-selection.outputs.unit-systems }}
+      go-acceptance: ${{ steps.test-selection.outputs.go-acceptance }}
+      workflows: ${{ steps.test-selection.outputs.workflows }}
+      reference: ${{ steps.test-selection.outputs.reference }}
+      generated: ${{ steps.test-selection.outputs.generated }}
+      cloud-controls: ${{ steps.test-selection.outputs.cloud-controls }}
+      records-coverage: ${{ steps.test-selection.outputs.records-coverage }}
+      records-reads: ${{ steps.test-selection.outputs.records-reads }}
+      class: ${{ steps.test-selection.outputs.class }}
+      release-pull-request: ${{ steps.test-selection.outputs.release-pull-request }}
       merge-base: ${{ steps.merge-base.outputs.commit }}
-      skippable: ${{ steps.plan.outputs.skippable }}
+      skippable: ${{ steps.test-selection.outputs.skippable }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -156,30 +156,30 @@ jobs:
 
       # GITHUB_SHA is the pull request's merge commit, whose merge-base
       # with origin/main is the main commit it merges into. infraweave-lab
-      # renders the stored plan as the outputs each job reads (unit
+      # renders the stored test selection as the outputs each job reads (unit
       # packages as directories, matrices as compact JSON and the rest as
       # true or false) and as the job summary.
       - name: Plan the change
-        id: plan
+        id: test-selection
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
-          plan="$RUNNER_TEMP/plan/plan.json"
-          mkdir -p "$RUNNER_TEMP/plan"
-          "$lab" plan --head "$GITHUB_SHA" > "$plan"
-          "$lab" plan --read "$plan" --format github-output | tee -a "$GITHUB_OUTPUT"
-          "$lab" plan --read "$plan" --format github-summary >> "$GITHUB_STEP_SUMMARY"
+          selection="$RUNNER_TEMP/test-selection/test-selection.json"
+          mkdir -p "$RUNNER_TEMP/test-selection"
+          "$lab" select-tests --head "$GITHUB_SHA" > "$selection"
+          "$lab" select-tests --read "$selection" --format github-output | tee -a "$GITHUB_OUTPUT"
+          "$lab" select-tests --read "$selection" --format github-summary >> "$GITHUB_STEP_SUMMARY"
 
       # A changed runner image recipe must advance the image revision past
       # the base's, which a change that builds no runner image leaves alone.
       - name: Build infraweave-image
-        if: steps.plan.outputs.runner-images-any == 'true'
+        if: steps.test-selection.outputs.runner-images-any == 'true'
         run: go build -o "$RUNNER_TEMP/bin/infraweave-image" ./tools/infraweave-image
 
       - name: Check the runner image revision
-        if: steps.plan.outputs.runner-images-any == 'true'
+        if: steps.test-selection.outputs.runner-images-any == 'true'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -187,14 +187,14 @@ jobs:
             "$RUNNER_TEMP/bin/infraweave-image" runner validate-revision --base "$BASE"
           fi
 
-      # maps landed reads the landed run's plan for the merge commit it
-      # tested and what it was due to record, so the plan lives as long as
+      # maps landed reads the landed run's test selection for the merge commit it
+      # tested and what it was due to record, so the test selection lives as long as
       # the selection-maps and coverage-baseline artifacts it describes.
-      - name: Upload the plan
+      - name: Upload the test selection
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: plan
-          path: ${{ runner.temp }}/plan/plan.json
+          name: test-selection
+          path: ${{ runner.temp }}/test-selection/test-selection.json
           retention-days: 90
 
       # The unit jobs restore the merge base's go cache, which main's publish
@@ -204,12 +204,12 @@ jobs:
       # the publish run with this job's actions: read and returns at the
       # first read that shows no publish of the merge base will come.
       - name: Wait for the merge base's Go cache
-        if: steps.plan.outputs.go-tests == 'true'
+        if: steps.test-selection.outputs.go-tests == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           MERGE_BASE: ${{ steps.merge-base.outputs.commit }}
-          SYSTEMS: ${{ steps.plan.outputs.unit-systems }}
+          SYSTEMS: ${{ steps.test-selection.outputs.unit-systems }}
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/bin/infraweave-lab" gocache wait --commit "$MERGE_BASE" --systems "$SYSTEMS" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -217,7 +217,7 @@ jobs:
   # The repository-wide tests, TestUnitRepository* of
   # internal/devtools/docscheck: the documentation tree, the test names,
   # the vocabulary and the Python allowlist. They read the whole tree, so
-  # they run once, here, on every pull request, with no plan to wait for,
+  # they run once, here, on every pull request, with no test selection to wait for,
   # and record no reads; the unit jobs skip them.
   # ref: docs/testing/README.md
   docs:
@@ -262,12 +262,12 @@ jobs:
   # ref: docs/testing/go-unit-tests.md
   unit:
     name: 'go-unit-tests · os=${{ matrix.os }}'
-    needs: [plan]
-    if: needs.plan.outputs.go-tests == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.go-tests == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.plan.outputs.unit-systems) }}
+        os: ${{ fromJSON(needs.test-selection.outputs.unit-systems) }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Harden Runner
@@ -289,7 +289,7 @@ jobs:
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -298,7 +298,7 @@ jobs:
         uses: ./.github/actions/go-cache-age
 
       - name: Vet
-        if: needs.plan.outputs.go-tests-mode == 'all'
+        if: needs.test-selection.outputs.go-tests-mode == 'all'
         run: go vet ./...
 
       # Go's test cache keys a file a test opens by its size and
@@ -314,7 +314,7 @@ jobs:
       - name: Unit tests (race, coverage, on the cache)
         shell: bash
         env:
-          PACKAGES: ${{ needs.plan.outputs.go-tests-packages }}
+          PACKAGES: ${{ needs.test-selection.outputs.go-tests-packages }}
         run: |
           export INFRAWEAVE_TEST_READS="$RUNNER_TEMP/reads"
           mkdir -p "$INFRAWEAVE_TEST_READS"
@@ -343,7 +343,7 @@ jobs:
           retention-days: 7
 
       - name: Upload unit coverage
-        if: needs.plan.outputs.go-tests-mode == 'all'
+        if: needs.test-selection.outputs.go-tests-mode == 'all'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cover-unit-${{ matrix.os }}
@@ -359,26 +359,26 @@ jobs:
           retention-days: 7
 
       - name: Pack the cache entries this job used
-        if: needs.plan.outputs.go-tests-mode == 'all'
+        if: needs.test-selection.outputs.go-tests-mode == 'all'
         uses: ./.github/actions/go-cache-pack
         with:
           name: unit
 
   # A gherkin feature scenario runs in the first parallel job partition of
-  # terraform-plans, terraform-vcs, terraform, run-credentials, runs,
+  # terraform-selects, terraform-vcs, terraform, run-credentials, runs,
   # integrations, identity and core that lists one of its tags;
   # TestUnitFeaturePartitions fails a tag no parallel job partition lists. A
   # parallel job partition near its timeout splits by tag into two jobs;
-  # gherkin feature scenarios are never dropped to fit. The plan starts
+  # gherkin feature scenarios are never dropped to fit. The test selection starts
   # only the parallel job partitions it selects, and each runs whole.
   # ref: decision 0016
   product-feature-acceptance:
     name: 'local-machine · product-feature-acceptance · parallel-job-partition=${{ matrix.parallelJobPartition }}'
-    needs: [plan]
-    if: needs.plan.outputs.parallel-job-partitions-any == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.parallel-job-partitions-any == 'true'
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.parallel-job-partitions) }}
+      matrix: ${{ fromJSON(needs.test-selection.outputs.parallel-job-partitions) }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     steps:
@@ -401,7 +401,7 @@ jobs:
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -505,8 +505,8 @@ jobs:
   # uploads its coverage.
   go-acceptance-packages:
     name: 'local-machine · go-acceptance-packages'
-    needs: [plan]
-    if: needs.plan.outputs.go-acceptance == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.go-acceptance == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -529,7 +529,7 @@ jobs:
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -587,7 +587,7 @@ jobs:
           retention-days: 7
 
       - name: Upload native coverage and capture reports
-        if: ${{ always() && needs.plan.outputs.go-tests-mode == 'all' }}
+        if: ${{ always() && needs.test-selection.outputs.go-tests-mode == 'all' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cover-local-machine-go-acceptance-packages
@@ -603,23 +603,23 @@ jobs:
           retention-days: 7
 
       - name: Pack the cache entries this job used
-        if: needs.plan.outputs.go-tests-mode == 'all'
+        if: needs.test-selection.outputs.go-tests-mode == 'all'
         uses: ./.github/actions/go-cache-pack
         with:
           name: native
 
   # The capability profiles of infraweave-lab matrix capability-profiles,
-  # each when the plan selects it: a step one provisioned test
+  # each when the test selection selects it: a step one provisioned test
   # infrastructure needs runs on that infrastructure's legs alone.
   local-machine-capability-profile:
     name: 'local-machine · ${{ matrix.capabilityProfile }}'
-    needs: [plan]
-    if: needs.plan.outputs.capability-profiles-any == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.capability-profiles-any == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.capability-profiles) }}
+      matrix: ${{ fromJSON(needs.test-selection.outputs.capability-profiles) }}
     env:
       GOFLAGS: '-p=1'
       GOMAXPROCS: '2'
@@ -640,7 +640,7 @@ jobs:
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Read the pinned Terraform release
@@ -744,8 +744,8 @@ jobs:
   # ref: decision 0016
   deployed-server-journeys:
     name: 'local-machine · deployed-server-journeys'
-    needs: [plan]
-    if: needs.plan.outputs.deployed-server-journeys == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.deployed-server-journeys == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -768,7 +768,7 @@ jobs:
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Read the pinned Terraform release
@@ -848,15 +848,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   # Each FIPS job has its own package deadline and runner. The stable
-  # fips-only check requires the execution receipt of every job the plan
-  # selects: the unit packages and the FIPS matrix the plan job prints, which
-  # is every shard when the plan selects everything. FIPS repeats the
+  # fips-only check requires the execution receipt of every job the test selection
+  # selects: the unit packages and the FIPS matrix the test selection job prints, which
+  # is every shard when the test selection selects everything. FIPS repeats the
   # ordinary tests, so its coverage is not merged again.
   # ref: decision 0016
   fips-unit:
     name: 'go-unit-tests · fips=true'
-    needs: [plan]
-    if: needs.plan.outputs.fips == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.fips == 'true'
     runs-on: ubuntu-latest
     # Bounds a run that replays nothing from the cache, every package
     # tested again, as a go.mod change or a base without a published cache
@@ -880,7 +880,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: fips
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Age main's cache entries
@@ -931,11 +931,11 @@ jobs:
   # FIPS cache itself.
   fips-tests:
     name: 'local-machine · ${{ matrix.capabilityProfile }} · fips=true${{ matrix.parallelJobPartition && format('' · parallel-job-partition={0}'', matrix.parallelJobPartition) || '''' }}'
-    needs: [plan]
-    if: needs.plan.outputs.fips-parallel-job-partitions-any == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.fips-parallel-job-partitions-any == 'true'
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.fips-parallel-job-partitions) }}
+      matrix: ${{ fromJSON(needs.test-selection.outputs.fips-parallel-job-partitions) }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     steps:
@@ -956,7 +956,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: fips
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Age main's cache entries
@@ -1028,8 +1028,8 @@ jobs:
 
   fips-only:
     name: fips-only
-    if: ${{ always() && needs.plan.outputs.fips == 'true' }}
-    needs: [plan, fips-unit, fips-tests]
+    if: ${{ always() && needs.test-selection.outputs.fips == 'true' }}
+    needs: [test-selection, fips-unit, fips-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -1050,12 +1050,12 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: tools
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
-      # A plan that selects no FIPS job leaves no receipt to download; the
+      # A test selection that selects no FIPS job leaves no receipt to download; the
       # check below refuses a missing receipt of a selected one.
       - name: Download every FIPS attempt receipt
         continue-on-error: true
@@ -1067,9 +1067,9 @@ jobs:
         shell: bash
         env:
           FIPS_CHILDREN: ${{ toJSON(needs) }}
-          FIPS_MATRIX: ${{ needs.plan.outputs.fips-parallel-job-partitions }}
-          FIPS_UNIT: ${{ needs.plan.outputs.fips }}
-          EVERYTHING: ${{ needs.plan.outputs.everything }}
+          FIPS_MATRIX: ${{ needs.test-selection.outputs.fips-parallel-job-partitions }}
+          FIPS_UNIT: ${{ needs.test-selection.outputs.fips }}
+          EVERYTHING: ${{ needs.test-selection.outputs.everything }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -1090,8 +1090,8 @@ jobs:
   # which only a run that selects everything has.
   parity:
     name: 'parity'
-    needs: [plan, product-feature-acceptance]
-    if: needs.plan.outputs.everything == 'true'
+    needs: [test-selection, product-feature-acceptance]
+    if: needs.test-selection.outputs.everything == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1114,7 +1114,7 @@ jobs:
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1135,13 +1135,13 @@ jobs:
       - name: Parity outcomes and the state check
         run: make verify-parity
 
-  # make verify-reference, when the plan selects it: a change to a
+  # make verify-reference, when the test selection selects it: a change to a
   # reference, the specs it compares, an inventory, the action catalogue or
   # a package specref links.
   reference:
     name: 'Spacelift reference up to date'
-    needs: [plan]
-    if: needs.plan.outputs.reference == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.reference == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
@@ -1164,7 +1164,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: tools
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1177,12 +1177,12 @@ jobs:
       - name: Verify the generated reference
         run: make verify-reference
 
-  # make verify-generate, when the plan selects it: a change to a file make
+  # make verify-generate, when the test selection selects it: a change to a file make
   # generate reads or writes, or to a package one of its generators links.
   generated:
     name: 'Generated code up to date'
-    needs: [plan]
-    if: needs.plan.outputs.generated == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.generated == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
@@ -1205,7 +1205,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: tools
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1219,12 +1219,12 @@ jobs:
   # The managed cloud platform's provision, failure and teardown controls
   # for every cloud hosting environment, on the fake provider: the fixture
   # roots stand in for the cloud roots, so the job reaches no cloud and
-  # needs no secret, and its tunnel is a loopback stand-in. Only the plan's
+  # needs no secret, and its tunnel is a loopback stand-in. Only the test selection's
   # cloud-controls output starts it, since the job takes minutes.
   cloud-controls:
     name: 'managed-cloud-platform controls (fake provider)'
-    needs: [plan]
-    if: needs.plan.outputs.cloud-controls == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.cloud-controls == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -1244,7 +1244,7 @@ jobs:
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Read the pinned Terraform release
@@ -1293,8 +1293,8 @@ jobs:
 
   lint:
     name: 'Lint (blocking)'
-    needs: [plan]
-    if: needs.plan.outputs.go-lint == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.go-lint == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
@@ -1316,7 +1316,7 @@ jobs:
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1364,13 +1364,13 @@ jobs:
       - name: Validate the provisioned test infrastructure roots
         run: make terraform-validate-cloud-roots terraform-validate-hosted-vcs-providers
 
-  # actionlint over every workflow, when the plan selects it: a change
+  # actionlint over every workflow, when the test selection selects it: a change
   # under .github/workflows or .github/actions. A change to the gate
   # workflow or an action it uses selects everything, this job included.
   workflows:
     name: 'Workflow lint'
-    needs: [plan]
-    if: needs.plan.outputs.workflows == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.workflows == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -1394,7 +1394,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: tools
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1406,8 +1406,8 @@ jobs:
 
   vuln:
     name: 'govulncheck'
-    needs: [plan]
-    if: needs.plan.outputs.go-build == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.go-build == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
@@ -1429,7 +1429,7 @@ jobs:
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1439,8 +1439,8 @@ jobs:
 
   build:
     name: 'Cross-compile'
-    needs: [plan]
-    if: needs.plan.outputs.go-build == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.go-build == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner
@@ -1462,7 +1462,7 @@ jobs:
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1472,15 +1472,15 @@ jobs:
 
   # The gate over the whole tree on every pull request whose run records
   # coverage: the coverage this run produced, merged with main's baseline
-  # at the commit whose maps the plan read for everything the run skipped.
+  # at the commit whose maps the test selection read for everything the run skipped.
   # A run that records none leaves main's baseline as it is. The merged baseline is the
   # one publish makes main's when the pull request lands, so the retention
   # covers a pull request whose last run is weeks older than its merge.
   # ref: docs/testing/README.md
   coverage:
     name: 'Coverage gate (≥95% total, ≥90% per package)'
-    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys]
-    if: ${{ needs.plan.outputs.records-coverage == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}
+    needs: [test-selection, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys]
+    if: ${{ needs.test-selection.outputs.records-coverage == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -1514,7 +1514,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: tools
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1528,19 +1528,19 @@ jobs:
           pattern: cover-*
           path: ${{ runner.temp }}/run
 
-      - name: Download the plan
+      - name: Download the test selection
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: plan
-          path: ${{ runner.temp }}/plan
+          name: test-selection
+          path: ${{ runner.temp }}/test-selection
 
-      # A plan that read maps names their commit, and main published its
-      # baseline with them; a plan without maps selected everything, so
+      # A test selection that read maps names their commit, and main published its
+      # baseline with them; a test selection without maps selected everything, so
       # the run's coverage is the whole baseline.
       - name: Merge with main's baseline
         env:
           GH_TOKEN: ${{ github.token }}
-          MAPS: ${{ needs.plan.outputs.maps }}
+          MAPS: ${{ needs.test-selection.outputs.maps }}
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
@@ -1579,8 +1579,8 @@ jobs:
   # ref: docs/testing/go-unit-tests.md
   maps:
     name: selection maps
-    needs: [plan, unit, go-acceptance-packages, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
-    if: ${{ needs.plan.outputs.records-reads == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}
+    needs: [test-selection, unit, go-acceptance-packages, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
+    if: ${{ needs.test-selection.outputs.records-reads == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1614,7 +1614,7 @@ jobs:
         uses: ./.github/actions/go-cache
         with:
           kind: tools
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -1630,14 +1630,14 @@ jobs:
           pattern: reads-*
           path: ${{ runner.temp }}/reads
 
-      - name: Download the plan
+      - name: Download the test selection
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: plan
-          path: ${{ runner.temp }}/plan
+          name: test-selection
+          path: ${{ runner.temp }}/test-selection
 
-      # The plan names the commit of the maps it read, which must still be
-      # there. A plan that read none either found none, as before main's
+      # The test selection names the commit of the maps it read, which must still be
+      # there. A test selection that read none either found none, as before main's
       # first maps, or selected everything first; the base's newest maps
       # then join when they exist, and a run without them records only
       # what it ran.
@@ -1645,11 +1645,11 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
-          READ_BY_PLAN: ${{ needs.plan.outputs.maps }}
+          READ_BY_TEST_SELECTION: ${{ needs.test-selection.outputs.maps }}
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
-          read_by_plan="$READ_BY_PLAN"
+          read_by_plan="$READ_BY_TEST_SELECTION"
           if [ -n "$read_by_plan" ]; then
             "$lab" maps fetch -o "$RUNNER_TEMP/main-maps" "$read_by_plan"
           elif ! "$lab" maps fetch -o "$RUNNER_TEMP/main-maps" "$BASE"; then
@@ -1683,9 +1683,9 @@ jobs:
           retention-days: 90
 
   # The miss report. A pull request runs only the parallel job partitions
-  # and capability profiles its plan selects, so a feature an earlier
+  # and capability profiles its test selection selects, so a feature an earlier
   # change broke without selecting it fails first on a later pull request
-  # whose plan selects it. When a
+  # whose test selection selects it. When a
   # parallel job partition or local-machine capability profile fails, this
   # job runs each failed feature again on the pull request's base, with the
   # base's infraweave-lab, in the capability profile, parallel job partition
@@ -1695,8 +1695,8 @@ jobs:
   # in setup, a Before hook or a dependency the Docker daemon would not
   # start, as when a registry refuses the runner's login, or one in another
   # step is listed as not confirmed and is no miss. It opens or updates a
-  # selector-miss issue per confirmed miss alone. It needs the plan for the
-  # merge base its Go cache restore keys on, and a failed plan, which runs
+  # selector-miss issue per confirmed miss alone. It needs the test selection for the
+  # merge base its Go cache restore keys on, and a failed test selection, which runs
   # no feature, starts no report.
   # A run that a newer push superseded stops at once. gate does not need
   # it and it never fails the run, so it never decides whether a pull
@@ -1704,8 +1704,8 @@ jobs:
   # ref: docs/testing/README.md
   misses:
     name: miss report
-    needs: [plan, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && contains(needs.*.result, 'failure') }}
+    needs: [test-selection, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
+    if: ${{ !cancelled() && needs.test-selection.result == 'success' && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     continue-on-error: true
@@ -1757,7 +1757,7 @@ jobs:
         if: steps.head.outputs.current == 'true'
         uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
 
       - name: Download Go modules
         if: steps.head.outputs.current == 'true'
@@ -1921,14 +1921,14 @@ jobs:
           base=$(jq -r .base "$misses")
           if ! gh label list --limit 500 --json name --jq '.[].name' | grep -qx selector-miss; then
             gh label create selector-miss --color D93F0B \
-              --description "A feature that fails on main, which no plan selected for the change that broke it"
+              --description "A feature that fails on main, which no test selection selected for the change that broke it"
           fi
           jq -c '.misses[]' "$misses" | while read -r miss; do
             feature=$(jq -r .feature <<<"$miss")
             title="Selector miss: $feature"
             # The backticks are Markdown code spans, not command substitutions.
             # shellcheck disable=SC2016
-            body=$(printf 'Pull request #%s failed `%s` in %s, and it fails on the base %s too: main is red, and no plan selected the feature for the change that broke it: fix the selector so that change selects it.' \
+            body=$(printf 'Pull request #%s failed `%s` in %s, and it fails on the base %s too: main is red, and no test selection selected the feature for the change that broke it: fix the selector so that change selects it.' \
               "$NUMBER" "$feature" "$RUN_URL" "$base")
             number=$(gh issue list --state open --label selector-miss --search "\"$title\" in:title" --json number,title \
               | jq -r --arg title "$title" '.[] | select(.title == $title) | .number' | head -n 1)
@@ -1941,7 +1941,7 @@ jobs:
 
   # infraweave's runner images, each built for both platforms a worker runs
   # on, arm64 under QEMU, and held to the runner image contract by
-  # deploy/images/contract.sh in a container of each. The plan's
+  # deploy/images/contract.sh in a container of each. The test selection's
   # runner-images matrix holds the candidates of each runner image it
   # selects: a change to the image's directory under deploy/images/, to
   # contract.sh, tests/, versions.json beyond or without advancing its
@@ -1950,12 +1950,12 @@ jobs:
   # ref: decision 0008 § "Runner images"
   images:
     name: 'Runner image (${{ matrix.candidate.id }}, ${{ matrix.platform }})'
-    needs: [plan]
-    if: needs.plan.outputs.runner-images-any == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.runner-images-any == 'true'
     strategy:
       fail-fast: false
       matrix:
-        candidate: ${{ fromJSON(needs.plan.outputs.runner-images).include }}
+        candidate: ${{ fromJSON(needs.test-selection.outputs.runner-images).include }}
         platform: [linux/amd64, linux/arm64]
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -1979,7 +1979,7 @@ jobs:
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
@@ -2021,14 +2021,14 @@ jobs:
   # this revision without pushing: the certified FIPS binaries, each
   # platform's image run under its own architecture (arm64 under QEMU), and
   # the chart packaged with an image digest as its default and linted,
-  # when the plan selects the worker image: a change to its Dockerfile,
+  # when the test selection selects the worker image: a change to its Dockerfile,
   # under deploy/helm/, to the runner image lock, to deploy/docker-bake.hcl,
   # to the image tool, or to a package cmd/infraweave links.
   # ref: decision 0020
   worker-artifacts:
     name: 'Worker artifacts'
-    needs: [plan]
-    if: needs.plan.outputs.worker-image == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.worker-image == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -2048,7 +2048,7 @@ jobs:
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Build infraweave-image
@@ -2085,14 +2085,14 @@ jobs:
   # without pushing: the certified FIPS binaries, and each platform's image
   # (arm64 under QEMU) started with only --config on a read-only root file
   # system against PostgreSQL, until /readyz answers on the admin port,
-  # when the plan selects the server image: a change to its Dockerfile, to
+  # when the test selection selects the server image: a change to its Dockerfile, to
   # deploy/docker-bake.hcl, to the image tool or to a package
   # cmd/infraweave links.
   # ref: decision 0020
   server-image:
     name: 'Server image'
-    needs: [plan]
-    if: needs.plan.outputs.server-image == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.server-image == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -2112,7 +2112,7 @@ jobs:
       - name: Restore Go's caches from main
         uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
       - name: Build infraweave-image
@@ -2133,38 +2133,38 @@ jobs:
           done
 
 
-  # A job may be skipped only when the plan selects nothing for it, as
+  # A job may be skipped only when the test selection selects nothing for it, as
   # coverage and the maps are when the run records nothing and fips-only
-  # when nothing of FIPS is selected; plan and the docs check run on every
+  # when nothing of FIPS is selected; test selection and the docs check run on every
   # pull request. The log names the change's class and whether it is
   # release-please's pull request.
   gate:
     name: 'Quality gate'
     if: always()
-    needs: [plan, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, reference, generated, cloud-controls, lint, workflows, vuln, build, coverage, maps, images, worker-artifacts, server-image]
+    needs: [test-selection, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, reference, generated, cloud-controls, lint, workflows, vuln, build, coverage, maps, images, worker-artifacts, server-image]
     runs-on: ubuntu-latest
     steps:
       - name: Gate job results
         env:
           NEEDS: ${{ toJSON(needs) }}
-          CLASS: ${{ needs.plan.outputs.class }}
-          RELEASE_PULL_REQUEST: ${{ needs.plan.outputs.release-pull-request }}
+          CLASS: ${{ needs.test-selection.outputs.class }}
+          RELEASE_PULL_REQUEST: ${{ needs.test-selection.outputs.release-pull-request }}
         run: |
           echo "class: ${CLASS:-none}; release pull request: $RELEASE_PULL_REQUEST"
           echo "$NEEDS"
       - name: Every gate job passed
-        if: ${{ !(needs.plan.result == 'success' && needs.docs.result == 'success' && (needs.unit.result == 'success' || (needs.unit.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['unit'])) && (needs.product-feature-acceptance.result == 'success' || (needs.product-feature-acceptance.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['product-feature-acceptance'])) && (needs.go-acceptance-packages.result == 'success' || (needs.go-acceptance-packages.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['go-acceptance-packages'])) && (needs.local-machine-capability-profile.result == 'success' || (needs.local-machine-capability-profile.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['local-machine-capability-profile'])) && (needs.deployed-server-journeys.result == 'success' || (needs.deployed-server-journeys.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['deployed-server-journeys'])) && (needs.fips-only.result == 'success' || (needs.fips-only.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['fips-only'])) && (needs.parity.result == 'success' || (needs.parity.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['parity'])) && (needs.reference.result == 'success' || (needs.reference.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['reference'])) && (needs.generated.result == 'success' || (needs.generated.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['generated'])) && (needs.cloud-controls.result == 'success' || (needs.cloud-controls.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['cloud-controls'])) && (needs.lint.result == 'success' || (needs.lint.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['lint'])) && (needs.workflows.result == 'success' || (needs.workflows.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['workflows'])) && (needs.vuln.result == 'success' || (needs.vuln.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['vuln'])) && (needs.build.result == 'success' || (needs.build.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['build'])) && (needs.coverage.result == 'success' || (needs.coverage.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['coverage'])) && (needs.maps.result == 'success' || (needs.maps.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['maps'])) && (needs.images.result == 'success' || (needs.images.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['images'])) && (needs.worker-artifacts.result == 'success' || (needs.worker-artifacts.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['worker-artifacts'])) && (needs.server-image.result == 'success' || (needs.server-image.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['server-image']))) }}
+        if: ${{ !(needs.test-selection.result == 'success' && needs.docs.result == 'success' && (needs.unit.result == 'success' || (needs.unit.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['unit'])) && (needs.product-feature-acceptance.result == 'success' || (needs.product-feature-acceptance.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['product-feature-acceptance'])) && (needs.go-acceptance-packages.result == 'success' || (needs.go-acceptance-packages.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['go-acceptance-packages'])) && (needs.local-machine-capability-profile.result == 'success' || (needs.local-machine-capability-profile.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['local-machine-capability-profile'])) && (needs.deployed-server-journeys.result == 'success' || (needs.deployed-server-journeys.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['deployed-server-journeys'])) && (needs.fips-only.result == 'success' || (needs.fips-only.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['fips-only'])) && (needs.parity.result == 'success' || (needs.parity.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['parity'])) && (needs.reference.result == 'success' || (needs.reference.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['reference'])) && (needs.generated.result == 'success' || (needs.generated.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['generated'])) && (needs.cloud-controls.result == 'success' || (needs.cloud-controls.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['cloud-controls'])) && (needs.lint.result == 'success' || (needs.lint.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['lint'])) && (needs.workflows.result == 'success' || (needs.workflows.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['workflows'])) && (needs.vuln.result == 'success' || (needs.vuln.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['vuln'])) && (needs.build.result == 'success' || (needs.build.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['build'])) && (needs.coverage.result == 'success' || (needs.coverage.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['coverage'])) && (needs.maps.result == 'success' || (needs.maps.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['maps'])) && (needs.images.result == 'success' || (needs.images.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['images'])) && (needs.worker-artifacts.result == 'success' || (needs.worker-artifacts.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['worker-artifacts'])) && (needs.server-image.result == 'success' || (needs.server-image.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['server-image']))) }}
         run: |
           echo "a gate job did not succeed"
           exit 1
 
   # Each job's wait for a runner and running time, in the run's summary,
   # after every other job, whatever its result, when the run tests: a run
-  # of the plan, the docs check and the gate alone has no time to report.
+  # of the test selection, the docs check and the gate alone has no time to report.
   timings:
     name: timings
-    needs: [plan, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-unit, fips-tests, fips-only, parity, reference, generated, cloud-controls, lint, workflows, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
-    if: ${{ !cancelled() && needs.plan.outputs.records-reads == 'true' }}
+    needs: [test-selection, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-unit, fips-tests, fips-only, parity, reference, generated, cloud-controls, lint, workflows, vuln, build, coverage, maps, misses, images, worker-artifacts, server-image, gate]
+    if: ${{ !cancelled() && needs.test-selection.outputs.records-reads == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

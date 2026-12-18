@@ -12,8 +12,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/readmap"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -286,7 +286,7 @@ func TestUnitMergeReadsKeepsASourceThatDidNotRecord(t *testing.T) {
 	}
 }
 
-// A parallel job partition the plan did not select keeps main's entry,
+// A parallel job partition the test selection did not select keeps main's entry,
 // and one that ran, ran whole, so its recording replaces its own.
 func TestUnitMergeReadsKeepsAParallelJobPartitionThatDidNotRun(t *testing.T) {
 	const core, terraform = "local-machine/product-feature-acceptance/core", "local-machine/product-feature-acceptance/terraform"
@@ -443,7 +443,7 @@ func TestUnitMapsLandedWithoutARunPublishesNothing(t *testing.T) {
 	}
 }
 
-// A landed run whose plan recorded nothing takes its first parent's
+// A landed run whose test selection recorded nothing takes its first parent's
 // artifacts: maps landed names that parent for each, for the publish
 // workflow to fetch and republish under the pushed commit, and says the
 // run packed no cache.

@@ -17,7 +17,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/baseline"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -735,11 +735,11 @@ func TestUnitFetchRekeysTheLandedRunsBaseline(t *testing.T) {
 		"pulls/4":                      `{"head":{"sha":"` + head + `"}}`,
 		"actions/workflows/" + selection.GateWorkflow + "/runs?event=pull_request&status=success&head_sha=" + head + "&per_page=20": `{"workflow_runs":[{"id":10,"run_number":1,"run_attempt":1,"conclusion":"success"}]}`,
 		"actions/runs/10/artifacts?per_page=100&page=1": `{"artifacts":[` +
-			`{"id":23,"name":"` + selection.PlanArtifact + `","expired":false},` +
+			`{"id":23,"name":"` + selection.SelectionArtifact + `","expired":false},` +
 			`{"id":21,"name":"` + selection.ArtifactPrefix + merge + `","expired":false},` +
 			`{"id":22,"name":"` + selection.BaselinePrefix + merge + `","expired":false}]}`,
 	}
-	planned := merge
+	selected := merge
 	gh := func(ctx context.Context, args ...string) ([]byte, error) {
 		path := strings.TrimPrefix(args[len(args)-1], "repos/{owner}/{repo}/")
 		if body, ok := paths[path]; ok {
@@ -749,7 +749,7 @@ func TestUnitFetchRekeysTheLandedRunsBaseline(t *testing.T) {
 		case "actions/artifacts/22/zip":
 			return zipped, nil
 		case "actions/artifacts/23/zip":
-			return archive(t, map[string]string{selection.PlanFile: `{"head":"` + planned + `","records":{"coverage":true,"reads":true}}`}), nil
+			return archive(t, map[string]string{selection.SelectionFile: `{"head":"` + selected + `","records":{"coverage":true,"reads":true}}`}), nil
 		}
 		return artifactGH(first, nil)(ctx, args...)
 	}
@@ -766,7 +766,7 @@ func TestUnitFetchRekeysTheLandedRunsBaseline(t *testing.T) {
 	}
 	paths["actions/runs/10/artifacts?per_page=100&page=1"] = strings.ReplaceAll(paths["actions/runs/10/artifacts?per_page=100&page=1"], merge, second)
 	paths["git/commits/"+second] = `{"tree":{"sha":"t"}}`
-	planned = second
+	selected = second
 	err = baseline.Fetch(t.Context(), func(ctx context.Context, args ...string) ([]byte, error) {
 		if strings.HasSuffix(args[len(args)-1], "/22/zip") {
 			return zipped, nil

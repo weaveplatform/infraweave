@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
 )
 
 // The files a job's results hold: a features run's cucumber report and
@@ -96,7 +96,7 @@ type Failure struct {
 
 // Miss is a confirmed selection miss: a feature that failed the same way
 // on the pull request and on its base, so an earlier change broke it
-// while no plan selected it. It names how the pull request ran it, which
+// while no test selection selected it. It names how the pull request ran it, which
 // the selector-miss issue reports.
 type Miss struct {
 	Feature              string `json:"feature"`
@@ -401,7 +401,7 @@ func features(raw []byte, into map[string]*featureRun) error {
 		return err //nolint:wrapcheck // the caller names the file
 	}
 	for _, f := range report {
-		name := strings.TrimPrefix(path.Clean(f.URI), plan.AcceptanceDir+"/")
+		name := strings.TrimPrefix(path.Clean(f.URI), testselection.AcceptanceDir+"/")
 		r, ok := into[name]
 		if !ok {
 			r = &featureRun{passed: true}
@@ -450,7 +450,7 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 		}
 	}
 	for _, m := range r.Misses {
-		fmt.Fprintf(&b, "\n`%s` fails on the base %s too, so main is red, and no plan selected it for the change that broke it: "+
+		fmt.Fprintf(&b, "\n`%s` fails on the base %s too, so main is red, and no test selection selected it for the change that broke it: "+
 			"fix the selector so that change selects it.\n", m.Feature, r.Base)
 	}
 	if unconfirmed := r.Unconfirmed(); len(unconfirmed) > 0 {

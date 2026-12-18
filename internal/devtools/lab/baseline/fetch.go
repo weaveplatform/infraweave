@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
 )
 
 // maxArchive bounds the baseline archive Fetch holds in memory.

@@ -262,7 +262,7 @@ func checkSleeps(t *testing.T, c *clock) {
 	}
 }
 
-// A pull request whose plan reaches the wait 3 minutes after its merge
+// A pull request whose test selection reaches the wait 3 minutes after its merge
 // base's publish run started waits for that run's go legs and no longer:
 // every system's ends 12 minutes after the start, the Linux leg alone 8.
 // The FIPS leg, still running, is not waited for.
@@ -313,7 +313,7 @@ func TestUnitWaitDoesNotWaitWithoutAPublishRun(t *testing.T) {
 }
 
 // A publish run whose landed run packed no cache skips its cache jobs once
-// it has found the landed run: the wait ends there, and a plan that comes
+// it has found the landed run: the wait ends there, and a test selection that comes
 // after that does not wait at all.
 func TestUnitWaitEndsWhenThePublishRunSavesNoCache(t *testing.T) {
 	for name, c := range map[string]struct {
@@ -340,7 +340,7 @@ func TestUnitWaitEndsWhenThePublishRunSavesNoCache(t *testing.T) {
 }
 
 // A publish run that ended without its go legs, as one whose find job
-// failed, ends the wait; so does one that saved them before the plan.
+// failed, ends the wait; so does one that saved them before the test selection.
 func TestUnitWaitEndsAtARunThatHasEnded(t *testing.T) {
 	failed := &publish{show: func(time.Duration) (string, []job) {
 		return "completed", []job{
@@ -355,9 +355,9 @@ func TestUnitWaitEndsAtARunThatHasEnded(t *testing.T) {
 		run     *publish
 		outcome gocache.Outcome
 	}{
-		"failed to find the landed run": {failed, gocache.NoCacheJobs},
-		"cancelled before its jobs":     {cancelled, gocache.NoCacheJobs},
-		"published before the plan":     {publishing, gocache.CacheJobsEnded},
+		"failed to find the landed run":       {failed, gocache.NoCacheJobs},
+		"cancelled before its jobs":           {cancelled, gocache.NoCacheJobs},
+		"published before the test selection": {publishing, gocache.CacheJobsEnded},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, clk, w := waiting(t, c.run, 21*time.Minute)
@@ -497,7 +497,7 @@ func runWait(t *testing.T, f *fakeActions, s gocache.Settings, env map[string]st
 }
 
 // gocache wait prints the wait's line, refuses settings that would key no
-// cache, and turns a GitHub it cannot read into a warning: the plan job
+// cache, and turns a GitHub it cannot read into a warning: the test selection job
 // goes on and the jobs restore as without a wait.
 func TestUnitTheWaitCommandPrintsTheOutcomeAndNeverBlocksOnGitHub(t *testing.T) {
 	c := &clock{now: now}

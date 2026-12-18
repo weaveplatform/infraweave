@@ -2,32 +2,32 @@ name: gate
 on:
   pull_request:
 jobs:
-  plan:
-    name: plan
+  test-selection:
+    name: test-selection
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
       actions: read
     outputs:
-      everything: ${{ steps.plan.outputs.everything }}
-      maps: ${{ steps.plan.outputs.maps }}
-      parallel-job-partitions: ${{ steps.plan.outputs.parallel-job-partitions }}
-      parallel-job-partitions-any: ${{ steps.plan.outputs.parallel-job-partitions-any }}
-      fips: ${{ steps.plan.outputs.fips }}
-      fips-parallel-job-partitions: ${{ steps.plan.outputs.fips-parallel-job-partitions }}
-      fips-parallel-job-partitions-any: ${{ steps.plan.outputs.fips-parallel-job-partitions-any }}
-      capability-profiles: ${{ steps.plan.outputs.capability-profiles }}
-      capability-profiles-any: ${{ steps.plan.outputs.capability-profiles-any }}
-      deployed-server-journeys: ${{ steps.plan.outputs.deployed-server-journeys }}
-      go-tests: ${{ steps.plan.outputs.go-tests }}
-      go-tests-mode: ${{ steps.plan.outputs.go-tests-mode }}
-      go-tests-packages: ${{ steps.plan.outputs.go-tests-packages }}
-      unit-systems: ${{ steps.plan.outputs.unit-systems }}
-      go-acceptance: ${{ steps.plan.outputs.go-acceptance }}
-      records-coverage: ${{ steps.plan.outputs.records-coverage }}
-      records-reads: ${{ steps.plan.outputs.records-reads }}
+      everything: ${{ steps.test-selection.outputs.everything }}
+      maps: ${{ steps.test-selection.outputs.maps }}
+      parallel-job-partitions: ${{ steps.test-selection.outputs.parallel-job-partitions }}
+      parallel-job-partitions-any: ${{ steps.test-selection.outputs.parallel-job-partitions-any }}
+      fips: ${{ steps.test-selection.outputs.fips }}
+      fips-parallel-job-partitions: ${{ steps.test-selection.outputs.fips-parallel-job-partitions }}
+      fips-parallel-job-partitions-any: ${{ steps.test-selection.outputs.fips-parallel-job-partitions-any }}
+      capability-profiles: ${{ steps.test-selection.outputs.capability-profiles }}
+      capability-profiles-any: ${{ steps.test-selection.outputs.capability-profiles-any }}
+      deployed-server-journeys: ${{ steps.test-selection.outputs.deployed-server-journeys }}
+      go-tests: ${{ steps.test-selection.outputs.go-tests }}
+      go-tests-mode: ${{ steps.test-selection.outputs.go-tests-mode }}
+      go-tests-packages: ${{ steps.test-selection.outputs.go-tests-packages }}
+      unit-systems: ${{ steps.test-selection.outputs.unit-systems }}
+      go-acceptance: ${{ steps.test-selection.outputs.go-acceptance }}
+      records-coverage: ${{ steps.test-selection.outputs.records-coverage }}
+      records-reads: ${{ steps.test-selection.outputs.records-reads }}
       merge-base: ${{ steps.merge-base.outputs.commit }}
-      skippable: ${{ steps.plan.outputs.skippable }}
+      skippable: ${{ steps.test-selection.outputs.skippable }}
     steps:
       - id: merge-base
         run: |
@@ -37,15 +37,15 @@ jobs:
         with:
           kind: tools
           commit: ${{ steps.merge-base.outputs.commit }}
-      - id: plan
+      - id: test-selection
         run: |
-          "$lab" plan --head "$GITHUB_SHA" > "$plan"
-          "$lab" plan --read "$plan" --format github-output | tee -a "$GITHUB_OUTPUT"
-      - if: steps.plan.outputs.go-tests == 'true'
+          "$lab" select-tests --head "$GITHUB_SHA" > "$selection"
+          "$lab" select-tests --read "$selection" --format github-output | tee -a "$GITHUB_OUTPUT"
+      - if: steps.test-selection.outputs.go-tests == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           MERGE_BASE: ${{ steps.merge-base.outputs.commit }}
-          SYSTEMS: ${{ steps.plan.outputs.unit-systems }}
+          SYSTEMS: ${{ steps.test-selection.outputs.unit-systems }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" gocache wait --commit "$MERGE_BASE" --systems "$SYSTEMS"'
 
   docs:
@@ -64,11 +64,11 @@ jobs:
 
   unit:
     name: 'go-unit-tests · os=${{ matrix.os }}'
-    needs: [plan]
-    if: needs.plan.outputs.go-tests == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.go-tests == 'true'
     strategy:
       matrix:
-        os: ${{ fromJSON(needs.plan.outputs.unit-systems) }}
+        os: ${{ fromJSON(needs.test-selection.outputs.unit-systems) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -77,13 +77,13 @@ jobs:
           cache: false
       - uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
       - uses: ./.github/actions/go-mod-download
       - uses: ./.github/actions/go-cache-age
       - run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
       - run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
       - env:
-          PACKAGES: ${{ needs.plan.outputs.go-tests-packages }}
+          PACKAGES: ${{ needs.test-selection.outputs.go-tests-packages }}
         run: make test PACKAGES="$PACKAGES"
       - name: Record tested revision
         if: always()
@@ -96,7 +96,7 @@ jobs:
         with:
           name: validation-unit-${{ matrix.os }}
           path: ${{ runner.temp }}/validation/revision.json
-      - if: needs.plan.outputs.go-tests-mode == 'all'
+      - if: needs.test-selection.outputs.go-tests-mode == 'all'
         uses: actions/upload-artifact@v7
         with:
           name: cover-unit-${{ matrix.os }}
@@ -105,17 +105,17 @@ jobs:
         with:
           name: reads-unit-${{ matrix.os }}
           path: reads
-      - if: needs.plan.outputs.go-tests-mode == 'all'
+      - if: needs.test-selection.outputs.go-tests-mode == 'all'
         uses: ./.github/actions/go-cache-pack
         with:
           name: unit
 
   product-feature-acceptance:
     name: 'local-machine · product-feature-acceptance · parallel-job-partition=${{ matrix.parallelJobPartition }}'
-    needs: [plan]
-    if: needs.plan.outputs.parallel-job-partitions-any == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.parallel-job-partitions-any == 'true'
     strategy:
-      matrix: ${{ fromJSON(needs.plan.outputs.parallel-job-partitions) }}
+      matrix: ${{ fromJSON(needs.test-selection.outputs.parallel-job-partitions) }}
     runs-on: ubuntu-latest
     steps:
       - name: Run
@@ -152,8 +152,8 @@ jobs:
 
   go-acceptance-packages:
     name: 'local-machine · go-acceptance-packages'
-    needs: [plan]
-    if: needs.plan.outputs.go-acceptance == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.go-acceptance == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -162,7 +162,7 @@ jobs:
           cache: false
       - uses: ./.github/actions/go-cache
         with:
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
       - uses: ./.github/actions/go-mod-download
       - uses: ./.github/actions/go-cache-age
       - run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
@@ -183,7 +183,7 @@ jobs:
         with:
           name: validation-local-machine-go-acceptance-packages
           path: ${{ runner.temp }}/validation/revision.json
-      - if: ${{ always() && needs.plan.outputs.go-tests-mode == 'all' }}
+      - if: ${{ always() && needs.test-selection.outputs.go-tests-mode == 'all' }}
         uses: actions/upload-artifact@v7
         with:
           name: cover-local-machine-go-acceptance-packages
@@ -192,19 +192,19 @@ jobs:
         with:
           name: reads-local-machine-go-acceptance-packages
           path: reads
-      - if: needs.plan.outputs.go-tests-mode == 'all'
+      - if: needs.test-selection.outputs.go-tests-mode == 'all'
         uses: ./.github/actions/go-cache-pack
         with:
           name: native
 
   local-machine-capability-profile:
     name: 'local-machine · ${{ matrix.capabilityProfile }}'
-    needs: [plan]
-    if: needs.plan.outputs.capability-profiles-any == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.capability-profiles-any == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
-      matrix: ${{ fromJSON(needs.plan.outputs.capability-profiles) }}
+      matrix: ${{ fromJSON(needs.test-selection.outputs.capability-profiles) }}
     steps:
       - name: Controls
         if: matrix.provisionedTestInfrastructure == 'local-k3s-cluster'
@@ -246,8 +246,8 @@ jobs:
 
   deployed-server-journeys:
     name: 'local-machine · deployed-server-journeys'
-    needs: [plan]
-    if: needs.plan.outputs.deployed-server-journeys == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.deployed-server-journeys == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Run
@@ -285,8 +285,8 @@ jobs:
 
   fips-unit:
     name: 'go-unit-tests · fips=true'
-    needs: [plan]
-    if: needs.plan.outputs.fips == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.fips == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -296,7 +296,7 @@ jobs:
       - uses: ./.github/actions/go-cache
         with:
           kind: fips
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
       - uses: ./.github/actions/go-mod-download
       - uses: ./.github/actions/go-cache-age
       - run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
@@ -328,11 +328,11 @@ jobs:
 
   fips-tests:
     name: 'local-machine · ${{ matrix.capabilityProfile }} · fips=true${{ matrix.parallelJobPartition && format('' · parallel-job-partition={0}'', matrix.parallelJobPartition) || '''' }}'
-    needs: [plan]
-    if: needs.plan.outputs.fips-parallel-job-partitions-any == 'true'
+    needs: [test-selection]
+    if: needs.test-selection.outputs.fips-parallel-job-partitions-any == 'true'
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.fips-parallel-job-partitions) }}
+      matrix: ${{ fromJSON(needs.test-selection.outputs.fips-parallel-job-partitions) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -342,7 +342,7 @@ jobs:
       - uses: ./.github/actions/go-cache
         with:
           kind: fips
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
       - uses: ./.github/actions/go-mod-download
       - uses: ./.github/actions/go-cache-age
       - run: '"$RUNNER_TEMP/bin/infraweave-lab" mtimes'
@@ -385,8 +385,8 @@ jobs:
 
   fips-only:
     name: fips-only
-    if: ${{ always() && needs.plan.outputs.fips == 'true' }}
-    needs: [plan, fips-unit, fips-tests]
+    if: ${{ always() && needs.test-selection.outputs.fips == 'true' }}
+    needs: [test-selection, fips-unit, fips-tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -395,15 +395,15 @@ jobs:
       - shell: bash
         env:
           FIPS_CHILDREN: ${{ toJSON(needs) }}
-          FIPS_MATRIX: ${{ needs.plan.outputs.fips-parallel-job-partitions }}
-          FIPS_UNIT: ${{ needs.plan.outputs.fips }}
-          EVERYTHING: ${{ needs.plan.outputs.everything }}
+          FIPS_MATRIX: ${{ needs.test-selection.outputs.fips-parallel-job-partitions }}
+          FIPS_UNIT: ${{ needs.test-selection.outputs.fips }}
+          EVERYTHING: ${{ needs.test-selection.outputs.everything }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" fips-gate check --matrix "$FIPS_MATRIX" --unit="$FIPS_UNIT" --everything="$EVERYTHING"'
 
   parity:
     name: parity
-    needs: [plan, product-feature-acceptance]
-    if: needs.plan.outputs.everything == 'true'
+    needs: [test-selection, product-feature-acceptance]
+    if: needs.test-selection.outputs.everything == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -414,8 +414,8 @@ jobs:
 
   coverage:
     name: coverage
-    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys]
-    if: ${{ needs.plan.outputs.records-coverage == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}
+    needs: [test-selection, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys]
+    if: ${{ needs.test-selection.outputs.records-coverage == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -427,12 +427,12 @@ jobs:
       - uses: ./.github/actions/go-cache
         with:
           kind: tools
-          commit: ${{ needs.plan.outputs.merge-base }}
+          commit: ${{ needs.test-selection.outputs.merge-base }}
       - uses: actions/download-artifact@v8
         with:
           pattern: cover-*
       - env:
-          MAPS: ${{ needs.plan.outputs.maps }}
+          MAPS: ${{ needs.test-selection.outputs.maps }}
         run: |
           "$lab" baseline fetch -o main "$MAPS"
           "$lab" baseline merge -o merged --commit "$GITHUB_SHA" --cover cover run
@@ -445,8 +445,8 @@ jobs:
 
   maps:
     name: selection maps
-    needs: [plan, unit, go-acceptance-packages, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
-    if: ${{ needs.plan.outputs.records-reads == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}
+    needs: [test-selection, unit, go-acceptance-packages, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
+    if: ${{ needs.test-selection.outputs.records-reads == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -460,8 +460,8 @@ jobs:
 
   misses:
     name: miss report
-    needs: [plan, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && contains(needs.*.result, 'failure') }}
+    needs: [test-selection, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
+    if: ${{ !cancelled() && needs.test-selection.result == 'success' && contains(needs.*.result, 'failure') }}
     continue-on-error: true
     runs-on: ubuntu-latest
     permissions:
@@ -480,22 +480,22 @@ jobs:
       - run: |
           "$lab" misses --results results --base-results base-results
           gh issue create --label selector-miss --label area:testing --label bug \
-            --body "main is red, and no plan selected the feature for the change that broke it: fix the selector so that change selects it."
+            --body "main is red, and no test selection selected the feature for the change that broke it: fix the selector so that change selects it."
 
   gate:
     name: 'Quality gate'
     if: always()
-    needs: [plan, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, coverage, maps]
+    needs: [test-selection, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, coverage, maps]
     runs-on: ubuntu-latest
     steps:
       - name: Every gate job passed
-        if: ${{ !(needs.plan.result == 'success' && needs.docs.result == 'success' && (needs.unit.result == 'success' || (needs.unit.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['unit'])) && (needs.product-feature-acceptance.result == 'success' || (needs.product-feature-acceptance.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['product-feature-acceptance'])) && (needs.go-acceptance-packages.result == 'success' || (needs.go-acceptance-packages.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['go-acceptance-packages'])) && (needs.local-machine-capability-profile.result == 'success' || (needs.local-machine-capability-profile.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['local-machine-capability-profile'])) && (needs.deployed-server-journeys.result == 'success' || (needs.deployed-server-journeys.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['deployed-server-journeys'])) && (needs.fips-only.result == 'success' || (needs.fips-only.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['fips-only'])) && (needs.parity.result == 'success' || (needs.parity.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['parity'])) && (needs.coverage.result == 'success' || (needs.coverage.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['coverage'])) && (needs.maps.result == 'success' || (needs.maps.result == 'skipped' && fromJSON(needs.plan.outputs.skippable || '{}')['maps']))) }}
+        if: ${{ !(needs.test-selection.result == 'success' && needs.docs.result == 'success' && (needs.unit.result == 'success' || (needs.unit.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['unit'])) && (needs.product-feature-acceptance.result == 'success' || (needs.product-feature-acceptance.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['product-feature-acceptance'])) && (needs.go-acceptance-packages.result == 'success' || (needs.go-acceptance-packages.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['go-acceptance-packages'])) && (needs.local-machine-capability-profile.result == 'success' || (needs.local-machine-capability-profile.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['local-machine-capability-profile'])) && (needs.deployed-server-journeys.result == 'success' || (needs.deployed-server-journeys.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['deployed-server-journeys'])) && (needs.fips-only.result == 'success' || (needs.fips-only.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['fips-only'])) && (needs.parity.result == 'success' || (needs.parity.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['parity'])) && (needs.coverage.result == 'success' || (needs.coverage.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['coverage'])) && (needs.maps.result == 'success' || (needs.maps.result == 'skipped' && fromJSON(needs.test-selection.outputs.skippable || '{}')['maps']))) }}
         run: exit 1
 
   timings:
     name: timings
-    needs: [plan, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-unit, fips-tests, fips-only, parity, coverage, maps, misses, gate]
-    if: ${{ !cancelled() && needs.plan.outputs.records-reads == 'true' }}
+    needs: [test-selection, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-unit, fips-tests, fips-only, parity, coverage, maps, misses, gate]
+    if: ${{ !cancelled() && needs.test-selection.outputs.records-reads == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -300,7 +300,7 @@ jobs:
   # The capability profile's coverage, every provider's in one entry,
   # replaces that entry of the baseline main published for this commit; the
   # newest
-  # coverage-baseline-<commit> artifact is the one a plan fetches.
+  # coverage-baseline-<commit> artifact is the one a test selection fetches.
   coverage:
     name: 'publish coverage · local-machine · vcs-provider-integration'
     needs: [changed, vcs-provider-integration]
@@ -379,7 +379,7 @@ jobs:
             --base "$RUNNER_TEMP/main-baseline" "$RUNNER_TEMP/run" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The upload is the newest coverage-baseline-<commit> artifact, which
-      # every plan reading this commit fetches: a baseline that does not
+      # every test selection reading this commit fetches: a baseline that does not
       # read back fails the job here instead.
       - name: Check the coverage baseline
         if: steps.fetch.outputs.found == 'true'

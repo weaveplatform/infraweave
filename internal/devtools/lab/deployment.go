@@ -16,8 +16,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
@@ -27,7 +27,7 @@ var ErrDeployment = errors.New("deployment")
 
 // setting makes the flag name of cmd the setting key, with usage.
 func setting(cmd *cobra.Command, name, key, usage string) {
-	_ = cmd.Flags().SetAnnotation(name, plan.SettingKey, []string{key})
+	_ = cmd.Flags().SetAnnotation(name, testselection.SettingKey, []string{key})
 	cmd.Flags().Lookup(name).Usage = usage
 }
 

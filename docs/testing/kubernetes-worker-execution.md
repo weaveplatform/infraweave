@@ -21,14 +21,14 @@ against servers started from the build; a missing prerequisite fails it.
 
 ## Run trigger cadence
 
-`pull-request`, when the plan selects it, and `developer-machine`.
+`pull-request`, when the test selection selects it, and `developer-machine`.
 `main-publish` runs no tests.
 
 ## Selection
 
 | Run trigger cadence | What runs |
 |---|---|
-| `pull-request` | `local-machine/kubernetes-worker-execution` when `infraweave-lab plan` selects it: a package the features' test binary or a shipped binary under `cmd/` links, a `@kubernetes-worker-execution` feature file, the capability profile file, the `test/terraform/local-docker-services` root or the `local-k3s-cluster` package changes |
+| `pull-request` | `local-machine/kubernetes-worker-execution` when `infraweave-lab select-tests` selects it: a package the features' test binary or a shipped binary under `cmd/` links, a `@kubernetes-worker-execution` feature file, the capability profile file, the `test/terraform/local-docker-services` root or the `local-k3s-cluster` package changes |
 | `main-publish`, `nightly-if-changed`, `weekly-if-changed` | nothing |
 
 The `kubernetes-worker-execution` tag group places its
@@ -128,4 +128,4 @@ Free GitHub-hosted runners. No approval.
 - SELECTION-06 ([#1195](https://github.com/weaveplatform/infraweave/issues/1195)):
   the CI matrix generated from the capability profile files.
 - SELECTION-05 ([#1194](https://github.com/weaveplatform/infraweave/issues/1194)):
-  workflow outputs from the plan instead of the `jq` blocks.
+  workflow outputs from the test selection instead of the `jq` blocks.

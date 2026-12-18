@@ -604,7 +604,7 @@ func Publish(dir, out, commit string) error {
 // profile, and each covdata entry's counters have their meta files. A
 // merge that fails partway leaves entries and meta files without
 // baseline.json, and an upload of that directory publishes the newest
-// coverage-baseline-<commit> artifact, which every plan reading commit
+// coverage-baseline-<commit> artifact, which every test selection reading commit
 // then fetches and fails on.
 func Check(dir, commit string) error {
 	b, err := Load(dir)

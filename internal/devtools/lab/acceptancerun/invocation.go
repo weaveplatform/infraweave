@@ -204,22 +204,11 @@ func Build(o Options) (Invocation, error) {
 	if o.Suite.Runs == capabilityprofile.RunsGoPackages {
 		return buildPackages(o)
 	}
-	if o.All {
-		return Invocation{}, fmt.Errorf("%w: capability profile %s runs feature files, always with Go's test cache off; only go-acceptance-packages takes all",
-			ErrOptions, o.Suite.ID())
-	}
-	placement, err := o.gherkinPlacement()
+	inv, err := Resolve(o)
 	if err != nil {
 		return Invocation{}, err
 	}
-	features, listed, err := o.features()
-	if err != nil {
-		return Invocation{}, err
-	}
-	inv := Invocation{
-		Entry: Entry(o.Platform), Dir: o.Root, GherkinPlacement: placement, Tags: o.tags(),
-		Features: features, Listed: listed, Deployed: o.Platform != capabilityprofile.InfrastructureLocalTestcontainers,
-	}
+	inv.Dir = o.Root
 	set := map[string]string{"GOWORK": "off", EnvGherkinPlacement: inv.GherkinPlacement}
 	// Step code runs in the features' test binary, so its reads are
 	// recorded under test/acceptance. The binary always runs with Go's test
@@ -229,8 +218,8 @@ func Build(o Options) (Invocation, error) {
 	if inv.Tags != "" {
 		set[EnvTags] = inv.Tags
 	}
-	if inv.Deployed || !slices.Equal(features, []string{DefaultFeatures}) {
-		set[EnvFeatures] = strings.Join(features, FeatureSeparator)
+	if inv.Deployed || !slices.Equal(inv.Features, []string{DefaultFeatures}) {
+		set[EnvFeatures] = strings.Join(inv.Features, FeatureSeparator)
 	}
 	if inv.Deployed {
 		inv.Args = []string{"test", "-v", "-count=1", "-run", "^" + inv.Entry + "$", "-timeout=20m"}
@@ -257,11 +246,54 @@ func Build(o Options) (Invocation, error) {
 	return inv, nil
 }
 
-func buildPackages(o Options) (Invocation, error) {
+// Resolve is what o selects to run, without a repository, a run directory
+// or a deployment: the entry test, the gherkin placement, the tag
+// expression narrowed by every dimension, the feature paths and whether
+// --features listed them, or, for a capability profile that runs Go
+// packages, its package patterns. It applies the refusals Build applies to
+// the options alone, so a dry run refuses what a real run refuses.
+func Resolve(o Options) (Invocation, error) {
+	if o.Platform == "" {
+		o.Platform = o.Suite.ProvisionedTestInfrastructure
+	}
+	if o.Suite.Runs == capabilityprofile.RunsGoPackages {
+		if err := o.checkPackages(); err != nil {
+			return Invocation{}, err
+		}
+		return Invocation{Entry: "TestAcc", Packages: []string{"./..."}}, nil
+	}
+	if o.All {
+		return Invocation{}, fmt.Errorf("%w: capability profile %s runs feature files, always with Go's test cache off; only go-acceptance-packages takes all",
+			ErrOptions, o.Suite.ID())
+	}
+	placement, err := o.gherkinPlacement()
+	if err != nil {
+		return Invocation{}, err
+	}
+	features, listed, err := o.features()
+	if err != nil {
+		return Invocation{}, err
+	}
+	return Invocation{
+		Entry: Entry(o.Platform), GherkinPlacement: placement, Tags: o.tags(),
+		Features: features, Listed: listed, Deployed: o.Platform != capabilityprofile.InfrastructureLocalTestcontainers,
+	}, nil
+}
+
+// checkPackages refuses the options a capability profile that runs Go
+// packages does not read.
+func (o Options) checkPackages() error {
 	if o.Platform != capabilityprofile.InfrastructureLocalTestcontainers || o.Tags != "" || len(o.Features) > 0 || o.Manifest != "" ||
 		o.ParallelJobPartition != "" {
-		return Invocation{}, fmt.Errorf("%w: capability profile %s runs packages on %s, without tags, features or a deployment",
+		return fmt.Errorf("%w: capability profile %s runs packages on %s, without tags, features or a deployment",
 			ErrOptions, o.Suite.ID(), capabilityprofile.InfrastructureLocalTestcontainers)
+	}
+	return nil
+}
+
+func buildPackages(o Options) (Invocation, error) {
+	if err := o.checkPackages(); err != nil {
+		return Invocation{}, err
 	}
 	inv := Invocation{
 		Entry: "TestAcc", Dir: o.Root, Cover: filepath.Join(o.Root, filepath.FromSlash(CoverNative)),

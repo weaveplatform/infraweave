@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -135,8 +135,8 @@ func TestUnitCheckBoundsAcceptsTheCommittedHostingEnvironments(t *testing.T) {
 		if m == nil {
 			continue
 		}
-		matrix, err := plan.CapabilityProfileMatrix(c,
-			plan.CapabilityProfileFilter{Cadence: capabilityprofile.CadenceWeeklyIfChanged, HostingEnvironment: e.Name}, nil)
+		matrix, err := testselection.CapabilityProfileMatrix(c,
+			testselection.CapabilityProfileFilter{Cadence: capabilityprofile.CadenceWeeklyIfChanged, HostingEnvironment: e.Name}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
