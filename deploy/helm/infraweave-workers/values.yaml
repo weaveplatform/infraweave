@@ -134,13 +134,31 @@ networkPolicy:
         - port: 53
           protocol: TCP
   # controllerEgress reaches the Kubernetes API and the pools' endpoints,
-  # the tool mirror and the vendors' release sites.
+  # the tool mirror and the vendors' release sites, and the host identity
+  # endpoints the launchers' cloud identities answer at.
   controllerEgress:
     - cidr: 0.0.0.0/0
       ports:
         - port: 443
           protocol: TCP
         - port: 6443
+          protocol: TCP
+    # The EKS Pod Identity agent, which answers an EKS Pod Identity
+    # association's credentials on each node.
+    - cidr: 169.254.170.23/32
+      ports:
+        - port: 80
+          protocol: TCP
+    # The GKE metadata server, which answers Workload Identity Federation
+    # for GKE's tokens; under GKE Dataplane V2 a Pod reaches it at
+    # 169.254.169.252 on 988 too.
+    - cidr: 169.254.169.254/32
+      ports:
+        - port: 80
+          protocol: TCP
+    - cidr: 169.254.169.252/32
+      ports:
+        - port: 988
           protocol: TCP
   # runEgress reaches the pools' endpoints, the object store the
   # installation signs URLs for, and what the runs' code calls.

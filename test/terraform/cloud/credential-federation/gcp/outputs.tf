@@ -71,14 +71,14 @@ locals {
           bucket  = google_storage_bucket.party["server-ungranted"].name
         }
       }
-      # Every pool's launchers are refused it, so it names no pool and no
-      # stack. Its audience is the provider's default, the one it admits.
+      # Every pool's launchers are refused it, so it names no pool. Its
+      # audience is the provider's default, the one it admits.
       worker-untrusted = {
         credential_issuing_path = "worker-assumed-cloud-role"
         worker_pool_cloud       = null
         expect                  = "refused"
         grant                   = "direct"
-        stack                   = null
+        stack                   = "fed-gcp-worker-untrusted"
         bucket                  = "worker-untrusted"
         principal = {
           workload_identity_provider = local.provider_name["worker-untrusted"]

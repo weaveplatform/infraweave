@@ -80,7 +80,8 @@ container, `{cloud = "azure", credential_issuing_path, worker_pool_cloud,
 name, expect, grant, stack, principal, value = {locator, sha256}}`.
 `worker_pool_cloud` is the pool a worker relying party is read from and null
 elsewhere, `worker-ungranted` included, which every pool is refused; `stack`
-is the stack whose runs a proof makes, null for `worker-ungranted`; `locator`
+is the stack whose runs a proof makes, `fed-azure-worker-ungranted` for
+`worker-ungranted`, which no grant names; `locator`
 is the blob's URL. The blob's content is in no output.
 
 `inventory` lists the account, the identities and the role assignments in the

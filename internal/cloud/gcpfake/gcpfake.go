@@ -179,6 +179,8 @@ type Fake struct {
 	// access tokens impersonation issued, with the email each acts as.
 	created map[string]ServiceAccount
 	issued  map[string]string
+	// objects are the Cloud Storage objects by bucket/name.
+	objects map[string]object
 	calls   []Call
 	next    Fault
 	nextN   int
@@ -195,7 +197,7 @@ func New(o Options) *Fake {
 	f := &Fake{
 		verifier: federationtest.NewVerifier(), opts: o, providers: map[string]*provider{},
 		accounts: map[string]Policy{}, principals: map[string]principal{},
-		created: map[string]ServiceAccount{}, issued: map[string]string{},
+		created: map[string]ServiceAccount{}, issued: map[string]string{}, objects: map[string]object{},
 	}
 	f.idle = sync.NewCond(&f.mu)
 	r := chi.NewRouter()
@@ -205,6 +207,7 @@ func New(o Options) *Fake {
 	r.Post("/v1/projects/{project}/serviceAccounts/{account}", f.impersonate)
 	r.Get("/v1/projects/{project}/serviceAccounts/{account}", f.get)
 	r.Delete("/v1/projects/{project}/serviceAccounts/{account}", f.remove)
+	f.storageRoutes(r)
 	f.router = r
 	return f
 }
@@ -633,27 +636,29 @@ func (f *Fake) installation(tok string) bool {
 // principal: its subject, an attribute it was mapped with, or its whole
 // pool.
 func (p Policy) admits(who principal) bool {
-	name, _, _ := strings.Cut(who.provider, "/providers/")
-	pool := iamPrefix + name
 	for _, b := range p.Bindings {
-		if b.Role != impersonator {
-			continue
-		}
-		for _, m := range b.Members {
-			if m == "principal:"+pool+"/subject/"+who.subject || m == "principalSet:"+pool+"/*" {
-				return true
-			}
-			rest, ok := strings.CutPrefix(m, "principalSet:"+pool+"/attribute.")
-			if !ok {
-				continue
-			}
-			name, value, _ := strings.Cut(rest, "/")
-			if v, mapped := who.attributes[name]; mapped && v == value {
-				return true
-			}
+		if b.Role == impersonator && slices.ContainsFunc(b.Members, who.is) {
+			return true
 		}
 	}
 	return false
+}
+
+// is reports whether the IAM member m names the federated principal: its
+// subject, an attribute it was mapped with, or its whole pool.
+func (who principal) is(m string) bool {
+	name, _, _ := strings.Cut(who.provider, "/providers/")
+	pool := iamPrefix + name
+	if m == "principal:"+pool+"/subject/"+who.subject || m == "principalSet:"+pool+"/*" {
+		return true
+	}
+	rest, ok := strings.CutPrefix(m, "principalSet:"+pool+"/attribute.")
+	if !ok {
+		return false
+	}
+	attribute, value, _ := strings.Cut(rest, "/")
+	v, mapped := who.attributes[attribute]
+	return mapped && v == value
 }
 
 // oauthError answers STS's error shape.

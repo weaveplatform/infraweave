@@ -94,7 +94,8 @@ relying party, `{cloud = "gcp", credential_issuing_path, worker_pool_cloud,
 name, expect, grant, stack, principal, value = {locator, sha256}}`.
 `worker_pool_cloud` is the pool a worker relying party is read from and
 null elsewhere, `worker-untrusted` included, which every pool is refused;
-`stack` is the stack whose runs a proof makes, null for `worker-untrusted`;
+`stack` is the stack whose runs a proof makes, `fed-gcp-worker-untrusted`
+for `worker-untrusted`, whose provider trusts no launcher;
 `locator` is the object's
 `https://storage.googleapis.com/storage/v1/b/<bucket>/o/value?alt=media`
 URL. The object's content is in no output.

@@ -60,8 +60,8 @@ wildcard in any of them is refused.
 grant = "direct", stack, principal = {role_arn, region, external_id}, value =
 {locator, sha256}}`. `worker_pool_cloud` is the pool a worker role trusts and
 null elsewhere, `worker-untrusted` included, which every pool is refused;
-`stack` is the stack whose runs a proof makes, null on the worker-assumed
-path, whose trust names no stack; `external_id` is the custom external ID
+`stack` is the stack whose runs a proof makes, `fed-aws-<name>` on the
+worker-assumed path, whose trust names no stack; `external_id` is the custom external ID
 the integration is given, null when the server generates it; `locator` is
 the parameter's name. The parameter's value is in no output.
 

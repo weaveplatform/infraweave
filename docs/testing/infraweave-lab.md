@@ -1471,10 +1471,10 @@ requires, in order:
 7. a whole `--coverage` run of the hosting environment's capability
    profiles on a third deployment, on stand-in `-cover` images, with a
    stand-in `go test` that fails the first, records the first failed and
-   the others passed but `cloud-credential-federation`, which applies the
-   fixture credential-federation root of every run deploys into cloud and
-   fails naming exactly its 27 unproven combinations, the stand-in
-   recording no admission, each with its own `result.json` and the coverage
+   the others passed, `cloud-credential-federation` among them, which
+   applies the fixture credential-federation root of every run deploys
+   into cloud and records all 27 combinations `proven` from the
+   admissions the stand-in records for its feature's verdicts, each with its own `result.json` and the coverage
    the fake cloud's server and each worker pool cloud's controller Pod
    yield merged into its `cover-<hosting environment>-<capability
    profile>/`, records an empty `leftovers.json` for each on the deployed

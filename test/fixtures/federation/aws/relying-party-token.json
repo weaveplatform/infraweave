@@ -1,0 +1,43 @@
+{
+  "relyingParty": {
+    "cloud": "aws",
+    "credentialIssuingPath": "infraweave-issued-oidc-token",
+    "name": "token",
+    "expect": "granted",
+    "grant": "direct",
+    "stack": "fed-aws-token",
+    "principal": {
+      "role_arn": "arn:aws:iam::111111111111:role/fed-aws-token",
+      "region": "eu-west-1"
+    },
+    "value": {
+      "locator": "/infraweave/federation/token"
+    }
+  },
+  "account": "111111111111",
+  "oidcProvider": {
+    "Url": "http://infraweave.test",
+    "ClientIDList": ["infraweave.test/acme"]
+  },
+  "trust": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "InfraweaveTokenStackRuns",
+        "Effect": "Allow",
+        "Principal": {
+          "Federated": "arn:aws:iam::111111111111:oidc-provider/infraweave.test"
+        },
+        "Action": "sts:AssumeRoleWithWebIdentity",
+        "Condition": {
+          "StringEquals": {
+            "infraweave.test:aud": "infraweave.test/acme"
+          },
+          "StringLike": {
+            "infraweave.test:sub": "space:{space}:stack:fed-aws-token:run_type:*:scope:*"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -121,9 +121,9 @@ Either way the controller reaches AWS STS over HTTPS, so with
 `networkPolicy.controllerEgress`: the regional endpoint of each
 integration's region, or for one that names none the AWS SDK's region,
 `us-east-1` when the Pod has none. With `cloud.aws.identity: gcp` it
-also reads the GKE metadata server, which serves the node's
-`169.254.169.254` on port 80, and with `azure` it reaches Entra ID's
-authority; either way it calls the region's STS endpoint once an hour
+also reads the GKE metadata server, which the default
+`networkPolicy.controllerEgress` reaches, and with `azure` it reaches
+Entra ID's authority; either way it calls the region's STS endpoint once an hour
 for its own session. A `WORKER_IDENTITY` Azure integration on a pool
 that declares `AWS_IAM_ROLE` calls the region's STS endpoint for
 `sts:GetWebIdentityToken` before each phase.
@@ -140,8 +140,15 @@ credential. `cloud.gcp.stsEndpoint` and `cloud.gcp.iamCredentialsEndpoint`,
 https URLs, are Google's `https://sts.googleapis.com` and
 `https://iamcredentials.googleapis.com` when empty, and `trust` adds the
 roots a private endpoint needs. With `networkPolicy.enabled`, add both
-endpoints to `networkPolicy.controllerEgress`, and, for a pool on GKE,
-the metadata server as for `cloud.aws.identity: gcp`.
+endpoints to `networkPolicy.controllerEgress`.
+
+The default `networkPolicy.controllerEgress` reaches the host identity
+endpoints a launcher's cloud identity answers at: the EKS Pod Identity
+agent, `169.254.170.23` on TCP port 80; the GKE metadata server,
+`169.254.169.254` on TCP port 80; and, under GKE Dataplane V2, the
+metadata server's `169.254.169.252` on TCP port 988. A values file that
+sets `networkPolicy.controllerEgress` replaces the list, so it keeps
+those rules for a pool on EKS or GKE.
 
 With `networkPolicy.enabled`, each egress rule names either a `cidr`
 (with optional `except`) or a `namespaceSelector` with an optional

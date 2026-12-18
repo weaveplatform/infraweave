@@ -69,8 +69,8 @@
 // owner's label that fails a further teardown, which names it, and a
 // whole coverage run of the hosting environment's capability profiles,
 // the first failing under a stand-in go test, that records it failed and
-// the others passed but FederationProfile, which applies the fixture
-// relying-party roots and fails naming exactly its unproven grid,
+// the others passed, FederationProfile among them, which applies the
+// fixture relying-party roots and proves its whole grid,
 // records an empty leftovers.json for each on the deployed target,
 // collects each one's coverage from the fake cloud and the kubectl
 // stand-in, and tears down once. Whatever happens it tears

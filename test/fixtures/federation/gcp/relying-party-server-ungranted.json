@@ -1,0 +1,18 @@
+{
+  "relyingParty": {
+    "cloud": "gcp",
+    "credentialIssuingPath": "server-assumed-cloud-role",
+    "workerPoolCloud": null,
+    "name": "server-ungranted",
+    "expect": "refused",
+    "grant": "never",
+    "stack": "fed-gcp-server",
+    "principal": {
+      "project": "infraweave-federation",
+      "bucket": "server-ungranted"
+    },
+    "value": {
+      "locator": "{gcp.url}/storage/v1/b/server-ungranted/o/value?alt=media"
+    }
+  }
+}

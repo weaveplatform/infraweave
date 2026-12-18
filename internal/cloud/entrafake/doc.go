@@ -1,5 +1,5 @@
-// Package entrafake is Microsoft Entra ID and the Microsoft Graph
-// application routes for tests. An application created through Graph
+// Package entrafake is Microsoft Entra ID, the Microsoft Graph
+// application routes and Azure Storage's Get Blob for tests. An application created through Graph
 // gains passwords through addPassword and removePassword, and federated
 // identity credentials, which Graph's names identify; Consent makes it
 // known in a customer's tenant with a service principal, after which the
@@ -30,6 +30,11 @@
 // real service. FailTokens fails token requests with a server error,
 // 503 or 429 with Retry-After, a body that is not JSON or no answer at
 // all, and FailNext takes the last two for Graph requests too.
+// AddBlob registers an Azure Storage blob that only the storage tokens
+// of the clients holding Storage Blob Data Reader on its container read,
+// so a run proves which client its token was issued to by the content it
+// read. GrantBlob gives a client that role on a registered blob's
+// container, standing in for an administrator's grant at run time.
 //
 // # Input and output
 //
@@ -39,7 +44,8 @@
 // /v1.0/applications/{id}/addPassword and removePassword, GET and POST
 // /v1.0/applications/{id}/federatedIdentityCredentials, DELETE
 // /v1.0/applications/{id}/federatedIdentityCredentials/{name} and GET
-// /v1.0/servicePrincipals with a JSON body; the GET of
+// /v1.0/servicePrincipals with a JSON body, and GET
+// /blob/{container}/{name}, Get Blob; the GET of
 // /v1.0/applications takes $filter=displayName eq '<name>' alone, and
 // answers 400 Request_UnsupportedQuery to any other filter, as the
 // servicePrincipals listing does for any filter but appId eq '<id>'. A
@@ -54,7 +60,13 @@
 // check it fails and never the assertion itself; a Graph request without one of its tokens answers 401
 // InvalidAuthenticationToken; an application without a display name or
 // with another sign-in audience than Graph's answers 400 Request_BadRequest;
-// an unknown application answers 404 Request_ResourceNotFound. Start
+// an unknown application answers 404 Request_ResourceNotFound. Get Blob
+// answers Azure Storage's XML errors: 400 MissingRequiredHeader without
+// x-ms-version, 401 NoAuthenticationInformation without a bearer token
+// and InvalidAuthenticationInfo for one not issued for
+// https://storage.azure.com/.default, 404 BlobNotFound and 403
+// AuthorizationPermissionMismatch for a client that reads no container
+// of it. Start
 // serves it over TLS on a loopback port, since azidentity reaches an
 // authority over https alone, and answers the certificate to trust.
 //

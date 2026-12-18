@@ -1,0 +1,19 @@
+{
+  "relyingParty": {
+    "cloud": "azure",
+    "credentialIssuingPath": "worker-assumed-cloud-role",
+    "workerPoolCloud": "gcp",
+    "name": "worker-gcp",
+    "expect": "granted",
+    "grant": "granted-at-run-time",
+    "stack": "fed-azure-worker-gcp",
+    "principal": {
+      "tenant_id": "11111111-2222-3333-4444-555555555555",
+      "subscription_id": "11111111-2222-3333-4444-000000000002",
+      "scope": "/subscriptions/11111111-2222-3333-4444-000000000002/resourceGroups/iw-workers/providers/Microsoft.Storage/storageAccounts/iwfedacceptance/blobServices/default/containers/worker-gcp"
+    },
+    "value": {
+      "locator": "{entra.url}/blob/worker-gcp/value"
+    }
+  }
+}

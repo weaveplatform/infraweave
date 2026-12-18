@@ -1,0 +1,24 @@
+{
+  "relyingParty": {
+    "cloud": "aws",
+    "credentialIssuingPath": "worker-assumed-cloud-role",
+    "workerPoolCloud": null,
+    "name": "worker-untrusted",
+    "expect": "refused",
+    "grant": "direct",
+    "stack": "fed-aws-worker-untrusted",
+    "principal": {
+      "role_arn": "arn:aws:iam::111111111111:role/fed-aws-worker-untrusted",
+      "region": "eu-west-1",
+      "external_id": "infraweave-worker"
+    },
+    "value": {
+      "locator": "/infraweave/federation/worker-untrusted"
+    }
+  },
+  "role": {
+    "arn": "arn:aws:iam::111111111111:role/fed-aws-worker-untrusted",
+    "trusted": ["444444444444"],
+    "externalID": "no-integration-is-given-this"
+  }
+}

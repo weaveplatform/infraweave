@@ -1,4 +1,4 @@
-// Package awsfake is AWS STS for tests: Fake holds the callers it knows by
+// Package awsfake is AWS STS, and Systems Manager's GetParameter, for tests: Fake holds the callers it knows by
 // access key ID and the roles they assume, each with the accounts and
 // principals its trust policy names, an sts:ExternalId condition matched
 // as StringLike matches, and a maximum session duration, and the IAM OIDC
@@ -33,6 +33,11 @@
 // sub is the ARN of its role, or its own ARN when it is no role's
 // session, with the audiences, algorithm, RS256 or ES384, and lifetime
 // it asks for, and the call records the audiences and the token.
+// AddParameter registers a Systems Manager SecureString parameter that
+// only sessions of one role read, and GetParameter answers its value to a
+// session of that role signing with the session token STS issued it, as
+// an identity policy allowing ssm:GetParameter on that parameter alone
+// grants it.
 // AddSession registers a host's role session, as an instance profile,
 // task role or Pod Identity association holds one, and hands its
 // credentials out as the container credentials endpoint does.
@@ -62,7 +67,12 @@
 // 403 OutboundWebIdentityFederationDisabledException for an account
 // whose federation is off; GET /outbound/<account>/.well-known/openid-configuration
 // and /outbound/<account>/jwks serve an enabled account's issuer, and
-// 404 any other. GET /container-credentials/<access key ID> answers a
+// 404 any other. A POST to / whose X-Amz-Target is AmazonSSM.GetParameter
+// is Systems Manager's JSON protocol, answering every refusal 400 as it
+// does: UnrecognizedClientException for an unknown key or a session
+// token other than the one issued, AccessDeniedException for another
+// principal and ParameterNotFound for an unknown name. GET
+// /container-credentials/<access key ID> answers a
 // registered session's credentials as JSON, and 404 any other key.
 // Issuers are discovered through
 // SetIssuerClient's client, and SetClock moves the time tokens expire

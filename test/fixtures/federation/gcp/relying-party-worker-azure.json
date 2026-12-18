@@ -1,0 +1,44 @@
+{
+  "relyingParty": {
+    "cloud": "gcp",
+    "credentialIssuingPath": "worker-assumed-cloud-role",
+    "workerPoolCloud": "azure",
+    "name": "worker-azure",
+    "expect": "granted",
+    "grant": "direct",
+    "stack": "fed-gcp-worker-azure",
+    "principal": {
+      "workload_identity_provider": "projects/123456789012/locations/global/workloadIdentityPools/infraweave/providers/worker-azure",
+      "service_account": "fed-worker-azure@infraweave-federation.iam.gserviceaccount.com",
+      "audience": "api://infraweave-gcp-workers"
+    },
+    "value": {
+      "locator": "{gcp.url}/storage/v1/b/worker-azure/o/value?alt=media"
+    }
+  },
+  "provider": {
+    "name": "projects/123456789012/locations/global/workloadIdentityPools/infraweave/providers/worker-azure",
+    "displayName": "infraweave worker-azure",
+    "description": "Trusts the identity the launchers of one worker pool cloud hold.",
+    "attributeMapping": {
+      "google.subject": "assertion.sub"
+    },
+    "oidc": {
+      "issuerUri": "{identity.azure}",
+      "allowedAudiences": ["api://infraweave-gcp-workers"]
+    }
+  },
+  "serviceAccounts": {
+    "fed-worker-azure@infraweave-federation.iam.gserviceaccount.com": {
+      "bindings": [
+        {
+          "role": "roles/iam.workloadIdentityUser",
+          "members": [
+            "principal://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/infraweave/subject/7d7d7d7d-0000-4000-8000-000000000001"
+          ]
+        }
+      ]
+    }
+  },
+  "readers": ["serviceAccount:fed-worker-azure@infraweave-federation.iam.gserviceaccount.com"]
+}

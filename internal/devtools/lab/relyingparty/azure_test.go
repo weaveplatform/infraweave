@@ -309,7 +309,7 @@ func TestUnitTheAzureRelyingPartiesPairEachPathWithARefusal(t *testing.T) {
 	}
 	stacks := map[string]string{
 		"token": "fed-azure-token", "token-other-stack": "fed-azure-token", "server": "fed-azure-server", "server-ungranted": "fed-azure-server",
-		"worker-aws": "fed-azure-worker-aws", "worker-azure": "fed-azure-worker-azure", "worker-gcp": "fed-azure-worker-gcp", "worker-ungranted": "",
+		"worker-aws": "fed-azure-worker-aws", "worker-azure": "fed-azure-worker-azure", "worker-gcp": "fed-azure-worker-gcp", "worker-ungranted": "fed-azure-worker-ungranted",
 	}
 	for name, stack := range stacks {
 		if rps[name].Stack != stack {
@@ -354,7 +354,7 @@ func TestUnitTheAzureRelyingPartiesPairEachPathWithARefusal(t *testing.T) {
 			t.Errorf("%s and %s are %+v and %+v", refusal, granted, r, g)
 		}
 		if refusal == "worker-ungranted" {
-			g.WorkerPoolCloud, g.Stack = "", ""
+			g.WorkerPoolCloud, g.Stack = "", "fed-azure-worker-ungranted"
 		}
 		if g.Grant != "direct" {
 			g.Grant = "never"

@@ -709,3 +709,29 @@ func TestUnitWorkerChartLabelsTheControllerPod(t *testing.T) {
 		t.Fatalf("pod labels without podLabels = %v", dep.Spec.Template.Labels)
 	}
 }
+
+func TestUnitWorkerChartLetsTheControllerReachItsHostIdentityEndpoints(t *testing.T) {
+	rel, err := render(t, "alpha", releaseNamespace, values())
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := decode[*networkingv1.NetworkPolicy](t, find(t, objects(t, rel), "NetworkPolicy", releaseNamespace, "alpha-worker-controller"))
+	got := map[string]bool{}
+	for _, rule := range policy.Spec.Egress {
+		for _, peer := range rule.To {
+			if peer.IPBlock == nil {
+				continue
+			}
+			for _, p := range rule.Ports {
+				got[peer.IPBlock.CIDR+" "+string(*p.Protocol)+"/"+p.Port.String()] = true
+			}
+		}
+	}
+	// The EKS Pod Identity agent, the GKE metadata server, and the GKE
+	// metadata server's address under GKE Dataplane V2.
+	for _, want := range []string{"169.254.170.23/32 TCP/80", "169.254.169.254/32 TCP/80", "169.254.169.252/32 TCP/988"} {
+		if !got[want] {
+			t.Errorf("the controller's policy opens no egress %s: %v", want, got)
+		}
+	}
+}

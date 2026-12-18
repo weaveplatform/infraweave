@@ -60,6 +60,8 @@ func (c *catalogSteps) register(sc *godog.ScenarioContext) {
 		`^the release indexes serve the recorded fixtures(, Terraform's without its newest release)?$`,
 		c.serve,
 	)
+	sc.Step(`^the release indexes serve this deployment's runs$`, c.serveRuns)
+	sc.Step(`^token "(\w+)" eventually reads an? (Terraform|OpenTofu) version through ([AB])$`, c.eventuallyListsOne)
 	sc.Step(`^the Terraform index publishes its newest release$`, c.publish)
 	sc.Step(`^the Terraform index stops answering$`, c.stop)
 	sc.Step(
@@ -448,4 +450,32 @@ func (c *catalogSteps) isVersion(v string) error {
 		return fmt.Errorf("%w: answered %d %s, want %q", harness.ErrStep, r.Status, r.Body, v)
 	}
 	return nil
+}
+
+// serveRuns gives the process target's servers the recorded indexes, so
+// a run there resolves its tool's version as a deployment does from the
+// vendors' own indexes, which a deployed target's configuration names.
+func (c *catalogSteps) serveRuns() error {
+	if c.w.Deployed() {
+		return nil
+	}
+	return c.serve("")
+}
+
+// eventuallyListsOne waits for the catalogue to list a version of tool,
+// whichever index it read, so a run can resolve one.
+func (c *catalogSteps) eventuallyListsOne(ctx context.Context, name, tool, replica string) error {
+	return deps.Eventually(ctx, tool+" versions to be listed", func(ctx context.Context) (bool, error) {
+		r, err := c.w.Do(ctx, replica, name, http.MethodGet, path(tool, "versions")+"?limit=1", nil)
+		if err != nil {
+			return false, err
+		}
+		var page struct {
+			Items []string `json:"items"`
+		}
+		if json.Unmarshal(r.Body, &page) != nil || r.Status != http.StatusOK || len(page.Items) == 0 {
+			return false, fmt.Errorf("%w: %s lists no version: %d %s", harness.ErrStep, tool, r.Status, r.Body)
+		}
+		return true, nil
+	})
 }
