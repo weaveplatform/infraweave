@@ -6,7 +6,7 @@
     "name": "worker-untrusted",
     "expect": "refused",
     "grant": "direct",
-    "stack": "",
+    "stack": "fed-gcp-worker-untrusted",
     "principal": {
       "workload_identity_provider": "projects/123456789012/locations/global/workloadIdentityPools/infraweave/providers/worker-untrusted",
       "service_account": "fed-worker-untrusted@infraweave-federation.iam.gserviceaccount.com",

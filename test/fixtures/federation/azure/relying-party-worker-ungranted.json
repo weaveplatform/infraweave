@@ -6,7 +6,7 @@
     "name": "worker-ungranted",
     "expect": "refused",
     "grant": "never",
-    "stack": "",
+    "stack": "fed-azure-worker-ungranted",
     "principal": {
       "tenant_id": "11111111-2222-3333-4444-555555555555",
       "subscription_id": "11111111-2222-3333-4444-000000000002",

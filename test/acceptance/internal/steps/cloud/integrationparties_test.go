@@ -77,3 +77,11 @@ func TestUnitAGrantStepOnADeployedTargetFailsNamingTheRelyingParty(t *testing.T)
 		t.Errorf("a deployed target's grant step granted %v", r.grantees)
 	}
 }
+
+func TestUnitAFixtureRelyingPartyWithNoStackIsRefused(t *testing.T) {
+	r := grantSteps(t, harness.Process)
+	_, err := r.hold(relyingPartyFixture{RelyingParty: deployment.RelyingParty{Cloud: "aws", Name: "worker-untrusted"}})
+	if !errors.Is(err, harness.ErrStep) || !strings.Contains(err.Error(), "worker-untrusted names no stack") {
+		t.Errorf("hold of a relying party with no stack: %v", err)
+	}
+}

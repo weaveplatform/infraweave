@@ -177,9 +177,6 @@ func (r *relyingPartySteps) trust(cloud string) error {
 		}
 		for _, p := range m.RelyingParties {
 			if p.Cloud == cloud {
-				if p.Stack == "" {
-					p.Stack = partyStack(p)
-				}
 				r.parties[cloud] = append(r.parties[cloud], p)
 			}
 		}
@@ -218,7 +215,7 @@ func (r *relyingPartySteps) trust(cloud string) error {
 func (r *relyingPartySteps) hold(fx relyingPartyFixture) (deployment.RelyingParty, error) {
 	p := fx.RelyingParty
 	if p.Stack == "" {
-		p.Stack = partyStack(p)
+		return p, fmt.Errorf("%w: the relying party %s names no stack", harness.ErrStep, p.Name)
 	}
 	raw := make([]byte, 16)
 	_, _ = rand.Read(raw) // crypto/rand never fails

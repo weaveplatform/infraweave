@@ -349,7 +349,7 @@ func TestUnitTheGCPRelyingPartiesPairEachPathWithARefusal(t *testing.T) {
 	stacks := map[string]string{
 		"token-impersonated": "fed-gcp-token", "token-direct": "fed-gcp-token", "token-other-space": "fed-gcp-token",
 		"server": "fed-gcp-server", "server-ungranted": "fed-gcp-server",
-		"worker-aws": "fed-gcp-worker-aws", "worker-azure": "fed-gcp-worker-azure", "worker-gcp": "fed-gcp-worker-gcp", "worker-untrusted": "",
+		"worker-aws": "fed-gcp-worker-aws", "worker-azure": "fed-gcp-worker-azure", "worker-gcp": "fed-gcp-worker-gcp", "worker-untrusted": "fed-gcp-worker-untrusted",
 	}
 	for name, stack := range stacks {
 		if rps[name].Stack != stack {

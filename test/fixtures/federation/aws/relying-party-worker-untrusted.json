@@ -6,7 +6,7 @@
     "name": "worker-untrusted",
     "expect": "refused",
     "grant": "direct",
-    "stack": "",
+    "stack": "fed-aws-worker-untrusted",
     "principal": {
       "role_arn": "arn:aws:iam::111111111111:role/fed-aws-worker-untrusted",
       "region": "eu-west-1",

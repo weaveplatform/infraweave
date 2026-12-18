@@ -143,13 +143,6 @@ func (t loopbackOrReplica) RoundTrip(req *http.Request) (*http.Response, error) 
 	return toReplica(t).RoundTrip(req)
 }
 
-// partyStack is the slug of the stack whose runs a relying party that
-// names none refuses, as no stack of another relying party is: the cloud
-// and the relying party's name after fed-.
-func partyStack(p deployment.RelyingParty) string {
-	return "fed-" + p.Cloud + "-" + p.Name
-}
-
 // pathParty is the relying party name of cloud, which must be of path.
 func (r *relyingPartySteps) pathParty(name, cloud, path string) (deployment.RelyingParty, error) {
 	p, err := r.party(name, cloud)

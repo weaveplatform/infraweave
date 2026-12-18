@@ -65,6 +65,7 @@ func TestUnitARelyingPartyNeedsAPrincipalAGrantAndAValueHash(t *testing.T) {
 		"uppercase hash":      {"relyingParties", func(m map[string]any) { party(m)["value"].(map[string]any)["sha256"] = strings.Repeat("AB", 32) }},
 		"no locator":          {"relyingParties", func(m map[string]any) { party(m)["value"].(map[string]any)["locator"] = "" }},
 		"no stack":            {"relyingParties", func(m map[string]any) { party(m)["stack"] = "" }},
+		"a null stack":        {"relyingParties", func(m map[string]any) { party(m)["stack"] = nil }},
 		"another cloud":       {"relyingParties", func(m map[string]any) { party(m)["cloud"] = "mars" }},
 		"another path":        {"relyingParties", func(m map[string]any) { party(m)["credentialIssuingPath"] = "static-key" }},
 		"another pool cloud":  {"relyingParties", func(m map[string]any) { party(m)["workerPoolCloud"] = "mars" }},

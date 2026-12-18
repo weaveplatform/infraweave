@@ -108,14 +108,13 @@ locals {
         grant                   = "never"
         stack                   = local.server_stack
       }
-      # Every pool's workers are refused it, so it names no pool and no
-      # stack.
+      # Every pool's workers are refused it, so it names no pool.
       worker-ungranted = {
         credential_issuing_path = "worker-assumed-cloud-role"
         worker_pool_cloud       = null
         expect                  = "refused"
         grant                   = "never"
-        stack                   = null
+        stack                   = "fed-azure-worker-ungranted"
       }
     },
     {
