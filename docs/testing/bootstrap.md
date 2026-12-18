@@ -323,35 +323,53 @@ role to it: re-running the root adds the key and its grant, changes no
 other key, and writes the secret `INFRAWEAVE_TEST_AWSKMS_KEY`.
 
 Each hosting environment's server runs as a stable identity the other two
-clouds trust, so the `workers-identity` roots apply in a fixed order, each
-pass with the previous passes' outputs in its `terraform.tfvars`, as
+clouds trust, each built by a product identity module, so the
+`workers-identity` roots apply in a fixed order, each pass with the
+previous passes' outputs in its `terraform.tfvars`, as
 [the cloud roots' README](../../test/terraform/cloud/README.md#server-identities)
-lists:
+lists. `landing-zone/gcp` comes first, with `integration_project_id` in
+its `terraform.tfvars`: it creates the integration project, which
+holds nothing but the service accounts the servers create, and outputs
+its ID for `workers-identity/gcp`.
 
 1. `workers-identity/aws`, which creates the server role
-   `iw-workers-server` and turns on the account's outbound identity
-   federation; `web_identity_issuer` and `server_role` are the next passes'
-   inputs.
+   `iw-workers-server` from `aws/server-identity` and turns on the
+   account's outbound identity federation; `web_identity_issuer` and
+   `server_role` are the next passes' inputs.
 2. `workers-identity/azure`, signed in as a tenant administrator, because
-   it assigns the server identity and the operator application's service
-   principal Microsoft Graph's `Application.ReadWrite.OwnedBy`, which needs
-   admin consent. It creates the server identity and the Entra operator
-   application, single tenant and issuing v2.0 access tokens, whose object
-   ID and client ID `operator_application` outputs for the next passes.
-   With `aws_web_identity_issuer` and `aws_roles = { server = ... }` set,
-   it adds the federated credentials for the aws server role.
-3. `workers-identity/gcp`, with both issuers, both server principals and
-   `azure_operator_application_client_id`, the operator application's
-   client ID, adds the `infraweave-lab-servers` pool and its `aws-server`
-   and `azure-server` providers.
+   it assigns the operator application's service principal Microsoft
+   Graph's `Application.ReadWrite.OwnedBy`, which needs admin consent. It
+   creates the server identity from `azure/server-identity`, which holds
+   no Graph permission, and the Entra operator application from
+   `azure/operator-application`, single tenant and issuing v2.0 access
+   tokens, whose object ID and client ID `operator_application` outputs
+   for the next passes, with a federated credential for the azure server
+   identity. With `aws_web_identity_issuer` and `aws_roles = { server = ... }`
+   set, it adds the federated credential for the aws server role. No
+   credential on the operator application or the server identity admits a
+   GitHub job.
+3. `workers-identity/gcp`, with `integration_project_id`, both issuers,
+   both server principals and `azure_operator_application_client_id`, the
+   operator application's client ID, grants the platform service account
+   and the installation service account `infraweave-lab-installation`
+   Service Account Admin and Token Creator in the integration project
+   through `gcp/integration-project`, and adds the
+   `infraweave-lab-servers` pool and its `aws-server` and `azure-server`
+   providers, whose servers impersonate the installation service account.
+   `landing-zone/gcp`'s main project grants neither role.
 4. `workers-identity/aws` again, with `azure_tenant_id`,
    `azure_application_client_id`, the operator application's client ID,
    `azure_managed_identities`, `gcp_service_accounts` and
    `gcp_server_provider`, adds the `infraweave-azure-server` and
-   `infraweave-gcp-server` roles and the server role's token audience for
-   Google.
+   `infraweave-gcp-server` roles from `aws/cross-cloud-role` and the
+   server role's token audience for Google.
 5. `reaper-identity/aws`, with `server_role_arn`, lets the reaper delete a
    dead run's inline policy on the server role.
+
+Each module keeps the identities the roots already made under `moved`
+blocks, so a pass over a root applied before the modules plans no `must be
+replaced` line for a role, identity, application, service account, pool or
+provider.
 
 Before step 3, read back that the operator application step 2 created
 issues v2.0 tokens, since the `azure-server` provider trusts the tenant's

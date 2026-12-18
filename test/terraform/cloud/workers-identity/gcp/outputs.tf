@@ -37,9 +37,15 @@ output "platform_network" {
 # gcp_server_provider. Null until the provider's variables are set.
 output "server_providers" {
   value = {
-    aws   = try(google_iam_workload_identity_pool_provider.servers["aws"].name, null)
-    azure = try(google_iam_workload_identity_pool_provider.servers["azure"].name, null)
+    aws   = local.server_providers.aws
+    azure = local.server_providers.azure
   }
+}
+
+# The installation service account the aws- and azure-hosted servers
+# impersonate: their cloud.gcp.service_account.
+output "installation_service_account" {
+  value = module.integration_project.installation_service_account
 }
 
 # The platform service account as the other clouds' roots name it:
@@ -60,10 +66,12 @@ output "server_inputs" {
       serviceAccount = google_service_account.platform.email
     }
     serverTrust = {
-      project = var.project_id
+      project                    = var.project_id
+      integrationProject         = module.integration_project.project
+      installationServiceAccount = module.integration_project.installation_service_account
       serverProviders = {
-        aws   = try(google_iam_workload_identity_pool_provider.servers["aws"].name, null)
-        azure = try(google_iam_workload_identity_pool_provider.servers["azure"].name, null)
+        aws   = local.server_providers.aws
+        azure = local.server_providers.azure
       }
     }
   }

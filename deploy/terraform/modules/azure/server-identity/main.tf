@@ -14,8 +14,9 @@
 # which the operator application's federated credential and an AWS
 # cross-cloud role trust. The issuer comes from the provider's tenant,
 # which is the identities', because it is known when Terraform plans: a
-# cross-cloud role keys its OIDC providers by issuer, and an identity's
-# own tenant_id is known only once the identity exists.
+# cross-cloud role groups its identities by issuer, one OIDC provider
+# each, when it plans, and an identity's own tenant_id is known only once
+# the identity exists.
 # ref: decision 0020 § "Installation identities"
 # ref: decision 0020 § "Hosting across AWS and Azure"
 

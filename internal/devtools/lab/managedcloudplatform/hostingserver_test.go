@@ -26,8 +26,10 @@ var serverKeys = map[string]map[string]any{
 	"gcp": {
 		"serverIdentity": map[string]any{"serviceAccount": "infraweave-workers-platform@fake-main-project.iam.gserviceaccount.com"},
 		"serverTrust": map[string]any{
-			"project":         "fake-main-project",
-			"serverProviders": map[string]any{"aws": "projects/000000000000/locations/global/workloadIdentityPools/infraweave-lab-servers/providers/aws-server"},
+			"project":                    "fake-main-project",
+			"integrationProject":         "fake-integration-project",
+			"installationServiceAccount": "infraweave-lab-installation@fake-main-project.iam.gserviceaccount.com",
+			"serverProviders":            map[string]any{"aws": "projects/000000000000/locations/global/workloadIdentityPools/infraweave-lab-servers/providers/aws-server"},
 		},
 	},
 }
@@ -87,9 +89,9 @@ func TestUnitTheHostingStageReceivesTheServerIdentity(t *testing.T) {
 			"aws":   {"identity": "default"},
 			"azure": {"identity": "aws", "tenant_id": "00000000-0000-0000-0000-000000000003", "client_id": "00000000-0000-0000-0000-000000000004"},
 			"gcp": {
-				"identity": "aws", "project": "fake-main-project",
+				"identity": "aws", "project": "fake-integration-project",
 				"workload_identity_provider": "projects/000000000000/locations/global/workloadIdentityPools/infraweave-lab-servers/providers/aws-server",
-				"service_account":            "infraweave-workers-platform@fake-main-project.iam.gserviceaccount.com",
+				"service_account":            "infraweave-lab-installation@fake-main-project.iam.gserviceaccount.com",
 			},
 		}
 		if !maps.EqualFunc(got, want, maps.Equal) {

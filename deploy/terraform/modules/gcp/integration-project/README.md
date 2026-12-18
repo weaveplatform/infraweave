@@ -62,3 +62,4 @@ Feed each server the `issuer` and `subject` of the hosting cloud's
 |---|---|
 | `project` | `cloud.gcp.project` |
 | `federated_servers` | by provider ID, `workload_identity_provider` and `service_account`: `cloud.gcp.workload_identity_provider` and `cloud.gcp.service_account` of that server |
+| `installation_service_account` | the installation service account's e-mail address, null without `federated_servers`: `cloud.gcp.service_account` of every server hosted on AWS or Azure, as the same value in `federated_servers` gives it per provider |

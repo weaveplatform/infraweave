@@ -4,9 +4,10 @@
 # clusters, their networks and their managed identities in one dedicated
 # resource group, assigns a fixed set of roles there, and reads the quota,
 # resource and cluster inventory preflight and cleanup check across the
-# subscription. platform.tf adds the group platform/azure builds in, and
-# server.tf the identity every azure hosting deployment runs as. Nothing
-# new is registered in the tenant's directory.
+# subscription. platform.tf adds the group platform/azure builds in,
+# server.tf the identity every azure hosting deployment runs as, and
+# operator.tf the operator application every hosting environment's server
+# signs in to Entra ID as.
 
 locals {
   subscription = "/subscriptions/${var.subscription_id}"

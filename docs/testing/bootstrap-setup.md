@@ -558,6 +558,7 @@ into their own `terraform.tfvars`.
 export DEDICATED_ACCOUNT_EMAIL=aws-account@example.com
 export GCP_PROJECT_ID=example-project
 export GCP_FEDERATION_PROJECT_ID=example-federation-project
+export GCP_INTEGRATION_PROJECT_ID=example-integration-project
 export GCP_BILLING_ACCOUNT=000000-000000-000000
 export GCP_ORG_ID=000000000000
 ```
@@ -686,31 +687,36 @@ written.
   with no default network, and enables the APIs the other roots use; and
   beside it the federation project, with the same billing account and
   parent, where only the credential federation relying parties live,
-  with their APIs and Data Access audit logs. Google IAM cannot hold a
-  grant on workload identity pools or service accounts to names, so the
-  CI may administer those only in a project that holds no other identity.
+  with their APIs and Data Access audit logs; and the integration
+  project, with no billing account and only the IAM and IAM Credentials
+  APIs, where the servers create Google Cloud integrations' service
+  accounts. Google IAM cannot hold a grant on workload identity pools or
+  service accounts to names, so the CI may administer those, and a server
+  create them, only in a project that holds no other identity.
 - **When:** once, after Phase 2.
 - **Why:** every Google Cloud root takes its `project_id` output, and
   `budget-alerts/gcp` and `reaper-identity/gcp` also take
   `project_number` and `federation_project_number`;
   `workers-identity/gcp` and `reaper-identity/gcp` take
-  `federation_project_id`.
+  `federation_project_id`, and `workers-identity/gcp` takes
+  `integration_project_id`.
 
 Set exactly one of `org_id` and `folder_id`. Each project ID is unique
 across Google Cloud and can't be reused for 30 days after deletion, and
-the two must differ.
+the three must differ.
 
 ```sh
 cat > test/terraform/cloud/landing-zone/gcp/terraform.tfvars <<EOF
-project_id            = "$GCP_PROJECT_ID"
-federation_project_id = "$GCP_FEDERATION_PROJECT_ID"
-billing_account       = "$GCP_BILLING_ACCOUNT"
-org_id                = "$GCP_ORG_ID"
+project_id             = "$GCP_PROJECT_ID"
+federation_project_id  = "$GCP_FEDERATION_PROJECT_ID"
+integration_project_id = "$GCP_INTEGRATION_PROJECT_ID"
+billing_account        = "$GCP_BILLING_ACCOUNT"
+org_id                 = "$GCP_ORG_ID"
 EOF
 infraweave-lab bootstrap landing-zone/gcp --repo "$GITHUB_REPO" --directory "$HOME/infraweave-lab-bootstrap/landing-zone-gcp"
 ```
 
-**Expected:** two projects, one project service per API of each, and
+**Expected:** three projects, one project service per API of each, and
 the federation project's three audit configs to add. Type
 `landing-zone/gcp`.
 
@@ -733,6 +739,7 @@ is the one you meant:
 export GCP_PROJECT_ID=$(root_output landing-zone/gcp project_id)
 export GCP_PROJECT_NUMBER=$(root_output landing-zone/gcp project_number)
 export GCP_FEDERATION_PROJECT_ID=$(root_output landing-zone/gcp federation_project_id)
+export GCP_INTEGRATION_PROJECT_ID=$(root_output landing-zone/gcp integration_project_id)
 export GCP_FEDERATION_PROJECT_NUMBER=$(root_output landing-zone/gcp federation_project_number)
 gcloud projects list --format='table(projectId,name,projectNumber)'
 grep -H project_id test/terraform/cloud/*/gcp/terraform.tfvars
@@ -1007,9 +1014,10 @@ subscription_id = "$AZURE_SUBSCRIPTION_ID"
 lab_dns_zone_id = "$LAB_DNS_ZONE_ID"
 EOF
 cat > test/terraform/cloud/workers-identity/gcp/terraform.tfvars <<EOF
-project_id            = "$GCP_PROJECT_ID"
-federation_project_id = "$GCP_FEDERATION_PROJECT_ID"
-lab_dns_managed_zone  = "$LAB_DNS_MANAGED_ZONE"
+project_id             = "$GCP_PROJECT_ID"
+federation_project_id  = "$GCP_FEDERATION_PROJECT_ID"
+integration_project_id = "$GCP_INTEGRATION_PROJECT_ID"
+lab_dns_managed_zone   = "$LAB_DNS_MANAGED_ZONE"
 EOF
 AWS_PROFILE=infraweave-lab infraweave-lab bootstrap workers-identity/aws --repo "$GITHUB_REPO" --directory "$HOME/infraweave-lab-bootstrap/workers-identity-aws"
 infraweave-lab bootstrap workers-identity/azure --repo "$GITHUB_REPO" --directory "$HOME/infraweave-lab-bootstrap/workers-identity-azure"
@@ -1849,7 +1857,7 @@ names the wrong bucket or grants nothing.
 | `state/aws` (first apply) | `admin_principal_arns` | `bucket` | your administrator's role or user ARN; `$STATE_BUCKET` | `AWS_PROFILE="$MGMT_PROFILE"`, by hand |
 | `landing-zone/aws` | `email` | | an address unique across AWS | `AWS_PROFILE="$MGMT_PROFILE"` |
 | `landing-zone/azure` | `subscription_id` | | the existing dedicated subscription | `az login` |
-| `landing-zone/gcp` | `project_id`, `federation_project_id`, `billing_account` | `org_id` or `folder_id` | your choice, two different IDs; `gcloud billing accounts list`; `gcloud organizations list` | `gcloud auth application-default login` |
+| `landing-zone/gcp` | `project_id`, `federation_project_id`, `integration_project_id`, `billing_account` | `org_id` or `folder_id` | your choice, three different IDs; `gcloud billing accounts list`; `gcloud organizations list` | `gcloud auth application-default login` |
 | `dns/azure` | `subscription_id` | | `root_output landing-zone/azure subscription_id` | `az login` |
 | `dns/gcp` | `project_id` | | `root_output landing-zone/gcp project_id` | application-default credentials |
 | `dns/aws` | | `landing_zone_role_arn`, `child_zones` | `root_output landing-zone/aws role_arn`; `root_output dns/azure name_servers`, `root_output dns/gcp name_servers` | `AWS_PROFILE=infraweave-lab` |
@@ -1858,7 +1866,7 @@ names the wrong bucket or grants nothing.
 | `budget-alerts/gcp` | `project_id`, `project_number`, `federation_project_number`, `billing_account`, `notification_emails` | | `root_output landing-zone/gcp project_id`, `root_output landing-zone/gcp project_number`, `root_output landing-zone/gcp federation_project_number` | application-default credentials, with `roles/billing.costsManager` |
 | `workers-identity/aws` | | `landing_zone_role_arn`, `lab_zone_id`, `state_bucket` | `root_output landing-zone/aws role_arn`; `root_output dns/aws zone_id`; `$STATE_BUCKET` | `AWS_PROFILE=infraweave-lab` |
 | `workers-identity/azure` | `subscription_id` | `lab_dns_zone_id` | `root_output landing-zone/azure subscription_id`; `az network dns zone show ... --query id` | `az login` |
-| `workers-identity/gcp` | `project_id`, `federation_project_id` | `lab_dns_managed_zone` | `root_output landing-zone/gcp project_id` and `federation_project_id`; `root_output dns/gcp dns_managed_zone` | application-default credentials |
+| `workers-identity/gcp` | `project_id`, `federation_project_id`, `integration_project_id` | `lab_dns_managed_zone` | `root_output landing-zone/gcp project_id`, `federation_project_id` and `integration_project_id`; `root_output dns/gcp dns_managed_zone` | application-default credentials |
 | `state/aws` (bootstrap) | `admin_principal_arns` | `bucket`, `run_state_role_arn` | as above; `root_output workers-identity/aws run_state_role_arn` | `AWS_PROFILE="$MGMT_PROFILE"` |
 | `objectstore/aws` | `github_oidc_provider_arn` | `landing_zone_role_arn` | `root_output workers-identity/aws github_oidc_provider_arn`; `root_output landing-zone/aws role_arn` | `AWS_PROFILE=infraweave-lab` |
 | `objectstore/azure` | `subscription_id` | | `root_output landing-zone/azure subscription_id` | `az login` |

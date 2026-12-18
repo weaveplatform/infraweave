@@ -34,9 +34,9 @@ output "platform_resource_group_name" {
 # azure_server_principal_id.
 output "server_identity" {
   value = {
-    id           = azurerm_user_assigned_identity.server.id
-    client_id    = azurerm_user_assigned_identity.server.client_id
-    principal_id = azurerm_user_assigned_identity.server.principal_id
+    id           = local.server_identity.id
+    client_id    = local.server_identity.client_id
+    principal_id = local.server_identity.principal_id
   }
 }
 
@@ -46,8 +46,8 @@ output "server_identity" {
 # workers-identity/gcp's azure_operator_application_client_id.
 output "operator_application" {
   value = {
-    object_id = azuread_application.operator.object_id
-    client_id = azuread_application.operator.client_id
+    object_id = module.operator_application.object_id
+    client_id = module.operator_application.client_id
   }
 }
 
@@ -56,27 +56,13 @@ output "operator_application" {
 output "server_inputs" {
   value = {
     serverIdentity = {
-      id          = azurerm_user_assigned_identity.server.id
-      clientId    = azurerm_user_assigned_identity.server.client_id
-      principalId = azurerm_user_assigned_identity.server.principal_id
+      id          = local.server_identity.id
+      clientId    = local.server_identity.client_id
+      principalId = local.server_identity.principal_id
     }
     serverTrust = {
-      tenantId                    = azurerm_user_assigned_identity.server.tenant_id
-      operatorApplicationClientId = azuread_application.operator.client_id
+      tenantId                    = module.operator_application.tenant_id
+      operatorApplicationClientId = module.operator_application.client_id
     }
   }
-}
-
-# The federated credentials Google-hosted servers sign in with, by name.
-output "gcp_federated_credentials" {
-  value = { for name, c in azuread_application_federated_identity_credential.gcp : name => c.credential_id }
-}
-
-# The federated credentials AWS-hosted servers sign in with, by name, and
-# the one the server's own assertions match.
-output "aws_federated_credentials" {
-  value = merge(
-    { for name, c in azuread_application_federated_identity_credential.aws : name => c.credential_id },
-    { for c in azuread_application_federated_identity_credential.platform : "platform" => c.credential_id },
-  )
 }

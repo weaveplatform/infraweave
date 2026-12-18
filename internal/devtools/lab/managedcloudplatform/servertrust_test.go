@@ -40,7 +40,9 @@ func serverInputs() map[string]map[string]any {
 		"gcp": {
 			"serverIdentity": map[string]any{"serviceAccount": "infraweave-workers-platform@fake-main-project.iam.gserviceaccount.com"},
 			"serverTrust": map[string]any{
-				"project": "fake-main-project",
+				"project":                    "fake-main-project",
+				"integrationProject":         "fake-integration-project",
+				"installationServiceAccount": "infraweave-lab-installation@fake-main-project.iam.gserviceaccount.com",
 				"serverProviders": map[string]any{
 					"aws":   "projects/000000000000/locations/global/workloadIdentityPools/infraweave-lab-servers/providers/aws-server",
 					"azure": "projects/000000000000/locations/global/workloadIdentityPools/infraweave-lab-servers/providers/azure-server",

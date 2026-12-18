@@ -16,3 +16,9 @@ output "federation_project_id" {
 output "federation_project_number" {
   value = google_project.federation.number
 }
+
+# The project workers-identity/gcp takes as integration_project_id: the
+# servers' cloud.gcp.project.
+output "integration_project_id" {
+  value = google_project.integration.project_id
+}

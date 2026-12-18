@@ -600,7 +600,7 @@ func (p *Provider) labRoles(ctx context.Context, region string) ([]provider.Reso
 
 // serverPolicies are the runs' inline policies on ServerRole: each whose
 // name is a run's owner, which is the resource's Owner. The role's own
-// policies, such as entra-web-identity, name no owner and are left out,
+// policies, such as infraweave-integrations, name no owner and are left out,
 // and a role not yet made holds none.
 func (p *Provider) serverPolicies(ctx context.Context, region string) ([]provider.Resource, error) {
 	var listed struct{ PolicyNames []string }

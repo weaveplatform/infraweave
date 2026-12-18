@@ -102,6 +102,10 @@ run "creates_the_federated_account_outside_the_integration_project" {
     }
     error_message = "The module outputs each federated server's cloud.gcp.workload_identity_provider and service_account."
   }
+  assert {
+    condition     = output.installation_service_account == "infraweave-installation@identity-project.iam.gserviceaccount.com"
+    error_message = "The module outputs the installation service account the federated servers impersonate."
+  }
 }
 
 run "refuses_an_identity_project_that_is_the_integration_project" {
@@ -204,6 +208,10 @@ run "takes_an_existing_project" {
   assert {
     condition     = output.project == "existing-project" && output.federated_servers == {}
     error_message = "The module outputs the existing project, and no federated server."
+  }
+  assert {
+    condition     = output.installation_service_account == null
+    error_message = "Without federated_servers the module creates and outputs no installation service account."
   }
 }
 

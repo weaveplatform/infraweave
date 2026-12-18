@@ -10,22 +10,21 @@
 # AWS_IAM_ROLE when the integration is attached.
 # ref: decision 0020 § "Hosting across AWS and Azure"
 
-resource "azuread_application_federated_identity_credential" "aws" {
-  for_each       = var.aws_web_identity_issuer == null ? {} : var.aws_roles
-  application_id = azuread_application.operator.id
-  display_name   = "infraweave-aws-${each.key}"
-  description    = "The infraweave ${each.key} hosted on AWS as the role ${each.value}."
-  issuer         = var.aws_web_identity_issuer
-  subject        = each.value
-  audiences      = ["api://AzureADTokenExchange"]
+locals {
+  aws_credentials = var.aws_web_identity_issuer == null ? {} : {
+    for name, arn in var.aws_roles : "infraweave-aws-${name}" => { issuer = var.aws_web_identity_issuer, subject = arn }
+  }
+  platform_credential = var.platform_federation_issuer == null ? {} : {
+    "infraweave-platform" = { issuer = var.platform_federation_issuer, subject = "infraweave.server" }
+  }
 }
 
-resource "azuread_application_federated_identity_credential" "platform" {
-  count          = var.platform_federation_issuer == null ? 0 : 1
-  application_id = azuread_application.operator.id
-  display_name   = "infraweave-platform"
-  description    = "The infraweave server's own assertions under its federation issuer."
-  issuer         = var.platform_federation_issuer
-  subject        = "infraweave.server"
-  audiences      = ["api://AzureADTokenExchange"]
+moved {
+  from = azuread_application_federated_identity_credential.aws["server"]
+  to   = module.operator_application.azuread_application_federated_identity_credential.server["infraweave-aws-server"]
+}
+
+moved {
+  from = azuread_application_federated_identity_credential.platform[0]
+  to   = module.operator_application.azuread_application_federated_identity_credential.server["infraweave-platform"]
 }

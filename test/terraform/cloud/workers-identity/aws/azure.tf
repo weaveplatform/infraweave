@@ -1,83 +1,74 @@
-# The AWS roles of infraweave processes hosted on Azure: a server or a
-# launcher whose only identity is a managed identity, or an AKS workload
-# identity, assumes its role with the identity's token for an Entra
-# application, through an IAM OIDC provider of the tenant's v2.0 issuer
-# that lists the application's client ID, so neither holds an AWS key.
-# Each role trusts one identity by its object ID and may only assume the
-# roles of azure_assumable_roles from its session, chained, so for an
-# hour at most.
+# The AWS roles of infraweave processes hosted on Azure, from the
+# product's aws/cross-cloud-role module: a server or a launcher whose only
+# identity is a managed identity, or an AKS workload identity, assumes its
+# role with the identity's token for the operator application, through an
+# IAM OIDC provider of the tenant's v2.0 issuer that lists the
+# application's client ID, so neither holds an AWS key. Each role trusts
+# one identity by its object ID and may only assume the roles of
+# azure_assumable_roles from its session, chained, so for an hour at most.
 #
-# The provider pins the v2.0 issuer, the form a token carries when the
-# application asks for v2.0 access tokens; that form is what the
-# real-cloud proof confirms.
+# The server's role and the tenant's provider come from one module call,
+# whose provider key is the identity name server. Every other process's
+# role comes from a second call that trusts that provider, since an
+# account holds one provider per issuer URL, so adding a process never
+# moves the provider.
+# ref: decision 0020 § "Installation identities"
 # ref: decision 0020 § "Hosting across AWS and Azure"
 
 locals {
-  azure_issuer     = var.azure_tenant_id == null ? null : "https://login.microsoftonline.com/${var.azure_tenant_id}/v2.0"
-  azure_issuer_key = var.azure_tenant_id == null ? null : "login.microsoftonline.com/${var.azure_tenant_id}/v2.0"
-  azure_assumable  = coalescelist(var.azure_assumable_roles, [local.federation_roles])
-  azure_identities = var.azure_tenant_id == null ? {} : var.azure_managed_identities
-}
-
-resource "aws_iam_openid_connect_provider" "azure" {
-  count          = var.azure_tenant_id == null || length(var.azure_managed_identities) == 0 ? 0 : 1
-  url            = local.azure_issuer
-  client_id_list = [var.azure_application_client_id]
-}
-
-data "aws_iam_policy_document" "azure_trust" {
-  for_each = local.azure_identities
-
-  statement {
-    actions = ["sts:AssumeRoleWithWebIdentity"]
-
-    principals {
-      type        = "Federated"
-      identifiers = [aws_iam_openid_connect_provider.azure[0].arn]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${local.azure_issuer_key}:sub"
-      values   = [each.value]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "${local.azure_issuer_key}:aud"
-      values   = [var.azure_application_client_id]
+  azure_issuer    = var.azure_tenant_id == null ? null : "https://login.microsoftonline.com/${var.azure_tenant_id}/v2.0"
+  azure_assumable = coalescelist(var.azure_assumable_roles, [local.federation_roles])
+  azure_identities = var.azure_tenant_id == null ? {} : {
+    for name, object_id in var.azure_managed_identities : name => {
+      provider = "azure"
+      issuer   = local.azure_issuer
+      subject  = object_id
+      audience = var.azure_application_client_id
     }
   }
+  azure_server    = { for name, id in local.azure_identities : name => id if name == "server" }
+  azure_processes = { for name, id in local.azure_identities : name => id if name != "server" }
+  azure_role_arns = merge(module.azure_server_role.role_arns, module.azure_process_roles.role_arns)
 }
 
-resource "aws_iam_role" "azure" {
-  for_each             = local.azure_identities
-  name                 = "infraweave-azure-${each.key}"
-  path                 = "/infraweave-azure/"
-  description          = "The AWS identity of the infraweave ${each.key} hosted on Azure as the managed identity ${each.value}."
-  assume_role_policy   = data.aws_iam_policy_document.azure_trust[each.key].json
-  max_session_duration = 3600
+module "azure_server_role" {
+  source = "../../../../../deploy/terraform/modules/aws/cross-cloud-role"
+
+  name_prefix           = "infraweave-azure-"
+  role_scope            = { path = "/infraweave-azure/" }
+  integration_role_arns = local.azure_assumable
+  identities            = local.azure_server
 }
 
-data "aws_iam_policy_document" "azure_assume" {
-  statement {
-    actions   = ["sts:AssumeRole", "sts:TagSession"]
-    resources = local.azure_assumable
-  }
+module "azure_process_roles" {
+  source = "../../../../../deploy/terraform/modules/aws/cross-cloud-role"
+
+  name_prefix                 = "infraweave-azure-"
+  role_scope                  = { path = "/infraweave-azure/" }
+  integration_role_arns       = local.azure_assumable
+  identities                  = local.azure_processes
+  existing_oidc_provider_arns = length(local.azure_processes) == 0 ? {} : module.azure_server_role.oidc_provider_arns
 }
 
-resource "aws_iam_role_policy" "azure" {
-  for_each = local.azure_identities
-  name     = "assume-integration-roles"
-  role     = aws_iam_role.azure[each.key].id
-  policy   = data.aws_iam_policy_document.azure_assume.json
+# The tenant's provider and the roles outlive the move onto the module:
+# the processes' cloud.aws.role_arn names each role, and the roles' trust
+# names the provider.
+moved {
+  from = aws_iam_openid_connect_provider.azure[0]
+  to   = module.azure_server_role.aws_iam_openid_connect_provider.azure["server"]
+}
+
+moved {
+  from = aws_iam_role.azure["server"]
+  to   = module.azure_server_role.aws_iam_role.this["server"]
 }
 
 # The roles of infraweave processes hosted on AWS sign in to Entra ID
 # with web identity tokens of their own, which the account's outbound
 # identity federation issues, so they hold no Entra client secret: the
-# server role always, and the roles entra_web_identity_roles adds, such as
-# the launchers'. Each may ask only for tokens whose audience is Entra's
+# server role always, through server.tf's module, and the roles
+# entra_web_identity_roles adds, such as the launchers', through the
+# policy below. Each may ask only for tokens whose audience is Entra's
 # token exchange.
 resource "aws_iam_outbound_web_identity_federation" "this" {}
 
@@ -89,7 +80,7 @@ moved {
 }
 
 locals {
-  web_identity_roles = distinct(concat([aws_iam_role.server.name], var.entra_web_identity_roles))
+  web_identity_roles = toset([for name in var.entra_web_identity_roles : name if name != "${var.name_prefix}server"])
 }
 
 data "aws_iam_policy_document" "web_identity" {
@@ -106,7 +97,7 @@ data "aws_iam_policy_document" "web_identity" {
 }
 
 resource "aws_iam_role_policy" "web_identity" {
-  for_each = toset(local.web_identity_roles)
+  for_each = local.web_identity_roles
   name     = "entra-web-identity"
   role     = each.value
   policy   = data.aws_iam_policy_document.web_identity.json

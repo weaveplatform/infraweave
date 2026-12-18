@@ -22,13 +22,13 @@ output "stage_scope" {
 # The roles Google-hosted processes assume, by name: the server's
 # cloud.aws.role_arn and the launchers' launcher.cloud.aws.role_arn.
 output "gcp_role_arns" {
-  value = { for name, r in aws_iam_role.gcp : name => r.arn }
+  value = module.gcp_roles.role_arns
 }
 
 # The roles Azure-hosted processes assume, by name: the server's
 # cloud.aws.role_arn and the launchers' launcher.cloud.aws.role_arn.
 output "azure_role_arns" {
-  value = { for name, r in aws_iam_role.azure : name => r.arn }
+  value = local.azure_role_arns
 }
 
 # The account's outbound identity federation issuer: the issuer of the
@@ -43,8 +43,8 @@ output "web_identity_issuer" {
 # workers-identity/gcp's aws_server_role_arn.
 output "server_role" {
   value = {
-    name = aws_iam_role.server.name
-    arn  = aws_iam_role.server.arn
+    name = local.server_role_name
+    arn  = local.server_role_arn
   }
 }
 
@@ -55,13 +55,13 @@ output "server_role" {
 output "server_inputs" {
   value = {
     serverIdentity = {
-      roleName = aws_iam_role.server.name
-      roleArn  = aws_iam_role.server.arn
+      roleName = local.server_role_name
+      roleArn  = local.server_role_arn
     }
     serverTrust = {
       roleArns = {
-        azure = try(aws_iam_role.azure["server"].arn, null)
-        gcp   = try(aws_iam_role.gcp["server"].arn, null)
+        azure = try(local.azure_role_arns["server"], null)
+        gcp   = try(module.gcp_roles.role_arns["server"], null)
       }
       webIdentityIssuer = aws_iam_outbound_web_identity_federation.this.issuer_identifier
     }

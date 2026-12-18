@@ -8,12 +8,13 @@
 # trusts the pool's service account when the integration is attached.
 # ref: decision 0020 § "Hosting on Google Cloud"
 
-resource "azuread_application_federated_identity_credential" "gcp" {
-  for_each       = var.gcp_service_accounts
-  application_id = azuread_application.operator.id
-  display_name   = "infraweave-gcp-${each.key}"
-  description    = "The infraweave ${each.key} hosted on Google Cloud as the service account ${each.value}."
-  issuer         = "https://accounts.google.com"
-  subject        = each.value
-  audiences      = ["api://AzureADTokenExchange"]
+locals {
+  gcp_credentials = {
+    for name, unique_id in var.gcp_service_accounts : "infraweave-gcp-${name}" => { issuer = "https://accounts.google.com", subject = unique_id }
+  }
+}
+
+moved {
+  from = azuread_application_federated_identity_credential.gcp["server"]
+  to   = module.operator_application.azuread_application_federated_identity_credential.server["infraweave-gcp-server"]
 }

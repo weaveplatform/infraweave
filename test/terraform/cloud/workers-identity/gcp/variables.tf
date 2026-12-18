@@ -127,6 +127,16 @@ variable "azure_server_principal_id" {
   }
 }
 
+variable "integration_project_id" {
+  description = "landing-zone/gcp's integration_project_id output: the servers' cloud.gcp.project, where they create Google Cloud integrations' service accounts and hold Service Account Admin and Token Creator."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.integration_project_id)) && var.integration_project_id != var.project_id
+    error_message = "integration_project_id must be a project ID other than project_id."
+  }
+}
+
 variable "federation_project_id" {
   description = "landing-zone/gcp's federation_project_id output: the project of the credential federation relying parties, where the service account administers workload identity pools, service accounts and buckets."
   type        = string

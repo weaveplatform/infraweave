@@ -2,7 +2,8 @@
 # account, with the APIs the other platform roots use already enabled. Those
 # roots apply into it by its project_id. Beside it, the project the
 # credential federation relying parties apply into by
-# federation_project_id.
+# federation_project_id, and the integration project the servers create
+# Google Cloud integrations' service accounts in, integration_project_id.
 
 resource "google_project" "lab" {
   project_id      = var.project_id
@@ -86,4 +87,27 @@ resource "google_project_iam_audit_config" "data_access" {
   }
 
   depends_on = [google_project_service.federation]
+}
+
+# The lab's integration project, cloud.gcp.project of every hosting
+# environment's server: it holds only the iw- service accounts the
+# servers create for Google Cloud integrations, so the Service Account
+# Admin and Token Creator that workers-identity/gcp grants the servers
+# there reach no lab, CI, reaper or key-encryption identity. IAM alone
+# needs no billing account, so the project has none. Same parent as the
+# lab project.
+resource "google_project" "integration" {
+  project_id          = var.integration_project_id
+  name                = var.integration_project_name
+  org_id              = var.org_id
+  folder_id           = var.folder_id
+  auto_create_network = false
+  deletion_policy     = var.delete_on_destroy ? "DELETE" : "PREVENT"
+}
+
+resource "google_project_service" "integration" {
+  for_each           = toset(["iam.googleapis.com", "iamcredentials.googleapis.com"])
+  project            = google_project.integration.project_id
+  service            = each.value
+  disable_on_destroy = false
 }

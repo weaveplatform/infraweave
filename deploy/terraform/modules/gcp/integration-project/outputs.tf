@@ -14,3 +14,10 @@ output "federated_servers" {
     }
   }
 }
+
+# The installation service account's e-mail address, which every
+# federated server impersonates: cloud.gcp.service_account of a server
+# hosted on AWS or Azure. Null without federated_servers.
+output "installation_service_account" {
+  value = local.federated ? google_service_account.installation[0].email : null
+}

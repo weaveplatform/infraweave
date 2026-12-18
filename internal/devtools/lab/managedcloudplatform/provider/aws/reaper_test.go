@@ -131,7 +131,7 @@ func TestUnitLabResourcesListsEveryOwnerAndPages(t *testing.T) {
 		answer("iam list-open-id-connect-provider-tags --open-id-connect-provider-arn arn:aws:iam::210987654321:oidc-provider/token.actions", map[string]any{"Tags": []any{}}),
 		refuse("iam list-open-id-connect-provider-tags --open-id-connect-provider-arn arn:aws:iam::210987654321:oidc-provider/vanished", "An error occurred (NoSuchEntity)"),
 		answer("iam list-role-policies --role-name iw-workers-server", map[string]any{"PolicyNames": []string{
-			"entra-web-identity", "gcp-web-identity", reapOwner, "iw-lab-", "iw-lab-UPPER", "server",
+			"infraweave-integrations", "entra-web-identity", reapOwner, "iw-lab-", "iw-lab-UPPER", "server",
 		}}),
 	)
 	got, err := p.LabResources(t.Context(), labIDs)

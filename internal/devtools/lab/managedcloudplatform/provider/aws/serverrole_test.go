@@ -42,7 +42,7 @@ func TestUnitDeleteRemovesOnlyItsOwnersPolicyOnTheServerRole(t *testing.T) {
 	for name, r := range map[string]provider.Resource{
 		"another owner's policy":     {Kind: aws.KindRolePolicy, ID: policyID("iw-lab-fedcba9876543210"), Scope: "global", Owner: reapOwner},
 		"a policy on another role":   {Kind: aws.KindRolePolicy, ID: "iw-workers-other:" + reapOwner, Scope: "global", Owner: reapOwner},
-		"the role's own policy":      {Kind: aws.KindRolePolicy, ID: aws.ServerRole + ":entra-web-identity", Scope: "global", Owner: reapOwner},
+		"the role's own policy":      {Kind: aws.KindRolePolicy, ID: aws.ServerRole + ":infraweave-integrations", Scope: "global", Owner: reapOwner},
 		"a policy without a role":    {Kind: aws.KindRolePolicy, ID: reapOwner, Scope: "global", Owner: reapOwner},
 		"a policy named by its ARN":  {Kind: aws.KindRolePolicy, ID: "arn:aws:iam::210987654321:role/infraweave-workers/iw-workers-server", Scope: "global", Owner: reapOwner},
 		"the server role":            {Kind: "iam:role", ID: "arn:aws:iam::210987654321:role/infraweave-workers/iw-workers-server", Scope: "global", Owner: reapOwner},
