@@ -1,0 +1,28 @@
+# Terraform modules
+
+The product's Terraform modules. Each holds its own README with its inputs
+and outputs.
+
+## Workers
+
+| Module | What it does |
+|---|---|
+| `workers/aws`, `workers/azure`, `workers/gcp` | Install the `infraweave-workers` chart and its worker pools into an EKS, AKS or GKE cluster; each `cluster/` submodule creates the cluster or reads an existing one. |
+
+## Installation identities
+
+The cloud identities an installation's server process modes run as, and the
+trust the other clouds give them. Each `server-identity` creates one
+identity per process mode, or takes existing ones, grants the integration
+grants, and outputs per process mode the issuer and subject the other
+clouds' trust names; the target clouds' modules take those outputs.
+
+| Module | What it does |
+|---|---|
+| `aws/server-identity` | An IAM role per process mode, assumed by EKS Pod Identity or another AWS service, that may assume the AWS integrations' roles and, with `outbound_web_identity`, ask STS for web identity tokens. |
+| `azure/server-identity` | A user-assigned managed identity per process mode with a federated credential per AKS service account, holding no Microsoft Graph permission. |
+| `gcp/server-identity` | A service account per process mode in the hosting project, bound to its GKE service account, granted nothing in any project. |
+| `aws/cross-cloud-role` | The AWS role of each server or launcher identity hosted on Azure or Google Cloud, trusting exactly its subject, that may only assume the AWS integrations' roles. |
+
+`make terraform-test-deploy-modules` validates and runs the `terraform test`
+files of every module with a `tests/` directory, against mock providers.

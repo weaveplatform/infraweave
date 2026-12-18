@@ -1,0 +1,8 @@
+# Provider plugins and local state stay out of the repository; a tested
+# module's lock file is committed so make terraform-test-deploy-modules
+# resolves the same provider versions everywhere.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
