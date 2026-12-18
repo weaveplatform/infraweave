@@ -367,8 +367,9 @@ func (r *relyingPartySteps) stack(ctx context.Context, name, pool, party, cloud 
 
 // createStack creates the stack name of the relying party p, by the slug
 // p names, in the run's space on pool, tracking the scenario's repository
-// infra, whose beforePlan hook runs federation-read.sh with the exchange
-// mode and the environment a context attached to the stack sets. On a
+// infra, whose beforePlan and beforeApply hooks run federation-read.sh
+// with the exchange mode and the environment a context attached to the
+// stack sets, so a tracked run reads the value in both phases. On a
 // deployed target the scenario holds the slug until it ends.
 func (r *relyingPartySteps) createStack(ctx context.Context, name, pool string, p deployment.RelyingParty, mode string) error {
 	party, cloud := p.Name, p.Cloud
@@ -397,7 +398,7 @@ func (r *relyingPartySteps) createStack(ctx context.Context, name, pool string, 
 		return fmt.Errorf("the hooks: %w", err)
 	}
 	body := `{"input":{"name":"` + p.Stack + `",` + source + `,"space":"` + space + `","workerPool":"` + r.w.IDs[pool] +
-		`","vendorConfig":{"opentofu":{}},"beforePlan":` + string(hooks) + `},"manageState":true}`
+		`","vendorConfig":{"opentofu":{}},"beforePlan":` + string(hooks) + `,"beforeApply":` + string(hooks) + `},"manageState":true}`
 	if err := r.created(ctx, "/api/v1/stacks", json.RawMessage(body), "the stack"); err != nil {
 		return err
 	}
@@ -598,7 +599,7 @@ func (r *relyingPartySteps) verdict(ctx context.Context, party, cloud, verdict, 
 		return fmt.Errorf("%w: the relying party %s of %s expects %s, not %s", harness.ErrStep, party, cloud, p.Expect, want)
 	}
 	p = r.granted(p)
-	text, err := r.planningLog(ctx, run)
+	text, err := r.phaseLog(ctx, run, "PLANNING")
 	if err != nil {
 		return err
 	}
@@ -715,20 +716,24 @@ func (r *relyingPartySteps) fakeVerdict(p deployment.RelyingParty, want, run str
 
 // served reports whether the fake of p's cloud answered a read of p's
 // value with it, to p's principal.
-func (r *relyingPartySteps) served(p deployment.RelyingParty) bool {
+func (r *relyingPartySteps) served(p deployment.RelyingParty) bool { return r.reads(p) > 0 }
+
+// reads counts the reads of p's value the fake of p's cloud answered with
+// it, to p's principal.
+func (r *relyingPartySteps) reads(p deployment.RelyingParty) int {
 	switch p.Cloud {
 	case "aws":
-		return slices.ContainsFunc(r.fed.aws.Calls(), func(c awsfake.Call) bool {
+		return countFunc(r.fed.aws.Calls(), func(c awsfake.Call) bool {
 			return c.Action == "GetParameter" && c.Parameter == p.Value.Locator && c.Status == http.StatusOK &&
 				c.RoleARN == p.Principal["role_arn"]
 		})
 	case "azure":
 		path := strings.TrimPrefix(p.Value.Locator, r.w.IDs["entra.url"])
-		return slices.ContainsFunc(r.fed.entra.Calls(), func(c entrafake.Call) bool {
+		return countFunc(r.fed.entra.Calls(), func(c entrafake.Call) bool {
 			return c.Path == path && c.Status == http.StatusOK && c.Client == p.Principal["client_id"]
 		})
 	default:
-		return slices.ContainsFunc(r.fed.gcp.Calls(), func(c gcpfake.Call) bool {
+		return countFunc(r.fed.gcp.Calls(), func(c gcpfake.Call) bool {
 			if c.Action != "objects.get" || c.Status != http.StatusOK {
 				return false
 			}
@@ -740,9 +745,9 @@ func (r *relyingPartySteps) served(p deployment.RelyingParty) bool {
 	}
 }
 
-// planningLog is the run's whole PLANNING log, as the relying-party steps'
-// token reads it through A.
-func (r *relyingPartySteps) planningLog(ctx context.Context, run string) (string, error) {
+// phaseLog is the run's whole log of the phase state, PLANNING or
+// APPLYING, as the relying-party steps' token reads it through A.
+func (r *relyingPartySteps) phaseLog(ctx context.Context, run, state string) (string, error) {
 	id, ok := r.w.IDs[run]
 	if !ok {
 		return "", fmt.Errorf("%w: no run %q", harness.ErrStep, run)
@@ -750,7 +755,7 @@ func (r *relyingPartySteps) planningLog(ctx context.Context, run string) (string
 	var lines []string
 	next := ""
 	for range 100 {
-		path := "/api/v1/runs/" + id + "/logs?sanitize=true&state=PLANNING"
+		path := "/api/v1/runs/" + id + "/logs?sanitize=true&state=" + state
 		if next != "" {
 			path += "&token=" + url.QueryEscape(next)
 		}
@@ -776,7 +781,7 @@ func (r *relyingPartySteps) planningLog(ctx context.Context, run string) (string
 		}
 		next = page.NextToken
 	}
-	return "", fmt.Errorf("%w: the PLANNING log did not finish in 100 pages", harness.ErrStep)
+	return "", fmt.Errorf("%w: the %s log did not finish in 100 pages", harness.ErrStep, state)
 }
 
 // admit appends a to admissions.json in the directory
@@ -811,6 +816,17 @@ func (r *relyingPartySteps) admit(a admission) error {
 		return fmt.Errorf("%w: %w", harness.ErrStep, err)
 	}
 	return nil
+}
+
+// countFunc counts the elements of s that match.
+func countFunc[E any](s []E, match func(E) bool) int {
+	n := 0
+	for _, e := range s {
+		if match(e) {
+			n++
+		}
+	}
+	return n
 }
 
 // sortedKeys are m's keys in order, so a context's attachments are too.

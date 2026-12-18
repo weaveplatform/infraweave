@@ -89,9 +89,9 @@ A run proves which relying party admitted it by what it read. Its stack,
 named with the relying party's `stack` slug in the run space, tracks a
 repository holding one `terraform_data` resource,
 [`federation-read.sh`](../../test/fixtures/federation/federation-read.sh)
-and each cloud's exchange script, and its `beforePlan` hook runs
-`federation-read.sh` with the variables a context attached to the stack
-sets. On the token path the script exchanges the run's token as the
+and each cloud's exchange script, and its `beforePlan` and `beforeApply`
+hooks run `federation-read.sh` with the variables a context attached to
+the stack sets. On the token path the script exchanges the run's token as the
 cloud's SDK does; on the assumed-role paths it takes the credential the
 product handed the run: an AWS session, which `GetCallerIdentity` names,
 an Azure client secret or worker assertion, which it exchanges at Entra
@@ -105,6 +105,11 @@ value; `TestAccFederationReadScriptPrintsNoSecret` runs it in the
 OpenTofu runner image against the fakes and scans its output. The
 verdict step reads the run's `PLANNING` log, holds the principal and hash
 to the relying party's, and appends the admission to `admissions.json`.
+The AWS outlines whose runs apply trigger a tracked run, confirm it once
+it is `UNCONFIRMED` and wait for `FINISHED`; their verdict step holds both
+the `PLANNING` and the `APPLYING` log to the principal and hash, and on
+the local machine requires the fake to have served the value to the
+principal in each phase.
 
 | Step | Local machine | Cloud hosting environment |
 |---|---|---|

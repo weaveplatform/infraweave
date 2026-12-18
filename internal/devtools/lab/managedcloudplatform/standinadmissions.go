@@ -18,8 +18,10 @@ import (
 // verdictStep is the step of a credential federation gherkin feature
 // scenario that records its admission: the relying party, its cloud and
 // the verdict.
-var verdictStep = regexp.MustCompile(`^the relying party "([^"]+)" of "([a-z]+)" (admitted|refused) (?:the run "\w+"(?: in preparation, naming its integration)?|` +
-	`the attachment of its integration to the server, naming its role)$`)
+var verdictStep = regexp.MustCompile(
+	`^the relying party "([^"]+)" of "([a-z]+)" (admitted|refused) (?:the run "\w+"(?: in preparation, naming its integration| while it planned and while it applied)?|` +
+		`the attachment of its integration to the server, naming its role)$`,
+)
 
 // featureScenario is one gherkin feature scenario of the
 // FederationProfile's feature: the combination its tags name and the

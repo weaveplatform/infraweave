@@ -177,15 +177,18 @@ Feature: Runs reach each cloud's relying parties on every credential issuing pat
       | pool | target | party |
       | gcp | gcp | token-other-space |
 
-  @credential-issuing-path:server-assumed-cloud-role @op:awsIntegrationCreate @op:awsIntegrationAttach @op:runTrigger @op:run @op:runLogs @case:success
+  @credential-issuing-path:server-assumed-cloud-role @op:awsIntegrationCreate @op:awsIntegrationAttach @op:runTrigger @op:runConfirm @op:run @op:runLogs @case:success
   Scenario Outline: A run on a <pool> worker pool applies with an AWS role the server assumes
     Given the relying parties of the cloud "aws" trust this deployment's issuer
     And a worker pool "p" on the worker pool cloud "<pool>"
     And a stack "s" on the pool "p" with an AWS integration whose role the server assumes as the relying party "<party>"
-    When token "h" sends "POST /api/v1/stacks/{s}/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    When token "h" sends "POST /api/v1/stacks/{s}/runs" with '{"runType":"TRACKED","commitSha":"{seed}"}' through A
     And the answer's id names "run"
-    Then token "h" eventually reads the run "run" in the state "FINISHED" through B
-    And the relying party "<party>" of "aws" admitted the run "run"
+    Then token "h" eventually reads the run "run" in the state "UNCONFIRMED" through B
+    When token "h" sends "POST /api/v1/stacks/{s}/runs/confirm" with '{"run":"{run}"}' through A
+    Then it answers 200
+    And token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And the relying party "<party>" of "aws" admitted the run "run" while it planned and while it applied
 
     @worker-pool-cloud:aws @run-deploys-into-cloud:aws
     Examples:
@@ -326,15 +329,18 @@ Feature: Runs reach each cloud's relying parties on every credential issuing pat
       | pool | party |
       | gcp | server-ungranted |
 
-  @credential-issuing-path:worker-assumed-cloud-role @op:awsIntegrationCreate @op:awsIntegrationAttach @op:runTrigger @op:run @op:runLogs @case:success
+  @credential-issuing-path:worker-assumed-cloud-role @op:awsIntegrationCreate @op:awsIntegrationAttach @op:runTrigger @op:runConfirm @op:run @op:runLogs @case:success
   Scenario Outline: A run on a <pool> worker pool applies with an AWS role its worker assumes
     Given the relying parties of the cloud "aws" trust this deployment's issuer
     And a worker pool "p" on the worker pool cloud "<pool>"
     And a stack "s" on the pool "p" with an AWS integration whose role the worker assumes as the relying party "<party>"
-    When token "h" sends "POST /api/v1/stacks/{s}/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    When token "h" sends "POST /api/v1/stacks/{s}/runs" with '{"runType":"TRACKED","commitSha":"{seed}"}' through A
     And the answer's id names "run"
-    Then token "h" eventually reads the run "run" in the state "FINISHED" through B
-    And the relying party "<party>" of "aws" admitted the run "run"
+    Then token "h" eventually reads the run "run" in the state "UNCONFIRMED" through B
+    When token "h" sends "POST /api/v1/stacks/{s}/runs/confirm" with '{"run":"{run}"}' through A
+    Then it answers 200
+    And token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And the relying party "<party>" of "aws" admitted the run "run" while it planned and while it applied
 
     @worker-pool-cloud:aws @run-deploys-into-cloud:aws
     Examples:

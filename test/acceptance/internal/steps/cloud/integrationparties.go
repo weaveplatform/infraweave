@@ -55,6 +55,8 @@ func (r *relyingPartySteps) registerIntegrations(sc *godog.ScenarioContext) {
 		`integration$`, r.preparationVerdict)
 	sc.Step(`^the relying party "([^"]+)" of "aws" refused the attachment of its integration to the server, naming its role$`,
 		r.attachmentVerdict)
+	sc.Step(`^the relying party "([^"]+)" of "(aws|azure|gcp)" admitted the run "(\w+)" while it planned and while it applied$`,
+		r.appliedVerdict)
 }
 
 // identities gives the servers and the launchers, before the servers
@@ -460,5 +462,54 @@ func (r *relyingPartySteps) preparationVerdict(ctx context.Context, party, cloud
 	return r.admit(admission{
 		CredentialIssuingPath: p.CredentialIssuingPath, WorkerPoolCloud: r.pools[pool], RunDeploysIntoCloud: cloud,
 		RelyingParty: p.Name, Expect: deployment.ExpectRefused, Run: r.w.IDs[run],
+	})
+}
+
+// appliedPhases are the phases of a tracked run whose hooks each read a
+// relying party's value with the credential the phase was handed.
+var appliedPhases = []string{"PLANNING", "APPLYING"}
+
+// appliedVerdict checks a tracked run's planning and applying logs for
+// the admission of the relying party party of cloud, each as its
+// principal with its value's SHA-256. On the process target the fake must
+// also have served the value to the principal once in each phase. The
+// admission is appended to admissions.json.
+func (r *relyingPartySteps) appliedVerdict(ctx context.Context, party, cloud, run string) error {
+	p, err := r.party(party, cloud)
+	if err != nil {
+		return err
+	}
+	pool, ok := r.stacks[party+"/"+cloud]
+	if !ok {
+		return fmt.Errorf("%w: no stack of the relying party %s of %s", harness.ErrStep, party, cloud)
+	}
+	if p.Expect != deployment.ExpectGranted {
+		return fmt.Errorf("%w: the relying party %s of %s expects %s, not %s", harness.ErrStep, party, cloud, p.Expect, deployment.ExpectGranted)
+	}
+	p = r.granted(p)
+	var hash string
+	for _, state := range appliedPhases {
+		text, err := r.phaseLog(ctx, run, state)
+		if err != nil {
+			return err
+		}
+		if hash, err = logVerdict(p, deployment.ExpectGranted, text); err != nil {
+			return fmt.Errorf("the %s log: %w", state, err)
+		}
+	}
+	if !r.w.Deployed() {
+		if p.CredentialIssuingPath == deployment.CredentialIssuingPaths[0] {
+			if err := r.fakeVerdict(p, deployment.ExpectGranted, run); err != nil {
+				return err
+			}
+		}
+		if n := r.reads(p); n < len(appliedPhases) {
+			return fmt.Errorf("%w: the %s fake served %s's value to its principal %d times, not once in each of %v",
+				harness.ErrStep, cloud, p.Name, n, appliedPhases)
+		}
+	}
+	return r.admit(admission{
+		CredentialIssuingPath: p.CredentialIssuingPath, WorkerPoolCloud: r.pools[pool], RunDeploysIntoCloud: cloud,
+		RelyingParty: p.Name, Expect: deployment.ExpectGranted, Run: r.w.IDs[run], ValueSHA256: hash,
 	})
 }
