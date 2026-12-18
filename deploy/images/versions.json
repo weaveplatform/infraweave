@@ -1,9 +1,17 @@
 {
   "base": "alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc",
   "cohorts": {
-    "pulumi": []
+    "opentofu": [
+      {
+        "sha256": {
+          "tofu_1.12.14_linux_amd64.zip": "2754afa1695610074af722b37ac85dc7c8d7af52e0b6b5c0c8a0bfa036959da8",
+          "tofu_1.12.14_linux_arm64.zip": "ded6340c6042e6aeddb611e0e316b224bf998839da3ea76e304e4bca7ada23bf"
+        },
+        "version": "1.12.14"
+      }
+    ]
   },
-  "revision": 14,
+  "revision": 15,
   "schema": 1,
   "tools": {
     "ansible": {
@@ -18,10 +26,10 @@
         "version": "1.6.3"
       },
       "sha256": {
-        "tofu_1.13.11_linux_amd64.zip": "3bbd03884e96daa05e11c94ae3d785ba4506d945993c636868eb9b847e3298ba",
-        "tofu_1.13.11_linux_arm64.zip": "9ac9aba534832edfa9d667a818841374ec04c3355dd22d746fc3ca66a50f4c6a"
+        "tofu_1.13.12_linux_amd64.zip": "8b3aaaedb04ee0744419d9af85b19f86f7c2e9573c1624bb6cadd3d7ed4634db",
+        "tofu_1.13.12_linux_arm64.zip": "b7e63253f186194c3b6f3a394dc6b80ee3eda728d65014997cc38cec9d40f6cc"
       },
-      "version": "1.13.11"
+      "version": "1.13.12"
     },
     "pulumi": {
       "sha256": {
