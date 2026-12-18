@@ -39,26 +39,39 @@ var tokenParties = map[string][]relyingParty{
 	},
 }
 
+// refusals are the names of each cloud's refusing relying parties of the
+// server-assumed and worker-assumed paths, as its real root names them:
+// an aws role trusts another stack or no launcher, an azure container is
+// never granted, and a gcp bucket is never granted or a provider trusts
+// no launcher. A cloud with no root of its own takes aws's.
+var refusals = map[string][2]string{
+	"aws":   {"server-other-stack", "worker-untrusted"},
+	"azure": {"server-ungranted", "worker-ungranted"},
+	"gcp":   {"server-ungranted", "worker-untrusted"},
+}
+
 // relyingParties are the fixture root's relying parties of the assumed-role
 // paths: a granting and a refusing one for the server-assumed path, and
-// a refusing worker one and a granting one for each worker pool cloud.
+// a refusing worker one and a granting one for each worker pool cloud;
+// the refusing ones take their cloud's names from refusals.
 var relyingParties = []relyingParty{
 	{"server", "server-assumed-cloud-role", "", "granted"},
-	{"server-other-stack", "server-assumed-cloud-role", "", "refused"},
-	{"worker-untrusted", "worker-assumed-cloud-role", "", "refused"},
+	{"server-refused", "server-assumed-cloud-role", "", "refused"},
+	{"worker-refused", "worker-assumed-cloud-role", "", "refused"},
 	{"worker-aws", "worker-assumed-cloud-role", "aws", "granted"},
 	{"worker-azure", "worker-assumed-cloud-role", "azure", "granted"},
 	{"worker-gcp", "worker-assumed-cloud-role", "gcp", "granted"},
 }
 
-// grant is how a relying party of cloud grants its principal: directly
-// on aws, as its root's IAM policies do, and at run time or never on
-// azure and gcp, whose assumed-role relying parties the integration's
-// principal is granted by a gherkin step. A token relying party grants
-// directly on every cloud.
+// grant is how a relying party of cloud grants its principal, as its
+// real root does: directly on aws, as its IAM policies do, and on gcp's
+// worker path, whose service accounts the launchers impersonate; at run
+// time or never on azure and on gcp's server path, whose integration's
+// principal a gherkin step grants. A token relying party grants directly
+// on every cloud.
 func grant(cloud string, p relyingParty) string {
 	switch {
-	case cloud == "aws" || p.path == "infraweave-issued-oidc-token":
+	case cloud == "aws" || p.path == "infraweave-issued-oidc-token" || cloud == "gcp" && p.path == "worker-assumed-cloud-role":
 		return "direct"
 	case p.expect == "granted":
 		return "granted-at-run-time"
@@ -83,7 +96,17 @@ func RelyingParties(owner, cloud string) []any {
 	if !ok {
 		token = tokenParties["aws"]
 	}
+	refused, ok := refusals[cloud]
+	if !ok {
+		refused = refusals["aws"]
+	}
 	for _, p := range slices.Concat(token, relyingParties) {
+		switch p.name {
+		case "server-refused":
+			p.name = refused[0]
+		case "worker-refused":
+			p.name = refused[1]
+		}
 		var pool any
 		if p.pool != "" {
 			pool = p.pool

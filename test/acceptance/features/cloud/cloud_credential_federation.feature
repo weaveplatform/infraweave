@@ -34,11 +34,32 @@ Feature: Runs reach each cloud's relying parties on every credential issuing pat
   holds one of them: token-direct on gcp pools and token-impersonated on
   the others. The relying-party steps act with the accountAdmin key's
   token.
+
+  On the server-assumed-cloud-role path the run is handed what the server
+  obtains with the hosting environment's identity: an AWS integration's
+  role session, which it reads Systems Manager with after
+  GetCallerIdentity names it; the client secret of an Azure integration's
+  application, which it exchanges at Entra ID for Azure Storage; or the
+  access token the server mints for the service account it creates for
+  the stack, which tokeninfo names. On the worker-assumed-cloud-role path
+  the launcher of the run's pool obtains it with its own identity: the
+  AWS role it assumes with the custom external ID, the assertion Entra ID
+  takes for a WORKER_IDENTITY integration's application, or the access
+  token of a service account it impersonates through a workload identity
+  provider. An Azure or Google Cloud relying party granted at run time
+  reads only once a grant step stands in for the customer's
+  administrator; one never granted refuses the read, and a role or
+  provider that trusts another stack or no launcher fails the run in
+  preparation, naming the integration. Before the servers start, the
+  servers and the launchers hold the cloud identities a deployment's do:
+  on the process target the fakes', and each pool's launcher holds its
+  worker pool cloud's.
   ref: decision 0006
   ref: decision 0021
 
   Background:
-    Given the release indexes serve this deployment's runs
+    Given the servers and the launchers hold this deployment's cloud identities
+    And the release indexes serve this deployment's runs
     And two infraweave servers, A and B, on one database
     And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads an OpenTofu version through A
@@ -155,3 +176,303 @@ Feature: Runs reach each cloud's relying parties on every credential issuing pat
     Examples:
       | pool | target | party |
       | gcp | gcp | token-other-space |
+
+  @credential-issuing-path:server-assumed-cloud-role @op:awsIntegrationCreate @op:awsIntegrationAttach @op:runTrigger @op:run @op:runLogs @case:success
+  Scenario Outline: A run on a <pool> worker pool applies with an AWS role the server assumes
+    Given the relying parties of the cloud "aws" trust this deployment's issuer
+    And a worker pool "p" on the worker pool cloud "<pool>"
+    And a stack "s" on the pool "p" with an AWS integration whose role the server assumes as the relying party "<party>"
+    When token "h" sends "POST /api/v1/stacks/{s}/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And the relying party "<party>" of "aws" admitted the run "run"
+
+    @worker-pool-cloud:aws @run-deploys-into-cloud:aws
+    Examples:
+      | pool | party |
+      | aws | server |
+
+    @worker-pool-cloud:azure @run-deploys-into-cloud:aws
+    Examples:
+      | pool | party |
+      | azure | server |
+
+    @worker-pool-cloud:gcp @run-deploys-into-cloud:aws
+    Examples:
+      | pool | party |
+      | gcp | server |
+
+  @credential-issuing-path:server-assumed-cloud-role @op:awsIntegrationCreate @op:awsIntegrationAttach @case:failure
+  Scenario Outline: An AWS role that trusts another stack refuses the server when a <pool> worker pool's stack attaches its integration, naming the role
+    Given the relying parties of the cloud "aws" trust this deployment's issuer
+    And a worker pool "p" on the worker pool cloud "<pool>"
+    And a stack "s" on the pool "p" with an AWS integration whose role the server assumes as the relying party "<party>"
+    Then the relying party "<party>" of "aws" refused the attachment of its integration to the server, naming its role
+
+    @worker-pool-cloud:aws @run-deploys-into-cloud:aws
+    Examples:
+      | pool | party |
+      | aws | server-other-stack |
+
+    @worker-pool-cloud:azure @run-deploys-into-cloud:aws
+    Examples:
+      | pool | party |
+      | azure | server-other-stack |
+
+    @worker-pool-cloud:gcp @run-deploys-into-cloud:aws
+    Examples:
+      | pool | party |
+      | gcp | server-other-stack |
+
+  @credential-issuing-path:server-assumed-cloud-role @op:azureIntegrationCreate @op:azureIntegrationAttach @op:runTrigger @op:run @op:runLogs @case:success
+  Scenario Outline: A run on a <pool> worker pool signs in to Entra ID with the secret the server holds for its Azure integration
+    Given the relying parties of the cloud "azure" trust this deployment's issuer
+    And a worker pool "p" on the worker pool cloud "<pool>"
+    And a stack "s" on the pool "p" with an Azure integration "deploy" whose application the server holds the secret of, reading the relying party "<party>"
+    And the application of the Azure integration "deploy" may read the relying party "<party>"
+    When token "h" sends "POST /api/v1/stacks/{s}/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And the relying party "<party>" of "azure" admitted the run "run"
+
+    @worker-pool-cloud:aws @run-deploys-into-cloud:azure
+    Examples:
+      | pool | party |
+      | aws | server |
+
+    @worker-pool-cloud:azure @run-deploys-into-cloud:azure
+    Examples:
+      | pool | party |
+      | azure | server |
+
+    @worker-pool-cloud:gcp @run-deploys-into-cloud:azure
+    Examples:
+      | pool | party |
+      | gcp | server |
+
+  @credential-issuing-path:server-assumed-cloud-role @op:azureIntegrationCreate @op:azureIntegrationAttach @op:runTrigger @op:run @op:runLogs @case:failure
+  Scenario Outline: A container the integration's application was never granted refuses the run
+    Given the relying parties of the cloud "azure" trust this deployment's issuer
+    And a worker pool "p" on the worker pool cloud "<pool>"
+    And a stack "s" on the pool "p" with an Azure integration "deploy" whose application the server holds the secret of, reading the relying party "<party>"
+    When token "h" sends "POST /api/v1/stacks/{s}/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FAILED" through B
+    And the relying party "<party>" of "azure" refused the run "run"
+
+    @worker-pool-cloud:aws @run-deploys-into-cloud:azure
+    Examples:
+      | pool | party |
+      | aws | server-ungranted |
+
+    @worker-pool-cloud:azure @run-deploys-into-cloud:azure
+    Examples:
+      | pool | party |
+      | azure | server-ungranted |
+
+    @worker-pool-cloud:gcp @run-deploys-into-cloud:azure
+    Examples:
+      | pool | party |
+      | gcp | server-ungranted |
+
+  @credential-issuing-path:server-assumed-cloud-role @op:stackIntegrationGcpCreate @op:runTrigger @op:run @op:runLogs @case:success
+  Scenario Outline: A run on a <pool> worker pool reads Google Cloud with the token the server minted for its stack's service account
+    Given the relying parties of the cloud "gcp" trust this deployment's issuer
+    And a worker pool "p" on the worker pool cloud "<pool>"
+    And a stack "s" on the pool "p" with a Google Cloud integration whose token the server mints, reading the relying party "<party>"
+    And the Google Cloud integration of the stack "s" may read the relying party "<party>"
+    When token "h" sends "POST /api/v1/stacks/{s}/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And the relying party "<party>" of "gcp" admitted the run "run"
+
+    @worker-pool-cloud:aws @run-deploys-into-cloud:gcp
+    Examples:
+      | pool | party |
+      | aws | server |
+
+    @worker-pool-cloud:azure @run-deploys-into-cloud:gcp
+    Examples:
+      | pool | party |
+      | azure | server |
+
+    @worker-pool-cloud:gcp @run-deploys-into-cloud:gcp
+    Examples:
+      | pool | party |
+      | gcp | server |
+
+  @credential-issuing-path:server-assumed-cloud-role @op:stackIntegrationGcpCreate @op:runTrigger @op:run @op:runLogs @case:failure
+  Scenario Outline: A bucket the stack's service account was never granted refuses the run
+    Given the relying parties of the cloud "gcp" trust this deployment's issuer
+    And a worker pool "p" on the worker pool cloud "<pool>"
+    And a stack "s" on the pool "p" with a Google Cloud integration whose token the server mints, reading the relying party "<party>"
+    When token "h" sends "POST /api/v1/stacks/{s}/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FAILED" through B
+    And the relying party "<party>" of "gcp" refused the run "run"
+
+    @worker-pool-cloud:aws @run-deploys-into-cloud:gcp
+    Examples:
+      | pool | party |
+      | aws | server-ungranted |
+
+    @worker-pool-cloud:azure @run-deploys-into-cloud:gcp
+    Examples:
+      | pool | party |
+      | azure | server-ungranted |
+
+    @worker-pool-cloud:gcp @run-deploys-into-cloud:gcp
+    Examples:
+      | pool | party |
+      | gcp | server-ungranted |
+
+  @credential-issuing-path:worker-assumed-cloud-role @op:awsIntegrationCreate @op:awsIntegrationAttach @op:runTrigger @op:run @op:runLogs @case:success
+  Scenario Outline: A run on a <pool> worker pool applies with an AWS role its worker assumes
+    Given the relying parties of the cloud "aws" trust this deployment's issuer
+    And a worker pool "p" on the worker pool cloud "<pool>"
+    And a stack "s" on the pool "p" with an AWS integration whose role the worker assumes as the relying party "<party>"
+    When token "h" sends "POST /api/v1/stacks/{s}/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And the relying party "<party>" of "aws" admitted the run "run"
+
+    @worker-pool-cloud:aws @run-deploys-into-cloud:aws
+    Examples:
+      | pool | party |
+      | aws | worker-aws |
+
+    @worker-pool-cloud:azure @run-deploys-into-cloud:aws
+    Examples:
+      | pool | party |
+      | azure | worker-azure |
+
+    @worker-pool-cloud:gcp @run-deploys-into-cloud:aws
+    Examples:
+      | pool | party |
+      | gcp | worker-gcp |
+
+  @credential-issuing-path:worker-assumed-cloud-role @op:awsIntegrationCreate @op:awsIntegrationAttach @op:runTrigger @op:run @op:runLogs @case:failure
+  Scenario Outline: An AWS role that trusts no launcher refuses the worker and the run fails in preparation, naming the integration
+    Given the relying parties of the cloud "aws" trust this deployment's issuer
+    And a worker pool "p" on the worker pool cloud "<pool>"
+    And a stack "s" on the pool "p" with an AWS integration whose role the worker assumes as the relying party "<party>"
+    When token "h" sends "POST /api/v1/stacks/{s}/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FAILED" through B
+    And the relying party "<party>" of "aws" refused the run "run" in preparation, naming its integration
+
+    @worker-pool-cloud:aws @run-deploys-into-cloud:aws
+    Examples:
+      | pool | party |
+      | aws | worker-untrusted |
+
+    @worker-pool-cloud:azure @run-deploys-into-cloud:aws
+    Examples:
+      | pool | party |
+      | azure | worker-untrusted |
+
+    @worker-pool-cloud:gcp @run-deploys-into-cloud:aws
+    Examples:
+      | pool | party |
+      | gcp | worker-untrusted |
+
+  @credential-issuing-path:worker-assumed-cloud-role @op:azureIntegrationCreate @op:azureIntegrationAttach @op:runTrigger @op:run @op:runLogs @case:success
+  Scenario Outline: A run on a <pool> worker pool signs in to Entra ID as its worker
+    Given the relying parties of the cloud "azure" trust this deployment's issuer
+    And a worker pool "p" on the worker pool cloud "<pool>"
+    And a stack "s" on the pool "p" with an Azure integration "deploy" whose application the worker signs in as, reading the relying party "<party>"
+    And the application of the Azure integration "deploy" may read the relying party "<party>"
+    When token "h" sends "POST /api/v1/stacks/{s}/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And the relying party "<party>" of "azure" admitted the run "run"
+
+    @worker-pool-cloud:aws @run-deploys-into-cloud:azure
+    Examples:
+      | pool | party |
+      | aws | worker-aws |
+
+    @worker-pool-cloud:azure @run-deploys-into-cloud:azure
+    Examples:
+      | pool | party |
+      | azure | worker-azure |
+
+    @worker-pool-cloud:gcp @run-deploys-into-cloud:azure
+    Examples:
+      | pool | party |
+      | gcp | worker-gcp |
+
+  @credential-issuing-path:worker-assumed-cloud-role @op:azureIntegrationCreate @op:azureIntegrationAttach @op:runTrigger @op:run @op:runLogs @case:failure
+  Scenario Outline: A container no worker's application was granted refuses the run
+    Given the relying parties of the cloud "azure" trust this deployment's issuer
+    And a worker pool "p" on the worker pool cloud "<pool>"
+    And a stack "s" on the pool "p" with an Azure integration "deploy" whose application the worker signs in as, reading the relying party "<party>"
+    When token "h" sends "POST /api/v1/stacks/{s}/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FAILED" through B
+    And the relying party "<party>" of "azure" refused the run "run"
+
+    @worker-pool-cloud:aws @run-deploys-into-cloud:azure
+    Examples:
+      | pool | party |
+      | aws | worker-ungranted |
+
+    @worker-pool-cloud:azure @run-deploys-into-cloud:azure
+    Examples:
+      | pool | party |
+      | azure | worker-ungranted |
+
+    @worker-pool-cloud:gcp @run-deploys-into-cloud:azure
+    Examples:
+      | pool | party |
+      | gcp | worker-ungranted |
+
+  @credential-issuing-path:worker-assumed-cloud-role @op:stackIntegrationGcpCreate @op:runTrigger @op:run @op:runLogs @case:success
+  Scenario Outline: A run on a <pool> worker pool reads Google Cloud as its worker
+    Given the relying parties of the cloud "gcp" trust this deployment's issuer
+    And a worker pool "p" on the worker pool cloud "<pool>"
+    And a stack "s" on the pool "p" with a Google Cloud integration its worker signs in to as the relying party "<party>"
+    When token "h" sends "POST /api/v1/stacks/{s}/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And the relying party "<party>" of "gcp" admitted the run "run"
+
+    @worker-pool-cloud:aws @run-deploys-into-cloud:gcp
+    Examples:
+      | pool | party |
+      | aws | worker-aws |
+
+    @worker-pool-cloud:azure @run-deploys-into-cloud:gcp
+    Examples:
+      | pool | party |
+      | azure | worker-azure |
+
+    @worker-pool-cloud:gcp @run-deploys-into-cloud:gcp
+    Examples:
+      | pool | party |
+      | gcp | worker-gcp |
+
+  @credential-issuing-path:worker-assumed-cloud-role @op:stackIntegrationGcpCreate @op:runTrigger @op:run @op:runLogs @case:failure
+  Scenario Outline: A workload identity provider that trusts no worker refuses the launcher and the run fails in preparation, naming the integration
+    Given the relying parties of the cloud "gcp" trust this deployment's issuer
+    And a worker pool "p" on the worker pool cloud "<pool>"
+    And a stack "s" on the pool "p" with a Google Cloud integration its worker signs in to as the relying party "<party>"
+    When token "h" sends "POST /api/v1/stacks/{s}/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FAILED" through B
+    And the relying party "<party>" of "gcp" refused the run "run" in preparation, naming its integration
+
+    @worker-pool-cloud:aws @run-deploys-into-cloud:gcp
+    Examples:
+      | pool | party |
+      | aws | worker-untrusted |
+
+    @worker-pool-cloud:azure @run-deploys-into-cloud:gcp
+    Examples:
+      | pool | party |
+      | azure | worker-untrusted |
+
+    @worker-pool-cloud:gcp @run-deploys-into-cloud:gcp
+    Examples:
+      | pool | party |
+      | gcp | worker-untrusted |

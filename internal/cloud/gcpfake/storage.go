@@ -27,10 +27,49 @@ func (f *Fake) AddObject(bucket, name string, value []byte, members ...string) {
 	f.objects[bucket+"/"+name] = object{value: slices.Clone(value), members: slices.Clone(members)}
 }
 
+// GrantObject adds member to those that read the object name of bucket, as
+// a grant of roles/storage.objectViewer on its bucket does, and reports
+// whether the fake holds the object.
+func (f *Fake) GrantObject(bucket, name, member string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	o, ok := f.objects[bucket+"/"+name]
+	if ok && !slices.Contains(o.members, member) {
+		o.members = append(o.members, member)
+		f.objects[bucket+"/"+name] = o
+	}
+	return ok
+}
+
 // storageRoutes serve the JSON API's objects.get at
-// /storage/v1/b/{bucket}/o/{object}.
+// /storage/v1/b/{bucket}/o/{object}, and OAuth's tokeninfo at /tokeninfo.
 func (f *Fake) storageRoutes(r chi.Router) {
 	r.Get("/storage/v1/b/{bucket}/o/{object}", f.getObject)
+	r.Get("/tokeninfo", f.tokenInfo)
+	r.Post("/tokeninfo", f.tokenInfo)
+}
+
+// tokenInfo answers tokeninfo as Google Cloud does for the access token in the
+// access_token parameter, of the query or of a form: the email of the
+// service account it was issued for, or 400 invalid_token for any other
+// token, a federated one included.
+func (f *Fake) tokenInfo(w http.ResponseWriter, r *http.Request) {
+	c := Call{Action: "tokeninfo"}
+	defer func() { f.record(c) }()
+	tok := r.URL.Query().Get("access_token")
+	if tok == "" && r.ParseForm() == nil {
+		tok = r.PostForm.Get("access_token")
+	}
+	f.mu.Lock()
+	email, ok := f.issued[tok]
+	f.mu.Unlock()
+	if !ok {
+		c.Status, c.Error = http.StatusBadRequest, "invalid_token"
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_token", "error_description": "Invalid Value"})
+		return
+	}
+	c.Status, c.ServiceAccount = http.StatusOK, email
+	writeJSON(w, http.StatusOK, map[string]string{"email": email, "email_verified": "true", "access_type": "online"})
 }
 
 // getObject answers objects.get as Cloud Storage does: the content with

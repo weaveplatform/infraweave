@@ -29,7 +29,9 @@
 // the IAM members it names read: a service account by the access tokens
 // impersonation issued it, or a federated principal by its subject, an
 // attribute or its pool, so a run proves which principal it holds by the
-// content it read.
+// content it read. GrantObject adds a member to an object's bucket
+// after it is registered, standing in for an administrator's grant at
+// run time.
 //
 // # Input and output
 //
@@ -51,7 +53,9 @@
 // answering an object's content with alt=media and its metadata
 // without, 401 UNAUTHENTICATED for a bearer it did not issue, 404
 // NOT_FOUND for an object it does not hold and 403 PERMISSION_DENIED for
-// a bearer no member names. Created lists the accounts it holds. Issuers are
+// a bearer no member names. It serves GET and POST /tokeninfo with
+// access_token, answering the e-mail of the service account a token it
+// issued is for, and 400 invalid_token for any other. Created lists the accounts it holds. Issuers are
 // discovered through SetIssuerClient's client, and SetClock moves the
 // time tokens expire against.
 //

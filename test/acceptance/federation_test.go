@@ -38,11 +38,12 @@ func TestUnitTheFederationFeatureUsesNoProcessOnlyStep(t *testing.T) {
 	}
 }
 
-// Each example row names its credential issuing path, worker pool cloud
-// and run-deploys-into cloud once, with a value of the dimension, and
-// each credential issuing path the feature proves has a granted and a
-// refused row for every pair of worker pool cloud and target cloud.
-func TestUnitEveryFederationExampleNamesItsThreeDimensions(t *testing.T) {
+// federationRows counts the feature's example rows by credential issuing
+// path, worker pool cloud, run-deploys-into cloud and verdict, failing
+// the test for a row that does not name each dimension once with one of
+// its values, or names no verdict.
+func federationRows(t *testing.T) (map[string]int, int) {
+	t.Helper()
 	features, err := godog.TestSuite{Options: &godog.Options{Paths: []string{federationFeature}}}.RetrieveFeatures()
 	if err != nil {
 		t.Fatal(err)
@@ -52,10 +53,10 @@ func TestUnitEveryFederationExampleNamesItsThreeDimensions(t *testing.T) {
 		capabilityprofile.DimensionWorkerPoolCloud:       capabilityprofile.WorkerPoolClouds,
 		capabilityprofile.DimensionRunDeploysIntoCloud:   capabilityprofile.WorkerPoolClouds,
 	}
-	seen := map[string]int{}
-	paths := map[string]bool{}
+	seen, rows := map[string]int{}, 0
 	for _, f := range features {
 		for _, p := range f.Pickles {
+			rows++
 			named := map[string][]string{}
 			verdict := ""
 			for _, tag := range p.Tags {
@@ -75,9 +76,6 @@ func TestUnitEveryFederationExampleNamesItsThreeDimensions(t *testing.T) {
 			if verdict == "" {
 				t.Errorf("%q names no %s or %s", p.Name, caseSuccess, caseFailure)
 			}
-			if len(named[capabilityprofile.DimensionCredentialIssuingPath]) == 1 {
-				paths[named[capabilityprofile.DimensionCredentialIssuingPath][0]] = true
-			}
 			seen[strings.Join([]string{
 				strings.Join(named[capabilityprofile.DimensionCredentialIssuingPath], ","),
 				strings.Join(named[capabilityprofile.DimensionWorkerPoolCloud], ","),
@@ -85,10 +83,27 @@ func TestUnitEveryFederationExampleNamesItsThreeDimensions(t *testing.T) {
 			}, " ")]++
 		}
 	}
-	if len(paths) == 0 {
-		t.Fatalf("%s proves no credential issuing path", federationFeature)
+	return seen, rows
+}
+
+// Each example row names its credential issuing path, worker pool cloud
+// and run-deploys-into cloud once, with a value of the dimension, and the
+// feature holds a granted and a refused row of each of the 27
+// combinations: 54 rows.
+func TestUnitEveryFederationExampleNamesItsThreeDimensions(t *testing.T) {
+	_, rows := federationRows(t)
+	want := 2 * len(capabilityprofile.CredentialIssuingPaths) * len(capabilityprofile.WorkerPoolClouds) * len(capabilityprofile.WorkerPoolClouds)
+	if rows != want {
+		t.Errorf("%s holds %d example rows, want %d", federationFeature, rows, want)
 	}
-	for path := range paths {
+}
+
+// Every combination of credential issuing path, worker pool cloud and
+// run-deploys-into cloud has exactly one example row under a granting
+// outline and one under a refusing outline.
+func TestUnitTheGridHasAGrantingAndARefusingExampleForEveryCombination(t *testing.T) {
+	seen, _ := federationRows(t)
+	for _, path := range capabilityprofile.CredentialIssuingPaths {
 		for _, pool := range capabilityprofile.WorkerPoolClouds {
 			for _, target := range capabilityprofile.WorkerPoolClouds {
 				for _, verdict := range []string{caseSuccess, caseFailure} {

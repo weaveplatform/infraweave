@@ -28,6 +28,21 @@ func (f *Fake) AddBlob(container, name string, value []byte, readers ...string) 
 	f.blobs[container+"/"+name] = blob{value: slices.Clone(value), readers: slices.Clone(readers)}
 }
 
+// GrantBlob adds the client ID reader to those that read the blob name of
+// container, as an assignment of Storage Blob Data Reader on its container
+// to the client's service principal does, and reports whether the fake
+// holds the blob.
+func (f *Fake) GrantBlob(container, name, reader string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b, ok := f.blobs[container+"/"+name]
+	if ok && !slices.Contains(b.readers, reader) {
+		b.readers = append(b.readers, reader)
+		f.blobs[container+"/"+name] = b
+	}
+	return ok
+}
+
 // storageRoutes serve Get Blob at /blob/{container}/{name}.
 func (f *Fake) storageRoutes(r chi.Router) {
 	r.Get("/blob/{container}/{name}", f.getBlob)

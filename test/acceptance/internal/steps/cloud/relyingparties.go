@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -45,6 +46,23 @@ import (
 type relyingPartySteps struct {
 	w   *harness.World
 	fed *federationSteps
+	// sts, entra, gcpHost and gcp serve the servers' and the launchers'
+	// cloud identities on the process target, whose fakes the relying
+	// parties share.
+	sts     *stsSteps
+	entra   *entraSteps
+	gcpHost *gcpSteps
+	gcp     *gcpIntegrationSteps
+	// launcherURI is the container credentials endpoint of the launchers'
+	// AWS session, and gcpPlain serves Google Cloud to the run containers.
+	launcherURI string
+	gcpPlain    *httptest.Server
+	// grantees are the principals a grant step let read a relying party,
+	// by cloud/name, and integrations the applicationId of each Azure
+	// integration and the serviceAccountEmail of each stack's Google Cloud
+	// integration, by the name the scenario keeps it as.
+	grantees     map[string]string
+	integrations map[string]string
 	// parties are the scenario's relying parties by cloud.
 	parties map[string][]deployment.RelyingParty
 	// values are the content the fakes hold for each relying party, by
@@ -54,9 +72,6 @@ type relyingPartySteps struct {
 	// stacks the pool of each relying party's stack.
 	pools  map[string]string
 	stacks map[string]string
-	// identity serves the launchers' Azure or Google Cloud host identity.
-	identity    *identityfake.Fake
-	identitySrv *httptest.Server
 	// held is the stack and context a deployed target's scenario holds,
 	// deleted and released when it ends.
 	held *heldStack
@@ -67,6 +82,7 @@ type relyingPartySteps struct {
 // running in parallel share one server.
 type heldStack struct {
 	slug, context string
+	integrations  []string
 	release       func()
 }
 
@@ -75,8 +91,11 @@ type heldStack struct {
 // gives it a value, and its cloud's configuration of the trust: AWS's
 // OIDC provider and the role's trust policy; Entra ID's federated
 // credentials of the client; Google Cloud's workload identity provider
-// and the service accounts' policies. Readers are the IAM members that
-// read a gcp value; the principal reads an aws or azure one.
+// and the service accounts' policies; or, for a role an integration
+// assumes, AWS's role. Readers are the IAM members that read a gcp value;
+// the principal reads an aws one, and an azure one when the relying party
+// grants directly, where a grant step names the reader of one granted at
+// run time.
 type relyingPartyFixture struct {
 	RelyingParty         deployment.RelyingParty         `json:"relyingParty"`
 	Account              string                          `json:"account"`
@@ -86,6 +105,7 @@ type relyingPartyFixture struct {
 	Provider             *gcpfake.Provider               `json:"provider"`
 	ServiceAccounts      map[string]gcpfake.Policy       `json:"serviceAccounts"`
 	Readers              []string                        `json:"readers"`
+	Role                 *awsfake.Role                   `json:"role"`
 }
 
 // admission is one entry of admissions.json; its keys are those the
@@ -129,9 +149,10 @@ const (
 
 func (r *relyingPartySteps) register(sc *godog.ScenarioContext) {
 	r.parties, r.pools, r.stacks, r.values = map[string][]deployment.RelyingParty{}, map[string]string{}, map[string]string{}, map[string]string{}
+	r.grantees, r.integrations = map[string]string{}, map[string]string{}
 	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
-		if r.identitySrv != nil {
-			r.identitySrv.Close()
+		if r.gcpPlain != nil {
+			r.gcpPlain.Close()
 		}
 		return ctx, errors.Join(err, r.releaseStack(context.WithoutCancel(ctx)))
 	})
@@ -142,6 +163,7 @@ func (r *relyingPartySteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^a stack "([^"]+)" on the pool "(\w+)" whose runs present their token to the relying party "([^"]+)" of `+
 		`"(aws|azure|gcp)"$`, r.stack)
 	sc.Step(`^the relying party "([^"]+)" of "(aws|azure|gcp)" (admitted|refused) the run "(\w+)"$`, r.verdict)
+	r.registerIntegrations(sc)
 }
 
 // trust takes the relying parties of cloud: the manifest's on a deployed
@@ -155,6 +177,9 @@ func (r *relyingPartySteps) trust(cloud string) error {
 		}
 		for _, p := range m.RelyingParties {
 			if p.Cloud == cloud {
+				if p.Stack == "" {
+					p.Stack = partyStack(p)
+				}
 				r.parties[cloud] = append(r.parties[cloud], p)
 			}
 		}
@@ -192,6 +217,9 @@ func (r *relyingPartySteps) trust(cloud string) error {
 // SHA-256.
 func (r *relyingPartySteps) hold(fx relyingPartyFixture) (deployment.RelyingParty, error) {
 	p := fx.RelyingParty
+	if p.Stack == "" {
+		p.Stack = partyStack(p)
+	}
 	raw := make([]byte, 16)
 	_, _ = rand.Read(raw) // crypto/rand never fails
 	value := hex.EncodeToString(raw)
@@ -200,12 +228,16 @@ func (r *relyingPartySteps) hold(fx relyingPartyFixture) (deployment.RelyingPart
 	r.values[p.Cloud+"/"+p.Name] = value
 	switch p.Cloud {
 	case "aws":
-		if fx.OIDCProvider == nil {
-			return p, errors.New("no oidcProvider")
-		}
-		r.fed.aws.AddOIDCProvider(fx.Account, *fx.OIDCProvider)
-		if err := r.fed.aws.TrustWebIdentity(p.Principal["role_arn"], fx.Trust); err != nil {
-			return p, fmt.Errorf("the trust policy: %w", err)
+		switch {
+		case fx.Role != nil:
+			r.fed.aws.AddRole(*fx.Role)
+		case fx.OIDCProvider == nil:
+			return p, errors.New("no oidcProvider and no role")
+		default:
+			r.fed.aws.AddOIDCProvider(fx.Account, *fx.OIDCProvider)
+			if err := r.fed.aws.TrustWebIdentity(p.Principal["role_arn"], fx.Trust); err != nil {
+				return p, fmt.Errorf("the trust policy: %w", err)
+			}
 		}
 		r.fed.aws.AddParameter(p.Value.Locator, value, p.Principal["role_arn"])
 	case "azure":
@@ -214,13 +246,19 @@ func (r *relyingPartySteps) hold(fx relyingPartyFixture) (deployment.RelyingPart
 		if !ok {
 			return p, fmt.Errorf("the locator %s names no blob of the fake", p.Value.Locator)
 		}
-		r.fed.entra.AddBlob(container, blob, []byte(value), p.Principal["client_id"])
+		var readers []string
+		if p.Grant == deployment.GrantDirect {
+			readers = []string{p.Principal["client_id"]}
+		}
+		r.fed.entra.AddBlob(container, blob, []byte(value), readers...)
 	default:
-		if fx.Provider == nil {
+		if fx.Provider == nil && p.Grant == deployment.GrantDirect {
 			return p, errors.New("no provider")
 		}
-		if err := r.fed.gcp.AddProvider(*fx.Provider); err != nil {
-			return p, fmt.Errorf("the provider: %w", err)
+		if fx.Provider != nil {
+			if err := r.fed.gcp.AddProvider(*fx.Provider); err != nil {
+				return p, fmt.Errorf("the provider: %w", err)
+			}
 		}
 		for email, policy := range fx.ServiceAccounts {
 			r.fed.gcp.AddServiceAccount(email, policy)
@@ -269,44 +307,43 @@ func (r *relyingPartySteps) pool(name, cloud string) godog.Steps {
 	)
 }
 
-// launcherIdentity gives the launchers started from now on a host
-// identity of cloud alone, as the hosted-workers features do, and keeps
-// the pool identity's provider, issuer and subject under key: a session
-// of an AWS role from the container credentials endpoint, whose
-// account's outbound identity federation is on; an Azure managed
-// identity; or a Google service account on the metadata server.
+// launcherIdentity gives the launchers started from now on the host
+// identity of cloud alone, of those identities serves, and keeps the pool
+// identity's provider, issuer and subject under key: a session of an AWS
+// role from the container credentials endpoint, whose account's outbound
+// identity federation is on; an Azure managed identity; or a
+// Google Cloud service account on the metadata server. A launcher on azure or gcp
+// reaches AWS as the role its host identity assumes.
 func (r *relyingPartySteps) launcherIdentity(cloud, key string) error {
-	if r.fed.aws == nil {
-		return fmt.Errorf("%w: the cloud token services are not served", harness.ErrStep)
+	id := r.entra.identity
+	if r.launcherURI == "" || id == nil {
+		return fmt.Errorf("%w: the launchers hold no cloud identities in this scenario", harness.ErrStep)
+	}
+	u, err := url.Parse(r.entra.identitySrv.URL)
+	if err != nil {
+		return fmt.Errorf("%w: %w", harness.ErrStep, err)
+	}
+	env := map[string]string{
+		"AWS_CONTAINER_CREDENTIALS_FULL_URI": "", "IDENTITY_ENDPOINT": "", "IDENTITY_HEADER": "", "GCE_METADATA_HOST": "",
+		"INFRAWEAVE_LAUNCHER_CLOUD_AWS_IDENTITY": "", "INFRAWEAVE_LAUNCHER_CLOUD_AWS_ROLE_ARN": "",
+		"INFRAWEAVE_LAUNCHER_CLOUD_AWS_AUDIENCE": "",
 	}
 	var provider, issuer, subject string
-	env := map[string]string{
-		"AWS_CONTAINER_CREDENTIALS_FULL_URI": "", "AWS_ACCESS_KEY_ID": "", "AWS_SECRET_ACCESS_KEY": "",
-		"IDENTITY_ENDPOINT": "", "IDENTITY_HEADER": "", "AZURE_TOKEN_CREDENTIALS": "", "AZURE_TENANT_ID": "",
-		"AZURE_CLIENT_ID": "", "AZURE_CLIENT_SECRET": "", "AZURE_FEDERATED_TOKEN_FILE": "",
-	}
 	switch cloud {
 	case "aws":
-		base := r.w.IDs["aws.sts"]
-		env["AWS_CONTAINER_CREDENTIALS_FULL_URI"] = r.fed.aws.AddSession(base, launcherSession, launcherRole, "i-0123456789abcdef0")
-		provider, issuer, subject = "AWS_IAM_ROLE", r.fed.aws.EnableOutboundFederation(launcherAccount, base), launcherRole
+		env["AWS_CONTAINER_CREDENTIALS_FULL_URI"] = r.launcherURI
+		provider, issuer, subject, r.sts.launcher = "AWS_IAM_ROLE", r.w.IDs["identity.aws"], launcherRole, launcherRole
+	case "azure":
+		env["IDENTITY_ENDPOINT"], env["IDENTITY_HEADER"] = r.entra.identitySrv.URL+"/azure/msi/token", identityHeader
+		env["INFRAWEAVE_LAUNCHER_CLOUD_AWS_IDENTITY"], env["INFRAWEAVE_LAUNCHER_CLOUD_AWS_ROLE_ARN"] = "azure", launcherAzureRole
+		env["INFRAWEAVE_LAUNCHER_CLOUD_AWS_AUDIENCE"] = launcherAWSAudience
+		provider, issuer, subject = "AZURE_MANAGED_IDENTITY", id.Issuer(identityfake.Azure), id.Subject(identityfake.Azure)
+		r.sts.launcher = launcherAzureRole
 	default:
-		if r.identity != nil {
-			return fmt.Errorf("%w: the launchers already hold a host identity", harness.ErrStep)
-		}
-		r.identity = identityfake.New(launcherManagedIdentity, identityHeader, launcherServiceAccount)
-		r.identitySrv = r.identity.Start()
-		u, err := url.Parse(r.identitySrv.URL)
-		if err != nil {
-			return fmt.Errorf("%w: %w", harness.ErrStep, err)
-		}
-		if cloud == "azure" {
-			env["IDENTITY_ENDPOINT"], env["IDENTITY_HEADER"] = r.identitySrv.URL+"/azure/msi/token", identityHeader
-			provider, issuer, subject = "AZURE_MANAGED_IDENTITY", r.identity.Issuer(identityfake.Azure), launcherManagedIdentity
-		} else {
-			env["GCE_METADATA_HOST"] = u.Host
-			provider, issuer, subject = "GCP_SERVICE_ACCOUNT", r.identity.Issuer(identityfake.GCP), launcherServiceAccount
-		}
+		env["GCE_METADATA_HOST"] = u.Host
+		env["INFRAWEAVE_LAUNCHER_CLOUD_AWS_IDENTITY"], env["INFRAWEAVE_LAUNCHER_CLOUD_AWS_ROLE_ARN"] = "gcp", launcherGCPRole
+		provider, issuer, subject = "GCP_SERVICE_ACCOUNT", id.Issuer(identityfake.GCP), id.Subject(identityfake.GCP)
+		r.sts.launcher = launcherGCPRole
 	}
 	for k, v := range env {
 		r.w.SetLauncherEnv(k, v)
@@ -325,6 +362,19 @@ func (r *relyingPartySteps) stack(ctx context.Context, name, pool, party, cloud 
 	if err != nil {
 		return err
 	}
+	if p.CredentialIssuingPath != deployment.CredentialIssuingPaths[0] {
+		return fmt.Errorf("%w: the relying party %s of %s is not of %s", harness.ErrStep, party, cloud, deployment.CredentialIssuingPaths[0])
+	}
+	return r.createStack(ctx, name, pool, p, "token")
+}
+
+// createStack creates the stack name of the relying party p, by the slug
+// p names, in the run's space on pool, tracking the scenario's repository
+// infra, whose beforePlan hook runs federation-read.sh with the exchange
+// mode and the environment a context attached to the stack sets. On a
+// deployed target the scenario holds the slug until it ends.
+func (r *relyingPartySteps) createStack(ctx context.Context, name, pool string, p deployment.RelyingParty, mode string) error {
+	party, cloud := p.Name, p.Cloud
 	if _, ok := r.pools[pool]; !ok {
 		return fmt.Errorf("%w: no worker pool %q of these steps", harness.ErrStep, pool)
 	}
@@ -340,7 +390,7 @@ func (r *relyingPartySteps) stack(ctx context.Context, name, pool, party, cloud 
 			return err
 		}
 	}
-	env, files, err := r.environment(p)
+	env, files, err := r.environment(p, mode)
 	if err != nil {
 		return err
 	}
@@ -413,8 +463,8 @@ func (r *relyingPartySteps) holdStack(ctx context.Context, slug string) error {
 	return nil
 }
 
-// releaseStack deletes the held stack and its context, then lets another
-// scenario take the slug.
+// releaseStack deletes the held stack's context, the stack and its
+// integrations, then lets another scenario take the slug.
 func (r *relyingPartySteps) releaseStack(ctx context.Context) error {
 	h := r.held
 	if h == nil {
@@ -423,7 +473,7 @@ func (r *relyingPartySteps) releaseStack(ctx context.Context) error {
 	r.held = nil
 	defer h.release()
 	var errs []error
-	for _, path := range []string{"/api/v1/contexts/" + h.context, "/api/v1/stacks/" + h.slug} {
+	for _, path := range append([]string{"/api/v1/contexts/" + h.context, "/api/v1/stacks/" + h.slug}, h.integrations...) {
 		if strings.HasSuffix(path, "/") {
 			continue
 		}
@@ -444,29 +494,44 @@ const workspace = "/mnt/workspace/"
 // its cloud's exchange script reads, the value's locator and the
 // endpoints, the fakes' on the process target and the clouds' own on a
 // deployed one, and the files it mounts.
-func (r *relyingPartySteps) environment(p deployment.RelyingParty) (map[string]string, map[string]string, error) {
+func (r *relyingPartySteps) environment(p deployment.RelyingParty, mode string) (map[string]string, map[string]string, error) {
 	env := map[string]string{
-		"FEDERATION_CLOUD": p.Cloud, "FEDERATION_EXCHANGE": "token", "FEDERATION_VALUE_LOCATOR": p.Value.Locator,
+		"FEDERATION_CLOUD": p.Cloud, "FEDERATION_EXCHANGE": mode, "FEDERATION_VALUE_LOCATOR": p.Value.Locator,
 		"FEDERATION_READ_ATTEMPTS": "1",
+	}
+	if p.Grant == deployment.GrantGrantedAtRunTime {
+		// A role assignment or IAM grant made at run time reaches the
+		// cloud's data plane within minutes.
+		env["FEDERATION_READ_ATTEMPTS"] = "30"
 	}
 	files := map[string]string{}
 	deployed := r.w.Deployed()
-	switch p.Cloud {
-	case "aws":
+	switch {
+	case p.Cloud == "aws":
 		region := p.Principal["region"]
-		env["AWS_ROLE_ARN"], env["AWS_REGION"] = p.Principal["role_arn"], region
-		env["AWS_WEB_IDENTITY_TOKEN_FILE"], env["AWS_ROLE_SESSION_NAME"] = workspace+"infraweave.oidc", "infraweave"
+		env["AWS_REGION"] = region
+		if mode == "token" {
+			env["AWS_ROLE_ARN"], env["AWS_WEB_IDENTITY_TOKEN_FILE"] = p.Principal["role_arn"], workspace+"infraweave.oidc"
+			env["AWS_ROLE_SESSION_NAME"] = "infraweave"
+		}
 		env["AWS_ENDPOINT_URL_STS"], env["AWS_ENDPOINT_URL_SSM"] = r.w.IDs["aws.sts"], r.w.IDs["aws.sts"]
 		if deployed {
 			env["AWS_ENDPOINT_URL_STS"] = "https://sts." + region + ".amazonaws.com"
 			env["AWS_ENDPOINT_URL_SSM"] = "https://ssm." + region + ".amazonaws.com"
 		}
-	case "azure":
-		env["ARM_CLIENT_ID"], env["ARM_TENANT_ID"], env["ARM_USE_OIDC"] = p.Principal["client_id"], p.Principal["tenant_id"], "true"
-		env["ARM_OIDC_TOKEN_FILE_PATH"], env["AZURE_TOKEN_SCOPE"] = workspace+"infraweave.oidc", entrafake.StorageScope
+	case p.Cloud == "azure":
+		if mode == "token" {
+			env["ARM_CLIENT_ID"], env["ARM_TENANT_ID"], env["ARM_USE_OIDC"] = p.Principal["client_id"], p.Principal["tenant_id"], "true"
+			env["ARM_OIDC_TOKEN_FILE_PATH"] = workspace + "infraweave.oidc"
+		}
+		env["AZURE_TOKEN_SCOPE"] = entrafake.StorageScope
 		env["AZURE_AUTHORITY_HOST"] = r.w.IDs["entra.url"]
 		if deployed {
 			env["AZURE_AUTHORITY_HOST"] = "https://login.microsoftonline.com"
+		}
+	case mode == "none":
+		if !deployed {
+			env["FEDERATION_TOKENINFO_URL"] = r.w.IDs["gcp.url"] + "/tokeninfo"
 		}
 	default:
 		config, err := gcpCredentials(p, r.w.IDs["gcp.url"], deployed)
@@ -535,6 +600,7 @@ func (r *relyingPartySteps) verdict(ctx context.Context, party, cloud, verdict, 
 	if p.Expect != want {
 		return fmt.Errorf("%w: the relying party %s of %s expects %s, not %s", harness.ErrStep, party, cloud, p.Expect, want)
 	}
+	p = r.granted(p)
 	text, err := r.planningLog(ctx, run)
 	if err != nil {
 		return err
@@ -543,15 +609,40 @@ func (r *relyingPartySteps) verdict(ctx context.Context, party, cloud, verdict, 
 	if err != nil {
 		return err
 	}
-	if !r.w.Deployed() {
+	switch {
+	case r.w.Deployed():
+	case p.CredentialIssuingPath == deployment.CredentialIssuingPaths[0]:
 		if err := r.fakeVerdict(p, want, run); err != nil {
 			return err
 		}
+	case (want == deployment.ExpectGranted) != r.served(p):
+		return fmt.Errorf("%w: the %s fake served %s's value to its principal: %t", harness.ErrStep, cloud, p.Name, r.served(p))
 	}
 	return r.admit(admission{
 		CredentialIssuingPath: p.CredentialIssuingPath, WorkerPoolCloud: r.pools[pool], RunDeploysIntoCloud: cloud,
 		RelyingParty: p.Name, Expect: want, Run: r.w.IDs[run], ValueSHA256: hash,
 	})
+}
+
+// granted is p with the principal a grant step let read it, the
+// integration's application or service account, in its principal's
+// client_id or service_account.
+func (r *relyingPartySteps) granted(p deployment.RelyingParty) deployment.RelyingParty {
+	grantee, ok := r.grantees[p.Cloud+"/"+p.Name]
+	if !ok {
+		return p
+	}
+	principal := maps.Clone(p.Principal)
+	if principal == nil {
+		principal = map[string]string{}
+	}
+	key := "client_id"
+	if p.Cloud == "gcp" {
+		key = "service_account"
+	}
+	principal[key] = grantee
+	p.Principal = principal
+	return p
 }
 
 // logVerdict checks text, a run's planning log, for p's verdict want, and

@@ -1,0 +1,23 @@
+{
+  "relyingParty": {
+    "cloud": "aws",
+    "credentialIssuingPath": "server-assumed-cloud-role",
+    "workerPoolCloud": null,
+    "name": "server",
+    "expect": "granted",
+    "grant": "direct",
+    "stack": "fed-aws-server",
+    "principal": {
+      "role_arn": "arn:aws:iam::111111111111:role/fed-aws-server",
+      "region": "eu-west-1"
+    },
+    "value": {
+      "locator": "/infraweave/federation/server"
+    }
+  },
+  "role": {
+    "arn": "arn:aws:iam::111111111111:role/fed-aws-server",
+    "trusted": ["111111111111"],
+    "externalID": "acme@*@fed-aws-server@*"
+  }
+}

@@ -1,9 +1,16 @@
 # Proves which relying party of FEDERATION_CLOUD (aws, azure or gcp) a run
 # reached by reading the value only that relying party's principal may
-# read. With FEDERATION_EXCHANGE token, the default, the run's OIDC
-# federation token is exchanged first by the cloud's exchange script
-# beside this one, at the endpoints its variables name or the cloud's
-# own. The value at FEDERATION_VALUE_LOCATOR is then read with the
+# read. FEDERATION_EXCHANGE names the credential it reads with: with token,
+# the default, the run's OIDC federation token is exchanged first by the
+# cloud's exchange script beside this one, at the endpoints its variables
+# name or the cloud's own; on azure, client-secret and oidc-file exchange
+# the integration's ARM_CLIENT_SECRET, or the assertion in ARM_OIDC_TOKEN
+# or at ARM_OIDC_TOKEN_FILE_PATH, the same way; with none, on aws and gcp,
+# the credentials the run was handed are read with as they are:
+# AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_SESSION_TOKEN, whose
+# principal GetCallerIdentity at AWS_ENDPOINT_URL_STS answers, or
+# GOOGLE_OAUTH_ACCESS_TOKEN, whose service account tokeninfo at
+# FEDERATION_TOKENINFO_URL answers. The value at FEDERATION_VALUE_LOCATOR is then read with the
 # credential the exchange answered, using curl alone: on aws the Systems
 # Manager parameter it names, through GetParameter signed with
 # curl --aws-sigv4 in AWS_REGION at AWS_ENDPOINT_URL_SSM; on azure the
@@ -35,13 +42,31 @@ refused() {
   exit 1
 }
 
+mode=${FEDERATION_EXCHANGE:-token}
+
 # exchange runs the cloud's exchange script and, when the token service
-# refuses, prints its error code.
+# refuses, prints its error code; with none it keeps the credentials the
+# run was handed instead.
 exchange() {
-  case "${FEDERATION_EXCHANGE:-token}" in
-  token) ;;
+  case "$FEDERATION_CLOUD:$mode" in
+  *:token | azure:client-secret | azure:oidc-file) ;;
+  aws:none)
+    akid=$AWS_ACCESS_KEY_ID secret=$AWS_SECRET_ACCESS_KEY session=${AWS_SESSION_TOKEN:-}
+    sts=${AWS_ENDPOINT_URL_STS:-https://sts.$AWS_REGION.amazonaws.com}
+    status=$(signed sts "${sts%/}/" "$EXCHANGE_ANSWER" \
+      -H 'Content-Type: application/x-www-form-urlencoded' --data 'Action=GetCallerIdentity&Version=2011-06-15') || status=000
+    [ "$status" = 200 ] || refused "$(xml Code)"
+    return 0
+    ;;
+  gcp:none)
+    printf '{"access_token":"%s"}' "$GOOGLE_OAUTH_ACCESS_TOKEN" >"$EXCHANGE_ANSWER"
+    email=$(printf %s "$GOOGLE_OAUTH_ACCESS_TOKEN" |
+      curl -sS --data-urlencode access_token@- "${FEDERATION_TOKENINFO_URL:-https://oauth2.googleapis.com/tokeninfo}" |
+      jq -r '.email // empty') || email=
+    return 0
+    ;;
   *)
-    echo "federation: FEDERATION_EXCHANGE is ${FEDERATION_EXCHANGE}, not token" >&2
+    echo "federation: FEDERATION_EXCHANGE is $mode, which $FEDERATION_CLOUD does not take" >&2
     exit 2
     ;;
   esac
@@ -61,17 +86,24 @@ xml() {
   tr -d '\n' <"$EXCHANGE_ANSWER" | sed -n "s|.*<$1>\([^<]*\)</$1>.*|\1|p"
 }
 
-# read_aws signs GetParameter with the assumed role's session and answers
-# the HTTP status, writing the answer to $answer.
+# signed POSTs to the URL $2 of the AWS service $1, signed with the
+# session in akid, secret and session, writing the answer to $3 and
+# answering the HTTP status; the remaining arguments are curl's.
+signed() {
+  service=$1 target=$2 out=$3
+  shift 3
+  printf 'user = "%s:%s"\nheader = "X-Amz-Security-Token: %s"\n' "$akid" "$secret" "$session" |
+    curl -sS -K - -o "$out" -w '%{http_code}' --aws-sigv4 "aws:amz:$AWS_REGION:$service" -X POST "$target" "$@"
+}
+
+# read_aws signs GetParameter with the session and answers the HTTP
+# status, writing the answer to $answer.
 read_aws() {
   ssm=${AWS_ENDPOINT_URL_SSM:-https://ssm.$AWS_REGION.amazonaws.com}
-  printf 'user = "%s:%s"\nheader = "X-Amz-Security-Token: %s"\n' \
-    "$(xml AccessKeyId)" "$(xml SecretAccessKey)" "$(xml SessionToken)" |
-    curl -sS -K - -o "$answer" -w '%{http_code}' --aws-sigv4 "aws:amz:$AWS_REGION:ssm" \
-      -X POST "${ssm%/}/" \
-      -H 'Content-Type: application/x-amz-json-1.1' \
-      -H 'X-Amz-Target: AmazonSSM.GetParameter' \
-      --data "$(jq -cn --arg name "$FEDERATION_VALUE_LOCATOR" '{Name: $name, WithDecryption: true}')"
+  signed ssm "${ssm%/}/" "$answer" \
+    -H 'Content-Type: application/x-amz-json-1.1' \
+    -H 'X-Amz-Target: AmazonSSM.GetParameter' \
+    --data "$(jq -cn --arg name "$FEDERATION_VALUE_LOCATOR" '{Name: $name, WithDecryption: true}')"
 }
 
 # read_bearer gets the value's URL with the exchange's access token and
@@ -110,12 +142,21 @@ aws | azure | gcp) ;;
 esac
 exchange
 case "$FEDERATION_CLOUD" in
-aws) principal=$(xml Arn) ;;
+aws)
+  principal=$(xml Arn)
+  if [ "$mode" = token ]; then
+    akid=$(xml AccessKeyId) secret=$(xml SecretAccessKey) session=$(xml SessionToken)
+  fi
+  ;;
 azure) principal=$ARM_CLIENT_ID ;;
 *)
-  config="$GOOGLE_APPLICATION_CREDENTIALS"
-  principal=$(jq -r '.service_account_impersonation_url // "" | capture("serviceAccounts/(?<sa>[^:]+):").sa // empty' "$config")
-  [ -n "$principal" ] || principal=$(jq -r '.audience | ltrimstr("//iam.googleapis.com/")' "$config")
+  if [ "$mode" = none ]; then
+    principal=${email:-unknown}
+  else
+    config="$GOOGLE_APPLICATION_CREDENTIALS"
+    principal=$(jq -r '.service_account_impersonation_url // "" | capture("serviceAccounts/(?<sa>[^:]+):").sa // empty' "$config")
+    [ -n "$principal" ] || principal=$(jq -r '.audience | ltrimstr("//iam.googleapis.com/")' "$config")
+  fi
   ;;
 esac
 echo "federation: admitted $principal"

@@ -108,9 +108,9 @@ func (exitedProcess) Terminate(time.Duration, time.Duration) error { return nil 
 // and dimensions, so every one reads the controls' fixture roots.
 //
 // The FederationProfile applies its run-deploys-into clouds' fixture
-// relying-party roots after attach and fails naming exactly the
-// combinations controlsUnproven lists, with one missing record each in
-// its combinations.json, and the teardown leaves none of their records.
+// relying-party roots after attach and passes with every combination
+// proven in its combinations.json, and the teardown leaves none of their
+// records.
 func (e *environmentControls) wholeRun(ctx context.Context) error {
 	inv, err := e.deployment("whole")
 	if err != nil {
@@ -162,7 +162,7 @@ func (e *environmentControls) wholeRun(ctx context.Context) error {
 	for _, ph := range r.Phases {
 		got = append(got, fmt.Sprintf("%s:%t:%s", ph.Name, ph.Passed, ph.Skipped))
 	}
-	passes := func(name string) bool { return name != first && name != FederationProfile }
+	passes := func(name string) bool { return name != first }
 	var want []string
 	for _, name := range profiles {
 		want = append(want, fmt.Sprintf("%s:%t:", name, passes(name)))
@@ -195,7 +195,7 @@ func (e *environmentControls) wholeRun(ctx context.Context) error {
 		return err
 	}
 	if slices.Contains(profiles, FederationProfile) {
-		if err := e.unprovenRecorded(inv.run.Directory); err != nil {
+		if err := e.everyCombinationProven(inv.run.Directory); err != nil {
 			return err
 		}
 	}
@@ -276,41 +276,21 @@ func (e *environmentControls) federationFeature() (string, error) {
 	return filepath.Join(e.Root, "test", "acceptance", filepath.FromSlash(d.GherkinFeaturePath)), nil
 }
 
-// unprovenRecorded requires the FederationProfile of the whole run in run
-// to have read a manifest with relying parties of every run-deploys-into
-// cloud, and to have recorded in its combinations.json each combination
-// its feature holds a granted and a refused gherkin feature scenario of
-// as proven, from the admissions the stand-in go test recorded against
-// the fixture relying parties' value hashes, and every other as missing,
-// the controlsUnproven it failed naming exactly.
-func (e *environmentControls) unprovenRecorded(run string) error {
+// everyCombinationProven requires the FederationProfile of the whole run
+// in run to have read a manifest with relying parties of every
+// run-deploys-into cloud, to have recorded every combination of its grid
+// as proven in its combinations.json, from the admissions the stand-in
+// go test recorded against the fixture relying parties' value hashes,
+// and not to have failed for a missing combination.
+func (e *environmentControls) everyCombinationProven(run string) error {
 	d, err := e.catalog.Definition(e.name, FederationProfile)
 	if err != nil {
 		return err //nolint:wrapcheck // the catalogue names the capability profile
 	}
-	feature, err := e.federationFeature()
-	if err != nil {
-		return err
-	}
-	scenarios, err := federationScenarios(feature)
-	if err != nil {
-		return err
-	}
-	var want, controlsUnproven []CombinationRecord
+	var want []CombinationRecord
 	for _, c := range d.Combinations(nil) {
 		r := record(c)
-		granted := slices.ContainsFunc(scenarios, func(s featureScenario) bool {
-			return s.combination == r && s.expect == deployment.ExpectGranted
-		})
-		refused := slices.ContainsFunc(scenarios, func(s featureScenario) bool {
-			return s.combination == r && s.expect == deployment.ExpectRefused
-		})
-		r.Outcome = OutcomeMissing
-		if granted && refused {
-			r.Outcome = OutcomeProven
-		} else {
-			controlsUnproven = append(controlsUnproven, r)
-		}
+		r.Outcome = OutcomeProven
 		want = append(want, r)
 	}
 	directory := filepath.Join(run, ProfilesDirectory, FederationProfile)
@@ -334,14 +314,8 @@ func (e *environmentControls) unprovenRecorded(run string) error {
 	if err := journal.ReadJSON(filepath.Join(directory, journal.ResultFile), &res); err != nil {
 		return err //nolint:wrapcheck // journal names the file
 	}
-	missing := fmt.Sprintf("%d of %d are missing", len(controlsUnproven), len(want))
-	if !strings.Contains(res.Error, ErrCombinationsMissing.Error()) || !strings.Contains(res.Error, missing) {
-		return fmt.Errorf("%w: %s failed by %q, not by its %s", errUnmet, FederationProfile, res.Error, missing)
-	}
-	for _, r := range controlsUnproven {
-		if !strings.Contains(res.Error, r.String()) {
-			return fmt.Errorf("%w: %s failed without naming %s", errUnmet, FederationProfile, r)
-		}
+	if strings.Contains(res.Error, ErrCombinationsMissing.Error()) {
+		return fmt.Errorf("%w: %s failed by %q with every combination proven", errUnmet, FederationProfile, res.Error)
 	}
 	return nil
 }

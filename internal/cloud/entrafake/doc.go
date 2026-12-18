@@ -33,7 +33,8 @@
 // AddBlob registers an Azure Storage blob that only the storage tokens
 // of the clients holding Storage Blob Data Reader on its container read,
 // so a run proves which client its token was issued to by the content it
-// read.
+// read. GrantBlob gives a client that role on a registered blob's
+// container, standing in for an administrator's grant at run time.
 //
 // # Input and output
 //

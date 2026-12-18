@@ -77,10 +77,17 @@ locals {
       { name = "token-other-space", path = "infraweave-issued-oidc-token", pool = null, expect = "refused" },
     ]
   }
+  # The refusing relying parties of the assumed-role paths, as each
+  # cloud's real root names them.
+  refusals = lookup({
+    azure = { server = "server-ungranted", worker = "worker-ungranted" }
+    gcp   = { server = "server-ungranted", worker = "worker-untrusted" }
+  }, var.target_cloud, { server = "server-other-stack", worker = "worker-untrusted" })
+
   parties = concat(lookup(local.token_parties, var.target_cloud, local.token_parties.aws), [
     { name = "server", path = "server-assumed-cloud-role", pool = null, expect = "granted" },
-    { name = "server-other-stack", path = "server-assumed-cloud-role", pool = null, expect = "refused" },
-    { name = "worker-untrusted", path = "worker-assumed-cloud-role", pool = null, expect = "refused" },
+    { name = local.refusals.server, path = "server-assumed-cloud-role", pool = null, expect = "refused" },
+    { name = local.refusals.worker, path = "worker-assumed-cloud-role", pool = null, expect = "refused" },
     { name = "worker-aws", path = "worker-assumed-cloud-role", pool = "aws", expect = "granted" },
     { name = "worker-azure", path = "worker-assumed-cloud-role", pool = "azure", expect = "granted" },
     { name = "worker-gcp", path = "worker-assumed-cloud-role", pool = "gcp", expect = "granted" },
@@ -111,7 +118,8 @@ output "relying_parties" {
     worker_pool_cloud       = p.pool
     name                    = p.name
     expect                  = p.expect
-    grant = (var.target_cloud == "aws" || p.path == "infraweave-issued-oidc-token" ? "direct" :
+    grant = (var.target_cloud == "aws" || p.path == "infraweave-issued-oidc-token" ||
+      var.target_cloud == "gcp" && p.path == "worker-assumed-cloud-role" ? "direct" :
     p.expect == "granted" ? "granted-at-run-time" : "never")
     stack     = "fed-${var.target_cloud}-${p.name}"
     principal = { role_arn = "fake:${var.target_cloud}:${local.owner}:${p.name}" }

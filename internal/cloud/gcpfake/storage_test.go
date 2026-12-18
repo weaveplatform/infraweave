@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/gcpfake"
@@ -102,5 +103,63 @@ func TestUnitAnObjectIsReadOnlyWithItsPrincipalsToken(t *testing.T) {
 		reads[1].Attributes["caller"] != "infra" || !reads[1].Verified || reads[1].Provider != providerName ||
 		reads[5].Error == "" || reads[5].Status != http.StatusForbidden {
 		t.Fatalf("the objects' reads = %+v", reads)
+	}
+}
+
+// A grant made after the object exists lets its member read it, once,
+// and tokeninfo names the service account an access token was issued
+// for and refuses any other token.
+func TestUnitAGrantAtRunTimeLetsTheServiceAccountReadTheObject(t *testing.T) {
+	x := setup(t, "")
+	impersonated, err := x.credentials(t, x.token(nil)).Token()
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.fake.AddObject("server", "value", []byte("server-value"))
+	if status, got := read(t, x, "server/o/value?alt=media", impersonated.AccessToken); status != http.StatusForbidden {
+		t.Fatalf("before the grant objects.get answered %d %q", status, got)
+	}
+	for range 2 {
+		if !x.fake.GrantObject("server", "value", "serviceAccount:"+account) {
+			t.Fatal("the fake granted no object it holds")
+		}
+	}
+	if x.fake.GrantObject("server", "other", "serviceAccount:"+account) {
+		t.Error("the fake granted an object it does not hold")
+	}
+	if status, got := read(t, x, "server/o/value?alt=media", impersonated.AccessToken); status != http.StatusOK || got != "server-value" {
+		t.Fatalf("after the grant objects.get answered %d %q", status, got)
+	}
+	for _, tc := range []struct {
+		name, method, token string
+		status              int
+		want                string
+	}{
+		{"a form's service account token", http.MethodPost, impersonated.AccessToken, http.StatusOK, account},
+		{"a query's service account token", http.MethodGet, impersonated.AccessToken, http.StatusOK, account},
+		{"a token the fake never issued", http.MethodPost, "ya29.forged", http.StatusBadRequest, "invalid_token"},
+	} {
+		target, body := x.url+"/tokeninfo", url.Values{"access_token": {tc.token}}.Encode()
+		if tc.method == http.MethodGet {
+			target, body = target+"?"+body, ""
+		}
+		req, err := http.NewRequestWithContext(t.Context(), tc.method, target, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var info struct {
+			Email string `json:"email"`
+			Error string `json:"error"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&info)
+		_ = resp.Body.Close()
+		if err != nil || resp.StatusCode != tc.status || info.Email+info.Error != tc.want {
+			t.Errorf("%s: tokeninfo answered %d %+v, %v", tc.name, resp.StatusCode, info, err)
+		}
 	}
 }

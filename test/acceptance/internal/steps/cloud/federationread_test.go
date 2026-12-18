@@ -203,7 +203,7 @@ func TestAccFederationReadScriptPrintsNoSecret(t *testing.T) {
 				continue
 			}
 			t.Run(cloud+"/"+p.Name, func(t *testing.T) {
-				env, files, err := r.environment(p)
+				env, files, err := r.environment(p, "token")
 				if err != nil {
 					t.Fatal(err)
 				}

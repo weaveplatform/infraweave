@@ -96,3 +96,27 @@ func TestUnitABlobIsReadOnlyWithItsClientsStorageToken(t *testing.T) {
 		t.Fatalf("the blob's reads = %+v", reads)
 	}
 }
+
+// A grant made after the blob exists lets its client read it, and the
+// fake refuses to grant a blob it does not hold.
+func TestUnitAGrantAtRunTimeLetsTheApplicationReadTheBlob(t *testing.T) {
+	f := start(t)
+	app := "aaaaaaaa-0000-0000-0000-000000000003"
+	f.fake.AddSecret(tenant, app, "app-secret")
+	f.fake.AddBlob("server", "value", []byte("server-value"))
+	storage := f.secretToken(t, app, "app-secret", entrafake.StorageScope)
+	if status, got := f.getBlob(t, "/blob/server/value", storage, "2021-08-06"); status != http.StatusForbidden {
+		t.Fatalf("before the grant Get Blob answered %d %q", status, got)
+	}
+	for range 2 {
+		if !f.fake.GrantBlob("server", "value", app) {
+			t.Fatal("the fake granted no blob it holds")
+		}
+	}
+	if f.fake.GrantBlob("server", "other", app) {
+		t.Error("the fake granted a blob it does not hold")
+	}
+	if status, got := f.getBlob(t, "/blob/server/value", storage, "2021-08-06"); status != http.StatusOK || got != "server-value" {
+		t.Fatalf("after the grant Get Blob answered %d %q", status, got)
+	}
+}
