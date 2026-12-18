@@ -1,8 +1,8 @@
 // Package misses is infraweave-lab misses, the pull request's miss report.
 //
 // A pull request runs only the parallel job partitions and capability
-// profiles its plan selects, so a feature an earlier change broke without
-// selecting it passes unseen until a later plan selects it. When a pull
+// profiles its test selection selects, so a feature an earlier change broke without
+// selecting it passes unseen until a later test selection selects it. When a pull
 // request's job fails, CI runs each failed feature again on the pull
 // request's base, and a feature that fails there the same way is a
 // confirmed miss of an earlier change: main is red, and the failure is
@@ -27,8 +27,8 @@
 // on either side came in setup is not confirmed, failed in setup; one with
 // no shared step is not confirmed, failed differently on the base. Either
 // is no miss: a runner's outage fails the pull request and its base alike
-// and says nothing of main. Every plan selects
-// every package, since Go's test cache, not the plan, decides which
+// and says nothing of main. Every test selection selects
+// every package, since Go's test cache, not the sel, decides which
 // packages run, so only a feature can be a miss. The reruns stay per
 // feature: a rerun on the base proves a failure, and rerunning only the
 // failed features costs less than rerunning their parallel job partition.
@@ -52,6 +52,6 @@
 // # Dependencies
 //
 // cobra for the command, whose settings infraweave-lab loads;
-// internal/devtools/lab's plan, for the acceptance directory, and
+// internal/devtools/lab's sel, for the acceptance directory, and
 // evidence, for owner-only files.
 package misses

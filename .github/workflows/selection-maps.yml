@@ -5,7 +5,7 @@ name: go | Publish
 # successful quality-gate run whose merge commit has the pushed commit's
 # tree, and this workflow publishes what that run recorded under the
 # pushed commit: its read map, its coverage baseline, and each system's Go
-# build and test cache from the entries its jobs packed. A run whose plan
+# build and test cache from the entries its jobs packed. A run whose test selection
 # was not due to record the read map or the coverage, as one that changed
 # only documentation, uploads neither: the pushed commit then has its first
 # parent's, which the maps job fetches and republishes, and a run that ran
@@ -75,7 +75,7 @@ jobs:
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
-      # The lookup the plan makes for a merge-base the publish has not
+      # The lookup the test selection makes for a merge-base the publish has not
       # reached yet: the same run is the landed record until this workflow
       # publishes it under the pushed commit.
       - name: Find the landed pull request's run of this tree
@@ -84,7 +84,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" maps landed --commit "$GITHUB_SHA" --output "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"'
 
-  # The maps job keeps its name: the plan, maps fetch and baseline fetch
+  # The maps job keeps its name: the test selection, maps fetch and baseline fetch
   # read the selection-maps and coverage-baseline artifacts it uploads.
   maps:
     name: Publish the selection maps and coverage baseline
@@ -183,7 +183,7 @@ jobs:
           retention-days: 90
 
       # The newest published read map, this or an older commit's: a stale
-      # or incomplete one fails here, on main, rather than in the next plan.
+      # or incomplete one fails here, on main, rather than in the next test selection.
       - name: Check the published maps
         env:
           GH_TOKEN: ${{ github.token }}

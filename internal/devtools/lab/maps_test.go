@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/drift"
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
 )
 
 // The maps commands read the repository that holds the checker's
 // directory: its tested packages, and main's read map at a commit or the
-// newest of its first parents, as plan looks it up.
+// newest of its first parents, as test selection looks it up.
 func TestUnitMapsReadTheRepositoryOfTheirDirectory(t *testing.T) {
 	root := t.TempDir()
 	head, parent := strings.Repeat("a", 40), strings.Repeat("b", 40)

@@ -13,8 +13,8 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/gocache"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/readmap"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -33,7 +33,7 @@ const (
 	RuleNoLiteralCatalogue       = "no-literal-catalogue"
 	RuleOutputsDeclared          = "outputs-declared"
 	RuleGateNeeds                = "gate-needs"
-	RulePlanGated                = "plan-gated"
+	RuleSelectionGated           = "test-selection-gated"
 	RuleOneGatingRun             = "one-gating-run"
 	RulePublishLanded            = "publish-landed"
 	RuleGoCache                  = "go-cache"
@@ -57,9 +57,9 @@ const (
 type config struct {
 	catalog *capabilityprofile.Catalog
 	// gateJobs are the jobs the gate needs, in order.
-	gateJobs []plan.GateJob
-	// planOutputs are the plan job's outputs.
-	planOutputs []string
+	gateJobs []testselection.GateJob
+	// selectionOutputs are the test selection job's outputs.
+	selectionOutputs []string
 	// pullRequestWorkflows are exactly the workflows a pull request
 	// triggers.
 	pullRequestWorkflows []string
@@ -156,7 +156,7 @@ const scheduledLocalWorkflow = "nightly.yml"
 // defaultConfig is the repository's configuration over c.
 func defaultConfig(c *capabilityprofile.Catalog) config {
 	return config{
-		catalog: c, gateJobs: plan.GateJobs, planOutputs: plan.OutputNames,
+		catalog: c, gateJobs: testselection.GateJobs, selectionOutputs: testselection.OutputNames,
 		pullRequestWorkflows: pullRequestWorkflows, scheduleExempt: scheduleExempt,
 		handListed: handListed, unsettled: unsettledWorkflows, timingsWorkflows: []string{scheduledLocalWorkflow},
 		versionControlProviders: lab.VersionControlProviders(), testedWorkflows: testedWorkflows, exact: gateExact, publishWorkflow: gocache.PublishWorkflow,
@@ -173,7 +173,7 @@ var rules = []rule{
 	{RuleNoLiteralCatalogue, noLiteralCatalogue},
 	{RuleOutputsDeclared, outputsDeclared},
 	{RuleGateNeeds, gateNeeds},
-	{RulePlanGated, planGated},
+	{RuleSelectionGated, selectionGated},
 	{RuleOneGatingRun, oneGatingRun},
 	{RulePublishLanded, publishLanded},
 	{RuleGoCache, goCache},
@@ -234,8 +234,8 @@ func (fs *findings) add(file, job, format string, args ...any) {
 }
 
 // gateJobName is the display name of the job every merge waits for, by
-// which the plan finds the gate workflow too.
-const gateJobName = plan.GateJobName
+// which the test selection finds the gate workflow too.
+const gateJobName = testselection.GateJobName
 
 // gate returns the gate workflow, the one with a job named Quality gate,
 // and its gate job, or adds a finding.
@@ -251,31 +251,35 @@ func gate(w *Workflows, fs *findings) (*Workflow, *Job) {
 	return nil, nil
 }
 
-// fromPlan is the matrix expression of a plan output.
-func fromPlan(output string) string { return "${{ fromJSON(needs.plan.outputs." + output + ") }}" }
-
-// planVerdict is the if of a job the plan output decides.
-func planVerdict(output string) string { return "needs.plan.outputs." + output + " == 'true'" }
-
-// collecting is the if of a job that merges what the jobs it needs
-// recorded, when the plan output says the run records it: after every job
-// it needs passed or was skipped.
-func collecting(output string) string {
-	return "${{ " + planVerdict(output) + " && !cancelled() && !contains(needs.*.result, 'failure') }}"
+// fromSelection is the matrix expression of a test selection output.
+func fromSelection(output string) string {
+	return "${{ fromJSON(needs.test-selection.outputs." + output + ") }}"
 }
 
-// afterAny is the if of a job the plan output decides that runs whatever
+// selectionVerdict is the if of a job the test selection output decides.
+func selectionVerdict(output string) string {
+	return "needs.test-selection.outputs." + output + " == 'true'"
+}
+
+// collecting is the if of a job that merges what the jobs it needs
+// recorded, when the test selection output says the run records it: after every job
+// it needs passed or was skipped.
+func collecting(output string) string {
+	return "${{ " + selectionVerdict(output) + " && !cancelled() && !contains(needs.*.result, 'failure') }}"
+}
+
+// afterAny is the if of a job the test selection output decides that runs whatever
 // the result of the jobs it needs.
-func afterAny(output string) string { return "${{ always() && " + planVerdict(output) + " }}" }
+func afterAny(output string) string { return "${{ always() && " + selectionVerdict(output) + " }}" }
 
 // modeAll is the if of a step that runs only when the Go tests run every
 // package: vetting, packing the Go cache and uploading unit coverage.
-var modeAll = "needs.plan.outputs." + plan.OutputGoTestsMode + " == '" + plan.TestsAll + "'"
+var modeAll = "needs.test-selection.outputs." + testselection.OutputGoTestsMode + " == '" + testselection.TestsAll + "'"
 
 // gateTimings is the if of the gate workflow's timings job: a run of the
-// plan, the docs check and the gate alone records nothing and has no time
+// sel, the docs check and the gate alone records nothing and has no time
 // worth reporting.
-var gateTimings = "${{ !cancelled() && " + planVerdict(plan.OutputRecordsReads) + " }}"
+var gateTimings = "${{ !cancelled() && " + selectionVerdict(testselection.OutputRecordsReads) + " }}"
 
 const (
 	matrixCapabilityProfile    = "${{ matrix.capabilityProfile }}"
@@ -284,8 +288,8 @@ const (
 	passedCondition            = "${{ !cancelled() && !contains(needs.*.result, 'failure') }}" //nolint:gosec // a GitHub Actions expression, not a credential
 	failedCondition            = "${{ !cancelled() && contains(needs.*.result, 'failure') }}"  //nolint:gosec // a GitHub Actions expression, not a credential
 	// missesCondition is the miss report's: a failed job it needs, the
-	// plan, which it needs for the merge base, having passed.
-	missesCondition = "${{ !cancelled() && needs.plan.result == 'success' && contains(needs.*.result, 'failure') }}" //nolint:gosec // as above
+	// sel, which it needs for the merge base, having passed.
+	missesCondition = "${{ !cancelled() && needs.test-selection.result == 'success' && contains(needs.*.result, 'failure') }}" //nolint:gosec // as above
 )
 
 var (
@@ -328,7 +332,7 @@ func fromMatrix(s Step, re *regexp.Regexp, value string) bool {
 func (cfg *config) gateMatrix() []capabilityprofile.Definition {
 	var out []capabilityprofile.Definition
 	for _, d := range cfg.catalog.Definitions() {
-		if plan.InGateMatrix(d) {
+		if testselection.InGateMatrix(d) {
 			out = append(out, d)
 		}
 	}
@@ -353,7 +357,7 @@ func (cfg *config) profilesRun(j *Job) []capabilityprofile.Definition {
 				out = append(out, d)
 			}
 		}
-		if j.MatrixExpression() == fromPlan(plan.OutputCapabilityProfiles) && fromMatrix(s, variableProfile, matrixCapabilityProfile) {
+		if j.MatrixExpression() == fromSelection(testselection.OutputCapabilityProfiles) && fromMatrix(s, variableProfile, matrixCapabilityProfile) {
 			out = append(out, cfg.gateMatrix()...)
 		}
 	}
@@ -368,9 +372,9 @@ func gherkinJobs(g *Workflow) []string {
 	var ids []string
 	for _, j := range g.Jobs {
 		switch {
-		case j.MatrixExpression() == fromPlan(plan.OutputParallelJobPartitions),
-			j.MatrixExpression() == fromPlan(plan.OutputCapabilityProfiles),
-			strings.Contains(j.If, "needs.plan.outputs."+plan.OutputDeployedServerJourneys+" "):
+		case j.MatrixExpression() == fromSelection(testselection.OutputParallelJobPartitions),
+			j.MatrixExpression() == fromSelection(testselection.OutputCapabilityProfiles),
+			strings.Contains(j.If, "needs.test-selection.outputs."+testselection.OutputDeployedServerJourneys+" "):
 			ids = append(ids, j.ID)
 		}
 	}
@@ -401,36 +405,36 @@ func capabilityProfilesRun(w *Workflows, cfg *config) []Finding {
 			found = func(j *Job) bool { return false }
 		)
 		switch {
-		case plan.PlacedInParallelJobPartitions(d):
+		case testselection.PlacedInParallelJobPartitions(d):
 			kind = "the parallel job partitions' matrix"
 			found = func(j *Job) bool {
-				return j.MatrixExpression() == fromPlan(plan.OutputParallelJobPartitions) &&
+				return j.MatrixExpression() == fromSelection(testselection.OutputParallelJobPartitions) &&
 					slices.ContainsFunc(j.Steps, func(s Step) bool {
 						return runsProfile(s, d.Name) && fromMatrix(s, partitionFlag, matrixParallelJobPartition)
 					})
 			}
 		case d.Runs == capabilityprofile.RunsGoPackages:
-			kind = "a job under the plan's " + plan.OutputGoAcceptance + " verdict"
+			kind = "a job under the test selection's " + testselection.OutputGoAcceptance + " verdict"
 			found = func(j *Job) bool {
-				return strings.Contains(j.If, "needs.plan.outputs."+plan.OutputGoAcceptance+" ") && slices.ContainsFunc(j.Steps, func(s Step) bool {
-					return runsProfile(s, d.Name) && !strings.Contains(s.Run, "--plan") && strings.Contains(s.Run, "INFRAWEAVE_TEST_READS")
+				return strings.Contains(j.If, "needs.test-selection.outputs."+testselection.OutputGoAcceptance+" ") && slices.ContainsFunc(j.Steps, func(s Step) bool {
+					return runsProfile(s, d.Name) && !strings.Contains(s.Run, "--test-selection") && strings.Contains(s.Run, "INFRAWEAVE_TEST_READS")
 				})
 			}
 		case d.Target == capabilityprofile.TargetDeployed:
-			kind = "a job under the plan's " + plan.OutputDeployedServerJourneys + " verdict, under --fips"
+			kind = "a job under the test selection's " + testselection.OutputDeployedServerJourneys + " verdict, under --fips"
 			found = func(j *Job) bool {
-				return strings.Contains(j.If, "needs.plan.outputs."+plan.OutputDeployedServerJourneys+" ") && slices.ContainsFunc(j.Steps, func(s Step) bool {
+				return strings.Contains(j.If, "needs.test-selection.outputs."+testselection.OutputDeployedServerJourneys+" ") && slices.ContainsFunc(j.Steps, func(s Step) bool {
 					return runsProfile(s, d.Name) && strings.Contains(s.Run, "--fips")
 				})
 			}
 		default:
 			kind = "the capability-profiles matrix, under --fips"
-			if !plan.InGateMatrix(d) {
+			if !testselection.InGateMatrix(d) {
 				fs.add(g.File, "", "no job runs %s: it is no capability profile of the gate's matrix", d.ID())
 				continue
 			}
 			found = func(j *Job) bool {
-				return j.MatrixExpression() == fromPlan(plan.OutputCapabilityProfiles) && slices.ContainsFunc(j.Steps, func(s Step) bool {
+				return j.MatrixExpression() == fromSelection(testselection.OutputCapabilityProfiles) && slices.ContainsFunc(j.Steps, func(s Step) bool {
 					return fromMatrix(s, variableProfile, matrixCapabilityProfile) && strings.Contains(s.Run, "--fips")
 				})
 			}
@@ -448,7 +452,7 @@ func capabilityProfilesRun(w *Workflows, cfg *config) []Finding {
 			fs.add(g.File, id, "%s does not run infraweave-lab with --directory %s", id, dir)
 		}
 	}
-	if m := slices.IndexFunc(g.Jobs, func(j Job) bool { return j.MatrixExpression() == fromPlan(plan.OutputCapabilityProfiles) }); m >= 0 {
+	if m := slices.IndexFunc(g.Jobs, func(j Job) bool { return j.MatrixExpression() == fromSelection(testselection.OutputCapabilityProfiles) }); m >= 0 {
 		j := g.Jobs[m]
 		if j.TimeoutMinutes != "${{ matrix.timeout }}" || !strings.Contains(j.Name, matrixCapabilityProfile) {
 			fs.add(g.File, j.ID, "the capability-profiles matrix's job takes timeout %q and name %q, not the matrix's", j.TimeoutMinutes, j.Name)
@@ -532,10 +536,10 @@ func literals(n *yaml.Node, key bool, fn func(string)) {
 	}
 }
 
-var planOutputRef = regexp.MustCompile(`needs\.plan\.outputs\.([a-z0-9-]+)`)
+var selectionOutputRef = regexp.MustCompile(`needs\.test-selection\.outputs\.([a-z0-9-]+)`)
 
-// outputsDeclared holds the plan job's outputs to the plan's: each one
-// the plan writes is declared from its step, beside the merge base the
+// outputsDeclared holds the test selection job's outputs to the test selection's: each one
+// the test selection writes is declared from its step, beside the merge base the
 // job's merge-base step names, and each is read by some job.
 func outputsDeclared(w *Workflows, cfg *config) []Finding {
 	var fs findings
@@ -543,15 +547,15 @@ func outputsDeclared(w *Workflows, cfg *config) []Finding {
 	if g == nil {
 		return fs
 	}
-	p := g.Job("plan")
+	p := g.Job("test-selection")
 	if p == nil {
-		fs.add(g.File, "plan", "the gate workflow has no plan job")
+		fs.add(g.File, "test-selection", "the gate workflow has no test selection job")
 		return fs
 	}
 	declared := slices.Sorted(mapKeys(p.Outputs))
-	want := slices.Sorted(slices.Values(append(slices.Clone(cfg.planOutputs), mergeBaseOutput)))
+	want := slices.Sorted(slices.Values(append(slices.Clone(cfg.selectionOutputs), mergeBaseOutput)))
 	if !slices.Equal(declared, want) {
-		fs.add(g.File, p.ID, "the plan job declares outputs %v, not the plan's and %s, %v", declared, mergeBaseOutput, want)
+		fs.add(g.File, p.ID, "the test selection job declares outputs %v, not the test selection's and %s, %v", declared, mergeBaseOutput, want)
 	}
 	for name, v := range p.Outputs {
 		if name == mergeBaseOutput {
@@ -560,22 +564,22 @@ func outputsDeclared(w *Workflows, cfg *config) []Finding {
 			}
 			continue
 		}
-		if v != "${{ steps.plan.outputs."+name+" }}" {
-			fs.add(g.File, p.ID, "output %s is %q, not the plan step's", name, v)
+		if v != "${{ steps.test-selection.outputs."+name+" }}" {
+			fs.add(g.File, p.ID, "output %s is %q, not the test selection step's", name, v)
 		}
 	}
 	read := map[string]bool{}
-	for _, m := range planOutputRef.FindAllStringSubmatch(g.Raw, -1) {
+	for _, m := range selectionOutputRef.FindAllStringSubmatch(g.Raw, -1) {
 		read[m[1]] = true
 	}
 	if got := slices.Sorted(mapKeys(read)); !slices.Equal(got, declared) {
-		fs.add(g.File, "", "the jobs read plan outputs %v; the plan job declares %v", got, declared)
+		fs.add(g.File, "", "the jobs read test selection outputs %v; the test selection job declares %v", got, declared)
 	}
 	if !slices.ContainsFunc(p.Steps, func(s Step) bool {
-		return s.ID == "plan" && strings.Contains(s.Run, `plan --head "$GITHUB_SHA"`) &&
-			regexp.MustCompile(`plan --read "\$plan" --format github-output \| tee -a "\$GITHUB_OUTPUT"`).MatchString(s.Run)
+		return s.ID == "test-selection" && strings.Contains(s.Run, `select-tests --head "$GITHUB_SHA"`) &&
+			regexp.MustCompile(`select-tests --read "\$selection" --format github-output \| tee -a "\$GITHUB_OUTPUT"`).MatchString(s.Run)
 	}) {
-		fs.add(g.File, p.ID, "no step plan plans the merge commit and writes the plan's github-output to GITHUB_OUTPUT")
+		fs.add(g.File, p.ID, "no step test selection selects the merge commit and writes the test selection's github-output to GITHUB_OUTPUT")
 	}
 	return fs
 }
@@ -594,7 +598,7 @@ func mapKeys[V any](m map[string]V) func(func(string) bool) {
 // merge.
 var reports = []string{"timings", "misses"}
 
-// gateNeeds holds the gate job to plan.GateJobs and the plan's
+// gateNeeds holds the gate job to testselection.GateJobs and the test selection's
 // expression, and every other job to something the gate waits for.
 func gateNeeds(w *Workflows, cfg *config) []Finding {
 	var fs findings
@@ -607,7 +611,7 @@ func gateNeeds(w *Workflows, cfg *config) []Finding {
 		want = append(want, j.Job)
 	}
 	if !slices.Equal(gj.Needs, want) {
-		fs.add(g.File, gj.ID, "the gate needs %v, not the plan's gate jobs %v", gj.Needs, want)
+		fs.add(g.File, gj.ID, "the gate needs %v, not the test selection's gate jobs %v", gj.Needs, want)
 	}
 	reached := map[string]bool{}
 	var walk func(ids []string)
@@ -628,9 +632,9 @@ func gateNeeds(w *Workflows, cfg *config) []Finding {
 	if gj.If != "always()" {
 		fs.add(g.File, gj.ID, "the gate runs under %q, not always()", gj.If)
 	}
-	expr := "${{ " + plan.GateExpressionFor(cfg.gateJobs) + " }}"
+	expr := "${{ " + testselection.GateExpressionFor(cfg.gateJobs) + " }}"
 	if !slices.ContainsFunc(gj.Steps, func(s Step) bool { return s.If == expr && strings.Contains(s.Run, "exit 1") }) {
-		fs.add(g.File, gj.ID, "no step of the gate fails under the plan's gate expression")
+		fs.add(g.File, gj.ID, "no step of the gate fails under the test selection's gate expression")
 	}
 	for _, gjob := range cfg.gateJobs {
 		j := g.Job(gjob.Job)
@@ -653,11 +657,11 @@ var (
 	afterFailures = "fips-only"
 )
 
-// planGated holds each gate job the plan may leave out to the plan's
-// verdict for it: it needs plan, runs under that output alone, after the
+// selectionGated holds each gate job the test selection may leave out to the test selection's
+// verdict for it: it needs sel, runs under that output alone, after the
 // jobs it collects for a collector, or after any result for fips-only, and
 // needs nothing else but the jobs whose artifacts it downloads.
-func planGated(w *Workflows, cfg *config) []Finding {
+func selectionGated(w *Workflows, cfg *config) []Finding {
 	var fs findings
 	g, _ := gate(w, &fs)
 	if g == nil {
@@ -670,18 +674,18 @@ func planGated(w *Workflows, cfg *config) []Finding {
 			continue
 		}
 		gated[j.ID] = true
-		want := planVerdict(gjob.Output)
+		want := selectionVerdict(gjob.Output)
 		switch {
 		case slices.Contains(collectors, j.ID):
 			want = collecting(gjob.Output)
 		case j.ID == afterFailures:
 			want = afterAny(gjob.Output)
 		}
-		if !slices.Contains(j.Needs, "plan") || j.If != want {
-			fs.add(g.File, j.ID, "%s runs under %q after %v, not under %q, the plan's %s", j.ID, j.If, j.Needs, want, gjob.Output)
+		if !slices.Contains(j.Needs, "test-selection") || j.If != want {
+			fs.add(g.File, j.ID, "%s runs under %q after %v, not under %q, the test selection's %s", j.ID, j.If, j.Needs, want, gjob.Output)
 		}
 		for _, n := range j.Needs {
-			if n == "plan" {
+			if n == "test-selection" {
 				continue
 			}
 			if dep := g.Job(n); dep == nil || !downloadsFrom(j, dep) {
@@ -689,7 +693,7 @@ func planGated(w *Workflows, cfg *config) []Finding {
 			}
 		}
 	}
-	// A job outside the gate's list decides its own run only by the plan
+	// A job outside the gate's list decides its own run only by the test selection
 	// or by the results of the jobs it collects.
 	fixed := map[string]string{"misses": missesCondition, "timings": gateTimings}
 	for _, j := range g.Jobs {
@@ -698,8 +702,8 @@ func planGated(w *Workflows, cfg *config) []Finding {
 		case j.If == "" || j.Name == gateJobName || gated[j.ID]:
 		case ok && j.If != want:
 			fs.add(g.File, j.ID, "%s runs under %q, not %q", j.ID, j.If, want)
-		case !ok && !strings.HasPrefix(j.If, "needs.plan.outputs."):
-			fs.add(g.File, j.ID, "%s runs under %q, which the plan does not decide", j.ID, j.If)
+		case !ok && !strings.HasPrefix(j.If, "needs.test-selection.outputs."):
+			fs.add(g.File, j.ID, "%s runs under %q, which the test selection does not decide", j.ID, j.If)
 		}
 	}
 	return fs
@@ -768,13 +772,13 @@ func oneGatingRun(w *Workflows, cfg *config) []Finding {
 
 // noPullRequestPathFilters refuses a workflow whose pull_request trigger
 // filters by the paths a pull request changes: what runs on a pull request
-// is the plan's decision alone, and a path list written by hand misses an
+// is the test selection's decision alone, and a path list written by hand misses an
 // input the import graph and the read map would select.
 func noPullRequestPathFilters(w *Workflows, _ *config) []Finding {
 	var fs findings
 	for _, wf := range w.Files {
 		for _, key := range wf.PullRequestPathFilters {
-			fs.add(wf.File, "", "on.pull_request sets %s: the plan decides what runs on a pull request", key)
+			fs.add(wf.File, "", "on.pull_request sets %s: the test selection decides what runs on a pull request", key)
 		}
 	}
 	return fs
@@ -783,7 +787,7 @@ func noPullRequestPathFilters(w *Workflows, _ *config) []Finding {
 var mapsLanded = regexp.MustCompile(`infraweave-lab"? maps landed `)
 
 // publishLanded holds the push to main to publishing what the landed pull
-// request's run recorded, under the names the gate uploads and the plan,
+// request's run recorded, under the names the gate uploads and the sel,
 // baseline fetch and go-cache read.
 func publishLanded(w *Workflows, cfg *config) []Finding {
 	var fs findings
@@ -919,9 +923,9 @@ func packedSystems(g *Workflow) []string {
 		systems := []string{j.RunsOn}
 		if j.RunsOn == "${{ matrix.os }}" {
 			systems = matrixValues(&j.Matrix, "os")
-			// The plan's systems are every one whenever the job packs.
-			if slices.Equal(systems, []string{fromPlan(plan.OutputUnitSystems)}) {
-				systems = plan.UnitSystems()
+			// The test selection's systems are every one whenever the job packs.
+			if slices.Equal(systems, []string{fromSelection(testselection.OutputUnitSystems)}) {
+				systems = testselection.UnitSystems()
 			}
 		}
 		for _, os := range systems {
@@ -1011,26 +1015,26 @@ const (
 	// the cache the checkout merges into and restores the newest of the
 	// prefix in its place.
 	goCacheKey = "${{ steps.name.outputs.prefix }}${{ inputs.commit }}"
-	// mergeBaseOutput is the plan job's output naming the commit the
+	// mergeBaseOutput is the test selection job's output naming the commit the
 	// checkout merges into, from its merge-base step.
-	mergeBaseOutput = "merge-base"
-	planMergeBase   = "${{ needs.plan.outputs." + mergeBaseOutput + " }}"
-	stepMergeBase   = "${{ steps.merge-base.outputs.commit }}"
+	mergeBaseOutput    = "merge-base"
+	selectionMergeBase = "${{ needs.test-selection.outputs." + mergeBaseOutput + " }}"
+	stepMergeBase      = "${{ steps.merge-base.outputs.commit }}"
 	// mergeBaseCommand is the merge-base step's: the first parent of the
 	// pull request's merge commit, GITHUB_SHA.
 	mergeBaseCommand = `commit=$(git rev-parse --verify 'HEAD^1')`
 	// ownCommit is the commit a workflow no pull request runs is on.
 	ownCommit = "${{ github.sha }}"
-	// planBudget is the plan job's own minutes, beside the wait's.
-	planBudget = 10
+	// selectionBudget is the test selection job's own minutes, beside the wait's.
+	selectionBudget = 10
 )
 
-// waitCommand is the plan job's wait for the merge base's go cache.
+// waitCommand is the test selection job's wait for the merge base's go cache.
 var waitCommand = regexp.MustCompile(`infraweave-lab"? gocache wait --commit "\$MERGE_BASE" --systems "\$SYSTEMS"`)
 
 // keysOnTheMergeBase holds every restore of main's build and test cache
 // to the commit the job tests: the go-cache action keys it by its commit
-// input alone, the gate's jobs pass the plan's merge-base output, the plan
+// input alone, the gate's jobs pass the test selection's merge-base output, the test selection
 // job its merge-base step's, and a workflow no pull request runs the
 // commit it runs on. A key of another commit restores without a finding
 // in the run, only replaying less.
@@ -1062,47 +1066,47 @@ func keysOnTheMergeBase(fs *findings, w *Workflows, g *Workflow) {
 					if commit != ownCommit {
 						fs.add(wf.File, j.ID, "%s restores main's Go cache of %q, not of the commit it runs on, %s", j.ID, commit, ownCommit)
 					}
-				case j.ID == "plan":
+				case j.ID == "test-selection":
 					if commit != stepMergeBase {
-						fs.add(wf.File, j.ID, "the plan job restores main's Go cache of %q, not of its merge-base step's %s", commit, stepMergeBase)
+						fs.add(wf.File, j.ID, "the test selection job restores main's Go cache of %q, not of its merge-base step's %s", commit, stepMergeBase)
 					}
-				case commit != planMergeBase || !slices.Contains(j.Needs, "plan"):
-					fs.add(wf.File, j.ID, "%s restores main's Go cache of %q, not of the plan's merge base %s", j.ID, commit, planMergeBase)
+				case commit != selectionMergeBase || !slices.Contains(j.Needs, "test-selection"):
+					fs.add(wf.File, j.ID, "%s restores main's Go cache of %q, not of the test selection's merge base %s", j.ID, commit, selectionMergeBase)
 				}
 			}
 		}
 	}
 	if g != nil {
-		if p := g.Job("plan"); p != nil {
+		if p := g.Job("test-selection"); p != nil {
 			namesTheMergeBase(fs, g.File, p)
 		}
 	}
 }
 
-// namesTheMergeBase holds the plan job to naming the merge base before it
+// namesTheMergeBase holds the test selection job to naming the merge base before it
 // restores and to waiting, within the bound its timeout holds, for main's
 // publish of that commit's go cache when the unit jobs run.
 func namesTheMergeBase(fs *findings, file string, p *Job) {
 	named := slices.IndexFunc(p.Steps, func(s Step) bool { return s.ID == "merge-base" && strings.Contains(s.Run, mergeBaseCommand) })
 	restore := slices.IndexFunc(p.Steps, func(s Step) bool { return s.Uses == goCacheAction })
 	if named < 0 || restore >= 0 && restore < named {
-		fs.add(file, p.ID, "no step merge-base names the merge commit's first parent with %s before the plan job restores", mergeBaseCommand)
+		fs.add(file, p.ID, "no step merge-base names the merge commit's first parent with %s before the test selection job restores", mergeBaseCommand)
 	}
-	planned := slices.IndexFunc(p.Steps, func(s Step) bool { return s.ID == "plan" })
+	selected := slices.IndexFunc(p.Steps, func(s Step) bool { return s.ID == "test-selection" })
 	waits := slices.IndexFunc(p.Steps, func(s Step) bool {
-		return waitCommand.MatchString(s.Run) && s.If == "steps.plan.outputs."+plan.OutputGoTests+" == 'true'" &&
-			s.Env["MERGE_BASE"] == stepMergeBase && s.Env["SYSTEMS"] == "${{ steps.plan.outputs."+plan.OutputUnitSystems+" }}" &&
+		return waitCommand.MatchString(s.Run) && s.If == "steps.test-selection.outputs."+testselection.OutputGoTests+" == 'true'" &&
+			s.Env["MERGE_BASE"] == stepMergeBase && s.Env["SYSTEMS"] == "${{ steps.test-selection.outputs."+testselection.OutputUnitSystems+" }}" &&
 			s.Env["GH_TOKEN"] == "${{ github.token }}"
 	})
-	if waits < 0 || waits < planned {
-		fs.add(file, p.ID, "no step after the plan waits, when the unit jobs run, for the go cache of the merge base on the unit jobs' systems")
+	if waits < 0 || waits < selected {
+		fs.add(file, p.ID, "no step after the test selection waits, when the unit jobs run, for the go cache of the merge base on the unit jobs' systems")
 	}
 	if p.Permissions["actions"] != "read" {
-		fs.add(file, p.ID, "the plan job's actions permission is %q; the wait reads the publish run with read", p.Permissions["actions"])
+		fs.add(file, p.ID, "the test selection job's actions permission is %q; the wait reads the publish run with read", p.Permissions["actions"])
 	}
 	bound := int(gocache.PublishBound / time.Minute)
-	if minutes, err := strconv.Atoi(p.TimeoutMinutes); err != nil || minutes < planBudget+bound {
-		fs.add(file, p.ID, "the plan job's timeout-minutes is %q, not the plan's %d and the wait's %d", p.TimeoutMinutes, planBudget, bound)
+	if minutes, err := strconv.Atoi(p.TimeoutMinutes); err != nil || minutes < selectionBudget+bound {
+		fs.add(file, p.ID, "the test selection job's timeout-minutes is %q, not the test selection's %d and the wait's %d", p.TimeoutMinutes, selectionBudget, bound)
 	}
 }
 
@@ -1176,7 +1180,7 @@ func publishesToolCache(fs *findings, p *Workflow) {
 // after the module downloads, each file stamped with its content's time
 // before the first test, every package tested, packed under its kind as
 // the last step. A test step may narrow its packages only when the pack
-// runs in mode all alone, where the plan lists every package: a cache
+// runs in mode all alone, where the test selection lists every package: a cache
 // packed from some packages would replace main's, which holds them all.
 func packs(fs *findings, file string, j *Job, kind string, pack int) {
 	steps := j.Steps
@@ -1195,7 +1199,7 @@ func packs(fs *findings, file string, j *Job, kind string, pack int) {
 		fs.add(file, j.ID, "the tests run before each file is stamped with its content's time: checkout %d, mtimes %d, tests %d", checkout, stamp, tests)
 	}
 	for _, s := range steps {
-		narrows := strings.Contains(s.Run, "--plan") || s.Env["PACKAGES"] != "" && steps[pack].If != modeAll
+		narrows := strings.Contains(s.Run, "--test-selection") || s.Env["PACKAGES"] != "" && steps[pack].If != modeAll
 		if testCommand.MatchString(s.Run) && narrows {
 			fs.add(file, j.ID, "step %q narrows the packages it tests on the cache it packs", s.Name)
 		}
@@ -1251,7 +1255,7 @@ func timings(w *Workflows, cfg *config) []Finding {
 	return fs
 }
 
-// fipsFailClosed holds the FIPS jobs to the plan's verdict and fips-only to
+// fipsFailClosed holds the FIPS jobs to the test selection's verdict and fips-only to
 // failing unless every selected FIPS job passed with its receipt.
 func fipsFailClosed(w *Workflows, cfg *config) []Finding {
 	var fs findings
@@ -1259,22 +1263,22 @@ func fipsFailClosed(w *Workflows, cfg *config) []Finding {
 	if g == nil {
 		return fs
 	}
-	shards := slices.IndexFunc(g.Jobs, func(j Job) bool { return j.MatrixExpression() == fromPlan(plan.OutputFIPSPartitions) })
-	unit := slices.IndexFunc(g.Jobs, func(j Job) bool { return j.If == planVerdict(plan.OutputFIPS) })
+	shards := slices.IndexFunc(g.Jobs, func(j Job) bool { return j.MatrixExpression() == fromSelection(testselection.OutputFIPSPartitions) })
+	unit := slices.IndexFunc(g.Jobs, func(j Job) bool { return j.If == selectionVerdict(testselection.OutputFIPS) })
 	only := g.Job("fips-only")
 	if shards < 0 || unit < 0 || only == nil {
-		fs.add(g.File, "", "the gate workflow lacks the FIPS shards' matrix job, the FIPS unit job under the plan's fips verdict or fips-only")
+		fs.add(g.File, "", "the gate workflow lacks the FIPS shards' matrix job, the FIPS unit job under the test selection's fips verdict or fips-only")
 		return fs
 	}
 	s, u := &g.Jobs[shards], &g.Jobs[unit]
-	if s.FailFast != "false" || !slices.Equal(s.Needs, []string{"plan"}) || s.If != planVerdict(plan.OutputFIPSPartitionsAny) {
+	if s.FailFast != "false" || !slices.Equal(s.Needs, []string{"test-selection"}) || s.If != selectionVerdict(testselection.OutputFIPSPartitionsAny) {
 		fs.add(g.File, s.ID, "the FIPS shards run under %q after %v with fail-fast %q: not every selected shard runs", s.If, s.Needs, s.FailFast)
 	}
-	if !slices.Equal(u.Needs, []string{"plan"}) || !u.Runs(regexp.MustCompile(`\bmake test FIPS=1\n`)) {
-		fs.add(g.File, u.ID, "the FIPS unit job does not run make test FIPS=1 after the plan alone")
+	if !slices.Equal(u.Needs, []string{"test-selection"}) || !u.Runs(regexp.MustCompile(`\bmake test FIPS=1\n`)) {
+		fs.add(g.File, u.ID, "the FIPS unit job does not run make test FIPS=1 after the test selection alone")
 	}
 	var profiles []string
-	for _, sh := range plan.ParallelJobPartitionMatrix(cfg.catalog.Placement(), true, nil)["include"] {
+	for _, sh := range testselection.ParallelJobPartitionMatrix(cfg.catalog.Placement(), true, nil)["include"] {
 		if !slices.Contains(profiles, sh.CapabilityProfile) {
 			profiles = append(profiles, sh.CapabilityProfile)
 		}
@@ -1302,23 +1306,23 @@ func fipsFailClosed(w *Workflows, cfg *config) []Finding {
 	return fs
 }
 
-// fipsOnly holds fips-only to running, when the plan selects FIPS, after
+// fipsOnly holds fips-only to running, when the test selection selects FIPS, after
 // any result of the FIPS jobs, and failing unless each selected one left
 // its receipt.
 func fipsOnly(fs *findings, file string, only, u, s *Job) {
-	if want := afterAny(plan.OutputFIPS); only.If != want {
+	if want := afterAny(testselection.OutputFIPS); only.If != want {
 		fs.add(file, only.ID, "fips-only runs under %q, not %q: after failures and skips when FIPS is selected", only.If, want)
 	}
-	if got, want := slices.Sorted(slices.Values(only.Needs)), slices.Sorted(slices.Values([]string{"plan", u.ID, s.ID})); !slices.Equal(got, want) {
+	if got, want := slices.Sorted(slices.Values(only.Needs)), slices.Sorted(slices.Values([]string{"test-selection", u.ID, s.ID})); !slices.Equal(got, want) {
 		fs.add(file, only.ID, "fips-only needs %v, not %v", got, want)
 	}
 	if !slices.ContainsFunc(only.Steps, func(st Step) bool {
 		return st.Shell == "bash" && strings.Contains(st.Run, `infraweave-lab" fips-gate check`) &&
 			strings.Contains(st.Run, `--unit="$FIPS_UNIT" --everything="$EVERYTHING"`) && st.Env["FIPS_CHILDREN"] == "${{ toJSON(needs) }}" &&
-			st.Env["FIPS_MATRIX"] == "${{ needs.plan.outputs."+plan.OutputFIPSPartitions+" }}" &&
-			st.Env["FIPS_UNIT"] == "${{ needs.plan.outputs."+plan.OutputFIPS+" }}" && st.Env["EVERYTHING"] == "${{ needs.plan.outputs."+plan.OutputEverything+" }}"
+			st.Env["FIPS_MATRIX"] == "${{ needs.test-selection.outputs."+testselection.OutputFIPSPartitions+" }}" &&
+			st.Env["FIPS_UNIT"] == "${{ needs.test-selection.outputs."+testselection.OutputFIPS+" }}" && st.Env["EVERYTHING"] == "${{ needs.test-selection.outputs."+testselection.OutputEverything+" }}"
 	}) {
-		fs.add(file, only.ID, "fips-only does not check every selected FIPS job's receipt against the plan's FIPS matrix")
+		fs.add(file, only.ID, "fips-only does not check every selected FIPS job's receipt against the test selection's FIPS matrix")
 	}
 }
 
@@ -1351,9 +1355,9 @@ func recordsCollected(w *Workflows, cfg *config) []Finding {
 			fs.add(g.File, id, "the gate workflow has no %s job", id)
 			continue
 		}
-		needs := slices.Sorted(slices.Values(slices.DeleteFunc(slices.Clone(j.Needs), func(n string) bool { return n == "plan" })))
-		if !slices.Equal(needs, recorders) || !slices.Contains(j.Needs, "plan") {
-			fs.add(g.File, id, "%s needs %v, not plan and every job that records coverage %v", id, j.Needs, recorders)
+		needs := slices.Sorted(slices.Values(slices.DeleteFunc(slices.Clone(j.Needs), func(n string) bool { return n == "test-selection" })))
+		if !slices.Equal(needs, recorders) || !slices.Contains(j.Needs, "test-selection") {
+			fs.add(g.File, id, "%s needs %v, not test selection and every job that records coverage %v", id, j.Needs, recorders)
 		}
 	}
 	for _, wf := range w.Files {
@@ -1379,7 +1383,7 @@ func recordsCollected(w *Workflows, cfg *config) []Finding {
 			{"checks out the whole history its baseline's entries are checked against", func(s Step) bool {
 				return strings.HasPrefix(s.Uses, "actions/checkout@") && s.With["fetch-depth"] == "0"
 			}},
-			{"merges the run's coverage with the baseline main published beside the plan's maps", func(s Step) bool {
+			{"merges the run's coverage with the baseline main published beside the test selection's maps", func(s Step) bool {
 				return strings.Contains(s.Run, " baseline fetch ") && strings.Contains(s.Run, " baseline merge ") &&
 					strings.Contains(s.Run, `--commit "$GITHUB_SHA"`) && strings.Contains(s.Run, "--cover ")
 			}},
@@ -1476,7 +1480,7 @@ func (cfg *config) namesProfile(j *Job, name string) bool {
 			return true
 		}
 	}
-	if j.MatrixExpression() != fromPlan(plan.OutputCapabilityProfiles) {
+	if j.MatrixExpression() != fromSelection(testselection.OutputCapabilityProfiles) {
 		return false
 	}
 	gm := cfg.gateMatrix()
@@ -1573,10 +1577,10 @@ func missReport(w *Workflows, _ *config) []Finding {
 			fs.add(g.File, j.ID, "%s waits for the miss report, which reports and never decides", j.ID)
 		}
 	}
-	// The plan names the merge base the report's Go cache restore keys on.
+	// The test selection names the merge base the report's Go cache restore keys on.
 	want := gherkinJobs(g)
-	if got, need := slices.Sorted(slices.Values(m.Needs)), slices.Sorted(slices.Values(append(slices.Clone(want), "plan"))); !slices.Equal(got, need) {
-		fs.add(g.File, m.ID, "the miss report needs %v, not the plan and every gherkin feature scenario job %v", got, want)
+	if got, need := slices.Sorted(slices.Values(m.Needs)), slices.Sorted(slices.Values(append(slices.Clone(want), "test-selection"))); !slices.Equal(got, need) {
+		fs.add(g.File, m.ID, "the miss report needs %v, not the test selection and every gherkin feature scenario job %v", got, want)
 	}
 	for _, id := range want {
 		j := g.Job(id)
@@ -1603,7 +1607,7 @@ func missReport(w *Workflows, _ *config) []Finding {
 		"The rerun names no capability profile; no rerun.", `args+=(--parallel-job-partition "$partition")`,
 		`args=(run --hosting-environment "$hosting_environment" --capability-profile "$capability_profile"`,
 		"misses --results", "--base-results", "--label selector-miss --label area:testing --label bug",
-		"main is red, and no plan selected the feature for the change that broke it: fix the selector so that change selects it.",
+		"main is red, and no test selection selected the feature for the change that broke it: fix the selector so that change selects it.",
 	} {
 		if !m.Runs(regexp.MustCompile(regexp.QuoteMeta(want))) {
 			fs.add(g.File, m.ID, "the miss report lacks %s", want)
@@ -1778,7 +1782,7 @@ var makeDocsCheck = regexp.MustCompile(`\bmake docs-check\b`)
 // docsAlways holds the gate workflow to the docs check on every pull
 // request: a job that runs make docs-check on ubuntu-latest from the run's
 // start, with no needs and no condition, in a step that always runs, and
-// that the gate needs as a job the plan never skips. It is the floor of a
+// that the gate needs as a job the test selection never skips. It is the floor of a
 // documentation change's run.
 func docsAlways(w *Workflows, cfg *config) []Finding {
 	var fs findings
@@ -1798,9 +1802,9 @@ func docsAlways(w *Workflows, cfg *config) []Finding {
 	if slices.ContainsFunc(j.Steps, func(s Step) bool { return makeDocsCheck.MatchString(s.Run) && s.If != "" }) {
 		fs.add(g.File, j.ID, "%s runs make docs-check under a condition", j.ID)
 	}
-	k := slices.IndexFunc(cfg.gateJobs, func(gjob plan.GateJob) bool { return gjob.Job == j.ID })
+	k := slices.IndexFunc(cfg.gateJobs, func(gjob testselection.GateJob) bool { return gjob.Job == j.ID })
 	if k < 0 || cfg.gateJobs[k].Output != "" || !slices.Contains(gj.Needs, j.ID) {
-		fs.add(g.File, j.ID, "the gate does not need %s as a job the plan never skips", j.ID)
+		fs.add(g.File, j.ID, "the gate does not need %s as a job the test selection never skips", j.ID)
 	}
 	return fs
 }

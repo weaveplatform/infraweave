@@ -25,8 +25,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localtestcontainers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -188,41 +188,41 @@ func TestUnitRunSettingsComeFromTheFileAndEnvironment(t *testing.T) {
 	}
 }
 
-// --plan runs go-acceptance-packages whole, and product-feature-acceptance
-// whole when the plan names its parallel job partition, or any with no
-// --parallel-job-partition, with no feature list: the plan selects whole
-// parallel job partitions. A plan that selects everything runs it whole
+// --test-selection runs go-acceptance-packages whole, and product-feature-acceptance
+// whole when the test selection names its parallel job partition, or any with no
+// --parallel-job-partition, with no feature list: the test selection selects whole
+// parallel job partitions. A test selection that selects everything runs it whole
 // too, and one that names another parallel job partition runs nothing.
-func TestUnitRunWithAPlanRunsAWholeParallelJobPartition(t *testing.T) {
+func TestUnitRunWithASelectionRunsAWholeParallelJobPartition(t *testing.T) {
 	repo := repository(t)
 	file := func(body string) string {
-		p := filepath.Join(t.TempDir(), "plan.json")
+		p := filepath.Join(t.TempDir(), "test-selection.json")
 		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return p
 	}
-	schema := strconv.Itoa(plan.Schema)
+	schema := strconv.Itoa(testselection.Schema)
 	core := `{"name": "core", "reasons": ["changed test/acceptance/features/a.feature, which places a gherkin feature scenario here"]}`
 	runs := `{"name": "runs", "reasons": ["the shipped binary example.com/cmd/infraweave links example.com/internal/runs"]}`
 	partition := []string{"--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core"}
 	for name, tc := range map[string]struct {
-		plan, out string
-		args      []string
+		sel, out string
+		args     []string
 		// ran is whether go test ran; a run never receives a feature list.
 		ran bool
 	}{
-		"native":           {plan: `{"schema": ` + schema + `}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "go-acceptance-packages"}, ran: true},
-		"none selected":    {plan: `{"schema": ` + schema + `, "features": {"parallelJobPartitions": [], "reason": "no changed path is covered"}}`, args: partition, out: "local-machine/product-feature-acceptance: nothing selected: no changed path is covered\n"},
-		"another selected": {plan: `{"schema": ` + schema + `, "features": {"parallelJobPartitions": [` + runs + `]}}`, args: partition, out: "local-machine/product-feature-acceptance: nothing selected: the plan does not select parallel job partition core\n"},
-		"its own selected": {plan: `{"schema": ` + schema + `, "features": {"parallelJobPartitions": [` + runs + `, ` + core + `]}}`, args: partition, ran: true},
-		"any, none named":  {plan: `{"schema": ` + schema + `, "features": {"parallelJobPartitions": [` + runs + `]}}`, args: partition[:4], ran: true},
-		"none, none named": {plan: `{"schema": ` + schema + `, "features": {"parallelJobPartitions": []}}`, args: partition[:4], out: "local-machine/product-feature-acceptance: nothing selected: the plan selects no parallel job partition\n"},
-		"everything":       {plan: `{"schema": ` + schema + `, "everything": {"rule": "path", "detail": "changed go.mod"}}`, args: partition, ran: true},
+		"native":           {sel: `{"schema": ` + schema + `}`, args: []string{"--hosting-environment", "local-machine", "--capability-profile", "go-acceptance-packages"}, ran: true},
+		"none selected":    {sel: `{"schema": ` + schema + `, "features": {"parallelJobPartitions": [], "reason": "no changed path is covered"}}`, args: partition, out: "local-machine/product-feature-acceptance: nothing selected: no changed path is covered\n"},
+		"another selected": {sel: `{"schema": ` + schema + `, "features": {"parallelJobPartitions": [` + runs + `]}}`, args: partition, out: "local-machine/product-feature-acceptance: nothing selected: the test selection does not select parallel job partition core\n"},
+		"its own selected": {sel: `{"schema": ` + schema + `, "features": {"parallelJobPartitions": [` + runs + `, ` + core + `]}}`, args: partition, ran: true},
+		"any, none named":  {sel: `{"schema": ` + schema + `, "features": {"parallelJobPartitions": [` + runs + `]}}`, args: partition[:4], ran: true},
+		"none, none named": {sel: `{"schema": ` + schema + `, "features": {"parallelJobPartitions": []}}`, args: partition[:4], out: "local-machine/product-feature-acceptance: nothing selected: the test selection selects no parallel job partition\n"},
+		"everything":       {sel: `{"schema": ` + schema + `, "everything": {"rule": "path", "detail": "changed go.mod"}}`, args: partition, ran: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tl, f := labTools(t, repo)
-			args := append(append([]string{"run"}, tc.args...), "--plan", file(tc.plan), "--directory", filepath.Join(t.TempDir(), "run"))
+			args := append(append([]string{"run"}, tc.args...), "--test-selection", file(tc.sel), "--directory", filepath.Join(t.TempDir(), "run"))
 			out, errOut, code := runWith(t, tl, args...)
 			if code != 0 || tc.out != "" && out != tc.out {
 				t.Fatalf("%v: %d %q %s", args, code, out, errOut)
@@ -257,13 +257,13 @@ func TestUnitRunWithAPlanRunsAWholeParallelJobPartition(t *testing.T) {
 		"product-feature-acceptance",
 		"--parallel-job-partition",
 		"core",
-		"--plan",
+		"--test-selection",
 		file(`{"schema": `+schema+`}`),
 		"--features",
 		"features/a.feature",
 	); code != 1 ||
-		!strings.Contains(errOut, "--plan and --features") {
-		t.Errorf("--plan with --features: %d %s", code, errOut)
+		!strings.Contains(errOut, "--test-selection and --features") {
+		t.Errorf("--test-selection with --features: %d %s", code, errOut)
 	}
 	if _, errOut, code := runWith(
 		t,
@@ -273,18 +273,18 @@ func TestUnitRunWithAPlanRunsAWholeParallelJobPartition(t *testing.T) {
 		"local-machine",
 		"--capability-profile",
 		"go-acceptance-packages",
-		"--plan",
+		"--test-selection",
 		file("{"),
 	); code != 1 ||
-		!strings.Contains(errOut, "plan") {
-		t.Errorf("an unreadable plan: %d %s", code, errOut)
+		!strings.Contains(errOut, "test selection") {
+		t.Errorf("an unreadable sel: %d %s", code, errOut)
 	}
 }
 
 // A capability profile outside the parallel job partitions runs whole when
-// the plan lists it, whatever parallel job partitions the plan names, and
+// the test selection lists it, whatever parallel job partitions the test selection names, and
 // not at all otherwise.
-func TestUnitPlannedListsCapabilityProfilesOutsideTheParallelJobPartitions(t *testing.T) {
+func TestUnitSelectionnedListsCapabilityProfilesOutsideTheParallelJobPartitions(t *testing.T) {
 	cat, err := capabilityprofile.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -293,19 +293,19 @@ func TestUnitPlannedListsCapabilityProfilesOutsideTheParallelJobPartitions(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	listed := plan.Section{Entries: []plan.Entry{{Name: "local-machine/kubernetes-worker-execution"}}}
-	partitions := plan.FeaturesSection{ParallelJobPartitions: []plan.Entry{{Name: "core"}}}
+	listed := testselection.Section{Entries: []testselection.Entry{{Name: "local-machine/kubernetes-worker-execution"}}}
+	partitions := testselection.FeaturesSection{ParallelJobPartitions: []testselection.Entry{{Name: "core"}}}
 	for name, tc := range map[string]struct {
-		plan   plan.Plan
+		sel    testselection.Selection
 		reason string
 	}{
-		"unlisted":           {plan: plan.Plan{CapabilityProfiles: plan.Section{Entries: []plan.Entry{}, Reason: "no runner-local capability profile"}}, reason: "no runner-local capability profile"},
-		"another listed":     {plan: plan.Plan{CapabilityProfiles: plan.Section{Entries: []plan.Entry{{Name: "local-machine/policy-workflows"}}}}, reason: "the plan does not list capability profile local-machine/kubernetes-worker-execution"},
-		"unlisted, named":    {plan: plan.Plan{Features: partitions}, reason: "the plan does not list capability profile local-machine/kubernetes-worker-execution"},
-		"listed":             {plan: plan.Plan{CapabilityProfiles: listed}},
-		"listed with others": {plan: plan.Plan{CapabilityProfiles: listed, Features: partitions}},
+		"unlisted":           {sel: testselection.Selection{CapabilityProfiles: testselection.Section{Entries: []testselection.Entry{}, Reason: "no runner-local capability profile"}}, reason: "no runner-local capability profile"},
+		"another listed":     {sel: testselection.Selection{CapabilityProfiles: testselection.Section{Entries: []testselection.Entry{{Name: "local-machine/policy-workflows"}}}}, reason: "the test selection does not list capability profile local-machine/kubernetes-worker-execution"},
+		"unlisted, named":    {sel: testselection.Selection{Features: partitions}, reason: "the test selection does not list capability profile local-machine/kubernetes-worker-execution"},
+		"listed":             {sel: testselection.Selection{CapabilityProfiles: listed}},
+		"listed with others": {sel: testselection.Selection{CapabilityProfiles: listed, Features: partitions}},
 	} {
-		if reason := planned(&tc.plan, kubernetes, ""); reason != tc.reason {
+		if reason := unselectedReason(&tc.sel, kubernetes, ""); reason != tc.reason {
 			t.Errorf("%s: %q; want %q", name, reason, tc.reason)
 		}
 	}
@@ -780,7 +780,7 @@ func TestUnitVersionControlProviderMatrixIsTheRegistry(t *testing.T) {
 	out, errOut, code := run(t, "matrix", "version-control-providers", "--hosting-environment", "local-machine",
 		"--capability-profile", "vcs-provider-integration")
 	var m struct {
-		Include []plan.VersionControlProviderJob `json:"include"`
+		Include []testselection.VersionControlProviderJob `json:"include"`
 	}
 	if err := json.Unmarshal([]byte(out), &m); code != 0 || err != nil {
 		t.Fatalf("matrix version-control-providers (%d, %v): %s %s", code, err, out, errOut)

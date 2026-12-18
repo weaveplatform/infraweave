@@ -106,7 +106,7 @@ func TestUnitCheckWritesTheSummaryAndFailsForMissingWork(t *testing.T) {
 func TestUnitCheckOfAnEmptySelectionSaysSo(t *testing.T) {
 	env := childrenEnv(t, map[string]string{"fips-unit": "skipped", "fips-tests": "skipped"})
 	out, err := gate(t, t.TempDir(), env, "check", "--directory", t.TempDir(), "--matrix", `{"include":[]}`, "--unit=false", "--everything=false")
-	if err != nil || out != "Certified FIPS: the plan selects no FIPS shard\n" {
+	if err != nil || out != "Certified FIPS: the test selection selects no FIPS shard\n" {
 		t.Errorf("check = %q, %v", out, err)
 	}
 }

@@ -13,9 +13,9 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/changed"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/graph"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -27,7 +27,7 @@ const (
 var errFake = errors.New("fake failure")
 
 // world is what the fakes answer: the workflow's runs and their jobs, the
-// pass's artifacts, the changed paths, go list's output and the plan.
+// pass's artifacts, the changed paths, go list's output and the test selection.
 type world struct {
 	runs      string
 	jobs      map[int64]string
@@ -35,10 +35,10 @@ type world struct {
 	archive   []byte
 	changed   []string
 	goList    string
-	plan      *plan.Plan
+	sel       *testselection.Selection
 
-	ghErr, catErr, diffErr, goErr, planErr, artifactsErr, zipErr error
-	ghCalls                                                      []string
+	ghErr, catErr, diffErr, goErr, selectionErr, artifactsErr, zipErr error
+	ghCalls                                                           []string
 
 	// root, catalog, graph and reads are what a capability profile's
 	// inputs derive from.
@@ -79,11 +79,11 @@ func (w *world) tools() changed.Tools {
 		Go: func(_ context.Context, _ ...string) ([]byte, error) {
 			return []byte(w.goList), w.goErr
 		},
-		Plan: func(_ context.Context, base string) (*plan.Plan, error) {
+		Selection: func(_ context.Context, base string) (*testselection.Selection, error) {
 			if base != passCommit {
-				return nil, fmt.Errorf("plan from %s", base)
+				return nil, fmt.Errorf("test selection from %s", base)
 			}
-			return w.plan, w.planErr
+			return w.sel, w.selectionErr
 		},
 		Catalog:  func() (*capabilityprofile.Catalog, error) { return w.catalog, w.catalogErr },
 		Graph:    func(context.Context) (*graph.Graph, error) { return w.graph, w.graphErr },
@@ -106,7 +106,7 @@ func passing() *world {
 				{"name": "postgres-next (core)", "conclusion": "success"}, {"name": "postgres-next (native)", "conclusion": "success"},
 				{"name": "postgres-nextgen", "conclusion": "failure"}]}`,
 		},
-		plan: &plan.Plan{Features: plan.FeaturesSection{ParallelJobPartitions: []plan.Entry{
+		sel: &testselection.Selection{Features: testselection.FeaturesSection{ParallelJobPartitions: []testselection.Entry{
 			{Name: "core", Reasons: []string{"changed test/acceptance/features/core/a.feature, which places a gherkin feature scenario here"}},
 		}}},
 	}
@@ -190,11 +190,11 @@ func TestUnitEachCoveredChangeRuns(t *testing.T) {
 		"go.sum":          {[]string{"go.sum"}, nil, "changed go.sum"},
 		"parallel job partition": {
 			nil, func(s *changed.Settings, _ *world) { s.ParallelJobPartitions = []string{"core"} },
-			"the plan from its last pass selects parallel job partition core",
+			"the test selection from its last pass selects parallel job partition core",
 		},
 		"everything": {nil, func(s *changed.Settings, w *world) {
 			s.ParallelJobPartitions = []string{"runs"}
-			w.plan = &plan.Plan{Everything: &plan.Everything{Rule: plan.RulePath, Detail: "go.mod changed"}}
+			w.sel = &testselection.Selection{Everything: &testselection.Everything{Rule: testselection.RulePath, Detail: "go.mod changed"}}
 		}, "selects everything (path: go.mod changed)"},
 	} {
 		w := passing()
@@ -210,15 +210,15 @@ func TestUnitEachCoveredChangeRuns(t *testing.T) {
 	}
 }
 
-// A job of named parallel job partitions runs when the plan from its last
-// pass selects one of them, whatever that plan holds for the others, and
+// A job of named parallel job partitions runs when the test selection from its last
+// pass selects one of them, whatever that test selection holds for the others, and
 // skips when it selects none of them.
 func TestUnitPartitionsMatchASelectedParallelJobPartition(t *testing.T) {
 	for name, c := range map[string]struct {
 		partitions []string
 		want       []string
 	}{
-		"selected":     {[]string{"runs", "core"}, []string{"the plan from its last pass selects parallel job partition core"}},
+		"selected":     {[]string{"runs", "core"}, []string{"the test selection from its last pass selects parallel job partition core"}},
 		"not selected": {[]string{"runs", "terraform"}, nil},
 	} {
 		w := passing()
@@ -300,9 +300,9 @@ func TestUnitWhatCannotBeComparedRuns(t *testing.T) {
 		"diff fails":      {func(_ *changed.Settings, w *world) { w.diffErr = errFake }, "the diff from its last pass failed"},
 		"go list fails":   {func(_ *changed.Settings, w *world) { w.goErr = errFake }, "go list of ./internal/store/pg failed"},
 		"go list garbled": {func(_ *changed.Settings, w *world) { w.goList = "{" }, "printed what does not decode"},
-		"plan fails": {func(s *changed.Settings, w *world) {
-			s.Packages, s.ParallelJobPartitions, w.planErr = nil, []string{"runs"}, errFake
-		}, "the plan from its last pass failed"},
+		"test selection fails": {func(s *changed.Settings, w *world) {
+			s.Packages, s.ParallelJobPartitions, w.selectionErr = nil, []string{"runs"}, errFake
+		}, "the test selection from its last pass failed"},
 	} {
 		w := passing()
 		s := settings()

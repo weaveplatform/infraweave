@@ -26,7 +26,7 @@ type Settings struct {
 	Status  string `mapstructure:"status"`
 	Started string `mapstructure:"started"`
 	// Matrix is check's FIPS matrix as JSON; Unit and Everything are the
-	// plan's selection of unit packages and of everything.
+	// test selection's selection of unit packages and of everything.
 	Matrix     string `mapstructure:"matrix"`
 	Unit       bool   `mapstructure:"unit"`
 	Everything bool   `mapstructure:"everything"`
@@ -62,7 +62,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			"with record: its outcome, the source and run it tested, its seconds and, for a\n" +
 			"passing shard, its gherkin feature scenario census or the application's crypto\n" +
 			"mode. check reads every receipt the run's attempts uploaded and fails unless\n" +
-			"every shard the plan selects passed on the tested source.",
+			"every shard the test selection selects passed on the tested source.",
 		Example: "  infraweave-lab fips-gate record --shard core --status success \\\n" +
 			"    --started \"$RUNNER_TEMP/fips-started\" --directory \"$RUNNER_TEMP/validation\"\n" +
 			"  infraweave-lab fips-gate check --directory \"$RUNNER_TEMP/fips-results\" \\\n" +
@@ -120,7 +120,7 @@ func newRecord(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Comm
 func newCheck(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "check",
-		Short: "Fail unless every FIPS shard the plan selects passed on the tested source",
+		Short: "Fail unless every FIPS shard the test selection selects passed on the tested source",
 		Long: "check reads every result.json below --directory and the FIPS jobs' results from\n" +
 			"FIPS_CHILDREN, the needs context as JSON. It fails unless fips-unit and\n" +
 			"fips-tests succeeded when selected and were skipped otherwise, and every shard\n" +
@@ -143,7 +143,7 @@ func newCheck(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Comma
 			}
 			out := cmd.OutOrStdout()
 			if len(summary.Shards) == 0 {
-				_, err = fmt.Fprintln(out, "Certified FIPS: the plan selects no FIPS shard")
+				_, err = fmt.Fprintln(out, "Certified FIPS: the test selection selects no FIPS shard")
 				return err //nolint:wrapcheck // a write to standard output
 			}
 			if _, err := fmt.Fprintf(out, "Certified FIPS passed all %d required shards\n", len(summary.Shards)); err != nil {
@@ -161,19 +161,19 @@ func newCheck(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Comma
 		"Values: a directory; check writes summary.json into it.\n"+
 		"Default: none; it is required.\n"+
 		"When: always: where the fips-result-* artifacts were downloaded.")
-	cmd.Flags().String("matrix", "", "FIPS matrix the plan selected.\n"+
+	cmd.Flags().String("matrix", "", "FIPS matrix the test selection selected.\n"+
 		"Values: the JSON infraweave-lab matrix parallel-job-partitions --fips prints.\n"+
 		"Default: none; it is required.\n"+
 		"When: always.")
-	cmd.Flags().Bool("unit", true, "Whether the plan selected unit packages, so fips-unit ran.\n"+
+	cmd.Flags().Bool("unit", true, "Whether the test selection selected unit packages, so fips-unit ran.\n"+
 		"Values: true or false; give it as --unit=<value>.\n"+
 		"Default: true.\n"+
-		"When: on a pull request whose plan selects no unit package.")
-	cmd.Flags().Bool("everything", true, "Whether the plan selected everything, which needs unit and\n"+
+		"When: on a pull request whose test selection selects no unit package.")
+	cmd.Flags().Bool("everything", true, "Whether the test selection selected everything, which needs unit and\n"+
 		"go-acceptance-packages.\n"+
 		"Values: true or false; give it as --everything=<value>.\n"+
 		"Default: true.\n"+
-		"When: on a pull request whose plan selects less than everything.")
+		"When: on a pull request whose test selection selects less than everything.")
 	return cmd
 }
 

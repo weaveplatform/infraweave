@@ -34,7 +34,7 @@ result and its coverage profile. A change to a Go file reruns every
 package whose test binary links it; a change to a file a test read reruns
 that package. Build-tagged and OS-suffixed files count as their package.
 The three systems run the same packages, `./...`, each on its own cache,
-when the plan's Go tests mode is `all`. In mode `packages` no Go code
+when the test selection's Go tests mode is `all`. In mode `packages` no Go code
 changed, so every other package would replay: only the listed packages
 run, on ubuntu, and the job vets nothing, packs no cache and uploads no
 coverage. The repository-wide `TestUnitRepository…` tests of
@@ -95,7 +95,7 @@ make test PACKAGES='./internal/x ./pkg/y'   # these packages only
 
 No `infraweave-lab run` command runs it: `go-unit-tests` is no capability
 profile file. In CI, `go-unit-tests · os=<system>` (on `ubuntu-latest`,
-`macos-latest` and `windows-latest`) calls `make test` with the plan's
+`macos-latest` and `windows-latest`) calls `make test` with the test selection's
 `go-tests-packages`: every package on the three systems when Go code
 changed, and the packages that read a changed file on `ubuntu-latest`
 alone when nothing else did. `go-unit-tests · fips=true` calls
@@ -157,7 +157,7 @@ it read, `infraweave-lab maps reads` joins the jobs into `reads.json`,
 and main publishes it as the read map. Without the variable the helper
 only reads.
 
-The read map is `reads.json`, strict JSON that the plan refuses, and so
+The read map is `reads.json`, strict JSON that the test selection refuses, and so
 runs everything, when its `schema` differs or a key is unknown:
 
 ```json
@@ -192,7 +192,7 @@ each parallel job partition by its ID
 (`local-machine/product-feature-acceptance/<parallel job partition>`), and
 each other capability profile job that runs the features' test binary by
 its capability profile's ID. `files` and `dirs` are their union, a
-directory under another walked one left out, and the plan reads the
+directory under another walked one left out, and the test selection reads the
 union alone; a map whose union differs from its sources is refused. Each
 job uploads its recording as `reads-<name>`, the name of its `cover-`
 artifact with `reads-` for `cover-`, and the `maps` job downloads each
@@ -204,7 +204,7 @@ tests or its job did not run, keeps `main`'s entry; a package the tree no
 longer tests drops out.
 
 Go's cache already reruns a package when a file its tests read changes,
-so the plan reads the read map only for the acceptance test binary: a
+so the test selection reads the read map only for the acceptance test binary: a
 file it read selects every parallel job partition.
 
 ## Evidence
@@ -233,7 +233,7 @@ Free GitHub-hosted runners. No approval.
 ## Owning tickets
 
 - SELECTION-02 ([#1193](https://github.com/weaveplatform/infraweave/issues/1193)):
-  the plan diffs a pull request from its merge base only.
+  the test selection diffs a pull request from its merge base only.
 - SELECTION-03a ([#1227](https://github.com/weaveplatform/infraweave/issues/1227)):
   the read map keeps every test binary's recorded reads.
 - SELECTION-04 ([#1238](https://github.com/weaveplatform/infraweave/issues/1238)):

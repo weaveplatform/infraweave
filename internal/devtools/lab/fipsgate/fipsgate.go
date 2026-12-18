@@ -107,7 +107,7 @@ type Matrix struct {
 }
 
 // Catalogue returns the shards a run must pass: the matrix's, and unit
-// when the plan selected unit packages. A pull request's plan may select
+// when the test selection selected unit packages. A pull request's test selection may select
 // no unit package, no Go acceptance package and no parallel job partition;
 // a run that selects everything needs unit and go-acceptance-packages. It
 // refuses a matrix that lists a shard twice, lists unit, or gives a shard

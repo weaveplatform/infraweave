@@ -12,9 +12,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/graph"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/repo"
 )
 
 // DefaultMaxAge is how much older than the head commit the newest read map

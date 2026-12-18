@@ -30,7 +30,7 @@
 // An entry recorded at an older commit holds the blocks of each file
 // changed since at the file's old line ranges. Expand writes a baseline as
 // one text profile for make cover without them: a parallel job partition
-// the plan skipped covers nothing in a changed package, so they are uncovered statements
+// the test selection skipped covers nothing in a changed package, so they are uncovered statements
 // the tree no longer has. Fetch downloads the baseline of a commit's
 // record: the coverage-baseline-<commit> artifact main published beside
 // the selection maps, or the landed pull request's run's of the same tree,
@@ -59,6 +59,6 @@
 // # Dependencies
 //
 // cobra for the command; go tool covdata through internal/devtools/lab's
-// command runner; git through the caller's Changed; gh through the plan's
+// command runner; git through the caller's Changed; gh through the test selection's
 // maps package, which finds the record.
 package baseline

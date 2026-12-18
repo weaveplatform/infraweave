@@ -146,7 +146,7 @@ func TestUnitBuildConfirmsAMissWithoutAMap(t *testing.T) {
 		"5 features failed; 2 failed the same way on the base " + base + " too, each a confirmed miss: main is red.",
 		"| `features/x.feature` | local-machine/product-feature-acceptance | results-local-machine-product-feature-acceptance-core | **failed: a confirmed miss** |",
 		"| `features/o.feature` | unknown | results-orphan | not rerun |",
-		"`features/x.feature` fails on the base " + base + " too, so main is red, and no plan selected it for the change that broke it: " +
+		"`features/x.feature` fails on the base " + base + " too, so main is red, and no test selection selected it for the change that broke it: " +
 			"fix the selector so that change selects it.",
 	} {
 		if !strings.Contains(md.String(), want) {

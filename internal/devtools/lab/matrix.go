@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -16,9 +16,9 @@ import (
 // of infraweave-lab's configuration. The hosting environment and the
 // capability profile are run's selector settings.
 type MatrixSettings struct {
-	// Plan is a plan file whose selection the matrix keeps; empty keeps
+	// Selection is a test selection file whose selection the matrix keeps; empty keeps
 	// every job.
-	Plan string `mapstructure:"plan"`
+	TestSelection string `mapstructure:"test-selection"`
 	// Cadence is the run trigger cadence capability-profiles lists.
 	Cadence string `mapstructure:"cadence"`
 	// Names prints one name per line in place of the JSON matrix.
@@ -38,8 +38,8 @@ func newMatrix() *cobra.Command {
 			"capability profiles, parallel job partitions and version control providers\n" +
 			"that a workflow runs comes from one of its subcommands. matrix alone fails,\n" +
 			"naming them.",
-		Example: "  infraweave-lab matrix parallel-job-partitions --plan plan.json\n" +
-			"  infraweave-lab matrix capability-profiles --plan plan.json\n" +
+		Example: "  infraweave-lab matrix parallel-job-partitions --test-selection test-selection.json\n" +
+			"  infraweave-lab matrix capability-profiles --test-selection test-selection.json\n" +
 			"  infraweave-lab matrix version-control-providers --hosting-environment local-machine \\\n" +
 			"    --capability-profile vcs-provider-integration",
 		Args: cobra.NoArgs,
@@ -51,14 +51,14 @@ func newMatrix() *cobra.Command {
 	return cmd
 }
 
-// matrixPlan reads the plan file the settings name, or returns nil.
-func matrixPlan(cfg *Config) (*plan.Plan, error) {
-	if cfg.Matrix.Plan == "" {
-		return nil, nil //nolint:nilnil // no plan keeps every job
+// matrixSelection reads the test selection file the settings name, or returns nil.
+func matrixSelection(cfg *Config) (*testselection.Selection, error) {
+	if cfg.Matrix.TestSelection == "" {
+		return nil, nil //nolint:nilnil // no test selection keeps every job
 	}
-	pl, err := plan.Read(cfg.Matrix.Plan)
+	pl, err := testselection.Read(cfg.Matrix.TestSelection)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // plan.Read names the file
+		return nil, err //nolint:wrapcheck // testselection.Read names the file
 	}
 	return pl, nil
 }
@@ -85,7 +85,7 @@ func printNames(w io.Writer, names []string) error {
 
 // matrixFlags adds the matrix settings names to cmd, each with usage.
 func matrixFlags(cmd *cobra.Command, usage map[string]string) {
-	for _, name := range []string{"plan", "cadence", "names"} {
+	for _, name := range []string{"test-selection", "cadence", "names"} {
 		u, ok := usage[name]
 		if !ok {
 			continue
@@ -99,8 +99,8 @@ func matrixFlags(cmd *cobra.Command, usage map[string]string) {
 	}
 }
 
-const planUsage = "Plan file whose selection the matrix keeps.\n" +
-	"Values: the JSON file infraweave-lab plan printed.\n" +
+const selectionUsage = "Test selection file that the matrix keeps.\n" +
+	"Values: the JSON file infraweave-lab select-tests printed.\n" +
 	"Default: none; every job is kept.\n" +
 	"When: in a pull request's CI, to start only the jobs its change selects."
 
@@ -112,28 +112,28 @@ func newParallelJobPartitionMatrix() *cobra.Command {
 			"parallel job partitions: every pull request parallel job partition of\n" +
 			"test/lab/hosting-environments/gherkin-placement.yaml in placement order, each with a 75-minute job\n" +
 			"budget. --fips prints the certified FIPS jobs' matrix, which puts the\n" +
-			"go-acceptance-packages shard first. --plan keeps only what a plan selects: each\n" +
-			"parallel job partition the plan names, which its shard runs whole; under --fips, nothing unless the plan\n" +
+			"go-acceptance-packages shard first. --test-selection keeps only what a test selection selects: each\n" +
+			"parallel job partition the test selection names, which its shard runs whole; under --fips, nothing unless the test selection\n" +
 			"selects FIPS, and then the go-acceptance-packages shard, which runs on Go's test cache, beside\n" +
-			"those parallel job partitions. A plan that selects everything keeps every shard, and one that\n" +
+			"those parallel job partitions. A test selection that selects everything keeps every shard, and one that\n" +
 			"selects nothing prints {\"include\":[]}. --names prints each parallel job partition's\n" +
 			"name on a line of its own instead. It reads the embedded capability\n" +
-			"profile files and the plan alone, and writes nothing.",
+			"profile files and the test selection alone, and writes nothing.",
 		Example: "  infraweave-lab matrix parallel-job-partitions\n" +
 			"  infraweave-lab matrix parallel-job-partitions --fips\n\n" +
-			"  # make accept: the parallel job partitions a plan selects, one per line\n" +
-			"  infraweave-lab plan > plan.json && infraweave-lab matrix parallel-job-partitions --names --plan plan.json",
+			"  # make accept: the parallel job partitions a test selection selects, one per line\n" +
+			"  infraweave-lab select-tests > test-selection.json && infraweave-lab matrix parallel-job-partitions --names --test-selection test-selection.json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, cfg, err := catalog(cmd)
 			if err != nil {
 				return err
 			}
-			pl, err := matrixPlan(cfg)
+			pl, err := matrixSelection(cfg)
 			if err != nil {
 				return err
 			}
-			m := plan.ParallelJobPartitionMatrix(c.Placement(), cfg.FIPS, pl)
+			m := testselection.ParallelJobPartitionMatrix(c.Placement(), cfg.FIPS, pl)
 			if !cfg.Matrix.Names {
 				return printMatrix(cmd.OutOrStdout(), m)
 			}
@@ -154,7 +154,7 @@ func newParallelJobPartitionMatrix() *cobra.Command {
 		"When: where a workflow builds the FIPS jobs; it is the fips setting, so\n"+
 		"INFRAWEAVE_LAB_FIPS or fips in --config sets it too.")
 	matrixFlags(cmd, map[string]string{
-		"plan": planUsage,
+		"test-selection": selectionUsage,
 		"names": "Print one parallel job partition name per line in place of the JSON matrix.\n" +
 			"Values: true or false.\n" +
 			"Default: false: the JSON matrix.\n" +
@@ -173,13 +173,13 @@ func newCapabilityProfileMatrix() *cobra.Command {
 			"budget in minutes, the file's ttlMinutes bound or 30. Of cadence pull-request,\n" +
 			"the default, it lists the quality gate's matrix: each capability profile of\n" +
 			"gherkin feature scenarios outside the parallel job partitions whose target is a\n" +
-			"process, and --plan keeps those the plan's capability profile section names.\n" +
+			"process, and --test-selection keeps those the test selection's capability profile section names.\n" +
 			"Of any other cadence it lists every capability profile of that cadence, and\n" +
-			"refuses --plan, which selects pull request runs alone. --hosting-environment\n" +
+			"refuses --test-selection, which selects pull request runs alone. --hosting-environment\n" +
 			"keeps one hosting environment's, and --names prints each capability profile's\n" +
 			"name on a line of its own instead. It reads the embedded capability profile\n" +
-			"files and the plan alone, and writes nothing.",
-		Example: "  infraweave-lab matrix capability-profiles --plan plan.json\n" +
+			"files and the test selection alone, and writes nothing.",
+		Example: "  infraweave-lab matrix capability-profiles --test-selection test-selection.json\n" +
 			"  infraweave-lab matrix capability-profiles --cadence weekly-if-changed --hosting-environment aws --names",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -187,15 +187,15 @@ func newCapabilityProfileMatrix() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			pl, err := matrixPlan(cfg)
+			pl, err := matrixSelection(cfg)
 			if err != nil {
 				return err
 			}
-			m, err := plan.CapabilityProfileMatrix(c, plan.CapabilityProfileFilter{
+			m, err := testselection.CapabilityProfileMatrix(c, testselection.CapabilityProfileFilter{
 				Cadence: capabilityprofile.Cadence(cfg.Matrix.Cadence), HostingEnvironment: cfg.Run.HostingEnvironment,
 			}, pl)
 			if err != nil {
-				return err //nolint:wrapcheck // plan.ErrMatrix names the refusal
+				return err //nolint:wrapcheck // testselection.ErrMatrix names the refusal
 			}
 			if !cfg.Matrix.Names {
 				return printMatrix(cmd.OutOrStdout(), m)
@@ -212,7 +212,7 @@ func newCapabilityProfileMatrix() *cobra.Command {
 		cadences = append(cadences, string(c))
 	}
 	matrixFlags(cmd, map[string]string{
-		"plan": planUsage,
+		"test-selection": selectionUsage,
 		"cadence": "Run trigger cadence whose capability profiles the matrix lists.\n" +
 			"Values: " + strings.Join(cadences, ", ") + ".\n" +
 			"Default: pull-request: the quality gate's matrix.\n" +
@@ -249,9 +249,9 @@ func newVersionControlProviderMatrix() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			m, err := plan.VersionControlProviderMatrix(d, VersionControlProviders())
+			m, err := testselection.VersionControlProviderMatrix(d, VersionControlProviders())
 			if err != nil {
-				return err //nolint:wrapcheck // plan.ErrMatrix names the refusal
+				return err //nolint:wrapcheck // testselection.ErrMatrix names the refusal
 			}
 			return printMatrix(cmd.OutOrStdout(), m)
 		},

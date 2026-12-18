@@ -18,7 +18,7 @@
 // to HEAD and names each changed input with the rule that derived it. A
 // job without a capability profile lists its inputs by hand: path
 // patterns, package patterns whose main-module dependencies and tests
-// count, parallel job partitions a plan from the pass selects, and an
+// count, parallel job partitions a test selection from the pass selects, and an
 // inputs file that differs from the one the pass uploaded as
 // inputs-<job>.
 //
@@ -39,7 +39,7 @@
 //
 // It runs gh api against the repository's workflow runs, jobs, artifacts,
 // commit statuses and recorded reads, git cat-file and git diff in the repository, go
-// list, and the plan from the pass's commit, all through the Tools it is
+// list, and the test selection from the pass's commit, all through the Tools it is
 // given; reads the embedded catalogue, the checkout's feature files and
 // Terraform roots, and the --inputs file; prints to standard output; and
 // appends to the --output file. It changes nothing else.
@@ -47,7 +47,7 @@
 // # Dependencies
 //
 // cobra for the command, whose settings infraweave-lab loads;
-// internal/devtools/lab's plan, for the plan's format, the feature files
+// internal/devtools/lab's sel, for the test selection's format, the feature files
 // and the shipped binaries; its import graph and recorded reads; the
 // capability profile catalogue; and hcl for the Terraform module sources.
 package changed

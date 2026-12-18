@@ -33,14 +33,14 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/mtimes"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/graph"
-	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/plan/maps"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan/repo"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/readmap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/reap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/reap/githubsources"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/status"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/graph"
+	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/repo"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -56,10 +56,10 @@ const EnvPrefix = "INFRAWEAVE_LAB"
 type Config struct {
 	// FIPS selects the certified FIPS form of what a command prints or runs.
 	FIPS bool `mapstructure:"fips"`
-	// Plan holds plan's settings: INFRAWEAVE_LAB_PLAN_BASE sets plan.base.
-	Plan plan.Settings `mapstructure:"plan"`
-	// Matrix holds matrix's settings: INFRAWEAVE_LAB_MATRIX_PLAN sets
-	// matrix.plan.
+	// Selection holds select-tests's settings: INFRAWEAVE_LAB_SELECT_TESTS_BASE sets select-tests.base.
+	Selection testselection.Settings `mapstructure:"select-tests"`
+	// Matrix holds matrix's settings: INFRAWEAVE_LAB_MATRIX_TEST_SELECTION sets
+	// matrix.test-selection.
 	Matrix MatrixSettings `mapstructure:"matrix"`
 	// Run holds the settings of run, up, down and verify:
 	// INFRAWEAVE_LAB_RUN_TAGS sets run.tags, INFRAWEAVE_LAB_RUN_ROOT
@@ -151,13 +151,13 @@ func NewRoot() *cobra.Command { return newRoot(defaultTools()) }
 func newRoot(t tools) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "infraweave-lab",
-		Short: "Plan, run and provision the capability profiles and prepare their fixtures",
+		Short: "Selection, run and provision the capability profiles and prepare their fixtures",
 		Long: "infraweave-lab is the entry point to the acceptance runs, locally and in CI. It\n" +
 			"reads the capability profile files of test/lab/hosting-environments, the\n" +
 			"definitions the acceptance harness places gherkin feature scenarios by, and:\n\n" +
 			"  - lists the capability profiles and prints the CI matrix built from them\n" +
 			"    (capability-profile, matrix);\n" +
-			"  - prints what a change selects, and why (plan);\n" +
+			"  - prints what a change selects, and why (select-tests);\n" +
 			"  - runs the unit tests one package at a time on Go's test cache (unit);\n" +
 			"  - runs a capability profile on its platform (run), or provisions, checks and removes a\n" +
 			"    platform's deployment on its own (up, verify, down), and prints a running\n" +
@@ -187,7 +187,7 @@ func newRoot(t tools) *cobra.Command {
 			"The model, every setting and when to use each command are in\n" +
 			"docs/testing/infraweave-lab.md.",
 		Example: "  # What does my change select, and why?\n" +
-			"  infraweave-lab plan --format text\n\n" +
+			"  infraweave-lab select-tests --format text\n\n" +
 			"  # Run the core parallel job partition; make accept PARALLEL_JOB_PARTITION=core does the same\n" +
 			"  infraweave-lab run --hosting-environment local-machine --capability-profile product-feature-acceptance \\\n" +
 			"    --parallel-job-partition core\n\n" +
@@ -202,7 +202,7 @@ func newRoot(t tools) *cobra.Command {
 		SilenceErrors: true,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections plan, matrix, unit,\n"+
+	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections sel, matrix, unit,\n"+
 		"run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed,\n"+
 		"baseline, gocache, issue, status and reap, whose keys are their commands' flag names;\n"+
 		"run, up, down, verify and preflight read run, and preflight's repeated\n"+
@@ -211,13 +211,13 @@ func newRoot(t tools) *cobra.Command {
 		"Default: none; the settings come from flags and INFRAWEAVE_LAB_* variables alone.\n"+
 		"When: to keep settings across commands, such as run.root and run.terraform for\n"+
 		"up, verify and down; a flag or variable overrides the file.")
-	root.AddCommand(newCapabilityProfile(), newMatrix(), plan.NewCommand(func(cmd *cobra.Command) (plan.Settings, error) {
+	root.AddCommand(newCapabilityProfile(), newMatrix(), testselection.NewCommand(func(cmd *cobra.Command) (testselection.Settings, error) {
 		c, err := load(cmd)
 		if err != nil {
-			return plan.Settings{}, err
+			return testselection.Settings{}, err
 		}
-		return c.Plan, nil
-	}, plan.Default()),
+		return c.Selection, nil
+	}, testselection.Default()),
 		newUnit(t), newRun(t), newUp(t), newDown(t), newVerify(t), newControls(t), newProgress(), newPreflight(t),
 		tunnel.NewCommand(section(func(c *Config) tunnel.Settings { return c.Tunnel }), tunnel.Pinned),
 		app.NewCommand(section(func(c *Config) app.Settings { return c.App }), os.Getenv, githubapp.NewAppHooks),
@@ -324,13 +324,13 @@ func newBaseline(t tools) *cobra.Command {
 
 // newChanged returns changed, which runs gh, git and go list in the
 // repository holding the working directory, each query within gitBound,
-// and plans from the last pass's commit to HEAD, the plan finding the
+// and selects from the last pass's commit to HEAD, the test selection finding the
 // repository itself; GITHUB_RUN_ID names the deciding run. A capability
 // profile's inputs come from the embedded catalogue, the checkout's import
 // graph and feature files, and the recorded reads of the newest
 // first-parent commit of HEAD that has a record.
 func newChanged(t tools) *cobra.Command {
-	pl := plan.Default()
+	pl := testselection.Default()
 	if t.dir != "" {
 		pl.Dir = t.dir
 	}
@@ -350,8 +350,8 @@ func newChanged(t tools) *cobra.Command {
 		Go: func(ctx context.Context, args ...string) ([]byte, error) {
 			return query(ctx, t.goTool, args, append(t.environ(), "GOWORK=off"))
 		},
-		Plan: func(ctx context.Context, base string) (*plan.Plan, error) {
-			return pl.Plan(ctx, plan.Settings{Base: base, Head: "HEAD"}) //nolint:wrapcheck // plan names the failure
+		Selection: func(ctx context.Context, base string) (*testselection.Selection, error) {
+			return pl.Selection(ctx, testselection.Settings{Base: base, Head: "HEAD"}) //nolint:wrapcheck // test selection names the failure
 		},
 		Catalog:  capabilityprofile.Load,
 		Checkout: root,
@@ -431,10 +431,10 @@ func section[S any](pick func(*Config) S) func(*cobra.Command) (S, error) {
 var ErrConfig = errors.New("config")
 
 // load reads the settings of cmd. Only setting flags bind: --config,
-// --help, --version, plan's --explain, progress's --once and bootstrap's
+// --help, --version, test selection's --explain, progress's --once and bootstrap's
 // --check are not settings, and UnmarshalExact would reject them as
-// unknown keys. A flag annotated with plan.SettingKey binds the key it
-// names, so plan's --base is plan.base and run's --tags run.tags, and a
+// unknown keys. A flag annotated with testselection.SettingKey binds the key it
+// names, so select-tests's --base is select-tests.base and run's --tags run.tags, and a
 // flag of a command under one of sections binds the key below that
 // section.
 func load(cmd *cobra.Command) (*Config, error) {
@@ -448,7 +448,7 @@ func load(cmd *cobra.Command) (*Config, error) {
 	}
 	cmd.Flags().VisitAll(func(fl *pflag.Flag) {
 		key := prefix + fl.Name
-		if keys := fl.Annotations[plan.SettingKey]; len(keys) == 1 {
+		if keys := fl.Annotations[testselection.SettingKey]; len(keys) == 1 {
 			key = keys[0]
 		} else if fl.Name == "config" || fl.Name == "help" || fl.Name == "version" || fl.Name == "explain" || fl.Name == "once" || fl.Name == "check" {
 			return
@@ -492,7 +492,7 @@ func newMaps() *cobra.Command {
 
 // mapsRepository reads, through checker, the repository holding its
 // directory: the tested packages, the read map of a commit or its newest
-// first parent that has one, as plan finds it, and the pull-request run
+// first parent that has one, as test selection finds it, and the pull-request run
 // that tested a commit's tree.
 func mapsRepository(checker drift.Checker) readmap.Repository {
 	open := func(ctx context.Context) (*repo.Repo, error) {

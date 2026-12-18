@@ -28,7 +28,7 @@ file yet.
 
 | Run trigger cadence | What runs |
 |---|---|
-| `pull-request` | every package on Go's cache from `main`, which skips the packages whose inputs are unchanged, when the plan's `go-acceptance` is true: the Go tests run every package, or a package that read a changed file has `TestAcc` tests; the FIPS job when the plan selects FIPS |
+| `pull-request` | every package on Go's cache from `main`, which skips the packages whose inputs are unchanged, when the test selection's `go-acceptance` is true: the Go tests run every package, or a package that read a changed file has `TestAcc` tests; the FIPS job when the test selection selects FIPS |
 | `main-publish` | nothing |
 | `nightly-if-changed` | postgres=next (`nightly.yml`), when the store packages or the next major's image changed |
 
@@ -38,8 +38,8 @@ package with only the flags the cache accepts and a coverage profile, and
 Go skips each package whose test binary, files read and environment are
 unchanged. A cached package's result and coverage are replayed. A test
 that builds and runs `infraweave` stats every file the build reads, so a
-change to the application runs it again. The plan decides only whether
-the job starts: it and the unit jobs run together, when the plan selects
+change to the application runs it again. The test selection decides only whether
+the job starts: it and the unit jobs run together, when the test selection selects
 the Go tests, or not at all.
 
 ## Provisioned test infrastructure and prerequisites

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/plan"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
 )
 
 // Each test below breaks the valid fixture the way a workflow edit could
@@ -17,46 +17,46 @@ func TestUnitCheckCapabilityProfilesRun(t *testing.T) {
 	holds(t, RuleCapabilityProfilesRun, []breakage{
 		{"gate.yml", `--capability-profile "$CAPABILITY_PROFILE" --fips --directory lab`, `--capability-profile "$CAPABILITY_PROFILE" --directory lab`},
 		{"gate.yml", "          INFRAWEAVE_ACCEPT_REQUIRE_DOCKER: '1'\n          PARTITION", "          PARTITION"},
-		{"gate.yml", "    if: needs.plan.outputs.go-acceptance == 'true'", "    if: needs.plan.outputs.go-tests == 'true'"},
+		{"gate.yml", "    if: needs.test-selection.outputs.go-acceptance == 'true'", "    if: needs.test-selection.outputs.go-tests == 'true'"},
 	},
 		"no job runs local-machine/matrixed as the capability-profiles matrix, under --fips",
 		"the run of local-machine/product-feature-acceptance does not require Docker",
-		"no job runs local-machine/go-acceptance-packages as a job under the plan's go-acceptance verdict")
+		"no job runs local-machine/go-acceptance-packages as a job under the test selection's go-acceptance verdict")
 }
 
 func TestUnitCheckNoLiteralCatalogue(t *testing.T) {
 	holds(t, RuleNoLiteralCatalogue, []breakage{
-		{"gate.yml", "matrix: ${{ fromJSON(needs.plan.outputs.parallel-job-partitions) }}", "matrix:\n        parallelJobPartition: [core, runs]"},
+		{"gate.yml", "matrix: ${{ fromJSON(needs.test-selection.outputs.parallel-job-partitions) }}", "matrix:\n        parallelJobPartition: [core, runs]"},
 	}, "the matrix lists parallel job partition core by hand", "parallel job partition runs by hand")
 }
 
 func TestUnitCheckOutputsDeclared(t *testing.T) {
 	holds(t, RuleOutputsDeclared, []breakage{
-		{"gate.yml", "      skippable: ${{ steps.plan.outputs.skippable }}\n", ""},
-	}, "not the plan's", "the jobs read plan outputs")
+		{"gate.yml", "      skippable: ${{ steps.test-selection.outputs.skippable }}\n", ""},
+	}, "not the test selection's", "the jobs read test selection outputs")
 }
 
 func TestUnitCheckGateNeeds(t *testing.T) {
 	holds(t, RuleGateNeeds, []breakage{
 		{"gate.yml", "parity, coverage, maps]\n    runs-on", "parity, coverage]\n    runs-on"},
-	}, "not the plan's gate jobs", "the gate passes without maps")
+	}, "not the test selection's gate jobs", "the gate passes without maps")
 }
 
-func TestUnitCheckPlanGated(t *testing.T) {
-	holds(t, RulePlanGated, []breakage{
-		{"gate.yml", "if: needs.plan.outputs.deployed-server-journeys == 'true'", "if: needs.plan.outputs.go-tests == 'true'"},
-		{"gate.yml", "    if: ${{ needs.plan.outputs.records-coverage == 'true' && !cancelled()", "    if: ${{ always()"},
+func TestUnitCheckSelectionGated(t *testing.T) {
+	holds(t, RuleSelectionGated, []breakage{
+		{"gate.yml", "if: needs.test-selection.outputs.deployed-server-journeys == 'true'", "if: needs.test-selection.outputs.go-tests == 'true'"},
+		{"gate.yml", "    if: ${{ needs.test-selection.outputs.records-coverage == 'true' && !cancelled()", "    if: ${{ always()"},
 		{
 			"gate.yml",
-			"    if: ${{ needs.plan.outputs.records-reads == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/download-artifact@v8\n        with:\n          pattern: reads-*",
+			"    if: ${{ needs.test-selection.outputs.records-reads == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/download-artifact@v8\n        with:\n          pattern: reads-*",
 			"    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/download-artifact@v8\n        with:\n          pattern: reads-*",
 		},
-		{"gate.yml", "    if: ${{ !cancelled() && needs.plan.outputs.records-reads == 'true' }}", "    if: ${{ !cancelled() }}"},
+		{"gate.yml", "    if: ${{ !cancelled() && needs.test-selection.outputs.records-reads == 'true' }}", "    if: ${{ !cancelled() }}"},
 	},
-		"deployed-server-journeys runs under \"needs.plan.outputs.go-tests == 'true'\"",
+		"deployed-server-journeys runs under \"needs.test-selection.outputs.go-tests == 'true'\"",
 		`coverage runs under "${{ always() && !contains(needs.*.result, 'failure') }}"`,
 		`maps runs under "${{ !cancelled() && !contains(needs.*.result, 'failure') }}" after`,
-		`timings runs under "${{ !cancelled() }}", not "${{ !cancelled() && needs.plan.outputs.records-reads == 'true' }}"`)
+		`timings runs under "${{ !cancelled() }}", not "${{ !cancelled() && needs.test-selection.outputs.records-reads == 'true' }}"`)
 }
 
 func TestUnitCheckOneGatingRun(t *testing.T) {
@@ -76,13 +76,13 @@ func TestUnitCheckGoCache(t *testing.T) {
 	holds(t, RuleGoCache, []breakage{
 		{
 			"gate.yml",
-			"cache: false\n      - uses: ./.github/actions/go-cache\n        with:\n          commit: ${{ needs.plan.outputs.merge-base }}\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: go build",
-			"cache: true\n      - uses: ./.github/actions/go-cache\n        with:\n          commit: ${{ needs.plan.outputs.merge-base }}\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: go build",
+			"cache: false\n      - uses: ./.github/actions/go-cache\n        with:\n          commit: ${{ needs.test-selection.outputs.merge-base }}\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: go build",
+			"cache: true\n      - uses: ./.github/actions/go-cache\n        with:\n          commit: ${{ needs.test-selection.outputs.merge-base }}\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: go build",
 		},
 		{
 			"gate.yml",
-			"      - uses: ./.github/actions/go-cache\n        with:\n          kind: fips\n          commit: ${{ needs.plan.outputs.merge-base }}\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: '\"$RUNNER_TEMP/bin/infraweave-lab\" mtimes'\n      - id: suite\n        run: |\n          make test FIPS=1",
-			"      - uses: ./.github/actions/go-cache\n        with:\n          commit: ${{ needs.plan.outputs.merge-base }}\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: '\"$RUNNER_TEMP/bin/infraweave-lab\" mtimes'\n      - id: suite\n        run: |\n          make test FIPS=1",
+			"      - uses: ./.github/actions/go-cache\n        with:\n          kind: fips\n          commit: ${{ needs.test-selection.outputs.merge-base }}\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: '\"$RUNNER_TEMP/bin/infraweave-lab\" mtimes'\n      - id: suite\n        run: |\n          make test FIPS=1",
+			"      - uses: ./.github/actions/go-cache\n        with:\n          commit: ${{ needs.test-selection.outputs.merge-base }}\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: '\"$RUNNER_TEMP/bin/infraweave-lab\" mtimes'\n      - id: suite\n        run: |\n          make test FIPS=1",
 		},
 	}, "unit [go-cache]: setup-go restores its own cache", `the job named "go-unit-tests · fips=true" restores main's go cache`)
 }
@@ -94,11 +94,11 @@ func TestUnitCheckGoCacheHoldsANarrowedRunToNoPack(t *testing.T) {
 	holds(t, RuleGoCache, []breakage{
 		{
 			"gate.yml",
-			"      - if: needs.plan.outputs.go-tests-mode == 'all'\n        uses: ./.github/actions/go-cache-pack\n        with:\n          name: unit",
+			"      - if: needs.test-selection.outputs.go-tests-mode == 'all'\n        uses: ./.github/actions/go-cache-pack\n        with:\n          name: unit",
 			"      - uses: ./.github/actions/go-cache-pack\n        with:\n          name: unit",
 		},
 	}, `unit [go-cache]: step "" narrows the packages it tests on the cache it packs`,
-		`go-acceptance-packages packs main's go cache under "needs.plan.outputs.go-tests-mode == 'all'"; [unit] pack it under ""`)
+		`go-acceptance-packages packs main's go cache under "needs.test-selection.outputs.go-tests-mode == 'all'"; [unit] pack it under ""`)
 }
 
 func TestUnitCheckTimings(t *testing.T) {
@@ -106,23 +106,23 @@ func TestUnitCheckTimings(t *testing.T) {
 		{"gate.yml", "coverage, maps, misses, gate]", "coverage, maps, misses]"},
 	}, "timings needs")
 	holds(t, RuleTimings, []breakage{
-		{"gate.yml", "    if: ${{ !cancelled() && needs.plan.outputs.records-reads == 'true' }}", "    if: ${{ !cancelled() }}"},
-	}, `gate.yml timings [timings]: no timings job writes the jobs' queue and run times whatever their result, under "${{ !cancelled() && needs.plan.outputs.records-reads == 'true' }}"`)
+		{"gate.yml", "    if: ${{ !cancelled() && needs.test-selection.outputs.records-reads == 'true' }}", "    if: ${{ !cancelled() }}"},
+	}, `gate.yml timings [timings]: no timings job writes the jobs' queue and run times whatever their result, under "${{ !cancelled() && needs.test-selection.outputs.records-reads == 'true' }}"`)
 }
 
 func TestUnitCheckFIPSFailClosed(t *testing.T) {
 	holds(t, RuleFIPSFailClosed, []breakage{
 		{"gate.yml", "      fail-fast: false\n", ""},
-		{"gate.yml", "name: fips-only\n    if: ${{ always() && needs.plan.outputs.fips == 'true' }}", "name: fips-only\n    if: always()"},
-	}, "not every selected shard runs", `fips-only runs under "always()", not "${{ always() && needs.plan.outputs.fips == 'true' }}"`)
+		{"gate.yml", "name: fips-only\n    if: ${{ always() && needs.test-selection.outputs.fips == 'true' }}", "name: fips-only\n    if: always()"},
+	}, "not every selected shard runs", `fips-only runs under "always()", not "${{ always() && needs.test-selection.outputs.fips == 'true' }}"`)
 }
 
 func TestUnitCheckRecordsCollected(t *testing.T) {
 	holds(t, RuleRecordsCollected, []breakage{
 		{
 			"gate.yml",
-			"    name: coverage\n    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys]",
-			"    name: coverage\n    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile]",
+			"    name: coverage\n    needs: [test-selection, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys]",
+			"    name: coverage\n    needs: [test-selection, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile]",
 		},
 	}, "coverage needs", "coverage downloads cover-* without waiting for deployed-server-journeys")
 }
@@ -266,23 +266,23 @@ func TestUnitCheckNoPullRequestPathFilters(t *testing.T) {
 		"filtered.yml  [no-pull-request-path-filters]: on.pull_request sets paths-ignore")
 }
 
-// The docs check starts with the run and runs whatever the plan says: a
-// job that waits for the plan, a step under a condition, or a gate that
+// The docs check starts with the run and runs whatever the test selection says: a
+// job that waits for the sel, a step under a condition, or a gate that
 // does not need it would let a documentation change pass unchecked.
 func TestUnitCheckDocsAlways(t *testing.T) {
 	holds(t, RuleDocsAlways, []breakage{
-		{"gate.yml", "    name: Docs check\n    runs-on: ubuntu-latest", "    name: Docs check\n    needs: [plan]\n    runs-on: ubuntu-latest"},
-		{"gate.yml", "      - run: make docs-check", "      - if: needs.plan.outputs.everything == 'true'\n        run: make docs-check"},
+		{"gate.yml", "    name: Docs check\n    runs-on: ubuntu-latest", "    name: Docs check\n    needs: [test-selection]\n    runs-on: ubuntu-latest"},
+		{"gate.yml", "      - run: make docs-check", "      - if: needs.test-selection.outputs.everything == 'true'\n        run: make docs-check"},
 		{
 			"gate.yml",
-			"    needs: [plan, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, coverage, maps]",
-			"    needs: [plan, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, coverage, maps]",
+			"    needs: [test-selection, docs, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, coverage, maps]",
+			"    needs: [test-selection, unit, product-feature-acceptance, go-acceptance-packages, local-machine-capability-profile, deployed-server-journeys, fips-only, parity, coverage, maps]",
 		},
-	}, `docs runs on "ubuntu-latest" after [plan] under ""`, "docs runs make docs-check under a condition", "the gate does not need docs as a job the plan never skips")
+	}, `docs runs on "ubuntu-latest" after [test-selection] under ""`, "docs runs make docs-check under a condition", "the gate does not need docs as a job the test selection never skips")
 	cfg := fixtureConfig(t)
-	cfg.gateJobs = slices.DeleteFunc(slices.Clone(cfg.gateJobs), func(g plan.GateJob) bool { return g.Job == "docs" })
+	cfg.gateJobs = slices.DeleteFunc(slices.Clone(cfg.gateJobs), func(g testselection.GateJob) bool { return g.Job == "docs" })
 	if got := check(fixture(t), cfg, RuleDocsAlways); len(got) != 1 || !contains(got[0].Message, "the gate does not need docs") {
-		t.Errorf("a docs job outside the plan's gate jobs: %v", got)
+		t.Errorf("a docs job outside the test selection's gate jobs: %v", got)
 	}
 	w := fixture(t, breakage{"gate.yml", "      - run: make docs-check", "      - run: make check-docs"})
 	if got := check(w, fixtureConfig(t), RuleDocsAlways); len(got) != 1 || !contains(got[0].Message, "no job of the gate workflow runs make docs-check") {
@@ -299,7 +299,7 @@ func TestUnitCheckOneGatingRunRefusesAnAutoMergeWorkflow(t *testing.T) {
 // Every rule has a broken fixture its test checks.
 func TestUnitEveryRuleHasATest(t *testing.T) {
 	tested := []string{
-		RuleCapabilityProfilesRun, RuleNoLiteralCatalogue, RuleOutputsDeclared, RuleGateNeeds, RulePlanGated, RuleOneGatingRun,
+		RuleCapabilityProfilesRun, RuleNoLiteralCatalogue, RuleOutputsDeclared, RuleGateNeeds, RuleSelectionGated, RuleOneGatingRun,
 		RulePublishLanded, RuleGoCache, RuleTimings, RuleFIPSFailClosed, RuleRecordsCollected, RuleReadsCollected, RuleCoverNames, RuleEvidence,
 		RuleProvisionedCleanup, RuleMissReport, RuleScheduledGated, RuleScheduledDerived, RuleJobNames, RuleNoPullRequestPathFilters,
 		RuleDocsAlways,
@@ -376,16 +376,16 @@ func TestUnitCheckABareGate(t *testing.T) {
 	w, err := Load(fstest.MapFS{
 		"gate.yml": {Data: []byte("on: [pull_request, push]\njobs:\n  gate:\n    name: Quality gate\n    steps: []\n")},
 		"publish.yml": {Data: []byte("on:\n  push:\njobs:\n  find:\n    steps:\n      - run: '\"$RUNNER_TEMP/bin/infraweave-lab\" maps landed --commit x'\n" +
-			"  other:\n    needs: [find, plan]\n    steps: []\n")},
+			"  other:\n    needs: [find, test-selection]\n    steps: []\n")},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := check(w, fixtureConfig(t), Rules()...)
 	for _, want := range []string{
-		"the gate workflow has no plan job", "lacks the FIPS shards' matrix job", "the gate workflow has no miss report",
+		"the gate workflow has no test selection job", "lacks the FIPS shards' matrix job", "the gate workflow has no miss report",
 		"the gate workflow has no coverage job", "the publish workflow saves no Go cache",
-		"other publishes after [find plan]", "the gate runs under \"\", not always()", "gate job plan does not exist",
+		"other publishes after [find test-selection]", "the gate runs under \"\", not always()", "gate job test-selection does not exist",
 		"no job runs local-machine/product-feature-acceptance as the parallel job partitions' matrix",
 		"no timings job writes", "the gate workflow runs on [pull_request push]",
 	} {
@@ -406,8 +406,8 @@ func TestUnitCheckGoCacheHoldsTheToolsCacheToJobsThatRunNoTest(t *testing.T) {
 	holds(t, RuleGoCache, []breakage{
 		{
 			"gate.yml",
-			"          kind: tools\n          commit: ${{ needs.plan.outputs.merge-base }}\n",
-			"          kind: tool\n          commit: ${{ needs.plan.outputs.merge-base }}\n",
+			"          kind: tools\n          commit: ${{ needs.test-selection.outputs.merge-base }}\n",
+			"          kind: tool\n          commit: ${{ needs.test-selection.outputs.merge-base }}\n",
 		},
 	}, `go-cache restores kind "tool", which nothing publishes`)
 	holds(t, RuleGoCache, []breakage{
@@ -425,29 +425,29 @@ func TestUnitCheckPublishLandedHoldsTheToolCache(t *testing.T) {
 	}, "the publish workflow does not save go-cache-v1-tools-")
 }
 
-// The miss report restores main's Go cache, keyed on the plan's merge
-// base, so it needs the plan and starts only when the plan passed.
-func TestUnitCheckMissReportNeedsThePlan(t *testing.T) {
+// The miss report restores main's Go cache, keyed on the test selection's merge
+// base, so it needs the test selection and starts only when the test selection passed.
+func TestUnitCheckMissReportNeedsTheSelection(t *testing.T) {
 	holds(t, RuleMissReport, []breakage{
-		{"gate.yml", "    needs: [plan, product-feature-acceptance, local-machine", "    needs: [product-feature-acceptance, local-machine"},
-		{"gate.yml", "!cancelled() && needs.plan.result == 'success' && contains(", "!cancelled() && contains("},
-	}, "the miss report needs [deployed-server-journeys local-machine-capability-profile product-feature-acceptance], not the plan and every",
+		{"gate.yml", "    needs: [test-selection, product-feature-acceptance, local-machine", "    needs: [product-feature-acceptance, local-machine"},
+		{"gate.yml", "!cancelled() && needs.test-selection.result == 'success' && contains(", "!cancelled() && contains("},
+	}, "the miss report needs [deployed-server-journeys local-machine-capability-profile product-feature-acceptance], not the test selection and every",
 		`the miss report runs under "${{ !cancelled() && contains(needs.*.result, 'failure') }}"`)
 }
 
 // unitRestore is the unit job's restore in the valid gate fixture.
-const unitRestore = "cache: false\n      - uses: ./.github/actions/go-cache\n        with:\n          commit: ${{ needs.plan.outputs.merge-base }}\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: go build"
+const unitRestore = "cache: false\n      - uses: ./.github/actions/go-cache\n        with:\n          commit: ${{ needs.test-selection.outputs.merge-base }}\n      - uses: ./.github/actions/go-mod-download\n      - uses: ./.github/actions/go-cache-age\n      - run: go build"
 
 // Every restore of main's build and test cache names the commit the job
-// tests: a gate job the plan's merge base, which the plan job takes from
+// tests: a gate job the test selection's merge base, which the test selection job takes from
 // the merge commit's first parent, and the go-cache action keys on that
 // alone. The pull request's recorded base, the key before, can lag behind
 // the commit the checkout merges into.
 func TestUnitCheckGoCacheKeysOnTheMergeBase(t *testing.T) {
 	const base = "${{ github.event.pull_request.base.sha }}"
 	holds(t, RuleGoCache, []breakage{
-		{"gate.yml", unitRestore, strings.Replace(unitRestore, "${{ needs.plan.outputs.merge-base }}", base, 1)},
-	}, `gate.yml unit [go-cache]: unit restores main's Go cache of "`+base+`", not of the plan's merge base ${{ needs.plan.outputs.merge-base }}`)
+		{"gate.yml", unitRestore, strings.Replace(unitRestore, "${{ needs.test-selection.outputs.merge-base }}", base, 1)},
+	}, `gate.yml unit [go-cache]: unit restores main's Go cache of "`+base+`", not of the test selection's merge base ${{ needs.test-selection.outputs.merge-base }}`)
 	holds(t, RuleGoCache, []breakage{
 		{
 			"actions/go-cache/action.yml",
@@ -468,8 +468,8 @@ func TestUnitCheckGoCacheKeysOnTheMergeBase(t *testing.T) {
 	holds(t, RuleGoCache, []breakage{
 		{"gate.yml", "          commit=$(git rev-parse --verify 'HEAD^1')\n", "          commit=" + base + "\n"},
 		{"gate.yml", "          kind: tools\n          commit: ${{ steps.merge-base.outputs.commit }}\n", "          kind: tools\n          commit: " + base + "\n"},
-	}, "gate.yml plan [go-cache]: no step merge-base names the merge commit's first parent",
-		`the plan job restores main's Go cache of "`+base+`", not of its merge-base step's`)
+	}, "gate.yml test-selection [go-cache]: no step merge-base names the merge commit's first parent",
+		`the test selection job restores main's Go cache of "`+base+`", not of its merge-base step's`)
 	holds(t, RuleGoCache, []breakage{
 		{"gate.yml", "        with:\n          build: 'false'\n", "        with:\n          build: 'false'\n          commit: " + base + "\n"},
 	}, `docs restores no build and test cache, yet names commit "`+base+`"`)
@@ -479,20 +479,20 @@ func TestUnitCheckGoCacheKeysOnTheMergeBase(t *testing.T) {
 	}, `pushed.yml build [go-cache]: build restores main's Go cache of "`+base+`", not of the commit it runs on, ${{ github.sha }}`)
 }
 
-// The plan job waits for the merge base's go cache when the unit jobs
+// The test selection job waits for the merge base's go cache when the unit jobs
 // run, reading the publish run with actions: read, inside a timeout that
 // holds the wait's bound.
-func TestUnitCheckGoCacheHoldsThePlanToTheWait(t *testing.T) {
+func TestUnitCheckGoCacheHoldsTheSelectionToTheWait(t *testing.T) {
 	holds(t, RuleGoCache, []breakage{
-		{"gate.yml", "      - if: steps.plan.outputs.go-tests == 'true'\n        env:\n          GH_TOKEN", "      - env:\n          GH_TOKEN"},
+		{"gate.yml", "      - if: steps.test-selection.outputs.go-tests == 'true'\n        env:\n          GH_TOKEN", "      - env:\n          GH_TOKEN"},
 		{"gate.yml", "    timeout-minutes: 35\n", "    timeout-minutes: 15\n"},
 		{"gate.yml", "    permissions:\n      actions: read\n    outputs:", "    outputs:"},
-	}, "no step after the plan waits, when the unit jobs run, for the go cache of the merge base",
-		`the plan job's timeout-minutes is "15", not the plan's 10 and the wait's 25`,
-		`the plan job's actions permission is ""`)
+	}, "no step after the test selection waits, when the unit jobs run, for the go cache of the merge base",
+		`the test selection job's timeout-minutes is "15", not the test selection's 10 and the wait's 25`,
+		`the test selection job's actions permission is ""`)
 }
 
-// The merge base is a plan job output of its own, from the merge-base
+// The merge base is a test selection job output of its own, from the merge-base
 // step.
 func TestUnitCheckOutputsDeclaredHoldsTheMergeBase(t *testing.T) {
 	holds(t, RuleOutputsDeclared, []breakage{

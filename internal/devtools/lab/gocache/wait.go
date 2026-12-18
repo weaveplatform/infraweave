@@ -31,8 +31,8 @@ const WaitedKind = "go"
 // a commit's go caches. In the six publish runs of 2026-12-15 and
 // 2026-12-16 that saved them, the last go leg ended 11 to 20 minutes after
 // the run started, the 20 behind a macOS runner queued for 7; the bound
-// leaves 5 minutes over the longest. The gate's plan job's timeout-minutes
-// must hold the plan's own 10 minutes and this, which the ci rules check.
+// leaves 5 minutes over the longest. The gate's test selection job's timeout-minutes
+// must hold the test selection's own 10 minutes and this, which the ci rules check.
 const PublishBound = 25 * time.Minute
 
 // PollInterval is the time between two reads of the publish run, two API
@@ -175,7 +175,7 @@ func (w Waiter) Wait(ctx context.Context, commit string, systems []string) (Resu
 	run := newest(runs)
 	res.Run = run.ID
 	// The deadline is fixed at the first read: a rerun of the publish
-	// run restarts its attempt, and the plan job's timeout holds one bound.
+	// run restarts its attempt, and the test selection job's timeout holds one bound.
 	deadline := run.StartedAt.Add(PublishBound)
 	said, slept := "", false
 	for {
