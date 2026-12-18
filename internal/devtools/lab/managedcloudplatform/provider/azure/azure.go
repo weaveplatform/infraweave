@@ -555,7 +555,8 @@ func appendOwned(out []provider.Resource, e entry, kind, owner string) []provide
 }
 
 // Present reads a resource, or a resource group of kind resources:group,
-// back by its ID. The ID must be in the identifiers' subscription.
+// back by its ID, and a credential on the launchers' identity from that
+// identity's credentials. The ID must be in the identifiers' subscription.
 func (p *Provider) Present(ctx context.Context, ids provider.Identifiers, r provider.Resource) (bool, error) {
 	if err := p.check(ids); err != nil {
 		return false, err
@@ -563,6 +564,9 @@ func (p *Provider) Present(ctx context.Context, ids provider.Identifiers, r prov
 	parts := resourceID.FindStringSubmatch(r.ID)
 	if parts == nil || !strings.EqualFold(parts[1], ids[SubscriptionKey]) {
 		return false, fmt.Errorf("%w: the resource ID is not in the run's subscription", ErrMalformed)
+	}
+	if r.Kind == KindLauncherCredential {
+		return p.launcherCredentialPresent(ctx, ids[SubscriptionKey], r.ID)
 	}
 	if r.Kind == groupKind {
 		var exists bool

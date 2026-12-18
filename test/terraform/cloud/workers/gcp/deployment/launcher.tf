@@ -1,9 +1,9 @@
-# The launchers run as the launcher service account the gcp inputs name:
+# The launchers run as workers-identity/gcp's launcher service account:
 # its iam.gke.io/gcp-service-account annotation on the controller's
 # service account, which holds roles/iam.workloadIdentityUser on it
 # through the project's workload pool, lets the GKE metadata server give
 # the controller the account's ID token. The launchers assume their AWS
-# role, the aws inputs' launcherIdentity.hostRoleArns.gcp, with that token,
+# role, workers-identity/aws's gcp_role_arns.launcher, with that token,
 # and every pool declares the account as a GCP_SERVICE_ACCOUNT by its
 # unique ID.
 

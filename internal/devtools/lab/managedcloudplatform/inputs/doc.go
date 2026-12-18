@@ -36,16 +36,15 @@
 // operator application, which every hosting environment's server signs
 // in as.
 //
-// launcherIdentity is the launchers' identity the maintainer sets in the
-// cloud's inputs secret: on aws, the launcher role's roleName and roleArn
-// and hostRoleArns.azure and hostRoleArns.gcp, the roles the azure and gcp
+// launcherIdentity is what the cloud's workers-identity root outputs as
+// launcher_inputs: on aws, the launcher role's roleName and roleArn and
+// hostRoleArns.azure and hostRoleArns.gcp, the roles the azure and gcp
 // launchers assume; on azure, the launcher identity's id, clientId and
 // principalId; on gcp, the launcher service account's serviceAccount and
 // uniqueId. Its fields are held as the server keys' are. Clouds.Launcher
 // composes from the three clouds the launcher variable of a worker pool
 // cloud's deployment root, empty unless the inputs complete it, and
-// LauncherMissing names the keys it lacks.
-//
+// LauncherMissing names the keys it lacks.//
 // ReadRelease reads the pins of one run: the checkout's HEAD, the
 // published worker-artifacts.json and the server image, each pinned by
 // digest, and reports every problem together.

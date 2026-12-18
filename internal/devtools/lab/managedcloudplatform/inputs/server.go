@@ -11,7 +11,7 @@ import (
 
 // Top-level keys of an inputs file that carry the server's and the
 // launchers' identities: what the cloud's workers-identity root outputs as
-// server_inputs, and the launchers' identity the maintainer sets.
+// server_inputs and launcher_inputs.
 const (
 	keyServerIdentity   = "serverIdentity"
 	keyServerTrust      = "serverTrust"

@@ -24,7 +24,7 @@ const (
 	launcherNotAField = " is not a field of launcherIdentity"
 )
 
-// launcherKeys are each cloud's launcherIdentity key, as JSON values.
+// launcherKeys are each cloud's launcher_inputs output, as JSON values.
 func launcherKeys() map[string]map[string]any {
 	return map[string]map[string]any{
 		inputs.CloudAWS: {"launcherIdentity": map[string]any{
@@ -71,7 +71,7 @@ func launcherClouds(t *testing.T, drop ...string) inputs.Clouds {
 }
 
 func TestUnitLauncherIdentityInputsAreValidatedForForm(t *testing.T) {
-	t.Run("each cloud's launcherIdentity is read", func(t *testing.T) {
+	t.Run("each cloud's launcher_inputs are read", func(t *testing.T) {
 		got := launcherClouds(t)
 		want := map[string]inputs.LauncherIdentity{
 			inputs.CloudAWS: {
@@ -197,5 +197,35 @@ func TestUnitLauncherComposesEachWorkerPoolCloudsVariable(t *testing.T) {
 		if err := f("local-machine"); !errors.Is(err, inputs.ErrInputs) {
 			t.Errorf("a cloud of no launcher identity: %v", err)
 		}
+	}
+}
+
+// leafPaths are the dotted paths of the string leaves of v below prefix.
+func leafPaths(v map[string]any, prefix string) []string {
+	var out []string
+	for k, x := range v {
+		if inner, ok := x.(map[string]any); ok {
+			out = append(out, leafPaths(inner, prefix+k+".")...)
+			continue
+		}
+		out = append(out, prefix+k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// The fields each cloud's launcherIdentity takes are exactly those of a
+// launcherIdentity Parse reads in full, and a cloud without launchers
+// takes none.
+func TestUnitLauncherIdentityFieldsAreWhatParseReads(t *testing.T) {
+	launcherClouds(t)
+	for cloud, keys := range launcherKeys() {
+		want := leafPaths(keys["launcherIdentity"].(map[string]any), "") //nolint:forcetypeassert // the fixture's own shape
+		if got := inputs.LauncherIdentityFields(cloud); !slices.Equal(got, want) {
+			t.Errorf("LauncherIdentityFields(%s) = %q, want %q", cloud, got, want)
+		}
+	}
+	if got := inputs.LauncherIdentityFields("github"); len(got) != 0 {
+		t.Errorf("LauncherIdentityFields(github) = %q, want none", got)
 	}
 }

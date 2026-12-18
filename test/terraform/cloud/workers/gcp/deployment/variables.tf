@@ -224,7 +224,7 @@ variable "coverage" {
 }
 
 variable "launcher" {
-  description = "Supplied by the lab coordinator from the inputs files: the launcher service account the gcp inputs name (its e-mail and unique ID), which the launchers run as, and the AWS role it assumes (the aws inputs' launcherIdentity.hostRoleArns.gcp). The account's Workload Identity grant names the controller's service account in the namespace iw-workers of the release workers alone, so a launcher identity needs those names. Null deploys launchers with no cloud identity."
+  description = "Supplied by the lab coordinator from the inputs files: workers-identity/gcp's launcher service account (its e-mail and unique ID), which the launchers run as, and the AWS role it assumes (workers-identity/aws's gcp_role_arns.launcher). workers-identity/gcp grants the account to the controller's service account in the namespace iw-workers of the release workers alone, so a launcher identity needs those names. Null deploys launchers with no cloud identity."
   type = object({
     service_account = string
     unique_id       = string
@@ -242,7 +242,7 @@ variable "launcher" {
   }
   validation {
     condition     = var.launcher == null ? true : var.namespace.name == "iw-workers" && var.installation.release_name == "workers"
-    error_message = "A launcher identity needs namespace.name iw-workers and installation.release_name workers, the service account the launcher account's Workload Identity grant names."
+    error_message = "A launcher identity needs namespace.name iw-workers and installation.release_name workers, the service account workers-identity/gcp's grant names."
   }
 }
 

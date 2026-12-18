@@ -202,24 +202,25 @@ the hosting environment's row is absent.
 ### Launcher identities
 
 Each worker pool cloud's launchers, the worker controller's Pods, run as
-the identity the run's inputs name in `launcherIdentity`, which the worker
-pool deployment binds to the controller's service account and passes to
-the product worker module as `launcher_identity`, so every WorkerPool
-declares it:
+one identity that outlives every run, built as the product's
+`deploy/terraform/examples/<cloud>/worker-pool-launcher-identity` builds a
+customer's, which the worker pool deployment binds to the controller's
+service account and passes to the product worker module as
+`launcher_identity`, so every WorkerPool declares it:
 
-| Launchers on | Bound by | Reaches AWS as |
-|---|---|---|
-| `aws` | an EKS Pod Identity association, which the deployment's teardown removes | the launcher role itself |
-| `azure` | a federated identity credential named for the run's owner, for the cluster's OIDC issuer, which the deployment's teardown removes | the aws inputs' `launcherIdentity.hostRoleArns.azure`, `audience` the operator application's client ID |
-| `gcp` | the `iam.gke.io/gcp-service-account` annotation, for the account's Workload Identity Federation for GKE grant to `iw-workers/workers-worker-controller` | the aws inputs' `launcherIdentity.hostRoleArns.gcp` |
+| Launchers on | Identity | Bound by | Reaches AWS as |
+|---|---|---|---|
+| `aws` | the role `iw-workers-launcher` | an EKS Pod Identity association, which the deployment's teardown removes | the role itself, which may assume the `iw-lab-*-fed-*` roles and asks for web identity tokens for Entra ID and the federation project's `worker-aws` providers alone; it sits outside the stage boundary, and CI may only pass and read it |
+| `azure` | the user-assigned identity `infraweave-lab-launcher` | a federated identity credential named for the run's owner, for the cluster's OIDC issuer; the reaper removes one whose run is gone | the `infraweave-azure-launcher` role from `aws/cross-cloud-role`, `audience` the operator application's client ID |
+| `gcp` | the service account `infraweave-lab-launcher` | Workload Identity Federation for GKE, which grants it to `iw-workers/workers-worker-controller` alone | the `infraweave-gcp-launcher` role from `aws/cross-cloud-role` |
 
 The worker pool deployment outputs the launchers' provider, issuer,
 subject and AWS principal as `launcher_identity`, which the cloud run
 records in the manifest's workers entry, so a relying party trusts that
-one principal; without `launcherIdentity` inputs it prints none. The
-`launcher-cloud-identity` prerequisite fails preflight, naming each
-missing input key, which the maintainer sets in that cloud's
-`WORKERS_<CLOUD>_INPUTS` secret, when a worker pool cloud's are
+one principal. The cloud run writes each deployment's `launcher` from the
+three clouds' `launcherIdentity` inputs, and the `launcher-cloud-identity`
+prerequisite fails preflight, naming the missing input and the
+maintainer step that supplies it, when a worker pool cloud's are
 incomplete.
 
 ### Relying parties on `aws`

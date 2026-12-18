@@ -68,6 +68,34 @@ output "server_inputs" {
   }
 }
 
+# The role every EKS worker pool's launchers run as: the subject of the
+# AWS_IAM_ROLE identity each EKS pool declares, and the role
+# workers/aws/deployment's Pod Identity association binds.
+output "launcher_role" {
+  value = {
+    name = aws_iam_role.launcher.name
+    arn  = aws_iam_role.launcher.arn
+  }
+}
+
+# The launcherIdentity key of WORKERS_AWS_INPUTS, spelled as the inputs
+# file takes it, which the maintainer pastes unchanged: the EKS launchers'
+# role and the roles the AKS and GKE launchers assume. A host role that
+# azure_managed_identities or gcp_service_accounts does not yet name under
+# launcher is null until the pass that names it.
+output "launcher_inputs" {
+  value = {
+    launcherIdentity = {
+      roleName = aws_iam_role.launcher.name
+      roleArn  = aws_iam_role.launcher.arn
+      hostRoleArns = {
+        azure = try(local.azure_role_arns["launcher"], null)
+        gcp   = try(module.gcp_roles.role_arns["launcher"], null)
+      }
+    }
+  }
+}
+
 # The account's GitHub OIDC provider, which this root owns: objectstore/aws
 # trusts it through its github_oidc_provider_arn input, because an account
 # holds one provider per issuer.

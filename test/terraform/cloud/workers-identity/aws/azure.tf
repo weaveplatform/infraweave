@@ -66,10 +66,11 @@ moved {
 # The roles of infraweave processes hosted on AWS sign in to Entra ID
 # with web identity tokens of their own, which the account's outbound
 # identity federation issues, so they hold no Entra client secret: the
-# server role always, through server.tf's module, and the roles
-# entra_web_identity_roles adds, such as the launchers', through the
+# server role through server.tf's module, the launcher role through
+# launcher.tf, and the roles entra_web_identity_roles adds through the
 # policy below. Each may ask only for tokens whose audience is Entra's
-# token exchange.
+# token exchange, or, for the launcher, also the Google providers
+# launcher.tf names.
 resource "aws_iam_outbound_web_identity_federation" "this" {}
 
 # The federation is a single per-account setting, whatever address a
@@ -80,7 +81,7 @@ moved {
 }
 
 locals {
-  web_identity_roles = toset([for name in var.entra_web_identity_roles : name if name != "${var.name_prefix}server"])
+  web_identity_roles = toset([for name in var.entra_web_identity_roles : name if !contains([local.server_role_name, local.launcher_role_name], name)])
 }
 
 data "aws_iam_policy_document" "web_identity" {
