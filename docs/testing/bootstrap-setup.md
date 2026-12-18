@@ -698,8 +698,7 @@ written.
   `budget-alerts/gcp` and `reaper-identity/gcp` also take
   `project_number` and `federation_project_number`;
   `workers-identity/gcp` and `reaper-identity/gcp` take
-  `federation_project_id`, and `workers-identity/gcp` takes
-  `integration_project_id`.
+  `federation_project_id` and `integration_project_id`.
 
 Set exactly one of `org_id` and `folder_id`. Each project ID is unique
 across Google Cloud and can't be reused for 30 days after deletion, and
@@ -1238,6 +1237,7 @@ project_id                = "$GCP_PROJECT_ID"
 project_number            = "$GCP_PROJECT_NUMBER"
 federation_project_id     = "$GCP_FEDERATION_PROJECT_ID"
 federation_project_number = "$GCP_FEDERATION_PROJECT_NUMBER"
+integration_project_id    = "$GCP_INTEGRATION_PROJECT_ID"
 lab_dns_managed_zone      = "$LAB_DNS_MANAGED_ZONE"
 protected_bucket_names    = ["$OBJECTSTORE_GCP_BUCKET"]
 EOF
@@ -1876,7 +1876,7 @@ names the wrong bucket or grants nothing.
 | `kek/gcp` | `project_id` | | `root_output landing-zone/gcp project_id` | application-default credentials |
 | `reaper-identity/aws` | `lab_zone_id`, `run_state_role_arn` | `landing_zone_role_arn`, `github_oidc_provider_arn` | `root_output dns/aws zone_id`; `root_output workers-identity/aws run_state_role_arn`; `root_output landing-zone/aws role_arn`; `root_output workers-identity/aws github_oidc_provider_arn` | `AWS_PROFILE=infraweave-lab` |
 | `reaper-identity/azure` | `subscription_id`, `run_resource_group_names`, `lab_dns_zone_id`, `workers_resource_group_name`, `workers_location` | `launcher_identity_id` | `root_output landing-zone/azure subscription_id`; `root_output workers-identity/azure resource_group_name` and `platform_resource_group_name`; as `workers-identity/azure`; `root_output workers-identity/azure resource_group_name` and `location`; `terraform output -json launcher_identity` of `workers-identity/azure`, its `id` | `az login`, as an Owner of the subscription |
-| `reaper-identity/gcp` | `project_id`, `project_number`, `federation_project_id`, `federation_project_number`, `lab_dns_managed_zone`, `protected_bucket_names` | | `root_output landing-zone/gcp project_id`, `project_number`, `federation_project_id` and `federation_project_number`; `root_output dns/gcp dns_managed_zone`; `[root_output objectstore/gcp bucket]` | application-default credentials, as a project owner |
+| `reaper-identity/gcp` | `project_id`, `project_number`, `federation_project_id`, `federation_project_number`, `integration_project_id`, `lab_dns_managed_zone`, `protected_bucket_names` | | `root_output landing-zone/gcp project_id`, `project_number`, `federation_project_id`, `federation_project_number` and `integration_project_id`; `root_output dns/gcp dns_managed_zone`; `[root_output objectstore/gcp bucket]` | application-default credentials, as a project owner |
 
 Every Google Cloud root's `project_id` comes from `landing-zone/gcp`'s
 `project_id` output, never from gcloud's default project. See

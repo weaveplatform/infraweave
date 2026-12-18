@@ -83,3 +83,13 @@ variable "federation_project_number" {
     error_message = "federation_project_number must be the project's numeric ID."
   }
 }
+
+variable "integration_project_id" {
+  description = "The project the runs' servers create stacks' integration service accounts in, whose service accounts the reaper reads and deletes too: landing-zone/gcp's integration_project_id output."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.integration_project_id)) && !contains([var.project_id, var.federation_project_id], var.integration_project_id)
+    error_message = "integration_project_id must be a project ID other than project_id and federation_project_id."
+  }
+}

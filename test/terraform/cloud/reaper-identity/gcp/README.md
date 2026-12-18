@@ -13,11 +13,12 @@ re-apply of this root, since the condition names it.
 | Grant | Where | What it allows |
 |---|---|---|
 | `roles/cloudasset.viewer`, `roles/browser` | the project | the owner search (`gcloud asset search-all-resources`) and the project's metadata |
-| `infraweaveLabReaper` | the project | get, list and delete of GKE clusters, VPC networks, subnetworks and routers, the load balancer's parts, global addresses, Cloud Run services, Cloud SQL instances, Secret Manager secrets, Artifact Registry repositories, service accounts, among them the stacks' integration accounts a run's server creates in the project, custom roles and workload identity pools, and delete of their providers; removing a network's peering; the operation reads a delete waits on |
+| `infraweaveLabReaper` | the project | get, list and delete of GKE clusters, VPC networks, subnetworks and routers, the load balancer's parts, global addresses, Cloud Run services, Cloud SQL instances, Secret Manager secrets, Artifact Registry repositories, service accounts, among them any stack's integration account in the project, custom roles and workload identity pools, and delete of their providers; removing a network's peering; the operation reads a delete waits on |
 | `infraweaveLabReaperBuckets` | the project, except each bucket in `protected_bucket_names` | get, list and delete of buckets and their objects |
 | `infraweaveLabReaperKeys` | the project, except the key ring `protected_key_ring` | get and list of keys, and list and destroy of key versions |
 | `infraweaveLabReaperRecords` | the zone `lab_dns_managed_zone` | list and delete of record sets through a change; never the zone |
 | `roles/cloudasset.viewer`, `infraweaveLabReaperFederation` | the federation project `federation_project_id` | the owner search there, and get, list and delete of workload identity pools, service accounts, buckets and their objects, and delete of the pools' providers; a project's custom role binds in that project alone, so the federation project has its own |
+| `infraweaveLabReaperIntegration` | the integration project `integration_project_id` | get, list and delete of service accounts, the stacks' integration accounts the runs' servers create there; the project holds nothing else, and no condition can name a service account, so the reaper's own check of the account ID is the limit |
 
 No role holds a permission on the project, managed zones, service account
 keys or any IAM policy, and none holds a create or update permission but
@@ -71,6 +72,7 @@ exclusion.
 |---|---|
 | `project_id`, `project_number` | `landing-zone/gcp`'s outputs of those names |
 | `federation_project_id`, `federation_project_number` | `landing-zone/gcp`'s outputs of those names, which `REAPER_GCP_IDENTIFIERS` carries so the reaper reads and cleans that project too |
+| `integration_project_id` | `landing-zone/gcp`'s output of that name, which `REAPER_GCP_IDENTIFIERS` carries so the reaper sweeps that project's integration accounts too |
 | `lab_dns_managed_zone` | `dns/gcp`'s `dns_managed_zone` |
 | `protected_bucket_names` | `[<objectstore/gcp's bucket>]` |
 
