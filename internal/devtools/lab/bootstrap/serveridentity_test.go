@@ -86,7 +86,7 @@ func TestUnitEachHostingRootWritesTheThreeCloudSections(t *testing.T) {
 	identity := cty.ObjectVal(map[string]cty.Value{
 		"aws": cty.ObjectVal(map[string]cty.Value{"identity": str("azure"), "role_arn": str("arn:aws:iam::123456789012:role/r"), "audience": cty.NullVal(cty.String)}),
 		"azure": cty.ObjectVal(map[string]cty.Value{
-			"identity": str("default"), "tenant_id": str("00000000-0000-0000-0000-000000000003"), "client_id": str("00000000-0000-0000-0000-000000000001"),
+			"identity": str("azure"), "tenant_id": str("00000000-0000-0000-0000-000000000003"), "client_id": str("00000000-0000-0000-0000-000000000004"),
 		}),
 		"gcp": cty.ObjectVal(map[string]cty.Value{
 			"identity": str(
@@ -193,10 +193,9 @@ func TestUnitEveryGitHubFederatedCredentialUsesTheRootsSubject(t *testing.T) {
 			}
 		}
 	}
-	// The CI identity's, the server identity's and the operator
-	// application's.
-	if credentials != 3 {
-		t.Errorf("%s holds %d GitHub federated credentials, want 3", root, credentials)
+	// The CI identity's alone.
+	if credentials != 1 {
+		t.Errorf("%s holds %d GitHub federated credentials, want 1", root, credentials)
 	}
 	v, ok := block(files, "variable", "subject")
 	if !ok {
@@ -250,7 +249,7 @@ var serverInputs = map[string]map[string][]string{
 	},
 	"gcp": {
 		"serverIdentity": {"serviceAccount"},
-		"serverTrust":    {"project", "serverProviders.aws", "serverProviders.azure"},
+		"serverTrust":    {"installationServiceAccount", "integrationProject", "project", "serverProviders.aws", "serverProviders.azure"},
 	},
 }
 

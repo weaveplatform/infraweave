@@ -8,7 +8,7 @@ jobs in `.github/workflows/`; the test rules are
 package rules are [repo-layout.md](repo-layout.md)'s. `make gate` runs, in
 order: `docs-check`, `vet`, `lint`, `actionlint`, `lint-fixtures`,
 `terraform-validate-cloud-roots`, `terraform-validate-hosted-vcs-providers`,
-`test`, `accept`, `verify-parity`, `verify-reference`, `verify-generate`,
+`terraform-test-deploy-modules`, `test`, `accept`, `verify-parity`, `verify-reference`, `verify-generate`,
 `cover`, `vuln`, `build`, as a full run: the test cache off and the tests
 shuffled. A pull request runs `make gate` locally before review. CI runs the
 same checks as separate jobs in `quality-gate.yml`, each starting only when

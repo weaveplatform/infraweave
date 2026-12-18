@@ -20,3 +20,9 @@ output "role_arn" {
 output "region" {
   value = var.region
 }
+
+# INFRAWEAVE_TEST_AWSKMS_KEY, which the KEK provider's live test reads: the
+# key's ARN, whose region the provider wraps in.
+output "key_arn" {
+  value = aws_kms_key.kek.arn
+}

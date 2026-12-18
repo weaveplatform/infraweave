@@ -19,5 +19,6 @@ output "identifiers" {
     lab_dns_managed_zone      = var.lab_dns_managed_zone
     federation_project_id     = var.federation_project_id
     federation_project_number = var.federation_project_number
+    integration_project_id    = var.integration_project_id
   })
 }

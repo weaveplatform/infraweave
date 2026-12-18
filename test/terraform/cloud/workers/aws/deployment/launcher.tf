@@ -1,4 +1,4 @@
-# The launchers run as the launcher role the aws inputs name: a Pod
+# The launchers run as workers-identity/aws's launcher role: a Pod
 # Identity association binds the controller's service account to it, and
 # every pool declares it as an AWS_IAM_ROLE identity, the subject of the
 # web identity tokens the account's outbound identity federation issues

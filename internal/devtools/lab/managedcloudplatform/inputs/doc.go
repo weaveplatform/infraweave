@@ -23,7 +23,8 @@
 // roleArns.azure, roleArns.gcp and webIdentityIssuer; on azure,
 // serverIdentity's id, clientId and principalId and serverTrust's
 // tenantId and operatorApplicationClientId; on gcp, serverIdentity's
-// serviceAccount and serverTrust's project, serverProviders.aws and
+// serviceAccount and serverTrust's project, integrationProject,
+// installationServiceAccount, serverProviders.aws and
 // serverProviders.azure. A field may be null, which is absent; a present
 // one is held to its form, and any other field is refused. Clouds holds a
 // run's inputs by cloud: Server composes from the three clouds the hosting
@@ -31,18 +32,19 @@
 // environment, each that the inputs complete, and Missing names the keys
 // they lack. ServerPrincipalARN is the AWS principal a hosting
 // environment's server sessions come from, and ApplicationOwnerClientID
-// the Entra principal that owns the applications its server creates.
+// the Entra principal that owns the applications its server creates: the
+// operator application, which every hosting environment's server signs
+// in as.
 //
-// launcherIdentity is the launchers' identity the maintainer sets in the
-// cloud's inputs secret: on aws, the launcher role's roleName and roleArn
-// and hostRoleArns.azure and hostRoleArns.gcp, the roles the azure and gcp
+// launcherIdentity is what the cloud's workers-identity root outputs as
+// launcher_inputs: on aws, the launcher role's roleName and roleArn and
+// hostRoleArns.azure and hostRoleArns.gcp, the roles the azure and gcp
 // launchers assume; on azure, the launcher identity's id, clientId and
 // principalId; on gcp, the launcher service account's serviceAccount and
 // uniqueId. Its fields are held as the server keys' are. Clouds.Launcher
 // composes from the three clouds the launcher variable of a worker pool
 // cloud's deployment root, empty unless the inputs complete it, and
-// LauncherMissing names the keys it lacks.
-//
+// LauncherMissing names the keys it lacks.//
 // ReadRelease reads the pins of one run: the checkout's HEAD, the
 // published worker-artifacts.json and the server image, each pinned by
 // digest, and reports every problem together.

@@ -458,7 +458,9 @@ var controlsIdentities = map[string]map[string]any{
 	provider.CloudGCP: {
 		"serverIdentity": map[string]any{"serviceAccount": "infraweave-server@fake-controls-project.iam.gserviceaccount.com"},
 		"serverTrust": map[string]any{
-			"project": "fake-controls-project",
+			"project":                    "fake-controls-project",
+			"integrationProject":         "fake-controls-integrations",
+			"installationServiceAccount": "infraweave-installation@fake-controls-project.iam.gserviceaccount.com",
 			"serverProviders": map[string]any{
 				"aws":   "projects/000000000000/locations/global/workloadIdentityPools/infraweave-servers/providers/aws-server",
 				"azure": "projects/000000000000/locations/global/workloadIdentityPools/infraweave-servers/providers/azure-server",

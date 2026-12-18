@@ -1,78 +1,75 @@
-# The infraweave server on every hosting environment reaches Google Cloud
-# as the platform service account platform.tf makes, which the gcp
-# hosting deployment's server runs as. As it, the server creates the
-# per-stack service accounts of Google Cloud integrations, whose IDs start
-# iw-, and mints their tokens; the grants admit no other account.
-# Service account creation is authorized on the project, so the
-# conditions admit every resource that is not a service account, which
-# for these two roles is the project alone.
+# The Google Cloud grants of the infraweave server on every hosting
+# environment, from the product's gcp/integration-project module: the
+# integration project, a project of its own that landing-zone/gcp
+# creates, is where the servers create Google Cloud integrations'
+# service accounts, iw-<stack ULID>, and the only project where they hold
+# Service Account Admin and Token Creator, unconditioned. The gcp hosting
+# deployment's server holds them as the platform service account
+# platform.tf makes. The lab project grants neither, so no server reaches
+# a lab, CI, reaper or key-encryption identity.
 #
-# A server hosted on aws or azure signs in through the pool below with
-# its own stable identity's token: the server role's web identity token,
-# or the server managed identity's token for the operator application.
-# Each provider admits that one subject and exists only once
-# workers-identity/aws or workers-identity/azure has made it.
+# A server hosted on aws or azure signs in through the servers pool, in
+# the lab project, with its own stable identity's token: the server
+# role's web identity token, or the server managed identity's token for
+# the operator application. Each provider admits that one subject and
+# exists only once workers-identity/aws or workers-identity/azure has made
+# it. The server then impersonates the installation service account,
+# which holds the two roles in the integration project for it.
+# ref: decision 0020 § "Installation identities"
 # ref: decision 0020 § "Hosting on Google Cloud"
 
-resource "google_project_iam_member" "platform_service_accounts" {
-  for_each = toset([
-    "roles/iam.serviceAccountAdmin",
-    "roles/iam.serviceAccountTokenCreator",
-  ])
-  project = var.project_id
-  role    = each.value
-  member  = google_service_account.platform.member
-
-  condition {
-    title       = "infraweave per-stack service accounts"
-    description = "Only service accounts whose ID starts iw-."
-    expression  = "resource.type != 'iam.googleapis.com/ServiceAccount' || resource.name.startsWith('projects/-/serviceAccounts/iw-')"
-  }
+locals {
+  aws_server   = var.aws_web_identity_issuer != null && var.aws_server_role_arn != null
+  azure_server = var.azure_tenant_id != null && var.azure_operator_application_client_id != null && var.azure_server_principal_id != null
+  federated_servers = merge(
+    local.aws_server ? {
+      "aws-server" = { provider = "aws", issuer = var.aws_web_identity_issuer, subject = var.aws_server_role_arn }
+    } : {},
+    local.azure_server ? {
+      "azure-server" = {
+        provider = "azure"
+        issuer   = "https://login.microsoftonline.com/${var.azure_tenant_id}/v2.0"
+        subject  = var.azure_server_principal_id
+        audience = var.azure_operator_application_client_id
+      }
+    } : {},
+  )
 }
 
-resource "google_iam_workload_identity_pool" "servers" {
-  workload_identity_pool_id = "infraweave-lab-servers"
-  display_name              = "infraweave lab servers"
-  description               = "The infraweave servers of the aws and azure hosting environments"
+module "integration_project" {
+  source = "../../../../../deploy/terraform/modules/gcp/integration-project"
+
+  project        = { existing = var.integration_project_id }
+  server_members = [google_service_account.platform.member]
+  federated_servers = {
+    identity_project = var.project_id
+    account_id       = "infraweave-lab-installation"
+    pool_id          = "infraweave-lab-servers"
+    servers          = local.federated_servers
+  }
 
   depends_on = [google_project_service.apis]
 }
 
+# The servers pool and its providers outlive the move onto the module:
+# the hosting roots' cloud.gcp.workload_identity_provider names them.
+moved {
+  from = google_iam_workload_identity_pool.servers
+  to   = module.integration_project.google_iam_workload_identity_pool.servers[0]
+}
+
+moved {
+  from = google_iam_workload_identity_pool_provider.servers["aws"]
+  to   = module.integration_project.google_iam_workload_identity_pool_provider.servers["aws-server"]
+}
+
+moved {
+  from = google_iam_workload_identity_pool_provider.servers["azure"]
+  to   = module.integration_project.google_iam_workload_identity_pool_provider.servers["azure-server"]
+}
+
 locals {
-  aws_server    = var.aws_web_identity_issuer != null && var.aws_server_role_arn != null
-  azure_server  = var.azure_tenant_id != null && var.azure_operator_application_client_id != null && var.azure_server_principal_id != null
-  azure_issuer  = var.azure_tenant_id == null ? null : "https://login.microsoftonline.com/${var.azure_tenant_id}/v2.0"
-  server_issuer = { aws = var.aws_web_identity_issuer, azure = local.azure_issuer }
-  server_subject = merge(
-    local.aws_server ? { aws = var.aws_server_role_arn } : {},
-    local.azure_server ? { azure = var.azure_server_principal_id } : {},
-  )
-}
-
-# With no allowed audience, a provider takes its own full resource name
-# under https://iam.googleapis.com/, the audience an aws-hosted server
-# asks STS for. A token for the operator application carries its client
-# ID instead.
-resource "google_iam_workload_identity_pool_provider" "servers" {
-  for_each                           = local.server_subject
-  workload_identity_pool_id          = google_iam_workload_identity_pool.servers.workload_identity_pool_id
-  workload_identity_pool_provider_id = "${each.key}-server"
-  display_name                       = "infraweave ${each.key} server"
-
-  attribute_mapping = {
-    "google.subject" = "assertion.sub"
+  server_providers = {
+    for host in ["aws", "azure"] : host => try(module.integration_project.federated_servers["${host}-server"].workload_identity_provider, null)
   }
-  attribute_condition = "assertion.sub == '${each.value}'"
-
-  oidc {
-    issuer_uri        = local.server_issuer[each.key]
-    allowed_audiences = each.key == "azure" ? [var.azure_operator_application_client_id] : []
-  }
-}
-
-resource "google_service_account_iam_member" "servers" {
-  for_each           = local.server_subject
-  service_account_id = google_service_account.platform.name
-  role               = "roles/iam.workloadIdentityUser"
-  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.servers.name}/subject/${each.value}"
 }

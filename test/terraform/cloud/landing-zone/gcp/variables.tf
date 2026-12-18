@@ -18,6 +18,16 @@ variable "federation_project_id" {
   }
 }
 
+variable "integration_project_id" {
+  description = "The integration project's ID, unique across Google Cloud like project_id: where the servers create Google Cloud integrations' service accounts."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.integration_project_id)) && !contains([var.project_id, var.federation_project_id], var.integration_project_id)
+    error_message = "integration_project_id must be 6 to 30 lowercase letters, digits or hyphens, starting with a letter and not ending with a hyphen, and neither project_id nor federation_project_id."
+  }
+}
+
 variable "project_name" {
   description = "The lab project's display name."
   type        = string
@@ -30,8 +40,14 @@ variable "federation_project_name" {
   default     = "infraweave-lab-federation"
 }
 
+variable "integration_project_name" {
+  description = "The integration project's display name."
+  type        = string
+  default     = "infraweave-lab-integrations"
+}
+
 variable "billing_account" {
-  description = "The billing account the projects are linked to, as its ID (XXXXXX-XXXXXX-XXXXXX)."
+  description = "The billing account the lab and federation projects are linked to, as its ID (XXXXXX-XXXXXX-XXXXXX)."
   type        = string
 }
 

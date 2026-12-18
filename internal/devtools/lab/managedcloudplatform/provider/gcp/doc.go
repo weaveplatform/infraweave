@@ -22,12 +22,13 @@
 // reaper's custom role must grant. Cloud KMS is never deleted.
 //
 // It is also a provider.PrincipalSweeper of the service accounts the
-// product creates in the test project for stacks, iw- and the stack's ULID
-// in lower case: Principals lists every service account of the project and
-// the filter admits one only when its ID has that form and the ULID's time
-// is before the cutoff. DeletePrincipal checks the ID again and deletes it
-// with the command and the not-found readback every service account's
-// delete uses.
+// product creates for stacks, iw- and the stack's ULID in lower case:
+// Principals lists every service account of the test project and, when the
+// identifiers name one, of the integration project, the servers'
+// cloud.gcp.project, and the filter admits one only when its ID has that
+// form and the ULID's time is before the cutoff. DeletePrincipal checks
+// the ID and its project again and deletes it with the command and the
+// not-found readback every service account's delete uses.
 //
 // Identifiers that name a federation project, the project of the
 // credential federation relying parties, extend every search, listing and

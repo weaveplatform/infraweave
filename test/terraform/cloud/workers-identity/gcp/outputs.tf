@@ -37,9 +37,15 @@ output "platform_network" {
 # gcp_server_provider. Null until the provider's variables are set.
 output "server_providers" {
   value = {
-    aws   = try(google_iam_workload_identity_pool_provider.servers["aws"].name, null)
-    azure = try(google_iam_workload_identity_pool_provider.servers["azure"].name, null)
+    aws   = local.server_providers.aws
+    azure = local.server_providers.azure
   }
+}
+
+# The installation service account the aws- and azure-hosted servers
+# impersonate: their cloud.gcp.service_account.
+output "installation_service_account" {
+  value = module.integration_project.installation_service_account
 }
 
 # The platform service account as the other clouds' roots name it:
@@ -52,6 +58,27 @@ output "server_service_account" {
   }
 }
 
+# The service account every GKE worker pool's launchers run as: the
+# subject of the GCP_SERVICE_ACCOUNT identity each GKE pool declares, and
+# workers-identity/aws's gcp_service_accounts.launcher.
+output "launcher_service_account" {
+  value = {
+    email     = google_service_account.launcher.email
+    unique_id = google_service_account.launcher.unique_id
+  }
+}
+
+# The launcherIdentity key of WORKERS_GCP_INPUTS, spelled as the inputs
+# file takes it, which the maintainer pastes unchanged.
+output "launcher_inputs" {
+  value = {
+    launcherIdentity = {
+      serviceAccount = google_service_account.launcher.email
+      uniqueId       = google_service_account.launcher.unique_id
+    }
+  }
+}
+
 # The serverIdentity and serverTrust keys of WORKERS_GCP_INPUTS, spelled as
 # the inputs file takes them, which the maintainer pastes unchanged.
 output "server_inputs" {
@@ -60,10 +87,12 @@ output "server_inputs" {
       serviceAccount = google_service_account.platform.email
     }
     serverTrust = {
-      project = var.project_id
+      project                    = var.project_id
+      integrationProject         = module.integration_project.project
+      installationServiceAccount = module.integration_project.installation_service_account
       serverProviders = {
-        aws   = try(google_iam_workload_identity_pool_provider.servers["aws"].name, null)
-        azure = try(google_iam_workload_identity_pool_provider.servers["azure"].name, null)
+        aws   = local.server_providers.aws
+        azure = local.server_providers.azure
       }
     }
   }

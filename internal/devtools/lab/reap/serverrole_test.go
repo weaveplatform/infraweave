@@ -93,7 +93,7 @@ func (s *serverRole) left() []string {
 }
 
 // rolePolicies are the server role's own policies, which name no run.
-var rolePolicies = []string{"entra-web-identity", "gcp-web-identity"}
+var rolePolicies = []string{"infraweave-integrations", "entra-web-identity"}
 
 // deletedPolicies are the commands c ran that delete a policy or a role.
 func deletedPolicies(c *cloudFake) []string {

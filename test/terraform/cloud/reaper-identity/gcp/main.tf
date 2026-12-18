@@ -2,7 +2,8 @@
 # account that only the cloud-resource-reaper workflow, run from main in the
 # repository's cloud-cleanup environment, can impersonate, through GitHub's
 # OIDC token. It reads the lab project's inventory and may get, list and
-# delete only the resource types a cloud run creates. IAM conditions cannot
+# delete only the resource types a cloud run creates, and in the
+# integration project only service accounts. IAM conditions cannot
 # test a resource's labels, so the dedicated project, the permission list
 # and the name exclusions on the one-time bucket and key ring are the
 # limit, and the reaper checks the owner label itself before every delete.
@@ -149,9 +150,10 @@ resource "google_project_iam_custom_role" "reaper" {
     "iam.roles.get",
     "iam.roles.list",
     # Service accounts a run created: those an owner's mark ties to a run,
-    # and the stacks' integration accounts a run's server creates here,
-    # iw- and the stack's ULID, which the reaper deletes once the ULID's
-    # time is older than the longest run.
+    # and any stack's integration account here, iw- and the stack's ULID,
+    # which the reaper deletes once the ULID's time is older than the
+    # longest run. The servers create those in the integration project,
+    # whose role below grants the same three.
     "iam.serviceAccounts.delete",
     "iam.serviceAccounts.get",
     "iam.serviceAccounts.list",
@@ -286,5 +288,29 @@ resource "google_project_iam_member" "federation" {
 resource "google_project_iam_member" "federation_read" {
   project = var.federation_project_id
   role    = "roles/cloudasset.viewer"
+  member  = google_service_account.reaper.member
+}
+
+# The integration project holds nothing but the service accounts the
+# runs' servers create for stacks' Google Cloud integrations, iw- and the
+# stack's ULID, so the reaper's role there lists, reads and deletes
+# service accounts alone. A project's custom role binds in that project
+# alone, so the integration project has its own. IAM conditions cannot
+# test a service account's name, so the reaper's own check of the
+# account ID and its ULID's time is the limit.
+resource "google_project_iam_custom_role" "integration" {
+  project = var.integration_project_id
+  role_id = "infraweaveLabReaperIntegration"
+  title   = "infraweave lab reaper integration"
+  permissions = [
+    "iam.serviceAccounts.delete",
+    "iam.serviceAccounts.get",
+    "iam.serviceAccounts.list",
+  ]
+}
+
+resource "google_project_iam_member" "integration" {
+  project = var.integration_project_id
+  role    = google_project_iam_custom_role.integration.id
   member  = google_service_account.reaper.member
 }

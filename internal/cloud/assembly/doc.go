@@ -32,10 +32,12 @@
 // hostidentity, so a server on another cloud holds no AWS or Azure
 // secret: cloud.aws.identity gcp or azure assumes the installation's
 // role with its Google service account's or Azure managed identity's
-// token, and cloud.azure.identity gcp, aws or platform presents its
-// Google service account's token, its AWS role's outbound federation
-// token from STS at cloud.aws.sts_endpoint, or the platform assertion
-// Deps.Assertions signs. STS refusing that identity answers as an
+// token, and cloud.azure.identity gcp, aws, azure or platform presents
+// its Google service account's token, its AWS role's outbound federation
+// token from STS at cloud.aws.sts_endpoint, its Azure managed identity's
+// token, or the platform assertion Deps.Assertions signs, each signing it
+// in as the operator's application, which owns every integration
+// application whichever cloud hosts it. STS refusing that identity answers as an
 // upstream failure that names the installation's own identity, never a
 // token. cloud.gcp names the installation's Google Cloud project, where
 // the gcp package's client creates each stack's service account as the

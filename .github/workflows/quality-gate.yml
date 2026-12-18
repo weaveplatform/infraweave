@@ -1349,13 +1349,14 @@ jobs:
         with:
           terraform_wrapper: false
 
-      # The providers every provisioned test infrastructure root locks, so a run whose lock files are
-      # unchanged downloads none from GitHub's release host.
+      # The providers every provisioned test infrastructure root and tested
+      # product module locks, so a run whose lock files are unchanged
+      # downloads none from GitHub's release host.
       - name: Cache Terraform providers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .terraform.d/plugin-cache
-          key: terraform-providers-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('test/terraform/**/.terraform.lock.hcl') }}
+          key: terraform-providers-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('test/terraform/**/.terraform.lock.hcl', 'deploy/terraform/**/.terraform.lock.hcl') }}
           restore-keys: |
             terraform-providers-v1-${{ runner.os }}-${{ runner.arch }}-
 
@@ -1363,6 +1364,11 @@ jobs:
       # VCS jobs apply, against its committed lock file.
       - name: Validate the provisioned test infrastructure roots
         run: make terraform-validate-cloud-roots terraform-validate-hosted-vcs-providers
+
+      # Every product module with terraform test files, validated against
+      # its committed lock file and tested against mock providers.
+      - name: Validate and test the product deployment modules and examples
+        run: make terraform-test-deploy-modules
 
   # actionlint over every workflow, when the test selection selects it: a change
   # under .github/workflows or .github/actions. A change to the gate

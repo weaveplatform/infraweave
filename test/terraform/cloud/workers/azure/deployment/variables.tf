@@ -228,7 +228,7 @@ variable "coverage" {
 }
 
 variable "launcher" {
-  description = "Supplied by the lab coordinator from the inputs files: the launcher identity the azure inputs name (its resource ID, client ID and principal ID), which the launchers run as, the AWS role it assumes (the aws inputs' launcherIdentity.hostRoleArns.azure) and the client ID of the Entra application its token is for. Null deploys launchers with no cloud identity."
+  description = "Supplied by the lab coordinator from the inputs files: workers-identity/azure's launcher identity (its resource ID, client ID and principal ID), which the launchers run as, the AWS role it assumes (workers-identity/aws's azure_role_arns.launcher) and the client ID of the Entra application its token is for. Null deploys launchers with no cloud identity."
   type = object({
     identity_id  = string
     client_id    = string

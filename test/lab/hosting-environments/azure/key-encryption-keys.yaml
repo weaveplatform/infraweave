@@ -1,0 +1,23 @@
+# Azure Key Vault through the key-encryption-key provider contract and the
+# signing backend contract, as the key-encryption-keys environment's
+# application, which may use the root's keys alone.
+runTriggerCadence: weekly-if-changed
+runs: go-packages
+provisionedTestInfrastructure: bootstrapped-cloud-resources
+terraformRoots:
+  - test/terraform/cloud/kek/azure
+packages:
+  - path: ./internal/platform/crypt/kek/azurekv
+    run: ^TestE2EAzureKVLive$
+  - path: ./internal/platform/crypt/signer/azurekv
+    run: ^TestE2EAzureKVLive(RSA)?$
+inputs:
+  - {from: INFRAWEAVE_TEST_AZUREKV_URL, to: INFRAWEAVE_TEST_AZUREKV_URL}
+  - {from: INFRAWEAVE_TEST_AZUREKV_SIGNING_KEY, to: INFRAWEAVE_TEST_AZUREKV_SIGNING_KEY}
+  - {from: INFRAWEAVE_TEST_AZUREKV_FEDERATION_KEY, to: INFRAWEAVE_TEST_AZUREKV_FEDERATION_KEY}
+identities:
+  - name: ci
+    azure:
+      clientId: KEK_AZURE_CLIENT_ID
+      tenantId: KEK_AZURE_TENANT_ID
+      subscriptionId: KEK_AZURE_SUBSCRIPTION_ID

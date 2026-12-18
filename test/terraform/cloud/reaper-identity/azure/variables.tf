@@ -62,3 +62,16 @@ variable "operator_application_client_id" {
     error_message = "operator_application_client_id must be an application's client ID, a lower-case GUID."
   }
 }
+
+variable "launcher_identity_id" {
+  description = "The resource ID of workers-identity/azure's launchers' identity, whose federated identity credentials the reaper may read and delete: that root's launcher_identity output's id. Null, before that identity exists, grants nothing."
+  type        = string
+  default     = null
+
+  validation {
+    condition = var.launcher_identity_id == null || can(regex(
+      "(?i)^/subscriptions/${var.subscription_id}/resourceGroups/[^/]+/providers/Microsoft\\.ManagedIdentity/userAssignedIdentities/[^/]+$", var.launcher_identity_id,
+    ))
+    error_message = "launcher_identity_id must be the resource ID of a user-assigned identity in the lab subscription."
+  }
+}

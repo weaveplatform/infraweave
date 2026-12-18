@@ -186,10 +186,10 @@ variable "cloud_identity" {
   validation {
     condition = alltrue([
       var.cloud_identity.aws == null || contains(["default", "gcp", "azure"], try(var.cloud_identity.aws.identity, "")),
-      var.cloud_identity.azure == null || contains(["default", "gcp", "aws"], try(var.cloud_identity.azure.identity, "")),
+      var.cloud_identity.azure == null || contains(["default", "gcp", "aws", "azure"], try(var.cloud_identity.azure.identity, "")),
       var.cloud_identity.gcp == null || contains(["default", "aws", "azure"], try(var.cloud_identity.gcp.identity, "")),
     ])
-    error_message = "cloud_identity's identity is default, or a hosting cloud the server signs in from: aws gcp or azure, azure gcp or aws, gcp aws or azure."
+    error_message = "cloud_identity's identity is default, or a hosting cloud the server signs in from: aws gcp or azure, azure gcp, aws or azure, gcp aws or azure. On azure, cloud.azure.identity azure signs in as the operator application with the app's managed identity."
   }
 
   validation {

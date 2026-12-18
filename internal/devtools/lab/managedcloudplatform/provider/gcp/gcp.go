@@ -28,6 +28,10 @@ const (
 	// from the main project's identities.
 	FederationProjectIDKey     = "federation_project_id"
 	FederationProjectNumberKey = provider.GCPFederationProjectNumberKey
+	// IntegrationProjectIDKey names the project the runs' servers create
+	// stacks' integration service accounts in, cloud.gcp.project of every
+	// hosting environment.
+	IntegrationProjectIDKey = "integration_project_id"
 )
 
 // terraformName is the cloud.provider value this cloud's roots validate.
@@ -73,6 +77,7 @@ var (
 		{Name: DNSZoneKey, Pattern: regexp.MustCompile(`^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$`), Optional: true},
 		{Name: FederationProjectIDKey, Pattern: regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`), Optional: true},
 		{Name: FederationProjectNumberKey, Pattern: regexp.MustCompile(`^[0-9]+$`), Optional: true},
+		{Name: IntegrationProjectIDKey, Pattern: regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`), Optional: true},
 	}
 
 	// name is a Google Cloud resource name; it never starts with a dash, so it
@@ -118,7 +123,9 @@ func (*Provider) TerraformName() string { return terraformName }
 func (*Provider) Tools() []string { return []string{"gcloud", "kubectl", "gke-gcloud-auth-plugin"} }
 
 // IdentifierKeys are the project's ID and number, the location its
-// resources live in and optionally the hosting environment's Cloud DNS zone.
+// resources live in and optionally the hosting environment's Cloud DNS
+// zone, the federation project's ID and number and the integration
+// project's ID.
 func (*Provider) IdentifierKeys() []provider.Key { return slices.Clone(keys) }
 
 // UnlabelledKinds are the inventory kinds an owner search cannot list.
@@ -149,18 +156,22 @@ func (p *Provider) gcloud(ctx context.Context, v any, args ...string) error {
 
 // check refuses identifiers that miss a key the gcloud commands need, and
 // a federation project that is named without its number, or the other
-// way round, or that is the main project itself.
+// way round, or that is the main project itself, and an integration
+// project that is the main or the federation project.
 func check(ids provider.Identifiers) error {
 	if err := provider.CheckIdentifiers(keys, ids); err != nil {
 		return fmt.Errorf("gcp: %w", err)
 	}
 	_, id := ids[FederationProjectIDKey]
 	_, number := ids[FederationProjectNumberKey]
+	integration, named := ids[IntegrationProjectIDKey]
 	switch {
 	case id != number:
 		return fmt.Errorf("gcp: %w: %s and %s are named together", provider.ErrIdentifiers, FederationProjectIDKey, FederationProjectNumberKey)
 	case id && ids[FederationProjectIDKey] == ids[ProjectIDKey]:
 		return fmt.Errorf("gcp: %w: %s names the %s project", provider.ErrIdentifiers, FederationProjectIDKey, ProjectIDKey)
+	case named && (integration == ids[ProjectIDKey] || id && integration == ids[FederationProjectIDKey]):
+		return fmt.Errorf("gcp: %w: %s names the %s or the %s project", provider.ErrIdentifiers, IntegrationProjectIDKey, ProjectIDKey, FederationProjectIDKey)
 	}
 	return nil
 }

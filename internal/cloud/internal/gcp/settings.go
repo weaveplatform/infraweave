@@ -26,7 +26,12 @@ const (
 // ref: decision 0006 § "Google Cloud integration credentials"
 // ref: decision 0006 § "The server's identity across clouds"
 type Settings struct {
-	// Project is the installation's project ID. Without it the
+	// Project is the installation's integration project's ID. It must be
+	// a project of its own, holding only the iw- service accounts the server
+	// creates: Service Account Admin authorizes account creation on the
+	// project, and with Token Creator reaches every account in it, so the
+	// server's own accounts, the installation service account and the
+	// workload identity pool live in other projects. Without it the
 	// installation serves no Google Cloud integration.
 	Project string `mapstructure:"project"`
 	// Identity is how the server obtains its Google Cloud token: IdentityDefault,

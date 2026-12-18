@@ -61,7 +61,8 @@ type Settings struct {
 	TenantID string `mapstructure:"tenant_id"`
 	// ClientID is the operator's application's client ID. The default
 	// chain reads its identity from AZURE_CLIENT_ID, which must name the
-	// same application when it is set.
+	// same application when it is set; with IdentityAzure it names the
+	// host's managed identity instead.
 	ClientID string `mapstructure:"client_id"`
 	// AuthorityHost is the Entra authority tokens come from, the public
 	// cloud's when empty.
@@ -77,20 +78,26 @@ type Settings struct {
 	// that a federated identity credential of the application trusts:
 	// IdentityGCP, an ID token of the host's Google service account;
 	// IdentityAWS, a JWT of the host's IAM role that AWS's outbound
-	// identity federation issues; or IdentityPlatform, the server's own
-	// assertion, signed with its federation key under the platform's
-	// issuer.
+	// identity federation issues; IdentityAzure, a token of the host's
+	// managed identity or AKS workload identity; or IdentityPlatform, the
+	// server's own assertion, signed with its federation key under the
+	// platform's issuer.
 	Identity string `mapstructure:"identity"`
 }
 
 // The ways Settings.Identity names of signing in as the operator's
 // application: azidentity's default chain, also what empty means, the
 // Google service account of the server's Google Cloud host, the IAM
-// role of its AWS host, and the server's own federation key.
+// role of its AWS host, the managed identity of its Azure host, and the
+// server's own federation key. With IdentityAzure the Azure-hosted
+// server signs in as the operator's application rather than as its own
+// managed identity, so the application owns every integration
+// application whichever cloud hosts the server.
 const (
 	IdentityDefault  = "default"
 	IdentityGCP      = "gcp"
 	IdentityAWS      = "aws"
+	IdentityAzure    = "azure"
 	IdentityPlatform = "platform"
 )
 
@@ -104,14 +111,15 @@ var ErrSettings = errors.New("invalid cloud.azure setting")
 // Validate refuses settings that name no application, an ID that is not
 // a GUID, an endpoint that is not an https URL, a CA file that does not
 // read as PEM, an identity it does not know, and an AZURE_CLIENT_ID that
-// names another application than ClientID; getenv reads the environment.
+// names another application than ClientID, except with IdentityAzure,
+// where it names the managed identity; getenv reads the environment.
 func (s Settings) Validate(getenv func(string) string) error {
 	var errs []error
 	switch s.Identity {
-	case "", IdentityDefault, IdentityGCP, IdentityAWS, IdentityPlatform:
+	case "", IdentityDefault, IdentityGCP, IdentityAWS, IdentityAzure, IdentityPlatform:
 	default:
-		errs = append(errs, fmt.Errorf("%w: cloud.azure.identity %q is none of %s, %s, %s and %s",
-			ErrSettings, s.Identity, IdentityDefault, IdentityGCP, IdentityAWS, IdentityPlatform))
+		errs = append(errs, fmt.Errorf("%w: cloud.azure.identity %q is none of %s, %s, %s, %s and %s",
+			ErrSettings, s.Identity, IdentityDefault, IdentityGCP, IdentityAWS, IdentityAzure, IdentityPlatform))
 	}
 	if !s.Configured() {
 		return errors.Join(errs...)
@@ -131,7 +139,7 @@ func (s Settings) Validate(getenv func(string) string) error {
 			errs = append(errs, err)
 		}
 	}
-	if env := getenv("AZURE_CLIENT_ID"); env != "" && !strings.EqualFold(env, s.ClientID) {
+	if env := getenv("AZURE_CLIENT_ID"); env != "" && s.Identity != IdentityAzure && !strings.EqualFold(env, s.ClientID) {
 		errs = append(errs, fmt.Errorf("%w: AZURE_CLIENT_ID %q names another application than cloud.azure.client_id",
 			ErrSettings, env))
 	}
@@ -229,6 +237,9 @@ type Options struct {
 	// AWS is the host's IAM role that IdentityAWS signs in with,
 	// hostidentity.NewAWS's at the SDK's STS endpoint when nil.
 	AWS hostidentity.Source
+	// Azure is the host's managed identity that IdentityAzure signs in
+	// with, hostidentity.NewAzure's when nil.
+	Azure hostidentity.Source
 	// Platform is the server's own assertion that IdentityPlatform signs
 	// in with; without it every such sign-in fails with ErrNoPlatform.
 	Platform hostidentity.Source
@@ -280,6 +291,11 @@ func New(s Settings, o Options) *Client {
 		c.host = o.AWS
 		if c.host == nil {
 			c.host = hostidentity.NewAWS("")
+		}
+	case IdentityAzure:
+		c.host = o.Azure
+		if c.host == nil {
+			c.host = hostidentity.NewAzure(nil)
 		}
 	case IdentityPlatform:
 		c.host = o.Platform

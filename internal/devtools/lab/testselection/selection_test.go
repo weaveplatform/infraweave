@@ -281,6 +281,10 @@ func TestUnitSelectionSelectsWhatAChangeAffects(t *testing.T) {
 			func(t *testing.T, dir string) { edit(t, dir, "test/terraform/hosted-vcs-providers/github/main.tf") },
 			want{goJobs: "lint"},
 		},
+		"product deployment module": {
+			func(t *testing.T, dir string) { edit(t, dir, "deploy/terraform/modules/aws/server-identity/main.tf") },
+			want{goJobs: "lint"},
+		},
 		"runner image": {
 			func(t *testing.T, dir string) { edit(t, dir, "deploy/images/runner-terraform/Dockerfile") },
 			want{images: []string{image.RunnerPrefix + "terraform"}, generated: true},

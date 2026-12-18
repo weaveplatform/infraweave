@@ -3,7 +3,8 @@
 # can sign in as, through GitHub's OIDC token. It reads the whole lab
 # subscription, deletes only inside the resource groups that hold cloud
 # runs' resources, and deletes only the A, CNAME and TXT record sets of the
-# lab zone. Azure role assignments cannot be conditioned on a resource's
+# lab zone and the runs' federated identity credentials on the launchers'
+# identity. Azure role assignments cannot be conditioned on a resource's
 # tag, so the scope is the limit, and the reaper checks the owner tag
 # itself before every delete. In the tenant's directory it holds one
 # custom directory role that reads and deletes Entra applications, for the
@@ -164,4 +165,39 @@ resource "azuread_app_role_assignment" "read_applications" {
 # by object ID, so the identifiers carry this one.
 data "azuread_service_principal" "operator" {
   client_id = var.operator_application_client_id
+}
+
+# A run's worker deployment adds a federated identity credential, named for
+# its owner, to workers-identity/azure's launchers' identity, which
+# outlives every run in a -ci-rg group the reaper gets nothing in. This
+# role reads and deletes those credentials and nothing else, defined for
+# the identity's group, as Azure recommends, and assigned on the identity
+# alone; it never deletes, retags or reassigns the identity. Without
+# launcher_identity_id it grants nothing.
+locals {
+  launcher_group = var.launcher_identity_id == null ? null : regex("(?i)^/subscriptions/[^/]+/resourceGroups/[^/]+", var.launcher_identity_id)
+}
+
+resource "azurerm_role_definition" "launcher_credentials" {
+  count       = var.launcher_identity_id == null ? 0 : 1
+  name        = "infraweave lab launcher credential reaper"
+  scope       = local.launcher_group
+  description = "Deletes the federated identity credentials cloud runs leave on infraweave's launchers' identity."
+
+  permissions {
+    actions = [
+      "Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials/read",
+      "Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials/delete",
+    ]
+  }
+
+  assignable_scopes = [local.launcher_group]
+}
+
+resource "azurerm_role_assignment" "launcher_credentials" {
+  count              = var.launcher_identity_id == null ? 0 : 1
+  scope              = var.launcher_identity_id
+  role_definition_id = azurerm_role_definition.launcher_credentials[0].role_definition_resource_id
+  principal_id       = azurerm_user_assigned_identity.reaper.principal_id
+  principal_type     = "ServicePrincipal"
 }

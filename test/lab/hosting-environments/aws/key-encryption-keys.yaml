@@ -1,0 +1,20 @@
+# AWS KMS through the key-encryption-key provider contract and the signing
+# backend contract, as the key-encryption-keys environment's role, which
+# may use the root's three keys alone.
+runTriggerCadence: weekly-if-changed
+runs: go-packages
+provisionedTestInfrastructure: bootstrapped-cloud-resources
+terraformRoots:
+  - test/terraform/cloud/kek/aws
+packages:
+  - path: ./internal/platform/crypt/kek/awskms
+    run: ^TestE2EAWSKMSLive$
+  - path: ./internal/platform/crypt/signer/awskms
+    run: ^TestE2EAWSKMSLive$
+inputs:
+  - {from: INFRAWEAVE_TEST_AWSKMS_KEY, to: INFRAWEAVE_TEST_AWSKMS_KEY}
+  - {from: INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY, to: INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY}
+  - {from: INFRAWEAVE_TEST_AWSKMS_FEDERATION_KEY, to: INFRAWEAVE_TEST_AWSKMS_FEDERATION_KEY}
+identities:
+  - name: ci
+    aws: {role: KEK_AWS_ROLE, region: KEK_AWS_REGION}

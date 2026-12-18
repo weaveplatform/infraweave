@@ -282,9 +282,8 @@
 // parks a webhook: a leased one is a person's to park. ServerCloudTrust
 // and LauncherCloudIdentity read the run's inputs: the hosting
 // environment's server row, and each worker pool cloud's launcher
-// variable, which fail naming every key the inputs lack: the server's
-// with the workers-identity output that supplies it, the launchers' with
-// the inputs secret the maintainer sets it in.
+// variable, which fail naming every key the inputs lack and the
+// workers-identity output that supplies it.
 //
 // # Input and output
 //

@@ -2,12 +2,15 @@
 
 ## What it proves
 
-That the key providers work on real keys: the `gcpkms` and `azurekv` KEK
-providers and the `awskms`, `gcpkms` and `azurekv` signers, RSA
-included on Key Vault, in the `TestE2E…Live` go test functions
-(`TestE2EGCPKMSLive` and `TestE2EAzureKVLive` of the KEK providers;
-`TestE2EAWSKMSLive`, `TestE2EGCPKMSLive`, `TestE2EAzureKVLive` and
-`TestE2EAzureKVLiveRSA` of the signers).
+That the key providers work on real keys: the `awskms`, `gcpkms` and
+`azurekv` key-encryption-key providers and signers, RSA included, in the
+`TestE2E…Live` go test functions:
+
+| Cloud | Key-encryption-key provider | Signer |
+|---|---|---|
+| `aws` | `TestE2EAWSKMSLive` in `./internal/platform/crypt/kek/awskms` | `TestE2EAWSKMSLive` in `./internal/platform/crypt/signer/awskms` |
+| `azure` | `TestE2EAzureKVLive` in `./internal/platform/crypt/kek/azurekv` | `TestE2EAzureKVLive` and `TestE2EAzureKVLiveRSA` in `./internal/platform/crypt/signer/azurekv` |
+| `gcp` | `TestE2EGCPKMSLive` in `./internal/platform/crypt/kek/gcpkms` | `TestE2EGCPKMSLive` in `./internal/platform/crypt/signer/gcpkms` |
 
 **Kind.** `TestE2E`, on outside infrastructure: real keys.
 
@@ -15,11 +18,9 @@ included on Key Vault, in the `TestE2E…Live` go test functions
 
 | Hosting environment | Capability profile file | Provisioned test infrastructure | Status |
 |---|---|---|---|
-| `aws` | none | `bootstrapped-cloud-resources` | not built |
-| `azure` | none | `bootstrapped-cloud-resources` | not built |
-| `gcp` | none | `bootstrapped-cloud-resources` | not built |
-
-No workflow runs the `TestE2E…Live` go test functions today.
+| `aws` | `test/lab/hosting-environments/aws/key-encryption-keys.yaml` | `bootstrapped-cloud-resources` | runs: the `aws · key-encryption-keys` job of `cloud-hosting-environments.yml` |
+| `azure` | `test/lab/hosting-environments/azure/key-encryption-keys.yaml` | `bootstrapped-cloud-resources` | runs: the `azure · key-encryption-keys` job of `cloud-hosting-environments.yml` |
+| `gcp` | `test/lab/hosting-environments/gcp/key-encryption-keys.yaml` | `bootstrapped-cloud-resources` | runs: the `gcp · key-encryption-keys` job of `cloud-hosting-environments.yml` |
 
 ## Run trigger cadence
 
@@ -54,11 +55,17 @@ a run. No cloud is optional.
 ## Entry point
 
 ```sh
-# target, not built: no capability profile file names it yet
 infraweave-lab run --hosting-environment aws|azure|gcp --capability-profile key-encryption-keys
 ```
 
-No Make target or CI job calls it yet.
+Preflight names, in one error, every secret the capability profile file
+reads that is unset or empty. As `ci`, the run signs in through GitHub's
+OIDC token, removes every ambient cloud credential from the environment,
+and runs each package of the file, such as
+`go test -count=1 -v -run '^TestE2EAWSKMSLive$' ./internal/platform/crypt/kek/awskms`,
+with `GOWORK=off` and the file's inputs. The job
+`<cloud> · key-encryption-keys` of `cloud-hosting-environments.yml` runs
+it with the environment's secrets.
 
 ## System under test
 

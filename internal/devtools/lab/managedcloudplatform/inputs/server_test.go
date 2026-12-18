@@ -23,6 +23,8 @@ const (
 	operatorClient  = "00000000-0000-0000-0000-000000000004"
 	platformAccount = "infraweave-workers-platform@fake-main-project.iam.gserviceaccount.com"
 	labProject      = "fake-main-project"
+	integration     = "fake-integration-project"
+	installation    = "infraweave-lab-installation@fake-main-project.iam.gserviceaccount.com"
 	awsProvider     = "projects/000000000000/locations/global/workloadIdentityPools/infraweave-lab-servers/providers/aws-server"
 	azureProvider   = "projects/000000000000/locations/global/workloadIdentityPools/infraweave-lab-servers/providers/azure-server"
 	serverRoleName  = "iw-workers-server"
@@ -46,8 +48,10 @@ func serverKeys() map[string]map[string]any {
 		inputs.CloudGCP: {
 			"serverIdentity": map[string]any{"serviceAccount": platformAccount},
 			"serverTrust": map[string]any{
-				"project":         labProject,
-				"serverProviders": map[string]any{"aws": awsProvider, "azure": azureProvider},
+				"project":                    labProject,
+				"integrationProject":         integration,
+				"installationServiceAccount": installation,
+				"serverProviders":            map[string]any{"aws": awsProvider, "azure": azureProvider},
 			},
 		},
 	}
@@ -99,6 +103,7 @@ func TestUnitServerIdentityInputsAreValidatedForForm(t *testing.T) {
 			t.Errorf("azure: %+v %+v", s.ServerIdentity, s.ServerTrust)
 		}
 		if s := got[inputs.CloudGCP]; s.ServerIdentity.ServiceAccount != platformAccount || s.ServerTrust.Project != labProject ||
+			s.ServerTrust.IntegrationProject != integration || s.ServerTrust.InstallationServiceAccount != installation ||
 			s.ServerTrust.ServerProviders.AWS != awsProvider || s.ServerTrust.ServerProviders.Azure != azureProvider {
 			t.Errorf("gcp: %+v %+v", s.ServerIdentity, s.ServerTrust)
 		}
@@ -141,6 +146,18 @@ func TestUnitServerIdentityInputsAreValidatedForForm(t *testing.T) {
 			"serverIdentity.serviceAccount " + malformed,
 		},
 		"a malformed project": {inputs.CloudGCP, func(v map[string]any) { obj(v, "serverTrust")["project"] = "Main" }, "serverTrust.project " + malformed},
+		"a malformed integration project": {
+			inputs.CloudGCP,
+			func(v map[string]any) { obj(v, "serverTrust")["integrationProject"] = "Integration" },
+			"serverTrust.integrationProject " + malformed,
+		},
+		"a malformed installation account": {
+			inputs.CloudGCP,
+			func(v map[string]any) {
+				obj(v, "serverTrust")["installationServiceAccount"] = "installation@example.com"
+			},
+			"serverTrust.installationServiceAccount " + malformed,
+		},
 		"a malformed provider": {
 			inputs.CloudGCP,
 			func(v map[string]any) { obj(v, "serverTrust", "serverProviders")["aws"] = "aws" },
@@ -166,7 +183,7 @@ func TestUnitServerIdentityInputsAreValidatedForForm(t *testing.T) {
 		if !errors.Is(err, inputs.ErrInputs) || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v; want ErrInputs saying %q", name, err, c.want)
 		}
-		for _, secret := range []string{"123456789012", tenant, identityClient, labProject} {
+		for _, secret := range []string{"123456789012", tenant, identityClient, labProject, integration} {
 			if err != nil && strings.Contains(err.Error(), secret) {
 				t.Errorf("%s: the error prints a value: %v", name, err)
 			}
@@ -179,20 +196,21 @@ func TestUnitServerIdentityInputsAreValidatedForForm(t *testing.T) {
 	}
 }
 
-func TestUnitTheApplicationOwnerIsTheServerIdentityOnAzure(t *testing.T) {
+func TestUnitTheApplicationOwnerIsTheOperatorApplicationOnEveryHost(t *testing.T) {
 	c := clouds(t)
-	for host, want := range map[string]string{inputs.CloudAzure: identityClient, inputs.CloudAWS: operatorClient, inputs.CloudGCP: operatorClient} {
-		if got, err := c.ApplicationOwnerClientID(host); err != nil || got != want {
-			t.Errorf("ApplicationOwnerClientID(%s) = %q, %v; want %q", host, got, err, want)
+	for _, host := range []string{inputs.CloudAWS, inputs.CloudAzure, inputs.CloudGCP} {
+		if got, err := c.ApplicationOwnerClientID(host); err != nil || got != operatorClient {
+			t.Errorf("ApplicationOwnerClientID(%s) = %q, %v; want the operator application %q", host, got, err, operatorClient)
+		}
+		if _, err := clouds(t, "azure serverTrust operatorApplicationClientId").ApplicationOwnerClientID(host); !errors.Is(err, inputs.ErrInputs) ||
+			!strings.Contains(err.Error(), "serverTrust.operatorApplicationClientId") {
+			t.Errorf("%s without the operator application: %v", host, err)
 		}
 	}
-	if _, err := clouds(t, "azure serverIdentity clientId").ApplicationOwnerClientID(inputs.CloudAzure); !errors.Is(err, inputs.ErrInputs) ||
-		!strings.Contains(err.Error(), "serverIdentity.clientId") {
-		t.Errorf("no server identity client ID: %v", err)
-	}
-	if _, err := clouds(t, "azure serverTrust operatorApplicationClientId").ApplicationOwnerClientID(inputs.CloudGCP); !errors.Is(err, inputs.ErrInputs) ||
-		!strings.Contains(err.Error(), "serverTrust.operatorApplicationClientId") {
-		t.Errorf("no operator application: %v", err)
+	// The azure server's own identity owns no application, so the owner
+	// needs none of its fields.
+	if got, err := clouds(t, "azure serverIdentity clientId").ApplicationOwnerClientID(inputs.CloudAzure); err != nil || got != operatorClient {
+		t.Errorf("without the server identity's client ID: %q, %v; want the operator application", got, err)
 	}
 	if _, err := c.ApplicationOwnerClientID("local-machine"); !errors.Is(err, inputs.ErrInputs) {
 		t.Errorf("a hosting environment without a server identity: %v", err)
@@ -229,17 +247,17 @@ func TestUnitServerComposesEachHostingEnvironmentsRow(t *testing.T) {
 			"cloud_identity": map[string]map[string]string{
 				"aws":   {"identity": "default"},
 				"azure": {"identity": "aws", "tenant_id": tenant, "client_id": operatorClient},
-				"gcp":   {"identity": "aws", "project": labProject, "workload_identity_provider": awsProvider, "service_account": platformAccount},
+				"gcp":   {"identity": "aws", "project": integration, "workload_identity_provider": awsProvider, "service_account": installation},
 			},
 		},
 		inputs.CloudAzure: {
 			"identity_id": identityID,
 			"cloud_identity": map[string]map[string]string{
 				"aws":   {"identity": "azure", "role_arn": azureRoleARN, "audience": operatorClient},
-				"azure": {"identity": "default", "tenant_id": tenant, "client_id": identityClient},
+				"azure": {"identity": "azure", "tenant_id": tenant, "client_id": operatorClient},
 				"gcp": {
-					"identity": "azure", "project": labProject, "workload_identity_provider": azureProvider,
-					"service_account": platformAccount, "audience": operatorClient,
+					"identity": "azure", "project": integration, "workload_identity_provider": azureProvider,
+					"service_account": installation, "audience": operatorClient,
 				},
 			},
 		},
@@ -247,7 +265,7 @@ func TestUnitServerComposesEachHostingEnvironmentsRow(t *testing.T) {
 			"cloud_identity": map[string]map[string]string{
 				"aws":   {"identity": "gcp", "role_arn": gcpRoleARN},
 				"azure": {"identity": "gcp", "tenant_id": tenant, "client_id": operatorClient},
-				"gcp":   {"identity": "default", "project": labProject},
+				"gcp":   {"identity": "default", "project": integration},
 			},
 		},
 	}

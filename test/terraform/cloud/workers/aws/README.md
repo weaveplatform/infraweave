@@ -19,7 +19,7 @@ Auto Mode runs the nodes, VPC CNI, CoreDNS, kube-proxy, EBS driver and Pod
 Identity agent itself, so the root declares no node group or add-on. Given
 `launcher`, from the inputs' `launcherIdentity` and `serverTrust`,
 `deployment/` adds a Pod Identity association of the controller's service
-account to the launcher role the aws inputs name, which outlives every run,
+account to `workers-identity/aws`'s launcher role, which outlives every run,
 and declares that role as each WorkerPool's identity; the chart values name
 the role through the association, so the association exists before the
 controller's Pods. Its `launcher_identity` output is the provider, issuer,
@@ -109,7 +109,7 @@ The coordinator sets:
 - `launcher`: the launcher role's ARN from the aws inputs'
   `launcherIdentity.roleArn` and the account's web identity issuer from their
   `serverTrust.webIdentityIssuer`, once the inputs complete every worker pool
-  cloud's launcher; otherwise none.
+  cloud's launcher, as `docs/testing/bootstrap.md` describes; otherwise none.
 - Each Managed pool's `account` and `space`: the ID of the account onboarding
   creates, which the controller compares with its management key's account,
   and that account's top space by slug.

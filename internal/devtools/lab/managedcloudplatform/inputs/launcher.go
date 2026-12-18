@@ -6,8 +6,8 @@ import (
 )
 
 // LauncherIdentity is the stable identity the launchers of the cloud's
-// worker pools run as, which the maintainer sets in the cloud's inputs
-// secret. Each cloud fills its own fields; an absent
+// worker pools run as, which the cloud's workers-identity root makes and
+// outputs as launcher_inputs. Each cloud fills its own fields; an absent
 // field is empty.
 type LauncherIdentity struct {
 	// RoleName and RoleARN are aws's launcher role, and HostRoleARNs the
@@ -98,4 +98,19 @@ func (c Clouds) LauncherMissing(cloud string) ([]string, error) {
 	}
 	slices.Sort(out)
 	return out, nil
+}
+
+// LauncherIdentityFields are the fields cloud's launcherIdentity takes,
+// sorted, each by its dotted path below the key, as the inputs file
+// spells it: what the cloud's workers-identity root outputs as
+// launcher_inputs. A cloud that takes no launcherIdentity has none.
+func LauncherIdentityFields(cloud string) []string {
+	var out []string
+	for _, f := range identityFields {
+		if f.key == keyLauncherIdentity && f.cloud == cloud {
+			out = append(out, f.path)
+		}
+	}
+	slices.Sort(out)
+	return out
 }

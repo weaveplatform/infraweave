@@ -1,0 +1,21 @@
+# Cloud KMS through the key-encryption-key provider contract and the
+# signing backend contract, as the key-encryption-keys environment's
+# service account, which may use the root's keys alone.
+runTriggerCadence: weekly-if-changed
+runs: go-packages
+provisionedTestInfrastructure: bootstrapped-cloud-resources
+terraformRoots:
+  - test/terraform/cloud/kek/gcp
+packages:
+  - path: ./internal/platform/crypt/kek/gcpkms
+    run: ^TestE2EGCPKMSLive$
+  - path: ./internal/platform/crypt/signer/gcpkms
+    run: ^TestE2EGCPKMSLive$
+inputs:
+  - {from: INFRAWEAVE_TEST_GCPKMS_KEY, to: INFRAWEAVE_TEST_GCPKMS_KEY}
+  - {from: INFRAWEAVE_TEST_GCPKMS_SIGNING_KEY, to: INFRAWEAVE_TEST_GCPKMS_SIGNING_KEY}
+  - {from: INFRAWEAVE_TEST_GCPKMS_FEDERATION_PKCS1_KEY, to: INFRAWEAVE_TEST_GCPKMS_FEDERATION_PKCS1_KEY}
+  - {from: INFRAWEAVE_TEST_GCPKMS_FEDERATION_PSS_KEY, to: INFRAWEAVE_TEST_GCPKMS_FEDERATION_PSS_KEY}
+identities:
+  - name: ci
+    gcp: {workloadIdentityProvider: KEK_GCP_WORKLOAD_IDENTITY_PROVIDER, serviceAccount: KEK_GCP_SERVICE_ACCOUNT}

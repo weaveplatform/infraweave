@@ -1,71 +1,33 @@
-# The AWS roles of infraweave processes hosted on Google Cloud: a server
-# or a launcher whose only identity is a Google service account assumes
-# its role with the account's ID token for sts.amazonaws.com, through
-# Google's built-in provider, so neither holds an AWS key. Each role
-# trusts one service account by its unique ID, which no other account
-# can take even after the first is deleted, and may only assume the
-# roles of gcp_assumable_roles from its session, chained, so for an
-# hour at most.
-#
-# accounts.google.com:aud is the token's azp, the service account's
-# unique ID, when it has one, and oaud its aud; that mapping is what the
-# real-cloud proof confirms.
+# The AWS roles of infraweave processes hosted on Google Cloud, from the
+# product's aws/cross-cloud-role module: a server or a launcher whose only
+# identity is a Google service account assumes its role with the
+# account's ID token for sts.amazonaws.com, through Google's built-in
+# provider, so neither holds an AWS key. Each role trusts one service
+# account by its unique ID, which no other account can take even after
+# the first is deleted, and may only assume the roles of
+# gcp_assumable_roles from its session, chained, so for an hour at most.
+# ref: decision 0020 § "Installation identities"
 # ref: decision 0020 § "Hosting on Google Cloud"
 
-locals {
-  gcp_assumable = coalescelist(var.gcp_assumable_roles, [local.federation_roles])
-}
+module "gcp_roles" {
+  source = "../../../../../deploy/terraform/modules/aws/cross-cloud-role"
 
-data "aws_iam_policy_document" "gcp_trust" {
-  for_each = var.gcp_service_accounts
-
-  statement {
-    actions = ["sts:AssumeRoleWithWebIdentity"]
-
-    principals {
-      type        = "Federated"
-      identifiers = ["accounts.google.com"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "accounts.google.com:sub"
-      values   = [each.value]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "accounts.google.com:aud"
-      values   = [each.value]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "accounts.google.com:oaud"
-      values   = ["sts.amazonaws.com"]
+  name_prefix           = "infraweave-gcp-"
+  role_scope            = { path = "/infraweave-gcp/" }
+  integration_role_arns = coalescelist(var.gcp_assumable_roles, [local.federation_roles])
+  identities = {
+    for name, unique_id in var.gcp_service_accounts : name => {
+      provider = "gcp"
+      issuer   = "https://accounts.google.com"
+      subject  = unique_id
+      audience = unique_id
     }
   }
 }
 
-resource "aws_iam_role" "gcp" {
-  for_each             = var.gcp_service_accounts
-  name                 = "infraweave-gcp-${each.key}"
-  path                 = "/infraweave-gcp/"
-  description          = "The AWS identity of the infraweave ${each.key} hosted on Google Cloud as the service account ${each.value}."
-  assume_role_policy   = data.aws_iam_policy_document.gcp_trust[each.key].json
-  max_session_duration = 3600
-}
-
-data "aws_iam_policy_document" "gcp_assume" {
-  statement {
-    actions   = ["sts:AssumeRole", "sts:TagSession"]
-    resources = local.gcp_assumable
-  }
-}
-
-resource "aws_iam_role_policy" "gcp" {
-  for_each = var.gcp_service_accounts
-  name     = "assume-integration-roles"
-  role     = aws_iam_role.gcp[each.key].id
-  policy   = data.aws_iam_policy_document.gcp_assume.json
+# The roles outlive the move onto the module: the processes'
+# cloud.aws.role_arn names each.
+moved {
+  from = aws_iam_role.gcp["server"]
+  to   = module.gcp_roles.aws_iam_role.this["server"]
 }

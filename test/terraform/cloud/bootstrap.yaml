@@ -140,6 +140,7 @@ roots:
     requires: [landing-zone/aws, workers-identity/aws]
     environment: key-encryption-keys
     secrets:
+      INFRAWEAVE_TEST_AWSKMS_KEY: key_arn
       INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY: signing_key_arn
       INFRAWEAVE_TEST_AWSKMS_FEDERATION_KEY: federation_key_arn
       KEK_AWS_ROLE: role_arn

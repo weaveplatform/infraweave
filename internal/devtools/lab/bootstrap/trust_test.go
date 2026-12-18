@@ -425,13 +425,15 @@ func TestUnitCloudTrustCheckRefusesAMainOnlyTrustThatAdmitsMore(t *testing.T) {
 }
 
 // countOtherStringLike counts the condition blocks in body, at any depth,
-// whose test is the literal StringLike, whose variable is a literal key
+// whose test is the literal StringLike, or StringLike under a set
+// operator such as ForAllValues:StringLike, whose variable is a literal key
 // that is not one of GitHub's token claims, and that no block with a
 // principals block encloses. Every trust document names principals and no
 // identity policy does, so only an identity policy's StringLike, such as
-// one on s3:prefix, is exempt. Every other StringLike in a trusted root's
-// text, in a trust statement on any key, a jsonencode'd policy, a comment
-// or a claim's condition, stays counted against it.
+// one on s3:prefix or on a web identity token's audience, is exempt.
+// Every other StringLike in a trusted root's text, in a trust statement
+// on any key, a jsonencode'd policy, a comment or a claim's condition,
+// stays counted against it.
 func countOtherStringLike(body *hclsyntax.Body) int {
 	return countStringLikeIn(body, false)
 }
@@ -440,7 +442,7 @@ func countStringLikeIn(body *hclsyntax.Body, inTrust bool) int {
 	inTrust = inTrust || namesPrincipals(body)
 	n := 0
 	for _, b := range body.Blocks {
-		if !inTrust && b.Type == "condition" && literal(b.Body.Attributes["test"]) == "StringLike" {
+		if test := literal(b.Body.Attributes["test"]); !inTrust && b.Type == "condition" && (test == "StringLike" || strings.HasSuffix(test, ":StringLike")) {
 			if v := literal(b.Body.Attributes["variable"]); v != "" && !strings.Contains(v, githubIssuer) {
 				n++
 			}

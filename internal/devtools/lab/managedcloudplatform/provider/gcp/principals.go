@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -61,38 +62,52 @@ func accountPrincipal(project, email string, cutoff time.Time) provider.Principa
 	return pr
 }
 
-// Principals lists every service account of the test project, where the
-// runs' servers create stacks' integration accounts, and keeps each one
-// that is no integration's or whose stack was created after cutoff.
+// accountProjects are the projects whose service accounts the sweep
+// lists: the main project and, when the identifiers name one, the
+// integration project, the two projects a server's cloud.gcp.project may
+// name.
+func accountProjects(ids provider.Identifiers) []string {
+	if integration := ids[IntegrationProjectIDKey]; integration != "" {
+		return []string{ids[ProjectIDKey], integration}
+	}
+	return []string{ids[ProjectIDKey]}
+}
+
+// Principals lists every service account of the main project and of the
+// integration project, where the runs' servers create stacks' integration
+// accounts, and keeps each one that is no integration's or whose stack was
+// created after cutoff.
 func (p *Provider) Principals(ctx context.Context, ids provider.Identifiers, cutoff time.Time) ([]provider.Principal, error) {
 	if err := check(ids); err != nil {
 		return nil, err
 	}
-	project := ids[ProjectIDKey]
-	var accounts []struct{ Email string }
-	if err := p.gcloud(ctx, &accounts, "iam", "service-accounts", "list", "--project", project); err != nil {
-		return nil, err
-	}
-	out := make([]provider.Principal, 0, len(accounts))
-	for _, a := range accounts {
-		out = append(out, accountPrincipal(project, a.Email, cutoff))
+	var out []provider.Principal
+	for _, project := range accountProjects(ids) {
+		var accounts []struct{ Email string }
+		if err := p.gcloud(ctx, &accounts, "iam", "service-accounts", "list", "--project", project); err != nil {
+			return nil, err
+		}
+		for _, a := range accounts {
+			out = append(out, accountPrincipal(project, a.Email, cutoff))
+		}
 	}
 	return out, nil
 }
 
 // DeletePrincipal deletes the integration account pr names once its ID is
-// an account of the test project that the filter admits, through the delete
-// every service account's removal runs, and reads it back until it is not
-// found.
+// an account of a project the sweep lists that the filter admits, through
+// the delete every service account's removal runs, and reads it back until
+// it is not found.
 func (p *Provider) DeletePrincipal(ctx context.Context, ids provider.Identifiers, pr provider.Principal, cutoff time.Time) error {
 	if err := check(ids); err != nil {
 		return err
 	}
-	project := ids[ProjectIDKey]
-	email, ok := strings.CutPrefix(pr.ID, "projects/"+project+"/serviceAccounts/")
+	project, rest, _ := strings.Cut(strings.TrimPrefix(pr.ID, "projects/"), "/")
+	email, ok := strings.CutPrefix(rest, "serviceAccounts/")
 	m := emailRe.FindStringSubmatch(email)
-	if pr.Kind != IntegrationAccountKind || !ok || m == nil || m[1] != project {
-		return fmt.Errorf("%w: the principal is no service account of the test project", ErrRefused)
+	if pr.Kind != IntegrationAccountKind || !strings.HasPrefix(pr.ID, "projects/") || !ok || m == nil || m[1] != project ||
+		!slices.Contains(accountProjects(ids), project) {
+		return fmt.Errorf("%w: the principal is no service account of the test or the integration project", ErrRefused)
 	}
 	if keep := accountPrincipal(project, email, cutoff).Keep; keep != "" {
 		return fmt.Errorf("%w: the service account is kept: %s", ErrRefused, keep)

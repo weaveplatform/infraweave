@@ -11,7 +11,7 @@ import (
 
 // Top-level keys of an inputs file that carry the server's and the
 // launchers' identities: what the cloud's workers-identity root outputs as
-// server_inputs, and the launchers' identity the maintainer sets.
+// server_inputs and launcher_inputs.
 const (
 	keyServerIdentity   = "serverIdentity"
 	keyServerTrust      = "serverTrust"
@@ -51,14 +51,20 @@ type ServerTrust struct {
 	RoleARNs          ByHost `json:"roleArns,omitzero"`
 	WebIdentityIssuer string `json:"webIdentityIssuer,omitempty"`
 	// TenantID is azure's tenant, and OperatorApplicationClientID the
-	// Entra application the aws- and gcp-hosted servers sign in as.
+	// Entra application every hosting environment's server signs in as.
 	TenantID                    string `json:"tenantId,omitempty"`
 	OperatorApplicationClientID string `json:"operatorApplicationClientId,omitempty"`
-	// Project is gcp's project, and ServerProviders the workload
-	// identity pool providers that admit the aws- and azure-hosted
-	// servers, by hosting environment, as full resource names.
-	Project         string `json:"project,omitempty"`
-	ServerProviders ByHost `json:"serverProviders,omitzero"`
+	// Project is gcp's lab project, which holds the servers pool;
+	// IntegrationProject the project every server creates Google Cloud
+	// integrations' service accounts in, its cloud.gcp.project;
+	// InstallationServiceAccount the service account the aws- and
+	// azure-hosted servers impersonate, their cloud.gcp.service_account;
+	// and ServerProviders the workload identity pool providers that admit
+	// those servers, by hosting environment, as full resource names.
+	Project                    string `json:"project,omitempty"`
+	IntegrationProject         string `json:"integrationProject,omitempty"`
+	InstallationServiceAccount string `json:"installationServiceAccount,omitempty"`
+	ServerProviders            ByHost `json:"serverProviders,omitzero"`
 }
 
 // ByHost is a value for each other hosting environment.
@@ -104,6 +110,11 @@ var (
 		},
 		{keyServerIdentity, "serviceAccount", CloudGCP, func(c *Cloud) *string { return &c.ServerIdentity.ServiceAccount }, accountEmail},
 		{keyServerTrust, "project", CloudGCP, func(c *Cloud) *string { return &c.ServerTrust.Project }, gcpProject},
+		{keyServerTrust, "integrationProject", CloudGCP, func(c *Cloud) *string { return &c.ServerTrust.IntegrationProject }, gcpProject},
+		{
+			keyServerTrust, "installationServiceAccount", CloudGCP,
+			func(c *Cloud) *string { return &c.ServerTrust.InstallationServiceAccount }, accountEmail,
+		},
 		{keyServerTrust, "serverProviders.aws", CloudGCP, func(c *Cloud) *string { return &c.ServerTrust.ServerProviders.AWS }, poolProvider},
 		{keyServerTrust, "serverProviders.azure", CloudGCP, func(c *Cloud) *string { return &c.ServerTrust.ServerProviders.Azure }, poolProvider},
 		{keyLauncherIdentity, "roleName", CloudAWS, func(c *Cloud) *string { return &c.LauncherIdentity.RoleName }, roleName},
@@ -263,8 +274,8 @@ func (c Clouds) rows(hosting string) ([]row, error) {
 	}
 	tenant := get(CloudAzure, "serverTrust.tenantId", func(in Cloud) string { return in.ServerTrust.TenantID })
 	operator := get(CloudAzure, "serverTrust.operatorApplicationClientId", func(in Cloud) string { return in.ServerTrust.OperatorApplicationClientID })
-	project := get(CloudGCP, "serverTrust.project", func(in Cloud) string { return in.ServerTrust.Project })
-	account := get(CloudGCP, "serverIdentity.serviceAccount", func(in Cloud) string { return in.ServerIdentity.ServiceAccount })
+	project := get(CloudGCP, "serverTrust.integrationProject", func(in Cloud) string { return in.ServerTrust.IntegrationProject })
+	installation := get(CloudGCP, "serverTrust.installationServiceAccount", func(in Cloud) string { return in.ServerTrust.InstallationServiceAccount })
 	switch hosting {
 	case CloudAWS:
 		role := get(CloudAWS, "serverIdentity.roleName", func(in Cloud) string { return in.ServerIdentity.RoleName })
@@ -273,7 +284,7 @@ func (c Clouds) rows(hosting string) ([]row, error) {
 			{variable: CloudAWS, literal: map[string]string{"identity": "default"}, values: map[string]value{"": role}},
 			{variable: CloudAzure, literal: map[string]string{"identity": CloudAWS}, values: map[string]value{"tenant_id": tenant, "client_id": operator}},
 			{variable: CloudGCP, literal: map[string]string{"identity": CloudAWS}, values: map[string]value{
-				"project": project, "service_account": account,
+				"project": project, "service_account": installation,
 				"workload_identity_provider": get(CloudGCP, "serverTrust.serverProviders.aws", func(in Cloud) string { return in.ServerTrust.ServerProviders.AWS }),
 			}},
 		}, nil
@@ -284,12 +295,9 @@ func (c Clouds) rows(hosting string) ([]row, error) {
 				"role_arn": get(CloudAWS, "serverTrust.roleArns.azure", func(in Cloud) string { return in.ServerTrust.RoleARNs.Azure }),
 				"audience": operator,
 			}},
-			{variable: CloudAzure, literal: map[string]string{"identity": "default"}, values: map[string]value{
-				"tenant_id": tenant,
-				"client_id": get(CloudAzure, "serverIdentity.clientId", func(in Cloud) string { return in.ServerIdentity.ClientID }),
-			}},
+			{variable: CloudAzure, literal: map[string]string{"identity": CloudAzure}, values: map[string]value{"tenant_id": tenant, "client_id": operator}},
 			{variable: CloudGCP, literal: map[string]string{"identity": CloudAzure}, values: map[string]value{
-				"project": project, "service_account": account, "audience": operator,
+				"project": project, "service_account": installation, "audience": operator,
 				"workload_identity_provider": get(CloudGCP, "serverTrust.serverProviders.azure", func(in Cloud) string { return in.ServerTrust.ServerProviders.Azure }),
 			}},
 		}, nil
@@ -403,22 +411,18 @@ func (c Clouds) ServerPrincipalARN(hostingEnvironment, targetCloud string) (stri
 }
 
 // ApplicationOwnerClientID is the client ID of the Entra principal that
-// owns the applications hosting's server creates: the server identity on
-// azure, where the server signs in as it, and the operator application
-// on aws and gcp, which the server signs in as.
+// owns the applications hosting's server creates: the operator
+// application on every hosting environment, which the server signs in
+// as with its own identity's token.
 func (c Clouds) ApplicationOwnerClientID(hostingEnvironment string) (string, error) {
-	azure := c[CloudAzure]
-	var id, key string
 	switch hostingEnvironment {
-	case CloudAzure:
-		id, key = azure.ServerIdentity.ClientID, "serverIdentity.clientId"
-	case CloudAWS, CloudGCP:
-		id, key = azure.ServerTrust.OperatorApplicationClientID, "serverTrust.operatorApplicationClientId"
+	case CloudAWS, CloudAzure, CloudGCP:
 	default:
 		return "", fmt.Errorf("%w: %s is not a hosting environment of a server identity", ErrInputs, hostingEnvironment)
 	}
+	id := c[CloudAzure].ServerTrust.OperatorApplicationClientID
 	if id == "" {
-		return "", fmt.Errorf("%w: the inputs of azure hold no %s", ErrInputs, key)
+		return "", fmt.Errorf("%w: the inputs of azure hold no serverTrust.operatorApplicationClientId", ErrInputs)
 	}
 	return id, nil
 }

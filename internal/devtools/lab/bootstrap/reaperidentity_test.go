@@ -200,3 +200,53 @@ func TestUnitTheReaperIdentifiersNameTheOperatorPrincipal(t *testing.T) {
 		t.Errorf("%s: the operator service principal is read by %s, want var.operator_application_client_id", reaperAzure, got)
 	}
 }
+
+// The reaper's one grant in the launchers' identity's -ci-rg group reads
+// and deletes the federated credentials on that identity and nothing
+// else: the role is assigned on the identity alone, holds no other
+// action, and exists only once launcher_identity_id names the identity.
+func TestUnitTheReaperOnlyDeletesCredentialsOnTheLauncherIdentity(t *testing.T) {
+	files := parseRoot(t, reaperAzure)
+	role, ok := block(files, "resource", "azurerm_role_definition", "launcher_credentials")
+	if !ok {
+		t.Fatalf("%s defines no launcher credential role", reaperAzure)
+	}
+	var actions []string
+	for _, b := range role.Body.Blocks {
+		if b.Type != "permissions" {
+			continue
+		}
+		if len(b.Body.Attributes) != 1 {
+			t.Errorf("the launcher credential role's permissions hold %d attributes, want actions alone", len(b.Body.Attributes))
+		}
+		actions = append(actions, stringsOf(t, nil, b.Body.Attributes["actions"].Expr)...)
+	}
+	slices.Sort(actions)
+	want := []string{
+		"Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials/delete",
+		"Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials/read",
+	}
+	if !slices.Equal(actions, want) {
+		t.Errorf("the launcher credential role allows %q, want %q", actions, want)
+	}
+	assignment, ok := block(files, "resource", "azurerm_role_assignment", "launcher_credentials")
+	if !ok {
+		t.Fatalf("%s assigns no launcher credential role", reaperAzure)
+	}
+	if got := source(t, files, assignment, "scope"); got != "var.launcher_identity_id" {
+		t.Errorf("the launcher credential role is assigned at %s, want the identity alone", got)
+	}
+	if got := source(t, files, assignment, "principal_id"); got != "azurerm_user_assigned_identity.reaper.principal_id" {
+		t.Errorf("the launcher credential role is assigned to %s, want the reaper", got)
+	}
+	for _, b := range []*hclsyntax.Block{role, assignment} {
+		if got := source(t, files, b, "count"); got != "var.launcher_identity_id == null ? 0 : 1" {
+			t.Errorf("%s exists %s times, want once given launcher_identity_id", strings.Join(b.Labels, "."), got)
+		}
+	}
+	for _, a := range resources(files, "azurerm_role_assignment") {
+		if a != assignment && strings.Contains(source(t, files, a, "scope"), "launcher") {
+			t.Errorf("%s is assigned on the launchers' identity too", strings.Join(a.Labels, "."))
+		}
+	}
+}

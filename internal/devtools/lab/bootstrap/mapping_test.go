@@ -151,22 +151,26 @@ func TestUnitEveryMappedSecretComesFromAnOutputTheRootDeclares(t *testing.T) {
 // workflowSecret is a secret a workflow reads.
 var workflowSecret = regexp.MustCompile(`secrets\.([A-Z][A-Z0-9_]*)`)
 
+// Each cloud workflow's jobs wait on the environments listed, so every
+// secret it reads is one the mapping gives one of them.
 func TestUnitTheMappingCoversEverySecretTheCloudWorkflowsRead(t *testing.T) {
 	_, roots := repositoryMapping(t).Environments()
-	for workflow, env := range map[string]string{
-		".github/workflows/cloud-hosting-environments.yml": "object-storage-drivers",
+	for workflow, envs := range map[string][]string{
+		".github/workflows/cloud-hosting-environments.yml": {"object-storage-drivers", "key-encryption-keys"},
 	} {
 		raw, err := repofiles.Read(t, workflow)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var expected []string
-		for _, r := range roots[env] {
-			expected = append(expected, r.Expected()...)
+		for _, env := range envs {
+			for _, r := range roots[env] {
+				expected = append(expected, r.Expected()...)
+			}
 		}
 		for _, m := range workflowSecret.FindAllStringSubmatch(string(raw), -1) {
 			if m[1] != "GITHUB_TOKEN" && !slices.Contains(expected, m[1]) {
-				t.Errorf("%s reads %s, which the mapping does not give %s", workflow, m[1], env)
+				t.Errorf("%s reads %s, which the mapping gives none of %v", workflow, m[1], envs)
 			}
 		}
 	}
@@ -255,43 +259,45 @@ func TestUnitEachCloudHostingEnvironmentHasItsOwnGitHubAppSecrets(t *testing.T) 
 	}
 }
 
-// Every variable an object-storage-drivers capability profile file reads,
-// each input and each identity's, is a secret bootstrap writes into the
-// object-storage-drivers environment, so a run on any cloud hosting
-// environment fails in preflight only when a secret is unset.
+// Every variable a cloud capability profile file reads, each input and
+// each identity's, is a secret bootstrap writes into the GitHub
+// environment of the same name, so a run on any cloud hosting environment
+// fails in preflight only when a secret is unset.
 func TestUnitEveryProfileInputIsASecretOfItsEnvironment(t *testing.T) {
 	_, roots := repositoryMapping(t).Environments()
-	var expected []string
-	for _, r := range roots["object-storage-drivers"] {
-		expected = append(expected, r.Expected()...)
-	}
 	c, err := capabilityprofile.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	checked := 0
-	for _, d := range c.Definitions() {
-		if d.Name != "object-storage-drivers" {
-			continue
+	for _, env := range []string{"object-storage-drivers", "key-encryption-keys"} {
+		var expected []string
+		for _, r := range roots[env] {
+			expected = append(expected, r.Expected()...)
 		}
-		checked++
-		var read []string
-		for _, in := range d.Inputs {
-			read = append(read, in.From)
-		}
-		for _, id := range d.Identities {
-			read = append(read, id.Variables()...)
-		}
-		if len(read) == 0 {
-			t.Errorf("%s reads no variable", d.ID())
-		}
-		for _, v := range read {
-			if !slices.Contains(expected, v) {
-				t.Errorf("%s reads %s, which bootstrap.yaml gives object-storage-drivers no root for", d.ID(), v)
+		checked := 0
+		for _, d := range c.Definitions() {
+			if d.Name != env {
+				continue
+			}
+			checked++
+			var read []string
+			for _, in := range d.Inputs {
+				read = append(read, in.From)
+			}
+			for _, id := range d.Identities {
+				read = append(read, id.Variables()...)
+			}
+			if len(read) == 0 {
+				t.Errorf("%s reads no variable", d.ID())
+			}
+			for _, v := range read {
+				if !slices.Contains(expected, v) {
+					t.Errorf("%s reads %s, which bootstrap.yaml gives %s no root for", d.ID(), v, env)
+				}
 			}
 		}
-	}
-	if checked != 3 {
-		t.Errorf("%d object-storage-drivers capability profile files, want one per cloud hosting environment", checked)
+		if checked != 3 {
+			t.Errorf("%d %s capability profile files, want one per cloud hosting environment", checked, env)
+		}
 	}
 }

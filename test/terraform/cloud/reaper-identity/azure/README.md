@@ -13,6 +13,7 @@ reaches this identity.
 | `infraweave lab reaper` | each group in `run_resource_group_names` | every read and delete, the subnet, NAT gateway and public address writes that detach a NAT gateway before its delete, and deployments; never a lock's delete |
 | `infraweave lab record reaper` | the zone `lab_dns_zone_id` names | reading the zone and deleting its A, CNAME and TXT record sets; never the zone |
 | `infraweave reaper applications`, a custom directory role holding only `microsoft.directory/applications/delete`, `microsoft.directory/applications/standard/read` and `microsoft.directory/applications/owners/read` | the tenant, `/` | listing every Entra application and its owners, and deleting the integrations' applications a run left; with Microsoft Graph's read-only `Application.Read.All` for the listing, so it cannot add a credential to an application or act as one; `infraweave-lab reap` deletes only one the operator application owns, whose display name starts `infraweave-` and that is older than the longest run |
+| `infraweave lab launcher credential reaper`, with `launcher_identity_id` | the identity `launcher_identity_id` names | reading and deleting its federated identity credentials; never the identity |
 
 ## Why the limit is the scope
 
@@ -30,10 +31,14 @@ stages build) and `platform_resource_group_name`
 as its `resource_group_name`). It refuses a name ending `-ci-rg`, the
 groups of the one-time roots: `infraweave-workers-ci-rg`,
 `infraweave-kek-ci-rg`, `infraweave-objectstore-ci-rg` and this root's
-own. The DNS zone's group gets nothing beyond the record role. AKS and
-Container Apps create and delete the node and infrastructure groups
-themselves when the cluster or environment is deleted, so the identity
-needs no right there.
+own. The DNS zone's group gets nothing beyond the record role. The
+launchers' identity's group, `infraweave-workers-ci-rg`, gets nothing
+either: the launcher credential role is defined there and assigned on the
+identity alone, where each worker deployment adds a federated credential
+named for its run's owner, and `infraweave-lab reap` deletes one only when
+that name is a dead run's. AKS and Container Apps create and delete the
+node and infrastructure groups themselves when the cluster or environment
+is deleted, so the identity needs no right there.
 
 ## What else those groups hold
 
@@ -91,6 +96,7 @@ where an administrator can restore it, and Entra removes it after that.
 | `lab_dns_zone_id` | the resource ID of `dns/azure`'s zone: `az network dns zone show -g <dns_zone.resource_group_name> -n <dns_zone.name> --query id -o tsv` |
 | `workers_resource_group_name`, `workers_location` | `workers-identity/azure`'s `resource_group_name` and `location` |
 | `operator_application_client_id` | `workers-identity/azure`'s `operator_application.client_id` |
+| `launcher_identity_id`, optional | `workers-identity/azure`'s `launcher_identity.id`; left out, the root grants nothing on it |
 
 Apply it signed in to the subscription as an Owner, because it creates
 role definitions and assignments, and to the tenant as a Privileged Role

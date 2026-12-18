@@ -162,48 +162,65 @@ needs applies. No cloud is optional.
 ### Server identities
 
 The server on each hosting environment runs as one identity that outlives
-every run: on `aws` the role `iw-workers-server`, on `azure` the
-user-assigned identity `infraweave-lab-server`, on `gcp` the platform
-service account. The cloud run writes its `cloud` section from the three
-clouds' `serverIdentity` and `serverTrust` inputs, so it signs in to the
-other two with no key or client secret:
+every run, each built by a product identity module in its
+`workers-identity` root: on `aws` the role `iw-workers-server`
+(`aws/server-identity`), on `azure` the user-assigned identity
+`infraweave-lab-server` (`azure/server-identity`), on `gcp` the platform
+service account. Their roles on AWS for the `azure` and `gcp` servers come
+from `aws/cross-cloud-role`, the operator application from
+`azure/operator-application`, and the Google grants from
+`gcp/integration-project`. The cloud run writes its `cloud` section from
+the three clouds' `serverIdentity` and `serverTrust` inputs, so it signs
+in to the other two with no key or client secret:
 
 | Server on | `cloud.aws` | `cloud.azure` | `cloud.gcp` |
 |---|---|---|---|
-| `aws` | `identity: default` | `identity: aws`, the dedicated tenant, the operator application's client ID | `identity: aws`, the dedicated project, `server_providers.aws`, the platform service account |
-| `azure` | `identity: azure`, the `infraweave-azure-server` role, `audience` the operator application's client ID | `identity: default`, the dedicated tenant, `client_id` the server identity's client ID | `identity: azure`, the dedicated project, `server_providers.azure`, the platform service account, `audience` the operator application's client ID |
-| `gcp` | `identity: gcp`, the `infraweave-gcp-server` role | `identity: gcp`, the dedicated tenant, the operator application's client ID | `identity: default`, the dedicated project |
+| `aws` | `identity: default` | `identity: aws`, the dedicated tenant, the operator application's client ID | `identity: aws`, the integration project, `server_providers.aws`, the installation service account |
+| `azure` | `identity: azure`, the `infraweave-azure-server` role, `audience` the operator application's client ID | `identity: azure`, the dedicated tenant, `client_id` the operator application's client ID | `identity: azure`, the integration project, `server_providers.azure`, the installation service account, `audience` the operator application's client ID |
+| `gcp` | `identity: gcp`, the `infraweave-gcp-server` role | `identity: gcp`, the dedicated tenant, the operator application's client ID | `identity: default`, the integration project |
 
-On `azure` the server identity owns the applications integrations
-register, through Microsoft Graph's `Application.ReadWrite.OwnedBy`; on
-`aws` and `gcp` the operator application does, which
-`workers-identity/azure` creates, single tenant and issuing v2.0 access
-tokens, and grants that app role. The `server-cloud-trust`
-prerequisite fails preflight, naming the missing input and the
-maintainer step that supplies it, when any value of the hosting
-environment's row is absent.
+On every hosting environment the server signs in to Entra ID as the
+operator application, which `workers-identity/azure` creates, single
+tenant and issuing v2.0 access tokens, with one federated credential per
+server identity and Microsoft Graph's `Application.ReadWrite.OwnedBy`, so
+it owns the applications integrations register. No server identity holds
+a Graph permission, and no federated credential on the operator
+application or a server identity admits the `managed-cloud-platform` job:
+a run deletes what its integrations created through the server's API.
+
+The servers create Google Cloud integrations' service accounts in the
+integration project, a project of its own that `landing-zone/gcp`
+creates, where they alone hold Service Account Admin and Token Creator:
+the `gcp` server as the platform service account, and the `aws` and
+`azure` servers as the installation service account
+`infraweave-lab-installation`, which they impersonate through the servers
+pool's provider of their own identity. `landing-zone/gcp`'s main
+project grants neither role. The `server-cloud-trust` prerequisite fails preflight, naming the
+missing input and the maintainer step that supplies it, when any value of
+the hosting environment's row is absent.
 
 ### Launcher identities
 
 Each worker pool cloud's launchers, the worker controller's Pods, run as
-the identity the run's inputs name in `launcherIdentity`, which the worker
-pool deployment binds to the controller's service account and passes to
-the product worker module as `launcher_identity`, so every WorkerPool
-declares it:
+one identity that outlives every run, built as the product's
+`deploy/terraform/examples/<cloud>/worker-pool-launcher-identity` builds a
+customer's, which the worker pool deployment binds to the controller's
+service account and passes to the product worker module as
+`launcher_identity`, so every WorkerPool declares it:
 
-| Launchers on | Bound by | Reaches AWS as |
-|---|---|---|
-| `aws` | an EKS Pod Identity association, which the deployment's teardown removes | the launcher role itself |
-| `azure` | a federated identity credential named for the run's owner, for the cluster's OIDC issuer, which the deployment's teardown removes | the aws inputs' `launcherIdentity.hostRoleArns.azure`, `audience` the operator application's client ID |
-| `gcp` | the `iam.gke.io/gcp-service-account` annotation, for the account's Workload Identity Federation for GKE grant to `iw-workers/workers-worker-controller` | the aws inputs' `launcherIdentity.hostRoleArns.gcp` |
+| Launchers on | Identity | Bound by | Reaches AWS as |
+|---|---|---|---|
+| `aws` | the role `iw-workers-launcher` | an EKS Pod Identity association, which the deployment's teardown removes | the role itself, which may assume the `iw-lab-*-fed-*` roles and asks for web identity tokens for Entra ID and the federation project's `worker-aws` providers alone; it sits outside the stage boundary, and CI may only pass and read it |
+| `azure` | the user-assigned identity `infraweave-lab-launcher` | a federated identity credential named for the run's owner, for the cluster's OIDC issuer; the reaper removes one whose run is gone | the `infraweave-azure-launcher` role from `aws/cross-cloud-role`, `audience` the operator application's client ID |
+| `gcp` | the service account `infraweave-lab-launcher` | Workload Identity Federation for GKE, which grants it to `iw-workers/workers-worker-controller` alone | the `infraweave-gcp-launcher` role from `aws/cross-cloud-role` |
 
 The worker pool deployment outputs the launchers' provider, issuer,
 subject and AWS principal as `launcher_identity`, which the cloud run
 records in the manifest's workers entry, so a relying party trusts that
-one principal; without `launcherIdentity` inputs it prints none. The
-`launcher-cloud-identity` prerequisite fails preflight, naming each
-missing input key, which the maintainer sets in that cloud's
-`WORKERS_<CLOUD>_INPUTS` secret, when a worker pool cloud's are
+one principal. The cloud run writes each deployment's `launcher` from the
+three clouds' `launcherIdentity` inputs, and the `launcher-cloud-identity`
+prerequisite fails preflight, naming the missing input and the
+maintainer step that supplies it, when a worker pool cloud's are
 incomplete.
 
 ### Relying parties on `aws`
