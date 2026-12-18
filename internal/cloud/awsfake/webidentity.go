@@ -386,6 +386,7 @@ func (f *Fake) assumeRoleWithWebIdentity(w http.ResponseWriter, r *http.Request,
 	f.mu.Lock()
 	f.callers[c.Issued.AccessKeyID] = caller{
 		account: account, arn: assumed, userID: roleID + ":" + c.SessionName, role: role.ARN,
+		token: c.Issued.SessionToken,
 	}
 	f.mu.Unlock()
 	expires := time.Now().UTC().Add(duration).Format(time.RFC3339)

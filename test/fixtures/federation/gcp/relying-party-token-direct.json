@@ -1,0 +1,35 @@
+{
+  "relyingParty": {
+    "cloud": "gcp",
+    "credentialIssuingPath": "infraweave-issued-oidc-token",
+    "name": "token-direct",
+    "expect": "granted",
+    "grant": "direct",
+    "stack": "fed-gcp-token",
+    "principal": {
+      "workload_identity_provider": "projects/123456789012/locations/global/workloadIdentityPools/infraweave/providers/deployment"
+    },
+    "value": {
+      "locator": "{gcp.url}/storage/v1/b/token-direct/o/value?alt=media"
+    }
+  },
+  "provider": {
+    "name": "projects/123456789012/locations/global/workloadIdentityPools/infraweave/providers/deployment",
+    "displayName": "infraweave deployment",
+    "description": "Trusts the OIDC federation tokens of the runs in the run's space.",
+    "attributeMapping": {
+      "google.subject": "assertion.sub",
+      "attribute.space": "assertion.spaceId",
+      "attribute.caller": "assertion.callerId",
+      "attribute.scope": "assertion.scope"
+    },
+    "attributeCondition": "attribute.space == '{space}'",
+    "oidc": {
+      "issuerUri": "http://infraweave.test",
+      "allowedAudiences": ["infraweave.test/acme"]
+    }
+  },
+  "readers": [
+    "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/infraweave/attribute.caller/fed-gcp-token"
+  ]
+}

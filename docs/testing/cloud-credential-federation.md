@@ -55,9 +55,75 @@ profile covers changed since its last pass. `pre-release` and
 
 | Run trigger cadence | What runs |
 |---|---|
-| `pull-request` | never: pull requests run run credentials against `awsfake`, `entrafake` and `gcpfake` in the `run-credentials` parallel job partition |
+| `pull-request` | never as a capability profile: the gherkin feature file runs on the local machine against `awsfake`, `entrafake` and `gcpfake` in the `run-credentials` parallel job partition |
 | `main-publish`, `nightly-if-changed` | nothing |
 | `weekly-if-changed`, `pre-release`, `manual-dispatch` | `aws/cloud-credential-federation`, `azure/cloud-credential-federation` and `gcp/cloud-credential-federation` |
+
+## Gherkin feature scenarios
+
+The gherkin feature file holds, for each of the three credential issuing
+paths, `Scenario Outline`s of granted runs and of refused runs whose
+`Examples:` blocks of one row give each combination of worker pool cloud
+and run deploys into cloud one granted and one refused row: 54 rows.
+`infraweave-issued-oidc-token`'s granted rows reach `token` on `aws` and
+`azure`, `token-direct` from `gcp` pools and `token-impersonated` from
+the others on `gcp`, and its refused rows reach `token-other-space` on
+`aws` and `gcp` and `token-other-stack` on `azure`. The two granting
+`gcp` relying parties share the stack `fed-gcp-token`, and a
+gherkin feature scenario holds one stack, so each is proven from some pools.
+The assumed-role paths read `server` and `worker-<worker pool cloud>`,
+and are refused by the cloud's refusing relying party of the path:
+
+| Credential issuing path | `aws` | `azure` | `gcp` |
+|---|---|---|---|
+| `server-assumed-cloud-role` | `server-other-stack` refuses the server when the stack attaches its AWS integration, and the attachment answers 422 naming the role | `server-ungranted` refuses the read of the integration's application | `server-ungranted` refuses the read of the stack's service account |
+| `worker-assumed-cloud-role` | `worker-untrusted` refuses the launcher, and the run fails in preparation naming the integration | `worker-ungranted` refuses the read of the integration's application | `worker-untrusted` refuses the launcher's exchange, and the run fails in preparation naming the integration |
+
+Every step is target-neutral; `TestUnitTheFederationFeatureUsesNoProcessOnlyStep`,
+`TestUnitEveryFederationExampleNamesItsThreeDimensions` and
+`TestUnitTheGridHasAGrantingAndARefusingExampleForEveryCombination` in
+`test/acceptance` hold the file to that and to one granted and one
+refused row per combination.
+
+A run proves which relying party admitted it by what it read. Its stack,
+named with the relying party's `stack` slug in the run space, tracks a
+repository holding one `terraform_data` resource,
+[`federation-read.sh`](../../test/fixtures/federation/federation-read.sh)
+and each cloud's exchange script, and its `beforePlan` and `beforeApply`
+hooks run `federation-read.sh` with the variables a context attached to
+the stack sets. On the token path the script exchanges the run's token as the
+cloud's SDK does; on the assumed-role paths it takes the credential the
+product handed the run: an AWS session, which `GetCallerIdentity` names,
+an Azure client secret or worker assertion, which it exchanges at Entra
+ID, or a Google Cloud access token, which `tokeninfo` names. It reads
+the relying party's value with the credential it got, using curl alone
+(`ssm:GetParameter` signed with `curl --aws-sigv4`, Get Blob with a
+storage token, or `objects.get` with an access token), and prints
+`federation: admitted <principal>` and `federation: value sha256 <hash>`,
+or `federation: refused <code>`, never a token, a credential or the
+value; `TestAccFederationReadScriptPrintsNoSecret` runs it in the
+OpenTofu runner image against the fakes and scans its output. The
+verdict step reads the run's `PLANNING` log, holds the principal and hash
+to the relying party's, and appends the admission to `admissions.json`.
+The AWS outlines whose runs apply trigger a tracked run, confirm it once
+it is `UNCONFIRMED` and wait for `FINISHED`; their verdict step holds both
+the `PLANNING` and the `APPLYING` log to the principal and hash, and on
+the local machine requires the fake to have served the value to the
+principal in each phase.
+
+| Step | Local machine | Cloud hosting environment |
+|---|---|---|
+| the servers and the launchers hold the cloud identities | gives the servers the fakes' AWS session, Entra ID application and Google Cloud service account, and each pool's launcher its worker pool cloud's host identity, which the other two clouds' fakes trust | the deployment's own; the step does nothing |
+| a stack with an integration | creates the stack and its AWS, Azure or Google Cloud integration on the server-assumed or worker-assumed path, consenting the Azure application in `entrafake` | the same, with the manifest's tenant and subscription |
+| the grant at run time | grants the integration's application the container in `entrafake`, or its service account the bucket in `gcpfake`; a relying party not granted at run time fails the step | fails, naming the relying party: a deployed target's grant is not built |
+| the relying parties of a cloud | serves `awsfake`, `entrafake` and `gcpfake`, holding the relying parties of `test/fixtures/federation/<cloud>/relying-party-<name>.json`, each with a value of random content only its principal reads | the manifest's `relyingParties` of that cloud; none fails the step |
+| a worker pool on a worker pool cloud | creates a pool whose launcher holds that cloud's fake host identity, which the pool declares | attached pool 1 of that cloud |
+| the stack of a relying party | the fakes' endpoints | the cloud's own endpoints; a gherkin feature scenario holds the stack's slug until it ends, since parallel ones share one server |
+| the verdict | the log, and the fake's record of the exchange and the read | the log |
+
+The release index steps of the background serve the recorded indexes on
+the local machine, where a run resolves its OpenTofu version from them,
+and leave a deployment its own.
 
 ## Provisioned test infrastructure and prerequisites
 
@@ -255,9 +321,11 @@ what narrowed it and no commit status reports it.
 `controls managed-cloud-platform` runs the capability profile on the fake
 provider in each hosting environment's whole run: it applies the fixture
 credential-federation root of every run deploys into cloud after attach and
-destroys them first at teardown. Its stand-in `go test` records no
-admission, so all 27 combinations are `missing`, the capability profile
-fails naming each, and the control holds the failure to exactly that grid.
+destroys them first at teardown. Its stand-in `go test` records the
+admissions the gherkin feature scenarios record against the fixture
+root's relying parties, which carry the real roots' names, so all 27
+combinations are `proven` and the capability profile passes; the control
+holds `combinations.json` to 27 `proven` records.
 No live run exists yet: no CI job runs the commands above.
 
 ## System under test

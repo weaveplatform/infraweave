@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"
 	lab "github.com/weaveplatform/infraweave/test/lab/vcslive"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // sourceHost holds a scenario's Git repositories: Gitea on the local
@@ -63,6 +65,7 @@ type sourceSteps struct {
 func (s *sourceSteps) register(sc *godog.ScenarioContext) {
 	s.last, s.kept = map[string]string{}, map[string]string{}
 	sc.Step(`^a Git repository "([^"]+)" with the files:$`, s.repository)
+	sc.Step(`^a Git repository "([^"]+)" holding the fixtures "([^"]+)" beside the files:$`, s.repositoryWithFixtures)
 	harness.ProcessOnly(sc, `^a commit to "([^"]+)" of "([^"]+)" changing "([^"]+)"$`, s.commit)
 	sc.Step(`^a commit to "([^"]+)" of "([^"]+)" writing "([^"]+)":$`, s.writeFile)
 	sc.Step(`^a commit to "([^"]+)" of "([^"]+)" writing the files:$`, s.writeFiles)
@@ -100,6 +103,34 @@ func (s *sourceSteps) repository(ctx context.Context, name string, table *godog.
 	if err != nil {
 		return err
 	}
+	return s.create(ctx, name, files)
+}
+
+// repositoryWithFixtures creates name holding the table's files and each
+// of the comma-separated fixtures, a path below test/fixtures, at its base
+// name in the repository's root, so a run's hook runs a committed script
+// as the repository's own.
+func (s *sourceSteps) repositoryWithFixtures(ctx context.Context, name, fixtures string, table *godog.Table) error {
+	files, err := tableFiles(table, func(v string) string { return v })
+	if err != nil {
+		return err
+	}
+	for p := range strings.SplitSeq(fixtures, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		b, err := repofiles.Read(s.w.Suite.T, "test/fixtures/"+p)
+		if err != nil {
+			return fmt.Errorf("%w: the fixture %s: %w", ErrSourceStep, p, err)
+		}
+		files[path.Base(p)] = string(b)
+	}
+	return s.create(ctx, name, files)
+}
+
+// create makes name holding files on the run's host and keeps its source
+// as {name.source} and its head.
+func (s *sourceSteps) create(ctx context.Context, name string, files map[string]string) error {
 	h, err := s.host()
 	if err != nil {
 		return err

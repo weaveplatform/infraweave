@@ -1,0 +1,26 @@
+{
+  "relyingParty": {
+    "cloud": "azure",
+    "credentialIssuingPath": "infraweave-issued-oidc-token",
+    "name": "token",
+    "expect": "granted",
+    "grant": "direct",
+    "stack": "fed-azure-token",
+    "principal": {
+      "client_id": "5e5e5e5e-0000-4000-8000-000000000001",
+      "tenant_id": "11111111-2222-3333-4444-555555555555"
+    },
+    "value": {
+      "locator": "{entra.url}/blob/token/value"
+    }
+  },
+  "federatedCredentials": [
+    {
+      "name": "proposed-read",
+      "issuer": "http://infraweave.test",
+      "subject": "space:{space}:stack:fed-azure-token:run_type:PROPOSED:scope:read",
+      "audiences": ["infraweave.test/acme"],
+      "description": "The token stack's proposed runs."
+    }
+  ]
+}

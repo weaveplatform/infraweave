@@ -1,0 +1,24 @@
+{
+  "relyingParty": {
+    "cloud": "aws",
+    "credentialIssuingPath": "worker-assumed-cloud-role",
+    "workerPoolCloud": "azure",
+    "name": "worker-azure",
+    "expect": "granted",
+    "grant": "direct",
+    "stack": "fed-aws-worker-azure",
+    "principal": {
+      "role_arn": "arn:aws:iam::111111111111:role/fed-aws-worker-azure",
+      "region": "eu-west-1",
+      "external_id": "infraweave-worker"
+    },
+    "value": {
+      "locator": "/infraweave/federation/worker-azure"
+    }
+  },
+  "role": {
+    "arn": "arn:aws:iam::111111111111:role/fed-aws-worker-azure",
+    "trusted": ["arn:aws:iam::444444444444:role/workers-azure"],
+    "externalID": "infraweave-worker"
+  }
+}

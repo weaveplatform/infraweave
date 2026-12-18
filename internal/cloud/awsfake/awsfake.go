@@ -100,6 +100,8 @@ type Call struct {
 	Verified bool
 	// Audiences are a GetWebIdentityToken's audiences, in order.
 	Audiences []string
+	// Parameter is the name a GetParameter asked for.
+	Parameter string
 }
 
 // Issued are the temporary credentials an AssumeRole answered, or the
@@ -117,6 +119,9 @@ type Issued struct {
 // session, as IAM's does.
 type caller struct {
 	account, arn, userID, role string
+	// token is the session token an issued session signs with, which a
+	// Systems Manager call must carry; empty for a caller signing without one.
+	token string
 }
 
 // Fake is AWS STS's AssumeRole and GetCallerIdentity over the awsQuery
@@ -132,6 +137,7 @@ type Fake struct {
 	nextN      int
 	roleFaults map[string]Fault
 	providers  map[string]OIDCProvider
+	parameters map[string]parameter
 	gcp        string
 	web        map[string][]statement
 	verifier   *federationtest.Verifier
@@ -155,12 +161,13 @@ func New() *Fake {
 	f := &Fake{
 		callers: map[string]caller{}, roles: map[string]Role{}, roleFaults: map[string]Fault{},
 		providers: map[string]OIDCProvider{}, web: map[string][]statement{}, verifier: federationtest.NewVerifier(),
-		outbound: map[string]string{}, sessions: map[string]bool{},
+		parameters: map[string]parameter{},
+		outbound:   map[string]string{}, sessions: map[string]bool{},
 	}
 	f.idle = sync.NewCond(&f.mu)
 	r := chi.NewRouter()
 	r.Use(f.track)
-	r.Post("/", f.serve)
+	r.Post("/", f.post)
 	r.Get("/", f.serve)
 	f.outboundRoutes(r)
 	f.sessionRoutes(r)
@@ -422,7 +429,7 @@ func (f *Fake) assumeRole(w http.ResponseWriter, c Call, durationSet bool) (int,
 	roleID := "AROA" + random(17)
 	f.mu.Lock()
 	f.callers[issued.AccessKeyID] = caller{
-		account: account, arn: assumed, userID: roleID + ":" + c.SessionName, role: role.ARN,
+		account: account, arn: assumed, userID: roleID + ":" + c.SessionName, role: role.ARN, token: issued.SessionToken,
 	}
 	f.mu.Unlock()
 	expires := time.Now().UTC().Add(duration).Format(time.RFC3339)

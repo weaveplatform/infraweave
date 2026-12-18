@@ -43,8 +43,8 @@ const (
 	ControlFailedUp       = "a failed up's teardown leaves nothing on any cloud"
 	ControlResumed        = "a fresh process resumes from the run-state store and leaves nothing"
 	ControlLeftBehind     = "a resource left under the owner's label fails the teardown, which names it"
-	ControlWholeRun       = "a whole coverage run of the hosting environment's capability profiles, the first failing, records it failed and the others passed " +
-		"but cloud-credential-federation, which fails by its unproven combinations alone, checks each deployed target's run space for leftovers, collects each one's coverage and tears down once"
+	ControlWholeRun       = "a whole coverage run of the hosting environment's capability profiles, the first failing, records it failed and the others passed, " +
+		"cloud-credential-federation among them, proving its whole grid, checks each deployed target's run space for leftovers, collects each one's coverage and tears down once"
 )
 
 // ControlNames are the controls in the order they run.

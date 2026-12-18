@@ -489,6 +489,13 @@ func nodeCPUs(nano string) (int, error) {
 	return int((n + 1e9 - 1) / 1e9), nil
 }
 
+// StepWorld is a scenario's World on target, with the deployment
+// manifest m, before its first step, for a step package's go test
+// functions that call its steps outside a suite.
+func StepWorld(t *testing.T, target Target, m *deployment.Manifest) *World {
+	return newWorld(&Suite{T: t, target: target, Deployment: m})
+}
+
 // newWorld is a scenario's World in s, before its first step.
 func newWorld(s *Suite) *World {
 	return &World{

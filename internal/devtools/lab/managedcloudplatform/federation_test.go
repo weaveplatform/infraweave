@@ -76,8 +76,8 @@ func TestUnitRelyingPartiesAreAppliedAfterAttachAndDestroyedFirst(t *testing.T) 
 				n++
 			}
 		}
-		if n != 8 {
-			t.Errorf("the manifest names %d of %s's eight relying parties: %+v", n, cloud, m.RelyingParties)
+		if want := len(fake.RelyingParties(u.inv.run.Owner, cloud)); n != want {
+			t.Errorf("the manifest names %d of %s's %d relying parties: %+v", n, cloud, want, m.RelyingParties)
 		}
 	}
 	if m.Federation != nil {

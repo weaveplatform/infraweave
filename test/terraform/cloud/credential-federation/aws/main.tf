@@ -123,7 +123,7 @@ locals {
         credential_issuing_path = "worker-assumed-cloud-role"
         worker_pool_cloud       = null
         expect                  = "refused"
-        stack                   = null
+        stack                   = "fed-aws-worker-untrusted"
         external_id             = local.worker_external_id
         trust = merge(local.assume_trust, {
           Principal = { AWS = "arn:${local.partition}:iam::${local.account}:root" }
@@ -138,7 +138,7 @@ locals {
         credential_issuing_path = "worker-assumed-cloud-role"
         worker_pool_cloud       = cloud
         expect                  = "granted"
-        stack                   = null
+        stack                   = "fed-aws-worker-${cloud}"
         external_id             = local.worker_external_id
         trust = merge(local.assume_trust, {
           Principal = { AWS = arn }
