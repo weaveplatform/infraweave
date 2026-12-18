@@ -9,7 +9,7 @@ variable "launcher" {
 }
 
 variable "aws_role" {
-  description = "The AWS role the launchers assume with their managed identity's token, for a pool that serves AWS integrations: the role's account, the region the provider uses, the role's name prefix and scope (aws/cross-cloud-role's), and worker_integration_role_arns, the roles of the AWS integrations whose runs this pool serves, the only roles it may assume. Null for a pool that reaches no AWS integration."
+  description = "The AWS role the launchers assume with their managed identity's token, for a pool that serves AWS integrations: the role's account, the region the provider uses, the role's name prefix and scope (aws/cross-cloud-role's), worker_integration_role_arns, the roles of the AWS integrations whose runs this pool serves, the only roles it may assume, and existing_oidc_provider_arn, the IAM OIDC provider the account already holds for the tenant, such as an Azure-hosted server's, which must already list entra_audience_client_id; null creates the tenant's provider. Null for a pool that reaches no AWS integration."
   type = object({
     account_id  = string
     region      = optional(string, "us-east-1")
@@ -20,6 +20,7 @@ variable "aws_role" {
       permissions_boundary = optional(string)
     }))
     worker_integration_role_arns = list(string)
+    existing_oidc_provider_arn   = optional(string)
   })
   default = null
 

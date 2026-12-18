@@ -59,3 +59,21 @@ variable "identities" {
     error_message = "Every identity needs a subject and an audience."
   }
 }
+
+variable "existing_oidc_provider_arns" {
+  description = "IAM OIDC providers the account already holds, by the azure issuer they serve, https://login.microsoftonline.com/<tenant>/v2.0, as another module's oidc_provider_arns output gives them: the module creates no provider for these issuers and trusts these. Each must already list every audience of its tenant's identities here."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for issuer, arn in var.existing_oidc_provider_arns :
+      can(regex("^arn:aws[\\w-]*:iam::\\d{12}:oidc-provider/", arn)) && endswith(arn, ":oidc-provider/${trimprefix(issuer, "https://")}")
+    ])
+    error_message = "Every existing_oidc_provider_arns entry must be the ARN of the IAM OIDC provider of the issuer it is keyed by."
+  }
+  validation {
+    condition     = alltrue([for issuer in keys(var.existing_oidc_provider_arns) : contains([for id in values(var.identities) : id.issuer if id.provider == "azure"], issuer)])
+    error_message = "Every existing_oidc_provider_arns entry must name the issuer of an azure identity."
+  }
+}

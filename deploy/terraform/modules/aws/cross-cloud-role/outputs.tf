@@ -9,3 +9,11 @@ output "role_arns" {
 output "policies" {
   value = { for name, policy in aws_iam_role_policy.integration : name => policy.policy }
 }
+
+# The IAM OIDC provider each azure identity's role trusts, by issuer: the
+# module's own or the existing one it was given. Another installation
+# identity of the same tenant in this account passes these as its
+# existing_oidc_provider_arns.
+output "oidc_provider_arns" {
+  value = local.provider_arns
+}

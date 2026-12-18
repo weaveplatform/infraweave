@@ -30,6 +30,9 @@ mock_provider "aws" {
   mock_resource "aws_iam_openid_connect_provider" {
     defaults = { arn = "arn:aws:iam::111111111111:oidc-provider/login.microsoftonline.com/00000000-0000-0000-0000-000000000003/v2.0" }
   }
+  mock_data "aws_iam_openid_connect_provider" {
+    defaults = { client_id_list = ["00000000-0000-0000-0000-0000000000c1"] }
+  }
 }
 
 mock_provider "http" {
@@ -157,6 +160,24 @@ run "renders_the_launcher_identity_into_the_worker_module" {
       && azurerm_federated_identity_credential.controller.user_assigned_identity_id == azurerm_user_assigned_identity.launcher.id
     )
     error_message = "The identity trusts the cluster's OIDC issuer for the controller's service account alone."
+  }
+}
+
+run "trusts_the_tenants_existing_oidc_provider" {
+  command = apply
+
+  variables {
+    aws_role = {
+      account_id                   = "111111111111"
+      worker_integration_role_arns = ["arn:aws:iam::222222222222:role/infraweave-build"]
+      existing_oidc_provider_arn   = "arn:aws:iam::111111111111:oidc-provider/login.microsoftonline.com/00000000-0000-0000-0000-000000000003/v2.0"
+    }
+    entra_audience_client_id = "00000000-0000-0000-0000-0000000000c1"
+  }
+
+  assert {
+    condition     = length(module.aws_role[0].oidc_provider_arns) == 1 && values(module.aws_role[0].oidc_provider_arns)[0] == "arn:aws:iam::111111111111:oidc-provider/login.microsoftonline.com/00000000-0000-0000-0000-000000000003/v2.0"
+    error_message = "Given the tenant's existing provider, the launchers' role trusts it."
   }
 }
 
