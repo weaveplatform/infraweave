@@ -9,9 +9,13 @@
 // identity credential of the application trusts: with
 // cloud.azure.identity gcp a Google ID token of the host's service
 // account, with aws a JWT of the host's IAM role from
-// sts:GetWebIdentityToken, at Options.AWS's STS, and with platform the
-// server's own assertion, Options.Platform, which the access domain
-// signs with the federation key. Entra refusing that
+// sts:GetWebIdentityToken, at Options.AWS's STS, with azure a token of
+// the host's managed identity or AKS workload identity, Options.Azure,
+// whose AZURE_CLIENT_ID then names that identity rather than the
+// application, and with platform the server's own assertion,
+// Options.Platform, which the access domain signs with the federation
+// key. However the server is hosted it signs in as the operator's
+// application, which therefore owns every application it creates. Entra refusing that
 // sign-in is a *GraphError that wraps ErrSignIn with Entra's status and
 // AADSTS code, and Graph is not called. Graph's
 // throttling, its server errors and the 404s of an object it has not yet

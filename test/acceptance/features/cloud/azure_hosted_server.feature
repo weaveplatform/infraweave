@@ -14,7 +14,13 @@ Feature: Servers hosted on Azure assume AWS roles as their managed identity
   cloud.gcp.identity azure they exchange their managed identity's token
   for the same application at Google's Security Token Service,
   impersonate the installation's own service account and mint each
-  stack's Google Cloud token as that account. The accountAdmin
+  stack's Google Cloud token as that account. With cloud.azure.identity
+  azure they sign in to Entra ID as the installation's operator
+  application with their managed identity's token for
+  api://AzureADTokenExchange, which a federated identity credential on the
+  application trusts by the tenant's v2.0 issuer and the identity's object
+  ID, so the operator application, not the managed identity, owns every
+  integration application they create. The accountAdmin
   key is space-admin on the account's top space; stacks live in legacy.
   ref: decision 0020
 
@@ -22,6 +28,7 @@ Feature: Servers hosted on Azure assume AWS roles as their managed identity
     Given the servers run on Azure as the managed identity "5b5b5b5b-0000-4000-8000-000000000001"
     And the servers' AWS identity is the role "arn:aws:iam::111111111111:role/infraweave", which their managed identity assumes for the Entra application "6c6c6c6c-0000-4000-8000-000000000001"
     And the installation creates stacks' Google Cloud service accounts in the project "infraweave-acceptance" as the service account "infraweave@infraweave-acceptance.iam.gserviceaccount.com", which the servers' managed identity's tokens for the Entra application "6c6c6c6c-0000-4000-8000-000000000001" impersonate through the provider "projects/123456789012/locations/global/workloadIdentityPools/infraweave/providers/azure"
+    And the installation registers an Entra application for Azure integrations, which the servers sign in to with their managed identity's tokens
     And the release indexes serve the recorded fixtures
     And two infraweave servers, A and B, on one database
     And the accountAdmin key is exchanged through A for token "h"
@@ -52,6 +59,17 @@ Feature: Servers hosted on Azure assume AWS roles as their managed identity
     When token "h" sends "PUT /api/v1/stacks/infra/aws-integrations/{prod}" with '{"read":true,"write":false}' through A
     Then it answers a 502 problem "upstream-error"
     And the problem's detail names "AWS integration Prod: AWS STS refused the installation's own identity: AccessDenied."
+    And no token of the servers' managed identity is in an answer, a server's log or the database
+
+  @op:azureIntegrationCreate @case:success
+  Scenario: The servers create an Azure integration's application as the operator application with their managed identity's token
+    Given the installation's Entra application trusts the subject "5b5b5b5b-0000-4000-8000-000000000001" of the issuer "{identity.servers}" for the audience "api://AzureADTokenExchange"
+    When token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Deploy","space":"legacy","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","labels":[]}' through B
+    Then it answers 201
+    And the answer's id names "deploy"
+    And Microsoft Graph holds the Entra application of the Azure integration "deploy" of the account "acme"
+    And Entra ID signed the installation in as the subject "5b5b5b5b-0000-4000-8000-000000000001" alone
+    And no AWS or Azure secret is in the servers' configuration or environment
     And no token of the servers' managed identity is in an answer, a server's log or the database
 
   @run-credentials @objectstore @vcs @docker @tofu @op:stackIntegrationGcpCreate @op:runTrigger @op:runLogs @case:success

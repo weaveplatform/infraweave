@@ -70,7 +70,8 @@ func (h *hostSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^the servers run on AWS as a session of the role "(arn:aws:iam::(\d{12}):role/[^"]+)", whose account's `+
 		`outbound identity federation is on$`, h.serversAWS)
 	harness.ProcessOnly(sc, `^the installation registers an Entra application for Azure integrations, which the servers sign in to `+
-		`(with their AWS role's web identity tokens|with assertions of their own federation issuer)$`, h.application)
+		`(with their AWS role's web identity tokens|with assertions of their own federation issuer|`+
+		`with their managed identity's tokens)$`, h.application)
 	sc.Step(`^the installation's Entra application trusts the subject "([^"]+)" of the issuer "([^"]+)" for the `+
 		`audience "([^"]+)"$`, h.trustApplication)
 	sc.Step(`^Entra ID signed the installation in as the subject "([^"]+)" alone$`, h.signedInAs)
@@ -192,24 +193,33 @@ func (h *hostSteps) serversAWS(role, account string) error {
 }
 
 // application serves Entra ID and Graph as registered does, but with
-// cloud.azure identity aws or platform and no secret anywhere: the
+// cloud.azure identity aws, platform or azure and no secret anywhere: the
 // operator's application holds no password, and trusts no token until
-// trustApplication. Entra ID discovers the AWS account's issuer
-// directly, and the servers' own through A.
+// trustApplication. Entra ID discovers the AWS account's issuer and the
+// servers' Azure host's directly, and the servers' own through A.
 func (h *hostSteps) application(how string) error {
 	identity := "aws"
-	if strings.Contains(how, "federation issuer") {
+	switch {
+	case strings.Contains(how, "federation issuer"):
 		identity = "platform"
-	} else if h.awsIssuer == "" {
+	case strings.Contains(how, "managed identity"):
+		identity = "azure"
+		if h.servers == nil {
+			return fmt.Errorf("%w: the servers do not run on Azure", harness.ErrStep)
+		}
+	case h.awsIssuer == "":
 		return fmt.Errorf("%w: the servers do not run on AWS", harness.ErrStep)
 	}
 	e := h.entra
 	if err := e.operatorApplication(identity); err != nil {
 		return err
 	}
-	if identity == "platform" {
+	switch identity {
+	case "platform":
 		e.replica = "A"
-	} else {
+	case "azure":
+		e.direct = append(e.direct, h.serversSrv.URL)
+	default:
 		e.direct = append(e.direct, h.sts.srv.URL)
 	}
 	e.fake.SetIssuerClient(e.issuerClient())

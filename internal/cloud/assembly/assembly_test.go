@@ -81,9 +81,14 @@ func TestUnitValidateIdentity(t *testing.T) {
 		{"a role that is no role's ARN", Settings{AWS: aws.Settings{Identity: "gcp", RoleARN: "arn:aws:iam::1:user/x"}}, false},
 		{"a role without Google Cloud", Settings{AWS: aws.Settings{RoleARN: role}}, false},
 		{"an unknown AWS identity", Settings{AWS: aws.Settings{Identity: "aws"}}, false},
-		{"an unknown Azure identity", Settings{Azure: func() azure.Settings {
+		{"the Azure host's managed identity for Entra ID", Settings{Azure: func() azure.Settings {
 			s := azureOK
 			s.Identity = "azure"
+			return s
+		}()}, true},
+		{"an unknown Azure identity", Settings{Azure: func() azure.Settings {
+			s := azureOK
+			s.Identity = "managed"
 			return s
 		}()}, false},
 	} {

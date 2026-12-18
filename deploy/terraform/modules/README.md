@@ -23,6 +23,7 @@ clouds' trust names; the target clouds' modules take those outputs.
 | `azure/server-identity` | A user-assigned managed identity per process mode with a federated credential per AKS service account, holding no Microsoft Graph permission. |
 | `gcp/server-identity` | A service account per process mode in the hosting project, bound to its GKE service account, granted nothing in any project. |
 | `aws/cross-cloud-role` | The AWS role of each server or launcher identity hosted on Azure or Google Cloud, trusting exactly its subject, that may only assume the AWS integrations' roles. |
+| `azure/operator-application` | The installation's one operator application, which every server signs in to Entra ID as and which owns every integration application, holding Microsoft Graph's `Application.ReadWrite.OwnedBy` alone and one federated credential per server identity. |
 
 `make terraform-test-deploy-modules` validates and runs the `terraform test`
 files of every module with a `tests/` directory, against mock providers.
