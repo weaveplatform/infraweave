@@ -1,3 +1,4 @@
+| `gcp/integration-project` | The integration project, `cloud.gcp.project`, a project of its own holding only the server's `iw-` service accounts, where alone the server holds Service Account Admin and Token Creator; and, for a server hosted on AWS or Azure, the installation service account and its workload identity pool in another project. |
 # Terraform modules
 
 The product's Terraform modules. Each holds its own README with its inputs
@@ -24,6 +25,7 @@ clouds' trust names; the target clouds' modules take those outputs.
 | `gcp/server-identity` | A service account per process mode in the hosting project, bound to its GKE service account, granted nothing in any project. |
 | `aws/cross-cloud-role` | The AWS role of each server or launcher identity hosted on Azure or Google Cloud, trusting exactly its subject, that may only assume the AWS integrations' roles. |
 | `azure/operator-application` | The installation's one operator application, which every server signs in to Entra ID as and which owns every integration application, holding Microsoft Graph's `Application.ReadWrite.OwnedBy` alone and one federated credential per server identity. |
+| `gcp/integration-project` | The integration project, `cloud.gcp.project`: a project of its own holding only the server's `iw-` service accounts, the one project where the server holds Service Account Admin and Token Creator; and, for a server hosted on AWS or Azure, the installation service account and its workload identity pool in another project. |
 
 `make terraform-test-deploy-modules` validates and runs the `terraform test`
 files of every module with a `tests/` directory, against mock providers.
