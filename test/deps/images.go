@@ -16,26 +16,26 @@ import (
 const (
 	// ImageK3s is the Terraform-owned local Kubernetes control-plane
 	// fixture, and the control plane StartKubernetesAPI starts.
-	ImageK3s = "rancher/k3s:v1.37.3-k3s1@sha256:80bfd663457d6bab8f12c97a6023bd681ceca2a3e9de8279e995665a33a2b956"
+	ImageK3s = "rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a"
 	// ImagePostgres serves @postgres: PostgreSQL 18, the version floor.
 	//
 	// ref: decision 0005
-	ImagePostgres = "postgres:18.7@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1"
+	ImagePostgres = "postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579"
 	// ImagePostgresNext is the next major, its beta or release candidate
 	// until it is generally available, which the postgres-next job runs.
 	//
 	// ref: decision 0016
-	ImagePostgresNext = "postgres:19.0@sha256:ffa9a6909478743bc0d0ad74a0540bba05b2986730665aa4ad8b092ec0422553"
+	ImagePostgresNext = "postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6"
 	// ImagePostgresBelowFloor is PostgreSQL 17, one major below the version
 	// floor, which every process mode must refuse.
 	//
 	// ref: decision 0005
-	ImagePostgresBelowFloor = "postgres:17.12@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49"
+	ImagePostgresBelowFloor = "postgres:17.12@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a"
 	// ImageObjectStore serves @objectstore: RustFS, the S3-compatible store
 	// the suite runs the s3 driver against.
 	//
 	// ref: decisions 0010 and 0016
-	ImageObjectStore = "rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c"
+	ImageObjectStore = "rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620"
 	// ObjectStoreReady is ImageObjectStore's readiness path, which answers
 	// 200 once its storage, IAM and locks are connected. /health answers
 	// 200 as soon as the listener is up, while S3 requests still answer
@@ -54,7 +54,7 @@ const (
 	// and commit statuses, in place of hosted VCS providers.
 	//
 	// ref: decision 0016
-	ImageGitea = "gitea/gitea:28.4.0@sha256:aa90e8f00b755b0d665214ab9c14447ea44d3190dbe6b6d0cb46cd9c4f55d309"
+	ImageGitea = "gitea/gitea:28.5.0@sha256:619803f3608fee9d3689e7747343f09ca341230a0c32122740802609b097fa3d"
 	// ImageOAuth2Mock is navikt's mock-oauth2-server, the third-party
 	// OpenID Provider @oidc signs browsers in through: its issuers are path
 	// segments, and its sign-in form takes the subject and claims.
@@ -81,7 +81,7 @@ const (
 	// the lab mints only on paid tiers; the job reads the pin from this line.
 	//
 	// ref: decision 0016
-	ImageGitLabCE = "gitlab/gitlab-ce:19.6.4-ce.0@sha256:1479c25f46fd57b3aee2f4075180b8d12545f4675c160f5f2d30ca07f8e027ed"
+	ImageGitLabCE = "gitlab/gitlab-ce:19.7.0-ce.0@sha256:ee679d1bf127f7494bf39b8028193b4fab2dc71705856c19fc6f78ef94fc3716"
 	// ImageSpaceliftRunnerTerraform is Spacelift's public Terraform runner
 	// image, a weekly rebuild of a release, which a stack names as its
 	// runner image to show that an image meeting the runner image contract

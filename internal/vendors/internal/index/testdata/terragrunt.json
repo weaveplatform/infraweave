@@ -1,6 +1,6 @@
 {
   "source": "https://api.github.com/repos/gruntwork-io/terragrunt/releases",
-  "fetched": "2026-12-17",
+  "fetched": "2026-12-19",
   "body": [
     {
       "assets_url": "https://api.github.com/repos/gruntwork-io/terragrunt/releases/483125101/assets",
