@@ -1,6 +1,6 @@
 {
   "source": "https://api.releases.hashicorp.com/v1/releases/terraform",
-  "fetched": "2026-12-17",
+  "fetched": "2026-12-19",
   "body": [
     {
       "is_prerelease": false,

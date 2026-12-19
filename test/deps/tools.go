@@ -61,12 +61,12 @@ var Terraform = Tool{
 // OpenTofu serves @tofu, from its GitHub releases.
 var OpenTofu = Tool{
 	Name:      "tofu",
-	Version:   "1.13.11",
+	Version:   "1.13.12",
 	Download:  "https://github.com/opentofu/opentofu/releases/download/v%s/",
 	Signature: ".gpgsig",
 	SHA256: map[string]string{
-		"tofu_1.13.11_linux_amd64.zip": "3bbd03884e96daa05e11c94ae3d785ba4506d945993c636868eb9b847e3298ba",
-		"tofu_1.13.11_linux_arm64.zip": "9ac9aba534832edfa9d667a818841374ec04c3355dd22d746fc3ca66a50f4c6a",
+		"tofu_1.13.12_linux_amd64.zip": "8b3aaaedb04ee0744419d9af85b19f86f7c2e9573c1624bb6cadd3d7ed4634db",
+		"tofu_1.13.12_linux_arm64.zip": "b7e63253f186194c3b6f3a394dc6b80ee3eda728d65014997cc38cec9d40f6cc",
 	},
 }
 
@@ -75,13 +75,13 @@ var OpenTofu = Tool{
 // bare Linux builds current alongside the infrastructure tools.
 var Cloudflared = Tool{
 	Name:     "cloudflared",
-	Version:  "2026.12.1",
+	Version:  "2026.12.2",
 	Download: "https://github.com/cloudflare/cloudflared/releases/download/%s/",
 	Build:    "cloudflared-linux-{arch}",
 	Bare:     true,
 	SHA256: map[string]string{
-		"cloudflared-linux-amd64": "0b11d07d65a43a66da5f9a883a8defe8aa5da0d69b4cfcf461601cd32cbf7657",
-		"cloudflared-linux-arm64": "b577984c074b37547753266775915340caf31b43893d26f62093bec172b89ae9",
+		"cloudflared-linux-amd64": "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2",
+		"cloudflared-linux-arm64": "4dcab96c353485a9b7f3919c2762f2875560553469460c821a696b6f16e2d947",
 	},
 }
 
