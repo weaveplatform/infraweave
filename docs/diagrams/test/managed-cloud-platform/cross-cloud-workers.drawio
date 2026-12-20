@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="cross-cloud-workers" name="cross-cloud-workers">
-    <mxGraphModel dx="2004" dy="1427" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1770" pageHeight="1050" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="2192" dy="1068" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1770" pageHeight="1050" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -25,7 +25,7 @@
         <mxCell id="wf-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="cloud-hosting-environments.yml" vertex="1">
           <mxGeometry height="22" width="174" x="78" y="229" as="geometry" />
         </mxCell>
-        <mxCell id="wf-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="330 min per hosting environment (300 min TTL) · aws, azure and gcp in parallel · weekly-if-changed, approved; pre-release, manual-dispatch · main only · environment managed-cloud-platform" vertex="1">
+        <mxCell id="wf-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="330 min per hosting environment (300 min TTL) · aws, azure and gcp at once, each on its own GitHub App · weekly-if-changed, approved; pre-release, manual-dispatch · main or cloud-run/* · environment managed-cloud-platform" vertex="1">
           <mxGeometry height="56" width="230" x="50" y="257" as="geometry" />
         </mxCell>
         <mxCell id="env" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">

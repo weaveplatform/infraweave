@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/status"
 )
 
 // Settings are issue's settings, the issue section of infraweave-lab's
@@ -25,6 +28,13 @@ type Settings struct {
 	Title string `mapstructure:"title"`
 	// Result is the run's result.json.
 	Result string `mapstructure:"result"`
+	// Directory is a whole cloud run's directory: each capability profile
+	// whose profiles/<capability-profile>/result.json did not pass gets an
+	// issue of its own.
+	Directory string `mapstructure:"directory"`
+	// TitlePrefix starts the title of each issue Directory files, which
+	// ends "<capability-profile> failed".
+	TitlePrefix string `mapstructure:"title-prefix"`
 }
 
 // ErrIssue is returned for an issue that cannot be filed.
@@ -138,8 +148,14 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			if err != nil {
 				return err
 			}
+			if s.Directory != "" {
+				if s.Title != "" || s.Result != "" || s.TitlePrefix == "" {
+					return fmt.Errorf("%w: --directory takes --title-prefix, not --title or --result", ErrIssue)
+				}
+				return FileDirectory(cmd.Context(), t, s.Directory, s.TitlePrefix, cmd.OutOrStdout())
+			}
 			if s.Title == "" || s.Result == "" {
-				return fmt.Errorf("%w: --title and --result are required", ErrIssue)
+				return fmt.Errorf("%w: --title and --result are required, or --directory and --title-prefix", ErrIssue)
 			}
 			var r journal.Result
 			readErr := journal.ReadJSON(s.Result, &r)
@@ -149,11 +165,63 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 	cmd.Flags().String("title", "", "The issue's exact title.\n"+
 		"Values: a title, such as \"local-machine · vcs-provider-integration failed on github\";\n"+
 		"one open issue of it is commented on, and with none one is opened.\n"+
-		"Default: none; required.\n"+
-		"When: always.")
+		"Default: none; required without --directory.\n"+
+		"When: for one run's result.")
 	cmd.Flags().String("result", "", "The failed run's result.json.\n"+
 		"Values: a path; one that cannot be read still files the issue.\n"+
-		"Default: none; required.\n"+
-		"When: always.")
+		"Default: none; required without --directory.\n"+
+		"When: for one run's result.")
+	cmd.Flags().String("directory", "", "A whole cloud run's directory, whose capability profiles that did not pass each\n"+
+		"get an issue titled <--title-prefix><capability-profile> failed.\n"+
+		"Values: a path holding result.json and profiles/<capability-profile>/result.json; a\n"+
+		"run that failed before any capability profile wrote a result files one issue,\n"+
+		"<--title-prefix>managed-cloud-platform failed, from its own result.json.\n"+
+		"Default: none: --title and --result name the one issue.\n"+
+		"When: after a failed managed-cloud-platform run, in place of --title and --result.")
+	cmd.Flags().String("title-prefix", "", "The start of each title --directory files.\n"+
+		"Values: text, such as \"aws · \".\n"+
+		"Default: none; required with --directory.\n"+
+		"When: with --directory.")
 	return cmd
+}
+
+// wholeRun is the name in the title of the issue a whole cloud run files
+// when it failed before any capability profile wrote a result.
+const wholeRun = "managed-cloud-platform"
+
+// FileDirectory files one issue for each capability profile of the whole
+// cloud run in dir whose profiles/<capability-profile>/result.json did not
+// pass, titled prefix + "<capability-profile> failed". A run that holds no
+// capability profile's result failed before any ran, so it files one
+// issue from dir's own result.json instead: without it such a failure
+// would file nothing.
+func FileDirectory(ctx context.Context, t Tools, dir, prefix string, out io.Writer) error {
+	entries, err := os.ReadDir(filepath.Join(dir, status.ProfilesDirectory))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%w: %w", ErrIssue, err)
+	}
+	var errs []error
+	results := 0
+	for _, e := range entries {
+		file := filepath.Join(dir, status.ProfilesDirectory, e.Name(), journal.ResultFile)
+		if !e.IsDir() {
+			continue
+		}
+		if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		results++
+		var r journal.Result
+		readErr := journal.ReadJSON(file, &r)
+		if readErr == nil && r.Passed {
+			continue
+		}
+		errs = append(errs, File(ctx, t, prefix+e.Name()+" failed", Body(&r, readErr, t.Getenv), out))
+	}
+	if results == 0 {
+		var r journal.Result
+		readErr := journal.ReadJSON(filepath.Join(dir, journal.ResultFile), &r)
+		return File(ctx, t, prefix+wholeRun+" failed", Body(&r, readErr, t.Getenv), out)
+	}
+	return errors.Join(errs...)
 }

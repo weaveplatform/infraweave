@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,7 +90,7 @@ func TestUnitMapsOutputAndRunSelectorsAreSettings(t *testing.T) {
 		"--parallel-job-partition",
 		"identity",
 	); err != nil || c.Run.HostingEnvironment != "local-machine" ||
-		c.Run.CapabilityProfile != "product-feature-acceptance" || c.Run.ParallelJobPartition != "identity" {
+		!slices.Equal(c.Run.CapabilityProfiles, []string{"product-feature-acceptance"}) || c.Run.ParallelJobPartition != "identity" {
 		t.Errorf("run = %+v, %v", c, err)
 	}
 }

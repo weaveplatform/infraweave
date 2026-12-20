@@ -284,9 +284,12 @@ var gateTimings = "${{ !cancelled() && " + selectionVerdict(testselection.Output
 const (
 	matrixCapabilityProfile    = "${{ matrix.capabilityProfile }}"
 	matrixParallelJobPartition = "${{ matrix.parallelJobPartition }}"
-	matrixShard                = "${{ matrix.shard }}"
-	passedCondition            = "${{ !cancelled() && !contains(needs.*.result, 'failure') }}" //nolint:gosec // a GitHub Actions expression, not a credential
-	failedCondition            = "${{ !cancelled() && contains(needs.*.result, 'failure') }}"  //nolint:gosec // a GitHub Actions expression, not a credential
+	// matrixHostingEnvironment is a cloud workflow's hosting environment
+	// matrix value.
+	matrixHostingEnvironment = "${{ matrix.hosting-environment }}"
+	matrixShard              = "${{ matrix.shard }}"
+	passedCondition          = "${{ !cancelled() && !contains(needs.*.result, 'failure') }}" //nolint:gosec // a GitHub Actions expression, not a credential
+	failedCondition          = "${{ !cancelled() && contains(needs.*.result, 'failure') }}"  //nolint:gosec // a GitHub Actions expression, not a credential
 	// missesCondition is the miss report's: a failed job it needs, the
 	// sel, which it needs for the merge base, having passed.
 	missesCondition = "${{ !cancelled() && needs.test-selection.result == 'success' && contains(needs.*.result, 'failure') }}" //nolint:gosec // as above
@@ -1490,13 +1493,24 @@ func coverNames(w *Workflows, cfg *config) []Finding {
 
 // namesProfile reports whether name, a cover- artifact's name without the
 // prefix, starts with a capability profile's hosting environment and
-// name, either literal or the capability-profiles matrix's.
+// name, either literal or the capability-profiles matrix's. One named
+// for the hosting environment matrix, ${{ matrix.hosting-environment }}-<name>,
+// names a capability profile when <name> is one of every hosting
+// environment the job's matrix may hold: its literal values, or every
+// cloud hosting environment for a matrix an expression decides.
 func (cfg *config) namesProfile(j *Job, name string) bool {
 	for _, d := range cfg.catalog.Definitions() {
 		id := d.HostingEnvironment + "-" + d.Name
 		if name == id || strings.HasPrefix(name, id+"-") {
 			return true
 		}
+	}
+	if rest, ok := strings.CutPrefix(name, matrixHostingEnvironment+"-"); ok {
+		hosting := matrixValues(&j.Matrix, "hosting-environment")
+		if len(hosting) == 1 && strings.HasPrefix(hosting[0], "${{") {
+			hosting = cfg.cloudHostingEnvironments()
+		}
+		return len(hosting) > 0 && !slices.ContainsFunc(hosting, func(he string) bool { return !cfg.namesProfile(&Job{}, he+"-"+rest) })
 	}
 	if j.MatrixExpression() != fromSelection(testselection.OutputCapabilityProfiles) {
 		return false
@@ -1825,4 +1839,17 @@ func docsAlways(w *Workflows, cfg *config) []Finding {
 		fs.add(g.File, j.ID, "the gate does not need %s as a job the test selection never skips", j.ID)
 	}
 	return fs
+}
+
+// cloudHostingEnvironments are the hosting environments with a managed
+// cloud platform: every value a hosting environment matrix that a job
+// output decides may hold.
+func (cfg *config) cloudHostingEnvironments() []string {
+	var out []string
+	for _, he := range capabilityprofile.HostingEnvironments {
+		if env, err := cfg.catalog.Environment(he); err == nil && env.ManagedCloudPlatform != nil {
+			out = append(out, he)
+		}
+	}
+	return out
 }

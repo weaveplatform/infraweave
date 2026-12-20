@@ -123,7 +123,8 @@
 // run.provisioned-test-infrastructure, and the local-docker-services and
 // local-k3s-cluster infrastructures' --root, --terraform and
 // --docker, which all five take, are run.root, run.terraform and
-// run.docker.
+// run.docker. run's and preflight's --capability-profile, a list, is
+// run.capability-profiles.
 // Credentials and passwords are no setting: the App's come from the
 // environment and a password from standard input. The subpackages journal
 // and evidence hold the run directory's records and what may be published

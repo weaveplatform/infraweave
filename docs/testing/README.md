@@ -21,7 +21,7 @@ a gap deletes its row, under the done rule in
 
 | Component | Target | Today | Closed by |
 |---|---|---|---|
-| Cloud hosting environments | `infraweave-lab run --hosting-environment aws\|azure\|gcp` provisions one deployment and three worker clusters and runs every capability profile | `managed-cloud-platform` is registered and `up` provisions it; the Quality gate's `cloud-controls` job proves it for all three hosting environments on the fake provider; `run` runs a hosting environment's capability profiles on one deployment, provisioned and torn down once, which the same job proves with the hosting environment's capability profiles under a stand-in `go test`; the `run-sources` stage creates each run's private source repository and teardown destroys it, proven on the fake provider, and a cloud run's gherkin feature scenarios push to it and clone it through the hosting environment's test GitHub App, which no run has done yet; no live run exists until CLOUD-22b (#1276)'s workflow and CLOUD-23 (#1277) | CLOUD-22b (#1276), CLOUD-23 (#1277), CLOUD-24 (#1278), CLOUD-25 (#1279) |
+| Cloud hosting environments | `infraweave-lab run --hosting-environment aws\|azure\|gcp` provisions one deployment and three worker clusters and runs every capability profile | `managed-cloud-platform` is registered and `up` provisions it; the Quality gate's `cloud-controls` job proves it for all three hosting environments on the fake provider; `run` runs a hosting environment's capability profiles on one deployment, provisioned and torn down once, which the same job proves with the hosting environment's capability profiles under a stand-in `go test`; the `run-sources` stage creates each run's private source repository and teardown destroys it, proven on the fake provider, and a cloud run's gherkin feature scenarios push to it and clone it through the hosting environment's test GitHub App, which no run has done yet; `cloud-hosting-environments.yml`'s `<cloud> · managed-cloud-platform` jobs run the selected capability profiles of each hosting environment on one deployment, the three at the same time, each on its own App; no live run has happened | CLOUD-23 (#1277), CLOUD-24 (#1278), CLOUD-25 (#1279) |
 | Onboarding | each cloud run onboards its hosting deployment through the runner's Dex over the tunnel, and offboards it at teardown | `managedcloudplatform` onboards the hosting deployment and offboards it at teardown, proven by `controls managed-cloud-platform` on the fake provider; no cloud run has onboarded one | CLOUD-23 (#1277) |
 | Worker pools | each cloud run attaches every worker pool cloud to its deployment, and removes the setup at teardown | `managedcloudplatform` attaches them and removes the setup at teardown, proven by `controls managed-cloud-platform` on the fake provider, a loopback cluster API and a recorded kubectl; no cloud run has attached one | CLOUD-23 (#1277) |
 | `object-storage-drivers` | through `infraweave-lab`, weekly-if-changed, one approval per run | `cloud-hosting-environments.yml` runs `infraweave-lab run --hosting-environment <cloud> --capability-profile object-storage-drivers` each Monday for each hosting environment whose capability profile file's inputs changed, as `writer` then `deleter`; no run on `main` has passed yet | CLOUD-22b (#1276) |
@@ -674,8 +674,8 @@ request runs is the test selection's decision alone.
 | [vcs-provider-integration](vcs-provider-integration.md) (`vcs-provider-integration.yml`): `local-machine · vcs-provider-integration · version-control-provider=<provider>` | `TestE2E`, outside | – | – | all five, when what they cover changed; feeds the baseline | – |
 | [object-storage-drivers](object-storage-drivers.md) (`cloud-hosting-environments.yml`): `<cloud> · object-storage-drivers` | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
 | [key-encryption-keys](key-encryption-keys.md) (`cloud-hosting-environments.yml`): `<cloud> · key-encryption-keys` | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
-| [cloud-credential-federation](cloud-credential-federation.md) | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
-| [cross-cloud-workers](cross-cloud-workers.md), and [deployed-server-journeys](deployed-server-journeys.md) and [vcs-provider-integration](vcs-provider-integration.md) on the clouds | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
+| [cloud-credential-federation](cloud-credential-federation.md) (`cloud-hosting-environments.yml`): `<cloud> · managed-cloud-platform` | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
+| [cross-cloud-workers](cross-cloud-workers.md), and [deployed-server-journeys](deployed-server-journeys.md) and [vcs-provider-integration](vcs-provider-integration.md) on the clouds (`cloud-hosting-environments.yml`): `<cloud> · managed-cloud-platform` | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
 | `Coverage gate (≥95% total, ≥90% per package)` | – | every run | baseline published | VCS runs feed the baseline | cloud runs feed the baseline |
 | `selection maps` | – | recorded | published, then checked | – | – |
 | Go caches | – | restored from `main` | published | – | – |
@@ -707,14 +707,43 @@ request runs is the test selection's decision alone.
   environments' capability profiles: `object-storage-drivers`,
   `key-encryption-keys`, `cloud-credential-federation`,
   `cross-cloud-workers`, and `deployed-server-journeys` and
-  `vcs-provider-integration` on the clouds. "Approved" means a maintainer
-  approves the run once in its GitHub environment. The weekly run is
-  skipped when no input its capability profile file derives changed
-  since its last pass on `main`; a pre-release or dispatched run always runs. Before a release a
-  maintainer dispatches them on `main`; each run posts the commit status
-  `cloud/<capability profile>` on the commit it tested, and a
+  `vcs-provider-integration` on the clouds, all in
+  `cloud-hosting-environments.yml`. It runs each Monday at 04:17 UTC and on
+  dispatch, and starts only from `main` or a branch named `cloud-run/*`;
+  any other ref fails its `changed` job naming the rule. "Approved" means
+  a maintainer approves the job in its GitHub environment: the
+  `object-storage-drivers` and `key-encryption-keys` jobs and the three
+  `<cloud> · managed-cloud-platform` jobs wait on no other reviewed job, so
+  one "Review deployments" dialog lists them all, approved together or
+  each alone. The three hosting environments then run at the same time,
+  each on its own hosting environment's test GitHub App, which no other
+  job reads, and each job's concurrency group is its own job's on its own
+  hosting environment, `cloud-<hosting environment>-<job>`: two runs of one
+  hosting environment never overlap, and no group is
+  `vcs-provider-integration.yml`'s. The weekly run decides each hosting
+  environment's capability profile apart, and skips it when no input its
+  capability profile file derives changed since its last `success` commit
+  status `cloud/<hosting environment>/<capability profile>`; a dispatched
+  run always runs what its inputs select, `hosting-environment`,
+  `capability-profile` (comma separated) and each dimension, and the
+  platform job runs the selected capability profiles of its managed cloud
+  platform together on one deployment. Before a release a maintainer
+  dispatches it on `main` with `cadence=pre-release`, which deploys the
+  release pins and collects no coverage. A run on `main` posts the commit
+  status `cloud/<hosting environment>/<capability profile>` for each
+  capability profile it ran, and a run from a `cloud-run/*` branch posts
+  none, publishes no `-cover` image and writes no baseline or selection
+  map. A full run reaches three deployments and nine worker clusters at
+  once: on each cloud one deployment, three worker clusters, 48 vCPUs and
+  pool capacity 12, three times one run's bounds, the figure each cloud's
+  quotas are requested for; preflight still checks one run's bounds, and
+  the budget alerts are unchanged. and a
   `release-check` job, not built yet, holds release-please's pull request
-  until its base carries `success` for every cloud capability profile. A cloud run feeds `main`'s coverage baseline.
+  until its base carries `success` for every cloud capability profile. A
+  scheduled run on `main`, or a dispatch with `coverage`, deploys the
+  `-cover` images it publishes for the commit, and its `coverage` job,
+  after all three platform jobs, merges their coverage into `main`'s
+  baseline once.
   Stress runs weekly and on dispatch, needs
   no approval, and its weekly run is skipped when nothing it covers
   changed since its last pass.

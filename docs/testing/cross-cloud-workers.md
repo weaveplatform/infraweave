@@ -133,25 +133,36 @@ snapshot, or differs from the test binary's.
 
 | Hosting environment | Capability profile file | Provisioned test infrastructure | Status |
 |---|---|---|---|
-| `aws` | `test/lab/hosting-environments/aws/cross-cloud-workers.yaml` | `managed-cloud-platform` | not built |
-| `azure` | `test/lab/hosting-environments/azure/cross-cloud-workers.yaml` | `managed-cloud-platform` | not built |
-| `gcp` | `test/lab/hosting-environments/gcp/cross-cloud-workers.yaml` | `managed-cloud-platform` | not built |
+| `aws` | `test/lab/hosting-environments/aws/cross-cloud-workers.yaml` | `managed-cloud-platform` | runs: the `aws · managed-cloud-platform` job of `cloud-hosting-environments.yml`; no live run yet |
+| `azure` | `test/lab/hosting-environments/azure/cross-cloud-workers.yaml` | `managed-cloud-platform` | runs: the `azure · managed-cloud-platform` job of `cloud-hosting-environments.yml`; no live run yet |
+| `gcp` | `test/lab/hosting-environments/gcp/cross-cloud-workers.yaml` | `managed-cloud-platform` | runs: the `gcp · managed-cloud-platform` job of `cloud-hosting-environments.yml`; no live run yet |
 
-The capability profile files and each hosting environment's
-`environment.yaml` exist; `infraweave-lab` registers no
-`managed-cloud-platform` provisioner yet, so none of them runs.
+Each hosting environment's `environment.yaml` lists the capability
+profile under its managed cloud platform, which runs it beside the
+hosting environment's other capability profiles on one deployment.
 
 ## Run trigger cadence
 
-`weekly-if-changed`, each run approved once by a maintainer; the weekly
-run is skipped when nothing the capability profile covers changed since
-its last pass. `pre-release` and `manual-dispatch` always run.
+`weekly-if-changed`, in the `<cloud> · managed-cloud-platform` job of
+`cloud-hosting-environments.yml`, approved by a maintainer in the GitHub
+environment `managed-cloud-platform`: the three hosting environments' jobs
+wait for their reviews together, so one dialog approves them together
+or each alone, and they then run at the same time, each on its own
+hosting environment's test GitHub App and in its own concurrency group,
+`cloud-<hosting environment>-managed-cloud-platform`, so two runs of one
+hosting environment never overlap. The weekly run is skipped when nothing
+the capability profile covers changed since its last `success` commit
+status `cloud/<hosting environment>/cross-cloud-workers`; `pre-release`
+and `manual-dispatch` always run. A run from a `cloud-run/*` branch runs
+the same way and posts no status, publishes no `-cover` image and writes
+no baseline or selection map.
 
 ### Before a release
 
-A maintainer dispatches the cloud hosting environments' capability
-profiles on `main`. Each run posts the commit status
-`cloud/<capability profile>` on the commit it tested: `success` when it
+A maintainer dispatches `cloud-hosting-environments.yml` on `main` with
+`cadence=pre-release`, which deploys the release pins and collects no
+coverage. Each run posts the commit status
+`cloud/<hosting environment>/<capability profile>` on the commit it tested: `success` when it
 passed, `failure` otherwise. The `release-check` job, which
 `Quality gate` needs, acts only on release-please's pull request: it
 passes when the pull request changes only release-please's files and its
@@ -279,7 +290,12 @@ once readback finds nothing left. Every taggable resource carries
 Billable: the hosting environment's cloud deployment and three clusters,
 one per cloud, for up to 300 minutes per run (`ttlMinutes`); the job
 allows 330, so cleanup finishes after the TTL. The required reviewers of
-the GitHub environment `managed-cloud-platform` approve each run once.
+the GitHub environment `managed-cloud-platform` approve each hosting
+environment's job. A full run reaches three deployments and nine worker
+clusters at once: on each cloud one deployment, three worker clusters,
+48 vCPUs and pool capacity 12, three times one run's bounds, the figure
+each cloud's quotas are requested for. Preflight still checks one run's
+bounds, and the budget alerts are unchanged.
 
 ## Owning tickets
 

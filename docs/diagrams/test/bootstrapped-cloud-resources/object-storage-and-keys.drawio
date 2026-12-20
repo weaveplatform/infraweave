@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="object-storage-and-keys" name="object-storage-drivers and key-encryption-keys">
-    <mxGraphModel dx="1487" dy="904" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1510" pageHeight="870" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="2192" dy="1068" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1510" pageHeight="870" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -37,7 +37,7 @@
         <mxCell id="env-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="object-storage-drivers" vertex="1">
           <mxGeometry height="22" width="124" x="88" y="404" as="geometry" />
         </mxCell>
-        <mxCell id="env-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="environment · OBJECTSTORE_* secrets · id-token: write · main-only branch rule" vertex="1">
+        <mxCell id="env-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="environment · OBJECTSTORE_* secrets · id-token: write · main and cloud-run/* branch rule" vertex="1">
           <mxGeometry height="56" width="200" x="50" y="432" as="geometry" />
         </mxCell>
         <mxCell id="mt" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#64748b;strokeWidth=1.2;dashed=1;" value="" vertex="1">
@@ -376,7 +376,7 @@
         <mxCell id="kenv-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="key-encryption-keys" vertex="1">
           <mxGeometry height="22" width="76" x="1352" y="574" as="geometry" />
         </mxCell>
-        <mxCell id="kenv-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="infraweave-lab run --hosting-environment &amp;lt;cloud&amp;gt; --capability-profile key-encryption-keys · environment, approved, main only · nothing is applied; identity is the environment&#39;s GitHub OIDC token, federated to the kek root&#39;s CI identity" vertex="1">
+        <mxCell id="kenv-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="infraweave-lab run --hosting-environment &amp;lt;cloud&amp;gt; --capability-profile key-encryption-keys · environment, approved, main and cloud-run/* · nothing is applied; identity is the environment&#39;s GitHub OIDC token, federated to the kek root&#39;s CI identity" vertex="1">
           <mxGeometry height="90" width="170" x="1305" y="602" as="geometry" />
         </mxCell>
       </root>

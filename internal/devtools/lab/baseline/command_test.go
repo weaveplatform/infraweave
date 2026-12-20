@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/baseline"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // repository is a Repository whose root is root and whose tree keeps every
@@ -153,5 +155,49 @@ func TestUnitTheBaselineCommandsRefuseMissingSettingsAndRepositories(t *testing.
 	writeFile(t, filepath.Join(full, "x"), "")
 	if _, err := runBaseline(t, baseline.Settings{Output: t.TempDir(), Commit: first, Cover: full}, repo, "merge", run); !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("merge --cover into a full directory: %v", err)
+	}
+}
+
+// With --if-recorded, a commit without a record is a notice, not a
+// failure: nothing is written to --output and the --github-output file
+// records recorded=false. A found baseline records recorded=true, and any
+// other failure still fails.
+func TestUnitFetchReportsACommitWithoutABaselineAndWritesNothing(t *testing.T) {
+	root := t.TempDir()
+	githubOutput := filepath.Join(t.TempDir(), "github-output")
+	out := filepath.Join(t.TempDir(), "base")
+	s := baseline.Settings{Output: out, IfRecorded: true, GitHubOutput: githubOutput}
+	printed, err := runBaseline(t, s, repository(root, artifactGH(first, nil)), "fetch", landed)
+	if err != nil || printed != "::notice::no coverage baseline is recorded for "+landed+"; the cloud coverage is not merged\n" {
+		t.Fatalf("fetch --if-recorded of a commit without a record = %q, %v", printed, err)
+	}
+	if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("fetch wrote %s: %v", out, err)
+	}
+	if raw, err := repofiles.Read(t, githubOutput); err != nil || string(raw) != "recorded=false\n" {
+		t.Errorf("the GitHub output = %q, %v", raw, err)
+	}
+
+	zipped := archive(t, map[string]string{baseline.File: `{"schema": 3, "commit": "` + landed + `", "entries": {}}`})
+	found := filepath.Join(t.TempDir(), "found")
+	s.Output = found
+	if _, err := runBaseline(t, s, repository(root, artifactGH(landed, zipped)), "fetch", landed); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := repofiles.Read(t, githubOutput); err != nil || string(raw) != "recorded=false\nrecorded=true\n" {
+		t.Errorf("the GitHub output after a found baseline = %q, %v", raw, err)
+	}
+	if b, err := baseline.Load(found); err != nil || b.Commit != landed {
+		t.Errorf("the found baseline = %+v, %v", b, err)
+	}
+
+	failing := func(context.Context, ...string) ([]byte, error) { return nil, errors.New("HTTP 502") }
+	s.Output = filepath.Join(t.TempDir(), "failed")
+	if _, err := runBaseline(t, s, repository(root, failing), "fetch", landed); !errors.Is(err, baseline.ErrBaseline) {
+		t.Errorf("fetch --if-recorded with an API error = %v; want it to fail", err)
+	}
+	s.IfRecorded = false
+	if _, err := runBaseline(t, s, repository(root, artifactGH(first, nil)), "fetch", landed); !errors.Is(err, baseline.ErrNoBaseline) {
+		t.Errorf("fetch without --if-recorded of a commit without a record = %v; want ErrNoBaseline", err)
 	}
 }

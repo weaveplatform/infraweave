@@ -3,7 +3,9 @@ package issue_test
 import (
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/issue"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/status"
 )
 
 // gh answers issue list with listed and records each call and its input.
@@ -137,7 +140,9 @@ func TestUnitFileNamesWhatGHCouldNotDo(t *testing.T) {
 func load(cmd *cobra.Command) (issue.Settings, error) {
 	title, _ := cmd.Flags().GetString("title")
 	result, _ := cmd.Flags().GetString("result")
-	return issue.Settings{Title: title, Result: result}, nil
+	directory, _ := cmd.Flags().GetString("directory")
+	prefix, _ := cmd.Flags().GetString("title-prefix")
+	return issue.Settings{Title: title, Result: result, Directory: directory, TitlePrefix: prefix}, nil
 }
 
 func TestUnitTheIssueCommandFilesTheRunsResult(t *testing.T) {
@@ -169,5 +174,76 @@ func TestUnitTheIssueCommandFilesTheRunsResult(t *testing.T) {
 	cmd.SetArgs(nil)
 	if err := cmd.Execute(); !errors.Is(err, errLoad) {
 		t.Errorf("settings that do not load = %v", err)
+	}
+}
+
+// A whole cloud run's directory files one issue for each capability
+// profile whose result.json did not pass, titled by the prefix and the
+// capability profile's name, and none for one that passed.
+func TestUnitADirectoryOpensOneIssuePerFailedCapabilityProfile(t *testing.T) {
+	dir := t.TempDir()
+	for name, passed := range map[string]bool{"object-storage-drivers": true, "vcs-provider-integration": false, "worker-pools": false} {
+		if err := os.MkdirAll(filepath.Join(dir, status.ProfilesDirectory, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteJSON(
+			filepath.Join(dir, status.ProfilesDirectory, name, journal.ResultFile),
+			journal.Result{CapabilityProfile: "aws/" + name, Passed: passed, Error: name + " did not pass"},
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g := &gh{listed: `[{"number":7,"title":"aws · worker-pools failed"}]`}
+	cmd := issue.NewCommand(load, issue.Tools{Commands: g, GH: "gh", Getenv: getenv})
+	cmd.SetArgs([]string{"--directory", dir, "--title-prefix", "aws · "})
+	cmd.SetOut(io.Discard)
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var filed []string
+	for _, c := range g.calls {
+		switch c[1] {
+		case "create":
+			filed = append(filed, "create "+c[3])
+		case "comment":
+			filed = append(filed, "comment "+c[2])
+		}
+	}
+	if want := []string{"create aws · vcs-provider-integration failed", "comment 7"}; !slices.Equal(filed, want) {
+		t.Errorf("filed %q; want %q", filed, want)
+	}
+
+	// A run that failed before any capability profile wrote a result files
+	// one issue from the run's own result.json.
+	early := t.TempDir()
+	if err := journal.WriteJSON(
+		filepath.Join(early, journal.ResultFile),
+		journal.Result{CapabilityProfile: "aws/managed-cloud-platform", Error: "preflight: a secret is unset"},
+	); err != nil {
+		t.Fatal(err)
+	}
+	g = &gh{listed: "[]"}
+	cmd = issue.NewCommand(load, issue.Tools{Commands: g, GH: "gh", Getenv: getenv})
+	cmd.SetArgs([]string{"--directory", early, "--title-prefix", "aws · "})
+	cmd.SetOut(io.Discard)
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.calls) != 2 || g.calls[1][3] != "aws · managed-cloud-platform failed" || !strings.Contains(g.input, "a secret is unset") {
+		t.Errorf("an early failure filed %q with %q", g.calls, g.input)
+	}
+
+	for _, args := range [][]string{{"--directory", dir}, {"--directory", dir, "--title", "t"}, {"--title-prefix", "aws · ", "--result", "r"}} {
+		cmd = issue.NewCommand(load, issue.Tools{Commands: g, GH: "gh", Getenv: getenv})
+		cmd.SetArgs(args)
+		if err := cmd.Execute(); !errors.Is(err, issue.ErrIssue) {
+			t.Errorf("%q = %v; want ErrIssue", args, err)
+		}
+	}
+	g = &gh{listed: "[]", fail: "create"}
+	cmd = issue.NewCommand(load, issue.Tools{Commands: g, GH: "gh", Getenv: getenv})
+	cmd.SetArgs([]string{"--directory", dir, "--title-prefix", "aws · "})
+	if err := cmd.Execute(); !errors.Is(err, issue.ErrIssue) {
+		t.Errorf("a create that fails = %v", err)
 	}
 }

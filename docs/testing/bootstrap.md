@@ -258,8 +258,12 @@ with the provider's credentials of each root:
 
 **4. The environments.** `managed-cloud-platform`,
 `object-storage-drivers` and `key-encryption-keys` each admit `main` and
-`cloud-run/*` and name the maintainer as required reviewer, so each run
-is approved once. A maintainer creates each one that is missing, then
+`cloud-run/*` and name the maintainer as required reviewer, so each job
+that names one waits for the maintainer's approval. In
+`cloud-hosting-environments.yml` no such job waits on another, so the
+`object-storage-drivers` and `key-encryption-keys` jobs and the three
+`<cloud> · managed-cloud-platform` jobs are listed in one dialog, approved
+together or each alone. A maintainer creates each one that is missing, then
 adds the reviewer under the environment's settings:
 
 ```sh
@@ -669,6 +673,10 @@ A branch named `cloud-run/<anything>` may dispatch a cloud workflow:
 the cloud environments' deployment branch rule admits `main` and
 `cloud-run/*`, and each cloud's trust admits a job in the environment
 from either. The environment's reviewer approves the run as on `main`.
+`cloud-hosting-environments.yml` refuses any other branch in its first
+step, naming the rule. A branch run posts no commit status, publishes no
+`-cover` image and writes no coverage baseline or selection map: those
+steps and jobs run on `main` alone.
 Anyone with write access can create such a branch, so the approval is
 the control. The reaper's environment, `cloud-cleanup`, runs from
 `main` only.
