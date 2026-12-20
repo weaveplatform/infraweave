@@ -2534,8 +2534,10 @@ A status is a claim about a commit, so `state` is `success` only when the
 result's `passed` is true and the cleanup of the deployment it ran on is
 recorded clean: the result's own `cleanup` and `cleanupError`, or, for a
 profile of a whole cloud run, those of the run directory's `result.json`,
-since one teardown ends the deployment every profile shared. Otherwise it is
-`failure`; the description, at most 140 characters, is `passed` or the first
+since one teardown ends the deployment every profile shared. A capability
+profile of the bootstrapped cloud resources, such as `object-storage-drivers`
+or `key-encryption-keys`, provisions nothing and records no cleanup, so its
+result alone decides its status. Otherwise it is `failure`; the description, at most 140 characters, is `passed` or the first
 line of the error, the cleanup error or the skip reason. A result whose
 `narrowed` lists anything, from `--tags`, `--features`, a
 parallel job partition or a dimension such as `--worker-pool-cloud`,

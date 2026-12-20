@@ -573,6 +573,8 @@ posts one for each `profiles/<name>/result.json`; `--result <file>
   deployment every profile shared, so the run directory's `result.json`
   supplies it: its `cleanup` is recorded and its `cleanupError` is empty.
   A directory without that file posts nothing and the command fails.
+  A capability profile of the bootstrapped cloud resources provisions
+  nothing and records no cleanup, so its `result.json` alone decides it.
 - **`failure`** otherwise, its description the first line of the profile's
   `error` or the run's `cleanupError`, at most 140 characters. A failed
   teardown therefore fails every profile of the run, since the deployment

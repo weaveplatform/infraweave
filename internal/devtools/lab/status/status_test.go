@@ -342,3 +342,26 @@ func TestUnitStatusCommandLoadsItsSettings(t *testing.T) {
 		t.Errorf("settings that do not load: %v", err)
 	}
 }
+
+// A bootstrapped capability profile runs on one-time cloud resources and
+// provisions nothing, so it records no cleanup and its result decides its
+// status; a managed cloud platform profile, which provisions, still needs
+// its cleanup recorded.
+func TestUnitABootstrappedProfileThatPassedPostsSuccessWithoutACleanup(t *testing.T) {
+	for profile, want := range map[string]string{
+		"aws/object-storage-drivers":   "success: passed",
+		"aws/key-encryption-keys":      "success: passed",
+		"aws/deployed-server-journeys": "failure: cleanup not recorded",
+	} {
+		r := withoutCleanup()
+		r.CapabilityProfile = profile
+		file := write(t, filepath.Join(t.TempDir(), "result.json"), r)
+		g := &gh{}
+		if _, err := post(t, g, status.Settings{Result: file, Context: "cloud/" + profile}); err != nil || len(g.calls) != 1 {
+			t.Fatalf("%s: post = %v, calls %q", profile, err, g.calls)
+		}
+		if got := field(g.calls[0], "state") + ": " + field(g.calls[0], "description"); got != want {
+			t.Errorf("%s posted %q, want %q", profile, got, want)
+		}
+	}
+}

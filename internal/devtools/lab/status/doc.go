@@ -7,11 +7,14 @@
 // Passed is true, and the cleanup of the deployment it ran on is recorded
 // clean. That cleanup is the result's own Cleanup and CleanupError, or, for
 // a profile of a whole cloud run, those of the run directory's result.json,
-// since one teardown ends the deployment every profile ran on. A run that
-// selected fewer gherkin feature scenarios than its capability profile's
-// file (Result.Narrowed) proves less than a status says, so Post posts
-// nothing for any entry and fails naming what narrowed it. Whatever it
-// cannot read, it posts nothing for.
+// since one teardown ends the deployment every profile ran on. A
+// capability profile of the bootstrapped cloud resources, which the
+// catalogue names by the result's CapabilityProfile, runs on one-time
+// cloud resources and provisions nothing, so its result alone decides
+// its status. A run that selected fewer gherkin feature scenarios than its
+// capability profile's file (Result.Narrowed) proves less than a status
+// says, so Post posts nothing for any entry and fails naming what
+// narrowed it. Whatever it cannot read, it posts nothing for.
 //
 // ref: decision 0016
 //
@@ -27,5 +30,6 @@
 //
 // cobra for the command, whose settings infraweave-lab loads, and
 // internal/devtools/lab's command runner and journal, for result.json's
-// format.
+// format, and test/lab/capabilityprofile for which capability profiles
+// provision nothing.
 package status
