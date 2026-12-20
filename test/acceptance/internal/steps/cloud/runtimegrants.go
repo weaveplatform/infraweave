@@ -3,6 +3,7 @@ package cloud
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -232,9 +233,11 @@ func (g cloudGrants) consent(ctx context.Context, cred azcore.TokenCredential, a
 // assignReader assigns the service principal sp Storage Blob Data Reader
 // on scope, waiting for a new service principal to reach Azure Resource
 // Manager. The assignment's name derives from scope and sp, so an
-// assignment that exists already is the one this grant makes.
+// assignment that exists already is the one this grant makes; it is a
+// version 8 UUID of SHA-256, since fips140=only refuses the SHA-1 of a
+// version 5 one.
 func (g cloudGrants) assignReader(ctx context.Context, cred azcore.TokenCredential, scope, subscription, sp string) error {
-	name := uuid.NewSHA1(uuid.NameSpaceURL, []byte(scope+"|"+sp+"|"+blobDataReaderRole))
+	name := uuid.NewHash(sha256.New(), uuid.NameSpaceURL, []byte(scope+"|"+sp+"|"+blobDataReaderRole), 8)
 	u := g.arm + scope + "/providers/Microsoft.Authorization/roleAssignments/" + name.String() + "?api-version=" + roleAssignmentsAPI
 	body := map[string]any{"properties": map[string]string{
 		"roleDefinitionId": "/subscriptions/" + subscription + "/providers/Microsoft.Authorization/roleDefinitions/" + blobDataReaderRole,
