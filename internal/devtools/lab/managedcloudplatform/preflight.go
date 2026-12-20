@@ -435,9 +435,18 @@ func (c *CloudReview) fail(field *string, problem string) {
 	c.Problems = append(c.Problems, problem)
 }
 
+// familyQuota is a provider whose clouds also refuse a cluster on the
+// quota of each node size's virtual machine family, which azure's AKS
+// does even when the region's total headroom suffices. FamilyQuota's
+// error names the family that is short.
+type familyQuota interface {
+	FamilyQuota(ctx context.Context, ids provider.Identifiers, cluster map[string]json.RawMessage) error
+}
+
 // cloud checks one worker pool cloud's inputs, then its credentials, then
-// its quota, cluster and the vCPUs its cluster inputs declare, recorded
-// in d, and reports whether its inputs file passed.
+// its quota, the quota of its node sizes' families where its provider
+// reads them, its cluster and the vCPUs its cluster inputs declare,
+// recorded in d, and reports whether its inputs file passed.
 func (p *Platform) cloud(ctx context.Context, owner, cloud, path string, hosting bool, b capabilityprofile.Bounds, c *CloudReview, d *declaredVCPUs) (inputs.Cloud, bool) {
 	pr, err := p.providers().Lookup(cloud)
 	switch {
@@ -478,6 +487,11 @@ func (p *Platform) cloud(ctx context.Context, owner, cloud, path string, hosting
 		c.fail(&c.Quota, fmt.Sprintf("the vCPU quota headroom is %d, below the bound of %d", available, b.VCPUs))
 	default:
 		c.Quota = OK
+	}
+	if fq, ok := pr.(familyQuota); ok && c.Quota == OK {
+		if err := fq.FamilyQuota(ctx, ids, in.Cluster); err != nil {
+			c.fail(&c.Quota, err.Error())
+		}
 	}
 	state, err := pr.Cluster(ctx, ids, in.ClusterName(owner, ClusterNamePrefix))
 	switch {

@@ -280,7 +280,8 @@
 // .terraform.lock.hcl below Root; the Terraform release test/deps pins
 // and each provider's tools on the PATH; the release pins; each worker
 // pool cloud's inputs, then its credentials, then its vCPU quota against
-// the bounds and its cluster, absent in create mode and ready in
+// the bounds and, where its provider reads them, the quota of each node
+// size's family, then its cluster, absent in create mode and ready in
 // existing mode; the run state store; the DNS zone of the hosting cloud's
 // inputs, delegated when every PublicNameServers resolver, a public
 // DNS-over-HTTPS API, answers name servers for it; and every prerequisite outside the clouds the selected

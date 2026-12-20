@@ -1348,7 +1348,8 @@ then left unused, on another cloud's, so one file per cloud serves every
 hosting environment; the release pins of
 `--worker-artifacts`, `--server-image` and the checkout's `HEAD`; on
 each worker pool cloud its credentials, its vCPU quota against the
-bounds and its cluster, absent in create mode and ready in existing
+bounds, on azure the quota of each node size's VM family against the
+vCPUs its node pools declare, and its cluster, absent in create mode and ready in existing
 mode, where a cloud that cannot answer is a problem, never a pass; the
 hosting environment's bounds against the pools' capacity, the vCPUs each
 cluster's inputs declare and `--job-timeout-minutes`, which a workflow job

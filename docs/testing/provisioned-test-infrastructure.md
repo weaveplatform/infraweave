@@ -1008,6 +1008,7 @@ the CLI's default subscription.
 |---|---|---|
 | Who is signed in | `az account show` | `tenantId` and `id` equal the identifiers |
 | Quota headroom | `az vm list-usage --location` | the `cores` entry's `limit` less `currentValue` |
+| Family quota headroom | `az vm list-skus` for each pool's `vm_size`, then `az vm list-usage --location` | per size's `family`, the pools' declared vCPUs in it against that entry's `limit` less `currentValue`; preflight fails the quota naming a family that is short, since AKS refuses a cluster on it whatever the `cores` headroom |
 | vCPUs a cluster declares | `az vm list-skus --resource-type virtualMachines --size` for each pool's `vm_size` | the system pool's `node_count` and the workers pool's `max_count`, each times the size's `vCPUs` capability |
 | vCPUs an owner runs | `az vmss list --query` on the owner tag | each scale set's `sku.capacity` times its size's `vCPUs`; AKS copies the cluster's tags onto the scale sets of its node resource group |
 | The cluster | `az aks show --resource-group --name` | `ResourceNotFound` or `ResourceGroupNotFound` is absent; `provisioningState` `Succeeded` with `powerState.code` `Running` is ready |

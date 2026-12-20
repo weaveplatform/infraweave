@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -306,20 +307,32 @@ func (c *count) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// quotaUsage is one regional compute quota az vm list-usage reports.
+type quotaUsage struct {
+	Name struct {
+		Value string `json:"value"`
+	} `json:"name"`
+	Limit        count `json:"limit"`
+	CurrentValue count `json:"currentValue"`
+}
+
+// usage is every compute quota of the location.
+func (p *Provider) usage(ctx context.Context, ids provider.Identifiers) ([]quotaUsage, error) {
+	var usage []quotaUsage
+	if err := p.readJSON(ctx, &usage, "az", "vm", "list-usage", "--location", ids[LocationKey],
+		"--subscription", ids[SubscriptionKey], "--output", "json"); err != nil {
+		return nil, err
+	}
+	return usage, nil
+}
+
 // AvailableVCPUs is the regional total cores quota's limit less its use.
 func (p *Provider) AvailableVCPUs(ctx context.Context, ids provider.Identifiers) (int, error) {
 	if err := p.check(ids); err != nil {
 		return 0, err
 	}
-	var usage []struct {
-		Name struct {
-			Value string `json:"value"`
-		} `json:"name"`
-		Limit        count `json:"limit"`
-		CurrentValue count `json:"currentValue"`
-	}
-	if err := p.readJSON(ctx, &usage, "az", "vm", "list-usage", "--location", ids[LocationKey],
-		"--subscription", ids[SubscriptionKey], "--output", "json"); err != nil {
+	usage, err := p.usage(ctx, ids)
+	if err != nil {
 		return 0, err
 	}
 	var found []int
@@ -334,17 +347,32 @@ func (p *Provider) AvailableVCPUs(ctx context.Context, ids provider.Identifiers)
 	return found[0], nil
 }
 
+// sku is what the region lists for a virtual machine size: its vCPUs and
+// the family whose quota they count against.
+type sku struct {
+	vcpus  int
+	family string
+}
+
 // skuVCPUs is the vCPUs capability of the virtual machine size in the
 // location; sizes caches the answers of one call.
-func (p *Provider) skuVCPUs(ctx context.Context, ids provider.Identifiers, size string, sizes map[string]int) (int, error) {
-	if n, ok := sizes[size]; ok {
-		return n, nil
+func (p *Provider) skuVCPUs(ctx context.Context, ids provider.Identifiers, size string, sizes map[string]sku) (int, error) {
+	s, err := p.skuOf(ctx, ids, size, sizes)
+	return s.vcpus, err
+}
+
+// skuOf is the virtual machine size's vCPUs and family in the location;
+// sizes caches the answers of one call.
+func (p *Provider) skuOf(ctx context.Context, ids provider.Identifiers, size string, sizes map[string]sku) (sku, error) {
+	if s, ok := sizes[size]; ok {
+		return s, nil
 	}
 	if !vmSizeShape.MatchString(size) {
-		return 0, fmt.Errorf("%w: the virtual machine size %q", ErrMalformed, size)
+		return sku{}, fmt.Errorf("%w: the virtual machine size %q", ErrMalformed, size)
 	}
 	var skus []struct {
 		Name         string `json:"name"`
+		Family       string `json:"family"`
 		Capabilities []struct {
 			Name  string `json:"name"`
 			Value string `json:"value"`
@@ -352,7 +380,7 @@ func (p *Provider) skuVCPUs(ctx context.Context, ids provider.Identifiers, size 
 	}
 	if err := p.readJSON(ctx, &skus, "az", "vm", "list-skus", "--location", ids[LocationKey],
 		"--subscription", ids[SubscriptionKey], "--resource-type", "virtualMachines", "--size", size, "--output", "json"); err != nil {
-		return 0, err
+		return sku{}, err
 	}
 	for _, s := range skus {
 		if !strings.EqualFold(s.Name, size) {
@@ -364,43 +392,54 @@ func (p *Provider) skuVCPUs(ctx context.Context, ids provider.Identifiers, size 
 			}
 			n, err := strconv.Atoi(c.Value)
 			if err != nil || n < 1 {
-				return 0, fmt.Errorf("%w: the vCPUs of %s are not a count", provider.ErrUnavailable, size)
+				return sku{}, fmt.Errorf("%w: the vCPUs of %s are not a count", provider.ErrUnavailable, size)
 			}
-			sizes[size] = n
-			return n, nil
+			sizes[size] = sku{vcpus: n, family: s.Family}
+			return sizes[size], nil
 		}
 	}
-	return 0, fmt.Errorf("%w: the region lists no vCPU count for the size %s", provider.ErrUnavailable, size)
+	return sku{}, fmt.Errorf("%w: the region lists no vCPU count for the size %s", provider.ErrUnavailable, size)
+}
+
+// nodePools are the node pools a cluster output declares: found is false
+// for one without node_pools.
+type nodePools struct {
+	System struct {
+		VMSize    string `json:"vm_size"`    //nolint:tagliatelle // the Terraform variable's key
+		NodeCount int    `json:"node_count"` //nolint:tagliatelle // the Terraform variable's key
+	} `json:"system"`
+	Workers struct {
+		VMSize   string `json:"vm_size"`   //nolint:tagliatelle // the Terraform variable's key
+		MaxCount int    `json:"max_count"` //nolint:tagliatelle // the Terraform variable's key
+	} `json:"workers"`
+}
+
+func (p *Provider) nodePools(ids provider.Identifiers, cluster map[string]json.RawMessage) (pools nodePools, found bool, err error) {
+	raw, ok := cluster["node_pools"]
+	if !ok {
+		return nodePools{}, false, nil
+	}
+	if err := p.check(ids); err != nil {
+		return nodePools{}, false, err
+	}
+	if err := json.Unmarshal(raw, &pools); err != nil {
+		return nodePools{}, false, fmt.Errorf("%w: the cluster output's node_pools: %w", ErrMalformed, err)
+	}
+	if pools.System.NodeCount < 0 || pools.Workers.MaxCount < 0 {
+		return nodePools{}, false, fmt.Errorf("%w: node_pools holds a negative count", ErrMalformed)
+	}
+	return pools, true, nil
 }
 
 // DeclaredVCPUs is the system pool's node count times its size's vCPUs
 // plus the workers pool's largest count times its size's. A cluster
 // output without node_pools declares none.
 func (p *Provider) DeclaredVCPUs(ctx context.Context, ids provider.Identifiers, cluster map[string]json.RawMessage) (int, bool, error) {
-	raw, ok := cluster["node_pools"]
-	if !ok {
-		return 0, false, nil
-	}
-	if err := p.check(ids); err != nil {
+	pools, found, err := p.nodePools(ids, cluster)
+	if !found || err != nil {
 		return 0, false, err
 	}
-	var pools struct {
-		System struct {
-			VMSize    string `json:"vm_size"`    //nolint:tagliatelle // the Terraform variable's key
-			NodeCount int    `json:"node_count"` //nolint:tagliatelle // the Terraform variable's key
-		} `json:"system"`
-		Workers struct {
-			VMSize   string `json:"vm_size"`   //nolint:tagliatelle // the Terraform variable's key
-			MaxCount int    `json:"max_count"` //nolint:tagliatelle // the Terraform variable's key
-		} `json:"workers"`
-	}
-	if err := json.Unmarshal(raw, &pools); err != nil {
-		return 0, false, fmt.Errorf("%w: the cluster output's node_pools: %w", ErrMalformed, err)
-	}
-	if pools.System.NodeCount < 0 || pools.Workers.MaxCount < 0 {
-		return 0, false, fmt.Errorf("%w: node_pools holds a negative count", ErrMalformed)
-	}
-	sizes := map[string]int{}
+	sizes := map[string]sku{}
 	system, err := p.skuVCPUs(ctx, ids, pools.System.VMSize, sizes)
 	if err != nil {
 		return 0, false, err
@@ -410,6 +449,59 @@ func (p *Provider) DeclaredVCPUs(ctx context.Context, ids provider.Identifiers, 
 		return 0, false, err
 	}
 	return pools.System.NodeCount*system + pools.Workers.MaxCount*workers, true, nil
+}
+
+// FamilyQuotaError is a virtual machine family whose regional vCPU quota
+// has less headroom than the cluster inputs' node pools declare in it.
+type FamilyQuotaError struct {
+	Family             string
+	Headroom, Declared int
+}
+
+func (e *FamilyQuotaError) Error() string {
+	return fmt.Sprintf("the %s vCPU quota headroom is %d, below the %d vCPUs the node pools declare in it", e.Family, e.Headroom, e.Declared)
+}
+
+// FamilyQuota checks the quota of each virtual machine family the
+// cluster inputs' node sizes belong to: AKS refuses a cluster whose
+// family quota is short even when the region's total cores quota has
+// headroom. It returns a *FamilyQuotaError for the first family short of
+// what the pools declare in it, at their largest counts; a cluster
+// output without node_pools declares nothing to check.
+func (p *Provider) FamilyQuota(ctx context.Context, ids provider.Identifiers, cluster map[string]json.RawMessage) error {
+	pools, found, err := p.nodePools(ids, cluster)
+	if !found || err != nil {
+		return err
+	}
+	sizes := map[string]sku{}
+	declared := map[string]int{}
+	for _, pool := range []struct {
+		size  string
+		count int
+	}{{pools.System.VMSize, pools.System.NodeCount}, {pools.Workers.VMSize, pools.Workers.MaxCount}} {
+		s, err := p.skuOf(ctx, ids, pool.size, sizes)
+		if err != nil {
+			return err
+		}
+		if s.family == "" {
+			return fmt.Errorf("%w: the region lists no family for the size %s", provider.ErrUnavailable, pool.size)
+		}
+		declared[s.family] += pool.count * s.vcpus
+	}
+	usage, err := p.usage(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, family := range slices.Sorted(maps.Keys(declared)) {
+		i := slices.IndexFunc(usage, func(u quotaUsage) bool { return strings.EqualFold(u.Name.Value, family) })
+		if i < 0 {
+			return fmt.Errorf("%w: the region reports no quota for the family %s", provider.ErrUnavailable, family)
+		}
+		if headroom := max(int(usage[i].Limit)-int(usage[i].CurrentValue), 0); headroom < declared[family] {
+			return &FamilyQuotaError{Family: family, Headroom: headroom, Declared: declared[family]}
+		}
+	}
+	return nil
 }
 
 // RunningVCPUs is the vCPUs of the scale sets that carry the owner tag:
@@ -433,7 +525,7 @@ func (p *Provider) RunningVCPUs(ctx context.Context, ids provider.Identifiers, o
 		"--query", query, "--output", "json"); err != nil {
 		return 0, err
 	}
-	sizes := map[string]int{}
+	sizes := map[string]sku{}
 	var total int
 	for _, s := range sets {
 		n, err := p.skuVCPUs(ctx, ids, s.SKU.Name, sizes)
