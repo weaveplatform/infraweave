@@ -29,8 +29,9 @@ terraform {
 
 # The tenant of the signed-in principal, a tenant administrator:
 # operator.tf registers the operator application and grants it, and
-# server.tf the server identity, a Microsoft Graph permission, and gcp.tf,
-# aws.tf and server.tf add federated credentials to the application.
+# server.tf the server identity, a Microsoft Graph permission, gcp.tf,
+# aws.tf and server.tf add federated credentials to the application, and
+# grant.tf registers the grant principal and its custom directory role.
 provider "azuread" {}
 
 provider "azurerm" {

@@ -108,6 +108,9 @@ type Cloud struct {
 	// LauncherIdentity is the cloud's launcherIdentity key, empty where
 	// the file has none.
 	LauncherIdentity LauncherIdentity
+	// GrantPrincipal is the cloud's grantPrincipal key, empty where the
+	// file has none.
+	GrantPrincipal GrantPrincipal
 	// SHA256 is the hexadecimal digest of the file's bytes.
 	SHA256 string
 
@@ -282,7 +285,7 @@ func topKeys(top map[string]json.RawMessage, hosting bool, where string) error {
 	}
 	for _, k := range slices.Sorted(maps.Keys(top)) {
 		switch {
-		case slices.Contains(required, k), k == keySetup, k == keyServerIdentity, k == keyServerTrust, k == keyLauncherIdentity:
+		case slices.Contains(required, k), k == keySetup, k == keyServerIdentity, k == keyServerTrust, k == keyLauncherIdentity, k == keyGrantPrincipal:
 		case k == keyHosting:
 			problems = append(problems, "hosting is only for the cloud that hosts the deployment")
 		default:
@@ -292,8 +295,11 @@ func topKeys(top map[string]json.RawMessage, hosting bool, where string) error {
 	if len(problems) > 0 {
 		return invalid(
 			where,
-			"it must have exactly cloud, cluster and deployment, optionally setup, serverIdentity, serverTrust and launcherIdentity, and hosting on the hosting cloud alone: "+
-				strings.Join(problems, "; "),
+			"it must have exactly cloud, cluster and deployment, optionally setup, serverIdentity, serverTrust, launcherIdentity and grantPrincipal, and hosting on the hosting cloud alone: "+
+				strings.Join(
+					problems,
+					"; ",
+				),
 		)
 	}
 	return nil

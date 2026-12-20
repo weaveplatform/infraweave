@@ -16,6 +16,9 @@ const (
 	keyServerIdentity   = "serverIdentity"
 	keyServerTrust      = "serverTrust"
 	keyLauncherIdentity = "launcherIdentity"
+	// keyGrantPrincipal is what azure's workers-identity root outputs as
+	// grant_inputs.
+	keyGrantPrincipal = "grantPrincipal"
 )
 
 // The clouds whose inputs carry a server identity and trust.
@@ -126,26 +129,32 @@ var (
 		{keyLauncherIdentity, "principalId", CloudAzure, func(c *Cloud) *string { return &c.LauncherIdentity.PrincipalID }, guid},
 		{keyLauncherIdentity, "serviceAccount", CloudGCP, func(c *Cloud) *string { return &c.LauncherIdentity.ServiceAccount }, accountEmail},
 		{keyLauncherIdentity, "uniqueId", CloudGCP, func(c *Cloud) *string { return &c.LauncherIdentity.UniqueID }, uniqueID},
+		{keyGrantPrincipal, "clientId", CloudAzure, func(c *Cloud) *string { return &c.GrantPrincipal.ClientID }, guid},
 	}
 )
 
-// identities reads the serverIdentity, serverTrust and launcherIdentity
-// keys of top, when present: objects of exactly the fields identityFields
-// gives the cloud, each a string of its form or null, which is absent.
+// identities reads the serverIdentity, serverTrust, launcherIdentity and
+// grantPrincipal keys of top, when present: objects of exactly the fields
+// identityFields gives the cloud, each a string of its form or null, which
+// is absent.
 func (c *Cloud) identities(top map[string]json.RawMessage, where string) error {
-	for _, key := range []string{keyServerIdentity, keyServerTrust, keyLauncherIdentity} {
+	for _, key := range []string{keyServerIdentity, keyServerTrust, keyLauncherIdentity, keyGrantPrincipal} {
 		raw, ok := top[key]
 		if !ok {
 			continue
 		}
 		var fields []field
+		var takers []string
 		for _, f := range identityFields {
 			if f.key == key && f.cloud == c.Cloud {
 				fields = append(fields, f)
 			}
+			if f.key == key && !slices.Contains(takers, f.cloud) {
+				takers = append(takers, f.cloud)
+			}
 		}
 		if len(fields) == 0 {
-			return invalid(where, key+" is for the aws, azure and gcp inputs alone")
+			return invalid(where, key+" is for the "+inputsOf(takers)+" alone")
 		}
 		values := map[string]*string{}
 		if problem := flatten(raw, "", values); problem != "" {
@@ -425,4 +434,30 @@ func (c Clouds) ApplicationOwnerClientID(hostingEnvironment string) (string, err
 		return "", fmt.Errorf("%w: the inputs of azure hold no serverTrust.operatorApplicationClientId", ErrInputs)
 	}
 	return id, nil
+}
+
+// GrantPrincipal is the Entra application a run's grant steps sign in as
+// to consent to an Azure integration's application and assign it the
+// reader role on its relying party, as a customer's administrator does:
+// azure's grant_inputs. It owns no application.
+type GrantPrincipal struct {
+	ClientID string `json:"clientId,omitempty"`
+}
+
+// GrantClientID is the client ID of azure's grant principal.
+func (c Clouds) GrantClientID() (string, error) {
+	id := c[CloudAzure].GrantPrincipal.ClientID
+	if id == "" {
+		return "", fmt.Errorf("%w: the inputs of azure hold no %s.clientId", ErrInputs, keyGrantPrincipal)
+	}
+	return id, nil
+}
+
+// inputsOf names the inputs of clouds, in the order the identity fields
+// list them: "the aws, azure and gcp inputs".
+func inputsOf(clouds []string) string {
+	if len(clouds) == 1 {
+		return clouds[0] + " inputs"
+	}
+	return strings.Join(clouds[:len(clouds)-1], ", ") + " and " + clouds[len(clouds)-1] + " inputs"
 }

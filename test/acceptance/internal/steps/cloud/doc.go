@@ -36,6 +36,15 @@
 // identity or Google service account, and the service account it may
 // impersonate, and check that every exchange took a verified token of
 // that identity.
+// On a deployed target the grant steps act as a customer's administrator
+// against the clouds' own endpoints: on Azure as the grant principal the
+// manifest names, signed in with the federated token the lab keeps in
+// AZURE_FEDERATED_TOKEN_FILE, they consent to an integration's
+// application through Microsoft Graph and assign it Storage Blob Data
+// Reader on the relying party's container through Azure Resource
+// Manager; on Google Cloud as the run's application default credentials
+// they add roles/storage.objectViewer to the relying party's bucket
+// policy. None signs in as the operator application.
 //
 // # Input and output
 //
@@ -59,10 +68,14 @@
 // INFRAWEAVE_LAUNCHER_CLOUD_AWS_* and INFRAWEAVE_LAUNCHER_CLOUD_GCP_*
 // environment, the latter with the fake's certificate in the CA file the
 // launchers trust.
+// On a deployed target the grant steps read the file
+// AZURE_FEDERATED_TOKEN_FILE names and call Entra ID, Microsoft Graph,
+// Azure Resource Manager and Cloud Storage over HTTPS.
 //
 // # Dependencies
 //
 // It builds on harness.World, test/deps' object store,
 // internal/cloud/awsfake, internal/cloud/entrafake,
-// internal/cloud/identityfake and internal/cloud/gcpfake.
+// internal/cloud/identityfake and internal/cloud/gcpfake, and on
+// azidentity and golang.org/x/oauth2/google for the deployed grants.
 package cloud

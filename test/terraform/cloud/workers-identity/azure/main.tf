@@ -5,9 +5,10 @@
 # resource group, assigns a fixed set of roles there, and reads the quota,
 # resource and cluster inventory preflight and cleanup check across the
 # subscription. platform.tf adds the group platform/azure builds in,
-# server.tf the identity every azure hosting deployment runs as, and
+# server.tf the identity every azure hosting deployment runs as,
 # operator.tf the operator application every hosting environment's server
-# signs in to Entra ID as.
+# signs in to Entra ID as, and grant.tf the grant principal a run's grant
+# steps consent and assign the reader role as.
 
 locals {
   subscription = "/subscriptions/${var.subscription_id}"

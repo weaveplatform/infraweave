@@ -8,8 +8,8 @@
 // cloud, the hosting deployment root's variables, the pools and the
 // optional Kubernetes setup. It refuses a file that others may read, that
 // is larger than InputLimit, that holds a private key, that has other keys
-// than cloud, cluster, deployment, setup, serverIdentity, serverTrust and
-// launcherIdentity, plus hosting on the hosting cloud alone, whose
+// than cloud, cluster, deployment, setup, serverIdentity, serverTrust,
+// launcherIdentity and grantPrincipal, plus hosting on the hosting cloud alone, whose
 // identifiers the provider's keys refuse, or that sets a variable the tool
 // sets: the ownership, credentials, images, domain, server and launcher
 // identities and release pins of the run. A created cluster's name and the
@@ -44,7 +44,13 @@
 // uniqueId. Its fields are held as the server keys' are. Clouds.Launcher
 // composes from the three clouds the launcher variable of a worker pool
 // cloud's deployment root, empty unless the inputs complete it, and
-// LauncherMissing names the keys it lacks.//
+// LauncherMissing names the keys it lacks.
+//
+// grantPrincipal is what azure's workers-identity root outputs as
+// grant_inputs: the clientId of the Entra application a run's grant
+// steps sign in as, which Clouds.GrantClientID answers. It is held as the
+// server keys are, and only azure's inputs take it.
+//
 // ReadRelease reads the pins of one run: the checkout's HEAD, the
 // published worker-artifacts.json and the server image, each pinned by
 // digest, and reports every problem together.
