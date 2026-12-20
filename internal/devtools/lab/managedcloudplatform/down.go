@@ -293,7 +293,7 @@ func (t *teardown) run(ctx context.Context) (journal.Cleanup, error) {
 	errs = append(errs, err)
 	runner, err := t.runner(ctx)
 	c.Runner = runner
-	errs = append(errs, err)
+	errs = append(errs, err, t.readKept(ctx, all))
 	c.Clouds = map[string]json.RawMessage{}
 	for cloud, cc := range t.clouds {
 		cc.Passed = cc.Error == ""
@@ -400,6 +400,52 @@ func (t *teardown) destroy(ctx context.Context, cloud string, st stages.Stage, b
 		return fmt.Errorf("%w: %s %s: the state is not empty after the destroy", ErrCleanup, cloud, st.Role)
 	}
 	return nil
+}
+
+// readKept reads back the state of every stage in all that has no
+// outcome recorded, because a failure before it stopped its cloud's
+// teardown, and records it: never applied or empty when its state lists
+// nothing, and otherwise kept, which fails its cloud naming the stage and
+// how many resources its state still holds. A state that cannot be read
+// fails its cloud too, so no stage of the run goes unaccounted for.
+func (t *teardown) readKept(ctx context.Context, all []planned) error {
+	var errs []error
+	for _, s := range all {
+		cc := t.cleanup(s.cloud)
+		t.mu.Lock()
+		_, recorded := cc.Stages[string(s.stage.Role)]
+		t.mu.Unlock()
+		if recorded {
+			continue
+		}
+		listed, err := t.e.StateList(ctx, s.stage)
+		if err != nil {
+			err = fmt.Errorf("%w: %s %s: the state could not be read back: %w", ErrCleanup, s.cloud, s.stage.Role, err)
+			t.fail(s.cloud, err)
+			errs = append(errs, err)
+			continue
+		}
+		got := terraform.Destroyed{State: stages.Kept}
+		switch {
+		case len(listed) == 0 && t.status(s.cloud, s.stage.Role) == stages.StatusPending:
+			got = terraform.Destroyed{State: stages.NeverApplied, EmptyState: true}
+		case len(listed) == 0:
+			got = terraform.Destroyed{State: stages.Empty, EmptyState: true}
+		}
+		t.mu.Lock()
+		cc.Stages[string(s.stage.Role)] = got
+		t.mu.Unlock()
+		if got.State == stages.Kept {
+			noun := "resources"
+			if len(listed) == 1 {
+				noun = "resource"
+			}
+			err := fmt.Errorf("%w: %s %s still holds %d %s", ErrCleanup, s.cloud, s.stage.Role, len(listed), noun)
+			t.fail(s.cloud, err)
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // planned is one stage a teardown destroys, under the journal's cloud

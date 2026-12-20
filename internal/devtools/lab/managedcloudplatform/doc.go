@@ -240,8 +240,12 @@
 // the setup, verified gone through kubectl, and the cluster, which is kept
 // when the setup's removal cannot be verified, before it reads the cloud
 // back; then it offboards, destroys the hosting deployment and reads the
-// hosting cloud back. A stage pending without state is never applied, and
-// one whose state lists nothing is empty and is not destroyed. A readback
+// hosting cloud back. A stage pending without state, on a remote backend
+// without its state object too, is never applied, and one whose state
+// lists nothing is empty and is not destroyed. Every stage the journal
+// names that a failure before it left without an outcome is then read
+// back and recorded, kept when its state still holds resources, which
+// fails its cloud naming the stage. A readback
 // polls every ReadbackInterval until the owner search, an owned cluster
 // and every unlabelled inventory entry are absent; an answer the cloud
 // cannot give is unknown at once and never a pass, and inventory the run

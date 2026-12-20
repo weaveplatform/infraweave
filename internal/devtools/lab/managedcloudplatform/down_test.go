@@ -259,9 +259,9 @@ func TestUnitSetupIsRemovedBetweenThePoolDeploymentAndTheCluster(t *testing.T) {
 	}
 }
 
-// A setup removal kubectl cannot verify keeps the cluster and fails the
-// cloud, so a retry removes what the setup's objects own; the retry then
-// passes.
+// A setup removal kubectl cannot verify keeps the cluster, recorded as
+// kept, and fails the cloud, so a retry removes what the setup's objects
+// own; the retry then passes.
 func TestUnitUnverifiedSetupRemovalKeepsTheClusterForARetry(t *testing.T) {
 	r := newTeardownRun(t)
 	r.up(t)
@@ -273,7 +273,7 @@ func TestUnitUnverifiedSetupRemovalKeepsTheClusterForARetry(t *testing.T) {
 		if cc.Passed || !strings.Contains(cc.Error, "kubectl is not installed") || !strings.Contains(cc.Error, "the cluster is kept") {
 			t.Errorf("%s's cleanup %+v", cloud, cc)
 		}
-		if _, ok := cc.Stages["worker-cluster"]; ok || cc.Stages["worker-pool-deployment"].State != stages.Destroyed {
+		if cc.Stages["worker-cluster"] != (terraform.Destroyed{State: stages.Kept}) || cc.Stages["worker-pool-deployment"].State != stages.Destroyed {
 			t.Errorf("%s's stages %+v", cloud, cc.Stages)
 		}
 		if left, _ := r.clouds[cloud].List(); !slices.ContainsFunc(left, func(rec fake.Record) bool { return rec.Kind == fake.KindCluster }) {
@@ -380,7 +380,7 @@ func TestUnitANamespaceHeldPastTheBoundNamesItsBlockers(t *testing.T) {
 	if !strings.Contains(aws.Error, "could not be deleted within 30m00s: "+finalizer) {
 		t.Errorf("aws's error %q", aws.Error)
 	}
-	if _, ok := aws.Stages["worker-cluster"]; ok {
+	if aws.Stages["worker-cluster"] != (terraform.Destroyed{State: stages.Kept}) {
 		t.Errorf("a cluster whose namespace is held was destroyed: %+v", aws.Stages)
 	}
 }
@@ -1145,7 +1145,7 @@ func TestUnitASecretNotVerifiedGoneKeepsTheCluster(t *testing.T) {
 			if !strings.Contains(azure.Error, tc.want) || !strings.Contains(azure.Error, "the cluster is kept") {
 				t.Errorf("azure's error %q, want %q", azure.Error, tc.want)
 			}
-			if _, ok := azure.Stages["worker-cluster"]; ok {
+			if azure.Stages["worker-cluster"] != (terraform.Destroyed{State: stages.Kept}) {
 				t.Errorf("the cluster was destroyed: %+v", azure.Stages)
 			}
 		})
@@ -1163,5 +1163,34 @@ func TestUnitACleanupRecordThatCannotBeWrittenFailsTheCleanup(t *testing.T) {
 	errorIs(t, err, ErrCleanup)
 	if c.Passed || !strings.Contains(err.Error(), "cleanup record") {
 		t.Errorf("the cleanup %+v %v", c, err)
+	}
+}
+
+// A cloud whose teardown stops before its cluster keeps the cluster for
+// a retry, and the cleanup still reads the kept stage's state back: its
+// row says kept, and the cloud's failure names the stage and what its
+// state still holds.
+func TestUnitAStageTheTeardownKeptIsReadBackAndNamed(t *testing.T) {
+	r := newTeardownRun(t)
+	r.up(t)
+	r.tf["gcp"].FailDestroy(fake.RootPoolDeployment)
+	c, err := r.down(t, DownOptions{})
+	errorIs(t, err, ErrCleanup)
+	gcp := cloudOf(t, c, "gcp")
+	for role, want := range map[string]string{"worker-pool-deployment": stages.Kept, "worker-cluster": stages.Kept} {
+		if got := gcp.Stages[role]; got.State != want || got.EmptyState {
+			t.Errorf("gcp %s: %+v, want %s with resources", role, got, want)
+		}
+	}
+	for _, want := range []string{"gcp worker-cluster still holds 1 resource", "gcp worker-pool-deployment still holds 1 resource"} {
+		if !strings.Contains(gcp.Error, want) {
+			t.Errorf("gcp's failure %q does not name %q", gcp.Error, want)
+		}
+	}
+	if gcp.Passed {
+		t.Error("gcp passed with its cluster kept")
+	}
+	if aws := cloudOf(t, c, "aws"); !aws.Passed || aws.Stages["worker-cluster"].State != stages.Destroyed {
+		t.Errorf("aws's cleanup %+v", aws)
 	}
 }
