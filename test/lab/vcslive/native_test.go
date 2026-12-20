@@ -187,3 +187,16 @@ func TestUnitNativeCurrentChecksRefuseDuplicateOrHistoricalSuccess(t *testing.T)
 		}
 	}
 }
+
+// A deployed target binds a GitHub check to its stack through its
+// details URL, which the API resolves, so it names no stack ID.
+func TestUnitAGitHubCheckIsSelectedByItsRunAloneWhenNoStackIDIsKnown(t *testing.T) {
+	const runURL = "https://lab.example.com/api/v1/runs/run"
+	check := NativeCheck{ID: "1", Name: "infraweave/lab", State: "success", URL: runURL, ExternalID: "stack"}
+	if got, found, err := CurrentCheck("github", []NativeCheck{check}, runURL, ""); err != nil || !found || got.ID != "1" {
+		t.Errorf("a check of the run with no stack ID to compare: %+v, %v, %v", got, found, err)
+	}
+	if _, _, err := CurrentCheck("github", []NativeCheck{check}, runURL, "other"); !errors.Is(err, ErrNative) {
+		t.Errorf("a check of another stack was accepted: %v", err)
+	}
+}

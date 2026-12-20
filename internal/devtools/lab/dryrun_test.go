@@ -182,3 +182,20 @@ func TestUnitARunRefusesAnOutputFormatItCannotUse(t *testing.T) {
 		}
 	}
 }
+
+func TestUnitADryRunOfACloudVCSProfileNarrowsToOneProvider(t *testing.T) {
+	tl, _, _ := dryRunTools(t, repository(t))
+	base := []string{"run", "--hosting-environment", "aws", "--capability-profile", "vcs-provider-integration", "--dry-run"}
+	out, errOut, code := runWith(t, tl, append(base, "--version-control-provider", "github")...)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	if !strings.Contains(out, "(@target:deployed) and @version-control-provider:github") {
+		t.Errorf("the tag expression is not narrowed to github:\n%s", out)
+	}
+	out, errOut, code = runWith(t, tl, append(base, "--version-control-provider", "bitbucket-data-center")...)
+	if code == 0 || out != "" ||
+		!strings.Contains(errOut, `--version-control-provider "bitbucket-data-center" is no version-control-provider value of aws/vcs-provider-integration`) {
+		t.Errorf("a container provider on a cloud = %d, %q, %s; want a refusal naming it", code, out, errOut)
+	}
+}

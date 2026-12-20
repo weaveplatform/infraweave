@@ -55,6 +55,11 @@ func (p *Provisioner) RunSuite(ctx context.Context, l acceptancerun.Lab, o accep
 		Owner:     journal.NewOwner(),
 		Progress:  l.Progress,
 	}
+	// The provider root of a run attached to a cloud deployment is a stage
+	// of the cloud run, whose engine holds its state to the cloud run's owner.
+	if p.attachedRun() {
+		r.Owner = p.Deployment.Owner
+	}
 	pre, err := p.Preflight(ctx, r)
 	if errors.Is(err, ErrSkipped) {
 		result.Skipped = err.Error()
@@ -150,6 +155,9 @@ type started struct {
 	owned   bool
 	section deployment.VCS
 	env     map[string]string
+	// manifest is the manifest file of a run attached to a cloud
+	// deployment, which every phase reads.
+	manifest string
 }
 
 // up writes the run's journals, starts the provider, opens its webhook
@@ -195,11 +203,7 @@ func (p *Provisioner) up(ctx context.Context, r testinfrastructure.Run, pv Provi
 		return s, fmt.Errorf("%s's environment: %w", spec.Name, err)
 	}
 	p.secrets(env)
-	rec.Delivering = true
-	if err := writeRecord(r.Directory, rec); err != nil {
-		return s, err
-	}
-	public, listen, err := p.deliver(ctx, r, pv)
+	public, listen, err := p.webhooks(ctx, r, pv, rec)
 	if err != nil {
 		return s, err
 	}
@@ -222,8 +226,11 @@ func (p *Provisioner) up(ctx context.Context, r testinfrastructure.Run, pv Provi
 	if err := writeRecord(r.Directory, rec); err != nil {
 		return s, err
 	}
-	stage := p.stage(r, pv, env)
-	outputs, err := p.apply(ctx, stage, h, pv, vars, rec.Suffix)
+	rt, err := p.rootOf(r, pv, env)
+	if err != nil {
+		return s, err
+	}
+	outputs, err := p.apply(ctx, rt, h, pv, vars, rec.Suffix)
 	if err != nil {
 		return s, err
 	}
@@ -236,16 +243,39 @@ func (p *Provisioner) up(ctx context.Context, r testinfrastructure.Run, pv Provi
 	maps.Copy(s.env, tests)
 	s.section = deployment.VCS{
 		PublicURL: public, WebhookListen: listen, HookJournals: filepath.Join(r.Directory, HookDirectory),
-		TerraformRoot: stage.Root, TerraformData: filepath.Join(stage.Directory, terraform.DataDirectory),
-		TerraformVariables: filepath.Join(stage.Directory, terraform.VariablesFile),
+		TerraformRoot: p.root(spec), TerraformData: filepath.Join(rt.directory(), terraform.DataDirectory),
+		TerraformVariables: filepath.Join(rt.directory(), terraform.VariablesFile),
 	}
 	if app, ok := pv.(AppHook); ok {
 		s.section.GitHub = app.Section(h)
+	}
+	if p.attachedRun() {
+		s.manifest, err = p.attachedManifest(r, s.section)
+		return s, err
 	}
 	if err := s.section.Validate(); err != nil {
 		return s, fmt.Errorf("%w: %w", ErrPlatform, err)
 	}
 	return s, nil
+}
+
+// webhooks returns the public URL the provider delivers the run's webhooks
+// to and the address the run's listener listens on: for a run attached to
+// a cloud deployment the deployment's own public URL and no listener, as
+// the deployment receives them itself; otherwise the path deliver opens,
+// journalled as delivering before it opens.
+func (p *Provisioner) webhooks(ctx context.Context, r testinfrastructure.Run, pv Provider, rec *record) (string, string, error) {
+	if p.attachedRun() {
+		if p.Deployment.Platform == nil || p.Deployment.Platform.PublicURL == "" {
+			return "", "", fmt.Errorf("%w: the cloud deployment's manifest names no public URL", ErrPlatform)
+		}
+		return p.Deployment.Platform.PublicURL, "", nil
+	}
+	rec.Delivering = true
+	if err := writeRecord(r.Directory, rec); err != nil {
+		return "", "", err
+	}
+	return p.deliver(ctx, r, pv)
 }
 
 // deliver opens the provider's webhook path and returns the public URL
@@ -315,29 +345,26 @@ func (p *Provisioner) deliver(ctx context.Context, r testinfrastructure.Run, pv 
 // apply plans and applies the stage with vars, retrying a transient
 // failure, and returns its outputs as strings. Before each plan an
 // Adopter names the run's repositories its root imports.
-func (p *Provisioner) apply(ctx context.Context, stage *terraform.Stage, h Host, pv Provider, vars map[string]any, suffix string) (map[string]string, error) {
-	err := p.retry(ctx, stage, func() error {
-		if err := stage.Init(ctx); err != nil {
-			return err //nolint:wrapcheck // the stage names Terraform's failure
+func (p *Provisioner) apply(ctx context.Context, rt root, h Host, pv Provider, vars map[string]any, suffix string) (map[string]string, error) {
+	err := p.retry(ctx, rt.where(), h.Progress, func() error {
+		if err := rt.init(ctx); err != nil {
+			return err
 		}
 		if a, ok := pv.(Adopter); ok {
-			adopt, err := adoption(ctx, stage, h, a, suffix)
+			adopt, err := adoption(ctx, rt, h, a, suffix)
 			if err != nil {
 				return err
 			}
 			vars["adopt"] = adopt
 		}
-		if err := stage.Plan(ctx, vars); err != nil {
-			return err //nolint:wrapcheck // the stage names Terraform's failure
-		}
-		return stage.Apply(ctx, applyBound) //nolint:wrapcheck // the stage names Terraform's failure
+		return rt.apply(ctx, vars)
 	})
 	if err != nil {
-		return nil, fmt.Errorf("apply %s: %w", stage.Where, err)
+		return nil, fmt.Errorf("apply %s: %w", rt.where(), err)
 	}
-	raw, err := stage.Outputs(ctx)
+	raw, err := rt.outputs(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("the outputs of %s: %w", stage.Where, err)
+		return nil, fmt.Errorf("the outputs of %s: %w", rt.where(), err)
 	}
 	outputs := make(map[string]string, len(raw))
 	for name, value := range raw {
@@ -352,20 +379,17 @@ func (p *Provisioner) apply(ctx context.Context, stage *terraform.Stage, h Host,
 
 // adoption is a's adopt variable for stage: the run's repositories the
 // service holds that the stage's state, when it has one, lacks.
-func adoption(ctx context.Context, stage *terraform.Stage, h Host, a Adopter, suffix string) ([]string, error) {
-	var managed []string
-	if _, err := os.Stat(filepath.Join(stage.Directory, terraform.StateFile)); err == nil {
-		managed, err = stage.StateList(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("the repositories of %s: %w", stage.Where, err)
-		}
+func adoption(ctx context.Context, rt root, h Host, a Adopter, suffix string) ([]string, error) {
+	managed, err := rt.managed(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("the repositories of %s: %w", rt.where(), err)
 	}
 	adopt, err := a.Adopt(ctx, h, suffix, managed)
 	if err != nil {
-		return nil, fmt.Errorf("the repositories %s holds: %w", stage.Where, err)
+		return nil, fmt.Errorf("the repositories %s holds: %w", rt.where(), err)
 	}
 	if len(adopt) > 0 {
-		h.Line(fmt.Sprintf("%s holds %s, which the state lacks; the apply imports it", stage.Where, strings.Join(adopt, ", ")))
+		h.Line(fmt.Sprintf("%s holds %s, which the state lacks; the apply imports it", rt.where(), strings.Join(adopt, ", ")))
 	}
 	if adopt == nil {
 		adopt = []string{}
@@ -402,7 +426,7 @@ func Transient(err error) bool {
 // with a transient error, waiting ApplyBackoff and then twice that
 // between attempts. Applying again re-creates what a failed attempt left
 // tainted, such as a seed whose push failed.
-func (p *Provisioner) retry(ctx context.Context, stage *terraform.Stage, attempt func() error) error {
+func (p *Provisioner) retry(ctx context.Context, where string, progress *evidence.Progress, attempt func() error) error {
 	wait := ApplyBackoff
 	for n := 1; ; n++ {
 		err := attempt()
@@ -412,8 +436,8 @@ func (p *Provisioner) retry(ctx context.Context, stage *terraform.Stage, attempt
 			}
 			return err
 		}
-		if stage.Progress != nil {
-			stage.Progress.Line(stage.Where, fmt.Sprintf("attempt %d failed transiently; trying again in %s", n, evidence.Duration(wait)))
+		if progress != nil {
+			progress.Line(where, fmt.Sprintf("attempt %d failed transiently; trying again in %s", n, evidence.Duration(wait)))
 		}
 		if err := p.wait(ctx, wait); err != nil {
 			return err
@@ -487,7 +511,9 @@ func (r *redacting) Write(b []byte) (int, error) {
 
 // phase runs one feature file on a Docker services deployment of its own,
 // in the run directory's subdirectory of the phase's name, with the
-// provider's environment and the @version-control-provider: tag of the provider.
+// provider's environment and the @version-control-provider: tag of the
+// provider; a run attached to a cloud deployment runs it against that
+// deployment instead.
 func (p *Provisioner) phase(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options, r testinfrastructure.Run, name string, s started) journal.Phase {
 	phase := journal.Phase{Name: name, Directory: name}
 	dir := filepath.Join(o.Directory, name)
@@ -501,6 +527,18 @@ func (p *Provisioner) phase(ctx context.Context, l acceptancerun.Lab, o acceptan
 	}
 	if err != nil {
 		phase.Error = err.Error()
+		return phase
+	}
+	if p.attachedRun() {
+		po := p.attachedOptions(o, name, s.manifest)
+		po.Environ = environ(o.Environ, s.env)
+		res, err := p.profile(ctx, l, po)
+		phase.Census = res.Census
+		if err != nil {
+			phase.Error = p.redact(err.Error())
+		} else {
+			phase.Passed = res.Passed
+		}
 		return phase
 	}
 	po := o

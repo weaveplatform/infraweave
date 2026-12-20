@@ -3,7 +3,7 @@
 [POL-18 (#655)](https://github.com/weaveplatform/infraweave/issues/655) extends
 the existing `vcs-provider-integration` workflow and partition. It retains the source, signed
 webhook, check and comment regressions. The new cases live in
-`test/acceptance/features/vcs/feedback.feature`, so the existing three-feature
+`test/acceptance/features/vcs/provider_feedback.feature`, so the existing three-feature
 lab sequence executes them. Each provider's native Git client creates actual
 commits, pushes and pull requests. No direct webhook POST substitutes for
 upstream delivery.

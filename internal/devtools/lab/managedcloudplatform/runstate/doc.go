@@ -10,7 +10,8 @@
 // file:///<directory>, the Directory store; no bucket has a default. The
 // S3 store hands each stage an S3 backend configuration, so Terraform
 // keeps and locks the state in the bucket itself, and refuses every key
-// outside runs/<owner>/. Resume rebuilds a run directory from a store
+// outside runs/<owner>/; Resume asks it for no backend for a version
+// control provider's stage, whose state stays local. Resume rebuilds a run directory from a store
 // alone, refusing a stage the journal records as started whose files the
 // store lacks. Store.Probe writes, reads back and deletes
 // runs/<owner>/preflight.

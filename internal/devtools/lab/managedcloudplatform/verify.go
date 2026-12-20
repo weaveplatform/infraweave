@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
@@ -84,7 +82,7 @@ func (p *Platform) Verify(ctx context.Context, r testinfrastructure.Run) (locald
 // provider and requires it ready.
 func (p *Platform) clustersReady(ctx context.Context, j journal.Deployment) error {
 	var problems []error
-	for _, cloud := range slices.Sorted(maps.Keys(j.Clouds)) {
+	for _, cloud := range journalledClouds(j) {
 		pr, err := p.providers().Lookup(cloud)
 		if err != nil {
 			problems = append(problems, fmt.Errorf("%s: %w", cloud, err))

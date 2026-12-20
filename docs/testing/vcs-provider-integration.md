@@ -33,14 +33,58 @@ provider's run selects the gherkin feature scenarios tagged with its
 | Hosting environment | Capability profile file | Provisioned test infrastructure | Status |
 |---|---|---|---|
 | `local-machine` | `test/lab/hosting-environments/local-machine/vcs-provider-integration.yaml` (five version control providers; `bitbucket-data-center` optional) | `hosted-vcs-providers` | runs |
-| `aws` | none (`github`, `gitlab`, `bitbucket-cloud`, `azure-devops`) | `managed-cloud-platform` | not built |
-| `azure` | none (`github`, `gitlab`, `bitbucket-cloud`, `azure-devops`) | `managed-cloud-platform` | not built |
-| `gcp` | none (`github`, `gitlab`, `bitbucket-cloud`, `azure-devops`) | `managed-cloud-platform` | not built |
+| `aws` | `test/lab/hosting-environments/aws/vcs-provider-integration.yaml` (`github`, `bitbucket-cloud`, `azure-devops`) | `managed-cloud-platform` | runs |
+| `azure` | `test/lab/hosting-environments/azure/vcs-provider-integration.yaml` (`github`, `bitbucket-cloud`, `azure-devops`) | `managed-cloud-platform` | runs |
+| `gcp` | `test/lab/hosting-environments/gcp/vcs-provider-integration.yaml` (`github`, `bitbucket-cloud`, `azure-devops`) | `managed-cloud-platform` | runs |
 
-The rest of this page describes `local-machine`. On a cloud hosting
-environment the same gherkin feature scenarios would run against the
+The rest of this page describes `local-machine`, but for
+[On a cloud hosting environment](#on-a-cloud-hosting-environment).
+
+## On a cloud hosting environment
+
+Each cloud hosting environment runs `vcs-provider-integration` on the
 cloud deployment that [`cross-cloud-workers`](cross-cloud-workers.md)
-describes, with `gitlab` through a group on gitlab.com.
+describes, as one capability profile of its whole run. Its file declares
+the `version-control-provider` dimension: `github`, `bitbucket-cloud` and
+`azure-devops`. GitLab joins once a group on gitlab.com replaces the
+runner's container. Bitbucket Data Center runs on `local-machine` alone:
+it is a container on the runner, which no cloud deployment reaches, and
+a cloud run refuses it before it provisions anything.
+
+The providers run one after the other, each one phase of the capability
+profile's result named for the provider, every one even after another
+failed. For each provider:
+
+- `environment.yaml` lists its root under
+  `test/terraform/hosted-vcs-providers` as a `version-control-provider`
+  root, journalled under the provider's name. The run applies it as a
+  stage of the cloud run, its state kept on the local backend with a copy
+  in the run-state store, since the gherkin feature scenarios apply the
+  root again from its data directory.
+- No quick tunnel opens and no Docker services start: the provider
+  delivers its webhooks to the deployment's public URL, which is the vcs
+  section's `publicUrl`; `webhookListen` is empty, and the hook journals
+  are in the provider's directory below the capability profile's.
+- Each feature file runs against the deployment's manifest, with the
+  tag expression `(@target:deployed) and @version-control-provider:<provider>`.
+- The provider's own cleanup destroys its root before the next provider
+  starts; a teardown destroys whatever one left before the workers and
+  the hosting deployment.
+
+Preflight names every `LAB_*` variable a provider lacks, so a run that
+cannot reach a provider fails before it provisions anything. Every
+cloud run reads the seven Bitbucket Cloud and Azure DevOps secrets of
+the `managed-cloud-platform` environment that
+[bootstrap](bootstrap.md) lists, beside the GitHub ones it already
+reads. `--version-control-provider <provider>` with
+`--capability-profile vcs-provider-integration` narrows the run to one
+provider; a value the file does not declare is refused before anything
+is provisioned:
+
+```sh
+infraweave-lab run --hosting-environment aws --capability-profile vcs-provider-integration \
+  --version-control-provider github --dry-run
+```
 
 ## Run trigger cadence
 
@@ -183,27 +227,29 @@ space.
   gherkin feature scenario.
 
 The steps reach the server only through its public API and the provider
-through the provider's API, except where only the database or the
-process gives the fact. These stay process-only:
+through the provider's API. Where a step holds more on the process
+target, the extra fact comes from the database or the process:
 
-| Step | Why |
-|---|---|
-| `the live native check for run "<run>" is pending before its worker reports` | it holds the worker's reports, and a deployed target's worker is not the gherkin feature scenario's to hold |
-| `the live native check for run "<run>" reaches success in its original resource` | it reads the check once the event sink and the report jobs have settled, whose progress only the database serves, and a GitHub check's external ID, the stack's own ID, which the API never returns |
-| the step that opens the pull request without another run | it counts the stack's runs once the delivery jobs have finished, whose state only the database serves |
-| `an ordinary live pull request comment is stored and starts no run` | it finds the comment's delivery by its stored body and proves its signature, which the API never returns, and waits for the delivery jobs |
-| `the live run "<run>" retains these policy owners and receipts:` | only the database serves which policy owns each of the run's flags |
+| Step | Process target | Deployed target |
+|---|---|---|
+| `the live native check for run "<run>" is pending before its worker reports` | holds the worker's reports through the relay until the check reads pending | reads the check until it is pending, or the provider's own record shows it pending first: a GitHub check run started before it completed, a GitLab or Azure DevOps status history with a pending status for the run, a Bitbucket Cloud build status created before its last update |
+| `the live native check for run "<run>" reaches success in its original resource` | waits for the event sink and the report jobs in the database first | reads the check until it succeeds |
+| `the live native check for run "<run>" reaches its failed outcome` | as for success | reads the discarded run's check until it fails |
+| a GitHub check's binding to its stack | its external ID, the stack's own ID, from the database, and its details URL | its details URL, the run's URL, whose stack `GET /runs/{id}/stack` answers |
+| the step that opens the pull request without another run | the same | waits until the deliveries API lists every new delivery `SETTLED`, the request's among them, then counts the stack's runs through the run search |
+| `an ordinary live pull request comment is stored and starts no run` | also finds the stored body holding the comment's marker and checks its signature | as for the pull request; a delivery is listed only once verified |
+| `the live run "<run>" retains these policy owners and receipts:` | also holds the database's flag owners to the table | the run's receipts from `GET /runs/{id}`: each row's policy, by `policySlug`, the only one whose receipts raise its flag |
 
-So these gherkin feature scenarios are `@target:process-only`:
+A delivery is `SETTLED` once every job it dispatched has finished, so
+none of its stack evaluations can still create a run.
 
-| Gherkin feature scenario | Why |
-|---|---|
-| `sources.feature`: A private stack on GitHub tracks its branch, pins an earlier commit and syncs back | its integration is the account's default, which lives in the top space, outside the run space a deployed target creates in |
-| `webhooks.feature`: the `@vcs-provider-integration` outline of pushes, a pull request and its comment | its pending, success, pull request and comment steps, and a Background that serves the recorded release indexes and starts a launcher |
-| `feedback.feature`: the four `Real …` outlines | their pending and success steps, and a Background with the operator key, the recorded release indexes and a launcher |
-
-The four other `sources.feature` gherkin feature scenarios are
-`@target:deployed`.
+The hosted providers' examples of `provider_webhooks.feature` and
+`provider_feedback.feature`, and every `@vcs-provider-integration`
+gherkin feature scenario of `sources.feature`, are `@target:deployed`.
+The GitHub source gherkin feature scenario's integration is the
+account's default, in the top space; the gherkin feature scenario's
+cleanup deletes it after its stack. Bitbucket Data Center keeps no build status history, so on a deployed
+target its check must be seen pending.
 
 ## Evidence
 

@@ -1,0 +1,18 @@
+# The @vcs-provider-integration gherkin feature scenarios that run against
+# a deployed server, against the platform hosted on azure: each selected
+# version control provider's source contract and its sources, webhooks and
+# feedback feature files, one provider after another, on the hosting
+# environment's one deployment. Each provider's repositories are its
+# version-control-provider root of environment.yaml beside it, applied for
+# the run and destroyed before the deployment; its webhooks go straight to
+# the deployment's public URL, so no tunnel and no Docker services run.
+# --version-control-provider narrows the run to one provider. A provider
+# that runs as a container on the runner has no place here.
+runTriggerCadence: weekly-if-changed
+target: deployed
+provisionedTestInfrastructure: managed-cloud-platform
+gherkinPlacement: vcs-provider-integration
+gherkinFeaturePath: features
+gherkinTagExpression: "@target:deployed"
+dimensions:
+  version-control-provider: [github, bitbucket-cloud, azure-devops]

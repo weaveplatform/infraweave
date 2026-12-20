@@ -14,7 +14,7 @@ import (
 )
 
 func TestUnitLivePolicyProgramsCompileWithActualOPA(t *testing.T) {
-	const path = "test/acceptance/features/vcs/feedback.feature"
+	const path = "test/acceptance/features/vcs/provider_feedback.feature"
 	file, err := repofiles.Open(t, path)
 	if err != nil {
 		t.Fatal(err)

@@ -194,7 +194,8 @@ func defaultTools() tools {
 }
 
 // registry holds every platform infraweave-lab provides, the managed
-// cloud platform reaching each cloud through providers.
+// cloud platform reaching each cloud through providers and each version
+// control provider of vcs-provider-integration attached to its deployment.
 func registry(c *Config, root string, providers *provider.Registry) *testinfrastructure.Registry {
 	var r testinfrastructure.Registry
 	r.Register(capabilityprofile.InfrastructureLocalTestcontainers, localtestcontainers.Provisioner{})
@@ -206,7 +207,9 @@ func registry(c *Config, root string, providers *provider.Registry) *testinfrast
 		capabilityprofile.InfrastructureHostedVCSProviders,
 		hostedvcsproviders.New(hostedvcsproviders.Settings{Services: c.Run.services(), Provider: c.Run.VersionControlProvider}, root, vcsProviders()),
 	)
-	r.Register(capabilityprofile.InfrastructureManagedCloudPlatform, managedcloudplatform.New(c.Run.cloud(), providers, root))
+	cloud := managedcloudplatform.New(c.Run.cloud(), providers, root)
+	cloud.VersionControlProviders = hostedvcsproviders.Cloud{Settings: hostedvcsproviders.Settings{Services: c.Run.services()}, Repository: root, Registry: vcsProviders()}
+	r.Register(capabilityprofile.InfrastructureManagedCloudPlatform, cloud)
 	r.Register(capabilityprofile.InfrastructureBootstrappedCloudResources, cloudresources.New())
 	return &r
 }
@@ -408,8 +411,9 @@ func newRun(t tools) *cobra.Command {
 		"or fips in --config sets it too.")
 	dockerServicesFlags(cmd)
 	cmd.Flags().String("version-control-provider", "", "")
-	setting("version-control-provider", "Version control provider a run on hosted-vcs-providers reaches; other infrastructures\n"+
-		"ignore it.\n"+
+	setting("version-control-provider", "Version control provider a run on hosted-vcs-providers reaches, or the one a cloud\n"+
+		"run of vcs-provider-integration narrows its version-control-provider dimension to;\n"+
+		"other infrastructures ignore it.\n"+
 		"Values: "+strings.Join(vcsProviders().Names(), ", ")+", as each\n"+
 		"provider's @version-control-provider: tag names it.\n"+
 		"Default: none; a run on hosted-vcs-providers fails without it.\n"+
@@ -567,7 +571,7 @@ type dimensionSelection struct {
 }
 
 // cloudSelection hands a run on managed-cloud-platform its selection and
-// dimensions, and refuses what such a run does not read: --features,
+// dimensions, --version-control-provider among them, and refuses what such a run does not read: --features,
 // since a cloud run's coverage is collected from the deployment, a
 // dimension without --capability-profile, and a value the capability
 // profile does not declare for its dimension, or for worker-pool-cloud on
@@ -582,6 +586,12 @@ func cloudSelection(o *acceptancerun.Options, rs RunSettings, whole bool) string
 				selections[0].dimension, capabilityprofile.InfrastructureManagedCloudPlatform, o.Platform)
 		}
 		return ""
+	}
+	// On a cloud run --version-control-provider narrows
+	// vcs-provider-integration's dimension; on hosted-vcs-providers it names
+	// the one provider the run reaches.
+	if rs.VersionControlProvider != "" {
+		selections = append(selections, dimensionSelection{capabilityprofile.DimensionVersionControlProvider, []string{rs.VersionControlProvider}})
 	}
 	if len(rs.Features) > 0 {
 		return "--features is refused on a cloud hosting environment: a cloud run's coverage is collected from the deployment, " +

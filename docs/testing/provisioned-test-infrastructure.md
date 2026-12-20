@@ -117,7 +117,14 @@ the hosting environment's deployment (`hosting-deployment`:
 worker pool cloud
 `test/terraform/cloud/workers/<cloud>/cluster` (`worker-cluster`) before
 `test/terraform/cloud/workers/<cloud>/deployment`
-(`worker-pool-deployment`).
+(`worker-pool-deployment`). After them, the roots a capability profile
+applies itself: each run-deploys-into cloud's `credential-federation`
+root, and `test/terraform/hosted-vcs-providers/<provider>`
+(`version-control-provider`, its provider in `versionControlProvider`)
+for `github`, `bitbucket-cloud` and `azure-devops`, which
+[`vcs-provider-integration`](vcs-provider-integration.md#on-a-cloud-hosting-environment)
+applies and destroys once for each provider, before the teardown of the
+workers and the hosting deployment.
 
 **Proved on a pull request that touches it.** The Quality gate's
 `cloud-controls` job runs

@@ -359,10 +359,25 @@ Feature: VCS webhook protocol, event run budgets and request history
     And GitLab delivery "newer" for integration "integration" is eventually dispatched
     And delivery "newer" of integration "integration" is kept as "newerId"
     When token "h" lists integration "integration" deliveries with page size 1 after "" through A
-    Then the delivery page contains only "newerId" in state "DISPATCHED" and keeps cursor "nextPage"
+    Then the delivery page contains only "newerId" in state "SETTLED" and keeps cursor "nextPage"
     When token "h" lists integration "integration" deliveries with page size 1 after "nextPage" through B
-    Then the delivery page contains only "olderId" in state "DISPATCHED" and keeps cursor "lastPage"
+    Then the delivery page contains only "olderId" in state "SETTLED" and keeps cursor "lastPage"
     And no GitLab webhook token reaches retained rows or server logs
+
+  @github @objectstore @op:vcsIntegrationDeliveries @case:success
+  Scenario: A delivery is listed settled only once the stack evaluation it dispatched has finished
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And a "GitHub" plan-comment stack "infra" using "terraform" with labels '[]'
+    And the event fixture sends request "request" through A
+    And event delivery "request" is eventually listed "SETTLED" through B
+    And the event fixture holds future child evaluations
+    When the event fixture sends comment "held" through B
+    Then event delivery "held" has a held child without native request facts
+    And event delivery "held" is listed "DISPATCHED" through A
+    When the event fixture releases child evaluations
+    Then event delivery "held" is eventually listed "SETTLED" through B
+    And event delivery "held" is listed "SETTLED" through A
 
   @gitlab @op:vcsIntegrationDeliveries @op:vcsIntegrationDeliveryReplay @case:denial
   Scenario: Delivery metadata and replay require the integration's admin action
@@ -871,58 +886,6 @@ Feature: VCS webhook protocol, event run budgets and request history
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
     Then it answers 200
     And provider lifecycle events leave every local account organization and space unchanged
-
-  @vcs-provider-integration @objectstore @docker @terraform @case:success @target:process-only
-  Scenario Outline: Real lab pushes deliver tracked and proposed runs while request comments start nothing
-    Given the release indexes serve the recorded fixtures
-    And two infraweave servers, A and B, on one database
-    And the accountAdmin key is exchanged through A for token "h"
-    And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
-    And a certificate signing request for a P-256 key is kept as "csr"
-    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"{prefix}Builders","space":"{space}","certificateSigningRequest":"{csr}"}' through A
-    And it answers 201
-    And the answer's id names "pool"
-    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
-    And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
-    And a live "<provider>" lab integration and stack with plan comments "disabled"
-    When the live lab pushes a "TRACKED" commit
-    Then the live signed push creates exactly one "TRACKED" run kept as "tracked"
-    And the live native check for run "tracked" is pending before its worker reports
-    And token "h" eventually reads the run "tracked" in the state "FINISHED" through A
-    And the live native check for run "tracked" reaches success in its original resource
-    When the live lab pushes a "PROPOSED" commit
-    Then the live signed push creates exactly one "PROPOSED" run kept as "proposed"
-    When the live lab opens its pull request without another run
-    Then the live request has the current pushed head before planning completes
-    And the live native check for run "proposed" is pending before its worker reports
-    And token "h" eventually reads the run "proposed" in the state "FINISHED" through B
-    And the live native check for run "proposed" reaches success in its original resource
-    And an ordinary live pull request comment is stored and starts no run
-
-    @version-control-provider:github
-    Examples: github
-      | provider |
-      | github |
-
-    @version-control-provider:gitlab
-    Examples: gitlab
-      | provider |
-      | gitlab |
-
-    @version-control-provider:bitbucket-cloud
-    Examples: bitbucket-cloud
-      | provider |
-      | bitbucket-cloud |
-
-    @version-control-provider:bitbucket-data-center
-    Examples: bitbucket-data-center
-      | provider |
-      | bitbucket-data-center |
-
-    @version-control-provider:azure-devops
-    Examples: azure-devops
-      | provider |
-      | azure-devops |
 
   @vcs @objectstore @docker @terraform @case:provider-events @terraform-vcs
   Scenario Outline: Every provider verifies pushes and creates tracked and proposed runs exactly once

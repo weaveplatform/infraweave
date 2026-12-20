@@ -157,6 +157,18 @@ writes them. A token that cannot see the organization's private repositories
 gets an empty listing, which looks like a clean organization, so the
 reaper workflow's by-hand run is what proves the token's reach.
 
+Every cloud run of
+[`vcs-provider-integration`](vcs-provider-integration.md#on-a-cloud-hosting-environment)
+reaches Bitbucket Cloud and Azure DevOps with seven manual secrets of the
+`managed-cloud-platform` environment, which `workers-identity/aws`
+declares: `LAB_BITBUCKET_CLOUD_WORKSPACE`, `LAB_BITBUCKET_CLOUD_PROJECT_KEY`,
+`LAB_BITBUCKET_CLOUD_EMAIL`, `LAB_BITBUCKET_CLOUD_API_TOKEN`,
+`LAB_AZURE_DEVOPS_ORGANIZATION_URL`, `LAB_AZURE_DEVOPS_PROJECT` and
+`LAB_AZURE_DEVOPS_PAT`. Each holds the value of the
+`hosted-vcs-providers` environment's `VCS_*` setting of the same suffix.
+`--check` reports each missing until a maintainer writes it, and a cloud
+run's preflight names each one it lacks.
+
 ### Runbook
 
 A first-time walk-through of every step below, command by command, is in

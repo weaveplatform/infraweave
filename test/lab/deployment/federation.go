@@ -82,10 +82,12 @@ var (
 
 // optionalSections are the sections a run on platform may carry or leave
 // out: a managed cloud run carries the relying parties and the federation
-// identifiers only when it proves cloud-credential-federation.
+// identifiers only when it proves cloud-credential-federation, and the vcs
+// section only in the manifest of one version control provider's phases of
+// vcs-provider-integration.
 func optionalSections(platform capabilityprofile.Infrastructure) []string {
 	if platform == capabilityprofile.InfrastructureManagedCloudPlatform {
-		return []string{sectionRelyingParties, sectionFederation}
+		return []string{sectionRelyingParties, sectionFederation, sectionVCS}
 	}
 	return nil
 }

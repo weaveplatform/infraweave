@@ -9,7 +9,10 @@
 // federation relying party it applied with its cloud, credential issuing
 // path, worker pool cloud, expectation, grant, principal and value hash,
 // and federation, the identifiers of the clouds it deploys into that a
-// grant step names; no other run carries either.
+// grant step names; no other run carries either. Each version control
+// provider's phases of a managed cloud run of vcs-provider-integration
+// read the run's manifest with a vcs section, checked as a deployed
+// target's, whose webhooks go to the deployment's public URL.
 //
 // Decode validates a manifest strictly, refusing an unknown key, another
 // schema, an owner outside iw-lab-*, a suite the catalog lacks, or a

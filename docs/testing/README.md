@@ -124,7 +124,7 @@ signer tests are `TestE2E` go test functions, run on
 | aws, azure, gcp | `deployed-server-journeys` | managed-cloud-platform | weekly-if-changed | [deployed-server-journeys.md](deployed-server-journeys.md) | `infraweave-lab run --hosting-environment <cloud> --capability-profile deployed-server-journeys` |
 | aws, azure, gcp | `cross-cloud-workers` (three worker pool clouds at once) | managed-cloud-platform | weekly-if-changed | [cross-cloud-workers.md](cross-cloud-workers.md) | not built: `infraweave-lab run --hosting-environment <cloud> --capability-profile cross-cloud-workers` |
 | aws, azure, gcp | `cloud-credential-federation` | managed-cloud-platform | weekly-if-changed | [cloud-credential-federation.md](cloud-credential-federation.md) | not built: `infraweave-lab run --hosting-environment <cloud> --capability-profile cloud-credential-federation` |
-| aws, azure, gcp | `vcs-provider-integration` (`github`, `gitlab`, `bitbucket-cloud`, `azure-devops`) | managed-cloud-platform | weekly-if-changed | [vcs-provider-integration.md](vcs-provider-integration.md) | not built: `infraweave-lab run --hosting-environment <cloud> --capability-profile vcs-provider-integration --version-control-provider <provider>` |
+| aws, azure, gcp | `vcs-provider-integration` (`github`, `bitbucket-cloud`, `azure-devops`, one phase each) | managed-cloud-platform | weekly-if-changed | [vcs-provider-integration.md](vcs-provider-integration.md) | `infraweave-lab run --hosting-environment <cloud> --capability-profile vcs-provider-integration`, narrowed by `--version-control-provider <provider>` |
 
 The [provisioned test infrastructure](provisioned-test-infrastructure.md)
 page says what each value stands up, from which Terraform root, and how it

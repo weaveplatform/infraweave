@@ -87,6 +87,8 @@ func (s Stage) Output() string {
 		return "hosting"
 	case capabilityprofile.RootCredentialFederation:
 		return "relying_parties"
+	case capabilityprofile.RootVersionControlProvider:
+		return "repository"
 	}
 	return ""
 }
@@ -154,7 +156,9 @@ func (e *Engine) environment(st Stage) []string {
 // stage creates st's directory and returns the Terraform stage st applies
 // and a teardown destroys, on the backend the store gives it, whose init
 // refuses a root that declares another: backend "s3" for the S3 store's
-// configuration and backend "local" for the directory store.
+// configuration and backend "local" for the directory store. A role whose
+// state stays local is on the local backend on every store, which keeps a
+// copy of its state.
 func (e *Engine) stage(st Stage) (*terraform.Stage, error) {
 	if e.Store == nil {
 		return nil, ErrNoStore
@@ -166,6 +170,9 @@ func (e *Engine) stage(st Stage) (*terraform.Stage, error) {
 	}
 	if err := os.MkdirAll(ts.Directory, 0o700); err != nil {
 		return nil, err //nolint:wrapcheck // the caller names the stage
+	}
+	if st.Role.LocalBackend() {
+		return ts, nil
 	}
 	backend, err := e.Store.Backend(st.Key(e.Journal.Owner()), ts.Directory)
 	if err != nil {
@@ -292,6 +299,21 @@ func (e *Engine) Outputs(ctx context.Context, st Stage) (map[string]json.RawMess
 		return nil, fmt.Errorf("%s: %w", e.name(st), err)
 	}
 	values, err := ts.OutputsWithoutSensitive(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", e.name(st), err)
+	}
+	return values, nil
+}
+
+// Values returns every output of st read from the stage's state on its
+// backend, sensitive ones included, for the run's own use: the result is
+// never published.
+func (e *Engine) Values(ctx context.Context, st Stage) (map[string]json.RawMessage, error) {
+	ts, err := e.stage(st)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", e.name(st), err)
+	}
+	values, err := ts.Outputs(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", e.name(st), err)
 	}

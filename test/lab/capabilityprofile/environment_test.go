@@ -110,6 +110,12 @@ func TestUnitEnvironmentsDescribeTheManagedCloudPlatform(t *testing.T) {
 				t.Errorf("%s: credential-federation root of %s = %+v, %v; want %s", cloud, into, r, ok, want)
 			}
 		}
+		for _, vcs := range []string{"github", "bitbucket-cloud", "azure-devops"} {
+			want := "test/terraform/hosted-vcs-providers/" + vcs
+			if r, ok := m.Root(capabilityprofile.RootVersionControlProvider, vcs); !ok || r.Path != want || r.Cloud() != vcs {
+				t.Errorf("%s: version-control-provider root of %s = %+v, %v; want %s", cloud, vcs, r, ok, want)
+			}
+		}
 		if _, ok := m.Root(capabilityprofile.RootWorkerCluster, "other"); ok {
 			t.Errorf("%s: a worker-cluster root of an unlisted cloud", cloud)
 		}
@@ -182,6 +188,9 @@ func TestUnitEnvironmentRefusesInvalidFiles(t *testing.T) {
 	federation := func(cloud string) string {
 		return "    - {role: credential-federation, runDeploysIntoCloud: " + cloud + ", path: test/terraform/cloud/credential-federation/" + cloud + "}\n"
 	}
+	provider := func(name, dir string) string {
+		return "    - {role: version-control-provider, versionControlProvider: " + name + ", path: test/terraform/hosted-vcs-providers/" + dir + "}\n"
+	}
 	edit := func(old, replacement string) string {
 		if !strings.Contains(environmentFixture, old) {
 			t.Fatalf("the fixture lacks %q", old)
@@ -216,6 +225,12 @@ func TestUnitEnvironmentRefusesInvalidFiles(t *testing.T) {
 		"credential-federation root of an unknown cloud":     {data: edit(gcpDeployment, gcpDeployment+federation("other")), key: "managedCloudPlatform.roots[9].runDeploysIntoCloud"},
 		"two for one cloud":                                  {data: edit(gcpDeployment, gcpDeployment+federation("aws")+"    - {role: credential-federation, runDeploysIntoCloud: aws, path: test/terraform/other}\n"), key: "managedCloudPlatform.roots[10]: "},
 		"runDeploysIntoCloud on a hosting root":              {data: edit(hosting, "    - {role: hosting-deployment, runDeploysIntoCloud: aws, path: test/terraform/cloud/aws}\n"), key: "managedCloudPlatform.roots[1].runDeploysIntoCloud"},
+		"version-control-provider root without a provider":   {data: edit(gcpDeployment, gcpDeployment+"    - {role: version-control-provider, path: test/terraform/hosted-vcs-providers/github}\n"), key: "managedCloudPlatform.roots[9].versionControlProvider"},
+		"version-control-provider root of no tag suffix":     {data: edit(gcpDeployment, gcpDeployment+provider("GitHub", "github")), key: "managedCloudPlatform.roots[9].versionControlProvider"},
+		"a provider named twice":                             {data: edit(gcpDeployment, gcpDeployment+provider("github", "github")+provider("github", "other")), key: "managedCloudPlatform.roots[10]: "},
+		"versionControlProvider on a hosting root":           {data: edit(hosting, "    - {role: hosting-deployment, versionControlProvider: github, path: test/terraform/cloud/aws}\n"), key: "managedCloudPlatform.roots[1].versionControlProvider"},
+		"versionControlProvider on a federation root":        {data: edit(gcpDeployment, gcpDeployment+"    - {role: credential-federation, runDeploysIntoCloud: aws, versionControlProvider: github, path: test/terraform/cloud/credential-federation/aws}\n"), key: "managedCloudPlatform.roots[9].versionControlProvider"},
+		"version-control-provider root before worker roots":  {data: edit(awsCluster, provider("github", "github")+awsCluster), key: "managedCloudPlatform.roots[3]: "},
 		"credential-federation root before the worker roots": {data: edit(awsCluster, federation("aws")+awsCluster), key: "managedCloudPlatform.roots[3]: "},
 		"worker root after a credential-federation root":     {data: edit(gcpDeployment, federation("aws")+gcpDeployment), key: "managedCloudPlatform.roots[8]: "},
 		"two-run-sources-roots":                              {data: edit(sources, sources+"    - {role: run-sources, path: test/terraform/other}\n"), key: "managedCloudPlatform.roots[3]"},
@@ -256,6 +271,10 @@ func TestUnitEnvironmentRefusesInvalidFiles(t *testing.T) {
 			!strings.Contains(err.Error(), tc.key) {
 			t.Errorf("%s: %v; want a refusal naming the file and %q", name, err, tc.key)
 		}
+	}
+	trailing := edit(gcpDeployment, gcpDeployment+federation("aws")+provider("github", "github")+federation("gcp")+provider("azure-devops", "azure-devops"))
+	if _, err := capabilityprofile.Parse(cloudFS(t, trailing, map[string]string{"cross-cloud-workers": cloudProfile})); err != nil {
+		t.Errorf("credential-federation and version-control-provider roots after the worker roots: %v; want them admitted", err)
 	}
 	for _, name := range []string{capabilityprofile.PrerequisiteServerCloudTrust, capabilityprofile.PrerequisiteLauncherCloudIdentity} {
 		admitted := environmentFixture + "    - name: " + name + "\n      capabilityProfiles: [cross-cloud-workers]\n"
@@ -401,5 +420,19 @@ func TestUnitEnvironmentRefusesAReadinessBoundBelowTheNegativeCache(t *testing.T
 	}
 	if capabilityprofile.MinReadinessSeconds != 930 {
 		t.Errorf("MinReadinessSeconds %d; readiness must outlast Route 53's 900-second negative cache", capabilityprofile.MinReadinessSeconds)
+	}
+}
+
+// A version-control-provider root keeps the local backend the
+// hosted-vcs-providers run and its gherkin feature scenarios apply it
+// with, on every run-state store; every other role's state is the store's.
+func TestUnitOnlyAVersionControlProviderRootKeepsItsStateLocal(t *testing.T) {
+	for _, role := range capabilityprofile.RootRoles {
+		if got := role.LocalBackend(); got != (role == capabilityprofile.RootVersionControlProvider) {
+			t.Errorf("%s.LocalBackend() = %v", role, got)
+		}
+	}
+	if !slices.Contains(capabilityprofile.RootRoles, capabilityprofile.RootVersionControlProvider) {
+		t.Errorf("RootRoles %v lack %s", capabilityprofile.RootRoles, capabilityprofile.RootVersionControlProvider)
 	}
 }

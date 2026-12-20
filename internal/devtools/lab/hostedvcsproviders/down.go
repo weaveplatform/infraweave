@@ -117,8 +117,13 @@ func (p *Provisioner) provide(ctx context.Context, r testinfrastructure.Run, pv 
 		fail(err)
 		p.secrets(env)
 	}
+	var rt root
 	if rec.Applying && env != nil {
-		stage := p.stage(r, pv, env)
+		var err error
+		rt, err = p.rootOf(r, pv, env)
+		fail(err)
+	}
+	if rt != nil {
 		if app, ok := pv.(AppHook); ok {
 			err := app.Restore(ctx, h, filepath.Join(r.Directory, HookDirectory))
 			fail(err)
@@ -126,17 +131,17 @@ func (p *Provisioner) provide(ctx context.Context, r testinfrastructure.Run, pv 
 				v.Hooks = "restored"
 			}
 		} else {
-			hooks, err := p.detach(ctx, stage, pv, owner, rec.Suffix)
+			hooks, err := p.detach(ctx, rt, h, pv, owner, rec.Suffix)
 			fail(err)
 			if hooks && err == nil {
 				v.Hooks = "detached"
 			}
 		}
 		var destroyed terraform.Destroyed
-		err := p.retry(ctx, stage, func() error {
+		err := p.retry(ctx, rt.where(), h.Progress, func() error {
 			var err error
-			destroyed, err = stage.Destroy(ctx, owner, applyBound)
-			return err //nolint:wrapcheck // the stage names Terraform's failure
+			destroyed, err = rt.destroy(ctx, owner)
+			return err
 		})
 		fail(err)
 		if err == nil {
@@ -193,29 +198,21 @@ func (p *Provisioner) readBack(ctx context.Context, h Host, pv Provider, rec *re
 // one, reporting whether it did: the gherkin feature scenarios remove the
 // hooks they set, and this removes those a failed one left. A root that was never
 // fully applied holds no hook and is left to the destroy.
-func (p *Provisioner) detach(ctx context.Context, stage *terraform.Stage, pv Provider, owner, suffix string) (bool, error) {
-	if _, err := os.Stat(filepath.Join(stage.Directory, terraform.StateFile)); err != nil {
-		return false, nil //nolint:nilerr // a stage without state has no hook
-	}
-	listed, err := stage.StateList(ctx)
+func (p *Provisioner) detach(ctx context.Context, rt root, h Host, pv Provider, owner, suffix string) (bool, error) {
+	listed, err := rt.managed(ctx)
 	if err != nil {
-		return false, fmt.Errorf("the hooks of %s: %w", stage.Where, err)
+		return false, fmt.Errorf("the hooks of %s: %w", rt.where(), err)
 	}
 	if !slices.ContainsFunc(listed, func(a string) bool { return strings.Contains(a, "hook") }) {
 		return false, nil
 	}
 	vars, err := p.variables(pv, owner, suffix)
 	if err != nil {
-		return true, fmt.Errorf("detach the hooks of %s: %w", stage.Where, err)
+		return true, fmt.Errorf("detach the hooks of %s: %w", rt.where(), err)
 	}
-	err = p.retry(ctx, stage, func() error {
-		if err := stage.Plan(ctx, vars); err != nil {
-			return err //nolint:wrapcheck // the stage names Terraform's failure
-		}
-		return stage.Apply(ctx, applyBound) //nolint:wrapcheck // the stage names Terraform's failure
-	})
+	err = p.retry(ctx, rt.where(), h.Progress, func() error { return rt.apply(ctx, vars) })
 	if err != nil {
-		return true, fmt.Errorf("detach the hooks of %s: %w", stage.Where, err)
+		return true, fmt.Errorf("detach the hooks of %s: %w", rt.where(), err)
 	}
 	return true, nil
 }

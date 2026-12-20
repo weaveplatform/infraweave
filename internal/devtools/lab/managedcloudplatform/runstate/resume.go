@@ -108,9 +108,14 @@ func restoreStage(ctx context.Context, s Store, owner, directory, cloud, role, s
 		return fmt.Errorf("resume %s: %w", rel, err)
 	}
 	key := path.Join(OwnerKey(owner), rel)
-	backend, err := s.Backend(key, dir)
-	if err != nil {
-		return fmt.Errorf("resume %s: %w", rel, err)
+	// A role whose state stays local is on the local backend on every
+	// store, which keeps a copy of its state.
+	var backend []string
+	if !capabilityprofile.RootRole(role).LocalBackend() {
+		var err error
+		if backend, err = s.Backend(key, dir); err != nil {
+			return fmt.Errorf("resume %s: %w", rel, err)
+		}
 	}
 	found, err := restoreFile(ctx, s, key, dir, terraform.VariablesFile)
 	if err != nil {

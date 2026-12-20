@@ -65,8 +65,9 @@ func (s *Service) kinds() []queue.Kind {
 }
 func terminal(status queue.KeyStatus) bool { return status.Dead > 0 || status.Cancelled > 0 }
 
-// List projects a sticky generation failure without changing the DISPATCHED
-// state that still-active sibling evaluations need. The serializable snapshot
+// List projects a sticky generation failure, and a dispatched delivery
+// whose jobs have all finished as Settled, without changing the stored
+// DISPATCHED state that still-active sibling evaluations need. The serializable snapshot
 // keeps a row's generation and the queue summary in the same database view.
 //
 //nolint:wrapcheck // stores and queue name each boundary and preserve typed refusals
@@ -90,10 +91,13 @@ func (s *Service) List(ctx context.Context, acct kernel.AccountID, integration k
 			return err
 		}
 		for i := range out.Edges {
-			d := &out.Edges[i].Node
-			if terminal(statuses[prefixes[i]]) || d.State == Dispatched && d.LastError != "" {
+			d, status := &out.Edges[i].Node, statuses[prefixes[i]]
+			switch {
+			case terminal(status) || d.State == Dispatched && d.LastError != "":
 				d.State = Failed
 				d.LastError = exhausted
+			case d.State == Dispatched && status.Pending == 0 && status.Running == 0:
+				d.State = Settled
 			}
 		}
 		return nil

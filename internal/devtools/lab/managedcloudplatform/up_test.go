@@ -136,7 +136,7 @@ func TestUnitUpJournalsBeforeItAppliesAnything(t *testing.T) {
 	}
 	if j.Owner != u.inv.run.Owner || j.CapabilityProfile != "aws/cross-cloud-workers" ||
 		j.ProvisionedTestInfrastructure != string(capabilityprofile.InfrastructureManagedCloudPlatform) || j.CleanupSeconds != u.env.cleanupSeconds() ||
-		!j.ExpiresAt.After(time.Now()) || len(j.Clouds) != 3 {
+		!j.ExpiresAt.After(time.Now()) || len(j.Clouds) != 6 {
 		t.Errorf("journal %+v", j)
 	}
 	if _, err := u.inv.platform.Down(t.Context(), u.inv.run); err != nil {

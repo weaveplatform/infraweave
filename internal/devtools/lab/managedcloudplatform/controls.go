@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/github"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
@@ -577,6 +578,7 @@ func (e *environmentControls) platform(cloudInputs []string) *Platform {
 	}
 	p.Onboarder = e.onboarder
 	p.Kube = &kubeStandIn{}
+	p.VersionControlProviders = vcsStandIn{}
 	p.Externals = []External{githubRepository{getenv: e.getenv, client: e.cert.client(), api: e.github.server.URL}}
 	p.AppHooks = func(appID string, privateKey []byte) (githubapp.AppHooks, error) {
 		return githubapp.NewAppHooksAt(appID, privateKey, e.github.server.URL+"/") //nolint:wrapcheck // the teardown names the client
@@ -898,4 +900,21 @@ func (p *Platform) removeRunner(ctx context.Context, r testinfrastructure.Run) e
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+// vcsStandIn admits every version control provider and runs each against
+// nothing: the controls prove the deployment the providers run against,
+// and hostedvcsproviders' tests prove the providers' runs.
+type vcsStandIn struct{}
+
+func (vcsStandIn) Admit(string, string, func(string) string) error { return nil }
+
+func (vcsStandIn) Environment(string, func(string) string) (map[string]string, error) {
+	return map[string]string{}, nil
+}
+
+func (vcsStandIn) Secrets(string, func(string) string) []string { return nil }
+
+func (vcsStandIn) Run(context.Context, acceptancerun.Lab, acceptancerun.Options, string, *deployment.Manifest, hostedvcsproviders.Stage) (journal.Result, error) {
+	return journal.Result{Passed: true}, nil
 }

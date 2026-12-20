@@ -37,6 +37,20 @@
 // deployment.json, so a cleanup in another process resumes where a run
 // stopped, and a second cleanup verifies absence again.
 //
+// A run attached to a cloud deployment, which Settings.Deployment names,
+// is one version control provider's phases of a cloud run's
+// vcs-provider-integration, which Cloud runs: the provider's webhooks go to
+// the deployment's public URL, so no tunnel opens and no Docker services
+// start; a provider that runs as a container on the runner is refused,
+// naming the hosting environment; the root is the cloud run's Stage, held
+// to the cloud run's owner, and its repositories' suffix always ends with
+// the owner's characters. Each phase runs its feature file against the
+// deployment's manifest with the provider's vcs section, its tags
+// narrowed by the version-control-provider dimension, and Down destroys
+// the root through the Stage before the cloud run tears its deployment
+// down. Registry.Admit names, before the cloud run provisions anything,
+// every variable a provider lacks.
+//
 // Call is a provider API call that retries server errors and failed
 // connections and never quotes an answer's body; Exists, Delete,
 // SweepStale and ReadBack build a provider's sweep and readback on it.
@@ -54,7 +68,9 @@
 // provider/ with the provider's private files, its Terraform stage and
 // the tunnel's session, hooks/ for the gherkin feature scenarios' hook journals, source/
 // with the source contract's coverage and log, a directory for each phase,
-// and result.json and cleanup.json. A phase that fails after a quick tunnel
+// and result.json and cleanup.json; a run attached to a cloud deployment
+// writes the phases' manifest.json there too, and its stage lives in the
+// cloud run's run directory. A phase that fails after a quick tunnel
 // delivered its webhooks keeps the tunnel's cloudflared log and one scrape of
 // its metrics in its evidence. A quick tunnel that opens but is never
 // proved reachable keeps them in the run's evidence before it is stopped,

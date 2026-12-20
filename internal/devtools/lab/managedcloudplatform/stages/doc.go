@@ -8,12 +8,14 @@
 // provider's credentials, then initializes, plans and applies one Stage
 // from its own directory on the backend the store gives it, refusing a
 // root that declares another: backend "s3" for the S3 store and backend
-// "local" for the directory store. It records the stage in the journal
+// "local" for the directory store; a version control provider's stage is
+// on the local backend on every store. It records the stage in the journal
 // as applying before the apply starts and as applied after it passes; a
 // stage that fails or is interrupted stays applying, so its teardown
 // reads it back. The store receives the stage's variables before
 // init and, on the local backend, its state after every apply, and a copy
-// that fails fails the stage. Engine.Check refuses, before a teardown
+// that fails fails the stage. Engine.StateList and Engine.Values read a
+// stage's addresses and outputs back for the run's own use. Engine.Check refuses, before a teardown
 // destroys anything, a stage whose state or variables name another owner,
 // and Engine.Destroy initializes a stage from its directory, which a fresh
 // process rebuilt from the store holds, skips one never applied or empty,

@@ -45,6 +45,8 @@ type liveLabSteps struct {
 	slug    string
 	request int
 	pending map[string]string
+	// kinds are the type of each run the scenario kept, by its name.
+	kinds map[string]string
 	// holds is whether the scenario observes a native check pending before
 	// its worker reports, so that each push holds the worker's reports
 	// until that step releases them.
@@ -58,34 +60,66 @@ type liveLabSteps struct {
 	commentCreated time.Time
 }
 
-// pendingCheckStep holds the worker back until the check reads pending,
-// which a deployed target's worker is not the scenario's to do.
+// pendingCheckStep proves the check pending before its outcome: on the
+// process target by holding the worker's reports until the check reads
+// pending, and on a deployed target, whose worker is not the scenario's
+// to hold, from the provider's own record of the check's states.
 const pendingCheckStep = `^the live native check for run "(\w+)" is pending before its worker reports$`
 
 var pendingCheck = regexp.MustCompile(pendingCheckStep)
 
+// The native states of a check whose run failed or was discarded, across
+// the providers.
+var failedStates = []string{"failure", "failed", "FAILED"}
+
+// requestEvents and commentEvents are each provider's webhook event of a
+// pull request opening and of a comment on one, as a delivery lists it.
+var (
+	requestEvents = map[string]string{
+		"github": "pull_request", "gitlab": "Merge Request Hook", "bitbucket-cloud": "pullrequest:created",
+		"bitbucket-data-center": "pr:opened", "azure-devops": "git.pullrequest.created",
+	}
+	commentEvents = map[string]string{
+		"github": "issue_comment", "gitlab": "Note Hook", "bitbucket-cloud": "pullrequest:comment_created",
+		"bitbucket-data-center": "pr:comment:added", "azure-devops": "ms.vss-code.git-pullrequest-comment-event",
+	}
+)
+
 func (s *liveLabSteps) register(sc *godog.ScenarioContext) {
-	s.pending = map[string]string{}
+	s.pending, s.kinds = map[string]string{}, map[string]string{}
 	sc.Before(s.before)
 	sc.After(s.after)
+	sc.Step(`^the live lab's worker pool is ready$`, s.pool)
 	sc.Step(`^a live "(github|gitlab|bitbucket-cloud|bitbucket-data-center|azure-devops)" lab integration and stack with plan comments "(enabled|disabled)"$`, s.setup)
 	sc.Step(`^the live lab pushes a "(TRACKED|PROPOSED)" commit$`, s.push)
 	sc.Step(`^the live signed push creates exactly one "(TRACKED|PROPOSED)" run kept as "(\w+)"$`, s.run)
-	harness.ProcessOnly(sc, pendingCheckStep, s.pendingCheck)
-	// The check is read once the event sink and the report jobs have
-	// settled, whose progress only the database serves.
-	harness.ProcessOnly(sc, `^the live native check for run "(\w+)" reaches success in its original resource$`, s.successCheck)
-	// The runs are counted once the delivery jobs have finished, whose
-	// state only the database serves.
-	harness.ProcessOnly(sc, `^the live lab opens its pull request without another run$`, s.open)
+	sc.Step(pendingCheckStep, s.pendingCheck)
+	sc.Step(`^the live native check for run "(\w+)" reaches success in its original resource$`, s.successCheck)
+	sc.Step(`^the live native check for run "(\w+)" reaches its failed outcome$`, s.failedCheck)
+	sc.Step(`^the live lab opens its pull request without another run$`, s.open)
 	sc.Step(`^the live request has the current pushed head before planning completes$`, s.requestHead)
 	sc.Step(`^the live request has exactly one native plan comment for run "(\w+)"$`, s.planComment)
 	sc.Step(`^the live request keeps both runs "(\w+)" and "(\w+)" with its earlier GitHub plan minimized$`, s.previousComment)
-	// The API returns no delivery's stored body or signature, which find
-	// the comment's delivery and prove its signed bytes, nor the delivery
-	// jobs' state.
-	harness.ProcessOnly(sc, `^an ordinary live pull request comment is stored and starts no run$`, s.ordinaryComment)
+	sc.Step(`^an ordinary live pull request comment is stored and starts no run$`, s.ordinaryComment)
 	s.registerPolicies(sc)
+}
+
+// pool readies the worker pool the live stack runs on: on the process
+// target a pool of the scenario's own and its launcher, whose relay holds
+// the worker's reports; a deployed target's is attached pool 1, which the
+// stack's setup binds.
+func (s *liveLabSteps) pool() godog.Steps {
+	if s.w.Deployed() {
+		return godog.Steps{}
+	}
+	return godog.Steps{
+		`a certificate signing request for a P-256 key is kept as "csr"`,
+		`token "h" sends "POST /api/v1/worker-pools" with '{"name":"{prefix}Builders","space":"{space}","certificateSigningRequest":"{csr}"}' through A`,
+		`it answers 201`,
+		`the answer's id names "pool"`,
+		`token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A`,
+		`token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B`,
+	}
 }
 
 // before readies the scenario's lab. On the process target the ingress
@@ -360,9 +394,10 @@ func (s *liveLabSteps) push(ctx context.Context, kind string) error {
 }
 
 // hold holds the worker's reports when the scenario observes a native
-// check pending before them; the pending step releases them.
+// check pending before them; the pending step releases them. A deployed
+// target's worker is not the scenario's to hold.
 func (s *liveLabSteps) hold() error {
-	if !s.holds {
+	if !s.holds || s.w.Deployed() {
 		return nil
 	}
 	if s.w.Relay == nil {
@@ -421,7 +456,7 @@ func (s *liveLabSteps) run(ctx context.Context, kind, name string) error {
 			if err != nil {
 				return false, fmt.Errorf("%w: the live run's ID: %w", deps.ErrPermanent, err)
 			}
-			s.w.IDs[name] = parsed.String()
+			s.w.IDs[name], s.kinds[name] = parsed.String(), kind
 		}
 		return count == 1, nil
 	})
@@ -438,15 +473,12 @@ func (s *liveLabSteps) run(ctx context.Context, kind, name string) error {
 	)
 }
 
-func (s *liveLabSteps) checkName(ctx context.Context, run string) (string, error) {
-	var kind string
-	if err := s.w.Row(
-		ctx,
-		`SELECT type FROM runs WHERE account_id=$1 AND id=$2`,
-		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(s.w.IDs[run])},
-		&kind,
-	); err != nil {
-		return "", err
+// checkName is the native check's name for the run the scenario kept as
+// run, which its type decides.
+func (s *liveLabSteps) checkName(run string) (string, error) {
+	kind, ok := s.kinds[run]
+	if !ok {
+		return "", fmt.Errorf("%w: the scenario kept no live run %q", harness.ErrStep, run)
 	}
 	name := "infraweave/lab"
 	if kind == "TRACKED" {
@@ -455,66 +487,138 @@ func (s *liveLabSteps) checkName(ctx context.Context, run string) (string, error
 	return name, nil
 }
 
+// currentCheck is the native check of run now, when the provider has one.
+// A GitHub check is bound to the live stack twice on the process target,
+// by its external ID and through its details URL; a deployed target
+// serves no stack's own ID, so there its details URL alone binds it.
+func (s *liveLabSteps) currentCheck(ctx context.Context, run string) (lab.NativeCheck, bool, error) {
+	name, err := s.checkName(run)
+	if err != nil {
+		return lab.NativeCheck{}, false, err
+	}
+	stack := ""
+	if !s.w.Deployed() {
+		if stack, err = s.stackID(ctx); err != nil {
+			return lab.NativeCheck{}, false, err
+		}
+	}
+	items, err := s.native.Checks(ctx, s.w.IDs["liveHead"], name)
+	if err != nil {
+		return lab.NativeCheck{}, false, err
+	}
+	current, found, err := lab.CurrentCheck(s.provider, items, s.public+"/api/v1/runs/"+s.w.IDs[run], stack)
+	if err != nil {
+		return lab.NativeCheck{}, false, fmt.Errorf("%w: current native check: %w", deps.ErrPermanent, err)
+	}
+	if found && s.provider == "github" {
+		if err := s.bound(ctx, current); err != nil {
+			return lab.NativeCheck{}, false, err
+		}
+	}
+	return current, found, nil
+}
+
+// bound holds a GitHub check to the live stack through its details URL:
+// the run's URL, whose stack the API answers.
+func (s *liveLabSteps) bound(ctx context.Context, check lab.NativeCheck) error {
+	run, ok := strings.CutPrefix(check.URL, strings.TrimRight(s.public, "/"))
+	if !ok || !strings.HasPrefix(run, "/api/v1/runs/") {
+		return fmt.Errorf("%w: the check's details URL %q is not a run of %s", deps.ErrPermanent, check.URL, s.public)
+	}
+	r, err := s.w.Do(ctx, "A", "h", http.MethodGet, run+"/stack", nil)
+	if err != nil {
+		return fmt.Errorf("%w: read the stack of the check's run: %w", harness.ErrStep, err)
+	}
+	var stack struct {
+		ID string `json:"id"`
+	}
+	if r.Status != http.StatusOK || json.Unmarshal(r.Body, &stack) != nil || stack.ID != s.slug {
+		return fmt.Errorf("%w: the check's run belongs to stack %q, not the live stack %q", deps.ErrPermanent, stack.ID, s.slug)
+	}
+	return nil
+}
+
+// pendingCheck proves the native check of run pending before its worker
+// reports. On the process target the worker's reports are held until the
+// check reads pending, then released. A deployed target's worker reports
+// when it does, so the check is read until it is pending now or the
+// provider's own timestamps or status history show it pending before its
+// current state.
 func (s *liveLabSteps) pendingCheck(ctx context.Context, run string) error {
-	name, err := s.checkName(ctx, run)
+	name, err := s.checkName(run)
 	if err != nil {
 		return err
 	}
-	stack, err := s.stackID(ctx)
-	if err != nil {
-		return err
-	}
-	err = deps.Eventually(ctx, "single native check before releasing genuine worker report", func(ctx context.Context) (bool, error) {
-		items, err := s.native.Checks(ctx, s.w.IDs["liveHead"], name)
-		if err != nil {
+	err = deps.Eventually(ctx, "single native check pending before the worker's report", func(ctx context.Context) (bool, error) {
+		current, found, err := s.currentCheck(ctx, run)
+		if err != nil || !found {
 			return false, err
 		}
-		current, found, err := lab.CurrentCheck(s.provider, items, s.public+"/api/v1/runs/"+s.w.IDs[run], stack)
-		if err != nil {
-			return false, fmt.Errorf("%w: current native check: %w", deps.ErrPermanent, err)
+		pending := slices.Contains(lab.PendingStates, current.State)
+		if !pending && s.w.Deployed() {
+			if pending, err = s.native.WasPending(ctx, s.w.IDs["liveHead"], name, current); err != nil {
+				return false, fmt.Errorf("%w: the check's history: %w", deps.ErrPermanent, err)
+			}
+			if !pending {
+				return false, fmt.Errorf("%w: the provider records the check %s only as %s", deps.ErrPermanent, current.ID, current.State)
+			}
 		}
-		if !found {
-			return false, nil
-		}
-		if slices.Contains([]string{"queued", "in_progress", "pending", "running", "INPROGRESS"}, current.State) {
+		if pending {
 			s.pending[run] = current.ID
-			return true, nil
 		}
-		return false, nil
+		return pending, nil
 	})
 	if err != nil {
 		return err
 	}
-	s.w.Relay.Release()
+	if !s.w.Deployed() {
+		s.w.Relay.Release()
+	}
 	return nil
 }
 
+// successCheck reads the native check of run until it succeeds in the
+// resource the pending step saw. On the process target it first waits
+// for the event sink and the report jobs to settle, which only the
+// database serves; a deployed target reads the check until it succeeds.
 func (s *liveLabSteps) successCheck(ctx context.Context, run string) error {
-	if err := s.settledFeedback(ctx, run); err != nil {
-		return err
-	}
-	name, err := s.checkName(ctx, run)
-	if err != nil {
-		return err
-	}
-	stack, err := s.stackID(ctx)
-	if err != nil {
-		return err
+	if !s.w.Deployed() {
+		if err := s.settledFeedback(ctx, run); err != nil {
+			return err
+		}
 	}
 	return deps.Eventually(ctx, "single successful current native check resource", func(ctx context.Context) (bool, error) {
-		items, err := s.native.Checks(ctx, s.w.IDs["liveHead"], name)
+		current, found, err := s.currentCheck(ctx, run)
 		if err != nil {
 			return false, err
-		}
-		current, found, err := lab.CurrentCheck(s.provider, items, s.public+"/api/v1/runs/"+s.w.IDs[run], stack)
-		if err != nil {
-			return false, fmt.Errorf("%w: current native check: %w", deps.ErrPermanent, err)
 		}
 		if !found || !slices.Contains([]string{"success", "SUCCESSFUL", "succeeded"}, current.State) {
 			return false, nil
 		}
 		if s.pending[run] == "" {
 			return false, fmt.Errorf("%w: no observed initial native resource", deps.ErrPermanent)
+		}
+		if (s.provider == "github" || strings.HasPrefix(s.provider, "bitbucket-")) && current.ID != s.pending[run] {
+			return false, fmt.Errorf("%w: native check resource was replaced", deps.ErrPermanent)
+		}
+		return true, nil
+	})
+}
+
+// failedCheck reads the native check of run until it reaches the failed
+// state a discarded run reports, in the resource the pending step saw.
+// On the process target it first waits for the event sink and the report
+// jobs to settle, which only the database serves.
+func (s *liveLabSteps) failedCheck(ctx context.Context, run string) error {
+	if !s.w.Deployed() {
+		if err := s.settledFeedback(ctx, run); err != nil {
+			return err
+		}
+	}
+	return deps.Eventually(ctx, "the discarded run's native check failed", func(ctx context.Context) (bool, error) {
+		current, found, err := s.currentCheck(ctx, run)
+		if err != nil || !found || !slices.Contains(failedStates, current.State) {
+			return false, err
 		}
 		if (s.provider == "github" || strings.HasPrefix(s.provider, "bitbucket-")) && current.ID != s.pending[run] {
 			return false, fmt.Errorf("%w: native check resource was replaced", deps.ErrPermanent)
@@ -540,7 +644,8 @@ func (s *liveLabSteps) settledFeedback(ctx context.Context, run string) error {
 }
 
 // stackID is the live stack's own ID, which a GitHub check carries as its
-// external ID and the API, naming stacks by slug, never returns.
+// external ID and the API, naming stacks by slug, never returns; only the
+// process target's database serves it.
 func (s *liveLabSteps) stackID(ctx context.Context) (string, error) {
 	if s.stack != "" {
 		return s.stack, nil
@@ -553,18 +658,56 @@ func (s *liveLabSteps) stackID(ctx context.Context) (string, error) {
 	return s.stack, nil
 }
 
+// runCount is how many runs of the live stack the account's run search
+// finds.
 func (s *liveLabSteps) runCount(ctx context.Context) (int, error) {
-	stack, err := s.stackID(ctx)
+	r, err := s.w.Do(ctx, "A", "h", http.MethodPost, "/api/v1/runs/search", map[string]any{"input": map[string]any{
+		"first":      1,
+		"predicates": []any{map[string]any{"field": "stack", "constraint": map[string]any{"stringEquals": []string{s.slug}}}},
+	}})
 	if err != nil {
 		return 0, err
 	}
-	var count int
-	err = s.w.Row(ctx, `SELECT count(*) FROM runs WHERE account_id=$1 AND stack_id=$2`, []any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(stack)}, &count)
-	return count, err
+	var page struct {
+		Total int `json:"total"`
+	}
+	if r.Status != http.StatusOK || json.Unmarshal(r.Body, &page) != nil {
+		return 0, fmt.Errorf("%w: the live stack's runs are unreadable: status %d", harness.ErrStep, r.Status)
+	}
+	return page.Total, nil
+}
+
+// deliveryIDs are the live integration's deliveries the API lists now.
+func (s *liveLabSteps) deliveryIDs(ctx context.Context) (map[string]bool, error) {
+	listed, err := listDeliveries(ctx, s.w, "A", "h", s.integration)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(listed))
+	for _, d := range listed {
+		seen[d.ID] = true
+	}
+	return seen, nil
+}
+
+// settledSince waits until the deliveries API lists every live delivery
+// not in seen SETTLED, one of them of event: none of them can still
+// create a run.
+func (s *liveLabSteps) settledSince(ctx context.Context, seen map[string]bool, event string) error {
+	_, err := settledDeliveries(ctx, s.w, "A", "h", s.integration, "the live "+event+" deliveries",
+		func(d listedDelivery) bool { return !seen[d.ID] },
+		func(settled []listedDelivery) bool {
+			return slices.ContainsFunc(settled, func(d listedDelivery) bool { return d.Event == event })
+		})
+	return err
 }
 
 func (s *liveLabSteps) open(ctx context.Context) error {
 	before, err := s.runCount(ctx)
+	if err != nil {
+		return err
+	}
+	seen, err := s.deliveryIDs(ctx)
 	if err != nil {
 		return err
 	}
@@ -575,7 +718,7 @@ func (s *liveLabSteps) open(ctx context.Context) error {
 	if err := s.requestHead(ctx); err != nil {
 		return err
 	}
-	if err := s.settledDeliveries(ctx); err != nil {
+	if err := s.settledSince(ctx, seen, requestEvents[s.provider]); err != nil {
 		return err
 	}
 	after, err := s.runCount(ctx)
@@ -610,19 +753,6 @@ func (s *liveLabSteps) requestHead(ctx context.Context) error {
 			}
 		}
 		return false, nil
-	})
-}
-
-func (s *liveLabSteps) settledDeliveries(ctx context.Context) error {
-	return deps.Eventually(ctx, "native delivery parent and child jobs completed", func(ctx context.Context) (bool, error) {
-		var pending int
-		err := s.w.Row(
-			ctx,
-			`SELECT count(*) FROM jobs WHERE account_id=$1 AND kind IN ('vcs.process_delivery','vcs.evaluate_event') AND state<>'succeeded'`,
-			[]any{harness.UUIDOf(harness.AccountAdmin.Account)},
-			&pending,
-		)
-		return pending == 0, err
 	})
 }
 
@@ -672,8 +802,19 @@ func (s *liveLabSteps) previousComment(ctx context.Context, first, second string
 	})
 }
 
+// ordinaryComment posts an ordinary comment on the live request and proves
+// it stored and settled with no run. On the process target the stored
+// delivery holding the comment's marker is read from the database, which
+// alone keeps a delivery's body and signature, and its signature is
+// checked against the body. A deployed target lists a delivery only once
+// it is verified, so there the listed comment delivery is the proof of
+// its signature.
 func (s *liveLabSteps) ordinaryComment(ctx context.Context) error {
 	before, err := s.runCount(ctx)
+	if err != nil {
+		return err
+	}
+	seen, err := s.deliveryIDs(ctx)
 	if err != nil {
 		return err
 	}
@@ -683,7 +824,26 @@ func (s *liveLabSteps) ordinaryComment(ctx context.Context) error {
 		return err
 	}
 	s.commentMarker, s.commentCreated = marker, created
-	err = deps.Eventually(ctx, "verified native PR comment stored and dispatched", func(ctx context.Context) (bool, error) {
+	if !s.w.Deployed() {
+		if err := s.signedComment(ctx, marker); err != nil {
+			return err
+		}
+	}
+	if err := s.settledSince(ctx, seen, commentEvents[s.provider]); err != nil {
+		return err
+	}
+	after, err := s.runCount(ctx)
+	if err != nil || after != before {
+		return fmt.Errorf("%w: ordinary native comment started a run", harness.ErrStep)
+	}
+	return nil
+}
+
+// signedComment waits until the database holds a dispatched delivery
+// whose body carries marker and whose signature is the body's under the
+// integration's secret.
+func (s *liveLabSteps) signedComment(ctx context.Context, marker string) error {
+	return deps.Eventually(ctx, "verified native PR comment stored and dispatched", func(ctx context.Context) (bool, error) {
 		var body, signature []byte
 		err := s.w.Row(
 			ctx,
@@ -703,17 +863,6 @@ func (s *liveLabSteps) ordinaryComment(ctx context.Context) error {
 		}
 		return hmac.Equal(signature, []byte(wanted)), nil
 	})
-	if err != nil {
-		return err
-	}
-	if err := s.settledDeliveries(ctx); err != nil {
-		return err
-	}
-	after, err := s.runCount(ctx)
-	if err != nil || after != before {
-		return fmt.Errorf("%w: ordinary native comment started a run", harness.ErrStep)
-	}
-	return nil
 }
 
 // after leaves the relay's held reports held: releasing one here wakes its

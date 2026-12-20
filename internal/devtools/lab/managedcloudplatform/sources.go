@@ -41,10 +41,11 @@ type sourcesVariables struct {
 // stageEnv is what st's Terraform commands start with beyond the
 // providers' environments: for the run-sources stage, the test
 // organization's owner token and login, which create and delete the
-// repository; nothing for any other stage.
+// repository; for a version control provider's stage, the provider's
+// environment; nothing for any other stage.
 func (p *Platform) stageEnv(st stages.Stage) []string {
 	if st.Role != capabilityprofile.RootRunSources {
-		return nil
+		return p.vcsEnv(st)
 	}
 	getenv := p.getenv()
 	return []string{"TF_VAR_token=" + getenv(github.EnvAdminToken), "TF_VAR_organization=" + getenv(github.EnvOrganization)}

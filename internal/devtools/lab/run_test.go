@@ -925,6 +925,15 @@ func TestUnitAnUndeclaredDimensionValueIsRefusedBeforeProvisioning(t *testing.T)
 				"aws/cross-cloud-workers declares none",
 		},
 		{
+			[]string{"--capability-profile", "vcs-provider-integration", "--version-control-provider", "gitlab"},
+			`--version-control-provider "gitlab" is no version-control-provider value of aws/vcs-provider-integration; ` +
+				"it declares github, bitbucket-cloud, azure-devops",
+		},
+		{
+			[]string{"--version-control-provider", "github"},
+			"--version-control-provider narrows one capability profile's run; name it with --capability-profile",
+		},
+		{
 			[]string{"--credential-issuing-path", "server-assumed-cloud-role"},
 			"--credential-issuing-path narrows one capability profile's run; name it with --capability-profile",
 		},

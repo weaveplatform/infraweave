@@ -102,12 +102,26 @@ const (
 	// against there. A run applies it only for the cloud-credential-federation
 	// capability profile, after its worker pools attach.
 	RootCredentialFederation RootRole = "credential-federation"
+	// RootVersionControlProvider is one version control provider's
+	// repositories for the run, the root the hosted-vcs-providers run
+	// applies for that provider. A run applies it only for the
+	// vcs-provider-integration capability profile, and only for the
+	// version control providers it selects.
+	RootVersionControlProvider RootRole = "version-control-provider"
 )
 
 // RootRoles are the roles a root may take.
 var RootRoles = []RootRole{
 	RootRunnerServices, RootHostingDeployment, RootRunSources, RootWorkerCluster, RootWorkerPoolDeployment, RootCredentialFederation,
+	RootVersionControlProvider,
 }
+
+// LocalBackend reports whether a root of the role keeps its state on the
+// local backend in its stage's directory whatever run-state store the run
+// has, which keeps a copy: a version-control-provider root declares the
+// local backend, because the gherkin feature scenarios apply it again from
+// the stage's data directory to set and remove repository hooks.
+func (r RootRole) LocalBackend() bool { return r == RootVersionControlProvider }
 
 // Root is one Terraform root of a managed cloud platform.
 type Root struct {
@@ -120,16 +134,23 @@ type Root struct {
 	// RunDeploysIntoCloud is the cloud a credential-federation root's
 	// relying parties live in; the other roles have none.
 	RunDeploysIntoCloud string `yaml:"runDeploysIntoCloud,omitempty"`
+	// VersionControlProvider is the provider a version-control-provider
+	// root's repositories live on, as its @version-control-provider: tag's
+	// suffix names it; the other roles have none.
+	VersionControlProvider string `yaml:"versionControlProvider,omitempty"`
 }
 
-// Cloud is the cloud the root belongs to: its worker pool cloud, its run
-// deploys into cloud, or empty for a root of the hosting environment
-// alone.
+// Cloud is the target the root belongs to, which its stage is journalled
+// under: its worker pool cloud, its run deploys into cloud, its version
+// control provider, or empty for a root of the hosting environment alone.
 func (r Root) Cloud() string {
-	if r.WorkerPoolCloud != "" {
+	switch {
+	case r.WorkerPoolCloud != "":
 		return r.WorkerPoolCloud
+	case r.RunDeploysIntoCloud != "":
+		return r.RunDeploysIntoCloud
 	}
-	return r.RunDeploysIntoCloud
+	return r.VersionControlProvider
 }
 
 // perCloud reports whether a root of role provisions one worker pool cloud.
@@ -227,7 +248,8 @@ func (m *ManagedCloudPlatform) validate(definitions []Definition) error {
 // validateRoots holds the roots to runner-services, hosting-deployment,
 // run-sources, then each worker pool cloud's worker-cluster before its
 // worker-pool-deployment, each once, at clean repository-relative paths,
-// and after them at most one credential-federation root for each cloud.
+// and after them at most one credential-federation root for each cloud and
+// one version-control-provider root for each provider, in any order.
 // run-sources follows hosting-deployment because the run applies it once
 // the deployment is ready, before any worker pool attaches; the
 // credential-federation roots come last because their relying parties
@@ -254,9 +276,9 @@ func (m *ManagedCloudPlatform) validateRoots() error {
 		}
 	}
 	for i := len(want); i < len(m.Roots); i++ {
-		if r := m.Roots[i]; r.Role != RootCredentialFederation {
-			return fmt.Errorf("roots[%d]: %w: %s%s after the worker pool clouds' roots, where only %s roots belong",
-				i, ErrInvalidDefinition, r.Role, cloudSuffix(r.Cloud()), RootCredentialFederation)
+		if r := m.Roots[i]; r.Role != RootCredentialFederation && r.Role != RootVersionControlProvider {
+			return fmt.Errorf("roots[%d]: %w: %s%s after the worker pool clouds' roots, where only %s and %s roots belong",
+				i, ErrInvalidDefinition, r.Role, cloudSuffix(r.Cloud()), RootCredentialFederation, RootVersionControlProvider)
 		}
 	}
 	return nil
@@ -265,11 +287,13 @@ func (m *ManagedCloudPlatform) validateRoots() error {
 // validateRoot holds the root at index i to its role: a known role, the
 // worker pool cloud a per-cloud role names and no other role does, the
 // run deploys into cloud a credential-federation root names and no other
-// root does, a clean path listed once, and a role listed once for its
+// root does, the provider a version-control-provider root names and no
+// other root does, a clean path listed once, and a role listed once for its
 // cloud.
 func (m *ManagedCloudPlatform) validateRoot(i int, r Root) error {
 	key := fmt.Sprintf("roots[%d]", i)
 	federation := r.Role == RootCredentialFederation
+	vcs := r.Role == RootVersionControlProvider
 	switch {
 	case !slices.Contains(RootRoles, r.Role):
 		return fmt.Errorf("%s.role: %w: %q is none of %v", key, ErrInvalidDefinition, r.Role, RootRoles)
@@ -283,6 +307,11 @@ func (m *ManagedCloudPlatform) validateRoot(i int, r Root) error {
 			key, ErrInvalidDefinition, r.Role, WorkerPoolClouds, r.RunDeploysIntoCloud)
 	case !federation && r.RunDeploysIntoCloud != "":
 		return fmt.Errorf("%s.runDeploysIntoCloud: %w: a %s root deploys no relying parties", key, ErrInvalidDefinition, r.Role)
+	case vcs && !providerName.MatchString(r.VersionControlProvider):
+		return fmt.Errorf("%s.versionControlProvider: %w: a %s root names its provider as its @version-control-provider: tag's suffix, not %q",
+			key, ErrInvalidDefinition, r.Role, r.VersionControlProvider)
+	case !vcs && r.VersionControlProvider != "":
+		return fmt.Errorf("%s.versionControlProvider: %w: a %s root holds no version control provider's repositories", key, ErrInvalidDefinition, r.Role)
 	case !cleanRelative(r.Path):
 		return fmt.Errorf("%s.path: %w: %q is not a clean repository-relative path", key, ErrInvalidDefinition, r.Path)
 	case slices.ContainsFunc(m.Roots[:i], func(o Root) bool { return o.Path == r.Path }):

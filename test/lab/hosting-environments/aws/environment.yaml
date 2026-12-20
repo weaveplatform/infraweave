@@ -37,6 +37,15 @@ managedCloudPlatform:
     - role: credential-federation
       runDeploysIntoCloud: gcp
       path: test/terraform/cloud/credential-federation/gcp
+    - role: version-control-provider
+      versionControlProvider: github
+      path: test/terraform/hosted-vcs-providers/github
+    - role: version-control-provider
+      versionControlProvider: bitbucket-cloud
+      path: test/terraform/hosted-vcs-providers/bitbucket-cloud
+    - role: version-control-provider
+      versionControlProvider: azure-devops
+      path: test/terraform/hosted-vcs-providers/azure-devops
   workerPoolClouds: [aws, azure, gcp]
   bounds:
     parallelism: 3
@@ -50,6 +59,7 @@ managedCloudPlatform:
     - cross-cloud-workers
     - deployed-server-journeys
     - cloud-credential-federation
+    - vcs-provider-integration
   prerequisites:
     - name: github-app      # every run: its source repository is cloned through this hosting environment's lab GitHub App
     - name: server-cloud-trust       # the server's stable identity, which the relying parties of the server-assumed path trust

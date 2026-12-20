@@ -211,6 +211,13 @@ func newLab(t *testing.T) *preflightPlatform {
 		Suite: capabilityprofile.Definition{HostingEnvironment: "aws"}, Directory: t.TempDir(), Owner: owner,
 		Progress: evidence.NewProgress(l.progress, nil),
 	}
+	l.platform.VersionControlProviders = cloudVersionControlProviders()
+	for _, name := range cloudVersionControlProviders().Registry.Names() {
+		pv, _ := cloudVersionControlProviders().Registry.Lookup(name)
+		for _, q := range pv.Spec().Prerequisites {
+			l.variables[q.Env] = "set"
+		}
+	}
 	return l
 }
 
