@@ -62,7 +62,10 @@ In CI, the `quality-gate.yml` job `local-machine · go-acceptance-packages`
 runs the first command with `--directory`, and
 `local-machine · go-acceptance-packages · fips=true` adds `--fips`. In
 `nightly.yml`, `local-machine · go-acceptance-packages · postgres=next` calls `make accept-go-packages`
-with `INFRAWEAVE_POSTGRES=next`.
+with `INFRAWEAVE_POSTGRES=next`. The job is a leg of the matrix
+`infraweave-lab matrix postgres-next` prints, because
+`go-acceptance-packages.yaml` declares `postgresNext: {}`: the whole
+capability profile runs on the next major.
 
 A `run` of `go-acceptance-packages` writes its coverage profile to
 `cover/go-acceptance-packages`, and its log and `result.json` to

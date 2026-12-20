@@ -151,7 +151,10 @@ The `postgres=next` dimension, `INFRAWEAVE_POSTGRES=next`, runs `core`, `identit
 PostgreSQL major. It runs nightly in `nightly.yml` when the store
 packages or the next major's image changed since its last pass, never on
 a pull request, and never blocks a merge; a failure opens an issue, or
-comments on the open one.
+comments on the open one. Its parallel job partitions are the
+`postgresNext.parallelJobPartitions` of `product-feature-acceptance.yaml`,
+and `infraweave-lab matrix postgres-next` prints the job's matrix from the
+files that declare `postgresNext`.
 
 ### Stress
 

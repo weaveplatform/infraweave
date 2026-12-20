@@ -27,7 +27,7 @@ type MatrixSettings struct {
 
 // matrixSubcommands are the matrix subcommands, in the order matrix names
 // them.
-var matrixSubcommands = []string{"parallel-job-partitions", "capability-profiles", "version-control-providers"}
+var matrixSubcommands = []string{"parallel-job-partitions", "capability-profiles", "version-control-providers", "postgres-next"}
 
 func newMatrix() *cobra.Command {
 	cmd := &cobra.Command{
@@ -36,18 +36,19 @@ func newMatrix() *cobra.Command {
 		Long: "matrix prints a GitHub Actions matrix as one line of compact JSON,\n" +
 			"{\"include\": [...]}, from the embedded capability profile files: every matrix of\n" +
 			"capability profiles, parallel job partitions and version control providers\n" +
-			"that a workflow runs comes from one of its subcommands. matrix alone fails,\n" +
-			"naming them.",
+			"that a workflow runs, the nightly next-PostgreSQL run's among them, comes\n" +
+			"from one of its subcommands. matrix alone fails, naming them.",
 		Example: "  infraweave-lab matrix parallel-job-partitions --test-selection test-selection.json\n" +
 			"  infraweave-lab matrix capability-profiles --test-selection test-selection.json\n" +
 			"  infraweave-lab matrix version-control-providers --hosting-environment local-machine \\\n" +
-			"    --capability-profile vcs-provider-integration",
+			"    --capability-profile vcs-provider-integration\n" +
+			"  infraweave-lab matrix postgres-next",
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			return fmt.Errorf("%w: matrix needs a subcommand: %s", ErrSelection, strings.Join(matrixSubcommands, ", "))
 		},
 	}
-	cmd.AddCommand(newParallelJobPartitionMatrix(), newCapabilityProfileMatrix(), newVersionControlProviderMatrix())
+	cmd.AddCommand(newParallelJobPartitionMatrix(), newCapabilityProfileMatrix(), newVersionControlProviderMatrix(), newPostgresNextMatrix())
 	return cmd
 }
 
@@ -257,5 +258,51 @@ func newVersionControlProviderMatrix() *cobra.Command {
 		},
 	}
 	selectorFlags(cmd, []string{flagHostingEnvironment, flagCapabilityProfile}, flagHostingEnvironment, flagCapabilityProfile)
+	return cmd
+}
+
+func newPostgresNextMatrix() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "postgres-next",
+		Short: "Print the matrix of the nightly next-PostgreSQL run",
+		Long: "postgres-next prints the GitHub Actions matrix of the nightly run on the next\n" +
+			"PostgreSQL major: in catalogue order, each local-machine capability profile\n" +
+			"whose file declares postgresNext, as {\"capabilityProfile\",\n" +
+			"\"parallelJobPartition\"}, once per parallel job partition its\n" +
+			"postgresNext.parallelJobPartitions names, or once, with no parallel job\n" +
+			"partition, for a capability profile that runs whole. --names prints each job\n" +
+			"as its capability profile and parallel job partition on a line of its own\n" +
+			"instead. It reads the embedded capability profile files alone, and writes\n" +
+			"nothing.",
+		Example: "  infraweave-lab matrix postgres-next\n" +
+			"  infraweave-lab matrix postgres-next --names",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, cfg, err := catalog(cmd)
+			if err != nil {
+				return err
+			}
+			m := testselection.PostgresNextMatrix(c)
+			if !cfg.Matrix.Names {
+				return printMatrix(cmd.OutOrStdout(), m)
+			}
+			names := make([]string, 0, len(m["include"]))
+			for _, j := range m["include"] {
+				name := j.CapabilityProfile
+				if j.ParallelJobPartition != "" {
+					name += " · parallel-job-partition=" + j.ParallelJobPartition
+				}
+				names = append(names, name)
+			}
+			return printNames(cmd.OutOrStdout(), names)
+		},
+	}
+	matrixFlags(cmd, map[string]string{
+		"names": "Print one job per line, its capability profile and any parallel job partition,\n" +
+			"in place of the JSON matrix.\n" +
+			"Values: true or false.\n" +
+			"Default: false: the JSON matrix.\n" +
+			"When: to read what the nightly next-PostgreSQL run runs.",
+	})
 	return cmd
 }

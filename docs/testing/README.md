@@ -31,7 +31,7 @@ a gap deletes its row, under the done rule in
 | `cloud-credential-federation` | all 27 combinations (three credential issuing paths × three worker pool clouds × three run deploys into clouds) proven; none excluded | each hosting environment's capability profile file declares the 27-combination grid; a run applies the `credential-federation` root of each run deploys into cloud after attach, writes the relying parties into the manifest, records `combinations.json` and `audit.json` from the steps' `admissions.json`, and fails naming each missing combination, proven by `controls managed-cloud-platform` on the fake provider, where all 27 are proven by the gherkin feature file's 54 rows, which run green on the local machine; no cloud run has applied a root | FEDERATION-01 (#1281) to FEDERATION-13 (#1288), DEPLOY-06 (#1773) to DEPLOY-08 (#1775), DEPLOY-09 (#1292) to DEPLOY-12 (#1295) |
 | Cloud coverage | cloud runs feed `main`'s baseline | `infraweave-lab run --coverage` deploys the `-cover` images `--cover-images` names, the `images.json` of a preview publication of `server-image.yml` and `worker-artifacts.yml`; after each capability profile it restarts the server's tasks, fetches their coverage from the deployment's bucket, archives each worker controller Pod's through `kubectl exec infraweave-coverflush archive`, and merges both into `cover-<hosting environment>-<capability profile>`, one baseline entry each; the `cloud-controls` job proves it on the fake provider; the aws adapter collects it from ECS Fargate, the azure adapter from Container Apps and the gcp adapter from Cloud Run | CLOUD-21a (#1270) to CLOUD-21e (#1274) |
 | Cloud cleanup without a human | reaper every two hours; budget alerts (50 USD a month on each cloud, 15 USD a day on aws) | the `budget-alerts/<cloud>` roots; `infraweave-lab reap` decides, tears down and deletes directly on aws, azure and gcp, and `cloud-resource-reaper.yml` runs it at minute 17 of every second hour | SAFETY-04 (#1203) to SAFETY-08 (#1222) |
-| Next-PostgreSQL, stress and upstream release index runs | catalogue rows not settled (owner decision 12) | jobs `postgres-next` and `stress` of `nightly.yml`; `vendors-upstream.yml` | a later ticket |
+| Stress and upstream release index runs | catalogue rows not settled (owner decision 12) | job `stress` of `nightly.yml`, whose list of parallel job partitions is written by hand; `vendors-upstream.yml`; `postgres-next` takes its matrix from the `postgresNext` key of `product-feature-acceptance.yaml` and `go-acceptance-packages.yaml` (`infraweave-lab matrix postgres-next`), and its change check lists its packages and paths by hand | a later ticket |
 
 ## The vocabulary guard
 
@@ -130,9 +130,16 @@ The [provisioned test infrastructure](provisioned-test-infrastructure.md)
 page says what each value stands up, from which Terraform root, and how it
 is removed.
 
-The next-PostgreSQL run and the stress run (jobs postgres-next and stress
-of nightly.yml, named `postgres=next` and `stress=true`) and the upstream release index run (vendors-upstream.yml)
-have no row yet. The one-time cloud roots and the secrets they produce are
+The next-PostgreSQL run (job postgres-next of nightly.yml, named
+`postgres=next`) is declared by the `postgresNext` key of the files it
+covers: `product-feature-acceptance.yaml` names the
+parallel job partitions it runs, `core` and `identity`, and
+`go-acceptance-packages.yaml` runs whole. The schema refuses an unknown or
+repeated parallel job partition and a capability profile off
+local-machine's `local-testcontainers`, and `infraweave-lab matrix postgres-next` prints
+the job's matrix from them. The stress run (job stress of nightly.yml,
+named `stress=true`) and the upstream release index run
+(vendors-upstream.yml) have no row yet. The one-time cloud roots and the secrets they produce are
 in [bootstrap.md](bootstrap.md), applied with
 `infraweave-lab bootstrap <root>`.
 
@@ -433,8 +440,9 @@ path and the rule that derived it. The rules over-select: a change to
 anything a shipped binary links runs the job, so "if changed" means that
 nothing that ships and nothing that tests it changed. `ci.Check`'s
 `scheduled-derived` rule holds every scheduled `changed` step to the
-form; only postgres=next, stress=true and `vendors-upstream`, which have no
-capability profile file, list their inputs by hand. The rules are in
+form; only postgres=next, whose `postgresNext` rows name what it runs but
+not the packages and paths whose change reruns it, and stress=true and
+`vendors-upstream`, which have no row, list their inputs by hand. The rules are in
 [infraweave-lab.md](infraweave-lab.md#infraweave-lab-changed).
 
 ## The gate

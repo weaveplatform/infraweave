@@ -144,6 +144,35 @@ func CapabilityProfileMatrix(c *capabilityprofile.Catalog, f CapabilityProfileFi
 	return map[string][]CapabilityProfileJob{"include": jobs}, nil
 }
 
+// PostgresNextJob is one job of the next-PostgreSQL matrix: a
+// local-machine capability profile, and the parallel job partition it
+// runs when it is placed in them.
+type PostgresNextJob struct {
+	CapabilityProfile    string `json:"capabilityProfile"`
+	ParallelJobPartition string `json:"parallelJobPartition,omitempty"`
+}
+
+// PostgresNextMatrix is the GitHub Actions matrix of the nightly
+// next-PostgreSQL run: in catalogue order, each capability profile of c
+// whose file declares postgresNext, once per parallel job partition it
+// names, or once for a profile that runs whole. The schema holds those
+// profiles to local-machine.
+func PostgresNextMatrix(c *capabilityprofile.Catalog) map[string][]PostgresNextJob {
+	jobs := []PostgresNextJob{}
+	for _, d := range c.Definitions() {
+		switch {
+		case d.PostgresNext == nil:
+		case len(d.PostgresNext.ParallelJobPartitions) == 0:
+			jobs = append(jobs, PostgresNextJob{CapabilityProfile: d.Name})
+		default:
+			for _, q := range d.PostgresNext.ParallelJobPartitions {
+				jobs = append(jobs, PostgresNextJob{CapabilityProfile: d.Name, ParallelJobPartition: q})
+			}
+		}
+	}
+	return map[string][]PostgresNextJob{"include": jobs}
+}
+
 // VersionControlProviderJob is one job of the version-control-providers
 // matrix: a provider's run is optional when its missing prerequisites
 // skip it.

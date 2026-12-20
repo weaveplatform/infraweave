@@ -123,6 +123,53 @@ const (
 // runTriggerCadence.
 var Cadences = []Cadence{CadencePullRequest, CadenceNightlyIfChanged, CadenceWeeklyIfChanged}
 
+// PostgresNext is a capability profile file's postgresNext key: the part
+// of the capability profile the nightly next-PostgreSQL run runs, with
+// INFRAWEAVE_POSTGRES=next on local-testcontainers.
+type PostgresNext struct {
+	// ParallelJobPartitions are the pull request parallel job partitions
+	// it runs of a capability profile placed in them, in the order its
+	// matrix lists them; a capability profile of any other placement runs
+	// whole and names none.
+	ParallelJobPartitions []string `yaml:"parallelJobPartitions,omitempty"`
+}
+
+// validatePostgresNext holds postgresNext to what the next-PostgreSQL run
+// can run: a capability profile on local-machine's local-testcontainers,
+// whose testcontainers start the next major, naming each parallel job
+// partition of p once when it is placed in them and none otherwise.
+func (d Definition) validatePostgresNext(p *Placement) error {
+	n := d.PostgresNext
+	if n == nil {
+		return nil
+	}
+	if d.HostingEnvironment != HostingEnvironmentLocalMachine || d.ProvisionedTestInfrastructure != InfrastructureLocalTestcontainers {
+		return fmt.Errorf("%w: postgresNext runs on %s's %s, not %s's %s", ErrInvalidDefinition,
+			HostingEnvironmentLocalMachine, InfrastructureLocalTestcontainers, d.HostingEnvironment, d.ProvisionedTestInfrastructure)
+	}
+	if d.GherkinPlacement != PlacementParallelJobPartitions {
+		if len(n.ParallelJobPartitions) > 0 {
+			return fmt.Errorf("%w: postgresNext.parallelJobPartitions belong to a capability profile placed in %s; this one runs whole",
+				ErrInvalidDefinition, PlacementParallelJobPartitions)
+		}
+		return nil
+	}
+	if len(n.ParallelJobPartitions) == 0 {
+		return fmt.Errorf("%w: postgresNext.parallelJobPartitions names none of the parallel job partitions it runs", ErrInvalidDefinition)
+	}
+	known := make([]string, 0, len(p.ParallelJobPartitions))
+	for _, q := range p.ParallelJobPartitions {
+		known = append(known, q.Name)
+	}
+	for i, name := range n.ParallelJobPartitions {
+		if !slices.Contains(known, name) || slices.Contains(n.ParallelJobPartitions[:i], name) {
+			return fmt.Errorf("%w: postgresNext.parallelJobPartitions: %q is not a parallel job partition of %s once",
+				ErrInvalidDefinition, name, PlacementFile)
+		}
+	}
+	return nil
+}
+
 // Definition is one capability profile file,
 // test/lab/hosting-environments/<hosting-environment>/<name>.yaml: what
 // infraweave-lab run --hosting-environment <hosting-environment>
@@ -185,6 +232,9 @@ type Definition struct {
 	Packages   []Package  `yaml:"packages,omitempty"`
 	Inputs     []Input    `yaml:"inputs,omitempty"`
 	Identities []Identity `yaml:"identities,omitempty"`
+	// PostgresNext declares that the nightly next-PostgreSQL run covers
+	// the capability profile; nil leaves it out of that run.
+	PostgresNext *PostgresNext `yaml:"postgresNext,omitempty"`
 	// Digest is the SHA-256 of the file, which a deployment journal
 	// records. A managed cloud platform profile's digest covers its file's
 	// bytes followed by its environment.yaml's, so a change of the bounds a
@@ -321,6 +371,9 @@ func (d Definition) validate(p *Placement) error {
 		return err
 	}
 	if err := d.validateDimensions(); err != nil {
+		return err
+	}
+	if err := d.validatePostgresNext(p); err != nil {
 		return err
 	}
 	if d.ProvisionedTestInfrastructure == InfrastructureBootstrappedCloudResources {

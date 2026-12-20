@@ -74,6 +74,7 @@ jobs:
     outputs:
       postgres-next: ${{ (github.event_name == 'workflow_dispatch' && !inputs.stress) || steps.postgres-next.outputs.run == 'true' }}
       stress: ${{ (github.event_name == 'workflow_dispatch' && inputs.stress) || steps.stress.outputs.run == 'true' }}
+      postgres-next-matrix: ${{ steps.postgres-next-matrix.outputs.postgres-next-matrix }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -110,6 +111,12 @@ jobs:
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
+      # The capability profile files that declare postgresNext give the
+      # next-PostgreSQL run its matrix.
+      - name: Print the next-PostgreSQL matrix
+        id: postgres-next-matrix
+        run: echo "postgres-next-matrix=$("$RUNNER_TEMP/bin/infraweave-lab" matrix postgres-next)" >> "$GITHUB_OUTPUT"
+
       - name: Decide postgres-next
         id: postgres-next
         if: github.event.schedule == '41 3 * * *'
@@ -143,13 +150,7 @@ jobs:
     if: needs.changed.outputs.postgres-next == 'true'
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - capabilityProfile: product-feature-acceptance
-            parallelJobPartition: core
-          - capabilityProfile: product-feature-acceptance
-            parallelJobPartition: identity
-          - capabilityProfile: go-acceptance-packages
+      matrix: ${{ fromJSON(needs.changed.outputs.postgres-next-matrix) }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:

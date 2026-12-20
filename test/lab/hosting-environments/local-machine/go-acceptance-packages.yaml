@@ -4,3 +4,6 @@
 runTriggerCadence: pull-request
 runs: go-packages
 provisionedTestInfrastructure: local-testcontainers
+# The nightly next-PostgreSQL run runs every package, the stores' SQL
+# contracts among them.
+postgresNext: {}

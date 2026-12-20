@@ -77,6 +77,7 @@ them.
 | `packages` | a `bootstrapped-cloud-resources` file's go test functions, each `{path, run}`; required there and refused elsewhere | `path` a clean package path under `./internal/`; `run` an anchored `TestE2E` pattern, such as `^TestE2ES3Cloud$` |
 | `inputs` | the variables its go test functions read, each `{from, to}`: `to` takes the value of `from`, which the run reads from its own environment, where the GitHub environment's secret of that name puts it; required there and refused elsewhere | variable names, `^[A-Z][A-Z0-9_]*$`; no `to` twice |
 | `identities` | the cloud principals it signs in as, in order, each `{name, aws\|azure\|gcp}`; required there and refused elsewhere | one or two of `writer`, `deleter` and `ci`, each once, with exactly one cloud block, the hosting environment's: `aws: {role, region}`, `azure: {clientId, tenantId, subscriptionId}` or `gcp: {workloadIdentityProvider, serviceAccount}`, each value the name of a variable, never an identifier |
+| `postgresNext` | that the nightly next-PostgreSQL run covers the capability profile, with `INFRAWEAVE_POSTGRES=next`; `infraweave-lab matrix postgres-next` prints its matrix from every file that sets it | a local-machine `local-testcontainers` file alone; `{parallelJobPartitions: [...]}` naming, each once, the parallel job partitions of `gherkin-placement.yaml` it runs of a file placed in `parallel-job-partitions`, and `{}` for any other file, which runs whole |
 
 `infraweave-lab capability-profile list` prints them all and
 `capability-profile show` one, with its SHA-256 digest, which a deployment
@@ -626,8 +627,10 @@ infraweave-lab capability-profile show --hosting-environment local-machine --cap
 Prints a GitHub Actions matrix as one line of compact JSON,
 `{"include": [...]}`, from the embedded capability profile files. Every
 matrix of capability profiles, parallel job partitions and version
-control providers in a workflow comes from one of its three
-subcommands, and no workflow names one in a literal list;
+control providers in a workflow, the nightly next-PostgreSQL run's
+among them, comes from one of its four subcommands, and no workflow
+names one in a literal list but `nightly.yml`'s `stress` job, whose
+parallel job partitions run one capability profile;
 `internal/devtools/lab/ci` holds the workflows to that. `matrix` alone
 fails, naming the subcommands.
 
@@ -717,6 +720,28 @@ files alone, and writes nothing.
 
 ```sh
 infraweave-lab matrix version-control-providers --hosting-environment local-machine --capability-profile vcs-provider-integration
+```
+
+### `infraweave-lab matrix postgres-next`
+
+Prints the matrix of the nightly run on the next PostgreSQL major: in
+catalogue order, each local-machine capability profile whose file
+declares `postgresNext`, as `{"capabilityProfile",
+"parallelJobPartition"}`, once for each parallel job partition its
+`postgresNext.parallelJobPartitions` names, or once, with no
+parallel job partition, for a capability profile that runs whole. `nightly.yml`'s
+`changed` job prints it as its `postgres-next-matrix` output, and the
+`postgres-next` job reads `matrix: ${{ fromJSON(needs.changed.outputs.postgres-next-matrix) }}`.
+`--names` prints each job as its capability profile and any
+` · parallel-job-partition=<name>` on a line of its own instead. It reads
+the embedded files alone, and writes nothing.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--names` | `matrix.names` | Print one job per line, its capability profile and any parallel job partition, in place of the JSON matrix. | true or false. | false: the JSON matrix. | to read what the nightly next-PostgreSQL run runs. |
+
+```sh
+infraweave-lab matrix postgres-next
 ```
 
 ### `infraweave-lab select-tests`
@@ -2227,8 +2252,10 @@ its inputs, refusing `--packages`, `--paths` and
    of the newest first-parent commit of `HEAD` that has them.
 
 Each reason names the changed path and the rule that matched it. Only
-`nightly.yml` and `vendors-upstream.yml`, whose runs have no catalogue
-row, list their inputs by hand, and a change counts when:
+`nightly.yml` and `vendors-upstream.yml` list their inputs by hand: their
+runs have no catalogue row that holds them, since the `postgresNext` rows
+name what postgres=next runs but not the packages and paths whose change
+reruns it. A change counts when:
 
 - a changed path matches `--paths`;
 - a changed path is an input of the main-module packages `--packages` and
@@ -2656,7 +2683,7 @@ and default.
 | `select-tests.read` | `--read` | `INFRAWEAVE_LAB_SELECT_TESTS_READ` | `select-tests` |
 | `matrix.test-selection` | `--test-selection` | `INFRAWEAVE_LAB_MATRIX_TEST_SELECTION` | `matrix parallel-job-partitions`, `matrix capability-profiles` |
 | `matrix.cadence` | `--cadence` | `INFRAWEAVE_LAB_MATRIX_CADENCE` | `matrix capability-profiles` |
-| `matrix.names` | `--names` | `INFRAWEAVE_LAB_MATRIX_NAMES` | `matrix parallel-job-partitions`, `matrix capability-profiles` |
+| `matrix.names` | `--names` | `INFRAWEAVE_LAB_MATRIX_NAMES` | `matrix parallel-job-partitions`, `matrix capability-profiles`, `matrix postgres-next` |
 | `run.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_RUN_HOSTING_ENVIRONMENT` | `capability-profile list`, `capability-profile show`, `matrix capability-profiles`, `matrix version-control-providers`, `preflight`, `run`, `up` |
 | `run.capability-profile` | `--capability-profile` | `INFRAWEAVE_LAB_RUN_CAPABILITY_PROFILE` | `capability-profile show`, `matrix version-control-providers`, `run`, `up` |
 | `run.parallel-job-partition` | `--parallel-job-partition` | `INFRAWEAVE_LAB_RUN_PARALLEL_JOB_PARTITION` | `run` |

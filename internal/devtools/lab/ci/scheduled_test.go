@@ -5,8 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gopkg.in/yaml.v3"
-
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -98,9 +97,30 @@ func TestUnitNightlyRunsOnlyWhatPullRequestsDoNot(t *testing.T) {
 // the Go acceptance packages against the next PostgreSQL major, and keeps
 // the revision it tested.
 func TestUnitNextPostgresPreservesNativeAndIdentityCoverage(t *testing.T) {
-	next := repositoryWorkflows(t).File("nightly.yml").Job("postgres-next")
-	if got := legs(&next.Matrix); !slices.Equal(got, []string{"product-feature-acceptance/core", "product-feature-acceptance/identity", "go-acceptance-packages/"}) {
-		t.Errorf("next PostgreSQL runs capability profile and parallel job partition legs %v", got)
+	nightly := repositoryWorkflows(t).File("nightly.yml")
+	next := nightly.Job("postgres-next")
+	if got := next.MatrixExpression(); got != "${{ fromJSON(needs.changed.outputs.postgres-next-matrix) }}" {
+		t.Errorf("next PostgreSQL's matrix is %q, not the one infraweave-lab matrix postgres-next prints", got)
+	}
+	changed := nightly.Job("changed")
+	if changed.Outputs["postgres-next-matrix"] != "${{ steps.postgres-next-matrix.outputs.postgres-next-matrix }}" ||
+		!slices.ContainsFunc(changed.Steps, func(s Step) bool {
+			return s.ID == "postgres-next-matrix" && s.If == "" &&
+				strings.Contains(s.Run, `echo "postgres-next-matrix=$("$RUNNER_TEMP/bin/infraweave-lab" matrix postgres-next)" >> "$GITHUB_OUTPUT"`)
+		}) {
+		t.Errorf("the changed job does not hand on the matrix infraweave-lab matrix postgres-next prints: %v", changed.Outputs)
+	}
+	c, err := capabilityprofile.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := testselection.PostgresNextMatrix(c)["include"]
+	got := make([]string, 0, len(jobs))
+	for _, j := range jobs {
+		got = append(got, j.CapabilityProfile+"/"+j.ParallelJobPartition)
+	}
+	if want := []string{"go-acceptance-packages/", "product-feature-acceptance/core", "product-feature-acceptance/identity"}; !slices.Equal(got, want) {
+		t.Errorf("next PostgreSQL runs capability profile and parallel job partition legs %v; want %v", got, want)
 	}
 	if !taxonomyJobName.MatchString(next.Name) || !strings.Contains(next.Name, " · postgres=next") {
 		t.Errorf("next PostgreSQL job is named %q", next.Name)
@@ -167,29 +187,4 @@ func TestUnitVendorsUpstreamRunsOnlyWhenAReleaseIndexChanged(t *testing.T) {
 		changed.Outputs["run"] != "${{ github.event_name != 'schedule' || steps.fetch.outcome != 'success' || steps.changed.outputs.run == 'true' }}" {
 		t.Errorf("the contract runs without the change check, or skips a dispatch or an unfetchable index: needs %v, if %q", contract.Needs, contract.If)
 	}
-}
-
-// legs are an include matrix's entries as
-// <capability profile>/<parallel job partition>, the parallel job partition
-// empty for a profile that has none.
-func legs(m *yaml.Node) []string {
-	var out []string
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value != "include" {
-			continue
-		}
-		for _, entry := range m.Content[i+1].Content {
-			var profile, partition string
-			for k := 0; k+1 < len(entry.Content); k += 2 {
-				switch entry.Content[k].Value {
-				case "capabilityProfile":
-					profile = entry.Content[k+1].Value
-				case "parallelJobPartition":
-					partition = entry.Content[k+1].Value
-				}
-			}
-			out = append(out, profile+"/"+partition)
-		}
-	}
-	return out
 }

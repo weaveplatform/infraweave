@@ -287,6 +287,65 @@ func TestUnitGoAcceptancePackagesRunsGoPackages(t *testing.T) {
 	}
 }
 
+// The next-PostgreSQL run is declared by the capability profile files it
+// covers: product-feature-acceptance's core and identity parallel job
+// partitions, which reach the stores, and go-acceptance-packages whole.
+func TestUnitPostgresNextIsDeclaredByTheFilesItCovers(t *testing.T) {
+	var got []string
+	for _, d := range catalog(t).Definitions() {
+		if d.PostgresNext != nil {
+			got = append(got, d.ID()+" "+strings.Join(d.PostgresNext.ParallelJobPartitions, ","))
+		}
+	}
+	want := []string{"local-machine/go-acceptance-packages ", "local-machine/product-feature-acceptance core,identity"}
+	if !slices.Equal(got, want) {
+		t.Errorf("postgresNext is declared by %q; want %q", got, want)
+	}
+}
+
+// postgresNext names known parallel job partitions of a profile placed in
+// them, each once, names none for a profile that runs whole, and is
+// refused off the local machine's testcontainers.
+func TestUnitPostgresNextRefusesWhatTheRunCannotRun(t *testing.T) {
+	disk := onDisk(t)
+	parse := func(file, data string) error {
+		fsys := fstest.MapFS{capabilityprofile.PlacementFile: disk[capabilityprofile.PlacementFile]}
+		if dir := path.Dir(file); slices.Contains(capabilityprofile.WorkerPoolClouds, dir) {
+			fsys[dir+"/"+capabilityprofile.EnvironmentFile] = &fstest.MapFile{Data: []byte(environmentFixture)}
+		}
+		fsys[file] = &fstest.MapFile{Data: []byte(data)}
+		_, err := capabilityprofile.Parse(fsys)
+		return err
+	}
+	placed := localProfile + "gherkinPlacement: parallel-job-partitions\n"
+	packages := "runTriggerCadence: pull-request\nruns: go-packages\nprovisionedTestInfrastructure: local-testcontainers\n"
+	for name, data := range map[string]string{
+		"partitions": placed + "postgresNext:\n  parallelJobPartitions: [core, identity]\n",
+		"packages":   packages + "postgresNext: {}\n",
+	} {
+		if err := parse("local-machine/"+name+".yaml", data); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, data := range map[string]string{
+		"unknown-partition":   placed + "postgresNext:\n  parallelJobPartitions: [core, nightly]\n",
+		"partition-twice":     placed + "postgresNext:\n  parallelJobPartitions: [core, core]\n",
+		"no-partition":        placed + "postgresNext: {}\n",
+		"partitions-of-whole": packages + "postgresNext:\n  parallelJobPartitions: [core]\n",
+		"unplaced-partitions": localProfile + "postgresNext:\n  parallelJobPartitions: [core]\n",
+		"on-docker-services":  "runTriggerCadence: pull-request\ntarget: process\nprovisionedTestInfrastructure: local-docker-services\ngherkinFeaturePath: features\npostgresNext: {}\n",
+		"unknown-key":         placed + "postgresNext:\n  parallelJobPartitions: [core]\n  major: 19\n",
+	} {
+		if err := parse("local-machine/"+name+".yaml", data); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), name) {
+			t.Errorf("local-machine/%s: %v; want a refusal naming the file", name, err)
+		}
+	}
+	if err := parse("aws/cross-cloud-workers.yaml", cloudProfile+"postgresNext: {}\n"); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) ||
+		!strings.Contains(err.Error(), "postgresNext") {
+		t.Errorf("a cloud hosting environment's profile: %v; want a refusal naming postgresNext", err)
+	}
+}
+
 // bootstrappedProfile is a valid aws bootstrapped-cloud-resources file.
 const bootstrappedProfile = `runTriggerCadence: weekly-if-changed
 runs: go-packages

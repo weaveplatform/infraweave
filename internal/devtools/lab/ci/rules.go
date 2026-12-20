@@ -69,9 +69,10 @@ type config struct {
 	// handListed are the scheduled workflows whose changed steps may list
 	// their inputs by hand: their runs have no catalogue row yet.
 	handListed []string
-	// unsettled are workflows whose job names and hand-written lists stay
-	// until the capability profile files give their runs a row.
-	unsettled []string
+	// unsettled are workflows, or single jobs of them, whose job names and
+	// hand-written lists stay until the capability profile files give their
+	// runs a row.
+	unsettled []unsettledJob
 	// timingsWorkflows are the workflows besides the gate that report
 	// their jobs' queue and run times.
 	timingsWorkflows []string
@@ -138,16 +139,29 @@ var pullRequestWorkflows = []string{"dependency-review.yml", "pr-title-validatio
 var scheduleExempt []string
 
 // handListed are the scheduled workflows whose changed steps list their
-// inputs by hand, because their runs have no catalogue row: nightly.yml's
-// next-PostgreSQL and stress runs and vendors-upstream.yml's release
-// index run. A workflow whose runs gain a row leaves the list.
+// inputs by hand, because their runs have no catalogue row that holds
+// them: nightly.yml's stress run, and its next-PostgreSQL run, whose
+// postgresNext rows name what it runs but not the packages and paths whose
+// change reruns it, and vendors-upstream.yml's release index run. A
+// workflow whose runs gain a row that holds those inputs leaves the list.
 var handListed = []string{"nightly.yml", "vendors-upstream.yml"}
 
 // unsettledWorkflows keep their job names and their hand-written matrices
 // until the catalogue of capability profiles gives their runs a row:
-// nightly.yml's next-PostgreSQL and stress runs and vendors-upstream.yml's
-// release index run.
-var unsettledWorkflows = []string{"nightly.yml", "vendors-upstream.yml"}
+// nightly.yml's stress job, whose list of parallel job partitions runs one
+// capability profile and so is no matrix of capability profiles, and
+// vendors-upstream.yml's release index run.
+var unsettledWorkflows = []unsettledJob{{file: "nightly.yml", job: "stress"}, {file: "vendors-upstream.yml"}}
+
+// unsettledJob is a workflow, or with job set one job of it, whose job names
+// and hand-written matrices stay.
+type unsettledJob struct{ file, job string }
+
+// isUnsettled reports whether job of the workflow file keeps its name and
+// hand-written matrix.
+func (cfg *config) isUnsettled(file, job string) bool {
+	return slices.ContainsFunc(cfg.unsettled, func(u unsettledJob) bool { return u.file == file && (u.job == "" || u.job == job) })
+}
 
 // scheduledLocalWorkflow is the scheduled workflow of the local machine's
 // runs that pull requests never start.
@@ -508,11 +522,8 @@ func noLiteralCatalogue(w *Workflows, cfg *config) []Finding {
 		names[p] = "version control provider"
 	}
 	for _, wf := range w.Files {
-		if slices.Contains(cfg.unsettled, wf.File) {
-			continue
-		}
 		for _, j := range wf.Jobs {
-			if j.Matrix.Kind != yaml.MappingNode {
+			if cfg.isUnsettled(wf.File, j.ID) || j.Matrix.Kind != yaml.MappingNode {
 				continue
 			}
 			literals(&j.Matrix, false, func(v string) {
@@ -1708,10 +1719,10 @@ func jobNames(w *Workflows, cfg *config) []Finding {
 	g, _ := gate(w, &fs)
 	tested := map[string]int{}
 	for _, wf := range w.Files {
-		if slices.Contains(cfg.unsettled, wf.File) {
-			continue
-		}
 		for _, j := range wf.Jobs {
+			if cfg.isUnsettled(wf.File, j.ID) {
+				continue
+			}
 			if !j.Runs(labRun) && !j.Runs(makeAccept) && !j.Runs(liveGoTest) {
 				continue
 			}
@@ -1729,9 +1740,11 @@ func jobNames(w *Workflows, cfg *config) []Finding {
 			fs.add(file, "", "%s has no job that runs tests", file)
 		}
 	}
-	for _, file := range cfg.unsettled {
-		if w.File(file) == nil {
-			fs.add(file, "", "unsettledWorkflows names %s, which does not exist", file)
+	for _, u := range cfg.unsettled {
+		if w.File(u.file) == nil {
+			fs.add(u.file, "", "unsettledWorkflows names %s, which does not exist", u.file)
+		} else if u.job != "" && w.File(u.file).Job(u.job) == nil {
+			fs.add(u.file, "", "unsettledWorkflows names job %s of %s, which does not exist", u.job, u.file)
 		}
 	}
 	return fs

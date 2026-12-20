@@ -29,6 +29,16 @@ func TestUnitCheckNoLiteralCatalogue(t *testing.T) {
 	holds(t, RuleNoLiteralCatalogue, []breakage{
 		{"gate.yml", "matrix: ${{ fromJSON(needs.test-selection.outputs.parallel-job-partitions) }}", "matrix:\n        parallelJobPartition: [core, runs]"},
 	}, "the matrix lists parallel job partition core by hand", "parallel job partition runs by hand")
+	// Only the stress job of an unsettled workflow keeps its hand-written
+	// matrix: a postgres-next job beside it lists no capability profile by
+	// hand.
+	holds(t, RuleNoLiteralCatalogue, []breakage{
+		{
+			"unsettled.yml",
+			"matrix: ${{ fromJSON(needs.changed.outputs.postgres-next-matrix) }}",
+			"matrix:\n        include:\n          - capabilityProfile: product-feature-acceptance",
+		},
+	}, "unsettled.yml postgres-next [no-literal-catalogue]: the matrix lists capability profile product-feature-acceptance by hand")
 }
 
 func TestUnitCheckOutputsDeclared(t *testing.T) {
@@ -233,6 +243,12 @@ func TestUnitCheckJobNames(t *testing.T) {
 		{"gate.yml", "name: 'local-machine · go-acceptance-packages'", "name: native acceptance"},
 		{"cloud.yml", "go test -run", "go vet -run"},
 	}, `go-acceptance-packages is named "native acceptance"`, "cloud.yml has no job that runs tests")
+	// The unsettled stress job keeps its name, and the postgres-next job
+	// beside it is held to the grammar.
+	holds(t, RuleJobNames, []breakage{
+		{"unsettled.yml", "name: 'local-machine · ${{ matrix.capabilityProfile }} · postgres=next'", "name: postgres next"},
+		{"unsettled.yml", "  stress:\n", "  soak:\n"},
+	}, `postgres-next is named "postgres next"`, "unsettledWorkflows names job stress of unsettled.yml, which does not exist")
 }
 
 // The paths and names other files and tools read from the gate's jobs are

@@ -6,3 +6,7 @@ target: process
 provisionedTestInfrastructure: local-testcontainers
 gherkinPlacement: parallel-job-partitions
 gherkinFeaturePath: features
+# The nightly next-PostgreSQL run runs the parallel job partitions whose
+# gherkin feature scenarios reach the stores.
+postgresNext:
+  parallelJobPartitions: [core, identity]
