@@ -282,20 +282,27 @@ func TestUnitReadRefusesAccountOrSpaceOnAManagedPool(t *testing.T) {
 	}
 }
 
-// Only the hosting environment's own cloud carries hosting inputs; another
-// cloud's file with them is refused, not dropped.
-func TestUnitReadRefusesHostingInputsForAnotherCloud(t *testing.T) {
-	refuses(t, false, cases{
-		"hosting": {func(map[string]any) {}, "hosting is only for the cloud that hosts the deployment"},
-	})
-	v := fixture(t)
-	delete(v, "hosting")
-	c, err := parse(t, v, false)
+// One inputs file per cloud serves every hosting environment, so a worker
+// cloud's file may carry its hosting section: it is held to the hosting
+// rules all the same and then left unused, and a worker cloud's file
+// without one is accepted too.
+func TestUnitAnotherCloudsHostingInputsAreCheckedAndUnused(t *testing.T) {
+	c, err := parse(t, fixture(t), false)
 	if err != nil || c.Hosting != nil {
-		t.Fatalf("a worker cloud's inputs: %+v, %v", c, err)
+		t.Fatalf("a worker cloud's inputs with a valid hosting section: %+v, %v", c.Hosting, err)
 	}
 	if _, err := c.Zone(); !errors.Is(err, inputs.ErrInputs) {
 		t.Errorf("Zone of a worker cloud: %v", err)
+	}
+	refuses(t, false, cases{
+		"hosting shape": {func(v map[string]any) { v["hosting"] = []any{} }, "hosting must be an object"},
+		"no zone":       {func(v map[string]any) { delete(obj(v, "hosting"), "zone_name") }, "hosting names no DNS zone"},
+		"reserved":      {func(v map[string]any) { obj(v, "hosting")["image"] = "x" }, "hosting may not set image"},
+	})
+	v := fixture(t)
+	delete(v, "hosting")
+	if c, err := parse(t, v, false); err != nil || c.Hosting != nil {
+		t.Errorf("a worker cloud's inputs without hosting: %+v, %v", c.Hosting, err)
 	}
 }
 

@@ -1337,7 +1337,9 @@ managed cloud platform and its cloud a registered provider; every root's
 committed `versions.tf` and `.terraform.lock.hcl`; the Terraform release
 `test/deps` pins; each provider's tools on the `PATH`; `--cloud-inputs`,
 one private file for each worker pool cloud and none for another, with
-`hosting` on the hosting cloud's alone; the release pins of
+`hosting` required on the hosting cloud's and held to the same rules,
+then left unused, on another cloud's, so one file per cloud serves every
+hosting environment; the release pins of
 `--worker-artifacts`, `--server-image` and the checkout's `HEAD`; on
 each worker pool cloud its credentials, its vCPU quota against the
 bounds and its cluster, absent in create mode and ready in existing

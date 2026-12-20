@@ -9,7 +9,8 @@
 // optional Kubernetes setup. It refuses a file that others may read, that
 // is larger than InputLimit, that holds a private key, that has other keys
 // than cloud, cluster, deployment, setup, serverIdentity, serverTrust,
-// launcherIdentity and grantPrincipal, plus hosting on the hosting cloud alone, whose
+// launcherIdentity, grantPrincipal and hosting, which the hosting cloud's
+// file requires and another cloud's may carry, checked and unused, whose
 // identifiers the provider's keys refuse, or that sets a variable the tool
 // sets: the ownership, credentials, images, domain, server and launcher
 // identities and release pins of the run. A created cluster's name and the
