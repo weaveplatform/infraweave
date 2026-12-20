@@ -46,6 +46,13 @@
 // they add roles/storage.objectViewer to the relying party's bucket
 // policy. None signs in as the operator application.
 //
+// For features/deploy, steps run infraweave uninstall against the
+// scenario's servers with the operator key, and start a second
+// installation on a database of its own against the same fakes, with an
+// operator application and an integration project of its own; they check
+// the uninstall's output and exit code, and the applications each
+// operator application owns and the iw- accounts each project holds.
+//
 // # Input and output
 //
 // It serves the fake AWS STS on a local listener and the fake Entra ID and
@@ -71,6 +78,11 @@
 // On a deployed target the grant steps read the file
 // AZURE_FEDERATED_TOKEN_FILE names and call Entra ID, Microsoft Graph,
 // Azure Resource Manager and Cloud Storage over HTTPS.
+//
+// The uninstall runs the infraweave binary with a configuration file in
+// the scenario's directory, the operator key's secret on its standard
+// input and the scenario's environment, and the second installation is
+// one more infraweave all on a database from .
 //
 // # Dependencies
 //

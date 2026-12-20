@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"cloud.google.com/go/compute/metadata"
@@ -349,6 +350,40 @@ func (c *Client) Delete(ctx context.Context, email string) error {
 		return nil
 	}
 	return err
+}
+
+// listPage is how many service accounts each read of the project's list
+// asks for, IAM's largest page.
+const listPage = 100
+
+// List lists every service account of the installation's project whose
+// account ID starts with prefix, following IAM's nextPageToken from page
+// to page.
+func (c *Client) List(ctx context.Context, prefix string) ([]core.ServiceAccount, error) {
+	var out []core.ServiceAccount
+	token := ""
+	for {
+		q := url.Values{"pageSize": {strconv.Itoa(listPage)}}
+		if token != "" {
+			q.Set("pageToken", token)
+		}
+		var page struct {
+			Accounts      []account `json:"accounts"`
+			NextPageToken string    `json:"nextPageToken"`
+		}
+		if err := c.call(ctx, "list service accounts", http.MethodGet, c.accounts()+"?"+q.Encode(), nil, &page); err != nil {
+			return nil, err
+		}
+		for _, a := range page.Accounts {
+			if id, _, _ := strings.Cut(a.Email, "@"); strings.HasPrefix(id, prefix) {
+				out = append(out, core.ServiceAccount{Email: a.Email, UniqueID: a.UniqueID})
+			}
+		}
+		if page.NextPageToken == "" {
+			return out, nil
+		}
+		token = page.NextPageToken
+	}
 }
 
 // Token mints an access token of the service account email with scopes,

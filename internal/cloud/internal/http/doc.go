@@ -12,7 +12,12 @@
 // Graph failure service-unavailable. An Azure integration's view carries
 // its admin consent URL, and a Google Cloud integration's its mode and,
 // when its worker generates the token, the customer's provider. A list's
-// cursor is the last name of the page before.
+// cursor is the last name of the page before. OperatorServer is the
+// domain's partial of the operator API's strict server: an
+// organization's accounts, each with its stacks and its AWS, Azure and
+// Google Cloud integrations, a page of accounts at a time, and the
+// deletion of each through the stacks domain's delete and the service's
+// own, acting as the operator in the account that holds it.
 //
 // # Input and output
 //
@@ -22,6 +27,6 @@
 // # Dependencies
 //
 // It imports the domain's core package, the access and stacks api
-// packages, internal/kernel, platform/gen/api and platform/httpkit's
-// problem and strict packages.
+// packages, internal/kernel, platform/gen/api and platform/gen/operator,
+// and platform/httpkit's page, problem and strict packages.
 package http

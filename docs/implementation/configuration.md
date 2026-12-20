@@ -94,3 +94,70 @@ To bootstrap an installation:
    `infraweave auth hash-password < password.txt`.
 3. Exchange the operator key at `POST /api/v1/auth/token`, then `POST
    /operator/v1/organizations` with the hash as `breakGlass.passwordHash`.
+
+## Emptying and deleting an organization
+
+The operator token also reaches an organization's stacks and cloud
+integrations, across every account, without a break-glass session; an
+organization's own tokens and a break-glass session reach none of these
+routes.
+
+- `GET /operator/v1/organizations/{organization}/contents` lists the
+  organization's accounts, oldest first and a page at a time, each with
+  its stacks and its AWS, Azure and Google Cloud integrations as
+  `{kind, id, name}`.
+- `DELETE /operator/v1/organizations/{organization}/stacks/{stack}`
+  deletes a stack as `DELETE /api/v1/stacks/{stack}` does without
+  `destroyResources`: with its attachments and its Google Cloud
+  integration and service account, leaving the resources it manages. A
+  stack protected from deletion, or one other stacks depend on, answers
+  `409` and stays.
+- `DELETE /operator/v1/organizations/{organization}/integrations/{kind}/{integration}`,
+  with `kind` `aws`, `azure` or `gcp`, deletes an integration as the
+  account API's delete of that kind does: an Azure integration with its
+  Entra application, a Google Cloud integration, named by its stack's
+  ID, with its service account. A cloud that fails to delete the
+  principal keeps the integration, so the call can be retried.
+
+Each deletion answers `204`, and `404` once the item is gone. With the
+organization empty, `DELETE /operator/v1/organizations/{organization}`
+deletes it.
+
+## Removing an installation
+
+`infraweave uninstall` removes everything an installation created, through
+its own API, while `serve` and `scheduler` still run. It takes `--config`
+as the other operator commands do, reads `server.public_url` and the
+`cloud` settings from it, and signs in to the operator API with the
+operator key `--operator-key` names, whose secret is the first line of
+standard input.
+
+1. Run `infraweave uninstall --config infraweave.yaml --operator-key <id>
+   < operator-secret.txt`. It prints one line per thing it would delete,
+   `<organization> <kind> <ID> <name>`, each organization's stacks, its
+   Azure, Google Cloud and AWS integrations and the organization itself,
+   and deletes nothing.
+2. Run it again with `--delete`. Organization by organization it deletes
+   the stacks, each with its Google Cloud integration and service account,
+   then the Azure integrations, each with its Entra application, then the
+   AWS ones, reading each deletion back as a `404`, and then the
+   organization, read back as a `404`. Once every organization is gone it
+   deletes the Entra applications the operator application still owns and
+   the `iw-` service accounts still in `cloud.gcp.project`, which only a
+   call that failed half-way leaves. Under `cloud.azure.identity:
+   platform` only a process inside the cluster holds the platform
+   identity Microsoft Graph trusts, so the command skips the Entra sweep,
+   prints a `skipped` line saying it must run inside the cluster under the
+   platform identity, and still exits `0` once the organizations are gone;
+   the `iw-` service account sweep runs as before. A deletion the API refuses, such as a
+   Microsoft Graph outage, keeps that item and its organization, is named
+   as `kept`, and makes the command exit non-zero; run `--delete` again
+   once the cause is gone.
+3. Stop `serve` and `scheduler`.
+4. Destroy the modules, which remove the operator application, the
+   integration project and the process identities.
+
+The installation creates no AWS principal. Entra ID keeps a deleted
+application restorable for 30 days, and each customer tenant keeps its
+service principal of an integration application until that tenant's
+administrator removes it.

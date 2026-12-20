@@ -101,6 +101,9 @@
 // Switching an integration between the modes is a *kernel.Invalid that
 // says to delete it first, since the switch would orphan the account. StackGuard deletes a deleted stack's integration with
 // it and its account after the commit, and PurgeGCP a deleted account's.
+// Contents reads everything an account holds in every space for the
+// operator, and DeleteIntegration deletes one of its integrations by
+// kind as the account API's delete of that kind does.
 //
 // # Input and output
 //

@@ -14,6 +14,30 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for ContentItemKind.
+const (
+	ContentItemKindAws   ContentItemKind = "aws"
+	ContentItemKindAzure ContentItemKind = "azure"
+	ContentItemKindGcp   ContentItemKind = "gcp"
+	ContentItemKindStack ContentItemKind = "stack"
+)
+
+// Valid indicates whether the value is a known member of the ContentItemKind enum.
+func (e ContentItemKind) Valid() bool {
+	switch e {
+	case ContentItemKindAws:
+		return true
+	case ContentItemKindAzure:
+		return true
+	case ContentItemKindGcp:
+		return true
+	case ContentItemKindStack:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProblemScope.
 const (
 	ProblemScopeAccount      ProblemScope = "account"
@@ -30,6 +54,66 @@ func (e ProblemScope) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// Defines values for IntegrationKind.
+const (
+	IntegrationKindAws   IntegrationKind = "aws"
+	IntegrationKindAzure IntegrationKind = "azure"
+	IntegrationKindGcp   IntegrationKind = "gcp"
+)
+
+// Valid indicates whether the value is a known member of the IntegrationKind enum.
+func (e IntegrationKind) Valid() bool {
+	switch e {
+	case IntegrationKindAws:
+		return true
+	case IntegrationKindAzure:
+		return true
+	case IntegrationKindGcp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrganizationIntegrationDeleteParamsKind.
+const (
+	OrganizationIntegrationDeleteParamsKindAws   OrganizationIntegrationDeleteParamsKind = "aws"
+	OrganizationIntegrationDeleteParamsKindAzure OrganizationIntegrationDeleteParamsKind = "azure"
+	OrganizationIntegrationDeleteParamsKindGcp   OrganizationIntegrationDeleteParamsKind = "gcp"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationIntegrationDeleteParamsKind enum.
+func (e OrganizationIntegrationDeleteParamsKind) Valid() bool {
+	switch e {
+	case OrganizationIntegrationDeleteParamsKindAws:
+		return true
+	case OrganizationIntegrationDeleteParamsKindAzure:
+		return true
+	case OrganizationIntegrationDeleteParamsKindGcp:
+		return true
+	default:
+		return false
+	}
+}
+
+// AccountContents One account of an organization with every stack and every AWS, Azure and Google Cloud integration it holds, in every space.
+type AccountContents struct {
+	// Id The account's ULID.
+	Id string `json:"id"`
+
+	// Integrations The account's AWS integrations, the legacy ones included, then its Azure integrations, by name, then its stacks' Google Cloud integrations, by stack slug.
+	Integrations []ContentItem `json:"integrations"`
+
+	// Name The account's display name.
+	Name string `json:"name"`
+
+	// Slug The account's slug.
+	Slug string `json:"slug"`
+
+	// Stacks The account's stacks, by slug.
+	Stacks []ContentItem `json:"stacks"`
 }
 
 // AccountInput The organization's first account, which starts unclaimed.
@@ -76,6 +160,21 @@ type BreakGlassInput struct {
 	// PasswordHash The password's PBKDF2-HMAC-SHA256 hash, $pbkdf2-sha256$i=<iterations>$<salt>$<hash> in unpadded standard base64, with at least 600,000 iterations and a 16-byte salt, as infraweave auth hash-password prints it.
 	PasswordHash *string `json:"passwordHash,omitempty"`
 }
+
+// ContentItem A stack or a cloud integration of an account.
+type ContentItem struct {
+	// Id The ULID that the organization's delete routes name it by: the stack's or the integration's, and for a Google Cloud integration, which belongs to one stack, that stack's.
+	Id string `json:"id"`
+
+	// Kind stack, or the integration's cloud: aws, azure or gcp.
+	Kind ContentItemKind `json:"kind"`
+
+	// Name The stack's or the integration's name; for a Google Cloud integration, its service account's email.
+	Name string `json:"name"`
+}
+
+// ContentItemKind stack, or the integration's cloud: aws, azure or gcp.
+type ContentItemKind string
 
 // DataKey The data key that seals new values.
 type DataKey struct {
@@ -200,6 +299,14 @@ type OrganizationAccount struct {
 
 	// Slug The account's slug, unique across the installation and never changed.
 	Slug string `json:"slug"`
+}
+
+// OrganizationContentsPage One page of an organization's accounts, each with what it holds.
+type OrganizationContentsPage struct {
+	Items []AccountContents `json:"items"`
+
+	// NextCursor Pass as cursor to fetch the next page. Absent on the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
 // OrganizationCreateInput A new organization and its first account.
@@ -347,11 +454,20 @@ type Cursor = string
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
 
+// IntegrationKind defines model for IntegrationKind.
+type IntegrationKind string
+
 // Limit defines model for Limit.
 type Limit = int32
 
+// OrganizationIntegration defines model for OrganizationIntegration.
+type OrganizationIntegration = string
+
 // OrganizationSlug defines model for OrganizationSlug.
 type OrganizationSlug = string
+
+// OrganizationStack defines model for OrganizationStack.
+type OrganizationStack = string
 
 // PublicWorkerPoolIfMatch defines model for PublicWorkerPoolIfMatch.
 type PublicWorkerPoolIfMatch = string
@@ -394,6 +510,18 @@ type OrganizationCreateParams struct {
 	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
+
+// OrganizationContentsParams defines parameters for OrganizationContents.
+type OrganizationContentsParams struct {
+	// Cursor The nextCursor of the previous page. Leave it out for the first page. Cursors are opaque and never expire.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size. Values outside 1–100 are clamped.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// OrganizationIntegrationDeleteParamsKind defines parameters for OrganizationIntegrationDelete.
+type OrganizationIntegrationDeleteParamsKind string
 
 // PublicWorkerPoolCreateParams defines parameters for PublicWorkerPoolCreate.
 type PublicWorkerPoolCreateParams struct {
@@ -632,6 +760,13 @@ type ClientInterface interface {
 	// Corresponds with PUT /organizations/{organization}/break-glass (the `OrganizationBreakGlassSet` operationId).
 	OrganizationBreakGlassSet(ctx context.Context, organization OrganizationSlug, body OrganizationBreakGlassSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// OrganizationContents List an organization's stacks and cloud integrations
+	//
+	// The organization's accounts, oldest first, each with every stack and every AWS, Azure and Google Cloud integration it holds, in every space.
+	//
+	// Corresponds with GET /organizations/{organization}/contents (the `OrganizationContents` operationId).
+	OrganizationContents(ctx context.Context, organization OrganizationSlug, params *OrganizationContentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// OrganizationEntitlement Read an organization's entitlement
 	//
 	// The organization's tier, its grants and what they entitle it to while billing is on.
@@ -675,6 +810,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /organizations/{organization}/grants/limits/{limit} (the `OrganizationLimitGrant` operationId).
 	OrganizationLimitGrant(ctx context.Context, organization OrganizationSlug, limit string, body OrganizationLimitGrantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OrganizationIntegrationDelete Delete a cloud integration of an organization
+	//
+	// Deletes the integration as the API's delete of its kind does: an AWS integration with its attachments; an Azure integration with its attachments and its Entra application, the application first; a stack's Google Cloud integration with the service account the installation created for it, the account first. A cloud that fails to delete the principal keeps the integration, so the call can be retried.
+	//
+	// Corresponds with DELETE /organizations/{organization}/integrations/{kind}/{integration} (the `OrganizationIntegrationDelete` operationId).
+	OrganizationIntegrationDelete(ctx context.Context, organization OrganizationSlug, kind OrganizationIntegrationDeleteParamsKind, integration OrganizationIntegration, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OrganizationStackDelete Delete a stack of an organization
+	//
+	// Deletes the stack as the API's stack delete does without destroyResources, with its AWS and Azure attachments and its Google Cloud integration and that integration's service account. The resources the stack manages stay.
+	//
+	// Corresponds with DELETE /organizations/{organization}/stacks/{stack} (the `OrganizationStackDelete` operationId).
+	OrganizationStackDelete(ctx context.Context, organization OrganizationSlug, stack OrganizationStack, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// OrganizationTierSetWithBody Set an organization's tier
 	//
@@ -1019,6 +1168,23 @@ func (c *Client) OrganizationBreakGlassSet(ctx context.Context, organization Org
 	return c.Client.Do(req)
 }
 
+// OrganizationContents List an organization's stacks and cloud integrations
+//
+// The organization's accounts, oldest first, each with every stack and every AWS, Azure and Google Cloud integration it holds, in every space.
+//
+// Corresponds with GET /organizations/{organization}/contents (the `OrganizationContents` operationId).
+func (c *Client) OrganizationContents(ctx context.Context, organization OrganizationSlug, params *OrganizationContentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOrganizationContentsRequest(c.Server, organization, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // OrganizationEntitlement Read an organization's entitlement
 //
 // The organization's tier, its grants and what they entitle it to while billing is on.
@@ -1113,6 +1279,40 @@ func (c *Client) OrganizationLimitGrantWithBody(ctx context.Context, organizatio
 // Corresponds with PUT /organizations/{organization}/grants/limits/{limit} (the `OrganizationLimitGrant` operationId).
 func (c *Client) OrganizationLimitGrant(ctx context.Context, organization OrganizationSlug, limit string, body OrganizationLimitGrantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewOrganizationLimitGrantRequest(c.Server, organization, limit, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OrganizationIntegrationDelete Delete a cloud integration of an organization
+//
+// Deletes the integration as the API's delete of its kind does: an AWS integration with its attachments; an Azure integration with its attachments and its Entra application, the application first; a stack's Google Cloud integration with the service account the installation created for it, the account first. A cloud that fails to delete the principal keeps the integration, so the call can be retried.
+//
+// Corresponds with DELETE /organizations/{organization}/integrations/{kind}/{integration} (the `OrganizationIntegrationDelete` operationId).
+func (c *Client) OrganizationIntegrationDelete(ctx context.Context, organization OrganizationSlug, kind OrganizationIntegrationDeleteParamsKind, integration OrganizationIntegration, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOrganizationIntegrationDeleteRequest(c.Server, organization, kind, integration)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OrganizationStackDelete Delete a stack of an organization
+//
+// Deletes the stack as the API's stack delete does without destroyResources, with its AWS and Azure attachments and its Google Cloud integration and that integration's service account. The resources the stack manages stay.
+//
+// Corresponds with DELETE /organizations/{organization}/stacks/{stack} (the `OrganizationStackDelete` operationId).
+func (c *Client) OrganizationStackDelete(ctx context.Context, organization OrganizationSlug, stack OrganizationStack, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOrganizationStackDeleteRequest(c.Server, organization, stack)
 	if err != nil {
 		return nil, err
 	}
@@ -1797,6 +1997,79 @@ func NewOrganizationBreakGlassSetRequestWithBody(server string, organization Org
 	return req, nil
 }
 
+// NewOrganizationContentsRequest constructs an http.Request for the OrganizationContents method
+func NewOrganizationContentsRequest(server string, organization OrganizationSlug, params *OrganizationContentsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization", organization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/organizations/" + pathParam0 + "/contents"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewOrganizationEntitlementRequest constructs an http.Request for the OrganizationEntitlement method
 func NewOrganizationEntitlementRequest(server string, organization OrganizationSlug) (*http.Request, error) {
 	var err error
@@ -2004,6 +2277,95 @@ func NewOrganizationLimitGrantRequestWithBody(server string, organization Organi
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewOrganizationIntegrationDeleteRequest constructs an http.Request for the OrganizationIntegrationDelete method
+func NewOrganizationIntegrationDeleteRequest(server string, organization OrganizationSlug, kind OrganizationIntegrationDeleteParamsKind, integration OrganizationIntegration) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization", organization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "kind", kind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "integration", integration, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/organizations/" + pathParam0 + "/integrations/" + pathParam1 + "/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOrganizationStackDeleteRequest constructs an http.Request for the OrganizationStackDelete method
+func NewOrganizationStackDeleteRequest(server string, organization OrganizationSlug, stack OrganizationStack) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "organization", organization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "stack", stack, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/organizations/" + pathParam0 + "/stacks/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -2803,6 +3165,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /organizations/{organization}/break-glass (the `OrganizationBreakGlassSet` operationId).
 	OrganizationBreakGlassSetWithResponse(ctx context.Context, organization OrganizationSlug, body OrganizationBreakGlassSetJSONRequestBody, reqEditors ...RequestEditorFn) (*OrganizationBreakGlassSetResponse, error)
 
+	// OrganizationContentsWithResponse List an organization's stacks and cloud integrations
+	//
+	// The organization's accounts, oldest first, each with every stack and every AWS, Azure and Google Cloud integration it holds, in every space.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /organizations/{organization}/contents (the `OrganizationContents` operationId).
+	OrganizationContentsWithResponse(ctx context.Context, organization OrganizationSlug, params *OrganizationContentsParams, reqEditors ...RequestEditorFn) (*OrganizationContentsResponse, error)
+
 	// OrganizationEntitlementWithResponse Read an organization's entitlement
 	//
 	// The organization's tier, its grants and what they entitle it to while billing is on.
@@ -2854,6 +3225,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /organizations/{organization}/grants/limits/{limit} (the `OrganizationLimitGrant` operationId).
 	OrganizationLimitGrantWithResponse(ctx context.Context, organization OrganizationSlug, limit string, body OrganizationLimitGrantJSONRequestBody, reqEditors ...RequestEditorFn) (*OrganizationLimitGrantResponse, error)
+
+	// OrganizationIntegrationDeleteWithResponse Delete a cloud integration of an organization
+	//
+	// Deletes the integration as the API's delete of its kind does: an AWS integration with its attachments; an Azure integration with its attachments and its Entra application, the application first; a stack's Google Cloud integration with the service account the installation created for it, the account first. A cloud that fails to delete the principal keeps the integration, so the call can be retried.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /organizations/{organization}/integrations/{kind}/{integration} (the `OrganizationIntegrationDelete` operationId).
+	OrganizationIntegrationDeleteWithResponse(ctx context.Context, organization OrganizationSlug, kind OrganizationIntegrationDeleteParamsKind, integration OrganizationIntegration, reqEditors ...RequestEditorFn) (*OrganizationIntegrationDeleteResponse, error)
+
+	// OrganizationStackDeleteWithResponse Delete a stack of an organization
+	//
+	// Deletes the stack as the API's stack delete does without destroyResources, with its AWS and Azure attachments and its Google Cloud integration and that integration's service account. The resources the stack manages stay.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /organizations/{organization}/stacks/{stack} (the `OrganizationStackDelete` operationId).
+	OrganizationStackDeleteWithResponse(ctx context.Context, organization OrganizationSlug, stack OrganizationStack, reqEditors ...RequestEditorFn) (*OrganizationStackDeleteResponse, error)
 
 	// OrganizationTierSetWithBodyWithResponse Set an organization's tier
 	//
@@ -3900,6 +4289,122 @@ func (r OrganizationBreakGlassSetResponse) ContentType() string {
 	return ""
 }
 
+// OrganizationContentsResponse200Headers the declared response headers of an HTTP 200 response for OrganizationContents
+type OrganizationContentsResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// OrganizationContentsResponse401Headers the declared response headers of an HTTP 401 response for OrganizationContents
+type OrganizationContentsResponse401Headers struct {
+	WWWAuthenticate *string
+}
+
+// OrganizationContentsResponse429Headers the declared response headers of an HTTP 429 response for OrganizationContents
+type OrganizationContentsResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// OrganizationContentsResponse503Headers the declared response headers of an HTTP 503 response for OrganizationContents
+type OrganizationContentsResponse503Headers struct {
+	RetryAfter *int
+}
+
+type OrganizationContentsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrganizationContentsPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *InvalidCursor
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthenticated
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *OrganizationContentsResponse200Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *OrganizationContentsResponse401Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *OrganizationContentsResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *OrganizationContentsResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OrganizationContentsResponse) GetJSON200() *OrganizationContentsPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r OrganizationContentsResponse) GetApplicationproblemJSON400() *InvalidCursor {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r OrganizationContentsResponse) GetApplicationproblemJSON401() *Unauthenticated {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OrganizationContentsResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r OrganizationContentsResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OrganizationContentsResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r OrganizationContentsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OrganizationContentsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OrganizationContentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OrganizationContentsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OrganizationContentsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // OrganizationEntitlementResponse200Headers the declared response headers of an HTTP 200 response for OrganizationEntitlement
 type OrganizationEntitlementResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -4453,6 +4958,217 @@ func (r OrganizationLimitGrantResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r OrganizationLimitGrantResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OrganizationIntegrationDeleteResponse204Headers the declared response headers of an HTTP 204 response for OrganizationIntegrationDelete
+type OrganizationIntegrationDeleteResponse204Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// OrganizationIntegrationDeleteResponse401Headers the declared response headers of an HTTP 401 response for OrganizationIntegrationDelete
+type OrganizationIntegrationDeleteResponse401Headers struct {
+	WWWAuthenticate *string
+}
+
+// OrganizationIntegrationDeleteResponse429Headers the declared response headers of an HTTP 429 response for OrganizationIntegrationDelete
+type OrganizationIntegrationDeleteResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+type OrganizationIntegrationDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthenticated
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON502 the response for an HTTP 502 `application/problem+json` response
+	ApplicationproblemJSON502 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers204 the parsed response headers for an HTTP 204 response
+	Headers204 *OrganizationIntegrationDeleteResponse204Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *OrganizationIntegrationDeleteResponse401Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *OrganizationIntegrationDeleteResponse429Headers
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r OrganizationIntegrationDeleteResponse) GetApplicationproblemJSON401() *Unauthenticated {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OrganizationIntegrationDeleteResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r OrganizationIntegrationDeleteResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON502 returns the response for an HTTP 502 `application/problem+json` response
+func (r OrganizationIntegrationDeleteResponse) GetApplicationproblemJSON502() *Problem {
+	return r.ApplicationproblemJSON502
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OrganizationIntegrationDeleteResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r OrganizationIntegrationDeleteResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OrganizationIntegrationDeleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OrganizationIntegrationDeleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OrganizationIntegrationDeleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OrganizationIntegrationDeleteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OrganizationStackDeleteResponse204Headers the declared response headers of an HTTP 204 response for OrganizationStackDelete
+type OrganizationStackDeleteResponse204Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// OrganizationStackDeleteResponse401Headers the declared response headers of an HTTP 401 response for OrganizationStackDelete
+type OrganizationStackDeleteResponse401Headers struct {
+	WWWAuthenticate *string
+}
+
+// OrganizationStackDeleteResponse429Headers the declared response headers of an HTTP 429 response for OrganizationStackDelete
+type OrganizationStackDeleteResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// OrganizationStackDeleteResponse503Headers the declared response headers of an HTTP 503 response for OrganizationStackDelete
+type OrganizationStackDeleteResponse503Headers struct {
+	RetryAfter *int
+}
+
+type OrganizationStackDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthenticated
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers204 the parsed response headers for an HTTP 204 response
+	Headers204 *OrganizationStackDeleteResponse204Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *OrganizationStackDeleteResponse401Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *OrganizationStackDeleteResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *OrganizationStackDeleteResponse503Headers
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r OrganizationStackDeleteResponse) GetApplicationproblemJSON401() *Unauthenticated {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OrganizationStackDeleteResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OrganizationStackDeleteResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r OrganizationStackDeleteResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OrganizationStackDeleteResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r OrganizationStackDeleteResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OrganizationStackDeleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OrganizationStackDeleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OrganizationStackDeleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OrganizationStackDeleteResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -6231,6 +6947,21 @@ func (c *ClientWithResponses) OrganizationBreakGlassSetWithResponse(ctx context.
 	return ParseOrganizationBreakGlassSetResponse(rsp)
 }
 
+// OrganizationContentsWithResponse List an organization's stacks and cloud integrations
+//
+// The organization's accounts, oldest first, each with every stack and every AWS, Azure and Google Cloud integration it holds, in every space.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /organizations/{organization}/contents (the `OrganizationContents` operationId).
+func (c *ClientWithResponses) OrganizationContentsWithResponse(ctx context.Context, organization OrganizationSlug, params *OrganizationContentsParams, reqEditors ...RequestEditorFn) (*OrganizationContentsResponse, error) {
+	rsp, err := c.OrganizationContents(ctx, organization, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOrganizationContentsResponse(rsp)
+}
+
 // OrganizationEntitlementWithResponse Read an organization's entitlement
 //
 // The organization's tier, its grants and what they entitle it to while billing is on.
@@ -6317,6 +7048,36 @@ func (c *ClientWithResponses) OrganizationLimitGrantWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseOrganizationLimitGrantResponse(rsp)
+}
+
+// OrganizationIntegrationDeleteWithResponse Delete a cloud integration of an organization
+//
+// Deletes the integration as the API's delete of its kind does: an AWS integration with its attachments; an Azure integration with its attachments and its Entra application, the application first; a stack's Google Cloud integration with the service account the installation created for it, the account first. A cloud that fails to delete the principal keeps the integration, so the call can be retried.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /organizations/{organization}/integrations/{kind}/{integration} (the `OrganizationIntegrationDelete` operationId).
+func (c *ClientWithResponses) OrganizationIntegrationDeleteWithResponse(ctx context.Context, organization OrganizationSlug, kind OrganizationIntegrationDeleteParamsKind, integration OrganizationIntegration, reqEditors ...RequestEditorFn) (*OrganizationIntegrationDeleteResponse, error) {
+	rsp, err := c.OrganizationIntegrationDelete(ctx, organization, kind, integration, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOrganizationIntegrationDeleteResponse(rsp)
+}
+
+// OrganizationStackDeleteWithResponse Delete a stack of an organization
+//
+// Deletes the stack as the API's stack delete does without destroyResources, with its AWS and Azure attachments and its Google Cloud integration and that integration's service account. The resources the stack manages stay.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /organizations/{organization}/stacks/{stack} (the `OrganizationStackDelete` operationId).
+func (c *ClientWithResponses) OrganizationStackDeleteWithResponse(ctx context.Context, organization OrganizationSlug, stack OrganizationStack, reqEditors ...RequestEditorFn) (*OrganizationStackDeleteResponse, error) {
+	rsp, err := c.OrganizationStackDelete(ctx, organization, stack, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOrganizationStackDeleteResponse(rsp)
 }
 
 // OrganizationTierSetWithBodyWithResponse Set an organization's tier
@@ -7717,6 +8478,152 @@ func ParseOrganizationBreakGlassSetResponse(rsp *http.Response) (*OrganizationBr
 	return response, nil
 }
 
+// ParseOrganizationContentsResponse parses an HTTP response from a OrganizationContentsWithResponse call
+func ParseOrganizationContentsResponse(rsp *http.Response) (*OrganizationContentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OrganizationContentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrganizationContentsPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidCursor
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers OrganizationContentsResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 401:
+		var headers OrganizationContentsResponse401Headers
+		if values := rsp.Header.Values("WWW-Authenticate"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "WWW-Authenticate", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.WWWAuthenticate = &value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 429:
+		var headers OrganizationContentsResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers OrganizationContentsResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseOrganizationEntitlementResponse parses an HTTP response from a OrganizationEntitlementWithResponse call
 func ParseOrganizationEntitlementResponse(rsp *http.Response) (*OrganizationEntitlementResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -8413,6 +9320,280 @@ func ParseOrganizationLimitGrantResponse(rsp *http.Response) (*OrganizationLimit
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers OrganizationLimitGrantResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOrganizationIntegrationDeleteResponse parses an HTTP response from a OrganizationIntegrationDeleteWithResponse call
+func ParseOrganizationIntegrationDeleteResponse(rsp *http.Response) (*OrganizationIntegrationDeleteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OrganizationIntegrationDeleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 502:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON502 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		var headers OrganizationIntegrationDeleteResponse204Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers204 = &headers
+	case rsp.StatusCode == 401:
+		var headers OrganizationIntegrationDeleteResponse401Headers
+		if values := rsp.Header.Values("WWW-Authenticate"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "WWW-Authenticate", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.WWWAuthenticate = &value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 429:
+		var headers OrganizationIntegrationDeleteResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOrganizationStackDeleteResponse parses an HTTP response from a OrganizationStackDeleteWithResponse call
+func ParseOrganizationStackDeleteResponse(rsp *http.Response) (*OrganizationStackDeleteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OrganizationStackDeleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		var headers OrganizationStackDeleteResponse204Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers204 = &headers
+	case rsp.StatusCode == 401:
+		var headers OrganizationStackDeleteResponse401Headers
+		if values := rsp.Header.Values("WWW-Authenticate"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "WWW-Authenticate", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.WWWAuthenticate = &value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 429:
+		var headers OrganizationStackDeleteResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers OrganizationStackDeleteResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

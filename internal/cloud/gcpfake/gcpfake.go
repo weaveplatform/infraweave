@@ -109,7 +109,7 @@ type Policy struct {
 
 // Call is a request as the fake answered it. Action is "token" for an STS
 // token exchange, "generateAccessToken" for an impersonation, and
-// "create", "get" and "delete" for IAM's service account operations;
+// "create", "get", "list" and "delete" for IAM's service account operations;
 // Provider is the provider the exchange's audience names, or the one that
 // issued the impersonating token; ServiceAccount is the account
 // impersonated, or the one an IAM operation names, and Project the
@@ -153,7 +153,8 @@ type principal struct {
 }
 
 // Options name the installation whose service accounts the fake's IAM
-// creates: Project, the only project it creates them in; Account, the
+// creates: Project, the project it creates them in, with those AddProject
+// adds; Account, the
 // installation's own service account, whose access tokens, issued by
 // impersonation, act as the installation; and Token, a fixed access token
 // that acts as the installation too, as a Google Cloud host's metadata
@@ -178,7 +179,9 @@ type Fake struct {
 	// created are the accounts IAM created, by email, and issued the
 	// access tokens impersonation issued, with the email each acts as.
 	created map[string]ServiceAccount
-	issued  map[string]string
+	// projects are the further projects AddProject added.
+	projects []string
+	issued   map[string]string
 	// objects are the Cloud Storage objects by bucket/name.
 	objects map[string]object
 	calls   []Call
@@ -204,6 +207,7 @@ func New(o Options) *Fake {
 	r.Use(f.track)
 	r.Post("/v1/token", f.token)
 	r.Post("/v1/projects/{project}/serviceAccounts", f.create)
+	r.Get("/v1/projects/{project}/serviceAccounts", f.list)
 	r.Post("/v1/projects/{project}/serviceAccounts/{account}", f.impersonate)
 	r.Get("/v1/projects/{project}/serviceAccounts/{account}", f.get)
 	r.Delete("/v1/projects/{project}/serviceAccounts/{account}", f.remove)

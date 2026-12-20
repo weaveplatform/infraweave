@@ -95,14 +95,16 @@ resource "google_project_iam_audit_config" "data_access" {
 # Admin and Token Creator that workers-identity/gcp grants the servers
 # there reach no lab, CI, reaper or key-encryption identity. IAM alone
 # needs no billing account, so the project has none. Same parent as the
-# lab project.
+# lab project. auto_create_network stays at its default: false makes the
+# provider enable the Compute Engine API to delete the default network,
+# which Google refuses without billing, and with Compute Engine never
+# enabled the project has no default network to delete.
 resource "google_project" "integration" {
-  project_id          = var.integration_project_id
-  name                = var.integration_project_name
-  org_id              = var.org_id
-  folder_id           = var.folder_id
-  auto_create_network = false
-  deletion_policy     = var.delete_on_destroy ? "DELETE" : "PREVENT"
+  project_id      = var.integration_project_id
+  name            = var.integration_project_name
+  org_id          = var.org_id
+  folder_id       = var.folder_id
+  deletion_policy = var.delete_on_destroy ? "DELETE" : "PREVENT"
 }
 
 resource "google_project_service" "integration" {

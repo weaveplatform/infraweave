@@ -131,12 +131,13 @@ func (l *lockedBuffer) Bytes() []byte {
 var ErrExited = errors.New("infraweave exited")
 
 // StartServer writes config to dir/config.yaml and runs bin's process mode
-// mode, such as all, with it and KEK, writing coverage to coverDir. It returns once
+// mode, such as all, with it and KEK and env added to its environment,
+// writing coverage to coverDir. It returns once
 // the admin listener answers /livez, which only the admin listener serves.
 //
 // ref: decision 0017
-func StartServer(ctx context.Context, bin, dir, coverDir, mode string, config []byte) (*Server, error) {
-	return start(ctx, bin, dir, coverDir, mode, config, nil)
+func StartServer(ctx context.Context, bin, dir, coverDir, mode string, config []byte, env ...string) (*Server, error) {
+	return start(ctx, bin, dir, coverDir, mode, config, env)
 }
 
 // StartLauncher is StartServer for infraweave launcher, which reaches the
