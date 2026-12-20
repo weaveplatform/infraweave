@@ -26,7 +26,11 @@
 // cloud.azure.secrets.rotate task that rotates Azure integrations' client
 // secrets and keeps federated ones' credentials in step with their
 // attachments, logging and counting on FailingMetric each integration
-// whose maintenance has failed for 48 hours.
+// whose maintenance has failed for 48 hours. Principals is the
+// cloudapi.Principals infraweave uninstall builds from the same settings:
+// the Entra applications the operator application owns and the iw-
+// service accounts of cloud.gcp.project, listed and deleted with the
+// clients the integrations' deletions use.
 // Settings are cloud.aws, where the server reaches
 // AWS STS with the credentials of the SDK's default chain, and cloud.azure,
 // the operator's Entra application, whose credential azidentity's default

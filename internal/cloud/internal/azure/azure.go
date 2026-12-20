@@ -522,6 +522,47 @@ func (c *Client) discard(ctx context.Context, pl *runtime.Pipeline, displayName 
 	}
 }
 
+// OwnedApplications lists every application the operator application
+// owns, following Graph's @odata.nextLink from page to page. The service
+// principal is addressed by the operator application's client ID, and the
+// cast keeps the listing to applications; Application.ReadWrite.OwnedBy
+// is enough to read it.
+func (c *Client) OwnedApplications(ctx context.Context) ([]Application, error) {
+	const op = "list owned applications"
+	path := "/v1.0/servicePrincipals(appId='" + url.PathEscape(c.settings.ClientID) +
+		"')/ownedObjects/microsoft.graph.application?$select=id,appId,displayName"
+	var apps []Application
+	for path != "" {
+		resp, err := c.do(ctx, op, http.MethodGet, path, nil, 0)
+		if err != nil {
+			return nil, err
+		}
+		var page struct {
+			Value    []graphApplication `json:"value"`
+			NextLink string             `json:"@odata.nextLink"` //nolint:tagliatelle // Graph's spelling
+		}
+		err = json.NewDecoder(resp.Body).Decode(&page)
+		_ = resp.Body.Close() // a read-only body
+		if err != nil {
+			return nil, &GraphError{Op: op, Status: resp.StatusCode, Code: "MalformedAnswer", Message: "the answer is no list"}
+		}
+		for _, a := range page.Value {
+			if a.ID == "" {
+				return nil, &GraphError{Op: op, Status: resp.StatusCode, Code: "MalformedAnswer", Message: "the answer names no application"}
+			}
+			apps = append(apps, a.application())
+		}
+		// The next link is absolute and on Graph's own host, which the
+		// client reaches at its configured endpoint.
+		next, ok := strings.CutPrefix(page.NextLink, c.graph())
+		if page.NextLink != "" && !ok {
+			return nil, &GraphError{Op: op, Status: resp.StatusCode, Code: "MalformedAnswer", Message: "the next page is on another host"}
+		}
+		path = next
+	}
+	return apps, nil
+}
+
 // DeleteApplication deletes the application whose object ID is id. A 404
 // is retried as Graph's replication delay a few times, then taken as an
 // application deleted already.

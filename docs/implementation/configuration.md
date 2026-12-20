@@ -122,3 +122,37 @@ routes.
 Each deletion answers `204`, and `404` once the item is gone. With the
 organization empty, `DELETE /operator/v1/organizations/{organization}`
 deletes it.
+
+## Removing an installation
+
+`infraweave uninstall` removes everything an installation created, through
+its own API, while `serve` and `scheduler` still run. It takes `--config`
+as the other operator commands do, reads `server.public_url` and the
+`cloud` settings from it, and signs in to the operator API with the
+operator key `--operator-key` names, whose secret is the first line of
+standard input.
+
+1. Run `infraweave uninstall --config infraweave.yaml --operator-key <id>
+   < operator-secret.txt`. It prints one line per thing it would delete,
+   `<organization> <kind> <ID> <name>`, each organization's stacks, its
+   Azure, Google Cloud and AWS integrations and the organization itself,
+   and deletes nothing.
+2. Run it again with `--delete`. Organization by organization it deletes
+   the stacks, each with its Google Cloud integration and service account,
+   then the Azure integrations, each with its Entra application, then the
+   AWS ones, reading each deletion back as a `404`, and then the
+   organization, read back as a `404`. Once every organization is gone it
+   deletes the Entra applications the operator application still owns and
+   the `iw-` service accounts still in `cloud.gcp.project`, which only a
+   call that failed half-way leaves. A deletion the API refuses, such as a
+   Microsoft Graph outage, keeps that item and its organization, is named
+   as `kept`, and makes the command exit non-zero; run `--delete` again
+   once the cause is gone.
+3. Stop `serve` and `scheduler`.
+4. Destroy the modules, which remove the operator application, the
+   integration project and the process identities.
+
+The installation creates no AWS principal. Entra ID keeps a deleted
+application restorable for 30 days, and each customer tenant keeps its
+service principal of an integration application until that tenant's
+administrator removes it.

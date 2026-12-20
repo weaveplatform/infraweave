@@ -36,6 +36,12 @@
 // identity or Google service account, and the service account it may
 // impersonate, and check that every exchange took a verified token of
 // that identity.
+// For features/deploy, steps run infraweave uninstall against the
+// scenario's servers with the operator key, and start a second
+// installation on a database of its own against the same fakes, with an
+// operator application and an integration project of its own; they check
+// the uninstall's output and exit code, and the applications each
+// operator application owns and the iw- accounts each project holds.
 //
 // # Input and output
 //
@@ -59,6 +65,10 @@
 // INFRAWEAVE_LAUNCHER_CLOUD_AWS_* and INFRAWEAVE_LAUNCHER_CLOUD_GCP_*
 // environment, the latter with the fake's certificate in the CA file the
 // launchers trust.
+// The uninstall runs the infraweave binary with a configuration file in
+// the scenario's directory, the operator key's secret on its standard
+// input and the scenario's environment, and the second installation is
+// one more infraweave all on a database from .
 //
 // # Dependencies
 //

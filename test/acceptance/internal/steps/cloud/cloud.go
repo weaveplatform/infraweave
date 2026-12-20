@@ -31,6 +31,7 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	h.register(sc)
 	gi := &gcpIntegrationSteps{w: w, gcp: g, hosts: h}
 	gi.register(sc)
+	(&uninstallSteps{w: w, entra: e, gcp: gi}).register(sc)
 	(&relyingPartySteps{w: w, fed: f, sts: s, entra: e, gcpHost: g, gcp: gi}).register(sc)
 }
 

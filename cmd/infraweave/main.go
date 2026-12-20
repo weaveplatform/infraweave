@@ -26,6 +26,7 @@ func main() {
 		allCmd(),
 		migrateCmd(),
 		secretsCmd(),
+		uninstallCmd(),
 		authCmd(),
 		versionCmd(),
 	)

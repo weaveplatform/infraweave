@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"sync/atomic"
 
 	"github.com/go-chi/chi/v5"
@@ -50,12 +51,13 @@ func (f *Fake) Created() []ServiceAccount {
 func (f *Fake) admin(w http.ResponseWriter, r *http.Request, c *Call) bool {
 	f.mu.Lock()
 	installation := f.installation(bearer(r))
+	administers := c.Project == f.opts.Project || slices.Contains(f.projects, c.Project)
 	f.mu.Unlock()
 	switch {
 	case !installation:
 		c.Status, c.Error = gcpError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "Request had invalid authentication credentials.")
 		return false
-	case c.Project != f.opts.Project:
+	case !administers:
 		c.Status, c.Error = gcpError(w, http.StatusForbidden, "PERMISSION_DENIED",
 			fmt.Sprintf("Permission 'iam.serviceAccounts.create' denied on resource (or it may not exist) in project %s.", c.Project))
 		return false
@@ -136,4 +138,70 @@ func (f *Fake) remove(w http.ResponseWriter, r *http.Request) {
 	}
 	c.Status = http.StatusOK
 	writeJSON(w, http.StatusOK, map[string]any{})
+}
+
+// ListPage is the most service accounts one page of IAM's list holds
+// here, small so a client's paging is exercised; a smaller pageSize is
+// honoured.
+const ListPage = 2
+
+// list answers IAM's serviceAccounts.list: the project's accounts by
+// email, a page at a time, each page but the last with a nextPageToken.
+// A pageToken the fake did not give answers 400 INVALID_ARGUMENT.
+func (f *Fake) list(w http.ResponseWriter, r *http.Request) {
+	c := Call{Action: "list", Project: chi.URLParam(r, "project")}
+	defer func() { f.record(c) }()
+	if f.faulted(w, r, &c) || !f.admin(w, r, &c) {
+		return
+	}
+	size := ListPage
+	if n, err := strconv.Atoi(r.URL.Query().Get("pageSize")); err == nil && n > 0 {
+		size = min(n, ListPage)
+	}
+	from := 0
+	if tok := r.URL.Query().Get("pageToken"); tok != "" {
+		n, err := strconv.Atoi(tok)
+		if err != nil || n < 0 {
+			c.Status, c.Error = gcpError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "Invalid page token.")
+			return
+		}
+		from = n
+	}
+	var mine []ServiceAccount
+	for _, a := range f.Created() {
+		if a.ProjectID == c.Project {
+			mine = append(mine, a)
+		}
+	}
+	from = min(from, len(mine))
+	to := min(from+size, len(mine))
+	body := map[string]any{"accounts": append([]ServiceAccount{}, mine[from:to]...)}
+	if to < len(mine) {
+		body["nextPageToken"] = strconv.Itoa(to)
+	}
+	c.Status = http.StatusOK
+	writeJSON(w, http.StatusOK, body)
+}
+
+// AddCreated makes the project hold one more service account, accountID,
+// as one an earlier create left when its integration's write failed, and
+// answers it.
+func (f *Fake) AddCreated(project, accountID string) ServiceAccount {
+	email := accountID + "@" + project + ".iam.gserviceaccount.com"
+	a := ServiceAccount{
+		Name: "projects/" + project + "/serviceAccounts/" + email, ProjectID: project,
+		UniqueID: fmt.Sprintf("2%020d", uniqueIDs.Add(1)), Email: email,
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.created[email] = a
+	return a
+}
+
+// AddProject makes the installation administer project as well, as a
+// second installation on the same Google Cloud identity would its own.
+func (f *Fake) AddProject(project string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.projects = append(f.projects, project)
 }

@@ -6,7 +6,10 @@
 // token endpoint accepts it there with a current password that has not
 // reached its endDateTime on the fake's clock, or with an assertion its
 // federated credentials match, and the servicePrincipals listing answers
-// that service principal to a token of that tenant. Fake holds the tenants' registered clients,
+// that service principal to a token of that tenant. The owned-objects
+// listing of the service principal an appId names answers the
+// applications that client created, or AddOwned gave it, OwnedPage at a
+// time with an @odata.nextLink, as Graph pages them. Fake holds the tenants' registered clients,
 // each with a client secret or a federated assertion it accepts, or the
 // federated identity credentials a run's OIDC federation token matches,
 // and the applications created through Graph. It answers a tenant's OpenID
@@ -44,7 +47,9 @@
 // /v1.0/applications/{id}/addPassword and removePassword, GET and POST
 // /v1.0/applications/{id}/federatedIdentityCredentials, DELETE
 // /v1.0/applications/{id}/federatedIdentityCredentials/{name} and GET
-// /v1.0/servicePrincipals with a JSON body, and GET
+// /v1.0/servicePrincipals and GET
+// /v1.0/servicePrincipals(appId='<id>')/ownedObjects/microsoft.graph.application
+// with a JSON body, and GET
 // /blob/{container}/{name}, Get Blob; the GET of
 // /v1.0/applications takes $filter=displayName eq '<name>' alone, and
 // answers 400 Request_UnsupportedQuery to any other filter, as the

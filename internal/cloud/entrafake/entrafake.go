@@ -181,6 +181,7 @@ func New() *Fake {
 		r.Delete("/{id}/federatedIdentityCredentials/{name}", f.deleteCredential)
 	})
 	r.Get("/v1.0/servicePrincipals", f.servicePrincipals)
+	r.Get("/v1.0/{principal}/ownedObjects/microsoft.graph.application", f.owned)
 	f.storageRoutes(r)
 	f.router = r
 	return f
