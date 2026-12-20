@@ -13,8 +13,10 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/ciidentity"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/aws"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/providertest"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -127,5 +129,38 @@ func TestUnitRefreshDoesNothingWithoutAJobAndNamesNoTokenOnFailure(t *testing.T)
 	t.Setenv(ciidentity.RequestTokenVariable, requestToken)
 	if err := aws.New(provider.CLI{}, filepath.Join(dir, "missing")).Refresh(t.Context()); err == nil {
 		t.Error("Refresh into a missing directory succeeded")
+	}
+}
+
+// environs records the environment each command starts with.
+type environs struct {
+	*providertest.Recorded
+	envs [][]string
+}
+
+func (e *environs) Start(s command.Spec) (command.Process, error) {
+	e.envs = append(e.envs, s.Env)
+	return e.Recorded.Start(s) //nolint:wrapcheck // the recorder's own answer
+}
+
+// In a job that may mint tokens, the aws CLI the provider starts signs in
+// with the web identity token file Refresh writes, not with the job's
+// environment as it is, which names a role and no way to assume it.
+func TestUnitCommandsStartWithTheWebIdentityTokenFile(t *testing.T) {
+	dir := t.TempDir()
+	rec := &environs{Recorded: providertest.NewRecorded(t, answer("sts", map[string]string{"Account": "210987654321"}))}
+	p := aws.New(provider.CLI{Commands: rec, Environ: func() []string { return slices.Clone(jobEnvironment) }}, dir)
+	if err := p.VerifyIdentity(t.Context(), ids); err != nil {
+		t.Fatalf("VerifyIdentity = %v", err)
+	}
+	if len(rec.envs) != 1 {
+		t.Fatalf("%d commands started, want 1", len(rec.envs))
+	}
+	env := rec.envs[0]
+	if !slices.Contains(env, "AWS_WEB_IDENTITY_TOKEN_FILE="+filepath.Join(dir, "aws-web-identity-token")) {
+		t.Errorf("the aws CLI started without the web identity token file: %q", env)
+	}
+	if slices.Contains(env, "AWS_ACCESS_KEY_ID=AKIAEXAMPLE") {
+		t.Errorf("the aws CLI started with the job's static key: %q", env)
 	}
 }
