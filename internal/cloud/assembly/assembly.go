@@ -419,3 +419,18 @@ func (d *Domain) API() CloudAPI {
 	}
 	return d.api
 }
+
+// CloudOperatorAPI is the domain's partial of the operator API's strict
+// server, which internal/app embeds under this alias.
+type CloudOperatorAPI = http.OperatorServer
+
+// OperatorAPI is the domain's partial of the operator API's strict
+// server, naming organizations' accounts through accounts and deleting
+// stacks through deletes; a nil domain's is the zero partial, for tests
+// that construct none.
+func (d *Domain) OperatorAPI(accounts accessapi.OrganizationAccounts, deletes stacksapi.StackDeletes) CloudOperatorAPI {
+	if d == nil {
+		return CloudOperatorAPI{}
+	}
+	return http.NewOperatorServer(d.svc, accounts, deletes)
+}

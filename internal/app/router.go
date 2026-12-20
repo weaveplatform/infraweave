@@ -26,6 +26,7 @@ import (
 	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
 	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
 	schedulesassembly "github.com/weaveplatform/infraweave/internal/schedules/assembly"
+	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	stacksassembly "github.com/weaveplatform/infraweave/internal/stacks/assembly"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
 	stateassembly "github.com/weaveplatform/infraweave/internal/state/assembly"
@@ -85,6 +86,7 @@ type operatorServer struct {
 	accessassembly.AccessOperatorAPI
 	featuresassembly.FeaturesOperatorAPI
 	workersassembly.WorkersOperatorAPI
+	cloudassembly.CloudOperatorAPI
 	unimplementedOperator
 	platform Platform
 }
@@ -178,6 +180,7 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 			AccessOperatorAPI:   d.Access.OperatorAPI(),
 			FeaturesOperatorAPI: d.Features.OperatorAPI(d.Access.OrganizationID),
 			WorkersOperatorAPI:  d.Workers.OperatorAPI(),
+			CloudOperatorAPI:    d.Cloud.OperatorAPI(d.Access.OrganizationAccounts, stackDeletes(d.Stacks)),
 			platform:            p,
 		},
 		nil,
@@ -279,4 +282,13 @@ func orRefuse(a accessapi.Authenticator) accessapi.Authenticator {
 		return refuseAll{}
 	}
 	return a
+}
+
+// stackDeletes is the stacks domain's delete, or nil when there is no
+// stacks domain, for tests that construct none.
+func stackDeletes(d *stacksassembly.Domain) stacksapi.StackDeletes {
+	if d == nil {
+		return nil
+	}
+	return d.Deletes()
 }

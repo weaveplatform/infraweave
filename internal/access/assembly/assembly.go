@@ -440,6 +440,24 @@ func (d *Domain) OrganizationID(ctx context.Context, slug string) (id kernel.Org
 	return o.ID, true, nil
 }
 
+// OrganizationAccounts lists an organization's accounts for another
+// domain's operator operations, oldest first; ok is false when no
+// organization has the slug.
+func (d *Domain) OrganizationAccounts(ctx context.Context, slug string) ([]accessapi.OrganizationAccount, bool, error) {
+	o, err := d.orgs.Get(ctx, slug)
+	switch {
+	case errors.Is(err, port.ErrNotFound):
+		return nil, false, nil
+	case err != nil:
+		return nil, false, fmt.Errorf("access: %w", err)
+	}
+	out := make([]accessapi.OrganizationAccount, 0, len(o.Accounts))
+	for _, a := range o.Accounts {
+		out = append(out, accessapi.OrganizationAccount{ID: a.ID, Slug: string(a.Slug), Name: a.Name})
+	}
+	return out, true, nil
+}
+
 // Seats counts the seats in use in org and in acct for another domain's
 // reads: each active member and each API key holding a seat, as the seats
 // limit counts them.

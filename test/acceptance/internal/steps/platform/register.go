@@ -17,4 +17,5 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	(&signedURLSteps{w: w}).register(sc)
 	(&purgeSteps{w: w, held: map[string][2]string{}}).register(sc)
 	(&operatorSteps{w: w}).register(sc)
+	(&contentsSteps{w: w}).register(sc)
 }

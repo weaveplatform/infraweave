@@ -324,6 +324,20 @@ type Accounts interface {
 	Slug(ctx context.Context, acct kernel.AccountID) (string, error)
 }
 
+// OrganizationAccount is one account of an organization, as another
+// domain's operator operations name it.
+type OrganizationAccount struct {
+	ID   kernel.AccountID
+	Slug string
+	Name string
+}
+
+// OrganizationAccounts lists the accounts of the organization slug for
+// another domain's operator operations, which name organizations as the
+// operator does, oldest first; ok is false when no organization has the
+// slug.
+type OrganizationAccounts func(ctx context.Context, slug string) (accounts []OrganizationAccount, ok bool, err error)
+
 // SpaceNode is a space of an account's tree: its ID, slug and name, its
 // parent's ID, zero for the top space, and whether it inherits its
 // parent's entities, which decides what a stack in it reaches.

@@ -1,7 +1,10 @@
 // Package assembly constructs the cloud domain, the AWS and Azure
 // integrations that stacks attach and each stack's Google Cloud
 // integration, after state. API is its partial of the API's strict
-// server, aliased CloudAPI; Stream is its migration stream, which
+// server, aliased CloudAPI, and OperatorAPI its partial of the operator
+// API's, aliased CloudOperatorAPI, which lists an organization's stacks
+// and cloud integrations and deletes them through the stacks domain's
+// delete and its own; Stream is its migration stream, which
 // internal/app registers after policies' and before runs', whose
 // handovers import its api/; Held are its columns for the
 // orphan count; SpaceGuard and StackGuard are its say in space and stack

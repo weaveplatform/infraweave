@@ -20,6 +20,30 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for ContentItemKind.
+const (
+	ContentItemKindAws   ContentItemKind = "aws"
+	ContentItemKindAzure ContentItemKind = "azure"
+	ContentItemKindGcp   ContentItemKind = "gcp"
+	ContentItemKindStack ContentItemKind = "stack"
+)
+
+// Valid indicates whether the value is a known member of the ContentItemKind enum.
+func (e ContentItemKind) Valid() bool {
+	switch e {
+	case ContentItemKindAws:
+		return true
+	case ContentItemKindAzure:
+		return true
+	case ContentItemKindGcp:
+		return true
+	case ContentItemKindStack:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProblemScope.
 const (
 	ProblemScopeAccount      ProblemScope = "account"
@@ -36,6 +60,66 @@ func (e ProblemScope) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// Defines values for IntegrationKind.
+const (
+	IntegrationKindAws   IntegrationKind = "aws"
+	IntegrationKindAzure IntegrationKind = "azure"
+	IntegrationKindGcp   IntegrationKind = "gcp"
+)
+
+// Valid indicates whether the value is a known member of the IntegrationKind enum.
+func (e IntegrationKind) Valid() bool {
+	switch e {
+	case IntegrationKindAws:
+		return true
+	case IntegrationKindAzure:
+		return true
+	case IntegrationKindGcp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrganizationIntegrationDeleteParamsKind.
+const (
+	OrganizationIntegrationDeleteParamsKindAws   OrganizationIntegrationDeleteParamsKind = "aws"
+	OrganizationIntegrationDeleteParamsKindAzure OrganizationIntegrationDeleteParamsKind = "azure"
+	OrganizationIntegrationDeleteParamsKindGcp   OrganizationIntegrationDeleteParamsKind = "gcp"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationIntegrationDeleteParamsKind enum.
+func (e OrganizationIntegrationDeleteParamsKind) Valid() bool {
+	switch e {
+	case OrganizationIntegrationDeleteParamsKindAws:
+		return true
+	case OrganizationIntegrationDeleteParamsKindAzure:
+		return true
+	case OrganizationIntegrationDeleteParamsKindGcp:
+		return true
+	default:
+		return false
+	}
+}
+
+// AccountContents One account of an organization with every stack and every AWS, Azure and Google Cloud integration it holds, in every space.
+type AccountContents struct {
+	// Id The account's ULID.
+	Id string `json:"id"`
+
+	// Integrations The account's AWS integrations, the legacy ones included, then its Azure integrations, by name, then its stacks' Google Cloud integrations, by stack slug.
+	Integrations []ContentItem `json:"integrations"`
+
+	// Name The account's display name.
+	Name string `json:"name"`
+
+	// Slug The account's slug.
+	Slug string `json:"slug"`
+
+	// Stacks The account's stacks, by slug.
+	Stacks []ContentItem `json:"stacks"`
 }
 
 // AccountInput The organization's first account, which starts unclaimed.
@@ -82,6 +166,21 @@ type BreakGlassInput struct {
 	// PasswordHash The password's PBKDF2-HMAC-SHA256 hash, $pbkdf2-sha256$i=<iterations>$<salt>$<hash> in unpadded standard base64, with at least 600,000 iterations and a 16-byte salt, as infraweave auth hash-password prints it.
 	PasswordHash *string `json:"passwordHash,omitempty"`
 }
+
+// ContentItem A stack or a cloud integration of an account.
+type ContentItem struct {
+	// Id The ULID that the organization's delete routes name it by: the stack's or the integration's, and for a Google Cloud integration, which belongs to one stack, that stack's.
+	Id string `json:"id"`
+
+	// Kind stack, or the integration's cloud: aws, azure or gcp.
+	Kind ContentItemKind `json:"kind"`
+
+	// Name The stack's or the integration's name; for a Google Cloud integration, its service account's email.
+	Name string `json:"name"`
+}
+
+// ContentItemKind stack, or the integration's cloud: aws, azure or gcp.
+type ContentItemKind string
 
 // DataKey The data key that seals new values.
 type DataKey struct {
@@ -206,6 +305,14 @@ type OrganizationAccount struct {
 
 	// Slug The account's slug, unique across the installation and never changed.
 	Slug string `json:"slug"`
+}
+
+// OrganizationContentsPage One page of an organization's accounts, each with what it holds.
+type OrganizationContentsPage struct {
+	Items []AccountContents `json:"items"`
+
+	// NextCursor Pass as cursor to fetch the next page. Absent on the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
 // OrganizationCreateInput A new organization and its first account.
@@ -353,11 +460,20 @@ type Cursor = string
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
 
+// IntegrationKind defines model for IntegrationKind.
+type IntegrationKind string
+
 // Limit defines model for Limit.
 type Limit = int32
 
+// OrganizationIntegration defines model for OrganizationIntegration.
+type OrganizationIntegration = string
+
 // OrganizationSlug defines model for OrganizationSlug.
 type OrganizationSlug = string
+
+// OrganizationStack defines model for OrganizationStack.
+type OrganizationStack = string
 
 // PublicWorkerPoolIfMatch defines model for PublicWorkerPoolIfMatch.
 type PublicWorkerPoolIfMatch = string
@@ -400,6 +516,18 @@ type OrganizationCreateParams struct {
 	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
+
+// OrganizationContentsParams defines parameters for OrganizationContents.
+type OrganizationContentsParams struct {
+	// Cursor The nextCursor of the previous page. Leave it out for the first page. Cursors are opaque and never expire.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size. Values outside 1–100 are clamped.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// OrganizationIntegrationDeleteParamsKind defines parameters for OrganizationIntegrationDelete.
+type OrganizationIntegrationDeleteParamsKind string
 
 // PublicWorkerPoolCreateParams defines parameters for PublicWorkerPoolCreate.
 type PublicWorkerPoolCreateParams struct {
@@ -505,6 +633,9 @@ type ServerInterface interface {
 	// OrganizationBreakGlassSet Set the break-glass credential
 	// (PUT /organizations/{organization}/break-glass)
 	OrganizationBreakGlassSet(w http.ResponseWriter, r *http.Request, organization OrganizationSlug)
+	// OrganizationContents List an organization's stacks and cloud integrations
+	// (GET /organizations/{organization}/contents)
+	OrganizationContents(w http.ResponseWriter, r *http.Request, organization OrganizationSlug, params OrganizationContentsParams)
 	// OrganizationEntitlement Read an organization's entitlement
 	// (GET /organizations/{organization}/entitlement)
 	OrganizationEntitlement(w http.ResponseWriter, r *http.Request, organization OrganizationSlug)
@@ -520,6 +651,12 @@ type ServerInterface interface {
 	// OrganizationLimitGrant Grant a limit value
 	// (PUT /organizations/{organization}/grants/limits/{limit})
 	OrganizationLimitGrant(w http.ResponseWriter, r *http.Request, organization OrganizationSlug, limit string)
+	// OrganizationIntegrationDelete Delete a cloud integration of an organization
+	// (DELETE /organizations/{organization}/integrations/{kind}/{integration})
+	OrganizationIntegrationDelete(w http.ResponseWriter, r *http.Request, organization OrganizationSlug, kind OrganizationIntegrationDeleteParamsKind, integration OrganizationIntegration)
+	// OrganizationStackDelete Delete a stack of an organization
+	// (DELETE /organizations/{organization}/stacks/{stack})
+	OrganizationStackDelete(w http.ResponseWriter, r *http.Request, organization OrganizationSlug, stack OrganizationStack)
 	// OrganizationTierSet Set an organization's tier
 	// (PUT /organizations/{organization}/tier)
 	OrganizationTierSet(w http.ResponseWriter, r *http.Request, organization OrganizationSlug)
@@ -615,6 +752,12 @@ func (_ Unimplemented) OrganizationBreakGlassSet(w http.ResponseWriter, r *http.
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// OrganizationContents List an organization's stacks and cloud integrations
+// (GET /organizations/{organization}/contents)
+func (_ Unimplemented) OrganizationContents(w http.ResponseWriter, r *http.Request, organization OrganizationSlug, params OrganizationContentsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // OrganizationEntitlement Read an organization's entitlement
 // (GET /organizations/{organization}/entitlement)
 func (_ Unimplemented) OrganizationEntitlement(w http.ResponseWriter, r *http.Request, organization OrganizationSlug) {
@@ -642,6 +785,18 @@ func (_ Unimplemented) OrganizationLimitRevoke(w http.ResponseWriter, r *http.Re
 // OrganizationLimitGrant Grant a limit value
 // (PUT /organizations/{organization}/grants/limits/{limit})
 func (_ Unimplemented) OrganizationLimitGrant(w http.ResponseWriter, r *http.Request, organization OrganizationSlug, limit string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// OrganizationIntegrationDelete Delete a cloud integration of an organization
+// (DELETE /organizations/{organization}/integrations/{kind}/{integration})
+func (_ Unimplemented) OrganizationIntegrationDelete(w http.ResponseWriter, r *http.Request, organization OrganizationSlug, kind OrganizationIntegrationDeleteParamsKind, integration OrganizationIntegration) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// OrganizationStackDelete Delete a stack of an organization
+// (DELETE /organizations/{organization}/stacks/{stack})
+func (_ Unimplemented) OrganizationStackDelete(w http.ResponseWriter, r *http.Request, organization OrganizationSlug, stack OrganizationStack) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -957,6 +1112,61 @@ func (siw *ServerInterfaceWrapper) OrganizationBreakGlassSet(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
+// OrganizationContents operation middleware
+func (siw *ServerInterfaceWrapper) OrganizationContents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization" -------------
+	var organization OrganizationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization", chi.URLParam(r, "organization"), &organization, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params OrganizationContentsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OrganizationContents(w, r, organization, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // OrganizationEntitlement operation middleware
 func (siw *ServerInterfaceWrapper) OrganizationEntitlement(w http.ResponseWriter, r *http.Request) {
 
@@ -1114,6 +1324,85 @@ func (siw *ServerInterfaceWrapper) OrganizationLimitGrant(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.OrganizationLimitGrant(w, r, organization, limit)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OrganizationIntegrationDelete operation middleware
+func (siw *ServerInterfaceWrapper) OrganizationIntegrationDelete(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization" -------------
+	var organization OrganizationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization", chi.URLParam(r, "organization"), &organization, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "kind" -------------
+	var kind OrganizationIntegrationDeleteParamsKind
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", chi.URLParam(r, "kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "integration" -------------
+	var integration OrganizationIntegration
+
+	err = runtime.BindStyledParameterWithOptions("simple", "integration", chi.URLParam(r, "integration"), &integration, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "integration", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OrganizationIntegrationDelete(w, r, organization, kind, integration)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OrganizationStackDelete operation middleware
+func (siw *ServerInterfaceWrapper) OrganizationStackDelete(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization" -------------
+	var organization OrganizationSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization", chi.URLParam(r, "organization"), &organization, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "stack" -------------
+	var stack OrganizationStack
+
+	err = runtime.BindStyledParameterWithOptions("simple", "stack", chi.URLParam(r, "stack"), &stack, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "stack", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OrganizationStackDelete(w, r, organization, stack)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1757,6 +2046,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/organizations/{organization}/break-glass", wrapper.OrganizationBreakGlassSet)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/organizations/{organization}/contents", wrapper.OrganizationContents)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/organizations/{organization}/entitlement", wrapper.OrganizationEntitlement)
 	})
 	r.Group(func(r chi.Router) {
@@ -1770,6 +2062,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/organizations/{organization}/grants/limits/{limit}", wrapper.OrganizationLimitGrant)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/organizations/{organization}/integrations/{kind}/{integration}", wrapper.OrganizationIntegrationDelete)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/organizations/{organization}/stacks/{stack}", wrapper.OrganizationStackDelete)
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/organizations/{organization}/tier", wrapper.OrganizationTierSet)
@@ -3410,6 +3708,216 @@ func (response OrganizationBreakGlassSetdefaultApplicationProblemPlusJSONRespons
 	return err
 }
 
+type OrganizationContentsRequestObject struct {
+	Organization OrganizationSlug `json:"organization"`
+	Params       OrganizationContentsParams
+}
+
+type OrganizationContentsResponseObject interface {
+	VisitOrganizationContentsResponse(w http.ResponseWriter) error
+}
+
+type OrganizationContents200ResponseHeaders struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+type OrganizationContents200JSONResponse struct {
+	Body    OrganizationContentsPage
+	Headers OrganizationContents200ResponseHeaders
+}
+
+func (response OrganizationContents200JSONResponse) VisitOrganizationContentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.XRateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Limit", *response.Headers.XRateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.XRateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Remaining", *response.Headers.XRateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.XRateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Reset", *response.Headers.XRateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationContents400ApplicationProblemPlusJSONResponse struct {
+	InvalidCursorApplicationProblemPlusJSONResponse
+}
+
+func (response OrganizationContents400ApplicationProblemPlusJSONResponse) VisitOrganizationContentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidCursorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationContents401ApplicationProblemPlusJSONResponse struct {
+	UnauthenticatedApplicationProblemPlusJSONResponse
+}
+
+func (response OrganizationContents401ApplicationProblemPlusJSONResponse) VisitOrganizationContentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationContents404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response OrganizationContents404ApplicationProblemPlusJSONResponse) VisitOrganizationContentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationContents429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response OrganizationContents429ApplicationProblemPlusJSONResponse) VisitOrganizationContentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	if response.Headers.XRateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Limit", *response.Headers.XRateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.XRateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Remaining", *response.Headers.XRateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.XRateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Reset", *response.Headers.XRateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationContents503ApplicationProblemPlusJSONResponse struct {
+	ApiDisabledApplicationProblemPlusJSONResponse
+}
+
+func (response OrganizationContents503ApplicationProblemPlusJSONResponse) VisitOrganizationContentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationContentsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response OrganizationContentsdefaultApplicationProblemPlusJSONResponse) VisitOrganizationContentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type OrganizationEntitlementRequestObject struct {
 	Organization OrganizationSlug `json:"organization"`
 }
@@ -4397,6 +4905,396 @@ type OrganizationLimitGrantdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response OrganizationLimitGrantdefaultApplicationProblemPlusJSONResponse) VisitOrganizationLimitGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationIntegrationDeleteRequestObject struct {
+	Organization OrganizationSlug                        `json:"organization"`
+	Kind         OrganizationIntegrationDeleteParamsKind `json:"kind"`
+	Integration  OrganizationIntegration                 `json:"integration"`
+}
+
+type OrganizationIntegrationDeleteResponseObject interface {
+	VisitOrganizationIntegrationDeleteResponse(w http.ResponseWriter) error
+}
+
+type OrganizationIntegrationDelete204ResponseHeaders struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+type OrganizationIntegrationDelete204Response struct {
+	Headers OrganizationIntegrationDelete204ResponseHeaders
+}
+
+func (response OrganizationIntegrationDelete204Response) VisitOrganizationIntegrationDeleteResponse(w http.ResponseWriter) error {
+	if response.Headers.XRateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Limit", *response.Headers.XRateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.XRateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Remaining", *response.Headers.XRateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.XRateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Reset", *response.Headers.XRateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type OrganizationIntegrationDelete401ApplicationProblemPlusJSONResponse struct {
+	UnauthenticatedApplicationProblemPlusJSONResponse
+}
+
+func (response OrganizationIntegrationDelete401ApplicationProblemPlusJSONResponse) VisitOrganizationIntegrationDeleteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationIntegrationDelete404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response OrganizationIntegrationDelete404ApplicationProblemPlusJSONResponse) VisitOrganizationIntegrationDeleteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationIntegrationDelete429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response OrganizationIntegrationDelete429ApplicationProblemPlusJSONResponse) VisitOrganizationIntegrationDeleteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	if response.Headers.XRateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Limit", *response.Headers.XRateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.XRateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Remaining", *response.Headers.XRateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.XRateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Reset", *response.Headers.XRateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationIntegrationDelete502ApplicationProblemPlusJSONResponse Problem
+
+func (response OrganizationIntegrationDelete502ApplicationProblemPlusJSONResponse) VisitOrganizationIntegrationDeleteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationIntegrationDelete503ApplicationProblemPlusJSONResponse Problem
+
+func (response OrganizationIntegrationDelete503ApplicationProblemPlusJSONResponse) VisitOrganizationIntegrationDeleteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationIntegrationDeletedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response OrganizationIntegrationDeletedefaultApplicationProblemPlusJSONResponse) VisitOrganizationIntegrationDeleteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationStackDeleteRequestObject struct {
+	Organization OrganizationSlug  `json:"organization"`
+	Stack        OrganizationStack `json:"stack"`
+}
+
+type OrganizationStackDeleteResponseObject interface {
+	VisitOrganizationStackDeleteResponse(w http.ResponseWriter) error
+}
+
+type OrganizationStackDelete204ResponseHeaders struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+type OrganizationStackDelete204Response struct {
+	Headers OrganizationStackDelete204ResponseHeaders
+}
+
+func (response OrganizationStackDelete204Response) VisitOrganizationStackDeleteResponse(w http.ResponseWriter) error {
+	if response.Headers.XRateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Limit", *response.Headers.XRateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.XRateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Remaining", *response.Headers.XRateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.XRateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Reset", *response.Headers.XRateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type OrganizationStackDelete401ApplicationProblemPlusJSONResponse struct {
+	UnauthenticatedApplicationProblemPlusJSONResponse
+}
+
+func (response OrganizationStackDelete401ApplicationProblemPlusJSONResponse) VisitOrganizationStackDeleteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationStackDelete404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response OrganizationStackDelete404ApplicationProblemPlusJSONResponse) VisitOrganizationStackDeleteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationStackDelete409ApplicationProblemPlusJSONResponse Problem
+
+func (response OrganizationStackDelete409ApplicationProblemPlusJSONResponse) VisitOrganizationStackDeleteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationStackDelete429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response OrganizationStackDelete429ApplicationProblemPlusJSONResponse) VisitOrganizationStackDeleteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	if response.Headers.XRateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Limit", *response.Headers.XRateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.XRateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Remaining", *response.Headers.XRateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.XRateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-RateLimit-Reset", *response.Headers.XRateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("X-RateLimit-Reset", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationStackDelete503ApplicationProblemPlusJSONResponse struct {
+	ApiDisabledApplicationProblemPlusJSONResponse
+}
+
+func (response OrganizationStackDelete503ApplicationProblemPlusJSONResponse) VisitOrganizationStackDeleteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OrganizationStackDeletedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response OrganizationStackDeletedefaultApplicationProblemPlusJSONResponse) VisitOrganizationStackDeleteResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -7257,6 +8155,9 @@ type StrictServerInterface interface {
 	// OrganizationBreakGlassSet Set the break-glass credential
 	// (PUT /organizations/{organization}/break-glass)
 	OrganizationBreakGlassSet(ctx context.Context, request OrganizationBreakGlassSetRequestObject) (OrganizationBreakGlassSetResponseObject, error)
+	// OrganizationContents List an organization's stacks and cloud integrations
+	// (GET /organizations/{organization}/contents)
+	OrganizationContents(ctx context.Context, request OrganizationContentsRequestObject) (OrganizationContentsResponseObject, error)
 	// OrganizationEntitlement Read an organization's entitlement
 	// (GET /organizations/{organization}/entitlement)
 	OrganizationEntitlement(ctx context.Context, request OrganizationEntitlementRequestObject) (OrganizationEntitlementResponseObject, error)
@@ -7272,6 +8173,12 @@ type StrictServerInterface interface {
 	// OrganizationLimitGrant Grant a limit value
 	// (PUT /organizations/{organization}/grants/limits/{limit})
 	OrganizationLimitGrant(ctx context.Context, request OrganizationLimitGrantRequestObject) (OrganizationLimitGrantResponseObject, error)
+	// OrganizationIntegrationDelete Delete a cloud integration of an organization
+	// (DELETE /organizations/{organization}/integrations/{kind}/{integration})
+	OrganizationIntegrationDelete(ctx context.Context, request OrganizationIntegrationDeleteRequestObject) (OrganizationIntegrationDeleteResponseObject, error)
+	// OrganizationStackDelete Delete a stack of an organization
+	// (DELETE /organizations/{organization}/stacks/{stack})
+	OrganizationStackDelete(ctx context.Context, request OrganizationStackDeleteRequestObject) (OrganizationStackDeleteResponseObject, error)
 	// OrganizationTierSet Set an organization's tier
 	// (PUT /organizations/{organization}/tier)
 	OrganizationTierSet(ctx context.Context, request OrganizationTierSetRequestObject) (OrganizationTierSetResponseObject, error)
@@ -7583,6 +8490,33 @@ func (sh *strictHandler) OrganizationBreakGlassSet(w http.ResponseWriter, r *htt
 	}
 }
 
+// OrganizationContents operation middleware
+func (sh *strictHandler) OrganizationContents(w http.ResponseWriter, r *http.Request, organization OrganizationSlug, params OrganizationContentsParams) {
+	var request OrganizationContentsRequestObject
+
+	request.Organization = organization
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.OrganizationContents(ctx, request.(OrganizationContentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OrganizationContents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OrganizationContentsResponseObject); ok {
+		if err := validResponse.VisitOrganizationContentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // OrganizationEntitlement operation middleware
 func (sh *strictHandler) OrganizationEntitlement(w http.ResponseWriter, r *http.Request, organization OrganizationSlug) {
 	var request OrganizationEntitlementRequestObject
@@ -7717,6 +8651,61 @@ func (sh *strictHandler) OrganizationLimitGrant(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(OrganizationLimitGrantResponseObject); ok {
 		if err := validResponse.VisitOrganizationLimitGrantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OrganizationIntegrationDelete operation middleware
+func (sh *strictHandler) OrganizationIntegrationDelete(w http.ResponseWriter, r *http.Request, organization OrganizationSlug, kind OrganizationIntegrationDeleteParamsKind, integration OrganizationIntegration) {
+	var request OrganizationIntegrationDeleteRequestObject
+
+	request.Organization = organization
+	request.Kind = kind
+	request.Integration = integration
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.OrganizationIntegrationDelete(ctx, request.(OrganizationIntegrationDeleteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OrganizationIntegrationDelete")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OrganizationIntegrationDeleteResponseObject); ok {
+		if err := validResponse.VisitOrganizationIntegrationDeleteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OrganizationStackDelete operation middleware
+func (sh *strictHandler) OrganizationStackDelete(w http.ResponseWriter, r *http.Request, organization OrganizationSlug, stack OrganizationStack) {
+	var request OrganizationStackDeleteRequestObject
+
+	request.Organization = organization
+	request.Stack = stack
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.OrganizationStackDelete(ctx, request.(OrganizationStackDeleteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OrganizationStackDelete")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OrganizationStackDeleteResponseObject); ok {
+		if err := validResponse.VisitOrganizationStackDeleteResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -8127,121 +9116,137 @@ func (sh *strictHandler) TierUpdate(w http.ResponseWriter, r *http.Request, tier
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
