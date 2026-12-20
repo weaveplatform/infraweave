@@ -223,19 +223,6 @@ func (f *gitlabCom) delete(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// deletes are the calls that deleted something.
-func (f *gitlabCom) deletes() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []string
-	for _, c := range f.calls {
-		if strings.HasPrefix(c, http.MethodDelete) {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
 // hostedHost is a run's host for the hosted form against server, with
 // env set and every docker call recorded by d.
 func hostedHost(t *testing.T, server *httptest.Server, d *docker, env map[string]string) hostedvcsproviders.Host {
@@ -371,8 +358,10 @@ func TestUnitHostedGitLabSweepsOnlyLabSubgroupsOfItsGroup(t *testing.T) {
 			t.Errorf("%s survived the sweep", gone)
 		}
 	}
-	for _, kept := range []string{labGroup + "/" + fresh, labGroup + "/kept-team", labGroup + "/kept-team/" + runGroup(now.Add(-48*time.Hour), "nested"),
-		"someone-else/" + runGroup(now.Add(-48*time.Hour), "outside"), labGroup + "/" + marked} {
+	for _, kept := range []string{
+		labGroup + "/" + fresh, labGroup + "/kept-team", labGroup + "/kept-team/" + runGroup(now.Add(-48*time.Hour), "nested"),
+		"someone-else/" + runGroup(now.Add(-48*time.Hour), "outside"), labGroup + "/" + marked,
+	} {
 		if !f.has(kept) {
 			t.Errorf("the sweep deleted %s", kept)
 		}
@@ -526,8 +515,10 @@ func TestUnitTheGitLabRootPlansNoUserOrTokenUnderAParentGroup(t *testing.T) {
 		local bool
 	}{{cty.NullVal(cty.String), true}, {cty.StringVal(labGroup), false}} {
 		for _, r := range [][2]string{
-			{"gitlab_user", "integration"}, {"gitlab_group_membership", "integration"},
-			{"gitlab_personal_access_token", "integration"}, {"time_offset", "token"},
+			{"gitlab_user", "integration"},
+			{"gitlab_group_membership", "integration"},
+			{"gitlab_personal_access_token", "integration"},
+			{"time_offset", "token"},
 		} {
 			n, found := count(tc.parent, r[0], r[1])
 			if !found || (n == 1) != tc.local || n > 1 {

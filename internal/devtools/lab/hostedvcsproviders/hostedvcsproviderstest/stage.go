@@ -28,7 +28,7 @@ type Stage struct {
 var _ hostedvcsproviders.Stage = (*Stage)(nil)
 
 func (s *Stage) stage(env map[string]string) *terraform.Stage {
-	base := []string{}
+	base := make([]string, 0, len(env))
 	for _, k := range slices.Sorted(maps.Keys(env)) {
 		base = append(base, k+"="+env[k])
 	}

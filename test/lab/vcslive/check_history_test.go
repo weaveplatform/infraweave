@@ -18,10 +18,18 @@ func TestUnitAProviderRecordShowsACheckPendingBeforeItsOutcome(t *testing.T) {
 		answer   any
 		want     bool
 	}{
-		{"github", NativeCheck{ID: "7", State: "success"},
-			map[string]any{"status": "completed", "started_at": "2026-12-20T10:00:00Z", "completed_at": "2026-12-20T10:01:00Z"}, true},
-		{"github", NativeCheck{ID: "7", State: "success"},
-			map[string]any{"status": "completed", "started_at": "2026-12-20T10:00:00Z", "completed_at": "2026-12-20T10:00:00Z"}, false},
+		{
+			"github",
+			NativeCheck{ID: "7", State: "success"},
+			map[string]any{"status": "completed", "started_at": "2026-12-20T10:00:00Z", "completed_at": "2026-12-20T10:01:00Z"},
+			true,
+		},
+		{
+			"github",
+			NativeCheck{ID: "7", State: "success"},
+			map[string]any{"status": "completed", "started_at": "2026-12-20T10:00:00Z", "completed_at": "2026-12-20T10:00:00Z"},
+			false,
+		},
 		{"github", NativeCheck{ID: "7", State: "in_progress"}, map[string]any{"status": "in_progress", "started_at": "2026-12-20T10:00:00Z"}, true},
 		{"gitlab", NativeCheck{ID: "9", State: "success", URL: runURL}, []map[string]any{
 			{"id": 9, "name": "infraweave/lab", "status": "success", "target_url": runURL},
@@ -38,10 +46,18 @@ func TestUnitAProviderRecordShowsACheckPendingBeforeItsOutcome(t *testing.T) {
 		{"azure-devops", NativeCheck{ID: "5", State: "succeeded", URL: runURL}, map[string]any{"value": []map[string]any{
 			{"id": 5, "state": "succeeded", "targetUrl": runURL, "context": map[string]string{"name": "infraweave/lab", "genre": "infraweave"}},
 		}}, false},
-		{"bitbucket-cloud", NativeCheck{ID: "infraweave/lab", State: "SUCCESSFUL"},
-			map[string]any{"state": "SUCCESSFUL", "created_on": "2026-12-20T10:00:00.1Z", "updated_on": "2026-12-20T10:00:30Z"}, true},
-		{"bitbucket-cloud", NativeCheck{ID: "infraweave/lab", State: "SUCCESSFUL"},
-			map[string]any{"state": "SUCCESSFUL", "created_on": "2026-12-20T10:00:30Z", "updated_on": "2026-12-20T10:00:30Z"}, false},
+		{
+			"bitbucket-cloud",
+			NativeCheck{ID: "infraweave/lab", State: "SUCCESSFUL"},
+			map[string]any{"state": "SUCCESSFUL", "created_on": "2026-12-20T10:00:00.1Z", "updated_on": "2026-12-20T10:00:30Z"},
+			true,
+		},
+		{
+			"bitbucket-cloud",
+			NativeCheck{ID: "infraweave/lab", State: "SUCCESSFUL"},
+			map[string]any{"state": "SUCCESSFUL", "created_on": "2026-12-20T10:00:30Z", "updated_on": "2026-12-20T10:00:30Z"},
+			false,
+		},
 	} {
 		r := chi.NewRouter()
 		r.Get("/*", func(w http.ResponseWriter, _ *http.Request) {

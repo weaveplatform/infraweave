@@ -72,12 +72,30 @@ func TestUnitEveryCapabilityProfileFileLoads(t *testing.T) {
 		t.Errorf("the embedded capability profile files differ from %s", root)
 	}
 	want := []string{
-		"aws/cloud-credential-federation", "aws/cross-cloud-workers", "aws/deployed-server-journeys", "aws/key-encryption-keys", "aws/object-storage-drivers", "aws/vcs-provider-integration",
-		"azure/cloud-credential-federation", "azure/cross-cloud-workers", "azure/deployed-server-journeys", "azure/key-encryption-keys", "azure/object-storage-drivers", "azure/vcs-provider-integration",
-		"gcp/cloud-credential-federation", "gcp/cross-cloud-workers", "gcp/deployed-server-journeys", "gcp/key-encryption-keys", "gcp/object-storage-drivers", "gcp/vcs-provider-integration",
-		"local-machine/deployed-server-journeys", "local-machine/go-acceptance-packages",
-		"local-machine/kubernetes-worker-execution", "local-machine/policy-workflows",
-		"local-machine/product-feature-acceptance", "local-machine/scim-protocol-compliance",
+		"aws/cloud-credential-federation",
+		"aws/cross-cloud-workers",
+		"aws/deployed-server-journeys",
+		"aws/key-encryption-keys",
+		"aws/object-storage-drivers",
+		"aws/vcs-provider-integration",
+		"azure/cloud-credential-federation",
+		"azure/cross-cloud-workers",
+		"azure/deployed-server-journeys",
+		"azure/key-encryption-keys",
+		"azure/object-storage-drivers",
+		"azure/vcs-provider-integration",
+		"gcp/cloud-credential-federation",
+		"gcp/cross-cloud-workers",
+		"gcp/deployed-server-journeys",
+		"gcp/key-encryption-keys",
+		"gcp/object-storage-drivers",
+		"gcp/vcs-provider-integration",
+		"local-machine/deployed-server-journeys",
+		"local-machine/go-acceptance-packages",
+		"local-machine/kubernetes-worker-execution",
+		"local-machine/policy-workflows",
+		"local-machine/product-feature-acceptance",
+		"local-machine/scim-protocol-compliance",
 		"local-machine/vcs-provider-integration",
 	}
 	if got := ids(embedded.Definitions()); !slices.Equal(got, want) {
@@ -106,8 +124,12 @@ func TestUnitEveryCapabilityProfileFileLoads(t *testing.T) {
 			want = capabilityprofile.TargetDeployed
 		}
 		if s.Target != want {
-			t.Errorf("%s: target %s; want %s: each hosting environment's deployed-server-journeys, cross-cloud-workers and cloud-credential-federation, and each cloud's vcs-provider-integration, alone run a deployed server",
-				s.ID(), s.Target, want)
+			t.Errorf(
+				"%s: target %s; want %s: each hosting environment's deployed-server-journeys, cross-cloud-workers and cloud-credential-federation, and each cloud's vcs-provider-integration, alone run a deployed server",
+				s.ID(),
+				s.Target,
+				want,
+			)
 		}
 		for _, r := range s.TerraformRoots {
 			if fi, err := fs.Stat(repofiles.FS(t, "."), r); err != nil || !fi.IsDir() {
@@ -173,7 +195,14 @@ func TestUnitEveryHostingEnvironmentHasACrossCloudWorkersFileOrIsLocalMachine(t 
 			}
 			continue
 		}
-		want := []string{h + "/cloud-credential-federation", h + "/cross-cloud-workers", h + "/deployed-server-journeys", h + "/key-encryption-keys", h + "/object-storage-drivers", h + "/vcs-provider-integration"}
+		want := []string{
+			h + "/cloud-credential-federation",
+			h + "/cross-cloud-workers",
+			h + "/deployed-server-journeys",
+			h + "/key-encryption-keys",
+			h + "/object-storage-drivers",
+			h + "/vcs-provider-integration",
+		}
 		if got := ids(in); !slices.Equal(got, want) || slices.ContainsFunc(in, func(d capabilityprofile.Definition) bool {
 			infrastructure := capabilityprofile.InfrastructureManagedCloudPlatform
 			if d.Name == "object-storage-drivers" || d.Name == "key-encryption-keys" {

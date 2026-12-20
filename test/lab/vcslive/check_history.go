@@ -1,3 +1,4 @@
+//nolint:tagliatelle // The providers' check APIs define their wire field names.
 package vcslive
 
 import (

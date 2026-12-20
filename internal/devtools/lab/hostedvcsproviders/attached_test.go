@@ -20,13 +20,14 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // cloudDeployment is the cloud run's manifest fixture, which a run
 // attached to its deployment reads.
 func cloudDeployment(t *testing.T) *deployment.Manifest {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "test", "lab", "deployment", "testdata", "manifest-cloud.json"))
+	raw, err := repofiles.Read(t, "test/lab/deployment/testdata/manifest-cloud.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,13 @@ func TestUnitAnAttachedDeploymentNeedsNoTunnelAndNoServices(t *testing.T) {
 	if len(r.profiles) != len(hostedvcsproviders.Phases) {
 		t.Fatalf("profiles %d; want one per phase", len(r.profiles))
 	}
-	m, err := deployment.Read(filepath.Join(r.o.Directory, acceptancerun.ManifestFile))
+	// Decoded, not Read: Windows reports no owner-only mode, which Read
+	// requires, and the phases run on Linux and macOS alone.
+	raw, err := repofiles.Read(t, filepath.Join(r.o.Directory, acceptancerun.ManifestFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := deployment.Decode(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +130,7 @@ func (r *run) recordSuffix(t *testing.T) string {
 	var rec struct {
 		Suffix string `json:"suffix"`
 	}
-	raw, err := os.ReadFile(filepath.Join(r.o.Directory, hostedvcsproviders.RecordFile))
+	raw, err := repofiles.Read(t, filepath.Join(r.o.Directory, hostedvcsproviders.RecordFile))
 	if err == nil {
 		err = json.Unmarshal(raw, &rec)
 	}
@@ -173,7 +180,11 @@ func TestUnitTheProviderRootIsDestroyedBeforeTheDeployment(t *testing.T) {
 	// nothing.
 	again := hostedvcsproviders.New(hostedvcsproviders.Settings{Provider: pv.Spec().Name, Deployment: r.p.Deployment}, r.o.Root, hostedvcsproviders.MustRegistry(pv))
 	again.Commands, again.Environ, again.Stage = r.cmds, r.p.Environ, r.stage
-	if c, err := again.Down(t.Context(), testinfrastructure.Run{Suite: r.o.Suite, Platform: capabilityprofile.InfrastructureHostedVCSProviders, Directory: r.o.Directory}); err != nil || !c.Passed {
+	if c, err := again.Down(
+		t.Context(),
+		testinfrastructure.Run{Suite: r.o.Suite, Platform: capabilityprofile.InfrastructureHostedVCSProviders, Directory: r.o.Directory},
+	); err != nil ||
+		!c.Passed {
 		t.Errorf("Down again = %+v, %v", c, err)
 	}
 }
