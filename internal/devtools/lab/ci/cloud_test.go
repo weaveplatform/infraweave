@@ -550,6 +550,48 @@ func TestUnitTheCloudWorkflowCallsThePublishingWorkflowsWithoutAVersion(t *testi
 	}
 }
 
+// The platform job chooses the publications it installs with
+// infraweave-lab, which refuses an older publication whose image's inputs
+// changed, before the run provisions anything, on a checkout that holds
+// the published commits; the download step only downloads the runs it
+// chose, so no shell picks a run.
+func TestUnitThePlatformJobChoosesItsPublicationsBeforeItProvisions(t *testing.T) {
+	platform := cloudWorkflowOf(t).Job("platform")
+	if platform == nil {
+		t.Fatal("no platform job")
+	}
+	steps := platform.Steps
+	index := func(match func(Step) bool) int { return slices.IndexFunc(steps, match) }
+	checkout := index(func(s Step) bool { return strings.HasPrefix(s.Uses, "actions/checkout@") })
+	build := index(func(s Step) bool {
+		return strings.Contains(s.Run, `go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab`)
+	})
+	choose := index(func(s Step) bool {
+		return s.ID == "publications" &&
+			strings.Contains(s.Run, `infraweave-lab" publications choose --commit "$GITHUB_SHA" --output "$GITHUB_OUTPUT"`) &&
+			s.Env["GH_TOKEN"] == "${{ github.token }}" && s.Env["GH_REPO"] == "${{ github.repository }}"
+	})
+	download := index(func(s Step) bool { return s.ID == "release" })
+	run := index(func(s Step) bool { return labRun.MatchString(s.Run) })
+	switch {
+	case checkout < 0 || steps[checkout].With["fetch-depth"] != "0":
+		t.Error("the platform job's checkout does not hold the whole history the choice diffs")
+	case choose < 0:
+		t.Fatal("the platform job does not choose its publications with infraweave-lab publications choose")
+	case build < 0 || build > choose:
+		t.Error("the platform job builds infraweave-lab after it chooses its publications")
+	case download < choose || run < download:
+		t.Errorf("the platform job chooses at step %d, downloads at step %d and runs at step %d", choose, download, run)
+	}
+	if download >= 0 {
+		d := steps[download]
+		if d.Env["WORKER_ARTIFACTS_RUN"] != "${{ steps.publications.outputs.worker-artifacts }}" ||
+			d.Env["SERVER_IMAGE_RUN"] != "${{ steps.publications.outputs.server-image }}" || strings.Contains(d.Run, "gh run list") {
+			t.Errorf("the download step picks its runs itself: %+v", d)
+		}
+	}
+}
+
 // Each capability profile of a cloud hosting environment's managed cloud
 // platform has its coverage uploaded after a passing run under the name
 // baseline merge records, cover-<hosting environment>-<name>; the

@@ -246,7 +246,11 @@ taggable resource carries `io.infraweave.lab.owner` and
   hold no credential; [Inputs](#inputs) gives the inputs file's keys.
 - **Published artifacts.** The worker artifacts and the server image from
   `worker-artifacts.yml` and `server-image.yml`'s run of the commit on
-  `main`, or the latest successful one; a coverage run deploys instead the
+  `main`. If the commit has no such run, the newest successful run is used,
+  but only when none of its image's inputs changed since that run's commit;
+  otherwise the run fails before it provisions
+  ([`publications choose`](infraweave-lab.md#infraweave-lab-publications-choose)).
+  A coverage run deploys instead the
   `-cover` images `cloud-hosting-environments.yml` publishes for the commit
   through the same two workflows.
 - **Dex.** One Dex serves every hosting environment: the runner's Dex

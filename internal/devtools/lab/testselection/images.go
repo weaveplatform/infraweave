@@ -14,6 +14,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/image"
 	"github.com/weaveplatform/infraweave/internal/devtools/image/runnerimage"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/graph"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/repo"
 )
 
@@ -151,6 +152,62 @@ func (s *selected) images() error {
 		}
 	}
 	return s.runnerMatrix()
+}
+
+// Rebuild is an image whose inputs a change touches: the bake target, the
+// reasons the test selection would give for selecting it and the changed
+// paths those reasons rest on, sorted.
+type Rebuild struct {
+	Target  string
+	Reasons []string
+	Paths   []string
+}
+
+// Rebuilt returns each image whose inputs changed from base to the
+// checked-out commit, in the test selection's order, by the rule images
+// selects them by: what decides an image's content is the same whether a
+// gate job is to build it or a build of base is to stand in for one of
+// HEAD. It reads no read map and applies no run-everything rule, which
+// decide tests rather than images. A base the checkout lacks, an import
+// graph that does not load and a bake file that does not list fail it,
+// since naming no image would pass a build whose inputs nobody compared.
+func (pl Selector) Rebuilt(ctx context.Context, base string) ([]Rebuild, error) {
+	r, err := repo.Open(ctx, pl.Git, pl.Dir)
+	if err != nil {
+		return nil, fmt.Errorf("rebuilt images: %w", err)
+	}
+	targets, err := image.Targets(r.Root)
+	if err != nil {
+		return nil, fmt.Errorf("rebuilt images: %w", err)
+	}
+	g, err := graph.Load(ctx, pl.Go, r.Root)
+	if err != nil {
+		return nil, fmt.Errorf("rebuilt images: %w", err)
+	}
+	changed, err := r.Changed(ctx, base, "HEAD")
+	if err != nil {
+		return nil, fmt.Errorf("rebuilt images: %w", err)
+	}
+	in := input{base: base, head: "HEAD", changed: changed.Paths, rootChanged: changed.Root, graph: g, root: r.Root, targets: targets}
+	in.versions = versionsCauses(ctx, r, &in)
+	s := &selected{
+		in: in, sel: &Selection{Images: Section{Entries: []Entry{}}, causes: map[string][]cause{}},
+		src: map[string][]string{}, own: map[string][]string{}, labPackages: map[string][]cause{},
+	}
+	s.changes()
+	if err := s.images(); err != nil {
+		return nil, fmt.Errorf("rebuilt images: %w", err)
+	}
+	var out []Rebuild
+	for _, e := range s.sel.Images.Entries {
+		var paths []string
+		for _, c := range s.sel.causes["image:"+e.Name] {
+			paths = append(paths, c.files...)
+		}
+		slices.Sort(paths)
+		out = append(out, Rebuild{Target: e.Name, Reasons: e.Reasons, Paths: slices.Compact(paths)})
+	}
+	return out, nil
 }
 
 // binaryCauses is a cause for a changed source of the main package in dir

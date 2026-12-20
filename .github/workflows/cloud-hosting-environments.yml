@@ -648,10 +648,13 @@ jobs:
         with:
           egress-policy: audit
 
+      # The whole history: choosing an older publication diffs its commit
+      # with this one.
       - name: Check Out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -736,33 +739,35 @@ jobs:
             core.exportVariable('ACTIONS_ID_TOKEN_REQUEST_URL', process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
             core.exportVariable('ACTIONS_ID_TOKEN_REQUEST_TOKEN', process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
 
+      # Built without FIPS: --fips scopes the FIPS 140-3 settings to the go
+      # test command, and the provisioning CLI authenticates provider
+      # releases with OpenPGP, whose key IDs require legacy SHA-1.
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
       # The commit's release pins: the worker artifacts and server image of
-      # its publishing workflows' run on main, or of the latest successful
-      # one when this commit has none.
+      # its publishing workflows' run on main, or of the newest successful
+      # one only when none of its image's inputs changed since that run's
+      # commit. Anything else fails here, before the run provisions.
+      - name: Choose the published worker artifacts and server image
+        id: publications
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          "$RUNNER_TEMP/bin/infraweave-lab" publications choose --commit "$GITHUB_SHA" --output "$GITHUB_OUTPUT"
+
       - name: Download the published worker artifacts and server image
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          REVISION: ${{ github.sha }}
+          WORKER_ARTIFACTS_RUN: ${{ steps.publications.outputs.worker-artifacts }}
+          SERVER_IMAGE_RUN: ${{ steps.publications.outputs.server-image }}
         run: |
           set -euo pipefail
           release="$RUNNER_TEMP/release"
-          for published in worker-artifacts:worker-artifacts.yml server-image:server-image.yml; do
-            artifact="${published%%:*}"
-            workflow="${published#*:}"
-            run=""
-            for commit in "$REVISION" ""; do
-              run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" --branch main --status success \
-                ${commit:+--commit "$commit"} --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-              [ -n "$run" ] && break
-            done
-            if [ -z "$run" ]; then
-              echo "::error::no successful $workflow run on main publishes $artifact"
-              exit 1
-            fi
-            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$artifact" --dir "$release/$artifact"
-            echo "$artifact: run $run"
-          done
+          gh run download "$WORKER_ARTIFACTS_RUN" --repo "$GITHUB_REPOSITORY" --name worker-artifacts --dir "$release/worker-artifacts"
+          gh run download "$SERVER_IMAGE_RUN" --repo "$GITHUB_REPOSITORY" --name server-image --dir "$release/server-image"
           image=$(jq -er 'select(.kind == "server-image") | .image' "$release/server-image/server-image.json")
           echo "artifacts=$release/worker-artifacts/worker-artifacts.json" >> "$GITHUB_OUTPUT"
           echo "server_image=$image" >> "$GITHUB_OUTPUT"
@@ -801,12 +806,6 @@ jobs:
               echo "--cloud-inputs=$cloud=$inputs/$cloud.json" >> "$inputs/arguments"
             fi
           done
-
-      # Built without FIPS: --fips scopes the FIPS 140-3 settings to the go
-      # test command, and the provisioning CLI authenticates provider
-      # releases with OpenPGP, whose key IDs require legacy SHA-1.
-      - name: Build infraweave-lab
-        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
       # The App variables hold this hosting environment's App alone: each is
       # one term per cloud, so an unset secret is empty, which preflight

@@ -548,6 +548,7 @@ absence again.
 | [`gocache unpack`](#infraweave-lab-gocache-unpack) | writes archived entries into a Go cache | no | no | no |
 | [`gocache wait`](#infraweave-lab-gocache-wait) | waits, within a bound, for `main`'s publish run of a commit to save its go caches | no | no | the GitHub API, for the publish run |
 | [`issue`](#infraweave-lab-issue) | opens or comments on the issue that tracks a scheduled job's failures | no | no | `gh`, for the issue |
+| [`publications choose`](#infraweave-lab-publications-choose) | chooses the published worker artifacts and server image a cloud run installs, refusing an older publication whose image's inputs changed since | no | no | the GitHub API, for the publishing runs |
 
 Every command exits 0 when it succeeds and 1 when it fails, after printing
 `infraweave-lab: <error>` to standard error; an unknown command, a missing
@@ -2685,6 +2686,50 @@ reports each and exits non-zero.
 infraweave-lab status --directory "$RUNNER_TEMP/aws" --hosting-environment aws --commit "$GITHUB_SHA"
 ```
 
+### `infraweave-lab publications`
+
+Chooses the runs of `worker-artifacts.yml` and `server-image.yml` on
+`main` whose worker artifacts and server image a cloud run installs, its
+release pins. `cloud-hosting-environments.yml`'s platform job runs
+[`publications choose`](#infraweave-lab-publications-choose) before it
+provisions anything.
+
+#### `infraweave-lab publications choose`
+
+`publications choose --commit <commit under test> --output <file>` takes,
+for each publishing workflow, the successful run on `main` that published
+`--commit`. When `--commit` has none, it takes the workflow's newest
+successful run on `main` only when none of its image's inputs changed
+from that run's head commit to `--commit`. The inputs follow the rule the
+test selection uses to select the gate's `worker-artifacts` and
+`server-image` jobs (`testselection.Selector.Rebuilt`): the image's
+Dockerfile, `cmd/infraweave` and every package it links, the bake file
+and `infraweave-image`, and for the worker artifacts the worker chart and
+the runner image lock. A worker chart from an older commit can refuse the
+values that a newer worker pool deployment sets, so its values schema
+counts as an input.
+
+When an input changed, the command fails and installs nothing. The error
+names the run, its commit, the first ten changed paths, `--commit` and the
+dispatch that publishes it, such as
+`gh workflow run worker-artifacts.yml --ref main`. It also fails when a
+workflow has no successful run on `main`, and when the checkout lacks the
+run's commit, which `fetch-depth: 0` prevents. Each publication is checked
+even when another one is refused. On success it appends
+`worker-artifacts=<run>` and `server-image=<run>` to `--output` and
+prints a line for each publication: its run, its commit and why it is
+used. It reads the runs with `GH_TOKEN` (a token with `actions: read`),
+`GH_REPO` and `GITHUB_API_URL`.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--commit` | `publications.commit` | Commit under test, whose publications to choose. | a full 40-hex commit hash. | none; the command refuses to run without it. | always; in CI, the commit the cloud run checked out. |
+| `--output` | `publications.output` | File to append each artifact's run to, one artifact=run line each. | a file path; choose creates it when missing. | none; the command refuses to run without it. | always; in CI, `$GITHUB_OUTPUT`, so the download step reads the runs. |
+
+```sh
+infraweave-lab publications choose --commit "$GITHUB_SHA" --output "$GITHUB_OUTPUT"
+```
+
 ### Commands that do not exist
 
 | Command | Why |
@@ -2830,6 +2875,8 @@ and default.
 | `reap.terraform` | `--terraform` | `INFRAWEAVE_LAB_REAP_TERRAFORM` | `reap` |
 | `reap.bound` | `--bound` | `INFRAWEAVE_LAB_REAP_BOUND` | `reap` |
 | `reap.dry-run` | `--dry-run` | `INFRAWEAVE_LAB_REAP_DRY_RUN` | `reap` |
+| `publications.commit` | `--commit` | `INFRAWEAVE_LAB_PUBLICATIONS_COMMIT` | `publications choose` |
+| `publications.output` | `--output` | `INFRAWEAVE_LAB_PUBLICATIONS_OUTPUT` | `publications choose` |
 
 A file that keeps a local deployment's settings:
 
