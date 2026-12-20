@@ -471,8 +471,8 @@
         "tierFeatures": "none"
       },
       "infraweave": {
-        "feature": "`terraform-provider-registry`",
-        "lowestTier": "Business",
+        "feature": "`gpg-keys`",
+        "lowestTier": "Free",
         "phase": "P17b",
         "state": "missing"
       }
@@ -550,7 +550,7 @@
       },
       "infraweave": {
         "feature": "`modules`, `module-sharing`",
-        "lowestTier": "Starter",
+        "lowestTier": "Free",
         "phase": "P17",
         "state": "missing"
       }
@@ -966,8 +966,8 @@
         "tierFeatures": "`TERRAFORM_PROVIDER_VERSIONS`"
       },
       "infraweave": {
-        "feature": "`terraform-provider-registry`",
-        "lowestTier": "Business",
+        "feature": "`terraform-providers`, `terraform-provider-registry`",
+        "lowestTier": "Free",
         "phase": "P17b",
         "state": "missing"
       }
@@ -1588,7 +1588,7 @@
       },
       "infraweave": {
         "feature": "`modules`",
-        "lowestTier": "Starter",
+        "lowestTier": "Free",
         "apiPhase": "P17",
         "providerPhase": "P24",
         "state": "missing"
@@ -2144,8 +2144,8 @@
         "rootFields": "5"
       },
       "infraweave": {
-        "feature": "`terraform-provider-registry`",
-        "lowestTier": "Business",
+        "feature": "`terraform-providers`",
+        "lowestTier": "Free",
         "apiPhase": "P17b",
         "providerPhase": "P24",
         "state": "missing"
@@ -2200,7 +2200,7 @@
       },
       "infraweave": {
         "feature": "`modules`",
-        "lowestTier": "Starter",
+        "lowestTier": "Free",
         "apiPhase": "P17",
         "providerPhase": "P24",
         "state": "missing"
@@ -2776,7 +2776,7 @@
       },
       "infraweave": {
         "feature": "`modules`",
-        "lowestTier": "Starter",
+        "lowestTier": "Free",
         "apiPhase": "P17",
         "providerPhase": "P24",
         "state": "missing"
@@ -2794,7 +2794,7 @@
       },
       "infraweave": {
         "feature": "`modules`",
-        "lowestTier": "Starter",
+        "lowestTier": "Free",
         "apiPhase": "P17",
         "providerPhase": "P24",
         "state": "missing"

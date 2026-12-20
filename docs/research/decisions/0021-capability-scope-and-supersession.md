@@ -263,6 +263,11 @@ rules:
 | Not stated | Every seeded tier: infraweave does not invent a gate. C261 corrects the placement |
 | A finer gate inside a row | The finer feature at its own plan, the rest of the row at the row's plan |
 
+An observation of a live account outranks the Plan column: `modules`,
+`gpg-keys` and `terraform-providers` are seeded at Free, because a Free
+account used all three on 2026-12-19 and was refused only the creation of a
+provider version.
+
 Enterprise holds every feature and no limit, including features a release
 adds later, and the operator cannot edit or delete it, because it is what
 every organization has while billing is off. Enterprise+ is not seeded: it differs from Enterprise only in

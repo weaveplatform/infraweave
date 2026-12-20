@@ -628,7 +628,7 @@
       "id": "C33",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "What is a `PARSE` run: what creates it, which states it passes, and does it take the stack lock? Settled by infraweave's implementation (`internal/kernel/run.go`, `internal/runs/internal/core/machine/doc.go`, `docs/research/decisions/0008-run-execution-and-worker-protocol.md`), as infraweave's rule with Spacelift parity unverified: `PARSE` is served in the RunType enum but no run of that type is ever created, so it has no transitions and takes no lock",
+      "question": "What is a `PARSE` run: what creates it, which states it passes, and does it take the stack lock? Resolved in part by driving a live account on 2026-12-19: a module created with `runnerImage` set gets a `PARSE` run on `versionCreate`, which `Version.metadataParsingRun` names. Its title is the commit's message, `triggeredBy` the caller and `command` null, and its history is `QUEUED`, `READY`, `PREPARING`, `PERFORMING`, `FINISHED`. `Version.metadata` is null and the version `PENDING` until it finishes; with no test case the version is then `ACTIVE`. `searchRuns` lists the run with `isModule` true. A module with no `runnerImage` is parsed at once, with no `PARSE` run. Decision 0008 does the same. A module with symbolic links, a `PARSE` run that fails, and a `PARSE` run on a version with test cases were not observed",
       "howToCapture": "Ask Spacelift; look for the type in a trial account's run history",
       "blocks": "the `RunType` state machine",
       "reports": [
@@ -652,7 +652,7 @@
       "id": "C35",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "Do `TESTING` runs take the module's lock? Settled by infraweave's implementation (`docs/research/decisions/0008-run-execution-and-worker-protocol.md`), as infraweave's rule with Spacelift parity unverified: Test runs never take the run lock. Only TRACKED, TASK and DESTROY runs are blocking",
+      "question": "Do `TESTING` runs take the module's lock? Settled by infraweave's implementation (`docs/research/decisions/0008-run-execution-and-worker-protocol.md`), as infraweave's rule with Spacelift parity unverified: Test runs never take the run lock. Only TRACKED, TASK and DESTROY runs are blocking. Observed on a live account on 2026-12-19: two test runs of one version were in progress at once, one failing in `PLANNING` while the other was `PREPARING`",
       "howToCapture": "Push two commits to a module quickly and watch the test runs",
       "blocks": "module test concurrency",
       "reports": [
@@ -780,7 +780,7 @@
       "id": "C45",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "How is a negative (`negative: true`, `Run.expectFailure`) module test case judged, and which final state does it reach when it fails as expected? Must its destroy still succeed? Settled by infraweave's design (`docs/research/decisions/0014-module-and-provider-registry.md`), as infraweave's rule with Spacelift parity unverified: A negative test case passes when its TESTING run ends FAILED in planning or applying and its destroy phase succeeds. Decision 0014 states this as infraweave's own rule; P17 is not implemented yet",
+      "question": "How is a negative (`negative: true`, `Run.expectFailure`) module test case judged, and which final state does it reach when it fails as expected? Must its destroy still succeed? Resolved by driving a live account on 2026-12-19: a negative case whose run failed in `INITIALIZING` ended `FAILED` with no destroy and counted as passed; one whose apply failed went on through `DESTROYING` (history note \"Applying failed, but cleaning up created resources if any\"), ended `FAILED` and counted as passed, so the version became `ACTIVE`; one whose run reached `FINISHED` failed the version; and a canceled negative case failed the version. A case that created no resource passed. Decision 0014 does the same",
       "howToCapture": "Run a module with a negative test case",
       "blocks": "success criteria for `TESTING` runs",
       "reports": [
@@ -908,7 +908,7 @@
       "id": "C55",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "What does `queued_runs` count on each trigger policy `stacks[]` entry, and is it present on module-version events? A sampled input carries it as an integer on every `stacks[]` entry, 0 for each stack with no queued run (report 32); module-version events are unread",
+      "question": "What does `queued_runs` count on each trigger policy `stacks[]` entry, and is it present on module-version events? A sampled input carries it as an integer on every `stacks[]` entry, 0 for each stack with no queued run (report 32); module-version events are unread. An attempt on a live account on 2026-12-19 was inconclusive: a trigger policy attached to a module left no evaluation record and no sample when versions became `ACTIVE`, and one attached to a stack as a control left none after a tracked run finished, so module-version events remain unread",
       "howToCapture": "Sample a trigger policy",
       "blocks": "Run inputs retain the observed queued_runs field in P13; the unread module-version event shape blocks P17 registry-trigger implementation",
       "reports": [
@@ -1808,18 +1808,19 @@
       "id": "C129",
       "kind": "capture",
       "area": "Module and provider registry (report 15)",
-      "question": "Does the stale-run cleanup documented for self-hosted v7.0.0 (proposed and module test runs left in `READY` cancelled after two days) also apply on SaaS?",
+      "question": "Does the stale-run cleanup documented for self-hosted v7.0.0 (proposed and module test runs left in `READY` cancelled after two days) also apply on SaaS? Answered by Spacelift's documentation of a run, \"Automatic termination\", read on 2026-12-19: a run no worker picks up is canceled, \"proposed and test runs after two days, tracked runs, tasks and destroy runs after seven days\", and the page names no deployment type. The two days were not timed on a live account; a canceled test run was observed to fail its version",
       "howToCapture": "Ask Spacelift; watch the SaaS changelog",
       "blocks": "queue housekeeping",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C130",
       "kind": "capture",
       "area": "Module and provider registry (report 15)",
-      "question": "Does `versionTrigger` on a `FAILED` version move it back to `PENDING` before retesting? Answered by Accepted decision [0014](../research/decisions/0014-module-and-provider-registry.md): Decision 0014 has versionTrigger move a FAILED version back to PENDING before retesting, marked as infraweave's choice. The registry is not implemented yet",
+      "question": "Does `versionTrigger` on a `FAILED` version move it back to `PENDING` before retesting? Resolved by driving a live account on 2026-12-19: no. `versionTrigger` on a `FAILED` version returns a new version record (a new ID, the same number, `PENDING`, `triggeredBy` the caller, new test runs) and the old record stays `FAILED`; on an `ACTIVE` version it answers \"not found\"; while another record of the number is `PENDING` it answers \"couldn't trigger version: version already exists for this stack/module\"; on a disabled module it answers \"couldn't trigger version: can not trigger version on a disabled module\". Decision 0014 does the same",
       "howToCapture": "Trigger a failed version and poll `state`",
       "blocks": "the version state machine",
       "reports": [
@@ -1843,7 +1844,7 @@
       "id": "C132",
       "kind": "capture",
       "area": "Module and provider registry (report 15)",
-      "question": "Can consumers pinned to a yanked version still download it? Answered by Accepted decision [0014](../research/decisions/0014-module-and-provider-registry.md): Yanked versions are neither listed nor downloadable, even by an exact pin. Decision 0014 records this as a departure until the capture shows what Spacelift does",
+      "question": "Can consumers pinned to a yanked version still download it? Resolved by a run on a live account on 2026-12-19: `terraform init` with an exact pin of a yanked version fails (\"Unresolvable module version constraint\"), because the protocol's list leaves yanked versions out, while the download endpoint still answers a yanked version 204 with `X-Terraform-Get`. Decision 0014 does the same",
       "howToCapture": "Yank a version and run `terraform init` against it",
       "blocks": "registry download rules",
       "reports": [
@@ -1855,7 +1856,7 @@
       "id": "C133",
       "kind": "capture",
       "area": "Module and provider registry (report 15)",
-      "question": "Is each gap in a module's protocol version list (for example `2.11.0` of `spacelift-workerpool-on-ec2`) a `FAILED` version or a yanked one? Answered by Accepted decision [0014](../research/decisions/0014-module-and-provider-registry.md): infraweave's protocol omits both FAILED and yanked versions (and PENDING ones), so which of the two causes Spacelift's gaps no longer matters",
+      "question": "Is each gap in a module's protocol version list (for example `2.11.0` of `spacelift-workerpool-on-ec2`) a `FAILED` version or a yanked one? Resolved by a run on a live account on 2026-12-19: the list leaves out yanked versions and every `FAILED` record, and since no ordering rule applies a gap may also be a number never released or one deleted",
       "howToCapture": "Read `versions(includeFailed: true)` on an account that can see the module, or yank a demo version and recapture",
       "blocks": "which states the protocol omits",
       "reports": [
@@ -4170,7 +4171,7 @@
       "id": "C293",
       "kind": "capture",
       "area": "Console survey (report 32)",
-      "question": "Does a tag push create a module version when `.spacelift/config.yml` sets no `module_version`, and which wins when both name a version?",
+      "question": "Does a tag push create a module version when `.spacelift/config.yml` sets no `module_version`, and which wins when both name a version? Observed on a live account on 2026-12-19, with no push policy attached: a tag `v0.6.0` on a commit whose file names no `module_version` created no version, and the module's `repositoryTags` listed the tag. A push policy attached to a module on the same day (`track`, `module_version`, `sample`) left no evaluation record and no sample over several pushes, and so did one attached to a stack as a control, so that attempt was inconclusive. A tag on a commit whose file names a number, and a tag or a push under a push policy that sets `module_version`, are unobserved",
       "howToCapture": "Push a tag on a module repository with and without `module_version` in the config file, and read the versions list",
       "blocks": "P17's version sources and decision 0014's version events",
       "reports": [

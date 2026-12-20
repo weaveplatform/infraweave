@@ -2897,22 +2897,27 @@ confirmation
    domain's contribution. `login.v1` (`/terraform-login`,
    `POST /terraform/token`) in `access`. Tests:
    `TestUnitVersionNumberRules`, `TestUnitVersionSegmentParse`. Records
-   DV-052, DV-054, DV-055. The runner merges the in-run token, live from
+   DV-052 and DV-054. The runner merges the in-run token, live from
    `INITIALIZING`, into the run's `~/.terraformrc` and sets
    `TG_TF_REGISTRY_TOKEN` to it on every run, so `tfr://` sources resolve
    ([20 section 6.4](../research/reference/20-vendors.md#64-state-workspaces-and-caching)).
-5. Versions from the tracked branch: a push whose `.spacelift/config.yml`
-   changes `module_version` creates that version; a push that leaves it
-   unchanged creates none and records no failed version; `versionCreate`
-   without a number takes it from the file at the branch head; a number
-   in use is refused under decision 0014's no-reuse rule, naming the
-   version and commit. Test cases as `TESTING` runs created through
+5. Versions from the tracked branch: a push creates the version that
+   `module_version` in the commit's `.infraweave/config.yml` names, or
+   `0.1.0` when the file names none, whenever no `PENDING` or `ACTIVE`
+   version holds that number, and creates nothing and reports nothing when
+   one does; a push that changes only files outside the module's project
+   root creates none; a tag push on a commit whose file names no number
+   creates none (C293 for the rest); `versionCreate` without a number
+   takes it the same way from the file at the branch head; a number that a
+   `PENDING` or `ACTIVE` version holds is refused, naming the number and
+   the request's commit, and no other ordering rule applies. Test cases as `TESTING` runs created through
    `runsapi`. A run belongs to a stack or a module, so `runs` holds
    `module_id` beside an optional `stack_id`, exactly one set, and
    `runsapi.CreateRequest` names the module. The runs carry the module's
    configuration elements, since `runs` cannot read `registry`: `QUEUED`, `INITIALIZING`, `PLANNING`, `APPLYING`,
-   `DESTROYING`, `FINISHED`, with no confirmation and no plan policy;
-   negative cases included. A test case runs the module's code through
+   `DESTROYING`, `FINISHED`, with no confirmation; the module's plan,
+   approval and initialization policies are evaluated on them, and a plan
+   policy's warning does not hold one; negative cases included. A test case runs the module's code through
    plan, apply and destroy, as Spacelift's do; the tools' own `test -json`
    stream, `test_run` statuses and a closing `test_summary`, is recorded
    in `test/fixtures/vendor-documents/{terraform,opentofu}/test.jsonl`
@@ -2922,8 +2927,9 @@ confirmation
    `ACTIVE` evaluates the module's trigger policies; P18 adds the
    notification kind that reads the event.
 6. Features: `registry/protocol.feature`, `registry/modules.feature`
-   (`@vcs`, `@terraform`, `@tofu`): a bump creates a version and runs its
-   test case, a push without one creates none, a reused number is refused.
+   (`@vcs`, `@terraform`, `@tofu`): a push creates the version its file
+   names and runs its test case, a push whose number is held creates none,
+   and a number that a `PENDING` or `ACTIVE` version holds is refused.
 
 **Exit criteria**
 - Modules meets decision 0016's evidence rule; `terraform init` and
@@ -2931,8 +2937,14 @@ confirmation
 - A module shared with another account of the organization resolves there,
   a share to an account of another organization answers
   `422 validation-failed`, and a revoked share stops new downloads.
-- Captures C129 to C134 and C293 replay once recorded; C277, the
-  wizard's steps, is settled.
+- Captures C130, C132 and C133 are answered by observation of live
+  Spacelift, C33 by observation for a module that names a runner image,
+  C129 by Spacelift's documentation, and C277, the wizard's steps, is
+  settled. C131 (`versionPush`), C134 (a US account's host), C293 (a tag on
+  a commit whose file names a number, and a push policy on a module) and
+  C55 (`queued_runs` on module-version events) are open observations of
+  live Spacelift: each is recorded, or accepted by the maintainer as
+  unobtainable, before the work it gates merges.
 - `make gate` passes at 95% in total and 90% per package.
 
 C55's module-version `queued_runs` capture is a P17 trigger-input gate;
@@ -2961,12 +2973,14 @@ section 8), so the version flow is proven through `pkg/sdk` and
    Operations: `terraformProviders`, `terraformProvider`,
    `terraformProviderCreate`, `terraformProviderUpdate`,
    `terraformProviderDelete`, `terraformProviderSetVisibility`,
-   `providers`, `providersInSpace`. Gated by
-   `terraform-provider-registry`. Records DV-053.
+   `providers`, `providersInSpace` (the VCS providers usable in the account
+   or a space). They belong to the feature `terraform-providers`, at Free.
+   Records DV-053.
 2. Versions with decision 0014's state machine and checksums:
-   `terraformProviderVersion`, `terraformProviderVersionCreate` (presigned
-   `SHA256SUMS` and `SHA256SUMS.sig` uploads bound to their declared
-   checksums), `terraformProviderVersionRegisterPlatformV2` (idempotent per
+   `terraformProviderVersion`, `terraformProviderVersionCreate` (gated by
+   `terraform-provider-registry` before any lookup or validation; presigned
+   `SHA256SUMS` and `SHA256SUMS.sig` uploads bound to their declared sizes
+   and checksums, DV-147), `terraformProviderVersionRegisterPlatformV2` (idempotent per
    OS and architecture), `terraformProviderVersionPublish` (`409
    invalid-state` while a file is missing or mismatched),
    `terraformProviderVersionRevoke`, `terraformProviderVersionDelete`,
@@ -2977,8 +2991,11 @@ section 8), so the version flow is proven through `pkg/sdk` and
    `TestUnitProviderVersionTransitions`, `TestUnitDocsClassification`.
 3. GPG keys, account-wide with no space, managed by account admins only:
    `gpgKeys`, `gpgKeyCreate` (an armoured private key answers `422
-   validation-failed`; a key already registered answers `409
-   already-exists`), `gpgKeyUpdate` (description only), `gpgKeyRevoke`.
+   validation-failed`, DV-146; a key already registered, revoked or not,
+   and a name in use answer `409 already-exists`), `gpgKeyUpdate`
+   (replaces the description, clearing it when none is given),
+   `gpgKeyRevoke` (refused for a revoked key); a key is never deleted, and
+   the GPG key operations belong to the feature `gpg-keys`, at Free.
    Test: `TestUnitGPGKeyRejectsPrivateKey`.
 4. Provider protocol in `internal/registry/internal/adapters/protocol`:
    `providers.v1` in the discovery document,
@@ -2999,7 +3016,10 @@ section 8), so the version flow is proven through `pkg/sdk` and
   and a `@case:failure` scenario.
 - `terraform init` and `tofu init` install a published provider and refuse
   a revoked version.
-- Captures C135 to C138 replay once recorded.
+- Captures C135 to C138 are open observations of live Spacelift, none of
+  them obtainable on a tier that cannot create a provider version: each is
+  recorded, or accepted by the maintainer as unobtainable, before the work
+  it gates merges.
 - `make gate` passes at 95% in total and 90% per package.
 
 ## P18: Notifications, webhooks, Slack and event streams
