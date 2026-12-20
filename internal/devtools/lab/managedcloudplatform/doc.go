@@ -278,7 +278,8 @@
 // pool cloud's inputs, then its credentials, then its vCPU quota against
 // the bounds and its cluster, absent in create mode and ready in
 // existing mode; the run state store; the DNS zone of the hosting cloud's
-// inputs; and every prerequisite outside the clouds the selected
+// inputs, delegated when every PublicNameServers resolver, a public
+// DNS-over-HTTPS API, answers name servers for it; and every prerequisite outside the clouds the selected
 // capability profiles require. A provider that cannot answer is a
 // problem, never a pass. Preflight writes the review, redacted, as
 // review.json, prints each problem and fails with ErrPreflight.
@@ -398,7 +399,7 @@
 // # Dependencies
 //
 // internal/devtools/lab's localdockerservices for the services root,
-// tunnel for the quick tunnel, pki for the run's CA, command for the
+// tunnel for the quick tunnel and the public DNS-over-HTTPS resolvers, pki for the run's CA, command for the
 // runner of Terraform and Docker, evidence for private files and
 // redaction, deployedserver for the run's Dex client and user and the
 // server's callback, password for the in-process hashes, onboard for

@@ -21,6 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"
@@ -85,6 +86,50 @@ type Settings struct {
 // Resolver resolves the name servers of the hosting environment's DNS zone.
 type Resolver interface {
 	LookupNS(ctx context.Context, name string) ([]*net.NS, error)
+}
+
+// NoNameServerError is a resolver's answer that exists and holds no name
+// server: a zone that is not delegated.
+type NoNameServerError struct {
+	Resolver, Status string
+}
+
+func (e *NoNameServerError) Error() string { return e.Resolver + " answered " + e.Status }
+
+// PublicNameServers is the Resolver preflight asks by default: public
+// DNS-over-HTTPS APIs, never the runner's own resolver, whose proxy may
+// not forward an NS query. A zone resolves only when every resolver
+// answers name servers for it, so one resolver's view does not decide.
+type PublicNameServers struct {
+	// Resolvers are asked in order; nil is tunnel.PublicDoH.
+	Resolvers []tunnel.DoH
+}
+
+// LookupNS returns the name servers of every resolver's answer for name.
+// It fails at the first resolver that cannot be asked or answers another
+// status, naming it and the status,, and with a NoNameServerError at
+// one that answers NOERROR with no name server.
+func (r PublicNameServers) LookupNS(ctx context.Context, name string) ([]*net.NS, error) {
+	resolvers := r.Resolvers
+	if resolvers == nil {
+		resolvers = tunnel.PublicDoH()
+	}
+	var out []*net.NS
+	for _, d := range resolvers {
+		servers, status, err := d.NameServers(ctx, name)
+		switch {
+		case err != nil:
+			return nil, err //nolint:wrapcheck // the resolver names itself
+		case len(servers) == 0 && strings.HasPrefix(status, "NOERROR"):
+			return nil, &NoNameServerError{Resolver: d.Label, Status: status}
+		case len(servers) == 0:
+			return nil, fmt.Errorf("%s answered %s", d.Label, status) //nolint:err113 // the answer's status is the error
+		}
+		for _, s := range servers {
+			out = append(out, &net.NS{Host: s})
+		}
+	}
+	return out, nil
 }
 
 // StateProbe proves the run state store accepts the run: it writes, reads
@@ -555,16 +600,19 @@ func (p *Platform) zone(ctx context.Context, r testinfrastructure.Run, read map[
 		rv.Zone = err.Error()
 		return
 	}
-	resolver := p.Resolver
-	if resolver == nil {
-		resolver = net.DefaultResolver
+	var resolver Resolver = PublicNameServers{}
+	if p.Resolver != nil {
+		resolver = p.Resolver
 	}
 	ns, err := resolver.LookupNS(ctx, zone)
+	var none *NoNameServerError
 	switch {
+	case errors.As(err, &none):
+		rv.Zone = "the DNS zone " + zone + " has no name server: " + none.Error()
 	case err != nil:
-		rv.Zone = "the DNS zone does not resolve: " + err.Error()
+		rv.Zone = "the DNS zone " + zone + " does not resolve: " + err.Error()
 	case len(ns) == 0:
-		rv.Zone = "the DNS zone has no name server"
+		rv.Zone = "the DNS zone " + zone + " has no name server"
 	default:
 		rv.Zone = OK
 	}

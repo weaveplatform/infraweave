@@ -421,7 +421,7 @@ func TestUnitPreflightReportsEveryProblemAtOnce(t *testing.T) {
 	rv := l.review(t)
 	for _, want := range []string{
 		"tools: Terraform 1.0.0 is on PATH", "release: ", "--server-image", "gcp: the vCPU quota headroom is 0",
-		"zone: the DNS zone does not resolve", "run state: the run state store refused", "github-app: the App is not installed",
+		"zone: the DNS zone " + labZone + " does not resolve", "run state: the run state store refused", "github-app: the App is not installed",
 	} {
 		if !mentions(rv, want) {
 			t.Errorf("the review does not mention %q: %q", want, rv.Lines())
@@ -563,11 +563,11 @@ func TestUnitPreflightRefusesInputsForACloudOutsideTheEnvironment(t *testing.T) 
 func TestUnitPreflightRequiresTheLabZoneToResolve(t *testing.T) {
 	l := newLab(t)
 	l.resolver.ns = nil
-	if rv := l.review(t); rv.Passed || rv.Zone != "the DNS zone has no name server" {
+	if rv := l.review(t); rv.Passed || rv.Zone != "the DNS zone "+labZone+" has no name server" {
 		t.Errorf("a zone without name servers = %q", rv.Zone)
 	}
 	l.resolver.err = errors.New("no such host")
-	if rv := l.review(t); rv.Passed || !strings.HasPrefix(rv.Zone, "the DNS zone does not resolve") {
+	if rv := l.review(t); rv.Passed || !strings.HasPrefix(rv.Zone, "the DNS zone "+labZone+" does not resolve") {
 		t.Errorf("an unresolved zone = %q", rv.Zone)
 	}
 	l = newLab(t)
@@ -691,7 +691,7 @@ func TestUnitPreflightReportsEveryBoundProblemBesideTheOthers(t *testing.T) {
 		"bounds: poolCapacity: azure's pools request a capacity of 6; the bound allows at most 4",
 		"bounds: vcpus: azure's cluster declares 24 vCPUs; the bound allows at most 16",
 		"bounds: ttlMinutes: the job's timeout is 270 minutes",
-		"zone: the DNS zone does not resolve",
+		"zone: the DNS zone " + labZone + " does not resolve",
 	} {
 		if !mentions(rv, want) {
 			t.Errorf("the review does not mention %q: %q", want, rv.Lines())
