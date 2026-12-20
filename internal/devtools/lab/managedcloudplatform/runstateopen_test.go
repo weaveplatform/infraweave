@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -30,7 +31,7 @@ func openedWith(t *testing.T) (*Platform, *fake.Provider, *[]string) {
 	dir := t.TempDir()
 	p.runStateOpener = func(ctx context.Context, _, _, _ string, environ []string) (runstate.Store, error) {
 		opened = environ
-		return runstate.Open(ctx, "file://"+dir, "", "", nil) //nolint:wrapcheck // the test's own store
+		return runstate.Open(ctx, fileURI(dir), "", "", nil) //nolint:wrapcheck // the test's own store
 	}
 	return p, pr, &opened
 }
@@ -66,4 +67,15 @@ func TestUnitRunStateStoreIsNotOpenedOnACredentialItCouldNotRenew(t *testing.T) 
 	if *opened != nil {
 		t.Error("the store was opened after a failed renewal")
 	}
+}
+
+// fileURI is the directory store's URI of dir. A Windows path, C:\dir,
+// takes the slash a file URI's path starts with, so the drive letter is
+// not read as a host and port.
+func fileURI(dir string) string {
+	p := filepath.ToSlash(dir)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return "file://" + p
 }
