@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -73,10 +74,20 @@ var (
 // list: a run's inline policy on the server role, which takes no tags.
 func (*Provider) UnlabelledKinds() []string { return []string{KindRolePolicy} }
 
-// New returns the aws provider running its commands through cli. The web
-// identity token file is kept in credentialsDirectory.
+// New returns the aws provider running its commands through cli, each
+// started with the provider's Environment of cli's environment, so in a
+// job that may mint tokens the aws CLI assumes the role from the web
+// identity token file Refresh writes. The file is kept in
+// credentialsDirectory.
 func New(cli provider.CLI, credentialsDirectory string) *Provider {
-	return &Provider{cli: cli, credentials: credentialsDirectory, interval: pollInterval}
+	p := &Provider{credentials: credentialsDirectory, interval: pollInterval}
+	base := cli.Environ
+	if base == nil {
+		base = os.Environ
+	}
+	cli.Environ = func() []string { return p.Environment(base()) }
+	p.cli = cli
+	return p
 }
 
 // ID is "aws".

@@ -37,7 +37,8 @@
 // nothing. Past ReachBound it fails with ErrUnreachable, naming the
 // hostname and each check that never passed, with the DNS status of each
 // resolver's last answer: NOERROR with no address, NXDOMAIN, SERVFAIL, or
-// another code by its number.
+// another code by its number. A DoH resolver also answers a zone's name
+// servers (NameServers), from the same APIs PublicDoH lists.
 //
 // NewCommand serves these as infraweave-lab's tunnel install, run, url and
 // stop; url waits DefaultWait unless --wait, the setting tunnel.wait, says
@@ -54,7 +55,7 @@
 // credential-named values replaced, up to LogBound bytes. url prints the
 // tunnel's URL; nothing else is printed. cloudflared's output reaches only
 // that log and never an error, so errors carry no native log material.
-// Pinned downloads cloudflared through test/deps. Reach sends DNS JSON
+// Pinned downloads cloudflared through test/deps. Reach and NameServers send DNS JSON
 // queries over HTTPS and one probe request a round, and serves the probe
 // path, ProbePath, on the origin address until it returns.
 //

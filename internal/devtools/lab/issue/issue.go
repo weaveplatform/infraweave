@@ -73,13 +73,16 @@ func Body(r *journal.Result, readErr error, getenv func(string) string) string {
 			failed = append(failed, p)
 		}
 	}
-	if len(failed) > 0 {
+	switch {
+	case len(failed) > 0:
 		b.WriteString("Failed:\n\n")
 		for _, p := range failed {
-			fmt.Fprintf(&b, "- `%s`: %s\n", p.Name, firstLine(p.Error))
+			fmt.Fprintf(&b, "- `%s`: %s\n", p.Name, phaseOutcome(p))
 		}
-	} else if r.Error != "" {
+	case r.Error != "":
 		fmt.Fprintf(&b, "Error:\n\n```\n%s\n```\n", firstLine(r.Error))
+	case r.Skipped != "":
+		fmt.Fprintf(&b, "Skipped: %s\n", firstLine(r.Skipped))
 	}
 	if r.CleanupError != "" {
 		fmt.Fprintf(&b, "\nThe cleanup failed too:\n\n```\n%s\n```\n", firstLine(r.CleanupError))
@@ -139,7 +142,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		Long: "issue files a failed run: it comments on the open issue whose title is --title\n" +
 			"exactly, or opens one with that title. The text names the run's capability\n" +
 			"profile and version control provider, its commit, the Actions run, and each phase that failed with the first\n" +
-			"line of its error, from the run's --result. A result it cannot read still files\n" +
+			"line of its error or why it was skipped, or the run's own skip reason, from the run's --result. A result it cannot read still files\n" +
 			"the issue, naming why. It runs gh, which reads GH_TOKEN and GH_REPO.",
 		Example: "  infraweave-lab issue --title \"local-machine · vcs-provider-integration failed on github\" --result \"$RUNNER_TEMP/vcs/result.json\"",
 		Args:    cobra.NoArgs,
@@ -200,6 +203,8 @@ func FileDirectory(ctx context.Context, t Tools, dir, prefix string, out io.Writ
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("%w: %w", ErrIssue, err)
 	}
+	var run journal.Result
+	runErr := journal.ReadJSON(filepath.Join(dir, journal.ResultFile), &run)
 	var errs []error
 	results := 0
 	for _, e := range entries {
@@ -216,12 +221,30 @@ func FileDirectory(ctx context.Context, t Tools, dir, prefix string, out io.Writ
 		if readErr == nil && r.Passed {
 			continue
 		}
-		errs = append(errs, File(ctx, t, prefix+e.Name()+" failed", Body(&r, readErr, t.Getenv), out))
+		errs = append(errs, File(ctx, t, prefix+e.Name()+" failed", withRun(Body(&r, readErr, t.Getenv), run), out))
 	}
 	if results == 0 {
-		var r journal.Result
-		readErr := journal.ReadJSON(filepath.Join(dir, journal.ResultFile), &r)
-		return File(ctx, t, prefix+wholeRun+" failed", Body(&r, readErr, t.Getenv), out)
+		return File(ctx, t, prefix+wholeRun+" failed", Body(&run, runErr, t.Getenv), out)
 	}
 	return errors.Join(errs...)
+}
+
+// phaseOutcome is the first line of p's error, or why it was skipped: a
+// phase skipped after an earlier failure records no error of its own.
+func phaseOutcome(p journal.Phase) string {
+	if p.Error == "" && p.Skipped != "" {
+		return "skipped: " + firstLine(p.Skipped)
+	}
+	return firstLine(p.Error)
+}
+
+// withRun is body followed by the first line of the whole run's own error,
+// from run, the run directory's result.json, when it holds one: a
+// capability profile skipped because the run failed before it names only
+// that it was skipped.
+func withRun(body string, run journal.Result) string {
+	if run.Error == "" {
+		return body
+	}
+	return body + fmt.Sprintf("\nThe run failed:\n\n```\n%s\n```\n", firstLine(run.Error))
 }

@@ -55,7 +55,8 @@ type Platform struct {
 	Environment func(name string) (capabilityprofile.Environment, error)
 	// ReadInputs reads one cloud's inputs file; nil is inputs.Read.
 	ReadInputs func(path, cloud string, hosting bool, keys []provider.Key) (inputs.Cloud, error)
-	// Resolver resolves the hosting environment's DNS zone; nil is net.DefaultResolver.
+	// Resolver resolves the hosting environment's DNS zone; nil is
+	// PublicNameServers' public resolvers.
 	Resolver Resolver
 	// Store opens the run state store; nil means no store is configured,
 	// and the run state check has nothing to probe.
@@ -112,6 +113,10 @@ type Platform struct {
 	// generateSecrets. It is the seam by which tests that assert nothing
 	// about the hashes skip the PBKDF2 and bcrypt work.
 	secrets func(directory string) (Secrets, error)
+	// runStateOpener opens the run-state store Settings name with an
+	// environment; nil is runstate.Open. It is the seam by which a test
+	// reads the environment the store signs in with.
+	runStateOpener func(ctx context.Context, uri, role, region string, environ []string) (runstate.Store, error)
 
 	// running holds, by owner, the identity provider each run this
 	// process hosted started, which its teardown stops.

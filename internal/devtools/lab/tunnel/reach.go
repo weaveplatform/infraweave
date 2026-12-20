@@ -79,9 +79,19 @@ var _ Resolver = DoH{}
 // PublicResolvers are the resolvers Reach asks by default: two operators,
 // so one resolver's view does not decide.
 func PublicResolvers() []Resolver {
-	return []Resolver{
-		DoH{Label: "Cloudflare 1.1.1.1", Endpoint: "https://1.1.1.1/dns-query"},
-		DoH{Label: "Google 8.8.8.8", Endpoint: "https://8.8.8.8/resolve"},
+	doh := PublicDoH()
+	out := make([]Resolver, 0, len(doh))
+	for _, d := range doh {
+		out = append(out, d)
+	}
+	return out
+}
+
+// PublicDoH are the DNS-over-HTTPS APIs of PublicResolvers.
+func PublicDoH() []DoH {
+	return []DoH{
+		{Label: "Cloudflare 1.1.1.1", Endpoint: "https://1.1.1.1/dns-query"},
+		{Label: "Google 8.8.8.8", Endpoint: "https://8.8.8.8/resolve"},
 	}
 }
 
@@ -102,13 +112,14 @@ type dnsAnswer struct {
 // its status.
 var errAnswered = errors.New("answered")
 
-// The DNS codes Resolves reads: NOERROR, SERVFAIL and NXDOMAIN, and the A
-// and AAAA record types.
+// The DNS codes Resolves reads: NOERROR, SERVFAIL and NXDOMAIN, and the A,
+// NS and AAAA record types.
 const (
 	dnsNoError  = 0
 	dnsServFail = 2
 	dnsNXDomain = 3
 	dnsA        = 1
+	dnsNS       = 2
 	dnsAAAA     = 28
 )
 
@@ -130,34 +141,9 @@ func statusName(code int) string {
 // status; a NOERROR answer without an address says so, because a name that
 // exists with no record is not one that does not exist.
 func (d DoH) Resolves(ctx context.Context, host string) (bool, string, error) {
-	endpoint, err := url.Parse(d.Endpoint)
+	a, err := d.query(ctx, host, "A")
 	if err != nil {
-		return false, "", fmt.Errorf("%s's endpoint: %w", d.Label, err)
-	}
-	q := endpoint.Query()
-	q.Set("name", host)
-	q.Set("type", "A")
-	endpoint.RawQuery = q.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
-	if err != nil {
-		return false, "", fmt.Errorf("%s: %w", d.Label, err)
-	}
-	req.Header.Set("Accept", "application/dns-json")
-	client := d.Client
-	if client == nil {
-		client = &http.Client{Timeout: reachRequestBound}
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return false, "", fmt.Errorf("%s: %w", d.Label, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return false, "", fmt.Errorf("%s %w %s", d.Label, errAnswered, resp.Status)
-	}
-	var a dnsAnswer
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&a); err != nil {
-		return false, "", fmt.Errorf("%s's answer: %w", d.Label, err)
+		return false, "", err
 	}
 	if a.Status != dnsNoError {
 		return false, statusName(a.Status), nil
@@ -373,4 +359,61 @@ func (p *probes) saw(nonce string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.seen[nonce]
+}
+
+// NameServers asks for name's NS records and returns the name servers the
+// answer holds, and the DNS status of the answer: a NOERROR answer without
+// a name server says so, as an NXDOMAIN answer names its own status.
+func (d DoH) NameServers(ctx context.Context, name string) ([]string, string, error) {
+	a, err := d.query(ctx, name, "NS")
+	if err != nil {
+		return nil, "", err
+	}
+	if a.Status != dnsNoError {
+		return nil, statusName(a.Status), nil
+	}
+	var servers []string
+	for _, rr := range a.Answer {
+		if rr.Type == dnsNS && rr.Data != "" {
+			servers = append(servers, rr.Data)
+		}
+	}
+	if len(servers) == 0 {
+		return nil, statusName(a.Status) + " with no name server", nil
+	}
+	return servers, statusName(a.Status), nil
+}
+
+// query asks the API for name's records of type and decodes its answer.
+func (d DoH) query(ctx context.Context, name, typ string) (dnsAnswer, error) {
+	endpoint, err := url.Parse(d.Endpoint)
+	if err != nil {
+		return dnsAnswer{}, fmt.Errorf("%s's endpoint: %w", d.Label, err)
+	}
+	q := endpoint.Query()
+	q.Set("name", name)
+	q.Set("type", typ)
+	endpoint.RawQuery = q.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
+	if err != nil {
+		return dnsAnswer{}, fmt.Errorf("%s: %w", d.Label, err)
+	}
+	req.Header.Set("Accept", "application/dns-json")
+	client := d.Client
+	if client == nil {
+		client = &http.Client{Timeout: reachRequestBound}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return dnsAnswer{}, fmt.Errorf("%s: %w", d.Label, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return dnsAnswer{}, fmt.Errorf("%s %w %s", d.Label, errAnswered, resp.Status)
+	}
+	var a dnsAnswer
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&a); err != nil {
+		return dnsAnswer{}, fmt.Errorf("%s's answer: %w", d.Label, err)
+	}
+	return a, nil
 }

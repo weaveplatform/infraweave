@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -341,5 +342,57 @@ func TestUnitTheReachWaitNamesTheLastDNSStatus(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("Prove = %v; want it to say %q", err, want)
 		}
+	}
+}
+
+// nsServer is a DNS JSON API that answers every NS query for
+// zone.example.test with answer.
+func nsServer(t *testing.T, status int, answer string) string {
+	t.Helper()
+	r := chi.NewRouter()
+	r.Get("/dns-query", func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("Accept") != "application/dns-json" || req.URL.Query().Get("type") != "NS" ||
+			req.URL.Query().Get("name") != "zone.example.test" {
+			http.Error(w, "unexpected query", http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, answer)
+	})
+	s := httptest.NewServer(r)
+	t.Cleanup(s.Close)
+	return s.URL + "/dns-query"
+}
+
+func TestUnitADoHResolverReadsAZonesNameServers(t *testing.T) {
+	for _, c := range []struct {
+		name, answer string
+		status       int
+		servers      []string
+		fails        bool
+		dns          string
+	}{
+		{
+			name: "a delegated zone", status: http.StatusOK, servers: []string{"ns-1.awsdns-01.org.", "ns-2.awsdns-02.net."}, dns: "NOERROR",
+			answer: `{"Status":0,"Answer":[{"name":"zone.example.test.","type":2,"TTL":300,"data":"ns-1.awsdns-01.org."},` +
+				`{"type":2,"data":"ns-2.awsdns-02.net."},{"type":5,"data":"elsewhere.example."}]}`,
+		},
+		{
+			name: "a name that does not exist", status: http.StatusOK, dns: "NXDOMAIN",
+			answer: `{"Status":3,"Authority":[{"name":"example.test.","type":6,"TTL":60,"data":"ns.example.test."}]}`,
+		},
+		{name: "a name without name servers", status: http.StatusOK, dns: "NOERROR with no name server", answer: `{"Status":0}`},
+		{name: "a server error", status: http.StatusInternalServerError, answer: "down", fails: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := tunnel.DoH{Label: "unit", Endpoint: nsServer(t, c.status, c.answer)}
+			servers, dns, err := d.NameServers(t.Context(), "zone.example.test")
+			if !slices.Equal(servers, c.servers) || (err != nil) != c.fails || dns != c.dns {
+				t.Errorf("NameServers = %q, %q, %v; want %q, %q, failing %t", servers, dns, err, c.servers, c.dns, c.fails)
+			}
+			if err != nil && !strings.Contains(err.Error(), "unit") {
+				t.Errorf("NameServers = %v; want it to name the resolver", err)
+			}
+		})
 	}
 }

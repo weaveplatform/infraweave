@@ -43,6 +43,12 @@ func New(settings Settings, providers *provider.Registry, root string) *Platform
 
 // openStore is RunState, opened from Settings when unset and kept for
 // every later stage and teardown. A platform with neither has no store.
+// The store signs in as every provider's tools do: with the process's
+// environment passed through each provider's Environment, after each
+// renewed its credentials. In a job that environment names the aws role
+// and no credential until the aws provider adds the web identity token
+// file its Refresh writes, without which the S3 store falls back to the
+// instance metadata service, which a hosted runner does not have.
 func (p *Platform) openStore(ctx context.Context) (runstate.Store, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -52,7 +58,22 @@ func (p *Platform) openStore(ctx context.Context) (runstate.Store, error) {
 	if p.Settings.RunState == "" {
 		return nil, ErrNoRunState
 	}
-	s, err := runstate.Open(ctx, p.Settings.RunState, p.Settings.RunStateRole, p.Settings.RunStateRegion, p.environ())
+	environ := p.environ()
+	for _, id := range p.providers().IDs() {
+		pr, err := p.providers().Lookup(id)
+		if err != nil {
+			continue
+		}
+		if err := pr.Refresh(ctx); err != nil {
+			return nil, fmt.Errorf("open the run-state store: refresh %s credentials: %w", id, err)
+		}
+		environ = pr.Environment(environ)
+	}
+	open := p.runStateOpener
+	if open == nil {
+		open = runstate.Open
+	}
+	s, err := open(ctx, p.Settings.RunState, p.Settings.RunStateRole, p.Settings.RunStateRegion, environ)
 	if err != nil {
 		return nil, fmt.Errorf("open the run-state store: %w", err)
 	}
@@ -202,4 +223,11 @@ func (p *Platform) git() string {
 		return p.Git
 	}
 	return "git"
+}
+
+// OpenRunState opens the run-state store Settings name, as a run's stages
+// and teardown do, and keeps it as RunState: the command that tears down
+// a run another process started opens it through here.
+func (p *Platform) OpenRunState(ctx context.Context) (runstate.Store, error) {
+	return p.openStore(ctx)
 }
