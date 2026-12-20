@@ -276,10 +276,24 @@ func (e *Engine) Apply(ctx context.Context, st Stage, variables any) (json.RawMe
 	return raw, nil
 }
 
+// reading is st's stage once every provider's credentials are renewed:
+// Terraform reads a remote backend with them, and a read may come long
+// after the last apply renewed them.
+func (e *Engine) reading(ctx context.Context, st Stage) (*terraform.Stage, error) {
+	ts, err := e.stage(st)
+	if err != nil {
+		return nil, err
+	}
+	if err := e.refresh(ctx); err != nil {
+		return nil, err
+	}
+	return ts, nil
+}
+
 // Output returns the output name of st, a stage Apply applied, read from
 // the stage's state on its backend.
 func (e *Engine) Output(ctx context.Context, st Stage, name string) (json.RawMessage, error) {
-	ts, err := e.stage(st)
+	ts, err := e.reading(ctx, st)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", e.name(st), err)
 	}
@@ -294,7 +308,7 @@ func (e *Engine) Output(ctx context.Context, st Stage, name string) (json.RawMes
 // backend, the value of each output Terraform marks sensitive replaced by
 // terraform.SensitiveMarker, so the result may be published.
 func (e *Engine) Outputs(ctx context.Context, st Stage) (map[string]json.RawMessage, error) {
-	ts, err := e.stage(st)
+	ts, err := e.reading(ctx, st)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", e.name(st), err)
 	}
@@ -309,7 +323,7 @@ func (e *Engine) Outputs(ctx context.Context, st Stage) (map[string]json.RawMess
 // backend, sensitive ones included, for the run's own use: the result is
 // never published.
 func (e *Engine) Values(ctx context.Context, st Stage) (map[string]json.RawMessage, error) {
-	ts, err := e.stage(st)
+	ts, err := e.reading(ctx, st)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", e.name(st), err)
 	}

@@ -243,18 +243,12 @@ func (p *Platform) openTeardown(ctx context.Context, r testinfrastructure.Run, o
 		s.redact(redactor)
 	}
 	p.redactAdminToken(redactor)
-	var providers []provider.Provider
-	for _, cloud := range slices.Sorted(maps.Keys(d.Clouds)) {
-		if pr, err := p.providers().Lookup(cloud); err == nil {
-			providers = append(providers, pr)
-		}
-	}
 	t := &teardown{
 		p: p, r: r, o: o, j: j, d: d, m: m, owner: d.Owner, resumed: o.Resumed || d.Resumed,
 		deadline: time.Now().Add(time.Duration(b.CleanupSeconds) * time.Second),
 		e: &stages.Engine{
 			Terraform: p.terraformPath(), Root: p.Root, Directory: r.Directory, Processes: command.NewProcesses(p.commands()),
-			Journal: j, Providers: providers, Bounds: b, Progress: r.Progress, Redactor: redactor, Store: store, Env: p.stageEnv,
+			Journal: j, Providers: p.runProviders(d), Bounds: b, Progress: r.Progress, Redactor: redactor, Store: store, Env: p.stageEnv,
 		},
 		externals: map[string]External{}, clouds: map[string]*CloudCleanup{}, refused: map[string]string{},
 	}
@@ -265,6 +259,19 @@ func (p *Platform) openTeardown(ctx context.Context, r testinfrastructure.Run, o
 		t.clouds[cloud] = &CloudCleanup{Stages: map[string]terraform.Destroyed{}}
 	}
 	return t, nil
+}
+
+// runProviders are the registered providers of the clouds d's journal
+// names, in cloud order: an engine without them starts Terraform without
+// the clouds' credentials.
+func (p *Platform) runProviders(d *journal.Deployment) []provider.Provider {
+	var out []provider.Provider
+	for _, cloud := range slices.Sorted(maps.Keys(d.Clouds)) {
+		if pr, err := p.providers().Lookup(cloud); err == nil {
+			out = append(out, pr)
+		}
+	}
+	return out
 }
 
 // run is the teardown in its order; see DownWith.
