@@ -4,11 +4,13 @@
 //
 // Body renders a run's result.json as the issue's text: the capability
 // profile and version control provider, the commit, the Actions run, and each phase that failed with
-// the first line of its error. File finds the open issue whose title is
+// the first line of its error or why it was skipped, or the result's own
+// skip reason. File finds the open issue whose title is
 // the title exactly, and comments on it or opens one. FileDirectory files a
 // whole cloud run: one issue for each capability profile whose
 // profiles/<capability-profile>/result.json did not pass, titled by a prefix
-// and the capability profile's name, or one for the run itself when it
+// and the capability profile's name and quoting the first line of the run
+// directory's own result.json error when it holds one, or one for the run itself when it
 // failed before any capability profile wrote a result.
 //
 // ref: decision 0016

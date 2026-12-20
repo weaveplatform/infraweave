@@ -2495,14 +2495,15 @@ infraweave-lab gocache wait --commit "$MERGE_BASE" --systems '["ubuntu-latest","
 Files a failed scheduled run: it comments on the open issue whose title
 is `--title` exactly, or opens one with that title. The text names the
 run's capability profile and provider, its commit, the Actions run and
-each phase that failed with the first line of its error, from the run's
-`--result`; a result it cannot read still files the issue, naming why. It
+each phase that failed with the first line of its error or why it was
+skipped, or the run's own skip reason, from the run's `--result`; a result it cannot read still files the issue, naming why. It
 runs `gh`, which reads `GH_TOKEN` and `GH_REPO`. `vcs-provider-integration.yml` runs it for a provider whose run failed,
 with the title `local-machine · vcs-provider-integration failed on
 <provider>`. With `--directory` in place of `--title` and `--result` it files
 a whole cloud run: one issue for each capability profile whose
 `profiles/<capability-profile>/result.json` did not pass, titled
-`<--title-prefix><capability-profile> failed`, or, when the run failed
+`<--title-prefix><capability-profile> failed`, each also quoting the first line of
+the run directory's own `result.json` error when it holds one, or, when the run failed
 before any capability profile wrote a result, one titled
 `<--title-prefix>managed-cloud-platform failed` from the run's own
 `result.json`.

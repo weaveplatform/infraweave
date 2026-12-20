@@ -247,3 +247,43 @@ func TestUnitADirectoryOpensOneIssuePerFailedCapabilityProfile(t *testing.T) {
 		t.Errorf("a create that fails = %v", err)
 	}
 }
+
+// A whole cloud run whose preflight failed skips every capability
+// profile: each profile's issue names why it was skipped, and the run's
+// own error, which its result.json holds.
+func TestUnitASkippedCapabilityProfilesIssueNamesWhyAndTheRunsError(t *testing.T) {
+	dir := t.TempDir()
+	write := func(file string, r journal.Result) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := journal.WriteJSON(file, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(dir, journal.ResultFile), journal.Result{
+		CapabilityProfile: "aws", Revision: "abc", Error: "preflight: 3 problems\ndetail",
+		Phases: []journal.Phase{{Name: "cross-cloud-workers", Directory: "profiles/cross-cloud-workers", Skipped: "preflight failed"}},
+	})
+	write(filepath.Join(dir, status.ProfilesDirectory, "cross-cloud-workers", journal.ResultFile),
+		journal.Result{CapabilityProfile: "aws/cross-cloud-workers", Revision: "abc", Skipped: "preflight failed"})
+	g := &gh{listed: "[]"}
+	if err := issue.FileDirectory(t.Context(), issue.Tools{Commands: g, GH: "gh", Getenv: getenv}, dir, "aws · ", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"The aws/cross-cloud-workers run failed at abc", "Skipped: preflight failed", "preflight: 3 problems"} {
+		if !strings.Contains(g.input, want) {
+			t.Errorf("the issue lacks %q:\n%s", want, g.input)
+		}
+	}
+	if strings.Contains(g.input, "detail") {
+		t.Errorf("the issue quotes more than the run error's first line:\n%s", g.input)
+	}
+
+	// The run's own result names each skipped phase's reason.
+	body := issue.Body(&journal.Result{CapabilityProfile: "aws", Phases: []journal.Phase{{Name: "deployed-server-journeys", Skipped: "preflight failed"}}}, nil, getenv)
+	if !strings.Contains(body, "- `deployed-server-journeys`: skipped: preflight failed\n") {
+		t.Errorf("the body does not name the phase's skip reason:\n%s", body)
+	}
+}
