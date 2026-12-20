@@ -73,12 +73,15 @@ var ErrStart = errors.New("GitLab did not start")
 // GitLab.com offers group and project access tokens on paid tiers alone,
 // and a self-managed instance on every tier. It serves Host under a
 // certificate the run issues, with an administrator's token the run
-// makes, and its hooks reach the run over the Docker bridge.
+// makes, and its hooks reach the run over the Docker bridge. A run
+// attached to a cloud deployment reaches its Attached form instead.
 type Provider struct {
 	// Image is the container's image; empty is test/deps' pin.
 	Image string
 	// Host is where GitLab answers the runner; empty is Host.
 	Host string
+	// HostedAPI is the API of the attached form; empty is GitLabCom.
+	HostedAPI string
 }
 
 var (
@@ -255,15 +258,17 @@ func (p Provider) Remaining(ctx context.Context, h hostedvcsproviders.Host, r ho
 	return hostedvcsproviders.ReadBack(ctx, h, r, func(ctx context.Context, name string) (bool, error) {
 		return hostedvcsproviders.Exists(ctx, th, project(name), auth)
 	}, func(ctx context.Context, name string) error {
-		return p.remove(ctx, th, project(name), auth)
+		return removeForGood(ctx, th, p.host()+"/api/v4/projects", "lab/"+name, auth)
 	})
 }
 
-// remove deletes the project at u for good. GitLab first marks a project
-// for deletion and renames it, and removes it at once only when asked
-// again, by its id, with the renamed path as full_path: asking that of a
-// project not yet marked answers 400.
-func (p Provider) remove(ctx context.Context, h hostedvcsproviders.Host, u string, auth func(*http.Request)) error {
+// removeForGood deletes the group or project at path in collection, the
+// API's groups or projects, for good. GitLab first marks one for deletion
+// and renames it, and removes it at once only when asked again, by its id,
+// with the renamed path as full_path: asking that of one not yet marked
+// answers 400.
+func removeForGood(ctx context.Context, h hostedvcsproviders.Host, collection, path string, auth func(*http.Request)) error {
+	u := collection + "/" + url.PathEscape(path)
 	var found struct {
 		ID int64 `json:"id"`
 	}
@@ -275,12 +280,15 @@ func (p Provider) remove(ctx context.Context, h hostedvcsproviders.Host, u strin
 	if err := hostedvcsproviders.Expect(read, status, http.StatusOK); err != nil {
 		return err
 	}
-	byID := p.host() + "/api/v4/projects/" + strconv.FormatInt(found.ID, 10)
+	byID := collection + "/" + strconv.FormatInt(found.ID, 10)
 	if err := hostedvcsproviders.Delete(ctx, h, byID, auth); err != nil {
 		return err
 	}
+	// A project names its renamed path path_with_namespace, a group
+	// full_path.
 	var marked struct {
-		Path string `json:"path_with_namespace"` //nolint:tagliatelle // GitLab's key
+		Project string `json:"path_with_namespace"` //nolint:tagliatelle // GitLab's key
+		Group   string `json:"full_path"`           //nolint:tagliatelle // GitLab's key
 	}
 	read = hostedvcsproviders.Request{Method: http.MethodGet, URL: byID, Authorize: auth, Decode: &marked}
 	status, err = hostedvcsproviders.Call(ctx, h, read)
@@ -290,7 +298,11 @@ func (p Provider) remove(ctx context.Context, h hostedvcsproviders.Host, u strin
 	if err := hostedvcsproviders.Expect(read, status, http.StatusOK); err != nil {
 		return err
 	}
-	return hostedvcsproviders.Delete(ctx, h, byID+"?permanently_remove=true&full_path="+url.QueryEscape(marked.Path), auth)
+	full := marked.Project
+	if full == "" {
+		full = marked.Group
+	}
+	return hostedvcsproviders.Delete(ctx, h, byID+"?permanently_remove=true&full_path="+url.QueryEscape(full), auth)
 }
 
 // Stop removes the container and reads back that it is gone.

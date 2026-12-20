@@ -301,7 +301,17 @@ func (p *Provisioner) provider() (Provider, error) {
 		return nil, fmt.Errorf("%w: hosted-vcs-providers reaches the provider --provider names, and none is named (one of %s)",
 			ErrProvider, strings.Join(p.Registry.Names(), ", "))
 	}
-	return p.Registry.Lookup(p.Provider)
+	return p.lookup(p.Provider)
+}
+
+// lookup returns the provider called name as the run reaches it: its
+// attached form for a run attached to a cloud deployment.
+func (p *Provisioner) lookup(name string) (Provider, error) {
+	pv, err := p.Registry.Lookup(name)
+	if err != nil || !p.attachedRun() {
+		return pv, err
+	}
+	return attachedForm(pv), nil
 }
 
 func (p *Provisioner) host(r testinfrastructure.Run, owner string) Host {

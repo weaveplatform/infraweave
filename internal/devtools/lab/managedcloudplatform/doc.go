@@ -60,7 +60,8 @@
 // of the cloud roots, applied by real Terraform into a fake cloud
 // directory per worker pool cloud; a directory run-state store; the real
 // runner services root with Dex behind a loopback tunnel; and onboarding,
-// kubectl, each cluster's API and the GitHub API as loopback stand-ins.
+// kubectl, each cluster's API, the GitHub API and gitlab.com's group API as
+// loopback stand-ins.
 // It requires, in order, a passing preflight that a leased App fails
 // before anything is provisioned, an Up and Attach whose manifest
 // verifies, a foreign journal refused before anything is destroyed, a

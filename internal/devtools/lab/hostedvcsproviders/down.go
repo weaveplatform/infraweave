@@ -61,7 +61,7 @@ func (p *Provisioner) Down(ctx context.Context, r testinfrastructure.Run) (journ
 	if err != nil {
 		return journal.Cleanup{Error: err.Error()}, fmt.Errorf("%w: %w", ErrPlatform, err)
 	}
-	pv, err := p.Registry.Lookup(rec.Provider)
+	pv, err := p.lookup(rec.Provider)
 	if err != nil {
 		return journal.Cleanup{Owner: j.Owner, Error: err.Error()}, err
 	}

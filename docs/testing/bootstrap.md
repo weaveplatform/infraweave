@@ -166,6 +166,13 @@ declares: `LAB_BITBUCKET_CLOUD_WORKSPACE`, `LAB_BITBUCKET_CLOUD_PROJECT_KEY`,
 `LAB_AZURE_DEVOPS_ORGANIZATION_URL`, `LAB_AZURE_DEVOPS_PROJECT` and
 `LAB_AZURE_DEVOPS_PAT`. Each holds the value of the
 `hosted-vcs-providers` environment's `VCS_*` setting of the same suffix.
+It reaches gitlab.com with two more, which `workers-identity/aws`
+declares beside the shared GitHub secrets: `LAB_GITLAB_GROUP`, the full
+path of the test group on gitlab.com, and `LAB_GITLAB_TOKEN`, the
+personal access token, scope `api`, of a user who owns that group
+(gitlab.com grants group access tokens on paid tiers alone). One group
+and token serve the three cloud hosting environments; gitlab.com caps the
+token's life at a year, so the maintainer renews it before it expires.
 `--check` reports each missing until a maintainer writes it, and a cloud
 run's preflight names each one it lacks.
 

@@ -247,6 +247,24 @@ func newGitHubStandIn(ctx context.Context, parked string, repositories *fake.Clo
 	return g, nil
 }
 
+// gitLabStandIn is gitlab.com's group API for the gitlab-token
+// prerequisite: the group answers for token alone, as a token gitlab.com
+// refuses answers 401.
+func gitLabStandIn(group, token string) http.Handler {
+	r := chi.NewRouter()
+	r.Get("/api/v4/groups/{group}", func(w http.ResponseWriter, req *http.Request) {
+		switch {
+		case req.Header.Get("PRIVATE-TOKEN") != token:
+			http.Error(w, `{"message":"401 Unauthorized"}`, http.StatusUnauthorized)
+		case chi.URLParam(req, "group") != group:
+			http.Error(w, `{"message":"404 Group Not Found"}`, http.StatusNotFound)
+		default:
+			writeJSON(w, map[string]any{"id": 1, "full_path": group})
+		}
+	})
+	return r
+}
+
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(v)

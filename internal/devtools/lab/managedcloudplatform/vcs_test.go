@@ -10,14 +10,16 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/bitbucketcloud"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/bitbucketdatacenter"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/github"
+	vcsgitlab "github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/gitlab"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform"
 )
 
-// cloudVersionControlProviders are the providers a cloud run reaches, and
-// a container provider no cloud run reaches.
+// cloudVersionControlProviders are the providers a cloud run reaches,
+// gitlab in its attached form, and a container provider no cloud run
+// reaches.
 func cloudVersionControlProviders() hostedvcsproviders.Cloud {
 	return hostedvcsproviders.Cloud{Registry: hostedvcsproviders.MustRegistry(
-		github.Provider{}, bitbucketcloud.Provider{}, azuredevops.Provider{}, bitbucketdatacenter.Provider{},
+		github.Provider{}, vcsgitlab.Provider{}, bitbucketcloud.Provider{}, azuredevops.Provider{}, bitbucketdatacenter.Provider{},
 	)}
 }
 
@@ -25,7 +27,7 @@ func TestUnitPreflightNamesEveryMissingProviderVariable(t *testing.T) {
 	l := newLab(t)
 	for _, name := range []string{
 		bitbucketcloud.EnvWorkspace, bitbucketcloud.EnvProjectKey, bitbucketcloud.EnvEmail, bitbucketcloud.EnvAPIToken,
-		azuredevops.EnvOrganizationURL, azuredevops.EnvProject, azuredevops.EnvPAT,
+		azuredevops.EnvOrganizationURL, azuredevops.EnvProject, azuredevops.EnvPAT, vcsgitlab.EnvGroup, vcsgitlab.EnvToken,
 	} {
 		delete(l.variables, name)
 	}
@@ -36,6 +38,7 @@ func TestUnitPreflightNamesEveryMissingProviderVariable(t *testing.T) {
 	want := map[string][]string{
 		"bitbucket-cloud": {bitbucketcloud.EnvWorkspace, bitbucketcloud.EnvProjectKey, bitbucketcloud.EnvEmail, bitbucketcloud.EnvAPIToken},
 		"azure-devops":    {azuredevops.EnvOrganizationURL, azuredevops.EnvProject, azuredevops.EnvPAT},
+		"gitlab":          {vcsgitlab.EnvGroup, vcsgitlab.EnvToken},
 	}
 	lines := rv.Lines()
 	for provider, variables := range want {

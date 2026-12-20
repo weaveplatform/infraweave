@@ -121,7 +121,7 @@ worker pool cloud
 applies itself: each run-deploys-into cloud's `credential-federation`
 root, and `test/terraform/hosted-vcs-providers/<provider>`
 (`version-control-provider`, its provider in `versionControlProvider`)
-for `github`, `bitbucket-cloud` and `azure-devops`, which
+for `github`, `gitlab`, `bitbucket-cloud` and `azure-devops`, which
 [`vcs-provider-integration`](vcs-provider-integration.md#on-a-cloud-hosting-environment)
 applies and destroys once for each provider, before the teardown of the
 workers and the hosting deployment.

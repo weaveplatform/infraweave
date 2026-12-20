@@ -45,8 +45,9 @@ roots:
       WORKERS_AWS_REGION: region
       WORKERS_AWS_RUN_STATE_ROLE: run_state_role_arn
     # The aws hosting environment's test GitHub App, then the test
-    # organization's login and admin token, which every cloud run shares,
-    # then the Bitbucket Cloud and Azure DevOps accounts every cloud run of
+    # organization's login and admin token and the gitlab.com lab group and
+    # its owner's token, which every cloud run shares, then the Bitbucket
+    # Cloud and Azure DevOps accounts every cloud run of
     # vcs-provider-integration reaches.
     manual:
       - WORKERS_AWS_INPUTS
@@ -56,6 +57,8 @@ roots:
       - LAB_GITHUB_HOOK_PARKED_URL_AWS
       - LAB_GITHUB_ORGANIZATION
       - LAB_GITHUB_ADMIN_TOKEN
+      - LAB_GITLAB_GROUP
+      - LAB_GITLAB_TOKEN
       - LAB_BITBUCKET_CLOUD_WORKSPACE
       - LAB_BITBUCKET_CLOUD_PROJECT_KEY
       - LAB_BITBUCKET_CLOUD_EMAIL

@@ -17,7 +17,7 @@ deployments.
 | Root | Creates |
 |---|---|
 | `github` | two private repositories in the lab organization, which the lab App, installed on all its repositories, reaches |
-| `gitlab` | on the container the job starts: a group, two private projects, and a user who is the group's Maintainer, whose personal access token with `api`, expiring in two days, is the integration's (GitLab refuses a group access token's bot a project access token) |
+| `gitlab` | on the container the job starts: a group, two private projects, and a user who is the group's Maintainer, whose personal access token with `api`, expiring in two days, is the integration's (GitLab refuses a group access token's bot a project access token); on gitlab.com, for a cloud run: the run's group, named as a run repository is, as a subgroup of `parent_group`, and two private projects in it, with the `token` handed in as the integration's |
 | `bitbucket-cloud` | two private repositories in the lab workspace's project |
 | `azure-devops` | two repositories in the lab project |
 | `bitbucket-data-center` | on the container the job starts: a project, two repositories, and the integration's project access token with project admin, expiring in a day |
@@ -63,10 +63,17 @@ repositories.
     contents and metadata, installed on all the
     organization's repositories; the lab holds nothing else for it to
     reach.
-- **GitLab:** nothing. GitLab.com offers group and project access tokens
-  only on paid tiers, so the run starts GitLab Community Edition, which
-  offers them on every tier, and makes its administrator's token and
-  HTTPS certificate.
+- **GitLab:** nothing on the local machine. GitLab.com offers group and
+  project access tokens only on paid tiers, so a local run starts GitLab
+  Community Edition, which offers them on every tier, and makes its
+  administrator's token and HTTPS certificate. A cloud run, whose
+  deployment cannot reach the runner's container, uses gitlab.com: a
+  group for the lab and a user who owns it, whose personal access token,
+  scope `api`, is the secret `LAB_GITLAB_TOKEN` and the group's full path
+  the secret `LAB_GITLAB_GROUP`, both in the `managed-cloud-platform`
+  environment, one group and token for the three cloud hosting
+  environments. gitlab.com caps a personal access token's life at a year,
+  so the maintainer renews it before it expires.
 - **Bitbucket Cloud:** a workspace with a project, and an Atlassian
   account's API token with repository admin/delete/read/write and pull request
   read/write scopes on it. Repository hooks also require

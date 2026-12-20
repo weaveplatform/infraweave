@@ -7,7 +7,8 @@
 # the run and destroyed before the deployment; its webhooks go straight to
 # the deployment's public URL, so no tunnel and no Docker services run.
 # --version-control-provider narrows the run to one provider. A provider
-# that runs as a container on the runner has no place here.
+# that runs only as a container on the runner has no place here: gitlab
+# runs on a gitlab.com group instead.
 runTriggerCadence: weekly-if-changed
 target: deployed
 provisionedTestInfrastructure: managed-cloud-platform
@@ -15,4 +16,4 @@ gherkinPlacement: vcs-provider-integration
 gherkinFeaturePath: features
 gherkinTagExpression: "@target:deployed"
 dimensions:
-  version-control-provider: [github, bitbucket-cloud, azure-devops]
+  version-control-provider: [github, gitlab, bitbucket-cloud, azure-devops]

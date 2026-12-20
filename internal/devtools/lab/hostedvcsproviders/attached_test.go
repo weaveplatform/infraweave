@@ -12,6 +12,8 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/bitbucketdatacenter"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/gitlab"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/hostedvcsproviderstest"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
@@ -242,5 +244,99 @@ func TestUnitACloudRunsEachProviderAttachedToItsDeployment(t *testing.T) {
 	result, err := c.Run(t.Context(), r.lab, r.o, "hosted", r.p.Deployment, r.stage)
 	if err != nil || !result.Passed || len(r.profiles) != len(hostedvcsproviders.Phases) {
 		t.Errorf("Run = %+v, %v", result, err)
+	}
+}
+
+// twoForms is a provider in a container on the local machine whose
+// attached form, which a run attached to a cloud deployment reaches, is a
+// hosted service holding the same store.
+type twoForms struct {
+	bridged
+	hosted *provider
+}
+
+func (f twoForms) Attached() hostedvcsproviders.Provider { return f.hosted }
+
+func newTwoForms() twoForms {
+	b := newBridged()
+	b.spec.Name = "two-forms"
+	h := newProvider()
+	h.spec.Name, h.store = "two-forms", b.store
+	return twoForms{bridged: b, hosted: h}
+}
+
+func TestUnitAnAttachedRunReachesItsProvidersAttachedForm(t *testing.T) {
+	pv := newTwoForms()
+	r := newAttachedRun(t, pv, pv.store)
+	result, err := r.suite(t)
+	if err != nil || !result.Passed {
+		t.Fatalf("an attached run of a provider with an attached form = %+v, %v", result, err)
+	}
+	if len(r.cmds.Ran("docker")) != 0 || len(r.profiles) != len(hostedvcsproviders.Phases) {
+		t.Errorf("the attached run ran docker %v and %d phases", r.cmds.Ran("docker"), len(r.profiles))
+	}
+	if c, v := r.cleanup(t); !c.Passed || v.Remaining == nil || v.Remaining.ContainerGone || v.Stopped != true {
+		t.Errorf("cleanup %+v, vcs %+v", c, v)
+	}
+	reg := hostedvcsproviders.MustRegistry(pv)
+	if local, err := reg.Lookup("two-forms"); err != nil {
+		t.Fatal(err)
+	} else if _, bridged := local.(hostedvcsproviders.Bridged); !bridged {
+		t.Errorf("the local machine's form of the provider is %T", local)
+	}
+	if err := reg.Admit("two-forms", "aws", func(k string) string { return r.env[k] }); err != nil {
+		t.Errorf("Admit the attached form = %v", err)
+	}
+	c := hostedvcsproviders.Cloud{Registry: reg}
+	getenv := func(k string) string { return r.env[k] }
+	if got := c.Secrets("two-forms", getenv); !slices.Equal(got, []string{"hosted-token"}) {
+		t.Errorf("the attached form's secrets = %v", got)
+	}
+	if env, err := c.Environment("two-forms", getenv); err != nil || env["SEED_TOKEN"] != "hosted-token" {
+		t.Errorf("the attached form's environment = %v, %v", env, err)
+	}
+}
+
+func TestUnitTheRegistryRefusesAnAttachedFormThatIsNoneOfTheProvider(t *testing.T) {
+	for name, change := range map[string]func(*twoForms){
+		"renamed":   func(f *twoForms) { f.hosted.spec.Name = "other" },
+		"container": func(f *twoForms) { f.hosted.spec.Delivery = hostedvcsproviders.Bridge },
+		"invalid":   func(f *twoForms) { f.hosted.spec.Test = "TestUnitHosted" },
+	} {
+		pv := newTwoForms()
+		change(&pv)
+		if _, err := hostedvcsproviders.NewRegistry(pv); !errors.Is(err, hostedvcsproviders.ErrProvider) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestUnitAnAttachedDeploymentAdmitsGitLabAndRefusesBitbucketDataCenter(t *testing.T) {
+	reg := hostedvcsproviders.MustRegistry(gitlab.Provider{}, bitbucketdatacenter.Provider{})
+	set := map[string]string{"LAB_GITLAB_GROUP": "lab-group", "LAB_GITLAB_TOKEN": "lab-token"}
+	getenv := func(k string) string { return set[k] }
+	for _, cloud := range []string{"aws", "azure", "gcp"} {
+		if err := reg.Admit("gitlab", cloud, getenv); err != nil {
+			t.Errorf("Admit gitlab on %s = %v", cloud, err)
+		}
+		err := reg.Admit("bitbucket-data-center", cloud, func(string) string { return "set" })
+		if !errors.Is(err, hostedvcsproviders.ErrUnreachable) || !strings.Contains(err.Error(), cloud+" hosting environment") {
+			t.Errorf("Admit bitbucket-data-center on %s = %v", cloud, err)
+		}
+	}
+	err := reg.Admit("gitlab", "aws", func(string) string { return "" })
+	if !errors.Is(err, hostedvcsproviders.ErrPrerequisite) || !strings.Contains(err.Error(), "gitlab needs LAB_GITLAB_GROUP, LAB_GITLAB_TOKEN, which are not set") {
+		t.Errorf("Admit gitlab without its group and token = %v", err)
+	}
+	c := hostedvcsproviders.Cloud{Registry: reg}
+	got := c.Secrets("gitlab", getenv)
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"lab-group", "lab-token"}) {
+		t.Errorf("gitlab's secrets on a cloud = %v", got)
+	}
+	if pv, err := reg.Lookup("gitlab"); err != nil {
+		t.Fatal(err)
+	} else if _, bridged := pv.(hostedvcsproviders.Bridged); !bridged {
+		t.Errorf("gitlab on the local machine is %T, not its container", pv)
 	}
 }

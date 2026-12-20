@@ -173,13 +173,14 @@ func admitAttached(pv Provider, hostingEnvironment string) error {
 // Admit decides whether a run of provider name against the cloud
 // deployment of hostingEnvironment can start, before anything of the
 // cloud run is provisioned: the provider is registered, needs no container
-// on the runner and getenv sets every variable it reads, which an error
-// names, each by the variable the run reads.
+// on the runner in its attached form and getenv sets every variable that
+// form reads, which an error names, each by the variable the run reads.
 func (r *Registry) Admit(name, hostingEnvironment string, getenv func(string) string) error {
 	pv, err := r.Lookup(name)
 	if err != nil {
 		return err
 	}
+	pv = attachedForm(pv)
 	if err := admitAttached(pv, hostingEnvironment); err != nil {
 		return err
 	}
@@ -274,22 +275,24 @@ func (c Cloud) Admit(name, hostingEnvironment string, getenv func(string) string
 	return c.Registry.Admit(name, hostingEnvironment, getenv)
 }
 
-// Environment is the provider's environment as getenv sets it.
+// Environment is the environment of the provider's attached form as getenv
+// sets it.
 func (c Cloud) Environment(name string, getenv func(string) string) (map[string]string, error) {
 	pv, err := c.Registry.Lookup(name)
 	if err != nil {
 		return nil, err
 	}
-	return pv.Environment(Host{Getenv: getenv}) //nolint:wrapcheck // the provider names its environment
+	return attachedForm(pv).Environment(Host{Getenv: getenv}) //nolint:wrapcheck // the provider names its environment
 }
 
-// Secrets are the values getenv sets of the provider's secret
-// prerequisites.
+// Secrets are the values getenv sets of the secret prerequisites of the
+// provider's attached form.
 func (c Cloud) Secrets(name string, getenv func(string) string) []string {
 	pv, err := c.Registry.Lookup(name)
 	if err != nil {
 		return nil
 	}
+	pv = attachedForm(pv)
 	var out []string
 	for _, q := range pv.Spec().Prerequisites {
 		if v := getenv(q.Env); q.Secret && v != "" {

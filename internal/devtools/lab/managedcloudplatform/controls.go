@@ -15,8 +15,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/github"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/github"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
@@ -219,6 +219,7 @@ type environmentControls struct {
 	cert      loopbackCertificate
 	tunnel    *loopbackTunnel
 	github    *gitHubStandIn
+	gitlab    *loopbackServer
 	apis      map[string]*loopbackServer
 	onboarder *controlsOnboarder
 	getenv    func(string) string
@@ -263,6 +264,9 @@ func (e *environmentControls) run(ctx context.Context, cat *capabilityprofile.Ca
 	}
 	if e.github != nil {
 		e.github.server.close()
+	}
+	if e.gitlab != nil {
+		e.gitlab.close()
 	}
 	for _, api := range e.apis {
 		api.close()
@@ -318,7 +322,11 @@ const (
 	controlsOrganization = "infraweave-lab-controls"
 	controlsAppID        = "1"
 	controlsParkedURL    = "https://parked.zone.example.test/hooks/github"
-	controlsZone         = "zone.example.test"
+	// controlsGitLabGroup and controlsGitLabToken are the gitlab.com group
+	// and token the gitlab-token prerequisite reads from the GitLab stand-in.
+	controlsGitLabGroup = "infraweave-lab-controls"
+	controlsGitLabToken = "controls-gitlab-token" //nolint:gosec // the stand-in's own value
+	controlsZone        = "zone.example.test"
 	// controlsServerImage is the server image the fixture hosting root
 	// records; nothing pulls it.
 	controlsServerImage = "ghcr.io/weaveplatform/infraweave-server@sha256:" +
@@ -376,6 +384,9 @@ func (e *environmentControls) setUp(ctx context.Context, cat *capabilityprofile.
 	if e.github, err = newGitHubStandIn(ctx, controlsParkedURL, e.fakes.Clouds[e.name]); err != nil {
 		return err
 	}
+	if e.gitlab, err = serveLoopback(ctx, gitLabStandIn(controlsGitLabGroup, controlsGitLabToken), nil); err != nil {
+		return err
+	}
 	key, err := appKey()
 	if err != nil {
 		return err
@@ -388,6 +399,7 @@ func (e *environmentControls) setUp(ctx context.Context, cat *capabilityprofile.
 		github.EnvOrganization: controlsOrganization, github.EnvAdminToken: "controls-admin-token",
 		githubapp.EnvAppID: controlsAppID, githubapp.EnvAppKey: string(key),
 		githubapp.EnvReady: derived.Readiness, githubapp.EnvParkedURL: controlsParkedURL,
+		EnvGitLabGroup: controlsGitLabGroup, EnvGitLabToken: controlsGitLabToken,
 	}
 	e.getenv = func(name string) string { return vars[name] }
 	e.onboarder = &controlsOnboarder{}
@@ -574,6 +586,7 @@ func (e *environmentControls) platform(cloudInputs []string) *Platform {
 			return githubapp.NewAppHooksAt(appID, privateKey, e.github.server.URL+"/") //nolint:wrapcheck // the prerequisite names the client
 		}},
 		capabilityprofile.PrerequisiteServerCloudTrust:      ServerCloudTrust{},
+		capabilityprofile.PrerequisiteGitLabToken:           GitLabToken{API: e.gitlab.URL},
 		capabilityprofile.PrerequisiteLauncherCloudIdentity: LauncherCloudIdentity{},
 	}
 	p.Onboarder = e.onboarder

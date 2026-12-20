@@ -33,9 +33,9 @@ provider's run selects the gherkin feature scenarios tagged with its
 | Hosting environment | Capability profile file | Provisioned test infrastructure | Status |
 |---|---|---|---|
 | `local-machine` | `test/lab/hosting-environments/local-machine/vcs-provider-integration.yaml` (five version control providers; `bitbucket-data-center` optional) | `hosted-vcs-providers` | runs |
-| `aws` | `test/lab/hosting-environments/aws/vcs-provider-integration.yaml` (`github`, `bitbucket-cloud`, `azure-devops`) | `managed-cloud-platform` | runs |
-| `azure` | `test/lab/hosting-environments/azure/vcs-provider-integration.yaml` (`github`, `bitbucket-cloud`, `azure-devops`) | `managed-cloud-platform` | runs |
-| `gcp` | `test/lab/hosting-environments/gcp/vcs-provider-integration.yaml` (`github`, `bitbucket-cloud`, `azure-devops`) | `managed-cloud-platform` | runs |
+| `aws` | `test/lab/hosting-environments/aws/vcs-provider-integration.yaml` (`github`, `gitlab`, `bitbucket-cloud`, `azure-devops`) | `managed-cloud-platform` | runs |
+| `azure` | `test/lab/hosting-environments/azure/vcs-provider-integration.yaml` (`github`, `gitlab`, `bitbucket-cloud`, `azure-devops`) | `managed-cloud-platform` | runs |
+| `gcp` | `test/lab/hosting-environments/gcp/vcs-provider-integration.yaml` (`github`, `gitlab`, `bitbucket-cloud`, `azure-devops`) | `managed-cloud-platform` | runs |
 
 The rest of this page describes `local-machine`, but for
 [On a cloud hosting environment](#on-a-cloud-hosting-environment).
@@ -45,9 +45,10 @@ The rest of this page describes `local-machine`, but for
 Each cloud hosting environment runs `vcs-provider-integration` on the
 cloud deployment that [`cross-cloud-workers`](cross-cloud-workers.md)
 describes, as one capability profile of its whole run. Its file declares
-the `version-control-provider` dimension: `github`, `bitbucket-cloud` and
-`azure-devops`. GitLab joins once a group on gitlab.com replaces the
-runner's container. Bitbucket Data Center runs on `local-machine` alone:
+the `version-control-provider` dimension: `github`, `gitlab`,
+`bitbucket-cloud` and `azure-devops`. `gitlab` runs on gitlab.com in
+place of the runner's container, as below. Bitbucket Data Center runs on
+`local-machine` alone:
 it is a container on the runner, which no cloud deployment reaches, and
 a cloud run refuses it before it provisions anything.
 
@@ -71,10 +72,28 @@ failed. For each provider:
   starts; a teardown destroys whatever one left before the workers and
   the hosting deployment.
 
+`gitlab` is GitLab Community Edition in a container on `local-machine`
+and the test group on gitlab.com on a cloud hosting environment, chosen
+by whether the run is attached to a cloud deployment, never by a variable
+alone. On gitlab.com no container starts and no token is minted: the
+root makes the run's group, named as a run repository is, as a subgroup
+of `LAB_GITLAB_GROUP`, and its two projects in it, and hands on
+`LAB_GITLAB_TOKEN`, the personal access token, scope `api`, of a user who
+owns the test group. GitLab.com grants group access tokens on paid tiers
+alone, and a free user may make subgroups of a group they own, never a
+top-level group. The three cloud hosting environments share the group,
+so the sweep deletes only its own subgroups named as run repositories
+that are more than a day old, reading the age from the name. The
+readback reads the run's projects and its group by path; GitLab renames
+what it marks for deletion, so a marked one reads back as gone, as it
+does in the container. The `gitlab-token` prerequisite reads the group
+with the token before a run that selects `vcs-provider-integration`
+provisions anything.
+
 Preflight names every `LAB_*` variable a provider lacks, so a run that
 cannot reach a provider fails before it provisions anything. Every
-cloud run reads the seven Bitbucket Cloud and Azure DevOps secrets of
-the `managed-cloud-platform` environment that
+cloud run reads the two gitlab.com and the seven Bitbucket Cloud and
+Azure DevOps secrets of the `managed-cloud-platform` environment that
 [bootstrap](bootstrap.md) lists, beside the GitHub ones it already
 reads. `--version-control-provider <provider>` with
 `--capability-profile vcs-provider-integration` narrows the run to one
@@ -118,7 +137,8 @@ before a webhook gherkin feature scenario changes `main`.
 - **Credentials.** Secrets of the `hosted-vcs-providers` environment, which admits only
   `main`: `VCS_GITHUB_*`, `VCS_BITBUCKET_CLOUD_*`, `VCS_AZURE_DEVOPS_*` and
   the Bitbucket Data Center licence. No provider federates OIDC.
-- **Containers.** GitLab CE (`ImageGitLabCE`) on every run; Bitbucket Data
+- **Containers.** GitLab CE (`ImageGitLabCE`) on the local machine (a
+  gitlab.com test group on a cloud hosting environment); Bitbucket Data
   Center (`ImageBitbucketDC`) when its licence is set. Each is the run's
   own, named after its owner and bound to the runner's loopback, and
   serves a certificate the run issues; the run makes its administrator's

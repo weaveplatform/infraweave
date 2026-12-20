@@ -41,6 +41,9 @@ managedCloudPlatform:
       versionControlProvider: github
       path: test/terraform/hosted-vcs-providers/github
     - role: version-control-provider
+      versionControlProvider: gitlab
+      path: test/terraform/hosted-vcs-providers/gitlab
+    - role: version-control-provider
       versionControlProvider: bitbucket-cloud
       path: test/terraform/hosted-vcs-providers/bitbucket-cloud
     - role: version-control-provider
@@ -66,3 +69,5 @@ managedCloudPlatform:
       capabilityProfiles: [cloud-credential-federation]
     - name: launcher-cloud-identity  # each worker pool cloud's launcher identity, which those of the worker-assumed path trust
       capabilityProfiles: [cloud-credential-federation]
+    - name: gitlab-token             # the gitlab.com lab group and its owner's token, which the gitlab provider's repositories are made with
+      capabilityProfiles: [vcs-provider-integration]

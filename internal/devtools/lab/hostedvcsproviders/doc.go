@@ -41,7 +41,8 @@
 // is one version control provider's phases of a cloud run's
 // vcs-provider-integration, which Cloud runs: the provider's webhooks go to
 // the deployment's public URL, so no tunnel opens and no Docker services
-// start; a provider that runs as a container on the runner is refused,
+// start; a provider reaches its Attachable form, when it has one, and a
+// provider that runs as a container on the runner after all is refused,
 // naming the hosting environment; the root is the cloud run's Stage, held
 // to the cloud run's owner, and its repositories' suffix always ends with
 // the owner's characters. Each phase runs its feature file against the

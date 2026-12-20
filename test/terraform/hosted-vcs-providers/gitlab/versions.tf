@@ -19,9 +19,11 @@ terraform {
 }
 
 # GITLAB_TOKEN holds the container's administrator's token, which the
-# job makes for the run; the container's certificate is the job's own,
-# which cacert_file trusts.
+# job makes for the run, or on gitlab.com the parent group's owner's. The
+# container's certificate is the job's own, which cacert_file trusts;
+# gitlab.com's chains to the system's roots, which an empty ca_file leaves
+# trusted alone.
 provider "gitlab" {
   base_url    = "${var.host}/api/v4/"
-  cacert_file = var.ca_file
+  cacert_file = var.ca_file == "" ? null : var.ca_file
 }

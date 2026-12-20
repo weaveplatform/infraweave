@@ -110,7 +110,7 @@ func TestUnitEnvironmentsDescribeTheManagedCloudPlatform(t *testing.T) {
 				t.Errorf("%s: credential-federation root of %s = %+v, %v; want %s", cloud, into, r, ok, want)
 			}
 		}
-		for _, vcs := range []string{"github", "bitbucket-cloud", "azure-devops"} {
+		for _, vcs := range []string{"github", "gitlab", "bitbucket-cloud", "azure-devops"} {
 			want := "test/terraform/hosted-vcs-providers/" + vcs
 			if r, ok := m.Root(capabilityprofile.RootVersionControlProvider, vcs); !ok || r.Path != want || r.Cloud() != vcs {
 				t.Errorf("%s: version-control-provider root of %s = %+v, %v; want %s", cloud, vcs, r, ok, want)
@@ -154,6 +154,7 @@ func TestUnitCloudHostingEnvironmentsKeepTheApprovedBounds(t *testing.T) {
 		}
 		all := []string{
 			capabilityprofile.PrerequisiteGitHubApp, capabilityprofile.PrerequisiteServerCloudTrust, capabilityprofile.PrerequisiteLauncherCloudIdentity,
+			capabilityprofile.PrerequisiteGitLabToken,
 		}
 		if got := e.ManagedCloudPlatform.Required(nil); !slices.Equal(got, all) {
 			t.Errorf("%s: prerequisites %v; want %v", cloud, got, all)
@@ -163,8 +164,40 @@ func TestUnitCloudHostingEnvironmentsKeepTheApprovedBounds(t *testing.T) {
 				t.Errorf("%s: %s requires %v; want github-app alone", cloud, selected, got)
 			}
 		}
-		if got := e.ManagedCloudPlatform.Required([]string{"cloud-credential-federation"}); !slices.Equal(got, all) {
-			t.Errorf("%s: cloud-credential-federation requires %v; want %v", cloud, got, all)
+		if got := e.ManagedCloudPlatform.Required([]string{"cloud-credential-federation"}); !slices.Equal(got, all[:3]) {
+			t.Errorf("%s: cloud-credential-federation requires %v; want %v", cloud, got, all[:3])
+		}
+	}
+}
+
+// Each cloud hosting environment checks the gitlab.com group and its token
+// before a run that selects vcs-provider-integration provisions anything,
+// and a run that does not select it needs neither.
+func TestUnitEveryCloudEnvironmentRequiresTheGitLabTokenOnlyForVersionControlProviderIntegration(t *testing.T) {
+	for _, cloud := range capabilityprofile.WorkerPoolClouds {
+		e, err := catalog(t).Environment(cloud)
+		if err != nil || e.ManagedCloudPlatform == nil {
+			t.Fatalf("Environment(%s) = %+v, %v", cloud, e, err)
+		}
+		m := e.ManagedCloudPlatform
+		for _, selected := range m.CapabilityProfiles {
+			want := selected == "vcs-provider-integration"
+			if got := slices.Contains(m.Required([]string{selected}), capabilityprofile.PrerequisiteGitLabToken); got != want {
+				t.Errorf("%s: %s requires gitlab-token = %t; want %t", cloud, selected, got, want)
+			}
+		}
+		if !slices.Contains(m.Required(nil), capabilityprofile.PrerequisiteGitLabToken) {
+			t.Errorf("%s: a whole run does not require gitlab-token", cloud)
+		}
+		if r, ok := m.Root(capabilityprofile.RootVersionControlProvider, "gitlab"); !ok || r.Path != "test/terraform/hosted-vcs-providers/gitlab" {
+			t.Errorf("%s: the gitlab root %+v, %t", cloud, r, ok)
+		}
+		d, err := catalog(t).ByID(cloud + "/vcs-provider-integration")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := d.Dimensions[capabilityprofile.DimensionVersionControlProvider], []string{"github", "gitlab", "bitbucket-cloud", "azure-devops"}; !slices.Equal(got, want) {
+			t.Errorf("%s: version control providers %v; want %v", d.ID(), got, want)
 		}
 	}
 }
