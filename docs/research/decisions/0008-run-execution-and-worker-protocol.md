@@ -89,6 +89,14 @@ facts shape the design.
   transition whose expected version is stale fails with `run.ErrConflict`, which
   the API answers as `409`, problem `invalid-state` with the current `state` in the
   body ([0022](0022-api-errors-and-update-semantics.md)).
+- **A run belongs to a stack or to a module.** `runs.stack_id` and
+  `runs.module_id` are plain columns and exactly one is set. A module's runs are
+  its test cases, of type `TESTING`. The `registry` domain creates them through
+  `runsapi`, and each carries the module's settings and configuration elements,
+  since `runs` cannot read `registry`
+  ([0014](0014-module-and-provider-registry.md#module-versions)). A module's run
+  takes no stack lock, writes no stack projection and no stack output, and holds
+  no state.
 - **Gaps in report 08 are closed by explicit choices** [I]:
 
   | Situation | infraweave's target | Edge |

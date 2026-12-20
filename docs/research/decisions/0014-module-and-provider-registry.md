@@ -25,7 +25,7 @@ and the GPG key rules
 and [10](../reference/15-module-and-provider-registry.md#10-the-provider-registry)).
 Report 28 proposes the tables
 ([28 section 12.7](../reference/28-data-model.md#127-modules-and-providers)).
-Several behaviours are still open captures: C129 to C138
+Several behaviours rest on captures C129 to C138, of which the register names the open ones
 ([30](../reference/30-open-questions.md#captures-needed)).
 
 This record fixes what infraweave serves on the protocol side, how
@@ -50,12 +50,17 @@ GPG Keys tags) live in the served API as usual.
 | Method | Path | Answer |
 |---|---|---|
 | `GET` | `/.well-known/terraform.json` | Service discovery |
-| `GET` | `/terraform-login`, `POST /terraform/token` | `login.v1` authorization code flow (decision 0006 issues the token) |
+| `GET` | `/terraform-login`, `POST /terraform/token` | `login.v1` authorization code flow, served by `access` (decision 0006 issues the token) |
 | `GET` | `/registry/modules/v1/{namespace}/{name}/{provider}/versions` | Module versions |
 | `GET` | `/registry/modules/v1/{namespace}/{name}/{provider}/{version}/download` | 204 with `X-Terraform-Get` |
 | `GET` | `/registry/providers/v1/{namespace}/{type}/versions` | Provider versions |
 | `GET` | `/registry/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}` | Provider package metadata |
 | `GET` | `/registry/files/{token}` | A signed file download, in `proxy` mode only |
+
+`registry` serves the routes under `/registry/`. `access` serves the two
+`login.v1` routes. `internal/app` serves the discovery document, which it
+assembles from what each domain contributes. All of them are described in
+`api/src/registry/`.
 
 Any other path under `/registry/modules/v1/` or `/registry/providers/v1/`,
 including the module root, the namespace, `search` and the latest-version
@@ -92,18 +97,21 @@ download, answers 404 with `{"errors":[{"message":"not found"}]}`.
 |---|---|---|
 | Session token | `terraform login <host>`; a registry session independent of the console's browser session | `Authorization: Bearer`, verified as decision 0006 defines |
 | API key | `credentials "<host>" { token = "<base64(api:<id>:<secret>)>" }`, unpadded, as Spacelift documents | Decoded, exchanged for a token as decision 0006 defines, and the result cached in memory until 30 seconds before it expires |
-| In-run token | Written into the run's `~/.terraformrc` by the runner (decision 0008), and for a Terragrunt run also set as `TG_TF_REGISTRY_TOKEN`, so `tfr://` sources resolve ([20 section 6.4](../reference/20-vendors.md#64-state-workspaces-and-caching)) | `Authorization: Bearer`, as above |
+| In-run token | The run's API token ([0006](0006-authentication-and-tokens.md#in-run-api-token)), live from the run's `INITIALIZING` state through its last phase, a test run's `DESTROYING` included. The runner merges it into the run's `~/.terraformrc` (decision 0008) and sets `TG_TF_REGISTRY_TOKEN` to it on every run, Terragrunt or not, so `tfr://` sources resolve ([20 section 6.4](../reference/20-vendors.md#64-state-workspaces-and-caching)) | `Authorization: Bearer`, as above |
 | None | Public modules and public providers | Anonymous read |
 
 - A module or provider is readable when the caller holds `SPACE_READ` on its space,
   on a space that inherits from it, or on a space it is shared to
   (decision 0007).
-- **Modules.** An unauthenticated or unauthorized `versions` request
-  answers 200 with an empty `versions` array, the symptom Spacelift
-  documents. A download answers 404.
-- **Providers.** `versions` without credentials answers 401 with the
-  `text/plain` body `unauthorized`, even for an unknown provider. With
-  credentials but no access it answers 404, as for an unknown provider.
+- **Modules.** A `versions` request with no credential, a bad one, or one
+  that lacks access answers 200 with an empty `versions` array, and a
+  download answers 404 with the `text/plain` body `404 page not found`. The
+  module protocol never answers 401.
+- **Providers.** `versions` and a download without credentials answer 401
+  with the `text/plain` body `unauthorized` and no `WWW-Authenticate`
+  header, even for an unknown provider. With credentials but no access it
+  answers 404, as for an unknown provider. A readable provider with no
+  published version answers 200 with an empty `versions` array.
 - **Public providers** answer without credentials. This is infraweave's
   choice while capture C135 is open, and it follows from `public` meaning
   "usable by anyone".
@@ -125,9 +133,14 @@ download, answers 404 with `{"errors":[{"message":"not found"}]}`.
   answers 400 with `invalid module version: "<segment>"`.
 - **Archive.** A gzipped tarball of the module's project root at the
   version's commit, with entries at the archive root and no wrapping
-  directory. It is built once, when the version is created, from the
-  commit tarball that decision 0012's provider abstraction fetches (through
-  a VCS agent when the repository is private). It is stored in decision
+  directory. It is built once, when the version is created: the server
+  fetches the version's commit with Git over the repository's HTTPS URL,
+  with the credential the `vcs` domain supplies
+  ([0012](0012-vcs-integration-model.md#source-access-for-runs)), bounded by
+  `registry.modules.max_archive_size` and a time limit, and packs the
+  project root. Reaching a repository through a VCS agent pool is P19b's
+  ([plan](../../implementation/plan.md#p19b-vcs-agent-pools-and-other-source-providers)).
+  It is stored in decision
   0005's `modules` store, under `<account>/<module ulid>/<ULID>`.
 - **`lastPulledAt`.** Updated on download, at most once a minute per
   version, so that a busy module does not write on every `terraform init`.
@@ -157,6 +170,45 @@ so every file URL the registry hands out is signed and short-lived.
 the roughly ten minutes Spacelift's signed URLs live. An expired or forged
 token answers 403. In `proxy` mode an unreachable store answers 503 with
 `Retry-After: 5`.
+
+### Modules
+
+- **Identity.** A module's `id` is `terraform-<provider>-<name>`, where
+  `<provider>` is its `terraformProvider`, and it also has a `ulid`.
+  `moduleSource` is `<host>/<account>/<name>/<provider>`. A create that
+  gives neither the name nor the provider takes both from a repository
+  named `terraform-<provider>-<name>` and is refused for any other
+  repository name; a create that gives only the name takes the provider
+  `default`.
+- **Defaults.** A create that sets none of them answers `workflowTool`
+  `TERRAFORM_FOSS`, `protectFromDeletion` false, `administrative` false,
+  `localPreviewEnabled` false and `githubActionDeploy` true, in the
+  account's top space when it names none, and the module starts with no
+  version. A create that names a space that is missing or hidden from the
+  caller answers 404 `not-found`, as every operation on such a space does.
+  The console's wizard sends its own presets.
+- **A module is not a stack.** Reading a stack by a module's ID finds
+  nothing, and no stack list holds a module. A module's run appears in the
+  views that list runs across stacks with the module in the `stack` slot
+  and `isModule` true; there is no separate module object. A module and a
+  stack never hold the same ID in an account: creating either under an ID
+  the other holds answers 409 `already-exists`.
+- **Local workspace.** `uploadLocalWorkspace` takes a module's ID in the
+  stack's place. There is no module upload operation.
+- **Disabled.** A disabled module refuses `versionCreate` and
+  `versionTrigger`, and a push to it creates no version, then or after the
+  module is enabled again.
+- **Delete.** `moduleDelete` removes an unpublished, unprotected module
+  together with its versions and their archives; existing versions,
+  attached policies and consuming stacks do not refuse it.
+- **Project root.** The module file is read under the module's project
+  root, which is also the root of a version's archive and of a test run's
+  workspace. A test case's `project_root` is relative to it, and the hooks
+  under `test_defaults` run on every test run.
+- **A test run's token.** A test run's API token reads the registry
+  protocol as any run's does. It has no read of its own module when the
+  module is not administrative, and reading a stack by the module's ID
+  finds nothing.
 
 ### Module versions
 
@@ -206,11 +258,30 @@ token answers 403. In `proxy` mode an unreachable store answers 503 with
 - **Consumers.** The worker reports the module sources and versions that
   initialization resolved (from `.terraform/modules/modules.json`), and
   `module_version_consumers` records them for `Version.consumers`,
-  `consumerCount` and the trigger policy's `stacks` input.
-- **Events.** Every state change emits a `module_version` event for
-  notification policies ([0015](0015-events-notifications-webhooks-audit.md)).
-  Reaching `ACTIVE` also evaluates the module's trigger policies
-  (decision 0009).
+  `consumerCount` and the trigger policy's `stacks` input. A row holds the
+  consuming stack's ID as a plain column under a hold through `stacksapi`,
+  which is why `registry` imports `stacks`. The stack view's
+  `moduleVersionsUsed` reads the rows through
+  `stacksapi.ModuleVersionsUsed`, a back edge `registry` implements.
+- **Events.** Every state change appends a typed `module_version` event,
+  `registryapi.VersionUpdated`, to the outbox in the change's transaction
+  ([0015](0015-events-notifications-webhooks-audit.md)). The notification
+  policies that read it arrive with the notification sinks. Reaching
+  `ACTIVE` also evaluates the module's trigger policies (decision 0009).
+
+### Module attachments
+
+Environment variables, mounted files, contexts, policies and AWS and Azure
+integrations attach to a module through the operations that attach them to
+a stack, with the module's ID in the stack's place. The domain that owns the
+operation hands a request that names a module to `registry`, through a port
+in its own `api/` that `registry` implements and `internal/app` binds:
+`configurationapi.ModuleAttachments`, `policiesapi.ModuleAttachments` and
+`cloudapi.ModuleAttachments`. `registry` writes its own row in that
+request's transaction, in which the owning domain holds the context, policy
+or integration locked; deleting one of those removes the module's rows
+through the same port. An attachment view answers `isModule: true` for a
+module's row.
 
 ### Provider versions
 
@@ -327,7 +398,13 @@ The tables are report 28's `modules`, `module_versions`,
 `module_version_consumers`, `module_shares`, `terraform_providers`,
 `provider_versions`, `provider_version_platforms` and `gpg_keys`, plus
 `provider_version_docs (version, key)` holding each file's type and object
-key. Archives, checksum files, signatures and documentation files live in
+key, and five tables for what attaches to a module:
+`module_config_elements`, `module_context_attachments`,
+`module_policy_attachments`, `module_aws_attachments` and
+`module_azure_attachments`. Each of the five holds its module by foreign
+key and the context, policy or integration as a plain column.
+`module_versions` is unique on `(module, number)` among `PENDING` and
+`ACTIVE` rows only, as "No reuse" says, not over every row. Archives, checksum files, signatures and documentation files live in
 decision 0005's `modules` store, and the
 tables hold their keys and checksums. Spacelift's self-hosted "Modules"
 bucket keeps objects indefinitely. infraweave deletes a version's objects
@@ -383,7 +460,8 @@ only when the version itself is deleted.
 - A module's archive is built from the project root only. A module that
   references files outside its project root with `../` fails the same way
   it would from any registry.
-- Test cases run under decision 0008. A worker pool with no capacity leaves
+- Test cases run under decision 0008. Each is a `TESTING` run that belongs
+  to the module and to no stack. A worker pool with no capacity leaves
   a version `PENDING` until the run's own timeout applies.
 
 ## Verification
