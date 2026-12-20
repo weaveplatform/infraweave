@@ -90,3 +90,14 @@ output "launcher_inputs" {
     }
   }
 }
+
+# The grantPrincipal key of WORKERS_AZURE_INPUTS, spelled as the inputs
+# file takes it, which the maintainer pastes unchanged: the application
+# the cloud runs' grant steps sign in as.
+output "grant_inputs" {
+  value = {
+    grantPrincipal = {
+      clientId = azuread_application.grant.client_id
+    }
+  }
+}

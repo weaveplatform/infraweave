@@ -115,7 +115,7 @@ principal in each phase.
 |---|---|---|
 | the servers and the launchers hold the cloud identities | gives the servers the fakes' AWS session, Entra ID application and Google Cloud service account, and each pool's launcher its worker pool cloud's host identity, which the other two clouds' fakes trust | the deployment's own; the step does nothing |
 | a stack with an integration | creates the stack and its AWS, Azure or Google Cloud integration on the server-assumed or worker-assumed path, consenting the Azure application in `entrafake` | the same, with the manifest's tenant and subscription |
-| the grant at run time | grants the integration's application the container in `entrafake`, or its service account the bucket in `gcpfake`; a relying party not granted at run time fails the step | fails, naming the relying party: a deployed target's grant is not built |
+| the grant at run time | grants the integration's application the container in `entrafake`, or its service account the bucket in `gcpfake`; a relying party not granted at run time fails the step | on `azure`, signs in as the grant principal the manifest's `federation.azure.grantClientId` names, with the federated token in `AZURE_FEDERATED_TOKEN_FILE`, consents to the integration's application (`POST /v1.0/servicePrincipals`) and assigns its service principal Storage Blob Data Reader on the relying party's container; on `gcp`, as the run's Google Cloud identity, adds `roles/storage.objectViewer` for the integration's service account to the bucket's policy under the etag it read; a relying party not granted at run time fails the step |
 | the relying parties of a cloud | serves `awsfake`, `entrafake` and `gcpfake`, holding the relying parties of `test/fixtures/federation/<cloud>/relying-party-<name>.json`, each with a value of random content only its principal reads | the manifest's `relyingParties` of that cloud; none fails the step |
 | a worker pool on a worker pool cloud | creates a pool whose launcher holds that cloud's fake host identity, which the pool declares | attached pool 1 of that cloud |
 | the stack of a relying party | the fakes' endpoints | the cloud's own endpoints; a gherkin feature scenario holds the stack's slug until it ends, since parallel ones share one server |
@@ -284,6 +284,19 @@ assignments first. The unit tests
 in `internal/devtools/lab/relyingparty` evaluate the root, write out every
 subject and match each credential as Entra does.
 
+On a cloud deployment the grant at run time is made as `workers-identity/azure`'s
+grant principal, an Entra application of that root, which stands in for a customer's administrator: it owns no application
+and holds no Graph permission, and the job signs in as it with the same
+GitHub token as the CI identity. A custom directory role whose one
+permission is `microsoft.directory/servicePrincipals/create` lets it
+consent to an integration's application, and Role Based Access Control
+Administrator on the worker group, conditioned to assignments of Storage
+Blob Data Reader to service principals, lets it assign the reader role on
+the relying party's container. No step signs in as the operator
+application, which owns the integrations' applications, or as a server
+identity. `TestUnitTheGrantPrincipalMayAssignOnlyTheReaderRole` in
+`internal/devtools/lab/bootstrap` holds the root to that.
+
 ### Relying parties on `gcp`
 
 [`test/terraform/cloud/credential-federation/gcp`](../../test/terraform/cloud/credential-federation/gcp/README.md)
@@ -319,6 +332,13 @@ by their owner label and the pool and the service accounts by their
 `iwfed-<short ID>` IDs. The unit tests in
 `internal/devtools/lab/relyingparty` evaluate the root, exchange each token
 as the Security Token Service does and decide each read as IAM does.
+
+On a cloud deployment the grant at run time is made as the run's Google
+Cloud identity, `workers-identity/gcp`'s CI service account, whose
+Storage Admin in the federation project, which applying this root needs,
+already reads and writes a bucket's policy: the step adds
+`roles/storage.objectViewer` for the integration's service account and
+nothing else.
 
 ## Entry point
 
@@ -362,9 +382,10 @@ tenant IDs are redacted.
 
 The deployment manifest carries every run deploys into cloud's relying
 parties as `relyingParties` and, beside it, `federation`: azure's tenant,
-subscription and the client ID of the principal that owns the
-applications the server creates, and gcp's federation project, which the
-grant steps need.
+subscription, the client ID of the operator application that owns the
+applications the server creates, which no step signs in as, and the
+client ID of the grant principal the grant steps sign in as, and gcp's
+federation project, which the grant steps need.
 
 The capability profile's directory, `profiles/cloud-credential-federation/`,
 holds three files, and `INFRAWEAVE_TEST_FEDERATION_EVIDENCE` names it to the

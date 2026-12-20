@@ -20,7 +20,10 @@
 // profiles/<name>/ through acceptancerun's Lab.Profile, its go test given
 // the hosted github provider's test environment for the sources
 // repository and SEED_USER and SEED_TOKEN, the admin token, which the
-// gherkin feature scenarios push with, then one Down. Each capability profile reads the
+// gherkin feature scenarios push with, and, when azure is a worker pool
+// cloud, the azure provider's AZURE_FEDERATED_TOKEN_FILE, which a grant
+// step signs in to Entra ID with; every worker pool cloud's credentials
+// are renewed while the capability profiles run. Then one Down. Each capability profile reads the
 // manifest under its own name, the shared one for the first and a copy in
 // its directory for the others, so the acceptance harness runs each on
 // its own target. After one on the deployed target, the Onboarder lists

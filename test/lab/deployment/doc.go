@@ -9,7 +9,9 @@
 // federation relying party it applied with its cloud, credential issuing
 // path, worker pool cloud, expectation, grant, principal and value hash,
 // and federation, the identifiers of the clouds it deploys into that a
-// grant step names; no other run carries either. Each version control
+// grant step names, with azure's grant principal, as which the step signs
+// in, beside the operator application, as which none does; no other run
+// carries either. Each version control
 // provider's phases of a managed cloud run of vcs-provider-integration
 // read the run's manifest with a vcs section, checked as a deployed
 // target's, whose webhooks go to the deployment's public URL.

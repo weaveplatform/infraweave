@@ -26,7 +26,7 @@ func federated(t *testing.T) map[string]any {
 	m["federation"] = map[string]any{
 		"azure": map[string]any{
 			"tenantId": "33333333-3333-3333-3333-333333333333", "subscriptionId": "22222222-2222-2222-2222-222222222222",
-			"operatorClientId": "55555555-5555-5555-5555-555555555555",
+			"operatorClientId": "55555555-5555-5555-5555-555555555555", "grantClientId": "66666666-6666-6666-6666-666666666666",
 		},
 		"gcp": map[string]any{"project": "iw-lab-federation"},
 	}
@@ -44,7 +44,7 @@ func TestUnitARelyingPartyNeedsAPrincipalAGrantAndAValueHash(t *testing.T) {
 	}
 	parties[0].Principal["role_arn"] = "changed"
 	federation, err := d.DeployedFederation()
-	if err != nil || federation.Azure.OperatorClientID == "" || federation.GCP.Project != "iw-lab-federation" {
+	if err != nil || federation.Azure.OperatorClientID == "" || federation.Azure.GrantClientID == "" || federation.GCP.Project != "iw-lab-federation" {
 		t.Fatalf("DeployedFederation = %+v, %v", federation, err)
 	}
 	federation.Azure.TenantID, federation.GCP.Project = "changed", "changed"
@@ -75,6 +75,9 @@ func TestUnitARelyingPartyNeedsAPrincipalAGrantAndAValueHash(t *testing.T) {
 		"empty federation":    {"federation", func(m map[string]any) { m["federation"] = map[string]any{} }},
 		"no operator client ID": {"federation", func(m map[string]any) {
 			delete(m["federation"].(map[string]any)["azure"].(map[string]any), "operatorClientId")
+		}},
+		"no grant client ID": {"federation", func(m map[string]any) {
+			delete(m["federation"].(map[string]any)["azure"].(map[string]any), "grantClientId")
 		}},
 		"no project": {"federation", func(m map[string]any) { m["federation"].(map[string]any)["gcp"] = map[string]any{"project": ""} }},
 	} {

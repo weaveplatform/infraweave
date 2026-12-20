@@ -75,16 +75,16 @@ a cluster administrator.
 
 ## Inputs
 
-The coordinator's `--inputs gcp=/absolute/path` file is private (0600),
-names the project and holds no credential. The coordinator adds `ownership`,
+The `--cloud-inputs gcp=/absolute/path` file, the `WORKERS_GCP_INPUTS`
+secret, is private (0600),
+names the project and holds no credential. infraweave-lab adds `ownership`,
 `cloud` and, for `deployment/`, `cluster_stage` and the values below, and
 refuses inputs that set them:
 
 ```json
 {
   "setup": {},
-  "cloud": {"provider": "gcp",
-            "identifiers": {"project_id": "<lab project>", "project_number": "<its number>", "location": "europe-north1"}},
+  "cloud": {"project_id": "<lab project>", "project_number": "<its number>", "location": "europe-north1"},
   "cluster": {
     "cluster": {"mode": "create", "name": "iw-workers-lab", "kubernetes_version": "1.36", "release_channel": "REGULAR"},
     "network": {"mode": "create",
@@ -150,11 +150,14 @@ The coordinator sets:
   the default, leaves the chart's default, `on`.
 
 So the file holds only what stays fixed across commits and publishes: the
-account, sizes and names. When this cloud hosts the run's platform, the
-file adds a `platform` section holding the variables of the
-[`gcp`](../../gcp) platform root. Another cloud's file may have one
-too, which is dropped unread, so one file per cloud serves every run: its own,
-where it hosts the platform, and the other clouds', where it does not.
+account, sizes and names. The file's
+`hosting` section holds the variables of the [`gcp`](../../gcp) hosting
+deployment root and the zone the deployment's domain lives in, which a run
+this cloud hosts requires. A run another cloud hosts checks the section by
+the same rules and leaves it unused, so one file per cloud serves every
+hosting environment. The keys, and the identity keys the bootstrap
+outputs add, are listed in
+[the inputs section](../../../../../docs/testing/provisioned-test-infrastructure.md#inputs).
 
 Three `e2-standard-4` nodes stay within the run's 16 vCPU bound, and a
 100 GB `pd-balanced` boot disk leaves each node room for several 12 GiB runs once

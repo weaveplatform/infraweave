@@ -441,7 +441,7 @@ refuse any other section and any unknown key:
 | `platform` | `local-docker-services` for `deployed-server-journeys`, and `managed-cloud-platform` | the deployed infraweave: provider, public URL, organization, account, and `keyFiles`, each tenant's private API key file; a key never appears in the manifest |
 | `sources` | `managed-cloud-platform` | the run's private GitHub repository the gherkin feature scenarios push their source files to: `provider` (`github`), the test organization, the repository's name, `infraweave-lab-<owner>-sources`, and its `url`, `https://github.com/<organization>/<name>.git` |
 | `relyingParties` | `managed-cloud-platform`, when the run applied a credential-federation root | each run deploys into cloud's relying parties: `cloud`, `credentialIssuingPath`, `workerPoolCloud` (absent when every pool's), `name`, `expect` (`granted` or `refused`), `grant` (`direct`, `granted-at-run-time` or `never`), `stack`, the `principal` a run presents, and `value`, the readable value's `locator` and its `sha256`, never the value; every `workers` entry then declares an `identity` |
-| `federation` | `managed-cloud-platform`, only beside `relyingParties` | the identifiers a grant step needs: `azure`'s `tenantId`, `subscriptionId` and `operatorClientId`, and `gcp`'s `project`; never a secret |
+| `federation` | `managed-cloud-platform`, only beside `relyingParties` | the identifiers a grant step needs: `azure`'s `tenantId`, `subscriptionId`, `operatorClientId`, the application owner no step signs in as, and `grantClientId`, the grant principal the grant steps sign in as, from the azure inputs' `grantPrincipal.clientId`; and `gcp`'s `project`; never a secret |
 
 The `platform` section also holds `caFile`, the absolute path of the CA
 the harness trusts beside the system roots, and `runSpace`, the run space
@@ -1343,7 +1343,9 @@ managed cloud platform and its cloud a registered provider; every root's
 committed `versions.tf` and `.terraform.lock.hcl`; the Terraform release
 `test/deps` pins; each provider's tools on the `PATH`; `--cloud-inputs`,
 one private file for each worker pool cloud and none for another, with
-`hosting` on the hosting cloud's alone; the release pins of
+`hosting` required on the hosting cloud's and held to the same rules,
+then left unused, on another cloud's, so one file per cloud serves every
+hosting environment; the release pins of
 `--worker-artifacts`, `--server-image` and the checkout's `HEAD`; on
 each worker pool cloud its credentials, its vCPU quota against the
 bounds and its cluster, absent in create mode and ready in existing

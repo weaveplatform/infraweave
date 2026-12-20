@@ -342,9 +342,10 @@ func checkRelyingParties(raw json.RawMessage, target string) ([]deployment.Relyi
 }
 
 // federationSection adds target's identifiers a grant step needs to s:
-// on azure the tenant, the subscription its root's variables name and
-// the client ID of the principal that owns the applications the server
-// creates; on gcp the federation project. A cloud whose root takes no
+// on azure the tenant, the subscription its root's variables name, the
+// client ID of the principal that owns the applications the server
+// creates and that of the grant principal the steps sign in as; on gcp
+// the federation project. A cloud whose root takes no
 // such variable, as a fake cloud's, adds nothing.
 func federationSection(s *deployment.Federation, f federation, target string, vars map[string]any, clouds map[string]inputs.Cloud) error {
 	switch target {
@@ -357,11 +358,15 @@ func federationSection(s *deployment.Federation, f federation, target string, va
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrFederation, err)
 		}
+		grant, err := inputs.Clouds(clouds).GrantClientID()
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrFederation, err)
+		}
 		tenant := clouds[provider.CloudAzure].ServerTrust.TenantID
 		if tenant == "" {
 			return fmt.Errorf("%w: the inputs of azure hold no serverTrust.tenantId", ErrFederation)
 		}
-		s.Azure = &deployment.FederationAzure{TenantID: tenant, SubscriptionID: subscription, OperatorClientID: operator}
+		s.Azure = &deployment.FederationAzure{TenantID: tenant, SubscriptionID: subscription, OperatorClientID: operator, GrantClientID: grant}
 	case provider.CloudGCP:
 		if project, _ := vars["project_id"].(string); project != "" {
 			s.GCP = &deployment.FederationGCP{Project: project}

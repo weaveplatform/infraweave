@@ -34,7 +34,6 @@ const (
 	launcherGCPRole        = "arn:aws:iam::" + launcherAccount + ":role/workers-gcp"
 	launcherAWSAudience    = "api://infraweave-launchers"
 	gcpReadOnlyScope       = "https://www.googleapis.com/auth/devstorage.read_only"
-	grantNotBuiltOnClouds  = "its grant on a deployed target is not built"
 	integrationPathPrefix  = "/api/v1/"
 	preparationStateFailed = "FAILED"
 )
@@ -308,7 +307,7 @@ func (r *relyingPartySteps) azureIntegration(ctx context.Context, stack, pool, n
 }
 
 // runTimeParty is the relying party party of cloud, which a grant step
-// grants: one granted at run time, on the process target.
+// grants: one granted at run time.
 func (r *relyingPartySteps) runTimeParty(party, cloud string) (deployment.RelyingParty, error) {
 	p, err := r.party(party, cloud)
 	if err != nil {
@@ -318,17 +317,16 @@ func (r *relyingPartySteps) runTimeParty(party, cloud string) (deployment.Relyin
 		return p, fmt.Errorf("%w: the relying party %s of %s is granted %s, not %s", harness.ErrStep, party, cloud, p.Grant,
 			deployment.GrantGrantedAtRunTime)
 	}
-	if r.w.Deployed() {
-		return p, fmt.Errorf("%w: the relying party %s of %s is granted at run time, and %s", harness.ErrStep, party, cloud,
-			grantNotBuiltOnClouds)
-	}
 	return p, nil
 }
 
 // azureGrant lets the application of the Azure integration name read the
-// relying party party's blob, as an assignment of Storage Blob Data
-// Reader on its container does.
-func (r *relyingPartySteps) azureGrant(name, party string) error {
+// relying party party's blob, as a customer's administrator does: on a
+// deployed target the grant principal consents to the application in
+// the tenant and assigns its service principal Storage Blob Data Reader
+// on the party's container; on the process target the fake grants the
+// role on the blob's container.
+func (r *relyingPartySteps) azureGrant(ctx context.Context, name, party string) error {
 	p, err := r.runTimeParty(party, "azure")
 	if err != nil {
 		return err
@@ -336,6 +334,13 @@ func (r *relyingPartySteps) azureGrant(name, party string) error {
 	app, ok := r.integrations[name]
 	if !ok {
 		return fmt.Errorf("%w: no Azure integration %q of these steps", harness.ErrStep, name)
+	}
+	if r.w.Deployed() {
+		if err := r.deployedAzureGrant(ctx, app, p); err != nil {
+			return err
+		}
+		r.grantees["azure/"+p.Name] = app
+		return nil
 	}
 	container, blob, ok := strings.Cut(strings.TrimPrefix(p.Value.Locator, r.w.IDs["entra.url"]+"/blob/"), "/")
 	if !ok || !r.fed.entra.GrantBlob(container, blob, app) {
@@ -403,8 +408,10 @@ func (r *relyingPartySteps) gcpWorker(ctx context.Context, name, pool, party str
 
 // gcpGrant lets the service account of the Google Cloud integration of
 // the stack name read the relying party party's object, as a grant of
-// roles/storage.objectViewer on its bucket does.
-func (r *relyingPartySteps) gcpGrant(name, party string) error {
+// roles/storage.objectViewer on its bucket does: on a deployed target
+// the run's Google Cloud identity adds the binding to the bucket's
+// policy; on the process target the fake grants it.
+func (r *relyingPartySteps) gcpGrant(ctx context.Context, name, party string) error {
 	p, err := r.runTimeParty(party, "gcp")
 	if err != nil {
 		return err
@@ -412,6 +419,13 @@ func (r *relyingPartySteps) gcpGrant(name, party string) error {
 	email, ok := r.integrations["gcp:"+name]
 	if !ok {
 		return fmt.Errorf("%w: no Google Cloud integration of the stack %q of these steps", harness.ErrStep, name)
+	}
+	if r.w.Deployed() {
+		if err := r.deployedGCPGrant(ctx, email, p); err != nil {
+			return err
+		}
+		r.grantees["gcp/"+p.Name] = email
+		return nil
 	}
 	u, err := url.Parse(p.Value.Locator)
 	bucket, object, ok := strings.Cut(strings.TrimPrefix(u.Path, "/storage/v1/b/"), "/o/")
