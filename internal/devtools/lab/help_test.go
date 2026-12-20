@@ -146,8 +146,41 @@ func documentProblems(root *cobra.Command, document string) []string {
 			problems = append(problems, fmt.Sprintf("%s documents %s, which is no command", designDocument, path))
 		}
 	}
+	for _, path := range missingCommands(document) {
+		if tree[path] {
+			problems = append(problems, fmt.Sprintf("%s lists %s as a command that does not exist, but the tree has it", designDocument, path))
+		}
+	}
 	slices.Sort(problems)
 	return problems
+}
+
+// missingCommandsTable is the "Commands that do not exist" section of the
+// design document, up to the next heading.
+var missingCommandsTable = regexp.MustCompile("(?s)\n### Commands that do not exist\n(.*?)(?:\n#{1,3} |\\z)")
+
+// missingCommandPath is one command named in a table row's first cell.
+var missingCommandPath = regexp.MustCompile("`(infraweave-lab[a-z -]*)`")
+
+// missingCommands is every command path in the first cell of a row of the
+// "Commands that do not exist" table. A document without the table names
+// none.
+func missingCommands(document string) []string {
+	table := missingCommandsTable.FindStringSubmatch("\n" + document)
+	if table == nil {
+		return nil
+	}
+	var paths []string
+	for _, row := range strings.Split(table[1], "\n") {
+		if !strings.HasPrefix(row, "|") {
+			continue
+		}
+		cell, _, _ := strings.Cut(strings.TrimPrefix(row, "|"), "|")
+		for _, m := range missingCommandPath.FindAllStringSubmatch(cell, -1) {
+			paths = append(paths, m[1])
+		}
+	}
+	return paths
 }
 
 // --help is the tool's manual: every command explains itself and shows an
@@ -225,6 +258,19 @@ func TestUnitHelpChecksRefuseIncompleteHelp(t *testing.T) {
 	document = "## `infraweave-lab`\n### `infraweave-lab tls issue`\nIt writes a fixture.\n"
 	if got := documentProblems(root, document); !slices.Contains(got, "infraweave-lab tls issue's section in "+designDocument+" does not name --directory") {
 		t.Errorf("documentProblems lacks the undocumented flag: %q", got)
+	}
+
+	document = "### Commands that do not exist\n\n| Command | Why |\n|---|---|\n| `infraweave-lab onboard`, `infraweave-lab tls issue` | a reason |\n"
+	listed := designDocument + " lists infraweave-lab tls issue as a command that does not exist, but the tree has it"
+	got = documentProblems(root, document)
+	if !slices.Contains(got, listed) {
+		t.Errorf("documentProblems lacks the missing-commands row that names a command of the tree: %q", got)
+	}
+	if slices.Contains(got, strings.Replace(listed, "tls issue", "onboard", 1)) {
+		t.Errorf("documentProblems refuses a missing-commands row that names no command of the tree: %q", got)
+	}
+	if got := documentProblems(root, "### Commands that do not exist\n"); slices.Contains(got, listed) {
+		t.Errorf("documentProblems refuses an empty missing-commands table: %q", got)
 	}
 }
 

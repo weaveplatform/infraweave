@@ -2566,8 +2566,6 @@ infraweave-lab status --directory "$RUNNER_TEMP/aws" --hosting-environment aws -
 |---|---|
 | `infraweave-lab onboard`, `infraweave-lab offboard` | an infrastructure that deploys infraweave calls onboarding and offboarding through its hooks |
 | `infraweave-lab pki` | `tls issue` writes the TLS fixture |
-| `infraweave-lab preflight` | CLOUD-07 ([#1223](https://github.com/weaveplatform/infraweave/issues/1223)) adds it |
-| `infraweave-lab controls managed-cloud-platform` | CLOUD-15 ([#1258](https://github.com/weaveplatform/infraweave/issues/1258)) adds it |
 
 ## Settings
 
