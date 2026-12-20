@@ -48,8 +48,8 @@ func TestUnitCheckSelectionGated(t *testing.T) {
 		{"gate.yml", "    if: ${{ needs.test-selection.outputs.records-coverage == 'true' && !cancelled()", "    if: ${{ always()"},
 		{
 			"gate.yml",
-			"    if: ${{ needs.test-selection.outputs.records-reads == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/download-artifact@v8\n        with:\n          pattern: reads-*",
-			"    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/download-artifact@v8\n        with:\n          pattern: reads-*",
+			"    if: ${{ needs.test-selection.outputs.records-reads == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}\n    runs-on: ubuntu-latest\n    steps:\n      - name: Download the recorded reads",
+			"    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}\n    runs-on: ubuntu-latest\n    steps:\n      - name: Download the recorded reads",
 		},
 		{"gate.yml", "    if: ${{ !cancelled() && needs.test-selection.outputs.records-reads == 'true' }}", "    if: ${{ !cancelled() }}"},
 	},
@@ -134,9 +134,13 @@ func TestUnitCheckReadsCollected(t *testing.T) {
 			"          name: reads-local-machine-deployed-server-journeys\n",
 			"          name: deployed-server-journeys-reads\n",
 		},
-		{"gate.yml", "          pattern: reads-*\n", "          pattern: reads-*\n          merge-multiple: true\n"},
+		{
+			"gate.yml",
+			"      - name: Download the recorded reads\n        run: |\n",
+			"      - uses: actions/download-artifact@v8\n        with:\n          pattern: reads-*\n      - name: Download the recorded reads\n        run: |\n",
+		},
 	}, "deployed-server-journeys uploads cover-local-machine-deployed-server-journeys and no reads-local-machine-deployed-server-journeys",
-		"maps merges the reads-* artifacts into one directory")
+		"maps downloads the reads-* artifacts by pattern")
 }
 
 func TestUnitCheckCoverNames(t *testing.T) {

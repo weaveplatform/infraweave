@@ -449,9 +449,9 @@ jobs:
     if: ${{ needs.test-selection.outputs.records-reads == 'true' && !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: reads-*
+      - name: Download the recorded reads
+        run: |
+          for name in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name | select(startswith("reads-"))'); do gh run download "$GITHUB_RUN_ID" -n "$name" -D "reads/$name"; done
       - uses: actions/upload-artifact@v7
         with:
           name: selection-maps-${{ github.sha }}
