@@ -711,14 +711,28 @@ func selectionGated(w *Workflows, cfg *config) []Finding {
 
 // downloadsFrom reports whether j downloads an artifact dep uploads.
 func downloadsFrom(j, dep *Job) bool {
+	var patterns []string
 	for _, d := range j.Downloads() {
-		pattern := cmp.Or(d.With["pattern"], d.With["name"])
+		patterns = append(patterns, cmp.Or(d.With["pattern"], d.With["name"]))
+	}
+	for _, s := range j.Steps {
+		if strings.Contains(s.Run, "gh run download") {
+			for _, m := range runDownloadPrefix.FindAllStringSubmatch(s.Run, -1) {
+				patterns = append(patterns, m[1]+"*")
+			}
+		}
+	}
+	for _, pattern := range patterns {
 		if slices.ContainsFunc(dep.Uploads(), func(u Step) bool { return matches(pattern, u.With["name"]) }) {
 			return true
 		}
 	}
 	return false
 }
+
+// runDownloadPrefix is the artifact name prefix a step that fetches a run's
+// artifacts one by one with gh run download selects them by.
+var runDownloadPrefix = regexp.MustCompile(`startswith\("([^"]+)"\)`)
 
 var (
 	// testCommand is a step that runs tests.
@@ -1431,7 +1445,9 @@ func readsCollected(w *Workflows, _ *config) []Finding {
 	}
 	for _, d := range m.Downloads() {
 		if strings.HasPrefix(d.With["pattern"], readmap.ArtifactPrefix) {
-			fs.add(g.File, m.ID, "maps downloads the %s artifacts by pattern, which merges them or extracts a lone one without its directory, so their recording jobs cannot be told apart", d.With["pattern"])
+			fs.add(g.File, m.ID,
+				"maps downloads the %s artifacts by pattern, which merges them or extracts a lone one without its directory, so their recording jobs cannot be told apart",
+				d.With["pattern"])
 		}
 	}
 	return fs
