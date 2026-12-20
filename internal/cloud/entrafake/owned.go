@@ -72,6 +72,6 @@ func (f *Fake) AddOwned(owner, displayName string) Application {
 		ID: uuid.NewString(), AppID: uuid.NewString(), DisplayName: displayName, SignInAudience: "AzureADMultipleOrgs",
 		RequiredResourceAccess: []RequiredResourceAccess{}, CreatedDateTime: time.Now().UTC(), Owner: owner,
 	}
-	f.apps[app.ID] = app
+	f.addApplication(app)
 	return *app
 }
