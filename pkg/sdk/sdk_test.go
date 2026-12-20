@@ -643,3 +643,83 @@ func TestUnitSDKOperator(t *testing.T) {
 		t.Errorf("sent %v", got)
 	}
 }
+
+func TestUnitSDKOrganizationContentsAndDeletions(t *testing.T) {
+	var deleted []string
+	r := chi.NewRouter()
+	r.Get(OperatorPrefix+"/organizations", func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if req.URL.Query().Get("cursor") == "" {
+			_, _ = w.Write([]byte(`{"items":[{"id":"o1","slug":"acme","name":"Acme","createdAt":0,"accounts":[]}],"nextCursor":"c2"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"items":[{"id":"o2","slug":"globex","name":"Globex","createdAt":0,"accounts":[]}]}`))
+	})
+	r.Get(OperatorPrefix+"/organizations/{organization}/contents", func(w http.ResponseWriter, req *http.Request) {
+		switch {
+		case chi.URLParam(req, "organization") == "empty":
+			return
+		case chi.URLParam(req, "organization") != "acme" || req.URL.Query().Get("limit") != "1":
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":[{"id":"a1","slug":"acme","name":"Acme",` +
+			`"stacks":[{"kind":"stack","id":"s1","name":"Infra"}],"integrations":[{"kind":"azure","id":"z1","name":"Prod"}]}]}`))
+	})
+	gone := func(w http.ResponseWriter, req *http.Request) {
+		deleted = append(deleted, req.URL.Path)
+		if len(deleted) > 2 {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"type":"` + TypePrefix + `not-found","title":"Not Found","status":404,"detail":"gone"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+	r.Delete(OperatorPrefix+"/organizations/{organization}/stacks/{stack}", gone)
+	r.Delete(OperatorPrefix+"/organizations/{organization}/integrations/{kind}/{integration}", gone)
+	c, err := New("http://infraweave.test", WithHTTPClient(inMemory{r}), WithToken("op-token"), WithRetry(NoRetry))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var slugs []string
+	for o, err := range Iterate(t.Context(), c.Organizations()) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		slugs = append(slugs, o.Slug)
+	}
+	if !slices.Equal(slugs, []string{"acme", "globex"}) {
+		t.Errorf("organizations = %v", slugs)
+	}
+	accounts, next, err := c.OrganizationContents("acme", 1)(t.Context(), nil)
+	if err != nil || next != nil || len(accounts) != 1 || accounts[0].Stacks[0].Id != "s1" || accounts[0].Integrations[0].Kind != operator.ContentItemKindAzure {
+		t.Errorf("contents = %+v, %v, %v", accounts, next, err)
+	}
+	if _, _, err := c.OrganizationContents("globex", 0)(t.Context(), nil); err == nil {
+		t.Error("a refused contents listing answered no error")
+	}
+	if _, _, err := c.OrganizationContents("empty", 0)(t.Context(), nil); !errors.Is(err, ErrNoPage) {
+		t.Errorf("an answer without a page = %v", err)
+	}
+
+	if err := c.DeleteOrganizationItem(t.Context(), "acme", "stack", "s1"); err != nil {
+		t.Errorf("delete the stack = %v", err)
+	}
+	if err := c.DeleteOrganizationItem(t.Context(), "acme", "azure", "z1"); err != nil {
+		t.Errorf("delete the integration = %v", err)
+	}
+	if p, ok := AsProblem(c.DeleteOrganizationItem(t.Context(), "acme", "azure", "z1")); !ok || p.Status != http.StatusNotFound || p.Slug() != "not-found" {
+		t.Errorf("deleting again = %+v, %v", p, ok)
+	}
+	want := []string{
+		OperatorPrefix + "/organizations/acme/stacks/s1",
+		OperatorPrefix + "/organizations/acme/integrations/azure/z1",
+		OperatorPrefix + "/organizations/acme/integrations/azure/z1",
+	}
+	if !slices.Equal(deleted, want) {
+		t.Errorf("deleted %v, want %v", deleted, want)
+	}
+}

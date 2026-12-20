@@ -1,6 +1,7 @@
 package entrafake
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/hex"
@@ -128,6 +129,10 @@ type Fake struct {
 	clients map[string]map[string]client
 	tokens  map[string]issued
 	apps    map[string]*Application
+	// created numbers each application in the order it was created, which
+	// orders applications whose createdDateTime a coarse clock made equal.
+	created map[string]uint64
+	creates uint64
 	// secrets are the values of the applications' passwords by key ID,
 	// appCredentials their federated identity credentials by object ID, and
 	// consents the service principal of each application, by client ID,
@@ -158,7 +163,7 @@ type Fake struct {
 func New() *Fake {
 	f := &Fake{
 		clients: map[string]map[string]client{}, tokens: map[string]issued{},
-		apps: map[string]*Application{}, unreplied: map[string]int{}, retryAfter: 1,
+		apps: map[string]*Application{}, created: map[string]uint64{}, unreplied: map[string]int{}, retryAfter: 1,
 		secrets: map[string]string{}, appCredentials: map[string][]FederatedCredential{},
 		consents: map[string]map[string]string{},
 		blobs:    map[string]blob{},
@@ -261,6 +266,14 @@ func (f *Fake) DelayReplication(n int) {
 	f.replicas = n
 }
 
+// addApplication makes app exist, numbered after every application created before
+// it; the caller holds f.mu.
+func (f *Fake) addApplication(app *Application) {
+	f.creates++
+	f.apps[app.ID] = app
+	f.created[app.ID] = f.creates
+}
+
 // Applications returns a copy of every application that exists, oldest
 // first.
 func (f *Fake) Applications() []Application {
@@ -277,7 +290,7 @@ func (f *Fake) Applications() []Application {
 		if c := a.CreatedDateTime.Compare(b.CreatedDateTime); c != 0 {
 			return c
 		}
-		return strings.Compare(a.ID, b.ID)
+		return cmp.Compare(f.created[a.ID], f.created[b.ID])
 	})
 	return out
 }
@@ -504,7 +517,7 @@ func (f *Fake) create(w http.ResponseWriter, r *http.Request) {
 		app.RequiredResourceAccess = []RequiredResourceAccess{}
 	}
 	f.mu.Lock()
-	f.apps[app.ID] = app
+	f.addApplication(app)
 	if f.replicas > 0 {
 		f.unreplied[app.ID] = f.replicas
 	}
@@ -609,6 +622,7 @@ func (f *Fake) remove(w http.ResponseWriter, r *http.Request) {
 		delete(f.secrets, p.KeyID)
 	}
 	delete(f.apps, id)
+	delete(f.created, id)
 	delete(f.appCredentials, id)
 	f.mu.Unlock()
 	c.Status = http.StatusNoContent
