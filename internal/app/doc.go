@@ -95,9 +95,12 @@
 // Version and FIPS are the lines infraweave version prints, the second the
 // FIPS 140-3 mode and the Go Cryptographic Module's version.
 // HashPassword is infraweave auth hash-password: it reads a password's
-// first line and prints its break-glass hash.
+// first line and prints its break-glass hash. Uninstall is infraweave
+// uninstall: it lists, and with --delete deletes, every organization's
+// stacks, cloud integrations and the organization through the operator
+// API, then the cloud principals cloudapi.Principals still finds.
 //
-// ref: decisions 0003, 0007, 0017 and 0022
+// ref: decisions 0003, 0007, 0017, 0020 and 0022
 //
 // # Input and output
 //
@@ -106,7 +109,9 @@
 // the listeners drain after the ready delay. The
 // operation table is decoded once from the specs embedded in gen/api and
 // gen/operator. HashPassword reads its io.Reader and writes the
-// io.Writer. Run
+// io.Writer. Uninstall calls the operator API at server.public_url over
+// HTTP, and Microsoft Graph and Google Cloud IAM through the cloud
+// domain, and writes one line per thing to its io.Writer. Run
 // connects to PostgreSQL through platform/sql and migrates it through
 // platform/sql/migrate before any listener binds, logging each file it
 // applies, then loads the keyring from encryption_keys through the KEK
@@ -135,7 +140,8 @@
 // platform/crypt, crypt/kek and its providers for the keyring;
 // crypt/signer and its KMS backends for the kms signing keys; platform/objectstore, its
 // drivers and objectstore/blobs for object storage;
-// platform/buildinfo for the version;
+// platform/buildinfo for the version; pkg/sdk and pkg/client/operator
+// for the operator API Uninstall calls;
 // chi for routing and kin-openapi for the spec. Only cmd/ imports it; no
 // package under platform, kernel or agent may (repo layout, depguard rules).
 package app

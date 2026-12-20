@@ -45,7 +45,8 @@
 // another token, 404 NOT_FOUND for an unknown account and 403
 // PERMISSION_DENIED where no binding names the principal. It serves POST
 // /v1/projects/{project}/serviceAccounts, answering 409 ALREADY_EXISTS
-// for an account ID the project holds, and GET and DELETE
+// for an account ID the project holds, and GET of it, listing the
+// project's accounts ListPage at a time with a nextPageToken, and GET and DELETE
 // /v1/projects/{project}/serviceAccounts/{email}, answering 404 NOT_FOUND
 // for an account it does not hold; each answers 401 UNAUTHENTICATED for a
 // bearer that is not the installation's and 403 PERMISSION_DENIED for
@@ -55,7 +56,9 @@
 // NOT_FOUND for an object it does not hold and 403 PERMISSION_DENIED for
 // a bearer no member names. It serves GET and POST /tokeninfo with
 // access_token, answering the e-mail of the service account a token it
-// issued is for, and 400 invalid_token for any other. Created lists the accounts it holds. Issuers are
+// issued is for, and 400 invalid_token for any other. Created lists the accounts it holds, AddCreated adds one as an
+// earlier create would have, and AddProject adds a project the
+// installation administers. Issuers are
 // discovered through SetIssuerClient's client, and SetClock moves the
 // time tokens expire against.
 //

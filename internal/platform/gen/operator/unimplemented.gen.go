@@ -46,6 +46,10 @@ func (UnimplementedStrict) OrganizationBreakGlassSet(context.Context, Organizati
 	return nil, &problem.NotImplementedError{OperationID: "organizationBreakGlassSet", Route: "PUT /organizations/{organization}/break-glass"}
 }
 
+func (UnimplementedStrict) OrganizationContents(context.Context, OrganizationContentsRequestObject) (OrganizationContentsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "organizationContents", Route: "GET /organizations/{organization}/contents"}
+}
+
 func (UnimplementedStrict) OrganizationEntitlement(context.Context, OrganizationEntitlementRequestObject) (OrganizationEntitlementResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "organizationEntitlement", Route: "GET /organizations/{organization}/entitlement"}
 }
@@ -64,6 +68,14 @@ func (UnimplementedStrict) OrganizationLimitRevoke(context.Context, Organization
 
 func (UnimplementedStrict) OrganizationLimitGrant(context.Context, OrganizationLimitGrantRequestObject) (OrganizationLimitGrantResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "organizationLimitGrant", Route: "PUT /organizations/{organization}/grants/limits/{limit}"}
+}
+
+func (UnimplementedStrict) OrganizationIntegrationDelete(context.Context, OrganizationIntegrationDeleteRequestObject) (OrganizationIntegrationDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "organizationIntegrationDelete", Route: "DELETE /organizations/{organization}/integrations/{kind}/{integration}"}
+}
+
+func (UnimplementedStrict) OrganizationStackDelete(context.Context, OrganizationStackDeleteRequestObject) (OrganizationStackDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "organizationStackDelete", Route: "DELETE /organizations/{organization}/stacks/{stack}"}
 }
 
 func (UnimplementedStrict) OrganizationTierSet(context.Context, OrganizationTierSetRequestObject) (OrganizationTierSetResponseObject, error) {

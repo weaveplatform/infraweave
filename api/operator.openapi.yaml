@@ -337,6 +337,45 @@ paths:
           $ref: '#/components/responses/ApiDisabled'
         default:
           $ref: '#/components/responses/Problem'
+  /organizations/{organization}/contents:
+    get:
+      summary: List an organization's stacks and cloud integrations
+      description: >-
+        The organization's accounts, oldest first, each with every stack and every AWS, Azure and Google Cloud integration it holds, in every space.
+      operationId: organizationContents
+      x-infraweave-feature: operator
+      tags: [Organizations]
+      x-infraweave-cost: standard
+      parameters:
+        - $ref: '#/components/parameters/OrganizationSlug'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationContentsPage'
+          description: One page of the organization's accounts.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
   /organizations/{organization}/entitlement:
     get:
       summary: Read an organization's entitlement
@@ -548,6 +587,90 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '503':
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+  /organizations/{organization}/integrations/{kind}/{integration}:
+    delete:
+      summary: Delete a cloud integration of an organization
+      description: >-
+        Deletes the integration as the API's delete of its kind does: an AWS integration with its attachments; an Azure integration with its attachments and its Entra application, the application first; a stack's Google Cloud integration with the service account the installation created for it, the account first. A cloud that fails to delete the principal keeps the integration, so the call can be retried.
+      operationId: organizationIntegrationDelete
+      x-infraweave-feature: operator
+      tags: [Organizations]
+      x-infraweave-cost: standard
+      parameters:
+        - $ref: '#/components/parameters/OrganizationSlug'
+        - $ref: '#/components/parameters/IntegrationKind'
+        - $ref: '#/components/parameters/OrganizationIntegration'
+      responses:
+        "204":
+          description: Deleted.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "502":
+          description: >-
+            Google Cloud refused to delete the service account (upstream-error). The integration stays.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          description: >-
+            Microsoft Graph failed to delete the Entra application (service-unavailable), or the API is disabled. The integration stays.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+  /organizations/{organization}/stacks/{stack}:
+    delete:
+      summary: Delete a stack of an organization
+      description: >-
+        Deletes the stack as the API's stack delete does without destroyResources, with its AWS and Azure attachments and its Google Cloud integration and that integration's service account. The resources the stack manages stay.
+      operationId: organizationStackDelete
+      x-infraweave-feature: operator
+      tags: [Organizations]
+      x-infraweave-cost: standard
+      parameters:
+        - $ref: '#/components/parameters/OrganizationSlug'
+        - $ref: '#/components/parameters/OrganizationStack'
+      responses:
+        "204":
+          description: Deleted.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          description: >-
+            The stack is protected from deletion, other stacks depend on it, which the detail names, or its destroy run is under way (invalid-state). The stack stays.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
           $ref: '#/components/responses/ApiDisabled'
         default:
           $ref: '#/components/responses/Problem'
@@ -1206,6 +1329,14 @@ components:
         type: string
         minLength: 1
         maxLength: 255
+    IntegrationKind:
+      name: kind
+      in: path
+      required: true
+      description: The integration's cloud.
+      schema:
+        type: string
+        enum: [aws, azure, gcp]
     Limit:
       name: limit
       in: query
@@ -1215,11 +1346,26 @@ components:
         type: integer
         format: int32
         default: 20
+    OrganizationIntegration:
+      name: integration
+      in: path
+      required: true
+      description: >-
+        The integration's ULID, as the organization's contents name it: for a Google Cloud integration, its stack's.
+      schema:
+        type: string
     OrganizationSlug:
       name: organization
       in: path
       required: true
       description: The organization's slug.
+      schema:
+        type: string
+    OrganizationStack:
+      name: stack
+      in: path
+      required: true
+      description: The stack's ULID, as the organization's contents name it.
       schema:
         type: string
     PublicWorkerPoolIfMatch:
@@ -1330,6 +1476,32 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    AccountContents:
+      description: >-
+        One account of an organization with every stack and every AWS, Azure and Google Cloud integration it holds, in every space.
+      type: object
+      required: [id, slug, name, stacks, integrations]
+      properties:
+        id:
+          type: string
+          description: The account's ULID.
+        slug:
+          type: string
+          description: The account's slug.
+        name:
+          type: string
+          description: The account's display name.
+        stacks:
+          type: array
+          description: The account's stacks, by slug.
+          items:
+            $ref: '#/components/schemas/ContentItem'
+        integrations:
+          type: array
+          description: >-
+            The account's AWS integrations, the legacy ones included, then its Azure integrations, by name, then its stacks' Google Cloud integrations, by stack slug.
+          items:
+            $ref: '#/components/schemas/ContentItem'
     AccountInput:
       description: The organization's first account, which starts unclaimed.
       type: object
@@ -1396,6 +1568,24 @@ components:
           writeOnly: true
           description: >-
             The password's PBKDF2-HMAC-SHA256 hash, $pbkdf2-sha256$i=<iterations>$<salt>$<hash> in unpadded standard base64, with at least 600,000 iterations and a 16-byte salt, as infraweave auth hash-password prints it.
+    ContentItem:
+      description: A stack or a cloud integration of an account.
+      type: object
+      required: [kind, id, name]
+      properties:
+        kind:
+          type: string
+          enum: [stack, aws, azure, gcp]
+          description: >-
+            stack, or the integration's cloud: aws, azure or gcp.
+        id:
+          type: string
+          description: >-
+            The ULID that the organization's delete routes name it by: the stack's or the integration's, and for a Google Cloud integration, which belongs to one stack, that stack's.
+        name:
+          type: string
+          description: >-
+            The stack's or the integration's name; for a Google Cloud integration, its service account's email.
     DataKey:
       description: The data key that seals new values.
       type: object
@@ -1585,6 +1775,18 @@ components:
           type: boolean
           description: >-
             Whether an organization admin has named the account's first admin. An organization's first account starts unclaimed.
+    OrganizationContentsPage:
+      description: One page of an organization's accounts, each with what it holds.
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountContents'
+        nextCursor:
+          type: string
+          description: Pass as cursor to fetch the next page. Absent on the last page.
     OrganizationCreateInput:
       description: A new organization and its first account.
       type: object

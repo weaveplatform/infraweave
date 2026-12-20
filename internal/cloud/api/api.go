@@ -200,3 +200,33 @@ const OIDCTokenPath = "/mnt/workspace/infraweave.oidc" //nolint:gosec // a file'
 type Credentials interface {
 	ForPhase(ctx context.Context, r PhaseRequest) (Phase, error)
 }
+
+// The kinds of cloud principal an installation creates and Principals
+// lists: an Entra application the operator application owns, and a
+// service account of the installation's Google Cloud project whose ID
+// starts iw-. AWS has none, since the installation assumes roles its
+// customers create.
+const (
+	PrincipalEntraApplication  = "entra-application"
+	PrincipalGCPServiceAccount = "gcp-service-account"
+)
+
+// Principal is a cloud principal the installation created: its Kind,
+// the ID the cloud deletes it by, an Entra application's object ID or a
+// service account's email, and its display Name.
+type Principal struct {
+	Kind, ID, Name string
+}
+
+// Principals are the cloud principals the installation created that are
+// still there, which only a deletion that failed half-way leaves once
+// every integration is deleted. List reads every page of the operator
+// application's owned applications and of the project's iw- service
+// accounts; an unconfigured cloud lists none. Delete deletes one with the
+// call the integration deletions make, and one already gone is deleted.
+//
+// ref: decision 0020 § "Installation identities"
+type Principals interface {
+	List(ctx context.Context) ([]Principal, error)
+	Delete(ctx context.Context, p Principal) error
+}

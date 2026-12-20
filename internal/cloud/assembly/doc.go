@@ -1,7 +1,10 @@
 // Package assembly constructs the cloud domain, the AWS and Azure
 // integrations that stacks attach and each stack's Google Cloud
 // integration, after state. API is its partial of the API's strict
-// server, aliased CloudAPI; Stream is its migration stream, which
+// server, aliased CloudAPI, and OperatorAPI its partial of the operator
+// API's, aliased CloudOperatorAPI, which lists an organization's stacks
+// and cloud integrations and deletes them through the stacks domain's
+// delete and its own; Stream is its migration stream, which
 // internal/app registers after policies' and before runs', whose
 // handovers import its api/; Held are its columns for the
 // orphan count; SpaceGuard and StackGuard are its say in space and stack
@@ -23,7 +26,13 @@
 // cloud.azure.secrets.rotate task that rotates Azure integrations' client
 // secrets and keeps federated ones' credentials in step with their
 // attachments, logging and counting on FailingMetric each integration
-// whose maintenance has failed for 48 hours.
+// whose maintenance has failed for 48 hours. Principals is the
+// cloudapi.Principals infraweave uninstall builds from the same settings:
+// the Entra applications the operator application owns and the iw-
+// service accounts of cloud.gcp.project, listed and deleted with the
+// clients the integrations' deletions use. Settings.AzureSignsInAsPlatform
+// reports cloud.azure.identity platform, whose sweep only a process
+// inside the cluster can sign in for.
 // Settings are cloud.aws, where the server reaches
 // AWS STS with the credentials of the SDK's default chain, and cloud.azure,
 // the operator's Entra application, whose credential azidentity's default

@@ -7,7 +7,10 @@
 // computed AWS credential variables; and the names of the computed Azure
 // ones, ARMClientID to ARMOIDCToken, with OIDCTokenPath, where a run's
 // container reads its OIDC federation token; and GCPAccessToken, with
-// GCPVariables, the computed Google Cloud access token variable.
+// GCPVariables, the computed Google Cloud access token variable; and
+// Principals, the port infraweave uninstall lists and deletes the cloud
+// principals an installation created through, each a Principal of the
+// kind PrincipalEntraApplication or PrincipalGCPServiceAccount.
 //
 // # Input and output
 //
