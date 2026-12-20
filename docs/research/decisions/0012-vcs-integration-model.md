@@ -126,7 +126,7 @@ not provider names.
   integration, on github.com or GitHub Enterprise Server, by key or through
   the manifest flow. Every installation of that App belongs to that account.
   `githubIntegration` and `githubIntegrationUpdate` are not served. `GITHUB`
-  remains an alias: a stack (and later module) write naming it, or omitting
+  remains an alias: a stack or module write naming it, or omitting
   the provider, resolves to the account's default GitHub App integration
   when it names no integration, or to the named GitHub App integration in
   that account. Reads retain the provider and integration the write named;
@@ -654,7 +654,7 @@ ref: [0015](0015-events-notifications-webhooks-audit.md), [0016](0016-testing-an
 
 ### Source access for runs
 
-Workers fetch source directly; the server never proxies archives. Every
+Workers fetch a run's source directly, and the server proxies no archive to them. Every
 provider's source is the repository's HTTPS Git clone URL on its
 user-facing host, from which the worker fetches the run's commit with Git,
 so one fetch serves every provider, Bitbucket's included, which serves no
@@ -676,6 +676,15 @@ infraweave keeps only a minted token's ID, never the token, in
 job, keyed by the run; it revokes each of the run's tokens through the
 integration that minted it, treats a token already gone as revoked, and
 leaves a token whose integration was deleted to expire.
+
+**The server's fetch of a module's source.** The server fetches one kind of
+source itself: a module version's commit, to build the version's archive once
+([0014](0014-module-and-provider-registry.md#module-protocol)). `registry`
+reads a module's repository through `registryapi.ModuleSources`, which `vcs`
+implements: it resolves a ref, reads one file, and fetches the tree of one
+commit with Git over the same HTTPS URL. The credential stays inside `vcs`:
+`registry` receives the tree and never the credential. The caller bounds the
+fetch in size and time.
 
 A run behind a VCS agent pool needs a private worker that can reach the VCS;
 the launcher's mapping of pool names to endpoints is 0008's.

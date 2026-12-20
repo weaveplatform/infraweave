@@ -25,7 +25,7 @@ and the GPG key rules
 and [10](../reference/15-module-and-provider-registry.md#10-the-provider-registry)).
 Report 28 proposes the tables
 ([28 section 12.7](../reference/28-data-model.md#127-modules-and-providers)).
-Several behaviours are still open captures: C129 to C138
+Several behaviours rest on captures C129 to C138, of which the register names the open ones
 ([30](../reference/30-open-questions.md#captures-needed)).
 
 This record fixes what infraweave serves on the protocol side, how
@@ -50,12 +50,17 @@ GPG Keys tags) live in the served API as usual.
 | Method | Path | Answer |
 |---|---|---|
 | `GET` | `/.well-known/terraform.json` | Service discovery |
-| `GET` | `/terraform-login`, `POST /terraform/token` | `login.v1` authorization code flow (decision 0006 issues the token) |
+| `GET` | `/terraform-login`, `POST /terraform/token` | `login.v1` authorization code flow, served by `access` (decision 0006 issues the token) |
 | `GET` | `/registry/modules/v1/{namespace}/{name}/{provider}/versions` | Module versions |
 | `GET` | `/registry/modules/v1/{namespace}/{name}/{provider}/{version}/download` | 204 with `X-Terraform-Get` |
 | `GET` | `/registry/providers/v1/{namespace}/{type}/versions` | Provider versions |
 | `GET` | `/registry/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}` | Provider package metadata |
 | `GET` | `/registry/files/{token}` | A signed file download, in `proxy` mode only |
+
+`registry` serves the routes under `/registry/`. `access` serves the two
+`login.v1` routes. `internal/app` serves the discovery document, which it
+assembles from what each domain contributes. All of them are described in
+`api/src/registry/`.
 
 Any other path under `/registry/modules/v1/` or `/registry/providers/v1/`,
 including the module root, the namespace, `search` and the latest-version
@@ -92,18 +97,21 @@ download, answers 404 with `{"errors":[{"message":"not found"}]}`.
 |---|---|---|
 | Session token | `terraform login <host>`; a registry session independent of the console's browser session | `Authorization: Bearer`, verified as decision 0006 defines |
 | API key | `credentials "<host>" { token = "<base64(api:<id>:<secret>)>" }`, unpadded, as Spacelift documents | Decoded, exchanged for a token as decision 0006 defines, and the result cached in memory until 30 seconds before it expires |
-| In-run token | Written into the run's `~/.terraformrc` by the runner (decision 0008), and for a Terragrunt run also set as `TG_TF_REGISTRY_TOKEN`, so `tfr://` sources resolve ([20 section 6.4](../reference/20-vendors.md#64-state-workspaces-and-caching)) | `Authorization: Bearer`, as above |
+| In-run token | The run's API token ([0006](0006-authentication-and-tokens.md#in-run-api-token)), live from the run's `INITIALIZING` state through its last phase, a test run's `DESTROYING` included. The runner merges it into the run's `~/.terraformrc` (decision 0008) and sets `TG_TF_REGISTRY_TOKEN` to it on every run, Terragrunt or not, so `tfr://` sources resolve ([20 section 6.4](../reference/20-vendors.md#64-state-workspaces-and-caching)) | `Authorization: Bearer`, as above |
 | None | Public modules and public providers | Anonymous read |
 
 - A module or provider is readable when the caller holds `SPACE_READ` on its space,
   on a space that inherits from it, or on a space it is shared to
   (decision 0007).
-- **Modules.** An unauthenticated or unauthorized `versions` request
-  answers 200 with an empty `versions` array, the symptom Spacelift
-  documents. A download answers 404.
-- **Providers.** `versions` without credentials answers 401 with the
-  `text/plain` body `unauthorized`, even for an unknown provider. With
-  credentials but no access it answers 404, as for an unknown provider.
+- **Modules.** A `versions` request with no credential, a bad one, or one
+  that lacks access answers 200 with an empty `versions` array, and a
+  download answers 404 with the `text/plain` body `404 page not found`. The
+  module protocol never answers 401.
+- **Providers.** `versions` and a download without credentials answer 401
+  with the `text/plain` body `unauthorized` and no `WWW-Authenticate`
+  header, even for an unknown provider. With credentials but no access it
+  answers 404, as for an unknown provider. A readable provider with no
+  published version answers 200 with an empty `versions` array.
 - **Public providers** answer without credentials. This is infraweave's
   choice while capture C135 is open, and it follows from `public` meaning
   "usable by anyone".
@@ -116,19 +124,29 @@ download, answers 404 with `{"errors":[{"message":"not found"}]}`.
   dependencies from the version's parsed metadata, as Spacelift's capture
   shows. An unknown module answers 200 with an empty `versions` array.
 - **Listed versions.** Only versions whose state is `ACTIVE` and which are
-  not yanked. `PENDING` and `FAILED` versions are left out. So are yanked
-  ones, which matches the gaps in Spacelift's captured list (C132, C133).
-- **Download.** 204 with `X-Terraform-Get: <signed URL>` and no body.
+  not yanked, in ascending order. `PENDING` and `FAILED` versions are left
+  out. So are yanked ones, as Spacelift's list leaves them out (C132,
+  C133), so `terraform init` cannot resolve an exact pin of a yanked
+  version.
+- **Download.** 204 with `X-Terraform-Get: <signed URL>` and no body, for
+  an `ACTIVE` version, yanked or not: a yanked version is unlisted and still
+  downloads, as on Spacelift (C132). The signed URL's path ends
+  `<version ULID>.tar.gz`.
 - **Version segment.** Parsed leniently. `9.1` and `v9.1.0` resolve to
-  `9.1.0`. A segment that names no listed version answers 404 with the
+  `9.1.0`. A segment that names no `ACTIVE` version answers 404 with the
   `text/plain` body `404 page not found`. A segment that is not a version
   answers 400 with `invalid module version: "<segment>"`.
 - **Archive.** A gzipped tarball of the module's project root at the
   version's commit, with entries at the archive root and no wrapping
-  directory. It is built once, when the version is created, from the
-  commit tarball that decision 0012's provider abstraction fetches (through
-  a VCS agent when the repository is private). It is stored in decision
-  0005's `modules` store, under `<account>/<module ulid>/<ULID>`.
+  directory. It is built once, when the version is created: the server
+  fetches the version's commit with Git over the repository's HTTPS URL,
+  with the credential the `vcs` domain supplies
+  ([0012](0012-vcs-integration-model.md#source-access-for-runs)), bounded by
+  `registry.modules.max_archive_size` and a time limit, and packs the
+  project root. Reaching a repository through a VCS agent pool is P19b's
+  ([plan](../../implementation/plan.md#p19b-vcs-agent-pools-and-other-source-providers)).
+  It is stored in decision
+  0005's `modules` store, under `<account>/<module ULID>/<version ULID>.tar.gz`.
 - **`lastPulledAt`.** Updated on download, at most once a minute per
   version, so that a busy module does not write on every `terraform init`.
 
@@ -158,59 +176,185 @@ the roughly ten minutes Spacelift's signed URLs live. An expired or forged
 token answers 403. In `proxy` mode an unreachable store answers 503 with
 `Retry-After: 5`.
 
+### Modules
+
+- **Identity.** A module's `id` is `terraform-<provider>-<name>`, where
+  `<provider>` is its `terraformProvider`, and it also has a `ulid`.
+  `moduleSource` is `<host>/<account>/<name>/<provider>`. A create that
+  gives neither the name nor the provider takes both from a repository
+  named `terraform-<provider>-<name>` and is refused for any other
+  repository name; a create that gives only the name takes the provider
+  `default`.
+- **Defaults.** A create that sets none of them answers `workflowTool`
+  `TERRAFORM_FOSS`, `protectFromDeletion` false, `administrative` false,
+  `localPreviewEnabled` false and `githubActionDeploy` true, in the
+  account's top space when it names none, and the module starts with no
+  version. A create that names a space that is missing or hidden from the
+  caller answers 404 `not-found`, as every operation on such a space does.
+  The console's wizard sends its own presets.
+- **A module is not a stack.** Reading a stack by a module's ID finds
+  nothing, and no stack list holds a module. A module's run appears in the
+  views that list runs across stacks with the module in the `stack` slot
+  and `isModule` true; there is no separate module object. A module and a
+  stack never hold the same ID in an account: creating either under an ID
+  the other holds answers 409 `already-exists`.
+- **Local workspace.** `uploadLocalWorkspace` takes a module's ID in the
+  stack's place. There is no module upload operation.
+- **Disabled.** A disabled module refuses `versionCreate` and
+  `versionTrigger`, and a push to it creates no version, then or after the
+  module is enabled again.
+- **Delete.** `moduleDelete` removes an unpublished, unprotected module
+  together with its versions and their archives; existing versions,
+  attached policies and consuming stacks do not refuse it.
+- **Project root.** The module file is read under the module's project
+  root, which is also the root of a version's archive and of a test run's
+  workspace. A test case's `project_root` is relative to it, and the hooks
+  under `test_defaults` run on every test run.
+- **A test run's token.** A test run's API token reads the registry
+  protocol as any run's does. It has no read of its own module when the
+  module is not administrative, and reading a stack by the module's ID
+  finds nothing.
+
 ### Module versions
 
 | From | Event | To |
 |---|---|---|
-| none | A tracked commit with a new `module_version`, `versionCreate`, `versionPush`, or a push policy `module_version` with `track` | `PENDING` |
+| none | A push to the tracked branch whose number no `PENDING` or `ACTIVE` version holds, `versionCreate`, `versionPush`, `versionTrigger` on a `FAILED` version, or a push policy `module_version` with `track` | `PENDING` |
 | `PENDING` | Every test run finishes as expected, or the module has no test cases | `ACTIVE` |
-| `PENDING` | A test run ends otherwise, or the archive cannot be built | `FAILED` |
-| `FAILED` | `versionTrigger` | `PENDING`, then as above (C130; infraweave's choice) |
-| any | `versionYank(note)` | Same state; `yanked`, `yankedBy` and `yankNote` set; permanent |
+| `PENDING` | The first test run to end otherwise, while the others carry on to their own end; or the archive cannot be built | `FAILED` |
+| `FAILED` | `versionTrigger` | Stays `FAILED`; a new version record with the same number starts `PENDING` (C130) |
+| any | `versionYank(note)` | Same state; `yanked`, `yankedBy` and `yankNote` set; a later yank replaces the note; permanent |
 | any | `versionAnnotate(notes)` | Same state; `notes` set |
-| any | `versionDelete` | Deleted; refused with 409 `invalid-state` while an Intent module deployment uses it |
+| any | `versionDelete` | Deleted, and its number is free again; refused with 409 `invalid-state` while an Intent module deployment uses it |
 
 - **Test outcome.** A test case passes when its `TESTING` run reaches
-  `FINISHED`. A `negative` test case passes when its run ends `FAILED` in
-  planning or applying and its destroying phase succeeds. Report 15 leaves
-  that inversion open, so this rule is infraweave's.
-- **Number format.** `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`.
-  Pre-release and build suffixes are rejected.
+  `FINISHED`, whether or not it created a resource. A `negative` test case
+  passes when its run ends `FAILED`, whichever phase it fails in, a failed
+  apply included, and fails when its run reaches `FINISHED`. A run that
+  fails while initializing or planning ends `FAILED` with no destroying
+  phase; a run whose apply fails destroys what it created and then ends
+  `FAILED`. A canceled or stopped test run fails its test case, negative or
+  not. The version is `FAILED` as soon as one test case fails (C45).
+- **Number format.** A semantic version: `MAJOR.MINOR.PATCH` with an
+  optional pre-release, such as `0.1.1-rc1`. A leading `v` and leading
+  zeros are dropped and a missing minor or patch is `0`, so `v0.1.1` is
+  stored as `0.1.1`, `0.2` as `0.2.0`, `1` as `1.0.0` and `01.2.3` as
+  `1.2.3`. Build metadata, as in `1.2.3+build`, is refused, and so is
+  anything else, such as `1.2.3.4` or `1.x`. A refused number answers 422
+  `validation-failed` (decision 0022), whose detail names the rule.
 - **No reuse.** A unique partial index on `module_versions (module, number)
-  WHERE state IN ('PENDING', 'ACTIVE')` refuses a number that is in use or
-  succeeded. A `FAILED` number may be reused, and the failed row is kept.
-- **No skipping.** Once a module has a non-failed version, a new number
-  `X.Y.Z` needs a predecessor among its non-failed versions, yanked ones
-  included:
-
-  | New number | Predecessor required |
-  |---|---|
-  | `X.Y.Z`, `Z > 0` | `X.Y.(Z-1)` |
-  | `X.Y.0`, `Y > 0` | any `X.(Y-1).*` |
-  | `X.0.0`, `X > 0` | any `(X-1).*.*` |
-
-  A module's first version may take any number, so history can be imported
-  tag by tag. The table is derived from the documented example
-  ([15 section 6.4](../reference/15-module-and-provider-registry.md#64-numbering-rules)).
-  A refused number answers 422 `validation-failed` (decision 0022),
-  whose detail names the rule.
+  WHERE state IN ('PENDING', 'ACTIVE')` refuses a number while a `PENDING`
+  or `ACTIVE` version holds it. A `FAILED` number may be reused: each
+  attempt is a new version record and the failed rows are kept. Deleting a
+  version frees its number. Several versions may share one commit, and a
+  commit outside the tracked branch is accepted as a version's source. A
+  refusal names the number and the commit of the refused request.
+- **No ordering rule.** A new number need not follow, exceed or neighbour
+  any other: `0.3.0` after `0.1.0`, `2.0.0`, and `0.0.9` below the current
+  version are all accepted, through `versionCreate` and through a push.
+- **Default number.** With no number given and none in the module file the
+  number is `0.1.0`, for `versionCreate` and for a push alike. A push to the
+  tracked branch creates the version its commit's file names, or `0.1.0`,
+  whenever no `PENDING` or `ACTIVE` version holds that number, whether or
+  not the push changed the number; when one holds it, the push creates
+  nothing and reports nothing. A push that changes only files outside the
+  module's project root creates no version. With no push policy attached, a
+  tag on a commit whose file names no number creates no version; a tag on a
+  commit whose file names one is not observed (C293).
+- **Retest.** `versionTrigger` on a `FAILED` version creates a new version
+  record: a new ID, the same number, `PENDING`, triggered by the caller,
+  with new test runs. The failed record stays `FAILED`. It answers not found
+  for an `ACTIVE` version and is refused while another record of the number
+  is `PENDING` or `ACTIVE`.
+- **`current` and `latest`.** `Module.current` is the most recently created
+  version, whatever its state. `Module.latest` is the `ACTIVE` version with
+  the highest number, a yanked one included. The API's `versions` field
+  lists by number, highest first, and leaves out `FAILED` versions unless
+  `includeFailed` is set. `versionsCount` with no state counts `ACTIVE`
+  versions, yanked ones included.
+- **Other branches.** A push to a branch other than the tracked one creates
+  no version and starts one `TESTING` run for each test case, which belongs
+  to no version. Opening a pull request starts none.
+- **Policies on test runs.** A module's plan, approval and initialization
+  policies are evaluated on its test runs. An approval policy that neither
+  approves nor rejects holds the run in `QUEUED`, and its version
+  `PENDING`, until a review settles it. A rejection, an initialization
+  policy's denial and a plan policy's denial each fail the run and with it
+  the version. A plan policy's warning is recorded and does not hold a test
+  run. The plan and initialization inputs name the module in a `module`
+  member and carry no `stack`; the approval input carries the module in its
+  `stack` member. The evaluation of a module's trigger and push policies is
+  not observed (C55, C293).
+- **Checks.** Where the provider has checks, a version reports one on its
+  commit named for the module, and each test run one named for the module
+  and its test case. A test run that belongs to no version reports only its
+  own.
 - **Metadata.** The server parses the archive with
   `github.com/hashicorp/terraform-config-inspect`, an MPL-2.0 library used
   unmodified as a dependency, which MPL permits. `tfconfig.LoadModule` reads
   one directory, so the server calls it on the project root and on each
   `modules/*` and `examples/*` directory, which yields the root module,
   submodules and examples with inputs, outputs, dependencies, provider
-  dependencies and resources. A module that needs symbolic links resolved
+  dependencies and resources. A version of a module that names no runner
+  image is parsed by the server and has its metadata as soon as it is
+  created, no `PARSE` run and a null `metadataParsingRun`, as Spacelift
+  answers for one. A module that needs symbolic links resolved
   or a runner image to parse gets a `PARSE` run instead, executed under
-  decision 0008, and `metadataParsingRun` names it.
+  decision 0008, and `metadataParsingRun` names it. Until that run finishes
+  the version has no metadata, and a version with no test case stays
+  `PENDING` until then and is `ACTIVE` after. Whether symbolic links alone
+  bring a `PARSE` run, what a failed `PARSE` run makes of its version, and
+  how a `PARSE` run is ordered with a version's test runs are not observed
+  (C33).
 - **Consumers.** The worker reports the module sources and versions that
   initialization resolved (from `.terraform/modules/modules.json`), and
   `module_version_consumers` records them for `Version.consumers`,
-  `consumerCount` and the trigger policy's `stacks` input.
-- **Events.** Every state change emits a `module_version` event for
-  notification policies ([0015](0015-events-notifications-webhooks-audit.md)).
-  Reaching `ACTIVE` also evaluates the module's trigger policies
-  (decision 0009).
+  `consumerCount` and the trigger policy's `stacks` input. A row holds the
+  consuming stack's ID as a plain column under a hold through `stacksapi`,
+  which is why `registry` imports `stacks`. The stack view's
+  `moduleVersionsUsed` reads the rows through
+  `stacksapi.ModuleVersionsUsed`, a back edge `registry` implements. A stack
+  is a consumer of a version once a tracked run of the stack that resolved
+  it has applied; a proposed run, and a tracked run that did not apply, add
+  none. `moduleVersionsUsed` lists what any initialized run of the stack
+  resolved.
+- **Events.** Every state change appends a typed `module_version` event,
+  `registryapi.VersionUpdated`, to the outbox in the change's transaction
+  ([0015](0015-events-notifications-webhooks-audit.md)). The notification
+  policies that read it arrive with the notification sinks. Reaching
+  `ACTIVE` also evaluates the module's trigger policies (decision 0009).
+
+### Module attachments
+
+Environment variables, mounted files, contexts, policies and AWS and Azure
+integrations attach to a module through the operations that attach them to
+a stack, with the module's ID in the stack's place. The domain that owns the
+operation hands a request that names a module to `registry`, through a port
+in its own `api/` that `registry` implements and `internal/app` binds:
+`configurationapi.ModuleAttachments`, `policiesapi.ModuleAttachments` and
+`cloudapi.ModuleAttachments`. `registry` writes its own row in that
+request's transaction, in which the owning domain holds the context, policy
+or integration locked; deleting one of those removes the module's rows
+through the same port. An attachment view answers `isModule: true` for a
+module's row. Plan, approval, initialization, trigger and push policies
+attach to a module. A task policy is refused, and a notification policy is
+refused as it is for a stack.
+
+### Providers
+
+- **Type.** A provider's `type` is its `id`: lowercase letters and digits
+  only, unique in the account.
+- **Update.** `terraformProviderUpdate` replaces the description and the
+  labels: an omitted description clears it and omitted labels empty the
+  set. Labels are de-duplicated and sorted.
+- **Delete.** `terraformProviderDelete` answers the provider with `deleted`
+  true. Deleting it again answers nothing, without an error, and the type
+  may be created again at once.
+- **Space.** A create that names a space that is missing or hidden from the
+  caller answers 404 `not-found`, as every operation on such a space does,
+  with no hint of whether the space exists.
+- **`providers` and `providersInSpace`** list the VCS providers usable in
+  the account or in a space. They name no Terraform provider.
 
 ### Provider versions
 
@@ -226,8 +370,10 @@ token answers 403. In `proxy` mode an unreachable store answers 503 with
 - **Create.** `signingKeyId` must name a registered, unrevoked key. The
   answer carries presigned `PUT` URLs and headers for `SHA256SUMS` and
   `SHA256SUMS.sig` in decision 0005's `modules` store, under
-  `<account>/<provider version ulid>/<ULID>`. Each
-  URL binds the declared `shaSumsFileSHA` or `signatureFileSHA` as decision
+  `<account>/<provider version ulid>/<ULID>`. The input declares each
+  file's size beside its checksum, `shaSumsFileSize` and
+  `signatureFileSize`, both required (DV-147). Each URL binds the declared
+  size and the declared `shaSumsFileSHA` or `signatureFileSHA` as decision
   0005's signed URLs do: on `s3` as `x-amz-checksum-sha256`, converted from
   hex to the base64 form S3 expects, so the store refuses a body that does
   not match; on the other drivers the upload's commit reads the object back
@@ -235,7 +381,9 @@ token answers 403. In `proxy` mode an unreachable store answers 503 with
 - **Register platform.** Only `terraformProviderVersionRegisterPlatformV2`
   is served. The V1 form is superseded
   ([0021](0021-capability-scope-and-supersession.md)). It is idempotent per
-  `(version, os, arch)` and answers a presigned URL with its headers.
+  `(version, os, arch)` and answers a presigned URL with its headers,
+  which binds the input's required `archiveSize` and its `archiveChecksum`
+  the same way (DV-147).
   infraweave validates neither the OS, the architecture nor the protocol
   versions, because Terraform does.
 - **Publish.** Publishing checks that both checksum files and every
@@ -261,17 +409,21 @@ token answers 403. In `proxy` mode an unreachable store answers 503 with
 ### GPG keys
 
 - **Public keys only.** `gpgKeyCreate` takes an ASCII-armoured public key.
-  An armoured private key block is refused with 422 `validation-failed`, so a private key never
-  reaches infraweave, which is the property Spacelift relies on by leaving
-  GPG keys out of its Terraform provider. Public keys are not secret, so
-  `gpg_keys` holds no sealed column.
+  An armoured private key block is refused with 422 `validation-failed`, so
+  a private key never reaches infraweave. Spacelift accepts one and
+  registers the key (DV-146). Public keys are not secret, so `gpg_keys`
+  holds no sealed column.
 - **Identity.** A key's `id` is the primary key's long key ID, 16 upper-case
-  hex characters. `signingKeyId` may name the primary key or any subkey
-  with the signing capability, resolved to the same row. Registering a key
-  already registered in the account answers 409 `already-exists`.
+  hex characters, matched without regard to case. `signingKeyId` may name
+  the primary key or any subkey with the signing capability, resolved to
+  the same row. Registering a key already registered in the account,
+  revoked or not, answers 409 `already-exists`, and so does a second key
+  under a name in use.
 - **Revoke.** Revoking blocks new versions signed with the key. Published
-  versions keep serving it in `signing_keys`. `gpgKeyUpdate` changes only
-  the description.
+  versions keep serving it in `signing_keys`. Revoking a revoked key is
+  refused. `gpgKeyUpdate` replaces the description, clearing it when none
+  is given, and works on a revoked key. A key is never deleted: there is no
+  delete operation.
 - **Who.** Only account admins manage keys (decision 0007), and keys
   belong to the account, not a space.
 
@@ -289,15 +441,20 @@ source space's `id`, `name` and `parentSpace`, as Spacelift exposes them.
 
 ### Features
 
-The registry's operations belong to three capabilities of the feature
+The registry's operations belong to five capabilities of the feature
 catalogue ([0021](0021-capability-scope-and-supersession.md)), each placed
 in the seeded tiers that 0021 lists:
 
 | Feature | Kind | Gates | Lowest seeded tier |
 |---|---|---|---|
-| `modules` | capability | The Modules tag except sharing, and the module protocol | Starter |
+| `modules` | capability | The Modules tag except sharing, and the module protocol | Free |
 | `module-sharing` | capability | `moduleShare` and `sharedModulesV2`; requires `modules` | Starter |
-| `terraform-provider-registry` | capability | The Terraform Providers and GPG Keys tags, and the provider protocol | Business |
+| `gpg-keys` | capability | The GPG Keys tag | Free |
+| `terraform-providers` | capability | The Terraform Providers tag except creating a provider version, and the provider protocol | Free |
+| `terraform-provider-registry` | capability | Creating a provider version: `terraformProviderVersionCreate`, checked before any lookup or validation | Business |
+
+A refused `terraformProviderVersionCreate` says that the tier does not
+include publishing provider versions, as Spacelift's refusal does.
 
 The registry defines no limit. A caller whose entitlement lacks the
 capability gets the problem types of decision
@@ -327,7 +484,13 @@ The tables are report 28's `modules`, `module_versions`,
 `module_version_consumers`, `module_shares`, `terraform_providers`,
 `provider_versions`, `provider_version_platforms` and `gpg_keys`, plus
 `provider_version_docs (version, key)` holding each file's type and object
-key. Archives, checksum files, signatures and documentation files live in
+key, and five tables for what attaches to a module:
+`module_config_elements`, `module_context_attachments`,
+`module_policy_attachments`, `module_aws_attachments` and
+`module_azure_attachments`. Each of the five holds its module by foreign
+key and the context, policy or integration as a plain column.
+`module_versions` is unique on `(module, number)` among `PENDING` and
+`ACTIVE` rows only, as "No reuse" says, not over every row. Archives, checksum files, signatures and documentation files live in
 decision 0005's `modules` store, and the
 tables hold their keys and checksums. Spacelift's self-hosted "Modules"
 bucket keeps objects indefinitely. infraweave deletes a version's objects
@@ -364,14 +527,21 @@ only when the version itself is deleted.
   ([15 section 10.5](../reference/15-module-and-provider-registry.md#105-verification)).
 - **Departure from Spacelift:** the protocol's 404 bodies are served as
   `application/json`, where Spacelift labels the same JSON `text/plain`.
-- **Departure from Spacelift:** yanked versions are neither listed nor
-  downloadable, even by an exact pin. This stays a departure until capture
-  C132 shows what Spacelift does.
+- **Departure from Spacelift:** `gpgKeyCreate` refuses an armoured private
+  key block, where Spacelift accepts one and registers the key. The
+  registry needs only the public half, and refusing the block keeps a
+  publisher's signing key from being stored by mistake.
+- **Departure from Spacelift:** the inputs that create a provider version
+  and register a platform declare the size of each upload beside its
+  checksum, where Spacelift's carry the checksum alone. Every URL
+  infraweave signs for an upload binds a declared size and SHA-256, so a
+  client cannot fill the store, and infraweave's own client and Terraform
+  provider send the sizes.
 
 ## Constraints
 
-- Captures C129 to C138 may change the choices marked as infraweave's: the
-  retest path, yanked downloads, draft revoke, documentation
+- Captures C129 to C138 may change the choices marked as infraweave's:
+  draft revoke, documentation
   classification, the action gating verify and docs upload, and public
   provider access.
 - `versionPush` creates a version from a tarball URL. Its purpose is
@@ -383,8 +553,10 @@ only when the version itself is deleted.
 - A module's archive is built from the project root only. A module that
   references files outside its project root with `../` fails the same way
   it would from any registry.
-- Test cases run under decision 0008. A worker pool with no capacity leaves
-  a version `PENDING` until the run's own timeout applies.
+- Test cases run under decision 0008. Each is a `TESTING` run that belongs
+  to the module and to no stack. A worker pool with no capacity leaves a
+  version `PENDING` until its test run is canceled as not picked up, after
+  two days by default (decision 0008, C129), which fails the version.
 
 ## Verification
 
@@ -396,7 +568,8 @@ only when the version itself is deleted.
   `@objectstore`, `@vcs`, `@terraform`, `@tofu`): a module in a Gitea
   repository with two test cases, one negative, reaches `ACTIVE`. A real
   `terraform init` and `tofu init` then resolve it through the API key
-  token form. Yanking hides the version, and a shared space gains access.
+  token form. Yanking leaves the version out of the protocol's list while
+  its download still answers, and a shared space gains access.
   A share to another account of the organization lets that account's run
   download the module, revoking it hides the module while an in-flight run
   finishes, and a share naming an account of another organization answers
@@ -408,7 +581,8 @@ only when the version itself is deleted.
   signature verification, and revoking the version removes it from
   `versions`.
 - Unit tests in `internal/registry`: `TestUnitVersionNumberRules`
-  (format, reuse, skipping, first version), `TestUnitVersionSegmentParse`,
+  (format, normalization, pre-release, reuse while held),
+  `TestUnitVersionSegmentParse`,
   `TestUnitDocsClassification`, `TestUnitVerifyProviderVersion` (a good
   signature, tampered sums, a missing platform, a revoked key) and
   `TestUnitGPGKeyRejectsPrivateKey`.
@@ -419,8 +593,9 @@ only when the version itself is deleted.
   `spacelift_terraform_provider` in `terraform-schema.json`.
 - `test/acceptance/features/tiers/tiers.feature` (billing on): an
   account whose organization is on Starter gets `feature-not-in-tier` from
-  `terraformProviderCreate` and a `text/plain` 403 from the provider
-  protocol, naming Business and Enterprise.
+  `terraformProviderVersionCreate`, naming Business and Enterprise, before
+  the provider or the key is looked up, and an account whose organization
+  is on Free is served modules, GPG keys, providers and both protocols.
 
 ## References
 

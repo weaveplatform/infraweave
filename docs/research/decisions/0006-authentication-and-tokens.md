@@ -81,7 +81,7 @@ is used for signatures only; nothing infraweave seals uses JWE.
 | MCP access token | the token endpoint of the [authorization server](#the-oauth-authorization-server-for-mcp) | 1 hour | the MCP resource URL the grant names | member login | yes, the grant's, channel `UNKNOWN` |
 | MCP refresh token | the same token endpoint | 30 days without use, rotated on every use | none: opaque | n/a | the grant's |
 | SCIM token | the client-credentials grant at the same token endpoint, with a SCIM client's ID and secret | 1 hour | the SCIM base URL | `scim::<client ULID>` | yes, actor kind `scim`, channel `UNKNOWN` |
-| In-run API token | injected into runs as `INFRAWEAVE_API_TOKEN` | 3 hours, and only while the run is `PLANNING`, `APPLYING` or `PERFORMING` | the API base URL | `<stack or module slug>/<run ULID>` | yes, actor kind `run` |
+| In-run API token | injected into runs as `INFRAWEAVE_API_TOKEN` | 3 hours, and only while the run is `INITIALIZING`, `PLANNING`, `APPLYING`, `DESTROYING` or `PERFORMING` | the API base URL | `<stack or module slug>/<run ULID>` | yes, actor kind `run` |
 | OIDC federation token | injected into runs as `INFRAWEAVE_OIDC_TOKEN` and `/mnt/workspace/infraweave.oidc` | 1 hour | the federation audience | the rendered subject template | no |
 | Worker session token | launcher registration ([0008](0008-run-execution-and-worker-protocol.md)) | 1 hour, renewed in poll responses | `infraweave-worker` | worker ULID | no |
 | Run token | handover of a run to a worker ([0008](0008-run-execution-and-worker-protocol.md)) | until the run ends, plus 1 hour, and at most 24 hours | `infraweave-runner` | run ULID | no |
@@ -643,10 +643,10 @@ server.
 
 ### In-run API token
 
-- Minted at each handover to `PLANNING`, `APPLYING` or `PERFORMING` and
+- Minted at each handover to `INITIALIZING`, `PLANNING`, `APPLYING`, `DESTROYING` or `PERFORMING` and
   delivered sealed with the run's other secret material
   ([0013](0013-secrets-at-rest.md)).
-- Valid only while its run is in one of those three states: the middleware
+- Valid only while its run is in one of those five states, for the API and for the registry protocol alike: the middleware
   checks the run's state on every request, from the same cache as sessions.
 - Its rights are the stack's grants narrowed by 0007's in-run restriction: no
   state access but a read of another stack's state through `/state/v1`

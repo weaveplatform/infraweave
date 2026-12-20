@@ -122,7 +122,7 @@ key, and masking of short values.
 ### Registry: decision 0014
 
 Discovery on the installation's host, checksum checks on publishing, error
-body types, and yanked versions.
+body types, private key blocks, and declared upload sizes.
 
 ### Events: decision 0015
 

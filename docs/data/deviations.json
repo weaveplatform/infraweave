@@ -511,12 +511,7 @@
       "why": "A yanked version is withdrawn",
       "impact": "An exact pin to a yanked version fails to install",
       "source": "[0014 Rationale](../research/decisions/0014-module-and-provider-registry.md#rationale)",
-      "pending": {
-        "captures": [
-          "C132"
-        ],
-        "settles": "What Spacelift does with yanked versions"
-      }
+      "withdrawn": "Spacelift's protocol leaves a yanked version out of its list and still answers its download; decision 0014 does the same by maintainer decision on 2026-12-19. The ID stays reserved."
     },
     {
       "id": "DV-056",
@@ -1458,6 +1453,24 @@
       "why": "One identifier for the cloud across the API, configuration, modules, images and tests",
       "impact": "None for a Spacelift client: the renamed values have no Spacelift counterpart",
       "source": "[0020 Hosting on Google Cloud](../research/decisions/0020-reference-deployments-and-packaging.md#hosting-on-google-cloud)"
+    },
+    {
+      "id": "DV-146",
+      "group": "Registry: decision 0014",
+      "spacelift": "`gpgKeyCreate` accepts an armoured private key block and registers the key under the primary key's long key ID, observed on 2026-12-19",
+      "infraweave": "`gpgKeyCreate` refuses an armoured private key block with 422 `validation-failed`",
+      "why": "The registry needs only a key's public half, and refusing the block keeps a publisher's signing key from being stored by mistake",
+      "impact": "A client that sends a secret key block gets a validation error and sends the public key instead",
+      "source": "[0014 Rationale](../research/decisions/0014-module-and-provider-registry.md#rationale)"
+    },
+    {
+      "id": "DV-147",
+      "group": "Registry: decision 0014",
+      "spacelift": "`terraformProviderVersionCreate` and `terraformProviderVersionRegisterPlatformV2` take the SHA-256 of each upload and no size",
+      "infraweave": "The version input requires `shaSumsFileSize` and `signatureFileSize` and the platform input requires `archiveSize`, in bytes, beside the checksums, and each upload URL accepts those bytes alone",
+      "why": "Every URL infraweave signs for an upload binds a declared size and SHA-256, as `uploadLocalWorkspace` and the worker API's uploads do, so a client cannot fill the store; a pre-signed PUT cannot bound a size it is not given. infraweave's own client and Terraform provider send the sizes",
+      "impact": "A client measures each file before it creates the version or registers the platform; a request without the sizes answers 422 `validation-failed`",
+      "source": "[0014 Provider versions](../research/decisions/0014-module-and-provider-registry.md#provider-versions)"
     }
   ]
 }

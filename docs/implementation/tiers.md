@@ -29,9 +29,11 @@ A feature is in its lowest seeded tier and every tier above it.
 | `flows-engine` | capability | Projects, flows, blocks, events, invocations, secrets, named expressions, core blocks, the Deploy triggers and the Flows tag; Flows belongs to the account, which takes the place of Spacelift Flows' organization | ✓ | ✓ | ✓ | ✓ | P18c |
 | `flows-forms` | capability | Forms, and the Form Opened and Show Form blocks | ✓ | ✓ | ✓ | ✓ | P18c |
 | `flows-mcp-tools` | capability | MCP Tool blocks and the flow and platform Flows MCP servers | ✓ | ✓ | ✓ | ✓ | P18c |
+| `gpg-keys` | capability | The GPG Keys tag | ✓ | ✓ | ✓ | ✓ | P17b |
 | `infrastructure` | capability | The Infrastructure tag | ✓ | ✓ | ✓ | ✓ | P27 |
 | `intent` | capability | The Intent tag and the hosted `intent` tool | ✓ | ✓ | ✓ | ✓ | P25b |
 | `managed-users` | capability | The Managed Users tag | ✓ | ✓ | ✓ | ✓ | P3b |
+| `modules` | capability | The Modules tag less sharing, and the module registry protocol | ✓ | ✓ | ✓ | ✓ | P17 |
 | `opentofu-migration` | capability | The OpenTofu Migration tag, `openTofuMigrate`, `openTofuMigrationQueueClean` and `stackMigrateVendorAll` | ✓ | ✓ | ✓ | ✓ | P20b |
 | `operator` | capability | The operator API, `api/operator.openapi.yaml`, which answers to the installation rather than an organization | ✓ | ✓ | ✓ | ✓ | P3 |
 | `organization` | capability | The served `Organization` tag, outside the parity surface: the organization, its accounts, members, identity linking, account limits and usage across accounts; its identity provider operations carry `oidc-sso` or `saml-sso`, by provider kind | ✓ | ✓ | ✓ | ✓ | P3b |
@@ -46,6 +48,7 @@ A feature is in its lowest seeded tier and every tier above it.
 | `slack` | capability | The Slack and OAuth tags | ✓ | ✓ | ✓ | ✓ | P18 |
 | `spaces` | capability | The Spaces tag | ✓ | ✓ | ✓ | ✓ | P4 |
 | `stacks` | capability | The Stacks tag, less the operations a finer feature gates | ✓ | ✓ | ✓ | ✓ | P5 |
+| `terraform-providers` | capability | The Terraform Providers tag less creating a provider version, and the provider registry protocol | ✓ | ✓ | ✓ | ✓ | P17b |
 | `tofu-workspaces` | capability | The Tofu Workspaces tag | ✓ | ✓ | ✓ | ✓ | P11 |
 | `usage` | capability | The Billing tag | ✓ | ✓ | ✓ | ✓ | P3b |
 | `vcs-integrations` | capability | The VCS Integrations tag | ✓ | ✓ | ✓ | ✓ | P12 |
@@ -61,7 +64,6 @@ A feature is in its lowest seeded tier and every tier above it.
 | `worker-pools` | capability | The Worker Pools tag less private pools: the public worker pool and the reads every pool shares | ✓ | ✓ | ✓ | ✓ | P8 |
 | `ignored-runs` | capability | `stackSearchRunIgnoredTriggers` and the ignored-run warnings | | ✓ | ✓ | ✓ | P12b |
 | `module-sharing` | capability | `moduleShare` and `sharedModulesV2`, between accounts of one organization and in both accounts' entitlement | | ✓ | ✓ | ✓ | P17 |
-| `modules` | capability | The Modules tag less sharing, and the module registry protocol | | ✓ | ✓ | ✓ | P17 |
 | `notification-policies` | option | Policy `type: NOTIFICATION` | | ✓ | ✓ | ✓ | P18 |
 | `notifications` | capability | The Notifications tag | | ✓ | ✓ | ✓ | P18 |
 | `oidc-federation` | capability | The OIDC token in every run and the subject template; the federation issuer's discovery document and JWKS are the installation's and served ungated | | ✓ | ✓ | ✓ | P15 |
@@ -77,7 +79,7 @@ A feature is in its lowest seeded tier and every tier above it.
 | `sessions` | capability | Session listing and revocation | | | ✓ | ✓ | P3 |
 | `targeted-replan` | capability | `runTargetedReplan` | | | ✓ | ✓ | P10 |
 | `templates` | capability | The Templates tag | | | ✓ | ✓ | P21 |
-| `terraform-provider-registry` | capability | The Terraform Providers and GPG Keys tags, and the provider registry protocol | | | ✓ | ✓ | P17b |
+| `terraform-provider-registry` | capability | Creating a Terraform provider version | | | ✓ | ✓ | P17b |
 | `audit-trail` | capability | The Audit Trail tag | | | | ✓ | P18b |
 | `mfa` | capability | Enforced MFA and security keys | | | | ✓ | P23 |
 | `multiple-vcs-integrations` | option | `isDefault: false` on a VCS integration | | | | ✓ | P12 |

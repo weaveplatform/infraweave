@@ -2828,13 +2828,17 @@ Decisions: [0014](../research/decisions/0014-module-and-provider-registry.md), [
 Private modules from VCS, versioned and tested by runs, served through the
 Terraform module registry protocol and `terraform login`. Spacelift's
 console creates a module at the wizard's details step, numbers versions
-from `module_version` in `.spacelift/config.yml`, and tests each with runs
-that need no confirmation
+from `module_version` in `.spacelift/config.yml`, which infraweave reads as
+`.infraweave/config.yml` (DV-102), and tests each with runs that need no
+confirmation
 ([32](../research/reference/32-spacelift-console-survey.md) section 16.6).
 
 **Tasks**
 1. `internal/registry` (hexagon) with modules, versions and test cases;
-   archives built once per version into `modules`. Operations: `modules`,
+   archives built once per version into `modules`, from a server-side Git
+   fetch of the version's commit
+   ([0014](../research/decisions/0014-module-and-provider-registry.md#module-protocol)).
+   Operations: `modules`,
    `module`, `moduleCreate`, `moduleUpdateV2`, `moduleDelete`,
    `moduleDisable`, `moduleEnable`, `modulePublish`, `moduleRun`,
    `moduleRunsInRange`, `moduleVersion`, `moduleVersionFind`,
@@ -2851,22 +2855,30 @@ that need no confirmation
    branch, project root and sparse checkout paths
    ([32](../research/reference/32-spacelift-console-survey.md) section 8),
    then a name whose ID is `terraform-<provider>-<name>`, the provider
-   inferred from a `terraform-<provider>-<name>` repository or given,
-   OpenTofu as the default workflow tool, and deletion protection on by
-   default; `versionYank` is the console's "mark as bad".
+   inferred from a `terraform-<provider>-<name>` repository, given, or
+   `default` when only the name is given; the API's defaults are
+   `TERRAFORM_FOSS` as the workflow tool and no deletion protection, and the
+   console's wizard presets OpenTofu and deletion protection; `versionYank` is the console's "mark as bad".
 2. Wiring ([domain wiring](#adding-a-domain)): `registry`'s
    graph rule and shared-rule entries, `core-not-adapters` included, its
    place after `cloud` in `domains.go` and the migration order, and its
-   edges to `features`, `access`, `workers`, `configuration`, `policies`,
-   `runs` and `cloud`. A module's configuration elements and its context,
-   policy and cloud integration attachments are `registry`'s rows, with
-   foreign keys to `modules` and holds on the context, policy or
-   integration, because `registry` imports those domains; a module holds
-   its VCS integration's ID as a plain column, as a stack does, and `vcs`
-   serves `moduleAttachableVcsIntegrations` over `registryapi`. The waiting
-   `vcs`→`registry` edge lands here too: `vcs` routes tag pushes to
-   `registryapi.Modules` once the push policy sets the version
-   ([declared graph](repo-layout.md#declared-graph)).
+   edges to `features`, `access`, `workers`, `stacks`, `configuration`,
+   `policies`, `runs` and `cloud`. A module's configuration elements and its
+   context, policy and cloud integration attachments are `registry`'s rows,
+   with foreign keys to `modules`. An attach, a detach or a configuration
+   write that names a module reaches `configuration`, `policies` or `cloud`,
+   which hands it to `registry` through `configurationapi.ModuleAttachments`,
+   `policiesapi.ModuleAttachments` or `cloudapi.ModuleAttachments`, back
+   edges `registry` implements; the owning domain holds the context, policy
+   or integration locked in that transaction, and its delete removes the
+   module's rows through the same port. A module holds its VCS
+   integration's ID as a plain column, as a stack does, and `vcs` serves
+   `moduleAttachableVcsIntegrations` over `registryapi`. The waiting
+   `vcs`→`registry` edge lands here too: `vcs` routes pushes on a module's
+   repository to `registryapi.Modules`, and implements
+   `registryapi.ModuleSources`, the back edge through which `registry`
+   resolves a ref, reads a file and fetches a commit's tree with Git on the
+   server ([declared graph](repo-layout.md#declared-graph)).
 3. Sharing: `moduleShare`, `sharedModulesV2`, reads through shared spaces.
    A share is the one exception to account isolation, and only between
    accounts of the same organization: a share naming an account of another
@@ -2885,28 +2897,39 @@ that need no confirmation
    domain's contribution. `login.v1` (`/terraform-login`,
    `POST /terraform/token`) in `access`. Tests:
    `TestUnitVersionNumberRules`, `TestUnitVersionSegmentParse`. Records
-   DV-052, DV-054, DV-055. The runner writes the in-run token into the
-   run's `~/.terraformrc` and, for a Terragrunt run, also sets
-   `TG_TF_REGISTRY_TOKEN` to it, so `tfr://` sources resolve
+   DV-052 and DV-054. The runner merges the in-run token, live from
+   `INITIALIZING`, into the run's `~/.terraformrc` and sets
+   `TG_TF_REGISTRY_TOKEN` to it on every run, so `tfr://` sources resolve
    ([20 section 6.4](../research/reference/20-vendors.md#64-state-workspaces-and-caching)).
-5. Versions from the tracked branch: a push whose `.spacelift/config.yml`
-   changes `module_version` creates that version; a push that leaves it
-   unchanged creates none and records no failed version; `versionCreate`
-   without a number takes it from the file at the branch head; a number
-   in use is refused under decision 0014's no-reuse rule, naming the
-   version and commit. Test cases as `TESTING` runs created through
-   `runsapi`, which carry the module's configuration elements, since `runs`
-   cannot read `registry`: `QUEUED`, `INITIALIZING`, `PLANNING`, `APPLYING`,
-   `DESTROYING`, `FINISHED`, with no confirmation and no plan policy;
-   negative cases included. A test case runs the module's code through
+5. Versions from the tracked branch: a push creates the version that
+   `module_version` in the commit's `.infraweave/config.yml` names, or
+   `0.1.0` when the file names none, whenever no `PENDING` or `ACTIVE`
+   version holds that number, and creates nothing and reports nothing when
+   one does; a push that changes only files outside the module's project
+   root creates none; a tag push on a commit whose file names no number
+   creates none (C293 for the rest); `versionCreate` without a number
+   takes it the same way from the file at the branch head; a number that a
+   `PENDING` or `ACTIVE` version holds is refused, naming the number and
+   the request's commit, and no other ordering rule applies. Test cases as `TESTING` runs created through
+   `runsapi`. A run belongs to a stack or a module, so `runs` holds
+   `module_id` beside an optional `stack_id`, exactly one set, and
+   `runsapi.CreateRequest` names the module. The runs carry the module's
+   configuration elements, since `runs` cannot read `registry`: `QUEUED`, `INITIALIZING`, `PLANNING`, `APPLYING`,
+   `DESTROYING`, `FINISHED`, with no confirmation; the module's plan,
+   approval and initialization policies are evaluated on them, and a plan
+   policy's warning does not hold one; negative cases included. A test case runs the module's code through
    plan, apply and destroy, as Spacelift's do; the tools' own `test -json`
    stream, `test_run` statuses and a closing `test_summary`, is recorded
    in `test/fixtures/vendor-documents/{terraform,opentofu}/test.jsonl`
    ([33 section 6.7](../research/reference/33-vendor-tool-documents.md#67-validation-and-tests)) for a step that
-   runs a module's `*.tftest.hcl`.
+   runs a module's `*.tftest.hcl`. Each version state change appends a
+   typed `module_version` event to the outbox, and a version that becomes
+   `ACTIVE` evaluates the module's trigger policies; P18 adds the
+   notification kind that reads the event.
 6. Features: `registry/protocol.feature`, `registry/modules.feature`
-   (`@vcs`, `@terraform`, `@tofu`): a bump creates a version and runs its
-   test case, a push without one creates none, a reused number is refused.
+   (`@vcs`, `@terraform`, `@tofu`): a push creates the version its file
+   names and runs its test case, a push whose number is held creates none,
+   and a number that a `PENDING` or `ACTIVE` version holds is refused.
 
 **Exit criteria**
 - Modules meets decision 0016's evidence rule; `terraform init` and
@@ -2914,8 +2937,14 @@ that need no confirmation
 - A module shared with another account of the organization resolves there,
   a share to an account of another organization answers
   `422 validation-failed`, and a revoked share stops new downloads.
-- Captures C129 to C134 and C293 replay once recorded; C277, the
-  wizard's steps, is settled.
+- Captures C130, C132 and C133 are answered by observation of live
+  Spacelift, C33 by observation for a module that names a runner image,
+  C129 by Spacelift's documentation, and C277, the wizard's steps, is
+  settled. C131 (`versionPush`), C134 (a US account's host), C293 (a tag on
+  a commit whose file names a number, and a push policy on a module) and
+  C55 (`queued_runs` on module-version events) are open observations of
+  live Spacelift: each is recorded, or accepted by the maintainer as
+  unobtainable, before the work it gates merges.
 - `make gate` passes at 95% in total and 90% per package.
 
 C55's module-version `queued_runs` capture is a P17 trigger-input gate;
@@ -2944,12 +2973,14 @@ section 8), so the version flow is proven through `pkg/sdk` and
    Operations: `terraformProviders`, `terraformProvider`,
    `terraformProviderCreate`, `terraformProviderUpdate`,
    `terraformProviderDelete`, `terraformProviderSetVisibility`,
-   `providers`, `providersInSpace`. Gated by
-   `terraform-provider-registry`. Records DV-053.
+   `providers`, `providersInSpace` (the VCS providers usable in the account
+   or a space). They belong to the feature `terraform-providers`, at Free.
+   Records DV-053.
 2. Versions with decision 0014's state machine and checksums:
-   `terraformProviderVersion`, `terraformProviderVersionCreate` (presigned
-   `SHA256SUMS` and `SHA256SUMS.sig` uploads bound to their declared
-   checksums), `terraformProviderVersionRegisterPlatformV2` (idempotent per
+   `terraformProviderVersion`, `terraformProviderVersionCreate` (gated by
+   `terraform-provider-registry` before any lookup or validation; presigned
+   `SHA256SUMS` and `SHA256SUMS.sig` uploads bound to their declared sizes
+   and checksums, DV-147), `terraformProviderVersionRegisterPlatformV2` (idempotent per
    OS and architecture), `terraformProviderVersionPublish` (`409
    invalid-state` while a file is missing or mismatched),
    `terraformProviderVersionRevoke`, `terraformProviderVersionDelete`,
@@ -2960,8 +2991,11 @@ section 8), so the version flow is proven through `pkg/sdk` and
    `TestUnitProviderVersionTransitions`, `TestUnitDocsClassification`.
 3. GPG keys, account-wide with no space, managed by account admins only:
    `gpgKeys`, `gpgKeyCreate` (an armoured private key answers `422
-   validation-failed`; a key already registered answers `409
-   already-exists`), `gpgKeyUpdate` (description only), `gpgKeyRevoke`.
+   validation-failed`, DV-146; a key already registered, revoked or not,
+   and a name in use answer `409 already-exists`), `gpgKeyUpdate`
+   (replaces the description, clearing it when none is given),
+   `gpgKeyRevoke` (refused for a revoked key); a key is never deleted, and
+   the GPG key operations belong to the feature `gpg-keys`, at Free.
    Test: `TestUnitGPGKeyRejectsPrivateKey`.
 4. Provider protocol in `internal/registry/internal/adapters/protocol`:
    `providers.v1` in the discovery document,
@@ -2982,7 +3016,10 @@ section 8), so the version flow is proven through `pkg/sdk` and
   and a `@case:failure` scenario.
 - `terraform init` and `tofu init` install a published provider and refuse
   a revoked version.
-- Captures C135 to C138 replay once recorded.
+- Captures C135 to C138 are open observations of live Spacelift, none of
+  them obtainable on a tier that cannot create a provider version: each is
+  recorded, or accepted by the maintainer as unobtainable, before the work
+  it gates merges.
 - `make gate` passes at 95% in total and 90% per package.
 
 ## P18: Notifications, webhooks, Slack and event streams
@@ -3004,8 +3041,9 @@ ref: [0015](../research/decisions/0015-events-notifications-webhooks-audit.md).
 **Tasks**
 1. Extend P12b's `internal/events` hexagon with `events.deliver`, the other
    sinks and event kinds, and notification-policy selection by space.
-   Add `module_version`, `internal_error` and `worker_usage`, the last
-   computed from P8's `worker_pool_samples` through `workers/api`.
+   Add `internal_error` and `worker_usage`, the last computed from P8's
+   `worker_pool_samples` through `workers/api`, and the notification input
+   for P17's `module_version` event.
    Tests: `TestUnitPolicySelection`, `TestUnitGroupingKey`,
    `TestUnitNotificationInputConformsToContract`.
 2. Extend P12b's graph rule, shared rules, domain wiring and migration

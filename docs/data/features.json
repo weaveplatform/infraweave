@@ -204,6 +204,13 @@
       "phase": "P18c"
     },
     {
+      "id": "gpg-keys",
+      "kind": "capability",
+      "gates": "The GPG Keys tag",
+      "lowestTier": "Free",
+      "phase": "P17b"
+    },
+    {
       "id": "ignored-runs",
       "kind": "capability",
       "gates": "`stackSearchRunIgnoredTriggers` and the ignored-run warnings",
@@ -252,7 +259,7 @@
       "id": "modules",
       "kind": "capability",
       "gates": "The Modules tag less sharing, and the module registry protocol",
-      "lowestTier": "Starter",
+      "lowestTier": "Free",
       "phase": "P17"
     },
     {
@@ -508,8 +515,15 @@
     {
       "id": "terraform-provider-registry",
       "kind": "capability",
-      "gates": "The Terraform Providers and GPG Keys tags, and the provider registry protocol",
+      "gates": "Creating a Terraform provider version",
       "lowestTier": "Business",
+      "phase": "P17b"
+    },
+    {
+      "id": "terraform-providers",
+      "kind": "capability",
+      "gates": "The Terraform Providers tag less creating a provider version, and the provider registry protocol",
+      "lowestTier": "Free",
       "phase": "P17b"
     },
     {
