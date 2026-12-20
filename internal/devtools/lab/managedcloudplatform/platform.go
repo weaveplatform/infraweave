@@ -112,6 +112,10 @@ type Platform struct {
 	// generateSecrets. It is the seam by which tests that assert nothing
 	// about the hashes skip the PBKDF2 and bcrypt work.
 	secrets func(directory string) (Secrets, error)
+	// runStateOpener opens the run-state store Settings name with an
+	// environment; nil is runstate.Open. It is the seam by which a test
+	// reads the environment the store signs in with.
+	runStateOpener func(ctx context.Context, uri, role, region string, environ []string) (runstate.Store, error)
 
 	// running holds, by owner, the identity provider each run this
 	// process hosted started, which its teardown stops.

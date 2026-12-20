@@ -3,7 +3,6 @@ package lab
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
@@ -17,35 +16,23 @@ import (
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
-// runStore opens the run-state store c names, refusing a run without one.
-func (t tools) runStore(ctx context.Context, c *Config) (runstate.Store, error) {
+// cloudPlatform is the managed cloud platform that tears down a run of the
+// repository at root through the run-state store c names, refusing a run
+// without one. The platform opens the store, so the store signs in with
+// the credentials its cloud providers renew.
+func (t tools) cloudPlatform(ctx context.Context, c *Config, root string) (*managedcloudplatform.Platform, error) {
 	if err := checkRunState(capabilityprofile.InfrastructureManagedCloudPlatform, c.Run); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrDeployment, err)
-	}
-	environ := t.environ
-	if environ == nil {
-		environ = os.Environ
-	}
-	s, err := runstate.Open(ctx, c.Run.RunState, c.Run.RunStateRole, c.Run.RunStateRegion, environ())
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrDeployment, err)
-	}
-	return s, nil
-}
-
-// cloudPlatform is the managed cloud platform that tears down a run of the
-// repository at root through the run-state store c names.
-func (t tools) cloudPlatform(ctx context.Context, c *Config, root string) (*managedcloudplatform.Platform, error) {
-	store, err := t.runStore(ctx, c)
-	if err != nil {
-		return nil, err
 	}
 	providers := &provider.Registry{}
 	if t.cloudProviders != nil {
 		providers = t.cloudProviders()
 	}
 	p := managedcloudplatform.New(c.Run.cloud(), providers, root)
-	p.Commands, p.Git, p.RunState = t.commands, t.git, store
+	p.Commands, p.Git, p.Environ = t.commands, t.git, t.environ
+	if _, err := p.OpenRunState(ctx); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrDeployment, err)
+	}
 	return p, nil
 }
 
