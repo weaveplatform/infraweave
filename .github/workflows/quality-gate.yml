@@ -68,12 +68,15 @@ jobs:
   # commit the checkout merges into, merge-base, which every job that
   # restores main's Go cache keys on, and, when the unit jobs run, waits for
   # main's publish of that commit's go cache, within gocache.PublishBound
-  # of the publish run's start. The FIPS path's budgets: test selection 10 and the
-  # wait's 25, fips-unit 40, a FIPS shard 75 and fips-only 10.
+  # of the publish run's start. Before it selects, it waits for the run that
+  # landed the merge base to record it, within readmap.LandedBound of that
+  # run's start. The FIPS path's budgets: test selection 10, the landed run
+  # wait's 45 and the go cache wait's 25, fips-unit 40, a FIPS shard 75 and
+  # fips-only 10.
   test-selection:
     name: test-selection
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 80
     permissions:
       contents: read
       # test selection fetches the record of a main commit: its selection-maps
@@ -153,6 +156,23 @@ jobs:
 
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      # A pull request merged before its own run passed leaves its merge
+      # commit without a record until that run passes, and the publish
+      # workflow, which ran at the merge, publishes nothing for it; a test
+      # selection made meanwhile diffs from an older record and selects
+      # again what the landed pull request changed. maps wait reads the
+      # landed run with this job's actions: read, returns at the first
+      # read that shows no record of the merge base will come or that one
+      # has, and names its outcome in the job summary.
+      - name: Wait for the merge base's selection maps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MERGE_BASE: ${{ steps.merge-base.outputs.commit }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/bin/infraweave-lab" maps wait --commit "$MERGE_BASE" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # GITHUB_SHA is the pull request's merge commit, whose merge-base
       # with origin/main is the main commit it merges into. infraweave-lab

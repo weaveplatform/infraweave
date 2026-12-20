@@ -5,7 +5,7 @@ jobs:
   test-selection:
     name: test-selection
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 80
     permissions:
       actions: read
     outputs:
@@ -37,6 +37,10 @@ jobs:
         with:
           kind: tools
           commit: ${{ steps.merge-base.outputs.commit }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_BASE: ${{ steps.merge-base.outputs.commit }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" maps wait --commit "$MERGE_BASE" | tee -a "$GITHUB_STEP_SUMMARY"'
       - id: test-selection
         run: |
           "$lab" select-tests --head "$GITHUB_SHA" > "$selection"

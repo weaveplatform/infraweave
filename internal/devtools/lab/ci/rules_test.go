@@ -516,11 +516,30 @@ func TestUnitCheckGoCacheKeysOnTheMergeBase(t *testing.T) {
 func TestUnitCheckGoCacheHoldsTheSelectionToTheWait(t *testing.T) {
 	holds(t, RuleGoCache, []breakage{
 		{"gate.yml", "      - if: steps.test-selection.outputs.go-tests == 'true'\n        env:\n          GH_TOKEN", "      - env:\n          GH_TOKEN"},
-		{"gate.yml", "    timeout-minutes: 35\n", "    timeout-minutes: 15\n"},
+		{"gate.yml", "    timeout-minutes: 80\n", "    timeout-minutes: 35\n"},
 		{"gate.yml", "    permissions:\n      actions: read\n    outputs:", "    outputs:"},
 	}, "no step after the test selection waits, when the unit jobs run, for the go cache of the merge base",
-		`the test selection job's timeout-minutes is "15", not the test selection's 10 and the wait's 25`,
+		`the test selection job's timeout-minutes is "35", not the test selection's 10, the landed run wait's 45 and the go cache wait's 25`,
 		`the test selection job's actions permission is ""`)
+}
+
+// The test selection job waits, before it selects, for the run that
+// landed the merge base: a step that waits after the selection, or on a
+// condition, leaves a selection made before that run passed to diff from
+// an older record.
+func TestUnitCheckGoCacheHoldsTheSelectionToTheLandedRunWait(t *testing.T) {
+	const wait = "      - env:\n          GH_TOKEN: ${{ github.token }}\n          MERGE_BASE: ${{ steps.merge-base.outputs.commit }}\n" +
+		"        run: '\"$RUNNER_TEMP/bin/infraweave-lab\" maps wait --commit \"$MERGE_BASE\" | tee -a \"$GITHUB_STEP_SUMMARY\"'\n"
+	const missing = "no step before the test selection waits, with maps wait, for the landed run of the merge base"
+	holds(t, RuleGoCache, []breakage{{"gate.yml", wait, ""}}, missing)
+	holds(t, RuleGoCache, []breakage{{"gate.yml", wait, "      - if: github.event_name == 'pull_request'\n        " + strings.TrimPrefix(wait, "      - ")}}, missing)
+	holds(t, RuleGoCache, []breakage{
+		{"gate.yml", wait, ""},
+		{
+			"gate.yml", "          \"$lab\" select-tests --read \"$selection\" --format github-output | tee -a \"$GITHUB_OUTPUT\"\n",
+			"          \"$lab\" select-tests --read \"$selection\" --format github-output | tee -a \"$GITHUB_OUTPUT\"\n" + wait,
+		},
+	}, missing)
 }
 
 // The merge base is a test selection job output of its own, from the merge-base

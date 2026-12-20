@@ -551,6 +551,16 @@ func mapsRepository(checker drift.Checker) readmap.Repository {
 			}
 			return selection.Landed(ctx, checker.GH(r.Root), commit) //nolint:wrapcheck // maps names the failure
 		},
+		Wait: readmap.WaitTools{
+			GH: func(ctx context.Context) (selection.GH, error) {
+				r, err := open(ctx)
+				if err != nil {
+					return nil, err
+				}
+				return checker.GH(r.Root), nil
+			},
+			Getenv: os.Getenv, Now: time.Now, Sleep: gocache.Sleep,
+		},
 	}
 }
 

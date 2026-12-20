@@ -208,6 +208,21 @@ runs the same command locally.
   from <A>`. That never selects less than a diff from where the maps were
   recorded, and the widening ends with the next pull request whose run
   tested the tree that lands.
+  A pull request merged before its own run passed is the one way a record
+  of the merge-base can still come: the Publish workflow ran at the merge,
+  found no passed run and published nothing, and the landed record appears
+  when that run passes. Before it selects, `test-selection` runs
+  [`infraweave-lab maps wait`](infraweave-lab.md#infraweave-lab-maps-wait),
+  which waits for that run, at most 45 minutes after it started
+  (`readmap.LandedBound`), and then the test selection diffs from the
+  merge-base with its landed record. It does not wait for a merge-base
+  that has a record, that no merged pull request landed, or whose landed
+  pull request's final head has no gate run; a landed run that ends red, a
+  bound that passes and a read of GitHub that fails leave the test
+  selection as above, diffing from `A`. Its line in the job summary names
+  the outcome, the landed run and how long it waited: `Selection maps
+  wait: not needed: ...`, `... landed run <run> of pull request #<n>
+  passed; ...`, `... ran out: ...` or `... ended failure, ...`.
 - **Change classes.** The test selection labels a change by its paths, as `class`:
   `release-only` when every changed path is one of release-please's files
   (`CHANGELOG.md`, `.release-please-manifest.json`), `documentation-only`
@@ -593,7 +608,8 @@ unit jobs run, `test-selection` then runs
 which waits for the Publish workflow's run of the merge base to end its
 `Publish Go's go cache (<os>)` job of each of the test selection's `unit-systems`,
 at most 25 minutes after that run started (`gocache.PublishBound`; the
-`test-selection` job's timeout of 35 minutes holds its own 10 and the bound). It
+`test-selection` job's timeout of 80 minutes holds its own 10, this bound
+and the landed run wait's 45). It
 reads the run with the job's `actions: read`. It does not wait when no
 publish run of the merge base exists or is queued, when that run's cache
 jobs are skipped because the landed run packed no cache, when the run

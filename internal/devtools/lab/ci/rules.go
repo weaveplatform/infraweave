@@ -1058,12 +1058,16 @@ const (
 	mergeBaseCommand = `commit=$(git rev-parse --verify 'HEAD^1')`
 	// ownCommit is the commit a workflow no pull request runs is on.
 	ownCommit = "${{ github.sha }}"
-	// selectionBudget is the test selection job's own minutes, beside the wait's.
+	// selectionBudget is the test selection job's own minutes, beside the waits'.
 	selectionBudget = 10
 )
 
 // waitCommand is the test selection job's wait for the merge base's go cache.
 var waitCommand = regexp.MustCompile(`infraweave-lab"? gocache wait --commit "\$MERGE_BASE" --systems "\$SYSTEMS"`)
+
+// mapsWaitCommand is the test selection job's wait for the merge base's
+// landed run, which records the maps the test selection reads.
+var mapsWaitCommand = regexp.MustCompile(`infraweave-lab"? maps wait --commit "\$MERGE_BASE"`)
 
 // keysOnTheMergeBase holds every restore of main's build and test cache
 // to the commit the job tests: the go-cache action keys it by its commit
@@ -1117,8 +1121,9 @@ func keysOnTheMergeBase(fs *findings, w *Workflows, g *Workflow) {
 }
 
 // namesTheMergeBase holds the test selection job to naming the merge base before it
-// restores and to waiting, within the bound its timeout holds, for main's
-// publish of that commit's go cache when the unit jobs run.
+// restores, to waiting before it selects for the run that landed the merge
+// base to record it, and to waiting, when the unit jobs run, for main's
+// publish of that commit's go cache, within the bounds its timeout holds.
 func namesTheMergeBase(fs *findings, file string, p *Job) {
 	named := slices.IndexFunc(p.Steps, func(s Step) bool { return s.ID == "merge-base" && strings.Contains(s.Run, mergeBaseCommand) })
 	restore := slices.IndexFunc(p.Steps, func(s Step) bool { return s.Uses == goCacheAction })
@@ -1134,12 +1139,20 @@ func namesTheMergeBase(fs *findings, file string, p *Job) {
 	if waits < 0 || waits < selected {
 		fs.add(file, p.ID, "no step after the test selection waits, when the unit jobs run, for the go cache of the merge base on the unit jobs' systems")
 	}
+	mapsWaits := slices.IndexFunc(p.Steps, func(s Step) bool {
+		return mapsWaitCommand.MatchString(s.Run) && s.If == "" && s.Env["MERGE_BASE"] == stepMergeBase && s.Env["GH_TOKEN"] == "${{ github.token }}"
+	})
+	if mapsWaits < 0 || selected >= 0 && mapsWaits > selected {
+		fs.add(file, p.ID, "no step before the test selection waits, with maps wait, for the landed run of the merge base")
+	}
 	if p.Permissions["actions"] != "read" {
 		fs.add(file, p.ID, "the test selection job's actions permission is %q; the wait reads the publish run with read", p.Permissions["actions"])
 	}
 	bound := int(gocache.PublishBound / time.Minute)
-	if minutes, err := strconv.Atoi(p.TimeoutMinutes); err != nil || minutes < selectionBudget+bound {
-		fs.add(file, p.ID, "the test selection job's timeout-minutes is %q, not the test selection's %d and the wait's %d", p.TimeoutMinutes, selectionBudget, bound)
+	landed := int(readmap.LandedBound / time.Minute)
+	if minutes, err := strconv.Atoi(p.TimeoutMinutes); err != nil || minutes < selectionBudget+landed+bound {
+		fs.add(file, p.ID, "the test selection job's timeout-minutes is %q, not the test selection's %d, the landed run wait's %d and the go cache wait's %d",
+			p.TimeoutMinutes, selectionBudget, landed, bound)
 	}
 }
 
