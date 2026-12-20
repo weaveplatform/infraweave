@@ -31,7 +31,7 @@ a gap deletes its row, under the done rule in
 | `cloud-credential-federation` | all 27 combinations (three credential issuing paths × three worker pool clouds × three run deploys into clouds) proven; none excluded | each hosting environment's capability profile file declares the 27-combination grid; a run applies the `credential-federation` root of each run deploys into cloud after attach, writes the relying parties into the manifest, records `combinations.json` and `audit.json` from the steps' `admissions.json`, and fails naming each missing combination, proven by `controls managed-cloud-platform` on the fake provider, where all 27 are proven by the gherkin feature file's 54 rows, which run green on the local machine; no cloud run has applied a root | FEDERATION-01 (#1281) to FEDERATION-13 (#1288), DEPLOY-06 (#1773) to DEPLOY-08 (#1775), DEPLOY-09 (#1292) to DEPLOY-12 (#1295) |
 | Cloud coverage | cloud runs feed `main`'s baseline | `infraweave-lab run --coverage` deploys the `-cover` images `--cover-images` names, the `images.json` of a preview publication of `server-image.yml` and `worker-artifacts.yml`; after each capability profile it restarts the server's tasks, fetches their coverage from the deployment's bucket, archives each worker controller Pod's through `kubectl exec infraweave-coverflush archive`, and merges both into `cover-<hosting environment>-<capability profile>`, one baseline entry each; the `cloud-controls` job proves it on the fake provider; the aws adapter collects it from ECS Fargate, the azure adapter from Container Apps and the gcp adapter from Cloud Run | CLOUD-21a (#1270) to CLOUD-21e (#1274) |
 | Cloud cleanup without a human | reaper every two hours; budget alerts (50 USD a month on each cloud, 15 USD a day on aws) | the `budget-alerts/<cloud>` roots; `infraweave-lab reap` decides, tears down and deletes directly on aws, azure and gcp, and `cloud-resource-reaper.yml` runs it at minute 17 of every second hour | SAFETY-04 (#1203) to SAFETY-08 (#1222) |
-| Next-PostgreSQL, stress and upstream release index runs | catalogue rows not settled (owner decision 12) | jobs `postgres-next` and `stress` of `nightly.yml`; `vendors-upstream.yml` | a later ticket |
+| Stress and upstream release index runs | catalogue rows not settled (owner decision 12) | job `stress` of `nightly.yml`, whose list of parallel job partitions is written by hand; `vendors-upstream.yml`; `postgres-next` takes its matrix from the `postgresNext` key of `product-feature-acceptance.yaml` and `go-acceptance-packages.yaml` (`infraweave-lab matrix postgres-next`), and its change check lists its packages and paths by hand | a later ticket |
 
 ## The vocabulary guard
 
@@ -130,9 +130,16 @@ The [provisioned test infrastructure](provisioned-test-infrastructure.md)
 page says what each value stands up, from which Terraform root, and how it
 is removed.
 
-The next-PostgreSQL run and the stress run (jobs postgres-next and stress
-of nightly.yml, named `postgres=next` and `stress=true`) and the upstream release index run (vendors-upstream.yml)
-have no row yet. The one-time cloud roots and the secrets they produce are
+The next-PostgreSQL run (job postgres-next of nightly.yml, named
+`postgres=next`) is declared by the `postgresNext` key of the files it
+covers: `product-feature-acceptance.yaml` names the
+parallel job partitions it runs, `core` and `identity`, and
+`go-acceptance-packages.yaml` runs whole. The schema refuses an unknown or
+repeated parallel job partition and a capability profile off
+local-machine's `local-testcontainers`, and `infraweave-lab matrix postgres-next` prints
+the job's matrix from them. The stress run (job stress of nightly.yml,
+named `stress=true`) and the upstream release index run
+(vendors-upstream.yml) have no row yet. The one-time cloud roots and the secrets they produce are
 in [bootstrap.md](bootstrap.md), applied with
 `infraweave-lab bootstrap <root>`.
 
@@ -201,6 +208,21 @@ runs the same command locally.
   from <A>`. That never selects less than a diff from where the maps were
   recorded, and the widening ends with the next pull request whose run
   tested the tree that lands.
+  A pull request merged before its own run passed is the one way a record
+  of the merge-base can still come: the Publish workflow ran at the merge,
+  found no passed run and published nothing, and the landed record appears
+  when that run passes. Before it selects, `test-selection` runs
+  [`infraweave-lab maps wait`](infraweave-lab.md#infraweave-lab-maps-wait),
+  which waits for that run, at most 45 minutes after it started
+  (`readmap.LandedBound`), and then the test selection diffs from the
+  merge-base with its landed record. It does not wait for a merge-base
+  that has a record, that no merged pull request landed, or whose landed
+  pull request's final head has no gate run; a landed run that ends red, a
+  bound that passes and a read of GitHub that fails leave the test
+  selection as above, diffing from `A`. Its line in the job summary names
+  the outcome, the landed run and how long it waited: `Selection maps
+  wait: not needed: ...`, `... landed run <run> of pull request #<n>
+  passed; ...`, `... ran out: ...` or `... ended failure, ...`.
 - **Change classes.** The test selection labels a change by its paths, as `class`:
   `release-only` when every changed path is one of release-please's files
   (`CHANGELOG.md`, `.release-please-manifest.json`), `documentation-only`
@@ -433,8 +455,9 @@ path and the rule that derived it. The rules over-select: a change to
 anything a shipped binary links runs the job, so "if changed" means that
 nothing that ships and nothing that tests it changed. `ci.Check`'s
 `scheduled-derived` rule holds every scheduled `changed` step to the
-form; only postgres=next, stress=true and `vendors-upstream`, which have no
-capability profile file, list their inputs by hand. The rules are in
+form; only postgres=next, whose `postgresNext` rows name what it runs but
+not the packages and paths whose change reruns it, and stress=true and
+`vendors-upstream`, which have no row, list their inputs by hand. The rules are in
 [infraweave-lab.md](infraweave-lab.md#infraweave-lab-changed).
 
 ## The gate
@@ -585,7 +608,8 @@ unit jobs run, `test-selection` then runs
 which waits for the Publish workflow's run of the merge base to end its
 `Publish Go's go cache (<os>)` job of each of the test selection's `unit-systems`,
 at most 25 minutes after that run started (`gocache.PublishBound`; the
-`test-selection` job's timeout of 35 minutes holds its own 10 and the bound). It
+`test-selection` job's timeout of 80 minutes holds its own 10, this bound
+and the landed run wait's 45). It
 reads the run with the job's `actions: read`. It does not wait when no
 publish run of the merge base exists or is queued, when that run's cache
 jobs are skipped because the landed run packed no cache, when the run
@@ -616,6 +640,31 @@ nothing and says so in its summary; the next selects diff from the nearest
 recorded ancestor, so what landed unrecorded stays selected. `publish`
 finds the run with `infraweave-lab maps landed`, the lookup the test selection makes
 for a merge-base whose record is not published yet.
+
+Every job that uploads a `validation-` artifact writes its
+`revision.json` with
+[`infraweave-lab revision record`](infraweave-lab.md#infraweave-lab-revision-record)
+or `fips-gate record`, which share one writer; a job that builds no
+`infraweave-lab` runs it with `go run`. The `evidence` rule of
+`ci.TestUnitWorkflowsRunTheCatalogue` refuses a step that writes the file
+any other way. The `cloud-controls` job takes down what a cancelled
+controls run left with
+[`infraweave-lab controls managed-cloud-platform down`](infraweave-lab.md#infraweave-lab-controls-managed-cloud-platform-down),
+which leaves each managed cloud platform journal.
+
+`grep -c 'jq ' .github/workflows/quality-gate.yml` prints 21. Each of
+those lines reports, collects or lists, and selects nothing, so it stays
+in shell:
+
+- the cucumber count of a parallel job partition, and `parity`'s merge
+  and count of every parallel job partition's report (three lines);
+- the coverage gate's listing of the baseline's entries (one line);
+- the `selection maps` summary (two lines);
+- the `selection maps` job's `gh --jq` filter in `Download the recorded
+  reads` (one line): it lists the run's `reads-*` artifacts to download
+  each by name and selects nothing;
+- the `miss report` job, which reads the misses and reruns the plan
+  wrote and files their issues (fourteen lines, two of them `gh --jq`).
 
 ### Ruleset
 

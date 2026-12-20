@@ -242,3 +242,50 @@ func TestUnitDownAndVerifyUseThePlatformTheManifestNames(t *testing.T) {
 		t.Errorf("localdockerservices ran %v, localk3scluster %v", services.steps, cluster.steps)
 	}
 }
+
+// controlsJournal writes a journal of kind into dir and returns dir.
+func controlsJournal(t *testing.T, dir, kind string) string {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.Write(dir, &journal.Deployment{
+		Schema: journal.Schema, Kind: kind, Owner: journal.NewOwner(), HostingEnvironment: "aws",
+		CapabilityProfile: "aws/product-feature-acceptance",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestUnitControlsCleanupTakesDownTheRunnerServicesAndLeavesTheManagedCloudPlatform(t *testing.T) {
+	services := &services{}
+	tl := deploymentTools(t, services)
+	root := t.TempDir()
+	local := controlsJournal(t, filepath.Join(root, "aws", "services"), "")
+	cloud := controlsJournal(t, filepath.Join(root, "aws", "owner-a"), journal.KindManagedCloudPlatform)
+	out, errOut, code := runWith(t, tl, "controls", "managed-cloud-platform", "down", "--directory", root)
+	if code != 0 {
+		t.Fatalf("down: %d\n%s\n%s", code, out, errOut)
+	}
+	if strings.Join(services.steps, ",") != "down" {
+		t.Errorf("the fake provider ran %v", services.steps)
+	}
+	if !strings.Contains(out, "leaves "+cloud+": its managed-cloud-platform journal") || !strings.Contains(out, "takes down "+local+"\n") {
+		t.Errorf("down printed\n%s", out)
+	}
+	if _, err := journal.Read(cloud); err != nil {
+		t.Errorf("the managed cloud platform's journal: %v", err)
+	}
+	services.fail = "down"
+	if out, errOut, code := runWith(t, tl, "controls", "managed-cloud-platform", "down", "--directory", root); code != 1 || !strings.Contains(errOut, local) {
+		t.Errorf("a failing teardown: %d\n%s\n%s", code, out, errOut)
+	}
+	if out, errOut, code := runWith(t, tl, "controls", "managed-cloud-platform", "down", "--directory", filepath.Join(root, "absent")); code != 0 ||
+		!strings.Contains(out, "no deployment") {
+		t.Errorf("a directory the controls never made: %d\n%s\n%s", code, out, errOut)
+	}
+	if _, errOut, code := runWith(t, tl, "controls", "managed-cloud-platform", "down"); code != 1 || !strings.Contains(errOut, "--directory is required") {
+		t.Errorf("without --directory: %d %s", code, errOut)
+	}
+}

@@ -77,6 +77,7 @@ them.
 | `packages` | a `bootstrapped-cloud-resources` file's go test functions, each `{path, run}`; required there and refused elsewhere | `path` a clean package path under `./internal/`; `run` an anchored `TestE2E` pattern, such as `^TestE2ES3Cloud$` |
 | `inputs` | the variables its go test functions read, each `{from, to}`: `to` takes the value of `from`, which the run reads from its own environment, where the GitHub environment's secret of that name puts it; required there and refused elsewhere | variable names, `^[A-Z][A-Z0-9_]*$`; no `to` twice |
 | `identities` | the cloud principals it signs in as, in order, each `{name, aws\|azure\|gcp}`; required there and refused elsewhere | one or two of `writer`, `deleter` and `ci`, each once, with exactly one cloud block, the hosting environment's: `aws: {role, region}`, `azure: {clientId, tenantId, subscriptionId}` or `gcp: {workloadIdentityProvider, serviceAccount}`, each value the name of a variable, never an identifier |
+| `postgresNext` | that the nightly next-PostgreSQL run covers the capability profile, with `INFRAWEAVE_POSTGRES=next`; `infraweave-lab matrix postgres-next` prints its matrix from every file that sets it | a local-machine `local-testcontainers` file alone; `{parallelJobPartitions: [...]}` naming, each once, the parallel job partitions of `gherkin-placement.yaml` it runs of a file placed in `parallel-job-partitions`, and `{}` for any other file, which runs whole |
 
 `infraweave-lab capability-profile list` prints them all and
 `capability-profile show` one, with its SHA-256 digest, which a deployment
@@ -626,8 +627,10 @@ infraweave-lab capability-profile show --hosting-environment local-machine --cap
 Prints a GitHub Actions matrix as one line of compact JSON,
 `{"include": [...]}`, from the embedded capability profile files. Every
 matrix of capability profiles, parallel job partitions and version
-control providers in a workflow comes from one of its three
-subcommands, and no workflow names one in a literal list;
+control providers in a workflow, the nightly next-PostgreSQL run's
+among them, comes from one of its four subcommands, and no workflow
+names one in a literal list but `nightly.yml`'s `stress` job, whose
+parallel job partitions run one capability profile;
 `internal/devtools/lab/ci` holds the workflows to that. `matrix` alone
 fails, naming the subcommands.
 
@@ -719,6 +722,28 @@ files alone, and writes nothing.
 infraweave-lab matrix version-control-providers --hosting-environment local-machine --capability-profile vcs-provider-integration
 ```
 
+### `infraweave-lab matrix postgres-next`
+
+Prints the matrix of the nightly run on the next PostgreSQL major: in
+catalogue order, each local-machine capability profile whose file
+declares `postgresNext`, as `{"capabilityProfile",
+"parallelJobPartition"}`, once for each parallel job partition its
+`postgresNext.parallelJobPartitions` names, or once, with no
+parallel job partition, for a capability profile that runs whole. `nightly.yml`'s
+`changed` job prints it as its `postgres-next-matrix` output, and the
+`postgres-next` job reads `matrix: ${{ fromJSON(needs.changed.outputs.postgres-next-matrix) }}`.
+`--names` prints each job as its capability profile and any
+` · parallel-job-partition=<name>` on a line of its own instead. It reads
+the embedded files alone, and writes nothing.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--names` | `matrix.names` | Print one job per line, its capability profile and any parallel job partition, in place of the JSON matrix. | true or false. | false: the JSON matrix. | to read what the nightly next-PostgreSQL run runs. |
+
+```sh
+infraweave-lab matrix postgres-next
+```
+
 ### `infraweave-lab select-tests`
 
 Diffs the working tree, or `--head`, against the merge-base of `HEAD` and
@@ -754,6 +779,10 @@ plan's `base` then names, and `unrecorded` and the first line of the text
 plan and of `--explain` name the base: no run tested the base's tree, as
 for a pull request merged behind `main` or with a red run, or a direct
 push, so the test selection selects for its changes as for its own.
+In the gate, [`maps wait`](#infraweave-lab-maps-wait) runs first: for a
+base whose pull request was merged before its own run passed, it waits,
+within `readmap.LandedBound`, for that run to pass and leave the landed
+record, so the test selection diffs from the base.
 
 A change it cannot attribute selects everything, naming the rule: `base`,
 `head`, `path` (a run-everything path changed), `go-list`, `features` or
@@ -1509,6 +1538,32 @@ runs it as the Quality gate's `cloud-controls` job, which the test selection's
 infraweave-lab controls managed-cloud-platform --directory /tmp/cloud-controls
 ```
 
+#### `infraweave-lab controls managed-cloud-platform down`
+
+Takes down what a cancelled `controls managed-cloud-platform` run left
+below `--directory`. It finds every journal, `deployment.json`, at any
+depth, and takes down each one that is not of kind
+`managed-cloud-platform` as `down --directory` does: the runner's
+services, such as Dex on Docker. It leaves each `managed-cloud-platform`
+journal and names it, since that journal's teardown reaches its clouds'
+real providers, while the fake clouds are files below the directory. It
+prints each directory it takes down or leaves and each `cleanup.json`,
+goes on to the next journal after a teardown fails, and fails naming
+each teardown that failed. A `--directory` that does not exist holds no
+deployment, and the command passes. The Quality gate's `cloud-controls`
+job runs it under `always()` after the controls.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--directory` | `run.directory` | Directory a controls managed-cloud-platform run provisioned into. | a directory, searched at every depth for deployment.json. | none; it is required. | always, after the controls, even when they were cancelled. |
+| `--docker` | `run.docker` | Docker CLI the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires it to reach a daemon. | a path, or a name looked up on the PATH. | docker on the PATH. | when the Docker CLI is not on your PATH. |
+| `--root` | `run.root` | Terraform root the local-docker-services and local-k3s-cluster infrastructures apply; other infrastructures ignore it. | a directory, relative to the repository or absolute. | test/terraform/local-docker-services. | to try a changed copy of the services root. up, verify and down of one deployment must name the same root. |
+| `--terraform` | `run.terraform` | Terraform executable the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires the release test/deps pins, and fails naming both versions when it differs. | a path, or a name looked up on the PATH. | terraform on the PATH. | when the terraform on your PATH is not the pinned release. |
+
+```sh
+infraweave-lab controls managed-cloud-platform down --directory /tmp/cloud-controls
+```
+
 ### `infraweave-lab progress`
 
 `progress <directory>` prints the newest record of the first eight
@@ -1860,6 +1915,41 @@ nothing, prints that nothing is published and exits 0.
 infraweave-lab maps landed --commit "$GITHUB_SHA" --output "$GITHUB_OUTPUT"
 ```
 
+#### `infraweave-lab maps wait`
+
+`maps wait --commit <merge base>` waits for the record of the `main`
+commit that the pull request which landed it leaves when its quality-gate
+run on its final head passes, so a test selection made afterwards diffs
+from the commit rather than from an older record. A pull request merged
+before its run passed leaves its commit without a record until then: the
+Publish workflow, which runs at the merge, finds no passed run and
+publishes nothing, and does not run again. It reads the run every minute
+through the Actions API and stops 45 minutes after the run started
+(`readmap.LandedBound`): the pull-request runs of 2026-12-18 to
+2026-12-20 that ran the whole selection took 26 to 39 minutes. It does
+not wait when the commit has a published or landed record, when no merged
+pull request landed it, as for a direct push, when the final head has no
+run, queued or otherwise, when the run has ended, or when the bound has
+passed. It prints one Markdown line naming the outcome (not needed, the
+landed run passed, the wait ran out or the landed run failed), the landed
+run and how long it waited, and a line to standard error each time the
+run's status changes. A landed run that ends without passing, a bound
+that passes and a read of GitHub that fails, which also prints a warning,
+leave the test selection as without the wait: it diffs from the newest
+recorded ancestor and names the commit it could not use. It exits 0
+whichever way it ends. It reads records and pull requests with `gh`, and the runs
+with `GH_TOKEN`, a token with `actions: read`, `GH_REPO` and
+`GITHUB_API_URL`. The gate's `test-selection` job runs it before it
+selects.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--commit` | `maps.commit` | Main commit whose landed run to wait for. | a full 40-hex commit hash. | none; the command refuses to run without it. | always; in CI, the merge base the gate's test selection diffs from. |
+
+```sh
+infraweave-lab maps wait --commit "$MERGE_BASE"
+```
+
 #### `infraweave-lab maps publish`
 
 `maps publish -o <directory> --commit <commit> <maps directory>`
@@ -2081,6 +2171,38 @@ infraweave-lab fips-gate check --directory "$RUNNER_TEMP/fips-results" \
   --matrix "$FIPS_MATRIX" --unit=true --everything=false
 ```
 
+### `infraweave-lab revision`
+
+Records the source and run a job tested, for its `validation-` artifact.
+Package `internal/devtools/lab/revision` owns `revision.json` and its one
+writer, which `revision record` and `fips-gate record` both call, so
+every job's record has the same fields. The `ci` rule `evidence` accepts
+a `validation-` artifact only from a Bash step that runs one of the two,
+with `PR_HEAD` and `PR_BASE` set.
+
+```sh
+infraweave-lab revision --help
+```
+
+#### `infraweave-lab revision record`
+
+Writes `revision.json` into `--directory`, which it creates:
+`{head, base, checkout, tree, run, attempt}`, from `PR_HEAD`, `PR_BASE`,
+git's commit and tree of the checkout, `GITHUB_RUN_ID` and
+`GITHUB_RUN_ATTEMPT`. A scheduled or dispatched run gives its own commit
+as `PR_HEAD` and an empty `PR_BASE`. It fails when `PR_HEAD`,
+`GITHUB_RUN_ID` or a positive `GITHUB_RUN_ATTEMPT` is missing, or git
+cannot name the checkout. A job that builds no `infraweave-lab` runs it
+with `go run ./tools/infraweave-lab`.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--directory` | `revision.directory` | Directory to write revision.json into. | a directory; record creates it. | none; it is required. | always; upload revision.json as the job's validation- artifact. |
+
+```sh
+PR_HEAD="$HEAD" PR_BASE="$BASE" infraweave-lab revision record --directory "$RUNNER_TEMP/validation"
+```
+
 ### `infraweave-lab mtimes`
 
 Sets every file of `HEAD`'s tree in the repository holding the working
@@ -2170,8 +2292,10 @@ its inputs, refusing `--packages`, `--paths` and
    of the newest first-parent commit of `HEAD` that has them.
 
 Each reason names the changed path and the rule that matched it. Only
-`nightly.yml` and `vendors-upstream.yml`, whose runs have no catalogue
-row, list their inputs by hand, and a change counts when:
+`nightly.yml` and `vendors-upstream.yml` list their inputs by hand: their
+runs have no catalogue row that holds them, since the `postgresNext` rows
+name what postgres=next runs but not the packages and paths whose change
+reruns it. A change counts when:
 
 - a changed path matches `--paths`;
 - a changed path is an input of the main-module packages `--packages` and
@@ -2600,7 +2724,7 @@ and default.
 | `select-tests.read` | `--read` | `INFRAWEAVE_LAB_SELECT_TESTS_READ` | `select-tests` |
 | `matrix.test-selection` | `--test-selection` | `INFRAWEAVE_LAB_MATRIX_TEST_SELECTION` | `matrix parallel-job-partitions`, `matrix capability-profiles` |
 | `matrix.cadence` | `--cadence` | `INFRAWEAVE_LAB_MATRIX_CADENCE` | `matrix capability-profiles` |
-| `matrix.names` | `--names` | `INFRAWEAVE_LAB_MATRIX_NAMES` | `matrix parallel-job-partitions`, `matrix capability-profiles` |
+| `matrix.names` | `--names` | `INFRAWEAVE_LAB_MATRIX_NAMES` | `matrix parallel-job-partitions`, `matrix capability-profiles`, `matrix postgres-next` |
 | `run.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_RUN_HOSTING_ENVIRONMENT` | `capability-profile list`, `capability-profile show`, `matrix capability-profiles`, `matrix version-control-providers`, `preflight`, `run`, `up` |
 | `run.capability-profile` | `--capability-profile` | `INFRAWEAVE_LAB_RUN_CAPABILITY_PROFILE` | `capability-profile show`, `matrix version-control-providers`, `run`, `up` |
 | `run.parallel-job-partition` | `--parallel-job-partition` | `INFRAWEAVE_LAB_RUN_PARALLEL_JOB_PARTITION` | `run` |
@@ -2643,7 +2767,7 @@ and default.
 | `tls.directory` | `--directory` | `INFRAWEAVE_LAB_TLS_DIRECTORY` | `tls issue` |
 | `password.scheme` | `--scheme` | `INFRAWEAVE_LAB_PASSWORD_SCHEME` | `password hash` |
 | `maps.output` | `--output`, `-o` | `INFRAWEAVE_LAB_MAPS_OUTPUT` | `maps fetch`, `maps landed`, `maps publish`, `maps reads` |
-| `maps.commit` | `--commit` | `INFRAWEAVE_LAB_MAPS_COMMIT` | `maps landed`, `maps publish`, `maps reads` |
+| `maps.commit` | `--commit` | `INFRAWEAVE_LAB_MAPS_COMMIT` | `maps landed`, `maps publish`, `maps reads`, `maps wait` |
 | `maps.base` | `--base` | `INFRAWEAVE_LAB_MAPS_BASE` | `maps reads` |
 | `maps.directory` | `--directory` | `INFRAWEAVE_LAB_MAPS_DIRECTORY` | `maps check` |
 | `maps.max-age` | `--max-age` | `INFRAWEAVE_LAB_MAPS_MAX_AGE` | `maps check` |
@@ -2666,6 +2790,7 @@ and default.
 | `fips-gate.matrix` | `--matrix` | `INFRAWEAVE_LAB_FIPS_GATE_MATRIX` | `fips-gate check` |
 | `fips-gate.unit` | `--unit` | `INFRAWEAVE_LAB_FIPS_GATE_UNIT` | `fips-gate check` |
 | `fips-gate.everything` | `--everything` | `INFRAWEAVE_LAB_FIPS_GATE_EVERYTHING` | `fips-gate check` |
+| `revision.directory` | `--directory` | `INFRAWEAVE_LAB_REVISION_DIRECTORY` | `revision record` |
 | `changed.workflow` | `--workflow` | `INFRAWEAVE_LAB_CHANGED_WORKFLOW` | `changed` |
 | `changed.job` | `--job` | `INFRAWEAVE_LAB_CHANGED_JOB` | `changed` |
 | `changed.packages` | `--packages` | `INFRAWEAVE_LAB_CHANGED_PACKAGES` | `changed` |

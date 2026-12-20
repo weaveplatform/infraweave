@@ -14,7 +14,10 @@
 // pull-request run that tested the tree a main commit holds, naming the
 // first parent each artifact comes from when that run was not due to
 // record it and whether the run packed the Go cache; and publish rekeys
-// that run's read map, or the parent's, to the main commit it landed as. maps check,
+// that run's read map, or the parent's, to the main commit it landed as. wait
+// waits, within LandedBound of its start, for the gate run of the pull
+// request that landed a main commit to pass and leave the commit's landed
+// record, and prints its outcome as one Markdown line. maps check,
 // which infraweave-lab adds beside them, reports what the published read
 // map lacks.
 //
@@ -29,12 +32,14 @@
 // writes --output, readable by its owner alone; landed appends its outputs
 // to it. The tested packages, the fetched read map and the landed run
 // come through a Repository, which infraweave-lab backs with go list and
-// gh; nothing else touches the network.
+// gh; maps wait also reads the gate's runs through gocache's Actions
+// client. Nothing else touches the network.
 //
 // # Dependencies
 //
-// cobra for the command, whose settings infraweave-lab loads, and
-// internal/devtools/lab's evidence and testselection/maps for owner-only files and
-// the read map's format, which the test selection reads, and test/repofiles to merge
-// the recorded reads.
+// cobra for the command, whose settings infraweave-lab loads;
+// internal/devtools/lab's evidence and testselection/maps for owner-only
+// files and the read map's format, which the test selection reads, and
+// gocache for the Actions client and its poll interval; and
+// test/repofiles to merge the recorded reads.
 package readmap

@@ -10,3 +10,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: make accept
+  changed:
+    name: changed
+    runs-on: ubuntu-latest
+    outputs:
+      postgres-next-matrix: ${{ steps.matrix.outputs.postgres-next }}
+    steps:
+      - id: matrix
+        run: echo "postgres-next=$("$RUNNER_TEMP/infraweave-lab" matrix postgres-next)" >> "$GITHUB_OUTPUT"
+  postgres-next:
+    name: 'local-machine · ${{ matrix.capabilityProfile }} · postgres=next'
+    needs: [changed]
+    strategy:
+      matrix: ${{ fromJSON(needs.changed.outputs.postgres-next-matrix) }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: make accept

@@ -3,7 +3,10 @@ package lab
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -11,8 +14,10 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localk3scluster"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -106,10 +111,12 @@ func newCloudControls(t tools) *cobra.Command {
 			"empty and the run state gone; and a resource put back under the owner's label\n" +
 			"fails a further teardown, which names it. It tears down every deployment on\n" +
 			"every exit path, writes controls.json, prints it, and fails naming the first\n" +
-			"control that fails. It reaches no cloud and needs no secret.",
-		Example: "  infraweave-lab controls managed-cloud-platform --directory /tmp/cloud-controls",
-		Args:    cobra.NoArgs,
-		RunE:    func(cmd *cobra.Command, _ []string) error { return t.cloudControlsRun(cmd) },
+			"control that fails. It reaches no cloud and needs no secret. Its down\n" +
+			"subcommand takes down the runner services a cancelled run left.",
+		Example: "  infraweave-lab controls managed-cloud-platform --directory /tmp/cloud-controls\n" +
+			"  infraweave-lab controls managed-cloud-platform down --directory /tmp/cloud-controls",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return t.cloudControlsRun(cmd) },
 	}
 	cmd.Flags().String("directory", "", "")
 	setting(cmd, "directory", "run.directory", "Directory to provision every hosting environment's deployments into, one\n"+
@@ -119,7 +126,92 @@ func newCloudControls(t tools) *cobra.Command {
 		"Default: none; it is required.\n"+
 		"When: always.")
 	dockerServicesFlags(cmd)
+	cmd.AddCommand(newCloudControlsDown(t))
 	return cmd
+}
+
+func newCloudControlsDown(t tools) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "down",
+		Short: "Take down the runner services a managed-cloud-platform controls run left",
+		Long: "down finds every journal, deployment.json, below --directory and takes down each\n" +
+			"one that is not of kind managed-cloud-platform, as down --directory does: the\n" +
+			"runner's services, such as Dex on Docker, that a cancelled controls run left. It\n" +
+			"leaves every managed-cloud-platform journal and names it, since that journal's\n" +
+			"teardown reaches its clouds' real providers, and its fake clouds are files below\n" +
+			"the directory. It prints each directory it takes down or leaves and each\n" +
+			"cleanup.json, takes down every other journal after one fails, and fails naming\n" +
+			"each teardown that failed. A --directory that does not exist holds no deployment.",
+		Example: "  infraweave-lab controls managed-cloud-platform down --directory /tmp/cloud-controls",
+		Args:    cobra.NoArgs,
+		RunE:    func(cmd *cobra.Command, _ []string) error { return t.cloudControlsDown(cmd) },
+	}
+	cmd.Flags().String("directory", "", "")
+	setting(cmd, "directory", "run.directory", "Directory a controls managed-cloud-platform run provisioned into.\n"+
+		"Values: a directory, searched at every depth for deployment.json.\n"+
+		"Default: none; it is required.\n"+
+		"When: always, after the controls, even when they were cancelled.")
+	dockerServicesFlags(cmd)
+	return cmd
+}
+
+// cloudControlsDown takes down every journal below the directory cmd
+// names that is not a managed cloud platform's, and leaves those.
+func (t tools) cloudControlsDown(cmd *cobra.Command) error {
+	c, err := load(cmd)
+	if err != nil {
+		return err
+	}
+	if c.Run.Directory == "" {
+		return fmt.Errorf("%w: --directory is required", ErrDeployment)
+	}
+	var journals []string
+	err = filepath.WalkDir(c.Run.Directory, func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case path == c.Run.Directory && errors.Is(err, fs.ErrNotExist):
+			return fs.SkipAll
+		case err != nil:
+			return err
+		case !d.IsDir() && d.Name() == journal.File:
+			journals = append(journals, filepath.Dir(path))
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrDeployment, err)
+	}
+	out := cmd.OutOrStdout()
+	if len(journals) == 0 {
+		_, _ = fmt.Fprintf(out, "no deployment below %s\n", c.Run.Directory)
+		return nil
+	}
+	var failed error
+	for _, dir := range journals {
+		j, err := journal.Read(dir)
+		if err == nil && j.Kind == journal.KindManagedCloudPlatform {
+			_, _ = fmt.Fprintf(out, "leaves %s: its managed-cloud-platform journal's teardown reaches the clouds' real providers\n", dir)
+			continue
+		}
+		if err == nil {
+			_, _ = fmt.Fprintf(out, "takes down %s\n", dir)
+			each := *c
+			each.Run.Directory = dir
+			var p remover
+			var r testinfrastructure.Run
+			if p, r, err = t.deployed(cmd, &each); err == nil {
+				var cleanup journal.Cleanup
+				cleanup, err = p.Down(cmd.Context(), r)
+				_ = printJSON(cmd, cleanup)
+			}
+		}
+		if err != nil {
+			failed = errors.Join(failed, fmt.Errorf("%s: %w", dir, err))
+		}
+	}
+	if failed != nil {
+		return fmt.Errorf("down: %w", failed)
+	}
+	return nil
 }
 
 func (t tools) cloudControlsRun(cmd *cobra.Command) error {

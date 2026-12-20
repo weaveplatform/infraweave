@@ -69,9 +69,10 @@ type config struct {
 	// handListed are the scheduled workflows whose changed steps may list
 	// their inputs by hand: their runs have no catalogue row yet.
 	handListed []string
-	// unsettled are workflows whose job names and hand-written lists stay
-	// until the capability profile files give their runs a row.
-	unsettled []string
+	// unsettled are workflows, or single jobs of them, whose job names and
+	// hand-written lists stay until the capability profile files give their
+	// runs a row.
+	unsettled []unsettledJob
 	// timingsWorkflows are the workflows besides the gate that report
 	// their jobs' queue and run times.
 	timingsWorkflows []string
@@ -138,16 +139,29 @@ var pullRequestWorkflows = []string{"dependency-review.yml", "pr-title-validatio
 var scheduleExempt []string
 
 // handListed are the scheduled workflows whose changed steps list their
-// inputs by hand, because their runs have no catalogue row: nightly.yml's
-// next-PostgreSQL and stress runs and vendors-upstream.yml's release
-// index run. A workflow whose runs gain a row leaves the list.
+// inputs by hand, because their runs have no catalogue row that holds
+// them: nightly.yml's stress run, and its next-PostgreSQL run, whose
+// postgresNext rows name what it runs but not the packages and paths whose
+// change reruns it, and vendors-upstream.yml's release index run. A
+// workflow whose runs gain a row that holds those inputs leaves the list.
 var handListed = []string{"nightly.yml", "vendors-upstream.yml"}
 
 // unsettledWorkflows keep their job names and their hand-written matrices
 // until the catalogue of capability profiles gives their runs a row:
-// nightly.yml's next-PostgreSQL and stress runs and vendors-upstream.yml's
-// release index run.
-var unsettledWorkflows = []string{"nightly.yml", "vendors-upstream.yml"}
+// nightly.yml's stress job, whose list of parallel job partitions runs one
+// capability profile and so is no matrix of capability profiles, and
+// vendors-upstream.yml's release index run.
+var unsettledWorkflows = []unsettledJob{{file: "nightly.yml", job: "stress"}, {file: "vendors-upstream.yml"}}
+
+// unsettledJob is a workflow, or with job set one job of it, whose job names
+// and hand-written matrices stay.
+type unsettledJob struct{ file, job string }
+
+// isUnsettled reports whether job of the workflow file keeps its name and
+// hand-written matrix.
+func (cfg *config) isUnsettled(file, job string) bool {
+	return slices.ContainsFunc(cfg.unsettled, func(u unsettledJob) bool { return u.file == file && (u.job == "" || u.job == job) })
+}
 
 // scheduledLocalWorkflow is the scheduled workflow of the local machine's
 // runs that pull requests never start.
@@ -309,6 +323,11 @@ var (
 	goCommand = regexp.MustCompile(`(^|[\s"(;&|])(go|make) |infraweave-lab`)
 	labMtimes = regexp.MustCompile(`infraweave-lab"? mtimes`)
 	labDown   = regexp.MustCompile(`infraweave-lab"? down --directory`)
+	// revisionRecord is a step that writes revision.json through the
+	// tool's one writer, from the built binary or with go run where a job
+	// builds none. A step that writes it any other way, as with jq, can
+	// drift from the tool's fields.
+	revisionRecord = regexp.MustCompile(`infraweave-lab"? (revision|fips-gate) record\b`)
 	// literalProfile and variableProfile are a run's --capability-profile.
 	literalProfile  = regexp.MustCompile(`--capability-profile ([a-z0-9][a-z0-9-]*)`)
 	variableProfile = regexp.MustCompile(`--capability-profile "\$(\w+)"`)
@@ -503,11 +522,8 @@ func noLiteralCatalogue(w *Workflows, cfg *config) []Finding {
 		names[p] = "version control provider"
 	}
 	for _, wf := range w.Files {
-		if slices.Contains(cfg.unsettled, wf.File) {
-			continue
-		}
 		for _, j := range wf.Jobs {
-			if j.Matrix.Kind != yaml.MappingNode {
+			if cfg.isUnsettled(wf.File, j.ID) || j.Matrix.Kind != yaml.MappingNode {
 				continue
 			}
 			literals(&j.Matrix, false, func(v string) {
@@ -1042,12 +1058,16 @@ const (
 	mergeBaseCommand = `commit=$(git rev-parse --verify 'HEAD^1')`
 	// ownCommit is the commit a workflow no pull request runs is on.
 	ownCommit = "${{ github.sha }}"
-	// selectionBudget is the test selection job's own minutes, beside the wait's.
+	// selectionBudget is the test selection job's own minutes, beside the waits'.
 	selectionBudget = 10
 )
 
 // waitCommand is the test selection job's wait for the merge base's go cache.
 var waitCommand = regexp.MustCompile(`infraweave-lab"? gocache wait --commit "\$MERGE_BASE" --systems "\$SYSTEMS"`)
+
+// mapsWaitCommand is the test selection job's wait for the merge base's
+// landed run, which records the maps the test selection reads.
+var mapsWaitCommand = regexp.MustCompile(`infraweave-lab"? maps wait --commit "\$MERGE_BASE"`)
 
 // keysOnTheMergeBase holds every restore of main's build and test cache
 // to the commit the job tests: the go-cache action keys it by its commit
@@ -1101,8 +1121,9 @@ func keysOnTheMergeBase(fs *findings, w *Workflows, g *Workflow) {
 }
 
 // namesTheMergeBase holds the test selection job to naming the merge base before it
-// restores and to waiting, within the bound its timeout holds, for main's
-// publish of that commit's go cache when the unit jobs run.
+// restores, to waiting before it selects for the run that landed the merge
+// base to record it, and to waiting, when the unit jobs run, for main's
+// publish of that commit's go cache, within the bounds its timeout holds.
 func namesTheMergeBase(fs *findings, file string, p *Job) {
 	named := slices.IndexFunc(p.Steps, func(s Step) bool { return s.ID == "merge-base" && strings.Contains(s.Run, mergeBaseCommand) })
 	restore := slices.IndexFunc(p.Steps, func(s Step) bool { return s.Uses == goCacheAction })
@@ -1118,12 +1139,20 @@ func namesTheMergeBase(fs *findings, file string, p *Job) {
 	if waits < 0 || waits < selected {
 		fs.add(file, p.ID, "no step after the test selection waits, when the unit jobs run, for the go cache of the merge base on the unit jobs' systems")
 	}
+	mapsWaits := slices.IndexFunc(p.Steps, func(s Step) bool {
+		return mapsWaitCommand.MatchString(s.Run) && s.If == "" && s.Env["MERGE_BASE"] == stepMergeBase && s.Env["GH_TOKEN"] == "${{ github.token }}"
+	})
+	if mapsWaits < 0 || selected >= 0 && mapsWaits > selected {
+		fs.add(file, p.ID, "no step before the test selection waits, with maps wait, for the landed run of the merge base")
+	}
 	if p.Permissions["actions"] != "read" {
 		fs.add(file, p.ID, "the test selection job's actions permission is %q; the wait reads the publish run with read", p.Permissions["actions"])
 	}
 	bound := int(gocache.PublishBound / time.Minute)
-	if minutes, err := strconv.Atoi(p.TimeoutMinutes); err != nil || minutes < selectionBudget+bound {
-		fs.add(file, p.ID, "the test selection job's timeout-minutes is %q, not the test selection's %d and the wait's %d", p.TimeoutMinutes, selectionBudget, bound)
+	landed := int(readmap.LandedBound / time.Minute)
+	if minutes, err := strconv.Atoi(p.TimeoutMinutes); err != nil || minutes < selectionBudget+landed+bound {
+		fs.add(file, p.ID, "the test selection job's timeout-minutes is %q, not the test selection's %d, the landed run wait's %d and the go cache wait's %d",
+			p.TimeoutMinutes, selectionBudget, landed, bound)
 	}
 }
 
@@ -1525,8 +1554,9 @@ func (cfg *config) namesProfile(j *Job, name string) bool {
 }
 
 // evidence holds every job that records coverage or a FIPS receipt to
-// recording the revision it tested, and every such record to the tested
-// checkout's head, base, commit and tree.
+// recording the revision it tested, and every such record to
+// infraweave-lab revision record or fips-gate record, which write the
+// tested checkout's head, base, commit and tree.
 func evidence(w *Workflows, _ *config) []Finding {
 	var fs findings
 	for _, wf := range w.Files {
@@ -1538,10 +1568,9 @@ func evidence(w *Workflows, _ *config) []Finding {
 				fs.add(wf.File, j.ID, "%s records results but uploads no validation- artifact of the revision it tested", j.ID)
 			}
 			if validation && !slices.ContainsFunc(j.Steps, func(s Step) bool {
-				return s.Shell == "bash" && s.Env["PR_HEAD"] != "" && s.Env["PR_BASE"] != "" &&
-					(strings.Contains(s.Run, "git rev-parse HEAD") && strings.Contains(s.Run, "HEAD^{tree}") || strings.Contains(s.Run, `infraweave-lab" fips-gate record`))
+				return s.Shell == "bash" && s.Env["PR_HEAD"] != "" && s.Env["PR_BASE"] != "" && revisionRecord.MatchString(s.Run)
 			}) {
-				fs.add(wf.File, j.ID, "%s's validation- artifact is not recorded in Bash from the head, the base and the tested checkout and tree", j.ID)
+				fs.add(wf.File, j.ID, "%s's validation- artifact is not recorded by infraweave-lab revision record or fips-gate record, in Bash with the head and the base", j.ID)
 			}
 		}
 	}
@@ -1703,10 +1732,10 @@ func jobNames(w *Workflows, cfg *config) []Finding {
 	g, _ := gate(w, &fs)
 	tested := map[string]int{}
 	for _, wf := range w.Files {
-		if slices.Contains(cfg.unsettled, wf.File) {
-			continue
-		}
 		for _, j := range wf.Jobs {
+			if cfg.isUnsettled(wf.File, j.ID) {
+				continue
+			}
 			if !j.Runs(labRun) && !j.Runs(makeAccept) && !j.Runs(liveGoTest) {
 				continue
 			}
@@ -1724,9 +1753,11 @@ func jobNames(w *Workflows, cfg *config) []Finding {
 			fs.add(file, "", "%s has no job that runs tests", file)
 		}
 	}
-	for _, file := range cfg.unsettled {
-		if w.File(file) == nil {
-			fs.add(file, "", "unsettledWorkflows names %s, which does not exist", file)
+	for _, u := range cfg.unsettled {
+		if w.File(u.file) == nil {
+			fs.add(u.file, "", "unsettledWorkflows names %s, which does not exist", u.file)
+		} else if u.job != "" && w.File(u.file).Job(u.job) == nil {
+			fs.add(u.file, "", "unsettledWorkflows names job %s of %s, which does not exist", u.job, u.file)
 		}
 	}
 	return fs

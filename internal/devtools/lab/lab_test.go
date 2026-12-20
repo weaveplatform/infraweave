@@ -145,6 +145,22 @@ func TestUnitMatrixNeedsASubcommand(t *testing.T) {
 	}
 }
 
+// postgres-next prints the nightly next-PostgreSQL run's matrix from the
+// files that declare postgresNext, and its jobs one per line.
+func TestUnitPostgresNextMatrixCommand(t *testing.T) {
+	out, errOut, code := run(t, "matrix", "postgres-next")
+	if want := `{"include":[{"capabilityProfile":"go-acceptance-packages"},` +
+		`{"capabilityProfile":"product-feature-acceptance","parallelJobPartition":"core"},` +
+		`{"capabilityProfile":"product-feature-acceptance","parallelJobPartition":"identity"}]}` + "\n"; code != 0 || out != want {
+		t.Errorf("postgres-next = %q (%d, %s); want %q", out, code, errOut, want)
+	}
+	out, errOut, code = run(t, "matrix", "postgres-next", "--names")
+	if want := "go-acceptance-packages\nproduct-feature-acceptance · parallel-job-partition=core\n" +
+		"product-feature-acceptance · parallel-job-partition=identity\n"; code != 0 || out != want {
+		t.Errorf("postgres-next --names = %q (%d, %s); want %q", out, code, errOut, want)
+	}
+}
+
 // capability-profiles prints the gate's matrix, a test selection's part of it, and
 // another cadence's capability profiles by hosting environment.
 func TestUnitCapabilityProfileMatrixCommand(t *testing.T) {

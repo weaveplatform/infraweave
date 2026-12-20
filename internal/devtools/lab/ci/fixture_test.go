@@ -48,7 +48,7 @@ func fixtureConfig(t *testing.T) *config {
 		},
 		pullRequestWorkflows:    []string{"gate.yml"},
 		scheduleExempt:          []string{"cloud.yml"},
-		unsettled:               []string{"unsettled.yml"},
+		unsettled:               []unsettledJob{{file: "unsettled.yml", job: "stress"}},
 		timingsWorkflows:        []string{"nightly.yml"},
 		versionControlProviders: []string{"github", "gitlab"},
 		testedWorkflows:         []string{"gate.yml", "cloud.yml"},

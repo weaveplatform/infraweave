@@ -60,6 +60,8 @@ type Repository struct {
 	// Landed returns the record of the pull-request run that tested the
 	// tree of commit, or nil when none did.
 	Landed func(ctx context.Context, commit string) (*selection.Record, error)
+	// Wait is what maps wait reads GitHub and the clock through.
+	Wait WaitTools
 }
 
 // ErrNoOutput is returned when a maps subcommand names no file to write.
@@ -83,7 +85,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), repo Repository) *c
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(newReads(load, repo), newFetch(load, repo), newLanded(load, repo), newPublish(load))
+	cmd.AddCommand(newReads(load, repo), newFetch(load, repo), newLanded(load, repo), newPublish(load), newWait(load, repo.Wait))
 	return cmd
 }
 

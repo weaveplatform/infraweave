@@ -172,23 +172,11 @@ func landed(ctx context.Context, gh GH, commit string, depth int) (*Record, erro
 	if err != nil {
 		return nil, err
 	}
-	var pulls []pullRef
-	if err := api(ctx, gh, "repos/{owner}/{repo}/commits/"+commit+"/pulls", &pulls); err != nil {
+	pull, err := LandedPull(ctx, gh, commit)
+	if err != nil || pull.Number == 0 {
 		return nil, err
 	}
-	i := slices.IndexFunc(pulls, func(p pullRef) bool { return p.MergedAt != nil })
-	if i < 0 {
-		return nil, nil //nolint:nilnil // no pull request landed commit
-	}
-	var pull struct {
-		Head struct {
-			SHA string `json:"sha"`
-		} `json:"head"`
-	}
-	if err := api(ctx, gh, fmt.Sprintf("repos/{owner}/{repo}/pulls/%d", pulls[i].Number), &pull); err != nil {
-		return nil, err
-	}
-	runs, err := passedRuns(ctx, gh, pull.Head.SHA)
+	runs, err := passedRuns(ctx, gh, pull.Head)
 	if err != nil {
 		return nil, err
 	}
@@ -203,6 +191,35 @@ func landed(ctx context.Context, gh GH, commit string, depth int) (*Record, erro
 		}
 	}
 	return nil, nil //nolint:nilnil // no successful run tested the tree
+}
+
+// Pull is the merged pull request that landed a main commit: its number
+// and the final head its gate runs tested.
+type Pull struct {
+	Number int
+	Head   string
+}
+
+// LandedPull returns the merged pull request that landed commit, or a
+// Pull of number 0 when none did, as for a direct push.
+func LandedPull(ctx context.Context, gh GH, commit string) (Pull, error) {
+	var pulls []pullRef
+	if err := api(ctx, gh, "repos/{owner}/{repo}/commits/"+commit+"/pulls", &pulls); err != nil {
+		return Pull{}, err
+	}
+	i := slices.IndexFunc(pulls, func(p pullRef) bool { return p.MergedAt != nil })
+	if i < 0 {
+		return Pull{}, nil
+	}
+	var pull struct {
+		Head struct {
+			SHA string `json:"sha"`
+		} `json:"head"`
+	}
+	if err := api(ctx, gh, fmt.Sprintf("repos/{owner}/{repo}/pulls/%d", pulls[i].Number), &pull); err != nil {
+		return Pull{}, err
+	}
+	return Pull{Number: pulls[i].Number, Head: pull.Head.SHA}, nil
 }
 
 // carry fills each artifact rec's run was not due to upload from the

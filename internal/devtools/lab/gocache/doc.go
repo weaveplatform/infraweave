@@ -32,7 +32,9 @@
 // Unpack reads archives and writes their entries into a cache directory.
 // Waiter.Wait reads a commit's publish runs and a run's jobs through
 // Actions, which NewActions reads from the GitHub API with a token that
-// has actions: read, and returns a Result.
+// has actions: read, and returns a Result. NewRuns reads a workflow's
+// pull-request runs of a head through the same client, for the wait
+// infraweave-lab maps makes for a landed run.
 // The commands print the age time, a Markdown line of what was packed, a
 // count of what was unpacked and a Markdown line of how the wait ended;
 // wait also prints each change of the publish run it reads to standard

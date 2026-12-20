@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/fipsgate"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/revision"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -156,11 +157,11 @@ func TestUnitRecordWritesTheReceiptAndTheRevision(t *testing.T) {
 	if !strings.HasPrefix(string(raw), "{\n  \"schema\": 1,\n  \"shard\": \"unit\",\n  \"status\": \"success\",\n  \"head\": \"head\",") {
 		t.Errorf("receipt layout %s", raw)
 	}
-	raw, err = repofiles.Read(t, filepath.Join(dir, fipsgate.RevisionFile))
+	raw, err = repofiles.Read(t, filepath.Join(dir, revision.File))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var src fipsgate.Source
+	var src revision.Source
 	if err := json.Unmarshal(raw, &src); err != nil || src != source {
 		t.Errorf("revision %s: %v", raw, err)
 	}

@@ -68,12 +68,15 @@ jobs:
   # commit the checkout merges into, merge-base, which every job that
   # restores main's Go cache keys on, and, when the unit jobs run, waits for
   # main's publish of that commit's go cache, within gocache.PublishBound
-  # of the publish run's start. The FIPS path's budgets: test selection 10 and the
-  # wait's 25, fips-unit 40, a FIPS shard 75 and fips-only 10.
+  # of the publish run's start. Before it selects, it waits for the run that
+  # landed the merge base to record it, within readmap.LandedBound of that
+  # run's start. The FIPS path's budgets: test selection 10, the landed run
+  # wait's 45 and the go cache wait's 25, fips-unit 40, a FIPS shard 75 and
+  # fips-only 10.
   test-selection:
     name: test-selection
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 80
     permissions:
       contents: read
       # test selection fetches the record of a main commit: its selection-maps
@@ -153,6 +156,23 @@ jobs:
 
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      # A pull request merged before its own run passed leaves its merge
+      # commit without a record until that run passes, and the publish
+      # workflow, which ran at the merge, publishes nothing for it; a test
+      # selection made meanwhile diffs from an older record and selects
+      # again what the landed pull request changed. maps wait reads the
+      # landed run with this job's actions: read, returns at the first
+      # read that shows no record of the merge base will come or that one
+      # has, and names its outcome in the job summary.
+      - name: Wait for the merge base's selection maps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MERGE_BASE: ${{ steps.merge-base.outputs.commit }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/bin/infraweave-lab" maps wait --commit "$MERGE_BASE" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # GITHUB_SHA is the pull request's merge commit, whose merge-base
       # with origin/main is the main commit it merges into. infraweave-lab
@@ -326,13 +346,7 @@ jobs:
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/validation"
-          jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
-            --arg checkout "$(git rev-parse HEAD)" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
-            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
-            '{head:$head,base:$base,checkout:$checkout,tree:$tree,run:$run,attempt:$attempt}' \
-            > "$RUNNER_TEMP/validation/revision.json"
+        run: go run ./tools/infraweave-lab revision record --directory "$RUNNER_TEMP/validation"
 
       - name: Upload tested revision
         if: always()
@@ -449,13 +463,7 @@ jobs:
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/validation"
-          jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
-            --arg checkout "$(git rev-parse HEAD)" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
-            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
-            '{head:$head,base:$base,checkout:$checkout,tree:$tree,run:$run,attempt:$attempt}' \
-            > "$RUNNER_TEMP/validation/revision.json"
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
 
       - name: Upload tested revision
         if: always()
@@ -570,13 +578,7 @@ jobs:
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/validation"
-          jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
-            --arg checkout "$(git rev-parse HEAD)" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
-            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
-            '{head:$head,base:$base,checkout:$checkout,tree:$tree,run:$run,attempt:$attempt}' \
-            > "$RUNNER_TEMP/validation/revision.json"
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
 
       - name: Upload tested revision
         if: always()
@@ -707,13 +709,7 @@ jobs:
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/validation"
-          jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
-            --arg checkout "$(git rev-parse HEAD)" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
-            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
-            '{head:$head,base:$base,checkout:$checkout,tree:$tree,run:$run,attempt:$attempt}' \
-            > "$RUNNER_TEMP/validation/revision.json"
+        run: '"$RUNNER_TEMP/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
       - name: Upload tested revision
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -817,13 +813,7 @@ jobs:
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/validation"
-          jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
-            --arg checkout "$(git rev-parse HEAD)" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
-            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
-            '{head:$head,base:$base,checkout:$checkout,tree:$tree,run:$run,attempt:$attempt}' \
-            > "$RUNNER_TEMP/validation/revision.json"
+        run: '"$RUNNER_TEMP/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
       - name: Upload tested revision
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1263,23 +1253,12 @@ jobs:
       - name: Prove the managed cloud platform's controls on the fake provider
         run: '"$RUNNER_TEMP/infraweave-lab" controls managed-cloud-platform --directory "$RUNNER_TEMP/infraweave-managed-cloud-platform-controls"'
       # The controls tear down every deployment on every exit they handle;
-      # this removes the runner services a cancelled job left. A managed
-      # cloud platform journal's teardown reaches its clouds' real
-      # providers, so only the services' own journals are taken down here:
-      # the fake clouds are files below the directory.
+      # this removes the runner services a cancelled job left, and leaves
+      # each managed cloud platform journal, whose teardown reaches its
+      # clouds' real providers.
       - name: Verify the runner services' cleanup even after interruption
         if: always()
-        run: |
-          outcome=0
-          while IFS= read -r journal; do
-            directory=$(dirname "$journal")
-            if [ "$(jq -r '.kind // ""' "$journal")" = managed-cloud-platform ]; then
-              continue
-            fi
-            "$RUNNER_TEMP/infraweave-lab" down --directory "$directory" || outcome=$?
-          done < <(find "$RUNNER_TEMP/infraweave-managed-cloud-platform-controls" -name deployment.json 2>/dev/null)
-          exit "$outcome"
-        shell: bash
+        run: '"$RUNNER_TEMP/infraweave-lab" controls managed-cloud-platform down --directory "$RUNNER_TEMP/infraweave-managed-cloud-platform-controls"'
       - name: Retain the controls record and evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1633,6 +1612,8 @@ jobs:
       # are fetched one by one by name: download-artifact with a pattern
       # extracts a lone match with no directory, so a run in which a single
       # job recorded reads would lose that job's name.
+      # The filter gh applies (--jq) stays in shell: it lists the artifacts to
+      # download and selects no test.
       - name: Download the recorded reads
         env:
           GH_TOKEN: ${{ github.token }}

@@ -2,7 +2,7 @@
 // change selects must have passed on the exact source the run tested.
 //
 // Each FIPS job records its shard's receipt with Record: the job step's
-// outcome, the tested source and run (Identity), the seconds the shard
+// outcome, the tested source and run (revision.Identity), the seconds the shard
 // took and, for a passing shard, its proof: a parallel job partition's
 // gherkin feature scenario and step census, every step passed, or go-acceptance-packages' certified crypto
 // mode. Validate takes the test selection's FIPS matrix, whose shards Catalogue
@@ -27,5 +27,6 @@
 // # Dependencies
 //
 // internal/devtools/lab/acceptancerun for the cover directories and the
-// cucumber census, and evidence for owner-only files.
+// cucumber census, revision for the tested source and its revision.json,
+// and evidence for owner-only files.
 package fipsgate

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/fipsgate"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/revision"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -29,14 +29,14 @@ func TestUnitFIPSGateRecordsTheRunAndTheCheckoutGitNames(t *testing.T) {
 	if _, errOut, code := runWith(t, tl, record...); code != 0 {
 		t.Fatalf("record: %s", errOut)
 	}
-	raw, err := repofiles.Read(t, filepath.Join(dir, fipsgate.RevisionFile))
+	raw, err := repofiles.Read(t, filepath.Join(dir, revision.File))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var src fipsgate.Source
+	var src revision.Source
 	commit := "0123456789abcdef0123456789abcdef01234567"
 	if err := json.Unmarshal(raw, &src); err != nil ||
-		src != (fipsgate.Source{Head: "head", Base: "base", Checkout: commit, Tree: commit, Run: "8", Attempt: 1}) {
+		src != (revision.Source{Head: "head", Base: "base", Checkout: commit, Tree: commit, Run: "8", Attempt: 1}) {
 		t.Errorf("revision %s: %v", raw, err)
 	}
 	tl.environ = func() []string {
@@ -59,5 +59,30 @@ func TestUnitFIPSGateRecordsTheRunAndTheCheckoutGitNames(t *testing.T) {
 	tl.dir = t.TempDir()
 	if _, errOut, code := runWith(t, tl, record...); code != 1 || !strings.Contains(errOut, "go.mod") {
 		t.Errorf("record outside the repository: %d %s", code, errOut)
+	}
+}
+
+func TestUnitRevisionRecordWritesWhatFIPSGateRecordWrites(t *testing.T) {
+	tl, _ := labTools(t, repository(t))
+	tl.environ = func() []string {
+		return []string{"PR_HEAD=head", "PR_BASE=", "GITHUB_RUN_ID=8", "GITHUB_RUN_ATTEMPT=1"}
+	}
+	dir := filepath.Join(t.TempDir(), "validation")
+	if _, errOut, code := runWith(t, tl, "revision", "record", "--directory", dir); code != 0 {
+		t.Fatalf("revision record: %s", errOut)
+	}
+	raw, err := repofiles.Read(t, filepath.Join(dir, revision.File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var src revision.Source
+	commit := "0123456789abcdef0123456789abcdef01234567"
+	if err := json.Unmarshal(raw, &src); err != nil ||
+		src != (revision.Source{Head: "head", Checkout: commit, Tree: commit, Run: "8", Attempt: 1}) {
+		t.Errorf("revision %s: %v", raw, err)
+	}
+	tl.commands = failing{}
+	if _, errOut, code := runWith(t, tl, "revision", "record", "--directory", dir); code != 1 || !strings.Contains(errOut, "git rev-parse HEAD") {
+		t.Errorf("record without git: %d %s", code, errOut)
 	}
 }

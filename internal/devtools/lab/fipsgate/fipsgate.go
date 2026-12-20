@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/revision"
 )
 
 // ErrGate is returned for a receipt that cannot be recorded and for a set
@@ -44,19 +45,6 @@ const (
 	maxTimeout = 90
 )
 
-// Source is the tested source and run a receipt describes.
-type Source struct {
-	// Head and Base are the pull request's head and base commits.
-	Head string `json:"head"`
-	Base string `json:"base"`
-	// Checkout and Tree are the checked-out commit and its tree.
-	Checkout string `json:"checkout"`
-	Tree     string `json:"tree"`
-	// Run and Attempt are the workflow run's ID and attempt.
-	Run     string `json:"run"`
-	Attempt int    `json:"attempt"`
-}
-
 // Receipt is result.json: one shard's bounded execution facts. It holds
 // counts and the crypto mode, never a gherkin feature scenario's name or
 // text.
@@ -64,7 +52,7 @@ type Receipt struct {
 	Schema int    `json:"schema"`
 	Shard  string `json:"shard"`
 	Status string `json:"status"`
-	Source
+	revision.Source
 	Seconds    int    `json:"seconds"`
 	Scenarios  int    `json:"scenarios,omitempty"`
 	Steps      int    `json:"steps,omitempty"`
@@ -152,7 +140,7 @@ func Catalogue(m Matrix, unit, everything bool) ([]string, error) {
 // cucumber report under cover/accept; a successful
 // go-acceptance-packages shard must have recorded the certified crypto
 // mode under cover/go-acceptance-packages.
-func Record(shard, status, started, root string, src Source, now time.Time) (Receipt, error) {
+func Record(shard, status, started, root string, src revision.Source, now time.Time) (Receipt, error) {
 	raw, err := os.ReadFile(started) //nolint:gosec // the job's own start time
 	if err != nil {
 		return Receipt{}, fmt.Errorf("%w: the start time: %w", ErrGate, err)
@@ -185,9 +173,9 @@ func Record(shard, status, started, root string, src Source, now time.Time) (Rec
 
 // Summary is summary.json: the receipts the gate accepted, one per shard.
 type Summary struct {
-	Passed bool      `json:"passed"`
-	Source Source    `json:"source"`
-	Shards []Receipt `json:"shards"`
+	Passed bool            `json:"passed"`
+	Source revision.Source `json:"source"`
+	Shards []Receipt       `json:"shards"`
 }
 
 // Validate requires the receipts to prove that every shard Catalogue names
@@ -200,7 +188,7 @@ type Summary struct {
 // success. That attempt must have succeeded, with the crypto mode for
 // go-acceptance-packages and a nonempty census for a
 // parallel job partition.
-func Validate(m Matrix, receipts []Receipt, children map[string]string, src Source, unit, everything bool) (Summary, error) {
+func Validate(m Matrix, receipts []Receipt, children map[string]string, src revision.Source, unit, everything bool) (Summary, error) {
 	expected, err := Catalogue(m, unit, everything)
 	if err != nil {
 		return Summary{}, err
@@ -257,33 +245,6 @@ func Validate(m Matrix, receipts []Receipt, children map[string]string, src Sour
 			return Summary{}, fmt.Errorf("%w: missing shard %s's gherkin feature scenario execution proof", ErrGate, name)
 		}
 		s.Shards = append(s.Shards, r)
-	}
-	return s, nil
-}
-
-// Identity returns the source a job tested: the pull request's head from
-// PR_HEAD, its base from PR_BASE, which a push leaves empty, the run from
-// GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT, and the checkout's commit and tree
-// from git.
-func Identity(getenv func(string) string, git func(args ...string) (string, error)) (Source, error) {
-	s := Source{Head: getenv("PR_HEAD"), Base: getenv("PR_BASE"), Run: getenv("GITHUB_RUN_ID")}
-	if s.Head == "" || s.Run == "" {
-		return Source{}, fmt.Errorf("%w: PR_HEAD and GITHUB_RUN_ID name the tested source and run, and one is unset", ErrGate)
-	}
-	n, err := strconv.Atoi(getenv("GITHUB_RUN_ATTEMPT"))
-	if err != nil || n < 1 {
-		return Source{}, fmt.Errorf("%w: GITHUB_RUN_ATTEMPT is no run attempt", ErrGate)
-	}
-	s.Attempt = n
-	for _, f := range []struct {
-		to  *string
-		rev string
-	}{{&s.Checkout, "HEAD"}, {&s.Tree, "HEAD^{tree}"}} {
-		out, err := git("rev-parse", f.rev)
-		if err != nil {
-			return Source{}, fmt.Errorf("%w: git rev-parse %s: %w", ErrGate, f.rev, err)
-		}
-		*f.to = strings.TrimSpace(out)
 	}
 	return s, nil
 }

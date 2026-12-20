@@ -125,6 +125,25 @@ func TestUnitTheGateMatrixLeavesOutWhatRunsElsewhere(t *testing.T) {
 	}
 }
 
+// The next-PostgreSQL matrix lists, in catalogue order, each capability
+// profile whose file declares postgresNext: one job per parallel job
+// partition it names, or one job for a profile that runs whole.
+func TestUnitPostgresNextMatrixListsWhatTheFilesDeclare(t *testing.T) {
+	t.Parallel()
+	m := PostgresNextMatrix(embedded(t))
+	want := []PostgresNextJob{
+		{CapabilityProfile: GoAcceptancePackages},
+		{CapabilityProfile: ProductFeatureAcceptance, ParallelJobPartition: "core"},
+		{CapabilityProfile: ProductFeatureAcceptance, ParallelJobPartition: "identity"},
+	}
+	if !slices.Equal(m["include"], want) {
+		t.Errorf("the next-PostgreSQL matrix = %v; want %v", m["include"], want)
+	}
+	if got := PostgresNextMatrix(cadenceCatalog(t))["include"]; got == nil || len(got) != 0 {
+		t.Errorf("a catalogue that declares no postgresNext gives %#v; want an empty include", got)
+	}
+}
+
 // The version-control-providers matrix lists every provider in the order
 // given, optional as the file says, for a hosted-vcs-providers profile
 // alone.
