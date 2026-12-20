@@ -91,14 +91,7 @@ type uninstaller struct {
 	kept []string
 }
 
-func uninstall(
-	ctx context.Context,
-	op *operator.ClientWithResponses,
-	principals cloudapi.Principals,
-	out io.Writer,
-	del bool,
-	skipped ...string,
-) error {
+func uninstall(ctx context.Context, op *operator.ClientWithResponses, principals cloudapi.Principals, out io.Writer, del bool, skipped ...string) error {
 	u := &uninstaller{op: op, principals: principals, out: out, del: del, skipped: skipped}
 	orgs, err := u.organizations(ctx)
 	if err != nil {

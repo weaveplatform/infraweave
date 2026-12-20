@@ -14,7 +14,6 @@ import (
 	"github.com/cucumber/godog"
 	"gopkg.in/yaml.v3"
 
-	"github.com/weaveplatform/infraweave/pkg/client/operator"
 	"github.com/weaveplatform/infraweave/pkg/sdk"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
@@ -266,23 +265,13 @@ func (u *uninstallSteps) keepOrganizations(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", harness.ErrStep, err)
 	}
-	params := &operator.OrganizationsParams{}
-	for {
-		resp, err := c.Operator.OrganizationsWithResponse(ctx, params)
+	for o, err := range sdk.Iterate(ctx, c.Organizations()) {
 		if err != nil {
 			return fmt.Errorf("%w: list the organizations: %w", harness.ErrStep, err)
 		}
-		if resp.JSON200 == nil {
-			return fmt.Errorf("%w: the organizations answered %d %s", harness.ErrStep, resp.StatusCode(), resp.Body)
-		}
-		for _, o := range resp.JSON200.Items {
-			u.w.IDs["organization:"+o.Slug] = o.Id + " " + o.Name
-		}
-		if resp.JSON200.NextCursor == nil {
-			return nil
-		}
-		params.Cursor = resp.JSON200.NextCursor
+		u.w.IDs["organization:"+o.Slug] = o.Id + " " + o.Name
 	}
+	return nil
 }
 
 // organization is the ID and name of the organization slug that
