@@ -13,7 +13,10 @@
 //   - typed problem errors, one per slug of docs/data/problems.json,
 //     tested with errors.As; Check makes one from an answer of the
 //     generated client;
-//   - Iterate, a Go iterator over a list operation that follows nextCursor.
+//   - Iterate, a Go iterator over a list operation that follows nextCursor;
+//   - the operator's Pages of organizations and of an organization's
+//     contents, and DeleteOrganizationItem, which deletes one of its
+//     stacks or integrations.
 //
 // ref: decisions 0001, 0003 and 0022
 //

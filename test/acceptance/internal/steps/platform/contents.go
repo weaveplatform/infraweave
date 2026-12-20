@@ -8,7 +8,7 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/weaveplatform/infraweave/pkg/client/operator"
+	"github.com/weaveplatform/infraweave/pkg/sdk"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 
@@ -42,19 +42,19 @@ func (c *contentsSteps) list(ctx context.Context, org, replica, token, want stri
 	if err != nil {
 		return err
 	}
-	one := int32(1)
-	params := &operator.OrganizationContentsParams{Limit: &one}
+	page := cl.OrganizationContents(org, 1)
 	var accounts []string
+	var cursor *string
 	c.org, c.listed = org, nil
 	for {
-		resp, err := cl.Operator.OrganizationContentsWithResponse(ctx, org, params)
+		items, next, err := page(ctx, cursor)
 		if err != nil {
-			return fmt.Errorf("list the contents of %s: %w", org, err)
+			return fmt.Errorf("%w: list the contents of %s: %w", harness.ErrStep, org, err)
 		}
-		if resp.JSON200 == nil || len(resp.JSON200.Items) > 1 {
-			return fmt.Errorf("%w: the contents of %s answered %d %s", harness.ErrStep, org, resp.StatusCode(), resp.Body)
+		if len(items) > 1 {
+			return fmt.Errorf("%w: a page of the contents of %s held %d accounts, want 1", harness.ErrStep, org, len(items))
 		}
-		for _, a := range resp.JSON200.Items {
+		for _, a := range items {
 			var items []string
 			for _, i := range append(a.Stacks, a.Integrations...) {
 				items = append(items, string(i.Kind)+" "+i.Name)
@@ -63,10 +63,10 @@ func (c *contentsSteps) list(ctx context.Context, org, replica, token, want stri
 			}
 			accounts = append(accounts, a.Slug+": "+strings.Join(items, ", "))
 		}
-		if resp.JSON200.NextCursor == nil {
+		if next == nil || *next == "" {
 			break
 		}
-		params.Cursor = resp.JSON200.NextCursor
+		cursor = next
 	}
 	if got, want := strings.Join(accounts, "; "), c.w.Resolve(want); got != want {
 		return fmt.Errorf("%w: the contents of %s are %q, want %q", harness.ErrStep, org, got, want)
@@ -87,31 +87,16 @@ func (c *contentsSteps) deleteListed(ctx context.Context, token, what, replica s
 		if (i.kind == "stack") != (what == "stacks") {
 			continue
 		}
-		for _, status := range []int{http.StatusNoContent, http.StatusNotFound} {
-			var r *http.Response
-			var body []byte
-			if i.kind == "stack" {
-				resp, err := cl.Operator.OrganizationStackDeleteWithResponse(ctx, org, i.id)
-				if err != nil {
-					return fmt.Errorf("delete the stack %s: %w", i.name, err)
-				}
-				r, body = resp.HTTPResponse, resp.Body
-			} else {
-				resp, err := cl.Operator.OrganizationIntegrationDeleteWithResponse(ctx, org,
-					operator.OrganizationIntegrationDeleteParamsKind(i.kind), i.id)
-				if err != nil {
-					return fmt.Errorf("delete the %s integration %s: %w", i.kind, i.name, err)
-				}
-				r, body = resp.HTTPResponse, resp.Body
-			}
-			act := fmt.Sprintf("deleting the %s %s", i.kind, i.name)
-			if status == http.StatusNotFound {
-				if err := operatorProblem(r, body, act+" again", "404", "not-found", ""); err != nil {
-					return err
-				}
-			} else if r.StatusCode != status {
-				return fmt.Errorf("%w: %s answered %d %s", harness.ErrStep, act, r.StatusCode, body)
-			}
+		act := fmt.Sprintf("deleting the %s %s", i.kind, i.name)
+		if err := cl.DeleteOrganizationItem(ctx, org, i.kind, i.id); err != nil {
+			return fmt.Errorf("%w: %s: %w", harness.ErrStep, act, err)
+		}
+		err := cl.DeleteOrganizationItem(ctx, org, i.kind, i.id)
+		if err == nil {
+			return fmt.Errorf("%w: %s again answered 204, want a 404 problem %q", harness.ErrStep, act, "not-found")
+		}
+		if p, ok := sdk.AsProblem(err); !ok || p.Status != http.StatusNotFound || p.Slug() != "not-found" {
+			return fmt.Errorf("%w: %s again answered %w, want a 404 problem %q", harness.ErrStep, act, err, "not-found")
 		}
 	}
 	return nil
