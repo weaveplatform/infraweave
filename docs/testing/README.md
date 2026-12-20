@@ -617,6 +617,31 @@ recorded ancestor, so what landed unrecorded stays selected. `publish`
 finds the run with `infraweave-lab maps landed`, the lookup the test selection makes
 for a merge-base whose record is not published yet.
 
+Every job that uploads a `validation-` artifact writes its
+`revision.json` with
+[`infraweave-lab revision record`](infraweave-lab.md#infraweave-lab-revision-record)
+or `fips-gate record`, which share one writer; a job that builds no
+`infraweave-lab` runs it with `go run`. The `evidence` rule of
+`ci.TestUnitWorkflowsRunTheCatalogue` refuses a step that writes the file
+any other way. The `cloud-controls` job takes down what a cancelled
+controls run left with
+[`infraweave-lab controls managed-cloud-platform down`](infraweave-lab.md#infraweave-lab-controls-managed-cloud-platform-down),
+which leaves each managed cloud platform journal.
+
+`grep -c 'jq ' .github/workflows/quality-gate.yml` prints 21. Each of
+those lines reports, collects or lists, and selects nothing, so it stays
+in shell:
+
+- the cucumber count of a parallel job partition, and `parity`'s merge
+  and count of every parallel job partition's report (three lines);
+- the coverage gate's listing of the baseline's entries (one line);
+- the `selection maps` summary (two lines);
+- the `selection maps` job's `gh --jq` filter in `Download the recorded
+  reads` (one line): it lists the run's `reads-*` artifacts to download
+  each by name and selects nothing;
+- the `miss report` job, which reads the misses and reruns the plan
+  wrote and files their issues (fourteen lines, two of them `gh --jq`).
+
 ### Ruleset
 
 `main` has no ruleset, and the maintainer keeps it off; no workflow

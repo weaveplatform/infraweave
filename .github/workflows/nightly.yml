@@ -197,13 +197,7 @@ jobs:
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/validation"
-          jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
-            --arg checkout "$(git rev-parse HEAD)" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
-            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
-            '{head:$head,base:$base,checkout:$checkout,tree:$tree,run:$run,attempt:$attempt}' \
-            > "$RUNNER_TEMP/validation/revision.json"
+        run: go run ./tools/infraweave-lab revision record --directory "$RUNNER_TEMP/validation"
 
       - name: Upload tested revision
         if: always()

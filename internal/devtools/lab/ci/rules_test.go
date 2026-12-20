@@ -158,6 +158,16 @@ func TestUnitCheckEvidence(t *testing.T) {
 			"",
 		},
 	}, "deployed-server-journeys records results but uploads no validation- artifact")
+	holds(t, RuleEvidence, []breakage{
+		{
+			"gate.yml",
+			`        run: go run ./tools/infraweave-lab revision record --directory "$RUNNER_TEMP/validation"`,
+			"        run: |\n" +
+				"          jq -n --arg head \"$PR_HEAD\" --arg base \"$PR_BASE\" \\\n" +
+				"            --arg checkout \"$(git rev-parse HEAD)\" --arg tree \"$(git rev-parse 'HEAD^{tree}')\" \\\n" +
+				"            '{head:$head,base:$base,checkout:$checkout,tree:$tree}' > \"$RUNNER_TEMP/validation/revision.json\"",
+		},
+	}, "unit's validation- artifact is not recorded by infraweave-lab revision record or fips-gate record")
 }
 
 func TestUnitCheckProvisionedCleanup(t *testing.T) {

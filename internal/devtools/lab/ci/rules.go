@@ -309,6 +309,11 @@ var (
 	goCommand = regexp.MustCompile(`(^|[\s"(;&|])(go|make) |infraweave-lab`)
 	labMtimes = regexp.MustCompile(`infraweave-lab"? mtimes`)
 	labDown   = regexp.MustCompile(`infraweave-lab"? down --directory`)
+	// revisionRecord is a step that writes revision.json through the
+	// tool's one writer, from the built binary or with go run where a job
+	// builds none. A step that writes it any other way, as with jq, can
+	// drift from the tool's fields.
+	revisionRecord = regexp.MustCompile(`infraweave-lab"? (revision|fips-gate) record\b`)
 	// literalProfile and variableProfile are a run's --capability-profile.
 	literalProfile  = regexp.MustCompile(`--capability-profile ([a-z0-9][a-z0-9-]*)`)
 	variableProfile = regexp.MustCompile(`--capability-profile "\$(\w+)"`)
@@ -1525,8 +1530,9 @@ func (cfg *config) namesProfile(j *Job, name string) bool {
 }
 
 // evidence holds every job that records coverage or a FIPS receipt to
-// recording the revision it tested, and every such record to the tested
-// checkout's head, base, commit and tree.
+// recording the revision it tested, and every such record to
+// infraweave-lab revision record or fips-gate record, which write the
+// tested checkout's head, base, commit and tree.
 func evidence(w *Workflows, _ *config) []Finding {
 	var fs findings
 	for _, wf := range w.Files {
@@ -1538,10 +1544,9 @@ func evidence(w *Workflows, _ *config) []Finding {
 				fs.add(wf.File, j.ID, "%s records results but uploads no validation- artifact of the revision it tested", j.ID)
 			}
 			if validation && !slices.ContainsFunc(j.Steps, func(s Step) bool {
-				return s.Shell == "bash" && s.Env["PR_HEAD"] != "" && s.Env["PR_BASE"] != "" &&
-					(strings.Contains(s.Run, "git rev-parse HEAD") && strings.Contains(s.Run, "HEAD^{tree}") || strings.Contains(s.Run, `infraweave-lab" fips-gate record`))
+				return s.Shell == "bash" && s.Env["PR_HEAD"] != "" && s.Env["PR_BASE"] != "" && revisionRecord.MatchString(s.Run)
 			}) {
-				fs.add(wf.File, j.ID, "%s's validation- artifact is not recorded in Bash from the head, the base and the tested checkout and tree", j.ID)
+				fs.add(wf.File, j.ID, "%s's validation- artifact is not recorded by infraweave-lab revision record or fips-gate record, in Bash with the head and the base", j.ID)
 			}
 		}
 	}

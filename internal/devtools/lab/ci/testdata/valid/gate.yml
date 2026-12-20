@@ -91,7 +91,7 @@ jobs:
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: echo "$(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}')" > "$RUNNER_TEMP/validation/revision.json"
+        run: go run ./tools/infraweave-lab revision record --directory "$RUNNER_TEMP/validation"
       - uses: actions/upload-artifact@v7
         with:
           name: validation-unit-${{ matrix.os }}
@@ -131,7 +131,7 @@ jobs:
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: echo "$(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}')" > "$RUNNER_TEMP/validation/revision.json"
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
       - uses: actions/upload-artifact@v7
         with:
           name: validation-local-machine-product-feature-acceptance-${{ matrix.parallelJobPartition }}
@@ -178,7 +178,7 @@ jobs:
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: echo "$(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}')" > "$RUNNER_TEMP/validation/revision.json"
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
       - uses: actions/upload-artifact@v7
         with:
           name: validation-local-machine-go-acceptance-packages
@@ -228,7 +228,7 @@ jobs:
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: echo "$(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}')" > "$RUNNER_TEMP/validation/revision.json"
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
       - uses: actions/upload-artifact@v7
         with:
           name: validation-local-machine-${{ matrix.capabilityProfile }}
@@ -267,7 +267,7 @@ jobs:
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: echo "$(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}')" > "$RUNNER_TEMP/validation/revision.json"
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
       - uses: actions/upload-artifact@v7
         with:
           name: validation-local-machine-deployed-server-journeys

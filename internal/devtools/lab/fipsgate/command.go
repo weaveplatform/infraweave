@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/revision"
 )
 
 // Settings are the fips-gate commands' settings, the fips-gate section of
@@ -47,9 +48,8 @@ type Tools struct {
 
 // File names in a receipt directory.
 const (
-	ReceiptFile  = "result.json"
-	RevisionFile = "revision.json"
-	SummaryFile  = "summary.json"
+	ReceiptFile = "result.json"
+	SummaryFile = "summary.json"
 )
 
 // NewCommand returns fips-gate and its record and check subcommands; load
@@ -194,15 +194,12 @@ func record(ctx context.Context, s Settings, t Tools) error {
 	if err != nil {
 		return err
 	}
-	src, err := Identity(t.Getenv, t.git(ctx))
+	src, err := revision.Identity(t.Getenv, t.git(ctx))
 	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(s.Directory, 0o700); err != nil {
 		return fmt.Errorf("%w: %w", ErrGate, err)
 	}
-	if err := write(filepath.Join(s.Directory, RevisionFile), src); err != nil {
-		return err
+	if err := revision.Write(s.Directory, src); err != nil {
+		return fmt.Errorf("%w: %w", ErrGate, err)
 	}
 	r, err := Record(s.Shard, s.Status, s.Started, root, src, t.Now())
 	if err != nil {
@@ -248,9 +245,9 @@ func check(ctx context.Context, s Settings, t Tools) (Summary, error) {
 	if err != nil {
 		return Summary{}, fmt.Errorf("%w: %w", ErrGate, err)
 	}
-	src, err := Identity(t.Getenv, t.git(ctx))
+	src, err := revision.Identity(t.Getenv, t.git(ctx))
 	if err != nil {
-		return Summary{}, err
+		return Summary{}, fmt.Errorf("%w: %w", ErrGate, err)
 	}
 	summary, err := Validate(m, receipts, children, src, s.Unit, s.Everything)
 	if err != nil {

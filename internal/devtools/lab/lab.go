@@ -36,6 +36,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/readmap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/reap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/reap/githubsources"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/revision"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/status"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/graph"
@@ -88,6 +89,9 @@ type Config struct {
 	// FIPSGate holds the fips-gate commands' settings:
 	// INFRAWEAVE_LAB_FIPS_GATE_DIRECTORY sets fips-gate.directory.
 	FIPSGate fipsgate.Settings `mapstructure:"fips-gate"`
+	// Revision holds the revision commands' settings:
+	// INFRAWEAVE_LAB_REVISION_DIRECTORY sets revision.directory.
+	Revision revision.Settings `mapstructure:"revision"`
 	// Changed holds changed's settings: INFRAWEAVE_LAB_CHANGED_JOB sets
 	// changed.job.
 	Changed changed.Settings `mapstructure:"changed"`
@@ -112,7 +116,7 @@ type Config struct {
 // the command's name: tunnel url's --session-directory is
 // tunnel.session-directory.
 var sections = []string{
-	"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap", "fips-gate", "changed", "baseline", "gocache", "issue", "status", "reap",
+	"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap", "fips-gate", "revision", "changed", "baseline", "gocache", "issue", "status", "reap",
 }
 
 // Execute runs infraweave-lab with the process's arguments, cancelling the
@@ -174,6 +178,7 @@ func newRoot(t tools) *cobra.Command {
 			"    content, so Go's test cache hits in every checkout (mtimes);\n" +
 			"  - records each certified FIPS shard's execution and requires every selected\n" +
 			"    shard to pass (fips-gate);\n" +
+			"  - records the revision a job tested, for its validation- artifact (revision);\n" +
 			"  - decides whether a scheduled job has something to run, because something it\n" +
 			"    covers changed since its last pass (changed);\n" +
 			"  - merges a run's coverage with main's coverage baseline, and checks, fetches\n" +
@@ -203,8 +208,8 @@ func newRoot(t tools) *cobra.Command {
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections sel, matrix, unit,\n"+
-		"run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed,\n"+
-		"baseline, gocache, issue, status and reap, whose keys are their commands' flag names;\n"+
+		"run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, revision,\n"+
+		"changed, baseline, gocache, issue, status and reap, whose keys are their commands' flag names;\n"+
 		"run, up, down, verify and preflight read run, and the repeated --capability-profile\n"+
 		"of preflight and run is run.capability-profiles.\n"+
 		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
@@ -228,7 +233,7 @@ func newRoot(t tools) *cobra.Command {
 		misses.NewCommand(section(func(c *Config) misses.Settings { return c.Misses })),
 		bootstrap.NewCommand(section(func(c *Config) bootstrap.Settings { return c.Bootstrap }),
 			bootstrap.DefaultTools(func() (string, error) { return repositoryRoot(t.dir) })),
-		newFIPSGate(t), newMtimes(t), newChanged(t), newBaseline(t),
+		newFIPSGate(t), newRevision(t), newMtimes(t), newChanged(t), newBaseline(t),
 		gocache.NewCommand(section(func(c *Config) gocache.Settings { return c.GoCache }), gocache.Tools{Now: time.Now, Sleep: gocache.Sleep, Getenv: os.Getenv}),
 		issue.NewCommand(section(func(c *Config) issue.Settings { return c.Issue }),
 			issue.Tools{Commands: t.commands, GH: "gh", Getenv: os.Getenv}),
@@ -386,6 +391,17 @@ func newFIPSGate(t tools) *cobra.Command {
 		Git:    t.gitIn(root),
 		Root:   root,
 		Now:    time.Now,
+	})
+}
+
+// newRevision returns revision, reading the run's identity from t's
+// environment and the checkout's commit and tree from git in the
+// repository holding the working directory.
+func newRevision(t tools) *cobra.Command {
+	root := func() (string, error) { return repositoryRoot(t.dir) }
+	return revision.NewCommand(section(func(c *Config) revision.Settings { return c.Revision }), revision.Tools{
+		Getenv: t.getenv,
+		Git:    t.gitIn(root),
 	})
 }
 

@@ -112,8 +112,7 @@ func TestUnitNextPostgresPreservesNativeAndIdentityCoverage(t *testing.T) {
 		t.Error("next PostgreSQL omits an acceptance workload")
 	}
 	if !slices.ContainsFunc(next.Steps, func(s Step) bool {
-		return s.Shell == "bash" && strings.Contains(s.Run, "git rev-parse HEAD") && strings.Contains(s.Run, "HEAD^{tree}") &&
-			s.Env["PR_HEAD"] != "" && s.Env["PR_BASE"] != ""
+		return s.Shell == "bash" && revisionRecord.MatchString(s.Run) && s.Env["PR_HEAD"] != "" && s.Env["PR_BASE"] != ""
 	}) || !slices.ContainsFunc(next.Uploads(), func(s Step) bool {
 		return strings.HasPrefix(s.With["name"], "validation-") && strings.HasSuffix(s.With["path"], "/validation/revision.json")
 	}) {

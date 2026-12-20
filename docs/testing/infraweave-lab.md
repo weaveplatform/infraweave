@@ -1508,6 +1508,32 @@ runs it as the Quality gate's `cloud-controls` job, which the test selection's
 infraweave-lab controls managed-cloud-platform --directory /tmp/cloud-controls
 ```
 
+#### `infraweave-lab controls managed-cloud-platform down`
+
+Takes down what a cancelled `controls managed-cloud-platform` run left
+below `--directory`. It finds every journal, `deployment.json`, at any
+depth, and takes down each one that is not of kind
+`managed-cloud-platform` as `down --directory` does: the runner's
+services, such as Dex on Docker. It leaves each `managed-cloud-platform`
+journal and names it, since that journal's teardown reaches its clouds'
+real providers, while the fake clouds are files below the directory. It
+prints each directory it takes down or leaves and each `cleanup.json`,
+goes on to the next journal after a teardown fails, and fails naming
+each teardown that failed. A `--directory` that does not exist holds no
+deployment, and the command passes. The Quality gate's `cloud-controls`
+job runs it under `always()` after the controls.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--directory` | `run.directory` | Directory a controls managed-cloud-platform run provisioned into. | a directory, searched at every depth for deployment.json. | none; it is required. | always, after the controls, even when they were cancelled. |
+| `--docker` | `run.docker` | Docker CLI the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires it to reach a daemon. | a path, or a name looked up on the PATH. | docker on the PATH. | when the Docker CLI is not on your PATH. |
+| `--root` | `run.root` | Terraform root the local-docker-services and local-k3s-cluster infrastructures apply; other infrastructures ignore it. | a directory, relative to the repository or absolute. | test/terraform/local-docker-services. | to try a changed copy of the services root. up, verify and down of one deployment must name the same root. |
+| `--terraform` | `run.terraform` | Terraform executable the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires the release test/deps pins, and fails naming both versions when it differs. | a path, or a name looked up on the PATH. | terraform on the PATH. | when the terraform on your PATH is not the pinned release. |
+
+```sh
+infraweave-lab controls managed-cloud-platform down --directory /tmp/cloud-controls
+```
+
 ### `infraweave-lab progress`
 
 `progress <directory>` prints the newest record of the first eight
@@ -2078,6 +2104,38 @@ seconds and attempt. Give the booleans as `--unit=<value>`.
 ```sh
 infraweave-lab fips-gate check --directory "$RUNNER_TEMP/fips-results" \
   --matrix "$FIPS_MATRIX" --unit=true --everything=false
+```
+
+### `infraweave-lab revision`
+
+Records the source and run a job tested, for its `validation-` artifact.
+Package `internal/devtools/lab/revision` owns `revision.json` and its one
+writer, which `revision record` and `fips-gate record` both call, so
+every job's record has the same fields. The `ci` rule `evidence` accepts
+a `validation-` artifact only from a Bash step that runs one of the two,
+with `PR_HEAD` and `PR_BASE` set.
+
+```sh
+infraweave-lab revision --help
+```
+
+#### `infraweave-lab revision record`
+
+Writes `revision.json` into `--directory`, which it creates:
+`{head, base, checkout, tree, run, attempt}`, from `PR_HEAD`, `PR_BASE`,
+git's commit and tree of the checkout, `GITHUB_RUN_ID` and
+`GITHUB_RUN_ATTEMPT`. A scheduled or dispatched run gives its own commit
+as `PR_HEAD` and an empty `PR_BASE`. It fails when `PR_HEAD`,
+`GITHUB_RUN_ID` or a positive `GITHUB_RUN_ATTEMPT` is missing, or git
+cannot name the checkout. A job that builds no `infraweave-lab` runs it
+with `go run ./tools/infraweave-lab`.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--directory` | `revision.directory` | Directory to write revision.json into. | a directory; record creates it. | none; it is required. | always; upload revision.json as the job's validation- artifact. |
+
+```sh
+PR_HEAD="$HEAD" PR_BASE="$BASE" infraweave-lab revision record --directory "$RUNNER_TEMP/validation"
 ```
 
 ### `infraweave-lab mtimes`
@@ -2664,6 +2722,7 @@ and default.
 | `fips-gate.matrix` | `--matrix` | `INFRAWEAVE_LAB_FIPS_GATE_MATRIX` | `fips-gate check` |
 | `fips-gate.unit` | `--unit` | `INFRAWEAVE_LAB_FIPS_GATE_UNIT` | `fips-gate check` |
 | `fips-gate.everything` | `--everything` | `INFRAWEAVE_LAB_FIPS_GATE_EVERYTHING` | `fips-gate check` |
+| `revision.directory` | `--directory` | `INFRAWEAVE_LAB_REVISION_DIRECTORY` | `revision record` |
 | `changed.workflow` | `--workflow` | `INFRAWEAVE_LAB_CHANGED_WORKFLOW` | `changed` |
 | `changed.job` | `--job` | `INFRAWEAVE_LAB_CHANGED_JOB` | `changed` |
 | `changed.packages` | `--packages` | `INFRAWEAVE_LAB_CHANGED_PACKAGES` | `changed` |

@@ -12,9 +12,10 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/fipsgate"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/revision"
 )
 
-var source = fipsgate.Source{Head: "head", Base: "base", Checkout: "merge", Tree: "tree", Run: "42", Attempt: 2}
+var source = revision.Source{Head: "head", Base: "base", Checkout: "merge", Tree: "tree", Run: "42", Attempt: 2}
 
 const cryptoMode = fipsgate.CryptoModePrefix + "1.0.0"
 
@@ -281,29 +282,5 @@ func TestUnitAReceiptLackingAKeyOrOfAnotherTypeIsRefused(t *testing.T) {
 		if _, err := fipsgate.DecodeReceipt([]byte(raw)); !errors.Is(err, fipsgate.ErrGate) {
 			t.Errorf("%s: %v", name, err)
 		}
-	}
-}
-
-func TestUnitIdentityNamesTheTestedSourceAndRun(t *testing.T) {
-	env := map[string]string{"PR_HEAD": "head", "PR_BASE": "base", "GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "2"}
-	git := func(args ...string) (string, error) {
-		return map[string]string{"HEAD": "merge\n", "HEAD^{tree}": "tree\n"}[args[len(args)-1]], nil
-	}
-	if s, err := fipsgate.Identity(func(k string) string { return env[k] }, git); err != nil || s != source {
-		t.Fatalf("Identity = %+v, %v", s, err)
-	}
-	for _, unset := range []string{"PR_HEAD", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"} {
-		if _, err := fipsgate.Identity(func(k string) string {
-			if k == unset {
-				return ""
-			}
-			return env[k]
-		}, git); !errors.Is(err, fipsgate.ErrGate) {
-			t.Errorf("without %s: %v", unset, err)
-		}
-	}
-	errGit := errors.New("not a repository")
-	if _, err := fipsgate.Identity(func(k string) string { return env[k] }, func(...string) (string, error) { return "", errGit }); !errors.Is(err, errGit) {
-		t.Errorf("git failing: %v", err)
 	}
 }
