@@ -449,3 +449,37 @@ func TestUnitAMultiParagraphErrorKeepsOnlyItsFirstParagraph(t *testing.T) {
 		t.Errorf("summary = %q, want %q", summary, want)
 	}
 }
+
+// A remote backend without the stage's state object makes Terraform's
+// state list fail with "No state file was found!" and no "Error:" line:
+// StateList lists nothing, prints no failure, and Destroy finds the state
+// empty, while any other failure of state list still fails.
+func TestUnitARemoteBackendWithoutStateListsNothing(t *testing.T) {
+	noState := func(args []string, _, stderr io.Writer) int {
+		if args[1] == "state" {
+			_, _ = io.WriteString(stderr, "\x1b[31mNo state file was found!\n\nState management commands require a state file.\x1b[0m\x1b[0m\n")
+			return 1
+		}
+		return 0
+	}
+	s, printed := stage(t, &fake{answer: noState})
+	s.Backend = []string{"bucket=iw-lab-state"}
+	if listed, err := s.StateList(t.Context()); err != nil || len(listed) != 0 {
+		t.Errorf("StateList = %v, %v; want nothing", listed, err)
+	}
+	if got, err := s.Destroy(t.Context(), owner, time.Minute); err != nil || got != (terraform.Destroyed{State: "empty", EmptyState: true}) {
+		t.Errorf("Destroy = %+v, %v; want empty", got, err)
+	}
+	if strings.Contains(printed.String(), "failed") {
+		t.Errorf("progress reports a failure:\n%s", printed.String())
+	}
+
+	other, _ := stage(t, &fake{answer: func(args []string, _, stderr io.Writer) int {
+		_, _ = io.WriteString(stderr, "\nError: No valid credential sources found\n\n")
+		return 1
+	}})
+	other.Backend = []string{"bucket=iw-lab-state"}
+	if _, err := other.StateList(t.Context()); !errors.Is(err, terraform.ErrFailed) {
+		t.Errorf("StateList without credentials = %v, want ErrFailed", err)
+	}
+}

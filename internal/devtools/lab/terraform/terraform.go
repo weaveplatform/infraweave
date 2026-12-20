@@ -195,9 +195,18 @@ func (s *Stage) environment() []string {
 	return env
 }
 
+// noStateFile is the line a state command writes, without an "Error:"
+// prefix, when the stage's remote backend holds no state object.
+const noStateFile = "No state file was found!"
+
+// errNoState is a state command's failure for a backend without state,
+// which run returns without reporting it as a failure.
+var errNoState = errors.New("the backend holds no state")
+
 // run runs Terraform in the stage's root within bound, appending its
 // output to the stage's log, and returns its standard output when capture
-// is set. A command that fails returns a *Failure.
+// is set. A command that fails returns a *Failure, but a state command
+// on a backend without state returns errNoState.
 func (s *Stage) run(ctx context.Context, bound time.Duration, capture bool, args ...string) ([]byte, error) {
 	logPath := s.path(LogFile)
 	log, err := os.OpenFile(logPath, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600) //nolint:gosec // the stage's own log
@@ -222,6 +231,9 @@ func (s *Stage) run(ctx context.Context, bound time.Duration, capture bool, args
 	err = command.Run(ctx, s.runner(), spec)
 	if errors.Is(err, command.ErrExit) {
 		summary, excerpt := ReadFailure(logPath, start)
+		if args[0] == "state" && slices.ContainsFunc(excerpt, func(l string) bool { return strings.Contains(l, noStateFile) }) {
+			return nil, errNoState
+		}
 		f := &Failure{
 			Verb: args[0], Where: s.where(), Stage: s.name(),
 			Summary: s.Redactor.Scrub(summary), Excerpt: make([]string, len(excerpt)),
@@ -474,9 +486,14 @@ func (s *Stage) Up(ctx context.Context, u Up) (json.RawMessage, error) {
 	return s.Output(ctx, u.Output)
 }
 
-// StateList returns the addresses in the stage's state.
+// StateList returns the addresses in the stage's state: none on a remote
+// backend that holds no state object for the stage, where Terraform fails
+// with "No state file was found!".
 func (s *Stage) StateList(ctx context.Context) ([]string, error) {
 	out, err := s.run(ctx, s.timeout(), true, "state", "list")
+	if errors.Is(err, errNoState) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}

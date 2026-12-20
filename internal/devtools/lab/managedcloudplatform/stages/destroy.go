@@ -11,12 +11,14 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 )
 
-// The states Destroy records for a stage. NeverApplied and Empty destroy
-// nothing; Destroyed ran Terraform's destroy.
+// The states a teardown records for a stage. NeverApplied and Empty
+// destroy nothing; Destroyed ran Terraform's destroy; Kept is a stage the
+// teardown did not destroy whose state still holds resources.
 const (
 	NeverApplied = "never-applied"
 	Empty        = "empty"
 	Destroyed    = "destroyed"
+	Kept         = "kept"
 )
 
 // Destroy is what Engine.Destroy is given.

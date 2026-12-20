@@ -1,5 +1,6 @@
 // Package azure is the provider.Provider of the azure hosting environment:
-// it reads identity, vCPU quota and use, the AKS cluster and the resources
+// it reads identity, vCPU quota and use, the quota of each node size's
+// virtual machine family, the AKS cluster and the resources
 // an owner's tag names through the Azure CLI, and reaches the cluster with
 // an Entra ID token that kubelogin mints on each connection, so no token
 // is written to a kubeconfig. Every command names the subscription from

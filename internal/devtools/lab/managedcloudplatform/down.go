@@ -243,18 +243,12 @@ func (p *Platform) openTeardown(ctx context.Context, r testinfrastructure.Run, o
 		s.redact(redactor)
 	}
 	p.redactAdminToken(redactor)
-	var providers []provider.Provider
-	for _, cloud := range slices.Sorted(maps.Keys(d.Clouds)) {
-		if pr, err := p.providers().Lookup(cloud); err == nil {
-			providers = append(providers, pr)
-		}
-	}
 	t := &teardown{
 		p: p, r: r, o: o, j: j, d: d, m: m, owner: d.Owner, resumed: o.Resumed || d.Resumed,
 		deadline: time.Now().Add(time.Duration(b.CleanupSeconds) * time.Second),
 		e: &stages.Engine{
 			Terraform: p.terraformPath(), Root: p.Root, Directory: r.Directory, Processes: command.NewProcesses(p.commands()),
-			Journal: j, Providers: providers, Bounds: b, Progress: r.Progress, Redactor: redactor, Store: store, Env: p.stageEnv,
+			Journal: j, Providers: p.runProviders(d), Bounds: b, Progress: r.Progress, Redactor: redactor, Store: store, Env: p.stageEnv,
 		},
 		externals: map[string]External{}, clouds: map[string]*CloudCleanup{}, refused: map[string]string{},
 	}
@@ -265,6 +259,19 @@ func (p *Platform) openTeardown(ctx context.Context, r testinfrastructure.Run, o
 		t.clouds[cloud] = &CloudCleanup{Stages: map[string]terraform.Destroyed{}}
 	}
 	return t, nil
+}
+
+// runProviders are the registered providers of the clouds d's journal
+// names, in cloud order: an engine without them starts Terraform without
+// the clouds' credentials.
+func (p *Platform) runProviders(d *journal.Deployment) []provider.Provider {
+	var out []provider.Provider
+	for _, cloud := range slices.Sorted(maps.Keys(d.Clouds)) {
+		if pr, err := p.providers().Lookup(cloud); err == nil {
+			out = append(out, pr)
+		}
+	}
+	return out
 }
 
 // run is the teardown in its order; see DownWith.
@@ -293,7 +300,7 @@ func (t *teardown) run(ctx context.Context) (journal.Cleanup, error) {
 	errs = append(errs, err)
 	runner, err := t.runner(ctx)
 	c.Runner = runner
-	errs = append(errs, err)
+	errs = append(errs, err, t.readKept(ctx, all))
 	c.Clouds = map[string]json.RawMessage{}
 	for cloud, cc := range t.clouds {
 		cc.Passed = cc.Error == ""
@@ -400,6 +407,52 @@ func (t *teardown) destroy(ctx context.Context, cloud string, st stages.Stage, b
 		return fmt.Errorf("%w: %s %s: the state is not empty after the destroy", ErrCleanup, cloud, st.Role)
 	}
 	return nil
+}
+
+// readKept reads back the state of every stage in all that has no
+// outcome recorded, because a failure before it stopped its cloud's
+// teardown, and records it: never applied or empty when its state lists
+// nothing, and otherwise kept, which fails its cloud naming the stage and
+// how many resources its state still holds. A state that cannot be read
+// fails its cloud too, so no stage of the run goes unaccounted for.
+func (t *teardown) readKept(ctx context.Context, all []planned) error {
+	var errs []error
+	for _, s := range all {
+		cc := t.cleanup(s.cloud)
+		t.mu.Lock()
+		_, recorded := cc.Stages[string(s.stage.Role)]
+		t.mu.Unlock()
+		if recorded {
+			continue
+		}
+		listed, err := t.e.StateList(ctx, s.stage)
+		if err != nil {
+			err = fmt.Errorf("%w: %s %s: the state could not be read back: %w", ErrCleanup, s.cloud, s.stage.Role, err)
+			t.fail(s.cloud, err)
+			errs = append(errs, err)
+			continue
+		}
+		got := terraform.Destroyed{State: stages.Kept}
+		switch {
+		case len(listed) == 0 && t.status(s.cloud, s.stage.Role) == stages.StatusPending:
+			got = terraform.Destroyed{State: stages.NeverApplied, EmptyState: true}
+		case len(listed) == 0:
+			got = terraform.Destroyed{State: stages.Empty, EmptyState: true}
+		}
+		t.mu.Lock()
+		cc.Stages[string(s.stage.Role)] = got
+		t.mu.Unlock()
+		if got.State == stages.Kept {
+			noun := "resources"
+			if len(listed) == 1 {
+				noun = "resource"
+			}
+			err := fmt.Errorf("%w: %s %s still holds %d %s", ErrCleanup, s.cloud, s.stage.Role, len(listed), noun)
+			t.fail(s.cloud, err)
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // planned is one stage a teardown destroys, under the journal's cloud

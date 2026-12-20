@@ -240,8 +240,12 @@
 // the setup, verified gone through kubectl, and the cluster, which is kept
 // when the setup's removal cannot be verified, before it reads the cloud
 // back; then it offboards, destroys the hosting deployment and reads the
-// hosting cloud back. A stage pending without state is never applied, and
-// one whose state lists nothing is empty and is not destroyed. A readback
+// hosting cloud back. A stage pending without state, on a remote backend
+// without its state object too, is never applied, and one whose state
+// lists nothing is empty and is not destroyed. Every stage the journal
+// names that a failure before it left without an outcome is then read
+// back and recorded, kept when its state still holds resources, which
+// fails its cloud naming the stage. A readback
 // polls every ReadbackInterval until the owner search, an owned cluster
 // and every unlabelled inventory entry are absent; an answer the cloud
 // cannot give is unknown at once and never a pass, and inventory the run
@@ -276,7 +280,8 @@
 // .terraform.lock.hcl below Root; the Terraform release test/deps pins
 // and each provider's tools on the PATH; the release pins; each worker
 // pool cloud's inputs, then its credentials, then its vCPU quota against
-// the bounds and its cluster, absent in create mode and ready in
+// the bounds and, where its provider reads them, the quota of each node
+// size's family, then its cluster, absent in create mode and ready in
 // existing mode; the run state store; the DNS zone of the hosting cloud's
 // inputs, delegated when every PublicNameServers resolver, a public
 // DNS-over-HTTPS API, answers name servers for it; and every prerequisite outside the clouds the selected

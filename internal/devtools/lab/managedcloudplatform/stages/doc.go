@@ -23,7 +23,8 @@
 // stage's state after the destroy. Each runs a
 // function per cloud with at most the bound's parallelism, lets every
 // started cloud finish after another fails and starts none once the run is
-// cancelled. Engine.Output reads another output of an applied stage.
+// cancelled. Engine.Output reads another output of an applied stage;
+// it, Outputs and Values renew every provider's credentials first.
 // Engine.Interrupt stops every Terraform process group the
 // engine started and refuses later ones; Engine.KeepFresh renews
 // credentials while the run lasts. Engine.Inventory holds a stage's

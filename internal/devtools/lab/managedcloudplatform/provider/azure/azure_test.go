@@ -749,3 +749,71 @@ func setTempDir(t *testing.T, dir string) {
 		t.Setenv(key, dir)
 	}
 }
+
+// FamilyQuota sums what the pools declare in each size's family, at the
+// workers pool's largest count, and compares it with that family's
+// regional headroom: a family short of it is a *FamilyQuotaError naming
+// the family, the headroom and the declared vCPUs.
+func TestUnitFamilyQuotaComparesEachFamilysHeadroomWithThePools(t *testing.T) {
+	sku := func(name, family, cores string) string {
+		return fmt.Sprintf(`[{"name":%q,"family":%q,"capabilities":[{"name":"vCPUs","value":%q}]}]`, name, family, cores)
+	}
+	usage := func(limit, used string) string {
+		return `[{"name":{"value":"cores"},"limit":"100","currentValue":"0"},` +
+			`{"name":{"value":"standardDDSv5Family"},"limit":"` + limit + `","currentValue":"` + used + `"}]`
+	}
+	cluster := map[string]json.RawMessage{"node_pools": json.RawMessage(
+		`{"system":{"vm_size":"Standard_D2ds_v5","node_count":2},"workers":{"vm_size":"Standard_D4ds_v5","min_count":1,"max_count":3}}`)}
+	for _, tc := range []struct {
+		limit, used string
+		want        *azure.FamilyQuotaError
+	}{
+		{"0", "0", &azure.FamilyQuotaError{Family: "standardDDSv5Family", Headroom: 0, Declared: 16}},
+		{"20", "6", &azure.FamilyQuotaError{Family: "standardDDSv5Family", Headroom: 14, Declared: 16}},
+		{"20", "4", nil},
+	} {
+		p := newProvider(t, providertest.NewRecorded(t,
+			rule("az", 0, sku("Standard_D2ds_v5", "standardDDSv5Family", "2"), "", "list-skus", "--size Standard_D2ds_v5"),
+			rule("az", 0, sku("Standard_D4ds_v5", "standardDDSv5Family", "4"), "", "list-skus", "--size Standard_D4ds_v5"),
+			rule("az", 0, usage(tc.limit, tc.used), "", "vm", "list-usage")))
+		err := p.FamilyQuota(t.Context(), ids, cluster)
+		var short *azure.FamilyQuotaError
+		switch {
+		case tc.want == nil && err != nil:
+			t.Errorf("limit %s used %s: FamilyQuota = %v, want nil", tc.limit, tc.used, err)
+		case tc.want != nil && (!errors.As(err, &short) || *short != *tc.want):
+			t.Errorf("limit %s used %s: FamilyQuota = %v, want %v", tc.limit, tc.used, err, tc.want)
+		}
+	}
+	if got := (&azure.FamilyQuotaError{Family: "standardDDSv5Family", Headroom: 0, Declared: 16}).Error(); got !=
+		"the standardDDSv5Family vCPU quota headroom is 0, below the 16 vCPUs the node pools declare in it" {
+		t.Errorf("the error reads %q", got)
+	}
+}
+
+// A family the region reports no quota for, a size the region lists no
+// family for, and a list-usage that fails are unavailable; a cluster
+// output without node_pools has nothing to check.
+func TestUnitFamilyQuotaRefusesWhatItCannotRead(t *testing.T) {
+	cluster := map[string]json.RawMessage{"node_pools": json.RawMessage(
+		`{"system":{"vm_size":"Standard_D2ds_v5","node_count":1},"workers":{"vm_size":"Standard_D2ds_v5","max_count":1}}`)}
+	withFamily := `[{"name":"Standard_D2ds_v5","family":"standardDDSv5Family","capabilities":[{"name":"vCPUs","value":"2"}]}]`
+	for name, rules := range map[string][]providertest.Rule{
+		"no such family quota": {rule("az", 0, withFamily, "", "list-skus"), rule("az", 0, `[{"name":{"value":"cores"},"limit":"9","currentValue":"0"}]`, "", "list-usage")},
+		"no family":            {rule("az", 0, `[{"name":"Standard_D2ds_v5","capabilities":[{"name":"vCPUs","value":"2"}]}]`, "", "list-skus")},
+		"list-usage fails":     {rule("az", 0, withFamily, "", "list-skus"), rule("az", 1, "", "AuthorizationFailed", "list-usage")},
+		"list-skus fails":      {rule("az", 1, "", "AuthorizationFailed", "list-skus")},
+	} {
+		p := newProvider(t, providertest.NewRecorded(t, rules...))
+		if err := p.FamilyQuota(t.Context(), ids, cluster); !errors.Is(err, provider.ErrUnavailable) {
+			t.Errorf("%s: FamilyQuota = %v, want ErrUnavailable", name, err)
+		}
+	}
+	p := newProvider(t, providertest.NewRecorded(t))
+	if err := p.FamilyQuota(t.Context(), ids, map[string]json.RawMessage{}); err != nil {
+		t.Errorf("FamilyQuota without node_pools = %v", err)
+	}
+	if err := p.FamilyQuota(t.Context(), ids, map[string]json.RawMessage{"node_pools": json.RawMessage(`[`)}); !errors.Is(err, azure.ErrMalformed) {
+		t.Errorf("FamilyQuota of malformed node_pools = %v", err)
+	}
+}

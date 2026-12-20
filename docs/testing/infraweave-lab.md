@@ -1192,7 +1192,7 @@ A managed-cloud-platform `cleanup.json` records:
 
 | Field | What |
 |---|---|
-| `clouds.<cloud>.stages.<role>` | each stage's outcome: `state` (`never-applied`, `empty` or `destroyed`) and `emptyState` |
+| `clouds.<cloud>.stages.<role>` | each stage's outcome: `state` (`never-applied`, `empty`, `destroyed`, or `kept` for a stage a failure before it left with resources) and `emptyState`; every stage the journal names has one |
 | `clouds.<cloud>.setup` | the setup's removal: `state` (`removed`, `abandoned-with-cluster` or `none`), `namespace`, `namespaceOwned`, `secrets` and any `error` |
 | `clouds.<cloud>.readback` | `checks` (`owner-search`, `cluster`, `unlabelled`, or `readback` for an answer the cloud could not give), each `absent`, `present` or `unknown` with what `remaining`; `inventory`, each journalled entry `absent`, `present` or `borrowed`; `passed` and the `reason` it did not |
 | `clouds.<cloud>.passed`, `.error` | whether the cloud's teardown passed, and why not |
@@ -1348,7 +1348,8 @@ then left unused, on another cloud's, so one file per cloud serves every
 hosting environment; the release pins of
 `--worker-artifacts`, `--server-image` and the checkout's `HEAD`; on
 each worker pool cloud its credentials, its vCPU quota against the
-bounds and its cluster, absent in create mode and ready in existing
+bounds, on azure the quota of each node size's VM family against the
+vCPUs its node pools declare, and its cluster, absent in create mode and ready in existing
 mode, where a cloud that cannot answer is a problem, never a pass; the
 hosting environment's bounds against the pools' capacity, the vCPUs each
 cluster's inputs declare and `--job-timeout-minutes`, which a workflow job

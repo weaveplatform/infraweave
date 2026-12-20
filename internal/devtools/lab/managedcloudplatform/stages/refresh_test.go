@@ -49,3 +49,34 @@ func TestUnitKeepFreshDefaultsToItsInterval(t *testing.T) {
 		t.Errorf("refreshed %v before the first interval passed", got)
 	}
 }
+
+// Each read of a stage's outputs renews every provider's credentials
+// before Terraform reads the backend, so a read long after the last apply
+// still carries a fresh token; a renewal that fails stops the read.
+func TestUnitOutputReadsRenewTheCredentialsFirst(t *testing.T) {
+	r := newRun(t, "east")
+	st := hostingStage()
+	if err := r.apply(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	reads := map[string]func() error{
+		"output":  func() error { _, err := r.engine.Output(t.Context(), st, "inventory"); return err },
+		"outputs": func() error { _, err := r.engine.Outputs(t.Context(), st); return err },
+		"values":  func() error { _, err := r.engine.Values(t.Context(), st); return err },
+	}
+	for name, read := range reads {
+		before := len(r.events.all())
+		if err := read(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := r.events.all()[before:]; len(got) != 2 || got[0] != "refresh east" || got[1] != "hosting output" {
+			t.Errorf("%s ran %v, want the refresh and then the output", name, got)
+		}
+	}
+	for name, read := range reads {
+		r.providers["east"].Unavailable("Refresh")
+		if err := read(); err == nil || !strings.Contains(err.Error(), "refresh east credentials") {
+			t.Errorf("%s with a failed renewal = %v", name, err)
+		}
+	}
+}

@@ -407,6 +407,19 @@ data "aws_iam_policy_document" "identities" {
     }
   }
 
+  # An EKS Auto Mode cluster's node role is one EC2 assumes, so CreateCluster
+  # passes it to EC2; no other stage role goes to EC2.
+  statement {
+    sid       = "PassNodeRoles"
+    actions   = ["iam:PassRole"]
+    resources = ["${local.stage_roles}-node"]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["ec2.amazonaws.com"]
+    }
+  }
+
   statement {
     sid       = "CreateEKSServiceLinkedRoles"
     actions   = ["iam:CreateServiceLinkedRole"]

@@ -32,13 +32,16 @@ const (
 // list, show and destroy as terraform.Stage issues them, writing and
 // removing the root's resource in Cloud and keeping a state file in the
 // stage's directory whose show answer names the owner the variables
-// file gives. Faults are programmed by FailApply, BlockApply and
-// LeaveBehind, and a root's backend block by DeclareBackend.
+// file gives. As Terraform does, state list fails on a remote backend
+// that holds no state. Faults are programmed by FailApply, FailDestroy,
+// BlockApply and LeaveBehind, and a root's backend block by
+// DeclareBackend.
 type Terraform struct {
 	Cloud *Cloud
 
 	mu       sync.Mutex
 	fail     map[string]bool
+	failGone map[string]bool
 	blocked  map[string]chan struct{}
 	leave    map[string]bool
 	backends map[string]string
@@ -69,6 +72,17 @@ func (t *Terraform) FailApply(rootKind string) {
 		t.fail = map[string]bool{}
 	}
 	t.fail[rootKind] = true
+}
+
+// FailDestroy makes every destroy of the root kind fail before it removes
+// anything, leaving the state as it was.
+func (t *Terraform) FailDestroy(rootKind string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.failGone == nil {
+		t.failGone = map[string]bool{}
+	}
+	t.failGone[rootKind] = true
 }
 
 // BlockApply makes every apply of the root kind wait, before it creates
@@ -304,6 +318,20 @@ func (t *Terraform) apply(c call) error {
 }
 
 // readState returns the stage's state; a stage never applied has none.
+// remote reports whether init recorded a backend other than local.
+func (c call) remote() bool {
+	raw, err := os.ReadFile(filepath.Join(c.dataDir, backendFile)) //nolint:gosec // the stage's own backend record
+	if err != nil {
+		return false
+	}
+	var record struct {
+		Backend struct {
+			Type string `json:"type"`
+		} `json:"backend"`
+	}
+	return json.Unmarshal(raw, &record) == nil && record.Backend.Type != "local"
+}
+
 func (c call) readState() (state, bool, error) {
 	raw, err := os.ReadFile(filepath.Join(c.stage, stateFile)) //nolint:gosec // the stage's own state
 	if errors.Is(err, fs.ErrNotExist) {
@@ -352,10 +380,21 @@ func (t *Terraform) output(c call) error {
 	return nil
 }
 
+// noStateFile is what Terraform's state list writes, in colour and with
+// no "Error:" prefix, for a remote backend that holds no state object.
+const noStateFile = "\x1b[31mNo state file was found!\n\n" +
+	"State management commands require a state file. Run this command\n" +
+	"in a directory where Terraform has been run or use the -state flag\n" +
+	"to point the command to a specific state location.\x1b[0m\x1b[0m\n"
+
 func (t *Terraform) stateList(c call) error {
-	st, _, err := c.readState()
+	st, found, err := c.readState()
 	if err != nil {
 		return c.fail(err.Error())
+	}
+	if !found && c.remote() {
+		_, _ = fmt.Fprint(c.stderr, noStateFile)
+		return &command.ExitError{Code: 1}
 	}
 	if st.Record != nil {
 		_, _ = fmt.Fprintln(c.stdout, st.Address)
@@ -396,8 +435,11 @@ func (t *Terraform) destroy(c call) error {
 		return nil
 	}
 	t.mu.Lock()
-	leave := t.leave[st.Record.Kind]
+	leave, refuse := t.leave[st.Record.Kind], t.failGone[c.kind]
 	t.mu.Unlock()
+	if refuse {
+		return c.fail("deleting " + st.Address + ": the fixture root refuses the destroy")
+	}
 	if !leave {
 		if err := t.Cloud.Remove(st.Record.Kind, st.Record.ID); err != nil {
 			return c.fail(err.Error())

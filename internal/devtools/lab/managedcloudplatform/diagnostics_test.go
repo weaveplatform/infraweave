@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/stages"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
@@ -745,6 +747,49 @@ func TestUnitOutputsNeverPublishASensitiveValue(t *testing.T) {
 		text := r.published(t, name)
 		if strings.Contains(text, unknownSecret) || !strings.Contains(text, `"bootstrap": "[sensitive]"`) {
 			t.Errorf("evidence/%s %s", name, text)
+		}
+	}
+}
+
+// outputEnvs records the environment of every terraform output the
+// runner it wraps starts.
+type outputEnvs struct {
+	command.Runner
+	mu   sync.Mutex
+	envs [][]string
+}
+
+func (o *outputEnvs) Start(s command.Spec) (command.Process, error) {
+	if len(s.Args) > 1 && s.Args[1] == "output" {
+		o.mu.Lock()
+		o.envs = append(o.envs, slices.Clone(s.Env))
+		o.mu.Unlock()
+	}
+	return o.Runner.Start(s) //nolint:wrapcheck // the wrapped runner's own error
+}
+
+// The diagnostics read each applied stage's outputs with every provider's
+// environment, as the stage's apply did, so Terraform reaches a remote
+// backend with the run's credentials.
+func TestUnitDiagnosticsReadOutputsWithTheProvidersEnvironment(t *testing.T) {
+	r := diagnosable(t)
+	recorded := &outputEnvs{Runner: r.router}
+	r.platform.Commands = recorded
+	if err := r.diagnose(t); err != nil {
+		t.Fatal(err)
+	}
+	if len(recorded.envs) == 0 {
+		t.Fatal("the diagnostics read no output")
+	}
+	for _, env := range recorded.envs {
+		i := slices.IndexFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "TF_VAR_"+fake.CloudDirectoriesVariable+"=") })
+		if i < 0 {
+			t.Fatal("an output started without the providers' environment")
+		}
+		for _, cloud := range workerClouds {
+			if !strings.Contains(env[i], `"`+cloud+`"`) {
+				t.Errorf("an output's environment lacks %s's provider: %s", cloud, env[i])
+			}
 		}
 	}
 }

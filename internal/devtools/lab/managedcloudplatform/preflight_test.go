@@ -778,3 +778,48 @@ func (l *preflightPlatform) withoutIdentities(t *testing.T) {
 		l.files[path] = cloudFile(t, c, c == "aws", nil)
 	}
 }
+
+// familyQuota is a fake provider whose virtual machine families' quotas
+// answer err.
+type familyQuota struct {
+	*fake.Provider
+	err error
+}
+
+func (f familyQuota) FamilyQuota(context.Context, provider.Identifiers, map[string]json.RawMessage) error {
+	return f.err
+}
+
+// A provider that checks the quota of its node sizes' families fails the
+// cloud's quota with what it finds short, though the region's total
+// headroom meets the bound, and passes it once nothing is short.
+func TestUnitPreflightFailsAQuotaItsNodeSizesFamilyLacks(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{
+			errors.New("the standardDDSv5Family vCPU quota headroom is 0, below the 16 vCPUs the node pools declare in it"),
+			"the standardDDSv5Family vCPU quota headroom is 0, below the 16 vCPUs the node pools declare in it",
+		},
+		{nil, managedcloudplatform.OK},
+	} {
+		l := newLab(t)
+		registry := &provider.Registry{}
+		for _, cloud := range l.env.ManagedCloudPlatform.WorkerPoolClouds {
+			if cloud == "azure" {
+				registry.Register(familyQuota{Provider: l.fakes[cloud], err: tc.err})
+				continue
+			}
+			registry.Register(l.fakes[cloud])
+		}
+		l.platform.Providers = registry
+		rv := l.review(t)
+		if got := rv.Clouds["azure"].Quota; got != tc.want {
+			t.Errorf("azure's quota = %q, want %q", got, tc.want)
+		}
+		if got := rv.Clouds["aws"].Quota; got != managedcloudplatform.OK {
+			t.Errorf("aws's quota = %q", got)
+		}
+	}
+}

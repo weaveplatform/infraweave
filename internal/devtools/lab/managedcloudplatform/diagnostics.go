@@ -279,11 +279,13 @@ func nameKeyFiles(manifest map[string]any) {
 // stageEvidence publishes the Terraform log of every stage the journal
 // records past pending and the outputs of every applied one. The runner
 // services' stage keeps its log in the services directory, which
-// servicesEvidence publishes.
+// servicesEvidence publishes. Its outputs are read with the run's
+// providers, whose environment carries the credentials Terraform reads a
+// remote backend with.
 func (p *Platform) stageEvidence(ctx context.Context, r testinfrastructure.Run, j *journal.Journal, d *journal.Deployment, w evidenceWriter, redactor *evidence.Redactor) error {
 	engine := &stages.Engine{
 		Terraform: p.terraformPath(), Root: p.Root, Directory: r.Directory, Processes: command.NewProcesses(p.commands()),
-		Journal: j, Redactor: redactor, Store: p.RunState, Progress: r.Progress,
+		Journal: j, Providers: p.runProviders(d), Redactor: redactor, Store: p.RunState, Progress: r.Progress, Env: p.stageEnv,
 	}
 	var errs []error
 	m, mErr := p.managedCloudPlatform(d.HostingEnvironment)
