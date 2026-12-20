@@ -256,11 +256,11 @@ credential. Its keys:
 
 | Key | Holds | The tool refuses or sets |
 |---|---|---|
-| `cloud` | the cloud's identifiers, by the provider's key names (aws: `account_id`, `region`, optionally `lab_zone_id`; azure: `tenant_id`, `subscription_id`, `location`; gcp: `project_id`, `project_number`, `location`, optionally `lab_dns_managed_zone`, and optionally `federation_project_id` with `federation_project_number`, a project other than `project_id`, and optionally `integration_project_id`, a project other than both) | an unknown, missing or malformed identifier, by key |
+| `cloud` | the cloud's identifiers, by the provider's key names (aws: `account_id`, `region`, optionally `lab_zone_id`; azure: `tenant_id`, `subscription_id`, `location`, `resource_group_name`, optionally `lab_dns_zone_name` with `lab_dns_zone_resource_group`, and optionally `operator_principal_id`; gcp: `project_id`, `project_number`, `location`, optionally `lab_dns_managed_zone`, and optionally `federation_project_id` with `federation_project_number`, a project other than `project_id`, and optionally `integration_project_id`, a project other than both) | an unknown, missing or malformed identifier, by key |
 | `cluster` | the worker cluster root's variables | sets `ownership`, `cloud` and `cluster_stage` |
 | `deployment` | the worker pool deployment root's variables, with at least one pool of `capacity` 1 or more and mode `Managed`, `Existing` or `Public` | sets `ownership`, `cloud`, `cluster_stage`, `server`, `module_revision`, `artifacts` and, on a coverage run, `coverage`, and a `Managed` pool's `account` and `space`, which onboarding supplies |
 | `setup` | optional: `pool_credentials`, the absolute path of a private file of at most 16 KiB for each `Existing` and `Public` pool, whose Secret the run creates in `deployment.namespace` | anything else; the controller's key comes from onboarding |
-| `hosting` | on the hosting environment's own cloud alone: the hosting deployment root's variables, and the zone the domain lives in (`zone_name` on aws and gcp, `dns_zone.name` on azure) | sets `ownership`, `operator_keys`, `image`, `domain_name` and, on a coverage run, `coverage`; refused on every other cloud |
+| `hosting` | required on the hosting environment's own cloud: the hosting deployment root's variables, and the zone the domain lives in (`zone_name` on aws and gcp, `dns_zone.name` on azure); optional on every other cloud, where it is checked by the same rules and left unused, so one file per cloud serves every hosting environment | sets `ownership`, `operator_keys`, `image`, `domain_name` and, on a coverage run, `coverage` |
 
 `cluster.cluster` and `deployment.cluster` describe one cluster. In
 `create` mode neither names it: the tool names it `<name prefix><short
@@ -269,8 +269,8 @@ of the run's owner. In `existing` mode both name the adopted cluster and
 its `existing_id`. The hosting deployment's domain is `<short ID>.<zone>`.
 Errors name the key and the rule, never a value.
 
-Redacted examples, as each cloud's file looks on the cloud that hosts the
-deployment; on the other clouds the file has no `hosting` key. The
+Redacted examples, as each cloud's file looks with its `hosting` key, which
+serves the runs this cloud hosts and is left unused by the others. The
 `cross-cloud-workers` gherkin feature scenarios attach two `aws` pools and
 one on each other cloud, each of capacity 1:
 
@@ -296,7 +296,7 @@ one on each other cloud, each of capacity 1:
 
 ```json
 {
-  "cloud": {"tenant_id": "<tenant>", "subscription_id": "<subscription>", "location": "westeurope"},
+  "cloud": {"tenant_id": "<tenant>", "subscription_id": "<subscription>", "location": "westeurope", "resource_group_name": "<group>"},
   "cluster": {"cluster": {"mode": "create", "kubernetes_version": "1.33"}, "network": {"mode": "create"}},
   "deployment": {
     "cluster": {"mode": "create", "kubernetes_version": "1.33"},

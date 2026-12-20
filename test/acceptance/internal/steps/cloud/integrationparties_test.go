@@ -39,42 +39,27 @@ func grantSteps(t *testing.T, target harness.Target) *relyingPartySteps {
 
 func TestUnitAGrantStepRefusesARelyingPartyThatIsNotGrantedAtRunTime(t *testing.T) {
 	r := grantSteps(t, harness.Process)
-	if err := r.azureGrant("deploy", "server-ungranted"); !errors.Is(err, harness.ErrStep) || !strings.Contains(err.Error(), "granted never") {
+	if err := r.azureGrant(t.Context(), "deploy", "server-ungranted"); !errors.Is(err, harness.ErrStep) || !strings.Contains(err.Error(), "granted never") {
 		t.Errorf("the Azure grant of a relying party never granted: %v", err)
 	}
-	if err := r.gcpGrant("s", "worker-aws"); !errors.Is(err, harness.ErrStep) || !strings.Contains(err.Error(), "granted direct") {
+	if err := r.gcpGrant(t.Context(), "s", "worker-aws"); !errors.Is(err, harness.ErrStep) || !strings.Contains(err.Error(), "granted direct") {
 		t.Errorf("the Google Cloud grant of a relying party granted directly: %v", err)
 	}
 	if len(r.grantees) != 0 {
 		t.Fatalf("a refused grant granted %v", r.grantees)
 	}
-	if err := r.azureGrant("deploy", "server"); err != nil {
+	if err := r.azureGrant(t.Context(), "deploy", "server"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.gcpGrant("s", "server"); err != nil {
+	if err := r.gcpGrant(t.Context(), "s", "server"); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{"azure/server": "app-id", "gcp/server": "sa@p.iam.gserviceaccount.com"}
 	if len(r.grantees) != len(want) || r.grantees["azure/server"] != want["azure/server"] || r.grantees["gcp/server"] != want["gcp/server"] {
 		t.Errorf("the two grants granted %v, want %v", r.grantees, want)
 	}
-	if err := r.azureGrant("other", "server"); !errors.Is(err, harness.ErrStep) {
+	if err := r.azureGrant(t.Context(), "other", "server"); !errors.Is(err, harness.ErrStep) {
 		t.Errorf("the grant to an integration the steps never made: %v", err)
-	}
-}
-
-func TestUnitAGrantStepOnADeployedTargetFailsNamingTheRelyingParty(t *testing.T) {
-	r := grantSteps(t, &harness.Deployed{})
-	for name, grant := range map[string]func(string, string) error{"azure": r.azureGrant, "gcp": r.gcpGrant} {
-		key := map[string]string{"azure": "deploy", "gcp": "s"}[name]
-		err := grant(key, "server")
-		if !errors.Is(err, harness.ErrStep) || !strings.Contains(err.Error(), "relying party server of "+name) ||
-			!strings.Contains(err.Error(), grantNotBuiltOnClouds) {
-			t.Errorf("the %s grant on a deployed target: %v", name, err)
-		}
-	}
-	if len(r.grantees) != 0 {
-		t.Errorf("a deployed target's grant step granted %v", r.grantees)
 	}
 }
 

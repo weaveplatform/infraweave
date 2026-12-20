@@ -17,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/stages"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -234,8 +235,11 @@ func (w *wholeRun) attach(ctx context.Context, j journal.Deployment) (string, er
 
 // profilesOn runs each capability profile against the deployment of j,
 // gating each on the deadline and each after the first on the health of
-// the deployment the one before left.
+// the deployment the one before left, and renews every worker pool
+// cloud's credentials while they run.
 func (w *wholeRun) profilesOn(ctx context.Context, j journal.Deployment, manifest string) error {
+	stop := w.keepFresh(ctx)
+	defer stop()
 	lastStart := j.ExpiresAt.Add(-time.Duration(j.CleanupSeconds) * time.Second)
 	var failed []string
 	var unhealthy error
@@ -298,7 +302,7 @@ func (w *wholeRun) profile(ctx context.Context, j journal.Deployment, d capabili
 	if err == nil {
 		o := w.o
 		o.Suite, o.Platform, o.Directory, o.Manifest = d, capabilityprofile.InfrastructureManagedCloudPlatform, directory, own
-		o.Environ = append(slices.Clone(w.o.Environ), sources...)
+		o.Environ = w.testEnviron(append(slices.Clone(w.o.Environ), sources...))
 		federation := d.Name == FederationProfile
 		if federation {
 			o.Environ = append(o.Environ, EnvFederationEvidence+"="+directory)
@@ -506,4 +510,47 @@ func (w *wholeRun) write(clean bool) error {
 		return fmt.Errorf("%w: %w", ErrRun, err)
 	}
 	return nil
+}
+
+// providers are the run's worker pool clouds' providers, each that the
+// registry holds.
+func (w *wholeRun) providers() []provider.Provider {
+	var out []provider.Provider
+	for _, cloud := range w.env.ManagedCloudPlatform.WorkerPoolClouds {
+		if pr, err := w.p.providers().Lookup(cloud); err == nil {
+			out = append(out, pr)
+		}
+	}
+	return out
+}
+
+// keepFresh renews every worker pool cloud's credentials now and then
+// every stages.RefreshInterval until stop is called: a capability
+// profile's go test reads the azure provider's federated token file,
+// whose token lasts minutes. A failed renewal is
+// reported and retried, as during provisioning.
+func (w *wholeRun) keepFresh(ctx context.Context) (stop func()) {
+	e := &stages.Engine{Providers: w.providers(), Progress: w.l.Progress}
+	for _, pr := range e.Providers {
+		if err := pr.Refresh(ctx); err != nil && w.l.Progress != nil {
+			w.l.Progress.Line(pr.ID(), "credential refresh failed, retried at the next refresh: "+err.Error())
+		}
+	}
+	return e.KeepFresh(ctx)
+}
+
+// testEnviron is environ with AZURE_FEDERATED_TOKEN_FILE naming the token
+// file the azure provider keeps fresh, when azure is a worker pool cloud
+// of the run: a grant step signs in to Entra ID as the grant principal
+// with it. No other provider's environment reaches the go test, which
+// signs in to no other cloud through it.
+func (w *wholeRun) testEnviron(environ []string) []string {
+	if !slices.Contains(w.env.ManagedCloudPlatform.WorkerPoolClouds, provider.CloudAzure) {
+		return environ
+	}
+	pr, err := w.p.providers().Lookup(provider.CloudAzure)
+	if err != nil {
+		return environ
+	}
+	return pr.Environment(environ)
 }

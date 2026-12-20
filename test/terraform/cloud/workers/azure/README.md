@@ -62,17 +62,17 @@ survives.
 
 ## Inputs
 
-The coordinator's `--inputs azure=/absolute/path` file is private (0600),
-names the tenant and subscription and holds no credential. The coordinator
+The `--cloud-inputs azure=/absolute/path` file, the `WORKERS_AZURE_INPUTS`
+secret, is private (0600),
+names the tenant and subscription and holds no credential. infraweave-lab
 adds `ownership`, `cloud` and, for `deployment/`, `cluster_stage` and the
 values below, and refuses inputs that set them:
 
 ```json
 {
   "setup": {},
-  "cloud": {"provider": "azure", "identifiers": {
-    "tenant_id": "<lab tenant>", "subscription_id": "<landing-zone/azure's subscription_id>",
-    "location": "uksouth", "resource_group_name": "infraweave-workers-lab-rg"}},
+  "cloud": {"tenant_id": "<lab tenant>", "subscription_id": "<landing-zone/azure's subscription_id>",
+            "location": "uksouth", "resource_group_name": "infraweave-workers-lab-rg"},
   "cluster": {
     "cluster": {"mode": "create", "name": "iw-workers-lab", "kubernetes_version": "1.35"},
     "network": {"mode": "create", "create": {"vnet_cidr": "10.90.0.0/22"},
@@ -140,11 +140,14 @@ The coordinator sets:
   the default, leaves the chart's default, `on`.
 
 So the file holds only what stays fixed across commits and publishes: the
-account, sizes and names. When this cloud hosts the run's platform, the
-file adds a `platform` section holding the variables of the
-[`azure`](../../azure) platform root. Another cloud's file may have one
-too, which is dropped unread, so one file per cloud serves every run: its own,
-where it hosts the platform, and the other clouds', where it does not.
+account, sizes and names. The file's
+`hosting` section holds the variables of the [`azure`](../../azure) hosting
+deployment root and the zone the deployment's domain lives in, which a run
+this cloud hosts requires. A run another cloud hosts checks the section by
+the same rules and leaves it unused, so one file per cloud serves every
+hosting environment. The keys, and the identity keys the bootstrap
+outputs add, are listed in
+[the inputs section](../../../../../docs/testing/provisioned-test-infrastructure.md#inputs).
 
 `kubernetes_version` is an AKS minor the location supports
 (`az aks get-versions --location uksouth`); AKS picks its newest patch, which

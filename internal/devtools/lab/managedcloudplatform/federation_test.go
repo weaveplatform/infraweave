@@ -410,8 +410,9 @@ func TestUnitTheRelyingPartiesOutputIsHeldToItsCloud(t *testing.T) {
 }
 
 // The federation section names azure's tenant, the subscription its root
-// takes and the operator's client ID, and gcp's federation project; a
-// fake cloud's root adds nothing, and azure without its tenant fails.
+// takes, the operator's and the grant principal's client IDs, and gcp's
+// federation project; a fake cloud's root adds nothing, and azure
+// without its tenant or its grant principal fails.
 // Attach reads it back from the hosting cloud's journal entry beside the
 // relying parties, and never without them.
 func TestUnitTheFederationSectionNamesWhatAGrantStepNeeds(t *testing.T) {
@@ -427,13 +428,19 @@ func TestUnitTheFederationSectionNamesWhatAGrantStepNeeds(t *testing.T) {
 	az := clouds[provider.CloudAzure]
 	az.ServerTrust.OperatorApplicationClientID = "operator"
 	clouds[provider.CloudAzure] = az
+	if err := federationSection(&s, f, provider.CloudAzure, map[string]any{"subscription_id": "sub"}, clouds); !errors.Is(err, ErrFederation) ||
+		!strings.Contains(err.Error(), "grantPrincipal.clientId") {
+		t.Errorf("azure without a grant principal: %v", err)
+	}
+	az.GrantPrincipal.ClientID = "grant"
+	clouds[provider.CloudAzure] = az
 	if err := federationSection(&s, f, provider.CloudAzure, map[string]any{"subscription_id": "sub"}, clouds); !errors.Is(err, ErrFederation) {
 		t.Errorf("azure without a tenant: %v", err)
 	}
 	az.ServerTrust.TenantID = "tenant"
 	clouds[provider.CloudAzure] = az
 	if err := federationSection(&s, f, provider.CloudAzure, map[string]any{"subscription_id": "sub"}, clouds); err != nil ||
-		*s.Azure != (deployment.FederationAzure{TenantID: "tenant", SubscriptionID: "sub", OperatorClientID: "operator"}) {
+		*s.Azure != (deployment.FederationAzure{TenantID: "tenant", SubscriptionID: "sub", OperatorClientID: "operator", GrantClientID: "grant"}) {
 		t.Errorf("azure: %+v, %v", s.Azure, err)
 	}
 	if err := federationSection(&s, f, provider.CloudGCP, map[string]any{"project_id": "federation"}, clouds); err != nil ||

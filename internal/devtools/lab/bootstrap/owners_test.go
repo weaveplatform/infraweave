@@ -91,9 +91,18 @@ func moduleSource(t *testing.T, files []rootFile, root, name string) string {
 func TestUnitNoGitHubFederatedCredentialNamesTheManagedCloudPlatformEnvironmentOnAnOwner(t *testing.T) {
 	const root = "workers-identity/azure"
 	files := parseRoot(t, root)
-	// Only the CI identity, which owns no application, takes a GitHub
-	// token: every block that names GitHub's issuer or the root's
-	// managed-cloud-platform subject is its one credential.
+	// Only the CI identity and the grant principal, which own no
+	// application, take a GitHub token: every block that names GitHub's
+	// issuer or the root's managed-cloud-platform subject is one of their
+	// two credentials.
+	credentials := map[string]string{
+		"azurerm_federated_identity_credential.github":             "azurerm_user_assigned_identity.ci.id",
+		"azuread_application_federated_identity_credential.github": "azuread_application.grant.id",
+	}
+	on := map[string]string{
+		"azurerm_federated_identity_credential":             "user_assigned_identity_id",
+		"azuread_application_federated_identity_credential": "application_id",
+	}
 	var named []string
 	for _, f := range files {
 		for _, b := range f.body.Blocks {
@@ -101,18 +110,30 @@ func TestUnitNoGitHubFederatedCredentialNamesTheManagedCloudPlatformEnvironmentO
 			if b.Type == "variable" || (!strings.Contains(src, githubIssuer) && !strings.Contains(src, "var.subject")) {
 				continue
 			}
-			named = append(named, b.Type+"."+strings.Join(b.Labels, "."))
-			if b.Type != "resource" || !slices.Equal(b.Labels, []string{"azurerm_federated_identity_credential", "github"}) {
-				t.Errorf("%s: %s %s names GitHub's issuer or the managed-cloud-platform subject", root, b.Type, strings.Join(b.Labels, "."))
+			name := strings.Join(b.Labels, ".")
+			named = append(named, b.Type+"."+name)
+			want, ok := credentials[name]
+			if b.Type != "resource" || !ok {
+				t.Errorf("%s: %s %s names GitHub's issuer or the managed-cloud-platform subject", root, b.Type, name)
 				continue
 			}
-			if got := traversalText(b.Body.Attributes["user_assigned_identity_id"].Expr); got != "azurerm_user_assigned_identity.ci.id" {
-				t.Errorf("%s: GitHub's credential is on %q, want the CI identity", root, got)
+			if got := traversalText(b.Body.Attributes[on[b.Labels[0]]].Expr); got != want {
+				t.Errorf("%s: GitHub's credential %s is on %q, want %s", root, name, got, want)
 			}
 		}
 	}
-	if len(named) != 1 {
-		t.Errorf("%s: GitHub's issuer or subject is named in %v, want the CI identity's credential alone", root, named)
+	if len(named) != len(credentials) {
+		t.Errorf("%s: GitHub's issuer or subject is named in %v, want the CI identity's and the grant principal's credentials alone", root, named)
+	}
+	if grant, ok := block(files, "resource", "azuread_application", "grant"); !ok {
+		t.Errorf("%s has no grant principal", root)
+	} else if _, owners := grant.Body.Attributes["owners"]; owners {
+		t.Errorf("%s: the grant principal names owners", root)
+	}
+	for _, b := range resources(files, "azuread_application") {
+		if b.Labels[1] != "grant" {
+			t.Errorf("%s: the root registers the application %s beside the grant principal", root, b.Labels[1])
+		}
 	}
 	// The operator application and the server identity take their
 	// credentials from the product modules, which name no GitHub issuer.

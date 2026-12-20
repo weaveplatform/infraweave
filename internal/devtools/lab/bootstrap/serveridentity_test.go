@@ -193,9 +193,9 @@ func TestUnitEveryGitHubFederatedCredentialUsesTheRootsSubject(t *testing.T) {
 			}
 		}
 	}
-	// The CI identity's alone.
-	if credentials != 1 {
-		t.Errorf("%s holds %d GitHub federated credentials, want 1", root, credentials)
+	// The CI identity's and the grant principal's.
+	if credentials != 2 {
+		t.Errorf("%s holds %d GitHub federated credentials, want 2", root, credentials)
 	}
 	v, ok := block(files, "variable", "subject")
 	if !ok {

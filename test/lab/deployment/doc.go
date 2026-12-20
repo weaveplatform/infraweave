@@ -9,7 +9,9 @@
 // federation relying party it applied with its cloud, credential issuing
 // path, worker pool cloud, expectation, grant, principal and value hash,
 // and federation, the identifiers of the clouds it deploys into that a
-// grant step names; no other run carries either.
+// grant step names, with azure's grant principal, as which the step signs
+// in, beside the operator application, as which none does; no other run
+// carries either.
 //
 // Decode validates a manifest strictly, refusing an unknown key, another
 // schema, an owner outside iw-lab-*, a suite the catalog lacks, or a

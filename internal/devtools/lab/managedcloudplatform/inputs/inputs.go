@@ -108,6 +108,9 @@ type Cloud struct {
 	// LauncherIdentity is the cloud's launcherIdentity key, empty where
 	// the file has none.
 	LauncherIdentity LauncherIdentity
+	// GrantPrincipal is the cloud's grantPrincipal key, empty where the
+	// file has none.
+	GrantPrincipal GrantPrincipal
 	// SHA256 is the hexadecimal digest of the file's bytes.
 	SHA256 string
 
@@ -159,7 +162,8 @@ func ParseArguments(args, clouds []string) (map[string]string, error) {
 // Read reads the inputs file of cloud at path: a regular file only its
 // owner may read or write, of at most InputLimit bytes, with no private
 // key, holding the keys cloud, cluster and deployment, optionally setup,
-// and hosting exactly when cloud hosts the deployment. keys are the
+// and hosting, which it requires when cloud hosts the deployment and
+// otherwise checks and leaves unused. keys are the
 // provider's identifiers, which the cloud key must satisfy. Windows
 // reports no owner-only mode, so there every file is refused.
 func Read(path, cloud string, hosting bool, keys []provider.Key) (Cloud, error) {
@@ -214,16 +218,24 @@ func Parse(raw []byte, cloud string, hosting bool, keys []provider.Key) (Cloud, 
 		return Cloud{}, err
 	}
 	var err error
-	if hosting {
-		if c.Hosting, err = variables(top, keyHosting, hostingReserved, where); err != nil {
+	// Every cloud's hosting section is held to the hosting rules, so one
+	// file per cloud serves any hosting environment; only the hosting
+	// cloud's is kept.
+	if _, ok := top[keyHosting]; ok {
+		vars, err := variables(top, keyHosting, hostingReserved, where)
+		if err != nil {
 			return Cloud{}, err
 		}
-		if c.zone, err = hostingZone(c.Hosting, where); err != nil {
+		zone, err := hostingZone(vars, where)
+		if err != nil {
 			return Cloud{}, err
 		}
-		// No hosting root declares zone_name: the tool reads it and passes
-		// the root the domain inside the zone.
-		delete(c.Hosting, "zone_name")
+		if hosting {
+			// No hosting root declares zone_name: the tool reads it and
+			// passes the root the domain inside the zone.
+			delete(vars, "zone_name")
+			c.Hosting, c.zone = vars, zone
+		}
 	}
 	if c.Cluster, err = variables(top, keyCluster, clusterReserved, where); err != nil {
 		return Cloud{}, err
@@ -268,7 +280,7 @@ func decodeObject(raw []byte, v any) error {
 }
 
 // topKeys holds the file to cloud, cluster and deployment, optionally
-// setup, and hosting exactly when hosting.
+// setup, the identities and hosting, which hosting requires.
 func topKeys(top map[string]json.RawMessage, hosting bool, where string) error {
 	required := []string{keyCloud, keyCluster, keyDeployment}
 	if hosting {
@@ -282,9 +294,8 @@ func topKeys(top map[string]json.RawMessage, hosting bool, where string) error {
 	}
 	for _, k := range slices.Sorted(maps.Keys(top)) {
 		switch {
-		case slices.Contains(required, k), k == keySetup, k == keyServerIdentity, k == keyServerTrust, k == keyLauncherIdentity:
-		case k == keyHosting:
-			problems = append(problems, "hosting is only for the cloud that hosts the deployment")
+		case slices.Contains(required, k), k == keySetup, k == keyServerIdentity, k == keyServerTrust, k == keyLauncherIdentity, k == keyGrantPrincipal,
+			k == keyHosting:
 		default:
 			problems = append(problems, k+" is not a key of an inputs file")
 		}
@@ -292,8 +303,11 @@ func topKeys(top map[string]json.RawMessage, hosting bool, where string) error {
 	if len(problems) > 0 {
 		return invalid(
 			where,
-			"it must have exactly cloud, cluster and deployment, optionally setup, serverIdentity, serverTrust and launcherIdentity, and hosting on the hosting cloud alone: "+
-				strings.Join(problems, "; "),
+			"it must have exactly cloud, cluster and deployment, optionally setup, serverIdentity, serverTrust, launcherIdentity and grantPrincipal, and hosting, which the hosting cloud's requires: "+
+				strings.Join(
+					problems,
+					"; ",
+				),
 		)
 	}
 	return nil

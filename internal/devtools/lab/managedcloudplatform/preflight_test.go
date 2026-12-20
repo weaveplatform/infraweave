@@ -215,7 +215,8 @@ func newLab(t *testing.T) *preflightPlatform {
 }
 
 // cloudFile is the inputs file of cloud: testdata/hosting.json with the
-// fake's identifiers, hosting only on the hosting cloud, changed by
+// fake's identifiers, hosting only on the hosting cloud unless a test
+// adds it, changed by
 // mutate.
 func cloudFile(t *testing.T, cloud string, hosting bool, mutate func(map[string]any)) []byte {
 	t.Helper()
@@ -533,8 +534,17 @@ func TestUnitPreflightRefusesInputsForACloudOutsideTheEnvironment(t *testing.T) 
 			l.files[path] = cloudFile(t, "gcp", true, nil)
 		}
 	}
-	if rv := l.review(t); !strings.Contains(rv.Clouds["gcp"].Inputs, "hosting") {
-		t.Errorf("a worker cloud's file carrying hosting: inputs = %q", rv.Clouds["gcp"].Inputs)
+	if rv := l.review(t); rv.Clouds["gcp"].Inputs != managedcloudplatform.OK {
+		t.Errorf("a worker cloud's file carrying a valid hosting section: inputs = %q", rv.Clouds["gcp"].Inputs)
+	}
+	l = newLab(t)
+	for path := range l.files {
+		if filepath.Base(path) == "gcp.json" {
+			l.files[path] = cloudFile(t, "gcp", true, func(v map[string]any) { delete(v["hosting"].(map[string]any), "zone_name") }) //nolint:forcetypeassert // the fixture's shape
+		}
+	}
+	if rv := l.review(t); rv.Passed || !strings.Contains(rv.Clouds["gcp"].Inputs, "hosting names no DNS zone") {
+		t.Errorf("a worker cloud's file carrying an invalid hosting section: inputs = %q", rv.Clouds["gcp"].Inputs)
 	}
 }
 

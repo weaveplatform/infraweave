@@ -403,7 +403,13 @@ that cloud's `launcherIdentity`, which goes unchanged into the same file;
 the aws one also holds `hostRoleArns`, the two roles step 4 adds, so it is
 read after step 4. A run with a worker pool cloud whose `launcherIdentity`,
 or the `serverTrust` keys its launcher reads, is incomplete fails
-preflight's `launcher-cloud-identity`, naming the missing input. Each
+preflight's `launcher-cloud-identity`, naming the missing input. `workers-identity/azure`'s
+`terraform output -json grant_inputs` is the azure file's `grantPrincipal`,
+the client ID of the grant principal a `cloud-credential-federation` run's
+grant steps sign in as; without it the run fails while it applies the
+credential federation roots, naming `grantPrincipal.clientId`. Applying
+that root creates a custom directory role, which needs a Microsoft Entra
+ID P1 licence in the tenant and a Privileged Role Administrator. Each
 file is set again with `gh secret set WORKERS_<CLOUD>_INPUTS --env
 managed-cloud-platform < inputs.json`: the secrets are `manual:`, so the
 bootstrap never writes them.

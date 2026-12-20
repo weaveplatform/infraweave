@@ -75,6 +75,9 @@ type relyingPartySteps struct {
 	// held is the stack and context a deployed target's scenario holds,
 	// deleted and released when it ends.
 	held *heldStack
+	// grants are the endpoints a deployed target's grant steps call; the
+	// zero value is the clouds' own.
+	grants cloudGrants
 }
 
 // heldStack is a relying party's stack a scenario holds on a deployed

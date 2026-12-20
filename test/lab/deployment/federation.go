@@ -43,13 +43,16 @@ type Federation struct {
 }
 
 // FederationAzure is the tenant and subscription the azure relying parties
-// live in and the client ID of the Entra principal that owns the
-// applications the hosting environment's server creates, which a grant
-// step assigns roles to.
+// live in; the client ID of the Entra principal that owns the
+// applications the hosting environment's server creates, which no step
+// signs in as; and the client ID of the grant principal, as which a grant
+// step consents to an integration's application and assigns it the reader
+// role on its relying party, as a customer's administrator does.
 type FederationAzure struct {
 	TenantID         string `json:"tenantId"`
 	SubscriptionID   string `json:"subscriptionId"`
 	OperatorClientID string `json:"operatorClientId"`
+	GrantClientID    string `json:"grantClientId"`
 }
 
 // FederationGCP is the project the gcp relying parties live in.
@@ -113,7 +116,7 @@ func (d *Manifest) validateFederation(keys map[string]json.RawMessage) error {
 	}
 	if f := d.Federation; f != nil {
 		if f.Azure == nil && f.GCP == nil ||
-			f.Azure != nil && (f.Azure.TenantID == "" || f.Azure.SubscriptionID == "" || f.Azure.OperatorClientID == "") ||
+			f.Azure != nil && (f.Azure.TenantID == "" || f.Azure.SubscriptionID == "" || f.Azure.OperatorClientID == "" || f.Azure.GrantClientID == "") ||
 			f.GCP != nil && f.GCP.Project == "" {
 			return sectionError(sectionFederation, "a cloud's identifiers are incomplete")
 		}
