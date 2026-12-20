@@ -1,31 +1,46 @@
 name: Cloud hosting environments
 
-# The capability profiles that run in the cloud hosting environments aws,
-# azure and gcp, each through infraweave-lab run --hosting-environment
-# <cloud> --capability-profile <name>. object-storage-drivers runs each
-# driver's object store contract against its cloud's bucket, signed in
-# first as the writer identity, whose delete the cloud must refuse, then as
-# the deleter. key-encryption-keys runs each cloud's key-encryption-key
-# provider and signing backend contracts against the keys of its
-# test/terraform/cloud/kek root, signed in as that root's CI identity.
-# Each run signs in itself from GitHub's OIDC token, so no step here logs
-# in to a cloud, and no key is stored. Each job's inputs are its
-# environment's secrets, which infraweave-lab bootstrap writes from
-# test/terraform/cloud/objectstore and test/terraform/cloud/kek: none is a
-# credential, but they name the clouds' accounts, and a public
-# repository's logs mask only secrets. A missing one fails the run in
-# preflight, naming it; no hosting environment is skipped for want of
-# one.
+# Every capability profile of the cloud hosting environments aws, azure and
+# gcp. object-storage-drivers and key-encryption-keys each run in a job of
+# their own on the bootstrapped cloud resources, through infraweave-lab run
+# --hosting-environment <cloud> --capability-profile <name>.
+# object-storage-drivers runs each driver's object store contract against
+# its cloud's bucket, signed in first as the writer identity, whose delete
+# the cloud must refuse, then as the deleter; key-encryption-keys runs each
+# cloud's key-encryption-key provider and signing backend contracts
+# against the keys of its test/terraform/cloud/kek root. The platform job
+# runs the capability profiles of each hosting environment's managed cloud
+# platform that the run selects together on one deployment, and tears it
+# down whatever happened.
 #
-# Each Monday on main, a hosting environment runs only when something its
-# capability profile file covers changed since its last pass, which
-# infraweave-lab changed derives from the file; a dispatched run always
-# runs what its inputs select. Each hosting environment's job waits for
-# its own approval in the environment and never waits for another's. The
-# jobs are informational: the quality gate does not need them, and a
-# failure opens an issue per hosting environment, or comments on the open
-# one.
+# Each run signs in itself from GitHub's OIDC token: the AWS and Azure
+# adapters read the token endpoint the platform job exports, and the
+# Google Cloud adapter the credentials file of the one Google sign-in, which
+# renews itself from that endpoint. No key is stored. Each job's inputs are
+# its environment's secrets, which infraweave-lab bootstrap writes from
+# test/terraform/cloud: none but the test GitHub Apps' keys and the version
+# control providers' tokens is a credential, but they name the clouds'
+# accounts, and a public repository's logs mask only secrets. A missing
+# one fails the run in preflight, naming it; no hosting environment is
+# skipped for want of one.
+#
+# Each Monday on main, a capability profile runs on a hosting environment
+# only when something its file covers changed since its last successful
+# commit status, which infraweave-lab changed derives from the file; a
+# dispatch always runs what its inputs select, whose values the lab
+# validates. A run starts only from main or a branch named cloud-run/*, and
+# only a run on main posts commit statuses, publishes -cover images and
+# merges coverage into main's baseline. Every job that names an
+# environment waits for its review and on no other such job, so the
+# reviewer approves the three hosting environments' platform jobs in one
+# dialog or each alone, and they run at the same time, each on its own
+# hosting environment's test GitHub App. Each such job's concurrency group
+# is its own job's on its own hosting environment: two runs of one hosting
+# environment never overlap. The jobs are informational: the quality gate
+# does not need them, and a failure opens an issue per capability profile,
+# or comments on the open one.
 # ref: decision 0016
+# ref: docs/testing/README.md
 # ref: docs/testing/object-storage-drivers.md
 # ref: docs/testing/key-encryption-keys.md
 on:
@@ -34,15 +49,41 @@ on:
   workflow_dispatch:
     inputs:
       hosting-environment:
-        description: 'The cloud hosting environment to run, or all'
-        type: choice
-        options: [all, aws, azure, gcp]
+        description: 'The cloud hosting environment to run: aws, azure, gcp or all'
+        type: string
         default: all
       capability-profile:
-        description: 'The capability profile to run, or all'
-        type: choice
-        options: [all, object-storage-drivers, key-encryption-keys]
+        description: 'The capability profiles to run, comma separated, or all'
+        type: string
         default: all
+      worker-pool-cloud:
+        description: 'Narrow one capability profile to these worker pool clouds, comma separated'
+        type: string
+        default: ''
+      version-control-provider:
+        description: 'Narrow vcs-provider-integration to this version control provider'
+        type: string
+        default: ''
+      credential-issuing-path:
+        description: 'Narrow cloud-credential-federation to these credential issuing paths, comma separated'
+        type: string
+        default: ''
+      run-deploys-into-cloud:
+        description: 'Narrow cloud-credential-federation to these clouds, comma separated'
+        type: string
+        default: ''
+      cadence:
+        description: 'manual-dispatch, or pre-release for the run before a release, which collects no coverage'
+        type: string
+        default: manual-dispatch
+      fips:
+        description: 'Run under the certified FIPS 140-3 module'
+        type: boolean
+        default: true
+      coverage:
+        description: 'On main, deploy the -cover images of this commit and merge their coverage into the baseline'
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -50,28 +91,49 @@ env:
   GOWORK: 'off'
 
 jobs:
-  # Whether each hosting environment has something to run. changed diffs
-  # from the last pass's commit, so the checkout holds the full history. A
-  # job's matrix cannot be read in its own if, so this job also prints the
-  # hosting environments each capability profile's job runs.
+  # What each hosting environment runs. changed diffs from the last
+  # success's commit, so the checkout holds the full history. A job's
+  # matrix cannot be read in its own if, so this job also prints the
+  # hosting environments each job runs on.
   changed:
     name: Changed since the last pass
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
-      # changed reads the workflow's runs and jobs.
+      # changed reads the commits' statuses and the workflow's runs.
       actions: read
       contents: read
+      statuses: read
     outputs:
-      aws-object-storage-drivers: ${{ github.event_name != 'schedule' || steps.aws-object-storage-drivers.outputs.run == 'true' }}
-      azure-object-storage-drivers: ${{ github.event_name != 'schedule' || steps.azure-object-storage-drivers.outputs.run == 'true' }}
-      gcp-object-storage-drivers: ${{ github.event_name != 'schedule' || steps.gcp-object-storage-drivers.outputs.run == 'true' }}
+      platform-aws: ${{ steps.aws.outputs.platform }}
+      profiles-aws: ${{ steps.aws.outputs.profiles }}
+      aws-object-storage-drivers: ${{ steps.aws.outputs.object-storage-drivers }}
+      aws-key-encryption-keys: ${{ steps.aws.outputs.key-encryption-keys }}
+      platform-azure: ${{ steps.azure.outputs.platform }}
+      profiles-azure: ${{ steps.azure.outputs.profiles }}
+      azure-object-storage-drivers: ${{ steps.azure.outputs.object-storage-drivers }}
+      azure-key-encryption-keys: ${{ steps.azure.outputs.key-encryption-keys }}
+      platform-gcp: ${{ steps.gcp.outputs.platform }}
+      profiles-gcp: ${{ steps.gcp.outputs.profiles }}
+      gcp-object-storage-drivers: ${{ steps.gcp.outputs.object-storage-drivers }}
+      gcp-key-encryption-keys: ${{ steps.gcp.outputs.key-encryption-keys }}
       object-storage-drivers: ${{ steps.object-storage-drivers.outputs.hosting-environments }}
-      aws-key-encryption-keys: ${{ github.event_name != 'schedule' || steps.aws-key-encryption-keys.outputs.run == 'true' }}
-      azure-key-encryption-keys: ${{ github.event_name != 'schedule' || steps.azure-key-encryption-keys.outputs.run == 'true' }}
-      gcp-key-encryption-keys: ${{ github.event_name != 'schedule' || steps.gcp-key-encryption-keys.outputs.run == 'true' }}
       key-encryption-keys: ${{ steps.key-encryption-keys.outputs.hosting-environments }}
+      platform: ${{ steps.platform.outputs.hosting-environments }}
+      coverage: ${{ steps.coverage.outputs.coverage }}
     steps:
+      # The environments' deployment branch rules and the clouds' trust
+      # admit main and cloud-run/* too; this names the rule before any job
+      # waits for a review.
+      - name: Admit only main and cloud-run branches
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != refs/heads/main ] && [[ "$REF" != refs/heads/cloud-run/* ]]; then
+            echo "::error::cloud runs start only from main or a branch named cloud-run/*, not $REF"
+            exit 1
+          fi
+
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
@@ -101,123 +163,232 @@ jobs:
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
-      - name: Decide whether aws runs object-storage-drivers
-        id: aws-object-storage-drivers
-        if: github.event_name == 'schedule'
+      # A dispatch's inputs are free text: a hosting environment, cadence or
+      # capability profile that names nothing would run nothing and pass.
+      - name: Check the dispatch's selection
+        if: github.event_name == 'workflow_dispatch'
         env:
-          GH_TOKEN: ${{ github.token }}
+          SELECTED_HOSTING_ENVIRONMENT: ${{ inputs.hosting-environment }}
+          SELECTED_PROFILES: ${{ inputs.capability-profile }}
+          CADENCE: ${{ inputs.cadence }}
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment aws --capability-profile object-storage-drivers \
-            --workflow cloud-hosting-environments.yml --job "aws · object-storage-drivers" \
-            --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$SELECTED_HOSTING_ENVIRONMENT" in all | aws | azure | gcp) ;; *)
+            echo "::error::hosting-environment $SELECTED_HOSTING_ENVIRONMENT is none of all, aws, azure, gcp"; exit 1 ;;
+          esac
+          case "$CADENCE" in manual-dispatch | pre-release) ;; *)
+            echo "::error::cadence $CADENCE is neither manual-dispatch nor pre-release"; exit 1 ;;
+          esac
+          [ "$SELECTED_PROFILES" = all ] && exit 0
+          known=" "
+          for hosting_environment in aws azure gcp; do
+            if [ "$SELECTED_HOSTING_ENVIRONMENT" = all ] || [ "$SELECTED_HOSTING_ENVIRONMENT" = "$hosting_environment" ]; then
+              known+="$("$RUNNER_TEMP/bin/infraweave-lab" matrix capability-profiles --cadence weekly-if-changed \
+                --hosting-environment "$hosting_environment" --names | tr '\n' ' ')"
+            fi
+          done
+          IFS=, read -r -a selected <<<"${SELECTED_PROFILES// /}"
+          for name in "${selected[@]}"; do
+            if [[ "$known" != *" $name "* ]]; then
+              echo "::error::capability-profile $name is no cloud capability profile of $SELECTED_HOSTING_ENVIRONMENT; they are$known"
+              exit 1
+            fi
+          done
 
-      - name: Decide whether azure runs object-storage-drivers
-        id: azure-object-storage-drivers
-        if: github.event_name == 'schedule'
+      # Each of the hosting environment's capability profiles, decided from
+      # its commit status cloud/<hosting environment>/<name> on a schedule
+      # and from the inputs on a dispatch. platform and profiles are those
+      # of its managed cloud platform that run, which the platform job runs
+      # together on one deployment.
+      -
+        name: Decide what aws runs
+        id: aws
         env:
           GH_TOKEN: ${{ github.token }}
+          HOSTING_ENVIRONMENT: aws
+          EVENT: ${{ github.event_name }}
+          SELECTED_HOSTING_ENVIRONMENT: ${{ inputs.hosting-environment || 'all' }}
+          SELECTED_PROFILES: ${{ inputs.capability-profile || 'all' }}
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment azure --capability-profile object-storage-drivers \
-            --workflow cloud-hosting-environments.yml --job "azure · object-storage-drivers" \
-            --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+          matrix=$("$RUNNER_TEMP/bin/infraweave-lab" matrix capability-profiles --cadence weekly-if-changed --hosting-environment "$HOSTING_ENVIRONMENT")
+          platform=()
+          while read -r name infrastructure; do
+            decision=false
+            if [ "$EVENT" = schedule ]; then
+              decided="$RUNNER_TEMP/changed/$HOSTING_ENVIRONMENT-$name"
+              mkdir -p "$RUNNER_TEMP/changed"
+              "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment "$HOSTING_ENVIRONMENT" --capability-profile "$name" \
+                --status-context "cloud/$HOSTING_ENVIRONMENT/$name" --output "$decided" | tee -a "$GITHUB_STEP_SUMMARY"
+              decision=$(sed -n 's/^run=//p' "$decided")
+            elif { [ "$SELECTED_HOSTING_ENVIRONMENT" = all ] || [ "$SELECTED_HOSTING_ENVIRONMENT" = "$HOSTING_ENVIRONMENT" ]; } &&
+              { [ "$SELECTED_PROFILES" = all ] || [[ ",${SELECTED_PROFILES// /}," == *",$name,"* ]]; }; then
+              decision=true
+            fi
+            echo "$name=$decision" >> "$GITHUB_OUTPUT"
+            if [ "$decision" = true ] && [ "$infrastructure" = managed-cloud-platform ]; then
+              platform+=("$name")
+            fi
+          done < <(jq -r '.include[] | "\(.capabilityProfile) \(.provisionedTestInfrastructure)"' <<<"$matrix")
+          if [ "${#platform[@]}" -gt 0 ]; then echo "platform=true"; else echo "platform=false"; fi >> "$GITHUB_OUTPUT"
+          echo "profiles=$(IFS=,; echo "${platform[*]}")" >> "$GITHUB_OUTPUT"
 
-      - name: Decide whether gcp runs object-storage-drivers
-        id: gcp-object-storage-drivers
-        if: github.event_name == 'schedule'
+      -
+        name: Decide what azure runs
+        id: azure
         env:
           GH_TOKEN: ${{ github.token }}
+          HOSTING_ENVIRONMENT: azure
+          EVENT: ${{ github.event_name }}
+          SELECTED_HOSTING_ENVIRONMENT: ${{ inputs.hosting-environment || 'all' }}
+          SELECTED_PROFILES: ${{ inputs.capability-profile || 'all' }}
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment gcp --capability-profile object-storage-drivers \
-            --workflow cloud-hosting-environments.yml --job "gcp · object-storage-drivers" \
-            --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+          matrix=$("$RUNNER_TEMP/bin/infraweave-lab" matrix capability-profiles --cadence weekly-if-changed --hosting-environment "$HOSTING_ENVIRONMENT")
+          platform=()
+          while read -r name infrastructure; do
+            decision=false
+            if [ "$EVENT" = schedule ]; then
+              decided="$RUNNER_TEMP/changed/$HOSTING_ENVIRONMENT-$name"
+              mkdir -p "$RUNNER_TEMP/changed"
+              "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment "$HOSTING_ENVIRONMENT" --capability-profile "$name" \
+                --status-context "cloud/$HOSTING_ENVIRONMENT/$name" --output "$decided" | tee -a "$GITHUB_STEP_SUMMARY"
+              decision=$(sed -n 's/^run=//p' "$decided")
+            elif { [ "$SELECTED_HOSTING_ENVIRONMENT" = all ] || [ "$SELECTED_HOSTING_ENVIRONMENT" = "$HOSTING_ENVIRONMENT" ]; } &&
+              { [ "$SELECTED_PROFILES" = all ] || [[ ",${SELECTED_PROFILES// /}," == *",$name,"* ]]; }; then
+              decision=true
+            fi
+            echo "$name=$decision" >> "$GITHUB_OUTPUT"
+            if [ "$decision" = true ] && [ "$infrastructure" = managed-cloud-platform ]; then
+              platform+=("$name")
+            fi
+          done < <(jq -r '.include[] | "\(.capabilityProfile) \(.provisionedTestInfrastructure)"' <<<"$matrix")
+          if [ "${#platform[@]}" -gt 0 ]; then echo "platform=true"; else echo "platform=false"; fi >> "$GITHUB_OUTPUT"
+          echo "profiles=$(IFS=,; echo "${platform[*]}")" >> "$GITHUB_OUTPUT"
 
-      # The hosting environments whose decision is true and that a
-      # dispatch's inputs select, as the object-storage-drivers job's
-      # matrix: each decision is its job output's expression.
+      -
+        name: Decide what gcp runs
+        id: gcp
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOSTING_ENVIRONMENT: gcp
+          EVENT: ${{ github.event_name }}
+          SELECTED_HOSTING_ENVIRONMENT: ${{ inputs.hosting-environment || 'all' }}
+          SELECTED_PROFILES: ${{ inputs.capability-profile || 'all' }}
+        run: |
+          set -euo pipefail
+          matrix=$("$RUNNER_TEMP/bin/infraweave-lab" matrix capability-profiles --cadence weekly-if-changed --hosting-environment "$HOSTING_ENVIRONMENT")
+          platform=()
+          while read -r name infrastructure; do
+            decision=false
+            if [ "$EVENT" = schedule ]; then
+              decided="$RUNNER_TEMP/changed/$HOSTING_ENVIRONMENT-$name"
+              mkdir -p "$RUNNER_TEMP/changed"
+              "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment "$HOSTING_ENVIRONMENT" --capability-profile "$name" \
+                --status-context "cloud/$HOSTING_ENVIRONMENT/$name" --output "$decided" | tee -a "$GITHUB_STEP_SUMMARY"
+              decision=$(sed -n 's/^run=//p' "$decided")
+            elif { [ "$SELECTED_HOSTING_ENVIRONMENT" = all ] || [ "$SELECTED_HOSTING_ENVIRONMENT" = "$HOSTING_ENVIRONMENT" ]; } &&
+              { [ "$SELECTED_PROFILES" = all ] || [[ ",${SELECTED_PROFILES// /}," == *",$name,"* ]]; }; then
+              decision=true
+            fi
+            echo "$name=$decision" >> "$GITHUB_OUTPUT"
+            if [ "$decision" = true ] && [ "$infrastructure" = managed-cloud-platform ]; then
+              platform+=("$name")
+            fi
+          done < <(jq -r '.include[] | "\(.capabilityProfile) \(.provisionedTestInfrastructure)"' <<<"$matrix")
+          if [ "${#platform[@]}" -gt 0 ]; then echo "platform=true"; else echo "platform=false"; fi >> "$GITHUB_OUTPUT"
+          echo "profiles=$(IFS=,; echo "${platform[*]}")" >> "$GITHUB_OUTPUT"
+
+      # The hosting environments of each job's matrix: those whose decision
+      # for its capability profile, or for any capability profile of the
+      # managed cloud platform, is true.
       - name: Choose the hosting environments that run object-storage-drivers
         id: object-storage-drivers
         env:
-          HOSTING_ENVIRONMENT: ${{ inputs.hosting-environment || 'all' }}
-          CAPABILITY_PROFILE: ${{ inputs.capability-profile || 'all' }}
-          DECISION_AWS: ${{ github.event_name != 'schedule' || steps.aws-object-storage-drivers.outputs.run == 'true' }}
-          DECISION_AZURE: ${{ github.event_name != 'schedule' || steps.azure-object-storage-drivers.outputs.run == 'true' }}
-          DECISION_GCP: ${{ github.event_name != 'schedule' || steps.gcp-object-storage-drivers.outputs.run == 'true' }}
+          DECISION_AWS: ${{ steps.aws.outputs.object-storage-drivers }}
+          DECISION_AZURE: ${{ steps.azure.outputs.object-storage-drivers }}
+          DECISION_GCP: ${{ steps.gcp.outputs.object-storage-drivers }}
         run: |
           set -euo pipefail
           chosen=()
           for hosting_environment in aws azure gcp; do
             decision="DECISION_${hosting_environment^^}"
-            if [ "${!decision}" = true ] &&
-              { [ "$HOSTING_ENVIRONMENT" = all ] || [ "$HOSTING_ENVIRONMENT" = "$hosting_environment" ]; } &&
-              { [ "$CAPABILITY_PROFILE" = all ] || [ "$CAPABILITY_PROFILE" = object-storage-drivers ]; }; then
+            if [ "${!decision}" = true ]; then
               chosen+=("$hosting_environment")
             fi
           done
           echo "hosting-environments=$(jq -cn '$ARGS.positional' --args "${chosen[@]}")" | tee -a "$GITHUB_OUTPUT"
 
-      - name: Decide whether aws runs key-encryption-keys
-        id: aws-key-encryption-keys
-        if: github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment aws --capability-profile key-encryption-keys \
-            --workflow cloud-hosting-environments.yml --job "aws · key-encryption-keys" \
-            --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Decide whether azure runs key-encryption-keys
-        id: azure-key-encryption-keys
-        if: github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment azure --capability-profile key-encryption-keys \
-            --workflow cloud-hosting-environments.yml --job "azure · key-encryption-keys" \
-            --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Decide whether gcp runs key-encryption-keys
-        id: gcp-key-encryption-keys
-        if: github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment gcp --capability-profile key-encryption-keys \
-            --workflow cloud-hosting-environments.yml --job "gcp · key-encryption-keys" \
-            --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
-
-      # The hosting environments whose decision is true and that a
-      # dispatch's inputs select, as the key-encryption-keys job's
-      # matrix: each decision is its job output's expression.
       - name: Choose the hosting environments that run key-encryption-keys
         id: key-encryption-keys
         env:
-          HOSTING_ENVIRONMENT: ${{ inputs.hosting-environment || 'all' }}
-          CAPABILITY_PROFILE: ${{ inputs.capability-profile || 'all' }}
-          DECISION_AWS: ${{ github.event_name != 'schedule' || steps.aws-key-encryption-keys.outputs.run == 'true' }}
-          DECISION_AZURE: ${{ github.event_name != 'schedule' || steps.azure-key-encryption-keys.outputs.run == 'true' }}
-          DECISION_GCP: ${{ github.event_name != 'schedule' || steps.gcp-key-encryption-keys.outputs.run == 'true' }}
+          DECISION_AWS: ${{ steps.aws.outputs.key-encryption-keys }}
+          DECISION_AZURE: ${{ steps.azure.outputs.key-encryption-keys }}
+          DECISION_GCP: ${{ steps.gcp.outputs.key-encryption-keys }}
         run: |
           set -euo pipefail
           chosen=()
           for hosting_environment in aws azure gcp; do
             decision="DECISION_${hosting_environment^^}"
-            if [ "${!decision}" = true ] &&
-              { [ "$HOSTING_ENVIRONMENT" = all ] || [ "$HOSTING_ENVIRONMENT" = "$hosting_environment" ]; } &&
-              { [ "$CAPABILITY_PROFILE" = all ] || [ "$CAPABILITY_PROFILE" = key-encryption-keys ]; }; then
+            if [ "${!decision}" = true ]; then
               chosen+=("$hosting_environment")
             fi
           done
           echo "hosting-environments=$(jq -cn '$ARGS.positional' --args "${chosen[@]}")" | tee -a "$GITHUB_OUTPUT"
 
-  # One leg per hosting environment the changed job chose. Each leg's
-  # concurrency group is its own, so two runs of one hosting environment
-  # never overlap and the three never wait for each other.
+      - name: Choose the hosting environments that run the managed cloud platform
+        id: platform
+        env:
+          DECISION_AWS: ${{ steps.aws.outputs.platform }}
+          DECISION_AZURE: ${{ steps.azure.outputs.platform }}
+          DECISION_GCP: ${{ steps.gcp.outputs.platform }}
+        run: |
+          set -euo pipefail
+          chosen=()
+          for hosting_environment in aws azure gcp; do
+            decision="DECISION_${hosting_environment^^}"
+            if [ "${!decision}" = true ]; then
+              chosen+=("$hosting_environment")
+            fi
+          done
+          echo "hosting-environments=$(jq -cn '$ARGS.positional' --args "${chosen[@]}")" | tee -a "$GITHUB_OUTPUT"
+
+      # A scheduled run collects coverage, and a dispatch when asked, except
+      # before a release, whose run tests the release pins alone.
+      - name: Decide whether the platform jobs collect coverage
+        id: coverage
+        env:
+          PLATFORM: ${{ steps.platform.outputs.hosting-environments }}
+          WANTED: ${{ github.event_name == 'schedule' || inputs.coverage && inputs.cadence != 'pre-release' }}
+        run: |
+          if [ "$PLATFORM" != '[]' ] && [ "$WANTED" = true ]; then
+            echo "coverage=true"
+          else
+            echo "coverage=false"
+          fi | tee -a "$GITHUB_OUTPUT"
+
+  # The -cover server image and worker artifacts of this commit, which a
+  # call with no version publishes as a preview beside the release images;
+  # each uploads images.json in its artifact of this run.
+  server-cover-image:
+    needs: [changed]
+    if: github.ref == 'refs/heads/main' && needs.changed.outputs.coverage == 'true'
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/server-image.yml
+
+  worker-cover-image:
+    needs: [changed]
+    if: github.ref == 'refs/heads/main' && needs.changed.outputs.coverage == 'true'
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/worker-artifacts.yml
+
+  # One leg per hosting environment the changed job chose.
   object-storage-drivers:
     name: '${{ matrix.hosting-environment }} · object-storage-drivers'
     needs: [changed]
@@ -240,6 +411,7 @@ jobs:
       # Each identity's sign-in is a token from GitHub's OIDC endpoint.
       id-token: write
       issues: write
+      statuses: write
     env:
       HOSTING_ENVIRONMENT: ${{ matrix.hosting-environment }}
     steps:
@@ -315,9 +487,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # One leg per hosting environment the changed job chose. Each leg's
-  # concurrency group is its own, so two runs of one hosting environment
-  # never overlap and the three never wait for each other.
+      # The status a later scheduled run's changed step reads as this
+      # capability profile's last pass on the hosting environment.
+      - name: Post the capability profile's commit status
+        if: always() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          "$RUNNER_TEMP/bin/infraweave-lab" status --context "cloud/$HOSTING_ENVIRONMENT/object-storage-drivers" \
+            --result "$RUNNER_TEMP/run/profiles/object-storage-drivers/result.json" --commit "$GITHUB_SHA"
+
+  # One leg per hosting environment the changed job chose.
   key-encryption-keys:
     name: '${{ matrix.hosting-environment }} · key-encryption-keys'
     needs: [changed]
@@ -340,6 +521,7 @@ jobs:
       # Each identity's sign-in is a token from GitHub's OIDC endpoint.
       id-token: write
       issues: write
+      statuses: write
     env:
       HOSTING_ENVIRONMENT: ${{ matrix.hosting-environment }}
     steps:
@@ -417,3 +599,523 @@ jobs:
           path: ${{ runner.temp }}/run/profiles
           if-no-files-found: ignore
           retention-days: 14
+
+      # The status a later scheduled run's changed step reads as this
+      # capability profile's last pass on the hosting environment.
+      - name: Post the capability profile's commit status
+        if: always() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          "$RUNNER_TEMP/bin/infraweave-lab" status --context "cloud/$HOSTING_ENVIRONMENT/key-encryption-keys" \
+            --result "$RUNNER_TEMP/run/profiles/key-encryption-keys/result.json" --commit "$GITHUB_SHA"
+
+  # One leg per hosting environment the changed job chose: the capability
+  # profiles of its managed cloud platform the run selects, together on one
+  # deployment. A skipped publication leaves the run on the release pins,
+  # so only a failed one skips it. The legs wait on the same jobs and on
+  # none of each other, so they wait for their reviews together.
+  platform:
+    name: '${{ matrix.hosting-environment }} · managed-cloud-platform'
+    needs: [changed, server-cover-image, worker-cover-image]
+    if: ${{ !cancelled() && !failure() && needs.changed.outputs.platform != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        hosting-environment: ${{ fromJSON(needs.changed.outputs.platform) }}
+    runs-on: ubuntu-latest
+    # The hosting environments' ttlMinutes and cleanupSeconds bounds, 300
+    # and 30 minutes, which --job-timeout-minutes repeats for preflight.
+    timeout-minutes: 330
+    environment: managed-cloud-platform
+    concurrency:
+      group: "cloud-${{ matrix.hosting-environment }}-managed-cloud-platform"
+      cancel-in-progress: false
+    permissions:
+      # The release pins' publications are artifacts of other runs.
+      actions: read
+      contents: read
+      # Every cloud sign-in is a token from GitHub's OIDC endpoint.
+      id-token: write
+      issues: write
+      statuses: write
+    env:
+      HOSTING_ENVIRONMENT: ${{ matrix.hosting-environment }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ github.sha }}
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Read the pinned Terraform release
+        id: pins
+        run: |
+          version=$(sed -n '/^var Terraform = /,/^}/ s/.*Version: *"\([^"]*\)".*/\1/p' test/deps/tools.go)
+          test -n "$version"
+          echo "terraform=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+          terraform_version: ${{ steps.pins.outputs.terraform }}
+
+      # AKS clusters have no local account: Terraform and kubectl, which the
+      # runner image holds, reach them with Entra ID tokens kubelogin mints.
+      # AAD_LOGIN_METHOD makes the kubeconfigs' login workloadidentity, in
+      # which kubelogin requests a fresh GitHub OIDC token for every Entra ID
+      # token; ARM_USE_OIDC does the same for the azurerm provider.
+      # The archive must match the SHA-256 pinned beside its version in
+      # .github/kubelogin-version, which deps-refresh.yml moves.
+      # ref: https://azure.github.io/kubelogin/concepts/login-modes/workloadidentity.html
+      - name: Install kubelogin
+        env:
+          AZURE_CLIENT: ${{ secrets.WORKERS_AZURE_CLIENT_ID }}
+          AZURE_TENANT: ${{ secrets.WORKERS_AZURE_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          read -r version sum < .github/kubelogin-version
+          archive="$RUNNER_TEMP/kubelogin.zip"
+          curl -fsSL --retry 5 --retry-all-errors -o "$archive" \
+            "https://github.com/Azure/kubelogin/releases/download/$version/kubelogin-linux-amd64.zip"
+          echo "$sum  $archive" | sha256sum -c -
+          unzip -q -j -d "$RUNNER_TEMP/kubelogin" "$archive" bin/linux_amd64/kubelogin
+          echo "$RUNNER_TEMP/kubelogin" >> "$GITHUB_PATH"
+          {
+            echo "AAD_LOGIN_METHOD=workloadidentity"
+            echo "ARM_USE_OIDC=true"
+            echo "ARM_CLIENT_ID=$AZURE_CLIENT"
+            echo "ARM_TENANT_ID=$AZURE_TENANT"
+          } >> "$GITHUB_ENV"
+
+      # The credentials file names GitHub's token endpoint as its source and
+      # renews itself from it, which the Google Cloud adapter reads for the
+      # whole run; AWS and Azure sign in from the endpoint itself.
+      - name: Google Cloud credentials
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.WORKERS_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.WORKERS_GCP_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+
+      # The coordinator's kubeconfig and the GKE deployment stage's
+      # Kubernetes and Helm providers mint each cluster token with this
+      # plugin, from the credentials above.
+      - name: Set up the GKE credential plugin
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          install_components: gke-gcloud-auth-plugin
+
+      # A run step does not receive GitHub's token endpoint, which the AWS
+      # and Azure adapters sign in from and renew through every few minutes.
+      - name: Export GitHub's token endpoint
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            core.setSecret(process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
+            core.exportVariable('ACTIONS_ID_TOKEN_REQUEST_URL', process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+            core.exportVariable('ACTIONS_ID_TOKEN_REQUEST_TOKEN', process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
+
+      # The commit's release pins: the worker artifacts and server image of
+      # its publishing workflows' run on main, or of the latest successful
+      # one when this commit has none.
+      - name: Download the published worker artifacts and server image
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/release"
+          for published in worker-artifacts:worker-artifacts.yml server-image:server-image.yml; do
+            artifact="${published%%:*}"
+            workflow="${published#*:}"
+            run=""
+            for commit in "$REVISION" ""; do
+              run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" --branch main --status success \
+                ${commit:+--commit "$commit"} --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+              [ -n "$run" ] && break
+            done
+            if [ -z "$run" ]; then
+              echo "::error::no successful $workflow run on main publishes $artifact"
+              exit 1
+            fi
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$artifact" --dir "$release/$artifact"
+            echo "$artifact: run $run"
+          done
+          image=$(jq -er 'select(.kind == "server-image") | .image' "$release/server-image/server-image.json")
+          echo "artifacts=$release/worker-artifacts/worker-artifacts.json" >> "$GITHUB_OUTPUT"
+          echo "server_image=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Download this run's -cover server image
+        if: needs.server-cover-image.result == 'success' && needs.worker-cover-image.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server-image
+          path: ${{ runner.temp }}/cover/server
+
+      - name: Download this run's -cover worker artifacts
+        if: needs.server-cover-image.result == 'success' && needs.worker-cover-image.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: worker-artifacts
+          path: ${{ runner.temp }}/cover/worker
+
+      # One file per worker pool cloud, readable by its owner alone; a
+      # missing secret leaves its cloud out, which preflight names.
+      - name: Write the private cloud inputs
+        env:
+          AWS_INPUTS: ${{ secrets.WORKERS_AWS_INPUTS }}
+          AZURE_INPUTS: ${{ secrets.WORKERS_AZURE_INPUTS }}
+          GCP_INPUTS: ${{ secrets.WORKERS_GCP_INPUTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          inputs="$RUNNER_TEMP/cloud-inputs"
+          mkdir -p "$inputs"
+          : > "$inputs/arguments"
+          for cloud in aws azure gcp; do
+            variable="${cloud^^}_INPUTS"
+            if [ -n "${!variable}" ]; then
+              printf '%s' "${!variable}" > "$inputs/$cloud.json"
+              echo "--cloud-inputs=$cloud=$inputs/$cloud.json" >> "$inputs/arguments"
+            fi
+          done
+
+      # Built without FIPS: --fips scopes the FIPS 140-3 settings to the go
+      # test command, and the provisioning CLI authenticates provider
+      # releases with OpenPGP, whose key IDs require legacy SHA-1.
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      # The App variables hold this hosting environment's App alone: each is
+      # one term per cloud, so an unset secret is empty, which preflight
+      # names, and never another cloud's App, whose one webhook its own
+      # run may hold.
+      - name: Run the managed cloud platform's capability profiles
+        id: run
+        env:
+          PROFILES: ${{ needs.changed.outputs[format('profiles-{0}', matrix.hosting-environment)] }}
+          WORKER_POOL_CLOUD: ${{ inputs.worker-pool-cloud }}
+          VERSION_CONTROL_PROVIDER: ${{ inputs.version-control-provider }}
+          CREDENTIAL_ISSUING_PATH: ${{ inputs.credential-issuing-path }}
+          RUN_DEPLOYS_INTO_CLOUD: ${{ inputs.run-deploys-into-cloud }}
+          FIPS: ${{ github.event_name == 'schedule' || inputs.fips }}
+          COVERAGE: ${{ needs.server-cover-image.result == 'success' && needs.worker-cover-image.result == 'success' }}
+          WORKER_ARTIFACTS: ${{ steps.release.outputs.artifacts }}
+          SERVER_IMAGE: ${{ steps.release.outputs.server_image }}
+          AWS_ROLE_ARN: ${{ secrets.WORKERS_AWS_ROLE }}
+          AWS_REGION: ${{ secrets.WORKERS_AWS_REGION }}
+          AZURE_CLIENT_ID: ${{ secrets.WORKERS_AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.WORKERS_AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.WORKERS_AZURE_SUBSCRIPTION_ID }}
+          WORKERS_AWS_ROLE: ${{ secrets.WORKERS_AWS_ROLE }}
+          WORKERS_AWS_REGION: ${{ secrets.WORKERS_AWS_REGION }}
+          WORKERS_AWS_RUN_STATE_ROLE: ${{ secrets.WORKERS_AWS_RUN_STATE_ROLE }}
+          WORKERS_AZURE_CLIENT_ID: ${{ secrets.WORKERS_AZURE_CLIENT_ID }}
+          WORKERS_AZURE_TENANT_ID: ${{ secrets.WORKERS_AZURE_TENANT_ID }}
+          WORKERS_AZURE_SUBSCRIPTION_ID: ${{ secrets.WORKERS_AZURE_SUBSCRIPTION_ID }}
+          WORKERS_GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.WORKERS_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          WORKERS_GCP_SERVICE_ACCOUNT: ${{ secrets.WORKERS_GCP_SERVICE_ACCOUNT }}
+          LAB_GITHUB_ORGANIZATION: ${{ secrets.LAB_GITHUB_ORGANIZATION }}
+          LAB_GITHUB_ADMIN_TOKEN: ${{ secrets.LAB_GITHUB_ADMIN_TOKEN }}
+          LAB_GITLAB_GROUP: ${{ secrets.LAB_GITLAB_GROUP }}
+          LAB_GITLAB_TOKEN: ${{ secrets.LAB_GITLAB_TOKEN }}
+          LAB_BITBUCKET_CLOUD_WORKSPACE: ${{ secrets.LAB_BITBUCKET_CLOUD_WORKSPACE }}
+          LAB_BITBUCKET_CLOUD_PROJECT_KEY: ${{ secrets.LAB_BITBUCKET_CLOUD_PROJECT_KEY }}
+          LAB_BITBUCKET_CLOUD_EMAIL: ${{ secrets.LAB_BITBUCKET_CLOUD_EMAIL }}
+          LAB_BITBUCKET_CLOUD_API_TOKEN: ${{ secrets.LAB_BITBUCKET_CLOUD_API_TOKEN }}
+          LAB_AZURE_DEVOPS_ORGANIZATION_URL: ${{ secrets.LAB_AZURE_DEVOPS_ORGANIZATION_URL }}
+          LAB_AZURE_DEVOPS_PROJECT: ${{ secrets.LAB_AZURE_DEVOPS_PROJECT }}
+          LAB_AZURE_DEVOPS_PAT: ${{ secrets.LAB_AZURE_DEVOPS_PAT }}
+          LAB_GITHUB_APP_ID: ${{ matrix.hosting-environment == 'aws' && secrets.LAB_GITHUB_APP_ID_AWS || '' }}${{ matrix.hosting-environment == 'azure' && secrets.LAB_GITHUB_APP_ID_AZURE || '' }}${{ matrix.hosting-environment == 'gcp' && secrets.LAB_GITHUB_APP_ID_GCP || '' }}
+          LAB_GITHUB_APP_PRIVATE_KEY: ${{ matrix.hosting-environment == 'aws' && secrets.LAB_GITHUB_APP_PRIVATE_KEY_AWS || '' }}${{ matrix.hosting-environment == 'azure' && secrets.LAB_GITHUB_APP_PRIVATE_KEY_AZURE || '' }}${{ matrix.hosting-environment == 'gcp' && secrets.LAB_GITHUB_APP_PRIVATE_KEY_GCP || '' }}
+          LAB_GITHUB_HOOK_READY: ${{ matrix.hosting-environment == 'aws' && secrets.LAB_GITHUB_HOOK_READY_AWS || '' }}${{ matrix.hosting-environment == 'azure' && secrets.LAB_GITHUB_HOOK_READY_AZURE || '' }}${{ matrix.hosting-environment == 'gcp' && secrets.LAB_GITHUB_HOOK_READY_GCP || '' }}
+          LAB_GITHUB_HOOK_PARKED_URL: ${{ matrix.hosting-environment == 'aws' && secrets.LAB_GITHUB_HOOK_PARKED_URL_AWS || '' }}${{ matrix.hosting-environment == 'azure' && secrets.LAB_GITHUB_HOOK_PARKED_URL_AZURE || '' }}${{ matrix.hosting-environment == 'gcp' && secrets.LAB_GITHUB_HOOK_PARKED_URL_GCP || '' }}
+        run: |
+          set -euo pipefail
+          args=(run --hosting-environment "$HOSTING_ENVIRONMENT")
+          IFS=, read -r -a profiles <<<"$PROFILES"
+          for name in "${profiles[@]}"; do
+            args+=(--capability-profile "$name")
+          done
+          if [ -n "$WORKER_POOL_CLOUD" ]; then args+=(--worker-pool-cloud "$WORKER_POOL_CLOUD"); fi
+          if [ -n "$VERSION_CONTROL_PROVIDER" ]; then args+=(--version-control-provider "$VERSION_CONTROL_PROVIDER"); fi
+          if [ -n "$CREDENTIAL_ISSUING_PATH" ]; then args+=(--credential-issuing-path "$CREDENTIAL_ISSUING_PATH"); fi
+          if [ -n "$RUN_DEPLOYS_INTO_CLOUD" ]; then args+=(--run-deploys-into-cloud "$RUN_DEPLOYS_INTO_CLOUD"); fi
+          if [ "$FIPS" = true ]; then args+=(--fips); fi
+          if [ "$COVERAGE" = true ]; then
+            args+=(--coverage --cover-images "$RUNNER_TEMP/cover/server/images.json" --cover-images "$RUNNER_TEMP/cover/worker/images.json")
+          fi
+          mapfile -t inputs < "$RUNNER_TEMP/cloud-inputs/arguments"
+          args+=("${inputs[@]}" --worker-artifacts "$WORKER_ARTIFACTS" --server-image "$SERVER_IMAGE"
+            --run-state s3://infraweave-lab-tfstate --run-state-role "$WORKERS_AWS_RUN_STATE_ROLE" --job-timeout-minutes 330
+            --directory "$RUNNER_TEMP/run" --summary "$GITHUB_STEP_SUMMARY")
+          "$RUNNER_TEMP/bin/infraweave-lab" "${args[@]}"
+
+      # The run tears its deployment down on every exit it handles; this
+      # resumes from its journal what a cancelled or failed run left, with
+      # its own App, so a webhook the run left leased is parked on it. The
+      # run writes its journal before it provisions anything, so a
+      # directory without one holds nothing to tear down, and a runner that
+      # died leaves its run to the reaper.
+      - name: Tear down what the run left
+        if: always()
+        env:
+          AWS_ROLE_ARN: ${{ secrets.WORKERS_AWS_ROLE }}
+          AWS_REGION: ${{ secrets.WORKERS_AWS_REGION }}
+          AZURE_CLIENT_ID: ${{ secrets.WORKERS_AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.WORKERS_AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.WORKERS_AZURE_SUBSCRIPTION_ID }}
+          WORKERS_AWS_ROLE: ${{ secrets.WORKERS_AWS_ROLE }}
+          WORKERS_AWS_REGION: ${{ secrets.WORKERS_AWS_REGION }}
+          WORKERS_AWS_RUN_STATE_ROLE: ${{ secrets.WORKERS_AWS_RUN_STATE_ROLE }}
+          WORKERS_AZURE_CLIENT_ID: ${{ secrets.WORKERS_AZURE_CLIENT_ID }}
+          WORKERS_AZURE_TENANT_ID: ${{ secrets.WORKERS_AZURE_TENANT_ID }}
+          WORKERS_AZURE_SUBSCRIPTION_ID: ${{ secrets.WORKERS_AZURE_SUBSCRIPTION_ID }}
+          WORKERS_GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.WORKERS_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          WORKERS_GCP_SERVICE_ACCOUNT: ${{ secrets.WORKERS_GCP_SERVICE_ACCOUNT }}
+          LAB_GITHUB_ORGANIZATION: ${{ secrets.LAB_GITHUB_ORGANIZATION }}
+          LAB_GITHUB_ADMIN_TOKEN: ${{ secrets.LAB_GITHUB_ADMIN_TOKEN }}
+          LAB_GITLAB_GROUP: ${{ secrets.LAB_GITLAB_GROUP }}
+          LAB_GITLAB_TOKEN: ${{ secrets.LAB_GITLAB_TOKEN }}
+          LAB_BITBUCKET_CLOUD_WORKSPACE: ${{ secrets.LAB_BITBUCKET_CLOUD_WORKSPACE }}
+          LAB_BITBUCKET_CLOUD_PROJECT_KEY: ${{ secrets.LAB_BITBUCKET_CLOUD_PROJECT_KEY }}
+          LAB_BITBUCKET_CLOUD_EMAIL: ${{ secrets.LAB_BITBUCKET_CLOUD_EMAIL }}
+          LAB_BITBUCKET_CLOUD_API_TOKEN: ${{ secrets.LAB_BITBUCKET_CLOUD_API_TOKEN }}
+          LAB_AZURE_DEVOPS_ORGANIZATION_URL: ${{ secrets.LAB_AZURE_DEVOPS_ORGANIZATION_URL }}
+          LAB_AZURE_DEVOPS_PROJECT: ${{ secrets.LAB_AZURE_DEVOPS_PROJECT }}
+          LAB_AZURE_DEVOPS_PAT: ${{ secrets.LAB_AZURE_DEVOPS_PAT }}
+          LAB_GITHUB_APP_ID: ${{ matrix.hosting-environment == 'aws' && secrets.LAB_GITHUB_APP_ID_AWS || '' }}${{ matrix.hosting-environment == 'azure' && secrets.LAB_GITHUB_APP_ID_AZURE || '' }}${{ matrix.hosting-environment == 'gcp' && secrets.LAB_GITHUB_APP_ID_GCP || '' }}
+          LAB_GITHUB_APP_PRIVATE_KEY: ${{ matrix.hosting-environment == 'aws' && secrets.LAB_GITHUB_APP_PRIVATE_KEY_AWS || '' }}${{ matrix.hosting-environment == 'azure' && secrets.LAB_GITHUB_APP_PRIVATE_KEY_AZURE || '' }}${{ matrix.hosting-environment == 'gcp' && secrets.LAB_GITHUB_APP_PRIVATE_KEY_GCP || '' }}
+          LAB_GITHUB_HOOK_READY: ${{ matrix.hosting-environment == 'aws' && secrets.LAB_GITHUB_HOOK_READY_AWS || '' }}${{ matrix.hosting-environment == 'azure' && secrets.LAB_GITHUB_HOOK_READY_AZURE || '' }}${{ matrix.hosting-environment == 'gcp' && secrets.LAB_GITHUB_HOOK_READY_GCP || '' }}
+          LAB_GITHUB_HOOK_PARKED_URL: ${{ matrix.hosting-environment == 'aws' && secrets.LAB_GITHUB_HOOK_PARKED_URL_AWS || '' }}${{ matrix.hosting-environment == 'azure' && secrets.LAB_GITHUB_HOOK_PARKED_URL_AZURE || '' }}${{ matrix.hosting-environment == 'gcp' && secrets.LAB_GITHUB_HOOK_PARKED_URL_GCP || '' }}
+        run: |
+          set -euo pipefail
+          if [ ! -f "$RUNNER_TEMP/run/deployment.json" ]; then
+            echo "The run directory holds no journal: the run provisioned nothing."
+            exit 0
+          fi
+          "$RUNNER_TEMP/bin/infraweave-lab" down --directory "$RUNNER_TEMP/run" \
+            --run-state s3://infraweave-lab-tfstate --run-state-role "$WORKERS_AWS_RUN_STATE_ROLE"
+
+      # One status per capability profile, cloud/<hosting environment>/<name>,
+      # which a later scheduled run's changed step reads as its last pass.
+      - name: Post each capability profile's commit status
+        if: always() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" status --directory "$RUNNER_TEMP/run" --hosting-environment "$HOSTING_ENVIRONMENT" --commit "$GITHUB_SHA"'
+
+      # One open issue per capability profile tracks its failing runs: the
+      # first failure opens it, and each later one comments on it until a
+      # person closes it.
+      - name: Open or update each failed capability profile's issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" issue --directory "$RUNNER_TEMP/run" --title-prefix "$HOSTING_ENVIRONMENT · "'
+
+      # Only the redacted records leave the runner: journals, inputs, state
+      # and the deployments' variables name the clouds' accounts.
+      - name: Retain the run's records and evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloud-${{ matrix.hosting-environment }}-evidence
+          path: |
+            ${{ runner.temp }}/run/evidence
+            ${{ runner.temp }}/run/result.json
+            ${{ runner.temp }}/run/profiles.json
+            ${{ runner.temp }}/run/profiles/*/result.json
+            ${{ runner.temp }}/run/cleanup.json
+            ${{ runner.temp }}/run/review.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Record tested revision
+        if: always()
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/validation"
+          jq -n --arg head "$PR_HEAD" --arg base "$PR_BASE" \
+            --arg checkout "$(git rev-parse HEAD)" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            '{head:$head,base:$base,checkout:$checkout,tree:$tree,run:$run,attempt:$attempt}' \
+            > "$RUNNER_TEMP/validation/revision.json"
+
+      - name: Upload tested revision
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: validation-${{ matrix.hosting-environment }}-managed-cloud-platform
+          path: ${{ runner.temp }}/validation/revision.json
+          retention-days: 7
+
+      # Each capability profile's merged coverage, under the name baseline
+      # merge records as its entry; a run that did not pass records none.
+      # One step per capability profile the managed cloud platforms run,
+      # since an artifact's name is fixed per step; a capability profile the
+      # run did not select leaves no directory to upload.
+      - name: Upload cloud-credential-federation's coverage
+        if: steps.run.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cover-${{ matrix.hosting-environment }}-cloud-credential-federation
+          path: ${{ runner.temp }}/run/cover-${{ matrix.hosting-environment }}-cloud-credential-federation
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload cross-cloud-workers's coverage
+        if: steps.run.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cover-${{ matrix.hosting-environment }}-cross-cloud-workers
+          path: ${{ runner.temp }}/run/cover-${{ matrix.hosting-environment }}-cross-cloud-workers
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload deployed-server-journeys's coverage
+        if: steps.run.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cover-${{ matrix.hosting-environment }}-deployed-server-journeys
+          path: ${{ runner.temp }}/run/cover-${{ matrix.hosting-environment }}-deployed-server-journeys
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload vcs-provider-integration's coverage
+        if: steps.run.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cover-${{ matrix.hosting-environment }}-vcs-provider-integration
+          path: ${{ runner.temp }}/run/cover-${{ matrix.hosting-environment }}-vcs-provider-integration
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Every platform job's coverage merged into main's baseline at once,
+  # after all of them end, so no two jobs write the baseline together.
+  coverage:
+    name: 'publish coverage · cloud hosting environments'
+    needs: [platform]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # baseline fetch reads the record of a main commit: its
+      # coverage-baseline artifact, or the one the landed pull request's run
+      # uploaded, which it finds through the commit's pull requests.
+      actions: read
+      pull-requests: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      # The whole history: the merge compares each entry's commit with the
+      # files changed since, which a shallow checkout does not hold.
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ github.sha }}
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      # Each artifact into a directory of its name, the name baseline merge
+      # matches against the capability profiles.
+      - name: Download the platform jobs' coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cover-*
+          path: ${{ runner.temp }}/run
+
+      - name: Check for coverage
+        id: cover
+        run: |
+          if compgen -G "$RUNNER_TEMP/run/cover-*" > /dev/null; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::no platform job uploaded coverage; the baseline is not merged"
+          fi
+
+      # A commit without a recorded baseline, as a documentation-only merge
+      # leaves, is a notice: the merge is skipped and nothing is written.
+      - name: Fetch main's baseline
+        id: base
+        if: steps.cover.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" baseline fetch --if-recorded --github-output "$GITHUB_OUTPUT" -o "$RUNNER_TEMP/base" "$GITHUB_SHA"'
+
+      # pipefail: without it tee's status is the step's, and a merge that
+      # fails partway leaves a directory without baseline.json to upload.
+      - name: Replace the capability profiles' entries
+        if: steps.base.outputs.recorded == 'true'
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/bin/infraweave-lab" baseline merge -o "$RUNNER_TEMP/baseline" --commit "$GITHUB_SHA" --base "$RUNNER_TEMP/base" "$RUNNER_TEMP/run" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The upload is the newest coverage-baseline-<commit> artifact, which
+      # every test selection reading this commit fetches: a baseline that
+      # does not read back fails the job here instead.
+      - name: Check the coverage baseline
+        if: steps.base.outputs.recorded == 'true'
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" baseline check --commit "$GITHUB_SHA" "$RUNNER_TEMP/baseline"'
+
+      - name: Upload the coverage baseline
+        if: steps.base.outputs.recorded == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-baseline-${{ github.sha }}
+          path: ${{ runner.temp }}/baseline
+          include-hidden-files: true
+          retention-days: 90

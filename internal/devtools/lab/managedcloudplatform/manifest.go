@@ -15,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
@@ -199,7 +200,7 @@ func verifyManifest(m deployment.Manifest, j journal.Deployment) error {
 	if m.Owner != j.Owner {
 		return fmt.Errorf("%w: it belongs to another owner than the journal's", ErrManifest)
 	}
-	clouds := slices.Sorted(maps.Keys(j.Clouds))
+	clouds := journalledClouds(j)
 	var attached []string
 	for _, w := range m.Workers {
 		attached = append(attached, w.Provider)
@@ -256,3 +257,30 @@ var (
 	errNotRegular       = errors.New("is not a regular file")
 	errReadableByOthers = errors.New("is readable by others")
 )
+
+// journalledClouds are the clouds the journal j has an entry for, sorted:
+// every entry but a version control provider's, which journals only its
+// repositories' stage, under the provider's name, and holds no cluster.
+func journalledClouds(j journal.Deployment) []string {
+	var out []string
+	for _, name := range slices.Sorted(maps.Keys(j.Clouds)) {
+		if !versionControlProviderEntry(j.Clouds[name]) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// versionControlProviderEntry reports whether c journals stages, all of
+// them of the version-control-provider role.
+func versionControlProviderEntry(c *journal.Cloud) bool {
+	if c == nil || len(c.Stages) == 0 {
+		return false
+	}
+	for role := range c.Stages {
+		if capabilityprofile.RootRole(role) != capabilityprofile.RootVersionControlProvider {
+			return false
+		}
+	}
+	return true
+}

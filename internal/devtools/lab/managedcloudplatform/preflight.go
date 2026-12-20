@@ -76,6 +76,10 @@ type Settings struct {
 	// applies; empty is every one its file declares. RunSuite sets it from
 	// the run's --run-deploys-into-cloud.
 	RunDeploysIntoClouds []string
+	// VersionControlProviders are the providers a run of
+	// vcs-provider-integration reaches; empty is every one its file
+	// declares. RunSuite sets it from the run's --version-control-provider.
+	VersionControlProviders []string
 }
 
 // Resolver resolves the name servers of the hosting environment's DNS zone.
@@ -152,6 +156,9 @@ type Review struct {
 	RunState      string                 `json:"runState"`
 	Zone          string                 `json:"zone"`
 	Prerequisites map[string]string      `json:"prerequisites"`
+	// VersionControlProviders are OK or why the deployment cannot run
+	// against each provider a run of vcs-provider-integration reaches.
+	VersionControlProviders map[string]string `json:"versionControlProviders,omitempty"`
 	// ConcurrentTotal is what every cloud hosting environment holds when
 	// they run at once, which each cloud's quotas must allow; it is never
 	// a problem, since the bounds a run is refused on are per run.
@@ -183,6 +190,11 @@ func (r Review) Lines() []string {
 	}
 	for _, name := range slices.Sorted(maps.Keys(r.Prerequisites)) {
 		if v := r.Prerequisites[name]; v != OK {
+			add(name, v)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(r.VersionControlProviders)) {
+		if v := r.VersionControlProviders[name]; v != OK {
 			add(name, v)
 		}
 	}
@@ -233,6 +245,7 @@ func (p *Platform) review(ctx context.Context, r testinfrastructure.Run) (Review
 	p.runState(ctx, r, &rv)
 	p.zone(ctx, r, f.inputs, &rv)
 	p.prerequisites(ctx, r.Suite.HostingEnvironment, m, f.inputs, &rv)
+	p.reviewVersionControlProviders(r.Suite.HostingEnvironment, m, &rv)
 	rv.Passed = len(rv.Lines()) == 0
 	return rv, f
 }

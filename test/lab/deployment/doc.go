@@ -11,7 +11,10 @@
 // and federation, the identifiers of the clouds it deploys into that a
 // grant step names, with azure's grant principal, as which the step signs
 // in, beside the operator application, as which none does; no other run
-// carries either.
+// carries either. Each version control
+// provider's phases of a managed cloud run of vcs-provider-integration
+// read the run's manifest with a vcs section, checked as a deployed
+// target's, whose webhooks go to the deployment's public URL.
 //
 // Decode validates a manifest strictly, refusing an unknown key, another
 // schema, an owner outside iw-lab-*, a suite the catalog lacks, or a

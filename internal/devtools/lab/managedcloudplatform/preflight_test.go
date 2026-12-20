@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/ciidentity"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/inputs"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
@@ -202,6 +203,7 @@ func newLab(t *testing.T) *preflightPlatform {
 		Lookup:   func(name string) (string, error) { return "/usr/bin/" + name, nil },
 		Prerequisites: map[string]managedcloudplatform.Prerequisite{
 			capabilityprofile.PrerequisiteGitHubApp:             stub{called: &l.calls},
+			capabilityprofile.PrerequisiteGitLabToken:           stub{called: new(int)},
 			capabilityprofile.PrerequisiteServerCloudTrust:      managedcloudplatform.Registered()[capabilityprofile.PrerequisiteServerCloudTrust],
 			capabilityprofile.PrerequisiteLauncherCloudIdentity: managedcloudplatform.Registered()[capabilityprofile.PrerequisiteLauncherCloudIdentity],
 		},
@@ -210,6 +212,16 @@ func newLab(t *testing.T) *preflightPlatform {
 	l.run = testinfrastructure.Run{
 		Suite: capabilityprofile.Definition{HostingEnvironment: "aws"}, Directory: t.TempDir(), Owner: owner,
 		Progress: evidence.NewProgress(l.progress, nil),
+	}
+	l.platform.VersionControlProviders = cloudVersionControlProviders()
+	for _, name := range cloudVersionControlProviders().Registry.Names() {
+		pv, _ := cloudVersionControlProviders().Registry.Lookup(name)
+		if a, ok := pv.(hostedvcsproviders.Attachable); ok {
+			pv = a.Attached()
+		}
+		for _, q := range pv.Spec().Prerequisites {
+			l.variables[q.Env] = "set"
+		}
 	}
 	return l
 }
@@ -614,11 +626,9 @@ func TestUnitReviewCarriesNoIdentifier(t *testing.T) {
 
 func TestUnitPreflightChecksEveryRequiredPrerequisite(t *testing.T) {
 	l := newLab(t)
-	l.env.ManagedCloudPlatform.Prerequisites = append(l.env.ManagedCloudPlatform.Prerequisites,
-		capabilityprofile.Prerequisite{Name: capabilityprofile.PrerequisiteGitLabToken, CapabilityProfiles: []string{"cross-cloud-workers"}})
 	gitlab := 0
 	l.platform.Prerequisites[capabilityprofile.PrerequisiteGitLabToken] = stub{err: errors.New("LAB_GITLAB_TOKEN is not set"), called: &gitlab}
-	l.platform.Settings.CapabilityProfiles = []string{"cross-cloud-workers"}
+	l.platform.Settings.CapabilityProfiles = []string{"vcs-provider-integration"}
 	rv := l.review(t)
 	if l.calls != 1 || gitlab != 1 || rv.Passed || rv.Prerequisites["github-app"] != managedcloudplatform.OK ||
 		rv.Prerequisites["gitlab-token"] != "LAB_GITLAB_TOKEN is not set" {
@@ -628,8 +638,6 @@ func TestUnitPreflightChecksEveryRequiredPrerequisite(t *testing.T) {
 
 func TestUnitPreflightSkipsAPrerequisiteOfAnUnselectedCapabilityProfile(t *testing.T) {
 	l := newLab(t)
-	l.env.ManagedCloudPlatform.Prerequisites = append(l.env.ManagedCloudPlatform.Prerequisites,
-		capabilityprofile.Prerequisite{Name: capabilityprofile.PrerequisiteGitLabToken, CapabilityProfiles: []string{"another-profile"}})
 	gitlab := 0
 	l.platform.Prerequisites[capabilityprofile.PrerequisiteGitLabToken] = stub{err: errors.New("refused"), called: &gitlab}
 	l.platform.Settings.CapabilityProfiles = []string{"cross-cloud-workers"}

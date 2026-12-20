@@ -37,6 +37,12 @@ const (
 	Expired    = "expired"
 )
 
+// Settled is the state List reports for a dispatched delivery none of
+// whose jobs is pending or running: no stack evaluation it dispatched can
+// still create a run. It is never stored; the stored state stays
+// dispatched, which replay and the evaluations read.
+const Settled = "settled"
+
 // The inbox processor and hourly retention task.
 var (
 	Process         = queue.Kind{Name: "vcs.process_delivery", Queue: queue.VCSInbox, Policy: queue.Ignore}

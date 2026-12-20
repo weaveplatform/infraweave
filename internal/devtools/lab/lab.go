@@ -205,8 +205,8 @@ func newRoot(t tools) *cobra.Command {
 	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections sel, matrix, unit,\n"+
 		"run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed,\n"+
 		"baseline, gocache, issue, status and reap, whose keys are their commands' flag names;\n"+
-		"run, up, down, verify and preflight read run, and preflight's repeated\n"+
-		"--capability-profile is run.capability-profiles.\n"+
+		"run, up, down, verify and preflight read run, and the repeated --capability-profile\n"+
+		"of preflight and run is run.capability-profiles.\n"+
 		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
 		"Default: none; the settings come from flags and INFRAWEAVE_LAB_* variables alone.\n"+
 		"When: to keep settings across commands, such as run.root and run.terraform for\n"+

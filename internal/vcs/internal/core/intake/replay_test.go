@@ -278,7 +278,9 @@ func TestUnitDeliveryFailureProjection(t *testing.T) {
 		{Node: Delivery{ID: sticky, Replays: 2, State: Dispatched, LastError: ProcessingFailed}},
 	}}}
 	f.svc.d.Admin = admin
-	f.jobs.statuses = map[string]queue.KeyStatus{ReplayPrefix(current, 2): {Dead: 1, Running: 1}, ReplayPrefix(old, 1): {Dead: 1}}
+	f.jobs.statuses = map[string]queue.KeyStatus{
+		ReplayPrefix(current, 2): {Dead: 1, Running: 1}, ReplayPrefix(old, 1): {Dead: 1}, ReplayPrefix(old, 2): {Running: 1},
+	}
 	out, err := f.svc.List(t.Context(), acct, id, search.Input{})
 	if err != nil || len(out.Edges) != 3 || out.Edges[0].Node.State != Failed || out.Edges[0].Node.LastError != ProcessingFailed || out.Edges[1].Node.State != Dispatched ||
 		out.Edges[2].Node.State != Failed ||
@@ -413,5 +415,38 @@ func TestUnitReplayExternalBodyKeepsExpiry(t *testing.T) {
 	out, err := f.svc.Replay(t.Context(), kernel.Principal{AccountID: f.store.d.Account}, f.store.d.Integration, f.store.d.ID, "")
 	if err != nil || out.Replays != 1 || f.objects.locked != 2 || !f.objects.expires.Equal(wantExpiry) {
 		t.Fatal("external replay did not validate both expiry gates", out, err, f.objects.locked)
+	}
+}
+
+// A dispatched delivery is listed SETTLED only once nothing it enqueued,
+// its processing job or a stack evaluation, is pending or running; a
+// received, failed or expired one keeps its state.
+func TestUnitADeliveryIsSettledOnlyOnceItsChildrenFinish(t *testing.T) {
+	f := newFixture(t)
+	acct, id := f.store.in.Account, f.store.in.ID
+	for name, c := range map[string]struct {
+		state, lastError string
+		status           queue.KeyStatus
+		want             string
+	}{
+		"a child pending":         {state: Dispatched, status: queue.KeyStatus{Pending: 1, Succeeded: 1}, want: Dispatched},
+		"a child running":         {state: Dispatched, status: queue.KeyStatus{Running: 1, Succeeded: 1}, want: Dispatched},
+		"every child finished":    {state: Dispatched, status: queue.KeyStatus{Succeeded: 3}, want: Settled},
+		"no child left":           {state: Dispatched, want: Settled},
+		"not yet processed":       {state: Received, status: queue.KeyStatus{Pending: 1}, want: Received},
+		"received with no job":    {state: Received, want: Received},
+		"a child dead":            {state: Dispatched, status: queue.KeyStatus{Dead: 1, Succeeded: 1}, want: Failed},
+		"a sticky failure":        {state: Dispatched, lastError: ProcessingFailed, want: Failed},
+		"expired before dispatch": {state: Expired, want: Expired},
+	} {
+		delivery := kernel.NewULID()
+		f.svc.d.Admin = &adminStore{s: f.store, rows: search.Result[Delivery]{Edges: []search.Edge[Delivery]{
+			{Node: Delivery{ID: delivery, Replays: 1, State: c.state, LastError: c.lastError}},
+		}}}
+		f.jobs.statuses = map[string]queue.KeyStatus{ReplayPrefix(delivery, 1): c.status}
+		out, err := f.svc.List(t.Context(), acct, id, search.Input{})
+		if err != nil || len(out.Edges) != 1 || out.Edges[0].Node.State != c.want {
+			t.Errorf("%s: listed %+v, %v; want %s", name, out.Edges, err, c.want)
+		}
 	}
 }

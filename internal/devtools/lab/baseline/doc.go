@@ -40,7 +40,9 @@
 // commit it became. Check reads a
 // baseline back as a coverage gate reads it, so a job that writes one
 // publishes it only when it loads. NewCommand is infraweave-lab baseline,
-// with merge, check, fetch and publish.
+// with merge, check, fetch and publish; fetch --if-recorded reports a
+// commit without a record as a notice and appends recorded=<true|false> to
+// --github-output, so a job merges only over a baseline it found.
 //
 // ref: docs/testing/README.md
 //
@@ -52,7 +54,8 @@
 // repository which files changed since each part's commit; Expand
 // asks the same of every entry's commit and writes
 // <cover>/baseline/coverage.out. Publish copies between directories. Fetch
-// looks the record up and downloads one artifact through gh. The merge command prints
+// looks the record up, downloads one artifact through gh and appends one
+// line to --github-output. The merge command prints
 // what came from where as Markdown. Check reads a baseline directory and
 // writes nothing.
 //

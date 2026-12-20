@@ -536,8 +536,12 @@ func TestUnitTheVCSPlatformOnlyRunsSuites(t *testing.T) {
 	if _, err := r.p.Attach(t.Context(), testinfrastructure.Run{}, journal.Deployment{}); !errors.Is(err, hostedvcsproviders.ErrPlatform) {
 		t.Errorf("Attach = %v", err)
 	}
-	if hostedvcsproviders.FeatureFile("sources") != "features/vcs/sources.feature" {
-		t.Error(hostedvcsproviders.FeatureFile("sources"))
+	for phase, want := range map[string]string{
+		"sources": "features/vcs/sources.feature", "webhooks": "features/vcs/provider_webhooks.feature", "feedback": "features/vcs/provider_feedback.feature",
+	} {
+		if got := hostedvcsproviders.FeatureFile(phase); got != want {
+			t.Errorf("the %s phase runs %s; want %s", phase, got, want)
+		}
 	}
 }
 

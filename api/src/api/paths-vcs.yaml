@@ -609,7 +609,13 @@ components:
           format: date-time
         state:
           type: string
-          enum: [RECEIVED, DISPATCHED, FAILED, EXPIRED]
+          description: >-
+            RECEIVED until the delivery is processed. DISPATCHED once its
+            stack evaluations are enqueued, while any of them is pending or
+            running. SETTLED once every job it dispatched has finished, so no
+            evaluation of it can create a further run. FAILED when a job is
+            exhausted, and EXPIRED when its deadline passed first.
+          enum: [RECEIVED, DISPATCHED, SETTLED, FAILED, EXPIRED]
         lastError:
           type: string
           description: A safe processing diagnostic, empty when none is recorded.
@@ -3381,7 +3387,8 @@ paths:
       summary: List integration deliveries
       description: >-
         List retained webhook deliveries newest first, with search cursors and
-        page size. A failed child is reported as FAILED while other children
+        page size. A delivery is SETTLED once every child it dispatched has
+        finished; a failed child is reported as FAILED while other children
         may still be processing. Stored bodies, headers and signatures are private.
       x-infraweave-cost: standard
       x-upstream: none

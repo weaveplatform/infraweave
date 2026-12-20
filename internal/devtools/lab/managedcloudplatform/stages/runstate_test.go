@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -205,5 +207,49 @@ func TestUnitARunRootMustDeclareTheBackendItsStoreUses(t *testing.T) {
 				t.Errorf("the refused stage created %v %v", left, err)
 			}
 		})
+	}
+}
+
+// A version control provider's stage keeps its state on the local backend
+// on every store, its root declaring backend "local", and the store a copy
+// of it; StateList and Values read it back, and a stage never applied
+// lists nothing.
+func TestUnitAVersionControlProviderStageKeepsItsStateLocalOnEveryStore(t *testing.T) {
+	r := newRun(t, "east")
+	r.store.backend = func(key, _ string) []string { return []string{"key=" + key + "/terraform.tfstate"} }
+	st := Stage{Cloud: "east", Role: capabilityprofile.RootVersionControlProvider, Root: fake.Root(fake.RootCluster)}
+	if got := st.Output(); got != "repository" {
+		t.Errorf("the output of a version control provider's stage = %q", got)
+	}
+	if listed, err := r.engine.StateList(t.Context(), st); err != nil || listed != nil {
+		t.Errorf("the state of a stage never applied = %v, %v", listed, err)
+	}
+	// The fixture cluster root prints no repository output, so the apply
+	// fails once its state is written.
+	vars := r.variables(clusterStage("east"))
+	if _, err := r.engine.Apply(t.Context(), st, vars); err == nil || !strings.Contains(err.Error(), "repository") {
+		t.Fatalf("Apply = %v; want the repository output missing", err)
+	}
+	local, err := repofiles.Read(t, filepath.Join(st.Directory(r.engine.Directory), terraform.StateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(r.stored(t, path.Join(st.Key(owner), terraform.StateFile)), local) {
+		t.Errorf("the store holds no copy of the stage's local state")
+	}
+	listed, err := r.engine.StateList(t.Context(), st)
+	if err != nil || len(listed) != 1 {
+		t.Errorf("the stage's state lists %v, %v", listed, err)
+	}
+	values, err := r.engine.Values(t.Context(), st)
+	if err != nil || len(values["cluster"]) == 0 {
+		t.Errorf("the stage's outputs %v, %v", values, err)
+	}
+	r.engine.Store = nil
+	if _, err := r.engine.Values(t.Context(), st); !errors.Is(err, ErrNoStore) {
+		t.Errorf("outputs without a store read %v", err)
+	}
+	if _, err := r.engine.StateList(t.Context(), st); !errors.Is(err, ErrNoStore) {
+		t.Errorf("a state without a store listed %v", err)
 	}
 }

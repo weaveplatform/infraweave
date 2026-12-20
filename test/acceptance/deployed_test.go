@@ -177,8 +177,8 @@ func TestUnitEveryHostedProviderScenarioIsDeployedOrNamedProcessOnly(t *testing.
 			targets[tags[0]]++
 		}
 	}
-	if targets[deployedTag] == 0 || targets[processOnlyTag] == 0 {
-		t.Errorf("the hosted-provider scenarios by target are %v; want some of each", targets)
+	if targets[deployedTag] == 0 {
+		t.Errorf("the hosted-provider scenarios by target are %v; want some %s", targets, deployedTag)
 	}
 }
 

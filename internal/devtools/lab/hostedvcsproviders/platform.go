@@ -67,7 +67,15 @@ const (
 var Phases = []string{"sources", "webhooks", "feedback"}
 
 // FeatureFile is the feature file of phase, relative to test/acceptance.
-func FeatureFile(phase string) string { return "features/vcs/" + phase + ".feature" }
+// The source history scenarios share sources.feature with the scenarios
+// on a raw Git repository; the webhook and feedback ones have feature
+// files of their own, whose Background every target can run.
+func FeatureFile(phase string) string {
+	if phase == "sources" {
+		return "features/vcs/sources.feature"
+	}
+	return "features/vcs/provider_" + phase + ".feature"
+}
 
 // Listener is the port the gherkin feature scenarios' webhook ingress
 // listens on, which a tunnel or the Docker bridge reaches.
@@ -97,6 +105,11 @@ type Settings struct {
 	// Provider is the provider a run reaches, as its
 	// @version-control-provider: tag's suffix names it.
 	Provider string
+	// Deployment, when set, is the manifest of the cloud deployment the run
+	// is attached to: the provider's webhooks go to its public URL, so no
+	// tunnel opens and no Docker services start, and the provider's root
+	// is a Stage of the cloud run.
+	Deployment *deployment.Manifest
 }
 
 // Tunnels opens and stops the run's quick tunnel.
@@ -149,6 +162,14 @@ type Provisioner struct {
 	// Out receives the lines GitHub Actions reads from a step's output:
 	// the masks of the values the run treats as secrets.
 	Out io.Writer
+	// Deployment is Settings.Deployment.
+	Deployment *deployment.Manifest
+	// Stage is the provider root's stage of the cloud run a run attached
+	// to its deployment applies and destroys the root as.
+	Stage Stage
+	// Profile runs one phase's Go test of a run attached to a cloud
+	// deployment against its manifest; nil is acceptancerun.Lab.Profile.
+	Profile func(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options) (journal.Result, error)
 
 	mu       sync.Mutex
 	redactor evidence.Redactor
@@ -165,7 +186,7 @@ var (
 func New(s Settings, repo string, r *Registry) *Provisioner {
 	services := localdockerservices.New(s.Services, repo)
 	return &Provisioner{
-		Repository: repo, Provider: s.Provider, Registry: r, Services: s.Services,
+		Repository: repo, Provider: s.Provider, Registry: r, Services: s.Services, Deployment: s.Deployment,
 		Terraform: services.Terraform, Docker: services.Docker,
 	}
 }
@@ -280,7 +301,17 @@ func (p *Provisioner) provider() (Provider, error) {
 		return nil, fmt.Errorf("%w: hosted-vcs-providers reaches the provider --provider names, and none is named (one of %s)",
 			ErrProvider, strings.Join(p.Registry.Names(), ", "))
 	}
-	return p.Registry.Lookup(p.Provider)
+	return p.lookup(p.Provider)
+}
+
+// lookup returns the provider called name as the run reaches it: its
+// attached form for a run attached to a cloud deployment.
+func (p *Provisioner) lookup(name string) (Provider, error) {
+	pv, err := p.Registry.Lookup(name)
+	if err != nil || !p.attachedRun() {
+		return pv, err
+	}
+	return attachedForm(pv), nil
 }
 
 func (p *Provisioner) host(r testinfrastructure.Run, owner string) Host {
@@ -294,11 +325,18 @@ func (p *Provisioner) host(r testinfrastructure.Run, owner string) Host {
 // Preflight requires a provider whose prerequisites are all set, or one
 // the capability profile lists as optional, whose missing prerequisites skip the run
 // with ErrSkipped; the provider's Terraform root; what the provider checks
-// of its live setup; and the Docker services' prerequisites.
+// of its live setup; and the Docker services' prerequisites. A run attached
+// to a cloud deployment refuses a provider that runs as a container on the
+// runner, lists no provider as optional and starts no Docker services.
 func (p *Provisioner) Preflight(ctx context.Context, r testinfrastructure.Run) (testinfrastructure.Prerequisites, error) {
 	pv, err := p.provider()
 	if err != nil {
 		return testinfrastructure.Prerequisites{}, err
+	}
+	if p.attachedRun() {
+		if err := admitAttached(pv, r.Suite.HostingEnvironment); err != nil {
+			return testinfrastructure.Prerequisites{}, err
+		}
 	}
 	spec := pv.Spec()
 	getenv := p.getenv()
@@ -316,9 +354,12 @@ func (p *Provisioner) Preflight(ctx context.Context, r testinfrastructure.Run) (
 	if err := pv.Check(ctx, p.host(r, "")); err != nil {
 		return testinfrastructure.Prerequisites{}, fmt.Errorf("%w: %s: %w", ErrPrerequisite, spec.Name, err)
 	}
-	local := r
-	local.Suite.OptionalVersionControlProviders = nil
-	pre, err := p.services(nil).Preflight(ctx, local)
+	if p.attachedRun() {
+		return testinfrastructure.Prerequisites{}, nil
+	}
+	required := r
+	required.Suite.OptionalVersionControlProviders = nil
+	pre, err := p.services(nil).Preflight(ctx, required)
 	if err != nil {
 		return testinfrastructure.Prerequisites{}, fmt.Errorf("the Docker services: %w", err)
 	}
@@ -372,7 +413,7 @@ func (p *Provisioner) Attach(context.Context, testinfrastructure.Run, journal.De
 // every private key block redacted. A run that never ran Terraform keeps
 // no log.
 func (p *Provisioner) Diagnostics(_ context.Context, r testinfrastructure.Run) error {
-	log := filepath.Join(r.Directory, ProviderDirectory, StageDirectory, terraform.LogFile)
+	log := filepath.Join(p.stageDirectory(r), terraform.LogFile)
 	raw, err := os.ReadFile(log) //nolint:gosec // the run's own log
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -420,10 +461,13 @@ func readRecord(dir string) (*record, error) {
 }
 
 // suffix ends the run's repository names: the Unix time and the run,
-// GITHUB_RUN_ID in Actions and otherwise the owner's first characters.
+// GITHUB_RUN_ID in Actions and otherwise the owner's first characters. A
+// run attached to a cloud deployment always takes the owner's: the cloud
+// deployments of one workflow run share its GITHUB_RUN_ID and reach the
+// same provider at once.
 func (p *Provisioner) suffix(owner string) string {
 	run := p.getenv()("GITHUB_RUN_ID")
-	if run == "" {
+	if run == "" || p.attachedRun() {
 		run = strings.TrimPrefix(owner, "iw-lab-")
 		run = run[:min(12, len(run))]
 	}

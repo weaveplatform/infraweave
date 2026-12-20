@@ -95,6 +95,10 @@ type Platform struct {
 	// App through which a teardown parks a webhook a gherkin feature scenario left
 	// leased; nil is githubapp.NewAppHooks.
 	AppHooks githubapp.Hooks
+	// VersionControlProviders run the vcs-provider-integration capability
+	// profile's providers against the deployment; nil runs none, and a run
+	// that selects the profile fails its preflight.
+	VersionControlProviders VersionControlProviders
 	// Definition returns a capability profile of a hosting environment;
 	// nil reads the committed catalogue.
 	Definition func(hostingEnvironment, name string) (capabilityprofile.Definition, error)

@@ -20,9 +20,10 @@ Feature: A stack's tracked commit
   the run's credentials. A stack on it tracks main's
   head, pins the history's base, and syncs back to the head. Their names
   carry the scenario's prefix and their integrations live in its space, so
-  they also run against a deployed server; the GitHub one's integration is
-  the account's default, which lives in the top space, so it needs the
-  process target.
+  they also run against a deployed server. The GitHub one's integration is
+  the account's default, which lives in the top space; its stack names
+  no integration, so it reads the default, and the scenario's cleanup
+  deletes the stack, then the integration.
 
   Background:
     Given two infraweave servers, A and B, on one database
@@ -93,12 +94,12 @@ Feature: A stack's tracked commit
     And the answer's items is '["main"]'
     And the answer leaves out "nextCursor"
 
-  @vcs-provider-integration @version-control-provider:github @target:process-only
+  @vcs-provider-integration @version-control-provider:github @target:deployed
   Scenario: A private stack on GitHub tracks its branch, pins an earlier commit and syncs back
     Given the version control provider's repository
     When token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{labHost}","appID":"{labUser}","privateKey":"{labKey}","customInput":{"name":"{prefix}Lab App","spaceID":"{top}","isDefault":true}}' through A
     Then it answers 201
-    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"{prefix}Lab","namespace":"{labNamespace}","repository":"{labRepository}","branch":"main","provider":"GITHUB","space":"legacy"},"manageState":false}' through B
+    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"{prefix}Lab","namespace":"{labNamespace}","repository":"{labRepository}","branch":"main","provider":"GITHUB","space":"{team}"},"manageState":false}' through B
     Then it answers 201
     And token "h" eventually reads the stack "{prefix}lab" tracking the commit kept as "labHead" through A
     When token "h" sends "POST /api/v1/stacks/{prefix}lab/set-current-commit" with '{"sha":"{labBase}"}' through B

@@ -157,6 +157,25 @@ writes them. A token that cannot see the organization's private repositories
 gets an empty listing, which looks like a clean organization, so the
 reaper workflow's by-hand run is what proves the token's reach.
 
+Every cloud run of
+[`vcs-provider-integration`](vcs-provider-integration.md#on-a-cloud-hosting-environment)
+reaches Bitbucket Cloud and Azure DevOps with seven manual secrets of the
+`managed-cloud-platform` environment, which `workers-identity/aws`
+declares: `LAB_BITBUCKET_CLOUD_WORKSPACE`, `LAB_BITBUCKET_CLOUD_PROJECT_KEY`,
+`LAB_BITBUCKET_CLOUD_EMAIL`, `LAB_BITBUCKET_CLOUD_API_TOKEN`,
+`LAB_AZURE_DEVOPS_ORGANIZATION_URL`, `LAB_AZURE_DEVOPS_PROJECT` and
+`LAB_AZURE_DEVOPS_PAT`. Each holds the value of the
+`hosted-vcs-providers` environment's `VCS_*` setting of the same suffix.
+It reaches gitlab.com with two more, which `workers-identity/aws`
+declares beside the shared GitHub secrets: `LAB_GITLAB_GROUP`, the full
+path of the test group on gitlab.com, and `LAB_GITLAB_TOKEN`, the
+personal access token, scope `api`, of a user who owns that group
+(gitlab.com grants group access tokens on paid tiers alone). One group
+and token serve the three cloud hosting environments; gitlab.com caps the
+token's life at a year, so the maintainer renews it before it expires.
+`--check` reports each missing until a maintainer writes it, and a cloud
+run's preflight names each one it lacks.
+
 ### Runbook
 
 A first-time walk-through of every step below, command by command, is in
@@ -239,8 +258,12 @@ with the provider's credentials of each root:
 
 **4. The environments.** `managed-cloud-platform`,
 `object-storage-drivers` and `key-encryption-keys` each admit `main` and
-`cloud-run/*` and name the maintainer as required reviewer, so each run
-is approved once. A maintainer creates each one that is missing, then
+`cloud-run/*` and name the maintainer as required reviewer, so each job
+that names one waits for the maintainer's approval. In
+`cloud-hosting-environments.yml` no such job waits on another, so the
+`object-storage-drivers` and `key-encryption-keys` jobs and the three
+`<cloud> · managed-cloud-platform` jobs are listed in one dialog, approved
+together or each alone. A maintainer creates each one that is missing, then
 adds the reviewer under the environment's settings:
 
 ```sh
@@ -656,6 +679,10 @@ A branch named `cloud-run/<anything>` may dispatch a cloud workflow:
 the cloud environments' deployment branch rule admits `main` and
 `cloud-run/*`, and each cloud's trust admits a job in the environment
 from either. The environment's reviewer approves the run as on `main`.
+`cloud-hosting-environments.yml` refuses any other branch in its first
+step, naming the rule. A branch run posts no commit status, publishes no
+`-cover` image and writes no coverage baseline or selection map: those
+steps and jobs run on `main` alone.
 Anyone with write access can create such a branch, so the approval is
 the control. The reaper's environment, `cloud-cleanup`, runs from
 `main` only.

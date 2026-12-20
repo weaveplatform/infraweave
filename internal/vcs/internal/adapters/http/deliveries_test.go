@@ -20,6 +20,9 @@ func TestUnitDeliveryProjection(t *testing.T) {
 	if err != nil || strings.Contains(string(raw), "private-marker") || out.State != "DISPATCHED" || out.RunsCreated != math.MaxInt32 {
 		t.Fatal("public delivery leaked retained fields or invalid counter", string(raw), err)
 	}
+	if settled := deliveryView(intake.Delivery{State: intake.Settled}); settled.State != "SETTLED" || !settled.State.Valid() {
+		t.Fatalf("a settled delivery is listed %q", settled.State)
+	}
 	for _, tc := range []struct {
 		name   string
 		in     error

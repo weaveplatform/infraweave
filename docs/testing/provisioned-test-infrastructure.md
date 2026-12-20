@@ -117,7 +117,14 @@ the hosting environment's deployment (`hosting-deployment`:
 worker pool cloud
 `test/terraform/cloud/workers/<cloud>/cluster` (`worker-cluster`) before
 `test/terraform/cloud/workers/<cloud>/deployment`
-(`worker-pool-deployment`).
+(`worker-pool-deployment`). After them, the roots a capability profile
+applies itself: each run-deploys-into cloud's `credential-federation`
+root, and `test/terraform/hosted-vcs-providers/<provider>`
+(`version-control-provider`, its provider in `versionControlProvider`)
+for `github`, `gitlab`, `bitbucket-cloud` and `azure-devops`, which
+[`vcs-provider-integration`](vcs-provider-integration.md#on-a-cloud-hosting-environment)
+applies and destroys once for each provider, before the teardown of the
+workers and the hosting deployment.
 
 **Proved on a pull request that touches it.** The Quality gate's
 `cloud-controls` job runs
@@ -237,9 +244,11 @@ taggable resource carries `io.infraweave.lab.owner` and
   is stored.
 - **Inputs.** The `WORKERS_<CLOUD>_*` secrets, which name the account and
   hold no credential; [Inputs](#inputs) gives the inputs file's keys.
-- **Published artifacts.** The worker artifacts and the server image,
-  built with `-cover`, from `worker-artifacts.yml` and `server-image.yml`'s
-  run of the commit on `main`, or the latest successful one.
+- **Published artifacts.** The worker artifacts and the server image from
+  `worker-artifacts.yml` and `server-image.yml`'s run of the commit on
+  `main`, or the latest successful one; a coverage run deploys instead the
+  `-cover` images `cloud-hosting-environments.yml` publishes for the commit
+  through the same two workflows.
 - **Dex.** One Dex serves every hosting environment: the runner's Dex
   container, from `test/terraform/local-docker-services`, which the run's
   `cloudflared` tunnel exposes. The cloud deployment trusts that issuer

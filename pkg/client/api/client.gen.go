@@ -2855,6 +2855,7 @@ const (
 	VCSDeliveryStateEXPIRED    VCSDeliveryState = "EXPIRED"
 	VCSDeliveryStateFAILED     VCSDeliveryState = "FAILED"
 	VCSDeliveryStateRECEIVED   VCSDeliveryState = "RECEIVED"
+	VCSDeliveryStateSETTLED    VCSDeliveryState = "SETTLED"
 )
 
 // Valid indicates whether the value is a known member of the VCSDeliveryState enum.
@@ -2867,6 +2868,8 @@ func (e VCSDeliveryState) Valid() bool {
 	case VCSDeliveryStateFAILED:
 		return true
 	case VCSDeliveryStateRECEIVED:
+		return true
+	case VCSDeliveryStateSETTLED:
 		return true
 	default:
 		return false
@@ -10997,13 +11000,15 @@ type VCSDelivery struct {
 	Id         string `json:"id"`
 
 	// LastError A safe processing diagnostic, empty when none is recorded.
-	LastError   string           `json:"lastError"`
-	ReceivedAt  time.Time        `json:"receivedAt"`
-	RunsCreated int32            `json:"runsCreated"`
-	State       VCSDeliveryState `json:"state"`
+	LastError   string    `json:"lastError"`
+	ReceivedAt  time.Time `json:"receivedAt"`
+	RunsCreated int32     `json:"runsCreated"`
+
+	// State RECEIVED until the delivery is processed. DISPATCHED once its stack evaluations are enqueued, while any of them is pending or running. SETTLED once every job it dispatched has finished, so no evaluation of it can create a further run. FAILED when a job is exhausted, and EXPIRED when its deadline passed first.
+	State VCSDeliveryState `json:"state"`
 }
 
-// VCSDeliveryState defines model for VCSDelivery.State.
+// VCSDeliveryState RECEIVED until the delivery is processed. DISPATCHED once its stack evaluations are enqueued, while any of them is pending or running. SETTLED once every job it dispatched has finished, so no evaluation of it can create a further run. FAILED when a job is exhausted, and EXPIRED when its deadline passed first.
 type VCSDeliveryState string
 
 // VCSDeliveryConnection defines model for VCSDeliveryConnection.
@@ -21783,7 +21788,7 @@ type ClientInterface interface {
 
 	// VcsIntegrationDeliveries List integration deliveries
 	//
-	// List retained webhook deliveries newest first, with search cursors and page size. A failed child is reported as FAILED while other children may still be processing. Stored bodies, headers and signatures are private.
+	// List retained webhook deliveries newest first, with search cursors and page size. A delivery is SETTLED once every child it dispatched has finished; a failed child is reported as FAILED while other children may still be processing. Stored bodies, headers and signatures are private.
 	//
 	// Corresponds with GET /vcs-integrations/{vcsIntegrationId}/deliveries (the `VcsIntegrationDeliveries` operationId).
 	VcsIntegrationDeliveries(ctx context.Context, vcsIntegrationId string, params *VcsIntegrationDeliveriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -33872,7 +33877,7 @@ func (c *Client) VcsIntegration(ctx context.Context, vcsIntegrationId string, pa
 
 // VcsIntegrationDeliveries List integration deliveries
 //
-// List retained webhook deliveries newest first, with search cursors and page size. A failed child is reported as FAILED while other children may still be processing. Stored bodies, headers and signatures are private.
+// List retained webhook deliveries newest first, with search cursors and page size. A delivery is SETTLED once every child it dispatched has finished; a failed child is reported as FAILED while other children may still be processing. Stored bodies, headers and signatures are private.
 //
 // Corresponds with GET /vcs-integrations/{vcsIntegrationId}/deliveries (the `VcsIntegrationDeliveries` operationId).
 func (c *Client) VcsIntegrationDeliveries(ctx context.Context, vcsIntegrationId string, params *VcsIntegrationDeliveriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -65651,7 +65656,7 @@ type ClientWithResponsesInterface interface {
 
 	// VcsIntegrationDeliveriesWithResponse List integration deliveries
 	//
-	// List retained webhook deliveries newest first, with search cursors and page size. A failed child is reported as FAILED while other children may still be processing. Stored bodies, headers and signatures are private.
+	// List retained webhook deliveries newest first, with search cursors and page size. A delivery is SETTLED once every child it dispatched has finished; a failed child is reported as FAILED while other children may still be processing. Stored bodies, headers and signatures are private.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -124076,7 +124081,7 @@ func (c *ClientWithResponses) VcsIntegrationWithResponse(ctx context.Context, vc
 
 // VcsIntegrationDeliveriesWithResponse List integration deliveries
 //
-// List retained webhook deliveries newest first, with search cursors and page size. A failed child is reported as FAILED while other children may still be processing. Stored bodies, headers and signatures are private.
+// List retained webhook deliveries newest first, with search cursors and page size. A delivery is SETTLED once every child it dispatched has finished; a failed child is reported as FAILED while other children may still be processing. Stored bodies, headers and signatures are private.
 //
 // Returns a wrapper object for the known response body format(s).
 //

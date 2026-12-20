@@ -47,8 +47,17 @@ type Workflow struct {
 	PullRequestPathFilters []string
 	// Jobs are the jobs in the file's order.
 	Jobs []Job
+	// Concurrency is the workflow's top-level concurrency, unset when it
+	// names none.
+	Concurrency Concurrency
 	// Raw is the file's text, for references no field holds.
 	Raw string
+}
+
+// Concurrency is a concurrency setting as the file writes it: a group
+// alone, or a group and cancel-in-progress.
+type Concurrency struct {
+	Group, CancelInProgress string
 }
 
 // Job is one job of a workflow, its expressions as the file writes them.
@@ -69,6 +78,14 @@ type Job struct {
 	// Environment is the deployment environment the job waits on, unset
 	// when it names none.
 	Environment yaml.Node
+	// Concurrency is the job's own concurrency.
+	Concurrency Concurrency
+	// MaxParallel is strategy.max-parallel as written, empty when unset.
+	MaxParallel string
+	// Uses and With are a job that calls a reusable workflow: its path and
+	// the inputs it passes.
+	Uses string
+	With map[string]string
 }
 
 // Step is one step of a job.
@@ -84,8 +101,9 @@ type rawJob struct {
 	If       string    `yaml:"if"`
 	Needs    yaml.Node `yaml:"needs"`
 	Strategy struct {
-		Matrix   yaml.Node `yaml:"matrix"`
-		FailFast string    `yaml:"fail-fast"` //nolint:tagliatelle // GitHub Actions field
+		Matrix      yaml.Node `yaml:"matrix"`
+		FailFast    string    `yaml:"fail-fast"`    //nolint:tagliatelle // GitHub Actions field
+		MaxParallel string    `yaml:"max-parallel"` //nolint:tagliatelle // GitHub Actions field
 	} `yaml:"strategy"`
 	Outputs         map[string]string `yaml:"outputs"`
 	ContinueOnError string            `yaml:"continue-on-error"` //nolint:tagliatelle // GitHub Actions field
@@ -93,6 +111,9 @@ type rawJob struct {
 	RunsOn          string            `yaml:"runs-on"`           //nolint:tagliatelle // GitHub Actions field
 	Permissions     yaml.Node         `yaml:"permissions"`
 	Environment     yaml.Node         `yaml:"environment"`
+	Concurrency     yaml.Node         `yaml:"concurrency"`
+	Uses            string            `yaml:"uses"`
+	With            map[string]string `yaml:"with"`
 	Env             map[string]string `yaml:"env"`
 	Steps           []rawStep         `yaml:"steps"`
 }
@@ -178,16 +199,18 @@ func (w *Workflows) LoadActions(fsys fs.FS) error {
 
 func parse(name string, raw []byte) (*Workflow, error) {
 	var doc struct {
-		Name string    `yaml:"name"`
-		On   yaml.Node `yaml:"on"`
-		Jobs yaml.Node `yaml:"jobs"`
+		Name        string    `yaml:"name"`
+		On          yaml.Node `yaml:"on"`
+		Concurrency yaml.Node `yaml:"concurrency"`
+		Jobs        yaml.Node `yaml:"jobs"`
 	}
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
 		return nil, fmt.Errorf("%w: %s: %w", ErrWorkflow, name, err)
 	}
 	wf := &Workflow{
 		File: name, Name: doc.Name, Triggers: triggers(doc.On), PullRequestPathFilters: pullRequestPathFilters(doc.On),
-		Raw: strings.ReplaceAll(string(raw), "\r\n", "\n"),
+		Raw:         strings.ReplaceAll(string(raw), "\r\n", "\n"),
+		Concurrency: concurrency(doc.Concurrency),
 	}
 	if doc.Jobs.Kind != yaml.MappingNode {
 		return nil, fmt.Errorf("%w: %s: jobs is not a mapping", ErrWorkflow, name)
@@ -201,6 +224,7 @@ func parse(name string, raw []byte) (*Workflow, error) {
 			ID: doc.Jobs.Content[i].Value, Name: r.Name, If: r.If, Matrix: r.Strategy.Matrix, FailFast: r.Strategy.FailFast,
 			Outputs: r.Outputs, ContinueOnError: r.ContinueOnError, TimeoutMinutes: r.TimeoutMinutes, RunsOn: r.RunsOn,
 			Env: r.Env, Environment: r.Environment, Needs: scalars(r.Needs), Permissions: map[string]string{},
+			Concurrency: concurrency(r.Concurrency), MaxParallel: r.Strategy.MaxParallel, Uses: r.Uses, With: r.With,
 		}
 		if r.Permissions.Kind == yaml.MappingNode {
 			for k := 0; k+1 < len(r.Permissions.Content); k += 2 {
@@ -213,6 +237,27 @@ func parse(name string, raw []byte) (*Workflow, error) {
 		wf.Jobs = append(wf.Jobs, j)
 	}
 	return wf, nil
+}
+
+// concurrency is a concurrency node: a scalar group, or a mapping of
+// group and cancel-in-progress.
+func concurrency(n yaml.Node) Concurrency {
+	var c Concurrency
+	switch n.Kind {
+	case yaml.ScalarNode:
+		c.Group = n.Value
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			switch n.Content[i].Value {
+			case "group":
+				c.Group = n.Content[i+1].Value
+			case "cancel-in-progress":
+				c.CancelInProgress = n.Content[i+1].Value
+			}
+		}
+	case yaml.DocumentNode, yaml.SequenceNode, yaml.AliasNode:
+	}
+	return c
 }
 
 // scalars are a node's values: one for a scalar, each item's for a

@@ -40,6 +40,10 @@ func (s *eventSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^the event fixture pushes "(\w+)" from "(\w+)" to "(\w+)" on "([^"]+)" with "(valid|wrong)" verification through ([AB]) and receives (\d+)$`, s.push)
 	harness.ProcessOnly(sc, `^event delivery "(\w+)" settles with (\d+) new runs$`, s.settled)
 	harness.ProcessOnly(sc, `^event delivery "(\w+)" has exactly (\d+) stored rows$`, s.rows)
+	// The event fixture names its own deliveries, which the process target's
+	// fakes send.
+	harness.ProcessOnly(sc, `^event delivery "(\w+)" is listed "(DISPATCHED|SETTLED)" through ([AB])$`, s.listed)
+	harness.ProcessOnly(sc, `^event delivery "(\w+)" is eventually listed "SETTLED" through ([AB])$`, s.eventuallySettled)
 	harness.ProcessOnly(sc, `^the event fixture sends request "(\w+)" through ([AB])$`, s.policyRequest)
 	sc.Step(`^the event request source becomes a readable fork sharing the seed commit$`, s.policyFork)
 	harness.ProcessOnly(sc, `^the stored event request "(\w+)" retains distinct native fork identities$`, s.nativeFork)
@@ -299,4 +303,31 @@ func (s *eventSteps) settled(ctx context.Context, name string, want int) error {
 		}
 		return true, nil
 	})
+}
+
+// listed reads, through the deliveries API, the event fixture's delivery
+// name once and holds it to state.
+func (s *eventSteps) listed(ctx context.Context, name, state, replica string) error {
+	listed, err := listDeliveries(ctx, s.comments.w, replica, "h", s.comments.fixture.integration)
+	if err != nil {
+		return err
+	}
+	for _, d := range listed {
+		if d.DeliveryID == s.deliveries[name] {
+			if d.State != state {
+				return fmt.Errorf("%w: event delivery %s is listed %s, not %s", harness.ErrStep, name, d.State, state)
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: the deliveries API lists no event delivery %s", harness.ErrStep, name)
+}
+
+// eventuallySettled waits until the deliveries API lists the event
+// fixture's delivery name SETTLED.
+func (s *eventSteps) eventuallySettled(ctx context.Context, name, replica string) error {
+	_, err := settledDeliveries(ctx, s.comments.w, replica, "h", s.comments.fixture.integration, "event delivery "+name,
+		func(d listedDelivery) bool { return d.DeliveryID == s.deliveries[name] },
+		func(settled []listedDelivery) bool { return len(settled) == 1 })
+	return err
 }

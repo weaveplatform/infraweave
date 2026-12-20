@@ -34,7 +34,10 @@
 // Combinations lists them, and no key excludes one. A credential-federation
 // root names the cloud its relying parties live in as RunDeploysIntoCloud,
 // at most one for each cloud, after every worker pool cloud's roots; a
-// root's Cloud is that cloud or its worker pool cloud. The placement
+// version-control-provider root names its provider as
+// VersionControlProvider, at most one for each, after them too, and keeps
+// its state on the local backend, which LocalBackend reports. A root's
+// Cloud is that cloud, its provider or its worker pool cloud. The placement
 // parallel-job-partitions runs every
 // parallel job partition, one CI job each. A platform that runs entirely on
 // the runner (local-testcontainers, local-docker-services, local-k3s-cluster) is runner-local: only

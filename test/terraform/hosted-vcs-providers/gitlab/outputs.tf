@@ -5,13 +5,13 @@ output "host" {
 
 output "token" {
   description = "INFRAWEAVE_TEST_VCS_TOKEN"
-  value       = gitlab_personal_access_token.integration.token
+  value       = var.parent_group == null ? gitlab_personal_access_token.integration[0].token : var.token
   sensitive   = true
   depends_on  = [gitlab_group_membership.integration]
 }
 
 output "namespace" {
-  description = "INFRAWEAVE_TEST_VCS_NAMESPACE"
+  description = "INFRAWEAVE_TEST_VCS_NAMESPACE: the run's group's full path, below parent_group on gitlab.com"
   value       = gitlab_group.lab.full_path
 }
 

@@ -95,7 +95,7 @@ any rule below breaks.
 
 | Key, below `managedCloudPlatform` | Meaning | Values |
 |---|---|---|
-| `roots` | the Terraform roots, in the order a run applies them; the capability profiles' `terraformRoots` are their paths | `runner-services` (the runner's Docker services, Dex among them) and `hosting-deployment` once each, without `workerPoolCloud`; then for each worker pool cloud a `worker-cluster` before its `worker-pool-deployment`, each naming the cloud in `workerPoolCloud`; every `path` clean, repository-relative and without `..` |
+| `roots` | the Terraform roots, in the order a run applies them; the capability profiles' `terraformRoots` are their paths | `runner-services` (the runner's Docker services, Dex among them) and `hosting-deployment` once each, without `workerPoolCloud`; then for each worker pool cloud a `worker-cluster` before its `worker-pool-deployment`, each naming the cloud in `workerPoolCloud`; then any `credential-federation` root, naming its cloud in `runDeploysIntoCloud`, and any `version-control-provider` root, naming its provider in `versionControlProvider` as its `@version-control-provider:` tag's suffix; every `path` clean, repository-relative and without `..` |
 | `workerPoolClouds` | the clouds whose worker pools attach to the platform, whichever cloud hosts it | `[aws, azure, gcp]`, in that order |
 | `bounds` | the resource, cost and time limits a reviewer approves before billable provisioning | `parallelism`, `ttlMinutes`, `vcpus`, `poolCapacity`, `provisionSeconds`, `readinessSeconds` and `cleanupSeconds`, each an integer within `capabilityprofile.Limits`, where `readinessSeconds` is at least `capabilityprofile.MinReadinessSeconds`, 930, to outlast the 900 seconds a resolver may cache the deployment's new name as absent on Route 53; `TestUnitCloudHostingEnvironmentsKeepTheApprovedBounds` pins the committed values |
 | `capabilityProfiles` | the capability profiles that run on the deployment | at least one, none repeated: every `<name>.yaml` of the directory whose infrastructure is `managed-cloud-platform`, and nothing else |
@@ -305,8 +305,8 @@ whole run, in order, and the run fails at the first step that fails:
    that ended `(failed)` is applied again, up to three attempts.
 6. **Source contract.** `TestE2E<Provider>SourceContract` in the
    provider's adapter package, with its coverage in `source/coverage`.
-7. **Features.** `sources.feature`, `webhooks.feature` and
-   `feedback.feature`, in that order, each on a Docker services deployment
+7. **Features.** `sources.feature`, `provider_webhooks.feature` and
+   `provider_feedback.feature`, in that order, each on a Docker services deployment
    of its own in `sources/`, `webhooks/` and `feedback/`, with the
    `@version-control-provider:<provider>` tag. Each deployment's manifest
    carries the `vcs` section, and the gherkin feature scenarios reach the
@@ -568,7 +568,7 @@ build's version and `--help` the help of any command.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--config` | none | YAML file of settings: fips at the top, and the sections select-tests, matrix, unit, run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline, gocache, issue, status and reap, whose keys are their commands' flag names; run, up, down, verify and preflight read run, and preflight's repeated --capability-profile is run.capability-profiles. | the path of a YAML file. A key that names no setting fails the command. | none; the settings come from flags and INFRAWEAVE_LAB_* variables alone. | to keep settings across commands, such as run.root and run.terraform for up, verify and down; a flag or variable overrides the file. |
+| `--config` | none | YAML file of settings: fips at the top, and the sections select-tests, matrix, unit, run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline, gocache, issue, status and reap, whose keys are their commands' flag names; run, up, down, verify and preflight read run, and the repeated --capability-profile of preflight and run is run.capability-profiles. | the path of a YAML file. A key that names no setting fails the command. | none; the settings come from flags and INFRAWEAVE_LAB_* variables alone. | to keep settings across commands, such as run.root and run.terraform for up, verify and down; a flag or variable overrides the file. |
 
 ```sh
 infraweave-lab --config lab.yaml verify
@@ -931,8 +931,13 @@ profile's `TestE2EFeatures` against the deployment, and Down once. The
 shared `acceptance.json` names the first capability profile; each other
 one reads a copy in `profiles/<name>/acceptance.json` that names it, so
 the acceptance harness runs it on its own target. `--capability-profile <name>` runs that one alone on a
-deployment of its own; a name the hosting environment does not list is
-refused before anything is provisioned.
+deployment of its own. Several names, repeated or comma separated, run
+together on one deployment, in the order `environment.yaml` lists them,
+as the whole run does with every capability profile; each must be one
+the hosting environment's managed cloud platform lists. A name the
+hosting environment does not list is refused before anything is
+provisioned, and so are several names on `local-machine`, which runs one
+capability profile per run.
 [One deployment, every capability profile](provisioned-test-infrastructure.md#one-deployment-every-capability-profile)
 has the sequence, the gates between capability profiles and what each
 failure costs.
@@ -985,7 +990,8 @@ be collected fails that capability profile.
 line>` or `skipped: <reason>`, and one for the cleanup.
 `--worker-pool-cloud`, `--credential-issuing-path` and
 `--run-deploys-into-cloud` each narrow one capability profile's run and
-are refused without `--capability-profile`: each adds
+are refused, before anything is provisioned, without `--capability-profile`
+or beside more than one; `--version-control-provider` is refused the same way: each adds
 `and @<dimension>:<value>`, its values joined by `or`, to the tag
 expression, is recorded in `result.json`'s `narrowed`, and is refused
 before provisioning for a value the capability profile's `dimensions`
@@ -1001,7 +1007,7 @@ inherited ones; the rest of the environment passes through.
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
 | `--all` | `run.all` | Turn Go's test cache off and shuffle go-acceptance-packages' tests: -count=1 -shuffle=on. A capability profile of gherkin feature scenarios always runs uncached, so it refuses --all. | true or false. | false: the cache replays every unchanged package. | in a local full run, as make accept ALL=1 and make gate do; never in CI. |
-| `--capability-profile` | `run.capability-profile` | Platform capability profile to select within the hosting environment: the base name of its file, such as policy-workflows. | a name capability-profile list prints for the hosting environment; a missing or unknown name fails, listing the hosting environment's capability profiles. | none; on a cloud hosting environment every capability profile its managed cloud platform lists runs on one deployment; elsewhere it is required. | always on local-machine; on a cloud hosting environment, to run one capability profile alone on a deployment of its own. |
+| `--capability-profile` | `run.capability-profiles` | Platform capability profile to select within the hosting environment: the base name of its file, such as policy-workflows. | a name capability-profile list prints for the hosting environment; a missing or unknown name fails, listing the hosting environment's capability profiles. On a cloud hosting environment, names its managed cloud platform lists, repeated or comma separated, run together on one deployment, and a dimension flag is refused beside more than one. | none; on a cloud hosting environment every capability profile its managed cloud platform lists runs on one deployment; elsewhere it is required. | always on local-machine, naming one; on a cloud hosting environment, to run one capability profile alone on a deployment of its own, or several together. |
 | `--cloud-inputs` | `run.cloud-inputs` | Private inputs file of each cloud a run on managed-cloud-platform uses: its identifiers and the variables of its worker cluster, worker pool deployment and, on the hosting cloud, hosting deployment roots. | <cloud>=<absolute path>, repeated or comma separated, once for each of the hosting environment's worker pool clouds; each file readable by its owner alone, as docs/testing/provisioned-test-infrastructure.md describes. | none; any other provisioned test infrastructure refuses it. | in the managed-cloud-platform workflow, naming the files it writes from the WORKERS_<CLOUD>_INPUTS secrets. |
 | `--cover-images` | `run.cover-images` | images.json files naming the -cover images a --coverage run deploys. | paths, repeated or comma separated: the images.json of the server-image artifact, holding server-cover, and that of the worker-artifacts artifact, holding worker-cover, each pinned by its index digest. | none; preflight refuses a --coverage run that lacks either key. | with --coverage, naming the files the two publications of this commit on main uploaded. |
 | `--coverage` | `run.coverage` | Deploy the -cover server and worker images --cover-images names and collect the deployment's coverage after each capability profile: the server instances are restarted and what they wrote fetched from the deployment's bucket, each worker controller Pod is archived through kubectl exec, and the capability profile's coverage is merged into cover-<hosting-environment>-<capability-profile> in the run directory, the artifact baseline merge records as its entry. | true or false. | false: the run deploys the released images and collects no coverage. | in a managed-cloud-platform run from main that records coverage; preflight refuses it on a hosting environment whose provider cannot collect it. |
@@ -1025,7 +1031,7 @@ inherited ones; the rest of the environment passes through.
 | `--summary` | `run.summary` | File to append the run's outcome to, as one Markdown line: passed, failed with what failed, or skipped with why; a whole cloud run writes one such line for each capability profile and one for its cleanup. | a path; the file is created when it does not exist. | none; no summary is written. | in CI, naming $GITHUB_STEP_SUMMARY. |
 | `--tags` | `run.tags` | Cucumber tag expression that narrows the capability profile's gherkin feature scenarios: the run takes those that match both the capability profile's tag expression and this one. | a tag expression, such as '@case:success and not @vcs'. | INFRAWEAVE_ACCEPT_TAGS from the environment, or no narrowing. | to run a few gherkin feature scenarios of a capability profile while you work on them. |
 | `--terraform` | `run.terraform` | Terraform executable the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires the release test/deps pins, and fails naming both versions when it differs. | a path, or a name looked up on the PATH. | terraform on the PATH. | when the terraform on your PATH is not the pinned release. |
-| `--version-control-provider` | `run.version-control-provider` | Version control provider a run on hosted-vcs-providers reaches; other infrastructures ignore it. | github, gitlab, bitbucket-cloud, azure-devops, bitbucket-data-center, as each provider's @version-control-provider: tag names it. | none; a run on hosted-vcs-providers fails without it. | with --capability-profile vcs-provider-integration, once for each provider, as vcs-provider-integration.yml's matrix does. |
+| `--version-control-provider` | `run.version-control-provider` | Version control provider a run on hosted-vcs-providers reaches, or the one a cloud run of vcs-provider-integration narrows its version-control-provider dimension to; other infrastructures ignore it. | github, gitlab, bitbucket-cloud, azure-devops, bitbucket-data-center, as each provider's @version-control-provider: tag names it. | none; a run on hosted-vcs-providers fails without it. | with --capability-profile vcs-provider-integration, once for each provider, as vcs-provider-integration.yml's matrix does. |
 | `--worker-pool-cloud` | `run.worker-pool-cloud` | Worker pool cloud dimension a cloud capability profile's run narrows to: the gherkin feature scenarios tagged `@worker-pool-cloud:<value>` for any value. | the hosting environment's `workerPoolClouds` (aws, azure, gcp), repeated or comma separated; any other value is refused before provisioning. | none; the capability profile's run takes every worker pool cloud. | with --capability-profile on a cloud hosting environment; without it the flag is refused. |
 | `--credential-issuing-path` | `run.credential-issuing-path` | Credential issuing path dimension a cloud capability profile's run narrows to: the gherkin feature scenarios tagged `@credential-issuing-path:<value>` for any value. | the capability profile's declared credential issuing paths (infraweave-issued-oidc-token, server-assumed-cloud-role, worker-assumed-cloud-role), repeated or comma separated; any other value, or a capability profile that declares no such dimension, is refused before provisioning. | none; the capability profile's run takes every credential issuing path. | with --capability-profile cloud-credential-federation on a cloud hosting environment; without --capability-profile the flag is refused. |
 | `--run-deploys-into-cloud` | `run.run-deploys-into-cloud` | Run deploys into cloud dimension a cloud capability profile's run narrows to: the gherkin feature scenarios tagged `@run-deploys-into-cloud:<value>` for any value, the clouds whose relying parties the runs reach. | the capability profile's declared clouds (aws, azure, gcp), repeated or comma separated; any other value, or a capability profile that declares no such dimension, is refused before provisioning. | none; the capability profile's run takes every cloud it declares. | with --capability-profile cloud-credential-federation on a cloud hosting environment; without --capability-profile the flag is refused. |
@@ -2344,10 +2350,16 @@ no pull-request run tested its tree`. It gets an ancestor's baseline
 only where the landed record takes one, when the landed run recorded no
 coverage and the commit holds its first parent's; any other ancestor's
 `baseline merge --commit` would publish as the commit's. Every other
-failure exits 1.
+failure exits 1. With `--if-recorded` a commit without a record prints
+the notice `no coverage baseline is recorded for <commit>; the cloud
+coverage is not merged`, writes nothing to `--output` and exits 0, and
+`--github-output` records `recorded=false`, or `recorded=true` for a
+found baseline, so a job merges only over a baseline it found.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
+| `--github-output` | `baseline.github-output` | File to append recorded=true or recorded=false to. | a path; the step's $GITHUB_OUTPUT. | none: nothing is appended. | with --if-recorded, so later steps run only when a baseline was found. |
+| `--if-recorded` | `baseline.if-recorded` | Report a commit without a recorded baseline instead of failing. | true or false. | false: such a commit exits 3. | in a job whose merge is skipped for a commit without a baseline; it prints a notice, writes nothing to --output and exits 0. |
 | `--output`, `-o` | `baseline.output` | Directory to write the baseline to. | a path that does not exist or is an empty directory. | none; the command refuses to run without it. | always, naming the directory the coverage-baseline artifact uploads. |
 
 ```sh
@@ -2487,12 +2499,20 @@ each phase that failed with the first line of its error, from the run's
 `--result`; a result it cannot read still files the issue, naming why. It
 runs `gh`, which reads `GH_TOKEN` and `GH_REPO`. `vcs-provider-integration.yml` runs it for a provider whose run failed,
 with the title `local-machine · vcs-provider-integration failed on
-<provider>`.
+<provider>`. With `--directory` in place of `--title` and `--result` it files
+a whole cloud run: one issue for each capability profile whose
+`profiles/<capability-profile>/result.json` did not pass, titled
+`<--title-prefix><capability-profile> failed`, or, when the run failed
+before any capability profile wrote a result, one titled
+`<--title-prefix>managed-cloud-platform failed` from the run's own
+`result.json`.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--result` | `issue.result` | The failed run's result.json. | a path; one that cannot be read still files the issue. | none; required. | always. |
-| `--title` | `issue.title` | The issue's exact title. | a title, such as "local-machine · vcs-provider-integration failed on github"; one open issue of it is commented on, and with none one is opened. | none; required. | always. |
+| `--directory` | `issue.directory` | A whole cloud run's directory, whose capability profiles that did not pass each get an issue titled <--title-prefix><capability-profile> failed. | a path holding result.json and profiles/<capability-profile>/result.json; a run that failed before any capability profile wrote a result files one issue, <--title-prefix>managed-cloud-platform failed, from its own result.json. | none: --title and --result name the one issue. | after a failed managed-cloud-platform run, in place of --title and --result. |
+| `--result` | `issue.result` | The failed run's result.json. | a path; one that cannot be read still files the issue. | none; required without --directory. | for one run's result. |
+| `--title` | `issue.title` | The issue's exact title. | a title, such as "local-machine · vcs-provider-integration failed on github"; one open issue of it is commented on, and with none one is opened. | none; required without --directory. | for one run's result. |
+| `--title-prefix` | `issue.title-prefix` | The start of each title --directory files. | text, such as "aws · ". | none; required with --directory. | with --directory. |
 
 ```sh
 infraweave-lab issue --title "local-machine · vcs-provider-integration failed on github" --result "$RUNNER_TEMP/vcs/result.json"
@@ -2601,7 +2621,7 @@ and default.
 | `run.server-image` | `--server-image` | `INFRAWEAVE_LAB_RUN_SERVER_IMAGE` | `preflight`, `run`, `up` |
 | `run.coverage` | `--coverage` | `INFRAWEAVE_LAB_RUN_COVERAGE` | `preflight`, `run`, `up` |
 | `run.cover-images` | `--cover-images` | `INFRAWEAVE_LAB_RUN_COVER_IMAGES` | `preflight`, `run`, `up` |
-| `run.capability-profiles` | `--capability-profile` | `INFRAWEAVE_LAB_RUN_CAPABILITY_PROFILES` | `preflight` |
+| `run.capability-profiles` | `--capability-profile` | `INFRAWEAVE_LAB_RUN_CAPABILITY_PROFILES` | `preflight`, `run` |
 | `run.job-timeout-minutes` | `--job-timeout-minutes` | `INFRAWEAVE_LAB_RUN_JOB_TIMEOUT_MINUTES` | `preflight`, `run`, `up` |
 | `run.run-state` | `--run-state` | `INFRAWEAVE_LAB_RUN_RUN_STATE` | `down`, `run`, `up` |
 | `run.run-state-role` | `--run-state-role` | `INFRAWEAVE_LAB_RUN_RUN_STATE_ROLE` | `down`, `run`, `up` |
@@ -2659,6 +2679,8 @@ and default.
 | `baseline.commit` | `--commit` | `INFRAWEAVE_LAB_BASELINE_COMMIT` | `baseline check`, `baseline merge`, `baseline publish` |
 | `baseline.base` | `--base` | `INFRAWEAVE_LAB_BASELINE_BASE` | `baseline merge` |
 | `baseline.cover` | `--cover` | `INFRAWEAVE_LAB_BASELINE_COVER` | `baseline merge` |
+| `baseline.if-recorded` | `--if-recorded` | `INFRAWEAVE_LAB_BASELINE_IF_RECORDED` | `baseline fetch` |
+| `baseline.github-output` | `--github-output` | `INFRAWEAVE_LAB_BASELINE_GITHUB_OUTPUT` | `baseline fetch` |
 | `gocache.directory` | `--directory` | `INFRAWEAVE_LAB_GOCACHE_DIRECTORY` | `gocache age`, `gocache pack`, `gocache unpack` |
 | `gocache.since` | `--since` | `INFRAWEAVE_LAB_GOCACHE_SINCE` | `gocache pack` |
 | `gocache.output` | `--output`, `-o` | `INFRAWEAVE_LAB_GOCACHE_OUTPUT` | `gocache pack` |
@@ -2666,6 +2688,8 @@ and default.
 | `gocache.systems` | `--systems` | `INFRAWEAVE_LAB_GOCACHE_SYSTEMS` | `gocache wait` |
 | `issue.title` | `--title` | `INFRAWEAVE_LAB_ISSUE_TITLE` | `issue` |
 | `issue.result` | `--result` | `INFRAWEAVE_LAB_ISSUE_RESULT` | `issue` |
+| `issue.directory` | `--directory` | `INFRAWEAVE_LAB_ISSUE_DIRECTORY` | `issue` |
+| `issue.title-prefix` | `--title-prefix` | `INFRAWEAVE_LAB_ISSUE_TITLE_PREFIX` | `issue` |
 | `status.result` | `--result` | `INFRAWEAVE_LAB_STATUS_RESULT` | `status` |
 | `status.context` | `--context` | `INFRAWEAVE_LAB_STATUS_CONTEXT` | `status` |
 | `status.directory` | `--directory` | `INFRAWEAVE_LAB_STATUS_DIRECTORY` | `status` |

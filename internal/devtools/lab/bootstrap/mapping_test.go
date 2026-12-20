@@ -10,6 +10,7 @@ import (
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"gopkg.in/yaml.v3"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/bootstrap"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -151,26 +152,50 @@ func TestUnitEveryMappedSecretComesFromAnOutputTheRootDeclares(t *testing.T) {
 // workflowSecret is a secret a workflow reads.
 var workflowSecret = regexp.MustCompile(`secrets\.([A-Z][A-Z0-9_]*)`)
 
-// Each cloud workflow's jobs wait on the environments listed, so every
-// secret it reads is one the mapping gives one of them.
+// Each job of a cloud workflow reads only the secrets the mapping gives
+// the environment it waits on, a job of no environment reads none, and
+// every environment listed has a job.
 func TestUnitTheMappingCoversEverySecretTheCloudWorkflowsRead(t *testing.T) {
 	_, roots := repositoryMapping(t).Environments()
 	for workflow, envs := range map[string][]string{
-		".github/workflows/cloud-hosting-environments.yml": {"object-storage-drivers", "key-encryption-keys"},
+		".github/workflows/cloud-hosting-environments.yml": {"managed-cloud-platform", "object-storage-drivers", "key-encryption-keys"},
 	} {
 		raw, err := repofiles.Read(t, workflow)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var expected []string
-		for _, env := range envs {
-			for _, r := range roots[env] {
+		var parsed struct {
+			Jobs map[string]yaml.Node `yaml:"jobs"`
+		}
+		if err := yaml.Unmarshal(raw, &parsed); err != nil {
+			t.Fatal(err)
+		}
+		seen := map[string]bool{}
+		for id, node := range parsed.Jobs {
+			var job struct {
+				Environment string `yaml:"environment"`
+			}
+			if err := node.Decode(&job); err != nil {
+				t.Fatal(err)
+			}
+			text, err := yaml.Marshal(&node)
+			if err != nil {
+				t.Fatal(err)
+			}
+			seen[job.Environment] = true
+			var expected []string
+			for _, r := range roots[job.Environment] {
 				expected = append(expected, r.Expected()...)
 			}
+			for _, m := range workflowSecret.FindAllStringSubmatch(string(text), -1) {
+				if m[1] != "GITHUB_TOKEN" && !slices.Contains(expected, m[1]) {
+					t.Errorf("%s: %s reads %s, which the mapping gives no root of its environment %q", workflow, id, m[1], job.Environment)
+				}
+			}
 		}
-		for _, m := range workflowSecret.FindAllStringSubmatch(string(raw), -1) {
-			if m[1] != "GITHUB_TOKEN" && !slices.Contains(expected, m[1]) {
-				t.Errorf("%s reads %s, which the mapping gives none of %v", workflow, m[1], envs)
+		for _, env := range envs {
+			if !seen[env] {
+				t.Errorf("%s has no job that waits on the environment %s", workflow, env)
 			}
 		}
 	}

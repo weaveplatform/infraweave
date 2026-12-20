@@ -15,8 +15,11 @@ import (
 type NativeCheck struct{ ID, Name, SHA, State, URL, ExternalID string }
 
 // CurrentCheck selects the native resource whose current facts may be asserted.
-// GitHub must have exactly one resource for this run. Shared status APIs choose
-// the newest logical context before testing its owner, never an older success.
+// GitHub must have exactly one resource for this run, whose external ID is
+// stack unless stack is empty: a caller that cannot read the stack's ID
+// binds the check through its details URL instead. Shared status APIs
+// choose the newest logical context before testing its owner, never an
+// older success.
 func CurrentCheck(provider string, items []NativeCheck, runURL, stack string) (NativeCheck, bool, error) {
 	var selected NativeCheck
 	count := 0
@@ -28,7 +31,7 @@ func CurrentCheck(provider string, items []NativeCheck, runURL, stack string) (N
 				continue
 			}
 			count++
-			if item.ExternalID != stack {
+			if stack != "" && item.ExternalID != stack {
 				return NativeCheck{}, false, fmt.Errorf("%w: current check stack mismatch", ErrNative)
 			}
 			selected = item

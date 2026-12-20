@@ -87,6 +87,23 @@ func (e *Engine) Check(ctx context.Context, st Stage) error {
 	return nil
 }
 
+// StateList lists the addresses in st's state on its backend: none for a
+// local stage without a state file, which was never applied.
+func (e *Engine) StateList(ctx context.Context, st Stage) ([]string, error) {
+	ts, never, err := e.open(ctx, st)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", e.name(st), err)
+	}
+	if never {
+		return nil, nil
+	}
+	listed, err := ts.StateList(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", e.name(st), err)
+	}
+	return listed, nil
+}
+
 // Destroy destroys st within d.Bound and reads its state back. A local
 // stage without a state file, and a pending stage whose state is empty,
 // were never applied; any other empty state is empty; neither runs

@@ -578,3 +578,33 @@ func TestUnitAWorkersEntryWithAnIdentityDeclaresAllOfIt(t *testing.T) {
 		t.Errorf("an entry without an identity: %+v, %v", d, err)
 	}
 }
+
+// A cloud run of vcs-provider-integration hands each provider's phases the
+// cloud deployment's manifest with a vcs section: its webhooks go to the
+// deployment's public URL, so no listener of the run receives them. The
+// section is checked as a deployed target's; any other cloud manifest
+// carries none.
+func TestUnitACloudManifestCarriesTheVCSSectionOfItsProvider(t *testing.T) {
+	cloud := func(listen string) map[string]any {
+		m := asMap(t, fixture(t, "manifest-cloud.json"))
+		m["capabilityProfile"] = "aws/vcs-provider-integration"
+		for _, w := range m["workers"].([]any) {
+			w.(map[string]any)["capabilityProfile"] = "aws/vcs-provider-integration"
+		}
+		vcs := asMap(t, fixture(t, "manifest-vcs.json"))["vcs"].(map[string]any)
+		vcs["publicUrl"], vcs["webhookListen"] = m["platform"].(map[string]any)["publicUrl"], listen
+		m["vcs"] = vcs
+		return m
+	}
+	d, err := Decode(encode(t, cloud("")))
+	if err != nil || d.VCS == nil || d.VCS.WebhookListen != "" || d.Platform == nil || d.VCS.PublicURL != d.Platform.PublicURL {
+		t.Fatalf("a cloud vcs-provider-integration manifest = %+v, %v", d, err)
+	}
+	refuses(t, encode(t, cloud("8765")), "vcs")
+	broken := cloud("")
+	broken["vcs"].(map[string]any)["hookJournals"] = "hooks"
+	refuses(t, encode(t, broken), "vcs")
+	if _, err := Decode(encode(t, asMap(t, fixture(t, "manifest-cloud.json")))); err != nil {
+		t.Errorf("a cloud manifest without a vcs section: %v", err)
+	}
+}

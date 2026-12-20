@@ -320,3 +320,38 @@ func TestUnitResumeSkipsTheRunnersServices(t *testing.T) {
 		}
 	}
 }
+
+// A version control provider's stage keeps its state local on the S3
+// store too, so Resume restores its state file and writes it no backend.
+func TestUnitResumeFromS3RestoresAVersionControlProvidersLocalState(t *testing.T) {
+	_, url := newS3Fake(t)
+	s := openS3(t, url, role)
+	f := newFixture(t, s)
+	vcs := stages.Stage{Cloud: "east", Role: capabilityprofile.RootVersionControlProvider, Root: fake.Root(fake.RootCluster)}
+	f.stages = []stages.Stage{vcs}
+	directory := t.TempDir()
+	d := &journal.Deployment{
+		Owner: owner, HostingEnvironment: "east", Terraform: "terraform", WorkflowRun: "local",
+		Parallelism: 1, CleanupSeconds: 600, ExpiresAt: time.Now().Add(time.Hour),
+	}
+	j, err := stages.Create(t.Context(), directory, d, f.stages, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The fixture cluster root prints no repository output: the apply
+	// fails once its state is kept, and the stage stays applying.
+	if _, err := f.engine(directory, j).Apply(t.Context(), vcs, variables(stages.Stage{Cloud: "east"})); err == nil {
+		t.Fatal("the apply of a root without a repository output passed")
+	}
+	resumed := t.TempDir()
+	if _, err := runstate.Resume(t.Context(), s, owner, resumed); err != nil {
+		t.Fatal(err)
+	}
+	dir := vcs.Directory(resumed)
+	if _, err := os.Stat(filepath.Join(dir, terraform.StateFile)); err != nil {
+		t.Errorf("the resumed stage holds no local state: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, runstate.BackendFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the resumed stage holds a backend file: %v", err)
+	}
+}

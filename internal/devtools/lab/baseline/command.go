@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -26,6 +27,12 @@ type Settings struct {
 	// Cover is the directory baseline merge lays the merged coverage out
 	// in for make cover.
 	Cover string `mapstructure:"cover"`
+	// IfRecorded makes baseline fetch report a commit without a record
+	// instead of failing.
+	IfRecorded bool `mapstructure:"if-recorded"`
+	// GitHubOutput is the file baseline fetch appends recorded=<true|false>
+	// to, a step's $GITHUB_OUTPUT.
+	GitHubOutput string `mapstructure:"github-output"`
 }
 
 // Repository is what the baseline commands read from the repository and
@@ -224,7 +231,9 @@ func newFetch(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 			"names the commit: the one whose maps it read. It takes an ancestor's baseline only\n" +
 			"where the landed record does, when that run recorded no coverage and the commit\n" +
 			"holds its first parent's: it exits " + fmt.Sprint(ExitNoBaseline) + " for a commit without a record, and 1\n" +
-			"on any other failure.",
+			"on any other failure." +
+			" With --if-recorded such a commit is a notice instead, and --github-output\n" +
+			"records whether a baseline was found as recorded=true or recorded=false.",
 		Example: "  infraweave-lab baseline fetch -o base \"$(jq -r .maps test-selection.json)\"",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -239,10 +248,28 @@ func newFetch(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 			if err != nil {
 				return err
 			}
-			return Fetch(cmd.Context(), repo.GH(root), args[0], s.Output)
+			err = Fetch(cmd.Context(), repo.GH(root), args[0], s.Output)
+			recorded := err == nil
+			if errors.Is(err, ErrNoBaseline) && s.IfRecorded {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "::notice::no coverage baseline is recorded for %s; the cloud coverage is not merged\n", args[0])
+				err = nil
+			}
+			if err != nil {
+				return err
+			}
+			return githubOutput(s.GitHubOutput, recorded)
 		},
 	}
 	outputFlag(fetch)
+	fetch.Flags().Bool("if-recorded", false, "Report a commit without a recorded baseline instead of failing.\n"+
+		"Values: true or false.\n"+
+		"Default: false: such a commit exits "+fmt.Sprint(ExitNoBaseline)+".\n"+
+		"When: in a job whose merge is skipped for a commit without a baseline; it prints a\n"+
+		"notice, writes nothing to --output and exits 0.")
+	fetch.Flags().String("github-output", "", "File to append recorded=true or recorded=false to.\n"+
+		"Values: a path; the step's $GITHUB_OUTPUT.\n"+
+		"Default: none: nothing is appended.\n"+
+		"When: with --if-recorded, so later steps run only when a baseline was found.")
 	return fetch
 }
 
@@ -270,4 +297,18 @@ func newPublish(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 	outputFlag(publish)
 	commitFlag(publish, "Main commit the landed pull request became")
 	return publish
+}
+
+// githubOutput appends recorded=<recorded> to file, a step's
+// $GITHUB_OUTPUT; an empty file appends nothing.
+func githubOutput(file string, recorded bool) error {
+	if file == "" {
+		return nil
+	}
+	f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // the step's own output file
+	if err != nil {
+		return fmt.Errorf("%w: --github-output: %w", ErrSettings, err)
+	}
+	_, err = fmt.Fprintf(f, "recorded=%t\n", recorded)
+	return errors.Join(err, f.Close())
 }

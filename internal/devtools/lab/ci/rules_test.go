@@ -8,6 +8,7 @@ import (
 	"testing/fstest"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 // Each test below breaks the valid fixture the way a workflow edit could
@@ -517,5 +518,44 @@ func TestUnitCheckPublishLandedNamesWhatTheWaitReads(t *testing.T) {
 		return f.Message == "the publish workflow is publish.yml; gocache wait reads the runs of selection-maps.yml"
 	}) {
 		t.Errorf("a publish workflow of another name passes: %v", found)
+	}
+}
+
+// A cover- artifact named for the hosting environment matrix,
+// cover-${{ matrix.hosting-environment }}-<name>, names a capability
+// profile when <name> is one of every hosting environment the matrix may
+// hold: its literal values, or every cloud hosting environment for a
+// matrix a job output decides.
+func TestUnitCheckCoverNamesTakesTheHostingEnvironmentMatrix(t *testing.T) {
+	c, err := capabilityprofile.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := defaultConfig(c)
+	upload := func(name string) string {
+		return "      - uses: actions/upload-artifact@v7\n        with:\n          name: cover-${{ matrix.hosting-environment }}-" + name + "\n          path: p\n"
+	}
+	wf, err := parse("cloud.yml", []byte("on: workflow_dispatch\njobs:\n"+
+		"  decided:\n    strategy:\n      matrix:\n        hosting-environment: ${{ fromJSON(needs.changed.outputs.platform) }}\n    runs-on: ubuntu-latest\n    steps:\n"+
+		upload("cross-cloud-workers")+upload("policy-workflows")+
+		"  literal:\n    strategy:\n      matrix:\n        hosting-environment: [aws, local-machine]\n    runs-on: ubuntu-latest\n    steps:\n"+
+		upload("cross-cloud-workers")+
+		"  clouds:\n    strategy:\n      matrix:\n        hosting-environment: [aws, gcp]\n    runs-on: ubuntu-latest\n    steps:\n"+
+		upload("deployed-server-journeys")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range coverNames(&Workflows{Files: []*Workflow{wf}}, &cfg) {
+		if f.File == "cloud.yml" {
+			got = append(got, f.Job+": "+f.Message)
+		}
+	}
+	want := []string{
+		"decided: cover-${{ matrix.hosting-environment }}-policy-workflows names no capability profile, cover-<hosting-environment>-<capability-profile>",
+		"literal: cover-${{ matrix.hosting-environment }}-cross-cloud-workers names no capability profile, cover-<hosting-environment>-<capability-profile>",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("findings = %q, want %q", got, want)
 	}
 }

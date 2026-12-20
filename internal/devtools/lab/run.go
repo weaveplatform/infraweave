@@ -194,7 +194,8 @@ func defaultTools() tools {
 }
 
 // registry holds every platform infraweave-lab provides, the managed
-// cloud platform reaching each cloud through providers.
+// cloud platform reaching each cloud through providers and each version
+// control provider of vcs-provider-integration attached to its deployment.
 func registry(c *Config, root string, providers *provider.Registry) *testinfrastructure.Registry {
 	var r testinfrastructure.Registry
 	r.Register(capabilityprofile.InfrastructureLocalTestcontainers, localtestcontainers.Provisioner{})
@@ -206,7 +207,9 @@ func registry(c *Config, root string, providers *provider.Registry) *testinfrast
 		capabilityprofile.InfrastructureHostedVCSProviders,
 		hostedvcsproviders.New(hostedvcsproviders.Settings{Services: c.Run.services(), Provider: c.Run.VersionControlProvider}, root, vcsProviders()),
 	)
-	r.Register(capabilityprofile.InfrastructureManagedCloudPlatform, managedcloudplatform.New(c.Run.cloud(), providers, root))
+	cloud := managedcloudplatform.New(c.Run.cloud(), providers, root)
+	cloud.VersionControlProviders = hostedvcsproviders.Cloud{Settings: hostedvcsproviders.Settings{Services: c.Run.services()}, Repository: root, Registry: vcsProviders()}
+	r.Register(capabilityprofile.InfrastructureManagedCloudPlatform, cloud)
 	r.Register(capabilityprofile.InfrastructureBootstrappedCloudResources, cloudresources.New())
 	return &r
 }
@@ -283,17 +286,25 @@ func newRun(t tools) *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return t.run(cmd) },
 	}
-	required := []string{flagHostingEnvironment, flagCapabilityProfile}
-	selectorFlags(cmd, required, flagHostingEnvironment, flagCapabilityProfile, flagParallelJobPartition)
+	selectorFlags(cmd, []string{flagHostingEnvironment}, flagHostingEnvironment, flagParallelJobPartition)
 	setting := func(name, usage string) {
 		_ = cmd.Flags().SetAnnotation(name, testselection.SettingKey, []string{"run." + name})
 		cmd.Flags().Lookup(name).Usage = usage
 	}
-	setting(flagCapabilityProfile, selectorUsage[flagCapabilityProfile]+
-		"Default: none; on a cloud hosting environment every capability profile its\n"+
-		"managed cloud platform lists runs on one deployment; elsewhere it is required.\n"+
-		"When: always on local-machine; on a cloud hosting environment, to run one\n"+
-		"capability profile alone on a deployment of its own.")
+	// A list bound to run.capability-profiles, the key preflight's selection
+	// binds too, since a cloud run takes several capability profiles on one
+	// deployment; run.capability-profile, the key the other commands bind,
+	// still names one from a --config file.
+	cmd.Flags().StringSlice(flagCapabilityProfile, nil, "")
+	_ = cmd.Flags().SetAnnotation(flagCapabilityProfile, testselection.SettingKey, []string{"run.capability-profiles"})
+	cmd.Flags().Lookup(flagCapabilityProfile).Usage = selectorUsage[flagCapabilityProfile] +
+		"On a cloud hosting environment, names its managed cloud platform lists,\n" +
+		"repeated or comma separated, run together on one deployment, and a dimension\n" +
+		"flag is refused beside more than one.\n" +
+		"Default: none; on a cloud hosting environment every capability profile its\n" +
+		"managed cloud platform lists runs on one deployment; elsewhere it is required.\n" +
+		"When: always on local-machine, naming one; on a cloud hosting environment, to run\n" +
+		"one capability profile alone on a deployment of its own, or several together."
 	cmd.Flags().StringSlice("worker-pool-cloud", nil, "")
 	setting("worker-pool-cloud", "Worker pool cloud dimension a cloud capability profile's run narrows to,\n"+
 		"the gherkin feature scenarios tagged @worker-pool-cloud:<value> for any value.\n"+
@@ -408,8 +419,9 @@ func newRun(t tools) *cobra.Command {
 		"or fips in --config sets it too.")
 	dockerServicesFlags(cmd)
 	cmd.Flags().String("version-control-provider", "", "")
-	setting("version-control-provider", "Version control provider a run on hosted-vcs-providers reaches; other infrastructures\n"+
-		"ignore it.\n"+
+	setting("version-control-provider", "Version control provider a run on hosted-vcs-providers reaches, or the one a cloud\n"+
+		"run of vcs-provider-integration narrows its version-control-provider dimension to;\n"+
+		"other infrastructures ignore it.\n"+
 		"Values: "+strings.Join(vcsProviders().Names(), ", ")+", as each\n"+
 		"provider's @version-control-provider: tag names it.\n"+
 		"Default: none; a run on hosted-vcs-providers fails without it.\n"+
@@ -432,11 +444,12 @@ func (t tools) run(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	if !slices.Contains([]string{dryRunText, dryRunJSON}, c.Run.Output) {
-		return fmt.Errorf("%w: --output %q is none of %s, %s", ErrRun, c.Run.Output, dryRunText, dryRunJSON)
+	if err := dryRunOutput(c.Run); err != nil {
+		return err
 	}
-	if c.Run.Output != dryRunText && !c.Run.DryRun {
-		return fmt.Errorf("%w: --output formats the dry run, so it needs --dry-run", ErrRun)
+	named, err := namedProfiles(cat, &c.Run)
+	if err != nil {
+		return err
 	}
 	s, whole, err := runSelection(cat, c.Run)
 	if err != nil {
@@ -455,6 +468,9 @@ func (t tools) run(cmd *cobra.Command) error {
 		Stress:               c.Run.Stress,
 		Environ:              t.environ(),
 		All:                  c.Run.All,
+		// Several named profiles make a whole run, which cloudSelection
+		// leaves narrowed to them.
+		CapabilityProfiles: several(named),
 	}
 	if o.Platform == "" {
 		o.Platform = s.ProvisionedTestInfrastructure
@@ -551,6 +567,75 @@ func runSelection(cat *capabilityprofile.Catalog, rs RunSettings) (capabilitypro
 	return d, false, err
 }
 
+// dryRunOutput refuses an --output that is no dry run format, or one
+// other than text without --dry-run, whose output it formats.
+func dryRunOutput(rs RunSettings) error {
+	if !slices.Contains([]string{dryRunText, dryRunJSON}, rs.Output) {
+		return fmt.Errorf("%w: --output %q is none of %s, %s", ErrRun, rs.Output, dryRunText, dryRunJSON)
+	}
+	if rs.Output != dryRunText && !rs.DryRun {
+		return fmt.Errorf("%w: --output formats the dry run, so it needs --dry-run", ErrRun)
+	}
+	return nil
+}
+
+// several is names when it holds more than one, and nil otherwise.
+func several(names []string) []string {
+	if len(names) > 1 {
+		return names
+	}
+	return nil
+}
+
+// namedProfiles are the capability profiles rs names: run's
+// --capability-profile list, or a --config file's run.capability-profile.
+// One is the run's capability profile, as rs.CapabilityProfile. Several
+// run together on one deployment of the hosting environment's managed
+// cloud platform, which must list each, so rs.CapabilityProfile stays
+// empty and the run is a whole run narrowed to them. A dimension flag
+// narrows one capability profile, so beside several it is refused, as are
+// several off a managed cloud platform.
+func namedProfiles(cat *capabilityprofile.Catalog, rs *RunSettings) ([]string, error) {
+	names := rs.CapabilityProfiles
+	if len(names) == 0 && rs.CapabilityProfile != "" {
+		names = []string{rs.CapabilityProfile}
+	}
+	if len(names) <= 1 {
+		if len(names) == 1 {
+			rs.CapabilityProfile = names[0]
+		}
+		return names, nil
+	}
+	list := strings.Join(names, ", ")
+	if !slices.Contains(capabilityprofile.HostingEnvironments, rs.HostingEnvironment) {
+		return nil, fmt.Errorf("%w: unknown hosting environment %q; it is one of %s",
+			ErrRun, rs.HostingEnvironment, strings.Join(capabilityprofile.HostingEnvironments, ", "))
+	}
+	env, err := cat.Environment(rs.HostingEnvironment)
+	if err != nil || env.ManagedCloudPlatform == nil {
+		return nil, fmt.Errorf("%w: %s has no managed cloud platform, so a run takes one capability profile; --capability-profile names %d: %s",
+			ErrRun, rs.HostingEnvironment, len(names), list)
+	}
+	dimensions := dimensionSelections(*rs)
+	if rs.VersionControlProvider != "" {
+		dimensions = append(dimensions, dimensionSelection{capabilityprofile.DimensionVersionControlProvider, []string{rs.VersionControlProvider}})
+	}
+	for _, d := range dimensions {
+		if len(d.values) > 0 {
+			return nil, fmt.Errorf("%w: --%s narrows one capability profile's run, and --capability-profile names %d: %s", ErrRun, d.dimension, len(names), list)
+		}
+	}
+	listed := env.ManagedCloudPlatform.CapabilityProfiles
+	for _, name := range names {
+		if !slices.Contains(listed, name) {
+			return nil, fmt.Errorf("%w: %s's managed cloud platform lists no capability profile %s; it lists %s",
+				ErrRun, rs.HostingEnvironment, name, strings.Join(listed, ", "))
+		}
+	}
+	rs.CapabilityProfile = ""
+	return slices.Clone(names), nil
+}
+
 // dimensionSelections are rs's dimension selections by dimension, each
 // dimension's flag named after it, in the order the flags are checked.
 func dimensionSelections(rs RunSettings) []dimensionSelection {
@@ -567,7 +652,7 @@ type dimensionSelection struct {
 }
 
 // cloudSelection hands a run on managed-cloud-platform its selection and
-// dimensions, and refuses what such a run does not read: --features,
+// dimensions, --version-control-provider among them, and refuses what such a run does not read: --features,
 // since a cloud run's coverage is collected from the deployment, a
 // dimension without --capability-profile, and a value the capability
 // profile does not declare for its dimension, or for worker-pool-cloud on
@@ -582,6 +667,12 @@ func cloudSelection(o *acceptancerun.Options, rs RunSettings, whole bool) string
 				selections[0].dimension, capabilityprofile.InfrastructureManagedCloudPlatform, o.Platform)
 		}
 		return ""
+	}
+	// On a cloud run --version-control-provider narrows
+	// vcs-provider-integration's dimension; on hosted-vcs-providers it names
+	// the one provider the run reaches.
+	if rs.VersionControlProvider != "" {
+		selections = append(selections, dimensionSelection{capabilityprofile.DimensionVersionControlProvider, []string{rs.VersionControlProvider}})
 	}
 	if len(rs.Features) > 0 {
 		return "--features is refused on a cloud hosting environment: a cloud run's coverage is collected from the deployment, " +

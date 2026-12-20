@@ -156,13 +156,14 @@ func TestAccDeliveryListingAndGeneration(t *testing.T) {
 	if err := w.svc.Processed(t.Context(), j); err != nil {
 		t.Fatal(err)
 	}
-	// The old dead job is still retained. Only generation1 contributes state.
+	// The old dead job is still retained. Only generation 1 contributes
+	// state, and its processing finished with nothing left to run.
 	page, err = w.svc.List(t.Context(), w.f.acct, w.id, search.Input{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, edge := range page.Edges {
-		if edge.Node.ID == first.ID && edge.Node.State != intake.Dispatched {
+		if edge.Node.ID == first.ID && edge.Node.State != intake.Settled {
 			t.Fatal("old dead generation poisoned replay", edge.Node)
 		}
 	}

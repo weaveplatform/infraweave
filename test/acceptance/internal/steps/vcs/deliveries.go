@@ -33,7 +33,7 @@ func (s *deliverySteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^delivery "(\w+)" of integration "(\w+)" is kept as "(\w+)"$`, s.keep)
 	harness.ProcessOnly(sc, `^delivery "(\w+)" exhausts processing before creating runs$`, s.failed)
 	sc.Step(`^token "(\w+)" lists integration "(\w+)" deliveries with page size (\d+) after "([^"]*)" through ([AB])$`, s.list)
-	sc.Step(`^the delivery page contains only "(\w+)" in state "(RECEIVED|DISPATCHED|FAILED|EXPIRED)" and keeps cursor "(\w+)"$`, s.page)
+	sc.Step(`^the delivery page contains only "(\w+)" in state "(RECEIVED|DISPATCHED|SETTLED|FAILED|EXPIRED)" and keeps cursor "(\w+)"$`, s.page)
 	sc.Step(`^token "(\w+)" replays delivery "(\w+)" of integration "(\w+)" with key "([^"]*)" through ([AB])$`, s.replay)
 	sc.Step(`^the delivery replay answer is cached$`, func() error {
 		if s.w.Last().Header.Get("Idempotency-Replayed") != "true" {

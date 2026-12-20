@@ -196,6 +196,43 @@ type Bridged interface {
 	Container(h Host) string
 }
 
+// Attachable is a provider that a run attached to a cloud deployment
+// reaches in another form than a run on the local machine does: a
+// container on the runner there, which the deployment cannot reach, and a
+// hosted service here.
+type Attachable interface {
+	// Attached is the provider as a run attached to a cloud deployment
+	// reaches it.
+	Attached() Provider
+}
+
+// attachedForm is pv as a run attached to a cloud deployment reaches it:
+// its attached form, or pv itself for a provider with one form.
+func attachedForm(pv Provider) Provider {
+	if a, ok := pv.(Attachable); ok {
+		return a.Attached()
+	}
+	return pv
+}
+
+// validateAttached refuses an attached form that is another provider, by
+// its name, or that runs as a container on the runner after all.
+func validateAttached(pv Provider) error {
+	a, ok := pv.(Attachable)
+	if !ok {
+		return nil
+	}
+	name, form := pv.Spec().Name, a.Attached()
+	s := form.Spec()
+	if err := s.Validate(); err != nil {
+		return err
+	}
+	if _, bridged := form.(Bridged); bridged || s.Delivery == Bridge || s.Name != name {
+		return fmt.Errorf("%w %s: its attached form is %s delivering over the %s, not %s reached without a container", ErrProvider, name, s.Name, s.Delivery, name)
+	}
+	return nil
+}
+
 // The errors a provider's run fails, or is skipped, with.
 var (
 	// ErrPrerequisite is returned, naming every one, for a required
@@ -292,6 +329,9 @@ func NewRegistry(providers ...Provider) (*Registry, error) {
 		}
 		if _, ok := p.(Bridged); ok != (s.Delivery == Bridge) {
 			return nil, fmt.Errorf("%w %s: a provider delivers over the Docker bridge exactly when it names its container", ErrProvider, s.Name)
+		}
+		if err := validateAttached(p); err != nil {
+			return nil, err
 		}
 		for _, key := range []string{"name " + s.Name, "adapter " + s.Adapter, "test " + s.Test} {
 			if other, ok := seen[key]; ok {

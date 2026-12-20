@@ -15,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/github"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
@@ -218,6 +219,7 @@ type environmentControls struct {
 	cert      loopbackCertificate
 	tunnel    *loopbackTunnel
 	github    *gitHubStandIn
+	gitlab    *loopbackServer
 	apis      map[string]*loopbackServer
 	onboarder *controlsOnboarder
 	getenv    func(string) string
@@ -262,6 +264,9 @@ func (e *environmentControls) run(ctx context.Context, cat *capabilityprofile.Ca
 	}
 	if e.github != nil {
 		e.github.server.close()
+	}
+	if e.gitlab != nil {
+		e.gitlab.close()
 	}
 	for _, api := range e.apis {
 		api.close()
@@ -317,7 +322,11 @@ const (
 	controlsOrganization = "infraweave-lab-controls"
 	controlsAppID        = "1"
 	controlsParkedURL    = "https://parked.zone.example.test/hooks/github"
-	controlsZone         = "zone.example.test"
+	// controlsGitLabGroup and controlsGitLabToken are the gitlab.com group
+	// and token the gitlab-token prerequisite reads from the GitLab stand-in.
+	controlsGitLabGroup = "infraweave-lab-controls"
+	controlsGitLabToken = "controls-gitlab-token" //nolint:gosec // the stand-in's own value
+	controlsZone        = "zone.example.test"
 	// controlsServerImage is the server image the fixture hosting root
 	// records; nothing pulls it.
 	controlsServerImage = "ghcr.io/weaveplatform/infraweave-server@sha256:" +
@@ -375,6 +384,9 @@ func (e *environmentControls) setUp(ctx context.Context, cat *capabilityprofile.
 	if e.github, err = newGitHubStandIn(ctx, controlsParkedURL, e.fakes.Clouds[e.name]); err != nil {
 		return err
 	}
+	if e.gitlab, err = serveLoopback(ctx, gitLabStandIn(controlsGitLabGroup, controlsGitLabToken), nil); err != nil {
+		return err
+	}
 	key, err := appKey()
 	if err != nil {
 		return err
@@ -387,6 +399,7 @@ func (e *environmentControls) setUp(ctx context.Context, cat *capabilityprofile.
 		github.EnvOrganization: controlsOrganization, github.EnvAdminToken: "controls-admin-token",
 		githubapp.EnvAppID: controlsAppID, githubapp.EnvAppKey: string(key),
 		githubapp.EnvReady: derived.Readiness, githubapp.EnvParkedURL: controlsParkedURL,
+		EnvGitLabGroup: controlsGitLabGroup, EnvGitLabToken: controlsGitLabToken,
 	}
 	e.getenv = func(name string) string { return vars[name] }
 	e.onboarder = &controlsOnboarder{}
@@ -573,10 +586,12 @@ func (e *environmentControls) platform(cloudInputs []string) *Platform {
 			return githubapp.NewAppHooksAt(appID, privateKey, e.github.server.URL+"/") //nolint:wrapcheck // the prerequisite names the client
 		}},
 		capabilityprofile.PrerequisiteServerCloudTrust:      ServerCloudTrust{},
+		capabilityprofile.PrerequisiteGitLabToken:           GitLabToken{API: e.gitlab.URL},
 		capabilityprofile.PrerequisiteLauncherCloudIdentity: LauncherCloudIdentity{},
 	}
 	p.Onboarder = e.onboarder
 	p.Kube = &kubeStandIn{}
+	p.VersionControlProviders = vcsStandIn{}
 	p.Externals = []External{githubRepository{getenv: e.getenv, client: e.cert.client(), api: e.github.server.URL}}
 	p.AppHooks = func(appID string, privateKey []byte) (githubapp.AppHooks, error) {
 		return githubapp.NewAppHooksAt(appID, privateKey, e.github.server.URL+"/") //nolint:wrapcheck // the teardown names the client
@@ -898,4 +913,21 @@ func (p *Platform) removeRunner(ctx context.Context, r testinfrastructure.Run) e
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+// vcsStandIn admits every version control provider and runs each against
+// nothing: the controls prove the deployment the providers run against,
+// and hostedvcsproviders' tests prove the providers' runs.
+type vcsStandIn struct{}
+
+func (vcsStandIn) Admit(string, string, func(string) string) error { return nil }
+
+func (vcsStandIn) Environment(string, func(string) string) (map[string]string, error) {
+	return map[string]string{}, nil
+}
+
+func (vcsStandIn) Secrets(string, func(string) string) []string { return nil }
+
+func (vcsStandIn) Run(context.Context, acceptancerun.Lab, acceptancerun.Options, string, *deployment.Manifest, hostedvcsproviders.Stage) (journal.Result, error) {
+	return journal.Result{Passed: true}, nil
 }

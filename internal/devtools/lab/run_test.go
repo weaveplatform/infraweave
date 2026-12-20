@@ -925,6 +925,15 @@ func TestUnitAnUndeclaredDimensionValueIsRefusedBeforeProvisioning(t *testing.T)
 				"aws/cross-cloud-workers declares none",
 		},
 		{
+			[]string{"--capability-profile", "vcs-provider-integration", "--version-control-provider", "bitbucket-data-center"},
+			`--version-control-provider "bitbucket-data-center" is no version-control-provider value of aws/vcs-provider-integration; ` +
+				"it declares github, gitlab, bitbucket-cloud, azure-devops",
+		},
+		{
+			[]string{"--version-control-provider", "github"},
+			"--version-control-provider narrows one capability profile's run; name it with --capability-profile",
+		},
+		{
 			[]string{"--credential-issuing-path", "server-assumed-cloud-role"},
 			"--credential-issuing-path narrows one capability profile's run; name it with --capability-profile",
 		},
@@ -941,5 +950,88 @@ func TestUnitAnUndeclaredDimensionValueIsRefusedBeforeProvisioning(t *testing.T)
 		"--run-deploys-into-cloud", "aws")
 	if code != 1 || !strings.Contains(errOut, "--run-deploys-into-cloud is a dimension of a run on managed-cloud-platform") {
 		t.Errorf("a dimension on local-machine: %d %s", code, errOut)
+	}
+}
+
+// run on a cloud hosting environment takes several capability profiles of
+// its managed cloud platform, repeated or comma separated, on one
+// deployment. A dimension flag narrows one capability profile, so beside
+// several it is refused before anything is provisioned, as are a name the
+// managed cloud platform does not list and several names off it.
+func TestUnitACloudRunTakesSeveralCapabilityProfilesOnOneDeployment(t *testing.T) {
+	w, _, code := cloudRun(t, "--capability-profile", "vcs-provider-integration,cross-cloud-workers")
+	if code != 1 || len(w.options) != 1 {
+		t.Fatalf("run of two capability profiles: %d, %d runs", code, len(w.options))
+	}
+	if o := w.options[0]; o.Suite.Name != "" || o.Suite.HostingEnvironment != "aws" || o.Dimensions != nil ||
+		!slices.Equal(o.CapabilityProfiles, []string{"vcs-provider-integration", "cross-cloud-workers"}) ||
+		o.Platform != capabilityprofile.InfrastructureManagedCloudPlatform {
+		t.Errorf("the run of two capability profiles had %+v", o)
+	}
+	w, _, _ = cloudRun(t, "--capability-profile", "cross-cloud-workers", "--capability-profile", "deployed-server-journeys")
+	if len(w.options) != 1 || !slices.Equal(w.options[0].CapabilityProfiles, []string{"cross-cloud-workers", "deployed-server-journeys"}) {
+		t.Errorf("a repeated --capability-profile ran %+v", w.options)
+	}
+	out, errOut, code := func() (string, string, int) {
+		tl, _ := labTools(t, repository(t))
+		return runWith(t, tl, "run", "--hosting-environment", "aws", "--capability-profile", "vcs-provider-integration,cross-cloud-workers",
+			"--dry-run", "--output", "json")
+	}()
+	var dry DryRun
+	if code != 0 || json.Unmarshal([]byte(out), &dry) != nil || !slices.Equal(dry.CapabilityProfiles, []string{"aws/cross-cloud-workers", "aws/vcs-provider-integration"}) {
+		t.Errorf("the dry run of two capability profiles: %d %s %s", code, out, errOut)
+	}
+	several := "cross-cloud-workers,vcs-provider-integration"
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{
+			[]string{"--capability-profile", several, "--worker-pool-cloud", "gcp"},
+			"--worker-pool-cloud narrows one capability profile's run, and --capability-profile names 2: cross-cloud-workers, vcs-provider-integration",
+		},
+		{
+			[]string{"--capability-profile", several, "--version-control-provider", "github"},
+			"--version-control-provider narrows one capability profile's run, and --capability-profile names 2",
+		},
+		{
+			[]string{"--capability-profile", several, "--credential-issuing-path", "server-assumed-cloud-role"},
+			"--credential-issuing-path narrows one capability profile's run, and --capability-profile names 2",
+		},
+		{
+			[]string{"--capability-profile", several, "--run-deploys-into-cloud", "aws"},
+			"--run-deploys-into-cloud narrows one capability profile's run, and --capability-profile names 2",
+		},
+		{
+			[]string{"--capability-profile", "cross-cloud-workers,no-such-profile"},
+			"aws's managed cloud platform lists no capability profile no-such-profile; it lists ",
+		},
+		{
+			[]string{"--capability-profile", "cross-cloud-workers,object-storage-drivers"},
+			"aws's managed cloud platform lists no capability profile object-storage-drivers",
+		},
+	} {
+		w, errOut, code := cloudRun(t, tc.args...)
+		if code != 1 || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%v: %d %s; want %q", tc.args, code, errOut, tc.want)
+		}
+		if len(w.options) != 0 {
+			t.Errorf("%v: a refused run reached RunSuite: %+v", tc.args, w.options)
+		}
+	}
+	if _, errOut, code := run(t, "run", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows,scim-protocol-compliance"); code != 1 ||
+		!strings.Contains(errOut, "local-machine has no managed cloud platform, so a run takes one capability profile; --capability-profile names 2") {
+		t.Errorf("several capability profiles on local-machine: %d %s", code, errOut)
+	}
+	if _, errOut, code := run(
+		t,
+		"run",
+		"--hosting-environment",
+		"mars",
+		"--capability-profile",
+		"a,b",
+	); code != 1 ||
+		!strings.Contains(errOut, `unknown hosting environment "mars"`) {
+		t.Errorf("several capability profiles on an unknown hosting environment: %d %s", code, errOut)
 	}
 }

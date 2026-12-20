@@ -63,7 +63,8 @@
 // of the cloud roots, applied by real Terraform into a fake cloud
 // directory per worker pool cloud; a directory run-state store; the real
 // runner services root with Dex behind a loopback tunnel; and onboarding,
-// kubectl, each cluster's API and the GitHub API as loopback stand-ins.
+// kubectl, each cluster's API, the GitHub API and gitlab.com's group API as
+// loopback stand-ins.
 // It requires, in order, a passing preflight that a leased App fails
 // before anything is provisioned, an Up and Attach whose manifest
 // verifies, a foreign journal refused before anything is destroyed, a
@@ -200,6 +201,21 @@
 // scenarios' After hooks delete the integrations, the product deletes
 // their principals, and the reaper's principal sweep removes those of a
 // run that died first, so teardown destroys none.
+//
+// VCSProfile runs no Go test of its own: each version control provider
+// the run reaches, every one its file's version-control-provider
+// dimension declares or the ones Settings.VersionControlProviders narrows
+// to, runs in turn through VersionControlProviders, one phase of the
+// profile's result named for the provider, every one even after another
+// failed. Each provider's root is a stage of the run journalled under the
+// provider's name, applied and destroyed through the run's engine with the
+// provider's environment; the provider's own cleanup destroys it before the
+// next provider starts, and a teardown destroys whatever one left before
+// the workers and the hosting deployment. Its state stays on the local
+// backend on every store, which keeps a copy, since the gherkin feature
+// scenarios apply the root again from its data directory. Preflight
+// refuses a provider the run reaches without its root, one that runs as a
+// container on the runner and one lacking a variable, naming each.
 //
 // Verify checks a finished run in its directory without changing it, in
 // order: acceptance.json is the journal's, each cloud's provider reports
@@ -354,7 +370,8 @@
 // deployed target, profiles.json listing them, and
 // the run's result.json with one phase per capability profile; for the
 // FederationProfile, combinations.json and audit.json in its directory,
-// beside the admissions.json its steps write; and whatever Up and Down
+// beside the admissions.json its steps write; for VCSProfile, a directory for
+// each provider below its own, with the provider's records; and whatever Up and Down
 // write. A coverage run adds, below each capability
 // profile's coverage/, server/<host>/ and workers-<cloud>/<pod>/, and
 // beside profiles/ one cover-<hosting-environment>-<capability-profile>/
@@ -391,7 +408,8 @@
 // checks, hostedvcsproviders/github for the lease comparison, and
 // test/lab/githubapp and test/lab/capabilityprofile for the App and the
 // environment; test/lab/deployment for the manifest; runstate for the
-// run-state store and hostedvcsproviders for the repository readback;
+// run-state store and hostedvcsproviders for the repository readback and
+// the Stage a version control provider's root is;
 // test/deps for Dex's image and Terraform's pins; provider/fake for the
 // controls' clouds and its coverage fixture, and chi for their stand-in
 // servers; internal/devtools/coverflush for the archives a worker

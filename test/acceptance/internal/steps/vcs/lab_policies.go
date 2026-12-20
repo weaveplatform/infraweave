@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -19,8 +20,7 @@ import (
 )
 
 func (s *liveLabSteps) registerPolicies(sc *godog.ScenarioContext) {
-	// Only the database serves which policy owns each of the run's flags.
-	harness.ProcessOnly(sc, `^the live run "(\w+)" retains these policy owners and receipts:$`, s.policyEvidence)
+	sc.Step(`^the live run "(\w+)" retains these policy owners and receipts:$`, s.policyEvidence)
 	sc.Step(`^the live stack "((?:\{prefix\})?[a-z0-9-]+)" has its tracked commit kept as "(\w+)"$`, s.keepTracked)
 	sc.Step(`^the live lab pushes an edit and revert with equal endpoint trees$`, s.rangePush)
 }
@@ -61,6 +61,11 @@ func (s *liveLabSteps) keepTracked(ctx context.Context, stack, name string) erro
 	})
 }
 
+// policyEvidence holds the run's policy receipts, from GET /runs/{id}, to
+// the table: each row's policy has one receipt of its name, type, engine
+// and outcome, naming the policy, the only policy whose receipts raised the row's flag, and
+// the run's flags are exactly the table's. On the process target the
+// database's flag owners are held to the table too.
 func (s *liveLabSteps) policyEvidence(ctx context.Context, name string, table *godog.Table) error {
 	r, err := s.w.Do(ctx, "B", "h", http.MethodGet, "/api/v1/runs/"+s.w.IDs[name], nil)
 	if err != nil {
@@ -77,8 +82,11 @@ func (s *liveLabSteps) policyEvidence(ctx context.Context, name string, table *g
 		}
 		key, policyName, kind := row.Cells[0].Value, row.Cells[1].Value, row.Cells[2].Value
 		engine, outcome, flag := row.Cells[3].Value, row.Cells[4].Value, row.Cells[5].Value
-		found := false
+		found, owners := false, map[string]bool{}
 		for _, receipt := range run.PolicyReceipts {
+			if slices.Contains(receipt.Flags, flag) {
+				owners[receipt.PolicyName] = true
+			}
 			if receipt.PolicyName != policyName {
 				continue
 			}
@@ -86,33 +94,60 @@ func (s *liveLabSteps) policyEvidence(ctx context.Context, name string, table *g
 				receipt.PolicyVersion == nil || *receipt.PolicyVersion < 1 || receipt.PolicyDeleted || !slices.Contains(receipt.Flags, flag) {
 				return fmt.Errorf("%w: live policy lost its committed language, decision or flag", harness.ErrStep)
 			}
+			if receipt.PolicySlug == nil || *receipt.PolicySlug != s.w.IDs[key] {
+				return fmt.Errorf("%w: the %s receipt names another policy than %s", harness.ErrStep, kind, key)
+			}
 			found = true
 		}
 		if !found {
 			return fmt.Errorf("%w: live workflow has no committed %s receipt", harness.ErrStep, kind)
 		}
-		var owners int
-		if err := s.w.Row(ctx, `SELECT count(*) FROM run_flags WHERE account_id=$1 AND run_id=$2 AND policy_id=$3 AND flag=$4`,
-			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(run.Id), harness.UUIDOf(s.w.IDs[key]), flag}, &owners); err != nil {
-			return err
+		if len(owners) != 1 {
+			return fmt.Errorf("%w: the policies %v raised the live policy flag %s", harness.ErrStep, slices.Sorted(maps.Keys(owners)), flag)
 		}
-		if owners != 1 {
-			return fmt.Errorf("%w: live policy flag has no unique stored owner", harness.ErrStep)
+		if !s.w.Deployed() {
+			if err := s.flagOwner(ctx, run.Id, s.w.IDs[key], flag); err != nil {
+				return err
+			}
 		}
 		flags = append(flags, flag)
 	}
 	slices.Sort(flags)
 	flags = slices.Compact(flags)
-	var owners int
-	if err := s.w.Row(ctx, `SELECT count(*) FROM run_flags WHERE account_id=$1 AND run_id=$2`,
-		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(run.Id)}, &owners); err != nil {
-		return err
+	var raised []string
+	for _, receipt := range run.PolicyReceipts {
+		raised = append(raised, receipt.Flags...)
 	}
-	if owners != len(table.Rows)-1 {
-		return fmt.Errorf("%w: live run acquired an unexpected policy flag owner", harness.ErrStep)
+	slices.Sort(raised)
+	if !slices.Equal(slices.Compact(raised), flags) {
+		return fmt.Errorf("%w: the live run's receipts raised the flags %v, not %v", harness.ErrStep, raised, flags)
+	}
+	if !s.w.Deployed() {
+		var owners int
+		if err := s.w.Row(ctx, `SELECT count(*) FROM run_flags WHERE account_id=$1 AND run_id=$2`,
+			[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(run.Id)}, &owners); err != nil {
+			return err
+		}
+		if owners != len(table.Rows)-1 {
+			return fmt.Errorf("%w: live run acquired an unexpected policy flag owner", harness.ErrStep)
+		}
 	}
 	if !slices.Equal(*run.Flags, flags) {
 		return fmt.Errorf("%w: live run did not preserve exactly its policy flags", harness.ErrStep)
 	}
 	return (&pushSteps{w: s.w}).planningEvidence(ctx, name, "B")
+}
+
+// flagOwner holds the database to one stored owner, policy, of the run's
+// flag.
+func (s *liveLabSteps) flagOwner(ctx context.Context, run, policy, flag string) error {
+	var owners int
+	if err := s.w.Row(ctx, `SELECT count(*) FROM run_flags WHERE account_id=$1 AND run_id=$2 AND policy_id=$3 AND flag=$4`,
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(run), harness.UUIDOf(policy), flag}, &owners); err != nil {
+		return err
+	}
+	if owners != 1 {
+		return fmt.Errorf("%w: live policy flag has no unique stored owner", harness.ErrStep)
+	}
+	return nil
 }

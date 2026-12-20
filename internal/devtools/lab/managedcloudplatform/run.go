@@ -107,6 +107,7 @@ func (p *Platform) RunSuite(ctx context.Context, l acceptancerun.Lab, o acceptan
 	p.Settings.CapabilityProfiles = selection
 	p.Settings.FIPS = o.FIPS
 	p.Settings.RunDeploysIntoClouds = o.Dimensions[capabilityprofile.DimensionRunDeploysIntoCloud]
+	p.Settings.VersionControlProviders = o.Dimensions[capabilityprofile.DimensionVersionControlProvider]
 	err = w.run(ctx)
 	err = errors.Join(err, w.write(err == nil))
 	if err == nil && !result.Passed {
@@ -309,7 +310,11 @@ func (w *wholeRun) profile(ctx context.Context, j journal.Deployment, d capabili
 		}
 		since := w.p.now()
 		pctx, cancel := context.WithTimeout(ctx, lastStart.Sub(w.p.now()))
-		err = w.l.Profile(pctx, o, &res)
+		if d.Name == VCSProfile {
+			err = w.versionControlProviders(pctx, o, &res)
+		} else {
+			err = w.l.Profile(pctx, o, &res)
+		}
 		cancel()
 		if federation {
 			notes, ferr := w.federationEvidence(ctx, j, d, directory, since)

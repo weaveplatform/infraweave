@@ -343,6 +343,11 @@ func Decode(data []byte) (*Manifest, error) {
 			return nil, err
 		}
 	}
+	if _, present := keys[sectionVCS]; present && slices.Contains(optional, sectionVCS) {
+		if err := d.validateVCS(s.Target); err != nil {
+			return nil, err
+		}
+	}
 	if err := d.validateFederation(keys); err != nil {
 		return nil, err
 	}
