@@ -711,14 +711,28 @@ func selectionGated(w *Workflows, cfg *config) []Finding {
 
 // downloadsFrom reports whether j downloads an artifact dep uploads.
 func downloadsFrom(j, dep *Job) bool {
+	var patterns []string
 	for _, d := range j.Downloads() {
-		pattern := cmp.Or(d.With["pattern"], d.With["name"])
+		patterns = append(patterns, cmp.Or(d.With["pattern"], d.With["name"]))
+	}
+	for _, s := range j.Steps {
+		if strings.Contains(s.Run, "gh run download") {
+			for _, m := range runDownloadPrefix.FindAllStringSubmatch(s.Run, -1) {
+				patterns = append(patterns, m[1]+"*")
+			}
+		}
+	}
+	for _, pattern := range patterns {
 		if slices.ContainsFunc(dep.Uploads(), func(u Step) bool { return matches(pattern, u.With["name"]) }) {
 			return true
 		}
 	}
 	return false
 }
+
+// runDownloadPrefix is the artifact name prefix a step that fetches a run's
+// artifacts one by one with gh run download selects them by.
+var runDownloadPrefix = regexp.MustCompile(`startswith\("([^"]+)"\)`)
 
 var (
 	// testCommand is a step that runs tests.
@@ -1402,8 +1416,10 @@ func recordsCollected(w *Workflows, cfg *config) []Finding {
 // each reads- artifact's name for the recording job whose reads it keeps,
 // and a job that covers code without recording its reads would leave the
 // files its tests open out of the read map, so a change to one of them
-// would select nothing. The maps job downloads each artifact into a
-// directory of its own, never merged with another job's.
+// would select nothing. The maps job downloads each artifact by name into a
+// directory of its own: download-artifact with a pattern merges them when
+// asked to, and extracts a lone match with no directory at all, so either
+// loses the recording job.
 func readsCollected(w *Workflows, _ *config) []Finding {
 	var fs findings
 	g, _ := gate(w, &fs)
@@ -1428,8 +1444,10 @@ func readsCollected(w *Workflows, _ *config) []Finding {
 		}
 	}
 	for _, d := range m.Downloads() {
-		if strings.HasPrefix(d.With["pattern"], readmap.ArtifactPrefix) && d.With["merge-multiple"] != "" && d.With["merge-multiple"] != "false" {
-			fs.add(g.File, m.ID, "maps merges the %s artifacts into one directory, where their recording jobs cannot be told apart", d.With["pattern"])
+		if strings.HasPrefix(d.With["pattern"], readmap.ArtifactPrefix) {
+			fs.add(g.File, m.ID,
+				"maps downloads the %s artifacts by pattern, which merges them or extracts a lone one without its directory, so their recording jobs cannot be told apart",
+				d.With["pattern"])
 		}
 	}
 	return fs

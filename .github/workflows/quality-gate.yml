@@ -1629,12 +1629,21 @@ jobs:
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
       # Each artifact downloads into a directory of its name, which maps
-      # reads takes for the recording job whose reads it keeps apart.
+      # reads takes for the recording job whose reads it keeps apart. They
+      # are fetched one by one by name: download-artifact with a pattern
+      # extracts a lone match with no directory, so a run in which a single
+      # job recorded reads would lose that job's name.
       - name: Download the recorded reads
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: reads-*
-          path: ${{ runner.temp }}/reads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/reads"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | .name | select(startswith("reads-"))' |
+          while read -r name; do
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/reads/$name"
+          done
 
       - name: Download the test selection
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
