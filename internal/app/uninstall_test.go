@@ -317,3 +317,42 @@ func TestUnitUninstallStopsAtAListingTheAPIRefuses(t *testing.T) {
 		t.Error("an uninstall without server.public_url ran")
 	}
 }
+
+func TestUnitUninstallUnderThePlatformIdentitySkipsTheEntraSweepAndNamesIt(t *testing.T) {
+	m := newOperatorModel()
+	r := chi.NewRouter()
+	r.Post(sdk.ExchangePath, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jwt":"operator-token","validUntil":4102444800}`))
+	})
+	r.Mount("/operator/v1", m.handler())
+	srv := httptest.NewServer(r)
+	t.Cleanup(srv.Close)
+	var c config.Config
+	c.Server.PublicURL = srv.URL
+	// No Graph answers here: a sweep that signed in would fail the run.
+	c.Cloud.Azure.TenantID = "00000000-0000-0000-0000-000000000001"
+	c.Cloud.Azure.ClientID = "00000000-0000-0000-0000-000000000002"
+	c.Cloud.Azure.GraphEndpoint = "http://127.0.0.1:1"
+	c.Cloud.Azure.Identity = "platform"
+	var out strings.Builder
+	if err := Uninstall(t.Context(), c, OperatorKey{ID: "01OPERATORKEY", Secret: "operator-secret"}, &out, true); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	var skipped []string
+	for _, l := range lines {
+		if strings.HasPrefix(l, "skipped ") {
+			skipped = append(skipped, l)
+		}
+	}
+	if len(skipped) != 1 || !strings.Contains(skipped[0], "Entra") ||
+		!strings.Contains(skipped[0], "inside the cluster under the platform identity") {
+		t.Errorf("named the skipped check as %q:\n%s", skipped, out.String())
+	}
+	for _, line := range []string{"deleted acme organization 01ORGACME Acme", "deleted globex organization 01ORGGLOBEX Globex", uninstallNotes[0]} {
+		if !slices.Contains(lines, line) {
+			t.Errorf("wrote no %q:\n%s", line, out.String())
+		}
+	}
+}

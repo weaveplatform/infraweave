@@ -34,6 +34,12 @@ var uninstallNotes = []string{
 	"Each customer tenant keeps its service principal of an integration application until that tenant's administrator removes it.",
 }
 
+// entraSweepSkipped is the line an uninstall under cloud.azure.identity
+// platform writes instead of sweeping Entra ID: outside the cluster it
+// holds no platform assertion to sign in with.
+const entraSweepSkipped = "skipped the sweep of Entra applications the operator application owns: " +
+	"cloud.azure.identity platform signs in only inside the cluster under the platform identity, so the sweep must run there"
+
 // Uninstall is infraweave uninstall: it signs in to the operator API at
 // server.public_url with key and, organization by organization, lists
 // what the installation holds there. Without del it writes one line per
@@ -44,7 +50,9 @@ var uninstallNotes = []string{
 // organization, reading it back as a 404; a deletion refused is written,
 // the organization kept and the next one taken. Once every organization
 // is gone it deletes the cloud principals cloud's settings still find,
-// which only a call that failed half-way leaves, and writes the closing
+// which only a call that failed half-way leaves, except under
+// cloud.azure.identity platform, whose Entra sweep it names as skipped
+// since only the cluster holds the platform identity, and writes the closing
 // notes. Anything left fails with ErrRemains. Nothing written holds a
 // token or a secret.
 //
@@ -57,11 +65,16 @@ func Uninstall(ctx context.Context, c config.Config, key OperatorKey, out io.Wri
 	if err != nil {
 		return err //nolint:wrapcheck // names itself
 	}
-	principals, err := cloudassembly.Principals(cloudassembly.PrincipalsDeps{Settings: c.Cloud})
+	settings, skipped := c.Cloud, []string(nil)
+	if settings.AzureSignsInAsPlatform() {
+		settings.Azure = cloudassembly.Settings{}.Azure
+		skipped = append(skipped, entraSweepSkipped)
+	}
+	principals, err := cloudassembly.Principals(cloudassembly.PrincipalsDeps{Settings: settings})
 	if err != nil {
 		return err //nolint:wrapcheck // names the setting
 	}
-	return uninstall(ctx, client.Operator, principals, out, del)
+	return uninstall(ctx, client.Operator, principals, out, del, skipped...)
 }
 
 // uninstaller is one run of Uninstall over the operator API's client op
@@ -71,12 +84,22 @@ type uninstaller struct {
 	principals cloudapi.Principals
 	out        io.Writer
 	del        bool
+	// skipped are the sweeps this process cannot run, each written in
+	// place of its sweep.
+	skipped []string
 	// kept names what a refused deletion left, for ErrRemains.
 	kept []string
 }
 
-func uninstall(ctx context.Context, op *operator.ClientWithResponses, principals cloudapi.Principals, out io.Writer, del bool) error {
-	u := &uninstaller{op: op, principals: principals, out: out, del: del}
+func uninstall(
+	ctx context.Context,
+	op *operator.ClientWithResponses,
+	principals cloudapi.Principals,
+	out io.Writer,
+	del bool,
+	skipped ...string,
+) error {
+	u := &uninstaller{op: op, principals: principals, out: out, del: del, skipped: skipped}
 	orgs, err := u.organizations(ctx)
 	if err != nil {
 		return err
@@ -291,6 +314,9 @@ func deleteThenGone(del, read func() (reply, error)) string {
 // sweep deletes every cloud principal the installation's settings still
 // find, writing each, and keeps one it could not delete.
 func (u *uninstaller) sweep(ctx context.Context) error {
+	for _, s := range u.skipped {
+		u.line(s)
+	}
 	found, err := u.principals.List(ctx)
 	if err != nil {
 		return fmt.Errorf("%w: list the cloud principals: %w", ErrRemains, err)

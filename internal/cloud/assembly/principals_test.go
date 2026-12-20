@@ -176,3 +176,19 @@ func TestUnitPrincipalsOfNoCloudListNothingAndDeleteNothing(t *testing.T) {
 		t.Errorf("a cloud.gcp that builds no client = %v", err)
 	}
 }
+
+func TestUnitAzureSignsInAsPlatformOnlyForAnApplicationUnderThePlatformIdentity(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		s    azure.Settings
+		want bool
+	}{
+		{"the platform identity", azure.Settings{TenantID: "t", ClientID: "c", Identity: azure.IdentityPlatform}, true},
+		{"the default chain", azure.Settings{TenantID: "t", ClientID: "c"}, false},
+		{"an identity without an application", azure.Settings{Identity: azure.IdentityPlatform}, false},
+	} {
+		if got := (Settings{Azure: c.s}).AzureSignsInAsPlatform(); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}

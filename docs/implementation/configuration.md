@@ -144,7 +144,12 @@ standard input.
    organization, read back as a `404`. Once every organization is gone it
    deletes the Entra applications the operator application still owns and
    the `iw-` service accounts still in `cloud.gcp.project`, which only a
-   call that failed half-way leaves. A deletion the API refuses, such as a
+   call that failed half-way leaves. Under `cloud.azure.identity:
+   platform` only a process inside the cluster holds the platform
+   identity Microsoft Graph trusts, so the command skips the Entra sweep,
+   prints a `skipped` line saying it must run inside the cluster under the
+   platform identity, and still exits `0` once the organizations are gone;
+   the `iw-` service account sweep runs as before. A deletion the API refuses, such as a
    Microsoft Graph outage, keeps that item and its organization, is named
    as `kept`, and makes the command exit non-zero; run `--delete` again
    once the cause is gone.

@@ -100,3 +100,10 @@ func (p principals) Delete(ctx context.Context, pr cloudapi.Principal) error {
 	}
 	return nil
 }
+
+// AzureSignsInAsPlatform reports whether cloud.azure signs in to Entra ID
+// with the server's own platform assertion, which only a process holding
+// the platform's federation key, inside the cluster, can sign.
+func (s Settings) AzureSignsInAsPlatform() bool {
+	return s.Azure.Configured() && s.Azure.Identity == azure.IdentityPlatform
+}
