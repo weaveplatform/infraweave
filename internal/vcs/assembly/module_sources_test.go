@@ -3,6 +3,7 @@ package assembly
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -118,5 +119,40 @@ func TestAccModuleSourcesResolve(t *testing.T) {
 	_, err := sources.Resolve(ctx, w.acct, detached, "main")
 	if _, ok := errors.AsType[*kernel.Invalid](err); !ok {
 		t.Errorf("Resolve of a detached module = %v, want a *kernel.Invalid", err)
+	}
+}
+
+// TestAccModuleSourcesFile reads one file of a module's repository at a
+// commit, a path the commit lacks, and a file over the 1 MiB a read
+// returns.
+func TestAccModuleSourcesFile(t *testing.T) {
+	w := newWorld(t)
+	ctx := t.Context()
+	h := newGitLabHost(t)
+	config := "version: 1\n"
+	c1 := h.repo.Commit("main", "first", map[string]string{
+		".infraweave/config.yml": config,
+		"large.bin":              strings.Repeat("x", port.MaxFileSize+1),
+	})
+	w.cas = append(w.cas, h.srv.CA)
+	module := kernel.NewULID()
+	w.modules = moduleBook{sources: map[kernel.ULID]registryapi.ModuleSource{module: {
+		Provider: integration.GitLab, Namespace: "acme", Repository: "terraform-aws-vpc",
+		Branch: "main", Space: w.acct.ULID,
+	}}}
+	w.defaultIntegration(h)
+	w.start("")
+	sources := w.domain.ModuleSources()
+
+	got, ok, err := sources.File(ctx, w.acct, module, c1, ".infraweave/config.yml")
+	if err != nil || !ok || string(got) != config {
+		t.Errorf("File(.infraweave/config.yml) = %q, %t, %v", got, ok, err)
+	}
+	got, ok, err = sources.File(ctx, w.acct, module, c1, "absent.tf")
+	if err != nil || ok || got != nil {
+		t.Errorf("File(absent.tf) = %q, %t, %v, want nil, false, nil", got, ok, err)
+	}
+	if _, _, err := sources.File(ctx, w.acct, module, c1, "large.bin"); !errors.Is(err, registryapi.ErrTooLarge) {
+		t.Errorf("File(large.bin) = %v, want ErrTooLarge", err)
 	}
 }

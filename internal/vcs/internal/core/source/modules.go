@@ -33,6 +33,24 @@ func (m Modules) Resolve(ctx context.Context, acct kernel.AccountID, module kern
 	return moduleCommit(c), nil
 }
 
+// File implements registryapi.ModuleSources.
+func (m Modules) File(ctx context.Context, acct kernel.AccountID, module kernel.ULID, commit, path string) ([]byte, bool, error) {
+	src, repo, _, err := m.module(ctx, acct, module)
+	if err != nil {
+		return nil, false, err
+	}
+	data, err := src.ReadFile(ctx, repo, commit, path)
+	switch {
+	case errors.Is(err, port.ErrNotFound):
+		return nil, false, nil
+	case errors.Is(err, port.ErrTooLarge), err == nil && len(data) > registryapi.MaxFileSize:
+		return nil, false, fmt.Errorf("%w: %s at %s", registryapi.ErrTooLarge, path, commit)
+	case err != nil:
+		return nil, false, moduleError(commit, err)
+	}
+	return data, true, nil
+}
+
 // moduleCommit is c as the registry reads it.
 func moduleCommit(c vcsapi.Commit) registryapi.Commit {
 	return registryapi.Commit{

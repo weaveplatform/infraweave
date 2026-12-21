@@ -93,7 +93,18 @@ type ModuleSources interface {
 	// acct's module's repository to its commit; ErrRefNotFound when the
 	// repository lacks it.
 	Resolve(ctx context.Context, acct kernel.AccountID, module kernel.ULID, ref string) (Commit, error)
+	// File reads path at commit of acct's module's repository; false,
+	// with no error, when the commit has no such file, and ErrTooLarge
+	// when it exceeds MaxFileSize.
+	File(ctx context.Context, acct kernel.AccountID, module kernel.ULID, commit, path string) ([]byte, bool, error)
 }
+
+// MaxFileSize is the largest file ModuleSources.File reads, 1 MiB.
+const MaxFileSize = 1 << 20
+
+// ErrTooLarge reports a file or a tree larger than a read of a module's
+// repository returns.
+var ErrTooLarge = errors.New("registry: too large")
 
 // ModuleSource is where a module's source lives, as the vcs domain reads
 // it: the VCS provider, the repository's namespace and name, its URL,
