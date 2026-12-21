@@ -213,6 +213,7 @@ func New(d Deps) (*Domain, error) {
 	})
 	sources := source.New(source.Deps{
 		DB:         d.DB,
+		Fetcher:    git,
 		Identities: identities,
 		Stacks:     d.Stacks,
 		Providers: map[string]port.Source{

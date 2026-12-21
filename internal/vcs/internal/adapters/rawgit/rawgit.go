@@ -19,6 +19,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/plumbing/protocol/packp"
 	"github.com/go-git/go-git/v5/plumbing/protocol/packp/capability"
+	"github.com/go-git/go-git/v5/plumbing/storer"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/go-git/go-git/v5/storage/memory"
@@ -294,7 +295,7 @@ func (s *Source) fetchWithHistory(ctx context.Context, repo port.Repository, his
 
 // commitOf is the commit h names in store, through any tags, for a server
 // that advertises a tag without its peeled commit.
-func commitOf(store *memory.Storage, h plumbing.Hash) (*object.Commit, error) {
+func commitOf(store storer.EncodedObjectStorer, h plumbing.Hash) (*object.Commit, error) {
 	for {
 		obj, err := object.GetObject(store, h)
 		if err != nil {
@@ -312,7 +313,7 @@ func commitOf(store *memory.Storage, h plumbing.Hash) (*object.Commit, error) {
 }
 
 // upload fetches req's pack from sess into store.
-func upload(ctx context.Context, sess transport.UploadPackSession, req *packp.UploadPackRequest, store *memory.Storage) error {
+func upload(ctx context.Context, sess transport.UploadPackSession, req *packp.UploadPackRequest, store storer.Storer) error {
 	resp, err := sess.UploadPack(ctx, req)
 	if err != nil {
 		return err //nolint:wrapcheck // classify wraps it

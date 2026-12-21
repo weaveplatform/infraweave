@@ -50,12 +50,20 @@ func newGitLabHost(t *testing.T) gitlabHost {
 // account on h, in its top space, and answers its ID.
 func (w *world) defaultIntegration(h gitlabHost) kernel.ULID {
 	w.t.Helper()
+	return w.keepDefault(integration.GitLab, port.Settings{APIHost: h.srv.URL}, h.token)
+}
+
+// keepDefault keeps the default integration of provider of the world's
+// account, in its top space, with token as its credential, and answers
+// its ID.
+func (w *world) keepDefault(provider string, set port.Settings, token string) kernel.ULID {
+	w.t.Helper()
 	id := kernel.NewULID()
 	if err := w.store.Create(w.t.Context(), integration.Integration{
-		Account: w.acct, ID: id, Provider: integration.GitLab, Slug: "gl-" + id.String(),
-		Name: "GitLab " + id.String(), Space: w.acct.ULID, IsDefault: true, Labels: []string{},
-		Settings: port.Settings{APIHost: h.srv.URL}, Checks: integration.Checks{Mode: "INDIVIDUAL"},
-	}, integration.Secrets{Credential: []byte(h.token), WebhookSecret: []byte("hook")}); err != nil {
+		Account: w.acct, ID: id, Provider: provider, Slug: "i-" + id.String(),
+		Name: provider + " " + id.String(), Space: w.acct.ULID, IsDefault: true, Labels: []string{},
+		Settings: set, Checks: integration.Checks{Mode: "INDIVIDUAL"},
+	}, integration.Secrets{Credential: []byte(token), WebhookSecret: []byte("hook")}); err != nil {
 		w.t.Fatal(err)
 	}
 	return id

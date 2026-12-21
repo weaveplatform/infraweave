@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"io"
+	"io/fs"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -97,6 +99,22 @@ type ModuleSources interface {
 	// with no error, when the commit has no such file, and ErrTooLarge
 	// when it exceeds MaxFileSize.
 	File(ctx context.Context, acct kernel.AccountID, module kernel.ULID, commit, path string) ([]byte, bool, error)
+	// Tree fetches the tree of commit, a full commit hash, of acct's
+	// module's repository with Git, under root, the whole tree when
+	// empty, writing at most limit bytes, the fetched objects and the
+	// tree's files together; ErrTooLarge past it, leaving nothing on
+	// disk, and ErrRefNotFound when the repository lacks commit or root.
+	// The fetch ends by ctx's deadline. The caller closes the tree, which
+	// removes it.
+	Tree(ctx context.Context, acct kernel.AccountID, module kernel.ULID, commit, root string, limit int64) (Tree, error)
+}
+
+// Tree is a commit's tree as a fetch wrote it: its files and directories,
+// with a symbolic link kept as one and never followed, which ReadLink and
+// Lstat read. Close removes it.
+type Tree interface {
+	fs.ReadLinkFS
+	io.Closer
 }
 
 // MaxFileSize is the largest file ModuleSources.File reads, 1 MiB.
