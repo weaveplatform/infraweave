@@ -28,6 +28,10 @@ type UpdateInput struct {
 // route has decided STACK_UPDATE on the module's space; a move holds the
 // target space and decides the same there.
 func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, expect kernel.Expect, in UpdateInput) (port.Module, error) {
+	checked, head, err := s.checkUpdate(ctx, p, slug, in)
+	if err != nil {
+		return port.Module{}, err
+	}
 	return s.write(ctx, p.AccountID, slug, expect, func(ctx context.Context, m *port.Module) error {
 		space, err := s.space(ctx, p, in.Settings.Space)
 		if err != nil {
@@ -57,8 +61,56 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, e
 		if sourceOf(*m) != before {
 			m.VCSDetached = false
 		}
+		if m.Branch != before.branch {
+			// A source other than the one checked is a write that
+			// raced this one, whose branch no one resolved.
+			if checked == nil || sourceOf(*m) != *checked {
+				return kernel.ErrStale
+			}
+			m.TrackedCommit = head
+		}
 		return nil
 	})
+}
+
+// checkUpdate resolves the branch in gives p's module slug on the source
+// in gives it, before the update's transaction, where in changes the
+// module's branch; it answers the source it checked and the branch's
+// head, nil when the branch stays as it is. A move or an integration the
+// caller may not bind is refused before the provider is called, as the
+// update would refuse it.
+func (s *Service) checkUpdate(ctx context.Context, p kernel.Principal, slug string, in UpdateInput) (*source, *string, error) {
+	m, err := s.store.BySlug(ctx, p.AccountID, slug, port.NoLock)
+	if errors.Is(err, port.ErrNotFound) {
+		return nil, nil, &Missing{Kind: "module", ID: slug}
+	} else if err != nil {
+		return nil, nil, err //nolint:wrapcheck // the store names the read
+	}
+	if in.Settings.Branch == m.Branch {
+		return nil, nil, nil
+	}
+	space, err := s.space(ctx, p, in.Settings.Space)
+	if err != nil {
+		return nil, nil, err
+	}
+	if space != m.Space {
+		if err := s.requireUpdate(ctx, p, space); err != nil {
+			return nil, nil, err
+		}
+		m.Space = space
+	}
+	m.Namespace, m.Provider, m.Repository = in.Namespace, in.Provider, in.Repository
+	m.RepositoryURL, m.Branch = in.RepositoryURL, in.Settings.Branch
+	m.ProjectRoot = in.Settings.ProjectRoot
+	if err := s.bindIntegration(ctx, &m, in.VCSIntegration); err != nil {
+		return nil, nil, err
+	}
+	after := sourceOf(m)
+	head, err := s.checkBranch(ctx, m, "/branch")
+	if err != nil {
+		return nil, nil, err
+	}
+	return &after, head, nil
 }
 
 // source is where a module's source lives, which a write that changes

@@ -36,6 +36,20 @@ func (m Modules) Resolve(ctx context.Context, acct kernel.AccountID, module kern
 	return moduleCommit(c), nil
 }
 
+// Check implements registryapi.ModuleSources over the resolver Resolve
+// uses, through the integration src binds or its provider's default.
+func (m Modules) Check(ctx context.Context, acct kernel.AccountID, src registryapi.ModuleSource, branch string) (string, error) {
+	s, repo, err := m.reach(ctx, acct, src)
+	if err != nil {
+		return "", err
+	}
+	c, err := s.ResolveRef(ctx, repo, branch)
+	if err != nil {
+		return "", moduleError(branch, err)
+	}
+	return c.Hash, nil
+}
+
 // File implements registryapi.ModuleSources.
 func (m Modules) File(ctx context.Context, acct kernel.AccountID, module kernel.ULID, commit, path string) ([]byte, bool, error) {
 	src, repo, _, err := m.module(ctx, acct, module)

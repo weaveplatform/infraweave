@@ -43,6 +43,25 @@ Feature: Module sources
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/vcsIntegrationId"
 
+  @op:moduleCreate @op:moduleUpdateV2 @case:failure
+  Scenario: A module needs a branch its repository holds
+    When token "h" sends "POST /api/v1/modules" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","vcsIntegrationId":"{tgl}","updateInput":{"branch":"no-such-branch","space":"{team}"}}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/updateInput/branch"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through B
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "POST /api/v1/modules" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","vcsIntegrationId":"{tgl}","updateInput":{"branch":"main","space":"{team}"}}' through A
+    Then it answers 201
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","vcsIntegrationId":"{tgl}","branch":"no-such-branch","space":"{team}"}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/branch"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
+    Then it answers 200
+    And the answer's branch is '"main"'
+    Given the short hash of the commit "initial" is kept as "short"
+    When token "h" sends "POST /api/v1/modules/search" with '{"input":{"predicates":[{"field":"commit","constraint":{"stringEquals":["{short}"]}}]}}' through B
+    Then the answer lists the modules "terraform-aws-vpc"
+
   @op:moduleAttachableVcsIntegrations @case:success
   Scenario: A reader lists the integrations a module may bind
     Given token "h" sends "POST /api/v1/modules" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","vcsIntegrationId":"{tgl}","updateInput":{"branch":"main","space":"{team}"}}' through A

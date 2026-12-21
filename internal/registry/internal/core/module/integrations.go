@@ -50,3 +50,45 @@ func (s *Service) bindIntegration(ctx context.Context, m *port.Module, named *st
 	m.VCSIntegration = &id
 	return nil
 }
+
+// checkBranch resolves m's branch on m's repository, before m is
+// written and outside its transaction, since it calls the provider; it
+// answers the branch's head, which m tracks. A branch the repository
+// lacks is refused at pointer; a provider that does not answer is
+// kernel.ErrUnavailable, as a stack's tracking answers it.
+//
+// ref: Spacelift as observed, 2026-12-19: branch 'no-such-branch' not found
+func (s *Service) checkBranch(ctx context.Context, m port.Module, pointer string) (*string, error) {
+	if s.sources == nil {
+		return nil, nil //nolint:nilnil // no vcs domain is bound to resolve the branch
+	}
+	head, err := s.sources.Check(ctx, m.Account, SourceOf(m), m.Branch)
+	if errors.Is(err, registryapi.ErrRefNotFound) {
+		return nil, &kernel.Invalid{
+			Detail: fmt.Sprintf("The module's repository has no branch %q.", m.Branch),
+			Errors: []kernel.FieldError{{
+				Pointer: pointer, Reason: kernel.ReasonNotFound,
+				Message: fmt.Sprintf("The repository has no branch %q.", m.Branch),
+			}},
+		}
+	}
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the vcs domain names the read
+	}
+	return &head, nil
+}
+
+// SourceOf is m's source as the vcs domain reads it.
+func SourceOf(m port.Module) registryapi.ModuleSource {
+	src := registryapi.ModuleSource{
+		Provider: m.Provider, Namespace: m.Namespace, Repository: m.Repository, Branch: m.Branch,
+		Space: m.Space, Integration: m.VCSIntegration, Detached: m.VCSDetached,
+	}
+	if m.RepositoryURL != nil {
+		src.URL = *m.RepositoryURL
+	}
+	if m.ProjectRoot != nil {
+		src.ProjectRoot = *m.ProjectRoot
+	}
+	return src
+}

@@ -95,6 +95,11 @@ type ModuleSources interface {
 	// acct's module's repository to its commit; ErrRefNotFound when the
 	// repository lacks it.
 	Resolve(ctx context.Context, acct kernel.AccountID, module kernel.ULID, ref string) (Commit, error)
+	// Check resolves branch of src, a module's source that no module row
+	// may hold yet, to its head commit's hash; ErrRefNotFound when the
+	// repository lacks it, and kernel.ErrUnavailable when its provider
+	// does not answer.
+	Check(ctx context.Context, acct kernel.AccountID, src ModuleSource, branch string) (string, error)
 	// File reads path at commit of acct's module's repository; false,
 	// with no error, when the commit has no such file, and ErrTooLarge
 	// when it exceeds MaxFileSize.

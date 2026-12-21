@@ -8,6 +8,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 )
 
@@ -48,24 +49,9 @@ func (m modules) Source(ctx context.Context, acct kernel.AccountID, id kernel.UL
 	if err != nil {
 		return registryapi.ModuleSource{}, err //nolint:wrapcheck // the store names the read
 	}
-	return sourceOf(mod), nil
+	return module.SourceOf(mod), nil
 }
 
 func (m modules) DetachVCS(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) error {
 	return m.store.DetachVCS(ctx, acct, integration) //nolint:wrapcheck // the store names the write
-}
-
-// sourceOf is where m's source lives.
-func sourceOf(m port.Module) registryapi.ModuleSource {
-	src := registryapi.ModuleSource{
-		Provider: m.Provider, Namespace: m.Namespace, Repository: m.Repository, Branch: m.Branch,
-		Space: m.Space, Integration: m.VCSIntegration, Detached: m.VCSDetached,
-	}
-	if m.RepositoryURL != nil {
-		src.URL = *m.RepositoryURL
-	}
-	if m.ProjectRoot != nil {
-		src.ProjectRoot = *m.ProjectRoot
-	}
-	return src
 }

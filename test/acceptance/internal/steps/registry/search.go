@@ -20,6 +20,18 @@ type searchSteps struct{ w *harness.World }
 func (s *searchSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer suggests exactly the fields:$`, s.fields)
 	sc.Step(`^the answer's (\w+) suggestion "([^"]+)" sits under "([^"]+)"$`, s.under)
+	sc.Step(`^the short hash of the commit "(\w+)" is kept as "(\w+)"$`, s.short)
+}
+
+// short keeps as key the first seven characters of the commit hash kept
+// as commit, the form a module search's commit field matches.
+func (s *searchSteps) short(commit, key string) error {
+	h := s.w.IDs[commit]
+	if len(h) != 40 {
+		return fmt.Errorf("%w: %q keeps no commit hash: %q", harness.ErrStep, commit, h)
+	}
+	s.w.IDs[key] = h[:7]
+	return nil
 }
 
 // suggestedField is one field of a suggestions answer.

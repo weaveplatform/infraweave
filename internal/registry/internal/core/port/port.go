@@ -66,9 +66,12 @@ type Module struct {
 	WorkerPool        *kernel.ULID
 	VCSIntegration    *kernel.ULID
 	VCSDetached       bool
-	Version           int64
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// TrackedCommit is the head of Branch when the module's source was
+	// last written, which the search's commit field reads.
+	TrackedCommit *string
+	Version       int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // Scope is the modules a caller may search: those in Reachable, the
