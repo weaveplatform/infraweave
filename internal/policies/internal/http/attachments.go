@@ -32,7 +32,7 @@ func (s Server) AutoattachmentForLabels(ctx context.Context, req api.Autoattachm
 	out := api.AutoattachmentTargets{Count: int32(res.Count), Sample: []api.AutoattachmentTarget{}}
 	for _, target := range res.Sample {
 		space := slugs[target.Space]
-		out.Sample = append(out.Sample, api.AutoattachmentTarget{Id: target.Slug, Name: target.Name, Labels: target.Labels, Space: space, SpaceDetails: api.SpaceRef{Id: space}})
+		out.Sample = append(out.Sample, api.AutoattachmentTarget{Id: target.Slug, Name: target.Name, Labels: target.Labels, Space: space, SpaceDetails: api.SpaceRef{Id: space}, IsModule: target.Module})
 	}
 	return api.AutoattachmentForLabels200JSONResponse{Body: out}, nil
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
+	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -25,21 +26,25 @@ type Server struct {
 	authz    accessapi.Authorizer
 	spaces   accessapi.Spaces
 	accounts accessapi.Accounts
-	contexts configapi.ModuleConfiguration
-	env      configapi.Environment
+	attached Attached
 	host     string
+}
+
+// Attached reads what other domains attach to a module, for its view:
+// the contexts, the environment they resolve to and the policies. A
+// reader left nil leaves its lists empty.
+type Attached struct {
+	Contexts    configapi.ModuleConfiguration
+	Environment configapi.Environment
+	Policies    policyapi.ModulePolicyView
 }
 
 // New returns the partial over the service, deciding canWrite with authz,
 // naming spaces through spaces and the owning account through accounts,
-// reading the contexts attached to a module through contexts and its
-// environment through env, and writing each module's source address on
-// host, the installation's host.
-func New(svc *module.Service, authz accessapi.Authorizer, spaces accessapi.Spaces, accounts accessapi.Accounts, contexts configapi.ModuleConfiguration, env configapi.Environment, host string) Server {
-	return Server{
-		svc: svc, authz: authz, spaces: spaces, accounts: accounts, contexts: contexts, env: env,
-		host: host,
-	}
+// reading what attaches to a module through attached, and writing each
+// module's source address on host, the installation's host.
+func New(svc *module.Service, authz accessapi.Authorizer, spaces accessapi.Spaces, accounts accessapi.Accounts, attached Attached, host string) Server {
+	return Server{svc: svc, authz: authz, spaces: spaces, accounts: accounts, attached: attached, host: host}
 }
 
 // ModuleCreate creates a module in the space its input names.

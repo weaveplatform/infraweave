@@ -93,7 +93,8 @@ func (s *Service) autoattach(ctx context.Context, p Policy) (bool, error) {
 		}
 		changed = changed || added
 	}
-	return changed, nil
+	modules, err := s.autoattachModules(ctx, p)
+	return changed || modules, err
 }
 
 func (s *Service) autoAttach(ctx context.Context, p Policy, id kernel.ULID) (bool, error) {

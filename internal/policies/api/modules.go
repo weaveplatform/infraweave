@@ -61,4 +61,36 @@ type ModuleAttachments interface {
 	// PolicyDeleted deletes every module attachment of acct's policy, in
 	// the policy delete's transaction.
 	PolicyDeleted(ctx context.Context, acct kernel.AccountID, policy kernel.ULID) error
+	// Labelled lists acct's modules in spaces, with their labels, by ID.
+	Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]Module, error)
+}
+
+// ModuleChanges hears of a module's change of labels or space, and of its
+// delete, which the policies domain implements and the registry calls in
+// the module write's transaction, so the module's automatic attachments
+// match it when the write commits.
+type ModuleChanges interface {
+	// ModuleChanged brings the automatic attachments of acct's module in
+	// line with its labels and space; a deleted module has none left.
+	ModuleChanged(ctx context.Context, acct kernel.AccountID, module kernel.ULID) error
+}
+
+// AttachedPolicy is a policy attached to a module as the module's view
+// shows it: the attachment, and the policy's name, type, body and labels.
+type AttachedPolicy struct {
+	Attachment ModulePolicyAttachment
+	Name       string
+	Type       string
+	Body       string
+	Labels     []string
+}
+
+// ModulePolicyView reads the policies a module's view shows, which the
+// policies domain implements for the registry.
+type ModulePolicyView interface {
+	// AttachedPolicies reads the policies as attaches to module that p may
+	// read and that are in effect, by name: an attachment whose policy is
+	// gone, out of the module's reach, or automatic and no longer matched
+	// is left out.
+	AttachedPolicies(ctx context.Context, p kernel.Principal, module Module, as []ModulePolicyAttachment) ([]AttachedPolicy, error)
 }

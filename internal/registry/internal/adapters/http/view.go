@@ -108,7 +108,7 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 	if v.Labels == nil {
 		v.Labels = []string{}
 	}
-	if err := s.configure(ctx, p.AccountID, m, &v); err != nil {
+	if err := s.configure(ctx, p, m, &v); err != nil {
 		return api.Module{}, err
 	}
 	return v, nil

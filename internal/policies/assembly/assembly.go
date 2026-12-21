@@ -196,6 +196,14 @@ func stackChanged(run func(context.Context, kernel.AccountID, kernel.ULID) error
 // SpaceOf resolves a policy subject using both its account and immutable ID.
 func (d *Domain) SpaceOf() accessapi.SpaceOf { return d.svc.SpaceOf }
 
+// ModuleChanges hears of each module write, which internal/app hands the
+// registry.
+func (d *Domain) ModuleChanges() policyapi.ModuleChanges { return d.svc }
+
+// ModulePolicies reads the policies a module's view shows, which
+// internal/app hands the registry.
+func (d *Domain) ModulePolicies() policyapi.ModulePolicyView { return d.svc.ModuleView() }
+
 // BindModules binds the registry's side of a module's policy
 // attachments, which internal/app constructs after this domain.
 func (d *Domain) BindModules(m policyapi.ModuleAttachments) { d.svc.BindModules(m) }

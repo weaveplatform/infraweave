@@ -294,3 +294,22 @@ Feature: Module attachments
   Scenario: Listing attachable policies needs a module
     When token "h" sends "GET /api/v1/modules/absent/attachable-policies" through A
     Then it answers a 404 problem "not-found"
+
+  @op:autoattachmentForLabels @op:policyCreatev2 @case:success
+  Scenario: A policy attaches itself to the modules that carry its label, and the preview lists them
+    Given token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","space":"{team}","labels":["net"]}' through A
+    And it answers 200
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Net stack","repository":"infra","branch":"main","space":"{team}","labels":["net"]},"manageState":false}' through B
+    And it answers 201
+    When token "h" sends "GET /api/v1/autoattachment-for-labels?space={team}&labels=autoattach:net" through A
+    Then it answers 200
+    And the answer's count is '2'
+    And the answer's sample holds "terraform-aws-vpc" with isModule true
+    And the answer's sample holds "net-stack" with isModule false
+    When token "h" sends "POST /api/v1/policies" with '{"name":"Net plan","type":"PLAN","space":"{team}","labels":["autoattach:net"],"body":"package infraweave\n"}' through B
+    Then it answers 201
+    And the answer's id names "net"
+    And the module "terraform-aws-vpc" read through A with token "h" eventually attaches the policies "auto:{net}"
+    When token "h" sends "DELETE /api/v1/policies/{net}?force=true" through B
+    Then it answers 200
+    And the module "terraform-aws-vpc" read through B with token "h" eventually attaches the policies ""

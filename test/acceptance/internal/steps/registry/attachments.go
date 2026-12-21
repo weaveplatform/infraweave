@@ -26,6 +26,31 @@ func (s *attachmentSteps) register(sc *godog.ScenarioContext) {
 		`^the module "([^"]+)" read through (A|B) with token "(\w+)" eventually attaches the policies "([^"]*)"$`,
 		s.policies)
 	sc.Step(`^the answer's attached context "([^"]+)" has the priority (-?\d+)$`, s.priority)
+	sc.Step(`^the answer's sample holds "([^"]+)" with isModule (true|false)$`, s.sample)
+}
+
+// sample checks the last answer, an autoattachment preview, for an entry
+// id whose isModule is module.
+func (s *attachmentSteps) sample(id, module string) error {
+	var v struct {
+		Sample []struct {
+			ID       string `json:"id"`
+			IsModule bool   `json:"isModule"`
+		} `json:"sample"`
+	}
+	r := s.w.Last()
+	if err := json.Unmarshal(r.Body, &v); err != nil || r.Status != http.StatusOK {
+		return fmt.Errorf("%w: not a preview: %d %s", harness.ErrStep, r.Status, r.Body)
+	}
+	for _, e := range v.Sample {
+		if e.ID == id {
+			if e.IsModule != (module == "true") {
+				return fmt.Errorf("%w: %s has isModule %t, want %s", harness.ErrStep, id, e.IsModule, module)
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: the sample holds no %s: %s", harness.ErrStep, id, r.Body)
 }
 
 // attached is the module view's attachment lists.

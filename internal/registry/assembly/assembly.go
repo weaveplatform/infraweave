@@ -34,8 +34,9 @@ func SealedColumns() []crypt.Column { return pg.SealedColumns() }
 // authorizer and its accounts, which name a module's owner, the workers
 // domain's pools, which a module names and holds, and their metadata,
 // which a space move weighs, the configuration domain's contexts and
-// environment, which a module's view shows, and its ContextChanges, which
-// hears of each module write, and the installation's public URL, whose
+// environment and the policies domain's policies, which a module's view
+// shows, the ContextChanges and PolicyChanges of those domains, which
+// hear of each module write, and the installation's public URL, whose
 // host every module's source address starts with.
 type Deps struct {
 	DB             pg.DB
@@ -48,7 +49,9 @@ type Deps struct {
 	StackIDs       stacksapi.StackIDs
 	Contexts       configapi.ModuleConfiguration
 	Environment    configapi.Environment
+	Policies       policyapi.ModulePolicyView
 	ContextChanges configapi.ModuleChanges
+	PolicyChanges  policyapi.ModuleChanges
 	PublicURL      string
 }
 
@@ -68,8 +71,9 @@ func New(d Deps) *Domain {
 	})
 	return &Domain{
 		svc: svc, store: store,
-		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, d.Contexts, d.Environment,
-			host(d.PublicURL)),
+		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
+			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
+		}, host(d.PublicURL)),
 	}
 }
 
@@ -78,6 +82,9 @@ func changes(d Deps) []module.Changes {
 	var out []module.Changes
 	if d.ContextChanges != nil {
 		out = append(out, d.ContextChanges)
+	}
+	if d.PolicyChanges != nil {
+		out = append(out, d.PolicyChanges)
 	}
 	return out
 }

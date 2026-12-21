@@ -11,16 +11,21 @@ import (
 )
 
 // configure fills v's attachedContexts, config and runtimeConfig from
-// m's rows; the lists stay empty while no configuration is bound.
-func (s Server) configure(ctx context.Context, acct kernel.AccountID, m port.Module, v *api.Module) error {
-	if s.contexts == nil || s.env == nil {
+// m's rows, and attachedPolicies with those p may read; each list stays
+// empty while its reader is unbound.
+func (s Server) configure(ctx context.Context, p kernel.Principal, m port.Module, v *api.Module) error {
+	if err := s.policies(ctx, p, m, v); err != nil {
+		return err
+	}
+	if s.attached.Contexts == nil || s.attached.Environment == nil {
 		return nil
 	}
+	acct := p.AccountID
 	as, own, err := s.svc.Configuration(ctx, acct, m.ID)
 	if err != nil {
 		return err //nolint:wrapcheck // the store names the read
 	}
-	attached, err := s.contexts.AttachedContexts(ctx, acct, as)
+	attached, err := s.attached.Contexts.AttachedContexts(ctx, acct, as)
 	if err != nil {
 		return err //nolint:wrapcheck // the configuration domain names the read
 	}
@@ -37,7 +42,7 @@ func (s Server) configure(ctx context.Context, acct kernel.AccountID, m port.Mod
 	for _, e := range own {
 		v.Config = append(v.Config, elementView(e))
 	}
-	resolved, err := s.env.ResolveFor(ctx, acct, in)
+	resolved, err := s.attached.Environment.ResolveFor(ctx, acct, in)
 	if err != nil {
 		return err //nolint:wrapcheck // the configuration domain names the read
 	}

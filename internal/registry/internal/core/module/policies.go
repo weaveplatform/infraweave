@@ -71,6 +71,26 @@ func (p PolicyAttachments) ModulePolicies(ctx context.Context, acct kernel.Accou
 	return p.s.store.ModulePolicies(ctx, acct, module) //nolint:wrapcheck // the store names the read
 }
 
+// Labelled lists acct's modules in spaces, with their labels, by ID.
+func (p PolicyAttachments) Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]policyapi.Module, error) {
+	ms, err := p.s.store.InSpaces(ctx, acct, spaces)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	out := make([]policyapi.Module, len(ms))
+	for i, m := range ms {
+		out[i] = policyTarget(m)
+	}
+	return out, nil
+}
+
+// Policies reads acct's module id's policy attachments, for the module's
+// view.
+func (s *Service) Policies(ctx context.Context, acct kernel.AccountID, m port.Module) (policyapi.Module, []policyapi.ModulePolicyAttachment, error) {
+	as, err := s.store.ModulePolicies(ctx, acct, m.ID)
+	return policyTarget(m), as, err //nolint:wrapcheck // the store names the read
+}
+
 // PolicyDeleted deletes every module attachment of acct's policy.
 func (p PolicyAttachments) PolicyDeleted(ctx context.Context, acct kernel.AccountID, policy kernel.ULID) error {
 	return p.s.store.PolicyDeleted(ctx, acct, policy) //nolint:wrapcheck // the store names the write
