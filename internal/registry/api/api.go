@@ -34,3 +34,21 @@ type Modules interface {
 	// BySlug reads acct's module slug.
 	BySlug(ctx context.Context, acct kernel.AccountID, slug string) (Module, error)
 }
+
+// ErrNoIntegration reports a VCS integration a module may not bind: one
+// the account lacks, of another provider, or in a space the module's
+// space does not reach.
+var ErrNoIntegration = errors.New("registry: no such VCS integration")
+
+// ModuleIntegrations is what a module's write checks its VCS integration
+// with, a back edge the vcs domain implements: Bindable is nil when
+// acct's integration id is of provider and in space or a space space
+// inherits from, and ErrNoIntegration otherwise.
+//
+// ref: decisions 0004 and 0012
+type ModuleIntegrations interface {
+	Bindable(ctx context.Context, acct kernel.AccountID, space kernel.ULID, provider string, id kernel.ULID) error
+	// DefaultAvailable reports whether the account has a default
+	// integration for provider, without reading its credential.
+	DefaultAvailable(ctx context.Context, acct kernel.AccountID, provider string) (bool, error)
+}

@@ -10,6 +10,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
@@ -60,7 +61,10 @@ type Service struct {
 	stackIDs stacksapi.StackIDs
 	changes  []Changes
 	guards   []Guard // nil until Guard
-	now      func() time.Time
+	// integrations is nil until BindIntegrations, and refuses every
+	// integration a write names until then.
+	integrations registryapi.ModuleIntegrations
+	now          func() time.Time
 }
 
 // New returns the service over d.
@@ -171,11 +175,14 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in CreateInput
 			Account: p.AccountID, ID: kernel.NewULID(), Slug: id.ID, Name: id.Name,
 			TerraformProvider: id.Provider, Space: space, Provider: in.Provider,
 			Namespace: in.Namespace, Repository: in.Repository, RepositoryURL: in.RepositoryURL,
-			VCSIntegration: in.VCSIntegration, WorkflowTool: DefaultWorkflowTool, GithubDeploy: true,
+			WorkflowTool: DefaultWorkflowTool, GithubDeploy: true,
 			Version: 1, CreatedAt: now, UpdatedAt: now,
 		}
 		apply(&m, in.Settings)
 		if err := s.bindPool(ctx, &m, in.Settings.WorkerPool, "/updateInput/workerPool"); err != nil {
+			return err
+		}
+		if err := s.bindIntegration(ctx, &m, in.VCSIntegration); err != nil {
 			return err
 		}
 		if err := s.reserve(ctx, m); err != nil {

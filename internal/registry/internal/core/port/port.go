@@ -64,7 +64,7 @@ type Module struct {
 	RunnerImage       *string
 	Public            bool
 	WorkerPool        *kernel.ULID
-	VCSIntegration    *string
+	VCSIntegration    *kernel.ULID
 	VCSDetached       bool
 	Version           int64
 	CreatedAt         time.Time

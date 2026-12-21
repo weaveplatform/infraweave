@@ -11,6 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
@@ -181,3 +182,8 @@ func (d *Domain) API() RegistryAPI {
 	}
 	return d.api
 }
+
+// BindIntegrations binds the vcs domain's check of the integration a
+// module's write names, the back edge internal/app binds once that domain
+// is constructed.
+func (d *Domain) BindIntegrations(i registryapi.ModuleIntegrations) { d.svc.BindIntegrations(i) }

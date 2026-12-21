@@ -364,6 +364,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	stacks.BindSources(vcs.StackSources())
 	runs.BindSources(vcs.RunSources(), vcs.StackSources())
 	stacks.BindIntegrations(vcs.StackIntegrations())
+	registryDomain.BindIntegrations(vcs.ModuleIntegrations())
 	stacks.BindPullRequests(vcs.PullRequests())
 	schedules := schedulesassembly.New(schedulesassembly.Deps{
 		DB:      db.Primary(),

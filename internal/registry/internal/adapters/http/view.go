@@ -105,6 +105,9 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 	if m.WorkerPool != nil {
 		v.WorkerPool = &api.WorkerPoolRef{Id: m.WorkerPool.String()}
 	}
+	if m.VCSIntegration != nil {
+		v.VcsIntegration = &api.VCSIntegrationRef{Id: m.VCSIntegration.String()}
+	}
 	if v.Labels == nil {
 		v.Labels = []string{}
 	}

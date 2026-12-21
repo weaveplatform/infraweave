@@ -43,11 +43,14 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, e
 			m.Space = space
 		}
 		m.Namespace, m.Provider, m.Repository = in.Namespace, in.Provider, in.Repository
-		m.RepositoryURL, m.VCSIntegration = in.RepositoryURL, in.VCSIntegration
+		m.RepositoryURL = in.RepositoryURL
 		m.Administrative, m.GithubDeploy, m.LocalPreview = false, true, false
 		m.Protected, m.SkipVendor, m.WorkflowTool = false, false, DefaultWorkflowTool
 		apply(m, in.Settings)
-		return s.bindPool(ctx, m, in.Settings.WorkerPool, "/workerPool")
+		if err := s.bindPool(ctx, m, in.Settings.WorkerPool, "/workerPool"); err != nil {
+			return err
+		}
+		return s.bindIntegration(ctx, m, in.VCSIntegration)
 	})
 }
 
