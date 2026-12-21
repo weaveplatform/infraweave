@@ -906,3 +906,49 @@ func TestAccModuleRunAccess(t *testing.T) {
 		}
 	}
 }
+
+// TestAccModuleRunsDeleted deletes a module's runs in its deletion's
+// transaction once none is under way, leaving another module's, and an
+// account's purge deletes the rest.
+func TestAccModuleRunsDeleted(t *testing.T) {
+	w := newWorld(t)
+	c, _ := w.internalCreator()
+	s := w.scheduler(w.store)
+	m, n := vpcModule(w, kernel.NewULID(), nil), vpcModule(w, kernel.NewULID(), nil)
+	ended := w.mustCreateThrough(t, c, w.moduleRequest(m, kernel.RunTypeTesting))
+	w.mustMove(t, w.read(t, ended), kernel.RunStateCanceled, machine.DriverAPI)
+	ready := w.mustCreateThrough(t, c, w.moduleRequest(m, kernel.RunTypeTesting))
+	theirs := w.mustCreateThrough(t, c, w.moduleRequest(n, kernel.RunTypeTesting))
+	w.walk(t, s)
+	deleting := func() error {
+		return w.in(t, func(ctx context.Context) error { return w.moduleRuns().Deleting(ctx, w.acct, m.ID) })
+	}
+	if err := deleting(); !errors.Is(err, runsapi.ErrModuleRunsActive) {
+		t.Errorf("Deleting with a READY run = %v, want ErrModuleRunsActive", err)
+	}
+	w.mustMove(t, w.read(t, ready), kernel.RunStateCanceled, machine.DriverAPI)
+	if err := deleting(); err != nil {
+		t.Fatalf("Deleting = %v", err)
+	}
+	if got, err := w.moduleRuns().Unended(t.Context(), w.acct, m.ID); err != nil || len(got) != 0 {
+		t.Errorf("Unended of the deleted module = %+v, %v", got, err)
+	}
+	if got, err := w.moduleRuns().Unended(t.Context(), w.acct, n.ID); err != nil || len(got) != 1 || got[0].ID != theirs {
+		t.Errorf("Unended of another module = %+v, %v; want %s", got, err, theirs)
+	}
+	reader := w.reader(w.access())
+	for _, run := range []kernel.ULID{ended, ready} {
+		if _, err := reader.SpaceOf(t.Context(), w.acct, run.String()); !errors.Is(err, accessapi.ErrNoSubject) {
+			t.Errorf("SpaceOf a deleted run = %v, want ErrNoSubject", err)
+		}
+	}
+	for done := false; !done; {
+		var err error
+		if done, err = w.store.Purge(t.Context(), w.acct, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := w.moduleRuns().Unended(t.Context(), w.acct, n.ID); err != nil || len(got) != 0 {
+		t.Errorf("Unended after the account's purge = %+v, %v", got, err)
+	}
+}

@@ -24,6 +24,7 @@ var purged = []struct{ table, key string }{
 	{"stack_drift", "stack_id"},
 	{"stack_run_state", "stack_id"},
 	{"stack_run_locks", "stack_id"},
+	{"module_run_locks", "module_id"},
 	{"runs", "id"},
 	{"external_dependencies", "dependency_id"},
 }

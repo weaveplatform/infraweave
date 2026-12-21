@@ -144,7 +144,16 @@ type ModuleRuns interface {
 	// first, with their types and states, in the transaction ctx carries;
 	// none for a module acct lacks.
 	Unended(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]UnendedRun, error)
+	// Deleting deletes acct's module's runs, with their transitions and
+	// the module's run lock, in the transaction ctx carries, which the
+	// caller holds the module's row in; ErrModuleRunsActive, deleting
+	// nothing, while one of them has not ended.
+	Deleting(ctx context.Context, acct kernel.AccountID, module kernel.ULID) error
 }
+
+// ErrModuleRunsActive refuses the deletion of a module one of whose runs
+// has not ended.
+var ErrModuleRunsActive = errors.New("runs: the module has a run under way")
 
 // RunEnds tells which runs have not ended, for a domain that keeps what a
 // run wrote until the run ends, such as state retention, which never

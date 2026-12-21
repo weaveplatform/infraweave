@@ -94,6 +94,21 @@ func (s *Store) HoldsModuleLock(ctx context.Context, run lifecycle.Run) (bool, e
 	return held, nil
 }
 
+// DeleteModule deletes acct's module's run lock and runs, whose
+// transitions go with them, in the context's transaction.
+func (s *Store) DeleteModule(ctx context.Context, acct kernel.AccountID, module kernel.ULID) error {
+	q := tx.Q(ctx, s.db)
+	for _, stmt := range []string{
+		`DELETE FROM module_run_locks WHERE account_id = $1 AND module_id = $2`,
+		`DELETE FROM runs WHERE account_id = $1 AND module_id = $2`,
+	} {
+		if _, err := q.Exec(ctx, stmt, acct, module); err != nil {
+			return fmt.Errorf("runs: delete the runs of module %s: %w", module, sql.Unavailable(err))
+		}
+	}
+	return nil
+}
+
 // ModuleUnended reads acct's module's runs that have not ended, oldest
 // first, with their types and states, in the context's transaction.
 func (s *Store) ModuleUnended(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]runsapi.UnendedRun, error) {
