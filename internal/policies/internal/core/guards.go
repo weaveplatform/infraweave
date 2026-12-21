@@ -58,6 +58,11 @@ func (s *Service) SpaceChanging(ctx context.Context, ch accessapi.SpaceChange) e
 			}
 		}
 	}
+	modules, err := s.modulesLostOnChange(ctx, ch.Account, tree)
+	if err != nil {
+		return err
+	}
+	lost = append(lost, modules...)
 	if len(lost) > 0 {
 		return &kernel.Invalid{Detail: strings.Join(lost, "; ")}
 	}
@@ -114,7 +119,7 @@ func (s *Service) policyMoving(ctx context.Context, p Policy, space kernel.ULID)
 			return &kernel.Invalid{Detail: fmt.Sprintf("Stack %s would no longer reach policy %s.", st.Slug, p.Name)}
 		}
 	}
-	return nil
+	return s.modulesLosing(ctx, p, space)
 }
 
 // StackGuard is the stack-owned move/delete back edge.

@@ -33,11 +33,12 @@ type Context struct {
 	Version     int64
 }
 
-// Owner is what holds a config element: a context or a stack, the other
-// zero.
+// Owner is what holds a config element: a context, a stack or a module,
+// the others zero. A module's elements are the registry's rows.
 type Owner struct {
 	Context kernel.ULID
 	Stack   kernel.ULID
+	Module  kernel.ULID
 }
 
 // Element is a config element: an environment variable, or a file mounted
@@ -60,7 +61,8 @@ type Element struct {
 	CreatedAt   time.Time
 }
 
-// Attachment is a context's attachment to a stack. Contexts attached to a
+// Attachment is a context's attachment to a stack, or to a module when
+// Module is set, whose row the registry keeps. Contexts attached to a
 // stack sort by Priority, lowest first; Autoattached marks one an
 // autoattach label made.
 type Attachment struct {
@@ -68,6 +70,7 @@ type Attachment struct {
 	Account      kernel.AccountID
 	Context      kernel.ULID
 	Stack        kernel.ULID
+	Module       kernel.ULID
 	Priority     int32
 	Autoattached bool
 	CreatedAt    time.Time

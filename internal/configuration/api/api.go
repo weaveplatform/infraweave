@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
@@ -27,13 +28,14 @@ const (
 )
 
 // Changed is a ChangedKind event's document: the context's ULID and slug,
-// which change it was, and for an attachment or a detachment the stack's
-// ULID.
+// which change it was, and for an attachment or a detachment the ULID of
+// the stack or of the module.
 type Changed struct {
 	Context kernel.ULID  `json:"context"`
 	Slug    string       `json:"slug"`
 	Change  string       `json:"change"`
 	Stack   *kernel.ULID `json:"stack,omitempty"`
+	Module  *kernel.ULID `json:"module,omitempty"`
 }
 
 // ChangedSchema is the JSON Schema of ChangedVersion's documents.
@@ -45,7 +47,8 @@ var ChangedSchema = []byte(`{
 		"slug": {"type": "string", "minLength": 1},
 		"change": {"enum": ["created", "updated", "configured", "attached", "detached",
 			"deleted"]},
-		"stack": {"type": "string", "minLength": 26, "maxLength": 26}
+		"stack": {"type": "string", "minLength": 26, "maxLength": 26},
+		"module": {"type": "string", "minLength": 26, "maxLength": 26}
 	}
 }`)
 
@@ -67,11 +70,13 @@ const (
 	StackVariable = "stack"
 )
 
-// The sources an element or a hook of a stack's environment comes from.
+// The sources an element or a hook of a stack's or a module's
+// environment comes from.
 const (
 	SourceStack        = "stack"
 	SourceContext      = "context"
 	SourceAutoattached = "autoattached"
+	SourceModule       = "module"
 )
 
 // ErrNoStack reports a stack the account lacks.
@@ -86,15 +91,19 @@ type Secret interface{ Reveal() []byte }
 // the value as saved, its templates unrendered, whether or not it is
 // write-only. A mounted file's saved value is Base64; the handover decodes
 // it for the worker, while Checksum remains the saved value's checksum.
+// Description and CreatedAt, when the value was last changed, are what a
+// module's own element is kept and answered with beside them.
 type Element struct {
-	Name      string
-	FileMount bool
-	WriteOnly bool
-	FileMode  *string
-	Checksum  string
-	Value     Secret
-	Source    string
-	Context   string
+	Name        string
+	FileMount   bool
+	WriteOnly   bool
+	FileMode    *string
+	Checksum    string
+	Value       Secret
+	Source      string
+	Context     string
+	Description string
+	CreatedAt   time.Time
 }
 
 // Resolved is a stack's environment: the elements that win, by name, and
@@ -121,4 +130,24 @@ type Environment interface {
 	// the contexts wrap them. An explicit empty list clears the stack's phase;
 	// an omitted phase retains it. Context hooks keep their normal order.
 	ResolveWithHooks(ctx context.Context, acct kernel.AccountID, id kernel.ULID, hooks map[string][]string) (Resolved, error)
+	// ResolveFor resolves the environment in names, a module's own
+	// elements and the contexts attached to it, by the precedence Resolve
+	// gives a stack, the module's own elements in the stack's place, as
+	// SourceModule.
+	ResolveFor(ctx context.Context, acct kernel.AccountID, in ResolveRequest) (Resolved, error)
+}
+
+// ResolveRequest is an environment ResolveFor resolves: the contexts
+// attached, and the elements of the module's own, their values opened.
+type ResolveRequest struct {
+	Contexts []ContextPriority
+	Elements []Element
+}
+
+// ContextPriority is a context attached at Priority, automatically when
+// Auto is set.
+type ContextPriority struct {
+	Context  kernel.ULID
+	Priority int32
+	Auto     bool
 }

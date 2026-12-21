@@ -60,8 +60,8 @@ func settingsOf(u api.ModuleUpdateInput) module.Settings {
 	return out
 }
 
-// view is m as the API answers it to p. The lists another capability
-// fills answer empty until it does; a module is never starred until stars
+// view is m as the API answers it to p, with what attaches to it. The
+// lists another capability fills answer empty until it does; a module is never starred until stars
 // reach modules.
 func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (api.Module, error) {
 	slugs, err := s.spaces.Slugs(ctx, p.AccountID)
@@ -107,6 +107,9 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 	}
 	if v.Labels == nil {
 		v.Labels = []string{}
+	}
+	if err := s.configure(ctx, p, m, &v); err != nil {
+		return api.Module{}, err
 	}
 	return v, nil
 }

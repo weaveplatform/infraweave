@@ -3,7 +3,10 @@
 // server, aliased RegistryAPI; Stream is its migration stream, which
 // internal/app registers after state's; SealedColumns are its columns for
 // the key rotation; SpaceOf is the lookup of a module's space, which
-// internal/app registers with the access domain for Entity.
+// internal/app registers with the access domain for Entity;
+// ContextAttachments and PolicyAttachments keep a module's attached
+// contexts and policies, and GuardModules binds the domains asked before a
+// module moves.
 //
 // # Input and output
 //
@@ -12,6 +15,6 @@
 // # Dependencies
 //
 // It imports the domain's module service and its http and pg adapters,
-// the access api package and platform/crypt and sql/migrate. Only
+// the access, configuration and policies api packages and platform/crypt and sql/migrate. Only
 // internal/app and cmd/ import it, as the constructors rule enforces.
 package assembly

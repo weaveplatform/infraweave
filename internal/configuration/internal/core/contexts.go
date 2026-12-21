@@ -53,6 +53,8 @@ type Service struct {
 	exprs  Checker
 	feats  featuresapi.Options
 	org    func(context.Context, kernel.AccountID) (kernel.OrganizationID, error)
+	// modules keeps what attaches to a module; nil until BindModules.
+	modules configapi.ModuleAttachments
 }
 
 // New returns the service over d.
@@ -93,8 +95,8 @@ func (s *Service) SpaceOf(ctx context.Context, acct kernel.AccountID, slug strin
 	return c.Space, err //nolint:wrapcheck // the store names the read
 }
 
-// AttachmentSpaceOf is the space of the stack acct's attachment id
-// attaches to, which the middleware decides a detach on;
+// AttachmentSpaceOf is the space of the stack or the module acct's
+// attachment id attaches to, which the middleware decides a detach on;
 // accessapi.ErrNoSubject when acct lacks it.
 func (s *Service) AttachmentSpaceOf(ctx context.Context, acct kernel.AccountID, id string) (kernel.ULID, error) {
 	a, err := s.attachment(ctx, acct, id)
@@ -104,7 +106,7 @@ func (s *Service) AttachmentSpaceOf(ctx context.Context, acct kernel.AccountID, 
 	if err != nil {
 		return kernel.ULID{}, err
 	}
-	st, err := s.stacks.Get(ctx, acct, a.Stack)
+	st, err := s.target(ctx, acct, a)
 	if errors.Is(err, stacksapi.ErrNotFound) {
 		return kernel.ULID{}, accessapi.ErrNoSubject
 	}
@@ -248,7 +250,7 @@ func (s *Service) Element(ctx context.Context, acct kernel.AccountID, slug, name
 }
 
 // AttachedStack reads acct's context slug's attachment id, with the stack
-// it attaches to.
+// or the module it attaches to.
 func (s *Service) AttachedStack(ctx context.Context, acct kernel.AccountID, slug, id string) (Attachment, stacksapi.Stack, error) {
 	c, err := s.store.BySlug(ctx, acct, slug, NoLock)
 	if err != nil {
@@ -258,8 +260,8 @@ func (s *Service) AttachedStack(ctx context.Context, acct kernel.AccountID, slug
 	if err != nil || a.Context != c.ID {
 		return Attachment{}, stacksapi.Stack{}, &Missing{Kind: "attachment", ID: id}
 	}
-	st, err := s.stacks.Get(ctx, acct, a.Stack)
-	return a, st, err //nolint:wrapcheck // the stacks domain names the read
+	st, err := s.target(ctx, acct, a)
+	return a, st, err
 }
 
 // Create creates a context of p's account from in, with its elements and
@@ -404,11 +406,20 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the read
 		}
-		if n := len(attached[c.ID]); n > 0 && !force {
+		byHand, err := s.moduleHandAttachments(ctx, c)
+		if err != nil {
+			return err
+		}
+		if n := len(attached[c.ID]) + byHand; n > 0 && !force {
 			return &kernel.Invalid{Detail: fmt.Sprintf(
 				"The context is attached to %d stacks; detach them first, or delete with force.",
 				n,
 			)}
+		}
+		if s.modules != nil {
+			if err := s.modules.ContextDeleted(ctx, c.Account, c.ID); err != nil {
+				return err //nolint:wrapcheck // the registry names the write
+			}
 		}
 		if err := s.store.Delete(ctx, c.Account, c.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write
@@ -453,7 +464,7 @@ func (s *Service) set(ctx context.Context, acct kernel.AccountID, owner Owner, i
 	if err != nil {
 		return Element{}, false, err
 	}
-	e, err := s.store.Element(ctx, acct, owner, in.Name)
+	e, err := s.element(ctx, acct, owner, in.Name)
 	return e, old.ID.IsZero(), err //nolint:wrapcheck // the store names the read
 }
 
@@ -463,7 +474,7 @@ func (s *Service) set(ctx context.Context, acct kernel.AccountID, owner Owner, i
 // may do, and a write-only element stays write-only unless its value is
 // sent.
 func (s *Service) put(ctx context.Context, acct kernel.AccountID, owner Owner, in ElementInput) (Element, error) {
-	old, err := s.store.Element(ctx, acct, owner, in.Name)
+	old, err := s.element(ctx, acct, owner, in.Name)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		old = Element{}
@@ -507,7 +518,7 @@ func (s *Service) put(ctx context.Context, acct kernel.AccountID, owner Owner, i
 	if e.ID.IsZero() {
 		e.ID = kernel.NewULID()
 	}
-	if err := s.store.PutElement(ctx, e); err != nil {
+	if err := s.putElement(ctx, e); err != nil {
 		return Element{}, err //nolint:wrapcheck // the store names the write
 	}
 	return old, nil
@@ -538,7 +549,7 @@ func (s *Service) DeleteElement(ctx context.Context, p kernel.Principal, slug, n
 func (s *Service) Attach(ctx context.Context, p kernel.Principal, slug, stack string, priority int32) (Attachment, stacksapi.Stack, error) {
 	var a Attachment
 	var st stacksapi.Stack
-	_, err := s.write(ctx, p.AccountID, slug, kernel.Expect{}, configapi.ChangeAttached, &a.Stack,
+	_, err := s.write(ctx, p.AccountID, slug, kernel.Expect{}, configapi.ChangeAttached, &a,
 		func(ctx context.Context, c *Context) error {
 			read, err := s.authz.Authorize(ctx, p, accessapi.ActionSpaceRead, c.Space)
 			switch {
@@ -548,6 +559,10 @@ func (s *Service) Attach(ctx context.Context, p kernel.Principal, slug, stack st
 				return &Missing{Kind: "context", ID: slug}
 			}
 			a, err = s.attach(ctx, p, *c, stack, priority, "")
+			if m, ok := errors.AsType[*Missing](err); ok && m.Kind == "stack" && s.modules != nil {
+				a, st, err = s.attachModule(ctx, *c, stack, priority, false)
+				return err
+			}
 			if err == nil {
 				st, err = s.stacks.Get(ctx, c.Account, a.Stack)
 			}
@@ -638,15 +653,23 @@ func (s *Service) Detach(ctx context.Context, p kernel.Principal, id string) (At
 		cs[a.Context].Slug,
 		kernel.Expect{},
 		configapi.ChangeDetached,
-		&a.Stack,
+		&a,
 		func(ctx context.Context, _ *Context) error {
 			if a, err := s.attachment(ctx, p.AccountID, id); err != nil {
 				return err
 			} else if a.Autoattached {
 				return autoDetach(id)
 			}
-			if st, err = s.stacks.Get(ctx, p.AccountID, a.Stack); err != nil {
-				return err //nolint:wrapcheck // the stacks domain names the read
+			if st, err = s.target(ctx, p.AccountID, a); err != nil {
+				return err
+			}
+			if !a.Module.IsZero() {
+				if _, ok, err := s.modules.DetachContext(ctx, p.AccountID, a.ID); err != nil {
+					return err //nolint:wrapcheck // the registry names the write
+				} else if !ok {
+					return fmt.Errorf("%w: attachment %q", ErrNotFound, id)
+				}
+				return nil
 			}
 			return s.store.Detach(
 				ctx,
@@ -675,26 +698,38 @@ func autoDetach(id string) error {
 	}
 }
 
-// attachment reads acct's attachment by its ID as the API gives it.
+// attachment reads acct's attachment by its ID as the API gives it: a
+// stack's, or else a module's, which the registry keeps.
 func (s *Service) attachment(ctx context.Context, acct kernel.AccountID, id string) (Attachment, error) {
 	uid, err := kernel.ParseULID(id)
 	if err != nil {
 		return Attachment{}, fmt.Errorf("%w: attachment %q", ErrNotFound, id)
 	}
-	return s.store.Attachment(ctx, acct, uid) //nolint:wrapcheck // the store names the read
+	a, err := s.store.Attachment(ctx, acct, uid)
+	if !errors.Is(err, ErrNotFound) || s.modules == nil {
+		return a, err //nolint:wrapcheck // the store names the read
+	}
+	m, ok, merr := s.modules.ContextAttachment(ctx, acct, uid)
+	switch {
+	case merr != nil:
+		return Attachment{}, merr //nolint:wrapcheck // the registry names the read
+	case !ok:
+		return Attachment{}, err //nolint:wrapcheck // the store names the read
+	}
+	return moduleAttachment(m), nil
 }
 
 // write reads acct's context slug locked, checks its version against
 // expect, lets change change it, and writes it with its version moved on
-// and its Changed event naming stack when it is not nil, in one
-// transaction.
+// and its Changed event naming the stack or module of on, as change
+// leaves it, when on is not nil, in one transaction.
 func (s *Service) write(
 	ctx context.Context,
 	acct kernel.AccountID,
 	slug string,
 	expect kernel.Expect,
 	what string,
-	stack *kernel.ULID,
+	on *Attachment,
 	change func(ctx context.Context, c *Context) error,
 ) (Context, error) {
 	var c Context
@@ -714,7 +749,7 @@ func (s *Service) write(
 		if err := s.store.Write(ctx, c); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.changed(ctx, c, what, stack)
+		return s.changed(ctx, c, what, on)
 	})
 	return c, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -768,11 +803,18 @@ func (s *Service) require(ctx context.Context, p kernel.Principal, action access
 	return nil
 }
 
-// changed appends c's Changed event in the context's transaction.
-func (s *Service) changed(ctx context.Context, c Context, change string, stack *kernel.ULID) error {
-	doc, err := json.Marshal(
-		configapi.Changed{Context: c.ID, Slug: c.Slug, Change: change, Stack: stack},
-	)
+// changed appends c's Changed event in the context's transaction, naming
+// the stack or the module on attaches to when on is not nil.
+func (s *Service) changed(ctx context.Context, c Context, change string, on *Attachment) error {
+	ch := configapi.Changed{Context: c.ID, Slug: c.Slug, Change: change}
+	switch {
+	case on == nil:
+	case !on.Module.IsZero():
+		ch.Module = &on.Module
+	default:
+		ch.Stack = &on.Stack
+	}
+	doc, err := json.Marshal(ch)
 	if err != nil {
 		return fmt.Errorf("configuration: encode %s event: %w", change, err)
 	}

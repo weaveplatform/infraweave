@@ -33,9 +33,9 @@ func Stream() migrate.Stream {
 	return migrate.Stream{Name: StreamName, Files: sub}
 }
 
-// SealedColumns are the registry stream's sealed columns: none, since a
-// module holds no secret of its own.
-func SealedColumns() []crypt.Column { return nil }
+// SealedColumns are the registry stream's sealed columns: a module's own
+// config element values.
+func SealedColumns() []crypt.Column { return []crypt.Column{elementValue} }
 
 // Sealer seals and opens a column's values; crypt.Keyring is one.
 type Sealer interface {
@@ -110,8 +110,12 @@ func (s *Store) Create(ctx context.Context, m port.Module) error {
 // BySlug reads acct's module slug.
 func (s *Store) BySlug(ctx context.Context, acct kernel.AccountID, slug string, lock port.Lock) (port.Module, error) {
 	q := `SELECT ` + columns + ` FROM modules m WHERE m.account_id = $1 AND m.slug = $2`
-	if lock == port.Update {
+	switch lock {
+	case port.Update:
 		q += ` FOR UPDATE`
+	case port.Share:
+		q += ` FOR SHARE`
+	case port.NoLock:
 	}
 	m, err := scan(tx.Q(ctx, s.db).QueryRow(ctx, q, acct, slug))
 	switch {

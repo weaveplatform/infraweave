@@ -29,6 +29,10 @@ func Stream() migrate.Stream { return pg.Stream() }
 // the nightly orphan count.
 func Held() []integrity.Held { return pg.Held() }
 
+// Keys are the configuration rows' key columns that other domains' held
+// columns name, for the nightly orphan count.
+func Keys() []integrity.Key { return pg.Keys() }
+
 // SealedColumns are the configuration domain's sealed columns.
 func SealedColumns() []crypt.Column { return pg.SealedColumns() }
 
@@ -146,6 +150,22 @@ func (d *Domain) SpaceGuard() accessapi.SpaceGuard { return d.svc.SpaceGuard() }
 // StackGuard is the domain's say in the stacks domain's stack deletes and
 // moves, which internal/app registers there.
 func (d *Domain) StackGuard() stacksapi.StackGuard { return d.svc.StackGuard() }
+
+// ModuleChanges hears of each module write, which internal/app hands the
+// registry.
+func (d *Domain) ModuleChanges() configapi.ModuleChanges { return d.svc }
+
+// ModuleGuard is the domain's say in a module's move, which internal/app
+// hands the registry.
+func (d *Domain) ModuleGuard() configapi.ModuleGuard { return d.svc.ModuleGuard() }
+
+// ModuleConfiguration reads the contexts a module's view shows, which
+// internal/app hands the registry.
+func (d *Domain) ModuleConfiguration() configapi.ModuleConfiguration { return d.svc.ModuleView() }
+
+// BindModules binds the registry's side of a module's attachments, which
+// internal/app constructs after this domain.
+func (d *Domain) BindModules(m configapi.ModuleAttachments) { d.svc.BindModules(m) }
 
 // Configuration is the stack view's reader of contexts and config
 // elements, the back edge internal/app binds in the stacks domain.

@@ -63,6 +63,8 @@ func keys() []integrity.Key {
 	return slices.Concat(
 		accessassembly.Keys(),
 		stacksassembly.Keys(),
+		configurationassembly.Keys(),
+		policiesassembly.Keys(),
 		runsassembly.Keys(),
 		workersassembly.Keys(),
 	)

@@ -14,12 +14,21 @@ import (
 )
 
 // Held are the registry columns that hold other domains' rows: a
-// module's account, space and worker pool.
+// module's account, space and worker pool, and the context or the policy
+// each of its attachments names.
 func Held() []integrity.Held {
 	return []integrity.Held{
 		{Entity: "account", Table: "modules", Columns: []string{"account_id"}},
 		{Entity: "space", Table: "modules", Columns: []string{"account_id", "space_id"}},
 		{Entity: "worker_pool", Table: "modules", Columns: []string{"account_id", "worker_pool_id"}},
+		{
+			Entity: "context", Table: "module_context_attachments",
+			Columns: []string{"account_id", "context_id"},
+		},
+		{
+			Entity: "policy", Table: "module_policy_attachments",
+			Columns: []string{"account_id", "policy_id"},
+		},
 	}
 }
 
@@ -72,4 +81,28 @@ func (s *Store) Purge(ctx context.Context, acct kernel.AccountID, batch int) (bo
 		return false, fmt.Errorf("registry: purge account %s's modules: %w", acct, sql.Unavailable(err))
 	}
 	return tag.RowsAffected() == 0, nil
+}
+
+// HandAttached lists acct's module context attachments made by hand, or
+// its module policy attachments when policies is set, by module.
+func (s *Store) HandAttached(ctx context.Context, acct kernel.AccountID, policies bool) ([]port.Pair, error) {
+	q := `SELECT module_id, context_id FROM module_context_attachments
+		WHERE account_id = $1 AND NOT auto ORDER BY module_id, context_id`
+	if policies {
+		q = `SELECT module_id, policy_id FROM module_policy_attachments
+		WHERE account_id = $1 AND NOT auto ORDER BY module_id, policy_id`
+	}
+	rows, err := tx.Q(ctx, s.db).Query(ctx, q, acct)
+	if err != nil {
+		return nil, fmt.Errorf("registry: read hand attachments: %w", sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (port.Pair, error) {
+		var p port.Pair
+		err := row.Scan(&p.Module, &p.Entity)
+		return p, err //nolint:wrapcheck // the collection names the read
+	})
+	if err != nil {
+		return nil, fmt.Errorf("registry: read hand attachments: %w", sql.Unavailable(err))
+	}
+	return out, nil
 }

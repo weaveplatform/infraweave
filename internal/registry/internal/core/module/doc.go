@@ -13,6 +13,9 @@
 //
 // # Dependencies
 //
-// It imports the registry's port, the access api package, internal/kernel
-// and platform/tx.
+// It imports the registry's port, the access, configuration and policies
+// api packages, internal/kernel and platform/tx. ContextAttachments and
+// PolicyAttachments keep the contexts and policies attached to a module
+// for the configuration and policies domains; each module write tells
+// their Changes, and a move of a module asks their Guards.
 package module

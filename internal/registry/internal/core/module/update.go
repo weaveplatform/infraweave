@@ -37,6 +37,9 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, e
 			if err := s.requireUpdate(ctx, p, space); err != nil {
 				return err
 			}
+			if err := s.moving(ctx, *m, space); err != nil {
+				return err
+			}
 			m.Space = space
 		}
 		m.Namespace, m.Provider, m.Repository = in.Namespace, in.Provider, in.Repository
@@ -78,7 +81,10 @@ func (s *Service) write(ctx context.Context, acct kernel.AccountID, slug string,
 		}
 		m.Version++
 		m.UpdatedAt = s.now()
-		return s.store.Write(ctx, m) //nolint:wrapcheck // the store names the write
+		if err := s.store.Write(ctx, m); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		return s.changed(ctx, m.Account, m.ID)
 	})
 	return m, err //nolint:wrapcheck // each step in the transaction names itself
 }

@@ -27,7 +27,8 @@ const DefaultWorkflowTool = "TERRAFORM_FOSS"
 // module holds while it is written, and its authorizer, the workers
 // domain's pools, which a module holds while it names one, and their
 // metadata, which a space move weighs, the stacks domain's fence on the
-// ID a stack and a module share, and the clock, time.Now when nil.
+// ID a stack and a module share, the domains that hear of each module
+// write in its transaction, and the clock, time.Now when nil.
 type Deps struct {
 	Store        port.Store
 	DB           tx.Beginner
@@ -36,7 +37,14 @@ type Deps struct {
 	Pools        workersapi.Pools
 	PoolMetadata workersapi.PoolMetadataReader
 	StackIDs     stacksapi.StackIDs
+	Changes      []Changes
 	Now          func() time.Time
+}
+
+// Changes hears of a module's write, its create, update or delete, in the
+// write's transaction; configapi.ModuleChanges is one.
+type Changes interface {
+	ModuleChanged(ctx context.Context, acct kernel.AccountID, module kernel.ULID) error
 }
 
 // Service is the registry's module logic. Every write runs in one
@@ -50,6 +58,8 @@ type Service struct {
 	pools    workersapi.Pools
 	metadata workersapi.PoolMetadataReader
 	stackIDs stacksapi.StackIDs
+	changes  []Changes
+	guards   []Guard // nil until Guard
 	now      func() time.Time
 }
 
@@ -61,7 +71,7 @@ func New(d Deps) *Service {
 	}
 	return &Service{
 		store: d.Store, db: d.DB, spaces: d.Spaces, authz: d.Authz, pools: d.Pools,
-		metadata: d.PoolMetadata, stackIDs: d.StackIDs, now: now,
+		metadata: d.PoolMetadata, stackIDs: d.StackIDs, changes: d.Changes, now: now,
 	}
 }
 
@@ -171,7 +181,10 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in CreateInput
 		if err := s.reserve(ctx, m); err != nil {
 			return err
 		}
-		return s.store.Create(ctx, m) //nolint:wrapcheck // the store names the write
+		if err := s.store.Create(ctx, m); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		return s.changed(ctx, m.Account, m.ID)
 	})
 	return m, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -246,6 +259,17 @@ func (s *Service) require(ctx context.Context, p kernel.Principal, action access
 		return err //nolint:wrapcheck // the snapshot's read names itself
 	case !ok:
 		return &Denied{Action: action}
+	}
+	return nil
+}
+
+// changed tells every domain that hears of module writes of acct's module
+// id's write, in its transaction.
+func (s *Service) changed(ctx context.Context, acct kernel.AccountID, id kernel.ULID) error {
+	for _, c := range s.changes {
+		if err := c.ModuleChanged(ctx, acct, id); err != nil {
+			return err //nolint:wrapcheck // each domain names its change
+		}
 	}
 	return nil
 }

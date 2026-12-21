@@ -7,8 +7,10 @@ import (
 	"time"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 )
 
 // ErrNotFound reports a module the account lacks.
@@ -28,6 +30,9 @@ const (
 	NoLock Lock = iota
 	// Update locks the row FOR UPDATE, for a write of the module.
 	Update
+	// Share locks the row FOR SHARE, so no move or delete of the module
+	// passes an attachment being made to it.
+	Share
 )
 
 // Module is a module as the store keeps it. Slug is its immutable ID,
@@ -84,6 +89,12 @@ type PoolName struct {
 	Name string
 }
 
+// Pair is a module and the context or policy, Entity, attached to it.
+type Pair struct {
+	Module kernel.ULID
+	Entity kernel.ULID
+}
+
 // Store is what the module service needs of the registry's storage.
 // Every method joins the transaction its context carries.
 type Store interface {
@@ -114,4 +125,56 @@ type Store interface {
 	// Suggest lists the values acct's modules in the scope that in keeps
 	// hold.
 	Suggest(ctx context.Context, acct kernel.AccountID, in search.SuggestionsInput, scope Scope) (search.Suggestions, error)
+	// ByID reads acct's module id; ErrNotFound when acct lacks it.
+	ByID(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (Module, error)
+	// ContextDeleted deletes every module attachment of acct's context.
+	ContextDeleted(ctx context.Context, acct kernel.AccountID, context kernel.ULID) error
+	// HandAttached lists acct's module context attachments made by hand,
+	// or its module policy attachments when policies is set, by module.
+	HandAttached(ctx context.Context, acct kernel.AccountID, policies bool) ([]Pair, error)
+	// InSpaces lists acct's modules in spaces, by ID.
+	InSpaces(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]Module, error)
+
+	// AttachContext writes a, or the priority and kind of the attachment
+	// its context already has to its module.
+	AttachContext(ctx context.Context, a configapi.ModuleContextAttachment) error
+	// DetachContext deletes acct's module context attachment id and
+	// answers it as it was; false when acct has none.
+	DetachContext(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (configapi.ModuleContextAttachment, bool, error)
+	// ContextAttachment reads acct's module context attachment id; false
+	// when acct has none.
+	ContextAttachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (configapi.ModuleContextAttachment, bool, error)
+	// ContextAttachments lists the module attachments of acct's context.
+	ContextAttachments(ctx context.Context, acct kernel.AccountID, context kernel.ULID) ([]configapi.ModuleContextAttachment, error)
+	// ModuleContexts lists the context attachments of acct's module.
+	ModuleContexts(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]configapi.ModuleContextAttachment, error)
+
+	// AttachPolicy writes a, or makes the attachment its policy already
+	// has to its module one by hand; an automatic a leaves it as it is.
+	AttachPolicy(ctx context.Context, a policyapi.ModulePolicyAttachment) error
+	// DetachPolicy deletes acct's module policy attachment id and answers
+	// it as it was; false when acct has none.
+	DetachPolicy(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (policyapi.ModulePolicyAttachment, bool, error)
+	// PolicyAttachment reads acct's module policy attachment id; false
+	// when acct has none.
+	PolicyAttachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (policyapi.ModulePolicyAttachment, bool, error)
+	// PolicyAttachments lists the module attachments of acct's policy.
+	PolicyAttachments(ctx context.Context, acct kernel.AccountID, policy kernel.ULID) ([]policyapi.ModulePolicyAttachment, error)
+	// ModulePolicies lists the policy attachments of acct's module.
+	ModulePolicies(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]policyapi.ModulePolicyAttachment, error)
+	// PolicyDeleted deletes every module attachment of acct's policy.
+	PolicyDeleted(ctx context.Context, acct kernel.AccountID, policy kernel.ULID) error
+
+	// SetElement writes e as acct's module's element, sealing its value;
+	// a nil Value keeps the value the element has.
+	SetElement(ctx context.Context, acct kernel.AccountID, module kernel.ULID, e configapi.Element) error
+	// DeleteElement deletes acct's module's element name; false when it
+	// has none.
+	DeleteElement(ctx context.Context, acct kernel.AccountID, module kernel.ULID, name string) (bool, error)
+	// Element reads acct's module's element name, its value opened; false
+	// when it has none.
+	Element(ctx context.Context, acct kernel.AccountID, module kernel.ULID, name string) (configapi.Element, bool, error)
+	// Elements reads acct's module's elements, their values opened, by
+	// name.
+	Elements(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]configapi.Element, error)
 }

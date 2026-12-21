@@ -7,13 +7,13 @@
 //
 // Each handler takes its generated request object and answers its
 // generated response, a module as the Module schema shows it with its
-// ETag, or a problem: *module.Denied as forbidden, *module.Missing as
+// ETag and the contexts, environment and policies attached to it, or a problem: *module.Denied as forbidden, *module.Missing as
 // not-found, and a *kernel.Invalid or a stale If-Match as the API's
 // problem register answers them.
 //
 // # Dependencies
 //
 // It imports the generated API, the registry's module service and port,
-// the access api package, internal/kernel and platform/httpkit/problem
+// the access, configuration and policies api packages, internal/kernel and platform/httpkit/problem
 // and strict.
 package http

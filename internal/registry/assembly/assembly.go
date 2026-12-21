@@ -5,10 +5,12 @@ import (
 	"net/url"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
+	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
@@ -31,18 +33,26 @@ func SealedColumns() []crypt.Column { return pg.SealedColumns() }
 // under, the access domain's spaces, which a module names and holds, its
 // authorizer and its accounts, which name a module's owner, the workers
 // domain's pools, which a module names and holds, and their metadata,
-// which a space move weighs, and the installation's public URL, whose
+// which a space move weighs, the configuration domain's contexts and
+// environment and the policies domain's policies, which a module's view
+// shows, the ContextChanges and PolicyChanges of those domains, which
+// hear of each module write, and the installation's public URL, whose
 // host every module's source address starts with.
 type Deps struct {
-	DB           pg.DB
-	Keys         pg.Sealer
-	Spaces       accessapi.Spaces
-	Authz        accessapi.Authorizer
-	Accounts     accessapi.Accounts
-	Pools        workersapi.Pools
-	PoolMetadata workersapi.PoolMetadataReader
-	StackIDs     stacksapi.StackIDs
-	PublicURL    string
+	DB             pg.DB
+	Keys           pg.Sealer
+	Spaces         accessapi.Spaces
+	Authz          accessapi.Authorizer
+	Accounts       accessapi.Accounts
+	Pools          workersapi.Pools
+	PoolMetadata   workersapi.PoolMetadataReader
+	StackIDs       stacksapi.StackIDs
+	Contexts       configapi.ModuleConfiguration
+	Environment    configapi.Environment
+	Policies       policyapi.ModulePolicyView
+	ContextChanges configapi.ModuleChanges
+	PolicyChanges  policyapi.ModuleChanges
+	PublicURL      string
 }
 
 // Domain is the registry domain, constructed once per process.
@@ -57,12 +67,26 @@ func New(d Deps) *Domain {
 	store := pg.New(d.DB, d.Keys)
 	svc := module.New(module.Deps{
 		Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz, Pools: d.Pools,
-		PoolMetadata: d.PoolMetadata, StackIDs: d.StackIDs,
+		PoolMetadata: d.PoolMetadata, StackIDs: d.StackIDs, Changes: changes(d),
 	})
 	return &Domain{
 		svc: svc, store: store,
-		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, host(d.PublicURL)),
+		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
+			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
+		}, host(d.PublicURL)),
 	}
+}
+
+// changes are the domains of d that hear of each module write.
+func changes(d Deps) []module.Changes {
+	var out []module.Changes
+	if d.ContextChanges != nil {
+		out = append(out, d.ContextChanges)
+	}
+	if d.PolicyChanges != nil {
+		out = append(out, d.PolicyChanges)
+	}
+	return out
 }
 
 // host is the host of the public URL u, which a module's source address
@@ -100,6 +124,25 @@ func (d *Domain) SpaceGuard() accessapi.SpaceGuard { return d.svc.SpaceGuard() }
 // ModuleIDs is the domain's side of the ID a stack and a module share,
 // which internal/app binds to the stacks domain.
 func (d *Domain) ModuleIDs() stacksapi.ModuleIDs { return d.svc }
+
+// ContextAttachments keeps the contexts the configuration domain attaches
+// to a module, the back edge internal/app binds in that domain.
+func (d *Domain) ContextAttachments() configapi.ModuleAttachments {
+	return d.svc.ContextAttachments()
+}
+
+// GuardModules binds the configuration domain's and the policies domain's
+// say in a module's move, which internal/app hands the registry after it
+// is constructed.
+func (d *Domain) GuardModules(contexts configapi.ModuleGuard, policies policyapi.ModuleGuard) {
+	d.svc.Guard(contexts, policies)
+}
+
+// PolicyAttachments keeps the policies the policies domain attaches to a
+// module, the back edge internal/app binds in that domain.
+func (d *Domain) PolicyAttachments() policyapi.ModuleAttachments {
+	return d.svc.PolicyAttachments()
+}
 
 // PoolGuard is the domain's say in the workers domain's pool deletes and
 // moves, which internal/app registers there, so a pool a module names is

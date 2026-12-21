@@ -133,7 +133,9 @@ cannot change the source; `moduleUpdateV2` can [G]. The Terraform provider creat
 Environment variables, mounted files, contexts, policies and cloud integrations attach to
 a module exactly as to a stack; the environment and mounted files reach every test case
 [D] module-registry. The policy types the module wizard offers are approval, plan, push and
-trigger [D] module-registry.
+trigger [D] module-registry. A context attach to a module needs `STACK_CONTEXT_ATTACH`,
+`STACK_MANAGE` or the Space admin role on the module's space, and a Space writer adds a
+module's environment variable (C325).
 
 ### 2.3 The `Module` object
 

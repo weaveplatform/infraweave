@@ -465,12 +465,13 @@ type SpaceMove struct {
 	From, To []kernel.ULID
 }
 
-// LostReach is a stack that a tree change would cut off from an entity:
-// a worker pool, a cloud integration, a context or a policy, by its kind
-// and name.
+// LostReach is a stack, or a module when Module is set, by its ID, that a
+// tree change would cut off from an entity: a worker pool, a cloud
+// integration, a context or a policy, by its kind and name.
 type LostReach struct {
 	Stack  string
 	Entity string
+	Module bool
 }
 
 // DeletedKind is the outbox event an account's deletion appends in its

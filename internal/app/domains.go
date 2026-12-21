@@ -299,17 +299,26 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	runs.BindCredentials(cloud.Credentials())
 	stacks.BindCredentials(cloud.StackCredentials())
 	registryDomain := registryassembly.New(registryassembly.Deps{
-		DB:           db.Primary(),
-		Keys:         keys,
-		Spaces:       access.Spaces(),
-		Authz:        access.Authorizer(),
-		Accounts:     access.Accounts(),
-		Pools:        workers.Pools(),
-		PoolMetadata: workers.PoolMetadata(),
-		StackIDs:     stacks.StackIDs(),
-		PublicURL:    c.Server.PublicURL,
+		DB:             db.Primary(),
+		Keys:           keys,
+		Spaces:         access.Spaces(),
+		Authz:          access.Authorizer(),
+		Accounts:       access.Accounts(),
+		Pools:          workers.Pools(),
+		PoolMetadata:   workers.PoolMetadata(),
+		StackIDs:       stacks.StackIDs(),
+		Contexts:       configuration.ModuleConfiguration(),
+		Environment:    configuration.Environment(),
+		ContextChanges: configuration.ModuleChanges(),
+		Policies:       policies.ModulePolicies(),
+		PolicyChanges:  policies.ModuleChanges(),
+		PublicURL:      c.Server.PublicURL,
 	})
 	access.ResolveSubjects(registryassembly.Entity, registryDomain.SpaceOf())
+	access.ResolveSubjects(AttachmentTarget, attachmentTargets(stacks.SpaceOf(), registryDomain.SpaceOf()))
+	configuration.BindModules(registryDomain.ContextAttachments())
+	policies.BindModules(registryDomain.PolicyAttachments())
+	registryDomain.GuardModules(configuration.ModuleGuard(), policies.ModuleGuard())
 	access.GuardSpaces(registryDomain.SpaceGuard())
 	stacks.BindModuleIDs(registryDomain.ModuleIDs())
 	workers.GuardPools(registryDomain.PoolGuard())

@@ -65,6 +65,10 @@ const Entity = "policy"
 // Stream is the policies domain's migration stream, before runs.
 func Stream() migrate.Stream { return pg.Stream() }
 
+// Keys declares the policies other domains hold, for the shared integrity
+// audit.
+func Keys() []integrity.Key { return pg.Keys() }
+
 // Held declares cross-domain ownership for the shared integrity audit.
 func Held() []integrity.Held { return pg.Held() }
 
@@ -191,6 +195,22 @@ func stackChanged(run func(context.Context, kernel.AccountID, kernel.ULID) error
 
 // SpaceOf resolves a policy subject using both its account and immutable ID.
 func (d *Domain) SpaceOf() accessapi.SpaceOf { return d.svc.SpaceOf }
+
+// ModuleChanges hears of each module write, which internal/app hands the
+// registry.
+func (d *Domain) ModuleChanges() policyapi.ModuleChanges { return d.svc }
+
+// ModuleGuard is the domain's say in a module's move, which internal/app
+// hands the registry.
+func (d *Domain) ModuleGuard() policyapi.ModuleGuard { return d.svc.ModuleGuard() }
+
+// ModulePolicies reads the policies a module's view shows, which
+// internal/app hands the registry.
+func (d *Domain) ModulePolicies() policyapi.ModulePolicyView { return d.svc.ModuleView() }
+
+// BindModules binds the registry's side of a module's policy
+// attachments, which internal/app constructs after this domain.
+func (d *Domain) BindModules(m policyapi.ModuleAttachments) { d.svc.BindModules(m) }
 
 // AttachmentEntity resolves subjects by attachment ID rather than policy ID.
 const AttachmentEntity = "policy_attachment"

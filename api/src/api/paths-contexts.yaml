@@ -1097,8 +1097,9 @@ paths:
         with 422.
       operationId: contextAttach
       x-infraweave-feature: contexts
-      x-infraweave-action: STACK_CONTEXT_ATTACH
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-action: [STACK_CONTEXT_ATTACH, STACK_MANAGE]
+      x-infraweave-forbidden: "unauthorized: you need 'Stack context attach' or 'Stack manage' permission or Space admin role to attach contexts to this stack"
+      x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - description: ID of the stack to attach the context to
           in: path

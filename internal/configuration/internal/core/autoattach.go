@@ -98,7 +98,7 @@ func (s *Service) autoattach(ctx context.Context, c Context) error {
 			return err
 		}
 	}
-	return nil
+	return s.autoattachModules(ctx, c)
 }
 
 // autoAttach attaches c to stack automatically, holding the stack, and
@@ -165,7 +165,7 @@ func (s *Service) StackChanged(ctx context.Context, acct kernel.AccountID, id ke
 				ctx,
 				c,
 				configapi.ChangeAttached,
-				id,
+				&Attachment{Stack: id},
 				func(ctx context.Context, c Context) (bool, error) {
 					return s.autoAttach(ctx, c, id)
 				},
@@ -185,7 +185,7 @@ func (s *Service) StackChanged(ctx context.Context, acct kernel.AccountID, id ke
 				ctx,
 				c[a.Context],
 				configapi.ChangeDetached,
-				id,
+				&Attachment{Stack: id},
 				func(ctx context.Context, c Context) (bool, error) {
 					return true, s.store.Detach(ctx, acct, a.ID)
 				},
@@ -197,11 +197,11 @@ func (s *Service) StackChanged(ctx context.Context, acct kernel.AccountID, id ke
 	})
 }
 
-// restack applies change to c, locked, as a change of what, naming stack,
-// when change reports it changed something.
-func (s *Service) restack(ctx context.Context, c Context, what string, stack kernel.ULID, change func(ctx context.Context, c Context) (bool, error)) error {
+// restack applies change to c, locked, as a change of what, naming the
+// stack or the module on names, when change reports it changed something.
+func (s *Service) restack(ctx context.Context, c Context, what string, on *Attachment, change func(ctx context.Context, c Context) (bool, error)) error {
 	var changed bool
-	_, err := s.write(ctx, c.Account, c.Slug, kernel.Expect{}, what, &stack,
+	_, err := s.write(ctx, c.Account, c.Slug, kernel.Expect{}, what, on,
 		func(ctx context.Context, c *Context) error {
 			var err error
 			changed, err = change(ctx, *c)

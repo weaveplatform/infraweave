@@ -80,7 +80,8 @@ func attachmentView(a core.Attachment, st stacksapi.Stack, space string) api.Con
 	return api.ContextStackAttachment{
 		Id: a.ID.String(), StackId: st.Slug, StackName: st.Name,
 		StackSpaceDetails: api.SpaceRef{Id: space}, Priority: a.Priority,
-		IsAutoattached: a.Autoattached, CreatedAt: unix(a.CreatedAt.Unix()),
+		IsAutoattached: a.Autoattached, IsModule: !a.Module.IsZero(),
+		CreatedAt: unix(a.CreatedAt.Unix()),
 	}
 }
 

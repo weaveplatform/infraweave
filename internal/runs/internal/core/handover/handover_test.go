@@ -140,6 +140,12 @@ func (e *environment) ResolveWithHooks(_ context.Context, _ kernel.AccountID, _ 
 	return e.resolved, e.err
 }
 
+// ResolveFor answers what Resolve answers: no handover resolves a
+// module's environment.
+func (e *environment) ResolveFor(context.Context, kernel.AccountID, configapi.ResolveRequest) (configapi.Resolved, error) {
+	return e.resolved, e.err
+}
+
 // tokens mints in-run tokens, recording each request, or fails with err,
 // and federation tokens, recording each request in federation, or fails
 // with federationErr.

@@ -210,6 +210,7 @@ func resolve(stack source, attached []source, hooks map[string][]string) configa
 		out.Elements = append(out.Elements, configapi.Element{
 			Name: e.Name, FileMount: e.FileMount, WriteOnly: e.WriteOnly, FileMode: e.FileMode,
 			Checksum: e.Checksum, Value: e.Secret, Source: src.kind, Context: src.context,
+			Description: e.Description, CreatedAt: e.CreatedAt,
 		})
 	}
 	before := append(slices.Clone(rank[1:]), stack)
@@ -359,11 +360,11 @@ func (s *Service) template(ctx context.Context, acct kernel.AccountID, owner Own
 	var writeOnly map[string]bool
 	secret := map[string]bool{}
 	if owner.Stack.IsZero() {
-		own, err := s.store.Elements(ctx, acct, []Owner{owner})
+		own, err := s.ownElements(ctx, acct, owner)
 		if err != nil {
-			return false, err //nolint:wrapcheck // the store names the read
+			return false, err
 		}
-		for _, e := range own[owner.Context] {
+		for _, e := range own {
 			if e.WriteOnly && !e.FileMount && e.Name != in.Name {
 				secret[e.Name] = true
 			}

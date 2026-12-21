@@ -26,6 +26,12 @@ func Stream() migrate.Stream {
 	return migrate.Stream{Name: "policies", Files: sub}
 }
 
+// Keys declares the policies the registry's module attachments name,
+// for the shared integrity audit.
+func Keys() []integrity.Key {
+	return []integrity.Key{{Entity: "policy", Table: "policies", Columns: []string{"account_id", "id"}}}
+}
+
 // Held declares the policy columns that retain access-domain entities.
 func Held() []integrity.Held {
 	return []integrity.Held{

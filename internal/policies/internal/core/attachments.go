@@ -17,11 +17,12 @@ import (
 )
 
 // Attachment is one effective policy/stack relation, with its own identity.
+// Module is set in Stack's place for a module's attachment.
 type Attachment struct {
-	Account           kernel.AccountID
-	ID, Policy, Stack kernel.ULID
-	Autoattached      bool
-	CreatedAt         time.Time
+	Account                   kernel.AccountID
+	ID, Policy, Stack, Module kernel.ULID
+	Autoattached              bool
+	CreatedAt                 time.Time
 }
 
 var stackTypes = []rego.Type{rego.Approval, rego.Push, rego.Initialization, rego.Plan, rego.Task, rego.Trigger}
@@ -68,6 +69,15 @@ func (s *Service) attachment(ctx context.Context, acct kernel.AccountID, id stri
 		return Attachment{}, &Missing{Kind: "policy attachment", ID: id}
 	}
 	a, err := s.deps.Store.Attachment(ctx, acct, parsed)
+	if errors.Is(err, ErrNotFound) && s.modules != nil {
+		m, ok, err := s.modules.PolicyAttachment(ctx, acct, parsed)
+		switch {
+		case err != nil:
+			return Attachment{}, fmt.Errorf("policies: read module attachment: %w", err)
+		case ok:
+			return moduleAttachment(m), nil
+		}
+	}
 	if errors.Is(err, ErrNotFound) {
 		return Attachment{}, &Missing{Kind: "policy attachment", ID: id}
 	}
@@ -143,6 +153,12 @@ func (s *Service) Attach(ctx context.Context, p kernel.Principal, policy, stack 
 			}
 		}
 		st, err = s.stack(ctx, p.AccountID, stack, true)
+		if m, ok := errors.AsType[*Missing](err); ok && m.Kind == "stack" && s.modules != nil {
+			if a, st, err = s.attachModule(ctx, p, row, stack); err != nil {
+				return err
+			}
+			return s.attached(ctx, row, policyapi.ChangeAttached)
+		}
 		if err != nil {
 			return err
 		}
@@ -173,14 +189,20 @@ func (s *Service) Attach(ctx context.Context, p kernel.Principal, policy, stack 
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		row.Version++
-		row.UpdatedAt = s.deps.Now()
-		if err := s.deps.Store.Update(ctx, row); err != nil {
-			return err //nolint:wrapcheck // the store names the write
-		}
-		return s.changed(ctx, row, policyapi.ChangeAttached)
+		return s.attached(ctx, row, policyapi.ChangeAttached)
 	})
 	return a, st, err //nolint:wrapcheck // each transaction step names its failure
+}
+
+// attached raises the version of row, locked, whose attachments changed,
+// and records the change.
+func (s *Service) attached(ctx context.Context, row Policy, change string) error {
+	row.Version++
+	row.UpdatedAt = s.deps.Now()
+	if err := s.deps.Store.Update(ctx, row); err != nil {
+		return err //nolint:wrapcheck // the store names the write
+	}
+	return s.changed(ctx, row, change)
 }
 
 // PolicyAttachment reads an attachment only under its actual parent policy.
@@ -196,7 +218,7 @@ func (s *Service) PolicyAttachment(ctx context.Context, p kernel.Principal, poli
 	if a.Policy != row.ID {
 		return a, stacksapi.Stack{}, &Missing{Kind: "policy attachment", ID: id}
 	}
-	st, err := s.deps.Stacks.Get(ctx, p.AccountID, a.Stack)
+	st, err := s.target(ctx, p.AccountID, a)
 	if errors.Is(err, stacksapi.ErrNotFound) {
 		return a, st, &Missing{Kind: "policy attachment", ID: id}
 	}
@@ -222,7 +244,7 @@ func (s *Service) AttachmentSpaceOf(ctx context.Context, acct kernel.AccountID, 
 	if err != nil {
 		return kernel.ULID{}, err
 	}
-	st, err := s.deps.Stacks.Get(ctx, acct, a.Stack)
+	st, err := s.target(ctx, acct, a)
 	if errors.Is(err, stacksapi.ErrNotFound) {
 		return kernel.ULID{}, accessapi.ErrNoSubject
 	}
@@ -250,6 +272,9 @@ func (s *Service) Detach(ctx context.Context, p kernel.Principal, id string) (At
 		}
 		if a.Autoattached {
 			return &kernel.Invalid{Detail: "Change the policy's autoattach labels to remove an automatic attachment."}
+		}
+		if !a.Module.IsZero() {
+			return s.detachModule(ctx, p, row, a, id, &st)
 		}
 		st, err = s.deps.Stacks.Get(ctx, p.AccountID, a.Stack)
 		if err != nil {
@@ -280,14 +305,32 @@ func (s *Service) Detach(ctx context.Context, p kernel.Principal, id string) (At
 		if err := s.deps.Store.Detach(ctx, p.AccountID, a.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		row.Version++
-		row.UpdatedAt = s.deps.Now()
-		if err := s.deps.Store.Update(ctx, row); err != nil {
-			return err //nolint:wrapcheck // the store names the write
-		}
-		return s.changed(ctx, row, policyapi.ChangeDetached)
+		return s.attached(ctx, row, policyapi.ChangeDetached)
 	})
 	return a, st, err //nolint:wrapcheck // each transaction step names its failure
+}
+
+// detachModule detaches a, row's attachment id to a module, as Detach
+// does a stack's, answering the module in st.
+func (s *Service) detachModule(ctx context.Context, p kernel.Principal, row Policy, a Attachment, id string, st *stacksapi.Stack) error {
+	var err error
+	if *st, err = s.target(ctx, p.AccountID, a); errors.Is(err, stacksapi.ErrNotFound) {
+		return &Missing{Kind: "policy attachment", ID: id}
+	} else if err != nil {
+		return fmt.Errorf("policies: read detach target: %w", err)
+	}
+	if err := s.action(ctx, p, accessapi.ActionStackPolicyDetach, st.Space); err != nil {
+		return err
+	}
+	if err := s.readable(ctx, p, row.Space, "policy", row.ID.String()); err != nil {
+		return err
+	}
+	if _, ok, err := s.modules.DetachPolicy(ctx, p.AccountID, a.ID); err != nil {
+		return fmt.Errorf("policies: detach from module: %w", err)
+	} else if !ok {
+		return &Missing{Kind: "policy attachment", ID: id}
+	}
+	return s.attached(ctx, row, policyapi.ChangeDetached)
 }
 
 // Details batches policy-owned attachment projections, excluding unreadable targets.
@@ -471,6 +514,9 @@ func (s *Service) selectionData(ctx context.Context, acct kernel.AccountID, stac
 }
 
 func (s *Service) checkEffective(ctx context.Context, p Policy, a Attachment, st stacksapi.Stack) error {
+	if !a.Module.IsZero() {
+		return s.checkModuleEffective(ctx, p, a, st)
+	}
 	tree, labels, err := s.selectionData(ctx, p.Account, []kernel.ULID{st.ID})
 	if err != nil {
 		return err
