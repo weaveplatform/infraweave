@@ -113,8 +113,25 @@ Feature: Terraform providers
     When token "h" sends "POST /api/v1/terraform-providers" with '{"type":"gadgets","space":"nosuchspace"}' through A
     Then it answers a 404 problem "not-found"
 
+  @op:terraformProviders @case:failure
+  Scenario: A page of providers asked for with a cursor the server did not issue is refused
+    Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"zeta","space":"legacy"}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"alpha","space":"legacy"}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"mid","space":"legacy"}' through A
+    And it answers 201
+    When token "h" sends "GET /api/v1/terraform-providers?limit=2" through B
+    Then the answer lists the Terraform providers "alpha,mid"
+    And the answer's nextCursor is kept as "next"
+    When token "h" sends "GET /api/v1/terraform-providers?limit=2&cursor={next}" through A
+    Then the answer lists the Terraform providers "zeta"
+    And the answer has no member "nextCursor"
+    When token "h" sends "GET /api/v1/terraform-providers?cursor=nope" through B
+    Then it answers a 400 problem "invalid-cursor"
+
   @op:terraformProviderUpdate @op:terraformProviderPatch @op:terraformProvider @case:success
-  Scenario: A space admin describes and labels a provider
+  Scenario: A space admin describes, labels and moves a provider
     When token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy","description":"Old","labels":["b"]}' through A
     Then it answers 201
     And the answer's updatedAt is kept as "created"
@@ -137,6 +154,21 @@ Feature: Terraform providers
     Then it answers 200
     And the answer's description is '"Kept"'
     And the answer's labels is '["a"]'
+    When token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "team"
+    And the noRole key is space-reader on the space "legacy"
+    And token "h" sends "PUT /api/v1/terraform-providers/widgets" with '{"space":"{team}","description":"Moved"}' through B
+    Then it answers 200
+    And the answer's space is '"{team}"'
+    When token "m" sends "GET /api/v1/terraform-providers/widgets" through A
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "PUT /api/v1/terraform-providers/widgets" with '{"space":"legacy"}' through A
+    Then it answers 200
+    When the noRole key is space-admin on the space "legacy"
+    And the noRole key is space-writer on the space "{team}"
+    And token "m" sends "PUT /api/v1/terraform-providers/widgets" with '{"space":"{team}"}' through B
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"TERRAFORM_PROVIDER_CREATE"'
 
   @op:terraformProviderUpdate @op:terraformProviderPatch @op:terraformProvider @case:failure
   Scenario: A provider change without a space, of an unknown provider, or under a stale ETag is refused
@@ -161,6 +193,36 @@ Feature: Terraform providers
     Then it answers a 412 problem "precondition-failed"
     When token "h" sends "PATCH /api/v1/terraform-providers/widgets" with '{"description":"three"}' if matching the ETag "one" through B
     Then it answers a 412 problem "precondition-failed"
+
+  @op:terraformProviderSetVisibility @case:success
+  Scenario: A space admin makes a provider public and private again
+    When token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    Then it answers 201
+    When token "h" sends "POST /api/v1/terraform-providers/widgets/set-visibility" with '{"public":true}' through B
+    Then it answers 200
+    And the answer's public is 'true'
+    When token "h" sends "POST /api/v1/terraform-providers/widgets/set-visibility" with '{"public":true}' through A
+    Then it answers 200
+    And the answer's public is 'true'
+    When token "h" sends "POST /api/v1/terraform-providers/widgets/set-visibility" with '{"public":false}' through B
+    Then it answers 200
+    And the answer's public is 'false'
+    When token "h" sends "GET /api/v1/terraform-providers/widgets" through A
+    Then it answers 200
+    And the answer's public is 'false'
+
+  @op:terraformProviderSetVisibility @case:failure
+  Scenario: Visibility of an unknown provider, without a value, or private again is refused
+    When token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    Then it answers 201
+    When token "h" sends "POST /api/v1/terraform-providers/nosuch/set-visibility" with '{"public":true}' through B
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "POST /api/v1/terraform-providers/widgets/set-visibility" with '{}' through A
+    Then it answers a 400 problem "invalid-request"
+    And the problem refuses the field "/public"
+    When token "h" sends "POST /api/v1/terraform-providers/widgets/set-visibility" with '{"public":false}' through B
+    Then it answers a 409 problem "invalid-state"
+    And the problem's detail names "provider is already private"
 
   @op:terraformProviderDelete @case:success
   Scenario: A space admin deletes a provider and reuses its type

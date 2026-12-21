@@ -253,6 +253,38 @@ func TestUnitProviderRoutes(t *testing.T) {
 	}
 }
 
+// TestUnitProviderVisibilityRoute makes a provider public and answers
+// making a private one private 409 in the reference's words.
+func TestUnitProviderVisibilityRoute(t *testing.T) {
+	ctx := signedIn(t)
+	f := newProviderFixture()
+	f.create(t, ctx, "widgets", "root")
+	set := func(public bool) (api.TerraformProviderSetVisibilityResponseObject, error) {
+		return f.srv.TerraformProviderSetVisibility(ctx, api.TerraformProviderSetVisibilityRequestObject{
+			TerraformProviderId: "widgets", Body: &api.TerraformProviderSetVisibilityRequest{Public: public},
+		})
+	}
+	_, err := set(false)
+	if pe, ok := errors.AsType[*problem.Error](err); !ok || pe.Problem.Status != 409 ||
+		pe.Problem.Detail != "provider is already private" {
+		t.Errorf("private again = %v, want 409 provider is already private", err)
+	}
+	res, err := set(true)
+	if err != nil || !res.(api.TerraformProviderSetVisibility200JSONResponse).Body.Public {
+		t.Errorf("public = %+v, %v", res, err)
+	}
+	f.access.down = true
+	if _, err := set(true); !errors.Is(err, errDown) {
+		t.Errorf("when the view's read fails = %v, want its error", err)
+	}
+	if got := status(func() error {
+		_, err := f.srv.TerraformProviderSetVisibility(t.Context(), api.TerraformProviderSetVisibilityRequestObject{})
+		return err
+	}()); got != 401 {
+		t.Errorf("without a principal answers %d, want 401", got)
+	}
+}
+
 // TestUnitProviderCreateRefusals answers a taken type 409 in the
 // reference's words, a bad type as the service's *kernel.Invalid, and a
 // missing space 404.

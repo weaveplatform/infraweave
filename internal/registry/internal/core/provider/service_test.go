@@ -207,6 +207,41 @@ func TestUnitProviderReads(t *testing.T) {
 	}
 }
 
+// TestUnitProviderVisibility makes a provider public, keeps it so when
+// asked again, makes it private, refuses making a private provider
+// private as the reference refuses it (observed 2026-12-21), and an
+// unknown provider.
+func TestUnitProviderVisibility(t *testing.T) {
+	ctx := t.Context()
+	f := newFixture()
+	if _, err := f.svc.Create(ctx, f.p, "widgets", provider.Input{Space: "legacy"}); err != nil {
+		t.Fatal(err)
+	}
+	acct := f.p.AccountID
+	if _, err := f.svc.SetVisibility(ctx, acct, "widgets", false); !errors.Is(err, provider.ErrAlreadyPrivate) ||
+		err.Error() != "provider is already private" {
+		t.Errorf("private again = %v, want provider is already private", err)
+	}
+	f.now = f.now.Add(time.Minute)
+	got, err := f.svc.SetVisibility(ctx, acct, "widgets", true)
+	if err != nil || !got.Public || got.Version != 2 || !got.UpdatedAt.Equal(f.now) {
+		t.Errorf("public = %+v, %v", got, err)
+	}
+	if got, err := f.svc.SetVisibility(ctx, acct, "widgets", true); err != nil || !got.Public || got.Version != 2 {
+		t.Errorf("public again = %+v, %v, want it unchanged", got, err)
+	}
+	if got, err := f.svc.SetVisibility(ctx, acct, "widgets", false); err != nil || got.Public || got.Version != 3 {
+		t.Errorf("private = %+v, %v", got, err)
+	}
+	if _, err := f.svc.SetVisibility(ctx, acct, "nosuch", true); !errors.As(err, new(*provider.Missing)) {
+		t.Errorf("an unknown provider = %v, want a *provider.Missing", err)
+	}
+	f.store.fail["Provider"] = true
+	if _, err := f.svc.SetVisibility(ctx, acct, "widgets", true); !errors.Is(err, errDown) {
+		t.Errorf("when the store fails = %v, want its error", err)
+	}
+}
+
 // TestUnitProviderErrors names what each refusal names.
 func TestUnitProviderErrors(t *testing.T) {
 	if got := (&provider.Missing{Kind: "space", ID: "absent"}).Error(); got != `registry: no space "absent"` {
