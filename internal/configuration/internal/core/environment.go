@@ -210,6 +210,7 @@ func resolve(stack source, attached []source, hooks map[string][]string) configa
 		out.Elements = append(out.Elements, configapi.Element{
 			Name: e.Name, FileMount: e.FileMount, WriteOnly: e.WriteOnly, FileMode: e.FileMode,
 			Checksum: e.Checksum, Value: e.Secret, Source: src.kind, Context: src.context,
+			Description: e.Description, CreatedAt: e.CreatedAt,
 		})
 	}
 	before := append(slices.Clone(rank[1:]), stack)

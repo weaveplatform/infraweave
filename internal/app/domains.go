@@ -307,6 +307,8 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Pools:        workers.Pools(),
 		PoolMetadata: workers.PoolMetadata(),
 		StackIDs:     stacks.StackIDs(),
+		Contexts:     configuration.ModuleConfiguration(),
+		Environment:  configuration.Environment(),
 		PublicURL:    c.Server.PublicURL,
 	})
 	access.ResolveSubjects(registryassembly.Entity, registryDomain.SpaceOf())

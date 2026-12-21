@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
@@ -24,15 +25,21 @@ type Server struct {
 	authz    accessapi.Authorizer
 	spaces   accessapi.Spaces
 	accounts accessapi.Accounts
+	contexts configapi.ModuleConfiguration
+	env      configapi.Environment
 	host     string
 }
 
 // New returns the partial over the service, deciding canWrite with authz,
 // naming spaces through spaces and the owning account through accounts,
-// and writing each module's source address on host, the installation's
-// host.
-func New(svc *module.Service, authz accessapi.Authorizer, spaces accessapi.Spaces, accounts accessapi.Accounts, host string) Server {
-	return Server{svc: svc, authz: authz, spaces: spaces, accounts: accounts, host: host}
+// reading the contexts attached to a module through contexts and its
+// environment through env, and writing each module's source address on
+// host, the installation's host.
+func New(svc *module.Service, authz accessapi.Authorizer, spaces accessapi.Spaces, accounts accessapi.Accounts, contexts configapi.ModuleConfiguration, env configapi.Environment, host string) Server {
+	return Server{
+		svc: svc, authz: authz, spaces: spaces, accounts: accounts, contexts: contexts, env: env,
+		host: host,
+	}
 }
 
 // ModuleCreate creates a module in the space its input names.

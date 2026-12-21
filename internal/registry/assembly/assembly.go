@@ -32,8 +32,9 @@ func SealedColumns() []crypt.Column { return pg.SealedColumns() }
 // under, the access domain's spaces, which a module names and holds, its
 // authorizer and its accounts, which name a module's owner, the workers
 // domain's pools, which a module names and holds, and their metadata,
-// which a space move weighs, and the installation's public URL, whose
-// host every module's source address starts with.
+// which a space move weighs, the configuration domain's contexts and
+// environment, which a module's view shows, and the installation's public
+// URL, whose host every module's source address starts with.
 type Deps struct {
 	DB           pg.DB
 	Keys         pg.Sealer
@@ -43,6 +44,8 @@ type Deps struct {
 	Pools        workersapi.Pools
 	PoolMetadata workersapi.PoolMetadataReader
 	StackIDs     stacksapi.StackIDs
+	Contexts     configapi.ModuleConfiguration
+	Environment  configapi.Environment
 	PublicURL    string
 }
 
@@ -62,7 +65,8 @@ func New(d Deps) *Domain {
 	})
 	return &Domain{
 		svc: svc, store: store,
-		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, host(d.PublicURL)),
+		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, d.Contexts, d.Environment,
+			host(d.PublicURL)),
 	}
 }
 

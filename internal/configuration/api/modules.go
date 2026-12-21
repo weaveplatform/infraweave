@@ -75,3 +75,27 @@ type ModuleAttachments interface {
 	// by name.
 	Elements(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]Element, error)
 }
+
+// AttachedContext is a context attached to a module as the module's view
+// shows it: the attachment, and the context's slug, name, description,
+// labels, hooks by phase and elements, a write-only element's value left
+// nil.
+type AttachedContext struct {
+	Attachment  ModuleContextAttachment
+	Slug        string
+	Name        string
+	Description *string
+	Labels      []string
+	Hooks       map[string][]string
+	Config      []Element
+}
+
+// ModuleConfiguration reads the contexts a module's view shows, which the
+// configuration domain implements for the registry.
+type ModuleConfiguration interface {
+	// AttachedContexts reads the contexts as name, those attached by hand
+	// by priority, lowest first, then by slug, and then those attached
+	// automatically, by name, as a stack's view orders them; an
+	// attachment whose context is gone is left out.
+	AttachedContexts(ctx context.Context, acct kernel.AccountID, as []ModuleContextAttachment) ([]AttachedContext, error)
+}

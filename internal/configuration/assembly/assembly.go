@@ -151,6 +151,10 @@ func (d *Domain) SpaceGuard() accessapi.SpaceGuard { return d.svc.SpaceGuard() }
 // moves, which internal/app registers there.
 func (d *Domain) StackGuard() stacksapi.StackGuard { return d.svc.StackGuard() }
 
+// ModuleConfiguration reads the contexts a module's view shows, which
+// internal/app hands the registry.
+func (d *Domain) ModuleConfiguration() configapi.ModuleConfiguration { return d.svc.ModuleView() }
+
 // BindModules binds the registry's side of a module's attachments, which
 // internal/app constructs after this domain.
 func (d *Domain) BindModules(m configapi.ModuleAttachments) { d.svc.BindModules(m) }

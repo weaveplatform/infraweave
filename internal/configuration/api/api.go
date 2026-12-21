@@ -70,11 +70,13 @@ const (
 	StackVariable = "stack"
 )
 
-// The sources an element or a hook of a stack's environment comes from.
+// The sources an element or a hook of a stack's or a module's
+// environment comes from.
 const (
 	SourceStack        = "stack"
 	SourceContext      = "context"
 	SourceAutoattached = "autoattached"
+	SourceModule       = "module"
 )
 
 // ErrNoStack reports a stack the account lacks.
@@ -128,4 +130,24 @@ type Environment interface {
 	// the contexts wrap them. An explicit empty list clears the stack's phase;
 	// an omitted phase retains it. Context hooks keep their normal order.
 	ResolveWithHooks(ctx context.Context, acct kernel.AccountID, id kernel.ULID, hooks map[string][]string) (Resolved, error)
+	// ResolveFor resolves the environment in names, a module's own
+	// elements and the contexts attached to it, by the precedence Resolve
+	// gives a stack, the module's own elements in the stack's place, as
+	// SourceModule.
+	ResolveFor(ctx context.Context, acct kernel.AccountID, in ResolveRequest) (Resolved, error)
+}
+
+// ResolveRequest is an environment ResolveFor resolves: the contexts
+// attached, and the elements of the module's own, their values opened.
+type ResolveRequest struct {
+	Contexts []ContextPriority
+	Elements []Element
+}
+
+// ContextPriority is a context attached at Priority, automatically when
+// Auto is set.
+type ContextPriority struct {
+	Context  kernel.ULID
+	Priority int32
+	Auto     bool
 }

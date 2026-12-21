@@ -133,3 +133,18 @@ Feature: Module attachments
     Then it answers a 422 problem "validation-failed"
     When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/config-element?id=ABSENT" through B
     Then it answers a 404 problem "not-found"
+
+  @op:module @case:success
+  Scenario: A module's view shows what is attached to it
+    Given token "h" sends "POST /api/v1/stacks/terraform-aws-vpc/configs" with '{"id":"TOKEN","type":"ENVIRONMENT_VARIABLE","value":"s3cret","writeOnly":true}' through A
+    And it answers 201
+    And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/contexts/shared" with '{"priority":0}' through B
+    And it answers 200
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
+    Then it answers 200
+    And the answer's attached context "shared" has the priority 0
+    And the answer's config lists the elements "TOKEN"
+    And the stack "terraform-aws-vpc" in the answer has runtime sources:
+      | REGION | {"value":"eu-west-1","writeOnly":false} | shared |
+      | TOKEN | {"value":null,"writeOnly":true,"checksum":"1ec1c26b50d5d3c58d9583181af8076655fe00756bf7285940ba3670f99fcba0"} | stack |
+    And the module "terraform-aws-vpc" read through B with token "h" eventually attaches the contexts "shared"

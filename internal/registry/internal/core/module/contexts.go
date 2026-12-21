@@ -90,3 +90,14 @@ func (c ContextAttachments) Element(ctx context.Context, acct kernel.AccountID, 
 func (c ContextAttachments) Elements(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]configapi.Element, error) {
 	return c.s.store.Elements(ctx, acct, module) //nolint:wrapcheck // the store names the read
 }
+
+// Configuration reads acct's module id's context attachments and its own
+// elements, their values opened, for the module's view.
+func (s *Service) Configuration(ctx context.Context, acct kernel.AccountID, id kernel.ULID) ([]configapi.ModuleContextAttachment, []configapi.Element, error) {
+	as, err := s.store.ModuleContexts(ctx, acct, id)
+	if err != nil {
+		return nil, nil, err //nolint:wrapcheck // the store names the read
+	}
+	own, err := s.store.Elements(ctx, acct, id)
+	return as, own, err //nolint:wrapcheck // the store names the read
+}
