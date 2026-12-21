@@ -2678,6 +2678,51 @@ func (e TerraformOutputKind) Valid() bool {
 	}
 }
 
+// Defines values for TerraformProviderDocType.
+const (
+	TerraformProviderDocTypeDATASOURCE TerraformProviderDocType = "DATA_SOURCE"
+	TerraformProviderDocTypeOVERVIEW   TerraformProviderDocType = "OVERVIEW"
+	TerraformProviderDocTypeRESOURCE   TerraformProviderDocType = "RESOURCE"
+	TerraformProviderDocTypeUNKNOWN    TerraformProviderDocType = "UNKNOWN"
+)
+
+// Valid indicates whether the value is a known member of the TerraformProviderDocType enum.
+func (e TerraformProviderDocType) Valid() bool {
+	switch e {
+	case TerraformProviderDocTypeDATASOURCE:
+		return true
+	case TerraformProviderDocTypeOVERVIEW:
+		return true
+	case TerraformProviderDocTypeRESOURCE:
+		return true
+	case TerraformProviderDocTypeUNKNOWN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TerraformProviderVersionStatus.
+const (
+	DRAFT     TerraformProviderVersionStatus = "DRAFT"
+	PUBLISHED TerraformProviderVersionStatus = "PUBLISHED"
+	REVOKED   TerraformProviderVersionStatus = "REVOKED"
+)
+
+// Valid indicates whether the value is a known member of the TerraformProviderVersionStatus enum.
+func (e TerraformProviderVersionStatus) Valid() bool {
+	switch e {
+	case DRAFT:
+		return true
+	case PUBLISHED:
+		return true
+	case REVOKED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TerraformResourceKind.
 const (
 	TerraformResourceKindTerraformResource TerraformResourceKind = "TerraformResource"
@@ -6621,6 +6666,23 @@ type ModuleUpdateV2Input struct {
 	// WorkerPool ID of the worker pool for the Module to use.
 	WorkerPool   *string                `json:"workerPool,omitempty"`
 	WorkflowTool *TerraformWorkflowTool `json:"workflowTool,omitempty"`
+}
+
+// NewTerraformProviderVersion A newly created version of a managed Terraform provider.
+type NewTerraformProviderVersion struct {
+	Sha256SumsSigUploadHeaders *StringMap `json:"sha256SumsSigUploadHeaders,omitempty"`
+
+	// Sha256SumsSigUploadURL Upload URL for the SHA256SUMS.sig file. Only populated when creating the
+	// version.
+	Sha256SumsSigUploadURL  string     `json:"sha256SumsSigUploadURL"`
+	Sha256SumsUploadHeaders *StringMap `json:"sha256SumsUploadHeaders,omitempty"`
+
+	// Sha256SumsUploadURL Upload URL for the SHA256SUMS file. Only populated when creating the
+	// version.
+	Sha256SumsUploadURL string `json:"sha256SumsUploadURL"`
+
+	// Version A single version of a managed Terraform provider.
+	Version *TerraformProviderVersion `json:"version,omitempty"`
 }
 
 // OAuthRedirect Where a client sends a browser to sign in through the organization's GitHub OAuth provider.
@@ -11078,6 +11140,243 @@ type TerraformOutput struct {
 // TerraformOutputKind The concrete type, for union and interface responses.
 type TerraformOutputKind string
 
+// TerraformProvider TerraformProvider represents a Terraform provider managed in the account's
+// Terraform provider registry.
+type TerraformProvider struct {
+	// AllowedActions Actions that the user can perform on this TerraformProvider.
+	AllowedActions []Action `json:"allowedActions"`
+
+	// CreatedAt Creation timestamp of the provider.
+	CreatedAt int32 `json:"createdAt"`
+
+	// Deleted Whether the provider has just been deleted.
+	Deleted bool `json:"deleted"`
+
+	// Description Human-readable description of the provider, if set by the user. Supports
+	// Markdown.
+	Description *string `json:"description,omitempty"`
+
+	// Id Immutable ID of the provider, unique within the scope of a single account.
+	Id string `json:"id"`
+
+	// Labels Set of labels attached to the provider.
+	Labels []string `json:"labels"`
+
+	// LatestVersionNumber The semver number of the last version of the provider that was published.
+	LatestVersionNumber *string `json:"latestVersionNumber,omitempty"`
+
+	// Public Whether the provider can be consumed outside of this account.
+	Public bool `json:"public"`
+
+	// Space ID of the space this provider belongs to.
+	Space string `json:"space"`
+
+	// SpaceDetails A reference to a Space; fetch it with GET /spaces/{spaceId}.
+	SpaceDetails SpaceRef `json:"spaceDetails"`
+
+	// UpdatedAt Last update timestamp of the provider.
+	UpdatedAt int32 `json:"updatedAt"`
+
+	// Versions List of versions of the provider.
+	Versions []TerraformProviderVersion `json:"versions"`
+}
+
+// TerraformProviderCreateRequest The arguments of terraformProviderCreate not carried in the path.
+type TerraformProviderCreateRequest struct {
+	// Description Free-form description for human users, supports Markdown
+	Description *string   `json:"description,omitempty"`
+	Labels      *[]string `json:"labels,omitempty"`
+
+	// Space ID (slug) of the space the provider is in
+	Space string `json:"space"`
+
+	// Type Type of the provider - should be unique in one account
+	Type string `json:"type"`
+}
+
+// TerraformProviderDoc Documentation file metadata
+type TerraformProviderDoc struct {
+	// Filename Filename of the documentation file
+	Filename string `json:"filename"`
+
+	// Key Key (full path) of the documentation file
+	Key string `json:"key"`
+
+	// Type Type of Terraform provider documentation
+	Type TerraformProviderDocType `json:"type"`
+}
+
+// TerraformProviderDocType Type of Terraform provider documentation
+type TerraformProviderDocType string
+
+// TerraformProviderDocs Documentation for a Terraform provider version
+type TerraformProviderDocs struct {
+	// Files All documentation files with metadata
+	Files []TerraformProviderDoc `json:"files"`
+
+	// OverviewContent Convenience field that returns the content of the overview documentation file.
+	// Returns empty string if no overview doc exists or if there's an error fetching it.
+	// This allows the frontend to always display other docs even if overview is unavailable.
+	OverviewContent string `json:"overviewContent"`
+}
+
+// TerraformProviderPage One page of a cursor-paginated list.
+type TerraformProviderPage struct {
+	Items []TerraformProvider `json:"items"`
+
+	// NextCursor Pass as cursor to fetch the next page. Absent on the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// TerraformProviderPlatform A platform a provider version is built for.
+type TerraformProviderPlatform struct {
+	// Architecture Architecture of the platform.
+	Architecture string `json:"architecture"`
+
+	// Os Operating system of the platform.
+	Os string `json:"os"`
+}
+
+// TerraformProviderSetVisibilityRequest The arguments of terraformProviderSetVisibility not carried in the path.
+type TerraformProviderSetVisibilityRequest struct {
+	// Public Whether the provider is public or not, defaults to false (private)
+	Public bool `json:"public"`
+}
+
+// TerraformProviderUpdateRequest The arguments of terraformProviderUpdate not carried in the path.
+type TerraformProviderUpdateRequest struct {
+	Description *string   `json:"description,omitempty"`
+	Labels      *[]string `json:"labels,omitempty"`
+	Space       string    `json:"space"`
+}
+
+// TerraformProviderVersion A single version of a managed Terraform provider.
+type TerraformProviderVersion struct {
+	// AllowedActions Actions that the user can perform on this TerraformProviderVersion.
+	AllowedActions []Action `json:"allowedActions"`
+
+	// Artifacts List of artifacts associated with this provider version.
+	Artifacts []TerraformProviderVersionArtifact `json:"artifacts"`
+
+	// CreatedAt Creation timestamp of the provider version.
+	CreatedAt int32 `json:"createdAt"`
+
+	// Deleted Indicates whether the version is deleted.
+	Deleted bool `json:"deleted"`
+
+	// Description Free-form, human-readable description of the provider version. Supports
+	// Markdown. Can be used for info like release notes, changelog, warnings or
+	// deprecations.
+	Description *string `json:"description,omitempty"`
+
+	// Docs Documentation for a Terraform provider version
+	Docs TerraformProviderDocs `json:"docs"`
+
+	// Id Immutable, globally unique ID of the provider version.
+	Id string `json:"id"`
+
+	// Number Semantically versioned number.
+	Number string `json:"number"`
+
+	// Platforms List of platforms for which the provider was built.
+	Platforms []TerraformProviderPlatform `json:"platforms"`
+
+	// ProtocolVersions List of Terraform plugin protocol versions supported by the provider
+	// binaries.
+	ProtocolVersions []string `json:"protocolVersions"`
+
+	// SigningKeyId ID of the GPG key used to sign provider binaries.
+	SigningKeyId string `json:"signingKeyId"`
+
+	// Status Current status of the Terraform provider version.
+	Status TerraformProviderVersionStatus `json:"status"`
+
+	// UpdatedAt Last update timestamp of the provider version.
+	UpdatedAt int32 `json:"updatedAt"`
+
+	// VerificationFailure Failure message from the last failed verification attempt.
+	// Null means no verification has been attempted yet, or the last attempt succeeded
+	// (if verifiedAt is set).
+	VerificationFailure *string `json:"verificationFailure,omitempty"`
+
+	// VerifiedAt Timestamp at which the artifacts were verified (GPG signature + checksums).
+	// Null means the version has not been verified yet.
+	VerifiedAt *int32 `json:"verifiedAt,omitempty"`
+}
+
+// TerraformProviderVersionArtifact A single artifact associated with a Terraform provider version.
+type TerraformProviderVersionArtifact struct {
+	// Filename Name of the artifact.
+	Filename string `json:"filename"`
+
+	// SizeBytes Artifact size in bytes.
+	SizeBytes int32 `json:"sizeBytes"`
+}
+
+// TerraformProviderVersionCreateRequest The arguments of terraformProviderVersionCreate not carried in the path.
+type TerraformProviderVersionCreateRequest struct {
+	Input    TerraformProviderVersionInput `json:"input"`
+	Provider string                        `json:"provider"`
+}
+
+// TerraformProviderVersionInput defines model for TerraformProviderVersionInput.
+type TerraformProviderVersionInput struct {
+	// Number Semantically versioned number, unique for this provider.
+	Number string `json:"number"`
+
+	// ProtocolVersions List of Terraform plugin protocol versions supported by the provider
+	// binaries. These must correspond to whatever is supported by Terraform; they
+	// are not validated here, and Terraform validates them. You can learn more about
+	// Terraform plugin protocol versions at https://developer.hashicorp.com/terraform/plugin/how-terraform-works#terraform-plugin-protocol
+	ProtocolVersions []string `json:"protocolVersions"`
+
+	// ShaSumsFileSHA Hex-encoded SHA 256 checksum of the checksums file.
+	ShaSumsFileSHA string `json:"shaSumsFileSHA"`
+
+	// SignatureFileSHA Hex-encoded SHA 256 checksum of the checksums signature file.
+	SignatureFileSHA string `json:"signatureFileSHA"`
+
+	// SigningKeyId ID of the GPG key used to sign the provider binaries. This key must be
+	// registered with the account, and may not be revoked.
+	SigningKeyId string `json:"signingKeyId"`
+}
+
+// TerraformProviderVersionPlatformInput defines model for TerraformProviderVersionPlatformInput.
+type TerraformProviderVersionPlatformInput struct {
+	// Architecture CPU architecture for which the provider binary is built. The reported
+	// architecture is not validated here; Terraform validates it.
+	Architecture string `json:"architecture"`
+
+	// ArchiveChecksum Hex-encoded SHA 256 checksum of the zip archive.
+	ArchiveChecksum string `json:"archiveChecksum"`
+
+	// BinaryChecksum Hex-encoded SHA 256 checksum of the archived binary.
+	BinaryChecksum string `json:"binaryChecksum"`
+
+	// Os Operating system for which the provider binary is built. The reported
+	// operating system is not validated here; Terraform validates it.
+	Os string `json:"os"`
+}
+
+// TerraformProviderVersionRegisterPlatformV2Output defines model for TerraformProviderVersionRegisterPlatformV2Output.
+type TerraformProviderVersionRegisterPlatformV2Output struct {
+	UploadHeaders *StringMap `json:"uploadHeaders,omitempty"`
+	UploadUrl     string     `json:"uploadUrl"`
+}
+
+// TerraformProviderVersionStatus Current status of the Terraform provider version.
+type TerraformProviderVersionStatus string
+
+// TerraformProviderVersionUpdateRequest The arguments of terraformProviderVersionUpdate not carried in the path.
+type TerraformProviderVersionUpdateRequest struct {
+	Description string `json:"description"`
+}
+
+// TerraformProviderVersionUploadDocsRequest The arguments of terraformProviderVersionUploadDocs not carried in the path.
+type TerraformProviderVersionUploadDocsRequest struct {
+	Archive string `json:"archive"`
+}
+
 // TerraformResource Metadata for a Terraform resource.
 type TerraformResource struct {
 	// Address Address in module.
@@ -11635,6 +11934,14 @@ type VCSIntegrationsConnection struct {
 
 // VCSProvider VCS provider. GITHUB uses the account's GitHub App integration, its default when no integration is named.
 type VCSProvider string
+
+// VCSProviderPage One page of a cursor-paginated list.
+type VCSProviderPage struct {
+	Items []VCSProvider `json:"items"`
+
+	// NextCursor Pass as cursor to fetch the next page. Absent on the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
 
 // Version Version represents a single version of the Module.
 type Version struct {
@@ -13571,6 +13878,26 @@ type PolicyInputCapturesParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ProvidersParams defines parameters for Providers.
+type ProvidersParams struct {
+	// Cursor The nextCursor of the previous page. Leave it out for the first page. Cursors are opaque and never expire.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size. Values outside 1–100 are clamped.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ProvidersInSpaceParams defines parameters for ProvidersInSpace.
+type ProvidersInSpaceParams struct {
+	Id string `form:"id" json:"id"`
+
+	// Cursor The nextCursor of the previous page. Leave it out for the first page. Cursors are opaque and never expire.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size. Values outside 1–100 are clamped.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // RepositoriesParams defines parameters for Repositories.
 type RepositoriesParams struct {
 	Provider         *VCSProvider `form:"provider,omitempty" json:"provider,omitempty"`
@@ -14400,6 +14727,110 @@ type WebhooksIntegrationUpdateParams struct {
 // TerraformEffectiveVersionParams defines parameters for TerraformEffectiveVersion.
 type TerraformEffectiveVersionParams struct {
 	Constraints string `form:"constraints" json:"constraints"`
+}
+
+// TerraformProviderVersionCreateParams defines parameters for TerraformProviderVersionCreate.
+type TerraformProviderVersionCreateParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// TerraformProviderVersionDeleteParams defines parameters for TerraformProviderVersionDelete.
+type TerraformProviderVersionDeleteParams struct {
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// TerraformProviderVersionPatchParams defines parameters for TerraformProviderVersionPatch.
+type TerraformProviderVersionPatchParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// TerraformProviderVersionUpdateParams defines parameters for TerraformProviderVersionUpdate.
+type TerraformProviderVersionUpdateParams struct {
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// TerraformProviderVersionPublishParams defines parameters for TerraformProviderVersionPublish.
+type TerraformProviderVersionPublishParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// TerraformProviderVersionRegisterPlatformV2Params defines parameters for TerraformProviderVersionRegisterPlatformV2.
+type TerraformProviderVersionRegisterPlatformV2Params struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// TerraformProviderVersionRevokeParams defines parameters for TerraformProviderVersionRevoke.
+type TerraformProviderVersionRevokeParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// TerraformProviderVersionUploadDocsParams defines parameters for TerraformProviderVersionUploadDocs.
+type TerraformProviderVersionUploadDocsParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// TerraformProviderVersionVerifyParams defines parameters for TerraformProviderVersionVerify.
+type TerraformProviderVersionVerifyParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// TerraformProvidersParams defines parameters for TerraformProviders.
+type TerraformProvidersParams struct {
+	// Cursor The nextCursor of the previous page. Leave it out for the first page. Cursors are opaque and never expire.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size. Values outside 1–100 are clamped.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// TerraformProviderCreateParams defines parameters for TerraformProviderCreate.
+type TerraformProviderCreateParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// TerraformProviderDeleteParams defines parameters for TerraformProviderDelete.
+type TerraformProviderDeleteParams struct {
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// TerraformProviderPatchParams defines parameters for TerraformProviderPatch.
+type TerraformProviderPatchParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// TerraformProviderUpdateParams defines parameters for TerraformProviderUpdate.
+type TerraformProviderUpdateParams struct {
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// TerraformProviderSetVisibilityParams defines parameters for TerraformProviderSetVisibility.
+type TerraformProviderSetVisibilityParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// TerraformProviderVersionParams defines parameters for TerraformProviderVersion.
+type TerraformProviderVersionParams struct {
+	Number string `form:"number" json:"number"`
 }
 
 // TerraformVersionsParams defines parameters for TerraformVersions.
@@ -15252,6 +15683,33 @@ type WebhooksIntegrationPatchApplicationMergePatchPlusJSONRequestBody = MergePat
 
 // WebhooksIntegrationUpdateJSONRequestBody defines body for WebhooksIntegrationUpdate for application/json ContentType.
 type WebhooksIntegrationUpdateJSONRequestBody = WebhooksIntegrationInput
+
+// TerraformProviderVersionCreateJSONRequestBody defines body for TerraformProviderVersionCreate for application/json ContentType.
+type TerraformProviderVersionCreateJSONRequestBody = TerraformProviderVersionCreateRequest
+
+// TerraformProviderVersionPatchApplicationMergePatchPlusJSONRequestBody defines body for TerraformProviderVersionPatch for application/merge-patch+json ContentType.
+type TerraformProviderVersionPatchApplicationMergePatchPlusJSONRequestBody = MergePatch
+
+// TerraformProviderVersionUpdateJSONRequestBody defines body for TerraformProviderVersionUpdate for application/json ContentType.
+type TerraformProviderVersionUpdateJSONRequestBody = TerraformProviderVersionUpdateRequest
+
+// TerraformProviderVersionRegisterPlatformV2JSONRequestBody defines body for TerraformProviderVersionRegisterPlatformV2 for application/json ContentType.
+type TerraformProviderVersionRegisterPlatformV2JSONRequestBody = TerraformProviderVersionPlatformInput
+
+// TerraformProviderVersionUploadDocsJSONRequestBody defines body for TerraformProviderVersionUploadDocs for application/json ContentType.
+type TerraformProviderVersionUploadDocsJSONRequestBody = TerraformProviderVersionUploadDocsRequest
+
+// TerraformProviderCreateJSONRequestBody defines body for TerraformProviderCreate for application/json ContentType.
+type TerraformProviderCreateJSONRequestBody = TerraformProviderCreateRequest
+
+// TerraformProviderPatchApplicationMergePatchPlusJSONRequestBody defines body for TerraformProviderPatch for application/merge-patch+json ContentType.
+type TerraformProviderPatchApplicationMergePatchPlusJSONRequestBody = MergePatch
+
+// TerraformProviderUpdateJSONRequestBody defines body for TerraformProviderUpdate for application/json ContentType.
+type TerraformProviderUpdateJSONRequestBody = TerraformProviderUpdateRequest
+
+// TerraformProviderSetVisibilityJSONRequestBody defines body for TerraformProviderSetVisibility for application/json ContentType.
+type TerraformProviderSetVisibilityJSONRequestBody = TerraformProviderSetVisibilityRequest
 
 // SearchTofuWorkspacesJSONRequestBody defines body for SearchTofuWorkspaces for application/json ContentType.
 type SearchTofuWorkspacesJSONRequestBody = SearchInput
@@ -20520,6 +20978,20 @@ type ClientInterface interface {
 	// Corresponds with GET /policy-templates/{policyTemplateId} (the `PolicyTemplate` operationId).
 	PolicyTemplate(ctx context.Context, policyTemplateId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// Providers List Providers
+	//
+	// List of all the VCS providers available in the account.
+	//
+	// Corresponds with GET /providers (the `Providers` operationId).
+	Providers(ctx context.Context, params *ProvidersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProvidersInSpace List Providers in Space
+	//
+	// List of all the VCS providers available in a specific space.
+	//
+	// Corresponds with GET /providers-in-space (the `ProvidersInSpace` operationId).
+	ProvidersInSpace(ctx context.Context, params *ProvidersInSpaceParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PublicWorkerPool Get Public Worker Pool
 	//
 	// Shows public worker pool details.
@@ -22748,6 +23220,229 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /terraform-effective-version (the `TerraformEffectiveVersion` operationId).
 	TerraformEffectiveVersion(ctx context.Context, params *TerraformEffectiveVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionCreateWithBody Create Provider Version
+	//
+	// Create a new Terraform provider version.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /terraform-provider-versions (the `TerraformProviderVersionCreate` operationId).
+	TerraformProviderVersionCreateWithBody(ctx context.Context, params *TerraformProviderVersionCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionCreate Create Provider Version
+	//
+	// Create a new Terraform provider version.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /terraform-provider-versions (the `TerraformProviderVersionCreate` operationId).
+	TerraformProviderVersionCreate(ctx context.Context, params *TerraformProviderVersionCreateParams, body TerraformProviderVersionCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionDelete Delete Provider Version
+	//
+	// Delete a draft Terraform provider version.
+	//
+	// Corresponds with DELETE /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionDelete` operationId).
+	TerraformProviderVersionDelete(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionPatchWithBody Patch Provider Version
+	//
+	// Change the members of TerraformProviderVersionUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderVersionUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionPatch` operationId).
+	TerraformProviderVersionPatchWithBody(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionPatchWithApplicationMergePatchPlusJSONBody Patch Provider Version
+	//
+	// Change the members of TerraformProviderVersionUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderVersionUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes a body of the `application/merge-patch+json` content type.
+	//
+	// Corresponds with PATCH /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionPatch` operationId).
+	TerraformProviderVersionPatchWithApplicationMergePatchPlusJSONBody(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionPatchParams, body TerraformProviderVersionPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionUpdateWithBody Update Provider Version
+	//
+	// Update an existing Terraform provider version.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionUpdate` operationId).
+	TerraformProviderVersionUpdateWithBody(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionUpdate Update Provider Version
+	//
+	// Update an existing Terraform provider version.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionUpdate` operationId).
+	TerraformProviderVersionUpdate(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUpdateParams, body TerraformProviderVersionUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionPublish Publish Provider Version
+	//
+	// Publish an existing Terraform provider version.
+	//
+	// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/publish (the `TerraformProviderVersionPublish` operationId).
+	TerraformProviderVersionPublish(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionPublishParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionRegisterPlatformV2WithBody Register Platform V2
+	//
+	// This mutation is similar to terraformProviderVersionRegisterPlatform,
+	// but it also returns the optional uploadHeaders required for the upload request.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/register-platform (the `TerraformProviderVersionRegisterPlatformV2` operationId).
+	TerraformProviderVersionRegisterPlatformV2WithBody(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionRegisterPlatformV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionRegisterPlatformV2 Register Platform V2
+	//
+	// This mutation is similar to terraformProviderVersionRegisterPlatform,
+	// but it also returns the optional uploadHeaders required for the upload request.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/register-platform (the `TerraformProviderVersionRegisterPlatformV2` operationId).
+	TerraformProviderVersionRegisterPlatformV2(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionRegisterPlatformV2Params, body TerraformProviderVersionRegisterPlatformV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionRevoke Revoke Provider Version
+	//
+	// Revoke a published Terraform provider version.
+	//
+	// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/revoke (the `TerraformProviderVersionRevoke` operationId).
+	TerraformProviderVersionRevoke(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionRevokeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionUploadDocsWithBody Upload Version Docs
+	//
+	// Upload documentation for a Terraform provider version.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/upload-docs (the `TerraformProviderVersionUploadDocs` operationId).
+	TerraformProviderVersionUploadDocsWithBody(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUploadDocsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionUploadDocs Upload Version Docs
+	//
+	// Upload documentation for a Terraform provider version.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/upload-docs (the `TerraformProviderVersionUploadDocs` operationId).
+	TerraformProviderVersionUploadDocs(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUploadDocsParams, body TerraformProviderVersionUploadDocsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionVerify Verify Version
+	//
+	// Verify the GPG signature of the SHA256SUMS file, confirm the file
+	// contains entries for all registered platform archives and verify their checksums.
+	//
+	// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/verify (the `TerraformProviderVersionVerify` operationId).
+	TerraformProviderVersionVerify(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionVerifyParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviders List Terraform Providers
+	//
+	// List of all Terraform providers managed by this account.
+	//
+	// Corresponds with GET /terraform-providers (the `TerraformProviders` operationId).
+	TerraformProviders(ctx context.Context, params *TerraformProvidersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderCreateWithBody Create Terraform Provider
+	//
+	// Creates a new Terraform provider. Note that the type needs to be unique within
+	// the account, and it can then be used as the provider's ID.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /terraform-providers (the `TerraformProviderCreate` operationId).
+	TerraformProviderCreateWithBody(ctx context.Context, params *TerraformProviderCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderCreate Create Terraform Provider
+	//
+	// Creates a new Terraform provider. Note that the type needs to be unique within
+	// the account, and it can then be used as the provider's ID.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /terraform-providers (the `TerraformProviderCreate` operationId).
+	TerraformProviderCreate(ctx context.Context, params *TerraformProviderCreateParams, body TerraformProviderCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderDelete Delete Terraform Provider
+	//
+	// Deletes a Terraform Provider.
+	//
+	// Corresponds with DELETE /terraform-providers/{terraformProviderId} (the `TerraformProviderDelete` operationId).
+	TerraformProviderDelete(ctx context.Context, terraformProviderId string, params *TerraformProviderDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProvider Get Terraform Provider
+	//
+	// Details of a single Terraform provider.
+	//
+	// Corresponds with GET /terraform-providers/{terraformProviderId} (the `TerraformProvider` operationId).
+	TerraformProvider(ctx context.Context, terraformProviderId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderPatchWithBody Patch Terraform Provider
+	//
+	// Change the members of TerraformProviderUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /terraform-providers/{terraformProviderId} (the `TerraformProviderPatch` operationId).
+	TerraformProviderPatchWithBody(ctx context.Context, terraformProviderId string, params *TerraformProviderPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderPatchWithApplicationMergePatchPlusJSONBody Patch Terraform Provider
+	//
+	// Change the members of TerraformProviderUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes a body of the `application/merge-patch+json` content type.
+	//
+	// Corresponds with PATCH /terraform-providers/{terraformProviderId} (the `TerraformProviderPatch` operationId).
+	TerraformProviderPatchWithApplicationMergePatchPlusJSONBody(ctx context.Context, terraformProviderId string, params *TerraformProviderPatchParams, body TerraformProviderPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderUpdateWithBody Update Terraform Provider
+	//
+	// Updates an existing Terraform Provider.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /terraform-providers/{terraformProviderId} (the `TerraformProviderUpdate` operationId).
+	TerraformProviderUpdateWithBody(ctx context.Context, terraformProviderId string, params *TerraformProviderUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderUpdate Update Terraform Provider
+	//
+	// Updates an existing Terraform Provider.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /terraform-providers/{terraformProviderId} (the `TerraformProviderUpdate` operationId).
+	TerraformProviderUpdate(ctx context.Context, terraformProviderId string, params *TerraformProviderUpdateParams, body TerraformProviderUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderSetVisibilityWithBody Set Provider Visibility
+	//
+	// Changes public visibility of the Terraform Provider.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /terraform-providers/{terraformProviderId}/set-visibility (the `TerraformProviderSetVisibility` operationId).
+	TerraformProviderSetVisibilityWithBody(ctx context.Context, terraformProviderId string, params *TerraformProviderSetVisibilityParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderSetVisibility Set Provider Visibility
+	//
+	// Changes public visibility of the Terraform Provider.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /terraform-providers/{terraformProviderId}/set-visibility (the `TerraformProviderSetVisibility` operationId).
+	TerraformProviderSetVisibility(ctx context.Context, terraformProviderId string, params *TerraformProviderSetVisibilityParams, body TerraformProviderSetVisibilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersion Terraform provider version
+	//
+	// Get a particular version by its semver number.
+	//
+	// Corresponds with GET /terraform-providers/{terraformProviderId}/version (the `TerraformProviderVersion` operationId).
+	TerraformProviderVersion(ctx context.Context, terraformProviderId string, params *TerraformProviderVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TerraformVersions List Terraform Versions
 	//
@@ -30694,6 +31389,40 @@ func (c *Client) PolicyTemplate(ctx context.Context, policyTemplateId string, re
 	return c.Client.Do(req)
 }
 
+// Providers List Providers
+//
+// List of all the VCS providers available in the account.
+//
+// Corresponds with GET /providers (the `Providers` operationId).
+func (c *Client) Providers(ctx context.Context, params *ProvidersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProvidersRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ProvidersInSpace List Providers in Space
+//
+// List of all the VCS providers available in a specific space.
+//
+// Corresponds with GET /providers-in-space (the `ProvidersInSpace` operationId).
+func (c *Client) ProvidersInSpace(ctx context.Context, params *ProvidersInSpaceParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProvidersInSpaceRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // PublicWorkerPool Get Public Worker Pool
 //
 // Shows public worker pool details.
@@ -35397,6 +36126,489 @@ func (c *Client) StateUploadUrl(ctx context.Context, reqEditors ...RequestEditor
 // Corresponds with GET /terraform-effective-version (the `TerraformEffectiveVersion` operationId).
 func (c *Client) TerraformEffectiveVersion(ctx context.Context, params *TerraformEffectiveVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewTerraformEffectiveVersionRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionCreateWithBody Create Provider Version
+//
+// Create a new Terraform provider version.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /terraform-provider-versions (the `TerraformProviderVersionCreate` operationId).
+func (c *Client) TerraformProviderVersionCreateWithBody(ctx context.Context, params *TerraformProviderVersionCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionCreateRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionCreate Create Provider Version
+//
+// Create a new Terraform provider version.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /terraform-provider-versions (the `TerraformProviderVersionCreate` operationId).
+func (c *Client) TerraformProviderVersionCreate(ctx context.Context, params *TerraformProviderVersionCreateParams, body TerraformProviderVersionCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionCreateRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionDelete Delete Provider Version
+//
+// Delete a draft Terraform provider version.
+//
+// Corresponds with DELETE /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionDelete` operationId).
+func (c *Client) TerraformProviderVersionDelete(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionDeleteRequest(c.Server, terraformProviderVersionId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionPatchWithBody Patch Provider Version
+//
+// Change the members of TerraformProviderVersionUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderVersionUpdate, so it validates and persists as the PUT does.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionPatch` operationId).
+func (c *Client) TerraformProviderVersionPatchWithBody(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionPatchRequestWithBody(c.Server, terraformProviderVersionId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionPatchWithApplicationMergePatchPlusJSONBody Patch Provider Version
+//
+// Change the members of TerraformProviderVersionUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderVersionUpdate, so it validates and persists as the PUT does.
+//
+// Takes a body of the `application/merge-patch+json` content type.
+//
+// Corresponds with PATCH /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionPatch` operationId).
+func (c *Client) TerraformProviderVersionPatchWithApplicationMergePatchPlusJSONBody(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionPatchParams, body TerraformProviderVersionPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionPatchRequestWithApplicationMergePatchPlusJSONBody(c.Server, terraformProviderVersionId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionUpdateWithBody Update Provider Version
+//
+// Update an existing Terraform provider version.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionUpdate` operationId).
+func (c *Client) TerraformProviderVersionUpdateWithBody(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionUpdateRequestWithBody(c.Server, terraformProviderVersionId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionUpdate Update Provider Version
+//
+// Update an existing Terraform provider version.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionUpdate` operationId).
+func (c *Client) TerraformProviderVersionUpdate(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUpdateParams, body TerraformProviderVersionUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionUpdateRequest(c.Server, terraformProviderVersionId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionPublish Publish Provider Version
+//
+// Publish an existing Terraform provider version.
+//
+// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/publish (the `TerraformProviderVersionPublish` operationId).
+func (c *Client) TerraformProviderVersionPublish(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionPublishParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionPublishRequest(c.Server, terraformProviderVersionId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionRegisterPlatformV2WithBody Register Platform V2
+//
+// This mutation is similar to terraformProviderVersionRegisterPlatform,
+// but it also returns the optional uploadHeaders required for the upload request.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/register-platform (the `TerraformProviderVersionRegisterPlatformV2` operationId).
+func (c *Client) TerraformProviderVersionRegisterPlatformV2WithBody(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionRegisterPlatformV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionRegisterPlatformV2RequestWithBody(c.Server, terraformProviderVersionId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionRegisterPlatformV2 Register Platform V2
+//
+// This mutation is similar to terraformProviderVersionRegisterPlatform,
+// but it also returns the optional uploadHeaders required for the upload request.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/register-platform (the `TerraformProviderVersionRegisterPlatformV2` operationId).
+func (c *Client) TerraformProviderVersionRegisterPlatformV2(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionRegisterPlatformV2Params, body TerraformProviderVersionRegisterPlatformV2JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionRegisterPlatformV2Request(c.Server, terraformProviderVersionId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionRevoke Revoke Provider Version
+//
+// Revoke a published Terraform provider version.
+//
+// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/revoke (the `TerraformProviderVersionRevoke` operationId).
+func (c *Client) TerraformProviderVersionRevoke(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionRevokeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionRevokeRequest(c.Server, terraformProviderVersionId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionUploadDocsWithBody Upload Version Docs
+//
+// Upload documentation for a Terraform provider version.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/upload-docs (the `TerraformProviderVersionUploadDocs` operationId).
+func (c *Client) TerraformProviderVersionUploadDocsWithBody(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUploadDocsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionUploadDocsRequestWithBody(c.Server, terraformProviderVersionId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionUploadDocs Upload Version Docs
+//
+// Upload documentation for a Terraform provider version.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/upload-docs (the `TerraformProviderVersionUploadDocs` operationId).
+func (c *Client) TerraformProviderVersionUploadDocs(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUploadDocsParams, body TerraformProviderVersionUploadDocsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionUploadDocsRequest(c.Server, terraformProviderVersionId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionVerify Verify Version
+//
+// Verify the GPG signature of the SHA256SUMS file, confirm the file
+// contains entries for all registered platform archives and verify their checksums.
+//
+// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/verify (the `TerraformProviderVersionVerify` operationId).
+func (c *Client) TerraformProviderVersionVerify(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionVerifyParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionVerifyRequest(c.Server, terraformProviderVersionId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviders List Terraform Providers
+//
+// List of all Terraform providers managed by this account.
+//
+// Corresponds with GET /terraform-providers (the `TerraformProviders` operationId).
+func (c *Client) TerraformProviders(ctx context.Context, params *TerraformProvidersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProvidersRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderCreateWithBody Create Terraform Provider
+//
+// Creates a new Terraform provider. Note that the type needs to be unique within
+// the account, and it can then be used as the provider's ID.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /terraform-providers (the `TerraformProviderCreate` operationId).
+func (c *Client) TerraformProviderCreateWithBody(ctx context.Context, params *TerraformProviderCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderCreateRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderCreate Create Terraform Provider
+//
+// Creates a new Terraform provider. Note that the type needs to be unique within
+// the account, and it can then be used as the provider's ID.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /terraform-providers (the `TerraformProviderCreate` operationId).
+func (c *Client) TerraformProviderCreate(ctx context.Context, params *TerraformProviderCreateParams, body TerraformProviderCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderCreateRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderDelete Delete Terraform Provider
+//
+// Deletes a Terraform Provider.
+//
+// Corresponds with DELETE /terraform-providers/{terraformProviderId} (the `TerraformProviderDelete` operationId).
+func (c *Client) TerraformProviderDelete(ctx context.Context, terraformProviderId string, params *TerraformProviderDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderDeleteRequest(c.Server, terraformProviderId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProvider Get Terraform Provider
+//
+// Details of a single Terraform provider.
+//
+// Corresponds with GET /terraform-providers/{terraformProviderId} (the `TerraformProvider` operationId).
+func (c *Client) TerraformProvider(ctx context.Context, terraformProviderId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderRequest(c.Server, terraformProviderId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderPatchWithBody Patch Terraform Provider
+//
+// Change the members of TerraformProviderUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderUpdate, so it validates and persists as the PUT does.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /terraform-providers/{terraformProviderId} (the `TerraformProviderPatch` operationId).
+func (c *Client) TerraformProviderPatchWithBody(ctx context.Context, terraformProviderId string, params *TerraformProviderPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderPatchRequestWithBody(c.Server, terraformProviderId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderPatchWithApplicationMergePatchPlusJSONBody Patch Terraform Provider
+//
+// Change the members of TerraformProviderUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderUpdate, so it validates and persists as the PUT does.
+//
+// Takes a body of the `application/merge-patch+json` content type.
+//
+// Corresponds with PATCH /terraform-providers/{terraformProviderId} (the `TerraformProviderPatch` operationId).
+func (c *Client) TerraformProviderPatchWithApplicationMergePatchPlusJSONBody(ctx context.Context, terraformProviderId string, params *TerraformProviderPatchParams, body TerraformProviderPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderPatchRequestWithApplicationMergePatchPlusJSONBody(c.Server, terraformProviderId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderUpdateWithBody Update Terraform Provider
+//
+// Updates an existing Terraform Provider.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /terraform-providers/{terraformProviderId} (the `TerraformProviderUpdate` operationId).
+func (c *Client) TerraformProviderUpdateWithBody(ctx context.Context, terraformProviderId string, params *TerraformProviderUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderUpdateRequestWithBody(c.Server, terraformProviderId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderUpdate Update Terraform Provider
+//
+// Updates an existing Terraform Provider.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /terraform-providers/{terraformProviderId} (the `TerraformProviderUpdate` operationId).
+func (c *Client) TerraformProviderUpdate(ctx context.Context, terraformProviderId string, params *TerraformProviderUpdateParams, body TerraformProviderUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderUpdateRequest(c.Server, terraformProviderId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderSetVisibilityWithBody Set Provider Visibility
+//
+// Changes public visibility of the Terraform Provider.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /terraform-providers/{terraformProviderId}/set-visibility (the `TerraformProviderSetVisibility` operationId).
+func (c *Client) TerraformProviderSetVisibilityWithBody(ctx context.Context, terraformProviderId string, params *TerraformProviderSetVisibilityParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderSetVisibilityRequestWithBody(c.Server, terraformProviderId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderSetVisibility Set Provider Visibility
+//
+// Changes public visibility of the Terraform Provider.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /terraform-providers/{terraformProviderId}/set-visibility (the `TerraformProviderSetVisibility` operationId).
+func (c *Client) TerraformProviderSetVisibility(ctx context.Context, terraformProviderId string, params *TerraformProviderSetVisibilityParams, body TerraformProviderSetVisibilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderSetVisibilityRequest(c.Server, terraformProviderId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersion Terraform provider version
+//
+// Get a particular version by its semver number.
+//
+// Corresponds with GET /terraform-providers/{terraformProviderId}/version (the `TerraformProviderVersion` operationId).
+func (c *Client) TerraformProviderVersion(ctx context.Context, terraformProviderId string, params *TerraformProviderVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionRequest(c.Server, terraformProviderId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -51800,6 +53012,146 @@ func NewPolicyTemplateRequest(server string, policyTemplateId string) (*http.Req
 	return req, nil
 }
 
+// NewProvidersRequest constructs an http.Request for the Providers method
+func NewProvidersRequest(server string, params *ProvidersParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/providers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewProvidersInSpaceRequest constructs an http.Request for the ProvidersInSpace method
+func NewProvidersInSpaceRequest(server string, params *ProvidersInSpaceParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/providers-in-space"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "id", params.Id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPublicWorkerPoolRequest constructs an http.Request for the PublicWorkerPool method
 func NewPublicWorkerPoolRequest(server string) (*http.Request, error) {
 	var err error
@@ -61218,6 +62570,974 @@ func NewTerraformEffectiveVersionRequest(server string, params *TerraformEffecti
 	return req, nil
 }
 
+// NewTerraformProviderVersionCreateRequest calls the generic TerraformProviderVersionCreate builder with application/json body
+func NewTerraformProviderVersionCreateRequest(server string, params *TerraformProviderVersionCreateParams, body TerraformProviderVersionCreateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTerraformProviderVersionCreateRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewTerraformProviderVersionCreateRequestWithBody constructs an http.Request for the TerraformProviderVersionCreate method, with any body, and a specified content type
+func NewTerraformProviderVersionCreateRequestWithBody(server string, params *TerraformProviderVersionCreateParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-provider-versions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTerraformProviderVersionDeleteRequest constructs an http.Request for the TerraformProviderVersionDelete method
+func NewTerraformProviderVersionDeleteRequest(server string, terraformProviderVersionId string, params *TerraformProviderVersionDeleteParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderVersionId", terraformProviderVersionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-provider-versions/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTerraformProviderVersionPatchRequestWithApplicationMergePatchPlusJSONBody calls the generic TerraformProviderVersionPatch builder with application/merge-patch+json body
+func NewTerraformProviderVersionPatchRequestWithApplicationMergePatchPlusJSONBody(server string, terraformProviderVersionId string, params *TerraformProviderVersionPatchParams, body TerraformProviderVersionPatchApplicationMergePatchPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTerraformProviderVersionPatchRequestWithBody(server, terraformProviderVersionId, params, "application/merge-patch+json", bodyReader)
+}
+
+// NewTerraformProviderVersionPatchRequestWithBody constructs an http.Request for the TerraformProviderVersionPatch method, with any body, and a specified content type
+func NewTerraformProviderVersionPatchRequestWithBody(server string, terraformProviderVersionId string, params *TerraformProviderVersionPatchParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderVersionId", terraformProviderVersionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-provider-versions/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+		if params.IfMatch != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTerraformProviderVersionUpdateRequest calls the generic TerraformProviderVersionUpdate builder with application/json body
+func NewTerraformProviderVersionUpdateRequest(server string, terraformProviderVersionId string, params *TerraformProviderVersionUpdateParams, body TerraformProviderVersionUpdateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTerraformProviderVersionUpdateRequestWithBody(server, terraformProviderVersionId, params, "application/json", bodyReader)
+}
+
+// NewTerraformProviderVersionUpdateRequestWithBody constructs an http.Request for the TerraformProviderVersionUpdate method, with any body, and a specified content type
+func NewTerraformProviderVersionUpdateRequestWithBody(server string, terraformProviderVersionId string, params *TerraformProviderVersionUpdateParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderVersionId", terraformProviderVersionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-provider-versions/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTerraformProviderVersionPublishRequest constructs an http.Request for the TerraformProviderVersionPublish method
+func NewTerraformProviderVersionPublishRequest(server string, terraformProviderVersionId string, params *TerraformProviderVersionPublishParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderVersionId", terraformProviderVersionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-provider-versions/" + pathParam0 + "/publish"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTerraformProviderVersionRegisterPlatformV2Request calls the generic TerraformProviderVersionRegisterPlatformV2 builder with application/json body
+func NewTerraformProviderVersionRegisterPlatformV2Request(server string, terraformProviderVersionId string, params *TerraformProviderVersionRegisterPlatformV2Params, body TerraformProviderVersionRegisterPlatformV2JSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTerraformProviderVersionRegisterPlatformV2RequestWithBody(server, terraformProviderVersionId, params, "application/json", bodyReader)
+}
+
+// NewTerraformProviderVersionRegisterPlatformV2RequestWithBody constructs an http.Request for the TerraformProviderVersionRegisterPlatformV2 method, with any body, and a specified content type
+func NewTerraformProviderVersionRegisterPlatformV2RequestWithBody(server string, terraformProviderVersionId string, params *TerraformProviderVersionRegisterPlatformV2Params, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderVersionId", terraformProviderVersionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-provider-versions/" + pathParam0 + "/register-platform"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTerraformProviderVersionRevokeRequest constructs an http.Request for the TerraformProviderVersionRevoke method
+func NewTerraformProviderVersionRevokeRequest(server string, terraformProviderVersionId string, params *TerraformProviderVersionRevokeParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderVersionId", terraformProviderVersionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-provider-versions/" + pathParam0 + "/revoke"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTerraformProviderVersionUploadDocsRequest calls the generic TerraformProviderVersionUploadDocs builder with application/json body
+func NewTerraformProviderVersionUploadDocsRequest(server string, terraformProviderVersionId string, params *TerraformProviderVersionUploadDocsParams, body TerraformProviderVersionUploadDocsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTerraformProviderVersionUploadDocsRequestWithBody(server, terraformProviderVersionId, params, "application/json", bodyReader)
+}
+
+// NewTerraformProviderVersionUploadDocsRequestWithBody constructs an http.Request for the TerraformProviderVersionUploadDocs method, with any body, and a specified content type
+func NewTerraformProviderVersionUploadDocsRequestWithBody(server string, terraformProviderVersionId string, params *TerraformProviderVersionUploadDocsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderVersionId", terraformProviderVersionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-provider-versions/" + pathParam0 + "/upload-docs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTerraformProviderVersionVerifyRequest constructs an http.Request for the TerraformProviderVersionVerify method
+func NewTerraformProviderVersionVerifyRequest(server string, terraformProviderVersionId string, params *TerraformProviderVersionVerifyParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderVersionId", terraformProviderVersionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-provider-versions/" + pathParam0 + "/verify"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTerraformProvidersRequest constructs an http.Request for the TerraformProviders method
+func NewTerraformProvidersRequest(server string, params *TerraformProvidersParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-providers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTerraformProviderCreateRequest calls the generic TerraformProviderCreate builder with application/json body
+func NewTerraformProviderCreateRequest(server string, params *TerraformProviderCreateParams, body TerraformProviderCreateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTerraformProviderCreateRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewTerraformProviderCreateRequestWithBody constructs an http.Request for the TerraformProviderCreate method, with any body, and a specified content type
+func NewTerraformProviderCreateRequestWithBody(server string, params *TerraformProviderCreateParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-providers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTerraformProviderDeleteRequest constructs an http.Request for the TerraformProviderDelete method
+func NewTerraformProviderDeleteRequest(server string, terraformProviderId string, params *TerraformProviderDeleteParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderId", terraformProviderId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-providers/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTerraformProviderRequest constructs an http.Request for the TerraformProvider method
+func NewTerraformProviderRequest(server string, terraformProviderId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderId", terraformProviderId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-providers/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTerraformProviderPatchRequestWithApplicationMergePatchPlusJSONBody calls the generic TerraformProviderPatch builder with application/merge-patch+json body
+func NewTerraformProviderPatchRequestWithApplicationMergePatchPlusJSONBody(server string, terraformProviderId string, params *TerraformProviderPatchParams, body TerraformProviderPatchApplicationMergePatchPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTerraformProviderPatchRequestWithBody(server, terraformProviderId, params, "application/merge-patch+json", bodyReader)
+}
+
+// NewTerraformProviderPatchRequestWithBody constructs an http.Request for the TerraformProviderPatch method, with any body, and a specified content type
+func NewTerraformProviderPatchRequestWithBody(server string, terraformProviderId string, params *TerraformProviderPatchParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderId", terraformProviderId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-providers/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+		if params.IfMatch != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTerraformProviderUpdateRequest calls the generic TerraformProviderUpdate builder with application/json body
+func NewTerraformProviderUpdateRequest(server string, terraformProviderId string, params *TerraformProviderUpdateParams, body TerraformProviderUpdateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTerraformProviderUpdateRequestWithBody(server, terraformProviderId, params, "application/json", bodyReader)
+}
+
+// NewTerraformProviderUpdateRequestWithBody constructs an http.Request for the TerraformProviderUpdate method, with any body, and a specified content type
+func NewTerraformProviderUpdateRequestWithBody(server string, terraformProviderId string, params *TerraformProviderUpdateParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderId", terraformProviderId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-providers/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTerraformProviderSetVisibilityRequest calls the generic TerraformProviderSetVisibility builder with application/json body
+func NewTerraformProviderSetVisibilityRequest(server string, terraformProviderId string, params *TerraformProviderSetVisibilityParams, body TerraformProviderSetVisibilityJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTerraformProviderSetVisibilityRequestWithBody(server, terraformProviderId, params, "application/json", bodyReader)
+}
+
+// NewTerraformProviderSetVisibilityRequestWithBody constructs an http.Request for the TerraformProviderSetVisibility method, with any body, and a specified content type
+func NewTerraformProviderSetVisibilityRequestWithBody(server string, terraformProviderId string, params *TerraformProviderSetVisibilityParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderId", terraformProviderId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-providers/" + pathParam0 + "/set-visibility"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTerraformProviderVersionRequest constructs an http.Request for the TerraformProviderVersion method
+func NewTerraformProviderVersionRequest(server string, terraformProviderId string, params *TerraformProviderVersionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderId", terraformProviderId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-providers/" + pathParam0 + "/version"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "number", params.Number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewTerraformVersionsRequest constructs an http.Request for the TerraformVersions method
 func NewTerraformVersionsRequest(server string, params *TerraformVersionsParams) (*http.Request, error) {
 	var err error
@@ -68156,6 +70476,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /policy-templates/{policyTemplateId} (the `PolicyTemplate` operationId).
 	PolicyTemplateWithResponse(ctx context.Context, policyTemplateId string, reqEditors ...RequestEditorFn) (*PolicyTemplateResponse, error)
 
+	// ProvidersWithResponse List Providers
+	//
+	// List of all the VCS providers available in the account.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /providers (the `Providers` operationId).
+	ProvidersWithResponse(ctx context.Context, params *ProvidersParams, reqEditors ...RequestEditorFn) (*ProvidersResponse, error)
+
+	// ProvidersInSpaceWithResponse List Providers in Space
+	//
+	// List of all the VCS providers available in a specific space.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /providers-in-space (the `ProvidersInSpace` operationId).
+	ProvidersInSpaceWithResponse(ctx context.Context, params *ProvidersInSpaceParams, reqEditors ...RequestEditorFn) (*ProvidersInSpaceResponse, error)
+
 	// PublicWorkerPoolWithResponse Get Public Worker Pool
 	//
 	// Shows public worker pool details.
@@ -70562,6 +72900,245 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /terraform-effective-version (the `TerraformEffectiveVersion` operationId).
 	TerraformEffectiveVersionWithResponse(ctx context.Context, params *TerraformEffectiveVersionParams, reqEditors ...RequestEditorFn) (*TerraformEffectiveVersionResponse, error)
+
+	// TerraformProviderVersionCreateWithBodyWithResponse Create Provider Version
+	//
+	// Create a new Terraform provider version.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /terraform-provider-versions (the `TerraformProviderVersionCreate` operationId).
+	TerraformProviderVersionCreateWithBodyWithResponse(ctx context.Context, params *TerraformProviderVersionCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderVersionCreateResponse, error)
+
+	// TerraformProviderVersionCreateWithResponse Create Provider Version
+	//
+	// Create a new Terraform provider version.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /terraform-provider-versions (the `TerraformProviderVersionCreate` operationId).
+	TerraformProviderVersionCreateWithResponse(ctx context.Context, params *TerraformProviderVersionCreateParams, body TerraformProviderVersionCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderVersionCreateResponse, error)
+
+	// TerraformProviderVersionDeleteWithResponse Delete Provider Version
+	//
+	// Delete a draft Terraform provider version.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionDelete` operationId).
+	TerraformProviderVersionDeleteWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionDeleteParams, reqEditors ...RequestEditorFn) (*TerraformProviderVersionDeleteResponse, error)
+
+	// TerraformProviderVersionPatchWithBodyWithResponse Patch Provider Version
+	//
+	// Change the members of TerraformProviderVersionUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderVersionUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionPatch` operationId).
+	TerraformProviderVersionPatchWithBodyWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderVersionPatchResponse, error)
+
+	// TerraformProviderVersionPatchWithApplicationMergePatchPlusJSONBodyWithResponse Patch Provider Version
+	//
+	// Change the members of TerraformProviderVersionUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderVersionUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionPatch` operationId).
+	TerraformProviderVersionPatchWithApplicationMergePatchPlusJSONBodyWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionPatchParams, body TerraformProviderVersionPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderVersionPatchResponse, error)
+
+	// TerraformProviderVersionUpdateWithBodyWithResponse Update Provider Version
+	//
+	// Update an existing Terraform provider version.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionUpdate` operationId).
+	TerraformProviderVersionUpdateWithBodyWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderVersionUpdateResponse, error)
+
+	// TerraformProviderVersionUpdateWithResponse Update Provider Version
+	//
+	// Update an existing Terraform provider version.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionUpdate` operationId).
+	TerraformProviderVersionUpdateWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUpdateParams, body TerraformProviderVersionUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderVersionUpdateResponse, error)
+
+	// TerraformProviderVersionPublishWithResponse Publish Provider Version
+	//
+	// Publish an existing Terraform provider version.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/publish (the `TerraformProviderVersionPublish` operationId).
+	TerraformProviderVersionPublishWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionPublishParams, reqEditors ...RequestEditorFn) (*TerraformProviderVersionPublishResponse, error)
+
+	// TerraformProviderVersionRegisterPlatformV2WithBodyWithResponse Register Platform V2
+	//
+	// This mutation is similar to terraformProviderVersionRegisterPlatform,
+	// but it also returns the optional uploadHeaders required for the upload request.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/register-platform (the `TerraformProviderVersionRegisterPlatformV2` operationId).
+	TerraformProviderVersionRegisterPlatformV2WithBodyWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionRegisterPlatformV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderVersionRegisterPlatformV2Response, error)
+
+	// TerraformProviderVersionRegisterPlatformV2WithResponse Register Platform V2
+	//
+	// This mutation is similar to terraformProviderVersionRegisterPlatform,
+	// but it also returns the optional uploadHeaders required for the upload request.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/register-platform (the `TerraformProviderVersionRegisterPlatformV2` operationId).
+	TerraformProviderVersionRegisterPlatformV2WithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionRegisterPlatformV2Params, body TerraformProviderVersionRegisterPlatformV2JSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderVersionRegisterPlatformV2Response, error)
+
+	// TerraformProviderVersionRevokeWithResponse Revoke Provider Version
+	//
+	// Revoke a published Terraform provider version.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/revoke (the `TerraformProviderVersionRevoke` operationId).
+	TerraformProviderVersionRevokeWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionRevokeParams, reqEditors ...RequestEditorFn) (*TerraformProviderVersionRevokeResponse, error)
+
+	// TerraformProviderVersionUploadDocsWithBodyWithResponse Upload Version Docs
+	//
+	// Upload documentation for a Terraform provider version.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/upload-docs (the `TerraformProviderVersionUploadDocs` operationId).
+	TerraformProviderVersionUploadDocsWithBodyWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUploadDocsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderVersionUploadDocsResponse, error)
+
+	// TerraformProviderVersionUploadDocsWithResponse Upload Version Docs
+	//
+	// Upload documentation for a Terraform provider version.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/upload-docs (the `TerraformProviderVersionUploadDocs` operationId).
+	TerraformProviderVersionUploadDocsWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUploadDocsParams, body TerraformProviderVersionUploadDocsJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderVersionUploadDocsResponse, error)
+
+	// TerraformProviderVersionVerifyWithResponse Verify Version
+	//
+	// Verify the GPG signature of the SHA256SUMS file, confirm the file
+	// contains entries for all registered platform archives and verify their checksums.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/verify (the `TerraformProviderVersionVerify` operationId).
+	TerraformProviderVersionVerifyWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionVerifyParams, reqEditors ...RequestEditorFn) (*TerraformProviderVersionVerifyResponse, error)
+
+	// TerraformProvidersWithResponse List Terraform Providers
+	//
+	// List of all Terraform providers managed by this account.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /terraform-providers (the `TerraformProviders` operationId).
+	TerraformProvidersWithResponse(ctx context.Context, params *TerraformProvidersParams, reqEditors ...RequestEditorFn) (*TerraformProvidersResponse, error)
+
+	// TerraformProviderCreateWithBodyWithResponse Create Terraform Provider
+	//
+	// Creates a new Terraform provider. Note that the type needs to be unique within
+	// the account, and it can then be used as the provider's ID.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /terraform-providers (the `TerraformProviderCreate` operationId).
+	TerraformProviderCreateWithBodyWithResponse(ctx context.Context, params *TerraformProviderCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderCreateResponse, error)
+
+	// TerraformProviderCreateWithResponse Create Terraform Provider
+	//
+	// Creates a new Terraform provider. Note that the type needs to be unique within
+	// the account, and it can then be used as the provider's ID.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /terraform-providers (the `TerraformProviderCreate` operationId).
+	TerraformProviderCreateWithResponse(ctx context.Context, params *TerraformProviderCreateParams, body TerraformProviderCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderCreateResponse, error)
+
+	// TerraformProviderDeleteWithResponse Delete Terraform Provider
+	//
+	// Deletes a Terraform Provider.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /terraform-providers/{terraformProviderId} (the `TerraformProviderDelete` operationId).
+	TerraformProviderDeleteWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderDeleteParams, reqEditors ...RequestEditorFn) (*TerraformProviderDeleteResponse, error)
+
+	// TerraformProviderWithResponse Get Terraform Provider
+	//
+	// Details of a single Terraform provider.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /terraform-providers/{terraformProviderId} (the `TerraformProvider` operationId).
+	TerraformProviderWithResponse(ctx context.Context, terraformProviderId string, reqEditors ...RequestEditorFn) (*TerraformProviderResponse, error)
+
+	// TerraformProviderPatchWithBodyWithResponse Patch Terraform Provider
+	//
+	// Change the members of TerraformProviderUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /terraform-providers/{terraformProviderId} (the `TerraformProviderPatch` operationId).
+	TerraformProviderPatchWithBodyWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderPatchResponse, error)
+
+	// TerraformProviderPatchWithApplicationMergePatchPlusJSONBodyWithResponse Patch Terraform Provider
+	//
+	// Change the members of TerraformProviderUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /terraform-providers/{terraformProviderId} (the `TerraformProviderPatch` operationId).
+	TerraformProviderPatchWithApplicationMergePatchPlusJSONBodyWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderPatchParams, body TerraformProviderPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderPatchResponse, error)
+
+	// TerraformProviderUpdateWithBodyWithResponse Update Terraform Provider
+	//
+	// Updates an existing Terraform Provider.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /terraform-providers/{terraformProviderId} (the `TerraformProviderUpdate` operationId).
+	TerraformProviderUpdateWithBodyWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderUpdateResponse, error)
+
+	// TerraformProviderUpdateWithResponse Update Terraform Provider
+	//
+	// Updates an existing Terraform Provider.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /terraform-providers/{terraformProviderId} (the `TerraformProviderUpdate` operationId).
+	TerraformProviderUpdateWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderUpdateParams, body TerraformProviderUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderUpdateResponse, error)
+
+	// TerraformProviderSetVisibilityWithBodyWithResponse Set Provider Visibility
+	//
+	// Changes public visibility of the Terraform Provider.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /terraform-providers/{terraformProviderId}/set-visibility (the `TerraformProviderSetVisibility` operationId).
+	TerraformProviderSetVisibilityWithBodyWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderSetVisibilityParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderSetVisibilityResponse, error)
+
+	// TerraformProviderSetVisibilityWithResponse Set Provider Visibility
+	//
+	// Changes public visibility of the Terraform Provider.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /terraform-providers/{terraformProviderId}/set-visibility (the `TerraformProviderSetVisibility` operationId).
+	TerraformProviderSetVisibilityWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderSetVisibilityParams, body TerraformProviderSetVisibilityJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderSetVisibilityResponse, error)
+
+	// TerraformProviderVersionWithResponse Terraform provider version
+	//
+	// Get a particular version by its semver number.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /terraform-providers/{terraformProviderId}/version (the `TerraformProviderVersion` operationId).
+	TerraformProviderVersionWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderVersionParams, reqEditors ...RequestEditorFn) (*TerraformProviderVersionResponse, error)
 
 	// TerraformVersionsWithResponse List Terraform Versions
 	//
@@ -100644,6 +103221,196 @@ func (r PolicyTemplateResponse) ContentType() string {
 	return ""
 }
 
+// ProvidersResponse200Headers the declared response headers of an HTTP 200 response for Providers
+type ProvidersResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ProvidersResponse429Headers the declared response headers of an HTTP 429 response for Providers
+type ProvidersResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ProvidersResponse503Headers the declared response headers of an HTTP 503 response for Providers
+type ProvidersResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ProvidersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VCSProviderPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *InvalidCursor
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ProvidersResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ProvidersResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ProvidersResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ProvidersResponse) GetJSON200() *VCSProviderPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ProvidersResponse) GetApplicationproblemJSON400() *InvalidCursor {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ProvidersResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ProvidersResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ProvidersResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ProvidersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ProvidersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ProvidersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ProvidersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ProvidersInSpaceResponse200Headers the declared response headers of an HTTP 200 response for ProvidersInSpace
+type ProvidersInSpaceResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ProvidersInSpaceResponse429Headers the declared response headers of an HTTP 429 response for ProvidersInSpace
+type ProvidersInSpaceResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ProvidersInSpaceResponse503Headers the declared response headers of an HTTP 503 response for ProvidersInSpace
+type ProvidersInSpaceResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ProvidersInSpaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VCSProviderPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *InvalidCursor
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ProvidersInSpaceResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ProvidersInSpaceResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ProvidersInSpaceResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ProvidersInSpaceResponse) GetJSON200() *VCSProviderPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ProvidersInSpaceResponse) GetApplicationproblemJSON400() *InvalidCursor {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ProvidersInSpaceResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ProvidersInSpaceResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ProvidersInSpaceResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ProvidersInSpaceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ProvidersInSpaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ProvidersInSpaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ProvidersInSpaceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // PublicWorkerPoolResponse200Headers the declared response headers of an HTTP 200 response for PublicWorkerPool
 type PublicWorkerPoolResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -117861,6 +120628,1794 @@ func (r TerraformEffectiveVersionResponse) ContentType() string {
 	return ""
 }
 
+// TerraformProviderVersionCreateResponse201Headers the declared response headers of an HTTP 201 response for TerraformProviderVersionCreate
+type TerraformProviderVersionCreateResponse201Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionCreateResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderVersionCreate
+type TerraformProviderVersionCreateResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionCreateResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderVersionCreate
+type TerraformProviderVersionCreateResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderVersionCreateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *NewTerraformProviderVersion
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *TerraformProviderVersionCreateResponse201Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderVersionCreateResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderVersionCreateResponse503Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r TerraformProviderVersionCreateResponse) GetJSON201() *NewTerraformProviderVersion {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r TerraformProviderVersionCreateResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r TerraformProviderVersionCreateResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderVersionCreateResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderVersionCreateResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderVersionCreateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderVersionCreateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderVersionCreateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderVersionCreateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderVersionCreateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProviderVersionDeleteResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderVersionDelete
+type TerraformProviderVersionDeleteResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionDeleteResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderVersionDelete
+type TerraformProviderVersionDeleteResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionDeleteResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderVersionDelete
+type TerraformProviderVersionDeleteResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderVersionDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TerraformProviderVersion
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderVersionDeleteResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderVersionDeleteResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderVersionDeleteResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderVersionDeleteResponse) GetJSON200() *TerraformProviderVersion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderVersionDeleteResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r TerraformProviderVersionDeleteResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderVersionDeleteResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderVersionDeleteResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderVersionDeleteResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderVersionDeleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderVersionDeleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderVersionDeleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderVersionDeleteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProviderVersionPatchResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderVersionPatch
+type TerraformProviderVersionPatchResponse200Headers struct {
+	ETag                *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionPatchResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderVersionPatch
+type TerraformProviderVersionPatchResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionPatchResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderVersionPatch
+type TerraformProviderVersionPatchResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderVersionPatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TerraformProviderVersion
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderVersionPatchResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderVersionPatchResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderVersionPatchResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderVersionPatchResponse) GetJSON200() *TerraformProviderVersion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderVersionPatchResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r TerraformProviderVersionPatchResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r TerraformProviderVersionPatchResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r TerraformProviderVersionPatchResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderVersionPatchResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderVersionPatchResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderVersionPatchResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderVersionPatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderVersionPatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderVersionPatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderVersionPatchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProviderVersionUpdateResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderVersionUpdate
+type TerraformProviderVersionUpdateResponse200Headers struct {
+	ETag                *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionUpdateResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderVersionUpdate
+type TerraformProviderVersionUpdateResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionUpdateResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderVersionUpdate
+type TerraformProviderVersionUpdateResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderVersionUpdateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TerraformProviderVersion
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderVersionUpdateResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderVersionUpdateResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderVersionUpdateResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderVersionUpdateResponse) GetJSON200() *TerraformProviderVersion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderVersionUpdateResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r TerraformProviderVersionUpdateResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderVersionUpdateResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderVersionUpdateResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderVersionUpdateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderVersionUpdateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderVersionUpdateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderVersionUpdateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderVersionUpdateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProviderVersionPublishResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderVersionPublish
+type TerraformProviderVersionPublishResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionPublishResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderVersionPublish
+type TerraformProviderVersionPublishResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionPublishResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderVersionPublish
+type TerraformProviderVersionPublishResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderVersionPublishResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TerraformProviderVersion
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderVersionPublishResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderVersionPublishResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderVersionPublishResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderVersionPublishResponse) GetJSON200() *TerraformProviderVersion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderVersionPublishResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r TerraformProviderVersionPublishResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r TerraformProviderVersionPublishResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderVersionPublishResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderVersionPublishResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderVersionPublishResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderVersionPublishResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderVersionPublishResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderVersionPublishResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderVersionPublishResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProviderVersionRegisterPlatformV2Response200Headers the declared response headers of an HTTP 200 response for TerraformProviderVersionRegisterPlatformV2
+type TerraformProviderVersionRegisterPlatformV2Response200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionRegisterPlatformV2Response429Headers the declared response headers of an HTTP 429 response for TerraformProviderVersionRegisterPlatformV2
+type TerraformProviderVersionRegisterPlatformV2Response429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionRegisterPlatformV2Response503Headers the declared response headers of an HTTP 503 response for TerraformProviderVersionRegisterPlatformV2
+type TerraformProviderVersionRegisterPlatformV2Response503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderVersionRegisterPlatformV2Response struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TerraformProviderVersionRegisterPlatformV2Output
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderVersionRegisterPlatformV2Response200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderVersionRegisterPlatformV2Response429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderVersionRegisterPlatformV2Response503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderVersionRegisterPlatformV2Response) GetJSON200() *TerraformProviderVersionRegisterPlatformV2Output {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderVersionRegisterPlatformV2Response) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r TerraformProviderVersionRegisterPlatformV2Response) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r TerraformProviderVersionRegisterPlatformV2Response) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderVersionRegisterPlatformV2Response) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderVersionRegisterPlatformV2Response) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderVersionRegisterPlatformV2Response) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderVersionRegisterPlatformV2Response) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderVersionRegisterPlatformV2Response) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderVersionRegisterPlatformV2Response) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderVersionRegisterPlatformV2Response) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProviderVersionRevokeResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderVersionRevoke
+type TerraformProviderVersionRevokeResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionRevokeResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderVersionRevoke
+type TerraformProviderVersionRevokeResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionRevokeResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderVersionRevoke
+type TerraformProviderVersionRevokeResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderVersionRevokeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TerraformProviderVersion
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderVersionRevokeResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderVersionRevokeResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderVersionRevokeResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderVersionRevokeResponse) GetJSON200() *TerraformProviderVersion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderVersionRevokeResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r TerraformProviderVersionRevokeResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r TerraformProviderVersionRevokeResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderVersionRevokeResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderVersionRevokeResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderVersionRevokeResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderVersionRevokeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderVersionRevokeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderVersionRevokeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderVersionRevokeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProviderVersionUploadDocsResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderVersionUploadDocs
+type TerraformProviderVersionUploadDocsResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionUploadDocsResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderVersionUploadDocs
+type TerraformProviderVersionUploadDocsResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionUploadDocsResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderVersionUploadDocs
+type TerraformProviderVersionUploadDocsResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderVersionUploadDocsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TerraformProviderVersion
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderVersionUploadDocsResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderVersionUploadDocsResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderVersionUploadDocsResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderVersionUploadDocsResponse) GetJSON200() *TerraformProviderVersion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderVersionUploadDocsResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r TerraformProviderVersionUploadDocsResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r TerraformProviderVersionUploadDocsResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderVersionUploadDocsResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderVersionUploadDocsResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderVersionUploadDocsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderVersionUploadDocsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderVersionUploadDocsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderVersionUploadDocsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderVersionUploadDocsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProviderVersionVerifyResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderVersionVerify
+type TerraformProviderVersionVerifyResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionVerifyResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderVersionVerify
+type TerraformProviderVersionVerifyResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionVerifyResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderVersionVerify
+type TerraformProviderVersionVerifyResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderVersionVerifyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TerraformProviderVersion
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderVersionVerifyResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderVersionVerifyResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderVersionVerifyResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderVersionVerifyResponse) GetJSON200() *TerraformProviderVersion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderVersionVerifyResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r TerraformProviderVersionVerifyResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r TerraformProviderVersionVerifyResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderVersionVerifyResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderVersionVerifyResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderVersionVerifyResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderVersionVerifyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderVersionVerifyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderVersionVerifyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderVersionVerifyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProvidersResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviders
+type TerraformProvidersResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProvidersResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviders
+type TerraformProvidersResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProvidersResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviders
+type TerraformProvidersResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProvidersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TerraformProviderPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *InvalidCursor
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProvidersResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProvidersResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProvidersResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProvidersResponse) GetJSON200() *TerraformProviderPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TerraformProvidersResponse) GetApplicationproblemJSON400() *InvalidCursor {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProvidersResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProvidersResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProvidersResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProvidersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProvidersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProvidersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProvidersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProviderCreateResponse201Headers the declared response headers of an HTTP 201 response for TerraformProviderCreate
+type TerraformProviderCreateResponse201Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderCreateResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderCreate
+type TerraformProviderCreateResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderCreateResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderCreate
+type TerraformProviderCreateResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderCreateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *TerraformProvider
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *TerraformProviderCreateResponse201Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderCreateResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderCreateResponse503Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r TerraformProviderCreateResponse) GetJSON201() *TerraformProvider {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r TerraformProviderCreateResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r TerraformProviderCreateResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderCreateResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderCreateResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderCreateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderCreateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderCreateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderCreateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderCreateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProviderDeleteResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderDelete
+type TerraformProviderDeleteResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderDeleteResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderDelete
+type TerraformProviderDeleteResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderDeleteResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderDelete
+type TerraformProviderDeleteResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TerraformProvider
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderDeleteResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderDeleteResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderDeleteResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderDeleteResponse) GetJSON200() *TerraformProvider {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderDeleteResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r TerraformProviderDeleteResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderDeleteResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderDeleteResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderDeleteResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderDeleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderDeleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderDeleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderDeleteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProviderResponse200Headers the declared response headers of an HTTP 200 response for TerraformProvider
+type TerraformProviderResponse200Headers struct {
+	ETag                *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderResponse429Headers the declared response headers of an HTTP 429 response for TerraformProvider
+type TerraformProviderResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderResponse503Headers the declared response headers of an HTTP 503 response for TerraformProvider
+type TerraformProviderResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TerraformProvider
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderResponse) GetJSON200() *TerraformProvider {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProviderPatchResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderPatch
+type TerraformProviderPatchResponse200Headers struct {
+	ETag                *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderPatchResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderPatch
+type TerraformProviderPatchResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderPatchResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderPatch
+type TerraformProviderPatchResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderPatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TerraformProvider
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderPatchResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderPatchResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderPatchResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderPatchResponse) GetJSON200() *TerraformProvider {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderPatchResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r TerraformProviderPatchResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r TerraformProviderPatchResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r TerraformProviderPatchResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderPatchResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderPatchResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderPatchResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderPatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderPatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderPatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderPatchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProviderUpdateResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderUpdate
+type TerraformProviderUpdateResponse200Headers struct {
+	ETag                *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderUpdateResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderUpdate
+type TerraformProviderUpdateResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderUpdateResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderUpdate
+type TerraformProviderUpdateResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderUpdateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TerraformProvider
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderUpdateResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderUpdateResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderUpdateResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderUpdateResponse) GetJSON200() *TerraformProvider {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderUpdateResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r TerraformProviderUpdateResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderUpdateResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderUpdateResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderUpdateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderUpdateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderUpdateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderUpdateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderUpdateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProviderSetVisibilityResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderSetVisibility
+type TerraformProviderSetVisibilityResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderSetVisibilityResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderSetVisibility
+type TerraformProviderSetVisibilityResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderSetVisibilityResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderSetVisibility
+type TerraformProviderSetVisibilityResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderSetVisibilityResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TerraformProvider
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderSetVisibilityResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderSetVisibilityResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderSetVisibilityResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderSetVisibilityResponse) GetJSON200() *TerraformProvider {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderSetVisibilityResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r TerraformProviderSetVisibilityResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r TerraformProviderSetVisibilityResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderSetVisibilityResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderSetVisibilityResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderSetVisibilityResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderSetVisibilityResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderSetVisibilityResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderSetVisibilityResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderSetVisibilityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TerraformProviderVersionResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderVersion
+type TerraformProviderVersionResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderVersion
+type TerraformProviderVersionResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderVersion
+type TerraformProviderVersionResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderVersionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TerraformProviderVersion
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderVersionResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderVersionResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderVersionResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderVersionResponse) GetJSON200() *TerraformProviderVersion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderVersionResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderVersionResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderVersionResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderVersionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderVersionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderVersionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // TerraformVersionsResponse200Headers the declared response headers of an HTTP 200 response for TerraformVersions
 type TerraformVersionsResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -129834,6 +134389,36 @@ func (c *ClientWithResponses) PolicyTemplateWithResponse(ctx context.Context, po
 	return ParsePolicyTemplateResponse(rsp)
 }
 
+// ProvidersWithResponse List Providers
+//
+// List of all the VCS providers available in the account.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /providers (the `Providers` operationId).
+func (c *ClientWithResponses) ProvidersWithResponse(ctx context.Context, params *ProvidersParams, reqEditors ...RequestEditorFn) (*ProvidersResponse, error) {
+	rsp, err := c.Providers(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProvidersResponse(rsp)
+}
+
+// ProvidersInSpaceWithResponse List Providers in Space
+//
+// List of all the VCS providers available in a specific space.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /providers-in-space (the `ProvidersInSpace` operationId).
+func (c *ClientWithResponses) ProvidersInSpaceWithResponse(ctx context.Context, params *ProvidersInSpaceParams, reqEditors ...RequestEditorFn) (*ProvidersInSpaceResponse, error) {
+	rsp, err := c.ProvidersInSpace(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProvidersInSpaceResponse(rsp)
+}
+
 // PublicWorkerPoolWithResponse Get Public Worker Pool
 //
 // Shows public worker pool details.
@@ -133731,6 +138316,401 @@ func (c *ClientWithResponses) TerraformEffectiveVersionWithResponse(ctx context.
 		return nil, err
 	}
 	return ParseTerraformEffectiveVersionResponse(rsp)
+}
+
+// TerraformProviderVersionCreateWithBodyWithResponse Create Provider Version
+//
+// Create a new Terraform provider version.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /terraform-provider-versions (the `TerraformProviderVersionCreate` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionCreateWithBodyWithResponse(ctx context.Context, params *TerraformProviderVersionCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderVersionCreateResponse, error) {
+	rsp, err := c.TerraformProviderVersionCreateWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionCreateResponse(rsp)
+}
+
+// TerraformProviderVersionCreateWithResponse Create Provider Version
+//
+// Create a new Terraform provider version.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /terraform-provider-versions (the `TerraformProviderVersionCreate` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionCreateWithResponse(ctx context.Context, params *TerraformProviderVersionCreateParams, body TerraformProviderVersionCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderVersionCreateResponse, error) {
+	rsp, err := c.TerraformProviderVersionCreate(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionCreateResponse(rsp)
+}
+
+// TerraformProviderVersionDeleteWithResponse Delete Provider Version
+//
+// Delete a draft Terraform provider version.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionDelete` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionDeleteWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionDeleteParams, reqEditors ...RequestEditorFn) (*TerraformProviderVersionDeleteResponse, error) {
+	rsp, err := c.TerraformProviderVersionDelete(ctx, terraformProviderVersionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionDeleteResponse(rsp)
+}
+
+// TerraformProviderVersionPatchWithBodyWithResponse Patch Provider Version
+//
+// Change the members of TerraformProviderVersionUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderVersionUpdate, so it validates and persists as the PUT does.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionPatch` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionPatchWithBodyWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderVersionPatchResponse, error) {
+	rsp, err := c.TerraformProviderVersionPatchWithBody(ctx, terraformProviderVersionId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionPatchResponse(rsp)
+}
+
+// TerraformProviderVersionPatchWithApplicationMergePatchPlusJSONBodyWithResponse Patch Provider Version
+//
+// Change the members of TerraformProviderVersionUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderVersionUpdate, so it validates and persists as the PUT does.
+//
+// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionPatch` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionPatchWithApplicationMergePatchPlusJSONBodyWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionPatchParams, body TerraformProviderVersionPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderVersionPatchResponse, error) {
+	rsp, err := c.TerraformProviderVersionPatchWithApplicationMergePatchPlusJSONBody(ctx, terraformProviderVersionId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionPatchResponse(rsp)
+}
+
+// TerraformProviderVersionUpdateWithBodyWithResponse Update Provider Version
+//
+// Update an existing Terraform provider version.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionUpdate` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionUpdateWithBodyWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderVersionUpdateResponse, error) {
+	rsp, err := c.TerraformProviderVersionUpdateWithBody(ctx, terraformProviderVersionId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionUpdateResponse(rsp)
+}
+
+// TerraformProviderVersionUpdateWithResponse Update Provider Version
+//
+// Update an existing Terraform provider version.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionUpdate` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionUpdateWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUpdateParams, body TerraformProviderVersionUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderVersionUpdateResponse, error) {
+	rsp, err := c.TerraformProviderVersionUpdate(ctx, terraformProviderVersionId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionUpdateResponse(rsp)
+}
+
+// TerraformProviderVersionPublishWithResponse Publish Provider Version
+//
+// Publish an existing Terraform provider version.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/publish (the `TerraformProviderVersionPublish` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionPublishWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionPublishParams, reqEditors ...RequestEditorFn) (*TerraformProviderVersionPublishResponse, error) {
+	rsp, err := c.TerraformProviderVersionPublish(ctx, terraformProviderVersionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionPublishResponse(rsp)
+}
+
+// TerraformProviderVersionRegisterPlatformV2WithBodyWithResponse Register Platform V2
+//
+// This mutation is similar to terraformProviderVersionRegisterPlatform,
+// but it also returns the optional uploadHeaders required for the upload request.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/register-platform (the `TerraformProviderVersionRegisterPlatformV2` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionRegisterPlatformV2WithBodyWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionRegisterPlatformV2Params, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderVersionRegisterPlatformV2Response, error) {
+	rsp, err := c.TerraformProviderVersionRegisterPlatformV2WithBody(ctx, terraformProviderVersionId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionRegisterPlatformV2Response(rsp)
+}
+
+// TerraformProviderVersionRegisterPlatformV2WithResponse Register Platform V2
+//
+// This mutation is similar to terraformProviderVersionRegisterPlatform,
+// but it also returns the optional uploadHeaders required for the upload request.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/register-platform (the `TerraformProviderVersionRegisterPlatformV2` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionRegisterPlatformV2WithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionRegisterPlatformV2Params, body TerraformProviderVersionRegisterPlatformV2JSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderVersionRegisterPlatformV2Response, error) {
+	rsp, err := c.TerraformProviderVersionRegisterPlatformV2(ctx, terraformProviderVersionId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionRegisterPlatformV2Response(rsp)
+}
+
+// TerraformProviderVersionRevokeWithResponse Revoke Provider Version
+//
+// Revoke a published Terraform provider version.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/revoke (the `TerraformProviderVersionRevoke` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionRevokeWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionRevokeParams, reqEditors ...RequestEditorFn) (*TerraformProviderVersionRevokeResponse, error) {
+	rsp, err := c.TerraformProviderVersionRevoke(ctx, terraformProviderVersionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionRevokeResponse(rsp)
+}
+
+// TerraformProviderVersionUploadDocsWithBodyWithResponse Upload Version Docs
+//
+// Upload documentation for a Terraform provider version.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/upload-docs (the `TerraformProviderVersionUploadDocs` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionUploadDocsWithBodyWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUploadDocsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderVersionUploadDocsResponse, error) {
+	rsp, err := c.TerraformProviderVersionUploadDocsWithBody(ctx, terraformProviderVersionId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionUploadDocsResponse(rsp)
+}
+
+// TerraformProviderVersionUploadDocsWithResponse Upload Version Docs
+//
+// Upload documentation for a Terraform provider version.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/upload-docs (the `TerraformProviderVersionUploadDocs` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionUploadDocsWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUploadDocsParams, body TerraformProviderVersionUploadDocsJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderVersionUploadDocsResponse, error) {
+	rsp, err := c.TerraformProviderVersionUploadDocs(ctx, terraformProviderVersionId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionUploadDocsResponse(rsp)
+}
+
+// TerraformProviderVersionVerifyWithResponse Verify Version
+//
+// Verify the GPG signature of the SHA256SUMS file, confirm the file
+// contains entries for all registered platform archives and verify their checksums.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /terraform-provider-versions/{terraformProviderVersionId}/verify (the `TerraformProviderVersionVerify` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionVerifyWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionVerifyParams, reqEditors ...RequestEditorFn) (*TerraformProviderVersionVerifyResponse, error) {
+	rsp, err := c.TerraformProviderVersionVerify(ctx, terraformProviderVersionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionVerifyResponse(rsp)
+}
+
+// TerraformProvidersWithResponse List Terraform Providers
+//
+// List of all Terraform providers managed by this account.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /terraform-providers (the `TerraformProviders` operationId).
+func (c *ClientWithResponses) TerraformProvidersWithResponse(ctx context.Context, params *TerraformProvidersParams, reqEditors ...RequestEditorFn) (*TerraformProvidersResponse, error) {
+	rsp, err := c.TerraformProviders(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProvidersResponse(rsp)
+}
+
+// TerraformProviderCreateWithBodyWithResponse Create Terraform Provider
+//
+// Creates a new Terraform provider. Note that the type needs to be unique within
+// the account, and it can then be used as the provider's ID.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /terraform-providers (the `TerraformProviderCreate` operationId).
+func (c *ClientWithResponses) TerraformProviderCreateWithBodyWithResponse(ctx context.Context, params *TerraformProviderCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderCreateResponse, error) {
+	rsp, err := c.TerraformProviderCreateWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderCreateResponse(rsp)
+}
+
+// TerraformProviderCreateWithResponse Create Terraform Provider
+//
+// Creates a new Terraform provider. Note that the type needs to be unique within
+// the account, and it can then be used as the provider's ID.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /terraform-providers (the `TerraformProviderCreate` operationId).
+func (c *ClientWithResponses) TerraformProviderCreateWithResponse(ctx context.Context, params *TerraformProviderCreateParams, body TerraformProviderCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderCreateResponse, error) {
+	rsp, err := c.TerraformProviderCreate(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderCreateResponse(rsp)
+}
+
+// TerraformProviderDeleteWithResponse Delete Terraform Provider
+//
+// Deletes a Terraform Provider.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /terraform-providers/{terraformProviderId} (the `TerraformProviderDelete` operationId).
+func (c *ClientWithResponses) TerraformProviderDeleteWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderDeleteParams, reqEditors ...RequestEditorFn) (*TerraformProviderDeleteResponse, error) {
+	rsp, err := c.TerraformProviderDelete(ctx, terraformProviderId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderDeleteResponse(rsp)
+}
+
+// TerraformProviderWithResponse Get Terraform Provider
+//
+// Details of a single Terraform provider.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /terraform-providers/{terraformProviderId} (the `TerraformProvider` operationId).
+func (c *ClientWithResponses) TerraformProviderWithResponse(ctx context.Context, terraformProviderId string, reqEditors ...RequestEditorFn) (*TerraformProviderResponse, error) {
+	rsp, err := c.TerraformProvider(ctx, terraformProviderId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderResponse(rsp)
+}
+
+// TerraformProviderPatchWithBodyWithResponse Patch Terraform Provider
+//
+// Change the members of TerraformProviderUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderUpdate, so it validates and persists as the PUT does.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /terraform-providers/{terraformProviderId} (the `TerraformProviderPatch` operationId).
+func (c *ClientWithResponses) TerraformProviderPatchWithBodyWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderPatchResponse, error) {
+	rsp, err := c.TerraformProviderPatchWithBody(ctx, terraformProviderId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderPatchResponse(rsp)
+}
+
+// TerraformProviderPatchWithApplicationMergePatchPlusJSONBodyWithResponse Patch Terraform Provider
+//
+// Change the members of TerraformProviderUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderUpdate, so it validates and persists as the PUT does.
+//
+// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /terraform-providers/{terraformProviderId} (the `TerraformProviderPatch` operationId).
+func (c *ClientWithResponses) TerraformProviderPatchWithApplicationMergePatchPlusJSONBodyWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderPatchParams, body TerraformProviderPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderPatchResponse, error) {
+	rsp, err := c.TerraformProviderPatchWithApplicationMergePatchPlusJSONBody(ctx, terraformProviderId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderPatchResponse(rsp)
+}
+
+// TerraformProviderUpdateWithBodyWithResponse Update Terraform Provider
+//
+// Updates an existing Terraform Provider.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /terraform-providers/{terraformProviderId} (the `TerraformProviderUpdate` operationId).
+func (c *ClientWithResponses) TerraformProviderUpdateWithBodyWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderUpdateResponse, error) {
+	rsp, err := c.TerraformProviderUpdateWithBody(ctx, terraformProviderId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderUpdateResponse(rsp)
+}
+
+// TerraformProviderUpdateWithResponse Update Terraform Provider
+//
+// Updates an existing Terraform Provider.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /terraform-providers/{terraformProviderId} (the `TerraformProviderUpdate` operationId).
+func (c *ClientWithResponses) TerraformProviderUpdateWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderUpdateParams, body TerraformProviderUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderUpdateResponse, error) {
+	rsp, err := c.TerraformProviderUpdate(ctx, terraformProviderId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderUpdateResponse(rsp)
+}
+
+// TerraformProviderSetVisibilityWithBodyWithResponse Set Provider Visibility
+//
+// Changes public visibility of the Terraform Provider.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /terraform-providers/{terraformProviderId}/set-visibility (the `TerraformProviderSetVisibility` operationId).
+func (c *ClientWithResponses) TerraformProviderSetVisibilityWithBodyWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderSetVisibilityParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TerraformProviderSetVisibilityResponse, error) {
+	rsp, err := c.TerraformProviderSetVisibilityWithBody(ctx, terraformProviderId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderSetVisibilityResponse(rsp)
+}
+
+// TerraformProviderSetVisibilityWithResponse Set Provider Visibility
+//
+// Changes public visibility of the Terraform Provider.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /terraform-providers/{terraformProviderId}/set-visibility (the `TerraformProviderSetVisibility` operationId).
+func (c *ClientWithResponses) TerraformProviderSetVisibilityWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderSetVisibilityParams, body TerraformProviderSetVisibilityJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderSetVisibilityResponse, error) {
+	rsp, err := c.TerraformProviderSetVisibility(ctx, terraformProviderId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderSetVisibilityResponse(rsp)
+}
+
+// TerraformProviderVersionWithResponse Terraform provider version
+//
+// Get a particular version by its semver number.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /terraform-providers/{terraformProviderId}/version (the `TerraformProviderVersion` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionWithResponse(ctx context.Context, terraformProviderId string, params *TerraformProviderVersionParams, reqEditors ...RequestEditorFn) (*TerraformProviderVersionResponse, error) {
+	rsp, err := c.TerraformProviderVersion(ctx, terraformProviderId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionResponse(rsp)
 }
 
 // TerraformVersionsWithResponse List Terraform Versions
@@ -172507,6 +177487,250 @@ func ParsePolicyTemplateResponse(rsp *http.Response) (*PolicyTemplateResponse, e
 	return response, nil
 }
 
+// ParseProvidersResponse parses an HTTP response from a ProvidersWithResponse call
+func ParseProvidersResponse(rsp *http.Response) (*ProvidersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ProvidersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VCSProviderPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidCursor
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ProvidersResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers ProvidersResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers ProvidersResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseProvidersInSpaceResponse parses an HTTP response from a ProvidersInSpaceWithResponse call
+func ParseProvidersInSpaceResponse(rsp *http.Response) (*ProvidersInSpaceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ProvidersInSpaceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VCSProviderPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidCursor
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ProvidersInSpaceResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers ProvidersInSpaceResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers ProvidersInSpaceResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
 // ParsePublicWorkerPoolResponse parses an HTTP response from a PublicWorkerPoolWithResponse call
 func ParsePublicWorkerPoolResponse(rsp *http.Response) (*PublicWorkerPoolResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -194448,6 +199672,2283 @@ func ParseTerraformEffectiveVersionResponse(rsp *http.Response) (*TerraformEffec
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers TerraformEffectiveVersionResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderVersionCreateResponse parses an HTTP response from a TerraformProviderVersionCreateWithResponse call
+func ParseTerraformProviderVersionCreateResponse(rsp *http.Response) (*TerraformProviderVersionCreateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderVersionCreateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest NewTerraformProviderVersion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers TerraformProviderVersionCreateResponse201Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers201 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderVersionCreateResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderVersionCreateResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderVersionDeleteResponse parses an HTTP response from a TerraformProviderVersionDeleteWithResponse call
+func ParseTerraformProviderVersionDeleteResponse(rsp *http.Response) (*TerraformProviderVersionDeleteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderVersionDeleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TerraformProviderVersion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderVersionDeleteResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderVersionDeleteResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderVersionDeleteResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderVersionPatchResponse parses an HTTP response from a TerraformProviderVersionPatchWithResponse call
+func ParseTerraformProviderVersionPatchResponse(rsp *http.Response) (*TerraformProviderVersionPatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderVersionPatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TerraformProviderVersion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderVersionPatchResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderVersionPatchResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderVersionPatchResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderVersionUpdateResponse parses an HTTP response from a TerraformProviderVersionUpdateWithResponse call
+func ParseTerraformProviderVersionUpdateResponse(rsp *http.Response) (*TerraformProviderVersionUpdateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderVersionUpdateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TerraformProviderVersion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderVersionUpdateResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderVersionUpdateResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderVersionUpdateResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderVersionPublishResponse parses an HTTP response from a TerraformProviderVersionPublishWithResponse call
+func ParseTerraformProviderVersionPublishResponse(rsp *http.Response) (*TerraformProviderVersionPublishResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderVersionPublishResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TerraformProviderVersion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderVersionPublishResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderVersionPublishResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderVersionPublishResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderVersionRegisterPlatformV2Response parses an HTTP response from a TerraformProviderVersionRegisterPlatformV2WithResponse call
+func ParseTerraformProviderVersionRegisterPlatformV2Response(rsp *http.Response) (*TerraformProviderVersionRegisterPlatformV2Response, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderVersionRegisterPlatformV2Response{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TerraformProviderVersionRegisterPlatformV2Output
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderVersionRegisterPlatformV2Response200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderVersionRegisterPlatformV2Response429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderVersionRegisterPlatformV2Response503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderVersionRevokeResponse parses an HTTP response from a TerraformProviderVersionRevokeWithResponse call
+func ParseTerraformProviderVersionRevokeResponse(rsp *http.Response) (*TerraformProviderVersionRevokeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderVersionRevokeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TerraformProviderVersion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderVersionRevokeResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderVersionRevokeResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderVersionRevokeResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderVersionUploadDocsResponse parses an HTTP response from a TerraformProviderVersionUploadDocsWithResponse call
+func ParseTerraformProviderVersionUploadDocsResponse(rsp *http.Response) (*TerraformProviderVersionUploadDocsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderVersionUploadDocsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TerraformProviderVersion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderVersionUploadDocsResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderVersionUploadDocsResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderVersionUploadDocsResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderVersionVerifyResponse parses an HTTP response from a TerraformProviderVersionVerifyWithResponse call
+func ParseTerraformProviderVersionVerifyResponse(rsp *http.Response) (*TerraformProviderVersionVerifyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderVersionVerifyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TerraformProviderVersion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderVersionVerifyResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderVersionVerifyResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderVersionVerifyResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProvidersResponse parses an HTTP response from a TerraformProvidersWithResponse call
+func ParseTerraformProvidersResponse(rsp *http.Response) (*TerraformProvidersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProvidersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TerraformProviderPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidCursor
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProvidersResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProvidersResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProvidersResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderCreateResponse parses an HTTP response from a TerraformProviderCreateWithResponse call
+func ParseTerraformProviderCreateResponse(rsp *http.Response) (*TerraformProviderCreateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderCreateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest TerraformProvider
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers TerraformProviderCreateResponse201Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers201 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderCreateResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderCreateResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderDeleteResponse parses an HTTP response from a TerraformProviderDeleteWithResponse call
+func ParseTerraformProviderDeleteResponse(rsp *http.Response) (*TerraformProviderDeleteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderDeleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TerraformProvider
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderDeleteResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderDeleteResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderDeleteResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderResponse parses an HTTP response from a TerraformProviderWithResponse call
+func ParseTerraformProviderResponse(rsp *http.Response) (*TerraformProviderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TerraformProvider
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderPatchResponse parses an HTTP response from a TerraformProviderPatchWithResponse call
+func ParseTerraformProviderPatchResponse(rsp *http.Response) (*TerraformProviderPatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderPatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TerraformProvider
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderPatchResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderPatchResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderPatchResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderUpdateResponse parses an HTTP response from a TerraformProviderUpdateWithResponse call
+func ParseTerraformProviderUpdateResponse(rsp *http.Response) (*TerraformProviderUpdateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderUpdateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TerraformProvider
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderUpdateResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderUpdateResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderUpdateResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderSetVisibilityResponse parses an HTTP response from a TerraformProviderSetVisibilityWithResponse call
+func ParseTerraformProviderSetVisibilityResponse(rsp *http.Response) (*TerraformProviderSetVisibilityResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderSetVisibilityResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TerraformProvider
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderSetVisibilityResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderSetVisibilityResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderSetVisibilityResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderVersionResponse parses an HTTP response from a TerraformProviderVersionWithResponse call
+func ParseTerraformProviderVersionResponse(rsp *http.Response) (*TerraformProviderVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TerraformProviderVersion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderVersionResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderVersionResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderVersionResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

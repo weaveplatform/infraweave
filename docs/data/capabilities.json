@@ -969,7 +969,7 @@
         "feature": "`terraform-providers`, `terraform-provider-registry`",
         "lowestTier": "Free",
         "phase": "P17b",
-        "state": "missing"
+        "state": "partial"
       }
     },
     {
@@ -3779,7 +3779,7 @@
       "infraweave": {
         "feature": "`terraform-provider-registry`",
         "phase": "P17b",
-        "delivers": "Provider registry"
+        "delivers": "Creating a provider version"
       }
     },
     {

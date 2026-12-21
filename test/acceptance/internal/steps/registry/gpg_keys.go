@@ -33,7 +33,7 @@ type gpgKeySteps struct{ w *harness.World }
 func (s *gpgKeySteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the GPG key fixture "([a-z-]+)" is kept as "(\w+)"$`, s.fixture)
 	sc.Step(`^a generated (private|public) key block is kept as "(\w+)"$`, s.generated)
-	sc.Step(`^the answer lists the GPG keys "([^"]*)"$`, s.lists)
+	sc.Step(`^the answer lists the (?:GPG keys|Terraform providers) "([^"]*)"$`, s.lists)
 	sc.Step(`^the answer's createdAt and updatedAt are one Unix second of the last minute$`, s.created)
 	sc.Step(`^the answer has no member "(\w+)"$`, s.absent)
 	sc.Step(`^the problem refuses the field "([^"]+)" saying "([^"]+)"$`, s.saying)
@@ -41,6 +41,25 @@ func (s *gpgKeySteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's (createdAt|updatedAt|revokedAt) is (later than|equal to) the one kept as "(\w+)"$`,
 		s.compareTime)
 	sc.Step(`^the clock passes the second kept as "(\w+)"$`, s.passes)
+	sc.Step(`^the answer's (\w+) holds exactly "([^"]*)"$`, s.holdsExactly)
+}
+
+// holdsExactly checks that the last answer's member is a list of the
+// strings want names, comma-separated, in any order.
+func (s *gpgKeySteps) holdsExactly(member, want string) error {
+	var body map[string]json.RawMessage
+	var got []string
+	r := s.w.Last()
+	if json.Unmarshal(r.Body, &body) != nil || json.Unmarshal(body[member], &got) != nil {
+		return fmt.Errorf("%w: no list %s in %d %s", harness.ErrStep, member, r.Status, r.Body)
+	}
+	exp := s.w.SlugList(want)
+	slices.Sort(got)
+	slices.Sort(exp)
+	if !slices.Equal(got, exp) {
+		return fmt.Errorf("%w: %s holds %q, want %q", harness.ErrStep, member, got, exp)
+	}
+	return nil
 }
 
 // passes waits until the wall clock's Unix second is past the one kept
@@ -193,8 +212,8 @@ func (s *gpgKeySteps) generated(kind, name string) error {
 	return s.keep(name, b.String())
 }
 
-// lists checks that the last answer is a page of the GPG keys want
-// names, comma-separated, in order.
+// lists checks that the last answer is a page of the GPG keys or
+// Terraform providers want names by ID, comma-separated, in order.
 func (s *gpgKeySteps) lists(want string) error {
 	var page struct {
 		Items []struct {

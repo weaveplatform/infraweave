@@ -94,6 +94,46 @@ Feature: Tiers, organization tiers, grants and billing through the operator API
     And token "op" turns billing on through A
     Then "GET /api/v1/modules" through B with token "h" eventually answers 200
 
+  @op:terraformProviderVersionCreate @case:denial
+  Scenario: Free refuses publishing a provider version before it looks anything up
+    Given two infraweave servers, A and B, on one database, with an operator key
+    And the operator key is exchanged through A for token "op"
+    And the accountAdmin key is exchanged through B for token "h"
+    When token "op" gives the accountAdmin organization the tier "Free" through A
+    And token "op" turns billing on through A
+    Then "POST /api/v1/terraform-provider-versions" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"nosuch","input":{"number":"1.0.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"0000000000000000000000000000000000000000000000000000000000000000","signatureFileSHA":"0000000000000000000000000000000000000000000000000000000000000000"}}' through A
+    Then it answers a 403 problem "feature-not-in-tier"
+    And the problem names the feature "terraform-provider-registry"
+    And the answer's tiers is '["Business","Enterprise"]'
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{}' through B
+    Then it answers a 403 problem "feature-not-in-tier"
+    And the problem names the feature "terraform-provider-registry"
+    And the answer's tiers is '["Business","Enterprise"]'
+    When token "op" gives the accountAdmin organization the tier "Starter" through A
+    Then "POST /api/v1/terraform-provider-versions" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
+    And the problem names the feature "terraform-provider-registry"
+    And the answer's tiers is '["Business","Enterprise"]'
+    When token "op" gives the accountAdmin organization the tier "Business" through A
+    Then "POST /api/v1/terraform-provider-versions" through B with token "h" eventually answers a 400 problem "invalid-request"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"nosuch","input":{"number":"1.0.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"0000000000000000000000000000000000000000000000000000000000000000","signatureFileSHA":"0000000000000000000000000000000000000000000000000000000000000000"}}' through A
+    Then it answers a 501 problem "not-implemented"
+
+  @op:terraformProviderCreate @op:terraformProviders @case:success
+  Scenario: Free serves Terraform providers
+    Given two infraweave servers, A and B, on one database, with an operator key
+    And the operator key is exchanged through A for token "op"
+    And the accountAdmin key is exchanged through A for token "h"
+    When token "op" gives the accountAdmin organization the tier "Free" through A
+    And token "op" turns billing on through A
+    Then "GET /api/v1/terraform-providers" through B with token "h" eventually answers 200
+    When token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    Then it answers 201
+    When token "h" sends "PUT /api/v1/terraform-providers/widgets" with '{"space":"legacy","description":"Widgets"}' through B
+    Then it answers 200
+    When token "h" sends "DELETE /api/v1/terraform-providers/widgets" through A
+    Then it answers 200
+
   @op:gpgKeyCreate @op:gpgKeys @case:success
   Scenario: Free serves the account's GPG keys
     Given two infraweave servers, A and B, on one database, with an operator key

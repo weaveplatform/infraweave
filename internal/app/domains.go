@@ -315,6 +315,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		PublicURL:      c.Server.PublicURL,
 	})
 	access.ResolveSubjects(registryassembly.Entity, registryDomain.SpaceOf())
+	access.ResolveSubjects(registryassembly.ProviderEntity, registryDomain.ProviderSpaceOf())
 	access.ResolveSubjects(AttachmentTarget, attachmentTargets(stacks.SpaceOf(), registryDomain.SpaceOf()))
 	configuration.BindModules(registryDomain.ContextAttachments())
 	policies.BindModules(registryDomain.PolicyAttachments())

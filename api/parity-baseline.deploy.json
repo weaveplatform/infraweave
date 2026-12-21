@@ -295,25 +295,6 @@
       "templateVersionParseTemplate",
       "templateVersionUpdate"
     ],
-    "Terraform Providers": [
-      "providers",
-      "providersInSpace",
-      "terraformProvider",
-      "terraformProviderCreate",
-      "terraformProviderDelete",
-      "terraformProviderSetVisibility",
-      "terraformProviderUpdate",
-      "terraformProviderVersion",
-      "terraformProviderVersionCreate",
-      "terraformProviderVersionDelete",
-      "terraformProviderVersionPublish",
-      "terraformProviderVersionRegisterPlatformV2",
-      "terraformProviderVersionRevoke",
-      "terraformProviderVersionUpdate",
-      "terraformProviderVersionUploadDocs",
-      "terraformProviderVersionVerify",
-      "terraformProviders"
-    ],
     "UI State": [
       "uiConfigGet",
       "uiConfigStore"

@@ -146,3 +146,24 @@ CREATE TABLE gpg_keys (
     CONSTRAINT gpg_keys_key_id UNIQUE (account_id, key_id),
     CONSTRAINT gpg_keys_name UNIQUE (account_id, name)
 );
+
+-- A Terraform provider of an account, published to its private registry.
+-- type is its ID and its registry address's last segment, unique in the
+-- account. space_id has no foreign key because spaces belong to the
+-- access domain: a provider holds its space while it is written, and the
+-- access domain asks the registry's guard before a delete or a move.
+-- labels are stored de-duplicated and sorted. A provider starts private.
+-- version is raised by every write of the row, and a provider's ETag is
+-- derived from it.
+CREATE TABLE terraform_providers (
+    account_id  uuid        NOT NULL,
+    type        text        NOT NULL CHECK (type ~ '^[a-z0-9]+$'),
+    space_id    uuid        NOT NULL,
+    description text,
+    labels      text[]      NOT NULL DEFAULT '{}',
+    public      boolean     NOT NULL DEFAULT false,
+    version     bigint      NOT NULL DEFAULT 1,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, type)
+);

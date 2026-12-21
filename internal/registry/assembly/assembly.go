@@ -15,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/provider"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
@@ -22,6 +23,10 @@ import (
 // Entity is the kind of the registry's modules, as the access domain's
 // subjects name it.
 const Entity = "module"
+
+// ProviderEntity is the kind of the registry's Terraform providers, as the
+// access domain's subjects name it.
+const ProviderEntity = "terraform_provider"
 
 // Stream is the registry domain's migration stream.
 func Stream() migrate.Stream { return pg.Stream() }
@@ -60,6 +65,7 @@ type Deps struct {
 type Domain struct {
 	svc   *module.Service
 	keys  *gpg.Service
+	prov  *provider.Service
 	store *pg.Store
 	api   http.Server
 }
@@ -72,11 +78,12 @@ func New(d Deps) *Domain {
 		PoolMetadata: d.PoolMetadata, StackIDs: d.StackIDs, Changes: changes(d),
 	})
 	keys := gpg.New(store, d.DB, nil)
+	prov := provider.New(provider.Deps{Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz})
 	return &Domain{
-		svc: svc, keys: keys, store: store,
+		svc: svc, keys: keys, prov: prov, store: store,
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
-		}, host(d.PublicURL)).WithKeys(keys),
+		}, host(d.PublicURL)).WithKeys(keys).WithProviders(prov),
 	}
 }
 
@@ -106,21 +113,28 @@ func host(u string) string {
 // registers for Entity with the access domain.
 func (d *Domain) SpaceOf() accessapi.SpaceOf { return d.svc.SpaceOf }
 
+// ProviderSpaceOf is the space of a Terraform provider by its type, the
+// lookup internal/app registers for ProviderEntity with the access domain.
+func (d *Domain) ProviderSpaceOf() accessapi.SpaceOf { return d.prov.SpaceOf }
+
 // Held are the registry's columns that hold other domains' rows, which
 // internal/app counts for orphans.
 func Held() []integrity.Held { return pg.Held() }
 
-// PurgeBatch is how many modules or GPG keys one statement of Purge
-// deletes, so no transaction holds an account's every row at once.
+// PurgeBatch is how many modules, GPG keys or providers one statement of
+// Purge deletes, so no transaction holds an account's every row at once.
 const PurgeBatch = 500
 
-// Purge deletes the deleted account acct's modules and GPG keys.
-// internal/app runs it for each accessapi.Deleted.
+// Purge deletes the deleted account acct's modules, GPG keys and
+// Terraform providers. internal/app runs it for each accessapi.Deleted.
 func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
 	if err := d.svc.Purge(ctx, acct, PurgeBatch); err != nil {
 		return err //nolint:wrapcheck // the store names the purge
 	}
-	return d.keys.Purge(ctx, acct, PurgeBatch) //nolint:wrapcheck // as above
+	if err := d.keys.Purge(ctx, acct, PurgeBatch); err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	return d.prov.Purge(ctx, acct, PurgeBatch) //nolint:wrapcheck // as above
 }
 
 // SpaceGuard is the domain's say in the access domain's space deletes and

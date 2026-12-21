@@ -80,6 +80,10 @@ func TestAccOrphans(t *testing.T) {
 			'main', 'TERRAFORM_FOSS')`,
 			[]any{acct, kernel.NewULID(), child},
 		},
+		{
+			`INSERT INTO terraform_providers (account_id, type, space_id) VALUES ($1, 'widgets', $2)`,
+			[]any{acct, child},
+		},
 	} {
 		if _, err := q.Exec(ctx, s.sql, s.args...); err != nil {
 			t.Fatal(err)
@@ -118,11 +122,13 @@ func TestAccOrphans(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := run()
-	if len(got) != 2 || got[0]["level"] != "WARN" ||
+	if len(got) != 3 || got[0]["level"] != "WARN" ||
 		got[0]["held"] != "stacks(account_id, space_id)" || got[0]["entity"] != "space" ||
 		got[0]["ids"] != float64(1) || got[1]["level"] != "WARN" ||
 		got[1]["held"] != "modules(account_id, space_id)" || got[1]["entity"] != "space" ||
-		got[1]["ids"] != float64(1) {
+		got[1]["ids"] != float64(1) || got[2]["level"] != "WARN" ||
+		got[2]["held"] != "terraform_providers(account_id, space_id)" || got[2]["entity"] != "space" ||
+		got[2]["ids"] != float64(1) {
 		t.Errorf("after a space is deleted outside a purge: %v", got)
 	}
 
@@ -159,6 +165,7 @@ func TestAccOrphans(t *testing.T) {
 		"run state_locks(account_id, run_id) 1",
 		"run state_broken_locks(account_id, run_id) 1",
 		"space modules(account_id, space_id) 1",
+		"space terraform_providers(account_id, space_id) 1",
 	)
 	if strings.Join(state, "\n") != strings.Join(want, "\n") {
 		t.Errorf("with a workspace, lock and broken lock of no stack or run:\n%s\nwant:\n%s",

@@ -19,8 +19,8 @@ var _ accessapi.SpaceGuard = SpaceGuard{}
 // SpaceGuard is the service as an accessapi.SpaceGuard.
 func (s *Service) SpaceGuard() SpaceGuard { return SpaceGuard{s} }
 
-// SpaceInUse reports whether a module lives in space, which refuses its
-// deletion.
+// SpaceInUse reports whether a module or a Terraform provider lives in
+// space, which refuses its deletion.
 func (g SpaceGuard) SpaceInUse(ctx context.Context, acct kernel.AccountID, space kernel.ULID) (bool, error) {
 	return g.s.store.InSpace(ctx, acct, space) //nolint:wrapcheck // the store names the read
 }

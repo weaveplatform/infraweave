@@ -122,6 +122,16 @@ func TestUnitStoreUnavailable(t *testing.T) {
 		"WriteKey":  func(ctx context.Context) error { return s.WriteKey(ctx, port.GPGKey{Account: acct, ID: id}, 1) },
 		"Keys":      func(ctx context.Context) error { return result(s.Keys(ctx, acct, port.KeyPosition{}, 10)) },
 		"PurgeKeys": func(ctx context.Context) error { return result(s.PurgeKeys(ctx, acct, 10)) },
+		"CreateProvider": func(ctx context.Context) error {
+			return s.CreateProvider(ctx, port.Provider{Account: acct, Type: "widgets"})
+		},
+		"Provider": func(ctx context.Context) error { return result(s.Provider(ctx, acct, "widgets", port.NoLock)) },
+		"WriteProvider": func(ctx context.Context) error {
+			return s.WriteProvider(ctx, port.Provider{Account: acct, Type: "widgets"}, 1)
+		},
+		"DeleteProvider": func(ctx context.Context) error { return s.DeleteProvider(ctx, acct, "widgets", 1) },
+		"ListProviders":  func(ctx context.Context) error { return result(s.ListProviders(ctx, acct)) },
+		"PurgeProviders": func(ctx context.Context) error { return result(s.PurgeProviders(ctx, acct, 10)) },
 	} {
 		if err := call(t.Context()); !errors.Is(err, kernel.ErrUnavailable) {
 			t.Errorf("%s = %v, want kernel.ErrUnavailable", name, err)

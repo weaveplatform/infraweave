@@ -1182,6 +1182,14 @@ func (UnimplementedStrict) PolicyTemplate(context.Context, PolicyTemplateRequest
 	return nil, &problem.NotImplementedError{OperationID: "policyTemplate", Route: "GET /policy-templates/{policyTemplateId}"}
 }
 
+func (UnimplementedStrict) Providers(context.Context, ProvidersRequestObject) (ProvidersResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "providers", Route: "GET /providers"}
+}
+
+func (UnimplementedStrict) ProvidersInSpace(context.Context, ProvidersInSpaceRequestObject) (ProvidersInSpaceResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "providersInSpace", Route: "GET /providers-in-space"}
+}
+
 func (UnimplementedStrict) PublicWorkerPool(context.Context, PublicWorkerPoolRequestObject) (PublicWorkerPoolResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "publicWorkerPool", Route: "GET /public-worker-pool"}
 }
@@ -1856,6 +1864,74 @@ func (UnimplementedStrict) StateUploadUrl(context.Context, StateUploadUrlRequest
 
 func (UnimplementedStrict) TerraformEffectiveVersion(context.Context, TerraformEffectiveVersionRequestObject) (TerraformEffectiveVersionResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "terraformEffectiveVersion", Route: "GET /terraform-effective-version"}
+}
+
+func (UnimplementedStrict) TerraformProviderVersionCreate(context.Context, TerraformProviderVersionCreateRequestObject) (TerraformProviderVersionCreateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderVersionCreate", Route: "POST /terraform-provider-versions"}
+}
+
+func (UnimplementedStrict) TerraformProviderVersionDelete(context.Context, TerraformProviderVersionDeleteRequestObject) (TerraformProviderVersionDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderVersionDelete", Route: "DELETE /terraform-provider-versions/{terraformProviderVersionId}"}
+}
+
+func (UnimplementedStrict) TerraformProviderVersionPatch(context.Context, TerraformProviderVersionPatchRequestObject) (TerraformProviderVersionPatchResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderVersionPatch", Route: "PATCH /terraform-provider-versions/{terraformProviderVersionId}"}
+}
+
+func (UnimplementedStrict) TerraformProviderVersionUpdate(context.Context, TerraformProviderVersionUpdateRequestObject) (TerraformProviderVersionUpdateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderVersionUpdate", Route: "PUT /terraform-provider-versions/{terraformProviderVersionId}"}
+}
+
+func (UnimplementedStrict) TerraformProviderVersionPublish(context.Context, TerraformProviderVersionPublishRequestObject) (TerraformProviderVersionPublishResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderVersionPublish", Route: "POST /terraform-provider-versions/{terraformProviderVersionId}/publish"}
+}
+
+func (UnimplementedStrict) TerraformProviderVersionRegisterPlatformV2(context.Context, TerraformProviderVersionRegisterPlatformV2RequestObject) (TerraformProviderVersionRegisterPlatformV2ResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderVersionRegisterPlatformV2", Route: "POST /terraform-provider-versions/{terraformProviderVersionId}/register-platform"}
+}
+
+func (UnimplementedStrict) TerraformProviderVersionRevoke(context.Context, TerraformProviderVersionRevokeRequestObject) (TerraformProviderVersionRevokeResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderVersionRevoke", Route: "POST /terraform-provider-versions/{terraformProviderVersionId}/revoke"}
+}
+
+func (UnimplementedStrict) TerraformProviderVersionUploadDocs(context.Context, TerraformProviderVersionUploadDocsRequestObject) (TerraformProviderVersionUploadDocsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderVersionUploadDocs", Route: "POST /terraform-provider-versions/{terraformProviderVersionId}/upload-docs"}
+}
+
+func (UnimplementedStrict) TerraformProviderVersionVerify(context.Context, TerraformProviderVersionVerifyRequestObject) (TerraformProviderVersionVerifyResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderVersionVerify", Route: "POST /terraform-provider-versions/{terraformProviderVersionId}/verify"}
+}
+
+func (UnimplementedStrict) TerraformProviders(context.Context, TerraformProvidersRequestObject) (TerraformProvidersResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviders", Route: "GET /terraform-providers"}
+}
+
+func (UnimplementedStrict) TerraformProviderCreate(context.Context, TerraformProviderCreateRequestObject) (TerraformProviderCreateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderCreate", Route: "POST /terraform-providers"}
+}
+
+func (UnimplementedStrict) TerraformProviderDelete(context.Context, TerraformProviderDeleteRequestObject) (TerraformProviderDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderDelete", Route: "DELETE /terraform-providers/{terraformProviderId}"}
+}
+
+func (UnimplementedStrict) TerraformProvider(context.Context, TerraformProviderRequestObject) (TerraformProviderResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProvider", Route: "GET /terraform-providers/{terraformProviderId}"}
+}
+
+func (UnimplementedStrict) TerraformProviderPatch(context.Context, TerraformProviderPatchRequestObject) (TerraformProviderPatchResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderPatch", Route: "PATCH /terraform-providers/{terraformProviderId}"}
+}
+
+func (UnimplementedStrict) TerraformProviderUpdate(context.Context, TerraformProviderUpdateRequestObject) (TerraformProviderUpdateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderUpdate", Route: "PUT /terraform-providers/{terraformProviderId}"}
+}
+
+func (UnimplementedStrict) TerraformProviderSetVisibility(context.Context, TerraformProviderSetVisibilityRequestObject) (TerraformProviderSetVisibilityResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderSetVisibility", Route: "POST /terraform-providers/{terraformProviderId}/set-visibility"}
+}
+
+func (UnimplementedStrict) TerraformProviderVersion(context.Context, TerraformProviderVersionRequestObject) (TerraformProviderVersionResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderVersion", Route: "GET /terraform-providers/{terraformProviderId}/version"}
 }
 
 func (UnimplementedStrict) TerraformVersions(context.Context, TerraformVersionsRequestObject) (TerraformVersionsResponseObject, error) {
