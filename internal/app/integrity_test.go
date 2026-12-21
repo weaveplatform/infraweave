@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -249,6 +250,35 @@ func TestAccOrphans(t *testing.T) {
 	want = append(want, "vcs_integration modules(account_id, vcs_integration_id) 1")
 	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("after a module's integration is deleted outside a purge:\n%s\nwant:\n%s",
+			strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	// A token minted for a module's run holds the module. The module has
+	// nothing attached, so deleting it removes no other held row.
+	module := kernel.NewULID()
+	if _, err := q.Exec(ctx, `INSERT INTO modules (account_id, id, slug, name, terraform_provider,
+			space_id, provider, repository, branch, workflow_tool)
+		VALUES ($1, $2, 'terraform-aws-dns', 'dns', 'aws', $3, 'GIT', 'terraform-aws-dns',
+			'main', 'TERRAFORM_FOSS')`, acct, module, top); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec(ctx, `INSERT INTO vcs_run_tokens (account_id, run_id, token_id, module_id,
+			integration_id, provider, namespace, repository, expires_at)
+		VALUES ($1, $2, '7', $3, $2, 'GITLAB', 'acme', 'terraform-aws-dns', now())`,
+		acct, kernel.NewULID(), module); err != nil {
+		t.Fatal(err)
+	}
+	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("with a module run's token there:\n%s\nwant:\n%s",
+			strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if _, err := q.Exec(ctx, `DELETE FROM modules WHERE id = $1`, module); err != nil {
+		t.Fatal(err)
+	}
+	// The vcs domain's held columns are counted before the registry's.
+	want = slices.Insert(want, 6, "module vcs_run_tokens(account_id, module_id) 1")
+	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("after a module is deleted before its run's token is revoked:\n%s\nwant:\n%s",
 			strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	db.Close()

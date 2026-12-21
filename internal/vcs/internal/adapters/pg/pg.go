@@ -48,7 +48,7 @@ func Keys() []integrity.Key {
 
 // Held are the vcs columns that hold other domains' rows: an
 // integration's account and space, a manifest form's account, and a run
-// token's account and stack.
+// token's account and its stack or module.
 func Held() []integrity.Held {
 	return []integrity.Held{
 		{Entity: "account", Table: "vcs_check_bindings", Columns: []string{"account_id"}},
@@ -72,6 +72,11 @@ func Held() []integrity.Held {
 			Entity:  "stack",
 			Table:   "vcs_run_tokens",
 			Columns: []string{"account_id", "stack_id"},
+		},
+		{
+			Entity:  "module",
+			Table:   "vcs_run_tokens",
+			Columns: []string{"account_id", "module_id"},
 		},
 		{
 			Entity:  "space",

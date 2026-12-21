@@ -122,6 +122,10 @@ func (d *Domain) ProviderSpaceOf() accessapi.SpaceOf { return d.prov.SpaceOf }
 // internal/app counts for orphans.
 func Held() []integrity.Held { return pg.Held() }
 
+// Keys are how other domains' columns find the registry's rows, which
+// internal/app pairs with their held columns.
+func Keys() []integrity.Key { return pg.Keys() }
+
 // PurgeBatch is how many modules, GPG keys or providers one statement of
 // Purge deletes, so no transaction holds an account's every row at once.
 const PurgeBatch = 500

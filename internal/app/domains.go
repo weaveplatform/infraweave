@@ -364,6 +364,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	access.ResolveSubjects(vcsassembly.Entity, vcs.SpaceOf())
 	stacks.BindSources(vcs.StackSources())
 	runs.BindSources(vcs.RunSources(), vcs.StackSources())
+	runs.BindModuleSources(vcs.ModuleRunSources())
 	stacks.BindIntegrations(vcs.StackIntegrations())
 	registryDomain.BindIntegrations(vcs.ModuleIntegrations())
 	registryDomain.BindSources(vcs.ModuleSources())

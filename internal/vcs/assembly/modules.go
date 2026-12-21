@@ -7,6 +7,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/integration"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/source"
@@ -23,6 +24,13 @@ func (d *Domain) ModuleIntegrations() registryapi.ModuleIntegrations {
 // edge internal/app binds there.
 func (d *Domain) ModuleSources() registryapi.ModuleSources {
 	return source.Modules{Service: d.sources, Modules: d.modules}
+}
+
+// ModuleRunSources is where a module's run fetches its source from, the
+// back edge internal/app binds in the runs domain; RunSources releases
+// its credential.
+func (d *Domain) ModuleRunSources() runsapi.ModuleRunSources {
+	return source.ModuleRuns{Modules: source.Modules{Service: d.sources, Modules: d.modules}}
 }
 
 // moduleIntegrations is the integrations service as the registry asks it,

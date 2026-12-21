@@ -9,6 +9,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
@@ -132,6 +133,33 @@ func (m Modules) fetchExpiry(ctx context.Context) time.Time {
 	}
 	end = end.UTC()
 	return time.Date(end.Year(), end.Month(), end.Day()+1, 0, 0, 0, 0, time.UTC)
+}
+
+// ModuleRuns is Modules as the runs domain's runsapi.ModuleRunSources: a
+// module's run's source at its handover. Runs.Release releases its
+// credential, as it does a stack's run's.
+type ModuleRuns struct{ Modules }
+
+var _ runsapi.ModuleRunSources = ModuleRuns{}
+
+// Source implements runsapi.ModuleRunSources: the URL the module's
+// repository serves commit at, the module's project root, and the run's
+// credential, minted and kept under the module where its provider
+// narrows one, as a stack's run's is under its stack.
+//
+// ref: decision 0012 § "Source access for runs"
+func (m ModuleRuns) Source(ctx context.Context, acct kernel.AccountID, module, run kernel.ULID, commit string) (runsapi.Source, error) {
+	src, repo, ms, err := m.module(ctx, acct, module)
+	if err != nil {
+		return runsapi.Source{}, err
+	}
+	out := runsapi.Source{URL: src.SourceURL(repo, commit), Root: ms.ProjectRoot}
+	c, err := m.runCredential(ctx, src, repo, Token{Account: acct, Run: run, Module: module})
+	if err != nil || c == nil {
+		return out, err
+	}
+	out.Credential = &runsapi.SourceCredential{Username: c.Username, Token: c.Token, Narrowed: c.Narrowed}
+	return out, nil
 }
 
 // moduleCommit is c as the registry reads it.
