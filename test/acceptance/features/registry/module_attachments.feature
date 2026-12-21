@@ -58,3 +58,31 @@ Feature: Module attachments
     When token "m" sends "PUT /api/v1/stacks/terraform-aws-vpc/contexts/shared" with '{"priority":0}' through B
     Then it answers a 403 problem "forbidden"
     And the problem's detail names "unauthorized: you need 'Stack context attach' or 'Stack manage' permission or Space admin role to attach contexts to this stack"
+
+  @op:moduleAttachableContexts @case:success
+  Scenario: A reader lists the contexts a module may attach
+    Given token "h" sends "POST /api/v1/contexts" with '{"name":"Top","space":"{top}"}' through A
+    And token "h" sends "POST /api/v1/contexts" with '{"name":"Far","space":"legacy"}' through B
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/attachable-contexts" through A
+    Then it answers 200
+    And the answer lists the contexts "shared, top"
+    When token "h" sends "GET /api/v1/attachable-contexts-in-space?id={team}" through B
+    Then it answers 200
+    And the answer lists the contexts "shared, top"
+    Given the noRole key is space-reader on the space "{team}"
+    When token "m" sends "GET /api/v1/attachable-contexts-in-space?id={team}" through A
+    Then the answer lists the contexts "shared, top"
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc/attachable-contexts" through B
+    Then it answers 200
+    And the answer lists the contexts "shared, top"
+
+  @op:moduleAttachableContexts @case:denial
+  Scenario: A reader outside a module's space cannot list its contexts
+    Given the noRole key is space-reader on the space "legacy"
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc/attachable-contexts" through A
+    Then it answers a 404 problem "not-found"
+
+  @op:moduleAttachableContexts @case:failure
+  Scenario: Listing attachable contexts needs a module
+    When token "h" sends "GET /api/v1/modules/absent/attachable-contexts" through B
+    Then it answers a 404 problem "not-found"

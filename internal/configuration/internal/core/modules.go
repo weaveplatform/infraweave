@@ -8,6 +8,7 @@ import (
 
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -92,4 +93,33 @@ func (s *Service) attachModule(ctx context.Context, c Context, slug string, prio
 		return Attachment{}, stacksapi.Stack{}, &Missing{Kind: "stack", ID: slug}
 	}
 	return moduleAttachment(all[i]), targetStack(c.Account, m), nil
+}
+
+// moduleTarget reads acct's module slug; a *Missing when acct lacks it or
+// no module is bound.
+func (s *Service) moduleTarget(ctx context.Context, acct kernel.AccountID, slug string) (configapi.ModuleTarget, error) {
+	if s.modules == nil {
+		return configapi.ModuleTarget{}, &Missing{Kind: "module", ID: slug}
+	}
+	m, err := s.modules.Target(ctx, acct, slug)
+	if errors.Is(err, configapi.ErrNoModule) {
+		return configapi.ModuleTarget{}, &Missing{Kind: "module", ID: slug}
+	}
+	return m, err //nolint:wrapcheck // the registry names the read
+}
+
+// ModuleAttachable reads a page of the contexts p's account's module slug
+// may attach that p may read, by the reach rule a stack's follow. The
+// route has decided SPACE_READ on the module's space.
+func (s *Service) ModuleAttachable(ctx context.Context, p kernel.Principal, slug string, in search.Input) (search.Result[Context], error) {
+	m, err := s.moduleTarget(ctx, p.AccountID, slug)
+	if err != nil {
+		return search.Result[Context]{}, err
+	}
+	scope, err := s.reachScope(ctx, p, m.Space)
+	if err != nil {
+		return search.Result[Context]{}, err
+	}
+	res, err := s.store.Search(ctx, p.AccountID, in, scope)
+	return res, err //nolint:wrapcheck // the store names the read
 }
