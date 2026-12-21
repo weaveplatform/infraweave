@@ -4442,6 +4442,18 @@
         "docs/research/reference/32-spacelift-console-survey.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C325",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which actions authorize attaching a context, a policy or a configuration element to a module? Observed in Spacelift on 2026-12-20 with an API key that holds only Space writer on the module's space: `contextAttach` of a context in the same space was refused with \"unauthorized: you need 'Stack context attach' or 'Stack manage' permission or Space admin role to attach contexts to this stack\", so an attach needs STACK_CONTEXT_ATTACH or STACK_MANAGE or the Space admin role; `stackConfigAdd` of an environment variable on the module succeeded, so STACK_ADD_CONFIG, held by a Space writer, adds a module's configuration element. A policy attach was not observed, and STACK_POLICY_ATTACH stands for it",
+      "howToCapture": "With an API key that holds only Space writer on a module's space, attach a context in the same space to the module and add an environment variable to it, and record which succeed",
+      "blocks": "the actions of contextAttach, policyAttach and stackConfigAdd on a module, and the context attach's refusal",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
     }
   ]
 }
