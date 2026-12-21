@@ -227,7 +227,8 @@
 // DownOptions: Resumed for a directory Resume rebuilt, which skips
 // offboarding, and AbandonSetup, which destroys a cluster whose setup
 // removal cannot be verified. Every wait shares one deadline, the
-// journal's cleanup bound or the hosting environment's. It refuses a
+// journal's cleanup bound or the hosting environment's, and every
+// provider's credentials are renewed until it ends. It refuses a
 // journal of another owner, then every destroy unless every stage's
 // variables and state name the journal's owner, before it mirrors the
 // journal to RunState. It parks the App webhook of every app-hook-*.json

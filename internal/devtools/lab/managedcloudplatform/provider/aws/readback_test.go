@@ -133,6 +133,24 @@ func TestUnitOwnedReadsBackWhatTheTagSearchStillLists(t *testing.T) {
 	})
 }
 
+// A refused readback names the cloud's answer, so a cleanup that ends
+// unknown says whether the credentials, a permission or the service
+// refused it.
+func TestUnitARefusedReadbackNamesTheCloudsAnswer(t *testing.T) {
+	const expired = "An error occurred (ExpiredTokenException) when calling the AssumeRoleWithWebIdentity operation: Token expired"
+	for name, rules := range map[string][]providertest.Rule{
+		"the server role's policy": {tagSearch(), refuse("iam get-role-policy", expired)},
+		"a listed resource":        {tagSearch(arn("kms", "key/refused")), refuse("kms describe-key", expired)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := owned(t, rules...)
+			if !errors.Is(err, provider.ErrUnavailable) || !strings.Contains(err.Error(), "ExpiredTokenException") {
+				t.Errorf("Owned = %v, want ErrUnavailable naming the CLI's ExpiredTokenException", err)
+			}
+		})
+	}
+}
+
 func TestUnitOwnedKeepsOnlyWhatServicesStillReport(t *testing.T) {
 	listed := []string{
 		arn("ecs", "cluster/iwlab-gone"), arn("ecs", "cluster/iwlab-live"), arn("ecs", "task-definition/iwlab-idp:1"),

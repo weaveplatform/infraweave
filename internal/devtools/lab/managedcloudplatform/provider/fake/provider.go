@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/ciidentity"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/kube"
@@ -73,6 +74,7 @@ type Provider struct {
 	available   int
 	running     int
 	refreshes   int
+	renewals    []time.Time
 	audit       []provider.AuditRecord
 	noAudit     bool
 }
@@ -129,6 +131,14 @@ func (p *Provider) Hide(kind string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.hidden[kind] = true
+}
+
+// Renewals are the times Refresh was called, in or outside a job that
+// may mint tokens.
+func (p *Provider) Renewals() []time.Time {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.renewals)
 }
 
 // Refreshes is how many tokens Refresh fetched.
@@ -192,6 +202,9 @@ func (p *Provider) Environment(base []string) []string {
 // Refresh fetches a token for the cloud's ID from the job's token
 // endpoint, and does nothing outside a job that may mint tokens.
 func (p *Provider) Refresh(ctx context.Context) error {
+	p.mu.Lock()
+	p.renewals = append(p.renewals, time.Now())
+	p.mu.Unlock()
 	if err := p.fault("Refresh"); err != nil {
 		return err
 	}

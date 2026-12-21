@@ -348,6 +348,12 @@ func (t *teardown) run(ctx context.Context) (journal.Cleanup, error) {
 	c := journal.Cleanup{Owner: t.owner}
 	t.line(t.d.HostingEnvironment, "cleanup: "+strings.Join(slices.Sorted(maps.Keys(t.d.Clouds)), ", ")+
 		" within "+evidence.Duration(time.Until(t.deadline)))
+	// Each destroy renews the credentials as it starts, but a readback can
+	// wait out a lagging owner search for most of the cleanup bound, and a
+	// cloud CLI that starts a session from a token file older than its
+	// token's few minutes is refused.
+	stopRefresh := t.e.KeepFresh(ctx)
+	defer stopRefresh()
 	all, unresolved := t.stages()
 	if err := t.checkOwners(ctx, all); err != nil {
 		return c, err

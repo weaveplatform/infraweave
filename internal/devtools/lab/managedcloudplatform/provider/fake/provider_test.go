@@ -183,6 +183,9 @@ func TestUnitRefreshFetchesATokenInAJob(t *testing.T) {
 	if err := p.Refresh(t.Context()); !errors.Is(err, provider.ErrUnavailable) || strings.Contains(err.Error(), "wrong") {
 		t.Errorf("Refresh with a refused request token = %v", err)
 	}
+	if got := len(p.Renewals()); got != 3 {
+		t.Errorf("Renewals has %d calls, want all three, the refused one included", got)
+	}
 }
 
 func TestUnitCloudKeepsOneFilePerResource(t *testing.T) {

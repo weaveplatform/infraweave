@@ -104,9 +104,10 @@ func (t *teardown) readback(ctx context.Context, pr provider.Provider, cloud str
 	for {
 		rb, err := t.readOnce(ctx, pr, ids, items, unlabelled, cluster.ID, cluster.Name, cluster.Owned)
 		if err != nil {
-			rb.Checks = append(rb.Checks, Check{Check: readReadback, Outcome: Unknown, Error: t.e.Redactor.Scrub(err.Error())})
+			answer := t.e.Redactor.Scrub(err.Error())
+			rb.Checks = append(rb.Checks, Check{Check: readReadback, Outcome: Unknown, Error: answer})
 			rb.Reason = Unknown
-			t.line(cloud, "readback: unknown: "+err.Error())
+			t.line(cloud, "readback: unknown: "+answer)
 			return rb
 		}
 		if !slices.ContainsFunc(rb.Checks, func(c Check) bool { return c.Outcome != Absent }) {

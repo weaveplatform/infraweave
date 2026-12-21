@@ -517,6 +517,40 @@ func TestUnitReadbackWaitsOutALaggingOwnerSearch(t *testing.T) {
 	}
 }
 
+// A readback that waits out a lagging owner search outlasts the token a
+// cloud's federation issues, and its commands start new sessions from the
+// token file, so the teardown renews every cloud's credentials while it
+// runs and not only as each destroy starts.
+func TestUnitTeardownRenewsCredentialsThroughALongReadback(t *testing.T) {
+	r := newTeardownRun(t)
+	r.up(t)
+	const passes = 40
+	r.providers["azure"].Lag(fake.KindCluster, passes)
+	synctest.Test(t, func(t *testing.T) {
+		started := time.Now()
+		if _, err := r.down(t, DownOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		ended := time.Now()
+		if ended.Sub(started) < passes*ReadbackInterval {
+			t.Fatalf("the cleanup took %s, shorter than the lag it waits out", ended.Sub(started))
+		}
+		for cloud, pr := range r.providers {
+			last := started
+			for _, at := range append(pr.Renewals(), ended) {
+				if at.Before(started) {
+					continue
+				}
+				if gap := at.Sub(last); gap > stages.RefreshInterval {
+					t.Errorf("%s went %s without a credential renewal at %s into the cleanup, longer than %s",
+						cloud, gap, last.Sub(started), stages.RefreshInterval)
+				}
+				last = at
+			}
+		}
+	})
+}
+
 // A kind the owner search cannot list is described by Present until it is
 // absent, and counted while it remains.
 func TestUnitUnlabelledResourcesAreDescribedUntilAbsent(t *testing.T) {

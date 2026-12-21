@@ -362,7 +362,7 @@ func (p *Provider) Present(ctx context.Context, ids provider.Identifiers, r prov
 	var body json.RawMessage
 	found, err := p.read(ctx, &body, ids[RegionKey], entry.missing, append([]string{service}, entry.command(r.ID, name)...)...)
 	if err != nil {
-		return false, fmt.Errorf("%w: aws %s %s readback was refused or answered malformed JSON", provider.ErrUnavailable, service, kind)
+		return false, fmt.Errorf("aws %s %s readback was refused or answered malformed JSON: %w", service, kind, err)
 	}
 	if !found {
 		return false, nil
@@ -384,7 +384,7 @@ func (p *Provider) policyPresent(ctx context.Context, ids provider.Identifiers, 
 	var body json.RawMessage
 	found, err := p.read(ctx, &body, ids[RegionKey], []string{"NoSuchEntity"}, "iam", "get-role-policy", "--role-name", role, "--policy-name", policy)
 	if err != nil {
-		return false, fmt.Errorf("%w: aws iam role-policy readback was refused or answered malformed JSON", provider.ErrUnavailable)
+		return false, fmt.Errorf("aws iam role-policy readback was refused or answered malformed JSON: %w", err)
 	}
 	return found, nil
 }
