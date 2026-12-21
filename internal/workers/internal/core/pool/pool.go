@@ -239,9 +239,13 @@ type Denied struct{ Action accessapi.Action }
 
 func (d *Denied) Error() string { return fmt.Sprintf("you may not perform %s here", d.Action) }
 
-// InUse is a delete or a move refused because stacks name the pool and
-// would no longer reach it: Stacks are their slugs, sorted.
-type InUse struct{ Stacks []string }
+// InUse is a delete or a move refused because stacks or modules name the
+// pool and would no longer reach it: Stacks are their slugs, sorted, and
+// Delete marks a delete, which every use refuses.
+type InUse struct {
+	Stacks []string
+	Delete bool
+}
 
 func (u *InUse) Error() string {
 	return "workers: the worker pool is used by stacks " + strings.Join(u.Stacks, ", ")
@@ -702,7 +706,7 @@ func (s *Service) inUse(ctx context.Context, acct kernel.AccountID, id kernel.UL
 		return nil
 	}
 	slices.Sort(stacks)
-	return &InUse{Stacks: stacks}
+	return &InUse{Stacks: stacks, Delete: to == nil}
 }
 
 // Purge deletes up to batch of the deleted account acct's pools, with

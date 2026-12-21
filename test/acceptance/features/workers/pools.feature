@@ -223,6 +223,7 @@ Feature: Private worker pools
     And the answer's workerPool is '{"id":"{teampool}"}'
     When token "h" sends "DELETE /api/v1/worker-pools/{teampool}" through A
     Then it answers a 409 problem "invalid-state"
+    And the problem's detail names "could not delete worker pool: worker pool is still attached to 1 stack"
     When token "h" sends "PUT /api/v1/worker-pools/{teampool}" with '{"name":"B Team","space":"{solo}"}' through B
     Then it answers a 409 problem "invalid-state"
     When token "h" sends "PUT /api/v1/worker-pools/{teampool}" with '{"name":"B Team","space":"acme"}' through A
