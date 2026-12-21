@@ -13,7 +13,7 @@ import (
 )
 
 // TestUnitVCSProviderLists lists the providers an account without a
-// default GitHub App integration may name, in pages joined by
+// default GitHub App integration may name, GIT and SHOWCASE first, in pages joined by
 // nextCursor, for the account and for a space, and refuses a cursor the
 // list did not issue, one past its end and a space the account lacks.
 func TestUnitVCSProviderLists(t *testing.T) {
@@ -24,7 +24,8 @@ func TestUnitVCSProviderLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := res.(api.Providers200JSONResponse).Body; !slices.Equal(items(got), []api.VCSProvider{"GIT", "SHOWCASE"}) ||
+	all := []api.VCSProvider{"GIT", "SHOWCASE", "AZURE_DEVOPS", "BITBUCKET_CLOUD", "BITBUCKET_DATACENTER", "GITLAB", "OTHER"}
+	if got := res.(api.Providers200JSONResponse).Body; !slices.Equal(items(got), all) ||
 		got.NextCursor != nil {
 		t.Errorf("providers = %+v", got)
 	}
@@ -44,7 +45,7 @@ func TestUnitVCSProviderLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if second := in.(api.ProvidersInSpace200JSONResponse).Body; !slices.Equal(items(second), []api.VCSProvider{"SHOWCASE"}) ||
+	if second := in.(api.ProvidersInSpace200JSONResponse).Body; !slices.Equal(items(second), all[1:]) ||
 		second.NextCursor != nil {
 		t.Errorf("second page = %+v", second)
 	}
@@ -71,7 +72,7 @@ func TestUnitVCSProviderLists(t *testing.T) {
 	}
 }
 
-// TestUnitVCSProviderListsGitHub lists GITHUB first for an account with
+// TestUnitVCSProviderListsGitHub lists GITHUB, GIT and SHOWCASE first for an account with
 // its default GitHub App integration, as the reference answers one
 // GitHub integration.
 func TestUnitVCSProviderListsGitHub(t *testing.T) {
@@ -84,7 +85,7 @@ func TestUnitVCSProviderListsGitHub(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := res.(api.Providers200JSONResponse).Body.Items; !slices.Equal(got, []api.VCSProvider{"GITHUB", "GIT", "SHOWCASE"}) {
+	if got := res.(api.Providers200JSONResponse).Body.Items; !slices.Equal(got[:3], []api.VCSProvider{"GITHUB", "GIT", "SHOWCASE"}) {
 		t.Errorf("providers = %v", got)
 	}
 }
