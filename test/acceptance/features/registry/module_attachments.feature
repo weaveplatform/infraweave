@@ -270,3 +270,27 @@ Feature: Module attachments
     And the problem's detail names "attachments"
     When token "h" sends "DELETE /api/v1/policies/{push}?force=true" through B
     Then it answers 200
+
+  @op:moduleAttachablePolicies @case:success
+  Scenario: A reader lists the policies a module may attach
+    Given token "h" sends "POST /api/v1/policies" with '{"name":"Task","type":"TASK","space":"{team}","body":"package infraweave\n"}' through A
+    And the answer's id names "task"
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Top plan","type":"PLAN","space":"{top}","body":"package infraweave\n"}' through B
+    And the answer's id names "top"
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Far plan","type":"PLAN","space":"legacy","body":"package infraweave\n"}' through A
+    And the noRole key is space-reader on the space "{team}"
+    When token "m" sends "GET /api/v1/attachable-policies-in-space?id={team}" through B
+    Then the policy page IDs are "{plan}, {task}, {top}"
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc/attachable-policies" through A
+    Then the policy page IDs are "{plan}, {top}"
+
+  @op:moduleAttachablePolicies @case:denial
+  Scenario: A reader outside a module's space cannot list its policies
+    Given the noRole key is space-reader on the space "legacy"
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc/attachable-policies" through B
+    Then it answers a 404 problem "not-found"
+
+  @op:moduleAttachablePolicies @case:failure
+  Scenario: Listing attachable policies needs a module
+    When token "h" sends "GET /api/v1/modules/absent/attachable-policies" through A
+    Then it answers a 404 problem "not-found"

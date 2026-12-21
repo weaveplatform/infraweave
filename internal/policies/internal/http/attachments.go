@@ -71,6 +71,24 @@ func (s Server) StackAttachablePolicies(ctx context.Context, req api.StackAttach
 	return api.StackAttachablePolicies200JSONResponse{Body: out}, nil
 }
 
+// ModuleAttachablePolicies uses the module's current inheritance scope and
+// the types a module attaches.
+func (s Server) ModuleAttachablePolicies(ctx context.Context, req api.ModuleAttachablePoliciesRequestObject) (api.ModuleAttachablePoliciesResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.svc.ModuleCandidates(ctx, p, req.ModuleId, attachmentPage(req.Params.Cursor, req.Params.Limit))
+	if err != nil {
+		return nil, policyError(err)
+	}
+	out, err := s.candidatePage(ctx, p, res)
+	if err != nil {
+		return nil, err
+	}
+	return api.ModuleAttachablePolicies200JSONResponse{Body: out}, nil
+}
+
 func attachmentPage(cursor *api.Cursor, limit *api.Limit) search.Input {
 	in := search.Input{First: limit}
 	if cursor != nil {
