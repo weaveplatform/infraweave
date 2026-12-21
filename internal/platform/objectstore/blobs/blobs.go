@@ -593,6 +593,27 @@ func (o *Objects) lockLive(ctx context.Context, store objectstore.Name, key stri
 	return obj, nil
 }
 
+const keep = `UPDATE blob_objects SET kept = true WHERE store = $1 AND key = $2 AND state = 'pending'`
+
+// Keep exempts a pending upload from blob.expire's 24 hours, in the
+// transaction on ctx that records the upload's owner, so the upload stays
+// until that owner commits or deletes it, and a rolled-back owner keeps
+// nothing. Begin cannot keep a row: it inserts outside any transaction so
+// that a rollback leaves the row for blob.expire.
+func (o *Objects) Keep(ctx context.Context, store objectstore.Name, key string) error {
+	if !tx.In(ctx) {
+		return queue.ErrNoTransaction
+	}
+	tag, err := tx.Q(ctx, o.db).Exec(ctx, keep, store, key)
+	if err != nil {
+		return fmt.Errorf("blobs: keep %s/%s: %w", store, key, sql.Unavailable(err))
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("%w: %s/%s", ErrNotUploaded, store, key)
+	}
+	return nil
+}
+
 // target is blob.delete's payload.
 type target struct {
 	Store objectstore.Name `json:"store"`
@@ -685,12 +706,13 @@ func (r *Reaper) remove(ctx context.Context, j queue.Job) error {
 }
 
 // expire marks up to $2 rows deleting: live rows past expires_at, and
-// pending rows older than $1, whose uploads failed or rolled back.
+// pending rows older than $1 that no owner kept, whose uploads failed or
+// rolled back.
 const expire = `
 WITH due AS (
     SELECT store, key FROM blob_objects
     WHERE (state = 'live' AND expires_at <= now())
-       OR (state = 'pending' AND created_at <= now() - $1::interval)
+       OR (state = 'pending' AND NOT kept AND created_at <= now() - $1::interval)
     LIMIT $2
     FOR UPDATE SKIP LOCKED)
 UPDATE blob_objects b SET state = 'deleting'

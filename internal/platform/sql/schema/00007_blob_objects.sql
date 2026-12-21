@@ -2,8 +2,10 @@
 -- before its upload until the transaction that records the business change
 -- marks it live, and deleting from the transaction that drops it until
 -- blob.delete has removed the object. blob.expire deletes pending rows
--- older than 24 hours and live rows past expires_at with their objects, so
--- no object outlives its row and no bucket is listed.
+-- older than 24 hours, unless the transaction that records their owner
+-- kept them, and live rows past expires_at with their objects. A kept row
+-- stays until its owner commits or deletes it, so no object outlives its
+-- row and no bucket is listed.
 -- ref: decision 0005
 
 CREATE TABLE blob_objects (
@@ -20,7 +22,11 @@ CREATE TABLE blob_objects (
     -- The object's own content key, for an object in a sealed store.
     content_key_sealed bytea,
     expires_at         timestamptz,
-    created_at         timestamptz NOT NULL DEFAULT now(),
+    -- Set on a pending row by the transaction that records the row's
+    -- owner, such as a draft that declared the upload, so blob.expire
+    -- leaves it until that owner commits or deletes it.
+    kept               boolean     NOT NULL DEFAULT false,
+    created_at        timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (store, key),
     CHECK (state <> 'live' OR sha256 IS NOT NULL)
 );
@@ -29,4 +35,4 @@ COMMENT ON TABLE blob_objects IS
 
 -- blob.expire's two scans.
 CREATE INDEX blob_objects_expired ON blob_objects (expires_at) WHERE state = 'live';
-CREATE INDEX blob_objects_abandoned ON blob_objects (created_at) WHERE state = 'pending';
+CREATE INDEX blob_objects_abandoned ON blob_objects (created_at) WHERE state = 'pending' AND NOT kept;
