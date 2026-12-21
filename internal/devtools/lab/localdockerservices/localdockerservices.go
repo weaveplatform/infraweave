@@ -566,7 +566,9 @@ func (p *Provisioner) Attach(_ context.Context, _ testinfrastructure.Run, j jour
 func Manifest(s Services, on capabilityprofile.Infrastructure) deployment.Manifest {
 	return deployment.Manifest{
 		Schema: deployment.Schema, Owner: s.Owner, CapabilityProfile: s.CapabilityProfile, DeployedOn: on,
-		Services:   &deployment.Services{Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea, Dex: s.Dex},
+		Services: &deployment.Services{
+			CapabilityProfile: s.CapabilityProfile, Postgres: s.Postgres, ObjectStore: s.ObjectStore, Gitea: s.Gitea, Dex: s.Dex,
+		},
 		Kubernetes: s.Kubernetes,
 	}
 }

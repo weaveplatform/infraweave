@@ -413,6 +413,7 @@ strict JSON, schema 7:
   "owner": "iw-lab-<32 hex>",
   "capabilityProfile": "local-machine/policy-workflows",
   "services": {
+    "capabilityProfile": "local-machine/policy-workflows",
     "postgres": {"container": "<64 hex>", "dsn": "postgres://..."},
     "objectStore": {"container": "<64 hex>", "endpoint": "http://127.0.0.1:<port>"},
     "gitea": {"container": "<64 hex>", "url": "https://127.0.0.1:<port>", "caFile": "<dir>/pki/gitea-ca.pem"}
@@ -435,7 +436,7 @@ refuse any other section and any unknown key:
 
 | Section | Infrastructures | Holds |
 |---|---|---|
-| `services` | every one | the Docker services: PostgreSQL's DSN, the object store's endpoint, Gitea's URL and the file of the CA that issued its certificate (`caFile`), and for `deployed-server-journeys` Dex and Gitea's `networkUrl` |
+| `services` | every one | the Docker services: `capabilityProfile`, the capability profile they were applied for, which their containers' labels name and which differs from the envelope's in a later capability profile of a run that borrows them; PostgreSQL's DSN, the object store's endpoint, Gitea's URL and the file of the CA that issued its certificate (`caFile`), and for `deployed-server-journeys` Dex and Gitea's `networkUrl` |
 | `kubernetes` | `local-k3s-cluster` | the k3s container, API endpoint, the owned namespace and the private kubeconfig file |
 | `vcs` | `hosted-vcs-providers` | the public webhook URL, the ingress's listen address, the hook journal directory, the provider's Terraform root with its stage's data directory and variables file, and, for GitHub, the App's readiness and parked URL |
 | `workers` | `managed-cloud-platform` | each cloud's worker installation: cluster, namespace, pools, the private kubeconfig file that reaches the cluster and, when its launchers hold one, the cloud `identity` every pool declares |

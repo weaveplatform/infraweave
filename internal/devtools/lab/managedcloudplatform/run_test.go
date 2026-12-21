@@ -645,6 +645,10 @@ func eachProfileReadsItsOwnManifest(t *testing.T, h *wholeRunHarness) {
 			t.Errorf("workers entry %d = %+v", i, w)
 		}
 	}
+	if m.Services.CapabilityProfile != "aws/"+first || shared.Services.CapabilityProfile != "aws/"+first {
+		t.Errorf("the services name %q in the journeys' manifest and %q in the shared one, want the first profile they were applied for",
+			m.Services.CapabilityProfile, shared.Services.CapabilityProfile)
+	}
 	if !reflect.DeepEqual(m.Platform, shared.Platform) {
 		t.Errorf("the journeys' platform %+v differs from %+v", m.Platform, shared.Platform)
 	}
