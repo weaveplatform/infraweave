@@ -60,7 +60,8 @@ type Element struct {
 	CreatedAt   time.Time
 }
 
-// Attachment is a context's attachment to a stack. Contexts attached to a
+// Attachment is a context's attachment to a stack, or to a module when
+// Module is set, whose row the registry keeps. Contexts attached to a
 // stack sort by Priority, lowest first; Autoattached marks one an
 // autoattach label made.
 type Attachment struct {
@@ -68,6 +69,7 @@ type Attachment struct {
 	Account      kernel.AccountID
 	Context      kernel.ULID
 	Stack        kernel.ULID
+	Module       kernel.ULID
 	Priority     int32
 	Autoattached bool
 	CreatedAt    time.Time

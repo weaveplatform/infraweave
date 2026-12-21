@@ -20243,8 +20243,9 @@ paths:
         Attach a context to a stack with a priority, or change the priority of its attachment. Contexts attached to a stack sort by priority, lowest first, and a lower value takes precedence. A context outside the stack's space and the ancestors it inherits from is refused with 422.
       operationId: contextAttach
       x-infraweave-feature: contexts
-      x-infraweave-action: STACK_CONTEXT_ATTACH
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-action: [STACK_CONTEXT_ATTACH, STACK_MANAGE]
+      x-infraweave-forbidden: "unauthorized: you need 'Stack context attach' or 'Stack manage' permission or Space admin role to attach contexts to this stack"
+      x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - description: ID of the stack to attach the context to
           in: path

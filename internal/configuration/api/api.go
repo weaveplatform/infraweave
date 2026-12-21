@@ -27,13 +27,14 @@ const (
 )
 
 // Changed is a ChangedKind event's document: the context's ULID and slug,
-// which change it was, and for an attachment or a detachment the stack's
-// ULID.
+// which change it was, and for an attachment or a detachment the ULID of
+// the stack or of the module.
 type Changed struct {
 	Context kernel.ULID  `json:"context"`
 	Slug    string       `json:"slug"`
 	Change  string       `json:"change"`
 	Stack   *kernel.ULID `json:"stack,omitempty"`
+	Module  *kernel.ULID `json:"module,omitempty"`
 }
 
 // ChangedSchema is the JSON Schema of ChangedVersion's documents.
@@ -45,7 +46,8 @@ var ChangedSchema = []byte(`{
 		"slug": {"type": "string", "minLength": 1},
 		"change": {"enum": ["created", "updated", "configured", "attached", "detached",
 			"deleted"]},
-		"stack": {"type": "string", "minLength": 26, "maxLength": 26}
+		"stack": {"type": "string", "minLength": 26, "maxLength": 26},
+		"module": {"type": "string", "minLength": 26, "maxLength": 26}
 	}
 }`)
 

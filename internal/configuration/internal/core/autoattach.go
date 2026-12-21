@@ -201,7 +201,7 @@ func (s *Service) StackChanged(ctx context.Context, acct kernel.AccountID, id ke
 // when change reports it changed something.
 func (s *Service) restack(ctx context.Context, c Context, what string, stack kernel.ULID, change func(ctx context.Context, c Context) (bool, error)) error {
 	var changed bool
-	_, err := s.write(ctx, c.Account, c.Slug, kernel.Expect{}, what, &stack,
+	_, err := s.write(ctx, c.Account, c.Slug, kernel.Expect{}, what, &Attachment{Stack: stack},
 		func(ctx context.Context, c *Context) error {
 			var err error
 			changed, err = change(ctx, *c)

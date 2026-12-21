@@ -5,6 +5,7 @@ import (
 	"net/url"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
@@ -100,6 +101,12 @@ func (d *Domain) SpaceGuard() accessapi.SpaceGuard { return d.svc.SpaceGuard() }
 // ModuleIDs is the domain's side of the ID a stack and a module share,
 // which internal/app binds to the stacks domain.
 func (d *Domain) ModuleIDs() stacksapi.ModuleIDs { return d.svc }
+
+// ContextAttachments keeps the contexts the configuration domain attaches
+// to a module, the back edge internal/app binds in that domain.
+func (d *Domain) ContextAttachments() configapi.ModuleAttachments {
+	return d.svc.ContextAttachments()
+}
 
 // PoolGuard is the domain's say in the workers domain's pool deletes and
 // moves, which internal/app registers there, so a pool a module names is

@@ -37,6 +37,14 @@ func Stream() migrate.Stream {
 	return migrate.Stream{Name: StreamName, Files: sub}
 }
 
+// Keys are the key columns of the configuration rows other domains hold:
+// a context, which a module's context attachment names.
+func Keys() []integrity.Key {
+	return []integrity.Key{
+		{Entity: "context", Table: "contexts", Columns: []string{"account_id", "id"}},
+	}
+}
+
 // Held are the configuration columns that hold other domains' rows: a
 // context's account and space, and the stacks elements and attachments
 // name.

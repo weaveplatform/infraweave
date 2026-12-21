@@ -7,6 +7,7 @@ import (
 	"time"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 )
@@ -114,4 +115,18 @@ type Store interface {
 	// Suggest lists the values acct's modules in the scope that in keeps
 	// hold.
 	Suggest(ctx context.Context, acct kernel.AccountID, in search.SuggestionsInput, scope Scope) (search.Suggestions, error)
+	// ByID reads acct's module id; ErrNotFound when acct lacks it.
+	ByID(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (Module, error)
+
+	// AttachContext writes a, or the priority and kind of the attachment
+	// its context already has to its module.
+	AttachContext(ctx context.Context, a configapi.ModuleContextAttachment) error
+	// DetachContext deletes acct's module context attachment id and
+	// answers it as it was; false when acct has none.
+	DetachContext(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (configapi.ModuleContextAttachment, bool, error)
+	// ContextAttachment reads acct's module context attachment id; false
+	// when acct has none.
+	ContextAttachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (configapi.ModuleContextAttachment, bool, error)
+	// ContextAttachments lists the module attachments of acct's context.
+	ContextAttachments(ctx context.Context, acct kernel.AccountID, context kernel.ULID) ([]configapi.ModuleContextAttachment, error)
 }

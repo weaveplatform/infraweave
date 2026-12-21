@@ -54,3 +54,25 @@ CREATE TABLE modules (
 CREATE INDEX modules_space ON modules (account_id, space_id);
 CREATE INDEX modules_worker_pool ON modules (account_id, worker_pool_id)
     WHERE worker_pool_id IS NOT NULL;
+
+-- A context's attachment to a module, which the configuration domain
+-- decides and hands to the registry. context_id has no foreign key
+-- because contexts belong to the configuration domain, which locks the
+-- context's row while it writes one, and removes them through the
+-- registry before the context is deleted. Contexts attached to a module
+-- sort by priority, lowest first; auto marks one an autoattach label made.
+CREATE TABLE module_context_attachments (
+    account_id uuid        NOT NULL,
+    id         uuid        NOT NULL,
+    module_id  uuid        NOT NULL,
+    context_id uuid        NOT NULL,
+    priority   integer     NOT NULL DEFAULT 0,
+    auto       boolean     NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, id),
+    UNIQUE (account_id, module_id, context_id),
+    FOREIGN KEY (account_id, module_id) REFERENCES modules (account_id, id) ON DELETE CASCADE
+);
+
+-- A context's delete, its guards and the orphan count read its modules.
+CREATE INDEX module_context_attachments_context ON module_context_attachments (account_id, context_id);

@@ -142,11 +142,14 @@ func TestAccOrphans(t *testing.T) {
 		acct, gone, kernel.NewULID()); err != nil {
 		t.Fatal(err)
 	}
-	lines := run()
-	state := make([]string, 0, len(lines))
-	for _, line := range lines {
-		state = append(state, fmt.Sprint(line["entity"], " ", line["held"], " ", line["ids"]))
+	entities := func(lines []map[string]any) []string {
+		out := make([]string, 0, len(lines))
+		for _, line := range lines {
+			out = append(out, fmt.Sprint(line["entity"], " ", line["held"], " ", line["ids"]))
+		}
+		return out
 	}
+	state := entities(run())
 	want := []string{
 		"space stacks(account_id, space_id) 1",
 		"stack state_workspaces(account_id, stack_id) 1",
@@ -159,6 +162,33 @@ func TestAccOrphans(t *testing.T) {
 	if strings.Join(state, "\n") != strings.Join(want, "\n") {
 		t.Errorf("with a workspace, lock and broken lock of no stack or run:\n%s\nwant:\n%s",
 			strings.Join(state, "\n"), strings.Join(want, "\n"))
+	}
+
+	// A module's context attachment holds the context as a plain column,
+	// which the count sees once the context's row is deleted outside any
+	// purge.
+	shared := kernel.NewULID()
+	if _, err := q.Exec(ctx, `INSERT INTO contexts (account_id, id, slug, space_id, name)
+		VALUES ($1, $2, 'shared', $3, 'Shared')`, acct, shared, top); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec(ctx, `INSERT INTO module_context_attachments
+		(account_id, id, module_id, context_id, priority, auto)
+		SELECT $1, $2, id, $3, 0, false FROM modules WHERE account_id = $1`,
+		acct, kernel.NewULID(), shared); err != nil {
+		t.Fatal(err)
+	}
+	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("with a module's context there:\n%s\nwant:\n%s",
+			strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if _, err := q.Exec(ctx, `DELETE FROM contexts WHERE id = $1`, shared); err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, "context module_context_attachments(account_id, context_id) 1")
+	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("after a module's context is deleted outside a purge:\n%s\nwant:\n%s",
+			strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	db.Close()
 	if err := orphansTask(q, discard()).Handler(ctx, queue.Job{}); err == nil {
