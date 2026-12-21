@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -408,6 +409,69 @@ func TestUnitManagedPoolIsCreatedUnderItsWorkerPoolNameNotItsObjectName(t *testi
 	e.pass(c)
 	if got := e.in.live()[0].settings.Name; got != "renamed" || e.in.count("update") != 1 {
 		t.Fatalf("name after a workerPoolName change = %q with %d updates, want renamed with 1", got, e.in.count("update"))
+	}
+}
+
+// takeName gives account a live pool named name, as another cluster's
+// Managed resource of the same account holds.
+func (e *env) takeName(name string) {
+	e.t.Helper()
+	key, _ := newKey(e.t)
+	p := e.in.pool(account, key)
+	e.in.mu.Lock()
+	defer e.in.mu.Unlock()
+	p.settings.Name = name
+}
+
+func TestUnitManagedPoolCreationRetriesAreTheSameRequest(t *testing.T) {
+	e := newEnv(t)
+	e.takeName("build")
+	e.managed("build", 1)
+	c := e.controller()
+	for pass := range 3 {
+		e.pass(c)
+		bound := meta.FindStatusCondition(e.pool("build").Status.Conditions, ConditionBound)
+		if bound == nil || bound.Reason != ReasonOwnershipConflict || !strings.Contains(bound.Message, "has this name") {
+			t.Fatalf("pass %d: Bound = %+v, want the name refusal replayed", pass, bound)
+		}
+	}
+	e.in.mu.Lock()
+	keys := len(e.in.idempotent)
+	e.in.mu.Unlock()
+	if got := e.in.count("create"); got != 3 || keys != 1 {
+		t.Fatalf("creates = %d under %d keys, want 3 under 1", got, keys)
+	}
+}
+
+func TestUnitManagedPoolCreatesOnceItsRefusedNameChanges(t *testing.T) {
+	e := newEnv(t)
+	e.takeName("build")
+	e.managed("build", 1)
+	c := e.controller()
+	e.pass(c)
+	expect(t, e.pool("build").Status.Conditions, ConditionBound, metav1.ConditionFalse, ReasonOwnershipConflict)
+
+	e.change("build", func(wp *WorkerPool) { wp.Spec.WorkerPoolName = ptr("build-two") })
+	e.pass(c)
+	expect(t, e.pool("build").Status.Conditions, ConditionBound, metav1.ConditionTrue, ReasonBound)
+	if n := len(e.in.live()); n != 2 {
+		t.Fatalf("live pools = %d, want the other pool and build-two", n)
+	}
+}
+
+func TestUnitManagedPoolsOfOneClusterCreateUnderTheirOwnKeys(t *testing.T) {
+	e := newEnv(t)
+	e.managed("stable", 1)
+	e.managed("second", 1)
+	e.pass(e.controller())
+	for _, name := range []string{"stable", "second"} {
+		expect(t, e.pool(name).Status.Conditions, ConditionBound, metav1.ConditionTrue, ReasonBound)
+	}
+	e.in.mu.Lock()
+	keys := len(e.in.idempotent)
+	e.in.mu.Unlock()
+	if keys != 2 || len(e.in.live()) != 2 {
+		t.Fatalf("idempotency keys = %d, live pools = %d, want 2 and 2", keys, len(e.in.live()))
 	}
 }
 

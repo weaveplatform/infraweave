@@ -177,8 +177,11 @@ reconciles every WorkerPool of its watch namespaces each five seconds:
   `ca_file`; the token's own endpoint is not consulted.
 - **Managed pools.** `GET /worker-pools/managed` finds the pool by owner. On
   404 it creates one only when status records no pool, with a certificate
-  signing request of the Secret's key and `Idempotency-Key:
-  worker-pool-<resource UID>`, then patches only the Secret's `token` key.
+  signing request of the Secret's key, signed deterministically (RFC 6979),
+  and `Idempotency-Key: worker-pool-<resource UID>-<SHA-256 of the request>`,
+  then patches only the Secret's `token` key. A retry of the same creation
+  replays its stored answer, a refusal included; a creation whose settings
+  changed after a refusal carries a new key and runs anew.
   Settings that differ from the resource are written with `If-Match`.
   A managed pool deleted elsewhere is reported as `RemotePoolMissing` and
   never recreated.

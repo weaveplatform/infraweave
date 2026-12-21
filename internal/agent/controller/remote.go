@@ -2,6 +2,8 @@ package controller
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -140,12 +142,20 @@ func (r *remote) managed(ctx context.Context, jwt string, owner kernel.WorkerOwn
 }
 
 // create creates the pool owner manages. Its Idempotency-Key derives from
-// the resource UID, so a retry after a lost response replays the creation
-// rather than creating another pool.
+// the resource UID and the SHA-256 of the request, so a retry of the same
+// creation replays its answer, a refusal included, rather than creating
+// another pool, while a creation whose settings changed after a refusal,
+// such as a pool name another pool of the account holds, runs anew rather
+// than meeting the server's 422 for a key reused with another request.
 func (r *remote) create(ctx context.Context, jwt string, owner kernel.WorkerOwner, in management.WorkerPoolCreateRequest) (management.WorkerPool, error) {
-	key := "worker-pool-" + owner.ResourceUID
 	m := ownerParams(owner)
 	in.Management = &m
+	body, err := json.Marshal(in)
+	if err != nil {
+		return management.WorkerPool{}, fmt.Errorf("create the managed pool: %w", err)
+	}
+	sum := sha256.Sum256(body)
+	key := "worker-pool-" + owner.ResourceUID + "-" + hex.EncodeToString(sum[:])
 	res, err := r.api.WorkerPoolCreateWithResponse(ctx, &management.WorkerPoolCreateParams{IdempotencyKey: &key}, in, bearer(jwt))
 	if err != nil {
 		return management.WorkerPool{}, fmt.Errorf("create the managed pool: %w", err)

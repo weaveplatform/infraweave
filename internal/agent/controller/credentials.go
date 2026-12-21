@@ -107,8 +107,12 @@ func newIdentity(token string, key *ecdsa.PrivateKey, want string) (identity, er
 
 // csr is the base64 DER certificate signing request of key, which a
 // Managed pool's creation sends; the private key never leaves the cluster.
+// Its signature is the deterministic RFC 6979 one, so every retry of a
+// creation sends the same body: a randomized signature makes each retry a
+// different request under the same Idempotency-Key, which the server
+// refuses with 422 in place of the answer it stored.
 func csr(key *ecdsa.PrivateKey) (string, error) {
-	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{}, key)
+	der, err := x509.CreateCertificateRequest(nil, &x509.CertificateRequest{}, key)
 	if err != nil {
 		return "", fmt.Errorf("%w: certificate signing request: %w", ErrCredentials, err)
 	}
