@@ -273,8 +273,10 @@ func TestUnitCloudRunsStartOnlyFromMainOrACloudRunBranch(t *testing.T) {
 }
 
 // A cloud-run/* branch's run writes no baseline, no selection map and no
-// commit status, and publishes no -cover image: every step that would,
-// and both publication jobs, run on main alone.
+// commit status: every step that would, and the coverage job, run on main
+// alone. The publication jobs run on a branch only to publish its commit,
+// which TestUnitTheCloudWorkflowCallsThePublishingWorkflowsWithoutAVersion
+// holds, and its run deploys no -cover image.
 func TestUnitABranchRunWritesNoBaselineMapOrStatus(t *testing.T) {
 	wf := cloudWorkflowOf(t)
 	writers := 0
@@ -294,7 +296,7 @@ func TestUnitABranchRunWritesNoBaselineMapOrStatus(t *testing.T) {
 	if writers == 0 {
 		t.Error("no step writes a status or a baseline")
 	}
-	for _, id := range []string{"server-cover-image", "worker-cover-image", "coverage"} {
+	for _, id := range []string{"coverage"} {
 		if j := wf.Job(id); j == nil || !strings.Contains(j.If, mainOnly) {
 			t.Errorf("the %s job runs on any branch: %+v", id, j)
 		}
@@ -516,36 +518,122 @@ func TestUnitCloudCleanupRunsAlwaysAndBeforeStatuses(t *testing.T) {
 	}
 }
 
+// publicationJobs are the publication jobs and the workflow each calls.
+var publicationJobs = map[string]string{
+	"publish-server-image":     "./.github/workflows/server-image.yml",
+	"publish-worker-artifacts": "./.github/workflows/worker-artifacts.yml",
+}
+
+// bothPublished is the condition of the steps that read both publication
+// jobs' artifacts.
+const bothPublished = "needs.publish-server-image.result == 'success' && needs.publish-worker-artifacts.result == 'success'"
+
 // The two publication jobs call the publishing workflows with no version,
 // a preview of this commit with its -cover twin, granting what they
-// publish with, on main when the run collects coverage; the platform job
-// deploys those images exactly when both ran.
+// publish with: on main when the run collects coverage, and on any branch
+// when the changed job's plan finds no publication the platform jobs can
+// install. The platform job downloads both artifacts when both ran, and
+// deploys the -cover images exactly when the run collects coverage on
+// main and both ran.
 func TestUnitTheCloudWorkflowCallsThePublishingWorkflowsWithoutAVersion(t *testing.T) {
 	wf := cloudWorkflowOf(t)
-	for id, uses := range map[string]string{"server-cover-image": "./.github/workflows/server-image.yml", "worker-cover-image": "./.github/workflows/worker-artifacts.yml"} {
+	for id, uses := range publicationJobs {
 		j := wf.Job(id)
 		if j == nil || j.Uses != uses || len(j.With) != 0 || !slices.Equal(j.Needs, []string{"changed"}) ||
 			!maps.Equal(j.Permissions, map[string]string{"contents": "write", "packages": "write", "id-token": "write"}) ||
-			!strings.Contains(j.If, "needs.changed.outputs.coverage == 'true'") {
+			j.If != "("+mainOnly+" && needs.changed.outputs.coverage == 'true') || needs.changed.outputs.publish == 'true'" {
 			t.Errorf("the %s job is %+v", id, j)
 		}
 	}
 	platform := wf.Job("platform")
-	if platform == nil || !slices.Equal(platform.Needs, []string{"changed", "server-cover-image", "worker-cover-image"}) ||
+	if platform == nil || !slices.Equal(platform.Needs, []string{"changed", "publish-server-image", "publish-worker-artifacts"}) ||
 		!strings.HasPrefix(platform.If, "${{ !cancelled() && !failure() && ") {
 		t.Fatalf("the platform job is %+v", platform)
 	}
-	both := "needs.server-cover-image.result == 'success' && needs.worker-cover-image.result == 'success'"
 	if !slices.ContainsFunc(platform.Steps, func(s Step) bool {
-		return labRun.MatchString(s.Run) && s.Env["COVERAGE"] == "${{ "+both+" }}" &&
-			strings.Contains(s.Run, `--cover-images "$RUNNER_TEMP/cover/server/images.json"`) &&
-			strings.Contains(s.Run, `--cover-images "$RUNNER_TEMP/cover/worker/images.json"`)
+		return labRun.MatchString(s.Run) && s.Env["COVERAGE"] == "${{ "+mainOnly+" && needs.changed.outputs.coverage == 'true' && "+bothPublished+" }}" &&
+			strings.Contains(s.Run, `--cover-images "$RUNNER_TEMP/this-run/server/images.json"`) &&
+			strings.Contains(s.Run, `--cover-images "$RUNNER_TEMP/this-run/worker/images.json"`)
 	}) {
-		t.Error("the run does not deploy the -cover images exactly when both publications ran")
+		t.Error("the run does not deploy the -cover images exactly when it collects coverage on main and both publications ran")
 	}
-	for name, dir := range map[string]string{"server-image": "${{ runner.temp }}/cover/server", "worker-artifacts": "${{ runner.temp }}/cover/worker"} {
-		if !slices.ContainsFunc(platform.Downloads(), func(s Step) bool { return s.With["name"] == name && s.With["path"] == dir && s.If == both }) {
+	for name, dir := range map[string]string{"server-image": "${{ runner.temp }}/this-run/server", "worker-artifacts": "${{ runner.temp }}/this-run/worker"} {
+		if !slices.ContainsFunc(platform.Downloads(), func(s Step) bool { return s.With["name"] == name && s.With["path"] == dir && s.If == bothPublished }) {
 			t.Errorf("the platform job does not download this run's %s into %s when both publications ran", name, dir)
+		}
+	}
+}
+
+// The changed job plans whether the run publishes its own commit, with
+// infraweave-lab on the run's branch, before any publication job, which
+// reads its answer; it plans only when a platform job runs.
+func TestUnitTheChangedJobPlansWhetherTheRunPublishes(t *testing.T) {
+	changed := cloudWorkflowOf(t).Job("changed")
+	if changed == nil {
+		t.Fatal("no changed job")
+	}
+	i := slices.IndexFunc(changed.Steps, func(s Step) bool {
+		return s.ID == "publish" &&
+			strings.Contains(s.Run, `infraweave-lab" publications choose --plan --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" --output "$GITHUB_OUTPUT"`) &&
+			s.Env["GH_TOKEN"] == "${{ github.token }}" && s.Env["GH_REPO"] == "${{ github.repository }}" &&
+			s.If == "steps.platform.outputs.hosting-environments != '[]'"
+	})
+	if i < 0 {
+		t.Fatal("the changed job does not plan the run's publication with infraweave-lab publications choose --plan")
+	}
+	if changed.Outputs["publish"] != "${{ steps.publish.outputs.publish }}" {
+		t.Errorf("the changed job's publish output is %q", changed.Outputs["publish"])
+	}
+	platform := slices.IndexFunc(changed.Steps, func(s Step) bool { return s.ID == "platform" })
+	if platform < 0 || platform > i {
+		t.Errorf("the plan, step %d, runs before the platform choice, step %d", i, platform)
+	}
+}
+
+// The platform job chooses the publications it installs with
+// infraweave-lab, which takes this run's own publication of the commit
+// first and refuses an older publication whose image's inputs changed,
+// before the run provisions anything, on a checkout that holds the
+// published commits; the download step only downloads the runs it chose,
+// so no shell picks a run.
+func TestUnitThePlatformJobChoosesItsPublicationsBeforeItProvisions(t *testing.T) {
+	platform := cloudWorkflowOf(t).Job("platform")
+	if platform == nil {
+		t.Fatal("no platform job")
+	}
+	steps := platform.Steps
+	index := func(match func(Step) bool) int { return slices.IndexFunc(steps, match) }
+	checkout := index(func(s Step) bool { return strings.HasPrefix(s.Uses, "actions/checkout@") })
+	build := index(func(s Step) bool {
+		return strings.Contains(s.Run, `go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab`)
+	})
+	thisRun := index(func(s Step) bool {
+		return strings.HasPrefix(s.Uses, "actions/download-artifact@") && s.If == bothPublished
+	})
+	choose := index(func(s Step) bool {
+		return s.ID == "publications" &&
+			strings.Contains(s.Run, `infraweave-lab" publications choose --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" --run "$GITHUB_RUN_ID" --output "$GITHUB_OUTPUT"`) &&
+			s.Env["GH_TOKEN"] == "${{ github.token }}" && s.Env["GH_REPO"] == "${{ github.repository }}"
+	})
+	download := index(func(s Step) bool { return s.ID == "release" })
+	run := index(func(s Step) bool { return labRun.MatchString(s.Run) })
+	switch {
+	case checkout < 0 || steps[checkout].With["fetch-depth"] != "0":
+		t.Error("the platform job's checkout does not hold the whole history the choice diffs")
+	case choose < 0:
+		t.Fatal("the platform job does not choose its publications with infraweave-lab publications choose")
+	case build < 0 || build > choose:
+		t.Error("the platform job builds infraweave-lab after it chooses its publications")
+	case thisRun < 0 || thisRun > choose:
+		t.Errorf("the platform job downloads this run's publications at step %d, not before it chooses at step %d", thisRun, choose)
+	case download < choose || run < download:
+		t.Errorf("the platform job chooses at step %d, downloads at step %d and runs at step %d", choose, download, run)
+	}
+	if download >= 0 {
+		d := steps[download]
+		if d.Env["WORKER_ARTIFACTS_RUN"] != "${{ steps.publications.outputs.worker-artifacts }}" ||
+			d.Env["SERVER_IMAGE_RUN"] != "${{ steps.publications.outputs.server-image }}" || strings.Contains(d.Run, "gh run list") {
+			t.Errorf("the download step picks its runs itself: %+v", d)
 		}
 	}
 }

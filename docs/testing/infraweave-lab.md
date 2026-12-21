@@ -548,6 +548,7 @@ absence again.
 | [`gocache unpack`](#infraweave-lab-gocache-unpack) | writes archived entries into a Go cache | no | no | no |
 | [`gocache wait`](#infraweave-lab-gocache-wait) | waits, within a bound, for `main`'s publish run of a commit to save its go caches | no | no | the GitHub API, for the publish run |
 | [`issue`](#infraweave-lab-issue) | opens or comments on the issue that tracks a scheduled job's failures | no | no | `gh`, for the issue |
+| [`publications choose`](#infraweave-lab-publications-choose) | chooses the published worker artifacts and server image a cloud run installs, refusing an older publication whose image's inputs changed since, or with `--plan` says whether the run publishes its commit itself | no | no | the GitHub API, for the publishing runs and the run's artifacts |
 
 Every command exits 0 when it succeeds and 1 when it fails, after printing
 `infraweave-lab: <error>` to standard error; an unknown command, a missing
@@ -2685,6 +2686,79 @@ reports each and exits non-zero.
 infraweave-lab status --directory "$RUNNER_TEMP/aws" --hosting-environment aws --commit "$GITHUB_SHA"
 ```
 
+### `infraweave-lab publications`
+
+Chooses the worker artifacts and the server image a cloud run installs,
+its release pins, from the runs of `worker-artifacts.yml` and
+`server-image.yml`. In `cloud-hosting-environments.yml`, the `changed`
+job runs [`publications choose --plan`](#infraweave-lab-publications-choose)
+to decide whether the run publishes its own commit first. The
+`publish-server-image` and `publish-worker-artifacts` jobs then call the
+two workflows with no version, which publishes a preview of the run's
+branch with its `-cover` twin. They also run on `main` when the run
+collects coverage. The platform job runs `publications choose` before it
+provisions anything, and it fails there when no publication can be
+installed.
+
+#### `infraweave-lab publications choose`
+
+`publications choose --commit <commit under test> --output <file>` takes,
+for each publishing workflow, the first of:
+
+1. the artifact that `--run`, the cloud run's own workflow run, uploaded
+   of `--commit`: the run's own publication jobs made it;
+2. the successful run of `--commit` on `--branch`, then on `main`;
+3. the workflow's newest successful run on `--branch`, then on `main`,
+   when none of its image's inputs changed from that run's head commit to
+   `--commit`.
+
+The inputs follow the rule the test selection uses to select the gate's
+`worker-artifacts` and `server-image` jobs
+(`testselection.Selector.Rebuilt`): the image's Dockerfile,
+`cmd/infraweave` and every package it links, the bake file and
+`infraweave-image`, and for the worker artifacts the worker chart and the
+runner image lock. A worker chart from an older commit can refuse the
+values that a newer worker pool deployment sets, so its values schema
+counts as an input.
+
+A publication none of these gives is refused. The refusal names the run,
+its commit, the first ten changed paths, `--commit` and the dispatch that
+publishes it on the run's branch, such as
+`gh workflow run worker-artifacts.yml --ref cloud-run/<name>`. Each
+publication is checked even when another one is refused. Without
+`--plan`, a refusal fails the command. On success it appends
+`worker-artifacts=<run>` and `server-image=<run>` to `--output` and
+prints a line for each publication: its run, its commit and why it is
+used. A run equal to `--run` is the cloud run's own, whose artifacts the
+platform job has already downloaded.
+
+With `--plan`, a refusal does not fail the command. It prints each
+refusal, then appends `publish=true` when one publication is refused, or
+`publish=false` when every one is chosen. The cloud run therefore
+publishes its own commit exactly when it has to.
+
+In either mode, a read of GitHub that fails, a diff that fails and a
+checkout that lacks the run's commit (`fetch-depth: 0` prevents this)
+fail the command. It reads the runs and artifacts with `GH_TOKEN` (a
+token with `actions: read`), `GH_REPO` and `GITHUB_API_URL`.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--commit` | `publications.commit` | Commit under test, whose publications to choose. | a full 40-hex commit hash. | none; the command refuses to run without it. | always; in CI, the commit the cloud run checked out. |
+| `--output` | `publications.output` | File to append the outputs to: each artifact's run, or with --plan publish. | a file path; choose creates it when missing. | none; the command refuses to run without it. | always; in CI, `$GITHUB_OUTPUT`, which the later steps and jobs read. |
+| `--branch` | `publications.branch` | Branch the cloud run runs on, whose publications come before main's. | main or a cloud-run/* branch, as GITHUB_REF_NAME names it. | main. | always in CI; the dispatch a refusal names publishes on it. |
+| `--run` | `publications.run` | Workflow run of the cloud run, whose own publication of --commit comes first. | a workflow run ID, GITHUB_RUN_ID. | 0, which reads no run's artifacts. | after the run's publication jobs, so their artifacts are chosen. |
+| `--plan` | `publications.plan` | Write publish=true or publish=false instead of the runs, failing on no refusal. | true or false. | false. | before the cloud run's publication jobs, which run on publish=true. |
+
+```sh
+# Before the publication jobs: does this run publish its commit?
+infraweave-lab publications choose --plan --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" --output "$GITHUB_OUTPUT"
+
+# Before provisioning: the runs to download
+infraweave-lab publications choose --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" \
+  --run "$GITHUB_RUN_ID" --output "$GITHUB_OUTPUT"
+```
+
 ### Commands that do not exist
 
 | Command | Why |
@@ -2830,6 +2904,11 @@ and default.
 | `reap.terraform` | `--terraform` | `INFRAWEAVE_LAB_REAP_TERRAFORM` | `reap` |
 | `reap.bound` | `--bound` | `INFRAWEAVE_LAB_REAP_BOUND` | `reap` |
 | `reap.dry-run` | `--dry-run` | `INFRAWEAVE_LAB_REAP_DRY_RUN` | `reap` |
+| `publications.commit` | `--commit` | `INFRAWEAVE_LAB_PUBLICATIONS_COMMIT` | `publications choose` |
+| `publications.output` | `--output` | `INFRAWEAVE_LAB_PUBLICATIONS_OUTPUT` | `publications choose` |
+| `publications.branch` | `--branch` | `INFRAWEAVE_LAB_PUBLICATIONS_BRANCH` | `publications choose` |
+| `publications.run` | `--run` | `INFRAWEAVE_LAB_PUBLICATIONS_RUN` | `publications choose` |
+| `publications.plan` | `--plan` | `INFRAWEAVE_LAB_PUBLICATIONS_PLAN` | `publications choose` |
 
 A file that keeps a local deployment's settings:
 

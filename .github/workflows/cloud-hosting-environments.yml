@@ -121,6 +121,7 @@ jobs:
       key-encryption-keys: ${{ steps.key-encryption-keys.outputs.hosting-environments }}
       platform: ${{ steps.platform.outputs.hosting-environments }}
       coverage: ${{ steps.coverage.outputs.coverage }}
+      publish: ${{ steps.publish.outputs.publish }}
     steps:
       # The environments' deployment branch rules and the clouds' trust
       # admit main and cloud-run/* too; this names the rule before any job
@@ -367,21 +368,36 @@ jobs:
             echo "coverage=false"
           fi | tee -a "$GITHUB_OUTPUT"
 
-  # The -cover server image and worker artifacts of this commit, which a
-  # call with no version publishes as a preview beside the release images;
-  # each uploads images.json in its artifact of this run.
-  server-cover-image:
+      # Whether this run publishes its own commit before the platform jobs:
+      # when no publication of it exists and the newest one on the branch
+      # or main was built from inputs that changed since.
+      - name: Decide whether this run publishes its commit
+        id: publish
+        if: steps.platform.outputs.hosting-environments != '[]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          "$RUNNER_TEMP/bin/infraweave-lab" publications choose --plan --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME"
+          --output "$GITHUB_OUTPUT"
+
+  # This commit's server image and worker artifacts, which a call with no
+  # version publishes as a preview of the run's branch with its -cover
+  # twin, each uploading its contract and images.json in its artifact of
+  # this run: on main when the run collects coverage, and whenever the
+  # changed job found no publication the platform jobs can install.
+  publish-server-image:
     needs: [changed]
-    if: github.ref == 'refs/heads/main' && needs.changed.outputs.coverage == 'true'
+    if: (github.ref == 'refs/heads/main' && needs.changed.outputs.coverage == 'true') || needs.changed.outputs.publish == 'true'
     permissions:
       contents: write
       packages: write
       id-token: write
     uses: ./.github/workflows/server-image.yml
 
-  worker-cover-image:
+  publish-worker-artifacts:
     needs: [changed]
-    if: github.ref == 'refs/heads/main' && needs.changed.outputs.coverage == 'true'
+    if: (github.ref == 'refs/heads/main' && needs.changed.outputs.coverage == 'true') || needs.changed.outputs.publish == 'true'
     permissions:
       contents: write
       packages: write
@@ -618,7 +634,7 @@ jobs:
   # none of each other, so they wait for their reviews together.
   platform:
     name: '${{ matrix.hosting-environment }} · managed-cloud-platform'
-    needs: [changed, server-cover-image, worker-cover-image]
+    needs: [changed, publish-server-image, publish-worker-artifacts]
     if: ${{ !cancelled() && !failure() && needs.changed.outputs.platform != '[]' }}
     strategy:
       fail-fast: false
@@ -648,10 +664,13 @@ jobs:
         with:
           egress-policy: audit
 
+      # The whole history: choosing an older publication diffs its commit
+      # with this one.
       - name: Check Out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -736,50 +755,66 @@ jobs:
             core.exportVariable('ACTIONS_ID_TOKEN_REQUEST_URL', process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
             core.exportVariable('ACTIONS_ID_TOKEN_REQUEST_TOKEN', process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
 
-      # The commit's release pins: the worker artifacts and server image of
-      # its publishing workflows' run on main, or of the latest successful
-      # one when this commit has none.
+      # Built without FIPS: --fips scopes the FIPS 140-3 settings to the go
+      # test command, and the provisioning CLI authenticates provider
+      # releases with OpenPGP, whose key IDs require legacy SHA-1.
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      # This run's own publications of its commit, the release pins and their
+      # -cover twins, when both publication jobs ran.
+      - name: Download this run's server image publication
+        if: needs.publish-server-image.result == 'success' && needs.publish-worker-artifacts.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server-image
+          path: ${{ runner.temp }}/this-run/server
+
+      - name: Download this run's worker artifacts publication
+        if: needs.publish-server-image.result == 'success' && needs.publish-worker-artifacts.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: worker-artifacts
+          path: ${{ runner.temp }}/this-run/worker
+
+      # The commit's release pins: this run's own publication of it, a
+      # standalone run that published it on the branch or main, or the
+      # newest successful one only when none of its image's inputs changed
+      # since that run's commit. Anything else fails here, before the run
+      # provisions.
+      - name: Choose the published worker artifacts and server image
+        id: publications
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          "$RUNNER_TEMP/bin/infraweave-lab" publications choose --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME"
+          --run "$GITHUB_RUN_ID" --output "$GITHUB_OUTPUT"
+
+      # A run of this workflow is this run's publication, which the steps
+      # above downloaded; any other is a standalone publishing run.
       - name: Download the published worker artifacts and server image
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          REVISION: ${{ github.sha }}
+          WORKER_ARTIFACTS_RUN: ${{ steps.publications.outputs.worker-artifacts }}
+          SERVER_IMAGE_RUN: ${{ steps.publications.outputs.server-image }}
         run: |
           set -euo pipefail
           release="$RUNNER_TEMP/release"
-          for published in worker-artifacts:worker-artifacts.yml server-image:server-image.yml; do
-            artifact="${published%%:*}"
-            workflow="${published#*:}"
-            run=""
-            for commit in "$REVISION" ""; do
-              run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" --branch main --status success \
-                ${commit:+--commit "$commit"} --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-              [ -n "$run" ] && break
-            done
-            if [ -z "$run" ]; then
-              echo "::error::no successful $workflow run on main publishes $artifact"
-              exit 1
+          fetch() {
+            if [ "$2" = "$GITHUB_RUN_ID" ]; then
+              mkdir -p "$release/$1"
+              cp -R "$3/." "$release/$1/"
+            else
+              gh run download "$2" --repo "$GITHUB_REPOSITORY" --name "$1" --dir "$release/$1"
             fi
-            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$artifact" --dir "$release/$artifact"
-            echo "$artifact: run $run"
-          done
+          }
+          fetch worker-artifacts "$WORKER_ARTIFACTS_RUN" "$RUNNER_TEMP/this-run/worker"
+          fetch server-image "$SERVER_IMAGE_RUN" "$RUNNER_TEMP/this-run/server"
           image=$(jq -er 'select(.kind == "server-image") | .image' "$release/server-image/server-image.json")
           echo "artifacts=$release/worker-artifacts/worker-artifacts.json" >> "$GITHUB_OUTPUT"
           echo "server_image=$image" >> "$GITHUB_OUTPUT"
-
-      - name: Download this run's -cover server image
-        if: needs.server-cover-image.result == 'success' && needs.worker-cover-image.result == 'success'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: server-image
-          path: ${{ runner.temp }}/cover/server
-
-      - name: Download this run's -cover worker artifacts
-        if: needs.server-cover-image.result == 'success' && needs.worker-cover-image.result == 'success'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: worker-artifacts
-          path: ${{ runner.temp }}/cover/worker
 
       # One file per worker pool cloud, readable by its owner alone; a
       # missing secret leaves its cloud out, which preflight names.
@@ -802,12 +837,6 @@ jobs:
             fi
           done
 
-      # Built without FIPS: --fips scopes the FIPS 140-3 settings to the go
-      # test command, and the provisioning CLI authenticates provider
-      # releases with OpenPGP, whose key IDs require legacy SHA-1.
-      - name: Build infraweave-lab
-        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
-
       # The App variables hold this hosting environment's App alone: each is
       # one term per cloud, so an unset secret is empty, which preflight
       # names, and never another cloud's App, whose one webhook its own
@@ -821,7 +850,7 @@ jobs:
           CREDENTIAL_ISSUING_PATH: ${{ inputs.credential-issuing-path }}
           RUN_DEPLOYS_INTO_CLOUD: ${{ inputs.run-deploys-into-cloud }}
           FIPS: ${{ github.event_name == 'schedule' || inputs.fips }}
-          COVERAGE: ${{ needs.server-cover-image.result == 'success' && needs.worker-cover-image.result == 'success' }}
+          COVERAGE: ${{ github.ref == 'refs/heads/main' && needs.changed.outputs.coverage == 'true' && needs.publish-server-image.result == 'success' && needs.publish-worker-artifacts.result == 'success' }}
           WORKER_ARTIFACTS: ${{ steps.release.outputs.artifacts }}
           SERVER_IMAGE: ${{ steps.release.outputs.server_image }}
           AWS_ROLE_ARN: ${{ secrets.WORKERS_AWS_ROLE }}
@@ -865,7 +894,7 @@ jobs:
           if [ -n "$RUN_DEPLOYS_INTO_CLOUD" ]; then args+=(--run-deploys-into-cloud "$RUN_DEPLOYS_INTO_CLOUD"); fi
           if [ "$FIPS" = true ]; then args+=(--fips); fi
           if [ "$COVERAGE" = true ]; then
-            args+=(--coverage --cover-images "$RUNNER_TEMP/cover/server/images.json" --cover-images "$RUNNER_TEMP/cover/worker/images.json")
+            args+=(--coverage --cover-images "$RUNNER_TEMP/this-run/server/images.json" --cover-images "$RUNNER_TEMP/this-run/worker/images.json")
           fi
           mapfile -t inputs < "$RUNNER_TEMP/cloud-inputs/arguments"
           args+=("${inputs[@]}" --worker-artifacts "$WORKER_ARTIFACTS" --server-image "$SERVER_IMAGE"

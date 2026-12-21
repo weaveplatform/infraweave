@@ -145,7 +145,10 @@
 // deploy/images/versions.json in the working tree and versions.json at the
 // base through git, and reads the read map from --maps or downloads that
 // of the record of the merge-base, or of the newest of its 50 first-parent
-// ancestors that has one, through gh.
+// ancestors that has one, through gh. Rebuilt reads the same repository,
+// bake file and import graph, but no read map, and returns the images
+// whose inputs changed from a commit to HEAD, which infraweave-lab
+// publications reads.
 // The command prints the test selection as JSON or text, or with --explain the chain
 // of reasons for one entry, fips or a changed path, to standard output.
 // --read renders a stored test selection instead of selecting, and the formats

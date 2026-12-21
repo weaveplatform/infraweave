@@ -3,6 +3,7 @@ package testselection
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/image"
 	"github.com/weaveplatform/infraweave/internal/devtools/image/runnerimage"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/repo"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -457,5 +459,76 @@ func TestUnitSelectionCountsAVersionsFileItCannotCompareAsChanged(t *testing.T) 
 				}
 			}
 		})
+	}
+}
+
+// commitChange makes change in a copy of the fixture repository and
+// commits it, returning the directory and the fixture's commit.
+func commitChange(t *testing.T, change func(t *testing.T, dir string)) (string, string) {
+	t.Helper()
+	dir, base := fixtureRepo(t)
+	change(t, dir)
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "change")
+	return dir, base
+}
+
+// Rebuilt names the images the change from a commit to the checked-out
+// one rebuilds by the same inputs the test selection selects them by,
+// with each changed path a reason rests on, and nothing for a change that
+// touches none of their inputs.
+func TestUnitRebuiltNamesTheImagesAChangeRebuildsAndItsPaths(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		change func(t *testing.T, dir string)
+		want   []Rebuild
+	}{
+		"the chart": {
+			func(t *testing.T, dir string) { write(t, dir, "deploy/helm/x", "x\n") },
+			[]Rebuild{{Target: image.TargetWorker, Reasons: []string{"changed deploy/helm/x"}, Paths: []string{"deploy/helm/x"}}},
+		},
+		"a source of the server binary": {
+			func(t *testing.T, dir string) { edit(t, dir, "cmd/infraweave/main.go") },
+			[]Rebuild{
+				{Target: image.TargetServer, Reasons: []string{"the image's binary " + module + "cmd/infraweave changed"}, Paths: []string{"cmd/infraweave/main.go"}},
+				{Target: image.TargetWorker, Reasons: []string{"the image's binary " + module + "cmd/infraweave changed"}, Paths: []string{"cmd/infraweave/main.go"}},
+			},
+		},
+		"the runner images' notes": {
+			func(t *testing.T, dir string) { edit(t, dir, "deploy/images/README.md") },
+			nil,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir, base := commitChange(t, c.change)
+			got, err := selector(t, dir).Rebuilt(t.Context(), base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fmt.Sprint(got) != fmt.Sprint(c.want) {
+				t.Errorf("Rebuilt = %+v; want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+// Rebuilt fails, rather than naming nothing, when the base is not in the
+// checkout, as in a shallow clone, or the checkout's packages do not list.
+func TestUnitRebuiltFailsWithoutTheBaseOrTheImportGraph(t *testing.T) {
+	t.Parallel()
+	dir, base := commitChange(t, func(t *testing.T, dir string) { write(t, dir, "deploy/helm/x", "x\n") })
+	if _, err := selector(t, dir).Rebuilt(t.Context(), strings.Repeat("0", 40)); err == nil || !strings.Contains(err.Error(), strings.Repeat("0", 40)) {
+		t.Errorf("a base outside the checkout: %v", err)
+	}
+	broken := selector(t, dir)
+	broken.Go = func(context.Context, string, []string, ...string) ([]byte, error) {
+		return nil, errors.New("go list failed")
+	}
+	if _, err := broken.Rebuilt(t.Context(), base); err == nil || !strings.Contains(err.Error(), "go list failed") {
+		t.Errorf("an import graph that does not load: %v", err)
+	}
+	if _, err := (Selector{Git: repo.Command, Dir: t.TempDir()}).Rebuilt(t.Context(), base); err == nil {
+		t.Error("a directory outside a repository: no error")
 	}
 }
