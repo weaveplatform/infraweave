@@ -189,6 +189,24 @@ type sourceCredential struct {
 	Token    string `json:"token"`
 }
 
+// handed reads run id in the context's transaction, locked, while a
+// worker holds it; workersapi.ErrNotOnWorker otherwise.
+func (s *Service) handed(ctx context.Context, id kernel.ULID) (lifecycle.Run, error) {
+	if !tx.In(ctx) {
+		return lifecycle.Run{}, lifecycle.ErrNoTransaction
+	}
+	r, err := s.store.Handed(ctx, id)
+	switch {
+	case errors.Is(err, lifecycle.ErrNotFound):
+		return r, fmt.Errorf("%w: %s", workersapi.ErrNotOnWorker, id)
+	case err != nil:
+		return r, err //nolint:wrapcheck // the store names the read
+	case r.ExecutionPool() == nil || !r.State.OnWorker():
+		return r, fmt.Errorf("%w: run %s is %s", workersapi.ErrNotOnWorker, id, r.State)
+	}
+	return r, nil
+}
+
 // Handover builds run's specification, as workersapi.Scheduler's Handover
 // says, in the transaction ctx carries. It opens the stack's environment,
 // renders each variable's ${{ … }} templates against the environment
@@ -206,18 +224,9 @@ type sourceCredential struct {
 // ref: decision 0008 § "The run specification and its secrets"; decision
 // 0024 "Environment interpolation"
 func (s *Service) Handover(ctx context.Context, id kernel.ULID) (workersapi.Handover, error) {
-	if !tx.In(ctx) {
-		return workersapi.Handover{}, lifecycle.ErrNoTransaction
-	}
-	r, err := s.store.Handed(ctx, id)
-	switch {
-	case errors.Is(err, lifecycle.ErrNotFound):
-		return workersapi.Handover{}, fmt.Errorf("%w: %s", workersapi.ErrNotOnWorker, id)
-	case err != nil:
-		return workersapi.Handover{}, err //nolint:wrapcheck // the store names the read
-	case r.ExecutionPool() == nil || !r.State.OnWorker():
-		return workersapi.Handover{}, fmt.Errorf("%w: run %s is %s", workersapi.ErrNotOnWorker,
-			id, r.State)
+	r, err := s.handed(ctx, id)
+	if err != nil {
+		return workersapi.Handover{}, err
 	}
 	if r.Module != nil {
 		return s.moduleHandover(ctx, r)

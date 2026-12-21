@@ -636,13 +636,17 @@ func TestAccModuleRunHandover(t *testing.T) {
 	elements := []runsapi.ConfigElement{
 		{Name: "REGION", Value: []byte("eu-west-1")},
 		{Name: "TOKEN", WriteOnly: true, Value: []byte("s3cret")},
-		{Name: "/mnt/workspace/settings.json", FileMount: true, FileMode: &mode, Checksum: "abc",
-			Value: []byte(`{"a":1}`)},
+		{
+			Name: "/mnt/workspace/settings.json", FileMount: true, FileMode: &mode, Checksum: "abc",
+			Value: []byte(`{"a":1}`),
+		},
 	}
 	region := "eu-west-1"
 	wantEnv := []workersapi.Variable{{Name: "REGION", Value: &region}, {Name: "TOKEN", WriteOnly: true}}
-	wantFiles := []workersapi.File{{Path: "/mnt/workspace/settings.json", Mode: &mode, Checksum: "abc",
-		Content: []byte(`{"a":1}`)}}
+	wantFiles := []workersapi.File{{
+		Path: "/mnt/workspace/settings.json", Mode: &mode, Checksum: "abc",
+		Content: []byte(`{"a":1}`),
+	}}
 	h := w.moduleHandover(map[kernel.ULID]string{space: "team"}, true)
 
 	for _, typ := range []kernel.RunType{kernel.RunTypeTesting, kernel.RunTypeTask} {
@@ -747,8 +751,9 @@ func (w *world) report(t *testing.T, s *report.Service, run kernel.ULID, state k
 // stepStates are the states of run's transitions in order.
 func (w *world) stepStates(t *testing.T, run kernel.ULID) []string {
 	t.Helper()
-	var out []string
-	for _, s := range w.steps(t, run) {
+	steps := w.steps(t, run)
+	out := make([]string, 0, len(steps))
+	for _, s := range steps {
 		out = append(out, s.State)
 	}
 	return out

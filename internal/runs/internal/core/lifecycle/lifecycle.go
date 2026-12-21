@@ -173,7 +173,7 @@ type Run struct {
 	Stack kernel.ULID
 	// Module is the module the run belongs to as its creation carried it,
 	// nil for a stack's run.
-	Module         *runsapi.Module
+	Module *runsapi.Module
 	// Title is the title a module's run was created with, empty for a
 	// run its commit's message titles.
 	Title          string
@@ -670,11 +670,12 @@ func (l *Lifecycle) owner(ctx context.Context, n NewRun) (*kernel.ULID, error) {
 		if !n.Stack.IsZero() || n.Module.ID.IsZero() {
 			return nil, fmt.Errorf("%w: a run belongs to a stack or to a module", ErrRefused)
 		}
-		if n.Module.WorkerPool == nil {
-			return nil, nil
+		pool := n.Module.WorkerPool
+		if pool != nil {
+			clone := *pool
+			pool = &clone
 		}
-		pool := *n.Module.WorkerPool
-		return &pool, nil
+		return pool, nil
 	}
 	st, err := l.d.Stacks.LockForRun(ctx, n.Account, n.Stack)
 	if err != nil {
@@ -749,34 +750,48 @@ func (l *Lifecycle) consequences(ctx context.Context, run Run, step Step, timer 
 	if err := l.updated(ctx, run, step, timer); err != nil {
 		return err
 	}
-	// The trigger policy job evaluates the policies of the run's stack,
-	// which a module's run has none of.
-	if run.State.Terminal() && run.Module == nil &&
-		(run.Type == kernel.RunTypeTracked || run.Type == kernel.RunTypeTask) {
-		_, err := l.d.Jobs.EnqueueTx(ctx, PolicyTriggerKind,
-			PolicyTrigger{Run: run.ID, Stack: run.Stack, StateVersion: run.Version},
-			queue.Account(run.Account.ULID), queue.UniqueKey(fmt.Sprintf("run:%s:%d", run.ID, run.Version)))
-		if err != nil {
-			return err //nolint:wrapcheck // the queue names the terminal work
-		}
+	if err := l.policyTrigger(ctx, run); err != nil {
+		return err
 	}
 	if (run.WorkerPool != nil || l.d.PublicPoolEnabled) && slices.Contains(machine.Claimable(), run.State) {
 		if err := l.d.Store.Announce(ctx, run); err != nil {
 			return err //nolint:wrapcheck // the store names the notification
 		}
 	}
-	if m := run.Module; m != nil && (step.Sequence == 1 || run.State.Terminal()) {
-		if err := l.scheduleModule(ctx, run.Account, m.ID); err != nil {
-			return err
-		}
-	}
-	if run.Module == nil && (step.Sequence == 1 || run.State.Terminal() || run.State == kernel.RunStateUnconfirmed) {
-		if err := l.schedule(ctx, run.Account, run.Stack); err != nil {
-			return err
-		}
+	if err := l.scheduleOwner(ctx, run, step); err != nil {
+		return err
 	}
 	if run.State.Terminal() && run.Type == kernel.RunTypeTracked {
 		return l.release(ctx, run)
+	}
+	return nil
+}
+
+// policyTrigger enqueues the trigger policy job of run once a stack's
+// tracked run or task ends. The job evaluates the policies of the run's
+// stack, which a module's run has none of.
+func (l *Lifecycle) policyTrigger(ctx context.Context, run Run) error {
+	if !run.State.Terminal() || run.Module != nil ||
+		run.Type != kernel.RunTypeTracked && run.Type != kernel.RunTypeTask {
+		return nil
+	}
+	_, err := l.d.Jobs.EnqueueTx(ctx, PolicyTriggerKind,
+		PolicyTrigger{Run: run.ID, Stack: run.Stack, StateVersion: run.Version},
+		queue.Account(run.Account.ULID), queue.UniqueKey(fmt.Sprintf("run:%s:%d", run.ID, run.Version)))
+	return err //nolint:wrapcheck // the queue names the terminal work
+}
+
+// scheduleOwner enqueues the walk of run's owner when run is created or
+// ends, or, for a stack's run, waits for confirmation.
+func (l *Lifecycle) scheduleOwner(ctx context.Context, run Run, step Step) error {
+	if m := run.Module; m != nil {
+		if step.Sequence == 1 || run.State.Terminal() {
+			return l.scheduleModule(ctx, run.Account, m.ID)
+		}
+		return nil
+	}
+	if step.Sequence == 1 || run.State.Terminal() || run.State == kernel.RunStateUnconfirmed {
+		return l.schedule(ctx, run.Account, run.Stack)
 	}
 	return nil
 }
