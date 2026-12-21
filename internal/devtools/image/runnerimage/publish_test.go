@@ -47,6 +47,10 @@ func newPublication(t *testing.T, edit func(map[string]any)) *publication {
 	return p
 }
 
+// withoutCohorts empties the approved other versions, whatever the
+// committed inputs hold.
+func withoutCohorts(m map[string]any) { m["cohorts"] = map[string]any{} }
+
 // withCohort adds terraform's previous version as an approved other
 // version.
 func withCohort(m map[string]any) {
@@ -126,7 +130,7 @@ func TestUnitRecordFilesDefaultsUnderImagesAndCohortsUnderReleases(t *testing.T)
 		t.Errorf("test-support %+v, terraform %+v", l.Images["test-support"], l.Images["terraform"])
 	}
 
-	raw, err := repofiles.Read(t, newPublication(t, nil).record(t))
+	raw, err := repofiles.Read(t, newPublication(t, withoutCohorts).record(t))
 	if err != nil {
 		t.Fatal(err)
 	}

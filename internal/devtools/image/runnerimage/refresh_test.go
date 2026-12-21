@@ -226,6 +226,7 @@ func TestUnitRefreshRebuildMovesTheBaseToTheNewestAlpineAndItsDigest(t *testing.
 func TestUnitRefreshKeepsThePreviousCohortOfAReplacedDefault(t *testing.T) {
 	root := copyRepository(t, t.TempDir())
 	removeFile(t, root, Directory+"/"+lockFile)
+	pinOpentofuDefault(t, root, "1.13.11")
 	before, err := ReadInputs(root)
 	if err != nil {
 		t.Fatal(err)
