@@ -114,7 +114,7 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 	if err := s.configure(ctx, p, m, &v); err != nil {
 		return api.Module{}, err
 	}
-	if err := s.integrations(ctx, p.AccountID, m, &v); err != nil {
+	if err := s.integrations(ctx, p, m, &v); err != nil {
 		return api.Module{}, err
 	}
 	return v, nil
@@ -125,11 +125,11 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 // as a stack with none of them does. A module's view has no
 // attachedAwsIntegrations: it reaches its AWS integrations through
 // integrations.awsV2.
-func (s Server) integrations(ctx context.Context, acct kernel.AccountID, m port.Module, v *api.Module) error {
+func (s Server) integrations(ctx context.Context, p kernel.Principal, m port.Module, v *api.Module) error {
 	if s.attached.Integrations == nil {
 		return nil
 	}
-	e, err := s.attached.Integrations.Effective(ctx, acct, m.ID)
+	e, err := s.attached.Integrations.Effective(ctx, p, m.ID)
 	if err != nil {
 		return err //nolint:wrapcheck // the cloud domain names the read
 	}

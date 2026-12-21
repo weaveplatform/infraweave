@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -208,40 +209,60 @@ var _ cloudapi.ModuleIntegrations = ModuleIntegrations{}
 // ModuleIntegrations is the service's reader of a module's integrations.
 func (s *Service) ModuleIntegrations() ModuleIntegrations { return ModuleIntegrations{s: s} }
 
-// Effective reads the integrations that serve acct's module, computed as
-// a stack's are: its stored attachments, then one for each side they
-// leave free from the first integration in its reach whose autoattach
-// labels name one of the module's labels for that side.
-func (m ModuleIntegrations) Effective(ctx context.Context, acct kernel.AccountID, module kernel.ULID) (cloudapi.ModuleEffective, error) {
+// Effective reads the integrations that serve p's account's module,
+// computed as a stack's are: its stored attachments, then one for each
+// side they leave free from the first integration in its reach whose
+// autoattach labels name one of the module's labels for that side. An
+// integration in a space p may not read is left out, as it answers as one
+// that does not exist everywhere else.
+func (m ModuleIntegrations) Effective(ctx context.Context, p kernel.Principal, module kernel.ULID) (cloudapi.ModuleEffective, error) {
 	s := m.s
 	if s.modules == nil {
 		return cloudapi.ModuleEffective{}, cloudapi.ErrNoModule
 	}
+	acct := p.AccountID
 	t, err := s.modules.Module(ctx, acct, module)
 	if err != nil {
 		return cloudapi.ModuleEffective{}, err //nolint:wrapcheck // the registry names the read
 	}
-	nodes, err := s.spaces.Tree(ctx, acct)
-	if err != nil {
-		return cloudapi.ModuleEffective{}, err //nolint:wrapcheck // the access domain names the read
-	}
-	tree := index(nodes)
-	aws, err := s.moduleEffective(ctx, s.aws(), acct, t, tree)
-	if err != nil {
-		return cloudapi.ModuleEffective{}, err
-	}
-	azure, err := s.moduleEffective(ctx, s.azureKind(), acct, t, tree)
+	aws, azure, err := s.moduleAttachments(ctx, acct, t)
 	if err != nil {
 		return cloudapi.ModuleEffective{}, err
 	}
 	out := cloudapi.ModuleEffective{Aws: []cloudapi.ModuleAws{}, Azure: []cloudapi.ModuleAzure{}}
-	if out.Aws, err = s.moduleAwsViews(ctx, acct, t.Slug, aws); err != nil {
+	if len(aws)+len(azure) == 0 {
+		return out, nil
+	}
+	readable, err := s.authz.Reachable(ctx, p, accessapi.ActionSpaceRead)
+	if err != nil {
+		return cloudapi.ModuleEffective{}, err //nolint:wrapcheck // the snapshot's read names itself
+	}
+	if out.Aws, err = s.moduleAwsViews(ctx, acct, t.Slug, aws, readable); err != nil {
 		return cloudapi.ModuleEffective{}, err
 	}
-	if out.Azure, err = s.moduleAzureViews(ctx, acct, azure); err != nil {
+	if out.Azure, err = s.moduleAzureViews(ctx, acct, azure, readable); err != nil {
 		return cloudapi.ModuleEffective{}, err
 	}
 	return out, nil
+}
+
+// moduleAttachments are the AWS and the Azure attachments, stored and
+// computed, that serve acct's module t.
+func (s *Service) moduleAttachments(ctx context.Context, acct kernel.AccountID, t cloudapi.ModuleTarget) ([]Attachment, []Attachment, error) {
+	nodes, err := s.spaces.Tree(ctx, acct)
+	if err != nil {
+		return nil, nil, err //nolint:wrapcheck // the access domain names the read
+	}
+	tree := index(nodes)
+	aws, err := s.moduleEffective(ctx, s.aws(), acct, t, tree)
+	if err != nil {
+		return nil, nil, err
+	}
+	azure, err := s.moduleEffective(ctx, s.azureKind(), acct, t, tree)
+	if err != nil {
+		return nil, nil, err
+	}
+	return aws, azure, nil
 }
 
 // moduleEffective is effective of the kind k for the module t, whose
@@ -275,8 +296,9 @@ func integrationsOf(all []Attachment) []kernel.ULID {
 }
 
 // moduleAwsViews are the AWS attachments all of the module slug as
-// ModuleIntegrations answers them.
-func (s *Service) moduleAwsViews(ctx context.Context, acct kernel.AccountID, slug string, all []Attachment) ([]cloudapi.ModuleAws, error) {
+// ModuleIntegrations answers them, those whose integration lives outside
+// the spaces readable left out.
+func (s *Service) moduleAwsViews(ctx context.Context, acct kernel.AccountID, slug string, all []Attachment, readable []kernel.ULID) ([]cloudapi.ModuleAws, error) {
 	out := []cloudapi.ModuleAws{}
 	if len(all) == 0 {
 		return out, nil
@@ -291,7 +313,7 @@ func (s *Service) moduleAwsViews(ctx context.Context, acct kernel.AccountID, slu
 	}
 	for _, a := range all {
 		i, ok := integrations[a.Integration]
-		if !ok {
+		if !ok || !slices.Contains(readable, i.Space) {
 			continue
 		}
 		out = append(out, cloudapi.ModuleAws{
@@ -305,8 +327,9 @@ func (s *Service) moduleAwsViews(ctx context.Context, acct kernel.AccountID, slu
 }
 
 // moduleAzureViews are the Azure attachments all of a module as
-// ModuleIntegrations answers them.
-func (s *Service) moduleAzureViews(ctx context.Context, acct kernel.AccountID, all []Attachment) ([]cloudapi.ModuleAzure, error) {
+// ModuleIntegrations answers them, those whose integration lives outside
+// the spaces readable left out.
+func (s *Service) moduleAzureViews(ctx context.Context, acct kernel.AccountID, all []Attachment, readable []kernel.ULID) ([]cloudapi.ModuleAzure, error) {
 	out := []cloudapi.ModuleAzure{}
 	if len(all) == 0 {
 		return out, nil
@@ -317,7 +340,7 @@ func (s *Service) moduleAzureViews(ctx context.Context, acct kernel.AccountID, a
 	}
 	for _, a := range all {
 		i, ok := integrations[a.Integration]
-		if !ok {
+		if !ok || !slices.Contains(readable, i.Space) {
 			continue
 		}
 		out = append(out, cloudapi.ModuleAzure{

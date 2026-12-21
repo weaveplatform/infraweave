@@ -113,10 +113,11 @@ type ModuleAttachments interface {
 // which the registry is constructed after: the integrations that serve a
 // module, stored and computed from its labels, as a stack's are.
 type ModuleIntegrations interface {
-	// Effective reads the integrations that serve acct's module, the
-	// stored attachments oldest first, then the automatic ones;
-	// ErrNoModule when acct lacks it.
-	Effective(ctx context.Context, acct kernel.AccountID, module kernel.ULID) (ModuleEffective, error)
+	// Effective reads the integrations that serve p's account's module,
+	// the stored attachments oldest first, then the automatic ones,
+	// leaving out each integration that lives in a space p may not read,
+	// as a stack's view does; ErrNoModule when the account lacks it.
+	Effective(ctx context.Context, p kernel.Principal, module kernel.ULID) (ModuleEffective, error)
 }
 
 // ModuleEffective are the AWS and the Azure integrations that serve a

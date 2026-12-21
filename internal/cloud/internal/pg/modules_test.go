@@ -252,7 +252,7 @@ func TestAccModuleAwsAttachments(t *testing.T) {
 	if _, _, err := f.svc.ModuleAzureAttachable(ctx, f.admin, "absent", core.Page{Limit: 10}); !isMissing(err) {
 		t.Fatalf("Azure attachable for an absent module: %v", err)
 	}
-	e, err := f.svc.ModuleIntegrations().Effective(ctx, f.acct, m.ID)
+	e, err := f.svc.ModuleIntegrations().Effective(ctx, f.admin, m.ID)
 	if err != nil || len(e.Aws) != 2 || len(e.Azure) != 0 {
 		t.Fatalf("effective %+v %v", e, err)
 	}
@@ -263,8 +263,14 @@ func TestAccModuleAwsAttachments(t *testing.T) {
 		got.ID != core.AutoID(auto.ID, m.ID) {
 		t.Errorf("automatic %+v", got)
 	}
-	if _, err := f.svc.ModuleIntegrations().Effective(ctx, f.acct, kernel.NewULID()); !errors.Is(err, cloudapi.ErrNoModule) {
+	if _, err := f.svc.ModuleIntegrations().Effective(ctx, f.admin, kernel.NewULID()); !errors.Is(err, cloudapi.ErrNoModule) {
 		t.Errorf("an absent module's integrations: %v", err)
+	}
+	// The reader reads team alone, so auto, which lives in acme, is left
+	// out of what it sees.
+	if e, err := f.svc.ModuleIntegrations().Effective(ctx, f.reader, m.ID); err != nil ||
+		len(e.Aws) != 1 || e.Aws[0].Name != "deploy" {
+		t.Errorf("the reader's view %+v %v", e, err)
 	}
 	f.roles.trusted[deploy.RoleARN] = append(f.roles.trusted[deploy.RoleARN],
 		"acme@"+deploy.ID.String()+"@terraform-aws-vpc@write")
@@ -296,7 +302,7 @@ func TestAccModuleTargetsUnbound(t *testing.T) {
 	if _, _, err := f.svc.ModuleAttachable(ctx, f.admin, "terraform-aws-vpc", core.Page{Limit: 1}); !isMissing(err) {
 		t.Fatalf("attachable %v", err)
 	}
-	if _, err := f.svc.ModuleIntegrations().Effective(ctx, f.acct, kernel.NewULID()); !errors.Is(err, cloudapi.ErrNoModule) {
+	if _, err := f.svc.ModuleIntegrations().Effective(ctx, f.admin, kernel.NewULID()); !errors.Is(err, cloudapi.ErrNoModule) {
 		t.Fatalf("effective %v", err)
 	}
 }
