@@ -26,7 +26,9 @@ import (
 // creation gave it names a test case's project root, beneath the
 // module's, which the source's Root makes the checkout's root. A module
 // holds no state, so its run has no state backend, and the in-run and
-// federation tokens name the module.
+// federation tokens name the module. A test run, the only run of a
+// module that uses cloud credentials, receives those of the module's
+// integrations as a stack's run receives its stack's.
 //
 // ref: decision 0006 § "In-run API token"
 // ref: decision 0006 § "OIDC federation token"
@@ -73,6 +75,11 @@ func (s *Service) moduleHandover(ctx context.Context, r lifecycle.Run) (workersa
 		return workersapi.Handover{}, err //nolint:wrapcheck // the store names the read
 	}
 	moduleEnvironment(elements, &spec, &sec)
+	if r.Type == kernel.RunTypeTesting {
+		if err := s.cloud(ctx, r, false, &spec, &sec); err != nil {
+			return workersapi.Handover{}, err
+		}
+	}
 	src, err := s.modules.Source(ctx, r.Account, m.ID, r.ID, r.Commit.Hash)
 	if err != nil {
 		return workersapi.Handover{}, err //nolint:wrapcheck // the vcs domain names the source

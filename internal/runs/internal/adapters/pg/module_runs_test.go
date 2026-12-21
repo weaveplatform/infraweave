@@ -532,12 +532,16 @@ func (h *handoverTokens) FederationToken(_ context.Context, r accessapi.Federati
 	return accessapi.Token{Raw: "oidc"}, nil
 }
 
-// handoverCredentials is the cloud domain, which records each request.
-type handoverCredentials struct{ calls []cloudapi.PhaseRequest }
+// handoverCredentials is the cloud domain, which records each request and
+// answers phase.
+type handoverCredentials struct {
+	calls []cloudapi.PhaseRequest
+	phase cloudapi.Phase
+}
 
 func (c *handoverCredentials) ForPhase(_ context.Context, r cloudapi.PhaseRequest) (cloudapi.Phase, error) {
 	c.calls = append(c.calls, r)
-	return cloudapi.Phase{}, nil
+	return c.phase, nil
 }
 
 // allFeatures allows every feature to every account.
@@ -622,8 +626,10 @@ func (w *world) claimed(t *testing.T, in runsapi.CreateRequest, pool kernel.ULID
 // request's configuration elements, it has no state backend, and its
 // source is the module's, checked out from the module's project root,
 // with the test case's project root beneath it. The in-run token's slug
-// and the federation token's caller are the module's, and neither the
-// stacks, the configuration nor the cloud domain is asked anything.
+// and the federation token's caller are the module's, neither the
+// stacks nor the configuration domain is asked anything, and the cloud
+// domain is asked for the test run alone, a task using no cloud
+// credentials.
 //
 // ref: decision 0006 § "In-run API token"
 // ref: decision 0006 § "OIDC federation token"
@@ -657,6 +663,7 @@ func TestAccModuleRunHandover(t *testing.T) {
 			caseRoot := "examples/basic"
 			in.RuntimeConfig, root = json.RawMessage(`{"projectRoot":"examples/basic"}`), &caseRoot
 		}
+		asked := len(h.credentials.calls)
 		run := w.claimed(t, in, pool)
 		var got workersapi.Handover
 		w.quiet(t, func() {
@@ -706,10 +713,12 @@ func TestAccModuleRunHandover(t *testing.T) {
 		if scope := handover.Scope(fed.RunType, fed.Phase, fed.Autodeploy); scope != cloudapi.ScopeWrite {
 			t.Errorf("%s federation scope %s, want write", typ, scope)
 		}
+		if wantAsked := asked + map[kernel.RunType]int{kernel.RunTypeTesting: 1}[typ]; len(h.credentials.calls) != wantAsked {
+			t.Errorf("%s asked the cloud domain %d times, want %d", typ, len(h.credentials.calls)-asked, wantAsked-asked)
+		}
 	}
-	if len(h.environment.calls) != 0 || len(h.credentials.calls) != 0 {
-		t.Errorf("the configuration domain received %q, the cloud domain %+v",
-			h.environment.calls, h.credentials.calls)
+	if len(h.environment.calls) != 0 {
+		t.Errorf("the configuration domain received %q", h.environment.calls)
 	}
 
 	unbound := w.moduleHandover(map[kernel.ULID]string{space: "team"}, false)
@@ -965,5 +974,77 @@ func TestAccModuleRunsDeleted(t *testing.T) {
 	}
 	if got, err := w.moduleRuns().Unended(t.Context(), w.acct, n.ID); err != nil || len(got) != 0 {
 		t.Errorf("Unended after the account's purge = %+v, %v", got, err)
+	}
+}
+
+// TestAccModuleRunCloudCredentials hands over a module's claimed test run
+// with the cloud domain bound: the handover asks it once for the write
+// side of the module's attachments, naming the module and no stack, and
+// the specification carries the phase's variables, the roles its worker
+// assumes and the Entra exchange it makes, as a stack's run carries them.
+//
+// ref: decision 0006 "AWS external ID and session name"
+func TestAccModuleRunCloudCredentials(t *testing.T) {
+	w := newWorld(t)
+	pool, space := kernel.NewULID(), kernel.NewULID()
+	m := vpcModule(w, space, &pool)
+	h := w.moduleHandover(map[kernel.ULID]string{space: "team"}, true)
+	deploy, azure := kernel.NewULID(), kernel.NewULID()
+	h.credentials.phase = cloudapi.Phase{
+		Environment: []cloudapi.Variable{
+			{Name: cloudapi.AWSAccessKeyID, Value: "ASIA1", Secret: true},
+			{Name: cloudapi.ARMClientID, Value: "app"},
+		},
+		WorkerAssumptions: []cloudapi.Assumption{{
+			Integration: deploy, IntegrationName: "deploy", AssumeWith: cloudapi.AssumeWithWorkerCredentials,
+			RoleARN: "arn:aws:iam::222222222222:role/deploy", ExternalID: "acme@deploy@terraform-aws-vpc@write",
+			SessionName: "run@terraform-aws-vpc@acme", DurationSeconds: 3600,
+			Tags: map[string]string{"stack": "terraform-aws-vpc"},
+		}},
+		AzureExchange: &cloudapi.AzureExchange{
+			Integration: azure, IntegrationName: "prod", TenantID: "tenant", ClientID: "app",
+			Provider: cloudapi.IdentityAzureManaged,
+		},
+	}
+	run := w.claimed(t, w.moduleRequest(m, kernel.RunTypeTesting), pool)
+	var got workersapi.Handover
+	w.quiet(t, func() {
+		var err error
+		if got, err = w.handOver(t, h, run); err != nil {
+			t.Fatalf("Handover of the module's test run = %v", err)
+		}
+	})
+	want := []cloudapi.PhaseRequest{{Account: w.acct, Module: &m.ID, Run: run, Scope: cloudapi.ScopeWrite}}
+	if !reflect.DeepEqual(h.credentials.calls, want) {
+		t.Fatalf("the cloud domain received %+v, want %+v", h.credentials.calls, want)
+	}
+	spec := got.Spec
+	region, app := "eu-west-1", "app"
+	wantEnv := []workersapi.Variable{
+		{Name: cloudapi.ARMClientID, Value: &app},
+		{Name: cloudapi.AWSAccessKeyID, WriteOnly: true},
+		{Name: "REGION", Value: &region},
+	}
+	if !reflect.DeepEqual(spec.Environment, wantEnv) {
+		t.Errorf("environment %+v, want %+v", spec.Environment, wantEnv)
+	}
+	if !strings.Contains(string(got.Secrets.Reveal()), `"`+cloudapi.AWSAccessKeyID+`":"ASIA1"`) {
+		t.Error("the secrets lack the phase's secret variable")
+	}
+	wantAssumptions := []workersapi.CloudAssumption{{
+		Integration: deploy, IntegrationName: "deploy", AssumeWith: string(cloudapi.AssumeWithWorkerCredentials),
+		RoleARN: "arn:aws:iam::222222222222:role/deploy", ExternalID: "acme@deploy@terraform-aws-vpc@write",
+		SessionName: "run@terraform-aws-vpc@acme", DurationSeconds: 3600,
+		Tags: map[string]string{"stack": "terraform-aws-vpc"},
+	}}
+	if !reflect.DeepEqual(spec.CloudAssumptions, wantAssumptions) {
+		t.Errorf("assumptions %+v, want %+v", spec.CloudAssumptions, wantAssumptions)
+	}
+	wantExchange := &workersapi.AzureExchange{
+		Integration: azure, IntegrationName: "prod", TenantID: "tenant", ClientID: "app",
+		Provider: workersapi.IdentityProvider(cloudapi.IdentityAzureManaged),
+	}
+	if !reflect.DeepEqual(spec.AzureExchange, wantExchange) {
+		t.Errorf("exchange %+v, want %+v", spec.AzureExchange, wantExchange)
 	}
 }
