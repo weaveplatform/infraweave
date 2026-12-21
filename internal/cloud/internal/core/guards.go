@@ -256,7 +256,7 @@ func (s *Service) moveFrom(ctx context.Context, k kind, acct kernel.AccountID, i
 	if err != nil {
 		return err
 	}
-	all := append(attached[id], modules...)
+	all := slices.Concat(attached[id], modules)
 	if len(all) == 0 {
 		return nil
 	}

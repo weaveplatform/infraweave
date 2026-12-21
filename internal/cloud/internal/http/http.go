@@ -158,7 +158,10 @@ func (s Server) StackAttachableAwsIntegrations(ctx context.Context, req api.Stac
 
 // ModuleAttachableAwsIntegrations lists the integrations the module may
 // attach that the caller may read.
-func (s Server) ModuleAttachableAwsIntegrations(ctx context.Context, req api.ModuleAttachableAwsIntegrationsRequestObject) (api.ModuleAttachableAwsIntegrationsResponseObject, error) {
+func (s Server) ModuleAttachableAwsIntegrations(
+	ctx context.Context,
+	req api.ModuleAttachableAwsIntegrationsRequestObject,
+) (api.ModuleAttachableAwsIntegrationsResponseObject, error) {
 	p, err := principal(ctx)
 	if err != nil {
 		return nil, err

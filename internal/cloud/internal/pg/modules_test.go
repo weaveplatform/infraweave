@@ -6,7 +6,6 @@ import (
 	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -185,7 +184,9 @@ func (m *modules) azureWhere(keep func(cloudapi.ModuleAzureAttachment) bool) []c
 			out = append(out, a)
 		}
 	}
-	slices.SortStableFunc(out, func(a, b cloudapi.ModuleAzureAttachment) int { return cmp.Compare(a.CreatedAt.UnixNano(), b.CreatedAt.UnixNano()) })
+	slices.SortStableFunc(out, func(a, b cloudapi.ModuleAzureAttachment) int {
+		return cmp.Compare(a.CreatedAt.UnixNano(), b.CreatedAt.UnixNano())
+	})
 	return out
 }
 
@@ -201,12 +202,4 @@ func (m *modules) AzureIntegrationDeleted(_ context.Context, _ kernel.AccountID,
 	defer m.mu.Unlock()
 	m.azure = slices.DeleteFunc(m.azure, func(a cloudapi.ModuleAzureAttachment) bool { return a.Integration == integration })
 	return nil
-}
-
-// awsRow is a module AWS attachment the registry would store.
-func awsRow(acct kernel.AccountID, module, integration kernel.ULID, read, write bool) cloudapi.ModuleAwsAttachment {
-	return cloudapi.ModuleAwsAttachment{
-		Account: acct, ID: kernel.NewULID(), Module: module, Integration: integration,
-		Read: read, Write: write, CreatedAt: time.Unix(1_800_000_000, 0),
-	}
 }

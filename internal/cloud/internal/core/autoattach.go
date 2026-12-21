@@ -249,7 +249,7 @@ func (s *Service) attachedTo(ctx context.Context, k kind, acct kernel.AccountID,
 	if err != nil {
 		return nil, err
 	}
-	out := append(stored[i.ID], modules...)
+	out := slices.Concat(stored[i.ID], modules)
 	names, all := autoStackLabels(i.Labels)
 	if !auto || (!all && len(names) == 0) {
 		return out, nil
