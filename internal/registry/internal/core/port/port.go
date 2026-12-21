@@ -134,6 +134,9 @@ type Store interface {
 	HandAttached(ctx context.Context, acct kernel.AccountID, policies bool) ([]Pair, error)
 	// InSpaces lists acct's modules in spaces, by ID.
 	InSpaces(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]Module, error)
+	// DetachVCS clears acct's modules' binding to integration and marks
+	// them detached.
+	DetachVCS(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) error
 
 	// AttachContext writes a, or the priority and kind of the attachment
 	// its context already has to its module.

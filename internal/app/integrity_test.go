@@ -225,6 +225,32 @@ func TestAccOrphans(t *testing.T) {
 		t.Errorf("after a module's policy is deleted outside a purge:\n%s\nwant:\n%s",
 			strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+
+	// A module holds the VCS integration it binds the same way.
+	bound := kernel.NewULID()
+	if _, err := q.Exec(ctx, `INSERT INTO vcs_integrations (account_id, id, provider, slug,
+			name, space_id, description, labels, is_default, credentials_sealed,
+			webhook_secret_sealed)
+		VALUES ($1, $2, 'GITLAB', 'bound', 'Bound', $3, '', '{}', false, '\x00', '\x00')`,
+		acct, bound, top); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec(ctx, `UPDATE modules SET vcs_integration_id = $2 WHERE account_id = $1`,
+		acct, bound); err != nil {
+		t.Fatal(err)
+	}
+	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("with a module's integration there:\n%s\nwant:\n%s",
+			strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if _, err := q.Exec(ctx, `DELETE FROM vcs_integrations WHERE id = $1`, bound); err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, "vcs_integration modules(account_id, vcs_integration_id) 1")
+	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("after a module's integration is deleted outside a purge:\n%s\nwant:\n%s",
+			strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
 	db.Close()
 	if err := orphansTask(q, discard()).Handler(ctx, queue.Job{}); err == nil {
 		t.Error("a closed database counted")

@@ -35,6 +35,11 @@ type Modules interface {
 	BySlug(ctx context.Context, acct kernel.AccountID, slug string) (Module, error)
 	// Source reads where acct's module id's source lives.
 	Source(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (ModuleSource, error)
+	// DetachVCS detaches acct's modules bound to integration, in the
+	// context's transaction: each one forgets the integration and is
+	// marked detached until a write gives it a source again. It changes
+	// neither the modules' versions nor what hears of their writes.
+	DetachVCS(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) error
 }
 
 // ErrNoIntegration reports a VCS integration a module may not bind: one

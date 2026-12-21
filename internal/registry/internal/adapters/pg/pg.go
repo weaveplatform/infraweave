@@ -170,6 +170,18 @@ func (s *Store) ByPool(ctx context.Context, acct kernel.AccountID, id kernel.ULI
 	return out, nil
 }
 
+// DetachVCS clears acct's modules' binding to integration and marks them
+// detached.
+func (s *Store) DetachVCS(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) error {
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE modules
+		SET vcs_integration_id = NULL, vcs_detached = true
+		WHERE account_id = $1 AND vcs_integration_id = $2`, acct, integration); err != nil {
+		return fmt.Errorf("registry: detach the modules of integration %s: %w", integration,
+			sql.Unavailable(err))
+	}
+	return nil
+}
+
 // ByID reads acct's module id.
 func (s *Store) ByID(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (port.Module, error) {
 	m, err := scan(tx.Q(ctx, s.db).QueryRow(ctx,

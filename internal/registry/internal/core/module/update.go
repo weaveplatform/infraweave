@@ -42,6 +42,7 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, e
 			}
 			m.Space = space
 		}
+		before := sourceOf(*m)
 		m.Namespace, m.Provider, m.Repository = in.Namespace, in.Provider, in.Repository
 		m.RepositoryURL = in.RepositoryURL
 		m.Administrative, m.GithubDeploy, m.LocalPreview = false, true, false
@@ -50,8 +51,32 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, e
 		if err := s.bindPool(ctx, m, in.Settings.WorkerPool, "/workerPool"); err != nil {
 			return err
 		}
-		return s.bindIntegration(ctx, m, in.VCSIntegration)
+		if err := s.bindIntegration(ctx, m, in.VCSIntegration); err != nil {
+			return err
+		}
+		if sourceOf(*m) != before {
+			m.VCSDetached = false
+		}
+		return nil
 	})
+}
+
+// source is where a module's source lives, which a write that changes
+// it rebinds: a detached module is attached again.
+type source struct {
+	provider, namespace, repository, url, branch string
+	integration                                  kernel.ULID
+}
+
+func sourceOf(m port.Module) source {
+	src := source{provider: m.Provider, namespace: m.Namespace, repository: m.Repository, branch: m.Branch}
+	if m.RepositoryURL != nil {
+		src.url = *m.RepositoryURL
+	}
+	if m.VCSIntegration != nil {
+		src.integration = *m.VCSIntegration
+	}
+	return src
 }
 
 // requireUpdate refuses p a module's update in space unless it holds

@@ -51,6 +51,10 @@ func (m modules) Source(ctx context.Context, acct kernel.AccountID, id kernel.UL
 	return sourceOf(mod), nil
 }
 
+func (m modules) DetachVCS(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) error {
+	return m.store.DetachVCS(ctx, acct, integration) //nolint:wrapcheck // the store names the write
+}
+
 // sourceOf is where m's source lives.
 func sourceOf(m port.Module) registryapi.ModuleSource {
 	src := registryapi.ModuleSource{

@@ -70,3 +70,14 @@ Feature: Module sources
   Scenario: Listing integrations needs a module
     When token "h" sends "GET /api/v1/modules/absent/attachable-vcs-integrations" through A
     Then it answers a 404 problem "not-found"
+
+  @op:module @case:success
+  Scenario: Deleting an integration detaches its modules
+    Given token "h" sends "POST /api/v1/modules" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","vcsIntegrationId":"{tgl}","updateInput":{"branch":"main","space":"{team}"}}' through A
+    And it answers 201
+    When token "h" sends "DELETE /api/v1/gitlab-integrations/{tgl}" through B
+    Then it answers 200
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
+    Then it answers 200
+    And the answer leaves out "vcsIntegration"
+    And the answer leaves out "apiHost"

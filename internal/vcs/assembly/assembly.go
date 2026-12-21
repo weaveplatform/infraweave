@@ -59,6 +59,10 @@ func Stream() migrate.Stream { return pg.Stream() }
 // nightly orphan count.
 func Held() []integrity.Held { return pg.Held() }
 
+// Keys are how the orphan count finds the vcs domain's rows that other
+// domains' columns hold.
+func Keys() []integrity.Key { return pg.Keys() }
+
 // SealedColumns are the vcs domain's sealed columns.
 func SealedColumns() []crypt.Column { return pg.SealedColumns() }
 
@@ -192,7 +196,7 @@ func New(d Deps) (*Domain, error) {
 	integrations := integration.New(integration.Deps{
 		Installations: identities,
 		Store:         pg.New(d.DB, d.Keys), DB: d.DB, Spaces: d.Spaces, Authz: d.Authz,
-		Stacks: d.Stacks, Providers: Providers, Features: d.Features,
+		Stacks: d.Stacks, Modules: d.Modules, Providers: Providers, Features: d.Features,
 		PolicySpaces: d.PolicySpaces,
 		Testers: map[string]port.Tester{
 			integration.GitHub: gh, integration.GitHubEnterprise: gh, integration.GitLab: gl,
