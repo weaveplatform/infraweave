@@ -888,6 +888,20 @@ answers 404. A token that cannot see the organization's private repositories
 lists none and looks like a clean organization, which only the reaper
 workflow's by-hand run proves it does not.
 
+Those hosted VCS provider repositories are the reaper's too: each reap
+runs the sweep a `vcs-provider-integration` run makes when it starts, for
+github, gitlab on gitlab.com, bitbucket-cloud and azure-devops. A name
+`infraweave-lab-<Unix time>-<run>` more than a day old is deleted (gitlab's
+run groups below the test group for good, azure-devops' purged from the
+recycle bin too) and read back until it is absent; nothing outside the
+test organization, group, workspace or project is listed. github's sweep
+reads the organization and token the source repository sweeper reads; the
+reaper workflow maps the other providers' variables from `cloud-cleanup`
+secrets of the same names as the `managed-cloud-platform` environment's; a provider
+whose secrets are absent is skipped and fails nothing. A sweep finds only
+what its credential's listing names, so a repository the credential cannot
+see is not deleted, and stays until a person deletes it.
+
 ### Evidence of a failed run
 
 `Diagnostics` keeps what a reviewer needs to see why a run failed, in the
