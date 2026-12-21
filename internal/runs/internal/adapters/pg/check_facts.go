@@ -17,7 +17,7 @@ import (
 // projection. JSON null, like SQL NULL, represents a plan not yet recorded;
 // an actual empty delta object remains a known plan with zero changes.
 const checkFactColumns = `id,stack_id,type,state,state_version,
-	COALESCE(commit->>'hash',''),COALESCE(commit->>'branch',''),COALESCE(commit->>'tag',''),
+	COALESCE(commit->>'hash',''),COALESCE(commit->>'branch',''),COALESCE(commit->>'tag',''),module_id,
 	COALESCE(local_workspace,'')<>'',drift_detection,NULLIF(delta,'null'::jsonb),created_at,updated_at`
 
 // CheckRun reads current state and delta together in one account-bound statement.
@@ -64,7 +64,7 @@ func scanCheckRun(row pgx.Row) (runsapi.CheckRun, error) {
 	var typ, state string
 	var delta []byte
 	if err := row.Scan(&out.ID, &out.Stack, &typ, &state, &out.Sequence,
-		&out.CommitSHA, &out.Branch, &out.Tag, &out.Local, &out.DriftDetection, &delta, &out.CreatedAt, &out.UpdatedAt); err != nil {
+		&out.CommitSHA, &out.Branch, &out.Tag, &out.Module, &out.Local, &out.DriftDetection, &delta, &out.CreatedAt, &out.UpdatedAt); err != nil {
 		return out, err //nolint:wrapcheck // the public read names the query
 	}
 	var err error

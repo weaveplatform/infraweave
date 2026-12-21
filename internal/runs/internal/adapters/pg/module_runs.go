@@ -1,0 +1,79 @@
+package pg
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/sql"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
+)
+
+// SetConfigElements seals elements, the environment a module's run was
+// created with, to its row.
+func (s *Store) SetConfigElements(ctx context.Context, run lifecycle.Run, elements []runsapi.ConfigElement) error {
+	// Strings, booleans and byte slices alone, so never an error.
+	doc, _ := json.Marshal(elements)
+	sealed, err := s.seal.SealColumn(ctx, configElements, []string{run.Account.UUID(), run.ID.UUID()}, doc)
+	if err != nil {
+		return fmt.Errorf("runs: seal run %s's configuration elements: %w", run.ID, err)
+	}
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE runs SET config_elements_sealed = $3
+		WHERE account_id = $1 AND id = $2`, run.Account, run.ID, sealed); err != nil {
+		return fmt.Errorf("runs: write run %s's configuration elements: %w", run.ID, sql.Unavailable(err))
+	}
+	return nil
+}
+
+// ConfigElements opens the environment a module's run was created with,
+// none for a run without.
+func (s *Store) ConfigElements(ctx context.Context, run lifecycle.Run) ([]runsapi.ConfigElement, error) {
+	var sealed []byte
+	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT config_elements_sealed FROM runs
+		WHERE account_id = $1 AND id = $2`, run.Account, run.ID).Scan(&sealed)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil, fmt.Errorf("%w: %s", lifecycle.ErrNotFound, run.ID)
+	case err != nil:
+		return nil, fmt.Errorf("runs: read run %s's configuration elements: %w", run.ID, sql.Unavailable(err))
+	case sealed == nil:
+		return nil, nil
+	}
+	v, err := s.seal.OpenColumn(ctx, configElements, []string{run.Account.UUID(), run.ID.UUID()}, sealed)
+	if err != nil {
+		return nil, fmt.Errorf("runs: open run %s's configuration elements: %w", run.ID, err)
+	}
+	var out []runsapi.ConfigElement
+	if err := json.Unmarshal(v.Reveal(), &out); err != nil {
+		return nil, fmt.Errorf("runs: decode run %s's configuration elements: %w", run.ID, err)
+	}
+	return out, nil
+}
+
+// ModuleUnended reads acct's module's runs that have not ended, oldest
+// first, with their types and states, in the context's transaction.
+func (s *Store) ModuleUnended(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]runsapi.UnendedRun, error) {
+	// A failed Query returns rows that carry its error to CollectRows.
+	rows, _ := tx.Q(ctx, s.db).Query(ctx, `SELECT id, type, state FROM runs
+		WHERE account_id = $1 AND module_id = $2 AND state <> ALL($3)
+		ORDER BY id`, acct, module, terminalStates())
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (runsapi.UnendedRun, error) {
+		var (
+			r          runsapi.UnendedRun
+			typ, state string
+		)
+		err := row.Scan(&r.ID, &typ, &state)
+		r.Type, r.State = kernel.RunType(typ), kernel.RunState(state)
+		return r, err //nolint:wrapcheck // CollectRows' caller names the read
+	})
+	if err != nil {
+		return nil, fmt.Errorf("runs: read the unended runs of module %s: %w", module, sql.Unavailable(err))
+	}
+	return out, nil
+}

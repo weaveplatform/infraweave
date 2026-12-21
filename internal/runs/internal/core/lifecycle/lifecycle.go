@@ -164,9 +164,14 @@ type Run struct {
 	// Organization is the immutable account owner resolved during creation.
 	// Public admission counts its in-flight runs without querying another
 	// domain's persistence.
-	Organization   *kernel.OrganizationID
-	ID             kernel.ULID
-	Stack          kernel.ULID
+	Organization *kernel.OrganizationID
+	ID           kernel.ULID
+	// Stack is the stack the run belongs to, zero for a module's run,
+	// whose Module is then set.
+	Stack kernel.ULID
+	// Module is the module the run belongs to as its creation carried it,
+	// nil for a stack's run.
+	Module         *runsapi.Module
 	Type           kernel.RunType
 	State          kernel.RunState
 	Version        int64
@@ -283,6 +288,9 @@ type Store interface {
 	OnCommit(ctx context.Context, acct kernel.AccountID, stack kernel.ULID, typ kernel.RunType, hash string) (Run, bool, error)
 	// SetOverrides seals ovs, run's environment overrides, to its row.
 	SetOverrides(ctx context.Context, run Run, ovs []Override) error
+	// SetConfigElements seals elements, the environment a module's run
+	// was created with, to its row.
+	SetConfigElements(ctx context.Context, run Run, elements []runsapi.ConfigElement) error
 	// Track makes run the tracked run of its stack.
 	Track(ctx context.Context, run Run) error
 	// Unlock deletes the stack run lock run holds, and reports whether it
@@ -522,6 +530,11 @@ type NewRun struct {
 	// BeforeCreate admits a genuinely new run in this transaction. It is
 	// skipped for every refusal and reused run, before any insert or event.
 	BeforeCreate func(context.Context) error
+	// Module is the module a TESTING or TASK run belongs to, nil for a
+	// stack's run; such a run is always created afresh, and its
+	// ConfigElements are the environment it is handed over with.
+	Module         *runsapi.Module
+	ConfigElements []runsapi.ConfigElement
 }
 
 // Override is a run-local environment value from a proposal or a trigger's
@@ -559,15 +572,16 @@ func (l *Lifecycle) Create(ctx context.Context, n NewRun) (Run, bool, error) {
 	if (n.Type == kernel.RunTypeTask) != (n.Task != nil) {
 		return Run{}, false, fmt.Errorf("%w: a %s run", ErrTask, n.Type)
 	}
-	st, err := l.d.Stacks.LockForRun(ctx, n.Account, n.Stack)
+	pool, err := l.owner(ctx, n)
 	if err != nil {
-		return Run{}, false, err //nolint:wrapcheck // the stacks domain names the read
-	}
-	if err := checkCreation(st, n); err != nil {
 		return Run{}, false, err
 	}
 	// Overrides and tasks always create a run. Other operations explicitly
 	// choose fresh creation; retries keep their normal active-run reuse.
+	// A module's runs are each a test case or a task of their own.
+	if n.Module != nil {
+		n.AlwaysCreate, n.OncePerCommit = true, false
+	}
 	if n.OncePerCommit {
 		existing, found, err := l.d.Store.OnCommit(ctx, n.Account, n.Stack, n.Type, n.Commit.Hash)
 		if err != nil || found {
@@ -603,12 +617,12 @@ func (l *Lifecycle) Create(ctx context.Context, n NewRun) (Run, bool, error) {
 	}
 	run := Run{
 		Organization: organization,
-		Account:      n.Account, ID: kernel.NewULID(), Stack: n.Stack, Type: n.Type,
+		Account:      n.Account, ID: kernel.NewULID(), Stack: n.Stack, Module: n.Module, Type: n.Type,
 		State: kernel.RunStateQueued, Version: 1, StateChangedAt: now, Commit: n.Commit,
 		TriggeredBy: n.Actor.Login, Priority: priority, DriftDetection: n.DriftDetection,
 		RuntimeConfig: n.RuntimeConfig, ResolvedConfig: n.Resolved,
 		ForceApply: n.ForceApply, LocalWorkspace: n.LocalWorkspace,
-		WorkerPool: st.WorkerPool, Task: n.Task, Workflow: n.Workflow, CreatedAt: now, UpdatedAt: now,
+		WorkerPool: pool, Task: n.Task, Workflow: n.Workflow, CreatedAt: now, UpdatedAt: now,
 	}
 	step := Step{
 		Sequence: 1, State: kernel.RunStateQueued, At: now,
@@ -632,6 +646,30 @@ func (l *Lifecycle) Create(ctx context.Context, n NewRun) (Run, bool, error) {
 	return run, true, nil
 }
 
+// owner reads and checks the owner n's run is created for, and answers
+// the pool the run waits in: a stack's, whose row it locks first, or the
+// module's as n carries it, which no stack's row orders.
+func (l *Lifecycle) owner(ctx context.Context, n NewRun) (*kernel.ULID, error) {
+	if n.Module != nil {
+		if !n.Stack.IsZero() || n.Module.ID.IsZero() {
+			return nil, fmt.Errorf("%w: a run belongs to a stack or to a module", ErrRefused)
+		}
+		if n.Module.WorkerPool == nil {
+			return nil, nil
+		}
+		pool := *n.Module.WorkerPool
+		return &pool, nil
+	}
+	st, err := l.d.Stacks.LockForRun(ctx, n.Account, n.Stack)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the stacks domain names the read
+	}
+	if err := checkCreation(st, n); err != nil {
+		return nil, err
+	}
+	return st.WorkerPool, nil
+}
+
 // seed records what n gives the inserted run before its QUEUED
 // consequences: its policy receipts, its external dependencies and its
 // sealed overrides.
@@ -648,6 +686,11 @@ func (l *Lifecycle) seed(ctx context.Context, run Run, n NewRun) error {
 		// Sorted, so two creations sharing IDs lock them in one order.
 		ids := slices.Sorted(slices.Values(n.ExternalDependencies))
 		if err := l.d.Store.AttachExternal(ctx, run, slices.Compact(ids)); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+	}
+	if len(n.ConfigElements) > 0 {
+		if err := l.d.Store.SetConfigElements(ctx, run, n.ConfigElements); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
 	}
@@ -682,7 +725,7 @@ func (l *Lifecycle) consequences(ctx context.Context, run Run, step Step, timer 
 			return err //nolint:wrapcheck // the store names the write
 		}
 	}
-	if tracks || released {
+	if (tracks || released) && run.Module == nil {
 		if err := l.Project(ctx, run.Account, run.Stack); err != nil {
 			return err
 		}
@@ -690,7 +733,10 @@ func (l *Lifecycle) consequences(ctx context.Context, run Run, step Step, timer 
 	if err := l.updated(ctx, run, step, timer); err != nil {
 		return err
 	}
-	if run.State.Terminal() && (run.Type == kernel.RunTypeTracked || run.Type == kernel.RunTypeTask) {
+	// The trigger policy job evaluates the policies of the run's stack,
+	// which a module's run has none of.
+	if run.State.Terminal() && run.Module == nil &&
+		(run.Type == kernel.RunTypeTracked || run.Type == kernel.RunTypeTask) {
 		_, err := l.d.Jobs.EnqueueTx(ctx, PolicyTriggerKind,
 			PolicyTrigger{Run: run.ID, Stack: run.Stack, StateVersion: run.Version},
 			queue.Account(run.Account.ULID), queue.UniqueKey(fmt.Sprintf("run:%s:%d", run.ID, run.Version)))
@@ -703,7 +749,7 @@ func (l *Lifecycle) consequences(ctx context.Context, run Run, step Step, timer 
 			return err //nolint:wrapcheck // the store names the notification
 		}
 	}
-	if step.Sequence == 1 || run.State.Terminal() || run.State == kernel.RunStateUnconfirmed {
+	if run.Module == nil && (step.Sequence == 1 || run.State.Terminal() || run.State == kernel.RunStateUnconfirmed) {
 		if err := l.schedule(ctx, run.Account, run.Stack); err != nil {
 			return err
 		}
@@ -766,9 +812,9 @@ func (l *Lifecycle) updated(ctx context.Context, run Run, step Step, timer runsa
 	for _, r := range snapshot.Receipts {
 		receipts = append(receipts, runsapi.PolicyReceiptSummary{Type: string(r.Type), Name: r.PolicyName, Outcome: string(r.Outcome), Flags: r.Flags})
 	}
-	st, err := l.d.Stacks.Get(ctx, run.Account, run.Stack)
+	owner, space, err := l.updatedOwner(ctx, run)
 	if err != nil {
-		return err //nolint:wrapcheck // the stacks domain names the read
+		return err
 	}
 	var planDecision *runsapi.PlanPolicyDecision
 	if l.d.Plans != nil {
@@ -796,7 +842,7 @@ func (l *Lifecycle) updated(ctx context.Context, run Run, step Step, timer runsa
 			DriftDetection: run.DriftDetection, TriggeredBy: optional(run.TriggeredBy),
 			Flags: snapshot.Flags,
 		},
-		Stack: runsapi.UpdatedStack{ID: st.Slug, ULID: st.ID, Name: st.Name},
+		Stack: owner, IsModule: run.Module != nil,
 	})
 	if err != nil {
 		return fmt.Errorf("runs: encode the run_updated of run %s: %w", run.ID, err)
@@ -805,13 +851,27 @@ func (l *Lifecycle) updated(ctx context.Context, run Run, step Step, timer runsa
 		Account:       run.Account.ULID,
 		Kind:          runsapi.UpdatedKind,
 		SchemaVersion: runsapi.UpdatedVersion,
-		Space:         st.Space.String(),
+		Space:         space.String(),
 		Subject:       outbox.Subject{Kind: "run", ID: run.ID.String()},
 		Sequence:      run.Version,
 		OccurredAt:    step.At,
 		Document:      doc,
 	})
 	return err //nolint:wrapcheck // the outbox names the append
+}
+
+// updatedOwner is the owner run's run_updated event names in its stack
+// slot, and the space the event is on: its stack's, or the module it
+// belongs to as its creation carried it.
+func (l *Lifecycle) updatedOwner(ctx context.Context, run Run) (runsapi.UpdatedStack, kernel.ULID, error) {
+	if m := run.Module; m != nil {
+		return runsapi.UpdatedStack{ID: m.Slug, ULID: m.ID, Name: m.Name}, m.Space, nil
+	}
+	st, err := l.d.Stacks.Get(ctx, run.Account, run.Stack)
+	if err != nil {
+		return runsapi.UpdatedStack{}, kernel.ULID{}, err //nolint:wrapcheck // the stacks domain names the read
+	}
+	return runsapi.UpdatedStack{ID: st.Slug, ULID: st.ID, Name: st.Name}, st.Space, nil
 }
 
 // now is the clock at PostgreSQL's precision, so a run read back equals

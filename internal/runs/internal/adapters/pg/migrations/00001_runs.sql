@@ -9,9 +9,16 @@
 
 -- stack_id has no foreign key because stacks belong to the stacks domain:
 -- a run holds its stack while it is written, and deleting the stack
--- deletes its runs through the domain's StackGuard. state_version counts
--- the run's transitions, and a transition that read another fails, so two
--- never both move a run; commit is the commit the run works on, as the
+-- deletes its runs through the domain's StackGuard. A run belongs to a
+-- stack or to a module, so exactly one of stack_id and module_id is set:
+-- module_id has no foreign key either, as modules belong to the registry,
+-- which deletes a module's runs through ModuleRuns; module is the module
+-- as the request that created the run carried it, since the runs domain
+-- cannot read the registry, and config_elements_sealed the environment
+-- variables and mounted files it gave the run, sealed by the keyring as
+-- they may hold secrets. A module's runs are TESTING runs and TASK runs.
+-- state_version counts the run's transitions, and a transition that read
+-- another fails, so two never both move a run; commit is the commit the run works on, as the
 -- API's Commit, with the branch the run was created for; triggered_by is
 -- the login or the trigger that created it; priority is low, normal or
 -- high; runtime_config is the trigger's typed runtime configuration, with
@@ -73,7 +80,10 @@
 CREATE TABLE runs (
     account_id       uuid        NOT NULL,
     id               uuid        NOT NULL,
-    stack_id         uuid        NOT NULL,
+    stack_id         uuid,
+    module_id        uuid,
+    module           jsonb,
+    config_elements_sealed bytea,
     type             text        NOT NULL,
     state            text        NOT NULL,
     state_version    bigint      NOT NULL DEFAULT 1,
@@ -120,7 +130,10 @@ CREATE TABLE runs (
     CHECK ((type = 'TASK') = (command IS NOT NULL)),
     CHECK (replan_targets IS NULL
         OR type = 'TRACKED' AND cardinality(replan_targets) BETWEEN 1 AND 100),
-    CHECK (kill_requested_at IS NULL OR stop_requested_at IS NOT NULL)
+    CHECK (kill_requested_at IS NULL OR stop_requested_at IS NOT NULL),
+    CHECK ((stack_id IS NULL) <> (module_id IS NULL)),
+    CHECK ((module_id IS NULL) = (module IS NULL)),
+    CHECK (module_id IS NULL OR type IN ('TESTING', 'TASK'))
 );
 
 -- A stack's run lists read its runs of some types newest first, and its
@@ -133,6 +146,8 @@ CREATE INDEX runs_stack ON runs (account_id, stack_id, type, id DESC);
 CREATE INDEX runs_commit ON runs (account_id, stack_id, (commit->>'hash'), type);
 CREATE INDEX runs_stack_created ON runs (account_id, stack_id, created_at, id);
 CREATE INDEX runs_state ON runs (account_id, state);
+-- A module's runs are read and deleted by the module.
+CREATE INDEX runs_module ON runs (account_id, module_id, id DESC) WHERE module_id IS NOT NULL;
 
 -- A run token names its run by ID alone, with no account, so an ID names
 -- one run in the installation and the worker API finds the run by it.

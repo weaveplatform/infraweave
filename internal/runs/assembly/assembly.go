@@ -554,6 +554,10 @@ func (d *Domain) StackRuns() runsapi.StackRuns { return d.runs }
 // versions of a run under way.
 func (d *Domain) RunEnds() runsapi.RunEnds { return d.runs }
 
+// ModuleRuns lists and deletes a module's runs, the forward edge
+// internal/app hands the registry, which owns modules.
+func (d *Domain) ModuleRuns() runsapi.ModuleRuns { return core.NewModuleRuns(d.store) }
+
 // RunsAPI is the domain's partial of the API's strict server, which
 // internal/app embeds under this alias.
 type RunsAPI = http.Server

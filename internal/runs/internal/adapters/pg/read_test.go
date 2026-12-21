@@ -50,6 +50,7 @@ func (f *fakeAccess) Tree(context.Context, kernel.AccountID) ([]accessapi.SpaceN
 func (f *fakeStacks) InSpaces(_ context.Context, _ kernel.AccountID, spaces []kernel.ULID) ([]stacksapi.Stack, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls = append(f.calls, "InSpaces")
 	if err := f.err["InSpaces"]; err != nil {
 		return nil, err
 	}

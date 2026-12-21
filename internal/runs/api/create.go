@@ -46,7 +46,9 @@ type Commit struct {
 	Branch      string    `json:"branch,omitempty"`
 }
 
-// CreateRequest creates a tracked, proposed or task run on a resolved commit.
+// CreateRequest creates a tracked, proposed or task run of a stack, or a
+// testing or task run of a module, on a resolved commit. Exactly one of
+// Stack and Module names the run's owner.
 // Commit.Branch remains the caller's source branch. TriggeredBy identifies the
 // trigger, for example vcs/commit or the user who pressed a provider action.
 // BeforeCreate is an optional transactional admission check: it runs only after
@@ -87,6 +89,53 @@ type CreateRequest struct {
 	// takes it: Create fails it in the creating transaction, with a note
 	// saying why.
 	DriftDetection bool
+	// Module is the module a TESTING or TASK run belongs to, with the
+	// settings its handover reads, since the runs domain cannot read the
+	// registry; nil for a stack's run. Such a run takes Mode None.
+	Module *Module
+	// ConfigElements are a module's run's environment variables and
+	// mounted files, resolved by the caller, which the run keeps sealed;
+	// none for a stack's run, whose handover reads its stack's.
+	ConfigElements []ConfigElement
+}
+
+// Module is a module as its run carries it: ID its ULID and Slug its ID
+// as the API shows it, Space the space it belongs to and WorkerPool its
+// private pool, nil for the public pool. TrackedCommit is the commit the
+// module tracks when the run is created, zero when the caller knows none.
+// ProjectRoot is the module's directory in its repository, and
+// SparsePaths the paths a sparse checkout fetches.
+type Module struct {
+	ID                kernel.ULID  `json:"id"`
+	Slug              string       `json:"slug"`
+	Name              string       `json:"name"`
+	TerraformProvider string       `json:"terraformProvider"`
+	Space             kernel.ULID  `json:"space"`
+	Labels            []string     `json:"labels"`
+	Administrative    bool         `json:"administrative"`
+	WorkerPool        *kernel.ULID `json:"workerPool,omitempty"`
+	Namespace         string       `json:"namespace,omitempty"`
+	Repository        string       `json:"repository"`
+	Branch            string       `json:"branch"`
+	TrackedCommit     Commit       `json:"trackedCommit"`
+	ProjectRoot       string       `json:"projectRoot,omitempty"`
+	SparsePaths       []string     `json:"sparsePaths,omitempty"`
+	WorkflowTool      string       `json:"workflowTool,omitempty"`
+	RunnerImage       string       `json:"runnerImage,omitempty"`
+}
+
+// ConfigElement is an environment variable, or a file mounted at Name
+// when FileMount is set, that a module's run receives. Value is secret
+// material when WriteOnly is set; FileMode is a mounted file's octal mode,
+// nil for the default, and Checksum the value's digest as the
+// configuration domain answers it.
+type ConfigElement struct {
+	Name      string  `json:"name"`
+	FileMount bool    `json:"fileMount"`
+	WriteOnly bool    `json:"writeOnly"`
+	FileMode  *string `json:"fileMode,omitempty"`
+	Checksum  string  `json:"checksum"`
+	Value     []byte  `json:"value"`
 }
 
 // CreatedRun identifies the new or existing run. Created is false only for a

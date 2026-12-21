@@ -24,6 +24,7 @@ type tracked struct {
 func (f *fakeStacks) SetTracked(_ context.Context, _ kernel.AccountID, id kernel.ULID, head, commit *stacksapi.Commit, setBy string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls = append(f.calls, "SetTracked "+id.String())
 	if err := f.err["SetTracked"]; err != nil {
 		return err
 	}

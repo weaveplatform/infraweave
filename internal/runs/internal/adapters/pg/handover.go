@@ -36,9 +36,20 @@ var overrides = crypt.Column{
 	Table: "runs", Name: "env_overrides_sealed", Key: []string{"account_id", "id"},
 }
 
+// configElements are the environment variables and mounted files a
+// module's run was created with, sealed to its row, since they may hold
+// secrets.
+//
+// ref: decision 0013 § "Sealed columns"
+var configElements = crypt.Column{
+	Table: "runs", Name: "config_elements_sealed", Key: []string{"account_id", "id"},
+}
+
 // SealedColumns are the runs stream's sealed columns, which internal/app
 // joins with the other streams' for Reseal.
-func SealedColumns() []crypt.Column { return []crypt.Column{artifactKey, overrides, outputValue} }
+func SealedColumns() []crypt.Column {
+	return []crypt.Column{artifactKey, overrides, configElements, outputValue}
+}
 
 // artifactKeySize is the artifact key's length: an AES-256 key.
 const artifactKeySize = 32

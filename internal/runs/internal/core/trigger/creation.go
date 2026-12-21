@@ -31,8 +31,7 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 	if !tx.In(ctx) {
 		return runsapi.CreatedRun{}, runsapi.ErrNoTransaction
 	}
-	if in.Account.IsZero() || in.Stack.IsZero() || in.Commit.Hash == "" || in.TriggeredBy == "" ||
-		(in.Type != kernel.RunTypeTracked && in.Type != kernel.RunTypeProposed && in.Type != kernel.RunTypeTask) ||
+	if in.Account.IsZero() || in.Commit.Hash == "" || in.TriggeredBy == "" || !creationOwner(in) ||
 		(in.Mode != runsapi.None && in.Mode != runsapi.OncePerCommit) {
 		return runsapi.CreatedRun{}, runsapi.ErrCreationInput
 	}
@@ -50,11 +49,11 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 	if s.d.Spaces == nil {
 		return runsapi.CreatedRun{}, fmt.Errorf("%w: run creation has no owner holder", kernel.ErrUnavailable)
 	}
-	settings, err := s.d.Stacks.Settings(ctx, in.Account, in.Stack)
+	space, err := s.creationSpace(ctx, in)
 	if err != nil {
-		return runsapi.CreatedRun{}, err //nolint:wrapcheck // the stacks domain names the read
+		return runsapi.CreatedRun{}, err
 	}
-	if err := s.d.Spaces.Hold(ctx, in.Account, settings.Space); err != nil {
+	if err := s.d.Spaces.Hold(ctx, in.Account, space); err != nil {
 		return runsapi.CreatedRun{}, err //nolint:wrapcheck // the access domain names the owner refusal
 	}
 	var overrides []lifecycle.Override
@@ -69,6 +68,7 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 		ExternalDependencies: in.ExternalDependencies,
 		AlwaysCreate:         in.Mode == runsapi.None, OncePerCommit: in.Mode == runsapi.OncePerCommit,
 		BeforeCreate: in.BeforeCreate,
+		Module:       in.Module, ConfigElements: in.ConfigElements,
 	})
 	if errors.Is(err, lifecycle.ErrDisabled) || errors.Is(err, lifecycle.ErrDeleting) || errors.Is(err, lifecycle.ErrLocked) {
 		return runsapi.CreatedRun{}, fmt.Errorf("%w: %w", runsapi.ErrCreationRefused, err)
@@ -82,6 +82,36 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 		}
 	}
 	return runsapi.CreatedRun{ID: run.ID, Created: created}, nil
+}
+
+// creationOwner reports whether in names exactly one owner its type
+// fits: a stack's tracked, proposed or task run, or a module's testing
+// or task run, which always creates a fresh run and alone carries
+// configuration elements. A module's runs are its test cases and its
+// tasks.
+//
+// ref: decision 0008 § "The state machine is the authority"
+// ref: report 15 § 5.1
+func creationOwner(in runsapi.CreateRequest) bool {
+	if m := in.Module; m != nil {
+		return in.Stack.IsZero() && !m.ID.IsZero() && !m.Space.IsZero() && m.Slug != "" &&
+			(in.Type == kernel.RunTypeTesting || in.Type == kernel.RunTypeTask) && in.Mode == runsapi.None
+	}
+	return !in.Stack.IsZero() && len(in.ConfigElements) == 0 &&
+		(in.Type == kernel.RunTypeTracked || in.Type == kernel.RunTypeProposed || in.Type == kernel.RunTypeTask)
+}
+
+// creationSpace is the space in's run is created in, which creation
+// holds: its module's as in carries it, or its stack's.
+func (s *Service) creationSpace(ctx context.Context, in runsapi.CreateRequest) (kernel.ULID, error) {
+	if in.Module != nil {
+		return in.Module.Space, nil
+	}
+	settings, err := s.d.Stacks.Settings(ctx, in.Account, in.Stack)
+	if err != nil {
+		return kernel.ULID{}, err //nolint:wrapcheck // the stacks domain names the read
+	}
+	return settings.Space, nil
 }
 
 // DriftDisabledNote is the note of a drift detection run failed as it is

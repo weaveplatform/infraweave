@@ -125,6 +125,15 @@ type StackRuns interface {
 	Unended(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) ([]UnendedRun, error)
 }
 
+// ModuleRuns reads a module's runs for the domain that owns modules, a
+// forward edge internal/app hands the registry.
+type ModuleRuns interface {
+	// Unended lists acct's module's runs that have not ended, oldest
+	// first, with their types and states, in the transaction ctx carries;
+	// none for a module acct lacks.
+	Unended(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]UnendedRun, error)
+}
+
 // RunEnds tells which runs have not ended, for a domain that keeps what a
 // run wrote until the run ends, such as state retention, which never
 // deletes a version a run under way wrote; a forward edge internal/app
@@ -174,6 +183,9 @@ type Updated struct {
 	Stack              UpdatedStack           `json:"stack"`
 	PolicyReceipts     []PolicyReceiptSummary `json:"policy_receipts"`
 	PlanPolicyDecision *PlanPolicyDecision    `json:"plan_policy_decision"`
+	// IsModule is true when Stack names the module a run belongs to
+	// rather than a stack, and is absent for a stack's run.
+	IsModule bool `json:"is_module,omitempty"`
 }
 
 // PlanPolicyDecision contains committed public plan messages for the current
@@ -236,8 +248,9 @@ type UpdatedCommit struct {
 	CreatedAt int64  `json:"created_at"`
 }
 
-// UpdatedStack is the run's stack: ID is its slug, as the policy input
-// keeps it.
+// UpdatedStack is the run's stack, or the module a module-owned run
+// belongs to: ID is its slug, as the policy input keeps it. A consumer
+// that reads a stack by it tests Updated.IsModule first.
 type UpdatedStack struct {
 	ID   string      `json:"id"`
 	ULID kernel.ULID `json:"ulid"`
@@ -254,6 +267,7 @@ var UpdatedSchema = []byte(`{
 		"state": {"type": "string", "minLength": 1},
 		"username": {"type": ["string", "null"]},
 		"note": {"type": ["string", "null"]},
+		"is_module": {"type": "boolean"},
 		"timer": {"enum": ["pickup_proposed", "pickup_blocking", "unconfirmed", "confirmed",
 			"max_age"]},
         "plan_policy_decision": {
