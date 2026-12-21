@@ -188,7 +188,12 @@ type Check struct {
 	Check     string `json:"check"`
 	Outcome   string `json:"outcome"`
 	Remaining int    `json:"remaining,omitempty"`
-	Error     string `json:"error,omitempty"`
+	// Unjournalled names what an owner search lists that no inventory
+	// entry names, each as its kind and ID, separated by ", ": the
+	// inventory's outcomes cannot show it. A string keeps Check
+	// comparable.
+	Unjournalled string `json:"unjournalled,omitempty"`
+	Error        string `json:"error,omitempty"`
 }
 
 // InventoryOutcome is one journalled inventory entry as a readback found
