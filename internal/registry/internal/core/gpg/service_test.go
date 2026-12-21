@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
@@ -82,7 +84,7 @@ func service(t *testing.T) (*gpg.Service, *keys, kernel.Principal) {
 	t.Helper()
 	store := &keys{rows: map[string]port.GPGKey{}}
 	clock := time.Unix(1797875740, 0)
-	s := gpg.New(store, nil, func() time.Time { return clock })
+	s := gpg.New(store, db{}, func() time.Time { return clock })
 	return s, store, kernel.Principal{AccountID: kernel.NewAccountID(), Login: "admin"}
 }
 
@@ -142,5 +144,59 @@ func TestUnitGPGKeyServiceStoreFails(t *testing.T) {
 	}
 	if _, err := s.List(ctx, p.AccountID, port.KeyPosition{}, 10); !errors.Is(err, kernel.ErrUnavailable) {
 		t.Errorf("List = %v", err)
+	}
+	if _, err := s.Revoke(ctx, p, "541EC2D1D961DF30"); !errors.Is(err, kernel.ErrUnavailable) {
+		t.Errorf("Revoke = %v", err)
+	}
+	if gpg.New(store, db{}, nil) == nil {
+		t.Error("New with no clock answered nil")
+	}
+}
+
+// noTx is a transaction that commits and rolls back nothing, for a store
+// that keeps its rows in memory.
+type noTx struct{ pgx.Tx }
+
+func (noTx) Commit(context.Context) error   { return nil }
+func (noTx) Rollback(context.Context) error { return nil }
+
+type db struct{}
+
+func (db) BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error) { return noTx{}, nil }
+
+// TestUnitGPGKeyDescribeAndRevoke describes a key under its version,
+// clears the description with nil, revokes the key once by the caller's
+// login, describes it still, and refuses a stale version, a second
+// revoke and a key the account lacks.
+func TestUnitGPGKeyDescribeAndRevoke(t *testing.T) {
+	ctx := t.Context()
+	s, _, p := service(t)
+	if _, err := s.Create(ctx, p, gpg.CreateInput{Name: "release", Armor: fixture(t, "primary-signs.asc")}); err != nil {
+		t.Fatal(err)
+	}
+	k, err := s.Describe(ctx, p.AccountID, "541ec2d1d961df30", kernel.ExpectVersions(1), new("signs releases"))
+	if err != nil || *k.Description != "signs releases" || k.Version != 2 {
+		t.Fatalf("Describe = %+v, %v", k, err)
+	}
+	if _, err := s.Describe(ctx, p.AccountID, "541EC2D1D961DF30", kernel.ExpectVersions(1), nil); !errors.Is(err, kernel.ErrStale) {
+		t.Errorf("Describe at version 1 = %v, want kernel.ErrStale", err)
+	}
+	if k, err := s.Describe(ctx, p.AccountID, "541EC2D1D961DF30", kernel.Expect{}, nil); err != nil || k.Description != nil {
+		t.Errorf("Describe(nil) = %+v, %v, want no description", k, err)
+	}
+	k, err = s.Revoke(ctx, p, "541EC2D1D961DF30")
+	if err != nil || k.RevokedBy == nil || *k.RevokedBy != "admin" || k.RevokedAt == nil {
+		t.Fatalf("Revoke = %+v, %v", k, err)
+	}
+	_, err = s.Revoke(ctx, p, "541EC2D1D961DF30")
+	if r, ok := errors.AsType[*gpg.Revoked](err); !ok || r.Error() != "key already revoked by admin" {
+		t.Errorf("a second Revoke = %v, want key already revoked by admin", err)
+	}
+	if _, err := s.Describe(ctx, p.AccountID, "541EC2D1D961DF30", kernel.Expect{}, new("kept")); err != nil {
+		t.Errorf("Describe of a revoked key = %v", err)
+	}
+	_, err = s.Revoke(ctx, p, "0000000000000000")
+	if m, ok := errors.AsType[*gpg.Missing](err); !ok || m.Error() != `registry: no GPG key "0000000000000000"` {
+		t.Errorf("Revoke of an unknown key = %v, want a *gpg.Missing", err)
 	}
 }

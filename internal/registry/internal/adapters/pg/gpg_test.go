@@ -126,6 +126,52 @@ func TestAccGPGKeyStore(t *testing.T) {
 		t.Errorf("another account lists %q after the purge, want its key", got)
 	}
 	t.Run("resolve", resolves)
+	t.Run("write and page", writesKeys)
+}
+
+// writesKeys writes a key over its version and refuses a stale version
+// and a key the account lacks, and pages an account's keys newest first
+// from a position.
+func writesKeys(t *testing.T) {
+	s, _ := keyStore(t)
+	ctx := t.Context()
+	acct := kernel.NewAccountID()
+	base := time.Now().Truncate(time.Second)
+	for i, id := range []string{"00000000000000A1", "00000000000000A2", "00000000000000A3"} {
+		k := keyOf(acct, id, id)
+		k.CreatedAt = base.Add(time.Duration(i) * time.Second)
+		if err := s.CreateKey(ctx, k); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Key(ctx, acct, "00000000000000FF", port.NoLock); !errors.Is(err, port.ErrNotFound) {
+		t.Errorf("Key(unknown) = %v, want port.ErrNotFound", err)
+	}
+	k, err := s.Key(ctx, acct, "00000000000000A2", port.Update)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := "admin"
+	k.Description, k.RevokedBy, k.RevokedAt, k.Version = new("described"), &by, &base, 2
+	if err := s.WriteKey(ctx, k, 1); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Key(ctx, acct, "00000000000000A2", port.NoLock); err != nil || *got.Description != "described" ||
+		*got.RevokedBy != "admin" || got.Version != 2 {
+		t.Errorf("after the write = %+v, %v", got, err)
+	}
+	if err := s.WriteKey(ctx, k, 1); !errors.Is(err, kernel.ErrStale) {
+		t.Errorf("WriteKey over version 1 = %v, want kernel.ErrStale", err)
+	}
+
+	first, err := s.Keys(ctx, acct, port.KeyPosition{}, 2)
+	if err != nil || len(first) != 2 || first[0].KeyID != "00000000000000A3" || first[1].KeyID != "00000000000000A2" {
+		t.Fatalf("first page = %v, %v", first, err)
+	}
+	rest, err := s.Keys(ctx, acct, port.KeyPosition{CreatedAt: first[1].CreatedAt, ID: first[1].ID}, 2)
+	if err != nil || len(rest) != 1 || rest[0].KeyID != "00000000000000A1" {
+		t.Errorf("after the first page = %v, %v", rest, err)
+	}
 }
 
 // resolves finds a signing key by its ID in either case
