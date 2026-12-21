@@ -407,18 +407,45 @@ func (s *liveLabSteps) hold() error {
 	return nil
 }
 
+// searchRuns sends the account's run search with input through A and
+// answers its first answer that is not a 429. The search draws on the
+// expensive rate-limit budget, which a step's own polling of it spends,
+// so a 429 waits the server's Retry-After and searches again until ctx
+// ends; a missing, zero or unreadable Retry-After waits one second, the
+// budget's refill at its default rate.
+func (s *liveLabSteps) searchRuns(ctx context.Context, input map[string]any) (harness.Response, error) {
+	for {
+		r, err := s.w.Do(ctx, "A", "h", http.MethodPost, "/api/v1/runs/search", map[string]any{"input": input})
+		if err != nil || r.Status != http.StatusTooManyRequests {
+			return r, err
+		}
+		wait := time.Second
+		if n, err := strconv.Atoi(r.Header.Get("Retry-After")); err == nil && n > 0 {
+			wait = time.Duration(n) * time.Second
+		}
+		t := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return harness.Response{}, fmt.Errorf("%w: the live stack's runs are unreadable: status %d until %w",
+				harness.ErrStep, http.StatusTooManyRequests, ctx.Err())
+		case <-t.C:
+		}
+	}
+}
+
 // stackRuns are how many runs of the live stack the account's run search
 // finds of kind on commit, and the ID of the newest.
 func (s *liveLabSteps) stackRuns(ctx context.Context, kind, commit string) (int, string, error) {
 	predicate := func(field, constraint, value string) map[string]any {
 		return map[string]any{"field": field, "constraint": map[string]any{constraint: []string{value}}}
 	}
-	r, err := s.w.Do(ctx, "A", "h", http.MethodPost, "/api/v1/runs/search", map[string]any{"input": map[string]any{
+	r, err := s.searchRuns(ctx, map[string]any{
 		"first": 2,
 		"predicates": []any{
 			predicate("stack", "stringEquals", s.slug), predicate("type", "enumEquals", kind), predicate("commit", "stringEquals", commit),
 		},
-	}})
+	})
 	if err != nil {
 		return 0, "", err
 	}
@@ -661,10 +688,10 @@ func (s *liveLabSteps) stackID(ctx context.Context) (string, error) {
 // runCount is how many runs of the live stack the account's run search
 // finds.
 func (s *liveLabSteps) runCount(ctx context.Context) (int, error) {
-	r, err := s.w.Do(ctx, "A", "h", http.MethodPost, "/api/v1/runs/search", map[string]any{"input": map[string]any{
+	r, err := s.searchRuns(ctx, map[string]any{
 		"first":      1,
 		"predicates": []any{map[string]any{"field": "stack", "constraint": map[string]any{"stringEquals": []string{s.slug}}}},
-	}})
+	})
 	if err != nil {
 		return 0, err
 	}
