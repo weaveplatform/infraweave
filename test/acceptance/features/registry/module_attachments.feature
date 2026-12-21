@@ -148,3 +148,27 @@ Feature: Module attachments
       | REGION | {"value":"eu-west-1","writeOnly":false} | shared |
       | TOKEN | {"value":null,"writeOnly":true,"checksum":"1ec1c26b50d5d3c58d9583181af8076655fe00756bf7285940ba3670f99fcba0"} | stack |
     And the module "terraform-aws-vpc" read through B with token "h" eventually attaches the contexts "shared"
+
+  @op:contextCreateV2 @op:moduleUpdateV2 @case:success
+  Scenario: A context attaches itself to the modules that carry the label it names
+    Given a Git repository "terraform-aws-edge" with the files:
+      | main.tf | terraform {} |
+    And token "h" creates a module from the Git repository "terraform-aws-edge" in the space "legacy" through A
+    And token "h" sends "PUT /api/v1/modules/terraform-aws-edge" with '{"repository":"terraform-aws-edge","branch":"main","space":"legacy","labels":["net"]}' through B
+    And it answers 200
+    And token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","space":"{team}","labels":["net"]}' through A
+    And it answers 200
+    When token "h" sends "POST /api/v1/contexts" with '{"name":"Net","space":"{team}","labels":["autoattach:net"]}' through B
+    Then it answers 201
+    And the module "terraform-aws-vpc" read through A with token "h" eventually attaches the contexts "auto:net"
+    And the module "terraform-aws-edge" read through B with token "h" eventually attaches the contexts ""
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","space":"{team}"}' through B
+    Then it answers 200
+    And the module "terraform-aws-vpc" read through A with token "h" eventually attaches the contexts ""
+    When token "h" sends "POST /api/v1/contexts" with '{"name":"Everything","space":"{top}","labels":["autoattach:*"]}' through A
+    Then it answers 201
+    And the module "terraform-aws-vpc" read through B with token "h" eventually attaches the contexts "auto:everything"
+    And the module "terraform-aws-edge" read through A with token "h" eventually attaches the contexts ""
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","space":"{team}","labels":["net"]}' through A
+    Then it answers 200
+    And the module "terraform-aws-vpc" read through B with token "h" eventually attaches the contexts "auto:everything, auto:net"

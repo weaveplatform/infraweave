@@ -117,6 +117,8 @@ type Store interface {
 	Suggest(ctx context.Context, acct kernel.AccountID, in search.SuggestionsInput, scope Scope) (search.Suggestions, error)
 	// ByID reads acct's module id; ErrNotFound when acct lacks it.
 	ByID(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (Module, error)
+	// InSpaces lists acct's modules in spaces, by ID.
+	InSpaces(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]Module, error)
 
 	// AttachContext writes a, or the priority and kind of the attachment
 	// its context already has to its module.

@@ -61,6 +61,8 @@ type ModuleAttachments interface {
 	ContextAttachments(ctx context.Context, acct kernel.AccountID, context kernel.ULID) ([]ModuleContextAttachment, error)
 	// ModuleContexts lists the context attachments of acct's module.
 	ModuleContexts(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]ModuleContextAttachment, error)
+	// Labelled lists acct's modules in spaces, with their labels, by ID.
+	Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]ModuleTarget, error)
 
 	// SetElement writes e as acct's module's element e.Name, sealing its
 	// value; a nil Value keeps the value of the element it replaces.
@@ -74,6 +76,16 @@ type ModuleAttachments interface {
 	// Elements reads acct's module's elements with their values opened,
 	// by name.
 	Elements(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]Element, error)
+}
+
+// ModuleChanges hears of a module's change of labels or space, and of its
+// delete, which the configuration domain implements and the registry calls
+// in the module write's transaction, so the module's automatic
+// attachments match it when the write commits.
+type ModuleChanges interface {
+	// ModuleChanged brings the automatic attachments of acct's module in
+	// line with its labels and space; a deleted module has none left.
+	ModuleChanged(ctx context.Context, acct kernel.AccountID, module kernel.ULID) error
 }
 
 // AttachedContext is a context attached to a module as the module's view

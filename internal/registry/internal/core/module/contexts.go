@@ -71,6 +71,19 @@ func (c ContextAttachments) ModuleContexts(ctx context.Context, acct kernel.Acco
 	return c.s.store.ModuleContexts(ctx, acct, module) //nolint:wrapcheck // the store names the read
 }
 
+// Labelled lists acct's modules in spaces, with their labels, by ID.
+func (c ContextAttachments) Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]configapi.ModuleTarget, error) {
+	ms, err := c.s.store.InSpaces(ctx, acct, spaces)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	out := make([]configapi.ModuleTarget, len(ms))
+	for i, m := range ms {
+		out[i] = target(m)
+	}
+	return out, nil
+}
+
 // SetElement writes e as acct's module's element.
 func (c ContextAttachments) SetElement(ctx context.Context, acct kernel.AccountID, module kernel.ULID, e configapi.Element) error {
 	return c.s.store.SetElement(ctx, acct, module, e) //nolint:wrapcheck // the store names the write

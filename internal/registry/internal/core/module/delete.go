@@ -28,7 +28,10 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 			return &kernel.Invalid{Detail: "The module is protected from deletion; " +
 				"turn protectFromDeletion off first."}
 		}
-		return s.store.Delete(ctx, m.Account, m.ID) //nolint:wrapcheck // the store names the write
+		if err := s.store.Delete(ctx, m.Account, m.ID); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		return s.changed(ctx, m.Account, m.ID)
 	})
 	return m, err //nolint:wrapcheck // each step in the transaction names itself
 }

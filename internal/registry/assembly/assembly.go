@@ -33,20 +33,22 @@ func SealedColumns() []crypt.Column { return pg.SealedColumns() }
 // authorizer and its accounts, which name a module's owner, the workers
 // domain's pools, which a module names and holds, and their metadata,
 // which a space move weighs, the configuration domain's contexts and
-// environment, which a module's view shows, and the installation's public
-// URL, whose host every module's source address starts with.
+// environment, which a module's view shows, and its ContextChanges, which
+// hears of each module write, and the installation's public URL, whose
+// host every module's source address starts with.
 type Deps struct {
-	DB           pg.DB
-	Keys         pg.Sealer
-	Spaces       accessapi.Spaces
-	Authz        accessapi.Authorizer
-	Accounts     accessapi.Accounts
-	Pools        workersapi.Pools
-	PoolMetadata workersapi.PoolMetadataReader
-	StackIDs     stacksapi.StackIDs
-	Contexts     configapi.ModuleConfiguration
-	Environment  configapi.Environment
-	PublicURL    string
+	DB             pg.DB
+	Keys           pg.Sealer
+	Spaces         accessapi.Spaces
+	Authz          accessapi.Authorizer
+	Accounts       accessapi.Accounts
+	Pools          workersapi.Pools
+	PoolMetadata   workersapi.PoolMetadataReader
+	StackIDs       stacksapi.StackIDs
+	Contexts       configapi.ModuleConfiguration
+	Environment    configapi.Environment
+	ContextChanges configapi.ModuleChanges
+	PublicURL      string
 }
 
 // Domain is the registry domain, constructed once per process.
@@ -61,13 +63,22 @@ func New(d Deps) *Domain {
 	store := pg.New(d.DB, d.Keys)
 	svc := module.New(module.Deps{
 		Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz, Pools: d.Pools,
-		PoolMetadata: d.PoolMetadata, StackIDs: d.StackIDs,
+		PoolMetadata: d.PoolMetadata, StackIDs: d.StackIDs, Changes: changes(d),
 	})
 	return &Domain{
 		svc: svc, store: store,
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, d.Contexts, d.Environment,
 			host(d.PublicURL)),
 	}
+}
+
+// changes are the domains of d that hear of each module write.
+func changes(d Deps) []module.Changes {
+	var out []module.Changes
+	if d.ContextChanges != nil {
+		out = append(out, d.ContextChanges)
+	}
+	return out
 }
 
 // host is the host of the public URL u, which a module's source address

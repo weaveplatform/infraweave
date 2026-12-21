@@ -78,7 +78,10 @@ func (s *Service) write(ctx context.Context, acct kernel.AccountID, slug string,
 		}
 		m.Version++
 		m.UpdatedAt = s.now()
-		return s.store.Write(ctx, m) //nolint:wrapcheck // the store names the write
+		if err := s.store.Write(ctx, m); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		return s.changed(ctx, m.Account, m.ID)
 	})
 	return m, err //nolint:wrapcheck // each step in the transaction names itself
 }

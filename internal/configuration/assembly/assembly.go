@@ -151,6 +151,10 @@ func (d *Domain) SpaceGuard() accessapi.SpaceGuard { return d.svc.SpaceGuard() }
 // moves, which internal/app registers there.
 func (d *Domain) StackGuard() stacksapi.StackGuard { return d.svc.StackGuard() }
 
+// ModuleChanges hears of each module write, which internal/app hands the
+// registry.
+func (d *Domain) ModuleChanges() configapi.ModuleChanges { return d.svc }
+
 // ModuleConfiguration reads the contexts a module's view shows, which
 // internal/app hands the registry.
 func (d *Domain) ModuleConfiguration() configapi.ModuleConfiguration { return d.svc.ModuleView() }
