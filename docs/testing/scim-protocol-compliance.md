@@ -25,14 +25,17 @@ target, and needs Docker on the runner.
 ## Run trigger cadence
 
 `pull-request`, when the test selection selects it, and `developer-machine`.
-`main-publish` runs no tests.
+`main-publish` runs it only as `pull-request` does, in the gate the
+Publish workflow runs on a pushed commit no passing pull-request run
+tested.
 
 ## Selection
 
 | Run trigger cadence | What runs |
 |---|---|
 | `pull-request` | `local-machine/scim-protocol-compliance` when `infraweave-lab select-tests` selects it: a package the features' test binary or a shipped binary under `cmd/` links, among them the SCIM server adapter, the SCIM core, the SCIM store and the step package with its embedded departures, a file the features' test binary read, the feature file, or the `local-testcontainers` package changes |
-| `main-publish`, `nightly-if-changed`, `weekly-if-changed` | nothing |
+| `main-publish` | what `pull-request` runs, when the Publish workflow runs the gate on a pushed commit no passing pull-request run tested |
+| `nightly-if-changed`, `weekly-if-changed` | nothing |
 
 No path filter selects it. The `scim-protocol-compliance` tag group of
 the gherkin placement places the gherkin feature scenario before the

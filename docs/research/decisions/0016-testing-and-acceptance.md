@@ -43,7 +43,7 @@ The sections below apply them; a section cites a decision by its label.
 | Decision | Rule |
 |---|---|
 | D-A | A failed `Quality gate` blocks a merge by practice, with no exceptions. A red `main` is fixed before anything else merges. Pull requests merge by squash only. |
-| D-L | There is no merge queue. `main` has no ruleset, and the maintainer keeps it off: GitHub requires no check, no up-to-date branch and no merge method, and merges follow the `Quality gate` check by practice. A pull request's run is the only gating run. A push to `main` runs no tests: it publishes the landed run's read map, coverage baseline and Go caches, and checks the read map. |
+| D-L | There is no merge queue. `main` has no ruleset, and the maintainer keeps it off: GitHub requires no check, no up-to-date branch and no merge method, and merges follow the `Quality gate` check by practice. A pull request's run is the only gating run. A push to `main` publishes the landed run's read map, coverage baseline and Go caches, and checks the read map; when no passing pull-request run tested the pushed tree, it runs the whole gate on the pushed commit, on GitHub's runners, and publishes that run's record, so `main` always has a record of its own tree. |
 | D-P | Nothing reruns unchanged code on a schedule. A confirmed selection miss is fixed in the selector's code; it adds no rerun. The nightly keeps only what pull requests never run (the version control providers, the newest tool releases and postgres-next), each only when something it covers changed. What a scheduled run of a capability profile covers is derived from its capability profile file, never listed by hand: its files, its Terraform roots and their local modules, the feature files it runs, what its test binaries, its provisioned test infrastructure and the binaries it runs link, and what `main` recorded its test binaries reading. Its last pass is a run on `main`; a run from another branch never is. |
 | D-K | Every CI job that runs a test restores Go's build and test cache from `main`, and a job that only builds a tool restores the smaller tools cache `main` publishes; `go test` skips any package whose code, files read and environment are unchanged. `infraweave-lab plan` covers what the cache cannot see: gherkin feature scenarios, platform capability profiles, images and FIPS. It also decides whether each Go job runs at all. A Go job none of whose inputs changed is skipped, and `main`'s baseline, maps and cache stand in for it. A run that runs only the packages reading a changed file publishes no Go cache. |
 | D-M | The coverage gate (95% in total, 90% per package) runs on every pull request whose run records coverage. It merges the coverage of what the run ran with `main`'s baseline for everything it skipped. A run that records no coverage leaves `main`'s baseline unchanged: the commit it lands as takes its first parent's. |
@@ -887,14 +887,19 @@ What runs where and when, for each platform capability profile, is in
   selects it, and the gate accepts its skip then: `coverage` and `maps`
   when the run records nothing, `fips-only` when nothing of FIPS is
   selected. A documentation change's run is `plan`, `docs` and the gate.
-- **A push to `main`** runs no tests. It runs release-please and the
-  publishing it calls, and `publish`, which takes the landed pull
+- **A push to `main`** runs release-please and the publishing it calls,
+  and `publish`, which takes the landed pull
   request's last passing run on a tree equal to the pushed commit's and
   publishes, keyed by that commit: the read map, the coverage
   baseline and the Go build and test caches of each system (D5, D-L). A
   run whose plan recorded no read map or no coverage leaves the commit
   its first parent's, which `publish` republishes, and a run in mode
-  `packages` packed no cache, so `main`'s caches stay as they are.
+  `packages` packed no cache, so `main`'s caches stay as they are. A
+  push no passing pull-request run tested, as a pull request merged behind
+  `main` or with a red run, or a direct push, runs the gate on the pushed
+  commit, its plan diffing from the record of the commit `main` moved
+  from, and that run's read map, coverage baseline and Go cache packs are
+  published under the pushed commit; a red gate there fails `publish`.
   It then runs `infraweave-lab maps check` on the read map it published.
 
 A job that runs a platform capability profile is named
@@ -921,7 +926,7 @@ its own here.
 | `release-check` | `ubuntu-latest` | on release-please's pull request: passes when the diff touches only release-please's files and the base commit carries `success` in `cloud/<hosting-environment>/<capability-profile>` for every platform capability profile of the cloud platform hosting environments, and otherwise fails, naming what is missing; on any other pull request it passes without checking | yes | yes, through `Quality gate` |
 | miss report | `ubuntu-latest`, in a pull request run with a failed job | `infraweave-lab misses`: each failed feature or platform capability profile run again on the base; a confirmed miss in the job summary and as a `selector-miss` issue | when a job fails | no |
 | `timings` | `ubuntu-latest`, last in `quality-gate.yml` and `nightly.yml` | each job's queue and run time, in the run's summary | when the run records reads | no |
-| `publish` | `ubuntu-latest`, on a push to `main` | the landed run's read map, coverage baseline and Go caches, keyed by the commit; then `infraweave-lab maps check` on what it published | no | no |
+| `publish` | `ubuntu-latest`, on a push to `main` | the landed run's read map, coverage baseline and Go caches, keyed by the commit, or, when no passing pull-request run tested the pushed tree, those of the gate it runs on the pushed commit; then `infraweave-lab maps check` on what it published | no | no |
 | `postgres-next` | `ubuntu-latest`, nightly when the store packages or the next major's image changed | the `sqltest` contract tests, `queuetest`, and the `core` and `identity` parallel job partitions on the next PostgreSQL major, its beta or release candidate until it is generally available ([0005](0005-persistence-postgresql.md#engine-and-versions)), selected by `INFRAWEAVE_POSTGRES=next` | no | no |
 | `vendors-upstream` | `ubuntu-latest`, nightly when a release index changed | `indextest` against HashiCorp's, OpenTofu's, Terragrunt's and kubectl's real release indexes, which every pull request runs against fixtures recorded from them | no | no |
 | `vcs-provider-integration` | `ubuntu-latest`, nightly when something `vcs-provider-integration` on `local-machine` covers changed | `infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration` per version control provider, as `local-machine · vcs-provider-integration · version-control-provider=<version-control-provider>`: `TestE2E<Provider>SourceContract` through `sourcetest`, and the `@vcs-provider-integration` gherkin feature scenarios through `TestE2EFeatures` against GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps repositories created for the run and destroyed after it | no | no |

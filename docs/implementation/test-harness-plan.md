@@ -146,7 +146,7 @@ platform capability profile of the hosting environment.
 |---|---|---|
 | `developer-machine` | `make test`, `infraweave-lab run` | Go's test cache and the plan, as in CI |
 | `pull-request` | the gate workflow; its `Quality gate` job is the gate | Go's cache from `main`, and `infraweave-lab plan` for what the cache cannot see |
-| `main-publish` | no test; the landed pull request's maps, coverage baseline and Go caches are published | — |
+| `main-publish` | no test when a passing pull-request run tested the pushed tree, whose maps, coverage baseline and Go caches are published; otherwise the gate on the pushed commit, whose record is published | the plan, diffing from the record of the commit `main` moved from |
 | `nightly-if-changed` | `vcs-provider-integration` on `local-machine` | a change to its inputs since its last pass |
 | `weekly-if-changed` | the three cloud platform hosting environments side by side, each behind its own approval | a change to a platform capability profile's inputs since its last pass |
 | `pre-release` | the cloud platform hosting environments, on the release commit | always |

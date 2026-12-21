@@ -29,23 +29,58 @@ name: go | Quality gate
 # on the cache pack what they used of it. The test selection says what the run is
 # due to record: a change of documentation alone records nothing, and its
 # run is the test selection, the docs check and the gate. selection-maps.yml
-# publishes what was recorded on the push to main and runs no test. The job named `Quality gate` is the gate: it fails when a job it
-# needs failed or was cancelled, and passes a skipped job only when the
-# test selection selected nothing for it. A failed parallel job partition or
-# local-machine capability profile also runs the miss report. The timings
-# job writes each job's wait for a runner and running time to the run's
-# summary.
+# publishes what was recorded on the push to main. A push whose tree no
+# passing pull-request run tested, as a pull request merged behind main or
+# with a red run, or a direct push, gets no record of its own that way, so
+# selection-maps.yml calls this workflow on the pushed commit: head is the
+# pushed commit, the checkout's GITHUB_SHA, and base the commit main
+# moved from, which stand in for the pull request's head and base; the
+# test selection diffs from base's newest record, and the run uploads the
+# read map, the coverage baseline and the cache packs under the pushed
+# commit. Its outputs say what the run recorded, so the publish workflow
+# republishes the rest from the record the test selection read. The job
+# named `Quality gate` is the gate: it fails when a job it needs failed or
+# was cancelled, and passes a skipped job only when the test selection
+# selected nothing for it. A failed parallel job partition or
+# local-machine capability profile of a pull request also runs the miss
+# report. The timings job writes each job's wait for a runner and running
+# time to the run's summary.
 # ref: decision 0016
 # ref: docs/testing/README.md
 
 on:
   pull_request:
+  workflow_call:
+    inputs:
+      head:
+        description: The pushed commit the run tests, which the checkout holds as GITHUB_SHA.
+        type: string
+        required: true
+      base:
+        description: The main commit the push moved from, which the test selection diffs from.
+        type: string
+        required: true
+    outputs:
+      records-reads:
+        description: Whether the run recorded the read map.
+        value: ${{ jobs.test-selection.outputs.records-reads }}
+      records-coverage:
+        description: Whether the run recorded the coverage baseline.
+        value: ${{ jobs.test-selection.outputs.records-coverage }}
+      maps:
+        description: The commit of the record the test selection read, which holds what the run did not record.
+        value: ${{ jobs.test-selection.outputs.maps }}
+      go-tests-mode:
+        description: The Go tests' mode; in mode all the jobs pack the Go cache entries they used.
+        value: ${{ jobs.test-selection.outputs.go-tests-mode }}
 
 permissions:
   contents: read
 
+# A pull request's newer push supersedes its run; each pushed commit's
+# run records that commit, so none cancels another.
 concurrency:
-  group: quality-gate-${{ github.ref }}
+  group: quality-gate-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 env:
@@ -129,9 +164,10 @@ jobs:
           fetch-depth: 0
 
       # GITHUB_SHA is the pull request's merge commit, and its first parent
-      # is the main commit it merges into. The pull request's recorded base
-      # can lag behind it, and a cache of another commit than the one the
-      # checkout holds replays less.
+      # is the main commit it merges into; on a pushed commit, its first
+      # parent. The pull request's recorded base can lag behind it, and a
+      # cache of another commit than the one the checkout holds replays
+      # less.
       - name: Name the merge base
         id: merge-base
         run: |
@@ -175,7 +211,9 @@ jobs:
           "$RUNNER_TEMP/bin/infraweave-lab" maps wait --commit "$MERGE_BASE" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # GITHUB_SHA is the pull request's merge commit, whose merge-base
-      # with origin/main is the main commit it merges into. infraweave-lab
+      # with origin/main is the main commit it merges into. A pushed commit
+      # is on origin/main, so its run diffs from the base input, the commit
+      # main moved from; a pull request's has none. infraweave-lab
       # renders the stored test selection as the outputs each job reads (unit
       # packages as directories, matrices as compact JSON and the rest as
       # true or false) and as the job summary.
@@ -183,12 +221,13 @@ jobs:
         id: test-selection
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE: ${{ inputs.base }}
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
           selection="$RUNNER_TEMP/test-selection/test-selection.json"
           mkdir -p "$RUNNER_TEMP/test-selection"
-          "$lab" select-tests --head "$GITHUB_SHA" > "$selection"
+          "$lab" select-tests --head "$GITHUB_SHA" ${BASE:+--base "$BASE"} > "$selection"
           "$lab" select-tests --read "$selection" --format github-output | tee -a "$GITHUB_OUTPUT"
           "$lab" select-tests --read "$selection" --format github-summary >> "$GITHUB_STEP_SUMMARY"
 
@@ -201,7 +240,7 @@ jobs:
       - name: Check the runner image revision
         if: steps.test-selection.outputs.runner-images-any == 'true'
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: |
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             "$RUNNER_TEMP/bin/infraweave-image" runner validate-revision --base "$BASE"
@@ -344,8 +383,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: go run ./tools/infraweave-lab revision record --directory "$RUNNER_TEMP/validation"
 
       - name: Upload tested revision
@@ -461,8 +500,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
 
       - name: Upload tested revision
@@ -576,8 +615,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
 
       - name: Upload tested revision
@@ -707,8 +746,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: '"$RUNNER_TEMP/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
       - name: Upload tested revision
         if: always()
@@ -811,8 +850,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: '"$RUNNER_TEMP/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
       - name: Upload tested revision
         if: always()
@@ -890,8 +929,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
           SUITE_STATUS: ${{ steps.suite.outcome }}
         run: |
           "$RUNNER_TEMP/bin/infraweave-lab" fips-gate record --shard unit --status "$SUITE_STATUS" \
@@ -988,8 +1027,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
           SUITE_STATUS: ${{ steps.suite.outcome }}
           SHARD: ${{ matrix.shard }}
         run: |
@@ -1060,8 +1099,8 @@ jobs:
           FIPS_MATRIX: ${{ needs.test-selection.outputs.fips-parallel-job-partitions }}
           FIPS_UNIT: ${{ needs.test-selection.outputs.fips }}
           EVERYTHING: ${{ needs.test-selection.outputs.everything }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/fips-results"
@@ -1639,7 +1678,7 @@ jobs:
       # what it ran.
       - name: Fetch main's maps
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
           GH_TOKEN: ${{ github.token }}
           READ_BY_TEST_SELECTION: ${{ needs.test-selection.outputs.maps }}
         run: |
@@ -1696,12 +1735,14 @@ jobs:
   # no feature, starts no report.
   # A run that a newer push superseded stops at once. gate does not need
   # it and it never fails the run, so it never decides whether a pull
-  # request merges.
+  # request merges. A pushed commit's run has no pull request whose base
+  # to rerun on and no head to compare, and its failure already fails
+  # main's publish, so it runs no report.
   # ref: docs/testing/README.md
   misses:
     name: miss report
     needs: [test-selection, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
-    if: ${{ !cancelled() && needs.test-selection.result == 'success' && contains(needs.*.result, 'failure') }}
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && needs.test-selection.result == 'success' && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     continue-on-error: true

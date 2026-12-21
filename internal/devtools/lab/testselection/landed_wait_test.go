@@ -44,6 +44,11 @@ type landedRun struct {
 	conclusion string
 	hub        *hub
 	sleeps     []time.Duration
+	// recorded, when set, is when the publish run of recordedCommit's
+	// push, which runs the gate on the pushed commit, publishes its record;
+	// the run is in progress from landedStarted on.
+	recorded       time.Time
+	recordedCommit string
 }
 
 // successPath is the hub's listing of the landed head's successful runs.
@@ -58,6 +63,9 @@ func newLandedRun(t *testing.T, h *hub, ends time.Time, conclusion string) *land
 
 // list sets the hub's successful runs to what GitHub lists at l.now.
 func (l *landedRun) list() {
+	if !l.recorded.IsZero() && !l.now.Before(l.recorded) {
+		l.hub.publishedGH(l.t, l.recordedCommit)
+	}
 	if !l.now.Before(l.ends) && l.conclusion == "success" {
 		l.hub.paths[successPath] = `{"workflow_runs":[{"id":90,"run_number":1,"run_attempt":1,"conclusion":"success"}]}`
 		return
@@ -78,6 +86,14 @@ func (l *landedRun) server() *httptest.Server {
 	r := chi.NewRouter()
 	r.Get("/repos/{owner}/{repo}/actions/workflows/{workflow}/runs", func(w http.ResponseWriter, req *http.Request) {
 		q := req.URL.Query()
+		if chi.URLParam(req, "workflow") == gocache.PublishWorkflow {
+			runs := []any{}
+			if !l.recorded.IsZero() {
+				runs = append(runs, map[string]any{"id": 95, "status": "in_progress", "run_started_at": landedStarted.Format(time.RFC3339)})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"total_count": len(runs), "workflow_runs": runs})
+			return
+		}
 		if chi.URLParam(req, "workflow") != selection.GateWorkflow || q.Get("event") != "pull_request" || q.Get("head_sha") != landedHead {
 			l.t.Errorf("the runs read asks for %s, event %q, head %q", chi.URLParam(req, "workflow"), q.Get("event"), q.Get("head_sha"))
 		}
@@ -96,11 +112,16 @@ func (l *landedRun) server() *httptest.Server {
 // selection job does before it selects.
 func (l *landedRun) wait(t *testing.T, commit string) readmap.Waited {
 	t.Helper()
-	runs, err := gocache.NewRuns("token", "owner/repo", l.server().URL+"/")
+	srv := l.server()
+	runs, err := gocache.NewRuns("token", "owner/repo", srv.URL+"/")
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := readmap.Waiter{GH: l.hub.gh(""), Runs: runs, Now: l.Now, Sleep: l.Sleep}
+	publish, err := gocache.NewActions("token", "owner/repo", srv.URL+"/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := readmap.Waiter{GH: l.hub.gh(""), Runs: runs, Publish: publish, Now: l.Now, Sleep: l.Sleep}
 	got, err := w.Wait(t.Context(), commit)
 	if err != nil {
 		t.Fatal(err)
@@ -200,7 +221,7 @@ func TestUnitSelectionWaitsForNoRunWhenNothingWillRecordOrTheBaseIsRecorded(t *t
 	}{
 		"a direct push": {
 			hub:     func(*testing.T, string) *hub { return newHub() },
-			outcome: readmap.NoLandedPull, line: "Selection maps wait: not needed: no merged pull request landed ",
+			outcome: readmap.NoLandedPull, line: "Selection maps wait: no merged pull request landed ",
 		},
 		"a published record": {
 			hub:     func(t *testing.T, b string) *hub { return newHub().publishedGH(t, b) },
@@ -226,5 +247,29 @@ func TestUnitSelectionWaitsForNoRunWhenNothingWillRecordOrTheBaseIsRecorded(t *t
 				t.Errorf("the summary line %q; want %q and no wait", line, tc.line)
 			}
 		})
+	}
+}
+
+// A merge base B whose landed run passed on another tree, as a pull
+// request merged behind main, is recorded by the publish run of its push,
+// which runs the gate on B: the wait goes on to that run, and once B's
+// record is published the test selection diffs from B, so what landed
+// since A stays out of this change's selection.
+func TestUnitSelectionWaitsForThePushTimeRecordingOfTheMergeBase(t *testing.T) {
+	t.Parallel()
+	dir, a, b := history(t)
+	h := newHub().publishedGH(t, a).landedGH(t, b, strings.Repeat("f", 40), "another-tree", 90)
+	l := newLandedRun(t, h, selectionAt, "success")
+	l.recorded, l.recordedCommit = selectionAt.Add(30*time.Minute), b
+	got := l.wait(t, b)
+	if got.Outcome != readmap.LandedPassed || got.Publish != readmap.PublishRecorded || got.Record == nil || got.Waited != 30*time.Minute {
+		t.Fatalf("wait = %+v; want the landed run's other tree, then B's published record after 30m", got)
+	}
+	if line := got.String(); !strings.Contains(line, "publish run 95 recorded "+b+" on the push") {
+		t.Errorf("the summary line %q does not name the publish run's record", line)
+	}
+	p := selectionWith(t, dir, b, h)
+	if p.Base != b || p.Maps == nil || *p.Maps != b || p.Unrecorded != nil || p.Class != ClassReleaseOnly {
+		t.Fatalf("sel = base %s, maps %v, unrecorded %v, class %q; want class %s from B %s", p.Base, p.Maps, p.Unrecorded, p.Class, ClassReleaseOnly, b)
 	}
 }

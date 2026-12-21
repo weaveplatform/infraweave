@@ -783,7 +783,9 @@ push, so the test selection selects for its changes as for its own.
 In the gate, [`maps wait`](#infraweave-lab-maps-wait) runs first: for a
 base whose pull request was merged before its own run passed, it waits,
 within `readmap.LandedBound`, for that run to pass and leave the landed
-record, so the test selection diffs from the base.
+record, and for a base no landed run recorded, for the Publish run of its
+push, which runs the gate on it, so the test selection diffs from the
+base.
 
 A change it cannot attribute selects everything, naming the rule: `base`,
 `head`, `path` (a run-everything path changed), `go-list`, `features` or
@@ -1821,7 +1823,9 @@ reads its tests made and joins them with the read map its test selection read fo
 what Go's cache replayed, into `selection-maps-<merge commit>`, which holds
 `reads.json` alone; on a push to `main`, the Publish workflow
 (`selection-maps.yml`) finds the landed run with `maps landed` and rekeys
-its read map to the pushed commit with `maps publish`.
+its read map to the pushed commit with `maps publish`. A push no passing
+pull-request run tested runs the gate on the pushed commit in the Publish
+run, which records `selection-maps-<pushed commit>` itself.
 
 ```sh
 infraweave-lab maps --help
@@ -1905,7 +1909,8 @@ parent's, under the pushed commit; `test-selection`, `maps fetch` and
 finished. A commit no pull request landed, or whose pull request no
 successful run tested on that tree, as one merged behind `main` or with a
 red run, or whose run lacks an artifact it was due to upload, appends
-nothing, prints that nothing is published and exits 0.
+nothing, says so and exits 0; the Publish workflow then runs the gate on
+the pushed commit, which records it.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
@@ -1919,33 +1924,42 @@ infraweave-lab maps landed --commit "$GITHUB_SHA" --output "$GITHUB_OUTPUT"
 #### `infraweave-lab maps wait`
 
 `maps wait --commit <merge base>` waits for the record of the `main`
-commit that the pull request which landed it leaves when its quality-gate
-run on its final head passes, so a test selection made afterwards diffs
-from the commit rather than from an older record. A pull request merged
-before its run passed leaves its commit without a record until then: the
-Publish workflow, which runs at the merge, finds no passed run and
-publishes nothing, and does not run again. It reads the run every minute
-through the Actions API and stops 45 minutes after the run started
-(`readmap.LandedBound`): the pull-request runs of 2026-12-18 to
-2026-12-20 that ran the whole selection took 26 to 39 minutes. It does
-not wait when the commit has a published or landed record, when no merged
-pull request landed it, as for a direct push, when the final head has no
-run, queued or otherwise, when the run has ended, or when the bound has
-passed. It prints one Markdown line naming the outcome (not needed, the
-landed run passed, the wait ran out or the landed run failed), the landed
-run and how long it waited, and a line to standard error each time the
-run's status changes. A landed run that ends without passing, a bound
-that passes and a read of GitHub that fails, which also prints a warning,
-leave the test selection as without the wait: it diffs from the newest
-recorded ancestor and names the commit it could not use. It exits 0
-whichever way it ends. It reads records and pull requests with `gh`, and the runs
-with `GH_TOKEN`, a token with `actions: read`, `GH_REPO` and
-`GITHUB_API_URL`. The gate's `test-selection` job runs it before it
-selects.
+commit, so a test selection made afterwards diffs from the commit rather
+than from an older record. First it waits for the record the pull request
+which landed the commit leaves when its quality-gate run on its final
+head passes: a pull request merged before its run passed leaves its
+commit without a record until then. When that leaves no record, because
+the landed run tested another tree, as for a pull request merged behind
+`main`, or ended without passing, or no merged pull request or no run
+landed the commit, it waits for the Publish run of the commit's push
+(`selection-maps.yml`), which runs the gate on the pushed commit and
+publishes `selection-maps-<commit>` and `coverage-baseline-<commit>`
+when the gate's `selection maps` and coverage jobs end. It reads each run
+every minute through the Actions API, and the published record each
+minute while it waits for the Publish run, and stops 45 minutes after
+that run started (`readmap.LandedBound`): the pull-request runs of
+2026-12-18 to 2026-12-20 that ran the whole selection took 26 to 39
+minutes. The Publish run starts at the merge, before the test selection
+job of any pull request that merges into the commit, so both waits end
+within the bound of that job's start. It does not wait when the commit has
+a published or landed record, when a run has ended, when a bound has
+passed, or when the push has no Publish run, queued or otherwise. It
+prints one Markdown line naming the outcome (not needed, the landed run
+passed, the wait ran out, the landed run failed, or why no landed run
+records the commit and what the Publish run did), the runs and how long
+it waited, and a line to standard error each time a run's status
+changes. A Publish run that ends without the record, as when the gate
+failed on the pushed commit, a bound that passes and a read of GitHub that
+fails, which also prints a warning, leave the test selection as without
+the wait: it diffs from the newest recorded ancestor and names the commit
+it could not use. It exits 0 whichever way it ends. It reads records and
+pull requests with `gh`, and the runs with `GH_TOKEN`, a token with
+`actions: read`, `GH_REPO` and `GITHUB_API_URL`. The gate's
+`test-selection` job runs it before it selects.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--commit` | `maps.commit` | Main commit whose landed run to wait for. | a full 40-hex commit hash. | none; the command refuses to run without it. | always; in CI, the merge base the gate's test selection diffs from. |
+| `--commit` | `maps.commit` | Main commit whose landed run or publish run to wait for. | a full 40-hex commit hash. | none; the command refuses to run without it. | always; in CI, the merge base the gate's test selection diffs from. |
 
 ```sh
 infraweave-lab maps wait --commit "$MERGE_BASE"

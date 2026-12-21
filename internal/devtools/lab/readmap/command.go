@@ -352,7 +352,8 @@ func newLanded(load func(*cobra.Command) (Settings, error), repo Repository) *co
 			"cache. A commit no pull request landed, or whose pull request no successful run\n" +
 			"tested on that tree, as one merged behind main or with a red run, or whose run\n" +
 			"lacks an artifact it was due to upload, appends nothing, says so and exits 0: the\n" +
-			"selects after it then diff from the newest older record. A failed lookup exits 1.",
+			"publish workflow then runs the gate on --commit, which records it. A failed lookup\n" +
+			"exits 1.",
 		Example: "  # The publish workflow's find job\n" +
 			"  infraweave-lab maps landed --commit \"$GITHUB_SHA\" --output \"$GITHUB_OUTPUT\"",
 		Args: cobra.NoArgs,
@@ -375,7 +376,8 @@ func newLanded(load func(*cobra.Command) (Settings, error), repo Repository) *co
 				return fmt.Errorf("%w: %w", ErrRecord, err)
 			}
 			if rec == nil {
-				_, err = fmt.Fprintf(cmd.OutOrStdout(), "No successful pull-request run tested the tree of %s. Nothing is published.\n", s.Commit)
+				_, err = fmt.Fprintf(cmd.OutOrStdout(),
+					"No successful pull-request run tested the tree of %s. Nothing of a pull request's run is published: the gate runs on it.\n", s.Commit)
 				return err //nolint:wrapcheck // a write to the caller's writer
 			}
 			if err := appendOutputs(s.Output, rec); err != nil {

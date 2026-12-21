@@ -29,7 +29,7 @@ file yet.
 | Run trigger cadence | What runs |
 |---|---|
 | `pull-request` | every package on Go's cache from `main`, which skips the packages whose inputs are unchanged, when the test selection's `go-acceptance` is true: the Go tests run every package, or a package that read a changed file has `TestAcc` tests; the FIPS job when the test selection selects FIPS |
-| `main-publish` | nothing |
+| `main-publish` | what `pull-request` runs, when the Publish workflow runs the gate on a pushed commit no passing pull-request run tested |
 | `nightly-if-changed` | postgres=next (`nightly.yml`), when the store packages or the next major's image changed |
 
 Go's test cache selects the packages, as it does for

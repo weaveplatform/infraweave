@@ -1,6 +1,26 @@
 name: gate
 on:
   pull_request:
+  workflow_call:
+    inputs:
+      head:
+        type: string
+        required: true
+      base:
+        type: string
+        required: true
+    outputs:
+      records-reads:
+        value: ${{ jobs.test-selection.outputs.records-reads }}
+      records-coverage:
+        value: ${{ jobs.test-selection.outputs.records-coverage }}
+      maps:
+        value: ${{ jobs.test-selection.outputs.maps }}
+      go-tests-mode:
+        value: ${{ jobs.test-selection.outputs.go-tests-mode }}
+concurrency:
+  group: quality-gate-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
 jobs:
   test-selection:
     name: test-selection
@@ -42,8 +62,10 @@ jobs:
           MERGE_BASE: ${{ steps.merge-base.outputs.commit }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" maps wait --commit "$MERGE_BASE" | tee -a "$GITHUB_STEP_SUMMARY"'
       - id: test-selection
+        env:
+          BASE: ${{ inputs.base }}
         run: |
-          "$lab" select-tests --head "$GITHUB_SHA" > "$selection"
+          "$lab" select-tests --head "$GITHUB_SHA" ${BASE:+--base "$BASE"} > "$selection"
           "$lab" select-tests --read "$selection" --format github-output | tee -a "$GITHUB_OUTPUT"
       - if: steps.test-selection.outputs.go-tests == 'true'
         env:
@@ -93,8 +115,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: go run ./tools/infraweave-lab revision record --directory "$RUNNER_TEMP/validation"
       - uses: actions/upload-artifact@v7
         with:
@@ -133,8 +155,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
       - uses: actions/upload-artifact@v7
         with:
@@ -180,8 +202,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
       - uses: actions/upload-artifact@v7
         with:
@@ -230,8 +252,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
       - uses: actions/upload-artifact@v7
         with:
@@ -269,8 +291,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
       - uses: actions/upload-artifact@v7
         with:
@@ -311,8 +333,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" fips-gate record --shard unit'
       - if: always()
         uses: actions/upload-artifact@v7
@@ -368,8 +390,8 @@ jobs:
         if: always()
         shell: bash
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" fips-gate record --shard "$SHARD"'
       - if: always()
         uses: actions/upload-artifact@v7
@@ -465,7 +487,7 @@ jobs:
   misses:
     name: miss report
     needs: [test-selection, product-feature-acceptance, local-machine-capability-profile, deployed-server-journeys]
-    if: ${{ !cancelled() && needs.test-selection.result == 'success' && contains(needs.*.result, 'failure') }}
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && needs.test-selection.result == 'success' && contains(needs.*.result, 'failure') }}
     continue-on-error: true
     runs-on: ubuntu-latest
     permissions:

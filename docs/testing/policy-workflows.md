@@ -22,14 +22,17 @@ from the build; a missing prerequisite fails it.
 ## Run trigger cadence
 
 `pull-request`, when the test selection selects it, and `developer-machine`.
-`main-publish` runs no tests.
+`main-publish` runs it only as `pull-request` does, in the gate the
+Publish workflow runs on a pushed commit no passing pull-request run
+tested.
 
 ## Selection
 
 | Run trigger cadence | What runs |
 |---|---|
 | `pull-request` | `local-machine/policy-workflows` when `infraweave-lab select-tests` selects it: a package the features' test binary or a shipped binary under `cmd/` links, a `@policy-workflows` feature file, the capability profile file, the `test/terraform/local-docker-services` root or the `local-docker-services` package changes |
-| `main-publish`, `nightly-if-changed`, `weekly-if-changed` | nothing |
+| `main-publish` | what `pull-request` runs, when the Publish workflow runs the gate on a pushed commit no passing pull-request run tested |
+| `nightly-if-changed`, `weekly-if-changed` | nothing |
 
 The capability profile selects its gherkin feature scenarios with the tag
 expression `@policy-workflows`, which places nothing: each
