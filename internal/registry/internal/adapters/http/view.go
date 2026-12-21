@@ -2,9 +2,11 @@ package http
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/strict"
@@ -124,12 +126,16 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 // the cloud integrations that serve m, the other integrations answering
 // as a stack with none of them does. A module's view has no
 // attachedAwsIntegrations: it reaches its AWS integrations through
-// integrations.awsV2.
+// integrations.awsV2. A deleted module, which the cloud domain no longer
+// finds, answers none, since its attachments went with it.
 func (s Server) integrations(ctx context.Context, p kernel.Principal, m port.Module, v *api.Module) error {
 	if s.attached.Integrations == nil {
 		return nil
 	}
 	e, err := s.attached.Integrations.Effective(ctx, p, m.ID)
+	if errors.Is(err, cloudapi.ErrNoModule) {
+		e, err = cloudapi.ModuleEffective{}, nil
+	}
 	if err != nil {
 		return err //nolint:wrapcheck // the cloud domain names the read
 	}
