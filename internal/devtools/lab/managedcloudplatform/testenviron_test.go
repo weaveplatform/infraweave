@@ -3,6 +3,8 @@ package managedcloudplatform
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -10,15 +12,17 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
 )
 
-// A capability profile's go test gets the azure provider's environment,
-// which on a cloud names the federated token file a grant step signs in
-// with, and no other provider's: the fake's marks itself in its
-// directories variable.
-func TestUnitEachCapabilityProfileTestHoldsTheAzureProvidersEnvironmentAlone(t *testing.T) {
+// A capability profile's go test gets every worker pool cloud's provider
+// environment: its kubeconfigs' credential plugins run with the test's
+// environment, so the aws plugin needs the web identity token file the aws
+// provider keeps fresh, as a grant step needs azure's. The fake marks
+// itself in its directories variable.
+func TestUnitEachCapabilityProfileTestHoldsEveryWorkerPoolCloudsProviderEnvironment(t *testing.T) {
 	h := newWholeRun(t, nil)
 	if _, err := h.run(t); err != nil {
 		t.Fatal(err)
 	}
+	want := h.env.env.ManagedCloudPlatform.WorkerPoolClouds
 	for _, name := range standInProfiles {
 		var directories map[string]string
 		for _, kv := range h.profiles.env[name] {
@@ -28,8 +32,9 @@ func TestUnitEachCapabilityProfileTestHoldsTheAzureProvidersEnvironmentAlone(t *
 				}
 			}
 		}
-		if _, ok := directories["azure"]; !ok || len(directories) != 1 {
-			t.Errorf("%s's go test holds the providers' environments of %v, want azure's alone", name, directories)
+		got := slices.Sorted(maps.Keys(directories))
+		if !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+			t.Errorf("%s's go test holds the providers' environments of %v, want every worker pool cloud's: %v", name, got, want)
 		}
 	}
 }

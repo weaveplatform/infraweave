@@ -148,7 +148,8 @@ func (w evidenceWriter) file(source, name string) error {
 // project, secret, token or key: the journal, the review, the manifest
 // with its key files named by their base names and the cleanup record when
 // there is one; each started stage's Terraform log and, once applied, its
-// outputs; each worker pool cloud's Kubernetes diagnostics and, for a
+// outputs; the Kubernetes diagnostics of each worker pool cloud whose
+// own cluster the cleanup has not destroyed and, for a
 // namespace stuck terminating, what holds it; the runner services' logs and
 // the tunnel session's result. Everything goes through one redactor, whose
 // patterns are the last line of defence, and never through a name in neverPublished.
@@ -178,7 +179,14 @@ func (p *Platform) diagnostics(ctx context.Context, r testinfrastructure.Run, in
 	errs := []error{w.json(deploymentEvidence, d)}
 	errs = append(errs, p.runRecords(r, w))
 	errs = append(errs, p.stageEvidence(ctx, r, j, d, w, redactor))
+	destroyed := destroyedClusters(r.Directory, d)
 	for _, cloud := range slices.Sorted(maps.Keys(d.Clouds)) {
+		if destroyed[cloud] {
+			if r.Progress != nil {
+				r.Progress.Line(cloud, "kubernetes: the cleanup destroyed the worker cluster; no cleanup diagnostics to read")
+			}
+			continue
+		}
 		errs = append(errs, p.clusterEvidence(ctx, r, d, cloud, phase, w))
 	}
 	errs = append(errs, p.servicesEvidence(ctx, r, w), tunnelEvidence(r, w))
@@ -333,6 +341,33 @@ func (p *Platform) clusterEvidence(ctx context.Context, r testinfrastructure.Run
 		return nil //nolint:nilerr // Diagnose recorded the namespace's state; only a terminating one has blockers
 	}
 	return w.text(cloud+"/namespace-blockers.txt", namespace+" is terminating: "+k.NamespaceBlockers(ctx, namespace)+"\n")
+}
+
+// destroyedClusters are the clouds whose own worker cluster the run's
+// cleanup record shows destroyed: the worker-cluster stage's state is
+// empty after its destroy. Their API no longer answers, so a read of
+// them records nothing but failures. A borrowed cluster outlives its
+// stage and is never among them.
+func destroyedClusters(directory string, d *journal.Deployment) map[string]bool {
+	var c journal.Cleanup
+	if raw, err := os.ReadFile(filepath.Join(directory, journal.CleanupFile)); err != nil || json.Unmarshal(raw, &c) != nil { //nolint:gosec // the run's own record
+		return nil
+	}
+	out := map[string]bool{}
+	for cloud, raw := range c.Clouds {
+		var cc CloudCleanup
+		entry := d.Clouds[cloud]
+		if entry == nil || json.Unmarshal(raw, &cc) != nil {
+			continue
+		}
+		var cluster struct {
+			Owned bool `json:"owned"`
+		}
+		_ = json.Unmarshal(entry.Cluster, &cluster)
+		stage, ok := cc.Stages[string(capabilityprofile.RootWorkerCluster)]
+		out[cloud] = ok && cluster.Owned && stage.EmptyState && stage.State == stages.Destroyed
+	}
+	return out
 }
 
 // setupNamespace is the namespace of cloud's setup, or of its hosting when
