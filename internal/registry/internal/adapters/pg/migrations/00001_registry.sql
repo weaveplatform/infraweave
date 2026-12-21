@@ -12,10 +12,10 @@
 -- NULL for one that uses its provider's default; the VCS domain's delete
 -- of an integration clears it and sets vcs_detached in the same
 -- transaction. tracked_commit is the head commit of the tracked branch,
--- which the commit search field reads by its first seven characters,
--- NULL until the module's source is bound. version is raised by every
--- write of the
--- row, and a module's ETag is derived from it.
+-- resolved when a create or a branch change writes the row, which the
+-- commit search field reads by its first seven characters. version is
+-- raised by every write of the row, and a module's ETag is derived from
+-- it.
 CREATE TABLE modules (
     account_id                  uuid        NOT NULL,
     id                          uuid        NOT NULL,
