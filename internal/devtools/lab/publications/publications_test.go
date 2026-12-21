@@ -1,6 +1,7 @@
 package publications_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -27,18 +29,27 @@ var (
 	older     = strings.Repeat("a", 40)
 )
 
+// branch is the cloud-run branch the branch tests run on.
+const branch = "cloud-run/published-artifacts"
+
 // run is a workflow run as the model serves it.
 type run struct {
 	id   int64
 	head string
+	// branch is the run's branch; empty is main.
+	branch string
 }
 
 // actions is a chi model of the Actions API's listing of a workflow's
-// successful runs on main, newest first, as GitHub orders them.
+// successful runs on a branch, newest first, as GitHub orders them, and
+// of a run's artifacts.
 type actions struct {
 	t *testing.T
-	// runs are each workflow's successful main runs, newest first.
+	// runs are each workflow's successful runs, newest first.
 	runs map[string][]run
+	// artifacts are the artifacts each run uploaded, by run and name,
+	// each with the head commit of the run that uploaded it.
+	artifacts map[int64]map[string]string
 	// broken fails every listing.
 	broken bool
 	srv    *httptest.Server
@@ -46,24 +57,46 @@ type actions struct {
 
 func newActions(t *testing.T, runs map[string][]run) *actions {
 	t.Helper()
-	a := &actions{t: t, runs: runs}
+	a := &actions{t: t, runs: runs, artifacts: map[int64]map[string]string{}}
 	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if a.broken {
+				http.Error(w, "broken", http.StatusBadGateway)
+				return
+			}
+			next.ServeHTTP(w, req)
+		})
+	})
 	r.Get("/repos/owner/repo/actions/workflows/{workflow}/runs", func(w http.ResponseWriter, req *http.Request) {
-		if a.broken {
-			http.Error(w, "broken", http.StatusBadGateway)
-			return
-		}
 		q := req.URL.Query()
-		if q.Get("branch") != "main" || q.Get("status") != "success" {
+		if q.Get("branch") == "" || q.Get("status") != "success" {
 			t.Errorf("the listing asks for branch %q, status %q", q.Get("branch"), q.Get("status"))
 		}
 		out := []map[string]any{}
 		for _, r := range a.runs[chi.URLParam(req, "workflow")] {
-			if head := q.Get("head_sha"); head == "" || head == r.head {
-				out = append(out, map[string]any{"id": r.id, "head_sha": r.head, "head_branch": "main", "conclusion": "success"})
+			on := cmp.Or(r.branch, "main")
+			if head := q.Get("head_sha"); on == q.Get("branch") && (head == "" || head == r.head) {
+				out = append(out, map[string]any{"id": r.id, "head_sha": r.head, "head_branch": on, "conclusion": "success"})
 			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"total_count": len(out), "workflow_runs": out})
+	})
+	r.Get("/repos/owner/repo/actions/runs/{run}/artifacts", func(w http.ResponseWriter, req *http.Request) {
+		id, err := strconv.ParseInt(chi.URLParam(req, "run"), 10, 64)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		// Every run also holds an unrelated artifact and an expired copy of
+		// each, which no choice may take.
+		out := []map[string]any{{"id": 1, "name": "reads-unit", "expired": false, "workflow_run": map[string]any{"id": id, "head_sha": underTest}}}
+		for name, head := range a.artifacts[id] {
+			out = append(out,
+				map[string]any{"id": 2, "name": name, "expired": true, "workflow_run": map[string]any{"id": id, "head_sha": underTest}},
+				map[string]any{"id": 3, "name": name, "expired": false, "workflow_run": map[string]any{"id": id, "head_sha": head}})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"total_count": len(out), "artifacts": out})
 	})
 	a.srv = httptest.NewServer(r)
 	t.Cleanup(a.srv.Close)
@@ -91,7 +124,10 @@ func choose(t *testing.T, a *actions, changes map[string][]testselection.Rebuild
 	cmd := publications.NewCommand(func(c *cobra.Command) (publications.Settings, error) {
 		commit, _ := c.Flags().GetString("commit")
 		out, _ := c.Flags().GetString("output")
-		return publications.Settings{Commit: commit, Output: out}, nil
+		branch, _ := c.Flags().GetString("branch")
+		run, _ := c.Flags().GetInt64("run")
+		plan, _ := c.Flags().GetBool("plan")
+		return publications.Settings{Commit: commit, Output: out, Branch: branch, Run: run, Plan: plan}, nil
 	}, publications.Tools{Getenv: func(k string) string { return env[k] }, Rebuilt: rebuilt(changes)})
 	var out, errOut strings.Builder
 	cmd.SetOut(&out)
@@ -295,5 +331,114 @@ func TestUnitPublicationsPrintsItsHelp(t *testing.T) {
 	cmd.SetArgs(nil)
 	if err := cmd.ExecuteContext(t.Context()); err != nil || !strings.Contains(out.String(), "choose") {
 		t.Errorf("help = %q, %v", out.String(), err)
+	}
+}
+
+// thisRun is the cloud run's own workflow run.
+const thisRun = 99
+
+// The publications the cloud run made itself, artifacts of --run of the
+// commit under test, come first: they are the commit's whatever the
+// standalone runs hold, and nothing is diffed.
+func TestUnitChooseUsesThePublicationsThisRunMade(t *testing.T) {
+	t.Parallel()
+	a := newActions(t, map[string][]run{
+		"worker-artifacts.yml": {{id: 12, head: older}},
+		"server-image.yml":     {{id: 22, head: older}},
+	})
+	a.artifacts[thisRun] = map[string]string{"worker-artifacts": underTest, "server-image": underTest}
+	output, stdout, err := choose(t, a, nil, "--commit", underTest, "--run", "99")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "worker-artifacts=99\nserver-image=99\n"; output != want {
+		t.Errorf("output = %q; want %q", output, want)
+	}
+	if want := "worker-artifacts: this run, 99, published " + underTest + ", the commit under test, through worker-artifacts.yml.\n"; !strings.Contains(stdout, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, stdout)
+	}
+}
+
+// An artifact of --run from another commit, or a --run that uploaded
+// none, is no publication of the commit under test, and the choice goes on
+// to the workflows' own runs.
+func TestUnitChooseIgnoresThisRunsArtifactsOfAnotherCommit(t *testing.T) {
+	t.Parallel()
+	a := newActions(t, map[string][]run{
+		"worker-artifacts.yml": {{id: 11, head: underTest}},
+		"server-image.yml":     {{id: 21, head: underTest}},
+	})
+	a.artifacts[thisRun] = map[string]string{"worker-artifacts": older}
+	output, _, err := choose(t, a, nil, "--commit", underTest, "--run", "99")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "worker-artifacts=11\nserver-image=21\n"; output != want {
+		t.Errorf("output = %q; want %q", output, want)
+	}
+}
+
+// On a cloud-run branch the choice reads the branch's publications, then
+// main's; an older publication is compared before main's, and a refusal
+// tells to publish on the run's own branch.
+func TestUnitChooseOnACloudRunBranchReadsTheBranchsPublicationsFirst(t *testing.T) {
+	t.Parallel()
+	a := newActions(t, map[string][]run{
+		"worker-artifacts.yml": {{id: 13, head: underTest, branch: branch}, {id: 12, head: underTest}},
+		"server-image.yml":     {{id: 23, head: older, branch: branch}, {id: 22, head: older}},
+	})
+	changes := map[string][]testselection.Rebuild{older: {{Target: image.TargetServer, Paths: []string{"cmd/infraweave/main.go"}}}}
+	_, stdout, err := choose(t, a, changes, "--commit", underTest, "--branch", branch)
+	if want := "worker-artifacts: run 13 of worker-artifacts.yml published " + underTest + ", the commit under test.\n"; !strings.Contains(stdout, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, stdout)
+	}
+	if want := "the newest successful server-image.yml run on " + branch + ", run 23, published " + older +
+		", and the server image's inputs changed from it to the commit under test " + underTest +
+		": cmd/infraweave/main.go; publish " + underTest + " first with gh workflow run server-image.yml --ref " + branch; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v; want it to hold %q", err, want)
+	}
+	// main's exact publication stands in when the branch has none.
+	b := newActions(t, map[string][]run{
+		"worker-artifacts.yml": {{id: 12, head: underTest}},
+		"server-image.yml":     {{id: 23, head: older, branch: branch}, {id: 21, head: underTest}},
+	})
+	output, _, err := choose(t, b, changes, "--commit", underTest, "--branch", branch)
+	if err != nil || output != "worker-artifacts=12\nserver-image=21\n" {
+		t.Errorf("output = %q, %v", output, err)
+	}
+}
+
+// --plan decides whether the cloud run publishes its own commit before it
+// provisions: publish=false when every publication can be chosen, and
+// publish=true, with each refusal printed rather than failing, when one is
+// refused or none exists. A listing that fails still fails it.
+func TestUnitChoosePlanSaysWhetherTheRunPublishes(t *testing.T) {
+	t.Parallel()
+	exact := newActions(t, map[string][]run{
+		"worker-artifacts.yml": {{id: 11, head: underTest}},
+		"server-image.yml":     {{id: 21, head: underTest}},
+	})
+	if output, _, err := choose(t, exact, nil, "--commit", underTest, "--plan"); err != nil || output != "publish=false\n" {
+		t.Errorf("exact publications: output %q, %v", output, err)
+	}
+	stale := newActions(t, map[string][]run{
+		"worker-artifacts.yml": {{id: 12, head: older}},
+		"server-image.yml":     {{id: 21, head: underTest}},
+	})
+	changes := map[string][]testselection.Rebuild{older: {{Target: image.TargetWorker, Paths: []string{"deploy/helm/infraweave-workers/values.yaml"}}}}
+	output, stdout, err := choose(t, stale, changes, "--commit", underTest, "--plan")
+	if err != nil || output != "publish=true\n" {
+		t.Errorf("a refused publication: output %q, %v", output, err)
+	}
+	if want := "worker image's inputs changed from it to the commit under test " + underTest + ": deploy/helm/infraweave-workers/values.yaml"; !strings.Contains(stdout, want) {
+		t.Errorf("stdout names no refusal:\n%s", stdout)
+	}
+	none := newActions(t, nil)
+	if output, _, err := choose(t, none, nil, "--commit", underTest, "--plan"); err != nil || output != "publish=true\n" {
+		t.Errorf("no publication: output %q, %v", output, err)
+	}
+	none.broken = true
+	if _, _, err := choose(t, none, nil, "--commit", underTest, "--plan"); err == nil || !strings.Contains(err.Error(), "HTTP 502") {
+		t.Errorf("a listing that fails: %v", err)
 	}
 }

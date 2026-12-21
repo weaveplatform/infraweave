@@ -244,15 +244,21 @@ taggable resource carries `io.infraweave.lab.owner` and
   is stored.
 - **Inputs.** The `WORKERS_<CLOUD>_*` secrets, which name the account and
   hold no credential; [Inputs](#inputs) gives the inputs file's keys.
-- **Published artifacts.** The worker artifacts and the server image from
-  `worker-artifacts.yml` and `server-image.yml`'s run of the commit on
-  `main`. If the commit has no such run, the newest successful run is used,
-  but only when none of its image's inputs changed since that run's commit;
-  otherwise the run fails before it provisions
+- **Published artifacts.** The worker artifacts and the server image of
+  the commit, from `worker-artifacts.yml` and `server-image.yml`. The
+  first that exists is used:
+  - the run's own publication of the commit;
+  - a run of the commit on the run's branch or on `main`;
+  - the newest successful run there, if none of its image's inputs changed
+    since that run's commit.
+
+  When none exists, `cloud-hosting-environments.yml` publishes the commit
+  itself, calling the same two workflows, before any platform job starts.
+  If the platform job still finds nothing to install, it fails before it
+  provisions
   ([`publications choose`](infraweave-lab.md#infraweave-lab-publications-choose)).
-  A coverage run deploys instead the
-  `-cover` images `cloud-hosting-environments.yml` publishes for the commit
-  through the same two workflows.
+  A coverage run on `main` also deploys the `-cover` images that the same
+  calls publish.
 - **Dex.** One Dex serves every hosting environment: the runner's Dex
   container, from `test/terraform/local-docker-services`, which the run's
   `cloudflared` tunnel exposes. The cloud deployment trusts that issuer
