@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -106,6 +107,11 @@ func TestAccGPGKeyStore(t *testing.T) {
 	if err := s.CreateKey(ctx, keyOf(two, "541EC2D1D961DF30", "release")); err != nil {
 		t.Fatalf("another account's key: %v", err)
 	}
+	// A key is unique per account: another account registers a key the
+	// first holds (the fallback the maintainer applied, 2026-12-21).
+	if err := s.CreateKey(ctx, keyOf(two, "B50361E549F7E95C", "shared")); err != nil {
+		t.Errorf("another account registering account one's key = %v, want it stored", err)
+	}
 	if got := listed(t, s, one); len(got) != 2 || got[0] == "541EC2D1D961DF30" || got[1] == "541EC2D1D961DF30" {
 		t.Errorf("account one lists %q, want its own two keys", got)
 	}
@@ -122,8 +128,8 @@ func TestAccGPGKeyStore(t *testing.T) {
 	if got := listed(t, s, one); len(got) != 0 {
 		t.Errorf("the purged account lists %q", got)
 	}
-	if got := listed(t, s, two); len(got) != 1 || got[0] != "541EC2D1D961DF30" {
-		t.Errorf("another account lists %q after the purge, want its key", got)
+	if got := listed(t, s, two); len(got) != 2 || !slices.Contains(got, "541EC2D1D961DF30") || !slices.Contains(got, "B50361E549F7E95C") {
+		t.Errorf("another account lists %q after the purge, want its two keys", got)
 	}
 	t.Run("resolve", resolves)
 	t.Run("write and page", writesKeys)
