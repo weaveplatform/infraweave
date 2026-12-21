@@ -188,7 +188,9 @@ Feature: Modules
     And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"{top}"}' through A
     And the answer's id is the space "team"
     And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","projectRoot":"net","space":"{team}"}}' through A
-    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"release","description":"Network","labels":["x"],"protectFromDeletion":true,"administrative":true}' through B
+    And a commit to "release" of "terraform-aws-vpc" writing the files:
+      | README.md | Release branch. |
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","branch":"release","description":"Network","labels":["x"],"protectFromDeletion":true,"administrative":true}' through B
     Then it answers 200
     And the answer's space is '"{top}"'
     And the answer's branch is '"release"'

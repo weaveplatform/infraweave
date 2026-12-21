@@ -14,11 +14,11 @@ import (
 // attached to a module by hand.
 func TestAccRegistryAttachmentGuards(t *testing.T) {
 	ctx := t.Context()
-	w := newHoldWorld(t)
+	w, urls := newGitRepositoriesWorld(t, "terraform-aws-vpc")
 	d, q, acct := w.d, w.q, w.acct
 	if _, err := d.Registry.API().ModuleCreate(w.admin, api.ModuleCreateRequestObject{
 		Body: &api.ModuleCreateInput{
-			Provider: new(api.VCSProviderGIT), Repository: "terraform-aws-vpc",
+			Provider: new(api.VCSProviderGIT), Repository: "terraform-aws-vpc", RepositoryURL: new(urls["terraform-aws-vpc"]),
 			UpdateInput: api.ModuleUpdateInput{Branch: "main", Space: new("kept")},
 		},
 	}); err != nil {
