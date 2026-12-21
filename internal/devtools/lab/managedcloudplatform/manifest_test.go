@@ -61,10 +61,11 @@ func newManifestFixture(t *testing.T) *manifestFixture {
 	pki := filepath.Join(t.TempDir(), "pki")
 	f := &manifestFixture{platform: &Platform{}, run: r, clouds: map[string]*fake.Cloud{}}
 	f.platform.attach(r.Owner, deployment.Services{
-		Postgres:    deployment.Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"},
-		ObjectStore: deployment.ObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
-		Gitea:       deployment.Gitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: filepath.Join(pki, "gitea-ca.pem")},
-		Dex:         &deployment.Dex{Container: strings.Repeat("e", 64), Endpoint: "https://127.0.0.1:5556", Issuer: "https://stale.example.test"},
+		CapabilityProfile: r.Suite.ID(),
+		Postgres:          deployment.Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"},
+		ObjectStore:       deployment.ObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
+		Gitea:             deployment.Gitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: filepath.Join(pki, "gitea-ca.pem")},
+		Dex:               &deployment.Dex{Container: strings.Repeat("e", 64), Endpoint: "https://127.0.0.1:5556", Issuer: "https://stale.example.test"},
 	})
 	platform, err := json.Marshal(PlatformOutput{PublicURL: manifestPublicURL})
 	if err != nil {

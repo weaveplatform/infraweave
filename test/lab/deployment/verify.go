@@ -36,7 +36,9 @@ func Docker(ctx context.Context, args ...string) ([]byte, error) {
 
 // Verify checks, provisioning nothing, that the deployment m names is the
 // one its owner runs: each container is running, labelled with m's owner,
-// suite and service and as Terraform's, and publishes the port its
+// the capability profile its services name, which every capability profile
+// of the run borrows them under, its service and as Terraform's, and
+// publishes the port its
 // endpoint names on loopback. A cluster's kubeconfig must then reach
 // /readyz and find one Ready node and the namespace annotated with the
 // owner. docker runs the Docker CLI.
@@ -105,7 +107,7 @@ func verifyServices(ctx context.Context, m *Manifest, run DockerCommand) error {
 		if len(bindings) != 1 || bindings[0].HostPort != endpoint.Port() || !bindings[0].HostIP.IsLoopback() || bindings[0].HostIP.String() != endpoint.Hostname() {
 			return sectionError(section, service+" endpoint does not belong to the owned service")
 		}
-		if !c.State.Running || c.Config.Labels[labelOwner] != m.Owner || c.Config.Labels[labelCapabilityProfile] != m.CapabilityProfile ||
+		if !c.State.Running || c.Config.Labels[labelOwner] != m.Owner || c.Config.Labels[labelCapabilityProfile] != sv.CapabilityProfile ||
 			c.Config.Labels[labelManagedBy] != "terraform" || c.Config.Labels[labelService] != service {
 			return sectionError(section, service+" belongs to another owner or is not running")
 		}

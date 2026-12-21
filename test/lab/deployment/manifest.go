@@ -79,10 +79,15 @@ type Manifest struct {
 // Services are the Docker services every suite run deploys. Dex is there
 // for a run that onboards a deployed server.
 type Services struct {
-	Postgres    Postgres    `json:"postgres"`
-	ObjectStore ObjectStore `json:"objectStore"`
-	Gitea       Gitea       `json:"gitea"`
-	Dex         *Dex        `json:"dex,omitempty"`
+	// CapabilityProfile is the capability profile the services were
+	// applied for, which their containers' labels name. Every capability
+	// profile of a run borrows them, so it can differ from the manifest's
+	// own.
+	CapabilityProfile string      `json:"capabilityProfile"`
+	Postgres          Postgres    `json:"postgres"`
+	ObjectStore       ObjectStore `json:"objectStore"`
+	Gitea             Gitea       `json:"gitea"`
+	Dex               *Dex        `json:"dex,omitempty"`
 }
 
 // Postgres is the run's PostgreSQL container and its loopback DSN.
@@ -341,6 +346,11 @@ func Decode(data []byte) (*Manifest, error) {
 	for _, section := range deployed {
 		if err := d.validate(section, s, poolCapacity); err != nil {
 			return nil, err
+		}
+	}
+	if d.Services != nil {
+		if applied, err := catalog.ByID(d.Services.CapabilityProfile); err != nil || applied.HostingEnvironment != s.HostingEnvironment {
+			return nil, sectionError(sectionServices, "capabilityProfile is not a capability profile of the manifest's hosting environment")
 		}
 	}
 	if _, present := keys[sectionVCS]; present && slices.Contains(optional, sectionVCS) {

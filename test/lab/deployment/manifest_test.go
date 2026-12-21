@@ -31,7 +31,8 @@ func fixture(t *testing.T, name string) *Manifest {
 
 func TestUnitManifestDecodesTheLabWritersFixtures(t *testing.T) {
 	services := fixture(t, "manifest-services.json")
-	if services.CapabilityProfile != "local-machine/policy-workflows" || services.Services.Gitea.CAFile != "/lab/run/pki/gitea-ca.pem" ||
+	if services.CapabilityProfile != "local-machine/policy-workflows" || services.Services.CapabilityProfile != services.CapabilityProfile ||
+		services.Services.Gitea.CAFile != "/lab/run/pki/gitea-ca.pem" ||
 		services.Kubernetes != nil || services.VCS != nil || services.Workers != nil || services.Platform != nil {
 		t.Fatalf("services = %+v", services)
 	}
@@ -310,6 +311,7 @@ func TestUnitManifestServicesAreLocalAndEchoNoValue(t *testing.T) {
 		"missing port":          func(s *Services) { s.Gitea.URL = "https://127.0.0.1" },
 		"insecure Gitea":        func(s *Services) { s.Gitea.URL = "http://127.0.0.1:3000" },
 		"relative CA":           func(s *Services) { s.Gitea.CAFile = "ca.pem" },
+		"no capability profile": func(s *Services) { s.CapabilityProfile = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := fixture(t, "manifest-services.json")

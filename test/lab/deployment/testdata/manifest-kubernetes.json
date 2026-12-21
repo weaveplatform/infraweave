@@ -3,6 +3,7 @@
   "owner": "iw-lab-00000000000000000000000000000000",
   "capabilityProfile": "local-machine/kubernetes-worker-execution",
   "services": {
+    "capabilityProfile": "local-machine/kubernetes-worker-execution",
     "postgres": {
       "container": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"

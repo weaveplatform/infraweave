@@ -30,7 +30,10 @@ func local(t *testing.T) *Manifest {
 	if err := os.Mkdir(pki, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	m := &Manifest{Schema: Schema, Owner: "iw-lab-test", CapabilityProfile: "local-machine/policy-workflows", Services: &Services{}}
+	m := &Manifest{
+		Schema: Schema, Owner: "iw-lab-test", CapabilityProfile: "local-machine/policy-workflows",
+		Services: &Services{CapabilityProfile: "local-machine/policy-workflows"},
+	}
 	m.Services.Postgres = Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"}
 	m.Services.ObjectStore = ObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"}
 	m.Services.Gitea = Gitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: filepath.Join(pki, "gitea-ca.pem")}
@@ -66,7 +69,7 @@ func inspect(m *Manifest) DockerCommand {
 		return json.Marshal([]any{map[string]any{
 			"State": map[string]bool{"Running": true},
 			"Config": map[string]any{"Labels": map[string]string{
-				labelOwner: m.Owner, labelCapabilityProfile: m.CapabilityProfile, labelManagedBy: "terraform", labelService: service,
+				labelOwner: m.Owner, labelCapabilityProfile: m.Services.CapabilityProfile, labelManagedBy: "terraform", labelService: service,
 			}},
 			"NetworkSettings": map[string]any{"Ports": map[string]any{
 				ports[service] + "/tcp": []any{map[string]string{"HostIp": endpoint.Hostname(), "HostPort": endpoint.Port()}},
@@ -122,6 +125,28 @@ func TestUnitVerifyRequiresTerraformOwnership(t *testing.T) {
 	}
 }
 
+// A later capability profile of a run borrows the services the first was
+// applied for: its manifest names itself, its services name the profile
+// their containers are labelled with, and Verify holds the labels to the
+// services' profile. A container labelled with any other profile, the
+// manifest's own included, is still refused.
+func TestUnitVerifyHoldsTheServicesToTheProfileTheyWereAppliedFor(t *testing.T) {
+	m := local(t)
+	m.CapabilityProfile, m.Services.CapabilityProfile = "aws/deployed-server-journeys", "aws/cross-cloud-workers"
+	if err := Verify(t.Context(), m, inspect(m)); err != nil {
+		t.Fatalf("a later profile's manifest refused the shared services: %v", err)
+	}
+	for _, label := range []string{"aws/deployed-server-journeys", "aws/vcs-provider-integration"} {
+		labelled := *m
+		services := *m.Services
+		services.CapabilityProfile = label
+		labelled.Services = &services
+		if err := Verify(t.Context(), m, inspect(&labelled)); !errors.Is(err, ErrManifest) {
+			t.Errorf("services labelled %s passed for services applied for %s: %v", label, m.Services.CapabilityProfile, err)
+		}
+	}
+}
+
 func TestUnitVerifyProvesDexIsTheOwnersWhenTheRunHasOne(t *testing.T) {
 	m := local(t)
 	m.Services.Dex = &Dex{Container: strings.Repeat("e", 64), Endpoint: "https://127.0.0.1:5556", Issuer: "https://dex:5556"}
@@ -150,6 +175,7 @@ func TestUnitVerifyProvesDexIsTheOwnersWhenTheRunHasOne(t *testing.T) {
 func cluster(t *testing.T, m *Manifest, owner string) *httptest.Server {
 	t.Helper()
 	m.CapabilityProfile = "local-machine/kubernetes-worker-execution"
+	m.Services.CapabilityProfile = m.CapabilityProfile
 	m.Kubernetes = &Kubernetes{
 		Container:  strings.Repeat("d", 64),
 		Namespace:  KubernetesNamespace(m.Owner),

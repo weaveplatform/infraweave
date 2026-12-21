@@ -3,6 +3,7 @@
   "owner": "iw-lab-00000000000000000000000000000000",
   "capabilityProfile": "aws/cross-cloud-workers",
   "services": {
+    "capabilityProfile": "aws/cross-cloud-workers",
     "postgres": {
       "container": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"
