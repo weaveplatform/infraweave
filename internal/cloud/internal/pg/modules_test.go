@@ -15,8 +15,7 @@ import (
 
 // modules is the registry's side of a module's cloud attachments, in
 // memory: the account's modules by slug and the AWS and Azure rows
-// stored for them, oldest first. Module and Stored fail with err when
-// it is set.
+// stored for them, oldest first. Its reads fail with err when it is set.
 type modules struct {
 	mu    sync.Mutex
 	err   error
@@ -40,6 +39,9 @@ func (f *fixture) bindModule(t *testing.T, slug, space string, labels ...string)
 func (m *modules) Target(_ context.Context, _ kernel.AccountID, slug string) (cloudapi.ModuleTarget, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.err != nil {
+		return cloudapi.ModuleTarget{}, m.err
+	}
 	if t, ok := m.all[slug]; ok {
 		return t, nil
 	}
@@ -99,6 +101,9 @@ func (m *modules) DetachAws(_ context.Context, _ kernel.AccountID, id kernel.ULI
 func (m *modules) AwsAttachment(_ context.Context, _ kernel.AccountID, id kernel.ULID) (cloudapi.ModuleAwsAttachment, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.err != nil {
+		return cloudapi.ModuleAwsAttachment{}, false, m.err
+	}
 	for _, a := range m.aws {
 		if a.ID == id {
 			return a, true, nil
@@ -108,23 +113,26 @@ func (m *modules) AwsAttachment(_ context.Context, _ kernel.AccountID, id kernel
 }
 
 func (m *modules) AwsAttachments(_ context.Context, _ kernel.AccountID, integration kernel.ULID) ([]cloudapi.ModuleAwsAttachment, error) {
-	return m.awsWhere(func(a cloudapi.ModuleAwsAttachment) bool { return a.Integration == integration }), nil
+	return m.awsWhere(func(a cloudapi.ModuleAwsAttachment) bool { return a.Integration == integration })
 }
 
 func (m *modules) ModuleAws(_ context.Context, _ kernel.AccountID, module kernel.ULID) ([]cloudapi.ModuleAwsAttachment, error) {
-	return m.awsWhere(func(a cloudapi.ModuleAwsAttachment) bool { return a.Module == module }), nil
+	return m.awsWhere(func(a cloudapi.ModuleAwsAttachment) bool { return a.Module == module })
 }
 
-func (m *modules) awsWhere(keep func(cloudapi.ModuleAwsAttachment) bool) []cloudapi.ModuleAwsAttachment {
+func (m *modules) awsWhere(keep func(cloudapi.ModuleAwsAttachment) bool) ([]cloudapi.ModuleAwsAttachment, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.err != nil {
+		return nil, m.err
+	}
 	var out []cloudapi.ModuleAwsAttachment
 	for _, a := range m.aws {
 		if keep(a) {
 			out = append(out, a)
 		}
 	}
-	return out
+	return out, nil
 }
 
 func (m *modules) AttachAzure(_ context.Context, a cloudapi.ModuleAzureAttachment) error {
@@ -166,6 +174,9 @@ func (m *modules) DetachAzure(_ context.Context, _ kernel.AccountID, id kernel.U
 func (m *modules) AzureAttachment(_ context.Context, _ kernel.AccountID, id kernel.ULID) (cloudapi.ModuleAzureAttachment, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.err != nil {
+		return cloudapi.ModuleAzureAttachment{}, false, m.err
+	}
 	for _, a := range m.azure {
 		if a.ID == id {
 			return a, true, nil
@@ -175,16 +186,19 @@ func (m *modules) AzureAttachment(_ context.Context, _ kernel.AccountID, id kern
 }
 
 func (m *modules) AzureAttachments(_ context.Context, _ kernel.AccountID, integration kernel.ULID) ([]cloudapi.ModuleAzureAttachment, error) {
-	return m.azureWhere(func(a cloudapi.ModuleAzureAttachment) bool { return a.Integration == integration }), nil
+	return m.azureWhere(func(a cloudapi.ModuleAzureAttachment) bool { return a.Integration == integration })
 }
 
 func (m *modules) ModuleAzure(_ context.Context, _ kernel.AccountID, module kernel.ULID) ([]cloudapi.ModuleAzureAttachment, error) {
-	return m.azureWhere(func(a cloudapi.ModuleAzureAttachment) bool { return a.Module == module }), nil
+	return m.azureWhere(func(a cloudapi.ModuleAzureAttachment) bool { return a.Module == module })
 }
 
-func (m *modules) azureWhere(keep func(cloudapi.ModuleAzureAttachment) bool) []cloudapi.ModuleAzureAttachment {
+func (m *modules) azureWhere(keep func(cloudapi.ModuleAzureAttachment) bool) ([]cloudapi.ModuleAzureAttachment, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.err != nil {
+		return nil, m.err
+	}
 	var out []cloudapi.ModuleAzureAttachment
 	for _, a := range m.azure {
 		if keep(a) {
@@ -194,7 +208,7 @@ func (m *modules) azureWhere(keep func(cloudapi.ModuleAzureAttachment) bool) []c
 	slices.SortStableFunc(out, func(a, b cloudapi.ModuleAzureAttachment) int {
 		return cmp.Compare(a.CreatedAt.UnixNano(), b.CreatedAt.UnixNano())
 	})
-	return out
+	return out, nil
 }
 
 func (m *modules) Stored(context.Context, kernel.AccountID) ([]cloudapi.ModuleStoredAttachment, error) {
@@ -220,6 +234,9 @@ func (m *modules) Stored(context.Context, kernel.AccountID) ([]cloudapi.ModuleSt
 func (m *modules) AwsIntegrationDeleted(_ context.Context, _ kernel.AccountID, integration kernel.ULID) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.err != nil {
+		return m.err
+	}
 	m.aws = slices.DeleteFunc(m.aws, func(a cloudapi.ModuleAwsAttachment) bool { return a.Integration == integration })
 	return nil
 }
@@ -335,6 +352,9 @@ func TestAccModuleTargetsUnbound(t *testing.T) {
 func (m *modules) AzureIntegrationDeleted(_ context.Context, _ kernel.AccountID, integration kernel.ULID) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.err != nil {
+		return m.err
+	}
 	m.azure = slices.DeleteFunc(m.azure, func(a cloudapi.ModuleAzureAttachment) bool { return a.Integration == integration })
 	return nil
 }

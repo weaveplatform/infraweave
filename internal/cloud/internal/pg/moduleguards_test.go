@@ -71,6 +71,95 @@ func TestAccModuleGuards(t *testing.T) {
 	}
 }
 
+// TestAccModuleRegistryDown checks that a registry that fails is never
+// read as a module that does not exist: every module attachment's read
+// and write, and every check that reads a module's attachments, fails
+// with the registry's error rather than answering not found or nothing.
+func TestAccModuleRegistryDown(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	reg, m := f.bindModule(t, "terraform-aws-vpc", "team")
+	deploy := f.create(t, "deploy", "team", core.Input{Worker: true})
+	other := f.create(t, "other", "team", core.Input{Worker: true})
+	a := f.attach(t, deploy, "terraform-aws-vpc", true, false)
+	az := f.createAzure(t, "az", "team", core.AzureInput{})
+	b := f.attachAzure(t, az, "terraform-aws-vpc", true, false, nil)
+	reg.err = errBroken
+	for name, call := range map[string]func() error{
+		"Attach": func() error {
+			_, _, err := f.svc.Attach(ctx, f.admin, m.Slug, other.ID.String(), false, true)
+			return err
+		},
+		"ExternalID": func() error {
+			_, _, err := f.svc.ExternalID(ctx, f.admin, other.ID.String(), m.Slug, true, false)
+			return err
+		},
+		"UpdateAttachment": func() error {
+			_, _, err := f.svc.UpdateAttachment(ctx, f.admin, a.ID.String(), true, true)
+			return err
+		},
+		"Detach": func() error { _, _, err := f.svc.Detach(ctx, f.admin, a.ID.String()); return err },
+		"AttachedStack": func() error {
+			_, err := f.svc.AttachedStack(ctx, f.admin, deploy.ID.String(), a.ID.String())
+			return err
+		},
+		"AttachmentSpaceOf": func() error { _, err := f.svc.AttachmentSpaceOf(ctx, f.acct, a.ID.String()); return err },
+		"ModuleAttachable": func() error {
+			_, _, err := f.svc.ModuleAttachable(ctx, f.admin, m.Slug, core.Page{Limit: 10})
+			return err
+		},
+		"ModuleAzureAttachable": func() error {
+			_, _, err := f.svc.ModuleAzureAttachable(ctx, f.admin, m.Slug, core.Page{Limit: 10})
+			return err
+		},
+		"UpdateAzureAttachment": func() error {
+			_, _, err := f.svc.UpdateAzureAttachment(ctx, f.admin, b.ID.String(), true, true, nil)
+			return err
+		},
+		"DetachAzure": func() error { _, _, err := f.svc.DetachAzure(ctx, f.admin, b.ID.String()); return err },
+		"AzureAttachedStack": func() error {
+			_, err := f.svc.AzureAttachedStack(ctx, f.admin, az.ID.String(), b.ID.String())
+			return err
+		},
+		"AzureAttachmentSpaceOf": func() error { _, err := f.svc.AzureAttachmentSpaceOf(ctx, f.acct, b.ID.String()); return err },
+		"Effective":              func() error { _, err := f.svc.ModuleIntegrations().Effective(ctx, f.admin, m.ID); return err },
+		"ModuleGuard": func() error {
+			_, err := f.svc.ModuleGuard().LostOnMove(ctx, f.acct, m.ID, f.sp["hidden"])
+			return err
+		},
+	} {
+		if err := call(); !errors.Is(err, errBroken) {
+			t.Errorf("%s with the registry down = %v, want its error", name, err)
+		}
+	}
+	if _, err := f.svc.Delete(ctx, f.admin, deploy.ID.String(), kernel.Expect{}); !errors.Is(err, errBroken) {
+		t.Errorf("Delete with the registry down = %v, want its error", err)
+	}
+	if _, err := f.svc.Get(ctx, f.acct, deploy.ID.String()); err != nil {
+		t.Errorf("the integration whose delete failed is gone: %v", err)
+	}
+}
+
+// TestAccModuleWithoutRegistry checks that a server with no registry
+// bound answers a module's view and its phase cloudapi.ErrNoModule, and
+// that a phase whose tree cannot be read fails before any module is read.
+func TestAccModuleWithoutRegistry(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	id := kernel.NewULID()
+	if _, err := f.svc.ModuleIntegrations().Effective(ctx, f.admin, id); !errors.Is(err, cloudapi.ErrNoModule) {
+		t.Errorf("a view with no registry = %v", err)
+	}
+	phase := cloudapi.PhaseRequest{Account: f.acct, Module: &id, Run: kernel.NewULID(), Scope: cloudapi.ScopeWrite}
+	if _, err := f.svc.ForPhase(ctx, phase); !errors.Is(err, cloudapi.ErrNoModule) {
+		t.Errorf("a phase with no registry = %v", err)
+	}
+	f.spaces.err = errBroken
+	if _, err := f.svc.ForPhase(ctx, phase); !errors.Is(err, errBroken) {
+		t.Errorf("a phase with the tree down = %v", err)
+	}
+}
+
 // TestAccModuleEffectiveAzure checks that a module's view reads its Azure
 // attachments with the attachment's subscription, leaves out an Azure
 // integration in a space the reader may not read, and fails when the
