@@ -6178,8 +6178,8 @@ type Module struct {
 	// Description Free-form module description for the users, supports Markdown.
 	Description *string `json:"description,omitempty"`
 
-	// GitSparseCheckoutPaths The list of paths that are used for sparse checkout, if any. If empty sparse checkout is not used - whole repository is checked out.
-	// Note: this field is only used if git checkout is enabled. See https://docs.spacelift.io/concepts/stack/stack-settings#labels
+	// GitSparseCheckoutPaths The paths a sparse checkout of the repository fetches. An empty list checks out the whole repository.
+	// It applies only when the repository is checked out with git.
 	GitSparseCheckoutPaths *[]string `json:"gitSparseCheckoutPaths,omitempty"`
 
 	// GithubActionDeploy Indicates whether the GitHub Checks "Deploy" action is enabled.
@@ -6421,15 +6421,15 @@ type ModuleShareInput struct {
 
 // ModuleShareModule defines model for ModuleShareModule.
 type ModuleShareModule struct {
-	// Current SharedVersion contains information about a module version that has been shared with this
-	// account by another Spacelift account.
+	// Current SharedVersion is a module version that another account shares with this
+	// account.
 	Current     *SharedVersion `json:"current,omitempty"`
 	Description *string        `json:"description,omitempty"`
 	Id          string         `json:"id"`
 	Labels      []string       `json:"labels"`
 
-	// Latest SharedVersion contains information about a module version that has been shared with this
-	// account by another Spacelift account.
+	// Latest SharedVersion is a module version that another account shares with this
+	// account.
 	Latest *SharedVersion `json:"latest,omitempty"`
 	Name   string         `json:"name"`
 }
@@ -6482,8 +6482,8 @@ type ModuleUpdateInput struct {
 	// Description Optional free-form description of the Module.
 	Description *string `json:"description,omitempty"`
 
-	// GitSparseCheckoutPaths The list of paths that are used for sparse checkout, if any. If empty sparse checkout is not used - whole repository is checked out.
-	// Note: this field is only used if git checkout is enabled. See https://docs.spacelift.io/concepts/stack/stack-settings#labels
+	// GitSparseCheckoutPaths The paths a sparse checkout of the repository fetches. An empty list checks out the whole repository.
+	// It applies only when the repository is checked out with git.
 	GitSparseCheckoutPaths *[]string `json:"gitSparseCheckoutPaths,omitempty"`
 
 	// GithubActionDeploy When set to true, the "Deploy" action will be enabled on GitHub Checks Run (default: true).
@@ -6529,8 +6529,8 @@ type ModuleUpdateV2Input struct {
 	// Description Optional free-form description of the Module.
 	Description *string `json:"description,omitempty"`
 
-	// GitSparseCheckoutPaths The list of paths that are used for sparse checkout, if any. If empty sparse checkout is not used - whole repository is checked out.
-	// Note: this field is only used if git checkout is enabled. See https://docs.spacelift.io/concepts/stack/stack-settings#labels
+	// GitSparseCheckoutPaths The paths a sparse checkout of the repository fetches. An empty list checks out the whole repository.
+	// It applies only when the repository is checked out with git.
 	GitSparseCheckoutPaths *[]string `json:"gitSparseCheckoutPaths,omitempty"`
 
 	// GithubActionDeploy When set to true, the "Deploy" action will be enabled on GitHub Checks Run (default: true).
@@ -9306,8 +9306,8 @@ type SessionSpaceAccessRoleGrant struct {
 	Role RoleRef `json:"role"`
 }
 
-// SharedVersion SharedVersion contains information about a module version that has been shared with this
-// account by another Spacelift account.
+// SharedVersion SharedVersion is a module version that another account shares with this
+// account.
 type SharedVersion struct {
 	// Id Unique ID of the Version.
 	Id string `json:"id"`

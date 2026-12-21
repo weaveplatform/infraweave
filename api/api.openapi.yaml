@@ -34129,8 +34129,8 @@ components:
           type: string
         gitSparseCheckoutPaths:
           description: |-
-            The list of paths that are used for sparse checkout, if any. If empty sparse checkout is not used - whole repository is checked out.
-            Note: this field is only used if git checkout is enabled. See https://docs.spacelift.io/concepts/stack/stack-settings#labels
+            The paths a sparse checkout of the repository fetches. An empty list checks out the whole repository.
+            It applies only when the repository is checked out with git.
           items:
             type: string
           nullable: true
@@ -34662,8 +34662,8 @@ components:
           type: string
         gitSparseCheckoutPaths:
           description: |-
-            The list of paths that are used for sparse checkout, if any. If empty sparse checkout is not used - whole repository is checked out.
-            Note: this field is only used if git checkout is enabled. See https://docs.spacelift.io/concepts/stack/stack-settings#labels
+            The paths a sparse checkout of the repository fetches. An empty list checks out the whole repository.
+            It applies only when the repository is checked out with git.
           items:
             type: string
           nullable: true
@@ -34739,8 +34739,8 @@ components:
             - spacelift_module.description
         gitSparseCheckoutPaths:
           description: |-
-            The list of paths that are used for sparse checkout, if any. If empty sparse checkout is not used - whole repository is checked out.
-            Note: this field is only used if git checkout is enabled. See https://docs.spacelift.io/concepts/stack/stack-settings#labels
+            The paths a sparse checkout of the repository fetches. An empty list checks out the whole repository.
+            It applies only when the repository is checked out with git.
           items:
             type: string
           nullable: true
@@ -39555,8 +39555,8 @@ components:
       x-graphql-type: SessionSpaceAccessRoleGrant
     SharedVersion:
       description: |-
-        SharedVersion contains information about a module version that has been shared with this
-        account by another Spacelift account.
+        SharedVersion is a module version that another account shares with this
+        account.
       properties:
         id:
           description: Unique ID of the Version.
