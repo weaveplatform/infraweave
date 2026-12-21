@@ -105,6 +105,9 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		PublicURL:        c.Server.PublicURL,
 		Audience:         strings.TrimSuffix(c.Server.PublicURL, "/") + BaseURL,
 		OperatorAudience: strings.TrimSuffix(c.Server.PublicURL, "/") + OperatorBaseURL,
+		Version:          buildinfo.Version(),
+		Commit:           buildinfo.Commit(),
+		BuildDate:        buildinfo.BuildDate(),
 	})
 	if err != nil {
 		return Domains{}, err //nolint:wrapcheck // names the setting

@@ -141,6 +141,9 @@ type Deps struct {
 	// OperatorAudience is the operator API's base URL: every operator
 	// token's aud.
 	OperatorAudience string
+	// Version, Commit and BuildDate are the build the server runs, as
+	// buildinfo reports it, which GET /version answers.
+	Version, Commit, BuildDate string
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -182,6 +185,8 @@ type Domain struct {
 	// federationIssuer is auth.federation.issuer, or server.public_url
 	// when it is empty, and federationJWKSURI auth.federation.jwks_uri.
 	federationIssuer, federationJWKSURI string
+	// build is the build GET /version answers.
+	build http.Build
 }
 
 // BindLoginEvaluator supplies account-entry evaluation after policies exists.
@@ -388,6 +393,7 @@ func New(d Deps) (*Domain, error) {
 		),
 		manual:            manual,
 		publicURL:         d.PublicURL,
+		build:             http.Build{Version: d.Version, Commit: d.Commit, BuildDate: d.BuildDate},
 		federationIssuer:  federationIssuer,
 		federationJWKSURI: d.Settings.Federation.JWKSURI,
 	}, nil
@@ -413,7 +419,7 @@ func (d *Domain) API() AccessAPI {
 		Settings: d.settings, Orgs: d.orgAdmin, Providers: d.providers, SignIn: d.signIn, Users: d.users,
 		Groups: d.groups, Roles: d.roles,
 		Bindings: d.bindings, Holders: d.holders, OAuth: d.oauth, Linking: d.linking, SCIM: d.scim,
-		MFA: d.mfa, Atomic: d.store.Atomic,
+		MFA: d.mfa, Build: d.build, Atomic: d.store.Atomic,
 	})
 }
 

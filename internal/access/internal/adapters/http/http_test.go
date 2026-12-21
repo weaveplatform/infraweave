@@ -423,6 +423,7 @@ func newWorld(t *testing.T) *world {
 				Store: w.binds, Authz: w.authz,
 			}),
 			Holders: holder.NewService(w.held, w.held),
+			Build:   stampedBuild,
 			Atomic:  func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
 		})},
 		nil,

@@ -2074,6 +2074,10 @@ func (UnimplementedStrict) VcsIntegrationTest(context.Context, VcsIntegrationTes
 	return nil, &problem.NotImplementedError{OperationID: "vcsIntegrationTest", Route: "GET /vcs-integrations/{vcsIntegrationId}/test"}
 }
 
+func (UnimplementedStrict) ServerVersion(context.Context, ServerVersionRequestObject) (ServerVersionResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "serverVersion", Route: "GET /version"}
+}
+
 func (UnimplementedStrict) Viewer(context.Context, ViewerRequestObject) (ViewerResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "viewer", Route: "GET /viewer"}
 }

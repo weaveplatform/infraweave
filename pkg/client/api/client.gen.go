@@ -9337,6 +9337,18 @@ type SecurityKey struct {
 	Owner string `json:"owner"`
 }
 
+// ServerVersion The build of a server process.
+type ServerVersion struct {
+	// BuildDate The RFC 3339 time the binary was built, or empty when the build records none.
+	BuildDate string `json:"buildDate"`
+
+	// Commit The source commit the binary was built from, or empty when the build records none.
+	Commit string `json:"commit"`
+
+	// Version The release version the binary was built as, or devel for a build without one.
+	Version string `json:"version"`
+}
+
 // Session Session is one session with an infraweave account, the session behind one or more tokens.
 type Session struct {
 	// Admin Admin means that the user is an admin of the organization.
@@ -23788,6 +23800,13 @@ type ClientInterface interface {
 	// Corresponds with GET /vcs-integrations/{vcsIntegrationId}/test (the `VcsIntegrationTest` operationId).
 	VcsIntegrationTest(ctx context.Context, vcsIntegrationId string, params *VcsIntegrationTestParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ServerVersion Server Version
+	//
+	// The build of the server answering the request: its release version, or devel for a build without one, and the source commit and build time when the build records them. A launcher registers with a version this server accepts, so a client reads it before it signs a registration.
+	//
+	// Corresponds with GET /version (the `ServerVersion` operationId).
+	ServerVersion(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// Viewer Viewer
 	//
 	// Current user, if any.
@@ -37423,6 +37442,23 @@ func (c *Client) VcsIntegrationSearchUsersSuggestions(ctx context.Context, vcsIn
 // Corresponds with GET /vcs-integrations/{vcsIntegrationId}/test (the `VcsIntegrationTest` operationId).
 func (c *Client) VcsIntegrationTest(ctx context.Context, vcsIntegrationId string, params *VcsIntegrationTestParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewVcsIntegrationTestRequest(c.Server, vcsIntegrationId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ServerVersion Server Version
+//
+// The build of the server answering the request: its release version, or devel for a build without one, and the source commit and build time when the build records them. A launcher registers with a version this server accepts, so a client reads it before it signs a registration.
+//
+// Corresponds with GET /version (the `ServerVersion` operationId).
+func (c *Client) ServerVersion(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewServerVersionRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -65353,6 +65389,33 @@ func NewVcsIntegrationTestRequest(server string, vcsIntegrationId string, params
 	return req, nil
 }
 
+// NewServerVersionRequest constructs an http.Request for the ServerVersion method
+func NewServerVersionRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/version"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewViewerRequest constructs an http.Request for the Viewer method
 func NewViewerRequest(server string) (*http.Request, error) {
 	var err error
@@ -73529,6 +73592,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /vcs-integrations/{vcsIntegrationId}/test (the `VcsIntegrationTest` operationId).
 	VcsIntegrationTestWithResponse(ctx context.Context, vcsIntegrationId string, params *VcsIntegrationTestParams, reqEditors ...RequestEditorFn) (*VcsIntegrationTestResponse, error)
+
+	// ServerVersionWithResponse Server Version
+	//
+	// The build of the server answering the request: its release version, or devel for a build without one, and the source commit and build time when the build records them. A launcher registers with a version this server accepts, so a client reads it before it signs a registration.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /version (the `ServerVersion` operationId).
+	ServerVersionWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ServerVersionResponse, error)
 
 	// ViewerWithResponse Viewer
 	//
@@ -125789,6 +125861,94 @@ func (r VcsIntegrationTestResponse) ContentType() string {
 	return ""
 }
 
+// ServerVersionResponse200Headers the declared response headers of an HTTP 200 response for ServerVersion
+type ServerVersionResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ServerVersionResponse429Headers the declared response headers of an HTTP 429 response for ServerVersion
+type ServerVersionResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ServerVersionResponse503Headers the declared response headers of an HTTP 503 response for ServerVersion
+type ServerVersionResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ServerVersionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ServerVersion
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ServerVersionResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ServerVersionResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ServerVersionResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ServerVersionResponse) GetJSON200() *ServerVersion {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ServerVersionResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ServerVersionResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ServerVersionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ServerVersionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ServerVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ServerVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ServerVersionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // ViewerResponse200Headers the declared response headers of an HTTP 200 response for Viewer
 type ViewerResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -139383,6 +139543,21 @@ func (c *ClientWithResponses) VcsIntegrationTestWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseVcsIntegrationTestResponse(rsp)
+}
+
+// ServerVersionWithResponse Server Version
+//
+// The build of the server answering the request: its release version, or devel for a build without one, and the source commit and build time when the build records them. A launcher registers with a version this server accepts, so a client reads it before it signs a registration.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /version (the `ServerVersion` operationId).
+func (c *ClientWithResponses) ServerVersionWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ServerVersionResponse, error) {
+	rsp, err := c.ServerVersion(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseServerVersionResponse(rsp)
 }
 
 // ViewerWithResponse Viewer
@@ -206303,6 +206478,121 @@ func ParseVcsIntegrationTestResponse(rsp *http.Response) (*VcsIntegrationTestRes
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers VcsIntegrationTestResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseServerVersionResponse parses an HTTP response from a ServerVersionWithResponse call
+func ParseServerVersionResponse(rsp *http.Response) (*ServerVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ServerVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ServerVersion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ServerVersionResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers ServerVersionResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers ServerVersionResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
