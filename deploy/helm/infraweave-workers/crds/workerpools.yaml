@@ -79,9 +79,10 @@ spec:
                 format: int32
                 minimum: 0
                 maximum: 2147483647
-              name:
+              workerPoolName:
                 type: string
                 minLength: 1
+                description: The worker pool's name on the infraweave server, shown in the API and console; not the Kubernetes object's name, which is metadata.name.
               description:
                 type: string
               labels:
@@ -404,12 +405,12 @@ spec:
             - rule: 'self.mode == ''Public'' ? (!has(self.account) && !has(self.space))
                 : (has(self.account) && has(self.space))'
               message: Private modes require account and space; Public forbids them.
-            - rule: 'self.mode == ''Managed'' ? (has(self.name) && !has(self.poolID))
-                : (has(self.poolID) && !has(self.name) && !has(self.description) &&
+            - rule: 'self.mode == ''Managed'' ? (has(self.workerPoolName) && !has(self.poolID))
+                : (has(self.poolID) && !has(self.workerPoolName) && !has(self.description) &&
                 !has(self.labels) && !has(self.preparingTimeoutSeconds) && !has(self.driftDetectionRunLimit) &&
                 !has(self.identity))'
-              message: Only Managed configures private pool settings; Existing/Public
-                require poolID.
+              message: A Managed pool requires workerPoolName and no poolID; Existing/Public
+                require poolID and configure no private pool settings.
             - rule: "!has(self.mounts) || self.mounts.all(m, m.kind != 'Secret' ||
                 m.name != self.credentialsRef.name)"
               message: Pool credentials cannot be mounted into workloads.

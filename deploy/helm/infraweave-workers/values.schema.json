@@ -450,10 +450,6 @@
           "maxItems": 128,
           "type": "array"
         },
-        "name": {
-          "minLength": 1,
-          "type": "string"
-        },
         "pod": {
           "additionalProperties": false,
           "properties": {
@@ -637,6 +633,11 @@
         "space": {
           "maxLength": 255,
           "minLength": 0,
+          "type": "string"
+        },
+        "workerPoolName": {
+          "description": "The worker pool's name on the infraweave server, shown in the API and console; not the Kubernetes object's name, which is metadata.name.",
+          "minLength": 1,
           "type": "string"
         }
       },

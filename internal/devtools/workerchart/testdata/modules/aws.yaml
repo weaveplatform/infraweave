@@ -34,7 +34,6 @@
       "name": "build-credentials"
     "endpoint": "https://infraweave.example.com"
     "mode": "Managed"
-    "name": "Build"
     "pod":
       "nodeSelector": {}
       "resources":
@@ -48,6 +47,7 @@
           "memory": "1Gi"
       "storageSize": "12Gi"
     "space": "team"
+    "workerPoolName": "Build"
 - "name": "deploy"
   "namespace": "iw-workers"
   "spec":
@@ -57,7 +57,6 @@
       "name": "deploy-credentials"
     "endpoint": "https://infraweave.example.com"
     "mode": "Managed"
-    "name": "Deploy"
     "pod":
       "nodeSelector": {}
       "resources":
@@ -71,6 +70,7 @@
           "memory": "1Gi"
       "storageSize": "12Gi"
     "space": "team"
+    "workerPoolName": "Deploy"
 "trust":
   "caSecretRef": null
 "watchNamespaces":

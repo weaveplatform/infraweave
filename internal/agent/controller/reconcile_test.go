@@ -200,7 +200,7 @@ func (e *env) managed(name string, capacity int32) WorkerPool {
 		Spec: PoolSpec{
 			Endpoint: e.in.srv.URL, Account: ptr(account), Space: ptr("space"), Mode: Managed,
 			CredentialsRef: corev1.LocalObjectReference{Name: name + "-credentials"}, Capacity: capacity,
-			Name: ptr(name), Description: ptr("managed"), Labels: &[]string{"k8s"},
+			WorkerPoolName: ptr(name), Description: ptr("managed"), Labels: &[]string{"k8s"},
 		},
 	})
 }
@@ -883,7 +883,7 @@ func TestUnitRetiringFailuresAreReported(t *testing.T) {
 
 func TestUnitSettingsDriftComparesEveryField(t *testing.T) {
 	wp := WorkerPool{Spec: PoolSpec{
-		Name: ptr("n"), Space: ptr("s"), Description: ptr("d"), Labels: &[]string{"a"},
+		WorkerPoolName: ptr("n"), Space: ptr("s"), Description: ptr("d"), Labels: &[]string{"a"},
 		PreparingTimeoutSeconds: ptr(int32(1)), DriftDetectionRunLimit: ptr(int32(2)),
 		Identity: &management.WorkerPoolIdentity{
 			Provider: management.AZUREMANAGEDIDENTITY, Issuer: "https://login.microsoftonline.com/t/v2.0",
@@ -896,12 +896,12 @@ func TestUnitSettingsDriftComparesEveryField(t *testing.T) {
 		t.Fatal("equal settings drifted")
 	}
 	for name, change := range map[string]func(*WorkerPool){
-		"name":        func(wp *WorkerPool) { wp.Spec.Name = ptr("m") },
-		"space":       func(wp *WorkerPool) { wp.Spec.Space = nil },
-		"labels":      func(wp *WorkerPool) { wp.Spec.Labels = &[]string{"b"} },
-		"timeout":     func(wp *WorkerPool) { wp.Spec.PreparingTimeoutSeconds = ptr(int32(3)) },
-		"drift":       func(wp *WorkerPool) { wp.Spec.DriftDetectionRunLimit = ptr(int32(3)) },
-		"no identity": func(wp *WorkerPool) { wp.Spec.Identity = nil },
+		"workerPoolName": func(wp *WorkerPool) { wp.Spec.WorkerPoolName = ptr("m") },
+		"space":          func(wp *WorkerPool) { wp.Spec.Space = nil },
+		"labels":         func(wp *WorkerPool) { wp.Spec.Labels = &[]string{"b"} },
+		"timeout":        func(wp *WorkerPool) { wp.Spec.PreparingTimeoutSeconds = ptr(int32(3)) },
+		"drift":          func(wp *WorkerPool) { wp.Spec.DriftDetectionRunLimit = ptr(int32(3)) },
+		"no identity":    func(wp *WorkerPool) { wp.Spec.Identity = nil },
 		"subject": func(wp *WorkerPool) {
 			wp.Spec.Identity = &management.WorkerPoolIdentity{
 				Provider: management.AZUREMANAGEDIDENTITY, Issuer: wp.Spec.Identity.Issuer,

@@ -194,12 +194,12 @@ resource "helm_release" "workers" {
     pools = [for p in var.pools : {
       name      = p.resource_name
       namespace = var.namespace.name
-      # The WorkerPool CRD requires a Managed pool's spec.name: it defaults
-      # to the resource name and settings.name replaces it. settings
-      # otherwise come first, so they can never replace the fields the
-      # hosting contract fixes.
+      # The WorkerPool CRD requires a Managed pool's spec.workerPoolName: it
+      # defaults to the resource name and settings.workerPoolName replaces it.
+      # Every other setting comes first, so it can never replace the fields
+      # the hosting contract fixes.
       spec = merge(
-        p.mode == "Managed" ? { name = p.resource_name } : {},
+        p.mode == "Managed" ? { workerPoolName = p.resource_name } : {},
         p.settings,
         try(p.settings.identity, null) == null ? local.launcher_pool_identity : {},
         p.pool_id == null ? {} : { poolID = p.pool_id },

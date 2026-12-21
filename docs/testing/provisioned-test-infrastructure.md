@@ -282,7 +282,7 @@ credential. Its keys:
 | `hosting` | required on the hosting environment's own cloud: the hosting deployment root's variables, and the zone the domain lives in (`zone_name` on aws and gcp, `dns_zone.name` on azure); optional on every other cloud, where it is checked by the same rules and left unused, so one file per cloud serves every hosting environment | sets `ownership`, `operator_keys`, `image`, `domain_name` and, on a coverage run, `coverage` |
 
 A `Managed` pool names no `pool_id`, and its WorkerPool is named after its
-`resource_name` unless `settings.name` gives another; an `Existing` or
+`resource_name` unless `settings.workerPoolName` gives another; an `Existing` or
 `Public` pool names a `pool_id`. The worker module refuses the other
 combinations at plan time.
 

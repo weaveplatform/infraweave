@@ -35,7 +35,6 @@
       "name": "build-credentials"
     "endpoint": "https://infraweave.example.com"
     "mode": "Managed"
-    "name": "Build"
     "pod":
       "nodeSelector":
         "cloud.google.com/gke-nodepool": "workers"
@@ -50,6 +49,7 @@
           "memory": "1Gi"
       "storageSize": "12Gi"
     "space": "team"
+    "workerPoolName": "Build"
 - "name": "deploy"
   "namespace": "iw-workers"
   "spec":
@@ -59,7 +59,6 @@
       "name": "deploy-credentials"
     "endpoint": "https://infraweave.example.com"
     "mode": "Managed"
-    "name": "Deploy"
     "pod":
       "nodeSelector":
         "cloud.google.com/gke-nodepool": "workers"
@@ -74,6 +73,7 @@
           "memory": "1Gi"
       "storageSize": "12Gi"
     "space": "team"
+    "workerPoolName": "Deploy"
 "trust":
   "caSecretRef": null
 "watchNamespaces":

@@ -88,9 +88,9 @@ refuses inputs that set them:
     "management_credentials_ref": {"name": "management", "id_key": "id", "secret_key": "secret"},
     "pools": [
       {"resource_name": "build", "mode": "Managed",
-       "capacity": 2, "credentials_ref": "build-credentials", "settings": {"name": "EKS build"}},
+       "capacity": 2, "credentials_ref": "build-credentials", "settings": {"workerPoolName": "EKS build"}},
       {"resource_name": "deploy", "mode": "Managed",
-       "capacity": 2, "credentials_ref": "deploy-credentials", "settings": {"name": "EKS deploy"}}
+       "capacity": 2, "credentials_ref": "deploy-credentials", "settings": {"workerPoolName": "EKS deploy"}}
     ],
     "resources": {
       "controller": {"requests": {"cpu": "100m", "memory": "256Mi", "ephemeral-storage": "1Gi"},

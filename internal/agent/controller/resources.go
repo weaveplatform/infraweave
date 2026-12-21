@@ -46,7 +46,7 @@ type PoolSpec struct {
 	CredentialsRef          corev1.LocalObjectReference `json:"credentialsRef"`
 	PoolID                  *string                     `json:"poolID,omitempty"` //nolint:tagliatelle // the protocol uses poolID
 	Capacity                int32                       `json:"capacity"`
-	Name                    *string                     `json:"name,omitempty"`
+	WorkerPoolName          *string                     `json:"workerPoolName,omitempty"`
 	Description             *string                     `json:"description,omitempty"`
 	Labels                  *[]string                   `json:"labels,omitempty"`
 	PreparingTimeoutSeconds *int32                      `json:"preparingTimeoutSeconds,omitempty"`

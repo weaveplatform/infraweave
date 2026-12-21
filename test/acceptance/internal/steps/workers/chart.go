@@ -272,7 +272,7 @@ func (c *controllerSteps) chartPool(ctx context.Context, name, namespace, space 
 		return nil, err
 	}
 	spec := u.Object["spec"].(map[string]any) //nolint:forcetypeassert // built by pool
-	spec["space"], spec["name"] = c.w.Resolve("{"+space+"}"), "Chart "+name
+	spec["space"], spec["workerPoolName"] = c.w.Resolve("{"+space+"}"), "Chart "+name
 	return map[string]any{"name": name, "namespace": namespace, "spec": spec}, nil
 }
 
@@ -752,7 +752,7 @@ func (c *controllerSteps) refusable(ctx context.Context, in string) (map[string]
 	values := c.chartValues(ns, controllerBootstrapImage)
 	values["pools"] = []any{map[string]any{"name": "build", "namespace": ns, "spec": map[string]any{
 		"endpoint": "https://infraweave.invalid", "account": harness.AccountAdmin.Account, "space": "team", "mode": controller.Managed,
-		"name": "Build", "credentialsRef": map[string]any{"name": "build-credentials"}, "capacity": 1,
+		"workerPoolName": "Build", "credentialsRef": map[string]any{"name": "build-credentials"}, "capacity": 1,
 		"pod": map[string]any{
 			"storageSize": "1Gi",
 			"resources": map[string]any{

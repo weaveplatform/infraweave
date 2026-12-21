@@ -290,8 +290,8 @@ func moduleInputs(cloud string) map[string]any {
 		"server":                     map[string]any{"endpoint": "https://infraweave.example.com", "tls": map[string]any{"system_roots": true}},
 		"management_credentials_ref": map[string]any{"name": "management", "id_key": "id", "secret_key": "secret"},
 		"pools": []any{
-			pool("build", map[string]any{"name": "Build"}),
-			pool("deploy", map[string]any{"name": "Deploy"}),
+			pool("build", map[string]any{"workerPoolName": "Build"}),
+			pool("deploy", map[string]any{"workerPoolName": "Deploy"}),
 		},
 		"resources": map[string]any{
 			"controller": quantities, "runner": quantities,
@@ -547,7 +547,7 @@ func installed(t *testing.T, cloud, rendered string, annotations, labels map[str
 	}
 }
 
-// poolSpecNames is the spec.name each rendered pool carries, by pool name.
+// poolSpecNames is the spec.workerPoolName each rendered pool carries, by pool name.
 // A pool without one maps to the empty string.
 func poolSpecNames(t *testing.T, rendered string) map[string]string {
 	t.Helper()
@@ -555,7 +555,7 @@ func poolSpecNames(t *testing.T, rendered string) map[string]string {
 		Pools []struct {
 			Name string `json:"name"`
 			Spec struct {
-				Name string `json:"name"`
+				Name string `json:"workerPoolName"`
 			} `json:"spec"`
 		} `json:"pools"`
 	}
@@ -569,16 +569,16 @@ func poolSpecNames(t *testing.T, rendered string) map[string]string {
 	return names
 }
 
-// The WorkerPool CRD requires a Managed pool's spec.name, so a Managed
+// The WorkerPool CRD requires a Managed pool's spec.workerPoolName, so a Managed
 // pool whose settings carry no name is named after its resource, and a
 // name in settings wins.
 func TestUnitWorkerModulesNameAManagedPoolAfterItsResourceUnlessSettingsNameIt(t *testing.T) {
 	for cloud := range workerModules {
 		t.Run(cloud, func(t *testing.T) {
 			inputs := moduleInputs(cloud)
-			pools := inputs["pools"].([]any)                                         //nolint:forcetypeassert // the fixture's shape
-			pools[0].(map[string]any)["settings"] = map[string]any{}                 //nolint:forcetypeassert // the fixture's shape
-			pools[1].(map[string]any)["settings"] = map[string]any{"name": "Deploy"} //nolint:forcetypeassert // the fixture's shape
+			pools := inputs["pools"].([]any)                                                   //nolint:forcetypeassert // the fixture's shape
+			pools[0].(map[string]any)["settings"] = map[string]any{}                           //nolint:forcetypeassert // the fixture's shape
+			pools[1].(map[string]any)["settings"] = map[string]any{"workerPoolName": "Deploy"} //nolint:forcetypeassert // the fixture's shape
 			got := poolSpecNames(t, renderModule(t, cloud, inputs))
 			if want := map[string]string{"build": "build", "deploy": "Deploy"}; !maps.Equal(got, want) {
 				t.Errorf("spec names = %v, want %v", got, want)
@@ -612,8 +612,32 @@ func TestUnitWorkerModulesRefuseAPoolWhosePoolIDContradictsItsMode(t *testing.T)
 			inputs := moduleInputs(cloud)
 			pool := inputs["pools"].([]any)[0].(map[string]any) //nolint:forcetypeassert // the fixture's shape
 			pool["mode"], pool["pool_id"] = "Existing", "pool-0001"
+			pool["settings"] = map[string]any{}
 			if _, problems := m.evaluate(t, inputs); len(problems) > 0 {
 				t.Errorf("%s refuses an Existing pool with pool_id: %v", cloud, problems)
+			}
+		})
+	}
+}
+
+// A pool's settings.name is no WorkerPool field, so a module refuses it
+// with a message that points at settings.workerPoolName; so is a
+// workerPoolName on an Existing or Public pool, which the CRD refuses.
+func TestUnitWorkerModulesRefuseASettingsNameAndAWorkerPoolNameOnAnExistingPool(t *testing.T) {
+	for cloud := range workerModules {
+		t.Run(cloud, func(t *testing.T) {
+			m := parseWorkerModule(t, workerModules[cloud])
+			inputs := moduleInputs(cloud)
+			inputs["pools"].([]any)[0].(map[string]any)["settings"] = map[string]any{"name": "Build"} //nolint:forcetypeassert // the fixture's shape
+			_, problems := m.evaluate(t, inputs)
+			if len(problems) != 1 || !strings.Contains(problems[0], "settings.workerPoolName") {
+				t.Errorf("%s: settings.name gives %v, want one problem naming settings.workerPoolName", cloud, problems)
+			}
+			inputs = moduleInputs(cloud)
+			pool := inputs["pools"].([]any)[0].(map[string]any) //nolint:forcetypeassert // the fixture's shape
+			pool["mode"], pool["pool_id"] = "Existing", "pool-0001"
+			if _, problems := m.evaluate(t, inputs); len(problems) == 0 {
+				t.Errorf("%s: an Existing pool with settings.workerPoolName is admitted", cloud)
 			}
 		})
 	}

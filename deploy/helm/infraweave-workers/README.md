@@ -66,7 +66,7 @@ pools:
       account: <account ID>
       space: <space ID>
       mode: Managed
-      name: Build
+      workerPoolName: Build
       capacity: 2
       credentialsRef: {name: build-credentials}
       pod:
