@@ -95,7 +95,14 @@ var (
 	errNoCPUQuota   = fmt.Errorf("%w: the region reports no single CPUS quota", provider.ErrUnavailable)
 	errNoNodeZone   = fmt.Errorf("%w: the cluster output's node_pool names no node location", ErrMalformed)
 	errNegativeSize = fmt.Errorf("%w: the cluster output's node_pool holds a negative node count", ErrMalformed)
+	errFewNodeZones = fmt.Errorf("%w: the cluster output's node_pool names fewer than %d distinct node locations", ErrMalformed, labNodeZones)
 )
+
+// labNodeZones is how many zones the lab's GKE node pool spans: its
+// region's three, so one zone that cannot supply machines leaves the
+// workers running in the others, where a pool of one zone has no node at
+// all and an instance group that never settles.
+const labNodeZones = 3
 
 // Provider is the gcp cloud.
 type Provider struct {
@@ -278,7 +285,9 @@ func (p *Provider) guestCPUs(ctx context.Context, ids provider.Identifiers, mach
 
 // DeclaredVCPUs is the node pool's machine type's vCPUs, read in its first
 // node location, times its maximum total node count. A cluster output
-// without node_pool declares none.
+// without node_pool declares none; one whose pool spans fewer than
+// labNodeZones distinct zones is refused, so preflight stops a run whose
+// inputs would build it before anything is applied.
 func (p *Provider) DeclaredVCPUs(ctx context.Context, ids provider.Identifiers, cluster map[string]json.RawMessage) (int, bool, error) {
 	raw, ok := cluster["node_pool"]
 	if !ok {
@@ -300,6 +309,9 @@ func (p *Provider) DeclaredVCPUs(ctx context.Context, ids provider.Identifiers, 
 	}
 	if len(pool.NodeLocations) == 0 {
 		return 0, false, errNoNodeZone
+	}
+	if len(slices.Compact(slices.Sorted(slices.Values(pool.NodeLocations)))) < labNodeZones {
+		return 0, false, errFewNodeZones
 	}
 	cpus, err := p.guestCPUs(ctx, ids, pool.MachineType, pool.NodeLocations[0], map[string]int{})
 	if err != nil {

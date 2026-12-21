@@ -94,7 +94,8 @@ refuses inputs that set them:
                 "api_access": {"private": false, "authorized_cidrs": ["0.0.0.0/0"]}},
     "node_pool": {"name": "workers", "service_account": "<workers-identity/gcp's node_service_account>",
                   "machine_type": "e2-standard-4", "disk_type": "pd-balanced", "disk_size_gb": 100,
-                  "node_locations": ["europe-north1-a", "europe-north1-b"], "total_min_nodes": 1, "total_max_nodes": 3}
+                  "node_locations": ["europe-north1-a", "europe-north1-b", "europe-north1-c"],
+                  "total_min_nodes": 1, "total_max_nodes": 3}
   },
   "deployment": {
     "cluster": {"mode": "create", "name": "iw-workers-lab", "cluster_id": "lab-gcp", "kubernetes_version": "1.36",
@@ -160,6 +161,14 @@ the same rules and leaves it unused, so one file per cloud serves every
 hosting environment. The keys, and the identity keys the bootstrap
 outputs add, are listed in
 [the inputs section](../../../../../docs/testing/provisioned-test-infrastructure.md#inputs).
+
+The node pool spans the region's three zones, which the root and the gcp
+adapter's preflight both require: a zone that cannot supply machines
+leaves the others to the autoscaler, where a pool of that zone alone would
+have no node and an instance group that never settles. `total_min_nodes`
+and `total_max_nodes` count nodes across the zones, so the pool runs one
+to three nodes wherever machines are available, and GKE's `BALANCED`
+location policy spreads them.
 
 Three `e2-standard-4` nodes stay within the run's 16 vCPU bound, and a
 100 GB `pd-balanced` boot disk leaves each node room for several 12 GiB runs once

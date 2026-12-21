@@ -228,7 +228,7 @@ func pool(machine string, zones []string, nodes int) map[string]json.RawMessage 
 
 func TestUnitDeclaredVCPUsMultipliesTheMachineTypeByTheMaximumNodes(t *testing.T) {
 	p, rec := adapter(t, answer("machine-types describe e2-standard-4", map[string]any{"guestCpus": 4}))
-	got, declared, err := p.DeclaredVCPUs(t.Context(), ids, pool("e2-standard-4", []string{"europe-west1-b", "europe-west1-c"}, 6))
+	got, declared, err := p.DeclaredVCPUs(t.Context(), ids, pool("e2-standard-4", []string{"europe-west1-b", "europe-west1-c", "europe-west1-d"}, 6))
 	if err != nil || !declared || got != 24 {
 		t.Fatalf("DeclaredVCPUs = %d, %t, %v; want 24, true", got, declared, err)
 	}
@@ -242,7 +242,7 @@ func TestUnitDeclaredVCPUsMultipliesTheMachineTypeByTheMaximumNodes(t *testing.T
 
 func TestUnitDeclaredVCPUsRefusesWhatItCannotRead(t *testing.T) {
 	describe := answer("machine-types describe", map[string]any{"guestCpus": 2})
-	zones := []string{"europe-west1-b"}
+	zones := []string{"europe-west1-b", "europe-west1-c", "europe-west1-d"}
 	tests := []struct {
 		name    string
 		cluster map[string]json.RawMessage
@@ -253,7 +253,9 @@ func TestUnitDeclaredVCPUsRefusesWhatItCannotRead(t *testing.T) {
 		{"a negative node count", pool("e2-standard-4", zones, -1), describe, gcp.ErrMalformed},
 		{"no node location", pool("e2-standard-4", nil, 1), describe, gcp.ErrMalformed},
 		{"a malformed machine type", pool("--evil", zones, 1), describe, gcp.ErrMalformed},
-		{"a malformed zone", pool("e2-standard-4", []string{"nowhere"}, 1), describe, gcp.ErrMalformed},
+		{"a malformed zone", pool("e2-standard-4", []string{"nowhere", zones[1], zones[2]}, 1), describe, gcp.ErrMalformed},
+		{"two zones", pool("e2-standard-4", zones[:2], 1), describe, gcp.ErrMalformed},
+		{"a zone listed twice", pool("e2-standard-4", []string{zones[0], zones[1], zones[1]}, 1), describe, gcp.ErrMalformed},
 		{"a refused describe", pool("e2-standard-4", zones, 1), refuse("machine-types describe", "PERMISSION_DENIED"), provider.ErrUnavailable},
 		{"a machine type without CPUs", pool("e2-standard-4", zones, 1), answer("machine-types describe", map[string]any{}), provider.ErrUnavailable},
 	}

@@ -27,7 +27,8 @@
 // gone, failing with ErrUnstable, naming each group by zone and name, when
 // its context ends first. A group a zone cannot fill otherwise stays
 // unstable and holds its node pool's delete. Delete drains a cluster the
-// same way before it deletes it.
+// same way before it deletes it. DeclaredVCPUs refuses a node pool of
+// fewer than three distinct zones.
 //
 // It is also a provider.PrincipalSweeper of the service accounts the
 // product creates for stacks, iw- and the stack's ULID in lower case:
