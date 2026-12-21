@@ -20,8 +20,10 @@ import (
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
+// evaluatePlan evaluates run's plan policies, none for a module's run,
+// which belongs to no stack they attach to.
 func (s *Service) evaluatePlan(ctx context.Context, run lifecycle.Run) (policyapi.Evaluation, error) {
-	if s.d.Policies == nil {
+	if s.d.Policies == nil || run.Module != nil {
 		return policyapi.Evaluation{Type: policyapi.Plan, Outcome: policyapi.NoPolicies}, nil
 	}
 	result, err := s.d.Policies.Evaluate(ctx, policyapi.EvaluationRequest{

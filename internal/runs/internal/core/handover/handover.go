@@ -63,6 +63,9 @@ type Store interface {
 	// RecordResolved writes run's first resolved configuration in its
 	// successful specification transaction, while Handed's row lock is held.
 	RecordResolved(ctx context.Context, run lifecycle.Run, record *runtimeconfig.Record) error
+	// ConfigElements opens the environment a module's run was created
+	// with, none for a run without.
+	ConfigElements(ctx context.Context, run lifecycle.Run) ([]runsapi.ConfigElement, error)
 }
 
 // Tokens mints a run's in-run API token and its OIDC federation token;
@@ -127,6 +130,7 @@ type Service struct {
 	objects     Objects
 	exprs       Renderer
 	sources     runsapi.RunSources
+	modules     runsapi.ModuleRunSources
 	credentials cloudapi.Credentials
 	inputs      Inputs
 	unknownKeys string
@@ -150,6 +154,11 @@ func (s *Service) BindExpressions(r Renderer) { s.exprs = r }
 // constructs after the runs domain. Until they are bound, every handover
 // fails, since no run's worker could fetch its source.
 func (s *Service) BindSources(r runsapi.RunSources) { s.sources = r }
+
+// BindModuleSources binds the vcs domain's module run sources, which
+// internal/app constructs after the runs domain. Until they are bound, a
+// module's run's handover is unavailable.
+func (s *Service) BindModuleSources(r runsapi.ModuleRunSources) { s.modules = r }
 
 // errNoRenderer is a template to render before BindExpressions.
 var errNoRenderer = errors.New("runs: no expression registry is bound")
@@ -180,6 +189,24 @@ type sourceCredential struct {
 	Token    string `json:"token"`
 }
 
+// handed reads run id in the context's transaction, locked, while a
+// worker holds it; workersapi.ErrNotOnWorker otherwise.
+func (s *Service) handed(ctx context.Context, id kernel.ULID) (lifecycle.Run, error) {
+	if !tx.In(ctx) {
+		return lifecycle.Run{}, lifecycle.ErrNoTransaction
+	}
+	r, err := s.store.Handed(ctx, id)
+	switch {
+	case errors.Is(err, lifecycle.ErrNotFound):
+		return r, fmt.Errorf("%w: %s", workersapi.ErrNotOnWorker, id)
+	case err != nil:
+		return r, err //nolint:wrapcheck // the store names the read
+	case r.ExecutionPool() == nil || !r.State.OnWorker():
+		return r, fmt.Errorf("%w: run %s is %s", workersapi.ErrNotOnWorker, id, r.State)
+	}
+	return r, nil
+}
+
 // Handover builds run's specification, as workersapi.Scheduler's Handover
 // says, in the transaction ctx carries. It opens the stack's environment,
 // renders each variable's ${{ … }} templates against the environment
@@ -197,18 +224,12 @@ type sourceCredential struct {
 // ref: decision 0008 § "The run specification and its secrets"; decision
 // 0024 "Environment interpolation"
 func (s *Service) Handover(ctx context.Context, id kernel.ULID) (workersapi.Handover, error) {
-	if !tx.In(ctx) {
-		return workersapi.Handover{}, lifecycle.ErrNoTransaction
+	r, err := s.handed(ctx, id)
+	if err != nil {
+		return workersapi.Handover{}, err
 	}
-	r, err := s.store.Handed(ctx, id)
-	switch {
-	case errors.Is(err, lifecycle.ErrNotFound):
-		return workersapi.Handover{}, fmt.Errorf("%w: %s", workersapi.ErrNotOnWorker, id)
-	case err != nil:
-		return workersapi.Handover{}, err //nolint:wrapcheck // the store names the read
-	case r.ExecutionPool() == nil || !r.State.OnWorker():
-		return workersapi.Handover{}, fmt.Errorf("%w: run %s is %s", workersapi.ErrNotOnWorker,
-			id, r.State)
+	if r.Module != nil {
+		return s.moduleHandover(ctx, r)
 	}
 	st, err := s.stacks.Settings(ctx, r.Account, r.Stack)
 	if err != nil {

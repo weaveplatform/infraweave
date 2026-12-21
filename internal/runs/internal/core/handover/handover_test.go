@@ -54,6 +54,10 @@ func (s *store) RecordResolved(_ context.Context, _ lifecycle.Run, record *runti
 	return json.Unmarshal(doc, &s.run.ResolvedConfig)
 }
 
+func (*store) ConfigElements(context.Context, lifecycle.Run) ([]runsapi.ConfigElement, error) {
+	return nil, nil
+}
+
 func (s *store) Overrides(context.Context, lifecycle.Run) ([]lifecycle.Override, error) {
 	return s.overrides, s.overrideErr
 }

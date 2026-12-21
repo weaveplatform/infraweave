@@ -30,6 +30,11 @@ type Store interface {
 	// ExternalDependencies reads the external dependencies each of acct's
 	// runs carries.
 	ExternalDependencies(ctx context.Context, acct kernel.AccountID, runs []kernel.ULID) (map[kernel.ULID][]external.Dependency, error)
+	// QueuedOfModule reads acct's module's QUEUED runs, oldest first.
+	QueuedOfModule(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]lifecycle.Run, error)
+	// TakeModuleLock makes run hold its module's run lock when no run
+	// holds it, and reports whether it does.
+	TakeModuleLock(ctx context.Context, run lifecycle.Run) (bool, error)
 }
 
 // Queue completes the scheduling job and enqueues another, each in the
@@ -89,7 +94,11 @@ func (s *Scheduler) Handle(ctx context.Context, j queue.Job) error {
 	}
 	//nolint:wrapcheck // each step names itself
 	return tx.Do(ctx, s.d.DB, tx.Options{Serializable: true}, func(ctx context.Context) error {
-		if err := s.Schedule(ctx, kernel.AccountID{ULID: j.Account}, p.Stack); err != nil {
+		walk := s.Schedule
+		if !p.Module.IsZero() {
+			walk, p.Stack = s.ScheduleModule, p.Module
+		}
+		if err := walk(ctx, kernel.AccountID{ULID: j.Account}, p.Stack); err != nil {
 			return err
 		}
 		return s.d.Queue.CompleteTx(ctx, j)

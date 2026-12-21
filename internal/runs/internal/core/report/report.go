@@ -139,10 +139,12 @@ type Stacks interface {
 	Settings(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (stacksapi.Settings, error)
 }
 
-// Owner is the immutable account and stack needed before taking a run lock.
+// Owner is the immutable account and stack needed before taking a run lock,
+// or the module a module's run belongs to, whose Stack is zero.
 type Owner struct {
 	Account kernel.AccountID
 	Stack   kernel.ULID
+	Module  *runsapi.Module
 }
 
 // Deps are what reports read and write through: the database a purge
@@ -409,9 +411,9 @@ func (s *Service) move(ctx context.Context, run lifecycle.Run, to kernel.RunStat
 //
 // ref: decision 0008 § "Phases, reports and the plan decision"
 func (s *Service) decide(ctx context.Context, run lifecycle.Run, r workersapi.Report) (workersapi.Step, error) {
-	st, err := s.d.Stacks.Settings(ctx, run.Account, run.Stack)
+	st, err := s.decisionStack(ctx, run)
 	if err != nil {
-		return workersapi.Step{}, err //nolint:wrapcheck // the stacks domain names the read
+		return workersapi.Step{}, err
 	}
 	if err := s.d.Store.SetDelta(ctx, run, *r.Delta); err != nil {
 		return workersapi.Step{}, err //nolint:wrapcheck // the store names the write
@@ -444,6 +446,15 @@ func (s *Service) decide(ctx context.Context, run lifecycle.Run, r workersapi.Re
 		}
 	}
 	return step(moved), nil
+}
+
+// decisionStack is the stack the plan decision of run reads: none for a
+// module's run, whose decision its type alone takes.
+func (s *Service) decisionStack(ctx context.Context, run lifecycle.Run) (stacksapi.Settings, error) {
+	if run.Module != nil {
+		return stacksapi.Settings{}, nil
+	}
+	return s.d.Stacks.Settings(ctx, run.Account, run.Stack) //nolint:wrapcheck // the stacks domain names the read
 }
 
 // Decision is the state the plan decision moves a run of type t out of

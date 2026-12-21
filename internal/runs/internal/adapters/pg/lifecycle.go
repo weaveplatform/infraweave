@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/schedule"
 )
@@ -29,7 +30,7 @@ const runColumns = `account_id, id, stack_id, type, state, state_version, state_
 	stop_requested_at, coalesce(stop_requested_by, ''), coalesce(stop_note, ''), stop_delivered_at,
 	kill_requested_at, coalesce(kill_requested_by, ''), coalesce(kill_note, ''), kill_delivered_at,
 	logs_deleted_at, resolved_config, organization_id, public_worker_pool_id,
-	workflow_id`
+	workflow_id, module, title`
 
 // insertColumns are runColumns as an INSERT names them, with the
 // priority_tier the claim orders by and without the delta, which a plan
@@ -37,14 +38,15 @@ const runColumns = `account_id, id, stack_id, type, state, state_version, state_
 const insertColumns = `account_id, id, stack_id, type, state, state_version, state_changed_at,
 	commit, triggered_by, priority, drift_detection, runtime_config, force_apply_mode,
 	local_workspace, worker_pool_id, worker_id, created_at, updated_at, priority_tier, command,
-	skip_initialization, resolved_config, organization_id, public_worker_pool_id, workflow_id`
+	skip_initialization, resolved_config, organization_id, public_worker_pool_id, workflow_id,
+	module_id, module, title`
 
 // scanRun reads one row of runColumns.
 func scanRun(row pgx.Row) (lifecycle.Run, error) {
 	var (
 		r                    lifecycle.Run
 		typ, state, priority string
-		commit, d            []byte
+		commit, d, module    []byte
 		command              *string
 		skipInit             bool
 		stop, kill           signalRow
@@ -55,7 +57,7 @@ func scanRun(row pgx.Row) (lifecycle.Run, error) {
 		&skipInit, &r.ReplanTargets,
 		&stop.at, &stop.by, &stop.note, &stop.delivered,
 		&kill.at, &kill.by, &kill.note, &kill.delivered, &r.LogsDeletedAt, &r.ResolvedConfig,
-		&r.Organization, &r.PublicWorkerPool, &r.Workflow)
+		&r.Organization, &r.PublicWorkerPool, &r.Workflow, &module, &r.Title)
 	if err != nil {
 		return lifecycle.Run{}, err //nolint:wrapcheck // the caller names the read
 	}
@@ -68,6 +70,12 @@ func scanRun(row pgx.Row) (lifecycle.Run, error) {
 	}
 	if r.Delta, err = deltaOf(d); err != nil {
 		return lifecycle.Run{}, fmt.Errorf("runs: decode the delta of run %s: %w", r.ID, err)
+	}
+	if module != nil {
+		r.Module = new(runsapi.Module)
+		if err := json.Unmarshal(module, r.Module); err != nil {
+			return lifecycle.Run{}, fmt.Errorf("runs: decode the module of run %s: %w", r.ID, err)
+		}
 	}
 	r.Type, r.State, r.Priority = kernel.RunType(typ), kernel.RunState(state),
 		kernel.RunPriority(priority)
@@ -138,14 +146,25 @@ func (s *Store) Insert(ctx context.Context, run lifecycle.Run, step lifecycle.St
 	if run.Task != nil {
 		command, skipInit = &run.Task.Command, run.Task.SkipInitialization
 	}
+	var (
+		moduleID kernel.ULID
+		module   []byte
+	)
+	if run.Module != nil {
+		if module, err = json.Marshal(run.Module); err != nil {
+			return fmt.Errorf("runs: encode the module of run %s: %w", run.ID, err)
+		}
+		moduleID = run.Module.ID
+	}
 	_, err = tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO runs (`+insertColumns+`)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, nullif($13, ''),
-			nullif($14, ''), $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)`,
+			nullif($14, ''), $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)`,
 		run.Account, run.ID, run.Stack, string(run.Type), string(run.State), run.Version,
 		run.StateChangedAt, commit, run.TriggeredBy, string(run.Priority), run.DriftDetection,
 		[]byte(run.RuntimeConfig), run.ForceApply, run.LocalWorkspace, run.WorkerPool, run.Worker,
 		run.CreatedAt, run.UpdatedAt, kernel.RunTier(run.Priority, run.Type, run.DriftDetection),
-		command, skipInit, run.ResolvedConfig, run.Organization, run.PublicWorkerPool, run.Workflow)
+		command, skipInit, run.ResolvedConfig, run.Organization, run.PublicWorkerPool, run.Workflow,
+		moduleID, module, run.Title)
 	if err != nil {
 		return fmt.Errorf("runs: insert run %s: %w", run.ID, sql.Unavailable(err))
 	}
@@ -196,11 +215,12 @@ func (s *Store) Track(ctx context.Context, run lifecycle.Run) error {
 	return nil
 }
 
-// Unlock deletes the stack run lock run holds, and reports whether it held
-// one.
+// Unlock deletes the stack or module run lock run holds, and reports
+// whether it held its stack's.
 func (s *Store) Unlock(ctx context.Context, acct kernel.AccountID, run kernel.ULID) (bool, error) {
-	tag, err := tx.Q(ctx, s.db).Exec(ctx,
-		`DELETE FROM stack_run_locks WHERE account_id = $1 AND run_id = $2`, acct, run)
+	tag, err := tx.Q(ctx, s.db).Exec(ctx, `WITH module AS (
+			DELETE FROM module_run_locks WHERE account_id = $1 AND run_id = $2)
+		DELETE FROM stack_run_locks WHERE account_id = $1 AND run_id = $2`, acct, run)
 	if err != nil {
 		return false, fmt.Errorf(
 			"runs: release the run lock of run %s: %w",

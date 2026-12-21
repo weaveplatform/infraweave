@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -32,12 +33,24 @@ type RunSources interface {
 	Release(ctx context.Context, acct kernel.AccountID, run kernel.ULID) error
 }
 
+// ModuleRunSources is where a module's run fetches its source from, a
+// back edge internal/app binds after it constructs the vcs domain.
+type ModuleRunSources interface {
+	// Source is where acct's run fetches commit of module from, with the
+	// credential it fetches with, and the module's project root as Root.
+	// It joins the transaction ctx carries, as RunSources.Source does.
+	Source(ctx context.Context, acct kernel.AccountID, module, run kernel.ULID, commit string) (Source, error)
+}
+
 // Source is a run's source: the HTTPS Git URL its worker fetches the
 // run's commit from, and the credential it fetches with, nil for a
 // repository reached with none, as raw Git's is.
 type Source struct {
 	URL        string
 	Credential *SourceCredential
+	// Root is the repository directory that becomes the checkout's root:
+	// a module's project root, empty for a stack's run.
+	Root string
 }
 
 // SourceCredential is the token a run's worker fetches its source with,
@@ -125,6 +138,38 @@ type StackRuns interface {
 	Unended(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) ([]UnendedRun, error)
 }
 
+// ModuleRuns reads a module's runs for the domain that owns modules, a
+// forward edge internal/app hands the registry.
+type ModuleRuns interface {
+	// Unended lists acct's module's runs that have not ended, oldest
+	// first, with their types and states, in the transaction ctx carries;
+	// none for a module acct lacks.
+	Unended(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]UnendedRun, error)
+	// Deleting deletes acct's module's runs, with their transitions and
+	// the module's run lock, in the transaction ctx carries, which the
+	// caller holds the module's row in; ErrModuleRunsActive, deleting
+	// nothing, while one of them has not ended.
+	Deleting(ctx context.Context, acct kernel.AccountID, module kernel.ULID) error
+}
+
+// ErrModuleRunsActive refuses the deletion of a module one of whose runs
+// has not ended.
+var ErrModuleRunsActive = errors.New("runs: the module has a run under way")
+
+// ModuleRunViews renders a module's runs as the API serves a run, for the
+// registry's routes, which have decided the caller's access to the
+// module's space.
+type ModuleRunViews interface {
+	// Views are p's runs of module, in their order, each a JSON document
+	// of the served Run schema: JSON, since this package cannot name the
+	// generated API's types. ErrModuleRunNotFound when one of runs is no
+	// run of module.
+	Views(ctx context.Context, p kernel.Principal, module kernel.ULID, runs []kernel.ULID) ([]json.RawMessage, error)
+}
+
+// ErrModuleRunNotFound is a run that is no run of the module asked for.
+var ErrModuleRunNotFound = errors.New("runs: no such run of the module")
+
 // RunEnds tells which runs have not ended, for a domain that keeps what a
 // run wrote until the run ends, such as state retention, which never
 // deletes a version a run under way wrote; a forward edge internal/app
@@ -174,6 +219,9 @@ type Updated struct {
 	Stack              UpdatedStack           `json:"stack"`
 	PolicyReceipts     []PolicyReceiptSummary `json:"policy_receipts"`
 	PlanPolicyDecision *PlanPolicyDecision    `json:"plan_policy_decision"`
+	// IsModule is true when Stack names the module a run belongs to
+	// rather than a stack, and is absent for a stack's run.
+	IsModule bool `json:"is_module,omitempty"`
 }
 
 // PlanPolicyDecision contains committed public plan messages for the current
@@ -236,8 +284,9 @@ type UpdatedCommit struct {
 	CreatedAt int64  `json:"created_at"`
 }
 
-// UpdatedStack is the run's stack: ID is its slug, as the policy input
-// keeps it.
+// UpdatedStack is the run's stack, or the module a module-owned run
+// belongs to: ID is its slug, as the policy input keeps it. A consumer
+// that reads a stack by it tests Updated.IsModule first.
 type UpdatedStack struct {
 	ID   string      `json:"id"`
 	ULID kernel.ULID `json:"ulid"`
@@ -254,6 +303,7 @@ var UpdatedSchema = []byte(`{
 		"state": {"type": "string", "minLength": 1},
 		"username": {"type": ["string", "null"]},
 		"note": {"type": ["string", "null"]},
+		"is_module": {"type": "boolean"},
 		"timer": {"enum": ["pickup_proposed", "pickup_blocking", "unconfirmed", "confirmed",
 			"max_age"]},
         "plan_policy_decision": {

@@ -334,7 +334,7 @@ func (f failingClaims) CandidateAttempt(ctx context.Context, fn func(context.Con
 
 // The storage fixture has no stack/space owner rows. Public worker acceptance
 // and the owner-order tests exercise the actual owner fences separately.
-func (*world) HoldClaim(context.Context, kernel.AccountID, kernel.ULID) (bool, error) {
+func (*world) HoldClaim(context.Context, lifecycle.Run) (bool, error) {
 	return true, nil
 }
 

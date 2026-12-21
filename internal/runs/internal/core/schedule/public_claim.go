@@ -111,7 +111,7 @@ func (s *Claims) publicCandidate(ctx context.Context, c workersapi.Claim) (lifec
 				}
 				return false, err //nolint:wrapcheck // the feature owner names the failure
 			}
-			fenced, err = s.fence.HoldClaim(ctx, probe.Account, probe.Stack)
+			fenced, err = s.fence.HoldClaim(ctx, probe)
 			if err != nil || !fenced {
 				return false, err //nolint:wrapcheck // the owner names the fence
 			}
@@ -130,7 +130,7 @@ func (s *Claims) publicCandidate(ctx context.Context, c workersapi.Claim) (lifec
 		default:
 			contended = true
 			if !fenced {
-				stacks = append(stacks, probe.Stack)
+				stacks = append(stacks, probe.Owner())
 			}
 		}
 		after = &ClaimCursor{CreatedAt: probe.CreatedAt, ID: probe.ID}

@@ -16,8 +16,11 @@ var ErrCheckRunNotFound = errors.New("runs: check run not found")
 // Delta is nil until a plan is recorded; a non-nil zero delta is a known plan
 // with no changes. These are current facts, not a historical delta snapshot.
 type CheckRun struct {
-	ID             kernel.ULID
-	Stack          kernel.ULID
+	ID    kernel.ULID
+	Stack kernel.ULID
+	// Module is the module a module-owned run belongs to, zero for a
+	// stack's run, whose Stack is then zero.
+	Module         kernel.ULID
 	Type           kernel.RunType
 	State          kernel.RunState
 	Sequence       int64

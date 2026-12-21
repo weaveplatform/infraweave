@@ -43,6 +43,8 @@ type fakeStacks struct {
 	tracked   []tracked
 	destroyed []destroyed
 	err       map[string]error
+	// calls names each call the fake received, with the stack it named.
+	calls []string
 }
 
 // destroyed is one call of Destroyed: the stack, and whether its destroy
@@ -55,6 +57,7 @@ type destroyed struct {
 func (f *fakeStacks) Destroyed(_ context.Context, _ kernel.AccountID, id kernel.ULID, finished bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls = append(f.calls, "Destroyed "+id.String())
 	if err := f.err["Destroyed"]; err != nil {
 		return err
 	}
@@ -65,6 +68,7 @@ func (f *fakeStacks) Destroyed(_ context.Context, _ kernel.AccountID, id kernel.
 func (f *fakeStacks) Get(_ context.Context, _ kernel.AccountID, id kernel.ULID) (stacksapi.Stack, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls = append(f.calls, "Get "+id.String())
 	if err := f.err["Get"]; err != nil {
 		return stacksapi.Stack{}, err
 	}
@@ -74,6 +78,7 @@ func (f *fakeStacks) Get(_ context.Context, _ kernel.AccountID, id kernel.ULID) 
 func (f *fakeStacks) BySlug(_ context.Context, _ kernel.AccountID, slug string) (stacksapi.Stack, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls = append(f.calls, "BySlug "+slug)
 	for _, st := range f.settings {
 		if st.Slug == slug {
 			return st.Stack, nil
@@ -85,6 +90,7 @@ func (f *fakeStacks) BySlug(_ context.Context, _ kernel.AccountID, slug string) 
 func (f *fakeStacks) Settings(_ context.Context, _ kernel.AccountID, id kernel.ULID) (stacksapi.Settings, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls = append(f.calls, "Settings "+id.String())
 	if err := f.err["Settings"]; err != nil {
 		return stacksapi.Settings{}, err
 	}
@@ -93,6 +99,7 @@ func (f *fakeStacks) Settings(_ context.Context, _ kernel.AccountID, id kernel.U
 
 func (f *fakeStacks) LockForRun(ctx context.Context, _ kernel.AccountID, id kernel.ULID) (stacksapi.Settings, error) {
 	f.mu.Lock()
+	f.calls = append(f.calls, "LockForRun "+id.String())
 	err := f.err["LockForRun"]
 	st, ok := f.settings[id]
 	f.mu.Unlock()
@@ -112,6 +119,7 @@ func (f *fakeStacks) LockForRun(ctx context.Context, _ kernel.AccountID, id kern
 func (f *fakeStacks) SetRunState(_ context.Context, _ kernel.AccountID, id kernel.ULID, state kernel.StackState, blocked bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls = append(f.calls, "SetRunState "+id.String())
 	if err := f.err["SetRunState"]; err != nil {
 		return err
 	}

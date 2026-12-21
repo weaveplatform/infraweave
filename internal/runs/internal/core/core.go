@@ -51,6 +51,8 @@ type Run struct {
 	Stack       kernel.ULID
 	State       kernel.RunState
 	TriggeredBy string
+	// Module is true for a module's run, whose Stack is zero.
+	Module bool
 }
 
 // Service is the runs domain's core: the stacksapi.StackStatus the stack
@@ -152,7 +154,9 @@ func (s *Service) Access(ctx context.Context, run, stack kernel.ULID) (runsapi.S
 		return runsapi.StateGrant{}, err //nolint:wrapcheck // the store names the read
 	}
 	g := grants[r.State]
-	if r.Stack != stack {
+	if r.Module || r.Stack != stack {
+		// A module's run has no stack of its own, so every stack's state
+		// is another's to it.
 		g = runsapi.StateGrant{Read: g.Read}
 	}
 	g.Account, g.Stack = r.Account, r.Stack

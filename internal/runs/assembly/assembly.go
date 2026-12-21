@@ -276,7 +276,7 @@ func New(d Deps) *Domain {
 		runs:       core.New(store),
 		lifecycle:  lc,
 		scheduler:  scheduler,
-		claims: schedule.NewClaims(store, lc, schedule.OwnerFence{Spaces: d.ClaimSpaces, Stacks: d.ClaimStacks}).
+		claims: schedule.NewClaims(store, lc, schedule.OwnerFence{Spaces: d.ClaimSpaces, Stacks: d.ClaimStacks, Modules: store}).
 			WithInitialization(initializations).
 			WithPublic(store, d.PublicLimits),
 		liveness: schedule.NewLiveness(store, lc),
@@ -553,6 +553,18 @@ func (d *Domain) StackRuns() runsapi.StackRuns { return d.runs }
 // edge internal/app hands the state domain, whose retention keeps the
 // versions of a run under way.
 func (d *Domain) RunEnds() runsapi.RunEnds { return d.runs }
+
+// BindModuleSources binds the vcs domain's module run sources, which a
+// module's run's handover fetches its source through.
+func (d *Domain) BindModuleSources(s runsapi.ModuleRunSources) { d.handover.BindModuleSources(s) }
+
+// ModuleRuns lists and deletes a module's runs, the forward edge
+// internal/app hands the registry, which owns modules.
+func (d *Domain) ModuleRuns() runsapi.ModuleRuns { return core.NewModuleRuns(d.store) }
+
+// ModuleRunViews renders a module's runs as the API serves a run, the
+// forward edge internal/app hands the registry's routes.
+func (d *Domain) ModuleRunViews() runsapi.ModuleRunViews { return http.NewModuleRunViews(d.read) }
 
 // RunsAPI is the domain's partial of the API's strict server, which
 // internal/app embeds under this alias.

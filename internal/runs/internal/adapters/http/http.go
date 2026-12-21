@@ -419,6 +419,13 @@ func runOf(v read.View) api.Run {
 	if r.Task != nil {
 		command = &r.Task.Command
 	}
+	stack, title := v.Stack.Slug, r.Commit.Message
+	if r.Module != nil {
+		stack = r.Module.Slug
+	}
+	if r.Title != "" {
+		title = r.Title
+	}
 	comments := make([]api.RunComment, len(v.Comments))
 	for i, c := range v.Comments {
 		comments[i] = commentOf(c)
@@ -458,9 +465,9 @@ func runOf(v read.View) api.Run {
 		Reviews:              reviewsOf(v.Reviews),
 		RuntimeConfig:        resolvedOf(r.ResolvedConfig),
 		CustomRuntimeConfig:  customOf(r.RuntimeConfig),
-		StackId:              v.Stack.Slug,
+		StackId:              stack,
 		State:                api.RunState(r.State),
-		Title:                r.Commit.Message,
+		Title:                title,
 		TriggeredBy:          triggeredBy,
 		TriggeredRuns:        linksOf(v.Chain.Triggered),
 		Type:                 api.RunType(r.Type),

@@ -97,7 +97,7 @@ func (*store) CandidateAttempt(ctx context.Context, fn func(context.Context) (bo
 	return fn(ctx)
 }
 
-func (*store) HoldClaim(context.Context, kernel.AccountID, kernel.ULID) (bool, error) {
+func (*store) HoldClaim(context.Context, lifecycle.Run) (bool, error) {
 	return true, nil
 }
 

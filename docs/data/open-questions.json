@@ -4481,6 +4481,30 @@
         "docs/research/reference/09-policies.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C328",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "Does a module take tasks? Observed in Spacelift on 2026-12-20: `taskCreate` with a module's ID in the stack argument, command `echo hi` and `skipInitialization`, was accepted and ran a `TASK` run from `QUEUED` to `FINISHED`; `searchRuns` answered it with the module in the `stack` slot and `isModule: true`. A module's runs are its test runs and its tasks",
+      "howToCapture": "taskCreate with a module's ID as the stack, then searchRuns for the run it created",
+      "blocks": "the run types a module's run may take, and taskCreate on a module",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C329",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What is the `run_updated` notification input of a module's test run? Attempted in Spacelift on 2026-12-20 and unobtainable on the account: a notification policy with `sample := true`, attached in the module's space and separately in the root space, left no evaluation record and no sample across two versions' `TESTING` runs that reached `ACTIVE`, as the account records no notification, push or trigger policy evaluation. The run's owner follows `RunWithStack` as `searchRuns` answered it on 2026-12-19: the module in the `stack` slot with `isModule: true`",
+      "howToCapture": "a notification policy that samples its input, attached to a test module's space, then a version whose TESTING runs end",
+      "blocks": "the owner members of a module's run_updated document",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
     }
   ]
 }

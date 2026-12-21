@@ -1,0 +1,164 @@
+package handover
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/crypt"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/runtimeconfig"
+	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
+)
+
+// moduleHandover builds the specification of r, a module's run, from the
+// module as r's creation carried it, since the runs domain cannot read
+// the registry: its stack slot names the module, its environment is the
+// configuration elements the creation gave it, with no repository file
+// read and no template rendered, and the runtime configuration the
+// creation gave it names a test case's project root, beneath the
+// module's, which the source's Root makes the checkout's root. A module
+// holds no state, so its run has no state backend, and the in-run and
+// federation tokens name the module.
+//
+// ref: decision 0006 § "In-run API token"
+// ref: decision 0006 § "OIDC federation token"
+// ref: report 15 § 2.2
+func (s *Service) moduleHandover(ctx context.Context, r lifecycle.Run) (workersapi.Handover, error) {
+	if s.modules == nil {
+		return workersapi.Handover{}, fmt.Errorf("%w: no module run sources are bound", kernel.ErrUnavailable)
+	}
+	m := r.Module
+	slugs, err := s.spaces.Slugs(ctx, r.Account)
+	if err != nil {
+		return workersapi.Handover{}, err //nolint:wrapcheck // the access domain names the read
+	}
+	in, err := runtimeconfig.Read(r.RuntimeConfig)
+	if err != nil {
+		return workersapi.Handover{}, err //nolint:wrapcheck // the record names the stored configuration
+	}
+	image := in.RunnerImage
+	if image == nil && m.RunnerImage != "" {
+		image = &m.RunnerImage
+	}
+	spec := workersapi.Spec{
+		Run: workersapi.SpecRun{
+			Account: r.Account, ID: r.ID, Type: r.Type, State: r.State, StateVersion: r.Version,
+			TriggeredBy: r.TriggeredBy, Priority: r.Priority, CreatedAt: r.CreatedAt,
+		},
+		Stack: workersapi.SpecStack{
+			ID: m.ID, Slug: m.Slug, Name: m.Name, Space: slugs[m.Space], Labels: nonNil(m.Labels),
+			Repository: m.Repository, Branch: m.Branch, ProjectRoot: in.ProjectRoot,
+		},
+		Commit: workersapi.SpecCommit{
+			Branch: r.Commit.Branch, Hash: r.Commit.Hash, Tag: r.Commit.Tag, URL: r.Commit.URL,
+			Message: r.Commit.Message, AuthorName: r.Commit.AuthorName,
+			AuthorLogin: r.Commit.AuthorLogin, Timestamp: r.Commit.Timestamp,
+		},
+		RunnerImage:      image,
+		Source:           workersapi.SpecSource{SparsePaths: slices.Clone(m.SparsePaths)},
+		PlanSanitization: workersapi.SanitizationDefault,
+		Task:             r.Task,
+	}
+	sec := secrets{Environment: map[string]string{}, Files: map[string][]byte{}}
+	elements, err := s.store.ConfigElements(ctx, r)
+	if err != nil {
+		return workersapi.Handover{}, err //nolint:wrapcheck // the store names the read
+	}
+	moduleEnvironment(elements, &spec, &sec)
+	src, err := s.modules.Source(ctx, r.Account, m.ID, r.ID, r.Commit.Hash)
+	if err != nil {
+		return workersapi.Handover{}, err //nolint:wrapcheck // the vcs domain names the source
+	}
+	spec.Source.Kind, spec.Source.URL, spec.Source.Root = workersapi.SourceGit, src.URL, src.Root
+	if c := src.Credential; c != nil {
+		spec.Source.Narrowed = c.Narrowed
+		sec.SourceCredential = &sourceCredential{Username: c.Username, Token: string(c.Token)}
+	}
+	tok, err := s.tokens.InRunToken(ctx, accessapi.InRunRequest{Account: r.Account, Run: r.ID, Slug: m.Slug})
+	if err != nil {
+		return workersapi.Handover{}, err //nolint:wrapcheck // the access domain names the mint
+	}
+	if err := s.moduleFederation(ctx, r, &sec); err != nil {
+		return workersapi.Handover{}, err
+	}
+	key, err := s.store.ArtifactKey(ctx, r)
+	if err != nil {
+		return workersapi.Handover{}, err //nolint:wrapcheck // the store names the key
+	}
+	sec.APIToken, sec.APITokenExpiresAt = tok.Raw, tok.Expires.Unix()
+	sec.ArtifactKey = key.Reveal()
+	// A document of strings, byte slices, an integer and a struct of
+	// strings always encodes.
+	doc, _ := json.Marshal(sec) //nolint:gosec // the secrets, held only sealed to the pool
+	return workersapi.Handover{
+		Account: r.Account, Pool: *r.ExecutionPool(), Public: r.WorkerPool == nil, Spec: spec,
+		Secrets: crypt.NewValue(doc),
+	}, nil
+}
+
+// moduleEnvironment puts elements in spec and sec as they are: a mounted
+// file stays a mounted file and a write-only element stays write-only,
+// its value in sec alone.
+func moduleEnvironment(elements []runsapi.ConfigElement, spec *workersapi.Spec, sec *secrets) {
+	for _, e := range elements {
+		if e.FileMount {
+			f := workersapi.File{Path: e.Name, Mode: e.FileMode, Checksum: e.Checksum, WriteOnly: e.WriteOnly}
+			if e.WriteOnly {
+				sec.Files[e.Name] = e.Value
+			} else {
+				f.Content = e.Value
+			}
+			spec.Files = append(spec.Files, f)
+			continue
+		}
+		if e.WriteOnly {
+			sec.Environment[e.Name] = string(e.Value)
+			spec.Environment = append(spec.Environment, workersapi.Variable{Name: e.Name, WriteOnly: true})
+			continue
+		}
+		v := string(e.Value)
+		spec.Environment = append(spec.Environment, workersapi.Variable{Name: e.Name, Value: &v})
+	}
+	slices.SortFunc(spec.Environment, func(a, b workersapi.Variable) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(spec.Files, func(a, b workersapi.File) int { return strings.Compare(a.Path, b.Path) })
+}
+
+// moduleFederation puts in sec the OIDC federation token of r, a module's
+// run, minted for the module when r's account has
+// featuresapi.OIDCFederation; a run of an account without it receives
+// none and goes on. A module's run carries no extra audience.
+//
+// ref: decision 0006 § "OIDC federation token"
+func (s *Service) moduleFederation(ctx context.Context, r lifecycle.Run, sec *secrets) error {
+	err := s.federated(ctx, r)
+	if _, refused := errors.AsType[*featuresapi.Refusal](err); refused {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	tok, err := s.tokens.FederationToken(ctx, moduleFederationRequest(r))
+	if err != nil {
+		return err //nolint:wrapcheck // the access domain names the mint
+	}
+	sec.OIDCToken, sec.OIDCTokenExpiresAt = tok.Raw, tok.Expires.Unix()
+	return nil
+}
+
+// moduleFederationRequest is the federation token request of r, a
+// module's run, in its current state.
+func moduleFederationRequest(r lifecycle.Run) accessapi.FederationRequest {
+	return accessapi.FederationRequest{
+		Account: r.Account, Run: r.ID, RunType: r.Type,
+		CallerType: accessapi.FederationModule, Caller: r.Module.Slug, Space: r.Module.Space,
+		Phase: r.State, Labels: slices.Clone(r.Module.Labels),
+	}
+}
