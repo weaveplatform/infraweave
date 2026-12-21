@@ -16,6 +16,10 @@ func ListPermissions() []string { return labListPermissions }
 // FederationKinds are the kinds of the federation project.
 func FederationKinds() []string { return federationKinds }
 
+// DrainPermissions are the permissions a node pool drain needs beyond
+// reading its cluster.
+func DrainPermissions() []string { return drainPermissions }
+
 // IntegrationPermissions are the permissions the integration account
 // sweep needs.
 func IntegrationPermissions() []string { return integrationPermissions }

@@ -692,7 +692,29 @@ func (t *teardown) workers(ctx context.Context, cloud string) error {
 		}
 		t.line(cloud, "setup: removal not verified; abandoned with the cluster")
 	}
-	return t.destroy(ctx, cloud, clusterStage, nil)
+	return t.destroy(ctx, cloud, clusterStage, t.drain(cloud))
+}
+
+// drain is what runs before cloud's worker cluster destroy when its
+// provider is a provider.NodePoolDrainer: the node pools of the clusters
+// labelled with the run's owner scaled to 0 and read back stable, within
+// the stage's bound. It finds the cluster by its label, not the journal's
+// cluster record, which an apply that failed on its node pool never
+// wrote. A drain that fails stops the destroy, and the stage is kept.
+func (t *teardown) drain(cloud string) func(context.Context) error {
+	pr, err := t.p.providers().Lookup(cloud)
+	d, ok := pr.(provider.NodePoolDrainer)
+	if err != nil || !ok {
+		return nil
+	}
+	ids := provider.Identifiers(t.d.Clouds[cloud].Identifiers)
+	return func(ctx context.Context) error {
+		t.line(cloud, "node pools: scaling the instance groups to 0")
+		if err := d.DrainNodePools(ctx, ids, t.owner); err != nil {
+			return fmt.Errorf("%w: node pools: %w", ErrCleanup, err)
+		}
+		return nil
+	}
 }
 
 // hosting offboards the platform's organizations and destroys the hosting

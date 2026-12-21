@@ -136,10 +136,19 @@ var removers = buildRemovers()
 func buildRemovers() map[string]remover {
 	global := []string{"--global"}
 	m := map[string]remover{}
-	add := func(kind, host string, layout []string, permissions []string, cmd []string, flag func(t target) []string, wait []string) {
+	// before, when set, runs once the ID is parsed and before the delete;
+	// its error stops the delete.
+	addWith := func(kind, host string, layout []string, permissions []string, cmd []string, flag func(t target) []string, wait []string,
+		before func(p *Provider, ctx context.Context, t target) error,
+	) {
 		m[kind] = remover{permissions: permissions, remove: func(ctx context.Context, p *Provider, t target) error {
 			if err := t.parse(host, layout); err != nil {
 				return err
+			}
+			if before != nil {
+				if err := before(p, ctx, t); err != nil {
+					return err
+				}
 			}
 			args := slices.Concat(cmd, []string{t.name}, flag(t))
 			if err := p.remove(ctx, t.project, args); err != nil {
@@ -148,8 +157,13 @@ func buildRemovers() map[string]remover {
 			if wait == nil {
 				return nil
 			}
-			return p.until(ctx, slices.Concat(wait, []string{t.name}, flag(t), []string{"--project", t.project}))
+			// --async belongs to the delete; a describe refuses it.
+			kept := slices.DeleteFunc(flag(t), func(f string) bool { return f == "--async" })
+			return p.until(ctx, slices.Concat(wait, []string{t.name}, kept, []string{"--project", t.project}))
 		}}
+	}
+	add := func(kind, host string, layout []string, permissions []string, cmd []string, flag func(t target) []string, wait []string) {
+		addWith(kind, host, layout, permissions, cmd, flag, wait, nil)
 	}
 	none := func(target) []string { return nil }
 	atLocation := func(flag string) func(target) []string {
@@ -163,10 +177,12 @@ func buildRemovers() map[string]remover {
 		}
 		return out
 	}
-	add(clusterKind, "container.googleapis.com", []string{"locations", "", "clusters"},
-		perms("container", "clusters.delete", "clusters.get", "operations.get"),
+	// A cluster's delete takes its node pools, and waits on any instance
+	// group a zone cannot fill, so the groups are drained first.
+	addWith(clusterKind, "container.googleapis.com", []string{"locations", "", "clusters"},
+		slices.Concat(perms("container", "clusters.delete", "clusters.get", "operations.get"), drainPermissions),
 		[]string{"container", "clusters", "delete"}, func(t target) []string { return []string{"--location", t.location, "--async"} },
-		[]string{"container", "clusters", "describe"})
+		[]string{"container", "clusters", "describe"}, (*Provider).drainCluster)
 	add("cloud-run-service", "run.googleapis.com", []string{"locations", "", "services"},
 		perms("run", "services.delete", "services.get"),
 		[]string{"run", "services", "delete"}, func(t target) []string { return []string{"--region", t.location, "--async"} }, nil)
@@ -320,10 +336,7 @@ func (p *Provider) remove(ctx context.Context, project string, args []string) er
 // until polls a describe until the resource does not exist, one PollInterval
 // apart, or ctx ends.
 func (p *Provider) until(ctx context.Context, describe []string) error {
-	interval := p.PollInterval
-	if interval <= 0 {
-		interval = PollInterval
-	}
+	interval := p.interval()
 	for {
 		found, err := p.read(ctx, nil, presentMarkers, describe...)
 		if err != nil {

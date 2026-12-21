@@ -238,7 +238,10 @@
 // them, last applied first; then each worker pool cloud's pool
 // deployment; then, side by side, for each worker pool cloud the setup,
 // verified gone through kubectl, and the cluster, which is kept when the
-// setup's removal cannot be verified, before it reads the cloud back, and
+// setup's removal cannot be verified and, on a cloud whose provider is a
+// provider.NodePoolDrainer, goes only once the node pools of the clusters
+// labelled with the owner are drained within the cluster stage's bound,
+// before it reads the cloud back, and
 // the offboarding and the hosting deployment's destroy; then it reads the
 // hosting cloud back. The worker pool clouds go at most the bounds'
 // parallelism at once, and each destroy within its role's sized bound or

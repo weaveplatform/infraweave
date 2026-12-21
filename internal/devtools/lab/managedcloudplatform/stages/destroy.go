@@ -23,13 +23,15 @@ const (
 
 // Destroy is what Engine.Destroy is given.
 type Destroy struct {
-	// Bound bounds Terraform's destroy.
+	// Bound bounds Before and Terraform's destroy together: the destroy
+	// has what Before left of it.
 	Bound time.Duration
 	// Pending reports that the journal records the stage as pending: an
 	// empty state of such a stage was never applied.
 	Pending bool
 	// Before, when set, runs once the state is known to hold resources and
-	// before anything is destroyed; its error stops the destroy.
+	// before anything is destroyed, with a context that ends with Bound;
+	// its error stops the destroy.
 	Before func(ctx context.Context) error
 }
 
@@ -133,12 +135,20 @@ func (e *Engine) Destroy(ctx context.Context, st Stage, d Destroy) (terraform.De
 		}
 		return terraform.Destroyed{State: state, EmptyState: true}, nil
 	}
+	bound := d.Bound
 	if d.Before != nil {
-		if err := d.Before(ctx); err != nil {
+		started := time.Now()
+		bctx, cancel := context.WithTimeout(ctx, d.Bound)
+		err := d.Before(bctx)
+		cancel()
+		if err != nil {
 			return terraform.Destroyed{}, fmt.Errorf("%s: %w", name, err)
 		}
+		if bound -= time.Since(started); bound <= 0 {
+			return terraform.Destroyed{}, fmt.Errorf("%s: %w: Before spent the destroy's bound", name, context.DeadlineExceeded)
+		}
 	}
-	destroyed, err := ts.Destroy(ctx, e.Journal.Owner(), d.Bound)
+	destroyed, err := ts.Destroy(ctx, e.Journal.Owner(), bound)
 	if serr := e.saveState(ctx, st.Key(e.Journal.Owner()), ts); serr != nil {
 		err = errors.Join(err, serr)
 	}

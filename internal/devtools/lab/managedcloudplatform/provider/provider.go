@@ -198,6 +198,19 @@ type Reaper interface {
 	Delete(ctx context.Context, ids Identifiers, r Resource) error
 }
 
+// NodePoolDrainer is what a cloud adds when a node pool's delete waits on
+// instance groups that are still trying to reach their size: a group whose
+// zone cannot supply its machines stays unstable, and the delete of its
+// pool fails or hangs until the group is scaled to zero. A teardown drains
+// before it destroys a worker cluster stage, within that stage's bound.
+type NodePoolDrainer interface {
+	// DrainNodePools scales every instance group of the node pools of the
+	// clusters whose labels name owner to zero and returns once each is
+	// stable or gone. A group still unstable when ctx ends is an error
+	// naming it; a cluster labelled with no owner is never touched.
+	DrainNodePools(ctx context.Context, ids Identifiers, owner string) error
+}
+
 // PrincipalSweeper is what a cloud adds when the product creates
 // principals in it for integrations. They carry no run's owner, so a run
 // that dies before its teardown leaves them behind, and reap deletes each

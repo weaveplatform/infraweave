@@ -172,12 +172,17 @@ func TestUnitTheServerIdentityHoldsNoGraphPermission(t *testing.T) {
 }
 
 // grantedRoles are the roles a google_project_iam_member grants: its
-// literal role, or each.value over a literal for_each set.
+// literal role, a custom role of the same root by its reference, whose
+// permissions the root lists beside it, or each.value over a literal
+// for_each set.
 func grantedRoles(t *testing.T, b *hclsyntax.Block) []string {
 	t.Helper()
 	role := b.Body.Attributes["role"].Expr
 	if v, diags := role.Value(nil); !diags.HasErrors() && v.Type() == cty.String {
 		return []string{v.AsString()}
+	}
+	if ref := traversalText(role); strings.HasPrefix(ref, "google_project_iam_custom_role.") {
+		return []string{ref}
 	}
 	if traversalText(role) != "each.value" {
 		t.Fatalf("%s: the role is neither a literal nor each.value", strings.Join(b.Labels, "."))

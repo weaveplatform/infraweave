@@ -12,7 +12,9 @@
 # Nothing here grants a permission on the project itself, managed zones,
 # service account keys or any IAM policy (*.setIamPolicy), and no create
 # or update permission but dns.changes.create, through which Cloud DNS
-# deletes a record set. Of workload identity pools it may only get, list
+# deletes a record set, and compute.instanceGroupManagers.update, through
+# which a GKE node pool's instance groups are scaled to 0 before their
+# cluster is deleted. Of workload identity pools it may only get, list
 # and delete, and of their providers only delete.
 
 locals {
@@ -117,6 +119,11 @@ resource "google_project_iam_custom_role" "reaper" {
     "compute.globalForwardingRules.get",
     "compute.globalForwardingRules.list",
     "compute.globalOperations.get",
+    # A GKE cluster's delete waits on a node pool instance group its zone
+    # cannot fill, so the reaper scales each group to 0 and reads it back
+    # stable first; resize is the only update the role holds.
+    "compute.instanceGroupManagers.get",
+    "compute.instanceGroupManagers.update",
     "compute.networks.delete",
     "compute.networks.get",
     "compute.networks.list",
@@ -142,6 +149,7 @@ resource "google_project_iam_custom_role" "reaper" {
     "compute.urlMaps.delete",
     "compute.urlMaps.get",
     "compute.urlMaps.list",
+    "compute.zoneOperations.get",
     "container.clusters.delete",
     "container.clusters.get",
     "container.clusters.list",
