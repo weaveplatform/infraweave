@@ -174,6 +174,9 @@ type Run struct {
 	// Module is the module the run belongs to as its creation carried it,
 	// nil for a stack's run.
 	Module         *runsapi.Module
+	// Title is the title a module's run was created with, empty for a
+	// run its commit's message titles.
+	Title          string
 	Type           kernel.RunType
 	State          kernel.RunState
 	Version        int64
@@ -545,6 +548,9 @@ type NewRun struct {
 	// ConfigElements are the environment it is handed over with.
 	Module         *runsapi.Module
 	ConfigElements []runsapi.ConfigElement
+	// Title is a module's run's title, empty for a run its commit's
+	// message titles.
+	Title string
 }
 
 // Override is a run-local environment value from a proposal or a trigger's
@@ -627,7 +633,7 @@ func (l *Lifecycle) Create(ctx context.Context, n NewRun) (Run, bool, error) {
 	}
 	run := Run{
 		Organization: organization,
-		Account:      n.Account, ID: kernel.NewULID(), Stack: n.Stack, Module: n.Module, Type: n.Type,
+		Account:      n.Account, ID: kernel.NewULID(), Stack: n.Stack, Module: n.Module, Title: n.Title, Type: n.Type,
 		State: kernel.RunStateQueued, Version: 1, StateChangedAt: now, Commit: n.Commit,
 		TriggeredBy: n.Actor.Login, Priority: priority, DriftDetection: n.DriftDetection,
 		RuntimeConfig: n.RuntimeConfig, ResolvedConfig: n.Resolved,

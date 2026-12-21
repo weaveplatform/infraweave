@@ -97,6 +97,10 @@ type CreateRequest struct {
 	// mounted files, resolved by the caller, which the run keeps sealed;
 	// none for a stack's run, whose handover reads its stack's.
 	ConfigElements []ConfigElement
+	// Title is a module's run's title, such as its test case's name;
+	// empty, the run is titled by its commit's message, as a stack's run
+	// always is, which carries none.
+	Title string
 }
 
 // Module is a module as its run carries it: ID its ULID and Slug its ID

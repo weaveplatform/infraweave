@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	policiesapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/evidence"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/external"
@@ -231,6 +232,26 @@ func (s *Service) StackRun(ctx context.Context, p kernel.Principal, slug, raw st
 	})
 }
 
+// ModuleRuns reads p's runs ids of module, in their order;
+// runsapi.ErrModuleRunNotFound when one is no run of module. The caller
+// has decided the access to the module's space.
+func (s *Service) ModuleRuns(ctx context.Context, p kernel.Principal, module kernel.ULID, ids []kernel.ULID) ([]View, error) {
+	return snapshot(ctx, s.d.DB, func(ctx context.Context) ([]View, error) {
+		runs := make([]lifecycle.Run, len(ids))
+		for i, id := range ids {
+			r, err := s.d.Store.Get(ctx, p.AccountID, id)
+			switch {
+			case errors.Is(err, ErrNotFound) || err == nil && (r.Module == nil || r.Module.ID != module):
+				return nil, fmt.Errorf("%w: %s of %s", runsapi.ErrModuleRunNotFound, id, module)
+			case err != nil:
+				return nil, err //nolint:wrapcheck // the store names the read
+			}
+			runs[i] = r
+		}
+		return s.Views(ctx, p, runs...)
+	})
+}
+
 // get reads acct's run raw; ErrNotFound when raw is no run ID.
 func (s *Service) get(ctx context.Context, acct kernel.AccountID, raw string) (lifecycle.Run, error) {
 	id, err := kernel.ParseULID(raw)
@@ -400,7 +421,7 @@ func (s *Service) Views(ctx context.Context, p kernel.Principal, runs ...lifecyc
 	var stackIDs []kernel.ULID
 	for i, r := range runs {
 		ids[i] = r.ID
-		if !slices.Contains(stackIDs, r.Stack) {
+		if r.Module == nil && !slices.Contains(stackIDs, r.Stack) {
 			stackIDs = append(stackIDs, r.Stack)
 		}
 	}
@@ -463,15 +484,32 @@ func (s *Service) Views(ctx context.Context, p kernel.Principal, runs ...lifecyc
 			}
 		}
 	}
+	for _, r := range runs {
+		if r.Module == nil {
+			continue
+		}
+		if _, ok := held[r.Module.Space]; !ok {
+			if held[r.Module.Space], err = s.d.Authz.Actions(ctx, p, r.Module.Space); err != nil {
+				return nil, err //nolint:wrapcheck // the snapshot's read names itself
+			}
+		}
+	}
 	out := make([]View, len(runs))
 	for i, r := range runs {
 		st := settings[r.Stack]
+		space := st.Space
+		if r.Module != nil {
+			// A module's run has no stack: the zero settings hold no
+			// tracked commit and allow no promotion, and its module's
+			// space is the one its actions are held in.
+			space = r.Module.Space
+		}
 		blocker, ok := blockers[r.Stack]
 		g := Guards{Retry: RetryBlocker(r, st), Promote: PromoteBlocker(r, st)}
 		out[i] = View{
 			Run: r, Stack: st.Stack, History: histories[r.ID], Comments: comments[r.ID],
 			External: externals[r.ID],
-			Guards:   g, Actions: Allowed(r, ok && blocker.Run == r.ID, held[st.Space], g),
+			Guards:   g, Actions: Allowed(r, ok && blocker.Run == r.ID, held[space], g),
 			PolicyReceipts: evaluations[r.ID].receipts, Flags: evaluations[r.ID].flags,
 			Reviews: reviews[r.ID], NeedsApproval: approvals[r.ID].Waiting(), PlanOutcomes: plans[r.ID],
 			Chain: chains[r.ID],

@@ -68,7 +68,7 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 		ExternalDependencies: in.ExternalDependencies,
 		AlwaysCreate:         in.Mode == runsapi.None, OncePerCommit: in.Mode == runsapi.OncePerCommit,
 		BeforeCreate: in.BeforeCreate,
-		Module:       in.Module, ConfigElements: in.ConfigElements,
+		Module:       in.Module, ConfigElements: in.ConfigElements, Title: in.Title,
 	})
 	if errors.Is(err, lifecycle.ErrDisabled) || errors.Is(err, lifecycle.ErrDeleting) || errors.Is(err, lifecycle.ErrLocked) {
 		return runsapi.CreatedRun{}, fmt.Errorf("%w: %w", runsapi.ErrCreationRefused, err)
@@ -87,7 +87,7 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 // creationOwner reports whether in names exactly one owner its type
 // fits: a stack's tracked, proposed or task run, or a module's testing
 // or task run, which always creates a fresh run and alone carries
-// configuration elements. A module's runs are its test cases and its
+// configuration elements and a title. A module's runs are its test cases and its
 // tasks.
 //
 // ref: decision 0008 § "The state machine is the authority"
@@ -97,7 +97,7 @@ func creationOwner(in runsapi.CreateRequest) bool {
 		return in.Stack.IsZero() && !m.ID.IsZero() && !m.Space.IsZero() && m.Slug != "" &&
 			(in.Type == kernel.RunTypeTesting || in.Type == kernel.RunTypeTask) && in.Mode == runsapi.None
 	}
-	return !in.Stack.IsZero() && len(in.ConfigElements) == 0 &&
+	return !in.Stack.IsZero() && len(in.ConfigElements) == 0 && in.Title == "" &&
 		(in.Type == kernel.RunTypeTracked || in.Type == kernel.RunTypeProposed || in.Type == kernel.RunTypeTask)
 }
 

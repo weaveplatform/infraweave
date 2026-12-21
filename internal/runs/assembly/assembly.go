@@ -562,6 +562,10 @@ func (d *Domain) BindModuleSources(s runsapi.ModuleRunSources) { d.handover.Bind
 // internal/app hands the registry, which owns modules.
 func (d *Domain) ModuleRuns() runsapi.ModuleRuns { return core.NewModuleRuns(d.store) }
 
+// ModuleRunViews renders a module's runs as the API serves a run, the
+// forward edge internal/app hands the registry's routes.
+func (d *Domain) ModuleRunViews() runsapi.ModuleRunViews { return http.NewModuleRunViews(d.read) }
+
 // RunsAPI is the domain's partial of the API's strict server, which
 // internal/app embeds under this alias.
 type RunsAPI = http.Server

@@ -17,6 +17,8 @@
 -- cannot read the registry, and config_elements_sealed the environment
 -- variables and mounted files it gave the run, sealed by the keyring as
 -- they may hold secrets. A module's runs are TESTING runs and TASK runs.
+-- title is the title a module's run was created with, empty when the run
+-- is titled by its commit's message, as a stack's run always is.
 -- state_version counts the run's transitions, and a transition that read
 -- another fails, so two never both move a run; commit is the commit the run works on, as the
 -- API's Commit, with the branch the run was created for; triggered_by is
@@ -84,6 +86,7 @@ CREATE TABLE runs (
     module_id        uuid,
     module           jsonb,
     config_elements_sealed bytea,
+    title            text        NOT NULL DEFAULT '',
     type             text        NOT NULL,
     state            text        NOT NULL,
     state_version    bigint      NOT NULL DEFAULT 1,

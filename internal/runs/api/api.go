@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -154,6 +155,20 @@ type ModuleRuns interface {
 // ErrModuleRunsActive refuses the deletion of a module one of whose runs
 // has not ended.
 var ErrModuleRunsActive = errors.New("runs: the module has a run under way")
+
+// ModuleRunViews renders a module's runs as the API serves a run, for the
+// registry's routes, which have decided the caller's access to the
+// module's space.
+type ModuleRunViews interface {
+	// Views are p's runs of module, in their order, each a JSON document
+	// of the served Run schema: JSON, since this package cannot name the
+	// generated API's types. ErrModuleRunNotFound when one of runs is no
+	// run of module.
+	Views(ctx context.Context, p kernel.Principal, module kernel.ULID, runs []kernel.ULID) ([]json.RawMessage, error)
+}
+
+// ErrModuleRunNotFound is a run that is no run of the module asked for.
+var ErrModuleRunNotFound = errors.New("runs: no such run of the module")
 
 // RunEnds tells which runs have not ended, for a domain that keeps what a
 // run wrote until the run ends, such as state retention, which never

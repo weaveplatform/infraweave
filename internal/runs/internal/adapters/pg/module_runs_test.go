@@ -255,6 +255,16 @@ func TestAccModuleRunCreation(t *testing.T) {
 		Account: w.acct, Stack: w.stack, Type: kernel.RunTypeTesting, Commit: moduleCommit(w),
 		TriggeredBy: "alice", Mode: runsapi.None,
 	}
+	refused["a stack's run with a title"] = runsapi.CreateRequest{
+		Account: w.acct, Stack: w.stack, Type: kernel.RunTypeTask, Commit: moduleCommit(w),
+		TriggeredBy: "alice", Mode: runsapi.None, Title: "default",
+		Task: &kernel.Task{Command: "echo hi", SkipInitialization: true},
+	}
+	titled := w.moduleRequest(m, kernel.RunTypeTesting)
+	titled.Title = "default"
+	if got := w.read(t, w.mustCreateThrough(t, c, titled)); got.Title != "default" {
+		t.Errorf("a module's run created with the title default reads %q", got.Title)
+	}
 	for name, req := range refused {
 		w.quiet(t, func() {
 			if _, err := w.createThrough(t, c, req); !errors.Is(err, runsapi.ErrCreationInput) {
