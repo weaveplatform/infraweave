@@ -33,6 +33,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/azuredevops"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/bitbucketcloud"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/bitbucketdc"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/gitfetch"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/github"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/gitlab"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/http"
@@ -213,7 +214,7 @@ func New(d Deps) (*Domain, error) {
 	})
 	sources := source.New(source.Deps{
 		DB:         d.DB,
-		Fetcher:    git,
+		Fetcher:    gitfetch.New(rawgit.Options{RootCAs: roots, Log: d.Log}),
 		Identities: identities,
 		Stacks:     d.Stacks,
 		Providers: map[string]port.Source{

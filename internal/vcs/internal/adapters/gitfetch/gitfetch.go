@@ -1,4 +1,4 @@
-package rawgit
+package gitfetch
 
 import (
 	"context"
@@ -18,61 +18,73 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/cache"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
+	"github.com/go-git/go-git/v5/plumbing/format/packfile"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/plumbing/protocol/packp"
 	"github.com/go-git/go-git/v5/plumbing/protocol/packp/capability"
+	"github.com/go-git/go-git/v5/plumbing/storer"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/go-git/go-git/v5/storage/filesystem"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/rawgit"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
 
-// FetchTimeout bounds a tree fetch whose caller sets no sooner deadline,
-// so a host that trickles a pack cannot hold a fetch's disk and
-// connection without end.
-const FetchTimeout = 10 * time.Minute
+// Timeout bounds a fetch whose caller sets no sooner deadline, so a host
+// that trickles a pack cannot hold a fetch's disk and connection without
+// end.
+const Timeout = 10 * time.Minute
 
-var _ port.Fetcher = (*Source)(nil)
+// Fetcher fetches a commit's tree with Git over rawgit's transport.
+type Fetcher struct{ git transport.Transport }
+
+var _ port.Fetcher = (*Fetcher)(nil)
+
+// New returns a Fetcher that reaches repositories as rawgit does: over
+// https alone, trusting o's roots, logging each call that fails or is
+// slow.
+func New(o rawgit.Options) *Fetcher { return &Fetcher{git: rawgit.Client(o)} }
 
 // errOverLimit is a write past a fetch's limit, which Fetch answers as
 // port.ErrTooLarge.
-var errOverLimit = errors.New("rawgit: the fetch is over its limit")
+var errOverLimit = errors.New("gitfetch: the fetch is over its limit")
 
 // errEntry is a tree entry whose name no checkout writes.
-var errEntry = errors.New("rawgit: the tree holds an entry no checkout writes")
+var errEntry = errors.New("gitfetch: the tree holds an entry no checkout writes")
 
 // Fetch implements port.Fetcher. It fetches into a new directory under
 // the system's temporary directory, the objects in one part and the
 // commit's tree in another, and removes the objects once the tree is
 // written, or everything on a failure.
-func (s *Source) Fetch(ctx context.Context, f port.Fetch) (port.Tree, error) {
-	if !isHash(f.Commit) {
+func (s *Fetcher) Fetch(ctx context.Context, f port.Fetch) (port.Tree, error) {
+	// A full hash in lower case, the form Git writes.
+	if !plumbing.IsHash(f.Commit) || f.Commit != strings.ToLower(f.Commit) {
 		return nil, fmt.Errorf("%w: %q is not a full commit hash", port.ErrNotFound, f.Commit)
 	}
-	ep, err := endpoint(f.URL)
+	ep, err := rawgit.Endpoint(f.URL)
 	if err != nil {
-		return nil, err
+		return nil, err //nolint:wrapcheck // rawgit names the URL
 	}
-	ctx, cancel := context.WithTimeout(ctx, FetchTimeout)
+	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 	dir, err := os.MkdirTemp("", "infraweave-module-source-*")
 	if err != nil {
-		return nil, fmt.Errorf("rawgit: fetch directory: %w", err)
+		return nil, fmt.Errorf("gitfetch: fetch directory: %w", err)
 	}
 	t, err := s.fetchTree(ctx, ep, f, dir, &budget{left: f.Limit})
 	if err != nil {
 		err = errors.Join(err, os.RemoveAll(dir))
 		if cerr := ctx.Err(); cerr != nil && !errors.Is(err, cerr) {
-			return nil, fmt.Errorf("rawgit: fetch %s: %w: %w", f.Commit, cerr, err)
+			return nil, fmt.Errorf("gitfetch: fetch %s: %w: %w", f.Commit, cerr, err)
 		}
 		return nil, err
 	}
 	return t, nil
 }
 
-func (s *Source) fetchTree(ctx context.Context, ep *transport.Endpoint, f port.Fetch, dir string, b *budget) (port.Tree, error) {
+func (s *Fetcher) fetchTree(ctx context.Context, ep *transport.Endpoint, f port.Fetch, dir string, b *budget) (port.Tree, error) {
 	repo := port.Repository{URL: f.URL}
 	var auth transport.AuthMethod
 	if f.Credential != nil {
@@ -101,7 +113,7 @@ func (s *Source) fetchTree(ctx context.Context, ep *transport.Endpoint, f port.F
 		//
 		// ref: ~/go/pkg/mod/github.com/go-git/go-git/v5@v5.19.5/plumbing/transport/common.go:320
 		if err := req.Capabilities.Set(capability.MultiACK); err != nil {
-			return nil, fmt.Errorf("rawgit: multi_ack: %w", err)
+			return nil, fmt.Errorf("gitfetch: multi_ack: %w", err)
 		}
 		req.Wants = heads(ar)
 	} else {
@@ -120,18 +132,18 @@ func (s *Source) fetchTree(ctx context.Context, ep *transport.Endpoint, f port.F
 			return nil, fmt.Errorf("%w: %s is over %d bytes", port.ErrTooLarge, f.Commit, f.Limit)
 		}
 		err = classify(repo, err)
-		if !errors.Is(err, kernel.ErrUnavailable) && ctx.Err() == nil && !tips(ar, []plumbing.Hash{want}) {
+		if !errors.Is(err, kernel.ErrUnavailable) && ctx.Err() == nil && !tip(ar, want) {
 			return nil, fmt.Errorf("%w: %s on %s: %w", port.ErrNotFound, f.Commit, f.URL, err)
 		}
 		return nil, err
 	}
-	c, err := commitOf(store, want)
+	c, err := object.GetCommit(store, want)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s on %s: %w", port.ErrNotFound, f.Commit, f.URL, err)
 	}
 	tree, err := c.Tree()
 	if err != nil {
-		return nil, fmt.Errorf("rawgit: tree of %s: %w", f.Commit, err)
+		return nil, fmt.Errorf("gitfetch: tree of %s: %w", f.Commit, err)
 	}
 	if f.Root != "" {
 		if tree, err = tree.Tree(f.Root); err != nil {
@@ -140,11 +152,11 @@ func (s *Source) fetchTree(ctx context.Context, ep *transport.Endpoint, f port.F
 	}
 	out := path.Join(dir, "tree")
 	if err := os.Mkdir(out, 0o700); err != nil {
-		return nil, fmt.Errorf("rawgit: tree directory: %w", err)
+		return nil, fmt.Errorf("gitfetch: tree directory: %w", err)
 	}
 	root, err := os.OpenRoot(out)
 	if err != nil {
-		return nil, fmt.Errorf("rawgit: tree directory: %w", err)
+		return nil, fmt.Errorf("gitfetch: tree directory: %w", err)
 	}
 	if err := checkout(root, tree, "", b); err != nil {
 		err = errors.Join(err, root.Close())
@@ -154,7 +166,7 @@ func (s *Source) fetchTree(ctx context.Context, ep *transport.Endpoint, f port.F
 		return nil, err
 	}
 	if err := os.RemoveAll(path.Join(dir, "git")); err != nil {
-		return nil, errors.Join(fmt.Errorf("rawgit: remove the fetched objects: %w", err), root.Close())
+		return nil, errors.Join(fmt.Errorf("gitfetch: remove the fetched objects: %w", err), root.Close())
 	}
 	rfs, _ := root.FS().(fs.ReadLinkFS) //nolint:errcheck // os.Root's FS implements fs.ReadLinkFS
 	return fetchedTree{ReadLinkFS: rfs, root: root, dir: dir}, nil
@@ -172,6 +184,35 @@ func heads(ar *packp.AdvRefs) []plumbing.Hash {
 	return slices.Compact(out)
 }
 
+// classify is a failure to reach repo as rawgit maps it to port's errors.
+func classify(repo port.Repository, err error) error {
+	return fmt.Errorf("gitfetch: %w", rawgit.Classify(repo, err))
+}
+
+// upload fetches req's pack from sess into store.
+func upload(ctx context.Context, sess transport.UploadPackSession, req *packp.UploadPackRequest, store storer.Storer) error {
+	resp, err := sess.UploadPack(ctx, req)
+	if err != nil {
+		return err //nolint:wrapcheck // classify wraps it
+	}
+	defer resp.Close()                               //nolint:errcheck // the pack is read in full
+	return packfile.UpdateObjectStorage(store, resp) //nolint:wrapcheck // classify wraps it
+}
+
+// tip reports whether h is the tip of a ref ar advertises, or a tag's
+// peeled commit, which a server serves as a tip; a server that refuses
+// a want that is no tip may not hold the commit at all.
+func tip(ar *packp.AdvRefs, h plumbing.Hash) bool {
+	for _, m := range []map[string]plumbing.Hash{ar.References, ar.Peeled} {
+		for _, ref := range m {
+			if ref == h {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // checkout writes tree into root at dir, a symbolic link as one, and
 // skips a submodule, which names a commit of another repository the
 // fetch does not hold.
@@ -184,11 +225,11 @@ func checkout(root *os.Root, tree *object.Tree, dir string, b *budget) error {
 		switch {
 		case e.Mode == filemode.Dir:
 			if err := root.Mkdir(name, 0o755); err != nil {
-				return fmt.Errorf("rawgit: write %s: %w", name, err)
+				return fmt.Errorf("gitfetch: write %s: %w", name, err)
 			}
 			sub, err := tree.Tree(e.Name)
 			if err != nil {
-				return fmt.Errorf("rawgit: tree %s: %w", name, err)
+				return fmt.Errorf("gitfetch: tree %s: %w", name, err)
 			}
 			if err := checkout(root, sub, name, b); err != nil {
 				return err
@@ -200,7 +241,7 @@ func checkout(root *os.Root, tree *object.Tree, dir string, b *budget) error {
 				return err
 			}
 			if err := root.Symlink(string(target), name); err != nil {
-				return fmt.Errorf("rawgit: write %s: %w", name, err)
+				return fmt.Errorf("gitfetch: write %s: %w", name, err)
 			}
 		case e.Mode.IsFile():
 			if err := writeFile(root, tree, e, name, b); err != nil {
@@ -223,14 +264,14 @@ func entryName(name string) bool {
 func blob(tree *object.Tree, e object.TreeEntry, b *budget) ([]byte, error) {
 	f, err := tree.TreeEntryFile(&e)
 	if err != nil {
-		return nil, fmt.Errorf("rawgit: read %s: %w", e.Name, err)
+		return nil, fmt.Errorf("gitfetch: read %s: %w", e.Name, err)
 	}
 	if err := b.spend(int(f.Size)); err != nil {
 		return nil, err
 	}
 	content, err := f.Contents()
 	if err != nil {
-		return nil, fmt.Errorf("rawgit: read %s: %w", e.Name, err)
+		return nil, fmt.Errorf("gitfetch: read %s: %w", e.Name, err)
 	}
 	return []byte(content), nil
 }
@@ -238,7 +279,7 @@ func blob(tree *object.Tree, e object.TreeEntry, b *budget) ([]byte, error) {
 func writeFile(root *os.Root, tree *object.Tree, e object.TreeEntry, name string, b *budget) error {
 	f, err := tree.TreeEntryFile(&e)
 	if err != nil {
-		return fmt.Errorf("rawgit: read %s: %w", name, err)
+		return fmt.Errorf("gitfetch: read %s: %w", name, err)
 	}
 	perm := fs.FileMode(0o644)
 	if e.Mode == filemode.Executable {
@@ -246,19 +287,19 @@ func writeFile(root *os.Root, tree *object.Tree, e object.TreeEntry, name string
 	}
 	r, err := f.Reader()
 	if err != nil {
-		return fmt.Errorf("rawgit: read %s: %w", name, err)
+		return fmt.Errorf("gitfetch: read %s: %w", name, err)
 	}
 	defer r.Close() //nolint:errcheck // a blob's reader holds no resource a failed close leaks
 	out, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
-		return fmt.Errorf("rawgit: write %s: %w", name, err)
+		return fmt.Errorf("gitfetch: write %s: %w", name, err)
 	}
 	_, err = io.Copy(budgetWriter{w: out, b: b}, r)
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		return fmt.Errorf("rawgit: write %s: %w", name, err)
+		return fmt.Errorf("gitfetch: write %s: %w", name, err)
 	}
 	return nil
 }

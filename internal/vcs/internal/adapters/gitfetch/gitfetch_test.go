@@ -1,4 +1,4 @@
-package rawgit
+package gitfetch
 
 import (
 	"bytes"
@@ -299,6 +299,119 @@ func TestUnitFetchRefused(t *testing.T) {
 				t.Errorf("the refused fetch left %q", got)
 			}
 		})
+	}
+}
+
+// TestUnitFetchHostFailures checks a whole-history fetch of a repository
+// with no branch and of a commit its branches lack, both port.ErrNotFound;
+// a host that fails the upload after advertising its refs,
+// kernel.ErrUnavailable; a host that refuses a want that is a branch's
+// tip, which is no missing commit; and a temporary directory that cannot
+// be written.
+func TestUnitFetchHostFailures(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	r := newRepository(t)
+	tagged := memory.NewStorage()
+	sig := object.Signature{Name: "Ada", Email: "ada@example.com", When: time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)}
+	only := put(t, tagged, &object.Commit{
+		Author: sig, Committer: sig, Message: "tagged",
+		TreeHash: put(t, tagged, &object.Tree{}),
+	})
+	if err := tagged.SetReference(plumbing.NewHashReference("refs/tags/v1", only)); err != nil {
+		t.Fatal(err)
+	}
+	repos := gitServer{repos: map[string]*memory.Storage{"infra": r.store, "tagged": tagged}}.routes()
+	srv, src := serve(t, &multiACK{next: repos})
+	broken, brokenSrc := serve(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodPost {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		repos.ServeHTTP(w, req)
+	}))
+	refusing, refusingSrc := serve(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodPost {
+			w.Header().Set("Content-Type", "application/x-git-upload-pack-result")
+			_ = pktline.NewEncoder(w).EncodeString("ERR upload-pack: refused\n")
+			return
+		}
+		repos.ServeHTTP(w, req)
+	}))
+	for _, c := range []struct {
+		name string
+		src  *Fetcher
+		f    port.Fetch
+		is   error
+	}{
+		{"no branch", src, port.Fetch{URL: srv.URL + "/tagged.git", Commit: only.String(), Limit: 1 << 20, WholeHistory: true}, port.ErrNotFound},
+		{"a commit no branch holds", src, port.Fetch{URL: srv.URL + "/infra.git", Commit: strings.Repeat("b", 40), Limit: 1 << 20, WholeHistory: true}, port.ErrNotFound},
+		{"a failed upload", brokenSrc, port.Fetch{URL: broken.URL + "/infra.git", Commit: r.first, Limit: 1 << 20}, kernel.ErrUnavailable},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if tree, err := c.src.Fetch(t.Context(), c.f); tree != nil || !errors.Is(err, c.is) {
+				t.Errorf("Fetch = %v, %v, want %v", tree, err, c.is)
+			}
+		})
+	}
+	tree, err := refusingSrc.Fetch(t.Context(), port.Fetch{URL: refusing.URL + "/infra.git", Commit: r.head, Limit: 1 << 20})
+	if tree != nil || err == nil || errors.Is(err, port.ErrNotFound) {
+		t.Errorf("a refused tip = %v, %v, want a failure that is no missing commit", tree, err)
+	}
+	if got := left(t, tmp); len(got) != 0 {
+		t.Errorf("the failed fetches left %q", got)
+	}
+	t.Setenv("TMPDIR", tmp+"/absent")
+	if _, err := src.Fetch(t.Context(), port.Fetch{URL: srv.URL + "/infra.git", Commit: r.head, Limit: 1 << 20}); err == nil {
+		t.Error("a fetch with no temporary directory succeeded")
+	}
+}
+
+// TestUnitCheckout checks that a checkout fails on an entry whose object
+// the fetch lacks, and on a path it has already written, rather than
+// write over it.
+func TestUnitCheckout(t *testing.T) {
+	st := memory.NewStorage()
+	treeOf := func(entries ...object.TreeEntry) *object.Tree {
+		t.Helper()
+		tr, err := object.GetTree(st, put(t, st, &object.Tree{Entries: entries}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tr
+	}
+	absent := plumbing.NewHash(strings.Repeat("c", 40))
+	written := treeOf(
+		object.TreeEntry{Name: "dir", Mode: filemode.Dir, Hash: put(t, st, &object.Tree{})},
+		object.TreeEntry{Name: "link", Mode: filemode.Symlink, Hash: blobOf(t, st, "main.tf")},
+		object.TreeEntry{Name: "main.tf", Mode: filemode.Regular, Hash: blobOf(t, st, "#\n")},
+	)
+	for name, tree := range map[string]*object.Tree{
+		"a file":      treeOf(object.TreeEntry{Name: "main.tf", Mode: filemode.Regular, Hash: absent}),
+		"a link":      treeOf(object.TreeEntry{Name: "link", Mode: filemode.Symlink, Hash: absent}),
+		"a directory": treeOf(object.TreeEntry{Name: "dir", Mode: filemode.Dir, Hash: absent}),
+	} {
+		root, err := os.OpenRoot(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := checkout(root, tree, "", &budget{left: 1 << 20}); err == nil {
+			t.Errorf("a checkout of %s the fetch lacks succeeded", name)
+		}
+		_ = root.Close()
+	}
+	for _, entry := range written.Entries {
+		root, err := os.OpenRoot(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := checkout(root, written, "", &budget{left: 1 << 20}); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkout(root, treeOf(entry), "", &budget{left: 1 << 20}); err == nil {
+			t.Errorf("a second checkout of %s succeeded", entry.Name)
+		}
+		_ = root.Close()
 	}
 }
 
