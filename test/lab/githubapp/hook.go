@@ -9,13 +9,21 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/platform/private"
+	"github.com/weaveplatform/infraweave/test/deps"
 )
 
 // ErrHook is deliberately independent of provider response bodies or credentials.
 var ErrHook = errors.New("vcs lab: GitHub App hook lifecycle failed")
+
+// readbackWindow is how long a readback of a PATCHed configuration reads
+// again while GitHub still serves another: GitHub's read can lag its
+// write, so one stale read would fail a change that took effect. It fits
+// within Restore's 30 seconds beside the reads and PATCH before it.
+var readbackWindow = 10 * time.Second
 
 // HookConfig contains precisely the plaintext properties returned by GitHub
 // that the lab may change and restore. It cannot serialize a masked secret.
@@ -31,6 +39,50 @@ type AppHooks interface {
 	Identity() string
 	Get(context.Context) (HookConfig, error)
 	Patch(context.Context, HookConfig) error
+}
+
+// errUnread stands for a failed read in a readback's error, which never
+// carries GitHub's response.
+var errUnread = errors.New("the hook did not read")
+
+// differ names the properties of h that differ from want, never their
+// values.
+func (h HookConfig) differ(want HookConfig) error {
+	var names []string
+	for _, p := range []struct {
+		name      string
+		got, want string
+	}{{"url", h.URL, want.URL}, {"content_type", h.ContentType, want.ContentType}, {"insecure_ssl", h.InsecureSSL, want.InsecureSSL}} {
+		if p.got != p.want {
+			names = append(names, p.name)
+		}
+	}
+	return fmt.Errorf("%s differ", strings.Join(names, ", "))
+}
+
+// readBack reads the hook until it serves want or readbackWindow passes,
+// and then names the last read's failure or the properties that still
+// differ.
+func readBack(ctx context.Context, client AppHooks, want HookConfig) error {
+	ctx, cancel := context.WithTimeout(ctx, readbackWindow)
+	defer cancel()
+	var last error
+	err := deps.Eventually(ctx, "the App's hook configuration", func(ctx context.Context) (bool, error) {
+		got, err := client.Get(ctx)
+		switch {
+		case err != nil:
+			last = errUnread
+		case got != want:
+			last = got.differ(want)
+		default:
+			return true, nil
+		}
+		return false, nil
+	})
+	if err != nil && last != nil {
+		return last
+	}
+	return err //nolint:wrapcheck // Eventually names what it waited for
 }
 
 func (h HookConfig) valid() bool {
@@ -102,9 +154,8 @@ func LeaseHook(ctx context.Context, client AppHooks, key AppKey, readiness strin
 	if err := client.Patch(ctx, next); err != nil {
 		return nil, errors.Join(fmt.Errorf("%w: point App webhook", ErrHook), lease.Restore(ctx))
 	}
-	got, err := client.Get(ctx)
-	if err != nil || got != next {
-		return nil, errors.Join(fmt.Errorf("%w: verify temporary configuration", ErrHook), lease.Restore(ctx))
+	if err := readBack(ctx, client, next); err != nil {
+		return nil, errors.Join(fmt.Errorf("%w: verify temporary configuration: %w", ErrHook, err), lease.Restore(ctx))
 	}
 	return lease, nil
 }
@@ -133,9 +184,8 @@ func (l *HookLease) Restore(ctx context.Context) error {
 			return fmt.Errorf("%w: restore App configuration", ErrHook)
 		}
 	}
-	got, err := l.client.Get(ctx)
-	if err != nil || got != l.original {
-		return fmt.Errorf("%w: verify restored App configuration", ErrHook)
+	if err := readBack(ctx, l.client, l.original); err != nil {
+		return fmt.Errorf("%w: verify restored App configuration: %w", ErrHook, err)
 	}
 	if err := os.Remove(l.journal); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("%w: remove cleanup journal", ErrHook)

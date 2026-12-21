@@ -21,6 +21,7 @@ func (f *frozenHook) Patch(_ context.Context, v HookConfig) error {
 }
 
 func TestUnitAppHookLeaseRefusesWhatItCannotRestore(t *testing.T) {
+	shortReadback(t)
 	dir := t.TempDir()
 	cases := map[string]struct {
 		client AppHooks
@@ -39,6 +40,7 @@ func TestUnitAppHookLeaseRefusesWhatItCannotRestore(t *testing.T) {
 }
 
 func TestUnitAppHookRestoreFailsWithoutVerifiedRestoration(t *testing.T) {
+	shortReadback(t)
 	path := filepath.Join(t.TempDir(), "journal")
 	f := &hookFixture{current: parkedHook}
 	l, err := LeaseHook(t.Context(), f, readyKey(), readyKey().Readiness, parkedHook, temporaryHook, path)
