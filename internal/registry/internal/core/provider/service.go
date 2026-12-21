@@ -169,6 +169,40 @@ func (s *Service) Delete(ctx context.Context, acct kernel.AccountID, typ string,
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
 
+// ErrAlreadyPrivate refuses making a private provider private, as the
+// reference refuses it.
+var ErrAlreadyPrivate = errors.New("provider is already private")
+
+// ErrAlreadyPublic refuses making a public provider public, in the same
+// way as ErrAlreadyPrivate.
+var ErrAlreadyPublic = errors.New("provider is already public")
+
+// SetVisibility makes acct's provider typ public or private. Setting the
+// visibility it already has is refused with ErrAlreadyPrivate or
+// ErrAlreadyPublic. The route has decided TERRAFORM_PROVIDER_SET_VISIBILITY
+// on the provider's space.
+func (s *Service) SetVisibility(ctx context.Context, acct kernel.AccountID, typ string, public bool) (port.Provider, error) {
+	var out port.Provider
+	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		cur, err := s.store.Provider(ctx, acct, typ, port.Update)
+		switch {
+		case errors.Is(err, port.ErrNotFound):
+			return &Missing{Kind: "provider", ID: typ}
+		case err != nil:
+			return err //nolint:wrapcheck // the store names the read
+		case !public && !cur.Public:
+			return ErrAlreadyPrivate
+		case public && cur.Public:
+			return ErrAlreadyPublic
+		}
+		out = cur
+		prior := cur.Version
+		out.Public, out.Version, out.UpdatedAt = public, cur.Version+1, s.now()
+		return s.store.WriteProvider(ctx, out, prior) //nolint:wrapcheck // the store names the write
+	})
+	return out, err //nolint:wrapcheck // each step in the transaction names itself
+}
+
 // List reads acct's providers by type.
 func (s *Service) List(ctx context.Context, acct kernel.AccountID) ([]port.Provider, error) {
 	return s.store.ListProviders(ctx, acct) //nolint:wrapcheck // the store names the read
