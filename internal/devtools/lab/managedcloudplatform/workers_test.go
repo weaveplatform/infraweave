@@ -537,6 +537,37 @@ func TestUnitProvisionRunsClusterReachSetupThenPoolDeployment(t *testing.T) {
 	}
 }
 
+func TestUnitManagedPoolsOfEveryCloudHaveNamesOfTheirOwnInTheOneAccount(t *testing.T) {
+	a := newAttachment(t)
+	names := map[string]string{}
+	for _, cloud := range []string{"aws", "azure", "gcp"} {
+		if err := a.provision(t, cloud); err != nil {
+			t.Fatal(err)
+		}
+		var pools []struct {
+			ResourceName string `json:"resource_name"` //nolint:tagliatelle // the root's variable
+			Account      string `json:"account"`
+			Settings     struct {
+				WorkerPoolName string `json:"workerPoolName"`
+			} `json:"settings"`
+		}
+		v := a.variables(t, cloud, capabilityprofile.RootWorkerPoolDeployment)
+		if err := json.Unmarshal(v["pools"], &pools); err != nil || len(pools) == 0 {
+			t.Fatalf("%s pools %s: %v", cloud, v["pools"], err)
+		}
+		for _, p := range pools {
+			name := p.Settings.WorkerPoolName
+			if p.Account != accountID || name != cloud+"-"+p.ResourceName {
+				t.Errorf("%s pool %s of account %s is named %q, want %s-%s", cloud, p.ResourceName, p.Account, name, cloud, p.ResourceName)
+			}
+			if other, taken := names[name]; taken {
+				t.Errorf("%s and %s both name a pool %q in one account", other, cloud, name)
+			}
+			names[name] = cloud
+		}
+	}
+}
+
 func TestUnitPoolDeploymentReceivesTheServerEndpointPinsAccountAndSpace(t *testing.T) {
 	a := newAttachment(t)
 	if err := a.provision(t, "aws"); err != nil {

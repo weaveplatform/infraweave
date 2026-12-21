@@ -347,7 +347,7 @@ func poolDeploymentVariables(
 	if err != nil {
 		return nil, err
 	}
-	pools, err := managedPools(in.Deployment["pools"], h)
+	pools, err := managedPools(in.Deployment["pools"], in.Cloud, h)
 	if err != nil {
 		return nil, err
 	}
@@ -365,8 +365,12 @@ func poolDeploymentVariables(
 }
 
 // managedPools is the pools variable with each Managed pool's account and
-// space set to the onboarded account and the run space.
-func managedPools(raw json.RawMessage, h hosted) ([]map[string]json.RawMessage, error) {
+// space set to the onboarded account and the run space, and its pool name,
+// unless its settings name one, set to cloud-resource_name. Every cloud's
+// pools join the one onboarded account, whose pool names are unique, and
+// each cloud's inputs name a pool stable: under the resource name alone
+// the second cloud's creation is refused with 409.
+func managedPools(raw json.RawMessage, cloud string, h hosted) ([]map[string]json.RawMessage, error) {
 	var pools []map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &pools); err != nil {
 		return nil, fmt.Errorf("%w: the pools variable is not a list of objects", ErrWorkers)
@@ -383,6 +387,18 @@ func managedPools(raw json.RawMessage, h hosted) ([]map[string]json.RawMessage, 
 		}
 		pool["account"], _ = json.Marshal(account)           //nolint:errchkjson // a string always encodes
 		pool["space"], _ = json.Marshal(h.Record.RunSpaceID) //nolint:errchkjson // a string always encodes
+		settings := map[string]json.RawMessage{}
+		if s, ok := pool["settings"]; ok {
+			if err := json.Unmarshal(s, &settings); err != nil || settings == nil {
+				return nil, fmt.Errorf("%w: a pool's settings are not an object", ErrWorkers)
+			}
+		}
+		if _, named := settings["workerPoolName"]; !named {
+			var resource string
+			_ = json.Unmarshal(pool["resource_name"], &resource)
+			settings["workerPoolName"], _ = json.Marshal(cloud + "-" + resource) //nolint:errchkjson // a string always encodes
+			pool["settings"], _ = json.Marshal(settings)                         //nolint:errchkjson // a map of raw messages always encodes
+		}
 	}
 	return pools, nil
 }
