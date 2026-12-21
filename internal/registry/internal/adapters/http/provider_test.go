@@ -254,7 +254,8 @@ func TestUnitProviderRoutes(t *testing.T) {
 }
 
 // TestUnitProviderVisibilityRoute makes a provider public and answers
-// making a private one private 409 in the reference's words.
+// making a private one private 409 in the reference's words, and a
+// public one public 409 in the same way.
 func TestUnitProviderVisibilityRoute(t *testing.T) {
 	ctx := signedIn(t)
 	f := newProviderFixture()
@@ -273,8 +274,13 @@ func TestUnitProviderVisibilityRoute(t *testing.T) {
 	if err != nil || !res.(api.TerraformProviderSetVisibility200JSONResponse).Body.Public {
 		t.Errorf("public = %+v, %v", res, err)
 	}
+	_, err = set(true)
+	if pe, ok := errors.AsType[*problem.Error](err); !ok || pe.Problem.Status != 409 ||
+		pe.Problem.Detail != "provider is already public" {
+		t.Errorf("public again = %v, want 409 provider is already public", err)
+	}
 	f.access.down = true
-	if _, err := set(true); !errors.Is(err, errDown) {
+	if _, err := set(false); !errors.Is(err, errDown) {
 		t.Errorf("when the view's read fails = %v, want its error", err)
 	}
 	if got := status(func() error {

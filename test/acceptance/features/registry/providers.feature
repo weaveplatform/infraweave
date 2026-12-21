@@ -201,9 +201,6 @@ Feature: Terraform providers
     When token "h" sends "POST /api/v1/terraform-providers/widgets/set-visibility" with '{"public":true}' through B
     Then it answers 200
     And the answer's public is 'true'
-    When token "h" sends "POST /api/v1/terraform-providers/widgets/set-visibility" with '{"public":true}' through A
-    Then it answers 200
-    And the answer's public is 'true'
     When token "h" sends "POST /api/v1/terraform-providers/widgets/set-visibility" with '{"public":false}' through B
     Then it answers 200
     And the answer's public is 'false'
@@ -212,7 +209,7 @@ Feature: Terraform providers
     And the answer's public is 'false'
 
   @op:terraformProviderSetVisibility @case:failure
-  Scenario: Visibility of an unknown provider, without a value, or private again is refused
+  Scenario: Visibility of an unknown provider, without a value, or set again is refused
     When token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
     Then it answers 201
     When token "h" sends "POST /api/v1/terraform-providers/nosuch/set-visibility" with '{"public":true}' through B
@@ -223,6 +220,14 @@ Feature: Terraform providers
     When token "h" sends "POST /api/v1/terraform-providers/widgets/set-visibility" with '{"public":false}' through B
     Then it answers a 409 problem "invalid-state"
     And the problem's detail names "provider is already private"
+    When token "h" sends "POST /api/v1/terraform-providers/widgets/set-visibility" with '{"public":true}' through A
+    Then it answers 200
+    When token "h" sends "POST /api/v1/terraform-providers/widgets/set-visibility" with '{"public":true}' through B
+    Then it answers a 409 problem "invalid-state"
+    And the problem's detail names "provider is already public"
+    When token "h" sends "GET /api/v1/terraform-providers/widgets" through A
+    Then it answers 200
+    And the answer's public is 'true'
 
   @op:terraformProviderDelete @case:success
   Scenario: A space admin deletes a provider and reuses its type

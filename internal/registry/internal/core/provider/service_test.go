@@ -207,10 +207,9 @@ func TestUnitProviderReads(t *testing.T) {
 	}
 }
 
-// TestUnitProviderVisibility makes a provider public, keeps it so when
-// asked again, makes it private, refuses making a private provider
-// private as the reference refuses it (observed 2026-12-21), and an
-// unknown provider.
+// TestUnitProviderVisibility makes a provider public and private again,
+// refuses making a private provider private as the reference refuses it,
+// a public one public in the same way, and an unknown provider.
 func TestUnitProviderVisibility(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture()
@@ -227,8 +226,9 @@ func TestUnitProviderVisibility(t *testing.T) {
 	if err != nil || !got.Public || got.Version != 2 || !got.UpdatedAt.Equal(f.now) {
 		t.Errorf("public = %+v, %v", got, err)
 	}
-	if got, err := f.svc.SetVisibility(ctx, acct, "widgets", true); err != nil || !got.Public || got.Version != 2 {
-		t.Errorf("public again = %+v, %v, want it unchanged", got, err)
+	if _, err := f.svc.SetVisibility(ctx, acct, "widgets", true); !errors.Is(err, provider.ErrAlreadyPublic) ||
+		err.Error() != "provider is already public" {
+		t.Errorf("public again = %v, want provider is already public", err)
 	}
 	if got, err := f.svc.SetVisibility(ctx, acct, "widgets", false); err != nil || got.Public || got.Version != 3 {
 		t.Errorf("private = %+v, %v", got, err)

@@ -173,10 +173,14 @@ func (s *Service) Delete(ctx context.Context, acct kernel.AccountID, typ string,
 // reference refuses it.
 var ErrAlreadyPrivate = errors.New("provider is already private")
 
-// SetVisibility makes acct's provider typ public or private. Making a
-// private provider private again is refused with ErrAlreadyPrivate; making
-// a public one public again answers it unchanged. The route has decided
-// TERRAFORM_PROVIDER_SET_VISIBILITY on the provider's space.
+// ErrAlreadyPublic refuses making a public provider public, in the same
+// way as ErrAlreadyPrivate.
+var ErrAlreadyPublic = errors.New("provider is already public")
+
+// SetVisibility makes acct's provider typ public or private. Setting the
+// visibility it already has is refused with ErrAlreadyPrivate or
+// ErrAlreadyPublic. The route has decided TERRAFORM_PROVIDER_SET_VISIBILITY
+// on the provider's space.
 func (s *Service) SetVisibility(ctx context.Context, acct kernel.AccountID, typ string, public bool) (port.Provider, error) {
 	var out port.Provider
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
@@ -188,11 +192,10 @@ func (s *Service) SetVisibility(ctx context.Context, acct kernel.AccountID, typ 
 			return err //nolint:wrapcheck // the store names the read
 		case !public && !cur.Public:
 			return ErrAlreadyPrivate
+		case public && cur.Public:
+			return ErrAlreadyPublic
 		}
 		out = cur
-		if cur.Public == public {
-			return nil
-		}
 		prior := cur.Version
 		out.Public, out.Version, out.UpdatedAt = public, cur.Version+1, s.now()
 		return s.store.WriteProvider(ctx, out, prior) //nolint:wrapcheck // the store names the write

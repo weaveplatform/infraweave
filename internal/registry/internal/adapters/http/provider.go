@@ -258,7 +258,7 @@ func providerError(err error) error {
 		p.Action = string(d.Action)
 		return &problem.Error{Problem: p}
 	}
-	if errors.Is(err, provider.ErrAlreadyPrivate) {
+	if errors.Is(err, provider.ErrAlreadyPrivate) || errors.Is(err, provider.ErrAlreadyPublic) {
 		return problem.InvalidState.Error(err.Error()) //nolint:wrapcheck // a problem, answered as it is
 	}
 	if errors.Is(err, port.ErrExists) {
