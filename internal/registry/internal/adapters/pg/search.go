@@ -139,4 +139,3 @@ func (s *Store) Suggest(ctx context.Context, acct kernel.AccountID, in search.Su
 	}
 	return out, nil
 }
-

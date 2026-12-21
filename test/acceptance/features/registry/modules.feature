@@ -185,9 +185,12 @@ Feature: Modules
   Scenario: An account admin changes a module's settings
     Given two infraweave servers, A and B, on one database
     And the accountAdmin key is exchanged through A for token "h"
-    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","projectRoot":"net"}}' through A
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "team"
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","projectRoot":"net","space":"{team}"}}' through A
     When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"release","description":"Network","labels":["x"],"protectFromDeletion":true,"administrative":true}' through B
     Then it answers 200
+    And the answer's space is '"{top}"'
     And the answer's branch is '"release"'
     And the answer's description is '"Network"'
     And the answer's labels is '["x"]'
@@ -203,20 +206,6 @@ Feature: Modules
     And the answer's id is '"terraform-aws-vpc"'
     And the answer's name is '"vpc"'
     And the answer's terraformProvider is '"aws"'
-
-  @op:moduleUpdateV2 @case:success
-  Scenario: A module's update that names no space puts it in the top space
-    Given two infraweave servers, A and B, on one database
-    And the accountAdmin key is exchanged through A for token "h"
-    And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"{top}"}' through A
-    And the answer's id is the space "team"
-    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"{team}"}}' through A
-    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main"}' through B
-    Then it answers 200
-    And the answer's space is '"{top}"'
-    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
-    Then it answers 200
-    And the answer's space is '"{top}"'
 
   @op:moduleDisable @op:moduleEnable @case:success
   Scenario: An account admin disables a module and enables it again
