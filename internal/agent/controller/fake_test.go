@@ -4,12 +4,15 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -40,6 +43,14 @@ type remotePool struct {
 	slots              map[int32]string
 }
 
+// idempotentRecord is the answer the installation keeps for an
+// Idempotency-Key and the SHA-256 of the request it answered.
+type idempotentRecord struct {
+	fingerprint, contentType string
+	status                   int
+	body                     []byte
+}
+
 // installation is a fake infraweave installation: the account API's key
 // exchange, account, managed lookup, create, update and delete, and the
 // worker API's bind, release, register and deregister. limit bounds the
@@ -56,7 +67,7 @@ type installation struct {
 	secrets    map[string]string // key ID to secret
 	jwts       map[string]string // token to account
 	pools      map[string]*remotePool
-	idempotent map[string]string
+	idempotent map[string]idempotentRecord
 	sessions   map[string]string // session to worker
 	workers    map[string]string // worker to pool
 	next       int
@@ -82,7 +93,7 @@ func newInstallation(t *testing.T) *installation {
 	}
 	in := &installation{
 		t: t, ca: ca, keys: map[string]string{}, secrets: map[string]string{}, jwts: map[string]string{},
-		pools: map[string]*remotePool{}, idempotent: map[string]string{}, sessions: map[string]string{},
+		pools: map[string]*remotePool{}, idempotent: map[string]idempotentRecord{}, sessions: map[string]string{},
 		workers: map[string]string{}, limit: 100, refuse: map[string]int{}, calls: map[string]int{},
 		queued: map[string][]wire.Assignment{}, runs: map[string]wire.RunSpec{}, wake: make(chan struct{}),
 		drained: map[string]bool{}, signals: map[string][]wire.Signal{},
@@ -299,22 +310,59 @@ func (in *installation) managed(w http.ResponseWriter, r *http.Request) {
 	problem(w, http.StatusNotFound, "", "no managed pool")
 }
 
+// create answers a pool creation as the installation's idempotency
+// middleware does: a key's first answer below 500, a refusal included, is
+// kept with the request's SHA-256, replayed to the same request and
+// refused with 422 for a different one.
 func (in *installation) create(w http.ResponseWriter, r *http.Request) {
-	if !in.enter(w, "create") {
+	body, _ := io.ReadAll(r.Body)
+	sum := sha256.Sum256(body)
+	fp := hex.EncodeToString(sum[:])
+	key := r.Header.Get("Idempotency-Key")
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.calls["create"]++
+	if rec, ok := in.idempotent[key]; ok && key != "" {
+		if rec.fingerprint != fp {
+			problem(w, http.StatusUnprocessableEntity, "urn:infraweave:problem:idempotency-key-reuse",
+				"This Idempotency-Key was used with a different request.")
+			return
+		}
+		w.Header().Set("Content-Type", rec.contentType)
+		w.WriteHeader(rec.status)
+		_, _ = w.Write(rec.body)
 		return
 	}
-	defer in.mu.Unlock()
+	out := httptest.NewRecorder()
+	in.createOnce(out, r, body, key)
+	if out.Code < http.StatusInternalServerError {
+		in.idempotent[key] = idempotentRecord{fingerprint: fp, status: out.Code, contentType: out.Header().Get("Content-Type"), body: out.Body.Bytes()}
+	}
+	w.Header().Set("Content-Type", out.Header().Get("Content-Type"))
+	w.WriteHeader(out.Code)
+	_, _ = w.Write(out.Body.Bytes())
+}
+
+// createOnce runs a creation no stored answer covers. A live pool of the
+// account with the requested name refuses it with 409, as the server's
+// per-account name uniqueness does.
+func (in *installation) createOnce(w http.ResponseWriter, r *http.Request, body []byte, key string) {
+	if status, ok := in.refuse["create"]; ok {
+		problem(w, status, "", "refused by the test")
+		return
+	}
 	account, ok := in.caller(r)
 	if !ok {
 		problem(w, http.StatusUnauthorized, "", "unknown token")
 		return
 	}
 	var req management.WorkerPoolCreateRequest
-	_ = json.NewDecoder(r.Body).Decode(&req)
-	key := r.Header.Get("Idempotency-Key")
-	if id, ok := in.idempotent[key]; ok {
-		reply(w, http.StatusCreated, view(in.pools[id]))
-		return
+	_ = json.Unmarshal(body, &req)
+	for _, p := range in.pools {
+		if p.account == account && !p.deleted && p.settings.Name == req.Name {
+			problem(w, http.StatusConflict, "urn:infraweave:problem:already-exists", "Another worker pool of this account has this name.")
+			return
+		}
 	}
 	der, err := base64.StdEncoding.DecodeString(req.CertificateSigningRequest)
 	if err != nil {
@@ -334,7 +382,6 @@ func (in *installation) create(w http.ResponseWriter, r *http.Request) {
 		Name: req.Name, Space: req.Space, Description: req.Description, Labels: req.Labels,
 		PreparingTimeoutSeconds: req.PreparingTimeoutSeconds, DriftDetectionRunLimit: req.DriftDetectionRunLimit,
 	}
-	in.idempotent[key] = p.id
 	reply(w, http.StatusCreated, view(p))
 }
 

@@ -98,6 +98,17 @@ jobs:
               go get "$pin"
             done
           fi
+          # Helm's action package implements client-go interfaces, so a
+          # client-go minor newer than the one the newest Helm release
+          # requires does not compile. The k8s.io modules stay at that
+          # minor's newest patch; a module with no release at that minor is
+          # one only the newer minor needs, and go mod tidy drops it.
+          helmmod=$(go mod download -json helm.sh/helm/v4 | jq -r .GoMod)
+          go run ./tools/k8spin go.mod "$helmmod" | while read -r pin; do
+            if go list -m "$pin" > /dev/null 2>&1; then
+              go get "$pin"
+            fi
+          done
           # kube-openapi tags no releases, so go get -u takes its newest
           # commit, which can move to a structured-merge-diff major that the
           # Kubernetes release does not build against. The commit

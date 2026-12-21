@@ -239,8 +239,13 @@
 // it parked, then destroys the stages of roles added after the four a
 // run applies, the credential-federation and run-sources stages among
 // them, last applied first; then each worker pool cloud's pool
-// deployment; then, side by side, for each worker pool cloud the setup,
-// verified gone through kubectl, and the cluster, which is kept when the
+// deployment; then the WorkerPools of each namespace the setup owns,
+// deleted while their controller runs and awaited within ten minutes,
+// each one's Terminating condition reported, a Helm release the pool
+// deployment's destroy left named; then, side by side, for each worker
+// pool cloud the setup, verified gone through kubectl, a WorkerPool still
+// held losing its cleanup finalizer only once the hosting deployment is
+// destroyed, as cleanup.json records, and the cluster, which is kept when the
 // setup's removal cannot be verified and, on a cloud whose provider is a
 // provider.NodePoolDrainer, goes only once the node pools of the clusters
 // labelled with the owner are drained within the cluster stage's bound,

@@ -8,7 +8,8 @@
 // key, checks that it belongs to spec.account, and finds its remote pool
 // by its owner (cluster ID, namespace and resource UID), creating it once
 // with a certificate signing request of the credential Secret's private
-// key under an idempotency key derived from the resource UID; it writes
+// key under an idempotency key derived from the resource UID and the
+// request, which a deterministic signature keeps the same across retries; it writes
 // only the token key back to that Secret. Its spec's settings, the
 // platform identity its workers hold among them, replace the remote
 // pool's when they differ, a managed identity's object ID compared in any

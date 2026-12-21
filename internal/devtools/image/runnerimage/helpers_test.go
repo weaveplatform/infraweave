@@ -87,6 +87,25 @@ func editJSON(t *testing.T, dir, rel string, edit func(map[string]any)) {
 	writeFile(t, dir, rel, string(raw)+"\n")
 }
 
+// pinOpentofuDefault makes version root's OpenTofu default, the only one
+// seen and without other versions, so a refresh that finds a newer
+// release replaces it whatever the committed inputs hold.
+func pinOpentofuDefault(t *testing.T, root, version string) {
+	t.Helper()
+	editJSON(t, root, Directory+"/"+upstreamFile, func(m map[string]any) {
+		object(m, "seen")["opentofu"] = []any{version}
+	})
+	editJSON(t, root, Directory+"/"+versionsFile, func(m map[string]any) {
+		m["cohorts"] = map[string]any{}
+		tool := object(m, "tools", "opentofu")
+		tool["version"] = version
+		tool["sha256"] = map[string]any{
+			"tofu_" + version + "_linux_amd64.zip": strings.Repeat("c", 64),
+			"tofu_" + version + "_linux_arm64.zip": strings.Repeat("c", 64),
+		}
+	})
+}
+
 // object is m[keys...], each an object.
 func object(m map[string]any, keys ...string) map[string]any {
 	for _, k := range keys {

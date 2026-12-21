@@ -164,7 +164,11 @@ type SetupCleanup struct {
 	Namespace      string `json:"namespace,omitempty"`
 	NamespaceOwned bool   `json:"namespaceOwned,omitempty"`
 	Secrets        int    `json:"secrets,omitempty"`
-	Error          string `json:"error,omitempty"`
+	// FinalizersRemoved names the WorkerPools whose cleanup finalizer the
+	// teardown removed once the hosting deployment was destroyed, because
+	// their controller had not released them within the bound.
+	FinalizersRemoved []string `json:"finalizersRemoved,omitempty"`
+	Error             string   `json:"error,omitempty"`
 }
 
 // Readback is a cloud's last readback: each check, each journalled
@@ -271,6 +275,11 @@ type teardown struct {
 	// stopped holds each worker pool cloud whose pool deployment step
 	// stopped its teardown.
 	stopped map[string]bool
+	// hostingDone is closed once the hosting deployment's destroy has
+	// ended, and hostingDestroyed then says whether it destroyed it; nil
+	// while no destroy is under way, which never counts as destroyed.
+	hostingDone      chan struct{}
+	hostingDestroyed bool
 }
 
 // openTeardown reads the journal in r.Directory, refuses one of another
@@ -367,13 +376,20 @@ func (t *teardown) run(ctx context.Context) (journal.Cleanup, error) {
 	}
 	errs := []error{unresolved, t.restoreAppHooks(ctx), t.destroyAdded(ctx, all)}
 	errs = append(errs, stages.Each(ctx, t.e.Bounds.Parallelism, t.m.WorkerPoolClouds, t.poolDeployment))
+	// The WorkerPools go while their controllers still run and their
+	// installation still answers, before the hosting deployment's destroy.
+	errs = append(errs, stages.Each(ctx, t.e.Bounds.Parallelism, t.m.WorkerPoolClouds, t.releasePools))
 	// The hosting deployment goes beside the clusters, not after them: only
 	// the pool deployments reach the platform, and one cluster's slow
 	// destroy would otherwise spend the bound the deployment needs.
 	var hosting sync.WaitGroup
 	var platform *journal.Cleanup
 	var hostingErr error
-	hosting.Go(func() { platform, hostingErr = t.hosting(ctx) })
+	t.hostingDone = make(chan struct{})
+	hosting.Go(func() {
+		defer close(t.hostingDone)
+		platform, hostingErr = t.hosting(ctx)
+	})
 	errs = append(errs, stages.Each(ctx, t.e.Bounds.Parallelism, t.m.WorkerPoolClouds, t.workerCluster))
 	hosting.Wait()
 	c.Platform = platform
@@ -734,6 +750,9 @@ func (t *teardown) hosting(ctx context.Context) (*journal.Cleanup, error) {
 	if err == nil {
 		err = t.destroy(ctx, cloud, st, nil)
 	}
+	t.mu.Lock()
+	t.hostingDestroyed = err == nil
+	t.mu.Unlock()
 	t.fail(cloud, err)
 	pc.Passed = offboarded == nil
 	if offboarded != nil {

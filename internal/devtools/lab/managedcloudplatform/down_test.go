@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -225,7 +226,7 @@ func TestUnitSetupIsRemovedBetweenThePoolDeploymentAndTheCluster(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := r.written(t)
-	if setup := cloudOf(t, c, "aws").Setup; *setup != (SetupCleanup{State: SetupRemoved, Namespace: "iw-workers", NamespaceOwned: true, Secrets: 2}) {
+	if setup := cloudOf(t, c, "aws").Setup; !reflect.DeepEqual(*setup, SetupCleanup{State: SetupRemoved, Namespace: "iw-workers", NamespaceOwned: true, Secrets: 2}) {
 		t.Errorf("aws's setup %+v", setup)
 	}
 	if got := r.setupRecord(t, "aws").Status; got != SetupRemoved {
@@ -346,6 +347,132 @@ func namespaceHeld(gone func(time.Duration) bool) func(cloud string, args []stri
 			}
 		}
 		return 0, ""
+	}
+}
+
+// poolsHeld answers kubectl as clusters whose namespace holds the
+// WorkerPool stable until it is released: by its controller once it is
+// deleted, when finalizes is set, or else only by the removal of its
+// cleanup finalizer. gcp keeps the storage Secret of a Helm release that
+// Terraform did not record. Each namespace goes once its pool has.
+func poolsHeld(finalizes bool) func(cloud string, args []string) (int, string) {
+	var mu sync.Mutex
+	released := map[string]bool{}
+	pool := `{"items":[{"metadata":{"name":"stable"},"status":{"conditions":[` +
+		`{"type":"Terminating","status":"False","reason":"RemoteUnavailable","message":"exchange the management key: the installation is unreachable."}]}}]}`
+	return func(cloud string, args []string) (int, string) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch call := strings.Join(args, " "); {
+		case strings.Contains(call, "owner=helm"):
+			if cloud == "gcp" {
+				return 0, "secret/sh.helm.release.v1.workers.v1\n"
+			}
+		case strings.Contains(call, "jsonpath={.metadata.finalizers}"):
+			if !released[cloud] {
+				return 0, `["workers.infraweave.io/cleanup"]`
+			}
+		case strings.HasPrefix(call, "get workerpools.workers.infraweave.io"):
+			if !released[cloud] {
+				return 0, pool
+			}
+		case strings.HasPrefix(call, "delete workerpools.workers.infraweave.io"):
+			released[cloud] = finalizes
+		case strings.HasPrefix(call, "patch workerpools.workers.infraweave.io"):
+			released[cloud] = true
+		case strings.HasPrefix(call, "get namespace") && !strings.Contains(call, "jsonpath="):
+			if !released[cloud] {
+				return 0, "namespace/" + args[2] + "\n"
+			}
+		}
+		return 0, ""
+	}
+}
+
+// A namespace's WorkerPools are deleted while their controller still
+// runs, after the pool deployment and before the hosting deployment's
+// destroy, so the controller releases them before the namespace goes.
+func TestUnitTeardownReleasesTheWorkerPoolsBeforeTheHostingDeploymentGoes(t *testing.T) {
+	r := newTeardownRun(t)
+	r.up(t)
+	var c journal.Cleanup
+	var err error
+	synctest.Test(t, func(t *testing.T) {
+		r.teardown.set(func(k *teardownKube) { k.answer = poolsHeld(true) })
+		c, err = r.down(t, DownOptions{})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cloud := range workerClouds {
+		order := []string{cloud + "/pool-deployment destroy", "kubectl delete " + cloud, "hosting destroy"}
+		for i := 1; i < len(order); i++ {
+			if before, after := r.events.index(order[i-1]), r.events.index(order[i]); before < 0 || after < 0 || before > after {
+				t.Errorf("%q (%d) does not come before %q (%d)", order[i-1], before, order[i], after)
+			}
+		}
+		if setup := cloudOf(t, c, cloud).Setup; setup.State != SetupRemoved || len(setup.FinalizersRemoved) != 0 {
+			t.Errorf("%s's setup %+v", cloud, setup)
+		}
+	}
+	var deleted []string
+	for _, call := range r.teardown.recorded() {
+		if call[0] == "gcp" && call[1] == "delete" {
+			deleted = append(deleted, call[2])
+		}
+	}
+	if !slices.Equal(deleted, []string{"workerpools.workers.infraweave.io", "namespace"}) {
+		t.Errorf("gcp deleted %v, want its WorkerPools, then its namespace", deleted)
+	}
+	out := r.progress.String()
+	for _, want := range []string{
+		"setup: Helm release workers is left in namespace iw-workers by the pool deployment's destroy; its WorkerPools are released, and its namespace deletion removes the rest",
+		"setup: deleting WorkerPools stable while their controller runs",
+		"setup: WorkerPools released in ",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the progress lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// A WorkerPool its controller cannot release within the bound keeps its
+// cleanup finalizer until the hosting deployment, the only installation it
+// can be registered with, is destroyed; then the finalizer is removed,
+// cleanup.json records it, and the namespace goes.
+func TestUnitAWorkerPoolHeldPastTheBoundLosesItsFinalizerOnceTheHostingDeploymentIsDestroyed(t *testing.T) {
+	r := newTeardownRun(t)
+	r.up(t)
+	var c journal.Cleanup
+	var err error
+	synctest.Test(t, func(t *testing.T) {
+		r.teardown.set(func(k *teardownKube) { k.answer = poolsHeld(false) })
+		c, err = r.down(t, DownOptions{})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cloud := range workerClouds {
+		if hosting, patched := r.events.index("hosting destroy"), r.events.index("kubectl patch "+cloud); patched < 0 || hosting < 0 || patched < hosting {
+			t.Errorf("%s's finalizer was removed at %d, the hosting deployment destroyed at %d", cloud, patched, hosting)
+		}
+		cc := cloudOf(t, c, cloud)
+		if !cc.Passed || cc.Setup.State != SetupRemoved || !slices.Equal(cc.Setup.FinalizersRemoved, []string{"stable"}) {
+			t.Errorf("%s's cleanup %+v, setup %+v", cloud, cc, cc.Setup)
+		}
+	}
+	if got := cloudOf(t, r.written(t), "gcp").Setup.FinalizersRemoved; !slices.Equal(got, []string{"stable"}) {
+		t.Errorf("cleanup.json records the removed finalizers of %v", got)
+	}
+	out := r.progress.String()
+	for _, want := range []string{
+		"setup: WorkerPools still terminating after 1m00s: stable (RemoteUnavailable: exchange the management key: the installation is unreachable.)",
+		"setup: WorkerPools still held after 10m00s: stable (RemoteUnavailable: ",
+		"setup: removed the workers.infraweave.io/cleanup finalizer of WorkerPools stable: the hosting deployment is destroyed",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the progress lacks %q:\n%s", want, out)
+		}
 	}
 }
 

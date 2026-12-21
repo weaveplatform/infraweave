@@ -247,7 +247,7 @@ Managed pool create/read schema gains `management`:
 cluster/namespace length at most 63). The pool scope and ID scope a unique durable owner row;
 the remote endpoint scopes the installation. `resourceUID` is the WorkerPool
 UID, not a display name. Ordinary create requires Idempotency-Key derived from
-that UID; ownership uniqueness persists after HTTP idempotency expiration.
+that UID (the controller adds the SHA-256 of the request, so a changed creation runs anew); ownership uniqueness persists after HTTP idempotency expiration.
 `GET /worker-pools/managed?clusterID=...&namespace=...&resourceUID=...`
 (`workerPoolManaged`) is a private-worker-pools/SPACE_READ/list standard-cost
 lookup, returning one owned pool including its public token `config` and ETag,
