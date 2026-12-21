@@ -181,6 +181,15 @@ func TestAccPurges(t *testing.T) {
 				WHERE account_id = $1`,
 				nil,
 			},
+			{
+				`INSERT INTO gpg_keys (account_id, id, key_id, name, ascii_armor, created_by)
+				VALUES ($1, $2, 'B50361E549F7E95C', 'release', 'armour', 'admin')`,
+				[]any{kernel.NewULID()},
+			},
+			{
+				`INSERT INTO terraform_providers (account_id, type, space_id) VALUES ($1, 'widgets', $2)`,
+				[]any{kernel.NewULID()},
+			},
 		} {
 			if _, err := q.Exec(ctx, stmt.sql, append([]any{x.acct}, stmt.args...)...); err != nil {
 				t.Fatal(err)
@@ -221,7 +230,9 @@ func TestAccPurges(t *testing.T) {
 			+ (SELECT count(*) FROM modules WHERE account_id = $2)
 			+ (SELECT count(*) FROM module_context_attachments WHERE account_id = $2)
 			+ (SELECT count(*) FROM module_config_elements WHERE account_id = $2)
-			+ (SELECT count(*) FROM module_policy_attachments WHERE account_id = $2)`,
+			+ (SELECT count(*) FROM module_policy_attachments WHERE account_id = $2)
+			+ (SELECT count(*) FROM gpg_keys WHERE account_id = $2)
+			+ (SELECT count(*) FROM terraform_providers WHERE account_id = $2)`,
 			x.org, x.acct)
 	}
 
@@ -232,8 +243,8 @@ func TestAccPurges(t *testing.T) {
 	if n := count(`SELECT count(*) FROM accounts WHERE id = $1`, gone.acct); n != 0 {
 		t.Errorf("the deleted organization's account is still there")
 	}
-	if n := held(gone); n != 27 {
-		t.Fatalf("before the purges: %d rows of the deleted organization, want 27", n)
+	if n := held(gone); n != 29 {
+		t.Fatalf("before the purges: %d rows of the deleted organization, want 29", n)
 	}
 
 	reg := queue.NewRegistry()
@@ -260,8 +271,8 @@ func TestAccPurges(t *testing.T) {
 		case <-tick.C:
 		}
 	}
-	if n := held(kept); n != 27 {
-		t.Errorf("another organization keeps %d rows, want 27", n)
+	if n := held(kept); n != 29 {
+		t.Errorf("another organization keeps %d rows, want 29", n)
 	}
 	if _, err := d.Registry.Modules().BySlug(ctx, gone.acct, "terraform-aws-vpc"); !errors.Is(err, registryapi.ErrNotFound) {
 		t.Errorf("a purged account's module reads %v, want registryapi.ErrNotFound", err)
@@ -273,8 +284,8 @@ func TestAccPurges(t *testing.T) {
 	if err := d.Features.Purge(ctx, kept.org, kept.acct, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := held(kept); n != 23 {
-		t.Errorf("after an account's own features purge, %d rows, want 23", n)
+	if n := held(kept); n != 25 {
+		t.Errorf("after an account's own features purge, %d rows, want 25", n)
 	}
 }
 

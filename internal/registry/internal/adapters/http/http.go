@@ -11,8 +11,10 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/provider"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -22,12 +24,14 @@ import (
 // the caller cannot read; a create decides its own, on the space it
 // resolves.
 type Server struct {
-	svc      *module.Service
-	authz    accessapi.Authorizer
-	spaces   accessapi.Spaces
-	accounts accessapi.Accounts
-	attached Attached
-	host     string
+	svc       *module.Service
+	keys      *gpg.Service
+	providers *provider.Service
+	authz     accessapi.Authorizer
+	spaces    accessapi.Spaces
+	accounts  accessapi.Accounts
+	attached  Attached
+	host      string
 }
 
 // Attached reads what other domains attach to a module, for its view:

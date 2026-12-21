@@ -467,14 +467,14 @@
       "spacelift": {
         "inventory": "[04](../research/reference/04-platform-api-inventory.md)",
         "owningReport": "[15](../research/reference/15-module-and-provider-registry.md)",
-        "plan": "Business [I] from the provider registry gate",
+        "plan": "Free: key operations are not tier-gated (observed 2026-12-19)",
         "tierFeatures": "none"
       },
       "infraweave": {
         "feature": "`gpg-keys`",
         "lowestTier": "Free",
         "phase": "P17b",
-        "state": "missing"
+        "state": "partial"
       }
     },
     {
@@ -969,7 +969,7 @@
         "feature": "`terraform-providers`, `terraform-provider-registry`",
         "lowestTier": "Free",
         "phase": "P17b",
-        "state": "missing"
+        "state": "partial"
       }
     },
     {
@@ -3779,7 +3779,7 @@
       "infraweave": {
         "feature": "`terraform-provider-registry`",
         "phase": "P17b",
-        "delivers": "Provider registry"
+        "delivers": "Creating a provider version"
       }
     },
     {

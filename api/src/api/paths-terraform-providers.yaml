@@ -1,0 +1,1539 @@
+# Scaffolded by `specref scaffold --tag Terraform Providers` from the Spacelift reference (schema-4b669b24ab2a).
+# This fragment is infraweave's own: curate it freely. Scaffolding again with --force overwrites it.
+components:
+  schemas:
+    NewTerraformProviderVersion:
+      description: A newly created version of a managed Terraform provider.
+      properties:
+        sha256SumsSigUploadHeaders:
+          $ref: '#/components/schemas/StringMap'
+        sha256SumsSigUploadURL:
+          description: |-
+            Upload URL for the SHA256SUMS.sig file. Only populated when creating the
+            version.
+          type: string
+        sha256SumsUploadHeaders:
+          $ref: '#/components/schemas/StringMap'
+        sha256SumsUploadURL:
+          description: |-
+            Upload URL for the SHA256SUMS file. Only populated when creating the
+            version.
+          type: string
+        version:
+          $ref: '#/components/schemas/TerraformProviderVersion'
+      required:
+        - sha256SumsSigUploadURL
+        - sha256SumsUploadURL
+      type: object
+      x-graphql-type: NewTerraformProviderVersion
+    TerraformProvider:
+      description: |-
+        TerraformProvider represents a Terraform provider managed in the account's
+        Terraform provider registry.
+      properties:
+        allowedActions:
+          description: Actions that the user can perform on this TerraformProvider.
+          items:
+            $ref: '#/components/schemas/Action'
+          type: array
+        createdAt:
+          description: Creation timestamp of the provider.
+          format: int32
+          type: integer
+        deleted:
+          description: Whether the provider has just been deleted.
+          type: boolean
+        description:
+          description: |-
+            Human-readable description of the provider, if set by the user. Supports
+            Markdown.
+          nullable: true
+          type: string
+        id:
+          description: Immutable ID of the provider, unique within the scope of a single account.
+          type: string
+        labels:
+          description: Set of labels attached to the provider.
+          items:
+            type: string
+          type: array
+        latestVersionNumber:
+          description: The semver number of the last version of the provider that was published.
+          nullable: true
+          type: string
+        public:
+          description: Whether the provider can be consumed outside of this account.
+          type: boolean
+        space:
+          description: ID of the space this provider belongs to.
+          type: string
+        spaceDetails:
+          $ref: '#/components/schemas/SpaceRef'
+        updatedAt:
+          description: Last update timestamp of the provider.
+          format: int32
+          type: integer
+        versions:
+          description: List of versions of the provider.
+          items:
+            $ref: '#/components/schemas/TerraformProviderVersion'
+          type: array
+      required:
+        - allowedActions
+        - createdAt
+        - deleted
+        - id
+        - labels
+        - public
+        - space
+        - spaceDetails
+        - updatedAt
+        - versions
+      type: object
+      x-graphql-omitted:
+        version: served by GET /terraform-providers/{terraformProviderId}/version
+      x-graphql-type: TerraformProvider
+    TerraformProviderCreateRequest:
+      additionalProperties: false
+      description: The arguments of terraformProviderCreate not carried in the path.
+      properties:
+        description:
+          description: Free-form description for human users, supports Markdown
+          nullable: true
+          type: string
+          x-terraform:
+            - spacelift_terraform_provider.description
+        labels:
+          items:
+            type: string
+          nullable: true
+          type: array
+          x-terraform:
+            - spacelift_terraform_provider.labels
+        space:
+          description: ID (slug) of the space the provider is in
+          type: string
+          x-terraform:
+            - spacelift_terraform_provider.space_id
+        type:
+          description: Type of the provider - should be unique in one account
+          type: string
+          x-terraform:
+            - spacelift_terraform_provider.type
+      required:
+        - space
+        - type
+      type: object
+      x-graphql-args-of: terraformProviderCreate
+    TerraformProviderDoc:
+      description: Documentation file metadata
+      properties:
+        filename:
+          description: Filename of the documentation file
+          type: string
+        key:
+          description: Key (full path) of the documentation file
+          type: string
+        type:
+          $ref: '#/components/schemas/TerraformProviderDocType'
+      required:
+        - filename
+        - key
+        - type
+      type: object
+      x-graphql-type: TerraformProviderDoc
+    TerraformProviderDocType:
+      description: Type of Terraform provider documentation
+      enum:
+        - UNKNOWN
+        - OVERVIEW
+        - RESOURCE
+        - DATA_SOURCE
+      type: string
+      x-enum-descriptions:
+        DATA_SOURCE: Data source documentation
+        OVERVIEW: Provider overview documentation
+        RESOURCE: Resource documentation
+        UNKNOWN: Unknown/unclassified documentation
+      x-graphql-type: TerraformProviderDocType
+    TerraformProviderDocs:
+      description: Documentation for a Terraform provider version
+      properties:
+        files:
+          description: All documentation files with metadata
+          items:
+            $ref: '#/components/schemas/TerraformProviderDoc'
+          type: array
+        overviewContent:
+          description: |-
+            Convenience field that returns the content of the overview documentation file.
+            Returns empty string if no overview doc exists or if there's an error fetching it.
+            This allows the frontend to always display other docs even if overview is unavailable.
+          type: string
+      required:
+        - files
+        - overviewContent
+      type: object
+      x-graphql-omitted:
+        content: takes arguments; not reachable from an item route
+      x-graphql-type: TerraformProviderDocs
+    TerraformProviderPage:
+      description: One page of a cursor-paginated list.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/TerraformProvider'
+          type: array
+        nextCursor:
+          description: Pass as cursor to fetch the next page. Absent on the last page.
+          type: string
+      required:
+        - items
+      type: object
+    TerraformProviderPlatform:
+      description: A platform a provider version is built for.
+      properties:
+        architecture:
+          description: Architecture of the platform.
+          type: string
+        os:
+          description: Operating system of the platform.
+          type: string
+      required:
+        - architecture
+        - os
+      type: object
+      x-graphql-type: TerraformProviderPlatform
+    TerraformProviderSetVisibilityRequest:
+      additionalProperties: false
+      description: The arguments of terraformProviderSetVisibility not carried in the path.
+      properties:
+        public:
+          description: Whether the provider is public or not, defaults to false (private)
+          type: boolean
+          x-terraform:
+            - spacelift_terraform_provider.public
+      required:
+        - public
+      type: object
+      x-graphql-args-of: terraformProviderSetVisibility
+    TerraformProviderUpdateRequest:
+      additionalProperties: false
+      description: The arguments of terraformProviderUpdate not carried in the path.
+      properties:
+        description:
+          nullable: true
+          type: string
+        labels:
+          items:
+            type: string
+          nullable: true
+          type: array
+        space:
+          type: string
+      required:
+        - space
+      type: object
+      x-graphql-args-of: terraformProviderUpdate
+    TerraformProviderVersion:
+      description: A single version of a managed Terraform provider.
+      properties:
+        allowedActions:
+          description: Actions that the user can perform on this TerraformProviderVersion.
+          items:
+            $ref: '#/components/schemas/Action'
+          type: array
+        artifacts:
+          description: List of artifacts associated with this provider version.
+          items:
+            $ref: '#/components/schemas/TerraformProviderVersionArtifact'
+          type: array
+        createdAt:
+          description: Creation timestamp of the provider version.
+          format: int32
+          type: integer
+        deleted:
+          description: Indicates whether the version is deleted.
+          type: boolean
+        description:
+          description: |-
+            Free-form, human-readable description of the provider version. Supports
+            Markdown. Can be used for info like release notes, changelog, warnings or
+            deprecations.
+          nullable: true
+          type: string
+        docs:
+          $ref: '#/components/schemas/TerraformProviderDocs'
+        id:
+          description: Immutable, globally unique ID of the provider version.
+          type: string
+        number:
+          description: Semantically versioned number.
+          type: string
+        platforms:
+          description: List of platforms for which the provider was built.
+          items:
+            $ref: '#/components/schemas/TerraformProviderPlatform'
+          type: array
+        protocolVersions:
+          description: |-
+            List of Terraform plugin protocol versions supported by the provider
+            binaries.
+          items:
+            type: string
+          type: array
+        signingKeyId:
+          description: ID of the GPG key used to sign provider binaries.
+          type: string
+        status:
+          $ref: '#/components/schemas/TerraformProviderVersionStatus'
+        updatedAt:
+          description: Last update timestamp of the provider version.
+          format: int32
+          type: integer
+        verificationFailure:
+          description: |-
+            Failure message from the last failed verification attempt.
+            Null means no verification has been attempted yet, or the last attempt succeeded
+            (if verifiedAt is set).
+          nullable: true
+          type: string
+        verifiedAt:
+          description: |-
+            Timestamp at which the artifacts were verified (GPG signature + checksums).
+            Null means the version has not been verified yet.
+          format: int32
+          nullable: true
+          type: integer
+      required:
+        - allowedActions
+        - artifacts
+        - createdAt
+        - deleted
+        - docs
+        - id
+        - number
+        - platforms
+        - protocolVersions
+        - signingKeyId
+        - status
+        - updatedAt
+      type: object
+      x-graphql-omitted:
+        artifactDownloadUrl: takes arguments; not reachable from an item route
+      x-graphql-type: TerraformProviderVersion
+    TerraformProviderVersionArtifact:
+      description: A single artifact associated with a Terraform provider version.
+      properties:
+        filename:
+          description: Name of the artifact.
+          type: string
+        sizeBytes:
+          description: Artifact size in bytes.
+          format: int32
+          type: integer
+      required:
+        - filename
+        - sizeBytes
+      type: object
+      x-graphql-type: TerraformProviderVersionArtifact
+    TerraformProviderVersionCreateRequest:
+      additionalProperties: false
+      description: The arguments of terraformProviderVersionCreate not carried in the path.
+      properties:
+        input:
+          $ref: '#/components/schemas/TerraformProviderVersionInput'
+        provider:
+          type: string
+      required:
+        - input
+        - provider
+      type: object
+      x-graphql-args-of: terraformProviderVersionCreate
+    TerraformProviderVersionInput:
+      additionalProperties: false
+      properties:
+        number:
+          description: Semantically versioned number, unique for this provider.
+          type: string
+        protocolVersions:
+          description: |-
+            List of Terraform plugin protocol versions supported by the provider
+            binaries. These must correspond to whatever is supported by Terraform; they
+            are not validated here, and Terraform validates them. You can learn more about
+            Terraform plugin protocol versions at https://developer.hashicorp.com/terraform/plugin/how-terraform-works#terraform-plugin-protocol
+          items:
+            type: string
+          type: array
+        shaSumsFileSHA:
+          description: Hex-encoded SHA 256 checksum of the checksums file.
+          type: string
+        signatureFileSHA:
+          description: Hex-encoded SHA 256 checksum of the checksums signature file.
+          type: string
+        signingKeyId:
+          description: |-
+            ID of the GPG key used to sign the provider binaries. This key must be
+            registered with the account, and may not be revoked.
+          type: string
+      required:
+        - number
+        - protocolVersions
+        - shaSumsFileSHA
+        - signatureFileSHA
+        - signingKeyId
+      type: object
+      x-graphql-type: TerraformProviderVersionInput
+    TerraformProviderVersionPlatformInput:
+      additionalProperties: false
+      properties:
+        architecture:
+          description: |-
+            CPU architecture for which the provider binary is built. The reported
+            architecture is not validated here; Terraform validates it.
+          type: string
+        archiveChecksum:
+          description: Hex-encoded SHA 256 checksum of the zip archive.
+          type: string
+        binaryChecksum:
+          description: Hex-encoded SHA 256 checksum of the archived binary.
+          type: string
+        os:
+          description: |-
+            Operating system for which the provider binary is built. The reported
+            operating system is not validated here; Terraform validates it.
+          type: string
+      required:
+        - architecture
+        - archiveChecksum
+        - binaryChecksum
+        - os
+      type: object
+      x-graphql-type: TerraformProviderVersionPlatformInput
+    TerraformProviderVersionRegisterPlatformV2Output:
+      properties:
+        uploadHeaders:
+          $ref: '#/components/schemas/StringMap'
+        uploadUrl:
+          type: string
+      required:
+        - uploadUrl
+      type: object
+      x-graphql-type: TerraformProviderVersionRegisterPlatformV2Output
+    TerraformProviderVersionStatus:
+      description: Current status of the Terraform provider version.
+      enum:
+        - DRAFT
+        - PUBLISHED
+        - REVOKED
+      type: string
+      x-enum-descriptions:
+        DRAFT: The version currently being built.
+        PUBLISHED: The version is published, and ready to be used.
+        REVOKED: The version has been revoked and can no longer be used.
+      x-graphql-type: TerraformProviderVersionStatus
+    TerraformProviderVersionUpdateRequest:
+      additionalProperties: false
+      description: The arguments of terraformProviderVersionUpdate not carried in the path.
+      properties:
+        description:
+          type: string
+      required:
+        - description
+      type: object
+      x-graphql-args-of: terraformProviderVersionUpdate
+    TerraformProviderVersionUploadDocsRequest:
+      additionalProperties: false
+      description: The arguments of terraformProviderVersionUploadDocs not carried in the path.
+      properties:
+        archive:
+          type: string
+      required:
+        - archive
+      type: object
+      x-graphql-args-of: terraformProviderVersionUploadDocs
+    VCSProviderPage:
+      description: One page of a cursor-paginated list.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/VCSProvider'
+          type: array
+        nextCursor:
+          description: Pass as cursor to fetch the next page. Absent on the last page.
+          type: string
+      required:
+        - items
+      type: object
+paths:
+  /providers:
+    get:
+      description: List of all the VCS providers available in the account.
+      operationId: providers
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VCSProviderPage'
+          description: The providers result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: List Providers
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/List Providers.bru
+      x-graphql:
+        field: providers
+        operation: query
+        type: Query
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: standard
+      x-infraweave-feature: vcs-integrations
+      x-infraweave-subject: list
+      x-infraweave-divergence:
+        - cursor-pagination
+        - rate-limit
+      x-rest-style: read
+  /providers-in-space:
+    get:
+      description: List of all the VCS providers available in a specific space.
+      operationId: providersInSpace
+      parameters:
+        - in: query
+          name: id
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VCSProviderPage'
+          description: The providersInSpace result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: List Providers in Space
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/List Providers in Space.bru
+      x-graphql:
+        field: providersInSpace
+        operation: query
+        type: Query
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: standard
+      x-infraweave-feature: vcs-integrations
+      x-infraweave-subject: query:id
+      x-infraweave-divergence:
+        - cursor-pagination
+        - rate-limit
+      x-rest-style: read
+  /terraform-provider-versions:
+    post:
+      description: Create a new Terraform provider version.
+      operationId: terraformProviderVersionCreate
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              input:
+                number: 0.1.0
+                protocolVersions:
+                  - "5.0"
+                shaSumsFileSHA: SHA256SUMS_FILE_SHA_HERE
+                signatureFileSHA: SIGNATURE_FILE_SHA_HERE
+                signingKeyId: GPG_KEY_ID_HERE
+              provider: PROVIDER_ID_HERE
+            schema:
+              $ref: '#/components/schemas/TerraformProviderVersionCreateRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewTerraformProviderVersion'
+          description: Created.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Create Provider Version
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/Create Provider Version.bru
+      x-graphql:
+        field: terraformProviderVersionCreate
+        operation: mutation
+        type: Mutation
+      x-infraweave-action: TERRAFORM_PROVIDER_VERSION_CREATE
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-provider-registry
+      x-infraweave-subject: any
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: create
+  /terraform-provider-versions/{terraformProviderVersionId}:
+    delete:
+      description: Delete a draft Terraform provider version.
+      operationId: terraformProviderVersionDelete
+      parameters:
+        - in: path
+          name: terraformProviderVersionId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: version
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProviderVersion'
+          description: The terraformProviderVersionDelete result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete Provider Version
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/Delete Provider Version.bru
+      x-graphql:
+        field: terraformProviderVersionDelete
+        operation: mutation
+        type: Mutation
+      x-infraweave-action: TERRAFORM_PROVIDER_VERSION_DELETE
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: path:terraformProviderVersionId:terraform_provider_version
+      x-infraweave-divergence:
+        - if-match
+        - rate-limit
+      x-rest-style: delete
+    patch:
+      description: Change the members of TerraformProviderVersionUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderVersionUpdate, so it validates and persists as the PUT does.
+      operationId: terraformProviderVersionPatch
+      parameters:
+        - in: path
+          name: terraformProviderVersionId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: version
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/MergePatch'
+        description: A JSON Merge Patch of TerraformProviderVersionUpdateRequest.
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProviderVersion'
+          description: The terraformProviderVersionUpdate result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Patch Provider Version
+      tags:
+        - Terraform Providers
+      x-infraweave-action: TERRAFORM_PROVIDER_VERSION_UPDATE
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: path:terraformProviderVersionId:terraform_provider_version
+      x-infraweave-divergence:
+        - idempotency-key
+        - if-match
+        - merge-patch
+        - rate-limit
+      x-upstream: none
+    put:
+      description: Update an existing Terraform provider version.
+      operationId: terraformProviderVersionUpdate
+      parameters:
+        - in: path
+          name: terraformProviderVersionId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: version
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/json:
+            example:
+              description: Updated description
+            schema:
+              $ref: '#/components/schemas/TerraformProviderVersionUpdateRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProviderVersion'
+          description: The terraformProviderVersionUpdate result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Update Provider Version
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/Update Provider Version.bru
+      x-graphql:
+        field: terraformProviderVersionUpdate
+        operation: mutation
+        type: Mutation
+      x-infraweave-action: TERRAFORM_PROVIDER_VERSION_UPDATE
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: path:terraformProviderVersionId:terraform_provider_version
+      x-infraweave-divergence:
+        - if-match
+        - merge-patch
+        - rate-limit
+      x-rest-style: update
+  /terraform-provider-versions/{terraformProviderVersionId}/publish:
+    post:
+      description: Publish an existing Terraform provider version.
+      operationId: terraformProviderVersionPublish
+      parameters:
+        - in: path
+          name: terraformProviderVersionId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: version
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProviderVersion'
+          description: The terraformProviderVersionPublish result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Publish Provider Version
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/Publish Provider Version.bru
+      x-graphql:
+        field: terraformProviderVersionPublish
+        operation: mutation
+        type: Mutation
+      x-infraweave-action: TERRAFORM_PROVIDER_VERSION_PUBLISH
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: path:terraformProviderVersionId:terraform_provider_version
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /terraform-provider-versions/{terraformProviderVersionId}/register-platform:
+    post:
+      description: |-
+        This mutation is similar to terraformProviderVersionRegisterPlatform,
+        but it also returns the optional uploadHeaders required for the upload request.
+      operationId: terraformProviderVersionRegisterPlatformV2
+      parameters:
+        - in: path
+          name: terraformProviderVersionId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: version
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              architecture: amd64
+              archiveChecksum: ARCHIVE_SHA256_HERE
+              binaryChecksum: BINARY_SHA256_HERE
+              os: linux
+            schema:
+              $ref: '#/components/schemas/TerraformProviderVersionPlatformInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProviderVersionRegisterPlatformV2Output'
+          description: The terraformProviderVersionRegisterPlatformV2 result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Register Platform V2
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/Register Platform V2.bru
+      x-graphql:
+        field: terraformProviderVersionRegisterPlatformV2
+        operation: mutation
+        type: Mutation
+      x-infraweave-action: TERRAFORM_PROVIDER_VERSION_REGISTER_PLATFORM
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: path:terraformProviderVersionId:terraform_provider_version
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /terraform-provider-versions/{terraformProviderVersionId}/revoke:
+    post:
+      description: Revoke a published Terraform provider version.
+      operationId: terraformProviderVersionRevoke
+      parameters:
+        - in: path
+          name: terraformProviderVersionId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: version
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProviderVersion'
+          description: The terraformProviderVersionRevoke result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Revoke Provider Version
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/Revoke Provider Version.bru
+      x-graphql:
+        field: terraformProviderVersionRevoke
+        operation: mutation
+        type: Mutation
+      x-infraweave-action: TERRAFORM_PROVIDER_VERSION_REVOKE
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: path:terraformProviderVersionId:terraform_provider_version
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /terraform-provider-versions/{terraformProviderVersionId}/upload-docs:
+    post:
+      description: Upload documentation for a Terraform provider version.
+      operationId: terraformProviderVersionUploadDocs
+      parameters:
+        - in: path
+          name: terraformProviderVersionId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: version
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              archive: BASE64_ARCHIVE_HERE
+            schema:
+              $ref: '#/components/schemas/TerraformProviderVersionUploadDocsRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProviderVersion'
+          description: The terraformProviderVersionUploadDocs result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Upload Version Docs
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/Upload Version Docs.bru
+      x-graphql:
+        field: terraformProviderVersionUploadDocs
+        operation: mutation
+        type: Mutation
+      x-infraweave-action: TERRAFORM_PROVIDER_VERSION_UPDATE
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: path:terraformProviderVersionId:terraform_provider_version
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /terraform-provider-versions/{terraformProviderVersionId}/verify:
+    post:
+      description: |-
+        Verify the GPG signature of the SHA256SUMS file, confirm the file
+        contains entries for all registered platform archives and verify their checksums.
+      operationId: terraformProviderVersionVerify
+      parameters:
+        - in: path
+          name: terraformProviderVersionId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: version
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProviderVersion'
+          description: The terraformProviderVersionVerify result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Verify Version
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/Verify Version.bru
+      x-graphql:
+        field: terraformProviderVersionVerify
+        operation: mutation
+        type: Mutation
+      x-infraweave-action: TERRAFORM_PROVIDER_VERSION_UPDATE
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: path:terraformProviderVersionId:terraform_provider_version
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /terraform-providers:
+    get:
+      description: List of all Terraform providers managed by this account.
+      operationId: terraformProviders
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProviderPage'
+          description: The terraformProviders result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: List Terraform Providers
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/List Terraform Providers.bru
+      x-graphql:
+        field: terraformProviders
+        operation: query
+        type: Query
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: list
+      x-infraweave-divergence:
+        - cursor-pagination
+        - rate-limit
+      x-rest-style: list
+    post:
+      description: |-
+        Creates a new Terraform provider. Note that the type needs to be unique within
+        the account, and it can then be used as the provider's ID.
+      operationId: terraformProviderCreate
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              description: My custom provider
+              space: root
+              type: mycorp/mycloud
+            schema:
+              $ref: '#/components/schemas/TerraformProviderCreateRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProvider'
+          description: Created.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Create Terraform Provider
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/Create Terraform Provider.bru
+      x-graphql:
+        field: terraformProviderCreate
+        operation: mutation
+        type: Mutation
+      x-infraweave-action: TERRAFORM_PROVIDER_CREATE
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: body:space
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: create
+  /terraform-providers/{terraformProviderId}:
+    delete:
+      description: Deletes a Terraform Provider
+      operationId: terraformProviderDelete
+      parameters:
+        - in: path
+          name: terraformProviderId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProvider'
+          description: The terraformProviderDelete result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete Terraform Provider
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/Delete Terraform Provider.bru
+      x-graphql:
+        field: terraformProviderDelete
+        operation: mutation
+        type: Mutation
+      x-infraweave-action: TERRAFORM_PROVIDER_DELETE
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: path:terraformProviderId:terraform_provider
+      x-infraweave-divergence:
+        - if-match
+        - rate-limit
+      x-rest-style: delete
+    get:
+      description: Details of a single Terraform provider.
+      operationId: terraformProvider
+      parameters:
+        - in: path
+          name: terraformProviderId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProvider'
+          description: The terraformProvider result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Get Terraform Provider
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/Get Terraform Provider.bru
+      x-graphql:
+        field: terraformProvider
+        operation: query
+        type: Query
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: path:terraformProviderId:terraform_provider
+      x-infraweave-divergence:
+        - if-match
+        - rate-limit
+      x-rest-style: item
+    patch:
+      description: Change the members of TerraformProviderUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderUpdate, so it validates and persists as the PUT does.
+      operationId: terraformProviderPatch
+      parameters:
+        - in: path
+          name: terraformProviderId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/MergePatch'
+        description: A JSON Merge Patch of TerraformProviderUpdateRequest.
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProvider'
+          description: The terraformProviderUpdate result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Patch Terraform Provider
+      tags:
+        - Terraform Providers
+      x-infraweave-action: TERRAFORM_PROVIDER_UPDATE
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: path:terraformProviderId:terraform_provider
+      x-infraweave-divergence:
+        - idempotency-key
+        - if-match
+        - merge-patch
+        - rate-limit
+      x-upstream: none
+    put:
+      description: Updates an existing Terraform Provider
+      operationId: terraformProviderUpdate
+      parameters:
+        - in: path
+          name: terraformProviderId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/json:
+            example:
+              description: Updated description
+              space: root
+            schema:
+              $ref: '#/components/schemas/TerraformProviderUpdateRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProvider'
+          description: The terraformProviderUpdate result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Update Terraform Provider
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/Update Terraform Provider.bru
+      x-graphql:
+        field: terraformProviderUpdate
+        operation: mutation
+        type: Mutation
+      x-infraweave-action: TERRAFORM_PROVIDER_UPDATE
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: path:terraformProviderId:terraform_provider
+      x-infraweave-divergence:
+        - if-match
+        - merge-patch
+        - rate-limit
+      x-rest-style: update
+  /terraform-providers/{terraformProviderId}/set-visibility:
+    post:
+      description: Changes public visibility of the Terraform Provider
+      operationId: terraformProviderSetVisibility
+      parameters:
+        - in: path
+          name: terraformProviderId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              public: false
+            schema:
+              $ref: '#/components/schemas/TerraformProviderSetVisibilityRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProvider'
+          description: The terraformProviderSetVisibility result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Set Provider Visibility
+      tags:
+        - Terraform Providers
+      x-bruno: Terraform Providers/Set Provider Visibility.bru
+      x-graphql:
+        field: terraformProviderSetVisibility
+        operation: mutation
+        type: Mutation
+      x-infraweave-action: TERRAFORM_PROVIDER_SET_VISIBILITY
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: path:terraformProviderId:terraform_provider
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /terraform-providers/{terraformProviderId}/version:
+    get:
+      description: Get a particular version by its semver number.
+      operationId: terraformProviderVersion
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: terraformProviderId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: number
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: number
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TerraformProviderVersion'
+          description: The version result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Terraform provider version
+      tags:
+        - Terraform Providers
+      x-graphql:
+        field: version
+        operation: query
+        type: TerraformProvider
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: path:terraformProviderId:terraform_provider
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: field

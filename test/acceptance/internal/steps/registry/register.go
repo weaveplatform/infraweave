@@ -11,4 +11,5 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	(&moduleSteps{w: w}).register(sc)
 	(&searchSteps{w: w}).register(sc)
 	(&attachmentSteps{w: w}).register(sc)
+	(&gpgKeySteps{w: w}).register(sc)
 }

@@ -271,7 +271,7 @@ sees the same keys, buckets and switches.
   | Multipart | An object above `objectstore.part_size` (default 16 MiB) is written in parts: an S3 multipart upload, a GCS resumable upload in chunks, Azure staged blocks committed by a block list, or a temporary file on `fs`. A failed upload leaves no readable object, and the driver aborts what it started |
   | Checksums | Every write carries the SHA-256 that `blob_objects` records. `s3` sends it as `x-amz-checksum-sha256`, which the store verifies. `gcs` and `azureblob` have no SHA-256 the service verifies, so the driver hashes the stream as it uploads, and committing a signed upload reads the object back once to compare; a mismatch fails the commit and leaves the object under its `pending` row for `blob.expire` to delete. The service's own CRC32C (GCS) or CRC64 (Azure) still guards each transfer. No driver computes or sends MD5, because `GODEBUG=fips140=only` refuses it ([0013](0013-secrets-at-rest.md#fips-140-3)) |
   | Signed URLs | `GET` and `PUT` URLs that expire after their TTL and bind the method and key; a `PUT` URL on `s3`, `gcs` and `fs` also binds the declared size, and on `s3` and `fs` the SHA-256. An Azure SAS binds neither, so the commit's `Head` and read-back check both |
-  | Lifecycle | Expiry is infraweave's own (below): a `live` object past `expires_at` and a `pending` object older than 24 hours are deleted by `blob.expire`. Nothing relies on a bucket lifecycle rule or on bucket versioning |
+  | Lifecycle | Expiry is infraweave's own (below): a `live` object past `expires_at` and a `pending` object older than 24 hours, unless its owner kept it, are deleted by `blob.expire`. Nothing relies on a bucket lifecycle rule or on bucket versioning |
 
 - **`serve` never deletes.** `serve` holds the store as
   `objectstore.Writer`, the interface without `Delete`, and only
@@ -327,9 +327,10 @@ sees the same keys, buckets and switches.
   `internal/platform/objectstore/blobs` keeps: `serve` writes through its
   `Objects`, over the `Writer`, and the scheduler removes through its
   `Reaper`, over the `Store`.
-  - **The table.** `blob_objects(store, key, size, sha256, state, content_key_sealed, expires_at, created_at)`
+  - **The table.** `blob_objects(store, key, size, sha256, state, content_key_sealed, expires_at, kept, created_at)`
     has primary key `(store, key)`. `state` is `pending`, `live` or
-    `deleting`. Tables that reference an object have a foreign key to it.
+    `deleting`. `kept` marks a `pending` row its owner kept; it means
+    nothing on a `live` row, whose `expires_at` alone decides its expiry. Tables that reference an object have a foreign key to it.
   - **Writing.** A row is inserted as `pending` in its own statement, outside
     the caller's transaction, before the upload (`Put`) or before a
     pre-signed `PUT` URL is issued (`Begin`, or `BeginSealed` for an object
@@ -339,16 +340,19 @@ sees the same keys, buckets and switches.
     business change marks it `live` (`Commit`, or `CommitUpload` after a
     signed upload). A `pending`
     row older than 24 hours is deleted by `blob.expire`, together with any
-    object under its key,
-    so an upload whose transaction rolled back never leaves an orphan, and no
-    bucket listing is ever needed.
+    object under its key, unless the transaction that records its owner
+    kept it (`Keep`), as a draft does with the uploads it declares, in which
+    case it stays until that owner commits it or deletes it. So an upload
+    whose transaction rolled back never leaves an orphan, since a keep rolls
+    back with it, and no bucket listing is ever needed.
   - **Deleting.** Deleting a business row sets its objects to `deleting` and
     enqueues a `blob.delete` job in the same transaction. The object goes after
     commit.
   - **Expiry.** A `maintenance` periodic task, `blob.expire` (every 10
     minutes), marks up to 1,000 due rows `deleting` and enqueues a
     `blob.delete` for each in the same transaction: `live` rows whose
-    `expires_at` has passed, and `pending` rows older than 24 hours. A row's
+    `expires_at` has passed, and `pending` rows older than 24 hours that no
+    owner kept. A row's
     `expires_at` is its creation plus its store's retention, or none.
     infraweave expires objects itself rather than relying on bucket lifecycle
     rules, so the `fs` driver, and buckets where the operator sets no rules,

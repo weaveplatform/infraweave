@@ -117,3 +117,53 @@ CREATE TABLE module_config_elements (
     PRIMARY KEY (account_id, module_id, name),
     FOREIGN KEY (account_id, module_id) REFERENCES modules (account_id, id) ON DELETE CASCADE
 );
+
+-- A public GPG key an account registers to sign its provider versions.
+-- id is its ULID and key_id its primary key's long key ID, 16 upper-case
+-- hexadecimal characters, which names it in the API. ascii_armor is the
+-- armour as registered, served byte for byte to the tools that verify a
+-- provider's checksums; it is a public key, so it is not sealed.
+-- signing_subkey_ids are the long key IDs of its subkeys that may sign,
+-- which a version's signing key may name in its place. A key is never
+-- deleted: revoked_at and revoked_by record its revocation. version is
+-- raised by every write of the row, and a key's ETag is derived from it.
+CREATE TABLE gpg_keys (
+    account_id         uuid        NOT NULL,
+    id                 uuid        NOT NULL,
+    key_id             text        NOT NULL,
+    name               text        NOT NULL,
+    description        text,
+    ascii_armor        text        NOT NULL,
+    signing_subkey_ids text[]      NOT NULL DEFAULT '{}',
+    version            bigint      NOT NULL DEFAULT 1,
+    created_by         text        NOT NULL,
+    created_at         timestamptz NOT NULL DEFAULT now(),
+    updated_at         timestamptz NOT NULL DEFAULT now(),
+    revoked_by         text,
+    revoked_at         timestamptz,
+    PRIMARY KEY (account_id, id),
+    -- A revoked key keeps its row, so it is never registered again.
+    CONSTRAINT gpg_keys_key_id UNIQUE (account_id, key_id),
+    CONSTRAINT gpg_keys_name UNIQUE (account_id, name)
+);
+
+-- A Terraform provider of an account, published to its private registry.
+-- type is its ID and its registry address's last segment, unique in the
+-- account. space_id has no foreign key because spaces belong to the
+-- access domain: a provider holds its space while it is written, and the
+-- access domain asks the registry's guard before a delete or a move.
+-- labels are stored de-duplicated and sorted. A provider starts private.
+-- version is raised by every write of the row, and a provider's ETag is
+-- derived from it.
+CREATE TABLE terraform_providers (
+    account_id  uuid        NOT NULL,
+    type        text        NOT NULL CHECK (type ~ '^[a-z0-9]+$'),
+    space_id    uuid        NOT NULL,
+    description text,
+    labels      text[]      NOT NULL DEFAULT '{}',
+    public      boolean     NOT NULL DEFAULT false,
+    version     bigint      NOT NULL DEFAULT 1,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, type)
+);

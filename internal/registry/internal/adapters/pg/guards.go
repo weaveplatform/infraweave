@@ -21,6 +21,8 @@ func Held() []integrity.Held {
 		{Entity: "account", Table: "modules", Columns: []string{"account_id"}},
 		{Entity: "space", Table: "modules", Columns: []string{"account_id", "space_id"}},
 		{Entity: "worker_pool", Table: "modules", Columns: []string{"account_id", "worker_pool_id"}},
+		{Entity: "account", Table: "terraform_providers", Columns: []string{"account_id"}},
+		{Entity: "space", Table: "terraform_providers", Columns: []string{"account_id", "space_id"}},
 		{
 			Entity: "context", Table: "module_context_attachments",
 			Columns: []string{"account_id", "context_id"},
@@ -32,13 +34,15 @@ func Held() []integrity.Held {
 	}
 }
 
-// InSpace reports whether a module of acct lives in space.
+// InSpace reports whether a module or a Terraform provider of acct lives
+// in space.
 func (s *Store) InSpace(ctx context.Context, acct kernel.AccountID, space kernel.ULID) (bool, error) {
 	var in bool
 	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT EXISTS (SELECT FROM modules
+		WHERE account_id = $1 AND space_id = $2) OR EXISTS (SELECT FROM terraform_providers
 		WHERE account_id = $1 AND space_id = $2)`, acct, space).Scan(&in)
 	if err != nil {
-		return false, fmt.Errorf("registry: read the modules of space %s: %w", space, sql.Unavailable(err))
+		return false, fmt.Errorf("registry: read the modules and providers of space %s: %w", space, sql.Unavailable(err))
 	}
 	return in, nil
 }

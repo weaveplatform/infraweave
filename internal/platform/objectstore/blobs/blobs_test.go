@@ -729,3 +729,139 @@ WHERE store = $1 AND key = $2`, tc.store, tc.key).Scan(&got); err != nil {
 		}
 	}
 }
+
+// upload declares body under key in modules with its size and SHA-256,
+// signs its PUT and writes it as the signed PUT would.
+func (h *harness) upload(t *testing.T, key string, body []byte) {
+	t.Helper()
+	sum := sha256.Sum256(body)
+	size := int64(len(body))
+	if err := h.o.Begin(t.Context(), objectstore.Modules, key, size, sum[:]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.o.SignPut(t.Context(), objectstore.Modules, key, size, sum[:]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.store.Put(t.Context(), objectstore.Modules, key, bytes.NewReader(body), size); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// keep keeps key's pending upload in a transaction that commits.
+func (h *harness) keep(t *testing.T, key string) error {
+	t.Helper()
+	return tx.Do(t.Context(), h.pool, tx.Options{}, func(ctx context.Context) error {
+		return h.o.Keep(ctx, objectstore.Modules, key)
+	})
+}
+
+// TestAccBlobsKeptUpload checks that an upload its owner kept outlives the
+// 24 hours after which blob.expire takes a pending upload to have rolled
+// back, and is committed afterwards, while one nobody kept is removed.
+//
+// ref: decision 0005 § "Object storage", "Writing"
+func TestAccBlobsKeptUpload(t *testing.T) {
+	h := open(t, objectstore.DriverFS)
+	ctx := t.Context()
+	kept, dropped := random(40), random(40)
+	h.upload(t, "acct/kept", kept)
+	h.upload(t, "acct/dropped", dropped)
+	if err := h.o.Keep(ctx, objectstore.Modules, "acct/dropped"); !errors.Is(err, queue.ErrNoTransaction) {
+		t.Fatalf("Keep outside a transaction = %v, want queue.ErrNoTransaction", err)
+	}
+	if err := h.keep(t, "acct/kept"); err != nil {
+		t.Fatal(err)
+	}
+	h.exec(t, `UPDATE blob_objects SET created_at = now() - interval '25 hours'`)
+	if n, err := h.r.Expire(ctx, blobs.ExpireBatch); err != nil || n != 1 {
+		t.Fatalf("Expire = %d, %v; want 1", n, err)
+	}
+	if s := h.state(t, objectstore.Modules, "acct/kept"); s != "pending" {
+		t.Fatalf("the kept upload's row is %q, want pending", s)
+	}
+	if !h.stored(t, objectstore.Modules, "acct/kept") {
+		t.Fatal("the kept upload's object is gone")
+	}
+	if s := h.state(t, objectstore.Modules, "acct/dropped"); s != "deleting" {
+		t.Fatalf("the upload nobody kept is %q, want deleting", s)
+	}
+	h.run()
+	h.gone(t, objectstore.Modules, "acct/dropped")
+	if err := tx.Do(ctx, h.pool, tx.Options{}, func(ctx context.Context) error {
+		_, err := h.o.CommitUpload(ctx, objectstore.Modules, "acct/kept")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if s := h.state(t, objectstore.Modules, "acct/kept"); s != "live" {
+		t.Fatalf("the kept upload is %q after its commit, want live", s)
+	}
+	if !bytes.Equal(h.read(t, objectstore.Modules, "acct/kept"), kept) {
+		t.Fatal("the kept upload did not read back")
+	}
+}
+
+// TestAccBlobsKeptUploadReleased checks that a keep whose transaction
+// rolls back keeps nothing, that a kept upload leaves when its owner
+// deletes it, that only a pending row is kept, and that declaring a kept
+// upload again leaves it kept.
+func TestAccBlobsKeptUploadReleased(t *testing.T) {
+	h := open(t, objectstore.DriverFS)
+	ctx := t.Context()
+	h.upload(t, "acct/rolled-back", random(30))
+	rollback := errors.New("the owner's transaction rolls back")
+	if err := tx.Do(ctx, h.pool, tx.Options{}, func(ctx context.Context) error {
+		if err := h.o.Keep(ctx, objectstore.Modules, "acct/rolled-back"); err != nil {
+			return err
+		}
+		return rollback
+	}); !errors.Is(err, rollback) {
+		t.Fatalf("the rolled-back keep = %v", err)
+	}
+	h.exec(t, `UPDATE blob_objects SET created_at = now() - interval '25 hours' WHERE key = $1`,
+		"acct/rolled-back")
+	if n, err := h.r.Expire(ctx, blobs.ExpireBatch); err != nil || n != 1 {
+		t.Fatalf("Expire after a rolled-back keep = %d, %v; want 1", n, err)
+	}
+
+	h.upload(t, "acct/deleted", random(30))
+	if err := h.keep(t, "acct/deleted"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Do(ctx, h.pool, tx.Options{}, func(ctx context.Context) error {
+		return h.o.Delete(ctx, objectstore.Modules, "acct/deleted")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if s := h.state(t, objectstore.Modules, "acct/deleted"); s != "deleting" {
+		t.Fatalf("the deleted kept upload is %q, want deleting", s)
+	}
+	h.run()
+	h.gone(t, objectstore.Modules, "acct/rolled-back")
+	h.gone(t, objectstore.Modules, "acct/deleted")
+
+	h.put(t, objectstore.Modules, "acct/live", random(30))
+	for _, key := range []string{"acct/never-declared", "acct/live"} {
+		if err := h.keep(t, key); !errors.Is(err, blobs.ErrNotUploaded) {
+			t.Errorf("Keep %s = %v, want blobs.ErrNotUploaded", key, err)
+		}
+	}
+
+	body := random(30)
+	h.upload(t, "acct/redeclared", body)
+	if err := h.keep(t, "acct/redeclared"); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(body)
+	if err := h.o.Begin(ctx, objectstore.Modules, "acct/redeclared", int64(len(body)), sum[:]); err != nil {
+		t.Fatalf("Begin again for a kept upload: %v", err)
+	}
+	h.exec(t, `UPDATE blob_objects SET created_at = now() - interval '25 hours' WHERE key = $1`,
+		"acct/redeclared")
+	if n, err := h.r.Expire(ctx, blobs.ExpireBatch); err != nil || n != 0 {
+		t.Fatalf("Expire after declaring a kept upload again = %d, %v; want 0", n, err)
+	}
+	if s := h.state(t, objectstore.Modules, "acct/redeclared"); s != "pending" {
+		t.Fatalf("the upload declared again is %q, want pending", s)
+	}
+}
