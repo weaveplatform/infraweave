@@ -63,6 +63,9 @@ type Store interface {
 	// RecordResolved writes run's first resolved configuration in its
 	// successful specification transaction, while Handed's row lock is held.
 	RecordResolved(ctx context.Context, run lifecycle.Run, record *runtimeconfig.Record) error
+	// ConfigElements opens the environment a module's run was created
+	// with, none for a run without.
+	ConfigElements(ctx context.Context, run lifecycle.Run) ([]runsapi.ConfigElement, error)
 }
 
 // Tokens mints a run's in-run API token and its OIDC federation token;
@@ -127,6 +130,7 @@ type Service struct {
 	objects     Objects
 	exprs       Renderer
 	sources     runsapi.RunSources
+	modules     runsapi.ModuleRunSources
 	credentials cloudapi.Credentials
 	inputs      Inputs
 	unknownKeys string
@@ -150,6 +154,11 @@ func (s *Service) BindExpressions(r Renderer) { s.exprs = r }
 // constructs after the runs domain. Until they are bound, every handover
 // fails, since no run's worker could fetch its source.
 func (s *Service) BindSources(r runsapi.RunSources) { s.sources = r }
+
+// BindModuleSources binds the vcs domain's module run sources, which
+// internal/app constructs after the runs domain. Until they are bound, a
+// module's run's handover is unavailable.
+func (s *Service) BindModuleSources(r runsapi.ModuleRunSources) { s.modules = r }
 
 // errNoRenderer is a template to render before BindExpressions.
 var errNoRenderer = errors.New("runs: no expression registry is bound")
@@ -209,6 +218,9 @@ func (s *Service) Handover(ctx context.Context, id kernel.ULID) (workersapi.Hand
 	case r.ExecutionPool() == nil || !r.State.OnWorker():
 		return workersapi.Handover{}, fmt.Errorf("%w: run %s is %s", workersapi.ErrNotOnWorker,
 			id, r.State)
+	}
+	if r.Module != nil {
+		return s.moduleHandover(ctx, r)
 	}
 	st, err := s.stacks.Settings(ctx, r.Account, r.Stack)
 	if err != nil {

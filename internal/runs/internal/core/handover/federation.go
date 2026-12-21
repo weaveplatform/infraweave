@@ -111,6 +111,13 @@ func (s *Service) FederationToken(ctx context.Context, id kernel.ULID) (workersa
 	if err := s.federated(ctx, r); err != nil {
 		return workersapi.FederationToken{}, err
 	}
+	if r.Module != nil {
+		tok, err := s.tokens.FederationToken(ctx, moduleFederationRequest(r))
+		if err != nil {
+			return workersapi.FederationToken{}, err //nolint:wrapcheck // the access domain names the mint
+		}
+		return workersapi.FederationToken{Raw: tok.Raw, Expires: tok.Expires}, nil
+	}
 	st, err := s.stacks.Settings(ctx, r.Account, r.Stack)
 	if err != nil {
 		return workersapi.FederationToken{}, err //nolint:wrapcheck // the stacks domain names the read

@@ -32,12 +32,24 @@ type RunSources interface {
 	Release(ctx context.Context, acct kernel.AccountID, run kernel.ULID) error
 }
 
+// ModuleRunSources is where a module's run fetches its source from, a
+// back edge internal/app binds after it constructs the vcs domain.
+type ModuleRunSources interface {
+	// Source is where acct's run fetches commit of module from, with the
+	// credential it fetches with, and the module's project root as Root.
+	// It joins the transaction ctx carries, as RunSources.Source does.
+	Source(ctx context.Context, acct kernel.AccountID, module, run kernel.ULID, commit string) (Source, error)
+}
+
 // Source is a run's source: the HTTPS Git URL its worker fetches the
 // run's commit from, and the credential it fetches with, nil for a
 // repository reached with none, as raw Git's is.
 type Source struct {
 	URL        string
 	Credential *SourceCredential
+	// Root is the repository directory that becomes the checkout's root:
+	// a module's project root, empty for a stack's run.
+	Root string
 }
 
 // SourceCredential is the token a run's worker fetches its source with,

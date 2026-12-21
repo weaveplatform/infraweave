@@ -146,7 +146,8 @@ func (s *Service) driftDisabled(ctx context.Context, run lifecycle.Run) error {
 // creationShape reports whether in's task and runtime configuration fit its
 // type: a task exactly on a TASK run, with a command kernel.Task.Check
 // accepts; a runtime configuration, a JSON object, and its variables only
-// on a TRACKED run; drift detection only on a PROPOSED run; and each of
+// on a TRACKED run, and the configuration without variables on a module's
+// run, whose configuration elements are its environment; drift detection only on a PROPOSED run; and each of
 // these only with Mode None, since each always creates a fresh run. Each
 // external dependency ID must be one external.ValidID accepts.
 func creationShape(in runsapi.CreateRequest) bool {
@@ -168,7 +169,10 @@ func creationShape(in runsapi.CreateRequest) bool {
 		return len(in.Environment) == 0
 	}
 	var object map[string]json.RawMessage
-	return in.Type == kernel.RunTypeTracked && in.Mode == runsapi.None &&
+	if in.Module != nil && len(in.Environment) != 0 {
+		return false
+	}
+	return (in.Type == kernel.RunTypeTracked || in.Module != nil) && in.Mode == runsapi.None &&
 		json.Unmarshal(in.RuntimeConfig, &object) == nil && object != nil
 }
 

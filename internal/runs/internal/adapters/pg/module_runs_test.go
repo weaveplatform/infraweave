@@ -11,14 +11,19 @@ import (
 	"sync"
 	"testing"
 
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
+	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/handover"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/schedule"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
 // vpcModule is the module terraform-aws-vpc of space as a module-owned
@@ -463,5 +468,236 @@ func TestAccModuleRunsScheduleInParallel(t *testing.T) {
 		if stack != w.stack {
 			t.Errorf("a projection was written of %s", stack)
 		}
+	}
+}
+
+// handoverSpaces answers the account's space slugs.
+type handoverSpaces struct {
+	accessapi.Spaces
+	slugs map[kernel.ULID]string
+}
+
+func (s handoverSpaces) Slugs(context.Context, kernel.AccountID) (map[kernel.ULID]string, error) {
+	return s.slugs, nil
+}
+
+// handoverAccounts answers every account's slug as acme.
+type handoverAccounts struct{}
+
+func (handoverAccounts) Slug(context.Context, kernel.AccountID) (string, error) { return "acme", nil }
+
+// handoverEnvironment is the configuration domain, which records each
+// resolution asked of it.
+type handoverEnvironment struct {
+	configapi.Environment
+	calls []string
+}
+
+func (e *handoverEnvironment) Resolve(_ context.Context, _ kernel.AccountID, id kernel.ULID) (configapi.Resolved, error) {
+	e.calls = append(e.calls, "Resolve "+id.String())
+	return configapi.Resolved{}, nil
+}
+
+func (e *handoverEnvironment) ResolveWithHooks(_ context.Context, _ kernel.AccountID, id kernel.ULID, _ map[string][]string) (configapi.Resolved, error) {
+	e.calls = append(e.calls, "ResolveWithHooks "+id.String())
+	return configapi.Resolved{}, nil
+}
+
+// handoverTokens mints tokens, recording each request.
+type handoverTokens struct {
+	inRun      []accessapi.InRunRequest
+	federation []accessapi.FederationRequest
+}
+
+func (h *handoverTokens) InRunToken(_ context.Context, r accessapi.InRunRequest) (accessapi.Token, error) {
+	h.inRun = append(h.inRun, r)
+	return accessapi.Token{Raw: "in-run"}, nil
+}
+
+func (h *handoverTokens) FederationToken(_ context.Context, r accessapi.FederationRequest) (accessapi.Token, error) {
+	h.federation = append(h.federation, r)
+	return accessapi.Token{Raw: "oidc"}, nil
+}
+
+// handoverCredentials is the cloud domain, which records each request.
+type handoverCredentials struct{ calls []cloudapi.PhaseRequest }
+
+func (c *handoverCredentials) ForPhase(_ context.Context, r cloudapi.PhaseRequest) (cloudapi.Phase, error) {
+	c.calls = append(c.calls, r)
+	return cloudapi.Phase{}, nil
+}
+
+// allFeatures allows every feature to every account.
+type allFeatures struct{}
+
+func (allFeatures) AllowAccount(context.Context, kernel.OrganizationID, kernel.AccountID, string) error {
+	return nil
+}
+
+// moduleSources answers every module's source from a fixed repository
+// directory, recording each request.
+type moduleSources struct{ calls []string }
+
+func (s *moduleSources) Source(_ context.Context, _ kernel.AccountID, module, run kernel.ULID, commit string) (runsapi.Source, error) {
+	s.calls = append(s.calls, module.String()+" "+run.String()+" "+commit)
+	return runsapi.Source{URL: "https://git.example/terraform-aws-vpc.git", Root: "modules/vpc"}, nil
+}
+
+// moduleHandover is a module's run's handover and the fakes it reads.
+type moduleHandover struct {
+	service     *handover.Service
+	environment *handoverEnvironment
+	tokens      *handoverTokens
+	credentials *handoverCredentials
+	sources     *moduleSources
+}
+
+// moduleHandover is a handover service of w's whose spaces have slugs.
+func (w *world) moduleHandover(slugs map[kernel.ULID]string, bound bool) moduleHandover {
+	h := moduleHandover{
+		environment: &handoverEnvironment{}, tokens: &handoverTokens{},
+		credentials: &handoverCredentials{}, sources: &moduleSources{},
+	}
+	org := kernel.OrganizationID{ULID: kernel.NewULID()}
+	h.service = handover.New(handover.Deps{
+		Store: w.store, Stacks: w.stacks, Spaces: handoverSpaces{slugs: slugs},
+		Accounts: handoverAccounts{}, Environment: h.environment, Tokens: h.tokens,
+		Features: allFeatures{},
+		Organization: func(context.Context, kernel.AccountID) (kernel.OrganizationID, error) {
+			return org, nil
+		},
+	})
+	h.service.BindCredentials(h.credentials)
+	h.service.BindSources(w.sources)
+	if bound {
+		h.service.BindModuleSources(h.sources)
+	}
+	return h
+}
+
+// handOver hands run over through h in a transaction of its own.
+func (w *world) handOver(t *testing.T, h moduleHandover, run kernel.ULID) (workersapi.Handover, error) {
+	t.Helper()
+	var out workersapi.Handover
+	err := w.in(t, func(ctx context.Context) error {
+		var err error
+		out, err = h.service.Handover(ctx, run)
+		return err
+	})
+	return out, err
+}
+
+// claimed creates in's run, walks it to READY and claims it for a worker
+// of pool.
+func (w *world) claimed(t *testing.T, in runsapi.CreateRequest, pool kernel.ULID) kernel.ULID {
+	t.Helper()
+	c, _ := w.internalCreator()
+	id := w.mustCreateThrough(t, c, in)
+	w.walk(t, w.scheduler(w.store))
+	claims := schedule.NewClaims(w.store, w.lc, schedule.OwnerFence{
+		Spaces: &claimSpaces{deleted: map[kernel.ULID]bool{}}, Stacks: &claimStacks{}, Modules: w.store,
+	})
+	if a, ok, err := w.take(t, claims, pool, kernel.NewULID(), nil); err != nil || !ok || a.Run != id {
+		t.Fatalf("the claim took %+v, %t, %v; want %s", a, ok, err, id)
+	}
+	return id
+}
+
+// TestAccModuleRunHandover hands over a module's claimed test run and task
+// with a specification built from the module as the run's creation
+// carried it: its stack slot names the module, its environment is the
+// request's configuration elements, it has no state backend, and its
+// source is the module's, checked out from the module's project root,
+// with the test case's project root beneath it. The in-run token's slug
+// and the federation token's caller are the module's, and neither the
+// stacks, the configuration nor the cloud domain is asked anything.
+//
+// ref: decision 0006 § "In-run API token"
+// ref: decision 0006 § "OIDC federation token"
+// ref: report 15 § 2.2
+func TestAccModuleRunHandover(t *testing.T) {
+	w := newWorld(t)
+	pool, space := kernel.NewULID(), kernel.NewULID()
+	m := vpcModule(w, space, &pool)
+	mode := "0600"
+	elements := []runsapi.ConfigElement{
+		{Name: "REGION", Value: []byte("eu-west-1")},
+		{Name: "TOKEN", WriteOnly: true, Value: []byte("s3cret")},
+		{Name: "/mnt/workspace/settings.json", FileMount: true, FileMode: &mode, Checksum: "abc",
+			Value: []byte(`{"a":1}`)},
+	}
+	region := "eu-west-1"
+	wantEnv := []workersapi.Variable{{Name: "REGION", Value: &region}, {Name: "TOKEN", WriteOnly: true}}
+	wantFiles := []workersapi.File{{Path: "/mnt/workspace/settings.json", Mode: &mode, Checksum: "abc",
+		Content: []byte(`{"a":1}`)}}
+	h := w.moduleHandover(map[kernel.ULID]string{space: "team"}, true)
+
+	for _, typ := range []kernel.RunType{kernel.RunTypeTesting, kernel.RunTypeTask} {
+		in := w.moduleRequest(m, typ)
+		in.ConfigElements = elements
+		var root *string
+		if typ == kernel.RunTypeTesting {
+			caseRoot := "examples/basic"
+			in.RuntimeConfig, root = json.RawMessage(`{"projectRoot":"examples/basic"}`), &caseRoot
+		}
+		run := w.claimed(t, in, pool)
+		var got workersapi.Handover
+		w.quiet(t, func() {
+			var err error
+			if got, err = w.handOver(t, h, run); err != nil {
+				t.Fatalf("Handover of the module's %s run = %v", typ, err)
+			}
+		})
+		spec := got.Spec
+		wantStack := workersapi.SpecStack{
+			ID: m.ID, Slug: "terraform-aws-vpc", Name: "vpc", Space: "team", Labels: []string{"a"},
+			Repository: "terraform-aws-vpc", Branch: "main", ProjectRoot: root,
+		}
+		if !reflect.DeepEqual(spec.Stack, wantStack) {
+			t.Errorf("%s stack %+v, want %+v", typ, spec.Stack, wantStack)
+		}
+		if spec.Source.Kind != workersapi.SourceGit || spec.Source.Root != "modules/vpc" ||
+			spec.Source.URL != "https://git.example/terraform-aws-vpc.git" {
+			t.Errorf("%s source %+v", typ, spec.Source)
+		}
+		if !reflect.DeepEqual(spec.Environment, wantEnv) || !reflect.DeepEqual(spec.Files, wantFiles) {
+			t.Errorf("%s environment %+v, files %+v", typ, spec.Environment, spec.Files)
+		}
+		if !strings.Contains(string(got.Secrets.Reveal()), `"TOKEN":"s3cret"`) {
+			t.Errorf("%s secrets lack the write-only element", typ)
+		}
+		if spec.StateBackend != nil {
+			t.Errorf("%s state backend %+v, want none", typ, spec.StateBackend)
+		}
+		wantTask := (*kernel.Task)(nil)
+		if typ == kernel.RunTypeTask {
+			wantTask = &kernel.Task{Command: "echo hi", SkipInitialization: true}
+		}
+		if !reflect.DeepEqual(spec.Task, wantTask) {
+			t.Errorf("%s task %+v, want %+v", typ, spec.Task, wantTask)
+		}
+		if want := m.ID.String() + " " + run.String() + " " + in.Commit.Hash; len(h.sources.calls) == 0 ||
+			h.sources.calls[len(h.sources.calls)-1] != want {
+			t.Errorf("%s sources %q, want %q last", typ, h.sources.calls, want)
+		}
+		tok := h.tokens.inRun[len(h.tokens.inRun)-1]
+		fed := h.tokens.federation[len(h.tokens.federation)-1]
+		if tok.Slug != "terraform-aws-vpc" || tok.Run != run || fed.CallerType != accessapi.FederationModule ||
+			fed.Caller != "terraform-aws-vpc" || fed.RunType != typ || fed.Run != run {
+			t.Errorf("%s in-run %+v, federation %+v", typ, tok, fed)
+		}
+		if scope := handover.Scope(fed.RunType, fed.Phase, fed.Autodeploy); scope != cloudapi.ScopeWrite {
+			t.Errorf("%s federation scope %s, want write", typ, scope)
+		}
+	}
+	if len(h.environment.calls) != 0 || len(h.credentials.calls) != 0 {
+		t.Errorf("the configuration domain received %q, the cloud domain %+v",
+			h.environment.calls, h.credentials.calls)
+	}
+
+	unbound := w.moduleHandover(map[kernel.ULID]string{space: "team"}, false)
+	run := w.claimed(t, w.moduleRequest(m, kernel.RunTypeTesting), pool)
+	if _, err := w.handOver(t, unbound, run); !errors.Is(err, kernel.ErrUnavailable) {
+		t.Errorf("Handover with no module sources = %v, want ErrUnavailable", err)
 	}
 }

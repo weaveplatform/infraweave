@@ -554,6 +554,10 @@ func (d *Domain) StackRuns() runsapi.StackRuns { return d.runs }
 // versions of a run under way.
 func (d *Domain) RunEnds() runsapi.RunEnds { return d.runs }
 
+// BindModuleSources binds the vcs domain's module run sources, which a
+// module's run's handover fetches its source through.
+func (d *Domain) BindModuleSources(s runsapi.ModuleRunSources) { d.handover.BindModuleSources(s) }
+
 // ModuleRuns lists and deletes a module's runs, the forward edge
 // internal/app hands the registry, which owns modules.
 func (d *Domain) ModuleRuns() runsapi.ModuleRuns { return core.NewModuleRuns(d.store) }
