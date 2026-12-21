@@ -128,7 +128,7 @@ func (s *schemaSteps) validModes(ctx context.Context) error {
 			spec := input.Object["spec"].(map[string]any)
 			spec["mode"], spec["capacity"] = mode, capacity
 			if mode != controller.Managed {
-				delete(spec, "name")
+				delete(spec, "workerPoolName")
 				spec["poolID"] = kernel.NewULID().String()
 			}
 			if mode == controller.Public {
@@ -188,7 +188,7 @@ func (s *schemaSteps) pool() *unstructured.Unstructured {
 			"mode":           controller.Managed,
 			"credentialsRef": map[string]any{"name": "pool-credentials"},
 			"capacity":       int64(2),
-			"name":           "Managed schema input",
+			"workerPoolName": "Managed schema input",
 			"pod": map[string]any{
 				"storageSize": "12Gi",
 				"resources": map[string]any{

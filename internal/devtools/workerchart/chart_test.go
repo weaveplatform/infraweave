@@ -72,7 +72,7 @@ func values(namespaces ...string) map[string]any {
 		"pools": []any{
 			map[string]any{"name": "build", "namespace": namespaces[0], "spec": map[string]any{
 				"endpoint": "https://infraweave.example", "account": poolAccount, "space": "team", "mode": "Managed",
-				"credentialsRef": map[string]any{"name": "build-credentials"}, "capacity": 2, "name": "Build", "pod": pod,
+				"credentialsRef": map[string]any{"name": "build-credentials"}, "capacity": 2, "workerPoolName": "Build", "pod": pod,
 			}},
 			map[string]any{"name": "existing", "namespace": namespaces[len(namespaces)-1], "spec": map[string]any{
 				"endpoint": "https://infraweave.example", "account": poolAccount, "space": "team", "mode": "Existing",
@@ -577,7 +577,7 @@ func TestUnitWorkerChartRefusesInvalidValues(t *testing.T) {
 			s["mode"], s["poolID"] = "Public", poolID
 			delete(s, "account")
 			delete(s, "space")
-			delete(s, "name")
+			delete(s, "workerPoolName")
 			v["pools"] = []any{pool(v)}
 		}, "only Public pools"},
 		"an unknown coverage key":  {func(v map[string]any) { v["coverage"] = map[string]any{"enabled": true, "unknown": 1} }, "unknown"},

@@ -156,7 +156,7 @@ variable "management_credentials_ref" {
 }
 
 variable "pools" {
-  description = "The WorkerPools the release owns. capacity is logical run slots. Existing and Public pools name their pool_id; Managed pools learn it from status. credentials_ref is the Secret holding privateKey (and token, for Existing and Public). settings is the rest of the WorkerPool spec: name, description, labels, environment, mounts and the like."
+  description = "The WorkerPools the release owns. capacity is logical run slots. Existing and Public pools name their pool_id; Managed pools take none and learn it from status. credentials_ref is the Secret holding privateKey (and token, for Existing and Public). settings is the rest of the WorkerPool spec: workerPoolName (a Managed pool's name on the infraweave server, which defaults to resource_name), description, labels, environment, mounts and the like."
   type = list(object({
     resource_name   = string
     mode            = string
@@ -177,9 +177,14 @@ variable "pools" {
       contains(["Managed", "Existing", "Public"], p.mode) &&
       (p.mode == "Managed") == (p.pool_id == null) &&
       (p.mode != "Public" || (p.account == null && p.space == null)) &&
+      (p.mode == "Managed" || try(p.settings.workerPoolName, null) == null) &&
       p.capacity >= 0 && p.capacity == floor(p.capacity)
     ])
-    error_message = "Each pool is Managed without pool_id, or Existing or Public with one; Public pools take no account or space; capacity is a whole number."
+    error_message = "Each pool is Managed without pool_id, or Existing or Public with one; Public pools take no account or space; capacity is a whole number; only Managed pools take settings.workerPoolName."
+  }
+  validation {
+    condition     = alltrue([for p in var.pools : try(p.settings.name, null) == null])
+    error_message = "settings.name is not a WorkerPool field: a Managed pool's name on the infraweave server is settings.workerPoolName, which defaults to resource_name."
   }
 }
 

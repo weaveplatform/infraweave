@@ -211,8 +211,8 @@ func settings(wp WorkerPool) management.WorkerPoolUpdateRequest {
 		PreparingTimeoutSeconds: s.PreparingTimeoutSeconds, DriftDetectionRunLimit: s.DriftDetectionRunLimit,
 		Identity: s.Identity,
 	}
-	if s.Name != nil {
-		out.Name = *s.Name
+	if s.WorkerPoolName != nil {
+		out.Name = *s.WorkerPoolName
 	}
 	return out
 }

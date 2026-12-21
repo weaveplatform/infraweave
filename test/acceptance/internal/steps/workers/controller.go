@@ -466,7 +466,7 @@ func (c *controllerSteps) managedOn(ctx context.Context, name string, capacity i
 		return err
 	}
 	spec := u.Object["spec"].(map[string]any) //nolint:forcetypeassert // built above
-	spec["space"], spec["name"] = c.w.Resolve("{"+space+"}"), "Controller "+name
+	spec["space"], spec["workerPoolName"] = c.w.Resolve("{"+space+"}"), "Controller "+name
 	if other != "" {
 		spec["account"] = kernel.NewAccountID().String()
 	}
