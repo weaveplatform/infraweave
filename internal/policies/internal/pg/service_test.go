@@ -81,7 +81,8 @@ func TestAccAttachedPolicyDeletion(t *testing.T) {
 	}
 	_, err := f.svc.Delete(t.Context(), f.principal, p.ID.String(), kernel.Expect{}, false)
 	var invalid *kernel.Invalid
-	if !errors.As(err, &invalid) || f.count(t, "policies") != 1 || f.count(t, "policy_stack_attachments") != 1 || f.count(t, "events") != 1 {
+	if !errors.As(err, &invalid) || invalid.Detail != "policy still has attachments" || f.count(t, "policies") != 1 || f.count(t, "policy_stack_attachments") != 1 ||
+		f.count(t, "events") != 1 {
 		t.Fatalf("unforced deletion changed policy or attachment: %v", err)
 	}
 	out, err := f.svc.Delete(t.Context(), f.principal, p.ID.String(), kernel.ExpectVersions(p.Version), true)
@@ -103,6 +104,31 @@ func TestAccAttachedPolicyDeletion(t *testing.T) {
 	var decoded map[string]any
 	if err := json.Unmarshal(document, &decoded); err != nil || decoded["change"] != "deleted" || decoded["policy"] != p.ID.String() {
 		t.Fatalf("delete event: %s, %v", document, err)
+	}
+}
+
+// TestAccLabelAttachedPolicyDeletion deletes a policy whose only stack
+// attachment its autoattach label made without force, and that
+// attachment with it.
+func TestAccLabelAttachedPolicyDeletion(t *testing.T) {
+	f := newFixture(t)
+	p := f.create(t, "Guard")
+	if _, err := f.db.Exec(
+		t.Context(),
+		`INSERT INTO policy_stack_attachments (account_id,id,policy_id,stack_id,is_autoattached,created_at) VALUES ($1,$2,$3,$4,true,$5)`,
+		f.principal.AccountID,
+		kernel.NewULID(),
+		p.ID,
+		kernel.NewULID(),
+		f.now,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Delete(t.Context(), f.principal, p.ID.String(), kernel.Expect{}, false); err != nil {
+		t.Fatalf("unforced deletion of a label-attached policy: %v", err)
+	}
+	if f.count(t, "policies") != 0 || f.count(t, "policy_stack_attachments") != 0 {
+		t.Fatal("deletion left the policy or its label attachment")
 	}
 }
 

@@ -391,7 +391,10 @@ func (s *Service) update(ctx context.Context, p kernel.Principal, slug string, e
 
 // Delete deletes p's account's context slug with its elements, when
 // expect accepts its version, and answers it as it was. A context
-// attached to a stack is refused unless force is set, which detaches it.
+// attached by hand to a stack or module is refused unless force is set;
+// attachments an autoattach label made never hold it, and the delete
+// removes every attachment.
+// ref: capture C326
 func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, expect kernel.Expect, force bool) (Context, error) {
 	var c Context
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
@@ -410,11 +413,13 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 		if err != nil {
 			return err
 		}
-		if n := len(attached[c.ID]) + byHand; n > 0 && !force {
-			return &kernel.Invalid{Detail: fmt.Sprintf(
-				"The context is attached to %d stacks; detach them first, or delete with force.",
-				n,
-			)}
+		for _, a := range attached[c.ID] {
+			if !a.Autoattached {
+				byHand++
+			}
+		}
+		if byHand > 0 && !force {
+			return &kernel.Invalid{Detail: "context still has attachments"}
 		}
 		if s.modules != nil {
 			if err := s.modules.ContextDeleted(ctx, c.Account, c.ID); err != nil {

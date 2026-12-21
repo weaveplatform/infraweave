@@ -135,7 +135,10 @@ a module exactly as to a stack; the environment and mounted files reach every te
 [D] module-registry. The policy types the module wizard offers are approval, plan, push and
 trigger [D] module-registry. A context attach to a module needs `STACK_CONTEXT_ATTACH`,
 `STACK_MANAGE` or the Space admin role on the module's space, and a Space writer adds a
-module's environment variable (C325).
+module's environment variable (C325). A `contextDelete` without force succeeds on a
+context attached only by an `autoattach:` label and is refused with `context still has
+attachments` on one attached by hand; this was observed on a stack (C326), and a module's
+attachments are taken to follow it.
 
 ### 2.3 The `Module` object
 

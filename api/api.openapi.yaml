@@ -6716,7 +6716,7 @@ paths:
   /contexts/{contextId}:
     delete:
       description: >-
-        Delete a context with its config elements. A context attached to a stack is refused unless force is true, which detaches it first.
+        Delete a context with its config elements. A context attached to a stack or module by hand is refused unless force is true; an attachment its autoattach label made never refuses it. The delete removes every attachment.
       operationId: contextDelete
       x-infraweave-feature: contexts
       x-infraweave-action: CONTEXT_DELETE

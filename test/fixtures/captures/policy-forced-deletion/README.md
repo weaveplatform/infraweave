@@ -6,7 +6,8 @@ Observed: an ordinary attached PLAN policy cannot be deleted with `force` omitte
 The API returns `policy still has attachments` and leaves both sides intact.
 `force: true` deletes it and removes the stack attachment.
 
-Partial capture: contextDelete and plugin-managed policy deletion remain unobserved.
+Partial capture: plugin-managed policy deletion remains unobserved. contextDelete
+is observed in C326, and the deletion of a policy attached only by its label in C327.
 All test policies returned `plugin: null`; this capture does not infer plugin behavior.
 
 The final exchange verifies cleanup. POL-05's `TestAccAttachedPolicyDeletion`

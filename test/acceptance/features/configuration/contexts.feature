@@ -10,7 +10,9 @@ Feature: Contexts
   that carries the label, and one labelled autoattach:* to every stack in
   its reach; the attachments follow label changes on either side, a
   stack's once its change is processed, on whichever server. A context
-  attached to a stack is deleted only when forced. Account admins,
+  attached to a stack by hand is deleted only when forced; one attached
+  only by its label is deleted without, and its deletion takes those
+  attachments with it. Account admins,
   space-admin on the top space, create, change and delete contexts and
   attach them; a space reader reads them. A context in a space the caller
   cannot read answers as one that does not exist. The accountAdmin key is
@@ -249,11 +251,40 @@ Feature: Contexts
     And the answer's space is '"{child}"'
     When token "h" sends "DELETE /api/v1/contexts/shared" through B
     Then it answers a 422 problem "validation-failed"
-    And the problem's detail names "attached"
+    And the answer's detail is '"context still has attachments"'
     When token "h" sends "DELETE /api/v1/stacks/infra" through A
     Then it answers 200
     When token "h" sends "DELETE /api/v1/contexts/shared" through B
     Then it answers 200
+
+  @op:contextCreateV2 @op:contextDelete @op:stackUpdate @op:stack @case:success
+  Scenario: A context attached to a stack only by its label is deleted without force and leaves no attachment
+    Given token "h" sends "PUT /api/v1/stacks/infra" with '{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"{child}","labels":["iwc"]}' through A
+    And it answers 200
+    And token "h" sends "POST /api/v1/contexts" with '{"name":"Labelled","space":"{team}","labels":["autoattach:iwc"]}' through B
+    And it answers 201
+    And the stack "infra" read through A with token "h" eventually attaches the contexts "auto:labelled"
+    When token "h" sends "DELETE /api/v1/contexts/labelled" through B
+    Then it answers 200
+    And the stack "infra" read through A with token "h" eventually attaches the contexts ""
+    When token "h" sends "GET /api/v1/contexts/labelled" through A
+    Then it answers a 404 problem "not-found"
+
+  @op:contextCreateV2 @op:contextAttach @op:contextDelete @op:stack @case:failure @case:success
+  Scenario: A context attached to a stack by hand is refused a delete without force and deleted with it
+    Given token "h" sends "POST /api/v1/contexts" with '{"name":"Hand","space":"{team}"}' through A
+    And it answers 201
+    And token "h" sends "PUT /api/v1/stacks/infra/contexts/hand" with '{"priority":0}' through B
+    And it answers 200
+    When token "h" sends "DELETE /api/v1/contexts/hand" through A
+    Then it answers a 422 problem "validation-failed"
+    And the answer's detail is '"context still has attachments"'
+    And the stack "infra" read through B with token "h" eventually attaches the contexts "hand"
+    When token "h" sends "DELETE /api/v1/contexts/hand?force=true" through B
+    Then it answers 200
+    And the stack "infra" read through A with token "h" eventually attaches the contexts ""
+    When token "h" sends "GET /api/v1/contexts/hand" through B
+    Then it answers a 404 problem "not-found"
 
   @op:contextCreateV2 @op:contextUpdateV2 @op:stackCreate @op:stackUpdate @op:stack @case:success
   Scenario: A context attaches itself to the stacks in its reach that carry the label it names

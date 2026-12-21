@@ -114,10 +114,13 @@ func (s *Store) InSpace(ctx context.Context, acct kernel.AccountID, space kernel
 	return used, nil
 }
 
-// AttachmentCount counts only attachments owned by the account and policy.
-func (s *Store) AttachmentCount(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (int, error) {
+// HandAttachmentCount counts the account's stack attachments of the policy
+// made by hand; those an autoattach label made are left out.
+func (s *Store) HandAttachmentCount(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (int, error) {
 	var n int
-	if err := tx.Q(ctx, s.db).QueryRow(ctx, "SELECT count(*) FROM policy_stack_attachments WHERE account_id=$1 AND policy_id=$2", acct, id).Scan(&n); err != nil {
+	if err := tx.Q(ctx, s.db).
+		QueryRow(ctx, "SELECT count(*) FROM policy_stack_attachments WHERE account_id=$1 AND policy_id=$2 AND NOT is_autoattached", acct, id).
+		Scan(&n); err != nil {
 		return 0, fmt.Errorf("policies: count stack attachments: %w", sql.Unavailable(err))
 	}
 	return n, nil

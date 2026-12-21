@@ -275,7 +275,7 @@ the SaaS schema has `Context.hooks` [G].
 | `contextCreateV2` | `input: ContextInput!` | [G] |
 | `contextUpdateV2` | `id`, `input`, `replaceConfigElements: Boolean` | Without `replaceConfigElements: true`, `input.configAttachments` is ignored. With it, the context's elements become exactly the list sent, and omitted ones are deleted [G]. The provider never sets it [S](https://github.com/spacelift-io/terraform-provider-spacelift/blob/c72b9bd2f3c3/spacelift/resource_context.go#L245-L250) |
 | `contextCreate`, `contextUpdate` | Flat arguments, no hooks or elements | Deprecated in favour of the V2 forms [G]; listed in the changelog's deprecations on 2026-07-16 [RN](https://docs.spacelift.io/product/changelog) |
-| `contextDelete` | `id`, `force: Boolean` | Deleting detaches the context from every project and erases its data with no history kept [D](https://docs.spacelift.io/concepts/configuration/context). What `force` changes is undocumented *(unverified)* (C9) |
+| `contextDelete` | `id`, `force: Boolean` | Deleting detaches the context from every project and erases its data with no history kept [D](https://docs.spacelift.io/concepts/configuration/context). A context attached only by an `autoattach:` label is deleted without `force`, and its label attachments go with it; one attached by hand is refused with `context still has attachments` unless `force: true`, observed 2026-12-21 (C326) |
 | `contextAttach` | `id`, `stack`, `priority: Int!` | Returns `ContextStackAttachment!` [G] |
 | `contextDetach` | `id` (the attachment ID) | [G]; [S](https://github.com/spacelift-io/terraform-provider-spacelift/blob/c72b9bd2f3c3/spacelift/resource_context_attachment.go#L126-L130) |
 | `context`, `contexts`, `attachableContextsInSpace(id)`, `searchContexts`, `searchSpaceContexts` | | Reads [G] |
@@ -538,9 +538,9 @@ list is in report 07.
 - Version 1 versus 2 precedence for files without `version`, the order when
   the file has no stack block, how runtime-file hooks combine with stack and
   context hooks, where computed, dependency and launcher values rank, the
-  priority of auto-attached attachments, inheritance and `autoattach:*`,
-  and `contextDelete(force)`: all undocumented and *(unverified)* (C27, C28,
-  C29, C101, C99, C9).
+  priority of auto-attached attachments, and inheritance and
+  `autoattach:*`: all undocumented and *(unverified)* (C27, C28, C29, C101,
+  C99).
 
 ## Versions at the research baseline
 

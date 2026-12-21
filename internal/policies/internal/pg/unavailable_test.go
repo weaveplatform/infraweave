@@ -22,7 +22,7 @@ func TestAccPolicyStoreUnavailable(t *testing.T) {
 		"update":    f.store.Update(ctx, p),
 		"delete":    f.store.Delete(ctx, p.Account, p.ID),
 		"in-space":  func() error { _, err := f.store.InSpace(ctx, p.Account, p.Space); return err }(),
-		"count":     func() error { _, err := f.store.AttachmentCount(ctx, p.Account, p.ID); return err }(),
+		"count":     func() error { _, err := f.store.HandAttachmentCount(ctx, p.Account, p.ID); return err }(),
 		"lock-auto": f.store.LockAutoattach(ctx, p.Account),
 		"attach": func() error {
 			_, err := f.store.Attach(ctx, core.Attachment{Account: p.Account, Policy: p.ID})

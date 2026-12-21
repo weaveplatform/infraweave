@@ -54,7 +54,7 @@ type Store interface {
 	Get(context.Context, kernel.AccountID, kernel.ULID, bool) (Policy, error)
 	Update(context.Context, Policy) error
 	Delete(context.Context, kernel.AccountID, kernel.ULID) error
-	AttachmentCount(context.Context, kernel.AccountID, kernel.ULID) (int, error)
+	HandAttachmentCount(context.Context, kernel.AccountID, kernel.ULID) (int, error)
 	Attach(context.Context, Attachment) (Attachment, error)
 	AutoAttach(context.Context, Attachment) (bool, error)
 	Labelled(context.Context, kernel.AccountID, []kernel.ULID, []string) ([]Policy, error)
@@ -344,8 +344,11 @@ func (s *Service) compileError(err error, body string) error {
 	return fmt.Errorf("policies: compile: %w", err)
 }
 
-// Delete returns the persisted policy before removing it. Attached policies need
-// an explicit force request; their owned attachment rows are removed atomically.
+// Delete returns the persisted policy before removing it. A policy attached by
+// hand to a stack or module needs an explicit force request; attachments an
+// autoattach label made never hold it. Its owned attachment rows are removed
+// atomically.
+// ref: captures C9 and C327
 func (s *Service) Delete(ctx context.Context, p kernel.Principal, id string, expect kernel.Expect, force bool) (Policy, error) {
 	parsed, err := kernel.ParseULID(id)
 	if err != nil {
@@ -372,16 +375,16 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, id string, exp
 		if err := expect.Check(out.Version); err != nil {
 			return fmt.Errorf("policies: delete version: %w", err)
 		}
-		count, err := s.deps.Store.AttachmentCount(ctx, p.AccountID, parsed)
+		byHand, err := s.deps.Store.HandAttachmentCount(ctx, p.AccountID, parsed)
 		if err != nil {
 			return fmt.Errorf("policies: count attachments: %w", err)
 		}
-		byHand, err := s.moduleHandAttachments(ctx, p.AccountID, parsed)
+		onModules, err := s.moduleHandAttachments(ctx, p.AccountID, parsed)
 		if err != nil {
 			return err
 		}
-		if count+byHand > 0 && !force {
-			return &kernel.Invalid{Detail: "The policy still has attachments; detach them first, or delete with force."}
+		if byHand+onModules > 0 && !force {
+			return &kernel.Invalid{Detail: "policy still has attachments"}
 		}
 		if s.modules != nil {
 			if err := s.modules.PolicyDeleted(ctx, p.AccountID, parsed); err != nil {

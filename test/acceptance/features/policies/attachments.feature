@@ -337,6 +337,7 @@ Feature: Effective policy attachments
     And the answer's id names "attachment"
     When token "h" sends "DELETE /api/v1/policies/{policy}" through B
     Then it answers a 422 problem "validation-failed"
+    And the answer's detail is '"policy still has attachments"'
     When token "h" sends "GET /api/v1/policies/{policy}" through A
     Then it answers 200
     And the answer's hasAttachedStacks is 'true'
@@ -351,6 +352,20 @@ Feature: Effective policy attachments
     When token "h" sends "GET /api/v1/stacks/infra/policy-attachment?id={attachment}" through B
     Then it answers a 404 problem "not-found"
     When token "h" sends "GET /api/v1/stacks/infra" through A
+    Then it answers 200
+    And the answer's attachedPolicies is '[]'
+
+  @op:policyUpdatev2 @op:policyDelete @op:stack @case:success
+  Scenario: A policy attached to a stack only by its label is deleted without force and leaves no attachment
+    When token "h" sends "PUT /api/v1/policies/{policy}" with '{"name":"Plan guard","body":"package infraweave\n","labels":["autoattach:*"]}' through A
+    Then it answers 200
+    And the policy's attachment to "infra" is automatic and kept as "attachment"
+    When token "h" sends "DELETE /api/v1/policies/{policy}" through B
+    Then it answers 200
+    And policy "{policy}" eventually has 0 stored attachments
+    When token "h" sends "GET /api/v1/policies/{policy}" through A
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "GET /api/v1/stacks/infra" through B
     Then it answers 200
     And the answer's attachedPolicies is '[]'
 

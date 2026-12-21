@@ -319,13 +319,12 @@
       "id": "C9",
       "kind": "capture",
       "area": "Platform, API and clients (reports 01 to 06)",
-      "question": "Partial 2026-11-19 capture in test/fixtures/captures/policy-forced-deletion: deleting an ordinary attached policy without force returns policy still has attachments and leaves attachments intact; force:true deletes it and removes its stack attachment. contextDelete and plugin-managed policy deletion remain unobserved.",
+      "question": "Partial 2026-11-19 capture in test/fixtures/captures/policy-forced-deletion: deleting an ordinary attached policy without force returns policy still has attachments and leaves attachments intact; force:true deletes it and removes its stack attachment. contextDelete is observed in C326, and the deletion of a policy attached only by its label in C327; plugin-managed policy deletion remains unobserved.",
       "howToCapture": "Delete an attached context and an attached policy with and without `force`",
       "blocks": "delete semantics",
       "reports": [
         "docs/research/reference/03-deploy-core-api-inventory.md",
-        "docs/research/reference/09-policies.md",
-        "docs/research/reference/13-configuration.md"
+        "docs/research/reference/09-policies.md"
       ]
     },
     {
@@ -4452,6 +4451,34 @@
       "blocks": "the actions of contextAttach, policyAttach and stackConfigAdd on a module, and the context attach's refusal",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C326",
+      "kind": "capture",
+      "area": "Configuration and state (reports 13 and 16)",
+      "question": "Which attachments hold a context from a contextDelete without force? Observed in Spacelift on 2026-12-21: with a stack labelled `iwc` and a context labelled `autoattach:iwc`, the stack's attachedContexts listed the context with `isAutoattached: true`, and `contextDelete(id)` with no `force` succeeded: the context was gone and the stack's attachedContexts became `[]`. A context attached by hand with `contextAttach` (`isAutoattached: false`) was refused a `contextDelete(id)` without force with the GraphQL error message `context still has attachments`, and with `force: true` it was deleted. Only hand-made attachments hold a context from an unforced delete; a delete removes the label attachments",
+      "howToCapture": "contextDelete without force of a context attached only by an autoattach label, then of one attached by hand with contextAttach, then the second with force: true, reading the stack's attachedContexts after each",
+      "blocks": "contextDelete's refusal and which attachments cause it",
+      "reports": [
+        "docs/research/reference/03-deploy-core-api-inventory.md",
+        "docs/research/reference/09-policies.md",
+        "docs/research/reference/13-configuration.md",
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C327",
+      "kind": "capture",
+      "area": "Stacks, runs and policies (reports 07 to 09)",
+      "question": "Which attachments hold a policy from a policyDelete without force? Observed in Spacelift on 2026-12-21: with a stack labelled `iwp`, a PLAN policy labelled `autoattach:iwp` that the stack's attachedPolicies listed with `isAutoattached: true`, and a second PLAN policy attached with `policyAttach` (`isAutoattached: false`), `policyDelete(id)` without force deleted the label-only policy, and refused the hand-attached one with the GraphQL error message `policy still has attachments`; with `force: true` the hand-attached one was deleted. Only hand-made attachments hold a policy from an unforced delete",
+      "howToCapture": "policyDelete without force of a PLAN policy attached to a stack only by an autoattach label, then of one attached with policyAttach, then the second with force: true",
+      "blocks": "policyDelete's refusal and which attachments cause it",
+      "reports": [
+        "docs/research/reference/03-deploy-core-api-inventory.md",
+        "docs/research/reference/09-policies.md"
       ],
       "status": "resolved"
     }

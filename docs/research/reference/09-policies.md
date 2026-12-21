@@ -830,8 +830,10 @@ An attached ordinary policy cannot be deleted with `force` omitted: the API retu
 `policy still has attachments` and preserves the attachment. With `force: true`,
 it deletes the policy and removes the stack attachment
 ([C9](../../../test/fixtures/captures/policy-forced-deletion/README.md)) **[C]** 2026-11-19.
-The contextDelete and plugin-managed portions remain *(unverified)* (C9); all
-policies in this lab had `plugin: null`.
+A PLAN policy attached to a stack only by its `autoattach:` label is deleted without
+`force`, while one attached by hand with `policyAttach` is refused with `policy still
+has attachments` (C327), as contextDelete treats contexts (C326). The plugin-managed
+portion remains *(unverified)* (C9); all policies in this lab had `plugin: null`.
 
 Managing policies in the UI needs admin rights [D] policy. Policies are written
 through the UI or the Terraform provider; the docs prefer Terraform so that policies
@@ -1052,7 +1054,7 @@ comment quoted in 2.1].
 - How a policy acquires the `PolicyULID` needed to reset flags *(unverified)* (C51).
 - C52 is resolved for server initialization: READY → FAILED with the captured job-assignment denial note; TASK deny-before-creation remains unobserved on the available account.
 - When and how often Spacelift records `PolicyInputCapture` documents *(unverified)* (C53).
-- Plugin-managed policy deletion and contextDelete remain *(unverified)* (C9); ordinary attached-policy deletion is observed above.
+- Plugin-managed policy deletion remains *(unverified)* (C9); ordinary attached-policy deletion is observed above (C9, C327).
 - Which policy types `WORKFLOW_POLICIES` gates *(unverified)* (C48).
 - Whether module-version trigger events carry `queued_runs` *(unverified)* (C55).
 - C56 is resolved by real create/update request bounds: policy timestamps use Unix seconds.

@@ -18549,7 +18549,7 @@ type ClientInterface interface {
 
 	// ContextDelete Delete Context
 	//
-	// Delete a context with its config elements. A context attached to a stack is refused unless force is true, which detaches it first.
+	// Delete a context with its config elements. A context attached to a stack or module by hand is refused unless force is true; an attachment its autoattach label made never refuses it. The delete removes every attachment.
 	//
 	// Corresponds with DELETE /contexts/{contextId} (the `ContextDelete` operationId).
 	ContextDelete(ctx context.Context, contextId string, params *ContextDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -26405,7 +26405,7 @@ func (c *Client) SearchContextsSuggestions(ctx context.Context, body SearchConte
 
 // ContextDelete Delete Context
 //
-// Delete a context with its config elements. A context attached to a stack is refused unless force is true, which detaches it first.
+// Delete a context with its config elements. A context attached to a stack or module by hand is refused unless force is true; an attachment its autoattach label made never refuses it. The delete removes every attachment.
 //
 // Corresponds with DELETE /contexts/{contextId} (the `ContextDelete` operationId).
 func (c *Client) ContextDelete(ctx context.Context, contextId string, params *ContextDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -65450,7 +65450,7 @@ type ClientWithResponsesInterface interface {
 
 	// ContextDeleteWithResponse Delete Context
 	//
-	// Delete a context with its config elements. A context attached to a stack is refused unless force is true, which detaches it first.
+	// Delete a context with its config elements. A context attached to a stack or module by hand is refused unless force is true; an attachment its autoattach label made never refuses it. The delete removes every attachment.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -125180,7 +125180,7 @@ func (c *ClientWithResponses) SearchContextsSuggestionsWithResponse(ctx context.
 
 // ContextDeleteWithResponse Delete Context
 //
-// Delete a context with its config elements. A context attached to a stack is refused unless force is true, which detaches it first.
+// Delete a context with its config elements. A context attached to a stack or module by hand is refused unless force is true; an attachment its autoattach label made never refuses it. The delete removes every attachment.
 //
 // Returns a wrapper object for the known response body format(s).
 //
