@@ -30,12 +30,32 @@ func (s *Service) bindPool(ctx context.Context, m *port.Module, ref *string, at 
 		return refused
 	}
 	if err := s.pools.Hold(ctx, m.Account, m.Space, id); errors.Is(err, workersapi.ErrNoPool) {
-		return refused
+		return s.unreachable(ctx, m.Account, id, at, refused)
 	} else if err != nil {
 		return err //nolint:wrapcheck // the workers domain names the read
 	}
 	m.WorkerPool = &id
 	return nil
+}
+
+// noAccess is Spacelift's refusal of a worker pool that the stack's or
+// module's space does not reach.
+const noAccess = "stack/module space has no access to the space that the worker pool belongs to"
+
+// unreachable refuses a pool the module's space does not reach: in
+// Spacelift's words when acct holds the pool, as missing otherwise.
+func (s *Service) unreachable(ctx context.Context, acct kernel.AccountID, id kernel.ULID, at string, missing error) error {
+	if s.metadata == nil {
+		return missing
+	}
+	if _, err := s.metadata.PoolMetadata(ctx, acct, id); errors.Is(err, workersapi.ErrNoPool) {
+		return missing
+	} else if err != nil {
+		return err //nolint:wrapcheck // the workers domain names the read
+	}
+	return &kernel.Invalid{Detail: noAccess, Errors: []kernel.FieldError{{
+		Pointer: at, Reason: kernel.ReasonRule, Message: noAccess,
+	}}}
 }
 
 // PoolInUse lists acct's modules that name the pool id, as the uses a

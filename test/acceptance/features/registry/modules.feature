@@ -7,7 +7,8 @@ Feature: Modules
   stacks: a module never takes a stack's ID, nor a stack a module's. A
   create names its space in updateInput.space, else in the top-level
   space, else lands in the account's top space. PUT replaces a module's
-  settings and PATCH merges them; a protected module is deleted only once
+  settings, and one that names no space puts the module in the top
+  space; PATCH merges them; a protected module is deleted only once
   its protection is off. Account admins, space-admin on the top space,
   create, change and delete modules; a space reader reads them. A module
   in a space the caller cannot read answers as one that does not exist.
@@ -395,7 +396,17 @@ Feature: Modules
     Then it answers a 400 problem "invalid-request"
     When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","workerPool":"{solopool}"}' through B
     Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "stack/module space has no access to the space that the worker pool belongs to"
+    And the problem refuses the field "/workerPool" as "rule"
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","workerPool":"01J00000000000000000000000"}' through A
+    Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/workerPool" as "not-found"
+    Given token "h" sends "POST /api/v1/worker-pools" with '{"name":"A Top","space":"{top}","certificateSigningRequest":"{csr}"}' through B
+    And the answer's id names "toppool"
+    When token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"infra","repositoryURL":"{infra.url}","name":"solo","updateInput":{"branch":"main","space":"{solo}","workerPool":"{toppool}"}}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "stack/module space has no access to the space that the worker pool belongs to"
+    And the problem refuses the field "/updateInput/workerPool" as "rule"
     When token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"infra","repositoryURL":"{infra.url}","name":"net","sharedAccounts":["other"],"updateInput":{"branch":"main"}}' through A
     Then it answers a 400 problem "invalid-request"
     And the problem refuses the field "/sharedAccounts" as "unknown-field"
