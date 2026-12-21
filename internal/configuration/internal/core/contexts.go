@@ -406,11 +406,20 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the read
 		}
-		if n := len(attached[c.ID]); n > 0 && !force {
+		byHand, err := s.moduleHandAttachments(ctx, c)
+		if err != nil {
+			return err
+		}
+		if n := len(attached[c.ID]) + byHand; n > 0 && !force {
 			return &kernel.Invalid{Detail: fmt.Sprintf(
 				"The context is attached to %d stacks; detach them first, or delete with force.",
 				n,
 			)}
+		}
+		if s.modules != nil {
+			if err := s.modules.ContextDeleted(ctx, c.Account, c.ID); err != nil {
+				return err //nolint:wrapcheck // the registry names the write
+			}
 		}
 		if err := s.store.Delete(ctx, c.Account, c.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write

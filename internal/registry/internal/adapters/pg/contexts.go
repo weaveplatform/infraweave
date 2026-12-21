@@ -78,6 +78,16 @@ func (s *Store) ContextAttachments(ctx context.Context, acct kernel.AccountID, c
 		WHERE account_id = $1 AND context_id = $2 ORDER BY module_id`, acct, context)
 }
 
+// ContextDeleted deletes every module attachment of acct's context.
+func (s *Store) ContextDeleted(ctx context.Context, acct kernel.AccountID, context kernel.ULID) error {
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, `DELETE FROM module_context_attachments
+		WHERE account_id = $1 AND context_id = $2`, acct, context); err != nil {
+		return fmt.Errorf("registry: detach deleted context %s from modules: %w", context,
+			sql.Unavailable(err))
+	}
+	return nil
+}
+
 // InSpaces lists acct's modules in spaces, by ID.
 func (s *Store) InSpaces(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]port.Module, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+columns+` FROM modules m

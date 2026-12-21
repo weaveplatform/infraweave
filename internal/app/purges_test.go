@@ -165,6 +165,17 @@ func TestAccPurges(t *testing.T) {
 				'main', 'TERRAFORM_FOSS')`,
 				[]any{kernel.NewULID(), kernel.NewULID()},
 			},
+			{
+				`INSERT INTO module_context_attachments (account_id, id, module_id, context_id, priority,
+				auto) SELECT $1, $2, id, $3, 0, false FROM modules WHERE account_id = $1`,
+				[]any{kernel.NewULID(), kernel.NewULID()},
+			},
+			{
+				`INSERT INTO module_config_elements (account_id, module_id, name, file_mount, value_sealed,
+				checksum, write_only) SELECT $1, id, 'TOKEN', false, '\x00', '', true FROM modules
+				WHERE account_id = $1`,
+				nil,
+			},
 		} {
 			if _, err := q.Exec(ctx, stmt.sql, append([]any{x.acct}, stmt.args...)...); err != nil {
 				t.Fatal(err)
@@ -202,7 +213,9 @@ func TestAccPurges(t *testing.T) {
 			+ (SELECT count(*) FROM state_locks WHERE account_id = $2)
 			+ (SELECT count(*) FROM state_broken_locks WHERE account_id = $2)
 			+ (SELECT count(*) FROM scheduled_jobs WHERE account_id = $2)
-			+ (SELECT count(*) FROM modules WHERE account_id = $2)`,
+			+ (SELECT count(*) FROM modules WHERE account_id = $2)
+			+ (SELECT count(*) FROM module_context_attachments WHERE account_id = $2)
+			+ (SELECT count(*) FROM module_config_elements WHERE account_id = $2)`,
 			x.org, x.acct)
 	}
 
@@ -213,8 +226,8 @@ func TestAccPurges(t *testing.T) {
 	if n := count(`SELECT count(*) FROM accounts WHERE id = $1`, gone.acct); n != 0 {
 		t.Errorf("the deleted organization's account is still there")
 	}
-	if n := held(gone); n != 24 {
-		t.Fatalf("before the purges: %d rows of the deleted organization, want 24", n)
+	if n := held(gone); n != 26 {
+		t.Fatalf("before the purges: %d rows of the deleted organization, want 26", n)
 	}
 
 	reg := queue.NewRegistry()
@@ -241,8 +254,8 @@ func TestAccPurges(t *testing.T) {
 		case <-tick.C:
 		}
 	}
-	if n := held(kept); n != 24 {
-		t.Errorf("another organization keeps %d rows, want 24", n)
+	if n := held(kept); n != 26 {
+		t.Errorf("another organization keeps %d rows, want 26", n)
 	}
 	if _, err := d.Registry.Modules().BySlug(ctx, gone.acct, "terraform-aws-vpc"); !errors.Is(err, registryapi.ErrNotFound) {
 		t.Errorf("a purged account's module reads %v, want registryapi.ErrNotFound", err)
@@ -254,8 +267,8 @@ func TestAccPurges(t *testing.T) {
 	if err := d.Features.Purge(ctx, kept.org, kept.acct, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := held(kept); n != 20 {
-		t.Errorf("after an account's own features purge, %d rows, want 20", n)
+	if n := held(kept); n != 22 {
+		t.Errorf("after an account's own features purge, %d rows, want 22", n)
 	}
 }
 

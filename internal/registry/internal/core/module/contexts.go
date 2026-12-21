@@ -71,6 +71,11 @@ func (c ContextAttachments) ModuleContexts(ctx context.Context, acct kernel.Acco
 	return c.s.store.ModuleContexts(ctx, acct, module) //nolint:wrapcheck // the store names the read
 }
 
+// ContextDeleted deletes every module attachment of acct's context.
+func (c ContextAttachments) ContextDeleted(ctx context.Context, acct kernel.AccountID, context kernel.ULID) error {
+	return c.s.store.ContextDeleted(ctx, acct, context) //nolint:wrapcheck // the store names the write
+}
+
 // Labelled lists acct's modules in spaces, with their labels, by ID.
 func (c ContextAttachments) Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]configapi.ModuleTarget, error) {
 	ms, err := c.s.store.InSpaces(ctx, acct, spaces)

@@ -57,6 +57,26 @@ func (s *Service) autoattachModules(ctx context.Context, c Context) error {
 	return nil
 }
 
+// moduleHandAttachments counts c's attachments to modules made by hand,
+// which hold c from an unforced delete; those an autoattach label made do
+// not.
+func (s *Service) moduleHandAttachments(ctx context.Context, c Context) (int, error) {
+	if s.modules == nil {
+		return 0, nil
+	}
+	all, err := s.modules.ContextAttachments(ctx, c.Account, c.ID)
+	if err != nil {
+		return 0, err //nolint:wrapcheck // the registry names the read
+	}
+	n := 0
+	for _, a := range all {
+		if !a.Auto {
+			n++
+		}
+	}
+	return n, nil
+}
+
 // autoAttachModule attaches c to module automatically.
 func (s *Service) autoAttachModule(ctx context.Context, c Context, module kernel.ULID) error {
 	return s.modules.AttachContext(ctx, configapi.ModuleContextAttachment{ //nolint:wrapcheck // the registry names the write

@@ -61,6 +61,9 @@ type ModuleAttachments interface {
 	ContextAttachments(ctx context.Context, acct kernel.AccountID, context kernel.ULID) ([]ModuleContextAttachment, error)
 	// ModuleContexts lists the context attachments of acct's module.
 	ModuleContexts(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]ModuleContextAttachment, error)
+	// ContextDeleted deletes every module attachment of acct's context, in
+	// the context delete's transaction.
+	ContextDeleted(ctx context.Context, acct kernel.AccountID, context kernel.ULID) error
 	// Labelled lists acct's modules in spaces, with their labels, by ID.
 	Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]ModuleTarget, error)
 
