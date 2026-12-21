@@ -12,7 +12,8 @@ import (
 
 // UpdateInput is a module's replacement: its source and its settings.
 // The ID, name and provider a module is created with never change.
-// Settings.Space empty keeps the module's space.
+// Settings.Space empty puts the module in the account's top space, as
+// every other setting an update leaves out takes its create default.
 type UpdateInput struct {
 	Namespace      string
 	Provider       string
@@ -28,17 +29,15 @@ type UpdateInput struct {
 // target space and decides the same there.
 func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, expect kernel.Expect, in UpdateInput) (port.Module, error) {
 	return s.write(ctx, p.AccountID, slug, expect, func(ctx context.Context, m *port.Module) error {
-		if in.Settings.Space != "" {
-			space, err := s.space(ctx, p, in.Settings.Space)
-			if err != nil {
+		space, err := s.space(ctx, p, in.Settings.Space)
+		if err != nil {
+			return err
+		}
+		if space != m.Space {
+			if err := s.requireUpdate(ctx, p, space); err != nil {
 				return err
 			}
-			if space != m.Space {
-				if err := s.requireUpdate(ctx, p, space); err != nil {
-					return err
-				}
-				m.Space = space
-			}
+			m.Space = space
 		}
 		m.Namespace, m.Provider, m.Repository = in.Namespace, in.Provider, in.Repository
 		m.RepositoryURL, m.VCSIntegration = in.RepositoryURL, in.VCSIntegration
