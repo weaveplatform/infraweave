@@ -256,11 +256,12 @@ func TestUnitDeclaredVCPUsMultipliesNodeCountsBySKUCores(t *testing.T) {
 	}
 }
 
-func TestUnitDeclaredVCPUsReadsNodePoolsFromTheClusterStageOutput(t *testing.T) {
-	output := `{"schema":1,"kind":"worker-cluster","provider":"azure","name":"c","owned":true,"inventory":[],
-		"node_pools":{"system":{"vm_size":"Standard_D2s_v5","node_count":2},"workers":{"vm_size":"Standard_D4s_v5","max_count":3}}}`
+func TestUnitDeclaredVCPUsReadsNodePoolsFromTheClusterInputs(t *testing.T) {
+	inputs := `{"cluster":{"mode":"create","name":"c","kubernetes_version":"1.35"},"caller":{"principal_type":"ServicePrincipal"},
+		"node_pools":{"system":{"vm_size":"Standard_D2s_v5","node_count":2},
+		"workers":{"name":"workers","vm_size":"Standard_D4s_v5","min_count":1,"max_count":3,"os_disk_size_gb":128}}}`
 	var cluster map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(output), &cluster); err != nil {
+	if err := json.Unmarshal([]byte(inputs), &cluster); err != nil {
 		t.Fatal(err)
 	}
 	sku := func(name, cores string) string {

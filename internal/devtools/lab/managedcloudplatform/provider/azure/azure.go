@@ -59,7 +59,7 @@ const SignInInterval = 30 * time.Minute
 // to another tenant or subscription than the identifiers.
 var ErrIdentity = errors.New("credentials resolve to a different tenant or subscription than the identifiers")
 
-// ErrMalformed is returned for an owner, size, resource ID or cluster output the
+// ErrMalformed is returned for an owner, size, resource ID or cluster inputs the
 // commands cannot be built from or read.
 var ErrMalformed = errors.New("azure input is malformed")
 
@@ -401,8 +401,8 @@ func (p *Provider) skuOf(ctx context.Context, ids provider.Identifiers, size str
 	return sku{}, fmt.Errorf("%w: the region lists no vCPU count for the size %s", provider.ErrUnavailable, size)
 }
 
-// nodePools are the node pools a cluster output declares: found is false
-// for one without node_pools.
+// nodePools are the node pools the inputs' cluster object declares: found
+// is false for one without node_pools.
 type nodePools struct {
 	System struct {
 		VMSize    string `json:"vm_size"`    //nolint:tagliatelle // the Terraform variable's key
@@ -423,7 +423,7 @@ func (p *Provider) nodePools(ids provider.Identifiers, cluster map[string]json.R
 		return nodePools{}, false, err
 	}
 	if err := json.Unmarshal(raw, &pools); err != nil {
-		return nodePools{}, false, fmt.Errorf("%w: the cluster output's node_pools: %w", ErrMalformed, err)
+		return nodePools{}, false, fmt.Errorf("%w: the cluster inputs' node_pools: %w", ErrMalformed, err)
 	}
 	if pools.System.NodeCount < 0 || pools.Workers.MaxCount < 0 {
 		return nodePools{}, false, fmt.Errorf("%w: node_pools holds a negative count", ErrMalformed)
@@ -432,8 +432,9 @@ func (p *Provider) nodePools(ids provider.Identifiers, cluster map[string]json.R
 }
 
 // DeclaredVCPUs is the system pool's node count times its size's vCPUs
-// plus the workers pool's largest count times its size's. A cluster
-// output without node_pools declares none.
+// plus the workers pool's largest count times its size's, as the
+// inputs' cluster object declares them. Cluster inputs without node_pools
+// declare none.
 func (p *Provider) DeclaredVCPUs(ctx context.Context, ids provider.Identifiers, cluster map[string]json.RawMessage) (int, bool, error) {
 	pools, found, err := p.nodePools(ids, cluster)
 	if !found || err != nil {
@@ -466,8 +467,8 @@ func (e *FamilyQuotaError) Error() string {
 // cluster inputs' node sizes belong to: AKS refuses a cluster whose
 // family quota is short even when the region's total cores quota has
 // headroom. It returns a *FamilyQuotaError for the first family short of
-// what the pools declare in it, at their largest counts; a cluster
-// output without node_pools declares nothing to check.
+// what the pools declare in it, at their largest counts; cluster inputs
+// without node_pools declare nothing to check.
 func (p *Provider) FamilyQuota(ctx context.Context, ids provider.Identifiers, cluster map[string]json.RawMessage) error {
 	pools, found, err := p.nodePools(ids, cluster)
 	if !found || err != nil {

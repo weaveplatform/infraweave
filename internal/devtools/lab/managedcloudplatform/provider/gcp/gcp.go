@@ -56,7 +56,7 @@ const (
 var ErrDifferentProject = errors.New("gcp credentials resolve to a different project than the explicit inputs")
 
 // ErrMalformed is returned for an owner, machine type, zone, resource ID
-// or cluster output the commands cannot be built from or read.
+// or cluster inputs the commands cannot be built from or read.
 var ErrMalformed = errors.New("gcp input is malformed")
 
 // Unlabelled are the inventory kinds Google Cloud cannot label: an owner search
@@ -93,9 +93,9 @@ var (
 	absentMarkers   = []string{"NOT_FOUND", "Not found"}
 	presentMarkers  = []string{"was not found", "NOT_FOUND", "Not found"}
 	errNoCPUQuota   = fmt.Errorf("%w: the region reports no single CPUS quota", provider.ErrUnavailable)
-	errNoNodeZone   = fmt.Errorf("%w: the cluster output's node_pool names no node location", ErrMalformed)
-	errNegativeSize = fmt.Errorf("%w: the cluster output's node_pool holds a negative node count", ErrMalformed)
-	errFewNodeZones = fmt.Errorf("%w: the cluster output's node_pool names fewer than %d distinct node locations", ErrMalformed, labNodeZones)
+	errNoNodeZone   = fmt.Errorf("%w: the cluster inputs' node_pool names no node location", ErrMalformed)
+	errNegativeSize = fmt.Errorf("%w: the cluster inputs' node_pool holds a negative node count", ErrMalformed)
+	errFewNodeZones = fmt.Errorf("%w: the cluster inputs' node_pool names fewer than %d distinct node locations", ErrMalformed, labNodeZones)
 )
 
 // labNodeZones is how many zones the lab's GKE node pool spans: its
@@ -284,8 +284,8 @@ func (p *Provider) guestCPUs(ctx context.Context, ids provider.Identifiers, mach
 }
 
 // DeclaredVCPUs is the node pool's machine type's vCPUs, read in its first
-// node location, times its maximum total node count. A cluster output
-// without node_pool declares none; one whose pool spans fewer than
+// node location, times its maximum total node count, as the inputs' cluster
+// object declares them. Cluster inputs without node_pool declare none; one whose pool spans fewer than
 // labNodeZones distinct zones is refused, so preflight stops a run whose
 // inputs would build it before anything is applied.
 func (p *Provider) DeclaredVCPUs(ctx context.Context, ids provider.Identifiers, cluster map[string]json.RawMessage) (int, bool, error) {
@@ -302,7 +302,7 @@ func (p *Provider) DeclaredVCPUs(ctx context.Context, ids provider.Identifiers, 
 		TotalMaxNodes int      `json:"total_max_nodes"` //nolint:tagliatelle // the Terraform variable's key
 	}
 	if err := json.Unmarshal(raw, &pool); err != nil {
-		return 0, false, fmt.Errorf("%w: the cluster output's node_pool: %w", ErrMalformed, err)
+		return 0, false, fmt.Errorf("%w: the cluster inputs' node_pool: %w", ErrMalformed, err)
 	}
 	if pool.TotalMaxNodes < 0 {
 		return 0, false, errNegativeSize
