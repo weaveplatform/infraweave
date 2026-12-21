@@ -666,6 +666,26 @@ func (UnimplementedStrict) GitlabWebhooksEndpoint(context.Context, GitlabWebhook
 	return nil, &problem.NotImplementedError{OperationID: "gitlabWebhooksEndpoint", Route: "GET /gitlab-webhooks-endpoint"}
 }
 
+func (UnimplementedStrict) GpgKeys(context.Context, GpgKeysRequestObject) (GpgKeysResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "gpgKeys", Route: "GET /gpg-keys"}
+}
+
+func (UnimplementedStrict) GpgKeyCreate(context.Context, GpgKeyCreateRequestObject) (GpgKeyCreateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "gpgKeyCreate", Route: "POST /gpg-keys"}
+}
+
+func (UnimplementedStrict) GpgKeyPatch(context.Context, GpgKeyPatchRequestObject) (GpgKeyPatchResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "gpgKeyPatch", Route: "PATCH /gpg-keys/{gpgKeyId}"}
+}
+
+func (UnimplementedStrict) GpgKeyUpdate(context.Context, GpgKeyUpdateRequestObject) (GpgKeyUpdateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "gpgKeyUpdate", Route: "PUT /gpg-keys/{gpgKeyId}"}
+}
+
+func (UnimplementedStrict) GpgKeyRevoke(context.Context, GpgKeyRevokeRequestObject) (GpgKeyRevokeResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "gpgKeyRevoke", Route: "POST /gpg-keys/{gpgKeyId}/revoke"}
+}
+
 func (UnimplementedStrict) HasSSO(context.Context, HasSSORequestObject) (HasSSOResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "hasSSO", Route: "GET /has-sso"}
 }

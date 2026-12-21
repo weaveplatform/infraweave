@@ -13,6 +13,7 @@ import (
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
@@ -58,6 +59,7 @@ type Deps struct {
 // Domain is the registry domain, constructed once per process.
 type Domain struct {
 	svc   *module.Service
+	keys  *gpg.Service
 	store *pg.Store
 	api   http.Server
 }
@@ -69,11 +71,12 @@ func New(d Deps) *Domain {
 		Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz, Pools: d.Pools,
 		PoolMetadata: d.PoolMetadata, StackIDs: d.StackIDs, Changes: changes(d),
 	})
+	keys := gpg.New(store, d.DB, nil)
 	return &Domain{
-		svc: svc, store: store,
+		svc: svc, keys: keys, store: store,
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
-		}, host(d.PublicURL)),
+		}, host(d.PublicURL)).WithKeys(keys),
 	}
 }
 
@@ -107,14 +110,17 @@ func (d *Domain) SpaceOf() accessapi.SpaceOf { return d.svc.SpaceOf }
 // internal/app counts for orphans.
 func Held() []integrity.Held { return pg.Held() }
 
-// PurgeBatch is how many modules one statement of Purge deletes, so no
-// transaction holds an account's every module at once.
+// PurgeBatch is how many modules or GPG keys one statement of Purge
+// deletes, so no transaction holds an account's every row at once.
 const PurgeBatch = 500
 
-// Purge deletes the deleted account acct's modules. internal/app runs it
-// for each accessapi.Deleted.
+// Purge deletes the deleted account acct's modules and GPG keys.
+// internal/app runs it for each accessapi.Deleted.
 func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
-	return d.svc.Purge(ctx, acct, PurgeBatch) //nolint:wrapcheck // the store names the purge
+	if err := d.svc.Purge(ctx, acct, PurgeBatch); err != nil {
+		return err //nolint:wrapcheck // the store names the purge
+	}
+	return d.keys.Purge(ctx, acct, PurgeBatch) //nolint:wrapcheck // as above
 }
 
 // SpaceGuard is the domain's say in the access domain's space deletes and

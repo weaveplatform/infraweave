@@ -97,8 +97,12 @@ command already authorized a secret are outside that removal guarantee.
   Terraform and OpenTofu releases against the vendors' keys, which its
   binary carries ([0008](0008-run-execution-and-worker-protocol.md#runner-images)),
   so it reads those keys inside `fips140.WithoutEnforcement`. It checks
-  each release's signature outside it, with RSA and SHA-2. This is the one
-  place infraweave lifts enforcement.
+  each release's signature outside it, with RSA and SHA-2. infraweave
+  lifts enforcement in two places, the launcher's read of the vendors'
+  keys and the registry's read of an account's registered public key
+  ([0014](0014-module-and-provider-registry.md#gpg-keys)); in both the
+  SHA-1 only names the key, and each signature is checked with
+  enforcement on.
 - **CI.** A blocking job runs the test suite with the binary built with
   `GOFIPS140=certified` and run with `GODEBUG=fips140=only`
   ([0016](0016-testing-and-acceptance.md#ci)), so a dependency that reaches
@@ -486,8 +490,9 @@ nothing about them is secret:
 - **MD5 is unavailable under `fips140=only`.** A client feature that depends
   on it, such as Terraform's `Content-MD5`, is accepted without a check in
   that mode ([0010](0010-state-backend.md)).
-- **Reading an OpenPGP key lifts enforcement.** Only the vendors' compiled-in
-  keys are read that way; a signature is still verified under it.
+- **Reading an OpenPGP key lifts enforcement.** The vendors' compiled-in
+  keys and an account's registered public keys are read that way; a
+  signature is still verified under it.
 
 ## Verification
 

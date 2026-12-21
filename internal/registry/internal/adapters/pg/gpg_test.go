@@ -1,0 +1,175 @@
+package pg_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
+)
+
+// keyOf is a key of acct with the long key ID keyID and the name name.
+func keyOf(acct kernel.AccountID, keyID, name string) port.GPGKey {
+	now := time.Now()
+	return port.GPGKey{
+		Account: acct, ID: kernel.NewULID(), KeyID: keyID, Name: name, Armor: "armour of " + keyID,
+		Version: 1, CreatedBy: "admin", CreatedAt: now, UpdatedAt: now,
+	}
+}
+
+// concurrently runs n creates at once and answers their errors.
+func concurrently(n int, create func(i int) error) []error {
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range n {
+		wg.Go(func() {
+			<-start
+			errs[i] = create(i)
+		})
+	}
+	close(start)
+	wg.Wait()
+	return errs
+}
+
+// tally counts the nil errors of errs and those that are want.
+func tally(errs []error, want error) (ok, refused int, other []error) {
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case errors.Is(err, want):
+			refused++
+		default:
+			other = append(other, err)
+		}
+	}
+	return ok, refused, other
+}
+
+func keyStore(t *testing.T) (*pg.Store, *pgxpool.Pool) {
+	t.Helper()
+	db, err := pgxpool.New(t.Context(), sqltest.DSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	return pg.New(db, keys{}), db
+}
+
+func listed(t *testing.T, s *pg.Store, acct kernel.AccountID) []string {
+	t.Helper()
+	ks, err := s.Keys(t.Context(), acct, port.KeyPosition{}, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, 0, len(ks))
+	for _, k := range ks {
+		ids = append(ids, k.KeyID)
+	}
+	return ids
+}
+
+// TestAccGPGKeyStore keeps one key ID and one name once per account under
+// concurrent writers, lists an account's keys alone and purges them with
+// the account.
+func TestAccGPGKeyStore(t *testing.T) {
+	s, _ := keyStore(t)
+	ctx := t.Context()
+	one, two := kernel.NewAccountID(), kernel.NewAccountID()
+
+	t.Run("one key ID", func(t *testing.T) {
+		errs := concurrently(10, func(i int) error {
+			return s.CreateKey(context.WithoutCancel(ctx), keyOf(one, "B50361E549F7E95C", fmt.Sprintf("name-%d", i)))
+		})
+		if ok, refused, other := tally(errs, port.ErrKeyInUse); ok != 1 || refused != 9 || other != nil {
+			t.Errorf("%d stored, %d ErrKeyInUse, others %v; want 1 and 9", ok, refused, other)
+		}
+	})
+	t.Run("one name", func(t *testing.T) {
+		errs := concurrently(10, func(i int) error {
+			return s.CreateKey(context.WithoutCancel(ctx), keyOf(one, fmt.Sprintf("%016X", i), "release"))
+		})
+		if ok, refused, other := tally(errs, port.ErrNameInUse); ok != 1 || refused != 9 || other != nil {
+			t.Errorf("%d stored, %d ErrNameInUse, others %v; want 1 and 9", ok, refused, other)
+		}
+	})
+	if err := s.CreateKey(ctx, keyOf(two, "541EC2D1D961DF30", "release")); err != nil {
+		t.Fatalf("another account's key: %v", err)
+	}
+	if got := listed(t, s, one); len(got) != 2 || got[0] == "541EC2D1D961DF30" || got[1] == "541EC2D1D961DF30" {
+		t.Errorf("account one lists %q, want its own two keys", got)
+	}
+
+	for {
+		done, err := s.PurgeKeys(ctx, one, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if done {
+			break
+		}
+	}
+	if got := listed(t, s, one); len(got) != 0 {
+		t.Errorf("the purged account lists %q", got)
+	}
+	if got := listed(t, s, two); len(got) != 1 || got[0] != "541EC2D1D961DF30" {
+		t.Errorf("another account lists %q after the purge, want its key", got)
+	}
+	t.Run("resolve", resolves)
+}
+
+// resolves finds a signing key by its ID in either case
+// or by a signing subkey's ID, revoked or not, in its own account alone.
+// The IDs are GnuPG's listing of the fixtures in core/gpg/testdata:
+// subkey-signs.asc's pub line, its signing and its encryption sub lines.
+func resolves(t *testing.T) {
+	s, _ := keyStore(t)
+	ctx := t.Context()
+	one, two := kernel.NewAccountID(), kernel.NewAccountID()
+	signing := keyOf(one, "B50361E549F7E95C", "release")
+	signing.SigningSubkeyIDs = []string{"DA6C33A10C7B8D0F"}
+	if err := s.CreateKey(ctx, signing); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateKey(ctx, keyOf(two, "541EC2D1D961DF30", "release")); err != nil {
+		t.Fatal(err)
+	}
+	finds := func(t *testing.T, revoked bool) {
+		t.Helper()
+		for _, id := range []string{"b50361e549f7e95c", "B50361E549F7E95C", "da6c33a10c7b8d0f", "DA6C33A10C7B8D0F"} {
+			k, err := s.Resolve(ctx, one, id)
+			if err != nil || k.KeyID != "B50361E549F7E95C" {
+				t.Errorf("Resolve(%s) = %q, %v; want B50361E549F7E95C", id, k.KeyID, err)
+			}
+			if (k.RevokedAt != nil) != revoked || (k.RevokedBy != nil) != revoked {
+				t.Errorf("Resolve(%s) revoked at %v by %v, want revoked %v", id, k.RevokedAt, k.RevokedBy, revoked)
+			}
+		}
+		for _, id := range []string{"4C25549368C89CE2", "541EC2D1D961DF30"} {
+			if _, err := s.Resolve(ctx, one, id); !errors.Is(err, port.ErrNotFound) {
+				t.Errorf("Resolve(%s) = %v, want port.ErrNotFound", id, err)
+			}
+		}
+	}
+	finds(t, false)
+	k, err := s.Key(ctx, one, "B50361E549F7E95C", port.NoLock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at, by := time.Now(), "admin"
+	k.RevokedAt, k.RevokedBy, k.Version = &at, &by, k.Version+1
+	if err := s.WriteKey(ctx, k, k.Version-1); err != nil {
+		t.Fatal(err)
+	}
+	finds(t, true)
+}

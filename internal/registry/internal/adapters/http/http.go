@@ -11,6 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -23,6 +24,7 @@ import (
 // resolves.
 type Server struct {
 	svc      *module.Service
+	keys     *gpg.Service
 	authz    accessapi.Authorizer
 	spaces   accessapi.Spaces
 	accounts accessapi.Accounts

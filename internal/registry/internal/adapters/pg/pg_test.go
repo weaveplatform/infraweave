@@ -112,6 +112,16 @@ func TestUnitStoreUnavailable(t *testing.T) {
 		"DeleteElement": func(ctx context.Context) error { return result(s.DeleteElement(ctx, acct, id, "A")) },
 		"Element":       func(ctx context.Context) error { return found(s.Element(ctx, acct, id, "A")) },
 		"Elements":      func(ctx context.Context) error { return result(s.Elements(ctx, acct, id)) },
+		"CreateKey": func(ctx context.Context) error {
+			return s.CreateKey(ctx, port.GPGKey{Account: acct, ID: id, KeyID: "B50361E549F7E95C"})
+		},
+		"Key": func(ctx context.Context) error { return result(s.Key(ctx, acct, "B50361E549F7E95C", port.Update)) },
+		"Resolve": func(ctx context.Context) error {
+			return result(s.Resolve(ctx, acct, "B50361E549F7E95C"))
+		},
+		"WriteKey":  func(ctx context.Context) error { return s.WriteKey(ctx, port.GPGKey{Account: acct, ID: id}, 1) },
+		"Keys":      func(ctx context.Context) error { return result(s.Keys(ctx, acct, port.KeyPosition{}, 10)) },
+		"PurgeKeys": func(ctx context.Context) error { return result(s.PurgeKeys(ctx, acct, 10)) },
 	} {
 		if err := call(t.Context()); !errors.Is(err, kernel.ErrUnavailable) {
 			t.Errorf("%s = %v, want kernel.ErrUnavailable", name, err)

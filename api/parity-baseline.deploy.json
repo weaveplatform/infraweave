@@ -96,12 +96,6 @@
       "genericFormsList",
       "isGenericFormCompleted"
     ],
-    "GPG Keys": [
-      "gpgKeyCreate",
-      "gpgKeyRevoke",
-      "gpgKeyUpdate",
-      "gpgKeys"
-    ],
     "Infrastructure": [
       "installationId"
     ],
