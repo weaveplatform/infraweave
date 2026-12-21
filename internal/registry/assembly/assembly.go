@@ -131,6 +131,13 @@ func (d *Domain) ContextAttachments() configapi.ModuleAttachments {
 	return d.svc.ContextAttachments()
 }
 
+// GuardModules binds the configuration domain's and the policies domain's
+// say in a module's move, which internal/app hands the registry after it
+// is constructed.
+func (d *Domain) GuardModules(contexts configapi.ModuleGuard, policies policyapi.ModuleGuard) {
+	d.svc.Guard(contexts, policies)
+}
+
 // PolicyAttachments keeps the policies the policies domain attaches to a
 // module, the back edge internal/app binds in that domain.
 func (d *Domain) PolicyAttachments() policyapi.ModuleAttachments {

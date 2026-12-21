@@ -714,7 +714,7 @@ func (s *Service) attachment(ctx context.Context, acct kernel.AccountID, id stri
 	case merr != nil:
 		return Attachment{}, merr //nolint:wrapcheck // the registry names the read
 	case !ok:
-		return Attachment{}, err
+		return Attachment{}, err //nolint:wrapcheck // the store names the read
 	}
 	return moduleAttachment(m), nil
 }

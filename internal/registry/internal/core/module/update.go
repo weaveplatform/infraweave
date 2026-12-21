@@ -37,6 +37,9 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, e
 			if err := s.requireUpdate(ctx, p, space); err != nil {
 				return err
 			}
+			if err := s.moving(ctx, *m, space); err != nil {
+				return err
+			}
 			m.Space = space
 		}
 		m.Namespace, m.Provider, m.Repository = in.Namespace, in.Provider, in.Repository

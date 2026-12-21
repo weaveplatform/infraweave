@@ -155,6 +155,10 @@ func (d *Domain) StackGuard() stacksapi.StackGuard { return d.svc.StackGuard() }
 // registry.
 func (d *Domain) ModuleChanges() configapi.ModuleChanges { return d.svc }
 
+// ModuleGuard is the domain's say in a module's move, which internal/app
+// hands the registry.
+func (d *Domain) ModuleGuard() configapi.ModuleGuard { return d.svc.ModuleGuard() }
+
 // ModuleConfiguration reads the contexts a module's view shows, which
 // internal/app hands the registry.
 func (d *Domain) ModuleConfiguration() configapi.ModuleConfiguration { return d.svc.ModuleView() }

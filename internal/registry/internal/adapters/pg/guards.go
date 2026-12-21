@@ -82,3 +82,27 @@ func (s *Store) Purge(ctx context.Context, acct kernel.AccountID, batch int) (bo
 	}
 	return tag.RowsAffected() == 0, nil
 }
+
+// HandAttached lists acct's module context attachments made by hand, or
+// its module policy attachments when policies is set, by module.
+func (s *Store) HandAttached(ctx context.Context, acct kernel.AccountID, policies bool) ([]port.Pair, error) {
+	q := `SELECT module_id, context_id FROM module_context_attachments
+		WHERE account_id = $1 AND NOT auto ORDER BY module_id, context_id`
+	if policies {
+		q = `SELECT module_id, policy_id FROM module_policy_attachments
+		WHERE account_id = $1 AND NOT auto ORDER BY module_id, policy_id`
+	}
+	rows, err := tx.Q(ctx, s.db).Query(ctx, q, acct)
+	if err != nil {
+		return nil, fmt.Errorf("registry: read hand attachments: %w", sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (port.Pair, error) {
+		var p port.Pair
+		err := row.Scan(&p.Module, &p.Entity)
+		return p, err //nolint:wrapcheck // the collection names the read
+	})
+	if err != nil {
+		return nil, fmt.Errorf("registry: read hand attachments: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}

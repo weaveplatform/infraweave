@@ -59,6 +59,7 @@ type Service struct {
 	metadata workersapi.PoolMetadataReader
 	stackIDs stacksapi.StackIDs
 	changes  []Changes
+	guards   []Guard // nil until Guard
 	now      func() time.Time
 }
 

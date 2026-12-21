@@ -62,14 +62,29 @@ func (g SpaceGuard) SpaceInUse(ctx context.Context, acct kernel.AccountID, space
 	return g.s.store.InSpace(ctx, acct, space) //nolint:wrapcheck // the store names the read
 }
 
-// LostOnMove lists each attachment m would cut off. A move changes the
-// ancestors of the spaces it moves alone, so only a stack in one of them
-// can lose a context, and only one in an ancestor it reaches today.
+// LostOnMove lists each attachment m would cut off, of a stack or of a
+// module made by hand. A move changes the ancestors of the spaces it
+// moves alone, so only a stack or a module in one of them can lose a
+// context, and only one in an ancestor it reaches today.
 func (g SpaceGuard) LostOnMove(ctx context.Context, m accessapi.SpaceMove) ([]accessapi.LostReach, error) {
 	s := g.s
+	nodes, err := s.spaces.Tree(ctx, m.Account)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the access domain names the read
+	}
+	before := index(nodes)
+	after := maps.Clone(before)
+	if n, ok := after[m.Space]; ok && len(m.To) > 0 {
+		n.Parent = m.To[0]
+		after[m.Space] = n
+	}
+	lost, err := s.modulesLostOnMove(ctx, m, before, after)
+	if err != nil {
+		return nil, err
+	}
 	ids, err := s.store.AttachedStacks(ctx, m.Account)
 	if err != nil || len(ids) == 0 {
-		return nil, err //nolint:wrapcheck // the store names the read
+		return sortLost(lost), err //nolint:wrapcheck // the store names the read
 	}
 	stacks, err := s.stacks.ByIDs(ctx, m.Account, ids)
 	if err != nil {
@@ -83,23 +98,12 @@ func (g SpaceGuard) LostOnMove(ctx context.Context, m accessapi.SpaceMove) ([]ac
 		}
 	}
 	if len(inside) == 0 {
-		return nil, nil
-	}
-	nodes, err := s.spaces.Tree(ctx, m.Account)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the access domain names the read
-	}
-	before := index(nodes)
-	after := maps.Clone(before)
-	if n, ok := after[m.Space]; ok && len(m.To) > 0 {
-		n.Parent = m.To[0]
-		after[m.Space] = n
+		return sortLost(lost), nil
 	}
 	attached, err := s.store.Attachments(ctx, m.Account, inside, true)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read
 	}
-	var lost []accessapi.LostReach
 	err = s.lost(ctx, m.Account, attached, func(stack kernel.ULID, space kernel.ULID) bool {
 		st := stacks[stack]
 		return slices.Contains(Reach(before, st.Space), space) &&
@@ -110,10 +114,15 @@ func (g SpaceGuard) LostOnMove(ctx context.Context, m accessapi.SpaceMove) ([]ac
 			accessapi.LostReach{Stack: stacks[stack].Slug, Entity: "context " + c.Slug},
 		)
 	})
+	return sortLost(lost), err
+}
+
+// sortLost sorts lost by stack or module, then by entity.
+func sortLost(lost []accessapi.LostReach) []accessapi.LostReach {
 	slices.SortFunc(lost, func(a, b accessapi.LostReach) int {
 		return cmp.Or(strings.Compare(a.Stack, b.Stack), strings.Compare(a.Entity, b.Entity))
 	})
-	return lost, err
+	return lost
 }
 
 // lost calls each with every attached context whose space cut, given the
@@ -191,16 +200,9 @@ func (s *Service) contextMove(ctx context.Context, c Context, space kernel.ULID)
 		return err //nolint:wrapcheck // the store names the read
 	}
 	as := manual(attached[c.ID])
-	if len(as) == 0 {
-		return nil
-	}
 	ids := make([]kernel.ULID, 0, len(as))
 	for _, a := range as {
 		ids = append(ids, a.Stack)
-	}
-	stacks, err := s.stacks.ByIDs(ctx, c.Account, ids)
-	if err != nil {
-		return err //nolint:wrapcheck // the stacks domain names the read
 	}
 	nodes, err := s.spaces.Tree(ctx, c.Account)
 	if err != nil {
@@ -208,10 +210,23 @@ func (s *Service) contextMove(ctx context.Context, c Context, space kernel.ULID)
 	}
 	t := index(nodes)
 	var lost []string
-	for _, st := range stacks {
-		if !slices.Contains(Reach(t, st.Space), space) {
-			lost = append(lost, st.Slug)
+	if len(ids) > 0 {
+		stacks, err := s.stacks.ByIDs(ctx, c.Account, ids)
+		if err != nil {
+			return err //nolint:wrapcheck // the stacks domain names the read
 		}
+		for _, st := range stacks {
+			if !slices.Contains(Reach(t, st.Space), space) {
+				lost = append(lost, "stack "+st.Slug)
+			}
+		}
+	}
+	modules, err := s.modulesLosing(ctx, c, space, t)
+	if err != nil {
+		return err
+	}
+	for _, m := range modules {
+		lost = append(lost, "module "+m)
 	}
 	if len(lost) == 0 {
 		return nil
@@ -222,11 +237,11 @@ func (s *Service) contextMove(ctx context.Context, c Context, space kernel.ULID)
 	for _, l := range lost {
 		reasons = append(
 			reasons,
-			fmt.Sprintf("stack %s would no longer reach context %s", l, c.Slug),
+			fmt.Sprintf("%s would no longer reach context %s", l, c.Slug),
 		)
 		inv.Errors = append(inv.Errors, kernel.FieldError{
 			Pointer: "/input/space", Reason: kernel.ReasonRule,
-			Message: fmt.Sprintf("Stack %s would no longer reach context %s.", l, c.Slug),
+			Message: fmt.Sprintf("%s would no longer reach context %s.", strings.ToUpper(l[:1])+l[1:], c.Slug),
 		})
 	}
 	inv.Detail = "The move is refused: " + strings.Join(reasons, "; ") + "."

@@ -5,7 +5,10 @@
 // stack's ordered environment and hooks for a run as Resolved, with each
 // Element's opened value a Secret; and Surface, the name of the
 // expression surface its values' templates are checked and rendered
-// against, with EnvVariable and StackVariable, the surface's variables.
+// against, with EnvVariable and StackVariable, the surface's variables;
+// and the ports through which the registry keeps the contexts and
+// configuration elements attached to a module, hears of a module's
+// change, reads what its view shows and asks before a module moves.
 //
 // # Input and output
 //

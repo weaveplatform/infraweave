@@ -63,6 +63,25 @@ type ModuleAttachments interface {
 	PolicyDeleted(ctx context.Context, acct kernel.AccountID, policy kernel.ULID) error
 	// Labelled lists acct's modules in spaces, with their labels, by ID.
 	Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]Module, error)
+	// HandAttached lists every policy attachment of acct's modules made by
+	// hand, which a move of a space must not cut off.
+	HandAttached(ctx context.Context, acct kernel.AccountID) ([]ModuleHandAttachment, error)
+}
+
+// ModuleHandAttachment is a module and the policy, Entity, attached to it
+// by hand.
+type ModuleHandAttachment struct {
+	Module Module
+	Entity kernel.ULID
+}
+
+// ModuleGuard is the policies domain's say in a module's move, which the
+// policies domain implements and the registry asks before it changes a
+// module's space.
+type ModuleGuard interface {
+	// LostOnMove names each policy attached to acct's module by hand that
+	// the space to would not reach, as "policy <name>", by name.
+	LostOnMove(ctx context.Context, acct kernel.AccountID, module, to kernel.ULID) ([]string, error)
 }
 
 // ModuleChanges hears of a module's change of labels or space, and of its

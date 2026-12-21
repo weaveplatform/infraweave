@@ -110,8 +110,12 @@ func (s *Store) Create(ctx context.Context, m port.Module) error {
 // BySlug reads acct's module slug.
 func (s *Store) BySlug(ctx context.Context, acct kernel.AccountID, slug string, lock port.Lock) (port.Module, error) {
 	q := `SELECT ` + columns + ` FROM modules m WHERE m.account_id = $1 AND m.slug = $2`
-	if lock == port.Update {
+	switch lock {
+	case port.Update:
 		q += ` FOR UPDATE`
+	case port.Share:
+		q += ` FOR SHARE`
+	case port.NoLock:
 	}
 	m, err := scan(tx.Q(ctx, s.db).QueryRow(ctx, q, acct, slug))
 	switch {

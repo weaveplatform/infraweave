@@ -30,6 +30,9 @@ const (
 	NoLock Lock = iota
 	// Update locks the row FOR UPDATE, for a write of the module.
 	Update
+	// Share locks the row FOR SHARE, so no move or delete of the module
+	// passes an attachment being made to it.
+	Share
 )
 
 // Module is a module as the store keeps it. Slug is its immutable ID,
@@ -86,6 +89,12 @@ type PoolName struct {
 	Name string
 }
 
+// Pair is a module and the context or policy, Entity, attached to it.
+type Pair struct {
+	Module kernel.ULID
+	Entity kernel.ULID
+}
+
 // Store is what the module service needs of the registry's storage.
 // Every method joins the transaction its context carries.
 type Store interface {
@@ -120,6 +129,9 @@ type Store interface {
 	ByID(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (Module, error)
 	// ContextDeleted deletes every module attachment of acct's context.
 	ContextDeleted(ctx context.Context, acct kernel.AccountID, context kernel.ULID) error
+	// HandAttached lists acct's module context attachments made by hand,
+	// or its module policy attachments when policies is set, by module.
+	HandAttached(ctx context.Context, acct kernel.AccountID, policies bool) ([]Pair, error)
 	// InSpaces lists acct's modules in spaces, by ID.
 	InSpaces(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]Module, error)
 

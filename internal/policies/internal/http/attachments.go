@@ -32,7 +32,10 @@ func (s Server) AutoattachmentForLabels(ctx context.Context, req api.Autoattachm
 	out := api.AutoattachmentTargets{Count: int32(res.Count), Sample: []api.AutoattachmentTarget{}}
 	for _, target := range res.Sample {
 		space := slugs[target.Space]
-		out.Sample = append(out.Sample, api.AutoattachmentTarget{Id: target.Slug, Name: target.Name, Labels: target.Labels, Space: space, SpaceDetails: api.SpaceRef{Id: space}, IsModule: target.Module})
+		out.Sample = append(
+			out.Sample,
+			api.AutoattachmentTarget{Id: target.Slug, Name: target.Name, Labels: target.Labels, Space: space, SpaceDetails: api.SpaceRef{Id: space}, IsModule: target.Module},
+		)
 	}
 	return api.AutoattachmentForLabels200JSONResponse{Body: out}, nil
 }
@@ -228,7 +231,14 @@ func (s Server) attachmentView(ctx context.Context, p kernel.Principal, a core.A
 }
 
 func attachmentView(a core.Attachment, st stacksapi.Stack, names map[kernel.ULID]string) api.PolicyStackAttachment {
-	return api.PolicyStackAttachment{Id: a.ID.String(), StackId: st.Slug, StackName: st.Name, StackSpaceDetails: api.SpaceRef{Id: names[st.Space]}, IsAutoattached: a.Autoattached, IsModule: !a.Module.IsZero()}
+	return api.PolicyStackAttachment{
+		Id:                a.ID.String(),
+		StackId:           st.Slug,
+		StackName:         st.Name,
+		StackSpaceDetails: api.SpaceRef{Id: names[st.Space]},
+		IsAutoattached:    a.Autoattached,
+		IsModule:          !a.Module.IsZero(),
+	}
 }
 
 func (s Server) views(ctx context.Context, p kernel.Principal, rows ...core.Policy) ([]api.Policy, error) {

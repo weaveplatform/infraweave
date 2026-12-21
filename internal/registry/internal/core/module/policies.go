@@ -27,9 +27,10 @@ func policyTarget(m port.Module) policyapi.Module {
 	}
 }
 
-// Target reads acct's module slug.
+// Target reads acct's module slug, holding it for the caller's
+// transaction so no move or delete passes an attachment being made.
 func (p PolicyAttachments) Target(ctx context.Context, acct kernel.AccountID, slug string) (policyapi.Module, error) {
-	m, err := p.s.store.BySlug(ctx, acct, slug, port.NoLock)
+	m, err := p.s.store.BySlug(ctx, acct, slug, port.Share)
 	if errors.Is(err, port.ErrNotFound) {
 		return policyapi.Module{}, policyapi.ErrNoModule
 	}

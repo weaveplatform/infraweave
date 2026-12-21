@@ -408,8 +408,12 @@ func lostOnMove(ctx context.Context, guards []accessapi.SpaceGuard, cur Space, m
 			return fmt.Errorf("check moving space %s: %w", cur.Slug, err)
 		}
 		for _, l := range lost {
+			kind := "stack"
+			if l.Module {
+				kind = "module"
+			}
 			r.Reasons = append(r.Reasons,
-				fmt.Sprintf("stack %s would no longer reach %s", l.Stack, l.Entity))
+				fmt.Sprintf("%s %s would no longer reach %s", kind, l.Stack, l.Entity))
 		}
 	}
 	if len(r.Reasons) > 0 {

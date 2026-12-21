@@ -313,3 +313,52 @@ Feature: Module attachments
     When token "h" sends "DELETE /api/v1/policies/{net}?force=true" through B
     Then it answers 200
     And the module "terraform-aws-vpc" read through B with token "h" eventually attaches the policies ""
+
+  @op:moduleUpdateV2 @op:contextUpdateV2 @op:spaceUpdate @op:policyUpdatev2 @case:failure @case:success
+  Scenario: A module and its attached context and policy stay in each other's reach
+    Given token "h" sends "POST /api/v1/spaces" with '{"name":"Child","description":"","inheritEntities":true,"parentSpace":"{team}"}' through A
+    And the answer's id is the space "child"
+    And token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","space":"{child}","labels":["net"]}' through B
+    And it answers 200
+    And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/contexts/shared" with '{"priority":0}' through A
+    And it answers 200
+    And the answer's id names "contextatt"
+    And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{plan}" through B
+    And it answers 200
+    And the answer's id names "policyatt"
+    And token "h" sends "POST /api/v1/contexts" with '{"name":"Net","space":"{team}","labels":["autoattach:net"]}' through A
+    And it answers 201
+    And the module "terraform-aws-vpc" read through B with token "h" eventually attaches the contexts "shared, auto:net"
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","space":"legacy","labels":["net"]}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "context shared"
+    And the problem's detail names "policy Plan guard"
+    And the problem's detail names "module terraform-aws-vpc"
+    When token "h" sends "PUT /api/v1/spaces/{child}" with '{"name":"Child","description":"","inheritEntities":true,"parentSpace":"legacy"}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "policy Plan guard"
+    And the problem's detail names "module terraform-aws-vpc"
+    When token "h" sends "PUT /api/v1/contexts/shared" with '{"input":{"name":"Shared","space":"legacy"}}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "context shared"
+    And the problem's detail names "module terraform-aws-vpc"
+    When token "h" sends "PUT /api/v1/policies/{plan}" with '{"name":"Plan guard","body":"package infraweave\n","space":"legacy"}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "Plan guard"
+    And the problem's detail names "module terraform-aws-vpc"
+    When token "h" sends "DELETE /api/v1/policy-attachments/{policyatt}" through B
+    Then it answers 200
+    When token "h" sends "PUT /api/v1/spaces/{child}" with '{"name":"Child","description":"","inheritEntities":true,"parentSpace":"legacy"}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "context shared"
+    And the problem's detail names "module terraform-aws-vpc"
+    When token "h" sends "DELETE /api/v1/context-attachments/{contextatt}" through A
+    Then it answers 200
+    When token "h" sends "PUT /api/v1/contexts/shared" with '{"input":{"name":"Shared","space":"legacy"}}' through A
+    Then it answers 200
+    When token "h" sends "PUT /api/v1/policies/{plan}" with '{"name":"Plan guard","body":"package infraweave\n","space":"legacy"}' through B
+    Then it answers 200
+    When token "h" sends "PUT /api/v1/spaces/{child}" with '{"name":"Child","description":"","inheritEntities":true,"parentSpace":"legacy"}' through A
+    Then it answers 200
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","space":"legacy","labels":["net"]}' through B
+    Then it answers 200

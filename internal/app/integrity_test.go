@@ -150,7 +150,8 @@ func TestAccOrphans(t *testing.T) {
 		return out
 	}
 	state := entities(run())
-	want := []string{
+	want := make([]string, 0, 9)
+	want = append(want,
 		"space stacks(account_id, space_id) 1",
 		"stack state_workspaces(account_id, stack_id) 1",
 		"stack state_locks(account_id, stack_id) 1",
@@ -158,7 +159,7 @@ func TestAccOrphans(t *testing.T) {
 		"run state_locks(account_id, run_id) 1",
 		"run state_broken_locks(account_id, run_id) 1",
 		"space modules(account_id, space_id) 1",
-	}
+	)
 	if strings.Join(state, "\n") != strings.Join(want, "\n") {
 		t.Errorf("with a workspace, lock and broken lock of no stack or run:\n%s\nwant:\n%s",
 			strings.Join(state, "\n"), strings.Join(want, "\n"))

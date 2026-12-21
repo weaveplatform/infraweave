@@ -27,9 +27,10 @@ func target(m port.Module) configapi.ModuleTarget {
 	}
 }
 
-// Target reads acct's module slug.
+// Target reads acct's module slug, holding it for the caller's
+// transaction so no move or delete passes an attachment being made.
 func (c ContextAttachments) Target(ctx context.Context, acct kernel.AccountID, slug string) (configapi.ModuleTarget, error) {
-	m, err := c.s.store.BySlug(ctx, acct, slug, port.NoLock)
+	m, err := c.s.store.BySlug(ctx, acct, slug, port.Share)
 	if errors.Is(err, port.ErrNotFound) {
 		return configapi.ModuleTarget{}, configapi.ErrNoModule
 	}

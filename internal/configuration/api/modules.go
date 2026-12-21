@@ -66,6 +66,9 @@ type ModuleAttachments interface {
 	ContextDeleted(ctx context.Context, acct kernel.AccountID, context kernel.ULID) error
 	// Labelled lists acct's modules in spaces, with their labels, by ID.
 	Labelled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]ModuleTarget, error)
+	// HandAttached lists every context attachment of acct's modules made
+	// by hand, which a move of a space must not cut off.
+	HandAttached(ctx context.Context, acct kernel.AccountID) ([]ModuleHandAttachment, error)
 
 	// SetElement writes e as acct's module's element e.Name, sealing its
 	// value; a nil Value keeps the value of the element it replaces.
@@ -79,6 +82,22 @@ type ModuleAttachments interface {
 	// Elements reads acct's module's elements with their values opened,
 	// by name.
 	Elements(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]Element, error)
+}
+
+// ModuleHandAttachment is a module and the context, Entity, attached to it
+// by hand.
+type ModuleHandAttachment struct {
+	Module ModuleTarget
+	Entity kernel.ULID
+}
+
+// ModuleGuard is the configuration domain's say in a module's move, which
+// the configuration domain implements and the registry asks before it
+// changes a module's space.
+type ModuleGuard interface {
+	// LostOnMove names each context attached to acct's module by hand that
+	// the space to would not reach, as "context <slug>", by slug.
+	LostOnMove(ctx context.Context, acct kernel.AccountID, module, to kernel.ULID) ([]string, error)
 }
 
 // ModuleChanges hears of a module's change of labels or space, and of its

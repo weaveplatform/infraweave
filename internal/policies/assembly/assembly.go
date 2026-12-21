@@ -200,6 +200,10 @@ func (d *Domain) SpaceOf() accessapi.SpaceOf { return d.svc.SpaceOf }
 // registry.
 func (d *Domain) ModuleChanges() policyapi.ModuleChanges { return d.svc }
 
+// ModuleGuard is the domain's say in a module's move, which internal/app
+// hands the registry.
+func (d *Domain) ModuleGuard() policyapi.ModuleGuard { return d.svc.ModuleGuard() }
+
 // ModulePolicies reads the policies a module's view shows, which
 // internal/app hands the registry.
 func (d *Domain) ModulePolicies() policyapi.ModulePolicyView { return d.svc.ModuleView() }

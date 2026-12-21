@@ -71,7 +71,7 @@ type attached struct {
 // each one attached automatically prefixed auto:.
 func (s *attachmentSteps) contexts(ctx context.Context, slug, replica, tok, want string) error {
 	return s.eventually(ctx, slug, replica, tok, "contexts", want, func(v attached) []string {
-		got := []string{}
+		got := make([]string, 0, len(v.Contexts))
 		for _, a := range v.Contexts {
 			got = append(got, label(a.ContextID, a.IsAutoattached))
 		}
@@ -83,7 +83,7 @@ func (s *attachmentSteps) contexts(ctx context.Context, slug, replica, tok, want
 // ID, as contexts waits for its contexts.
 func (s *attachmentSteps) policies(ctx context.Context, slug, replica, tok, want string) error {
 	return s.eventually(ctx, slug, replica, tok, "policies", s.w.Resolve(want), func(v attached) []string {
-		got := []string{}
+		got := make([]string, 0, len(v.Policies))
 		for _, a := range v.Policies {
 			got = append(got, label(a.PolicyID, a.IsAutoattached))
 		}
