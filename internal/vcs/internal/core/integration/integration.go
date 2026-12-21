@@ -290,6 +290,13 @@ func (s *Service) Attachable(ctx context.Context, p kernel.Principal, slug, prov
 	if err != nil {
 		return search.Result[Integration]{}, err
 	}
+	return s.AttachableIn(ctx, p, space, provider, in)
+}
+
+// AttachableIn reads a page of the integrations of provider that a stack
+// or a module in space may bind and p may read, for a caller that has
+// decided p's access to space.
+func (s *Service) AttachableIn(ctx context.Context, p kernel.Principal, space kernel.ULID, provider string, in search.Input) (search.Result[Integration], error) {
 	tree, err := s.spaces.Tree(ctx, p.AccountID)
 	if err != nil {
 		return search.Result[Integration]{}, err //nolint:wrapcheck // the access domain names the read

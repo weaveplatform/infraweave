@@ -26,6 +26,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
@@ -103,14 +104,16 @@ var ErrConfig = errors.New("invalid vcs configuration")
 // Deps are what the vcs domain needs of the platform and the domains
 // built before it: the database, the keys every integration's secrets are
 // sealed under, the spaces an integration lives in, the authorizer, the
-// stacks it reads and detaches, the policy for non-default creation, its settings, and the server's public
-// origin, which webhook and manifest URLs start with.
+// stacks it reads and detaches, the registry's modules, whose sources it
+// reads, the policy for non-default creation, its settings, and the
+// server's public origin, which webhook and manifest URLs start with.
 type Deps struct {
 	DB                  DB
 	Keys                pg.Sealer
 	Spaces              accessapi.Spaces
 	Authz               accessapi.Authorizer
 	Stacks              stacksapi.Stacks
+	Modules             registryapi.Modules
 	Histories           runsapi.RunHistories
 	PlanningLogs        runsapi.PlanningLogs
 	CommitRuns          runsapi.CommitRuns
@@ -323,7 +326,8 @@ func New(d Deps) (*Domain, error) {
 		ignored:      ignoredTriggers,
 		feedback:     checks,
 		counts:       pg.New(d.DB, d.Keys),
-		api:          http.New(integrations, d.Spaces, nil, limits).WithDeliveries(inbox).WithIgnored(ignoredTriggers),
+		api: http.New(integrations, d.Spaces, nil, limits).WithDeliveries(inbox).WithIgnored(ignoredTriggers).
+			WithModules(d.Modules),
 	}, nil
 }
 

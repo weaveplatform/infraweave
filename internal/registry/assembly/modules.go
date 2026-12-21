@@ -39,3 +39,29 @@ func moduleOf(m port.Module, err error) (registryapi.Module, error) {
 		Labels: slices.Clone(m.Labels), WorkerPool: m.WorkerPool, Disabled: m.Disabled,
 	}, nil
 }
+
+func (m modules) Source(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (registryapi.ModuleSource, error) {
+	mod, err := m.store.ByID(ctx, acct, id)
+	if errors.Is(err, port.ErrNotFound) {
+		return registryapi.ModuleSource{}, registryapi.ErrNotFound
+	}
+	if err != nil {
+		return registryapi.ModuleSource{}, err //nolint:wrapcheck // the store names the read
+	}
+	return sourceOf(mod), nil
+}
+
+// sourceOf is where m's source lives.
+func sourceOf(m port.Module) registryapi.ModuleSource {
+	src := registryapi.ModuleSource{
+		Provider: m.Provider, Namespace: m.Namespace, Repository: m.Repository, Branch: m.Branch,
+		Space: m.Space, Integration: m.VCSIntegration, Detached: m.VCSDetached,
+	}
+	if m.RepositoryURL != nil {
+		src.URL = *m.RepositoryURL
+	}
+	if m.ProjectRoot != nil {
+		src.ProjectRoot = *m.ProjectRoot
+	}
+	return src
+}

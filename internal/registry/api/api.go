@@ -33,6 +33,8 @@ type Modules interface {
 	Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (Module, error)
 	// BySlug reads acct's module slug.
 	BySlug(ctx context.Context, acct kernel.AccountID, slug string) (Module, error)
+	// Source reads where acct's module id's source lives.
+	Source(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (ModuleSource, error)
 }
 
 // ErrNoIntegration reports a VCS integration a module may not bind: one
@@ -51,4 +53,22 @@ type ModuleIntegrations interface {
 	// DefaultAvailable reports whether the account has a default
 	// integration for provider, without reading its credential.
 	DefaultAvailable(ctx context.Context, acct kernel.AccountID, provider string) (bool, error)
+}
+
+// ModuleSource is where a module's source lives, as the vcs domain reads
+// it: the VCS provider, the repository's namespace and name, its URL,
+// which a raw Git module names and every other provider's integration
+// builds, the branch the module tracks, the project root, empty at the
+// repository's root, the module's space, the integration it binds, nil
+// for its provider's default, and whether that integration was deleted.
+type ModuleSource struct {
+	Provider    string
+	Namespace   string
+	Repository  string
+	URL         string
+	Branch      string
+	ProjectRoot string
+	Space       kernel.ULID
+	Integration *kernel.ULID
+	Detached    bool
 }

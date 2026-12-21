@@ -42,3 +42,31 @@ Feature: Module sources
     When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","vcsIntegrationId":"{cloud}","branch":"main","space":"{team}"}' through A
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/vcsIntegrationId"
+
+  @op:moduleAttachableVcsIntegrations @case:success
+  Scenario: A reader lists the integrations a module may bind
+    Given token "h" sends "POST /api/v1/modules" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","vcsIntegrationId":"{tgl}","updateInput":{"branch":"main","space":"{team}"}}' through A
+    And it answers 201
+    When token "h" sends "GET /api/v1/attachable-vcs-integrations-for-provider-in-space?id={team}&provider=GITLAB" through B
+    Then it answers 200
+    And the answer lists the integrations "{tgl}"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/attachable-vcs-integrations" through A
+    Then it answers 200
+    And the answer lists the integrations "{tgl}"
+
+  @op:moduleAttachableVcsIntegrations @case:denial
+  Scenario: A caller with no role on a module's space cannot list its integrations
+    Given token "h" sends "POST /api/v1/modules" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","vcsIntegrationId":"{tgl}","updateInput":{"branch":"main","space":"{team}"}}' through A
+    And it answers 201
+    And the noRole key is space-reader on the space "{secret}"
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc/attachable-vcs-integrations" through B
+    Then it answers a 404 problem "not-found"
+    Given the noRole key is space-reader on the space "{team}"
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc/attachable-vcs-integrations" through A
+    Then it answers 200
+    And the answer lists the integrations "{tgl}"
+
+  @op:moduleAttachableVcsIntegrations @case:failure
+  Scenario: Listing integrations needs a module
+    When token "h" sends "GET /api/v1/modules/absent/attachable-vcs-integrations" through A
+    Then it answers a 404 problem "not-found"

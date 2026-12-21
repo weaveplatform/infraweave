@@ -330,6 +330,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Spaces:           access.Spaces(),
 		Authz:            access.Authorizer(),
 		Stacks:           stacks.Stacks(),
+		Modules:          registryDomain.Modules(),
 		Histories:        runs,
 		PlanningLogs:     runs.PlanningLogs(),
 		CommitRuns:       runs.CommitRuns(),

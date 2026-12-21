@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/apisearch"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/ignored"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/intake"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/integration"
@@ -35,6 +36,7 @@ type Server struct {
 	limits     *push.Limits
 	deliveries *intake.Service
 	ignored    *ignored.Service
+	modules    registryapi.Modules
 }
 
 // WithIgnored binds the VCS-owned search without putting VCS business logic in
