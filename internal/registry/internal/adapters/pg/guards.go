@@ -49,6 +49,20 @@ func (s *Store) Pooled(ctx context.Context, acct kernel.AccountID, spaces []kern
 	return out, nil
 }
 
+// PoolIDs lists the worker pools acct's modules name, each once.
+func (s *Store) PoolIDs(ctx context.Context, acct kernel.AccountID) ([]kernel.ULID, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT DISTINCT worker_pool_id FROM modules
+		WHERE account_id = $1 AND worker_pool_id IS NOT NULL`, acct)
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules' worker pools: %w", sql.Unavailable(err))
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[kernel.ULID])
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules' worker pools: %w", sql.Unavailable(err))
+	}
+	return ids, nil
+}
+
 // Purge deletes up to batch of the deleted account acct's modules; done
 // when none was left.
 func (s *Store) Purge(ctx context.Context, acct kernel.AccountID, batch int) (bool, error) {

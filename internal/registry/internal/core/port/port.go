@@ -69,10 +69,19 @@ type Module struct {
 // Scope is the modules a caller may search: those in Reachable, the
 // spaces it may read, of the account's space tree Spaces. Admin and Write
 // are the spaces it holds SPACE_ADMIN and SPACE_WRITE on, which the role
-// field reads.
+// field reads. Pools names the worker pools the account's modules name,
+// which the workerPool field matches by name.
 type Scope struct {
 	Reachable, Admin, Write []kernel.ULID
 	Spaces                  []accessapi.SpaceNode
+	Pools                   []PoolName
+}
+
+// PoolName is a worker pool's ID and the name the workers domain gives
+// it.
+type PoolName struct {
+	ID   kernel.ULID
+	Name string
 }
 
 // Store is what the module service needs of the registry's storage.
@@ -94,6 +103,8 @@ type Store interface {
 	InSpace(ctx context.Context, acct kernel.AccountID, space kernel.ULID) (bool, error)
 	// Pooled lists acct's modules in spaces that name a worker pool.
 	Pooled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]Module, error)
+	// PoolIDs lists the worker pools acct's modules name, each once.
+	PoolIDs(ctx context.Context, acct kernel.AccountID) ([]kernel.ULID, error)
 	// Purge deletes up to batch of acct's modules; done when none was
 	// left.
 	Purge(ctx context.Context, acct kernel.AccountID, batch int) (done bool, err error)

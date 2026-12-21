@@ -2,10 +2,7 @@ package pg
 
 import (
 	"context"
-	"encoding/hex"
 	"fmt"
-	"slices"
-	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
@@ -42,8 +39,8 @@ const folderNodes = `SELECT DISTINCT p, p,
 
 // moduleColumn is the SQL of each of module.Fields. The account's space
 // tree belongs to the access domain, so space reads it from the scope; a
-// worker pool is matched and suggested by its uuid text, which Search
-// and Suggest translate from and to the pool's ID.
+// worker pool's name is the workers domain's, so workerPool reads it
+// from the scope too.
 var moduleColumn = map[string]sqlsearch.Column{
 	"administrative": {Expr: "m.administrative", Cast: "boolean"},
 	"branch":         {Expr: "m.branch", Cast: "text"},
@@ -65,8 +62,19 @@ var moduleColumn = map[string]sqlsearch.Column{
 	"starred":    {Expr: "false", Cast: "boolean"},
 	"synced":     {Expr: "true"},
 	"tag":        {Expr: "''::text", Cast: "text"},
-	"workerPool": {Expr: "coalesce(m.worker_pool_id::text, '')", Cast: "text"},
+	"workerPool": {Expr: poolName, Cast: "text"},
 }
+
+// PublicPool is the name a module that names no worker pool answers for
+// the workerPool field: its runs take the public pool.
+const PublicPool = "Public Worker Pool"
+
+// poolName is the name of a module's worker pool, read from the pool IDs
+// and names the scope passes as $4 and $5: the pools are the workers
+// domain's rows. A pool the scope does not name matches no name.
+const poolName = `CASE WHEN m.worker_pool_id IS NULL THEN '` + PublicPool + `'
+	ELSE coalesce((SELECT p.name FROM unnest($4::uuid[], $5::text[]) AS p(id, name)
+		WHERE p.id = m.worker_pool_id), '') END`
 
 // moduleSearch is the modules table as module.Fields search it.
 var moduleSearch = func() sqlsearch.Entity {
@@ -91,9 +99,16 @@ func searchScope(acct kernel.AccountID, scope port.Scope) sqlsearch.Scope {
 	for i, n := range scope.Spaces {
 		spaces[i] = sqlsearch.SpaceNode{Space: n.ID, Parent: n.Parent, ID: n.Slug, Display: n.Name}
 	}
+	ids, names := make([]kernel.ULID, len(scope.Pools)), make([]string, len(scope.Pools))
+	for i, p := range scope.Pools {
+		ids[i], names[i] = p.ID, p.Name
+	}
+	// PostgreSQL refuses a parameter no statement names, so Where names
+	// the four that only some fields read.
 	return sqlsearch.Scope{
-		Where:     "m.account_id = $1 AND $2::uuid[] IS NOT NULL AND $3::uuid[] IS NOT NULL",
-		Args:      []any{acct, nonNil(scope.Admin), nonNil(scope.Write)},
+		Where: "m.account_id = $1 AND $2::uuid[] IS NOT NULL AND $3::uuid[] IS NOT NULL" +
+			" AND $4::uuid[] IS NOT NULL AND $5::text[] IS NOT NULL",
+		Args:      []any{acct, nonNil(scope.Admin), nonNil(scope.Write), ids, names},
 		Reachable: scope.Reachable,
 		Spaces:    spaces,
 	}
@@ -108,7 +123,6 @@ func nonNil(ids []kernel.ULID) []kernel.ULID {
 
 // Search reads a page of acct's modules in the scope that in keeps.
 func (s *Store) Search(ctx context.Context, acct kernel.AccountID, in search.Input, scope port.Scope) (search.Result[port.Module], error) {
-	in.Predicates = poolPredicates(in.Predicates)
 	out, err := sqlsearch.Find(ctx, tx.Q(ctx, s.db), moduleSearch, searchScope(acct, scope), in, scan)
 	if err != nil {
 		return out, fmt.Errorf("registry: %w", err)
@@ -119,53 +133,10 @@ func (s *Store) Search(ctx context.Context, acct kernel.AccountID, in search.Inp
 // Suggest lists the values acct's modules in the scope that in keeps
 // hold.
 func (s *Store) Suggest(ctx context.Context, acct kernel.AccountID, in search.SuggestionsInput, scope port.Scope) (search.Suggestions, error) {
-	in.Predicates = poolPredicates(in.Predicates)
 	out, err := sqlsearch.Suggest(ctx, tx.Q(ctx, s.db), moduleSearch, searchScope(acct, scope), in)
 	if err != nil {
 		return out, fmt.Errorf("registry: %w", err)
 	}
-	for i, f := range out.Fields {
-		if f.Field.Name == "workerPool" {
-			for j, v := range f.Values {
-				out.Fields[i].Values[j] = poolID(v)
-			}
-		}
-	}
 	return out, nil
 }
 
-// poolPredicates is preds with each workerPool value that is a pool's ID
-// written as the uuid text the column holds, so a pool is matched by the
-// ID the API names it by.
-func poolPredicates(preds []search.Predicate) []search.Predicate {
-	out := slices.Clone(preds)
-	for i, p := range out {
-		if p.Field != "workerPool" || p.Constraint.StringEquals == nil {
-			continue
-		}
-		vals := slices.Clone(p.Constraint.StringEquals)
-		for j, v := range vals {
-			if id, err := kernel.ParseULID(v); err == nil {
-				vals[j] = uuidText(id)
-			}
-		}
-		out[i].Constraint.StringEquals = vals
-	}
-	return out
-}
-
-// uuidText is id as PostgreSQL writes a uuid.
-func uuidText(id kernel.ULID) string {
-	h := hex.EncodeToString(id[:])
-	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
-}
-
-// poolID is the pool ID of the uuid text v, or v itself, empty for a
-// module that names no pool, when it is none.
-func poolID(v string) string {
-	b, err := hex.DecodeString(strings.ReplaceAll(v, "-", ""))
-	if err != nil || len(b) != len(kernel.ULID{}) {
-		return v
-	}
-	return kernel.ULID(b).String()
-}

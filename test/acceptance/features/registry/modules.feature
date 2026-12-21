@@ -291,6 +291,15 @@ Feature: Modules
     And the answer's workerPool is '{"id":"{teampool}"}'
     When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through B
     Then the answer's workerPool is '{"id":"{teampool}"}'
+    Given token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"infra","repositoryURL":"{infra.url}","name":"edge","updateInput":{"branch":"main","space":"{team}"}}' through B
+    When token "h" sends "POST /api/v1/modules/search" with '{"input":{"predicates":[{"field":"workerPool","constraint":{"stringMatches":["B Team"]}}]}}' through A
+    Then the answer lists the modules "terraform-aws-vpc"
+    When token "h" sends "POST /api/v1/modules/search" with '{"input":{"predicates":[{"field":"workerPool","constraint":{"stringMatches":["{teampool}"]}}]}}' through B
+    Then the answer lists the modules ""
+    When token "h" sends "POST /api/v1/modules/search" with '{"input":{"predicates":[{"field":"workerPool","constraint":{"stringEquals":["Public Worker Pool"]}}]}}' through A
+    Then the answer lists the modules "terraform-default-edge"
+    When token "h" sends "POST /api/v1/modules/search/suggestions" with '{"input":{"fields":["workerPool"]}}' through B
+    Then the answer suggests the workerPool values "B Team:1, Public Worker Pool:1" of 2 modules
     When token "h" sends "DELETE /api/v1/worker-pools/{teampool}" through A
     Then it answers a 409 problem "invalid-state"
 
