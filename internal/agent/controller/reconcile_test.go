@@ -390,6 +390,27 @@ func TestUnitManagedPoolFollowsItsSettings(t *testing.T) {
 	}
 }
 
+func TestUnitManagedPoolIsCreatedUnderItsWorkerPoolNameNotItsObjectName(t *testing.T) {
+	e := newEnv(t)
+	e.managed("object-name", 0)
+	e.change("object-name", func(wp *WorkerPool) { wp.Spec.WorkerPoolName = ptr("server-name") })
+	c := e.controller()
+	e.pass(c)
+	live := e.in.live()
+	if len(live) != 1 {
+		t.Fatalf("%d pools created, want 1", len(live))
+	}
+	if live[0].settings.Name != "server-name" {
+		t.Fatalf("pool created as %q, want server-name", live[0].settings.Name)
+	}
+
+	e.change("object-name", func(wp *WorkerPool) { wp.Spec.WorkerPoolName = ptr("renamed") })
+	e.pass(c)
+	if got := e.in.live()[0].settings.Name; got != "renamed" || e.in.count("update") != 1 {
+		t.Fatalf("name after a workerPoolName change = %q with %d updates, want renamed with 1", got, e.in.count("update"))
+	}
+}
+
 func TestUnitManagedPoolIsNeverRecreatedAfterItsDeletion(t *testing.T) {
 	e := newEnv(t)
 	e.managed("build", 1)
