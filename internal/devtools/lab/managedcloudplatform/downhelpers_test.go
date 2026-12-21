@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -47,6 +48,61 @@ type router struct {
 	clouds  map[string]*fake.Terraform
 	events  *events
 	other   command.Runner
+
+	mu sync.Mutex
+	// slow is how long the destroy of each named stage runs before the
+	// fake Terraform answers it, unless its bound terminates it first.
+	slow map[string]time.Duration
+	// bounds and ended are each destroyed stage's bound and when its
+	// destroy ended, by name.
+	bounds map[string]time.Duration
+	ended  map[string]time.Time
+}
+
+// slowDestroy makes the destroy of the named stage run for d.
+func (r *router) slowDestroy(name string, d time.Duration) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.slow == nil {
+		r.slow = map[string]time.Duration{}
+	}
+	r.slow[name] = d
+}
+
+// destroyBounds are the bound each destroyed stage's destroy ran under.
+func (r *router) destroyBounds() map[string]time.Duration {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return maps.Clone(r.bounds)
+}
+
+// destroyEnded is when the named stage's destroy ended, zero when it never
+// ran.
+func (r *router) destroyEnded(name string) time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.ended[name]
+}
+
+// heldProcess is a destroy that answers once its hold passes, or exits -1
+// when its bound terminates it first, as Terraform interrupted does.
+type heldProcess struct {
+	done, stop chan struct{}
+	err        error
+	once       sync.Once
+}
+
+func (p *heldProcess) Done() <-chan struct{} { return p.done }
+
+func (p *heldProcess) Wait() error {
+	<-p.done
+	return p.err
+}
+
+func (p *heldProcess) Terminate(time.Duration, time.Duration) error {
+	p.once.Do(func() { close(p.stop) })
+	<-p.done
+	return nil
 }
 
 func (r *router) Start(s command.Spec) (command.Process, error) {
@@ -78,7 +134,38 @@ func (r *router) Start(s command.Spec) (command.Process, error) {
 	if !ok {
 		return nil, fmt.Errorf("no fake Terraform for %s", cloud)
 	}
-	return tf.Start(s) //nolint:wrapcheck // the stand-in's answer
+	if verb != "destroy" {
+		return tf.Start(s) //nolint:wrapcheck // the stand-in's answer
+	}
+	r.mu.Lock()
+	if r.bounds == nil {
+		r.bounds, r.ended = map[string]time.Duration{}, map[string]time.Time{}
+	}
+	r.bounds[name] = s.Bound
+	hold := r.slow[name]
+	r.mu.Unlock()
+	p := &heldProcess{done: make(chan struct{}), stop: make(chan struct{})}
+	go func() {
+		defer close(p.done)
+		defer func() {
+			r.mu.Lock()
+			r.ended[name] = time.Now()
+			r.mu.Unlock()
+		}()
+		select {
+		case <-time.After(hold):
+		case <-p.stop:
+			p.err = &command.ExitError{Code: -1}
+			return
+		}
+		answered, err := tf.Start(s)
+		if err != nil {
+			p.err = err
+			return
+		}
+		p.err = answered.Wait()
+	}()
+	return p, nil
 }
 
 // teardownKube stands in for kubectl at teardown: it records each

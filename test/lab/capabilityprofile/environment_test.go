@@ -47,7 +47,7 @@ const environmentFixture = `managedCloudPlatform:
 // environment's billable provisioning.
 var approvedBounds = capabilityprofile.Bounds{
 	Parallelism: 3, TTLMinutes: 300, VCPUs: 16, PoolCapacity: 4,
-	ProvisionSeconds: 3600, ReadinessSeconds: 1200, CleanupSeconds: 1800,
+	ProvisionSeconds: 3600, ReadinessSeconds: 1200, CleanupSeconds: 3000,
 }
 
 // cloudFS is a catalogue whose aws directory holds env as its

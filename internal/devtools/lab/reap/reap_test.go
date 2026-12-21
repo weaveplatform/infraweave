@@ -193,16 +193,18 @@ func TestUnitReapTakesARunStartedOutsideAWorkflowPastItsTTL(t *testing.T) {
 }
 
 // The teardown resumes the run from the store and destroys its stages
-// through their state in reverse: the pool deployment, the cluster, then
-// the hosting deployment, leaving nothing to delete directly.
+// through their state in reverse: the pool deployment first, then the
+// cluster and the hosting deployment side by side, leaving nothing to
+// delete directly.
 func TestUnitReapDestroysThroughTheRunStateInReverseStageOrder(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	owner := f.provision(t, "", pastTTL)
 	r := f.reap(t)
 	o := reaped(t, f, r, owner)
-	if got, want := f.destroys(), []string{fake.RootPoolDeployment, fake.RootCluster, fake.RootHosting}; !slices.Equal(got, want) {
-		t.Errorf("destroyed %v, want %v", got, want)
+	if got := f.destroys(); len(got) != 3 || got[0] != fake.RootPoolDeployment ||
+		!slices.Equal(slices.Sorted(slices.Values(got[1:])), slices.Sorted(slices.Values([]string{fake.RootCluster, fake.RootHosting}))) {
+		t.Errorf("destroyed %v, want %s first, then %s and %s", got, fake.RootPoolDeployment, fake.RootCluster, fake.RootHosting)
 	}
 	want := []string{
 		runstate.StageKey(owner, "aws", "worker-cluster"),

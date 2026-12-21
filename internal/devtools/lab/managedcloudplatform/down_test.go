@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -44,10 +45,14 @@ func TestUnitDownDestroysInReverseStageOrder(t *testing.T) {
 		t.Errorf("the cleanup %+v", c)
 	}
 	for _, cloud := range workerClouds {
-		order := []string{cloud + "/pool-deployment destroy", "kubectl delete " + cloud, cloud + "/cluster destroy", "offboard", "hosting destroy"}
-		for i := 1; i < len(order); i++ {
-			if before, after := r.events.index(order[i-1]), r.events.index(order[i]); before < 0 || after < 0 || before > after {
-				t.Errorf("%q (%d) does not come before %q (%d)", order[i-1], before, order[i], after)
+		for _, order := range [][]string{
+			{cloud + "/pool-deployment destroy", "kubectl delete " + cloud, cloud + "/cluster destroy"},
+			{cloud + "/pool-deployment destroy", "offboard", "hosting destroy"},
+		} {
+			for i := 1; i < len(order); i++ {
+				if before, after := r.events.index(order[i-1]), r.events.index(order[i]); before < 0 || after < 0 || before > after {
+					t.Errorf("%q (%d) does not come before %q (%d)", order[i-1], before, order[i], after)
+				}
 			}
 		}
 		cc := cloudOf(t, c, cloud)
@@ -377,7 +382,7 @@ func TestUnitANamespaceHeldPastTheBoundNamesItsBlockers(t *testing.T) {
 	})
 	errorIs(t, err, ErrCleanup)
 	aws := cloudOf(t, c, "aws")
-	if !strings.Contains(aws.Error, "could not be deleted within 30m00s: "+finalizer) {
+	if !strings.Contains(aws.Error, "could not be deleted within 50m00s: "+finalizer) {
 		t.Errorf("aws's error %q", aws.Error)
 	}
 	if aws.Stages["worker-cluster"] != (terraform.Destroyed{State: stages.Kept}) {
@@ -741,7 +746,7 @@ func TestUnitDownFromAFreshProcessDestroysEverything(t *testing.T) {
 
 // Every wait of a teardown counts against the one deadline of the
 // journal's cleanup bound: a cloud whose owner search never empties
-// spends it, and the stages after it find it passed.
+// spends it, and the readback ends at it.
 func TestUnitDownSharesOneCleanupDeadline(t *testing.T) {
 	r := newTeardownRun(t)
 	r.up(t)
@@ -762,8 +767,8 @@ func TestUnitDownSharesOneCleanupDeadline(t *testing.T) {
 	if rb := cloudOf(t, c, "azure").Readback; rb.Reason != "still present at the deadline" {
 		t.Errorf("azure's readback %+v", rb)
 	}
-	if aws := cloudOf(t, c, "aws"); !strings.Contains(aws.Error, "the cleanup bound passed") {
-		t.Errorf("the hosting deployment's destroy after the deadline: %+v", aws)
+	if aws := cloudOf(t, c, "aws"); aws.Stages["hosting-deployment"].State != stages.Destroyed {
+		t.Errorf("the hosting deployment beside azure's readback: %+v", aws)
 	}
 }
 
@@ -796,6 +801,93 @@ func TestUnitDownTakesItsBoundsFromTheJournalOrTheEnvironment(t *testing.T) {
 			r.teardown.mu.Unlock()
 			if most != tc.want {
 				t.Errorf("%d clouds tore down at once, want %d", most, tc.want)
+			}
+		})
+	}
+}
+
+// A worker cluster whose destroy outlasts every other stage's, as a
+// regional GKE cluster's does, never holds the hosting deployment back:
+// once every cloud's pool deployment is gone the platform is offboarded
+// and its deployment destroyed beside the clusters, and the slow cluster
+// still ends within its own bound and the cleanup's.
+func TestUnitASlowWorkerClusterNeverStarvesTheHostingDeployment(t *testing.T) {
+	r := newTeardownRun(t)
+	r.up(t)
+	r.router.slowDestroy("gcp/cluster", 35*time.Minute)
+	var c journal.Cleanup
+	var err error
+	var started time.Time
+	synctest.Test(t, func(t *testing.T) {
+		started = time.Now()
+		c, err = r.down(t, DownOptions{})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hosting, gcp := r.router.destroyEnded("hosting"), r.router.destroyEnded("gcp/cluster")
+	if hosting.IsZero() || hosting.Sub(started) >= time.Minute {
+		t.Errorf("the hosting deployment's destroy ended at %s, want within a minute of the cleanup's start", hosting.Sub(started))
+	}
+	if gcp.Sub(started) < 35*time.Minute {
+		t.Errorf("gcp's cluster destroy ended at %s, want after its 35 minutes", gcp.Sub(started))
+	}
+	if !c.Passed {
+		t.Errorf("the cleanup %+v", c)
+	}
+	for cloud, role := range map[string]string{"aws": "hosting-deployment", "gcp": "worker-cluster"} {
+		if got := cloudOf(t, c, cloud).Stages[role]; got.State != stages.Destroyed || !got.EmptyState {
+			t.Errorf("%s %s: %+v", cloud, role, got)
+		}
+	}
+	if left := r.left(t); len(left) != 0 {
+		t.Errorf("the clouds still hold %v", left)
+	}
+}
+
+// Each stage's destroy runs under the bound sized for its role on its
+// cloud, never the whole cleanup bound; a bound past the cleanup's
+// deadline is cut to the time left.
+func TestUnitEachStageDestroysWithinItsSizedBound(t *testing.T) {
+	sized := map[string]time.Duration{
+		"aws/ci-identity":       5 * time.Minute,
+		"aws/pool-deployment":   10 * time.Minute,
+		"azure/pool-deployment": 10 * time.Minute,
+		"gcp/pool-deployment":   10 * time.Minute,
+		"aws/cluster":           15 * time.Minute,
+		"azure/cluster":         20 * time.Minute,
+		"gcp/cluster":           40 * time.Minute,
+		"hosting":               25 * time.Minute,
+	}
+	for _, tc := range []struct {
+		name    string
+		cleanup int
+	}{{"the sized bounds", 0}, {"the time left", 120}} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newTeardownRun(t)
+			r.addRoots(ciIdentity)
+			r.up(t)
+			r.applyAdded(t, "aws", ciIdentity)
+			if tc.cleanup > 0 {
+				r.rewriteJournal(t, func(d *journal.Deployment) { d.CleanupSeconds = tc.cleanup })
+			}
+			synctest.Test(t, func(t *testing.T) {
+				if _, err := r.down(t, DownOptions{}); err != nil {
+					t.Fatal(err)
+				}
+			})
+			got := r.router.destroyBounds()
+			if !slices.Equal(slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(sized))) {
+				t.Fatalf("destroyed %v, want %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(sized)))
+			}
+			for name, bound := range got {
+				want := sized[name]
+				if tc.cleanup > 0 {
+					want = time.Duration(tc.cleanup) * time.Second
+				}
+				if bound != want {
+					t.Errorf("%s destroyed within %s, want %s", name, bound, want)
+				}
 			}
 		})
 	}

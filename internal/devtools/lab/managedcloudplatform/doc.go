@@ -235,12 +235,14 @@
 // provider's Restore, so a gherkin feature scenario that died holding the lease leaves
 // it parked, then destroys the stages of roles added after the four a
 // run applies, the credential-federation and run-sources stages among
-// them, last applied first; then, for each worker pool
-// cloud at most the bounds' parallelism at once, the pool deployment,
-// the setup, verified gone through kubectl, and the cluster, which is kept
-// when the setup's removal cannot be verified, before it reads the cloud
-// back; then it offboards, destroys the hosting deployment and reads the
-// hosting cloud back. A stage pending without state, on a remote backend
+// them, last applied first; then each worker pool cloud's pool
+// deployment; then, side by side, for each worker pool cloud the setup,
+// verified gone through kubectl, and the cluster, which is kept when the
+// setup's removal cannot be verified, before it reads the cloud back, and
+// the offboarding and the hosting deployment's destroy; then it reads the
+// hosting cloud back. The worker pool clouds go at most the bounds'
+// parallelism at once, and each destroy within its role's sized bound or
+// the time left. A stage pending without state, on a remote backend
 // without its state object too, is never applied, and one whose state
 // lists nothing is empty and is not destroyed. Every stage the journal
 // names that a failure before it left without an outcome is then read

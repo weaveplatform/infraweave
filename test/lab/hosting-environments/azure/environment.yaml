@@ -57,7 +57,10 @@ managedCloudPlatform:
     poolCapacity: 4
     provisionSeconds: 3600
     readinessSeconds: 1200
-    cleanupSeconds: 1800
+    # The teardown's longest chain: about 3 minutes of owner checks and
+    # added stages, the pool deployments, gcp's 40-minute worker cluster
+    # destroy bound and a minute of readbacks, with 5 minutes to spare.
+    cleanupSeconds: 3000
   capabilityProfiles:
     - cross-cloud-workers
     - deployed-server-journeys

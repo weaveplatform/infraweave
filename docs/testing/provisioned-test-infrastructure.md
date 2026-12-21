@@ -167,7 +167,7 @@ managedCloudPlatform:
     poolCapacity: 4
     provisionSeconds: 3600
     readinessSeconds: 1200
-    cleanupSeconds: 1800
+    cleanupSeconds: 3000
   capabilityProfiles:
     - cross-cloud-workers
   prerequisites:
@@ -614,15 +614,35 @@ deadline, the journal's `cleanupSeconds`, or the hosting environment's
 when the journal has none; at most `parallelism` worker pool clouds tear
 down at once. One cloud's failure never stops another's teardown.
 
+Each stage's destroy also has a bound of its own, the shorter of it and
+the time left before the deadline. The bounds are sized from the destroys
+live aws runs took, so that one slow stage fails alone and cannot spend
+the time the others need:
+
+| Stage | Destroy bound | Observed |
+|---|---|---|
+| an added role's, such as `run-sources` or `credential-federation` | 5 minutes | `run-sources` 7 seconds |
+| `worker-pool-deployment`, on every cloud | 10 minutes | 19 seconds on aws |
+| `worker-cluster` on aws | 15 minutes | 4m58s |
+| `worker-cluster` on azure | 20 minutes | 6m49s |
+| `worker-cluster` on gcp, and on any other cloud | 40 minutes | more than 28 minutes; a regional GKE cluster with its node pool, NAT, router, subnet and network takes about 30 to 35 |
+| `hosting-deployment` | 25 minutes | 5m43s on aws, whose README allows 10 to 15 minutes; about 10 on gcp, by its README |
+
+`cleanupSeconds`, 3000, covers the longest chain: about 3 minutes of owner
+checks and added stages, the pool deployments, gcp's 40-minute cluster
+bound and a minute of readbacks, with 5 minutes to spare. The platform
+job's `timeout-minutes` is `ttlMinutes` plus that, 350, within the 360
+minutes a GitHub-hosted runner allows a job.
+
 | Rule | Why | What a failure looks like |
 |---|---|---|
 | 1. **Owner.** The journal's owner is the run's, and every stage's variables and state name it, before any stage is destroyed. | A journal or state copied from another run must never destroy that run's resources. | `down` destroys nothing and fails with `Terraform state ownership differs from the cleanup journal; refusing every destroy`, naming the stage; the owner's own journal still cleans up. |
-| 2. **Stages.** A `pending` stage without state, on the local backend or a remote one without its state object, is `never-applied`; an empty `state list` is `empty` and not destroyed; otherwise destroy within the remaining bound, then `state list` must be empty. A stage on the local backend saves its state to the store after the destroy. Once the steps end, every stage the journal names that a failure left without an outcome is read back: `never-applied` or `empty` when its state lists nothing, otherwise `kept`. | A stage is destroyed only when it holds something, a destroy is proven by the state it leaves, and no stage a failed cloud skipped goes unrecorded. | The cloud's `error` names the stage and the resources its state still lists, or `<cloud> <role> still holds N resources` for a kept one. |
-| 3. **Order.** Every App webhook lease a gherkin feature scenario journalled in the run directory and never restored is parked; then the stages of roles added after the four a run applies, `run-sources` among them, last applied first; then per worker pool cloud: pool deployment, setup removal, cluster, readback; then offboarding, the hosting deployment, its readback, the readback outside the clouds and the runner. | The pools leave the platform's run space before offboarding deletes it, and a cluster outlives what its controllers own in the cloud. | The failing cloud's `error`; the other clouds' records show them torn down. |
+| 2. **Stages.** A `pending` stage without state, on the local backend or a remote one without its state object, is `never-applied`; an empty `state list` is `empty` and not destroyed; otherwise destroy within the stage's destroy bound or the time left, whichever is shorter, then `state list` must be empty. A stage on the local backend saves its state to the store after the destroy. Once the steps end, every stage the journal names that a failure left without an outcome is read back: `never-applied` or `empty` when its state lists nothing, otherwise `kept`. | A stage is destroyed only when it holds something, a destroy is proven by the state it leaves, and no stage a failed cloud skipped goes unrecorded. | The cloud's `error` names the stage and the resources its state still lists, or `<cloud> <role> still holds N resources` for a kept one. |
+| 3. **Order.** Every App webhook lease a gherkin feature scenario journalled in the run directory and never restored is parked; then the stages of roles added after the four a run applies, `run-sources` among them, last applied first; then every worker pool cloud's pool deployment; then, side by side, per worker pool cloud its setup removal, cluster and readback, and offboarding followed by the hosting deployment; then the hosting cloud's readback, the readback outside the clouds and the runner. | The pools leave the platform's run space before offboarding deletes it, and a cluster outlives what its controllers own in the cloud. No cluster depends on the hosting deployment, so a slow cluster destroy never holds the deployment back. | The failing cloud's `error`; the other clouds' records show them torn down. |
 | 4. **Setup removal.** Delete the Secrets setup created and, when setup owns it, the namespace, reporting what holds a terminating namespace while it waits and, past the bound, as the error. | A namespace held by a finalizer keeps cloud resources its controller owns. | `setup: namespace iw-workers still terminating after …: <blockers>`; past the bound the cloud fails naming them, and its cluster is kept. |
 | 4a. **Unverified removal.** When kubectl cannot verify the removal, the cluster is kept and the cloud fails; with `AbandonSetup`, the cluster goes and the journal records `abandoned-with-cluster`. | A retry can still remove what the setup's objects own while the cluster exists. | `…; the cluster is kept so a retry can remove what the setup's objects own`. |
 | 5. **Offboarding.** Unless resumed, a run with an onboarding record, a platform and its secrets offboards, through the platform's API as the test user and never its database. In each organization the record names, and in each of its accounts: list the stacks and the Azure and AWS integrations whose names start `acc-`, and record everything found so far in `evidence/leftovers.json`; delete those stacks, each deletion taking the stack's Google Cloud integration and service account with it; delete those integrations, each Azure deletion taking its Entra application with it; then delete the run space and the keys. Then the operator deletes each organization. Each deletion is read back as 404, and whatever is already absent counts as done, so a repeated teardown passes. Offboarding never waits on an organization's purge. `platform.offboarding` is `offboarded`, `never-onboarded`, `unreachable`, `skipped-resumed` or `failed`. | The test organizations live in the platform, not in any state; a fresh process has lost the tunnel the issuer needs. Each stack and integration goes through its own call before its organization, so nothing a run created in Entra or in the Google Cloud integration project is left for the organization's purge, and the record comes before the deletion, so cleaning up never hides a leak. | A failed offboarding still destroys the hosting deployment, fails the run and keeps the secrets for a retry; a stack that refuses its deletion, such as one with an active run, is named with the answer. When `evidence/leftovers.json` names anything, offboarding deletes it and is `offboarded`, and the cleanup still fails, its `error` naming each leftover. |
-| 6. **Hosting.** Destroy the hosting deployment, then read the hosting cloud back. | The deployment goes last: everything else reaches the platform through it. | The hosting cloud's `error` and `readback`. |
+| 6. **Hosting.** Destroy the hosting deployment once every pool deployment is gone and offboarding has ended, then, once the hosting cloud's own worker cluster is gone too, read the hosting cloud back. | The deployment goes after everything that reaches the platform through it: the pool deployments, whose pools deregister through it, and offboarding. The hosting cloud's owner search lists what either its deployment or its cluster left. | The hosting cloud's `error` and `readback`. |
 | 7. **Readback.** Every 15 seconds until the deadline: the owner search is empty, an owned cluster is absent, and every inventory entry of a kind the owner search cannot list is absent by `Present`. Inventory the run does not own is `borrowed`. | Owner searches lag behind deletes; some kinds carry no labels. | `still present at the deadline`, listing what remains; an answer the cloud cannot give is `unknown` at once, never absent. |
 | 8. **Outside the clouds.** Every owned entry of a kind an `External` reads, and the run's source repository by name, polled until absent; an entry of such a kind is seen present before its stage is destroyed. | A credential that cannot see a private repository is told it is absent. | `externals` records `present` or `unknown` with the error; an owned kind nothing reads fails, naming it. |
 | 9. **Runner.** Stop the identity provider and its tunnel, then remove the runner's services. | Dex and the tunnel live on the runner, not in a cloud. | `runner.error`. |

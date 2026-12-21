@@ -450,9 +450,10 @@ func TestUnitNoApprovedCloudJobWaitsOnAnother(t *testing.T) {
 }
 
 // The platform job's timeout is each cloud hosting environment's TTL and
-// its cleanup bound, thirty minutes, so a run that expires still has its
-// whole teardown; the run is told the same timeout.
-func TestUnitTheCloudJobTimeoutIsTheRunTTLPlusThirtyMinutes(t *testing.T) {
+// its cleanup bound, so a run that expires still has its whole teardown,
+// and stays within the 360 minutes a GitHub-hosted runner allows a job;
+// the run is told the same timeout.
+func TestUnitTheCloudJobTimeoutIsTheRunTTLPlusItsCleanupBound(t *testing.T) {
 	wf := cloudWorkflowOf(t)
 	platform := wf.Job("platform")
 	if platform == nil {
@@ -462,13 +463,16 @@ func TestUnitTheCloudJobTimeoutIsTheRunTTLPlusThirtyMinutes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the platform job's timeout-minutes %q: %v", platform.TimeoutMinutes, err)
 	}
+	if timeout > 360 {
+		t.Errorf("the platform job's %d-minute timeout passes the 360 minutes a hosted runner allows", timeout)
+	}
 	for _, he := range cloudHostingEnvironments {
 		env, err := cloudCatalog(t).Environment(he)
 		if err != nil || env.ManagedCloudPlatform == nil {
 			t.Fatalf("%s: %v", he, err)
 		}
 		b := env.ManagedCloudPlatform.Bounds
-		if b.TTLMinutes+30 != timeout || b.JobTimeoutMinutes() != timeout {
+		if b.JobTimeoutMinutes() != timeout {
 			t.Errorf("%s's TTL %d and cleanup bound make a %d-minute job, not the platform job's %d", he, b.TTLMinutes, b.JobTimeoutMinutes(), timeout)
 		}
 	}
