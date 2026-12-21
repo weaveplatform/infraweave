@@ -692,6 +692,9 @@ login policies, non-admin keys must be allowed and granted `space_read` by the p
 | The Terraform provider forces replacement when `type` changes. | [S] [tf-provider L21](https://github.com/spacelift-io/terraform-provider-spacelift/blob/c72b9bd2f3c3/spacelift/resource_terraform_provider.go#L21) |
 | A provider lives in a space; runs of stacks in that space or inheriting children can read it. | [D] provider-registry |
 | `public: true` makes it usable by anyone; this is the only way to share a provider across accounts. Set with `terraformProviderSetVisibility`. | [D] provider-registry; [G] |
+| Setting `public: false` on a provider that is already private errors with `provider is already private`; making one public, again or back, and the tier rule were not observable (C333). | Observed on a live account, 2026-12-21 |
+| What moving a provider to another space needs was not observable (C334). | Observed on a live account, 2026-12-21 |
+| `terraformProviders` lists by `type`: providers created zeta, alpha, mid list alpha, mid, zeta (C335). | Observed on a live account, 2026-12-21 |
 | Address: `spacelift.io/<account>/<type>` in `required_providers`; without a version constraint the latest published version is used. | [D] provider-registry |
 | Created through the Terraform provider (preferred), the API (`terraformProviderCreate`), or the UI. | [D] provider-registry |
 
@@ -829,6 +832,8 @@ build metadata [D]. The API key used must be admin of the provider's space (root
 | Revoking a key blocks new versions signed with it and leaves published versions untouched; revoking those is a separate step. | [D] provider-registry |
 | `gpgKeyUpdate` changes only the description. | [G] |
 | The key's `id` is the value passed as `signingKeyId`, which spacectl takes from the signature's key ID. | [I] from spacectl step 3 |
+| Who besides an account admin may list keys (C330), and whether one key can be registered in two accounts (C331), were not observable. | Observed on a live account, 2026-12-21 |
+| One armoured block holding two public keys registers the first alone; the second, posted alone afterwards, registers too (C332). | Observed on a live account, 2026-12-21 |
 
 | Field | Type | Meaning [G] |
 |---|---|---|

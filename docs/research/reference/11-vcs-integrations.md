@@ -36,7 +36,7 @@ This report records how Spacelift connects to source control: the providers it s
 
 The docs list GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center/Server, Azure DevOps and raw Git as the supported VCS **[D]** [source-control](https://docs.spacelift.io/integrations/source-control). `BLOB` and `ORIGIN` appear in the schema and in the Terraform provider's stack blocks (`origin`, and `spacelift_repo` for `SPACELIFT`) but on no docs page in the mirror **[G]** **[S]** [resource_stack.go](https://github.com/spacelift-io/terraform-provider-spacelift/blob/c72b9bd2f3c3/spacelift/resource_stack.go#L1163-L1229).
 
-`providers` lists the providers available in the account and `providersInSpace(id)` those available in one space **[G]**. Both return `[VCSProvider!]!`.
+`providers` lists the providers available in the account and `providersInSpace(id)` those available in one space **[G]**. Both return `[VCSProvider!]!`. What they list for an integration in a child space (C336), for other kinds of integration (C337), to a caller who is not an admin (C338) and on an account without integrations (C339) was not observable on 2026-12-21.
 
 ## 2. The common integration model
 

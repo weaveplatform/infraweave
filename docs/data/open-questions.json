@@ -4505,6 +4505,126 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C330",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "Who may list an account's GPG keys? gpgKeys and gpgKeyCreate called as a space writer, then a space reader: unobtainable on this account (V5_FREE / single admin / no second account / provider public forbidden); fallback applied by maintainer decision 2026-12-21: the list takes ACCOUNT_ADMIN, as the four writes do",
+      "howToCapture": "gpgKeys, then gpgKeyCreate, with a login or API key that is a space writer, then a space reader, and not an account admin",
+      "blocks": "gpgKeys' action and subject",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C331",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "Is a GPG key unique per account or across accounts? One public key registered in a second account while it is registered in the first: unobtainable on this account (V5_FREE / single admin / no second account / provider public forbidden); fallback applied by maintainer decision 2026-12-21: a key is unique per account",
+      "howToCapture": "gpgKeyCreate of one public key in a second account while it is registered in the first",
+      "blocks": "the uniqueness of gpg_keys.key_id",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C332",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What does gpgKeyCreate answer for one armoured block holding two public keys? Observed in Spacelift on 2026-12-21: a single PUBLIC KEY BLOCK holding two ed25519 keys was accepted and only the first key was registered, its id the first key's; the second key, posted alone afterwards under another name, registered without \"this key is already in use\". The second key in the armour is ignored",
+      "howToCapture": "gpgKeyCreate with one armoured block of two public keys, then gpgKeyCreate of the second key alone under another name",
+      "blocks": "gpg.Parse for armour of several keys",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C333",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What does terraformProviderSetVisibility answer, and is it tier-gated? Observed in Spacelift on 2026-12-21: setting public false on a provider that is already private errors with \"provider is already private\". Making a provider public, setting it public again, making it private again and the tier rule: unobtainable on this account (V5_FREE / single admin / no second account / provider public forbidden); fallback applied by maintainer decision 2026-12-21: the value is set either way, setting public again answers the provider unchanged, and the operation is not tier-gated",
+      "howToCapture": "terraformProviderSetVisibility(id, public: true) twice, then public: false, reading the provider between, on Business and below it",
+      "blocks": "terraformProviderSetVisibility",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C334",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What does moving a Terraform provider to another space need? terraformProviderUpdate with another space by a role that holds TERRAFORM_PROVIDER_UPDATE alone in both: unobtainable on this account (V5_FREE / single admin / no second account / provider public forbidden); fallback applied by maintainer decision 2026-12-21: the caller needs TERRAFORM_PROVIDER_CREATE in the target space",
+      "howToCapture": "terraformProviderUpdate naming another space, by a role holding TERRAFORM_PROVIDER_UPDATE alone in both spaces",
+      "blocks": "the move rule of terraformProviderUpdate",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C335",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "In what order does terraformProviders list? Observed in Spacelift on 2026-12-21: providers created as iwczeta, then iwcalpha, then iwcmid were listed iwcalpha, iwcmid, iwczeta: by type (id), not by creation",
+      "howToCapture": "create providers zeta, then alpha, then mid, and call terraformProviders",
+      "blocks": "the order of the provider list",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C336",
+      "kind": "capture",
+      "area": "VCS integrations (report 11)",
+      "question": "What do providersInSpace and providers list for an integration in a child space? providersInSpace of the child, its parent and a sibling, with inheritance on and off: unobtainable on this account (V5_FREE / single admin / no second account / provider public forbidden); fallback applied by maintainer decision 2026-12-21: a space lists GIT, SHOWCASE and the provider of each integration held in it or a space it inherits from, and providers the same over every space",
+      "howToCapture": "an integration in a child space; providersInSpace of the child, its parent and a sibling, with inheritance on and off, and providers",
+      "blocks": "providersInSpace over spaces",
+      "reports": [
+        "docs/research/reference/11-vcs-integrations.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C337",
+      "kind": "capture",
+      "area": "VCS integrations (report 11)",
+      "question": "Which VCSProvider values do other integrations add to providers, in what order? A custom GitHub application integration and a GitLab integration: unobtainable on this account (V5_FREE / single admin / no second account / provider public forbidden); fallback applied by maintainer decision 2026-12-21: the default GitHub App integration answers GITHUB, a named one GITHUB_ENTERPRISE, any other its own provider",
+      "howToCapture": "providers with a custom GitHub application integration and with a GitLab integration",
+      "blocks": "the values providers lists",
+      "reports": [
+        "docs/research/reference/11-vcs-integrations.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C338",
+      "kind": "capture",
+      "area": "VCS integrations (report 11)",
+      "question": "What do providers and providersInSpace answer a caller who is not an admin? A reader of one space, and a space the caller cannot read: unobtainable on this account (V5_FREE / single admin / no second account / provider public forbidden); fallback applied by maintainer decision 2026-12-21: a caller is answered the providers of the integrations in spaces it can read, and a space it cannot read answers 404",
+      "howToCapture": "providers and providersInSpace as a reader of one space, and of a space the caller cannot read",
+      "blocks": "providers' scope by caller",
+      "reports": [
+        "docs/research/reference/11-vcs-integrations.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C339",
+      "kind": "capture",
+      "area": "VCS integrations (report 11)",
+      "question": "What do providers and providersInSpace list on an account without any VCS integration? Unobtainable on this account (V5_FREE / single admin / no second account / provider public forbidden); fallback applied by maintainer decision 2026-12-21: GIT and SHOWCASE",
+      "howToCapture": "providers and providersInSpace on an account without any VCS integration",
+      "blocks": "providers for an account without integrations",
+      "reports": [
+        "docs/research/reference/11-vcs-integrations.md"
+      ],
+      "status": "resolved"
     }
   ]
 }
