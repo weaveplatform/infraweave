@@ -13,6 +13,10 @@ func RemoverPermissions() map[string][]string {
 // search.
 func ListPermissions() []string { return labListPermissions }
 
+// ReadbackIAMPermissions are the IAM listings Owned issues in the lab
+// project.
+func ReadbackIAMPermissions() []string { return readbackIAMPermissions }
+
 // FederationKinds are the kinds of the federation project.
 func FederationKinds() []string { return federationKinds }
 
