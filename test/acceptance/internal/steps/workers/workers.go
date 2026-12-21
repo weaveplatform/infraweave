@@ -51,6 +51,8 @@ type workerSteps struct {
 	certs map[string]poolCert
 	// registrations are each launcher's last signed registration.
 	registrations map[string]string
+	// versions are the versions each replica reports, by replica.
+	versions map[string]string
 	// held are each launcher's poll in flight.
 	held map[string]chan harness.Response
 }
@@ -372,9 +374,13 @@ func (w *workerSteps) registerLauncher(ctx context.Context, launcher, key, cert,
 	if err != nil {
 		return fmt.Errorf("signer: %w", err)
 	}
+	version, err := w.serverVersion(ctx, replica)
+	if err != nil {
+		return err
+	}
 	payload := map[string]any{
 		"pool": pc.pool, "iat": time.Now().Unix(), "jti": kernel.NewULID().String(),
-		"capabilities": []string{"plan-sanitization-v1"}, "version": "1.0.0", "os": "linux", "arch": "amd64",
+		"capabilities": []string{"plan-sanitization-v1"}, "version": version, "os": "linux", "arch": "amd64",
 		"metadata": map[string]string{"host": launcher},
 	}
 	if w.expired {
@@ -409,6 +415,41 @@ func (w *workerSteps) registerLauncher(ctx context.Context, launcher, key, cert,
 	}
 	w.registrations[launcher] = raw
 	return w.replay(ctx, launcher, replica)
+}
+
+// serverVersion is the version replica reports at GET /api/v1/version,
+// read once per scenario. A launcher registers with it because a server
+// stamped with a release accepts only launchers of its own minor version
+// and the one before, and a devel server, which reports devel, accepts
+// every launcher. The read goes through the replica's client, which holds
+// the accountAdmin tenant's token, and stays out of the scenario's
+// answers, so a step reading the last answer reads the registration's.
+func (w *workerSteps) serverVersion(ctx context.Context, replica string) (string, error) {
+	if v, ok := w.versions[replica]; ok {
+		return v, nil
+	}
+	i := 0
+	if replica == "B" {
+		i = 1
+	}
+	if i >= len(w.w.APIs) {
+		return "", fmt.Errorf("%w: no API client of replica %s", harness.ErrStep, replica)
+	}
+	r, err := w.w.APIs[i].Do(ctx, http.MethodGet, "/api/v1/version", nil)
+	if r == nil {
+		return "", fmt.Errorf("server version: %w", err)
+	}
+	var build struct {
+		Version string `json:"version"`
+	}
+	if r.Status != http.StatusOK || json.Unmarshal(r.Body, &build) != nil || build.Version == "" {
+		return "", fmt.Errorf("%w: the server's version answered %d %s", harness.ErrStep, r.Status, r.Body)
+	}
+	if w.versions == nil {
+		w.versions = map[string]string{}
+	}
+	w.versions[replica] = build.Version
+	return build.Version, nil
 }
 
 // replay sends launcher's last registration through replica, with no
