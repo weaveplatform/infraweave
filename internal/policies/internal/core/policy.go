@@ -348,7 +348,7 @@ func (s *Service) compileError(err error, body string) error {
 // hand to a stack or module needs an explicit force request; attachments an
 // autoattach label made never hold it. Its owned attachment rows are removed
 // atomically.
-// ref: captures C9 and C326
+// ref: captures C9 and C327
 func (s *Service) Delete(ctx context.Context, p kernel.Principal, id string, expect kernel.Expect, force bool) (Policy, error) {
 	parsed, err := kernel.ParseULID(id)
 	if err != nil {
