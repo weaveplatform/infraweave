@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 )
 
 // awsColumns are a module AWS attachment's columns as scanAws reads them.
@@ -180,6 +181,30 @@ func (s *Store) IntegrationDeleted(ctx context.Context, acct kernel.AccountID, i
 		return fmt.Errorf("registry: detach deleted integration %s from its modules: %w", integration, sql.Unavailable(err))
 	}
 	return nil
+}
+
+// CloudAttached lists acct's module AWS attachments, or its Azure ones
+// when azure is set, as module and integration, by module.
+func (s *Store) CloudAttached(ctx context.Context, acct kernel.AccountID, azure bool) ([]port.Pair, error) {
+	q := `SELECT module_id, integration_id FROM module_aws_attachments
+		WHERE account_id = $1 ORDER BY module_id, integration_id`
+	if azure {
+		q = `SELECT module_id, integration_id FROM module_azure_attachments
+		WHERE account_id = $1 ORDER BY module_id, integration_id`
+	}
+	rows, err := tx.Q(ctx, s.db).Query(ctx, q, acct)
+	if err != nil {
+		return nil, fmt.Errorf("registry: read cloud attachments: %w", sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (port.Pair, error) {
+		var p port.Pair
+		err := row.Scan(&p.Module, &p.Entity)
+		return p, err //nolint:wrapcheck // the collection names the read
+	})
+	if err != nil {
+		return nil, fmt.Errorf("registry: read cloud attachments: %w", sql.Unavailable(err))
+	}
+	return out, nil
 }
 
 // found is a single row's read as a value, whether a row was there, and

@@ -213,6 +213,9 @@ type Store interface {
 	// IntegrationDeleted deletes the module attachments of acct's AWS
 	// integration, or its Azure one when azure is set.
 	IntegrationDeleted(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, azure bool) error
+	// CloudAttached lists acct's module AWS attachments, or its Azure ones
+	// when azure is set, as module and integration, by module.
+	CloudAttached(ctx context.Context, acct kernel.AccountID, azure bool) ([]Pair, error)
 
 	// SetElement writes e as acct's module's element, sealing its value;
 	// a nil Value keeps the value the element has.

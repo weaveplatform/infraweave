@@ -90,6 +90,23 @@ type kind struct {
 	onIntegration func(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) ([]Attachment, error)
 }
 
+// storedOn reads the stored attachments of the stacks ids, or of the
+// modules ids when module is set, keyed by that ID.
+func (k kind) storedOn(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, module bool) (map[kernel.ULID][]Attachment, error) {
+	if !module {
+		return k.stored(ctx, acct, ids, true)
+	}
+	out := make(map[kernel.ULID][]Attachment, len(ids))
+	for _, id := range ids {
+		rows, err := k.onModule(ctx, acct, id)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = rows
+	}
+	return out, nil
+}
+
 // aws is AWS integrations as a kind.
 func (s *Service) aws() kind {
 	return kind{

@@ -324,7 +324,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	configuration.BindModules(registryDomain.ContextAttachments())
 	policies.BindModules(registryDomain.PolicyAttachments())
 	cloud.BindModules(registryDomain.CloudAttachments())
-	registryDomain.GuardModules(configuration.ModuleGuard(), policies.ModuleGuard())
+	registryDomain.GuardModules(configuration.ModuleGuard(), policies.ModuleGuard(), cloud.ModuleGuard())
 	access.GuardSpaces(registryDomain.SpaceGuard())
 	stacks.BindModuleIDs(registryDomain.ModuleIDs())
 	workers.GuardPools(registryDomain.PoolGuard())

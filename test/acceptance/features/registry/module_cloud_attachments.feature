@@ -211,6 +211,49 @@ Feature: A module's cloud integrations
     Then it answers 200
     And the module's integrations.awsV2 are ""
 
+  @op:moduleUpdateV2 @op:spaceUpdate @case:failure
+  Scenario: A module and its attached integration stay in each other's reach
+    Given token "h" sends "POST /api/v1/spaces" with '{"name":"Child","description":"","inheritEntities":true,"parentSpace":"{team}"}' through A
+    And it answers 201
+    And the answer's id is the space "child"
+    And token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","space":"{child}","labels":["net"]}' through B
+    And it answers 200
+    And the AWS role "arn:aws:iam::222222222222:role/deploy" trusts the installation with the external ID "acme@{deploy}@terraform-aws-vpc@*"
+    And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/aws-integrations/{deploy}" with '{"read":false,"write":true}' through A
+    And it answers 200
+    And the answer's id names "aws"
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","space":"legacy","labels":["net"]}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "aws integration Deploy"
+    And the problem's detail names "module terraform-aws-vpc"
+    When token "h" sends "PUT /api/v1/spaces/{child}" with '{"name":"Child","description":"","inheritEntities":true,"parentSpace":"legacy"}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "aws integration Deploy"
+    And the problem's detail names "module terraform-aws-vpc"
+    When token "h" sends "DELETE /api/v1/aws-integration-attachments/{aws}" through B
+    Then it answers 200
+    Given token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/azure-integrations/{azure}" with '{"read":false,"write":true}' through A
+    And it answers 200
+    And the answer's id names "az"
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","space":"legacy","labels":["net"]}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "azure integration Azure"
+    And the problem's detail names "module terraform-aws-vpc"
+    When token "h" sends "PUT /api/v1/spaces/{child}" with '{"name":"Child","description":"","inheritEntities":true,"parentSpace":"legacy"}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "azure integration Azure"
+    And the problem's detail names "module terraform-aws-vpc"
+    When token "h" sends "DELETE /api/v1/azure-integration-attachments/{az}" through B
+    Then it answers 200
+    Given token "h" sends "POST /api/v1/aws-integrations" with '{"name":"Net","space":"{team}","roleArn":"arn:aws:iam::222222222222:role/net","generateCredentialsInWorker":true,"labels":["autoattach_write:net"],"autoattachEnabled":true}' through A
+    And it answers 201
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","space":"legacy","labels":["net"]}' through B
+    Then it answers 200
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","space":"{child}","labels":["net"]}' through A
+    Then it answers 200
+    When token "h" sends "PUT /api/v1/spaces/{child}" with '{"name":"Child","description":"","inheritEntities":true,"parentSpace":"legacy"}' through B
+    Then it answers 200
+
   @op:moduleAttachableAzureIntegrations @case:failure
   Scenario: Listing attachable Azure integrations needs a module
     When token "h" sends "GET /api/v1/modules/absent/attachable-azure-integrations" through A

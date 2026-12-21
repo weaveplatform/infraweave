@@ -102,6 +102,10 @@ type ModuleAttachments interface {
 	// first.
 	ModuleAzure(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]ModuleAzureAttachment, error)
 
+	// Stored lists every AWS and Azure attachment of acct's modules, each
+	// with the module it attaches to, which a space's move checks.
+	Stored(ctx context.Context, acct kernel.AccountID) ([]ModuleStoredAttachment, error)
+
 	// AwsIntegrationDeleted deletes the module attachments of acct's AWS
 	// integration, in the transaction ctx carries, which deletes the
 	// integration and holds its row.
@@ -109,6 +113,25 @@ type ModuleAttachments interface {
 	// AzureIntegrationDeleted is AwsIntegrationDeleted for an Azure
 	// integration.
 	AzureIntegrationDeleted(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) error
+}
+
+// ModuleStoredAttachment is an integration stored as attached to a
+// module: the module, the integration's ID, and whether it is an Azure
+// integration rather than an AWS one.
+type ModuleStoredAttachment struct {
+	Module      ModuleTarget
+	Integration kernel.ULID
+	Azure       bool
+}
+
+// ModuleGuard is the cloud domain's say in a module's move, which the
+// cloud domain implements and the registry asks before it changes a
+// module's space.
+type ModuleGuard interface {
+	// LostOnMove names each integration stored as attached to acct's
+	// module that the space to would not reach, as "aws integration
+	// <name>" or "azure integration <name>", in order.
+	LostOnMove(ctx context.Context, acct kernel.AccountID, module, to kernel.ULID) ([]string, error)
 }
 
 // ModuleIntegrations is what the module view reads of the cloud domain,

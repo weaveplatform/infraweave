@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -82,11 +83,11 @@ func (g SpaceGuard) SpaceInUse(ctx context.Context, acct kernel.AccountID, space
 	return g.s.azure.InSpace(ctx, acct, space) //nolint:wrapcheck // as above
 }
 
-// LostOnMove lists each stored attachment m would cut off, as "aws
-// integration <name>" or "azure integration <name>". A move changes the
-// ancestors of the spaces it moves alone, so only a stack in one of them
-// can lose an integration. A legacy integration is bound to its stack,
-// not reached through its space.
+// LostOnMove lists each stored attachment m would cut off, of a stack or
+// of a module, as "aws integration <name>" or "azure integration <name>".
+// A move changes the ancestors of the spaces it moves alone, so only a
+// stack or a module in one of them can lose an integration. A legacy
+// integration is bound to its stack, not reached through its space.
 func (g SpaceGuard) LostOnMove(ctx context.Context, m accessapi.SpaceMove) ([]accessapi.LostReach, error) {
 	s := g.s
 	aws, err := s.store.AttachedStacks(ctx, m.Account)
@@ -94,21 +95,36 @@ func (g SpaceGuard) LostOnMove(ctx context.Context, m accessapi.SpaceMove) ([]ac
 		return nil, err //nolint:wrapcheck // the store names the read
 	}
 	azure, err := s.azure.AttachedStacks(ctx, m.Account)
-	if err != nil || len(aws)+len(azure) == 0 {
+	if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	var stored []cloudapi.ModuleStoredAttachment
+	if s.modules != nil {
+		if stored, err = s.modules.Stored(ctx, m.Account); err != nil {
+			return nil, err //nolint:wrapcheck // the registry names the read
+		}
+	}
+	if len(aws)+len(azure)+len(stored) == 0 {
+		return nil, nil
 	}
 	stacks, err := s.stacks.ByIDs(ctx, m.Account, append(aws, azure...))
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the stacks domain names the read
 	}
 	moved := append([]kernel.ULID{m.Space}, m.Subtree...)
-	var inside []kernel.ULID
+	homes := map[kernel.ULID]stacksapi.Stack{}
 	for id, st := range stacks {
 		if slices.Contains(moved, st.Space) {
-			inside = append(inside, id)
+			homes[id] = st
 		}
 	}
-	if len(inside) == 0 {
+	modules := map[kernel.ULID]stacksapi.Stack{}
+	for _, a := range stored {
+		if slices.Contains(moved, a.Module.Space) {
+			modules[a.Module.ID] = moduleStack(m.Account, a.Module)
+		}
+	}
+	if len(homes)+len(modules) == 0 {
 		return nil, nil
 	}
 	nodes, err := s.spaces.Tree(ctx, m.Account)
@@ -122,17 +138,27 @@ func (g SpaceGuard) LostOnMove(ctx context.Context, m accessapi.SpaceMove) ([]ac
 		after[m.Space] = n
 	}
 	var lost []accessapi.LostReach
-	err = s.lost(ctx, m.Account, inside, func(st kernel.ULID, space kernel.ULID) bool {
-		home := stacks[st].Space
-		return slices.Contains(Reach(before, home), space) &&
-			!slices.Contains(Reach(after, home), space)
-	}, func(st kernel.ULID, entity string) {
-		lost = append(lost, accessapi.LostReach{Stack: stacks[st].Slug, Entity: entity})
-	})
+	for _, set := range []struct {
+		homes  map[kernel.ULID]stacksapi.Stack
+		module bool
+	}{{homes, false}, {modules, true}} {
+		if len(set.homes) == 0 {
+			continue
+		}
+		err := s.lost(ctx, m.Account, slices.Collect(maps.Keys(set.homes)), set.module, func(id, space kernel.ULID) bool {
+			home := set.homes[id].Space
+			return slices.Contains(Reach(before, home), space) && !slices.Contains(Reach(after, home), space)
+		}, func(id kernel.ULID, entity string) {
+			lost = append(lost, accessapi.LostReach{Stack: set.homes[id].Slug, Entity: entity, Module: set.module})
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
 	slices.SortFunc(lost, func(a, b accessapi.LostReach) int {
 		return cmp.Or(strings.Compare(a.Stack, b.Stack), strings.Compare(a.Entity, b.Entity))
 	})
-	return lost, err
+	return lost, nil
 }
 
 // held is an integration an attachment holds, as a guard reads it: its
@@ -143,13 +169,15 @@ type held struct {
 }
 
 // lost calls each with every AWS and Azure integration stored as attached
-// to one of stacks, legacy ones left out, whose space cut, given the
-// stack and the integration's space, reports the stack cut off from,
-// named as a guard's refusal names it.
+// to one of stacks, or of the modules of those IDs when module is set,
+// legacy ones left out, whose space cut, given the stack and the
+// integration's space, reports the stack cut off from, named as a guard's
+// refusal names it.
 func (s *Service) lost(
 	ctx context.Context,
 	acct kernel.AccountID,
 	stacks []kernel.ULID,
+	module bool,
 	cut func(stack, space kernel.ULID) bool,
 	each func(stack kernel.ULID, entity string),
 ) error {
@@ -175,7 +203,7 @@ func (s *Service) lost(
 		kind
 		held func(ctx context.Context, ids []kernel.ULID) (map[kernel.ULID]held, error)
 	}{{s.aws(), aws}, {s.azureKind(), azure}} {
-		attached, err := k.stored(ctx, acct, stacks, true)
+		attached, err := k.storedOn(ctx, acct, stacks, module)
 		if err != nil {
 			return err
 		}
@@ -210,15 +238,42 @@ func (g StackGuard) LostOnMove(ctx context.Context, m stacksapi.StackMove) ([]st
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the access domain names the read
 	}
-	reach := Reach(index(nodes), m.To)
+	return s.lostOn(ctx, m.Account, m.ID, false, index(nodes), m.To)
+}
+
+// lostOn names each integration stored as attached to acct's stack id,
+// or its module id when module is set, that the space to of t would not
+// reach, in order.
+func (s *Service) lostOn(ctx context.Context, acct kernel.AccountID, id kernel.ULID, module bool, t Tree, to kernel.ULID) ([]string, error) {
+	reach := Reach(t, to)
 	var lost []string
-	err = s.lost(ctx, m.Account, []kernel.ULID{m.ID}, func(_, space kernel.ULID) bool {
+	err := s.lost(ctx, acct, []kernel.ULID{id}, module, func(_, space kernel.ULID) bool {
 		return !slices.Contains(reach, space)
 	}, func(_ kernel.ULID, entity string) {
 		lost = append(lost, entity)
 	})
 	slices.Sort(lost)
 	return lost, err
+}
+
+// ModuleGuard is the domain's say in the registry's module moves.
+type ModuleGuard struct{ s *Service }
+
+var _ cloudapi.ModuleGuard = ModuleGuard{}
+
+// ModuleGuard is the service as a cloudapi.ModuleGuard.
+func (s *Service) ModuleGuard() ModuleGuard { return ModuleGuard{s} }
+
+// LostOnMove names each integration stored as attached to acct's module
+// that the space to would not reach, as "aws integration <name>" or
+// "azure integration <name>", in order. An automatic attachment follows
+// the move instead.
+func (g ModuleGuard) LostOnMove(ctx context.Context, acct kernel.AccountID, module, to kernel.ULID) ([]string, error) {
+	nodes, err := g.s.spaces.Tree(ctx, acct)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the access domain names the read
+	}
+	return g.s.lostOn(ctx, acct, module, true, index(nodes), to)
 }
 
 // Deleting deletes the stack's AWS and Azure attachments, its legacy AWS

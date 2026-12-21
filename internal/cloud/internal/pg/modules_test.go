@@ -192,6 +192,23 @@ func (m *modules) azureWhere(keep func(cloudapi.ModuleAzureAttachment) bool) []c
 	return out
 }
 
+func (m *modules) Stored(context.Context, kernel.AccountID) ([]cloudapi.ModuleStoredAttachment, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	byID := map[kernel.ULID]cloudapi.ModuleTarget{}
+	for _, t := range m.all {
+		byID[t.ID] = t
+	}
+	var out []cloudapi.ModuleStoredAttachment
+	for _, a := range m.aws {
+		out = append(out, cloudapi.ModuleStoredAttachment{Module: byID[a.Module], Integration: a.Integration})
+	}
+	for _, a := range m.azure {
+		out = append(out, cloudapi.ModuleStoredAttachment{Module: byID[a.Module], Integration: a.Integration, Azure: true})
+	}
+	return out, nil
+}
+
 func (m *modules) AwsIntegrationDeleted(_ context.Context, _ kernel.AccountID, integration kernel.ULID) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

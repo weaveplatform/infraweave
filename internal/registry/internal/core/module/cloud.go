@@ -89,6 +89,30 @@ func (c CloudAttachments) AzureIntegrationDeleted(ctx context.Context, acct kern
 	return c.s.store.IntegrationDeleted(ctx, acct, integration, true) //nolint:wrapcheck // the store names the write
 }
 
+// Stored lists every AWS and Azure attachment of acct's modules, each
+// with its module.
+func (c CloudAttachments) Stored(ctx context.Context, acct kernel.AccountID) ([]cloudapi.ModuleStoredAttachment, error) {
+	var out []cloudapi.ModuleStoredAttachment
+	modules := map[kernel.ULID]port.Module{}
+	for _, azure := range []bool{false, true} {
+		pairs, err := c.s.store.CloudAttached(ctx, acct, azure)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // the store names the read
+		}
+		for _, p := range pairs {
+			m, ok := modules[p.Module]
+			if !ok {
+				if m, err = c.s.store.ByID(ctx, acct, p.Module); err != nil {
+					return nil, err //nolint:wrapcheck // the store names the read
+				}
+				modules[p.Module] = m
+			}
+			out = append(out, cloudapi.ModuleStoredAttachment{Module: cloudTarget(m), Integration: p.Entity, Azure: azure})
+		}
+	}
+	return out, nil
+}
+
 // AttachAzure writes a.
 func (c CloudAttachments) AttachAzure(ctx context.Context, a cloudapi.ModuleAzureAttachment) error {
 	return c.s.store.AttachAzure(ctx, a) //nolint:wrapcheck // the store names the write

@@ -362,6 +362,10 @@ func (d *Domain) SpaceGuard() accessapi.SpaceGuard { return d.svc.SpaceGuard() }
 // moves, which internal/app registers there.
 func (d *Domain) StackGuard() stacksapi.StackGuard { return d.svc.StackGuard() }
 
+// ModuleGuard is the domain's say in the registry's module moves, which
+// internal/app hands the registry.
+func (d *Domain) ModuleGuard() cloudapi.ModuleGuard { return d.svc.ModuleGuard() }
+
 // StackAwsAttachments answers each stack's AWS integration attachments
 // that its reader may see, a back edge internal/app binds into the stacks
 // domain, whose view lists them in a stack's attachedAwsIntegrations.
