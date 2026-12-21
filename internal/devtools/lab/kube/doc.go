@@ -14,7 +14,13 @@
 // each controller Pod's last 40 log lines goes to the job log. Secrets are
 // listed by name and label, never read. DeleteNamespace deletes a
 // namespace and waits for it within a bound, printing what still holds it
-// once a minute, and fails at the bound naming its blockers. WaitForReadyNode
+// once a minute, and fails at the bound naming its blockers. ReleasePools
+// deletes a namespace's WorkerPools and waits for their controller within
+// a bound, printing each one's Terminating condition once a minute, and
+// answers those that remain; RemoveCleanupFinalizer removes one pool's
+// cleanup finalizer under a JSON patch test of the finalizers it read;
+// HelmReleases names the releases whose storage Secrets a namespace holds.
+// WaitForReadyNode
 // lists the nodes a label selector matches until one is Ready, printing
 // what it last saw once a minute, and fails at its bound with
 // ErrNoReadyNode.

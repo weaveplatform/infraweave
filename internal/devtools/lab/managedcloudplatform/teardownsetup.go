@@ -55,6 +55,11 @@ func (t *teardown) removeSetup(ctx context.Context, cloud string) error {
 		if err != nil {
 			return err
 		}
+		removed, err := t.forceHeldPools(ctx, k, cloud, record.Namespace)
+		if err != nil {
+			return fmt.Errorf("%w: setup: %w", ErrWorkers, err)
+		}
+		done.FinalizersRemoved = removed
 		t.line(cloud, "setup: deleting namespace "+record.Namespace)
 		if err := k.DeleteNamespace(ctx, kube.NamespaceDeletion{
 			Where: cloud, Namespace: record.Namespace, Bound: bound, Progress: t.r.Progress,
@@ -76,6 +81,125 @@ func (t *teardown) removeSetup(ctx context.Context, cloud string) error {
 	cc.Setup = done
 	t.mu.Unlock()
 	return nil
+}
+
+// poolReleaseBound bounds how long the WorkerPools of a namespace the
+// setup owns may take to be released by their controller. It covers the
+// chart's uninstall wait of 600 seconds, within which the controller's
+// cleanup_timeout of 120 seconds is retried.
+const poolReleaseBound = 10 * time.Minute
+
+// ownedNamespace is the namespace cloud's setup created and has not yet
+// removed or abandoned, or "" when there is none.
+func (t *teardown) ownedNamespace(cloud string) (string, error) {
+	t.mu.Lock()
+	stopped := t.stopped[cloud]
+	t.mu.Unlock()
+	if t.d.Clouds[cloud] == nil || stopped || len(t.d.Clouds[cloud].Setup) == 0 {
+		return "", nil
+	}
+	var record SetupRecord
+	if err := json.Unmarshal(t.d.Clouds[cloud].Setup, &record); err != nil {
+		return "", fmt.Errorf("%w: the journal's setup record: %w", ErrWorkers, err)
+	}
+	if !record.NamespaceOwned || record.Status == SetupRemoved || record.Status == SetupAbandonedWithCluster {
+		return "", nil
+	}
+	return record.Namespace, nil
+}
+
+// releasePools deletes the WorkerPools of the namespace cloud's setup
+// owns, once its pool deployment is destroyed and before the hosting
+// deployment's destroy, and waits within poolReleaseBound for their
+// controller to release them. A pool deployment whose apply failed can
+// leave its Helm release unrecorded, so its destroy runs no uninstall and
+// no pre-delete hook; deleting the pools here does that hook's work, and
+// the namespace's deletion removes the release's objects and storage
+// Secrets, all of which the chart puts in that namespace. Deleting the
+// namespace with its pools in place would end the controller with them,
+// leaving their finalizers to no one. Pools still held are left to
+// removeSetup. A release that cannot run, such as through an unreachable
+// cluster, is reported and fails nothing here: removeSetup meets the same
+// cluster, and fails or abandons the setup as its options say.
+func (t *teardown) releasePools(ctx context.Context, cloud string) error {
+	namespace, err := t.ownedNamespace(cloud)
+	if err == nil && namespace != "" {
+		err = t.releaseNamespacePools(ctx, cloud, namespace)
+	}
+	if err != nil {
+		t.line(cloud, "setup: WorkerPools not released: "+t.e.Redactor.Scrub(err.Error()))
+	}
+	return nil
+}
+
+func (t *teardown) releaseNamespacePools(ctx context.Context, cloud, namespace string) error {
+	k, err := t.kubectl(ctx, cloud)
+	if err != nil {
+		return err
+	}
+	releases, err := k.HelmReleases(ctx, namespace)
+	if err != nil {
+		return fmt.Errorf("%w: setup: %w", ErrWorkers, err)
+	}
+	for _, name := range releases {
+		t.line(cloud, "setup: Helm release "+name+" is left in namespace "+namespace+
+			" by the pool deployment's destroy; its WorkerPools are released, and its namespace deletion removes the rest")
+	}
+	bound, err := t.remaining()
+	if err != nil {
+		return err
+	}
+	if _, err := k.ReleasePools(ctx, kube.PoolRelease{
+		Where: cloud, Namespace: namespace, Bound: min(bound, poolReleaseBound), Progress: t.r.Progress,
+	}); err != nil {
+		return fmt.Errorf("%w: setup: %w", ErrWorkers, err)
+	}
+	return nil
+}
+
+// forceHeldPools removes the cleanup finalizer of the WorkerPools still in
+// namespace, and names them, once the hosting deployment, the only
+// installation they can be registered with, is destroyed: nothing remote
+// is left for their controller to delete. While it is not destroyed the
+// finalizers stay, and the namespace deletion names them as its blockers.
+func (t *teardown) forceHeldPools(ctx context.Context, k *kube.Kubectl, cloud, namespace string) ([]string, error) {
+	pools, err := k.WorkerPools(ctx, namespace)
+	if err != nil {
+		return nil, fmt.Errorf("read the WorkerPools: %w", err)
+	}
+	if len(pools) == 0 {
+		return nil, nil
+	}
+	names := make([]string, 0, len(pools))
+	for _, p := range pools {
+		names = append(names, p.Name)
+	}
+	listed := strings.Join(names, ", ")
+	t.mu.Lock()
+	done := t.hostingDone
+	t.mu.Unlock()
+	if done != nil {
+		t.line(cloud, "setup: WorkerPools "+listed+" wait for the hosting deployment's destroy")
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return nil, fmt.Errorf("wait for the hosting deployment's destroy: %w", context.Cause(ctx))
+		}
+	}
+	t.mu.Lock()
+	destroyed := done != nil && t.hostingDestroyed
+	t.mu.Unlock()
+	if !destroyed {
+		t.line(cloud, "setup: WorkerPools "+listed+" keep their "+kube.CleanupFinalizer+" finalizer: the hosting deployment is not destroyed")
+		return nil, nil
+	}
+	for _, name := range names {
+		if err := k.RemoveCleanupFinalizer(ctx, namespace, name); err != nil {
+			return nil, err //nolint:wrapcheck // kube names the pool and the finalizer
+		}
+	}
+	t.line(cloud, "setup: removed the "+kube.CleanupFinalizer+" finalizer of WorkerPools "+listed+": the hosting deployment is destroyed")
+	return names, nil
 }
 
 // deleteSecret deletes one Secret setup created in a delegated namespace,
