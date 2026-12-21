@@ -445,12 +445,40 @@ func (a *attachedSteps) hostingOf(cloud string) (deployment.WorkerHosting, error
 func (a *attachedSteps) kubectlRun(ctx context.Context, h deployment.WorkerHosting, args ...string) (string, error) {
 	all := append([]string{"--kubeconfig", h.Kubeconfig, "-n", h.Namespace}, args...)
 	cmd := exec.CommandContext(ctx, "kubectl", all...)
+	cmd.Env = kubectlEnviron(os.Environ())
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("kubectl %s on %s: %w: %s", strings.Join(args, " "), h.Provider, err, strings.TrimSpace(stderr.String()))
 	}
 	return stdout.String(), nil
+}
+
+// kubectlEnviron is environ without GOFIPS140 and without GODEBUG's
+// fips140 setting, its other settings kept. The test binary runs with
+// fips140=only, and kubectl is no binary a FIPS run proves: a kubectl
+// whose toolchain hands FIPS mode to OpenSSL panics at start under it
+// when the runner's OpenSSL has no FIPS provider.
+func kubectlEnviron(environ []string) []string {
+	out := make([]string, 0, len(environ))
+	for _, kv := range environ {
+		key, value, _ := strings.Cut(kv, "=")
+		switch key {
+		case "GOFIPS140":
+			continue
+		case "GODEBUG":
+			kept := slices.DeleteFunc(strings.Split(value, ","), func(s string) bool {
+				name, _, _ := strings.Cut(s, "=")
+				return s == "" || strings.TrimSpace(name) == "fips140"
+			})
+			if len(kept) == 0 {
+				continue
+			}
+			kv = key + "=" + strings.Join(kept, ",")
+		}
+		out = append(out, kv)
+	}
+	return out
 }
 
 // stopController scales every Deployment of cloud's workers namespace,
