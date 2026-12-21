@@ -35,6 +35,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/kube"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/inputs"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
@@ -181,6 +182,9 @@ type kubeRecorder struct {
 	applies int
 	answer  func(n int, call kubeCall) int
 	getCode int
+	// nodes answers the nth node listing; nil lists none.
+	nodes    func(n int) string
+	nodeGets int
 }
 
 func (k *kubeRecorder) Start(s command.Spec) (command.Process, error) {
@@ -204,6 +208,15 @@ func (k *kubeRecorder) Start(s command.Spec) (command.Process, error) {
 		}
 	case "get":
 		code = k.getCode
+		if len(s.Args) > 3 && s.Args[3] == "nodes" {
+			k.nodeGets++
+			verb, code = "get nodes", 0
+			listing := `{"items":[]}`
+			if k.nodes != nil {
+				listing = k.nodes(k.nodeGets)
+			}
+			_, _ = io.WriteString(s.Stdout, listing)
+		}
 	}
 	k.mu.Unlock()
 	k.events.add("kubectl " + verb)
@@ -984,5 +997,78 @@ func TestUnitProvisionJournalsTheHostingTheManifestNames(t *testing.T) {
 	}
 	if d.Clouds["azure"].Hosting != nil {
 		t.Error("a cloud that was not attached has a hosting record")
+	}
+}
+
+// poolNodes is a fake cloud whose worker cluster stage can apply with a
+// node pool that has no node yet, as GKE's autoscaled pools do.
+type poolNodes struct{ *fake.Provider }
+
+func (poolNodes) PoolNodeSelector(map[string]json.RawMessage) (string, error) {
+	return "pool=workers", nil
+}
+
+// withPoolNodes makes aws a cloud whose node pool can stand empty.
+func withPoolNodes(t *testing.T, a *attachment) {
+	t.Helper()
+	pr, err := a.platform.Providers.Lookup("aws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.platform.Providers.Register(poolNodes{pr.(*fake.Provider)})
+	a.platform.PoolNodePoll = time.Millisecond
+}
+
+const readyPoolNode = `{"items":[{"metadata":{"name":"node-a"},"status":{"conditions":[{"type":"Ready","status":"True"}]}}]}`
+
+func TestUnitAPoolDeploymentWaitsForAReadyPoolNode(t *testing.T) {
+	a := newAttachment(t)
+	withPoolNodes(t, a)
+	a.kube.nodes = func(n int) string {
+		if n < 3 {
+			return `{"items":[]}`
+		}
+		return readyPoolNode
+	}
+	if err := a.provision(t, "aws"); err != nil {
+		t.Fatal(err)
+	}
+	order := []string{"kubectl apply", "kubectl get nodes", "terraform pool-deployment apply"}
+	for i := 1; i < len(order); i++ {
+		if before, after := a.events.index(order[i-1]), a.events.index(order[i]); before < 0 || after < 0 || before > after {
+			t.Errorf("%q (%d) does not come before %q (%d)", order[i-1], before, order[i], after)
+		}
+	}
+	if a.kube.nodeGets != 3 {
+		t.Errorf("the nodes were listed %d times, want until the third listing's Ready node", a.kube.nodeGets)
+	}
+	for _, c := range a.kube.recorded() {
+		if slices.Contains(c.args, "nodes") && !slices.Equal(c.args[2:], []string{"get", "nodes", "-l", "pool=workers", "-o", "json"}) {
+			t.Errorf("kubectl %q, want the pool's selector", c.args[2:])
+		}
+	}
+}
+
+func TestUnitAPoolWithoutAReadyNodeFailsBeforeThePoolDeployment(t *testing.T) {
+	a := newAttachment(t)
+	withPoolNodes(t, a)
+	a.platform.PoolNodeBound = 20 * time.Millisecond
+	err := a.provision(t, "aws")
+	if !errors.Is(err, ErrWorkers) || !errors.Is(err, kube.ErrNoReadyNode) ||
+		!strings.Contains(err.Error(), "aws has no Ready node labelled pool=workers within") {
+		t.Fatalf("provision = %v, want ErrWorkers naming the pool without a Ready node", err)
+	}
+	if a.events.index("terraform pool-deployment apply") >= 0 {
+		t.Error("the pool deployment was applied to a pool without a Ready node")
+	}
+}
+
+func TestUnitACloudWhosePoolsStartWithNodesNeverListsThem(t *testing.T) {
+	a := newAttachment(t)
+	if err := a.provision(t, "aws"); err != nil {
+		t.Fatal(err)
+	}
+	if a.kube.nodeGets != 0 {
+		t.Errorf("the nodes were listed %d times on a cloud that is no PoolNodeWaiter", a.kube.nodeGets)
 	}
 }

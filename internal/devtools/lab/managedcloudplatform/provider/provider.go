@@ -199,6 +199,19 @@ type Reaper interface {
 	Delete(ctx context.Context, ids Identifiers, r Resource) error
 }
 
+// PoolNodeWaiter is what a cloud adds when its worker cluster stage can
+// apply with a node pool that has no node yet: GKE creates an autoscaled
+// pool without one and its autoscaler adds the first after the create
+// returns, while the worker pool deployment's plan refuses a pool with
+// no node. The lab waits for a Ready node of the pool between the setup
+// and the pool deployment.
+type PoolNodeWaiter interface {
+	// PoolNodeSelector is the label selector of the nodes of the pool the
+	// worker pool deployment root's variables, the inputs' deployment
+	// object, name, or an error when they name none.
+	PoolNodeSelector(deployment map[string]json.RawMessage) (string, error)
+}
+
 // NodePoolDrainer is what a cloud adds when a node pool's delete waits on
 // instance groups that are still trying to reach their size: a group whose
 // zone cannot supply its machines stays unstable, and the delete of its

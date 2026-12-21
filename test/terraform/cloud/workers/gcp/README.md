@@ -231,6 +231,19 @@ The deployment stage's variables add `cluster_stage` from that output. A
 regional GKE cluster takes about 10 minutes to create, and its node pool a
 few more.
 
+GKE creates the autoscaled node pool without a node, and its autoscaler
+adds the first only after the cluster stage returns, while the deployment
+stage's plan refuses a pool with no node. So wait for a Ready node of the
+pool first, as the lab does within 10 minutes; `kubectl wait` alone fails
+at once while no node carries the label:
+
+```sh
+until kubectl get nodes -l cloud.google.com/gke-nodepool=workers \
+  -o jsonpath='{range .items[*]}{.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}' | grep -qx True; do
+  sleep 5
+done
+```
+
 Readback after apply:
 
 ```sh
