@@ -319,6 +319,8 @@ once [D] module-registry.
 | Module test runs cannot be cancelled by a push policy `cancel` rule. | [D] push-policy |
 | On self-hosted v7.0.0, proposed and module test runs left in `READY` with no worker are cancelled after 2 days (other runs after 7). Whether SaaS applies the same rule is *(unverified)* (C129). | [D] sh-changelog |
 | A version's metadata may be produced by a separate parsing run (`Version.metadataParsingRun`), populated only when parsing happens on a worker. | [G] |
+| A module also takes tasks: `taskCreate` with a module's ID as the stack runs a `TASK` run, which `searchRuns` answers with the module in the `stack` slot and `isModule: true`. | Observed 2026-12-20 (C328) |
+| The `run_updated` notification input of a module's test run could not be sampled: the account records no notification policy evaluation. | Attempted 2026-12-20 (C329) |
 
 ### 5.2 Local preview
 
