@@ -72,13 +72,13 @@ Feature: Modules
     And the answer's runtimeConfig is '[]'
     And the answer's attachedAzureIntegrations is '[]'
     And the answer's moduleShares is '[]'
-    And the answer's sharedAccounts is '[]'
     And the answer's pullRequests is '[]'
     And the answer's repositoryTags is '[]'
     And the answer's ETag is kept as "created"
     When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through B
     Then it answers 200
     And the answer leaves out "projectRoot"
+    And the answer leaves out "sharedAccounts"
     And the answer leaves out "description"
     And the answer leaves out "runnerImage"
     And the answer leaves out "workerPool"

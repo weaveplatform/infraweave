@@ -6260,10 +6260,6 @@ type Module struct {
 	// Module and various integrations.
 	RuntimeConfig []ConfigElementWithSource `json:"runtimeConfig"`
 
-	// SharedAccounts List of the accounts (subdomains) which have access to the Module.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	SharedAccounts []string `json:"sharedAccounts"`
-
 	// SkipVendorBinaryDownload Whether vendor binary downloads should be skipped during runs.
 	SkipVendorBinaryDownload bool `json:"skipVendorBinaryDownload"`
 

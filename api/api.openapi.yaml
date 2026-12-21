@@ -34231,12 +34231,6 @@ components:
           items:
             $ref: '#/components/schemas/ConfigElementWithSource'
           type: array
-        sharedAccounts:
-          deprecated: true
-          description: List of the accounts (subdomains) which have access to the Module.
-          items:
-            type: string
-          type: array
         skipVendorBinaryDownload:
           description: Whether vendor binary downloads should be skipped during runs.
           type: boolean
@@ -34287,7 +34281,6 @@ components:
         - repository
         - repositoryTags
         - runtimeConfig
-        - sharedAccounts
         - skipVendorBinaryDownload
         - space
         - spaceDetails

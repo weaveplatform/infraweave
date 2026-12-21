@@ -95,7 +95,6 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 		RuntimeConfig:             []api.ConfigElementWithSource{},
 		AttachedAzureIntegrations: []api.StackAzureIntegrationAttachment{},
 		ModuleShares:              []api.ModuleShare{},
-		SharedAccounts:            []string{},
 		PullRequests:              []api.PullRequest{},
 		RepositoryTags:            []string{},
 	}
