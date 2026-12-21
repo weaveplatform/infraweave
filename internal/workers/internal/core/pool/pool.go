@@ -169,6 +169,7 @@ type Service struct {
 	mu              sync.RWMutex
 	guards          []workersapi.PoolGuard
 	stacks          accessapi.SpaceOf
+	modules         accessapi.SpaceOf
 	poolAssignments workersapi.PoolAssignments
 }
 
@@ -209,6 +210,15 @@ func (s *Service) BindStacks(stacks accessapi.SpaceOf) {
 	s.stacks = stacks
 }
 
+// BindModules makes modules what a module's attachable pools find its
+// space with; until it runs, every module is missing. It runs during
+// construction, before the service serves a request.
+func (s *Service) BindModules(modules accessapi.SpaceOf) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.modules = modules
+}
+
 // BindPoolAssignments supplies the runs domain during application construction.
 func (s *Service) BindPoolAssignments(runs workersapi.PoolAssignments) {
 	s.mu.Lock()
@@ -229,9 +239,13 @@ type Denied struct{ Action accessapi.Action }
 
 func (d *Denied) Error() string { return fmt.Sprintf("you may not perform %s here", d.Action) }
 
-// InUse is a delete or a move refused because stacks name the pool and
-// would no longer reach it: Stacks are their slugs, sorted.
-type InUse struct{ Stacks []string }
+// InUse is a delete or a move refused because stacks or modules name the
+// pool and would no longer reach it: Stacks are their slugs, sorted, and
+// Delete marks a delete, which every use refuses.
+type InUse struct {
+	Stacks []string
+	Delete bool
+}
 
 func (u *InUse) Error() string {
 	return "workers: the worker pool is used by stacks " + strings.Join(u.Stacks, ", ")
@@ -355,15 +369,31 @@ func (s *Service) AttachableToStack(ctx context.Context, p kernel.Principal, sta
 	s.mu.RLock()
 	stacks := s.stacks
 	s.mu.RUnlock()
-	if stacks == nil {
-		return search.Result[Pool]{}, &Missing{Kind: "stack", ID: stack}
+	return s.attachableTo(ctx, p, "stack", stack, stacks, in)
+}
+
+// AttachableToModule reads a page of the pools that p's account's
+// module may use and p may read, by the reach rule a stack's follow. The
+// route has decided SPACE_READ on the module's space.
+func (s *Service) AttachableToModule(ctx context.Context, p kernel.Principal, module string, in search.Input) (search.Result[Pool], error) {
+	s.mu.RLock()
+	modules := s.modules
+	s.mu.RUnlock()
+	return s.attachableTo(ctx, p, "module", module, modules, in)
+}
+
+// attachableTo reads the pools attachable in the space of the kind's
+// entity slug, which spaceOf finds; a missing entity is a *Missing.
+func (s *Service) attachableTo(ctx context.Context, p kernel.Principal, kind, slug string, spaceOf accessapi.SpaceOf, in search.Input) (search.Result[Pool], error) {
+	if spaceOf == nil {
+		return search.Result[Pool]{}, &Missing{Kind: kind, ID: slug}
 	}
-	space, err := stacks(ctx, p.AccountID, stack)
+	space, err := spaceOf(ctx, p.AccountID, slug)
 	if errors.Is(err, accessapi.ErrNoSubject) {
-		return search.Result[Pool]{}, &Missing{Kind: "stack", ID: stack}
+		return search.Result[Pool]{}, &Missing{Kind: kind, ID: slug}
 	}
 	if err != nil {
-		return search.Result[Pool]{}, err //nolint:wrapcheck // the stacks domain names the read
+		return search.Result[Pool]{}, err //nolint:wrapcheck // the owning domain names the read
 	}
 	return s.attachable(ctx, p, space, in)
 }
@@ -676,7 +706,7 @@ func (s *Service) inUse(ctx context.Context, acct kernel.AccountID, id kernel.UL
 		return nil
 	}
 	slices.Sort(stacks)
-	return &InUse{Stacks: stacks}
+	return &InUse{Stacks: stacks, Delete: to == nil}
 }
 
 // Purge deletes up to batch of the deleted account acct's pools, with

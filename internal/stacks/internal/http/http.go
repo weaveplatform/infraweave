@@ -616,6 +616,10 @@ func stackError(err error, slug string) error {
 		return problem.AlreadyExists.Error(
 			fmt.Sprintf("Another stack of this account has the slug %q.", t.Slug))
 	}
+	if _, ok := errors.AsType[*core.IDHeldByModule](err); ok {
+		//nolint:wrapcheck // as above
+		return problem.AlreadyExists.Error(stacksapi.IDTaken)
+	}
 	if errors.Is(err, stacksapi.ErrNotFound) {
 		//nolint:wrapcheck // as above
 		return problem.NotFound.Error(fmt.Sprintf("No stack %q in this account.", slug))

@@ -7775,7 +7775,8 @@ paths:
         through stackUpdate, so it validates and persists as the PUT does.
       operationId: stackPatch
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_UPDATE
+      x-infraweave-action: [STACK_UPDATE, STACK_MANAGE]
+      x-infraweave-forbidden: "unauthorized: you need 'Stack update' or 'Stack manage' permission or Space admin role to update this stack"
       x-infraweave-subject: path:stackId:stack
       parameters:
         - in: path
@@ -7837,7 +7838,8 @@ paths:
       description: Update an existing stack.
       operationId: stackUpdate
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_UPDATE
+      x-infraweave-action: [STACK_UPDATE, STACK_MANAGE]
+      x-infraweave-forbidden: "unauthorized: you need 'Stack update' or 'Stack manage' permission or Space admin role to update this stack"
       x-infraweave-subject: path:stackId:stack
       parameters:
         - in: path

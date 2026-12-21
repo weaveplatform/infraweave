@@ -87,7 +87,7 @@ resources [G].
 | Registry address | `spacelift.io/<organization>/<module_name>/<provider>`: registry host, owning organization, module name, main Terraform provider. | [D] module-registry |
 | Organization part | The account name; self-hosted docs state the account name is part of the URL for modules and providers in the private registry. | [D] sh-first-setup |
 | `Module.moduleSource` | The value to put in a Terraform `source` argument. | [G] |
-| Name and provider inference | Inferred from a repository named `terraform-<provider>-<name>`; otherwise set explicitly. | [D] module-registry |
+| Name and provider inference | Inferred from a repository named `terraform-<provider>-<name>`; otherwise set explicitly. A name given without a provider takes the provider `default`, even on a conforming repository, and a name may end in a digit (C321). | [D] module-registry |
 | Module ID (slug) | `terraform-<provider>-<name>`, built from the name and provider. | [D] module-registry |
 | ID immutability | `Module.id` is unique within one organization and immutable. | [G] |
 | Name format in the Terraform provider | `^[a-z][a-z0-9-_]*[a-z0-9]$`: starts with a lowercase letter, ends with a lowercase letter or digit, and contains only lowercase letters, digits, dashes and underscores. `name` and `terraform_provider` force replacement when changed. | [S] [tf-module L233](https://github.com/spacelift-io/terraform-provider-spacelift/blob/c72b9bd2f3c3/spacelift/resource_module.go#L233) |
@@ -111,7 +111,7 @@ cannot change the source; `moduleUpdateV2` can [G]. The Terraform provider creat
 | VCS integration | `vcsIntegrationId` | none | `vcsIntegrationId` | `id` inside the VCS block | Only for a non-default (space-level) integration [G] |
 | Name | `name` | none | none | `name` | Optional, inferred; immutable through the provider [S] |
 | Terraform provider | `terraformProvider` | none | none | `terraform_provider` | Optional, inferred; immutable through the provider [S] |
-| Space | `space` (deprecated 2026-10-20 in favour of `updateInput.space` [RN]) | `space` | `space` | `space_id` | Computed when unset [S] |
+| Space | `space` (deprecated 2026-10-20 in favour of `updateInput.space` [RN]; when both are given, `updateInput.space` wins, C322) | `space` | `space` | `space_id` | Computed when unset [S] |
 | Workflow tool | `workflowTool: TerraformWorkflowTool` | none | `workflowTool` | `workflow_tool` | `TERRAFORM_FOSS` when unset: the attribute is `Computed` with no provider-side default, and its description names the server default [S]; values in 2.4 |
 | Branch | in `updateInput` | `branch: String!` | `branch: String!` | `branch` (required) | Tracked branch |
 | Administrative | in `updateInput` | `administrative` | `administrative` | `administrative` | `false` [S]; only needed when the module manages Spacelift resources [D]; unaffected by the stack administrative-flag retirement [RN] 2025-11-10 |
@@ -219,7 +219,7 @@ The custom workflow tool reads `.spacelift/workflow.yml` and is described in rep
 | Q | `module` | `id: ID!` | `Module` | Details of a single Module. |
 | Q | `modules` | none | `[Module!]!` | List of all the Modules managed by this account. |
 | Q | `searchModules` | `input: SearchInput!`, `returnModuleSharing: Boolean` | `SearchModulesOutput!` | Search Modules with a set of predicates, ordering and paging. |
-| Q | `searchModulesSuggestions` | `input: SearchSuggestionsInput!`, `returnModuleSharing: Boolean` | `SearchSuggestionsOutput!` | Information about fields available for searching Modules. |
+| Q | `searchModulesSuggestions` | `input: SearchSuggestionsInput!`, `returnModuleSharing: Boolean` | `SearchSuggestionsOutput!` | Information about fields available for searching Modules. Twenty fields, as captured (C324). |
 | Q | `sharedModules` | none | `[SharedModule!]!` | List of all the Modules shared with this account. Deprecated: Use sharedModulesV2 field instead. |
 | M | `uploadLocalWorkspace` | `stack: ID!` | `LocalWorkspaceUpload!` | Upload workspace for later processing in other mutations. |
 | M | `moduleShare` | `id: ID!`, `input: ModuleShareInput!` | `[ModuleShare!]!` | Share a module with another account or another space |
@@ -229,7 +229,7 @@ The custom workflow tool reads `.spacelift/workflow.yml` and is described in rep
 | M | `moduleEnable` | `id: ID!` | `Module!` | Enable the module. |
 | M | `modulePublish` | `id: ID!` | `Module!` | Change Terraform registry from private to public. |
 | M | `moduleUpdate` | `id: ID!`, `input: ModuleUpdateInput!` | `Module!` | Update an existing Module (v1 API, does not support updating source). |
-| M | `moduleUpdateV2` | `id: ID!`, `input: ModuleUpdateV2Input!` | `Module!` | Update an existing Module (v2 API). |
+| M | `moduleUpdateV2` | `id: ID!`, `input: ModuleUpdateV2Input!` | `Module!` | Update an existing Module (v2 API). Needs `STACK_UPDATE`, `STACK_MANAGE` or the Space admin role; `moduleDelete` needs Space admin, and `versionAnnotate` Space writer (C323). |
 | M | `versionAnnotate` | `id: ID!`, `module: ID!`, `notes: String` | `Version!` | Set notes on the Version. |
 | M | `versionCreate` | `module: ID!`, `commitSha: String`, `version: String` | `Version!` | Create Version based on optional SHA or branch head. |
 | M | `versionDelete` | `id: ID!`, `module: ID!` | `Version` | Delete version. This action cannot be undone. |

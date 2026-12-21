@@ -20,6 +20,9 @@ import (
 //     the action's kind, {stackId} for a stack, or, for a GET of no
 //     entity, a query parameter named space, or else list.
 //
+// It writes one action; a list of actions any of which admits, and the
+// x-infraweave-forbidden words of its refusal, are the author's.
+//
 // ref: decision 0007
 func authorize(method, path string, op ymap, rows map[string]ActionRow) {
 	id, _ := op["operationId"].(string)

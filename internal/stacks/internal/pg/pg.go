@@ -395,6 +395,23 @@ func (s *Store) DetachVCS(ctx context.Context, acct kernel.AccountID, integratio
 	return nil
 }
 
+// ReserveID takes the transaction's lock on acct's ID slug, which a
+// stack's and a module's create take, and reports whether a stack holds
+// it.
+func (s *Store) ReserveID(ctx context.Context, acct kernel.AccountID, slug string) (bool, error) {
+	q := tx.Q(ctx, s.db)
+	if _, err := q.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('stack_module_ids'),
+		hashtext($1::text || '/' || $2::text))`, acct, slug); err != nil {
+		return false, fmt.Errorf("stacks: lock the ID %s: %w", slug, sql.Unavailable(err))
+	}
+	var taken bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT FROM stacks
+		WHERE account_id = $1 AND slug = $2)`, acct, slug).Scan(&taken); err != nil {
+		return false, fmt.Errorf("stacks: read the ID %s: %w", slug, sql.Unavailable(err))
+	}
+	return taken, nil
+}
+
 // Create writes a new stack with its hooks and labels.
 func (s *Store) Create(ctx context.Context, st core.Stack) error {
 	//nolint:wrapcheck // each statement in the transaction names itself

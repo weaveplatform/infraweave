@@ -348,11 +348,42 @@ func TestUnitOperationsOf(t *testing.T) {
 	if err != nil || ops["POST /me"].Required.Action != accessapi.ActionAuthenticated {
 		t.Errorf("a pseudo-action: %+v %v", ops, err)
 	}
+	// An operation names any of its actions as a list, and its refusal's
+	// words.
+	ops, err = operationsOf(doc("/stacks/{stackId}", &openapi3.Operation{
+		Extensions: map[string]any{
+			"x-infraweave-action":    []any{"STACK_UPDATE", "STACK_MANAGE"},
+			"x-infraweave-subject":   "path:stackId:stack",
+			"x-infraweave-forbidden": "you may not",
+		},
+	}), "", true)
+	want = &accessapi.Required{
+		Action: accessapi.ActionStackUpdate, Also: []accessapi.Action{accessapi.ActionStackManage},
+		Forbidden: "you may not",
+		Subject:   accessapi.Subject{Kind: accessapi.SubjectPath, Param: "stackId", Entity: "stack"},
+	}
+	if err != nil || !reflect.DeepEqual(ops["POST /stacks/{stackId}"].Required, want) {
+		t.Errorf("a list of actions and a refusal: %+v %v", ops, err)
+	}
+	for name, ext := range map[string]map[string]any{
+		"an empty list": {"x-infraweave-action": []any{}, "x-infraweave-subject": "account"},
+		"a list naming an unknown action": {
+			"x-infraweave-action": []any{"STACK_UPDATE", "STACK_FLY"}, "x-infraweave-subject": "account",
+		},
+	} {
+		if _, err := operationsOf(doc("/things", &openapi3.Operation{Extensions: ext}), "",
+			true); !errors.Is(err, errSpec) || !errors.Is(err, errAction) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 	for name, ext := range map[string]map[string]any{
 		"no action":       {"x-infraweave-subject": "account"},
 		"unknown action":  {"x-infraweave-action": "SPACE_FLY", "x-infraweave-subject": "account"},
 		"no subject":      {"x-infraweave-action": "SPACE_READ"},
 		"invalid subject": {"x-infraweave-action": "SPACE_READ", "x-infraweave-subject": "space"},
+		"refusal words without an action": {
+			"x-infraweave-subject": "account", "x-infraweave-forbidden": "you may not",
+		},
 	} {
 		if _, err := operationsOf(doc("/things", &openapi3.Operation{Extensions: ext}), "",
 			true); !errors.Is(err, errSpec) {

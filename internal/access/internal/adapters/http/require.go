@@ -90,7 +90,7 @@ func (q Require) Middleware(require func(*http.Request) (accessapi.Required, boo
 				return
 			}
 			if !answered {
-				forbid(w, req.Action)
+				forbid(w, req)
 			}
 		})
 	}
@@ -105,9 +105,13 @@ func (q Require) decide(w http.ResponseWriter, r *http.Request, p kernel.Princip
 	case accessapi.SubjectOrganization, accessapi.SubjectList:
 		return true, false
 	case accessapi.SubjectAccount:
-		allowed, err = q.authz.Authorize(ctx, p, req.Action, p.AccountID.ULID)
+		allowed, err = anyOf(req, func(a accessapi.Action) (bool, error) {
+			return q.authz.Authorize(ctx, p, a, p.AccountID.ULID)
+		})
 	case accessapi.SubjectAny:
-		allowed, err = q.authz.Holds(ctx, p, req.Action)
+		allowed, err = anyOf(req, func(a accessapi.Action) (bool, error) {
+			return q.authz.Holds(ctx, p, a)
+		})
 	default:
 		return q.decideEntity(w, r, p, req)
 	}
@@ -154,7 +158,9 @@ func (q Require) decideEntity(w http.ResponseWriter, r *http.Request, p kernel.P
 	}
 	read, err := q.authz.Authorize(ctx, p, accessapi.ActionSpaceRead, space)
 	if err == nil && read {
-		allowed, err = q.authz.Authorize(ctx, p, req.Action, space)
+		allowed, err = anyOf(req, func(a accessapi.Action) (bool, error) {
+			return q.authz.Authorize(ctx, p, a, space)
+		})
 	}
 	switch {
 	case err != nil:
@@ -214,9 +220,25 @@ func hidden(w http.ResponseWriter, entity, id string) {
 		strings.ReplaceAll(entity, "_", " "), id)))
 }
 
-// forbid answers 403 naming the action the caller may not perform.
-func forbid(w http.ResponseWriter, action accessapi.Action) {
-	p := problem.Forbidden.New(fmt.Sprintf("You may not perform %s here.", action))
-	p.Action = string(action)
+// forbid answers 403 naming the action the caller may not perform, in
+// req's Forbidden words when it has them.
+func forbid(w http.ResponseWriter, req accessapi.Required) {
+	detail := req.Forbidden
+	if detail == "" {
+		detail = fmt.Sprintf("You may not perform %s here.", req.Action)
+	}
+	p := problem.Forbidden.New(detail)
+	p.Action = string(req.Action)
 	problem.Write(w, p)
+}
+
+// anyOf reports whether decide answers true for any of req's actions,
+// stopping at the first that does or fails.
+func anyOf(req accessapi.Required, decide func(accessapi.Action) (bool, error)) (bool, error) {
+	for _, a := range req.Actions() {
+		if ok, err := decide(a); ok || err != nil {
+			return ok, err
+		}
+	}
+	return false, nil
 }

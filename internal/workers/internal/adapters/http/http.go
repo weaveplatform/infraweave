@@ -75,6 +75,25 @@ func (s Server) StackAttachableWorkerPools(ctx context.Context, req api.StackAtt
 	return api.StackAttachableWorkerPools200JSONResponse{Body: out}, nil
 }
 
+// ModuleAttachableWorkerPools lists the pools a module may name, among
+// the spaces the caller may read.
+func (s Server) ModuleAttachableWorkerPools(ctx context.Context, req api.ModuleAttachableWorkerPoolsRequestObject) (api.ModuleAttachableWorkerPoolsResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.svc.AttachableToModule(ctx, p, req.ModuleId,
+		pageInput(req.Params.Cursor, req.Params.Limit))
+	if err != nil {
+		return nil, poolError(err)
+	}
+	out, err := s.page(ctx, p, res)
+	if err != nil {
+		return nil, err
+	}
+	return api.ModuleAttachableWorkerPools200JSONResponse{Body: out}, nil
+}
+
 // AttachableWorkerPoolsInSpace lists the pools a stack in a space may
 // name, among the spaces the caller may read.
 func (s Server) AttachableWorkerPoolsInSpace(ctx context.Context, req api.AttachableWorkerPoolsInSpaceRequestObject) (api.AttachableWorkerPoolsInSpaceResponseObject, error) {
@@ -524,6 +543,17 @@ func poolError(err error) error {
 		p := problem.Forbidden.New(fmt.Sprintf("You may not perform %s here.", d.Action))
 		p.Action = string(d.Action)
 		return &problem.Error{Problem: p}
+	}
+	// A delete's refusal is Spacelift's, which counts a pool's stacks and
+	// modules together as stacks.
+	if u, ok := errors.AsType[*pool.InUse](err); ok && u.Delete {
+		noun := "stacks"
+		if len(u.Stacks) == 1 {
+			noun = "stack"
+		}
+		//nolint:wrapcheck // a problem, answered as it is
+		return problem.InvalidState.Error(fmt.Sprintf(
+			"could not delete worker pool: worker pool is still attached to %d %s", len(u.Stacks), noun))
 	}
 	if u, ok := errors.AsType[*pool.InUse](err); ok {
 		//nolint:wrapcheck // a problem, answered as it is

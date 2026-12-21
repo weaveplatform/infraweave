@@ -24,6 +24,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/blobs"
 	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
+	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
 	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
 	schedulesassembly "github.com/weaveplatform/infraweave/internal/schedules/assembly"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -65,6 +66,7 @@ type apiServer struct {
 	runsassembly.RunsAPI
 	stateassembly.StateAPI
 	cloudassembly.CloudAPI
+	registryassembly.RegistryAPI
 	vcsassembly.VCSAPI
 	schedulesassembly.SchedulesAPI
 	expressionsassembly.ExpressionsAPI
@@ -156,6 +158,7 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 			RunsAPI:          d.Runs.API(),
 			StateAPI:         d.State.API(),
 			CloudAPI:         d.Cloud.API(),
+			RegistryAPI:      d.Registry.API(),
 			VCSAPI:           d.VCS.API(),
 			SchedulesAPI:     d.Schedules.API(),
 			ExpressionsAPI:   d.Expressions.API(),

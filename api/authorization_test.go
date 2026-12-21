@@ -30,12 +30,30 @@ func authorizationViolations(doc *openapi3.T) []string {
 	return out
 }
 
+// operationViolations checks op's one action, or each of the list of
+// actions any of which admits it.
 func operationViolations(where string, op *openapi3.Operation) []string {
-	action, _ := op.Extensions["x-infraweave-action"].(string)
+	names, ok := op.Extensions["x-infraweave-action"].([]any)
+	if !ok {
+		names = []any{op.Extensions["x-infraweave-action"]}
+	}
+	actions := make([]string, 0, len(names))
+	for _, a := range names {
+		s, _ := a.(string)
+		actions = append(actions, s)
+	}
 	raw, _ := op.Extensions["x-infraweave-subject"].(string)
-	if action == "" || raw == "" {
+	if len(actions) == 0 || slices.Contains(actions, "") || raw == "" {
 		return []string{where + " lacks x-infraweave-action or x-infraweave-subject"}
 	}
+	var out []string
+	for _, action := range actions {
+		out = append(out, actionViolations(where, op, action, raw)...)
+	}
+	return out
+}
+
+func actionViolations(where string, op *openapi3.Operation, action, raw string) []string {
 	var out []string
 	a := accessapi.Action(action)
 	info, inCatalogue := accessapi.ActionOf(a)
@@ -190,6 +208,19 @@ paths:
       x-infraweave-action: STACK_CREATE
       x-infraweave-subject: body:space
       responses: {"200": {description: ok}}
+  /either/{id}:
+    put:
+      x-infraweave-action: [STACK_UPDATE, STACK_MANAGE]
+      x-infraweave-subject: path:id:stack
+      x-infraweave-forbidden: you may not
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {"200": {description: ok}}
+  /eitherunknown/{id}:
+    put:
+      x-infraweave-action: [STACK_UPDATE, STACK_FLY]
+      x-infraweave-subject: path:id:stack
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses: {"200": {description: ok}}
 `
 
 func TestUnitAPIAuthorizationFixture(t *testing.T) {
@@ -209,6 +240,7 @@ func TestUnitAPIAuthorizationFixture(t *testing.T) {
 		"GET /unknown names SPACE_FLY, which the catalogue lacks",
 		`GET /viewer: access "organization", public false with ACCOUNT_ADMIN, not AUTHENTICATED`,
 		"POST /nobody: subject body:space with no request body",
+		"PUT /eitherunknown/{id} names STACK_FLY, which the catalogue lacks",
 		"DELETE /sessions/{id}: account action SESSION_DELETE on subject path:id:session",
 	}
 	sort.Strings(want)

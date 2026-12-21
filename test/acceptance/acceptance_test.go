@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/steps/organization"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/steps/platform"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/steps/policies"
+	"github.com/weaveplatform/infraweave/test/acceptance/internal/steps/registry"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/steps/runs"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/steps/selftest"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/steps/stacks"
@@ -47,6 +48,7 @@ var areas = []func(*godog.ScenarioContext, *harness.World){
 	state.Register,
 	platform.Register,
 	policies.Register,
+	registry.Register,
 	cli.Register,
 	selftest.Register,
 }

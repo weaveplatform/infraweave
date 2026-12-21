@@ -774,6 +774,146 @@ func (UnimplementedStrict) MetricsRange(context.Context, MetricsRangeRequestObje
 	return nil, &problem.NotImplementedError{OperationID: "metricsRange", Route: "GET /metrics-range"}
 }
 
+func (UnimplementedStrict) Modules(context.Context, ModulesRequestObject) (ModulesResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "modules", Route: "GET /modules"}
+}
+
+func (UnimplementedStrict) ModuleCreate(context.Context, ModuleCreateRequestObject) (ModuleCreateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleCreate", Route: "POST /modules"}
+}
+
+func (UnimplementedStrict) SearchModules(context.Context, SearchModulesRequestObject) (SearchModulesResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "searchModules", Route: "POST /modules/search"}
+}
+
+func (UnimplementedStrict) SearchModulesSuggestions(context.Context, SearchModulesSuggestionsRequestObject) (SearchModulesSuggestionsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "searchModulesSuggestions", Route: "POST /modules/search/suggestions"}
+}
+
+func (UnimplementedStrict) ModuleDelete(context.Context, ModuleDeleteRequestObject) (ModuleDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleDelete", Route: "DELETE /modules/{moduleId}"}
+}
+
+func (UnimplementedStrict) Module(context.Context, ModuleRequestObject) (ModuleResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "module", Route: "GET /modules/{moduleId}"}
+}
+
+func (UnimplementedStrict) ModulePatch(context.Context, ModulePatchRequestObject) (ModulePatchResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "modulePatch", Route: "PATCH /modules/{moduleId}"}
+}
+
+func (UnimplementedStrict) ModuleUpdateV2(context.Context, ModuleUpdateV2RequestObject) (ModuleUpdateV2ResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleUpdateV2", Route: "PUT /modules/{moduleId}"}
+}
+
+func (UnimplementedStrict) ModuleAttachableAwsIntegrations(context.Context, ModuleAttachableAwsIntegrationsRequestObject) (ModuleAttachableAwsIntegrationsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleAttachableAwsIntegrations", Route: "GET /modules/{moduleId}/attachable-aws-integrations"}
+}
+
+func (UnimplementedStrict) ModuleAttachableAzureIntegrations(context.Context, ModuleAttachableAzureIntegrationsRequestObject) (ModuleAttachableAzureIntegrationsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleAttachableAzureIntegrations", Route: "GET /modules/{moduleId}/attachable-azure-integrations"}
+}
+
+func (UnimplementedStrict) ModuleAttachableContexts(context.Context, ModuleAttachableContextsRequestObject) (ModuleAttachableContextsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleAttachableContexts", Route: "GET /modules/{moduleId}/attachable-contexts"}
+}
+
+func (UnimplementedStrict) ModuleAttachablePolicies(context.Context, ModuleAttachablePoliciesRequestObject) (ModuleAttachablePoliciesResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleAttachablePolicies", Route: "GET /modules/{moduleId}/attachable-policies"}
+}
+
+func (UnimplementedStrict) ModuleAttachableVcsIntegrations(context.Context, ModuleAttachableVcsIntegrationsRequestObject) (ModuleAttachableVcsIntegrationsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleAttachableVcsIntegrations", Route: "GET /modules/{moduleId}/attachable-vcs-integrations"}
+}
+
+func (UnimplementedStrict) ModuleAttachableWorkerPools(context.Context, ModuleAttachableWorkerPoolsRequestObject) (ModuleAttachableWorkerPoolsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleAttachableWorkerPools", Route: "GET /modules/{moduleId}/attachable-worker-pools"}
+}
+
+func (UnimplementedStrict) ModuleConfigElement(context.Context, ModuleConfigElementRequestObject) (ModuleConfigElementResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleConfigElement", Route: "GET /modules/{moduleId}/config-element"}
+}
+
+func (UnimplementedStrict) ModuleDisable(context.Context, ModuleDisableRequestObject) (ModuleDisableResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleDisable", Route: "POST /modules/{moduleId}/disable"}
+}
+
+func (UnimplementedStrict) ModuleEnable(context.Context, ModuleEnableRequestObject) (ModuleEnableResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleEnable", Route: "POST /modules/{moduleId}/enable"}
+}
+
+func (UnimplementedStrict) ModulePolicyAttachment(context.Context, ModulePolicyAttachmentRequestObject) (ModulePolicyAttachmentResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "modulePolicyAttachment", Route: "GET /modules/{moduleId}/policy-attachment"}
+}
+
+func (UnimplementedStrict) ModulePublish(context.Context, ModulePublishRequestObject) (ModulePublishResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "modulePublish", Route: "POST /modules/{moduleId}/publish"}
+}
+
+func (UnimplementedStrict) ModuleRun(context.Context, ModuleRunRequestObject) (ModuleRunResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleRun", Route: "GET /modules/{moduleId}/run"}
+}
+
+func (UnimplementedStrict) ModuleRunsInRange(context.Context, ModuleRunsInRangeRequestObject) (ModuleRunsInRangeResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleRunsInRange", Route: "GET /modules/{moduleId}/runs-in-range"}
+}
+
+func (UnimplementedStrict) ModuleSearchModuleVersions(context.Context, ModuleSearchModuleVersionsRequestObject) (ModuleSearchModuleVersionsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleSearchModuleVersions", Route: "GET /modules/{moduleId}/search-module-versions"}
+}
+
+func (UnimplementedStrict) ModuleSearchModuleVersionsSuggestions(context.Context, ModuleSearchModuleVersionsSuggestionsRequestObject) (ModuleSearchModuleVersionsSuggestionsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleSearchModuleVersionsSuggestions", Route: "GET /modules/{moduleId}/search-module-versions-suggestions"}
+}
+
+func (UnimplementedStrict) ModuleShare(context.Context, ModuleShareRequestObject) (ModuleShareResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleShare", Route: "POST /modules/{moduleId}/share"}
+}
+
+func (UnimplementedStrict) ModuleVersion(context.Context, ModuleVersionRequestObject) (ModuleVersionResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleVersion", Route: "GET /modules/{moduleId}/version"}
+}
+
+func (UnimplementedStrict) ModuleVersionFind(context.Context, ModuleVersionFindRequestObject) (ModuleVersionFindResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleVersionFind", Route: "GET /modules/{moduleId}/version-find"}
+}
+
+func (UnimplementedStrict) ModuleVersions(context.Context, ModuleVersionsRequestObject) (ModuleVersionsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleVersions", Route: "GET /modules/{moduleId}/versions"}
+}
+
+func (UnimplementedStrict) VersionCreate(context.Context, VersionCreateRequestObject) (VersionCreateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "versionCreate", Route: "POST /modules/{moduleId}/versions"}
+}
+
+func (UnimplementedStrict) ModuleVersionsCount(context.Context, ModuleVersionsCountRequestObject) (ModuleVersionsCountResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "moduleVersionsCount", Route: "GET /modules/{moduleId}/versions-count"}
+}
+
+func (UnimplementedStrict) VersionProposeLocalWorkspace(context.Context, VersionProposeLocalWorkspaceRequestObject) (VersionProposeLocalWorkspaceResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "versionProposeLocalWorkspace", Route: "POST /modules/{moduleId}/versions/propose-local-workspace"}
+}
+
+func (UnimplementedStrict) VersionPush(context.Context, VersionPushRequestObject) (VersionPushResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "versionPush", Route: "POST /modules/{moduleId}/versions/push"}
+}
+
+func (UnimplementedStrict) VersionDelete(context.Context, VersionDeleteRequestObject) (VersionDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "versionDelete", Route: "DELETE /modules/{moduleId}/versions/{versionId}"}
+}
+
+func (UnimplementedStrict) VersionAnnotate(context.Context, VersionAnnotateRequestObject) (VersionAnnotateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "versionAnnotate", Route: "POST /modules/{moduleId}/versions/{versionId}/annotate"}
+}
+
+func (UnimplementedStrict) VersionTrigger(context.Context, VersionTriggerRequestObject) (VersionTriggerResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "versionTrigger", Route: "POST /modules/{moduleId}/versions/{versionId}/trigger"}
+}
+
+func (UnimplementedStrict) VersionYank(context.Context, VersionYankRequestObject) (VersionYankResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "versionYank", Route: "POST /modules/{moduleId}/versions/{versionId}/yank"}
+}
+
 func (UnimplementedStrict) Name(context.Context, NameRequestObject) (NameResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "name", Route: "GET /name"}
 }
@@ -1168,6 +1308,10 @@ func (UnimplementedStrict) Sessions(context.Context, SessionsRequestObject) (Ses
 
 func (UnimplementedStrict) SessionDelete(context.Context, SessionDeleteRequestObject) (SessionDeleteResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "sessionDelete", Route: "DELETE /sessions/{sessionId}"}
+}
+
+func (UnimplementedStrict) SharedModulesV2(context.Context, SharedModulesV2RequestObject) (SharedModulesV2ResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "sharedModulesV2", Route: "GET /shared-modules-v2"}
 }
 
 func (UnimplementedStrict) SearchSpaceContexts(context.Context, SearchSpaceContextsRequestObject) (SearchSpaceContextsResponseObject, error) {

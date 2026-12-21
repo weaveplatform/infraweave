@@ -149,6 +149,31 @@ func TestUnitFilter(t *testing.T) {
 			t.Errorf("filter = %s %#v", got, a)
 		}
 	})
+	t.Run("hierarchy of an array", func(t *testing.T) {
+		e := Entity{Space: "s", Columns: []Column{{
+			Field: ks.Field{Name: "path", Type: ks.Hierarchy}, Expr: "i.paths", Many: true, Tree: "T(%[1]s,%[2]s)",
+		}}}
+		for _, tc := range []struct {
+			c    ks.Constraint
+			want string
+		}{
+			{
+				ks.Constraint{HierarchyValues: []string{"x"}},
+				"(EXISTS (SELECT FROM unnest(i.paths) v WHERE v IN (T($2,$3))))",
+			},
+			{
+				ks.Constraint{Hierarchy: []ks.Node{{Equals: "x", Descendants: true}}},
+				"(EXISTS (SELECT FROM unnest(i.paths) v WHERE v IN (T($2,$3))) OR " +
+					"EXISTS (SELECT FROM unnest(i.paths) v WHERE v IN (T($4,$5))))",
+			},
+		} {
+			var a args
+			got := filter(e, Scope{}, []ks.Predicate{{Field: "path", Constraint: tc.c}}, "", &a)
+			if want := "s = ANY($1::uuid[]) AND " + tc.want; got != want {
+				t.Errorf("filter =\n%s\nwant\n%s", got, want)
+			}
+		}
+	})
 }
 
 func cursor(t *testing.T, list string, keys ...string) string {

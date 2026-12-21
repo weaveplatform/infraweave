@@ -18,7 +18,7 @@ import (
 // TestAccOrphans checks integrity.orphans over every domain's declared
 // columns on the migrated schema: nothing is logged while every held row
 // is there, a space deleted outside any purge is logged at warn as one ID
-// stacks holds, and a state workspace and lock of no stack and no run are
+// stacks holds and one the registry holds, and a state workspace and lock of no stack and no run are
 // logged as the stack and run they hold.
 func TestAccOrphans(t *testing.T) {
 	ctx := t.Context()
@@ -73,6 +73,13 @@ func TestAccOrphans(t *testing.T) {
 			VALUES ($1, $2, 'infra', $3, 'Infra', 'infra', 'main', 'GITHUB', 'terraform')`,
 			[]any{acct, kernel.NewULID(), child},
 		},
+		{
+			`INSERT INTO modules (account_id, id, slug, name, terraform_provider, space_id,
+			provider, repository, branch, workflow_tool)
+			VALUES ($1, $2, 'terraform-aws-vpc', 'vpc', 'aws', $3, 'GIT', 'terraform-aws-vpc',
+			'main', 'TERRAFORM_FOSS')`,
+			[]any{acct, kernel.NewULID(), child},
+		},
 	} {
 		if _, err := q.Exec(ctx, s.sql, s.args...); err != nil {
 			t.Fatal(err)
@@ -111,9 +118,11 @@ func TestAccOrphans(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := run()
-	if len(got) != 1 || got[0]["level"] != "WARN" ||
+	if len(got) != 2 || got[0]["level"] != "WARN" ||
 		got[0]["held"] != "stacks(account_id, space_id)" || got[0]["entity"] != "space" ||
-		got[0]["ids"] != float64(1) {
+		got[0]["ids"] != float64(1) || got[1]["level"] != "WARN" ||
+		got[1]["held"] != "modules(account_id, space_id)" || got[1]["entity"] != "space" ||
+		got[1]["ids"] != float64(1) {
 		t.Errorf("after a space is deleted outside a purge: %v", got)
 	}
 
@@ -145,6 +154,7 @@ func TestAccOrphans(t *testing.T) {
 		"stack state_broken_locks(account_id, stack_id) 1",
 		"run state_locks(account_id, run_id) 1",
 		"run state_broken_locks(account_id, run_id) 1",
+		"space modules(account_id, space_id) 1",
 	}
 	if strings.Join(state, "\n") != strings.Join(want, "\n") {
 		t.Errorf("with a workspace, lock and broken lock of no stack or run:\n%s\nwant:\n%s",

@@ -53,6 +53,12 @@ var googleKeeps = []googleKeep{
 	// The CEL variable and attribute prefix of a workload identity
 	// provider's mapping are Google's own names.
 	{re: regexp.MustCompile("\"google\\.?\"|`google\\.?`"), only: []string{"internal/cloud/gcpfake/gcpfake.go", "internal/cloud/gcpfake/gcpfake_test.go"}},
+	// The Terraform provider google, as a module repository's name and the
+	// provider a module's identity takes from it, is HashiCorp's own name.
+	{re: regexp.MustCompile(`terraform-google-[a-z-]+|Provider: "google"`), only: []string{
+		"internal/registry/internal/core/module/identity_test.go",
+		"test/acceptance/features/registry/modules.feature",
+	}},
 	// The refusal of the name the served API no longer has.
 	{re: regexp.MustCompile(`GOOGLE_SERVICE_ACCOUNT`), only: []string{
 		"test/acceptance/features/workers/pool_identity.feature",

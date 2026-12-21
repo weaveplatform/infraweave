@@ -1,0 +1,180 @@
+package pg
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/crypt"
+	"github.com/weaveplatform/infraweave/internal/platform/sql"
+	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
+)
+
+// StreamName is the registry stream's name in schema_migrations.
+const StreamName = "registry"
+
+// files are the registry stream's migrations.
+//
+//go:embed migrations/*.sql
+var files embed.FS
+
+// Stream is the registry domain's migration stream, which internal/app
+// registers after state's.
+func Stream() migrate.Stream {
+	sub, _ := fs.Sub(files, "migrations") // a valid path, so never an error
+	return migrate.Stream{Name: StreamName, Files: sub}
+}
+
+// SealedColumns are the registry stream's sealed columns: none, since a
+// module holds no secret of its own.
+func SealedColumns() []crypt.Column { return nil }
+
+// Sealer seals and opens a column's values; crypt.Keyring is one.
+type Sealer interface {
+	SealColumn(ctx context.Context, c crypt.Column, pk []string, plaintext []byte) ([]byte, error)
+	OpenColumn(ctx context.Context, c crypt.Column, pk []string, sealed []byte) (crypt.Value, error)
+}
+
+// DB is the pool the store queries, and begins a transaction on for a
+// write of several statements that its caller has not.
+type DB interface {
+	tx.Querier
+	tx.Beginner
+}
+
+// Store keeps modules in PostgreSQL. Every method joins the transaction
+// ctx carries.
+type Store struct {
+	db   DB
+	seal Sealer
+}
+
+// New returns the store on db, sealing values under seal.
+func New(db DB, seal Sealer) *Store { return &Store{db: db, seal: seal} }
+
+var _ port.Store = (*Store)(nil)
+
+// columns are a module's columns as scan reads them, over modules m.
+const columns = `m.account_id, m.id, m.slug, m.name, m.terraform_provider, m.space_id, m.provider,
+	m.namespace, m.repository, m.repository_url, m.branch, m.project_root, m.sparse_checkout_paths,
+	m.labels, m.description, m.workflow_tool, m.administrative, m.is_disabled,
+	m.local_preview_enabled, m.protect_from_deletion, m.skip_vendor_binary_download,
+	m.github_action_deploy, m.runner_image, m.public, m.worker_pool_id, m.vcs_integration_id,
+	m.vcs_detached, m.version, m.created_at, m.updated_at`
+
+// scan reads columns, then extra.
+func scan(row pgx.Row, extra ...any) (port.Module, error) {
+	var m port.Module
+	err := row.Scan(append([]any{
+		&m.Account, &m.ID, &m.Slug, &m.Name, &m.TerraformProvider, &m.Space,
+		&m.Provider, &m.Namespace, &m.Repository, &m.RepositoryURL, &m.Branch, &m.ProjectRoot,
+		&m.SparsePaths, &m.Labels, &m.Description, &m.WorkflowTool, &m.Administrative,
+		&m.Disabled, &m.LocalPreview, &m.Protected, &m.SkipVendor, &m.GithubDeploy,
+		&m.RunnerImage, &m.Public, &m.WorkerPool, &m.VCSIntegration, &m.VCSDetached, &m.Version,
+		&m.CreatedAt, &m.UpdatedAt,
+	}, extra...)...)
+	return m, err //nolint:wrapcheck // callers name the read
+}
+
+// Create writes a new module.
+func (s *Store) Create(ctx context.Context, m port.Module) error {
+	_, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO modules (account_id, id, slug, name,
+			terraform_provider, space_id, provider, namespace, repository, repository_url, branch,
+			project_root, sparse_checkout_paths, labels, description, workflow_tool, administrative,
+			is_disabled, local_preview_enabled, protect_from_deletion, skip_vendor_binary_download,
+			github_action_deploy, runner_image, public, worker_pool_id, vcs_integration_id,
+			vcs_detached, version, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
+			$19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30)`,
+		m.Account, m.ID, m.Slug, m.Name, m.TerraformProvider, m.Space, m.Provider, m.Namespace,
+		m.Repository, m.RepositoryURL, m.Branch, m.ProjectRoot, m.SparsePaths, m.Labels,
+		m.Description, m.WorkflowTool, m.Administrative, m.Disabled, m.LocalPreview, m.Protected,
+		m.SkipVendor, m.GithubDeploy, m.RunnerImage, m.Public, m.WorkerPool, m.VCSIntegration,
+		m.VCSDetached, m.Version, m.CreatedAt, m.UpdatedAt)
+	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23505" {
+		return &port.SlugTaken{Slug: m.Slug}
+	} else if err != nil {
+		return fmt.Errorf("registry: write module %s: %w", m.Slug, sql.Unavailable(err))
+	}
+	return nil
+}
+
+// BySlug reads acct's module slug.
+func (s *Store) BySlug(ctx context.Context, acct kernel.AccountID, slug string, lock port.Lock) (port.Module, error) {
+	q := `SELECT ` + columns + ` FROM modules m WHERE m.account_id = $1 AND m.slug = $2`
+	if lock == port.Update {
+		q += ` FOR UPDATE`
+	}
+	m, err := scan(tx.Q(ctx, s.db).QueryRow(ctx, q, acct, slug))
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return port.Module{}, fmt.Errorf("%w: module %s", port.ErrNotFound, slug)
+	case err != nil:
+		return port.Module{}, fmt.Errorf("registry: read module %s: %w", slug, sql.Unavailable(err))
+	}
+	return m, nil
+}
+
+// Write writes m's mutable columns over the row of its ID.
+func (s *Store) Write(ctx context.Context, m port.Module) error {
+	_, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE modules SET space_id = $3, provider = $4,
+			namespace = $5, repository = $6, repository_url = $7, branch = $8, project_root = $9,
+			sparse_checkout_paths = $10, labels = $11, description = $12, workflow_tool = $13,
+			administrative = $14, is_disabled = $15, local_preview_enabled = $16,
+			protect_from_deletion = $17, skip_vendor_binary_download = $18,
+			github_action_deploy = $19, runner_image = $20, public = $21, worker_pool_id = $22,
+			vcs_integration_id = $23, vcs_detached = $24, version = $25, updated_at = $26
+		WHERE account_id = $1 AND id = $2`,
+		m.Account, m.ID, m.Space, m.Provider, m.Namespace, m.Repository, m.RepositoryURL, m.Branch,
+		m.ProjectRoot, m.SparsePaths, m.Labels, m.Description, m.WorkflowTool, m.Administrative,
+		m.Disabled, m.LocalPreview, m.Protected, m.SkipVendor, m.GithubDeploy, m.RunnerImage,
+		m.Public, m.WorkerPool, m.VCSIntegration, m.VCSDetached, m.Version, m.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("registry: write module %s: %w", m.Slug, sql.Unavailable(err))
+	}
+	return nil
+}
+
+// Delete deletes acct's module id.
+func (s *Store) Delete(ctx context.Context, acct kernel.AccountID, id kernel.ULID) error {
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, `DELETE FROM modules WHERE account_id = $1 AND id = $2`,
+		acct, id); err != nil {
+		return fmt.Errorf("registry: delete module %s: %w", id, sql.Unavailable(err))
+	}
+	return nil
+}
+
+// ByPool lists acct's modules that name the worker pool id, by slug.
+func (s *Store) ByPool(ctx context.Context, acct kernel.AccountID, id kernel.ULID) ([]port.Module, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+columns+` FROM modules m
+		WHERE m.account_id = $1 AND m.worker_pool_id = $2 ORDER BY m.slug`, acct, id)
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules of pool %s: %w", id, sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (port.Module, error) { return scan(row) })
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules of pool %s: %w", id, sql.Unavailable(err))
+	}
+	return out, nil
+}
+
+// ByID reads acct's module id.
+func (s *Store) ByID(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (port.Module, error) {
+	m, err := scan(tx.Q(ctx, s.db).QueryRow(ctx,
+		`SELECT `+columns+` FROM modules m WHERE m.account_id = $1 AND m.id = $2`, acct, id))
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return port.Module{}, fmt.Errorf("%w: module %s", port.ErrNotFound, id)
+	case err != nil:
+		return port.Module{}, fmt.Errorf("registry: read module %s: %w", id, sql.Unavailable(err))
+	}
+	return m, nil
+}

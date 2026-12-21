@@ -27,6 +27,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
+	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
 	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
 	schedulesassembly "github.com/weaveplatform/infraweave/internal/schedules/assembly"
 	stacksassembly "github.com/weaveplatform/infraweave/internal/stacks/assembly"
@@ -51,6 +52,7 @@ type Domains struct {
 	Runs          *runsassembly.Domain
 	State         *stateassembly.Domain
 	Cloud         *cloudassembly.Domain
+	Registry      *registryassembly.Domain
 	VCS           *vcsassembly.Domain
 	Schedules     *schedulesassembly.Domain
 	Events        *eventsassembly.Domain
@@ -296,6 +298,22 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	stacks.BindAwsAttachments(cloud.StackAwsAttachments())
 	runs.BindCredentials(cloud.Credentials())
 	stacks.BindCredentials(cloud.StackCredentials())
+	registryDomain := registryassembly.New(registryassembly.Deps{
+		DB:           db.Primary(),
+		Keys:         keys,
+		Spaces:       access.Spaces(),
+		Authz:        access.Authorizer(),
+		Accounts:     access.Accounts(),
+		Pools:        workers.Pools(),
+		PoolMetadata: workers.PoolMetadata(),
+		StackIDs:     stacks.StackIDs(),
+		PublicURL:    c.Server.PublicURL,
+	})
+	access.ResolveSubjects(registryassembly.Entity, registryDomain.SpaceOf())
+	access.GuardSpaces(registryDomain.SpaceGuard())
+	stacks.BindModuleIDs(registryDomain.ModuleIDs())
+	workers.GuardPools(registryDomain.PoolGuard())
+	workers.BindModules(registryDomain.SpaceOf())
 	vcs, err := vcsassembly.New(vcsassembly.Deps{
 		DB:               db.Primary(),
 		Keys:             keys,
@@ -370,6 +388,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Runs:          runs,
 		State:         state,
 		Cloud:         cloud,
+		Registry:      registryDomain,
 		VCS:           vcs,
 		Schedules:     schedules,
 		Events:        eventSinks,

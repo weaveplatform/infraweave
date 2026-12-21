@@ -10110,6 +10110,1989 @@ paths:
       x-infraweave-feature: spaces
       x-infraweave-subject: list
       x-rest-style: read
+  /modules:
+    get:
+      description: List of all the Modules managed by this account.
+      operationId: modules
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: list
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModulePage'
+          description: The modules result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: List Modules
+      tags:
+        - Modules
+      x-bruno: Modules/List Modules.bru
+      x-graphql:
+        field: modules
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - cursor-pagination
+        - rate-limit
+      x-rest-style: list
+    post:
+      description: Create a new Module.
+      operationId: moduleCreate
+      x-infraweave-feature: modules
+      x-infraweave-action: MODULE_CREATE
+      x-infraweave-subject: any
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              name: my-module
+              namespace: my-org
+              provider: GITHUB
+              repository: terraform-aws-my-module
+              space: root
+              terraformProvider: hashicorp/aws
+              updateInput:
+                branch: main
+                description: My module
+                labels: []
+                space: root
+            schema:
+              $ref: '#/components/schemas/ModuleCreateInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Module'
+          description: Created.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Create Module
+      tags:
+        - Modules
+      x-bruno: Modules/Create Module.bru
+      x-graphql:
+        field: moduleCreate
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: create
+  /modules/search:
+    post:
+      description: Search Modules with a set of predicates, ordering and paging.
+      operationId: searchModules
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: list
+      requestBody:
+        content:
+          application/json:
+            example:
+              input:
+                first: 50
+            schema:
+              $ref: '#/components/schemas/SearchModulesRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchModulesOutput'
+          description: The searchModules result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Search Modules
+      tags:
+        - Modules
+      x-bruno: Modules/Search Modules.bru
+      x-graphql:
+        field: searchModules
+        operation: query
+        type: Query
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: search
+  /modules/search/suggestions:
+    post:
+      description: >-
+        The fields a module search filters and orders by, with the values the modules the predicates keep hold and how many hold each. Only modules in spaces the caller may read are counted.
+      operationId: searchModulesSuggestions
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: list
+      requestBody:
+        content:
+          application/json:
+            example:
+              input: {}
+            schema:
+              $ref: '#/components/schemas/SearchModulesSuggestionsRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchSuggestionsOutput'
+          description: The searchModulesSuggestions result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Search Modules Suggestions
+      tags:
+        - Search Suggestions
+      x-bruno: Advanced/Search Suggestions/Search Modules Suggestions.bru
+      x-graphql:
+        field: searchModulesSuggestions
+        operation: query
+        type: Query
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: search
+  /modules/{moduleId}:
+    delete:
+      description: Delete an existing Module, assuming it has no active versions.
+      operationId: moduleDelete
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Module'
+          description: The moduleDelete result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete Module
+      tags:
+        - Modules
+      x-bruno: Modules/Delete Module.bru
+      x-graphql:
+        field: moduleDelete
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - if-match
+        - rate-limit
+      x-rest-style: delete
+    get:
+      description: Details of a single Module.
+      operationId: module
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Module'
+          description: The module result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Get Module
+      tags:
+        - Modules
+      x-bruno: Modules/Get Module.bru
+      x-graphql:
+        field: module
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - if-match
+        - rate-limit
+      x-rest-style: item
+    patch:
+      description: Change the members of ModuleUpdateV2Input that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through moduleUpdateV2, so it validates and persists as the PUT does.
+      operationId: modulePatch
+      x-infraweave-feature: modules
+      x-infraweave-action: [STACK_UPDATE, STACK_MANAGE]
+      x-infraweave-forbidden: "unauthorized: you need 'Stack update' or 'Stack manage' permission or Space admin role to update this stack"
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/MergePatch'
+        description: A JSON Merge Patch of ModuleUpdateV2Input.
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Module'
+          description: The moduleUpdateV2 result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Patch Module V2
+      tags:
+        - Modules
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - if-match
+        - merge-patch
+        - rate-limit
+      x-upstream: none
+    put:
+      description: Update an existing Module (v2 API).
+      operationId: moduleUpdateV2
+      x-infraweave-feature: modules
+      x-infraweave-action: [STACK_UPDATE, STACK_MANAGE]
+      x-infraweave-forbidden: "unauthorized: you need 'Stack update' or 'Stack manage' permission or Space admin role to update this stack"
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/json:
+            example:
+              branch: main
+              description: Updated description
+              labels: []
+              repository: terraform-aws-my-module
+              space: root
+            schema:
+              $ref: '#/components/schemas/ModuleUpdateV2Input'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Module'
+          description: The moduleUpdateV2 result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Update Module V2
+      tags:
+        - Modules
+      x-bruno: Modules/Update Module V2.bru
+      x-graphql:
+        field: moduleUpdateV2
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - if-match
+        - merge-patch
+        - rate-limit
+      x-rest-style: update
+  /modules/{moduleId}/attachable-aws-integrations:
+    get:
+      description: List of aws integrations that can be attached to this Module.
+      operationId: moduleAttachableAwsIntegrations
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AwsIntegrationPage'
+          description: The attachableAwsIntegrations result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module attachable aws integrations
+      tags:
+        - Modules
+      x-graphql:
+        field: attachableAwsIntegrations
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - cursor-pagination
+        - rate-limit
+      x-rest-style: field
+  /modules/{moduleId}/attachable-azure-integrations:
+    get:
+      description: List of azure integrations that can be attached to this Module.
+      operationId: moduleAttachableAzureIntegrations
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AzureIntegrationPage'
+          description: The attachableAzureIntegrations result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module attachable azure integrations
+      tags:
+        - Modules
+      x-graphql:
+        field: attachableAzureIntegrations
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - cursor-pagination
+        - rate-limit
+      x-rest-style: field
+  /modules/{moduleId}/attachable-contexts:
+    get:
+      description: List of contexts that can be attached to this Module.
+      operationId: moduleAttachableContexts
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContextPage'
+          description: The attachableContexts result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module attachable contexts
+      tags:
+        - Modules
+      x-graphql:
+        field: attachableContexts
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - cursor-pagination
+        - rate-limit
+      x-rest-style: field
+  /modules/{moduleId}/attachable-policies:
+    get:
+      description: List of policies that can be attached to this Module.
+      operationId: moduleAttachablePolicies
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyPage'
+          description: The attachablePolicies result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module attachable policies
+      tags:
+        - Modules
+      x-graphql:
+        field: attachablePolicies
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - cursor-pagination
+        - rate-limit
+      x-rest-style: field
+  /modules/{moduleId}/attachable-vcs-integrations:
+    get:
+      description: List of vcs integrations that can be attached to this Module.
+      operationId: moduleAttachableVcsIntegrations
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VCSIntegrationPage'
+          description: The attachableVcsIntegrations result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module attachable vcs integrations
+      tags:
+        - Modules
+      x-graphql:
+        field: attachableVcsIntegrations
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - cursor-pagination
+        - rate-limit
+      x-rest-style: field
+  /modules/{moduleId}/attachable-worker-pools:
+    get:
+      description: List of worker pools that can be attached to this Module.
+      operationId: moduleAttachableWorkerPools
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerPoolPage'
+          description: The attachableWorkerPools result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module attachable worker pools
+      tags:
+        - Modules
+      x-graphql:
+        field: attachableWorkerPools
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - cursor-pagination
+        - rate-limit
+      x-rest-style: field
+  /modules/{moduleId}/config-element:
+    get:
+      description: Single Module config element.
+      operationId: moduleConfigElement
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: id
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfigElement'
+          description: The configElement result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module config element
+      tags:
+        - Modules
+      x-graphql:
+        field: configElement
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: field
+  /modules/{moduleId}/disable:
+    post:
+      description: Disable the module, so it cannot create new runs.
+      operationId: moduleDisable
+      x-infraweave-feature: modules
+      x-infraweave-action: MODULE_DISABLE
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Module'
+          description: The moduleDisable result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Disable Module
+      tags:
+        - Modules
+      x-bruno: Modules/Disable Module.bru
+      x-graphql:
+        field: moduleDisable
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /modules/{moduleId}/enable:
+    post:
+      description: Enable the module.
+      operationId: moduleEnable
+      x-infraweave-feature: modules
+      x-infraweave-action: MODULE_ENABLE
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Module'
+          description: The moduleEnable result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Enable Module
+      tags:
+        - Modules
+      x-bruno: Modules/Enable Module.bru
+      x-graphql:
+        field: moduleEnable
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /modules/{moduleId}/policy-attachment:
+    get:
+      description: Retrieve module policy attachment by a known ID.
+      operationId: modulePolicyAttachment
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: id
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackPolicyAttachment'
+          description: The policyAttachment result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module policy attachment
+      tags:
+        - Modules
+      x-graphql:
+        field: policyAttachment
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: field
+  /modules/{moduleId}/publish:
+    post:
+      description: Change Terraform registry from private to public.
+      operationId: modulePublish
+      x-infraweave-feature: modules
+      x-infraweave-action: MODULE_PUBLISH
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Module'
+          description: The modulePublish result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Publish Module
+      tags:
+        - Modules
+      x-bruno: Modules/Publish Module.bru
+      x-graphql:
+        field: modulePublish
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /modules/{moduleId}/run:
+    get:
+      description: Individual Run (or task) by ID.
+      operationId: moduleRun
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: id
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+          description: The run result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module run
+      tags:
+        - Modules
+      x-graphql:
+        field: run
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: field
+  /modules/{moduleId}/runs-in-range:
+    get:
+      description: |-
+        List of runs from a start timestamp inclusive to an end timestamp exclusive.
+        Caveat: It uses Ints serialized to Strings, because serializing Ints to JSON
+        is apparently really hard in JavaScript.
+        Also, note that the maximum supported range is 8 days (691,200 seconds).
+      operationId: moduleRunsInRange
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: start
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: start
+        - in: query
+          name: end
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: end
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunPage'
+          description: The runsInRange result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module runs in range
+      tags:
+        - Modules
+      x-graphql:
+        field: runsInRange
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - cursor-pagination
+        - rate-limit
+      x-rest-style: field
+  /modules/{moduleId}/search-module-versions:
+    get:
+      operationId: moduleSearchModuleVersions
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchInput'
+          in: query
+          name: input
+          required: true
+          x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchVersionsOutput'
+          description: The searchModuleVersions result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module search module versions
+      tags:
+        - Modules
+      x-graphql:
+        field: searchModuleVersions
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: field
+  /modules/{moduleId}/search-module-versions-suggestions:
+    get:
+      operationId: moduleSearchModuleVersionsSuggestions
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchSuggestionsInput'
+          in: query
+          name: input
+          required: true
+          x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchSuggestionsOutput'
+          description: The searchModuleVersionsSuggestions result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module search module versions suggestions
+      tags:
+        - Modules
+      x-graphql:
+        field: searchModuleVersionsSuggestions
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: field
+  /modules/{moduleId}/share:
+    post:
+      description: Share a module with another account or another space
+      operationId: moduleShare
+      x-infraweave-feature: module-sharing
+      x-infraweave-action: SPACE_SHARE_MODULE
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              accounts: []
+              spaces:
+                - TARGET_SPACE_ID_HERE
+            schema:
+              $ref: '#/components/schemas/ModuleShareInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ModuleShare'
+                type: array
+          description: The moduleShare result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Share Module
+      tags:
+        - Modules
+      x-bruno: Modules/Share Module.bru
+      x-graphql:
+        field: moduleShare
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /modules/{moduleId}/version:
+    get:
+      description: Retrieve a single Version by its ID.
+      operationId: moduleVersion
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: id
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Version'
+          description: The version result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module version
+      tags:
+        - Modules
+      x-graphql:
+        field: version
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: field
+  /modules/{moduleId}/version-find:
+    get:
+      description: Find a Version by either its ID or version number.
+      operationId: moduleVersionFind
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: term
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: term
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Version'
+          description: The versionFind result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module version find
+      tags:
+        - Modules
+      x-graphql:
+        field: versionFind
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: field
+  /modules/{moduleId}/versions:
+    get:
+      description: |-
+        Paginate through all Versions of the current Module. By default, only
+        ACTIVE and PENDING versions are shown, but setting includeFailed to true
+        will show all versions.
+      operationId: moduleVersions
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: before
+          schema:
+            type: string
+          x-graphql-arg: before
+        - in: query
+          name: includeFailed
+          schema:
+            type: boolean
+          x-graphql-arg: includeFailed
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionPage'
+          description: The versions result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module versions
+      tags:
+        - Modules
+      x-graphql:
+        field: versions
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - cursor-pagination
+        - rate-limit
+      x-rest-style: field
+    post:
+      description: Create Version based on optional SHA or branch head.
+      operationId: versionCreate
+      x-infraweave-feature: modules
+      x-infraweave-action: MODULE_TRIGGER_VERSION
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: ID of the module on which the version creation is to be triggered.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: module
+          x-terraform:
+            - spacelift_version.module_id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              commitSha: null
+              version: null
+            schema:
+              $ref: '#/components/schemas/VersionCreateRequest'
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Version'
+          description: Created.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Create Version
+      tags:
+        - Modules
+      x-bruno: Modules/Versions/Create Version.bru
+      x-graphql:
+        field: versionCreate
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: create
+  /modules/{moduleId}/versions-count:
+    get:
+      description: |-
+        VersionsCount returns the number of versions of the module in a specified state.
+        If state is not provided, it will return the count of active versions.
+      operationId: moduleVersionsCount
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: state
+          schema:
+            $ref: '#/components/schemas/VersionState'
+          x-graphql-arg: state
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                format: int32
+                type: integer
+          description: The versionsCount result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Module versions count
+      tags:
+        - Modules
+      x-graphql:
+        field: versionsCount
+        operation: query
+        type: Module
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: field
+  /modules/{moduleId}/versions/propose-local-workspace:
+    post:
+      description: Create Version test run based on provided local workspace.
+      operationId: versionProposeLocalWorkspace
+      x-infraweave-feature: modules
+      x-infraweave-action: MODULE_PROPOSE_LOCAL_WORKSPACE
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: module
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              testIds: null
+              workspace: LOCAL_WORKSPACE_UPLOAD_ID_HERE
+            schema:
+              $ref: '#/components/schemas/VersionProposeLocalWorkspaceRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/Run'
+                type: array
+          description: The versionProposeLocalWorkspace result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Propose Local Workspace
+      tags:
+        - Modules
+      x-bruno: Modules/Versions/Propose Local Workspace.bru
+      x-graphql:
+        field: versionProposeLocalWorkspace
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /modules/{moduleId}/versions/push:
+    post:
+      operationId: versionPush
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: module
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              commitMessage: Release v1.0.0
+              commitSha: abc1234
+              tarballURL: https://example.com/module-v1.0.0.tar.gz
+              version: 1.0.0
+            schema:
+              $ref: '#/components/schemas/VersionPushRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Version'
+          description: The versionPush result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Push Version
+      tags:
+        - Modules
+      x-bruno: Modules/Versions/Push Version.bru
+      x-graphql:
+        field: versionPush
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /modules/{moduleId}/versions/{versionId}:
+    delete:
+      description: Delete version. This action cannot be undone.
+      operationId: versionDelete
+      x-infraweave-feature: modules
+      x-infraweave-action: MODULE_VERSION_DELETE
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: module
+        - in: path
+          name: versionId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Version'
+          description: The versionDelete result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete Version
+      tags:
+        - Modules
+      x-bruno: Modules/Versions/Delete Version.bru
+      x-graphql:
+        field: versionDelete
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: delete
+  /modules/{moduleId}/versions/{versionId}/annotate:
+    post:
+      description: Set notes on the Version.
+      operationId: versionAnnotate
+      x-infraweave-feature: modules
+      x-infraweave-action: SPACE_WRITE
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: module
+        - in: path
+          name: versionId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              notes: Release notes here
+            schema:
+              $ref: '#/components/schemas/VersionAnnotateRequest'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Version'
+          description: The versionAnnotate result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Annotate Version
+      tags:
+        - Modules
+      x-bruno: Modules/Versions/Annotate Version.bru
+      x-graphql:
+        field: versionAnnotate
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /modules/{moduleId}/versions/{versionId}/trigger:
+    post:
+      description: Trigger failed Version.
+      operationId: versionTrigger
+      x-infraweave-feature: modules
+      x-infraweave-action: MODULE_TRIGGER_VERSION
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: module
+        - in: path
+          name: versionId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Version'
+          description: The versionTrigger result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Trigger Version
+      tags:
+        - Modules
+      x-bruno: Modules/Versions/Trigger Version.bru
+      x-graphql:
+        field: versionTrigger
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /modules/{moduleId}/versions/{versionId}/yank:
+    post:
+      description: Yank the version (mark it as bad). This action cannot be undone.
+      operationId: versionYank
+      x-infraweave-feature: modules
+      x-infraweave-action: MODULE_MARK_AS_BAD
+      x-infraweave-subject: path:moduleId:module
+      parameters:
+        - in: path
+          name: moduleId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: module
+        - in: path
+          name: versionId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              note: Critical bug found
+            schema:
+              $ref: '#/components/schemas/VersionYankRequest'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Version'
+          description: The versionYank result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Yank Version
+      tags:
+        - Modules
+      x-bruno: Modules/Versions/Yank Version.bru
+      x-graphql:
+        field: versionYank
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
   /name:
     get:
       description: The display name of the caller's account.
@@ -15161,6 +17144,51 @@ paths:
       x-infraweave-divergence:
         - rate-limit
       x-rest-style: override
+  /shared-modules-v2:
+    get:
+      description: List of all the Modules shared with this account or with spaces inside the account.
+      operationId: sharedModulesV2
+      x-infraweave-feature: module-sharing
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: list
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModuleSharePage'
+          description: The sharedModulesV2 result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: List Shared Modules V2
+      tags:
+        - Modules
+      x-bruno: Modules/List Shared Modules V2.bru
+      x-graphql:
+        field: sharedModulesV2
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - cursor-pagination
+        - rate-limit
+      x-rest-style: read
   /space-contexts/search:
     post:
       description: >-
@@ -17295,7 +19323,8 @@ paths:
         Change the members of StackInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackUpdate, so it validates and persists as the PUT does.
       operationId: stackPatch
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_UPDATE
+      x-infraweave-action: [STACK_UPDATE, STACK_MANAGE]
+      x-infraweave-forbidden: "unauthorized: you need 'Stack update' or 'Stack manage' permission or Space admin role to update this stack"
       x-infraweave-subject: path:stackId:stack
       parameters:
         - in: path
@@ -17357,7 +19386,8 @@ paths:
       description: Update an existing stack.
       operationId: stackUpdate
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_UPDATE
+      x-infraweave-action: [STACK_UPDATE, STACK_MANAGE]
+      x-infraweave-forbidden: "unauthorized: you need 'Stack update' or 'Stack manage' permission or Space admin role to update this stack"
       x-infraweave-subject: path:stackId:stack
       parameters:
         - in: path
@@ -32046,6 +34076,307 @@ components:
         - startTime
       type: object
       x-graphql-type: MetricsInput
+    Module:
+      description: Module is a versioned and tested reusable collection of resources
+      properties:
+        administrative:
+          description: Administrative modules can manage other Stacks at runtime.
+          type: boolean
+        apiHost:
+          description: |-
+            API host, useful for building links in the GUI. It may be empty if the
+            Module's original VCS provider has been removed.
+          nullable: true
+          type: string
+        attachedAzureIntegrations:
+          description: List of Azure integrations attached to this Module.
+          items:
+            $ref: '#/components/schemas/StackAzureIntegrationAttachment'
+          type: array
+        attachedContexts:
+          description: List of contexts attached to this Module.
+          items:
+            $ref: '#/components/schemas/StackContextAttachment'
+          type: array
+        attachedPolicies:
+          description: List of policies attached to this Module.
+          items:
+            $ref: '#/components/schemas/StackPolicyAttachment'
+          type: array
+        branch:
+          description: Git branch of the repo that the Module is tracking.
+          type: string
+        canRead:
+          description: Whether the user has read privileges for this Module.
+          type: boolean
+        canWrite:
+          description: Whether the user has write privileges for this Module.
+          type: boolean
+        config:
+          description: Full list of module config elements.
+          items:
+            $ref: '#/components/schemas/ConfigElement'
+          type: array
+        createdAt:
+          description: Timestamp representing the module creation.
+          format: int32
+          type: integer
+        current:
+          $ref: '#/components/schemas/Version'
+        description:
+          description: Free-form module description for the users, supports Markdown.
+          nullable: true
+          type: string
+        gitSparseCheckoutPaths:
+          description: |-
+            The paths a sparse checkout of the repository fetches. An empty list checks out the whole repository.
+            It applies only when the repository is checked out with git.
+          items:
+            type: string
+          nullable: true
+          type: array
+        githubActionDeploy:
+          description: Indicates whether the GitHub Checks "Deploy" action is enabled.
+          type: boolean
+        id:
+          description: Unique (within a single organization), immutable name of the Module.
+          type: string
+        integrations:
+          $ref: '#/components/schemas/StackIntegrations'
+        isDisabled:
+          description: If module is disabled, it will not be able to create any runs.
+          type: boolean
+        labels:
+          description: Labels applied to a Module.
+          items:
+            type: string
+          type: array
+        lastPulledAt:
+          description: |-
+            LastPulledAt is unix timestamp (in seconds) at which any version of this module was
+            most recently downloaded. Null if no version has ever been pulled. For shared or
+            public modules this timestamp reflects usage across all consumers, not just the
+            requesting account.
+          format: int32
+          nullable: true
+          type: integer
+        latest:
+          $ref: '#/components/schemas/Version'
+        localPreviewEnabled:
+          description: Whether triggering local workspace based Versions on this Module is enabled.
+          type: boolean
+        moduleShares:
+          description: List of the accounts and spaces which have access to the Module.
+          items:
+            $ref: '#/components/schemas/ModuleShare'
+          type: array
+        moduleSource:
+          description: The value to use for the Terraform `source` property when accessing the module.
+          type: string
+        name:
+          description: Provider-independent name of the Terraform module.
+          type: string
+        namespace:
+          description: Repository namespace.
+          type: string
+        ownerSubdomain:
+          description: |-
+            Subdomain of the account owner - if the module is owned by another account
+            and just shared with the current one, this will be used to point the user
+            to the "canonical" location of the module.
+          type: string
+        projectRoot:
+          description: |-
+            Project root is the optional directory relative to the workspace root
+            containing the root directory of the module.
+          nullable: true
+          type: string
+        protectFromDeletion:
+          description: Indicates whether deletion protection is currently "on" for the stack.
+          type: boolean
+        provider:
+          $ref: '#/components/schemas/VCSProvider'
+        public:
+          description: |-
+            Public indicates that the Module is shared with the entire world. Public Modules
+            cannot be deleted or marked private.
+          type: boolean
+        pullRequests:
+          description: |-
+            List of up to 50 most recent open Pull Requests targeting Module's tracked
+            branch.
+          items:
+            $ref: '#/components/schemas/PullRequest'
+          type: array
+        repository:
+          description: GitHub repository tracked by this Module, as account/repo.
+          type: string
+        repositoryTags:
+          description: A list of tags for the tracked repository.
+          items:
+            type: string
+          type: array
+        repositoryURL:
+          description: Git repository URL tracked by this Module.
+          nullable: true
+          type: string
+        runnerImage:
+          description: Optional runner image used to process the module metadata during parsing Run.
+          nullable: true
+          type: string
+        runtimeConfig:
+          description: |-
+            Calculated runtime config containing elements coming from contexts,
+            Module and various integrations.
+          items:
+            $ref: '#/components/schemas/ConfigElementWithSource'
+          type: array
+        skipVendorBinaryDownload:
+          description: Whether vendor binary downloads should be skipped during runs.
+          type: boolean
+        space:
+          description: ID of the space this Module belongs to.
+          type: string
+        spaceDetails:
+          $ref: '#/components/schemas/SpaceRef'
+        starred:
+          description: Is the module starred by the current user.
+          type: boolean
+        terraformProvider:
+          description: TerraformProvider represents Module's Terraform provider
+          type: string
+        ulid:
+          description: Unique identifier of the module (ULID)
+          type: string
+        vcsIntegration:
+          $ref: '#/components/schemas/VCSIntegrationRef'
+        workerPool:
+          $ref: '#/components/schemas/WorkerPoolRef'
+        workflowTool:
+          $ref: '#/components/schemas/TerraformWorkflowTool'
+      required:
+        - administrative
+        - attachedAzureIntegrations
+        - attachedContexts
+        - attachedPolicies
+        - branch
+        - canRead
+        - canWrite
+        - config
+        - createdAt
+        - githubActionDeploy
+        - id
+        - isDisabled
+        - labels
+        - localPreviewEnabled
+        - moduleShares
+        - moduleSource
+        - name
+        - namespace
+        - ownerSubdomain
+        - protectFromDeletion
+        - provider
+        - public
+        - pullRequests
+        - repository
+        - repositoryTags
+        - runtimeConfig
+        - skipVendorBinaryDownload
+        - space
+        - spaceDetails
+        - starred
+        - terraformProvider
+        - ulid
+        - workflowTool
+      type: object
+      x-graphql-omitted:
+        attachableAwsIntegrations: served by GET /modules/{moduleId}/attachable-aws-integrations
+        attachableAzureIntegrations: served by GET /modules/{moduleId}/attachable-azure-integrations
+        attachableContexts: served by GET /modules/{moduleId}/attachable-contexts
+        attachablePolicies: served by GET /modules/{moduleId}/attachable-policies
+        attachableVcsIntegrations: served by GET /modules/{moduleId}/attachable-vcs-integrations
+        attachableWorkerPools: served by GET /modules/{moduleId}/attachable-worker-pools
+        configElement: served by GET /modules/{moduleId}/config-element
+        policyAttachment: served by GET /modules/{moduleId}/policy-attachment
+        run: served by GET /modules/{moduleId}/run
+        runsInRange: served by GET /modules/{moduleId}/runs-in-range
+        searchModuleVersions: served by GET /modules/{moduleId}/search-module-versions
+        searchModuleVersionsSuggestions: served by GET /modules/{moduleId}/search-module-versions-suggestions
+        version: served by GET /modules/{moduleId}/version
+        versionFind: served by GET /modules/{moduleId}/version-find
+        versions: served by GET /modules/{moduleId}/versions
+        versionsCount: served by GET /modules/{moduleId}/versions-count
+      x-graphql-type: Module
+    ModuleConnection:
+      description: ModuleConnection represents a single module in a page of results.
+      properties:
+        cursor:
+          type: string
+        node:
+          $ref: '#/components/schemas/ModuleRef'
+      required:
+        - cursor
+        - node
+      type: object
+      x-graphql-type: ModuleConnection
+    ModuleCreateInput:
+      additionalProperties: false
+      description: All arguments to create an individual Module.
+      properties:
+        name:
+          description: Module name.
+          nullable: true
+          type: string
+          x-terraform:
+            - spacelift_module.name
+        namespace:
+          description: |-
+            Namespace is the optional namespace which the repository belongs to. If not
+            provided, the name of the linked GitHub account is used.
+          nullable: true
+          type: string
+        provider:
+          $ref: '#/components/schemas/VCSProvider'
+        repository:
+          description: Name of the repository to track.
+          type: string
+          x-terraform:
+            - spacelift_module.repository
+        repositoryURL:
+          description: URL of the repository to track.
+          nullable: true
+          type: string
+        space:
+          description: ID of the Space this Stack should be in.
+          nullable: true
+          type: string
+          x-terraform:
+            - spacelift_module.space_id
+        terraformProvider:
+          description: Terraform provider for which this module is meant.
+          nullable: true
+          type: string
+          x-terraform:
+            - spacelift_module.terraform_provider
+        updateInput:
+          $ref: '#/components/schemas/ModuleUpdateInput'
+        vcsIntegrationId:
+          description: |-
+            The ID of the VCS integration used by this stack. This should only be provided if the default (account-level)
+            integration is not being used (i.e. a space-level integration is being used).
+          nullable: true
+          type: string
+        workflowTool:
+          allOf:
+            - $ref: '#/components/schemas/TerraformWorkflowTool'
+          description: Defines the tool that will be used to execute the workflow.
+          x-terraform:
+            - spacelift_module.workflow_tool
+      required:
+        - repository
+        - updateInput
+      type: object
+      x-graphql-type: ModuleCreateInput
     ModuleInput:
       description: ModuleInput represents a single module input variable in ModuleMetadata.
       properties:
@@ -32125,6 +34456,19 @@ components:
         - name
       type: object
       x-graphql-type: ModuleOutput
+    ModulePage:
+      description: One page of a cursor-paginated list.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Module'
+          type: array
+        nextCursor:
+          description: Pass as cursor to fetch the next page. Absent on the last page.
+          type: string
+      required:
+        - items
+      type: object
     ModuleProviderDependency:
       description: ModuleProviderDependency represents a single module's provider dependency.
       properties:
@@ -32143,6 +34487,15 @@ components:
         - version
       type: object
       x-graphql-type: ModuleProviderDependency
+    ModuleRef:
+      description: A reference to a Module; fetch it with GET /modules/{moduleId}.
+      properties:
+        id:
+          type: string
+      required:
+        - id
+      type: object
+      x-graphql-type: Module
     ModuleRepositoryMetadata:
       description: ModuleRepositoryMetadata represents the entire module repository metadata.
       properties:
@@ -32174,6 +34527,299 @@ components:
         - type
       type: object
       x-graphql-type: ModuleResource
+    ModuleShare:
+      properties:
+        from:
+          $ref: '#/components/schemas/ModuleShareScope'
+        id:
+          description: Unique identifier of the module share.
+          type: string
+        module:
+          $ref: '#/components/schemas/ModuleShareModule'
+        to:
+          $ref: '#/components/schemas/ModuleShareScope'
+      required:
+        - from
+        - id
+        - module
+        - to
+      type: object
+      x-graphql-type: ModuleShare
+    ModuleShareAccount:
+      properties:
+        subdomain:
+          type: string
+      required:
+        - subdomain
+      type: object
+      x-graphql-type: ModuleShareAccount
+    ModuleShareInput:
+      additionalProperties: false
+      properties:
+        accounts:
+          items:
+            type: string
+          type: array
+        spaces:
+          items:
+            type: string
+          type: array
+      required:
+        - accounts
+        - spaces
+      type: object
+      x-graphql-type: ModuleShareInput
+    ModuleShareModule:
+      properties:
+        current:
+          $ref: '#/components/schemas/SharedVersion'
+        description:
+          nullable: true
+          type: string
+        id:
+          type: string
+        labels:
+          items:
+            type: string
+          type: array
+        latest:
+          $ref: '#/components/schemas/SharedVersion'
+        name:
+          type: string
+      required:
+        - id
+        - labels
+        - name
+      type: object
+      x-graphql-type: ModuleShareModule
+    ModuleSharePage:
+      description: One page of a cursor-paginated list.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ModuleShare'
+          type: array
+        nextCursor:
+          description: Pass as cursor to fetch the next page. Absent on the last page.
+          type: string
+      required:
+        - items
+      type: object
+    ModuleShareScope:
+      properties:
+        account:
+          $ref: '#/components/schemas/ModuleShareAccount'
+        space:
+          $ref: '#/components/schemas/ModuleShareSpace'
+      required:
+        - account
+      type: object
+      x-graphql-type: ModuleShareScope
+    ModuleShareSpace:
+      description: |-
+        ModuleShareSpace is a deliberately restricted projection on a Space. It exposes
+        only non-sensitive fields.
+        A module share is visible to users in the TARGET space, who may have no access to the SOURCE space.
+        Using the full `Space` type here leaked source-space details (description, labels, inheritEntities,
+        access rules) to those principals regardless of their access level, because
+        Space's field resolvers do not gate on access level. Narrowing the type makes
+        the sensitive fields impossible to query.
+        See https://app.clickup.com/t/869dzpd8k
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        parentSpace:
+          nullable: true
+          type: string
+      required:
+        - id
+        - name
+      type: object
+      x-graphql-type: ModuleShareSpace
+    ModuleUpdateInput:
+      additionalProperties: false
+      description: Arguments used to create and update an individual Module.
+      properties:
+        administrative:
+          description: Administrative stacks can manage other Stacks at runtime.
+          nullable: true
+          type: boolean
+        branch:
+          description: Name of the branch to track.
+          type: string
+        description:
+          description: Optional free-form description of the Module.
+          nullable: true
+          type: string
+        gitSparseCheckoutPaths:
+          description: |-
+            The paths a sparse checkout of the repository fetches. An empty list checks out the whole repository.
+            It applies only when the repository is checked out with git.
+          items:
+            type: string
+          nullable: true
+          type: array
+        githubActionDeploy:
+          description: 'When set to true, the "Deploy" action will be enabled on GitHub Checks Run (default: true).'
+          nullable: true
+          type: boolean
+        isDisabled:
+          description: When set to true, the module will not be able to create runs.
+          nullable: true
+          type: boolean
+        labels:
+          description: Optional list of Module labels.
+          items:
+            type: string
+          nullable: true
+          type: array
+        localPreviewEnabled:
+          description: Whether triggering local workspace based Versions on this Module is enabled
+          nullable: true
+          type: boolean
+        projectRoot:
+          description: |-
+            Project root is the optional directory relative to the workspace root
+            containing the root directory of the module.
+          nullable: true
+          type: string
+        protectFromDeletion:
+          description: Indicates whether deletion protection is currently "on" for the module.
+          nullable: true
+          type: boolean
+        runnerImage:
+          description: Optional runner image used to process the module metadata during parsing Run.
+          nullable: true
+          type: string
+        skipVendorBinaryDownload:
+          description: Whether vendor binary downloads should be skipped during runs.
+          nullable: true
+          type: boolean
+        space:
+          description: ID of the Space this Stack should be in.
+          nullable: true
+          type: string
+        workerPool:
+          description: ID of the worker pool for the Module to use.
+          nullable: true
+          type: string
+      required:
+        - branch
+      type: object
+      x-graphql-type: ModuleUpdateInput
+    ModuleUpdateV2Input:
+      additionalProperties: false
+      description: Arguments used to update an individual Module.
+      properties:
+        administrative:
+          description: Administrative stacks can manage other Stacks at runtime.
+          nullable: true
+          type: boolean
+          x-terraform:
+            - spacelift_module.administrative
+        branch:
+          description: Name of the branch to track.
+          type: string
+          x-terraform:
+            - spacelift_module.branch
+        description:
+          description: Optional free-form description of the Module.
+          nullable: true
+          type: string
+          x-terraform:
+            - spacelift_module.description
+        gitSparseCheckoutPaths:
+          description: |-
+            The paths a sparse checkout of the repository fetches. An empty list checks out the whole repository.
+            It applies only when the repository is checked out with git.
+          items:
+            type: string
+          nullable: true
+          type: array
+          x-terraform:
+            - spacelift_module.git_sparse_checkout_paths
+        githubActionDeploy:
+          description: 'When set to true, the "Deploy" action will be enabled on GitHub Checks Run (default: true).'
+          nullable: true
+          type: boolean
+        labels:
+          description: Optional list of Module labels.
+          items:
+            type: string
+          nullable: true
+          type: array
+          x-terraform:
+            - spacelift_module.labels
+        localPreviewEnabled:
+          description: Whether triggering local workspace based Versions on this Module is enabled.
+          nullable: true
+          type: boolean
+          x-terraform:
+            - spacelift_module.enable_local_preview
+        namespace:
+          description: |-
+            Namespace is the optional namespace which the repository belongs to. If not
+            provided, the name of the linked GitHub account is used.
+          nullable: true
+          type: string
+        projectRoot:
+          description: |-
+            Project root is the optional directory relative to the workspace root
+            containing the root directory of the module.
+          nullable: true
+          type: string
+          x-terraform:
+            - spacelift_module.project_root
+        protectFromDeletion:
+          description: Indicates whether deletion protection is currently "on" for the module.
+          nullable: true
+          type: boolean
+          x-terraform:
+            - spacelift_module.protect_from_deletion
+        provider:
+          $ref: '#/components/schemas/VCSProvider'
+        repository:
+          description: Name of the repository to track.
+          type: string
+        repositoryURL:
+          description: Optional URL of the repository to track.
+          nullable: true
+          type: string
+        runnerImage:
+          description: Optional runner image used to process the module metadata during parsing Run.
+          nullable: true
+          type: string
+          x-terraform:
+            - spacelift_module.runner_image
+        skipVendorBinaryDownload:
+          description: Whether vendor binary downloads should be skipped during runs.
+          nullable: true
+          type: boolean
+        space:
+          description: ID of the Space this Stack should be in.
+          nullable: true
+          type: string
+        vcsIntegrationId:
+          description: |-
+            The ID of the VCS integration used by this stack. This should only be provided if the default (account-level)
+            integration is not being used (i.e. a space-level integration is being used).
+          nullable: true
+          type: string
+        workerPool:
+          description: ID of the worker pool for the Module to use.
+          nullable: true
+          type: string
+          x-terraform:
+            - spacelift_module.worker_pool_id
+        workflowTool:
+          $ref: '#/components/schemas/TerraformWorkflowTool'
+      required:
+        - branch
+        - repository
+      type: object
+      x-graphql-type: ModuleUpdateV2Input
     OAuthRedirect:
       description: Where a client sends a browser to sign in through the organization's GitHub OAuth provider.
       properties:
@@ -36019,6 +38665,46 @@ components:
         - pageInfo
       type: object
       x-graphql-type: SearchManagedEntitiesOutput
+    SearchModulesOutput:
+      description: SearchModulesOutput is a page of Modules.
+      properties:
+        edges:
+          items:
+            $ref: '#/components/schemas/ModuleConnection'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - edges
+        - pageInfo
+      type: object
+      x-graphql-type: SearchModulesOutput
+    SearchModulesRequest:
+      additionalProperties: false
+      description: The arguments of searchModules not carried in the path.
+      properties:
+        input:
+          $ref: '#/components/schemas/SearchInput'
+        returnModuleSharing:
+          nullable: true
+          type: boolean
+      required:
+        - input
+      type: object
+      x-graphql-args-of: searchModules
+    SearchModulesSuggestionsRequest:
+      additionalProperties: false
+      description: The arguments of searchModulesSuggestions not carried in the path.
+      properties:
+        input:
+          $ref: '#/components/schemas/SearchSuggestionsInput'
+        returnModuleSharing:
+          nullable: true
+          type: boolean
+      required:
+        - input
+      type: object
+      x-graphql-args-of: searchModulesSuggestions
     SearchPoliciesOutput:
       properties:
         edges:
@@ -36633,6 +39319,19 @@ components:
         - pageInfo
       type: object
       x-graphql-type: SearchVCSIntegrationsOutput
+    SearchVersionsOutput:
+      properties:
+        edges:
+          items:
+            $ref: '#/components/schemas/VersionsConnection'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - edges
+        - pageInfo
+      type: object
+      x-graphql-type: SearchVersionsOutput
     SearchWorkerPoolUsersOutput:
       properties:
         edges:
@@ -36847,6 +39546,45 @@ components:
         - role
       type: object
       x-graphql-type: SessionSpaceAccessRoleGrant
+    SharedVersion:
+      description: |-
+        SharedVersion is a module version that another account shares with this
+        account.
+      properties:
+        id:
+          description: Unique ID of the Version.
+          type: string
+        metadata:
+          $ref: '#/components/schemas/ModuleRepositoryMetadata'
+        notes:
+          description: User-provided notes associated with the version.
+          nullable: true
+          type: string
+        number:
+          description: |-
+            Number of the version conforming to the semantic versioning scheme
+            (major, minor, patch).
+          type: string
+        state:
+          $ref: '#/components/schemas/VersionState'
+        yankNote:
+          description: Note associated with the version when it was marked as "bad", if it has
+          nullable: true
+          type: string
+        yanked:
+          description: Indicates whether the version has been marked as "bad".
+          type: boolean
+        yankedBy:
+          description: Login of the user who marked the version as "bad", if it has been marked
+          nullable: true
+          type: string
+      required:
+        - id
+        - number
+        - state
+        - yanked
+      type: object
+      x-graphql-type: SharedVersion
     SourcePosition:
       description: >-
         A place in source text. Lines and columns are counted from 1, and a column counts Unicode code points.
@@ -40738,6 +43476,30 @@ components:
         - yanked
       type: object
       x-graphql-type: Version
+    VersionAnnotateRequest:
+      additionalProperties: false
+      description: The arguments of versionAnnotate not carried in the path.
+      properties:
+        notes:
+          nullable: true
+          type: string
+      type: object
+      x-graphql-args-of: versionAnnotate
+    VersionCreateRequest:
+      additionalProperties: false
+      description: The arguments of versionCreate not carried in the path.
+      properties:
+        commitSha:
+          description: The commit SHA for which to trigger a version.
+          nullable: true
+          type: string
+          x-terraform:
+            - spacelift_version.commit_sha
+        version:
+          nullable: true
+          type: string
+      type: object
+      x-graphql-args-of: versionCreate
     VersionModuleInfo:
       description: Contains information about the module that a version was created from.
       properties:
@@ -40756,6 +43518,53 @@ components:
         - owner
       type: object
       x-graphql-type: VersionModuleInfo
+    VersionPage:
+      description: One page of a cursor-paginated list.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Version'
+          type: array
+        nextCursor:
+          description: Pass as cursor to fetch the next page. Absent on the last page.
+          type: string
+      required:
+        - items
+      type: object
+    VersionProposeLocalWorkspaceRequest:
+      additionalProperties: false
+      description: The arguments of versionProposeLocalWorkspace not carried in the path.
+      properties:
+        testIds:
+          items:
+            type: string
+          nullable: true
+          type: array
+        workspace:
+          type: string
+      required:
+        - workspace
+      type: object
+      x-graphql-args-of: versionProposeLocalWorkspace
+    VersionPushRequest:
+      additionalProperties: false
+      description: The arguments of versionPush not carried in the path.
+      properties:
+        commitMessage:
+          type: string
+        commitSha:
+          type: string
+        tarballURL:
+          type: string
+        version:
+          type: string
+      required:
+        - commitMessage
+        - commitSha
+        - tarballURL
+        - version
+      type: object
+      x-graphql-args-of: versionPush
     VersionState:
       description: VersionState represents the current state of the Version.
       enum:
@@ -40768,6 +43577,26 @@ components:
         FAILED: Testing the version failed.
         PENDING: The version is currently being tested.
       x-graphql-type: VersionState
+    VersionYankRequest:
+      additionalProperties: false
+      description: The arguments of versionYank not carried in the path.
+      properties:
+        note:
+          nullable: true
+          type: string
+      type: object
+      x-graphql-args-of: versionYank
+    VersionsConnection:
+      properties:
+        cursor:
+          type: string
+        node:
+          $ref: '#/components/schemas/Version'
+      required:
+        - cursor
+        - node
+      type: object
+      x-graphql-type: VersionsConnection
     WebhooksIntegration:
       description: Webhooks integration info to send webhooks for stack
       properties:

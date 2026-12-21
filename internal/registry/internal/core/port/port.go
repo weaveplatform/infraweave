@@ -1,0 +1,117 @@
+package port
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/kernel/search"
+)
+
+// ErrNotFound reports a module the account lacks.
+var ErrNotFound = errors.New("registry: not found")
+
+// SlugTaken is an ID another module of the account holds.
+type SlugTaken struct{ Slug string }
+
+func (e *SlugTaken) Error() string { return fmt.Sprintf("registry: module ID %q is taken", e.Slug) }
+
+// Lock is how a read locks a module's row until the module's transaction
+// ends.
+type Lock int
+
+const (
+	// NoLock reads the row without locking it.
+	NoLock Lock = iota
+	// Update locks the row FOR UPDATE, for a write of the module.
+	Update
+)
+
+// Module is a module as the store keeps it. Slug is its immutable ID,
+// terraform-<provider>-<name>; the pointers are the settings a module may
+// leave unset, which the API answers as absent.
+type Module struct {
+	Account           kernel.AccountID
+	ID                kernel.ULID
+	Slug              string
+	Name              string
+	TerraformProvider string
+	Space             kernel.ULID
+	Provider          string
+	Namespace         string
+	Repository        string
+	RepositoryURL     *string
+	Branch            string
+	ProjectRoot       *string
+	SparsePaths       []string
+	Labels            []string
+	Description       *string
+	WorkflowTool      string
+	Administrative    bool
+	Disabled          bool
+	LocalPreview      bool
+	Protected         bool
+	SkipVendor        bool
+	GithubDeploy      bool
+	RunnerImage       *string
+	Public            bool
+	WorkerPool        *kernel.ULID
+	VCSIntegration    *string
+	VCSDetached       bool
+	Version           int64
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
+// Scope is the modules a caller may search: those in Reachable, the
+// spaces it may read, of the account's space tree Spaces. Admin and Write
+// are the spaces it holds SPACE_ADMIN and SPACE_WRITE on, which the role
+// field reads. Pools names the worker pools the account's modules name,
+// which the workerPool field matches by name.
+type Scope struct {
+	Reachable, Admin, Write []kernel.ULID
+	Spaces                  []accessapi.SpaceNode
+	Pools                   []PoolName
+}
+
+// PoolName is a worker pool's ID and the name the workers domain gives
+// it.
+type PoolName struct {
+	ID   kernel.ULID
+	Name string
+}
+
+// Store is what the module service needs of the registry's storage.
+// Every method joins the transaction its context carries.
+type Store interface {
+	// Create writes a new module; a *SlugTaken when another module of its
+	// account holds its ID or its name and provider.
+	Create(ctx context.Context, m Module) error
+	// BySlug reads acct's module slug, locked as lock says; ErrNotFound
+	// when acct lacks it.
+	BySlug(ctx context.Context, acct kernel.AccountID, slug string, lock Lock) (Module, error)
+	// Write writes m over the row of its ID.
+	Write(ctx context.Context, m Module) error
+	// Delete deletes acct's module id.
+	Delete(ctx context.Context, acct kernel.AccountID, id kernel.ULID) error
+	// ByPool lists acct's modules that name the worker pool id.
+	ByPool(ctx context.Context, acct kernel.AccountID, id kernel.ULID) ([]Module, error)
+	// InSpace reports whether a module of acct lives in space.
+	InSpace(ctx context.Context, acct kernel.AccountID, space kernel.ULID) (bool, error)
+	// Pooled lists acct's modules in spaces that name a worker pool.
+	Pooled(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]Module, error)
+	// PoolIDs lists the worker pools acct's modules name, each once.
+	PoolIDs(ctx context.Context, acct kernel.AccountID) ([]kernel.ULID, error)
+	// Purge deletes up to batch of acct's modules; done when none was
+	// left.
+	Purge(ctx context.Context, acct kernel.AccountID, batch int) (done bool, err error)
+	// Search reads a page of acct's modules in the scope that in keeps;
+	// an input the fields cannot answer is a *search.Invalid.
+	Search(ctx context.Context, acct kernel.AccountID, in search.Input, scope Scope) (search.Result[Module], error)
+	// Suggest lists the values acct's modules in the scope that in keeps
+	// hold.
+	Suggest(ctx context.Context, acct kernel.AccountID, in search.SuggestionsInput, scope Scope) (search.Suggestions, error)
+}

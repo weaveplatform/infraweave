@@ -25,6 +25,14 @@ type SlugTaken struct{ Slug string }
 
 func (e *SlugTaken) Error() string { return fmt.Sprintf("stacks: slug %q is taken", e.Slug) }
 
+// IDHeldByModule is a slug a module of the account holds as its ID,
+// which a stack never takes.
+type IDHeldByModule struct{ Slug string }
+
+func (e *IDHeldByModule) Error() string {
+	return fmt.Sprintf("stacks: a module holds the ID %q", e.Slug)
+}
+
 // Fields are what a stack search filters and orders by, named as the
 // reference's stack filters name them: id, the slug; label, any of its
 // labels; space, its place in the tree, which keeps a node's stacks and,
@@ -115,6 +123,9 @@ type Store interface {
 	// RepointVCSRepository updates matching source coordinates and versions,
 	// returning only the identity/version facts needed for Changed events.
 	RepointVCSRepository(ctx context.Context, acct kernel.AccountID, u stacksapi.Use, from, to stacksapi.VCSRepository) ([]Stack, error)
+	// ReserveID takes the transaction's lock on acct's ID slug, which a
+	// stack and a module share, and reports whether a stack holds it.
+	ReserveID(ctx context.Context, acct kernel.AccountID, slug string) (bool, error)
 	// Create writes a new stack with its hooks and labels; a *SlugTaken
 	// when another stack of its account holds its slug.
 	Create(ctx context.Context, st Stack) error
@@ -217,6 +228,7 @@ type Service struct {
 	integrations stacksapi.StackIntegrations
 	destroyer    stacksapi.StackDestroyer
 	state        stacksapi.ManagedState
+	modules      stacksapi.ModuleIDs
 }
 
 // New returns the service over d.
@@ -280,6 +292,43 @@ func (s *Service) BindManagedState(m stacksapi.ManagedState) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state = m
+}
+
+// BindModuleIDs makes m what a stack's create asks whether a module holds
+// its slug; until it runs, no module does. It runs during construction,
+// before the service serves a request.
+func (s *Service) BindModuleIDs(m stacksapi.ModuleIDs) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.modules = m
+}
+
+// Reserve takes the transaction's lock on acct's ID slug, which a stack's
+// create takes too, and reports whether a stack holds it.
+func (s *Service) Reserve(ctx context.Context, acct kernel.AccountID, slug string) (bool, error) {
+	return s.store.ReserveID(ctx, acct, slug) //nolint:wrapcheck // the store names the read
+}
+
+// reserve takes the lock on st's slug and refuses it as an
+// *IDHeldByModule when a module holds it.
+func (s *Service) reserve(ctx context.Context, st Stack) error {
+	if _, err := s.store.ReserveID(ctx, st.Account, st.Slug); err != nil {
+		return err //nolint:wrapcheck // the store names the lock
+	}
+	s.mu.RLock()
+	modules := s.modules
+	s.mu.RUnlock()
+	if modules == nil {
+		return nil
+	}
+	held, err := modules.Held(ctx, st.Account, st.Slug)
+	if err != nil {
+		return err //nolint:wrapcheck // the registry names the read
+	}
+	if held {
+		return &IDHeldByModule{Slug: st.Slug}
+	}
+	return nil
 }
 
 func (s *Service) registered() []stacksapi.StackGuard {
@@ -639,6 +688,9 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, slug string, m
 			return err
 		}
 		if err := s.bind(ctx, p.AccountID, &st, in, "/input"); err != nil {
+			return err
+		}
+		if err := s.reserve(ctx, st); err != nil {
 			return err
 		}
 		if err := s.store.Create(ctx, st); err != nil {

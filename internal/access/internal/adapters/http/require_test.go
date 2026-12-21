@@ -295,6 +295,76 @@ func TestUnitRequire(t *testing.T) {
 	}
 }
 
+// TestUnitRequireAnyAction checks that a Required admits a principal
+// holding its Action or any of its Also on the subject's space, and
+// refuses the rest in its Forbidden words, or names the action without
+// them.
+func TestUnitRequireAnyAction(t *testing.T) {
+	acct := kernel.NewAccountID()
+	update, manage, write := kernel.NewULID(), kernel.NewULID(), kernel.NewULID()
+	p := kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: acct}
+	read := accessapi.ActionSpaceRead
+	authz := grantsOf{on: map[kernel.ULID][]accessapi.Action{
+		update: {read, accessapi.ActionStackUpdate},
+		manage: {read, accessapi.ActionStackManage},
+		write:  {read, accessapi.ActionSpaceWrite},
+	}}
+	spaces := map[string]kernel.ULID{"update": update, "manage": manage, "write": write}
+	subjects := NewSubjects()
+	subjects.Register("stack", func(_ context.Context, _ kernel.AccountID, id string) (kernel.ULID, error) {
+		if s, ok := spaces[id]; ok {
+			return s, nil
+		}
+		return kernel.ULID{}, accessapi.ErrNoSubject
+	})
+	const words = "unauthorized: you need 'Stack update' or 'Stack manage' permission " +
+		"or Space admin role to update this stack"
+	required := func(in string, a accessapi.Action, also []accessapi.Action, forbidden string) accessapi.Required {
+		return accessapi.Required{
+			Action: a, Also: also, Forbidden: forbidden,
+			Subject: accessapi.Subject{Kind: accessapi.SubjectPath, Param: "stackId", Entity: "stack"},
+			Params:  map[string]string{"stackId": in},
+		}
+	}
+	also := []accessapi.Action{accessapi.ActionStackManage}
+	for _, c := range []struct {
+		name   string
+		req    accessapi.Required
+		code   int
+		detail string
+	}{
+		{"its action", required("update", accessapi.ActionStackUpdate, also, words), http.StatusOK, ""},
+		{"another of its actions", required("manage", accessapi.ActionStackUpdate, also, words), http.StatusOK, ""},
+		{
+			"none of its actions", required("write", accessapi.ActionStackUpdate, also, words),
+			http.StatusForbidden, words,
+		},
+		{
+			"no words of its own", required("write", accessapi.ActionStackLock, nil, ""),
+			http.StatusForbidden, "You may not perform STACK_LOCK here.",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := NewRequire(authz, subjects).Middleware(func(*http.Request) (accessapi.Required, bool) {
+				return c.req, true
+			})(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequestWithContext(kernel.WithPrincipal(t.Context(), p),
+				http.MethodPost, "/", nil))
+			if rec.Code != c.code {
+				t.Fatalf("%d %s, want %d", rec.Code, rec.Body, c.code)
+			}
+			if c.code == http.StatusOK {
+				return
+			}
+			got := decode[problem.Problem](t, rec)
+			if got.Type != problem.Forbidden.New("").Type || got.Detail != c.detail {
+				t.Errorf("%+v, want forbidden %q", got, c.detail)
+			}
+		})
+	}
+}
+
 // TestUnitRequirePasses checks that a route no operation names, and a
 // request without a principal, reach the handler undecided: the route
 // table refuses the first and authentication the second.

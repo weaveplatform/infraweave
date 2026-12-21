@@ -1,0 +1,56 @@
+-- Registry: an account's modules.
+-- ref: decisions 0004, 0005, 0014 and 0022
+
+-- A module of an account, created from a repository. id is its ULID and
+-- slug its immutable ID, terraform-<provider>-<name>, which names it in
+-- the API and in its registry address. space_id, worker_pool_id and
+-- vcs_integration_id have no foreign key because spaces, worker pools and
+-- VCS integrations belong to other domains: a module holds its space and
+-- its worker pool while it is written, and those domains ask the
+-- registry's guards before a delete or a move. vcs_integration_id is kept
+-- as the request gives it, since the registry is built before the VCS
+-- domain. tracked_commit is the head commit of the tracked branch, which
+-- the commit search field reads by its first seven characters, NULL until
+-- the module's source is bound. version is raised by every write of the
+-- row, and a module's ETag is derived from it.
+CREATE TABLE modules (
+    account_id                  uuid        NOT NULL,
+    id                          uuid        NOT NULL,
+    slug                        text        NOT NULL,
+    name                        text        NOT NULL,
+    terraform_provider          text        NOT NULL,
+    space_id                    uuid        NOT NULL,
+    provider                    text        NOT NULL,
+    namespace                   text        NOT NULL DEFAULT '',
+    repository                  text        NOT NULL,
+    repository_url              text,
+    branch                      text        NOT NULL,
+    project_root                text,
+    sparse_checkout_paths       text[],
+    labels                      text[]      NOT NULL DEFAULT '{}',
+    description                 text,
+    workflow_tool               text        NOT NULL,
+    administrative              boolean     NOT NULL DEFAULT false,
+    is_disabled                 boolean     NOT NULL DEFAULT false,
+    local_preview_enabled       boolean     NOT NULL DEFAULT false,
+    protect_from_deletion       boolean     NOT NULL DEFAULT false,
+    skip_vendor_binary_download boolean     NOT NULL DEFAULT false,
+    github_action_deploy        boolean     NOT NULL DEFAULT true,
+    runner_image                text,
+    public                      boolean     NOT NULL DEFAULT false,
+    worker_pool_id              uuid,
+    vcs_integration_id          text,
+    vcs_detached                boolean     NOT NULL DEFAULT false,
+    tracked_commit              text,
+    version                     bigint      NOT NULL DEFAULT 1,
+    created_at                  timestamptz NOT NULL DEFAULT now(),
+    updated_at                  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, id),
+    UNIQUE (account_id, slug),
+    UNIQUE (account_id, name, terraform_provider)
+);
+
+-- A space's and a worker pool's guards ask for the modules that name them.
+CREATE INDEX modules_space ON modules (account_id, space_id);
+CREATE INDEX modules_worker_pool ON modules (account_id, worker_pool_id)
+    WHERE worker_pool_id IS NOT NULL;

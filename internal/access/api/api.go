@@ -85,12 +85,19 @@ func ClientAddr(ctx context.Context) string {
 // Required is what an API operation requires before its handler runs: its
 // x-infraweave-action, decided in the space its x-infraweave-subject
 // finds, with the path parameters the router matched, which a path
-// subject reads.
+// subject reads. Also are the further actions any of which admits as
+// Action does, and Forbidden the detail of the refusal when none does,
+// which names Action when it is empty.
 type Required struct {
-	Action  Action
-	Subject Subject
-	Params  map[string]string
+	Action    Action
+	Also      []Action
+	Forbidden string
+	Subject   Subject
+	Params    map[string]string
 }
+
+// Actions are r's Action followed by its Also.
+func (r Required) Actions() []Action { return append([]Action{r.Action}, r.Also...) }
 
 // Requirer decides each API request's Required after authentication.
 //

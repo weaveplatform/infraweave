@@ -180,8 +180,7 @@ func constraint(col Column, s Scope, c kernelsearch.Constraint, a *args) string 
 		}
 		return matches(col, a.add(patterns))
 	case "hierarchyNodeValueEquals":
-		return "(" + col.Expr + " IN (" +
-			fmt.Sprintf(col.Tree, a.add(c.HierarchyValues), a.add(true)) + "))"
+		return "(" + within(col, fmt.Sprintf(col.Tree, a.add(c.HierarchyValues), a.add(true))) + ")"
 	case "hierarchyNode":
 		deep, flat := []string{}, []string{}
 		for _, n := range c.Hierarchy {
@@ -191,8 +190,8 @@ func constraint(col Column, s Scope, c kernelsearch.Constraint, a *args) string 
 				flat = append(flat, n.Equals)
 			}
 		}
-		return "(" + col.Expr + " IN (" + fmt.Sprintf(col.Tree, a.add(deep), a.add(true)) +
-			") OR " + col.Expr + " IN (" + fmt.Sprintf(col.Tree, a.add(flat), a.add(false)) + "))"
+		return "(" + within(col, fmt.Sprintf(col.Tree, a.add(deep), a.add(true))) + " OR " +
+			within(col, fmt.Sprintf(col.Tree, a.add(flat), a.add(false))) + ")"
 	case "timeInRange":
 		parts := []string{col.Expr + " IS NOT NULL"}
 		if r := c.TimeInRange; r.Start != nil {
@@ -251,6 +250,15 @@ func under(tree []SpaceNode, deep, flat []string) []kernel.ULID {
 		}
 	}
 	return out
+}
+
+// within is col among the values the subquery tree answers; an array col
+// is when any of its elements is.
+func within(col Column, tree string) string {
+	if col.Many {
+		return "EXISTS (SELECT FROM unnest(" + col.Expr + ") v WHERE v IN (" + tree + "))"
+	}
+	return col.Expr + " IN (" + tree + ")"
 }
 
 // equals is col equal to one of the text[] parameter at.
@@ -544,7 +552,11 @@ func collect(ctx context.Context, q tx.Querier, query string, a args, f func(str
 // counting the rows where keeps at it and below it.
 func nodes(ctx context.Context, q tx.Querier, e Entity, s Scope, c Column, where string, a args, sg *kernelsearch.Suggestion) error {
 	direct := map[string]int{}
-	if err := collect(ctx, q, "SELECT ("+c.Expr+")::text, count(*) FROM "+e.From+
+	from, v := e.From, "("+c.Expr+")::text"
+	if c.Many {
+		from, v = e.From+" CROSS JOIN LATERAL unnest("+c.Expr+") AS suggested(v)", "suggested.v"
+	}
+	if err := collect(ctx, q, "SELECT "+v+", count(*) FROM "+from+
 		" WHERE "+where+" GROUP BY 1", a, func(v string, n int) { direct[v] = n }); err != nil {
 		return err
 	}

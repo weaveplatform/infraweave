@@ -1,0 +1,120 @@
+package assembly
+
+import (
+	"context"
+	"net/url"
+
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/crypt"
+	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
+	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/http"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
+	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
+)
+
+// Entity is the kind of the registry's modules, as the access domain's
+// subjects name it.
+const Entity = "module"
+
+// Stream is the registry domain's migration stream.
+func Stream() migrate.Stream { return pg.Stream() }
+
+// SealedColumns are the registry domain's sealed columns.
+func SealedColumns() []crypt.Column { return pg.SealedColumns() }
+
+// Deps are what the registry domain takes from the platform and the
+// domains below it: the database, the keys its sealed columns are sealed
+// under, the access domain's spaces, which a module names and holds, its
+// authorizer and its accounts, which name a module's owner, the workers
+// domain's pools, which a module names and holds, and their metadata,
+// which a space move weighs, and the installation's public URL, whose
+// host every module's source address starts with.
+type Deps struct {
+	DB           pg.DB
+	Keys         pg.Sealer
+	Spaces       accessapi.Spaces
+	Authz        accessapi.Authorizer
+	Accounts     accessapi.Accounts
+	Pools        workersapi.Pools
+	PoolMetadata workersapi.PoolMetadataReader
+	StackIDs     stacksapi.StackIDs
+	PublicURL    string
+}
+
+// Domain is the registry domain, constructed once per process.
+type Domain struct {
+	svc   *module.Service
+	store *pg.Store
+	api   http.Server
+}
+
+// New constructs the domain on d.
+func New(d Deps) *Domain {
+	store := pg.New(d.DB, d.Keys)
+	svc := module.New(module.Deps{
+		Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz, Pools: d.Pools,
+		PoolMetadata: d.PoolMetadata, StackIDs: d.StackIDs,
+	})
+	return &Domain{
+		svc: svc, store: store,
+		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, host(d.PublicURL)),
+	}
+}
+
+// host is the host of the public URL u, which a module's source address
+// starts with; empty for a URL that does not parse.
+func host(u string) string {
+	parsed, err := url.Parse(u)
+	if err != nil {
+		return ""
+	}
+	return parsed.Host
+}
+
+// SpaceOf is the space of a module by its ID, the lookup internal/app
+// registers for Entity with the access domain.
+func (d *Domain) SpaceOf() accessapi.SpaceOf { return d.svc.SpaceOf }
+
+// Held are the registry's columns that hold other domains' rows, which
+// internal/app counts for orphans.
+func Held() []integrity.Held { return pg.Held() }
+
+// PurgeBatch is how many modules one statement of Purge deletes, so no
+// transaction holds an account's every module at once.
+const PurgeBatch = 500
+
+// Purge deletes the deleted account acct's modules. internal/app runs it
+// for each accessapi.Deleted.
+func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
+	return d.svc.Purge(ctx, acct, PurgeBatch) //nolint:wrapcheck // the store names the purge
+}
+
+// SpaceGuard is the domain's say in the access domain's space deletes and
+// moves, which internal/app registers there.
+func (d *Domain) SpaceGuard() accessapi.SpaceGuard { return d.svc.SpaceGuard() }
+
+// ModuleIDs is the domain's side of the ID a stack and a module share,
+// which internal/app binds to the stacks domain.
+func (d *Domain) ModuleIDs() stacksapi.ModuleIDs { return d.svc }
+
+// PoolGuard is the domain's say in the workers domain's pool deletes and
+// moves, which internal/app registers there, so a pool a module names is
+// kept.
+func (d *Domain) PoolGuard() workersapi.PoolGuard { return d.svc }
+
+// RegistryAPI is the domain's partial of the API's strict server, which
+// internal/app embeds under this alias.
+type RegistryAPI = http.Server
+
+// API is the domain's partial of the API's strict server; a nil domain's
+// is the zero partial, for tests that construct none.
+func (d *Domain) API() RegistryAPI {
+	if d == nil {
+		return RegistryAPI{}
+	}
+	return d.api
+}

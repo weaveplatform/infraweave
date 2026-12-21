@@ -227,7 +227,7 @@ therefore takes no input, which P23 states. *new*
   details, behaviour, availability (sharing with other spaces), cloud
   integrations, policies, contexts and a summary. Steps cannot be skipped,
   so steps 2 to 4 need a valid source **[UI]**. The module list sorts by
-  favourites and filters on twenty fields. *new* for P17; steps 2 to 4 are
+  favourites and filters on twenty fields, which C324 names. *new* for P17; steps 2 to 4 are
   *open* (C277).
 - **Mark as bad.** The custom role catalogue has an action to mark a module
   version as bad, alongside publish, delete version and local workspace

@@ -1,0 +1,94 @@
+package module
+
+import (
+	"context"
+	"errors"
+
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
+)
+
+// UpdateInput is a module's replacement: its source and its settings.
+// The ID, name and provider a module is created with never change.
+// Settings.Space empty puts the module in the account's top space, as
+// every other setting an update leaves out takes its create default.
+type UpdateInput struct {
+	Namespace      string
+	Provider       string
+	Repository     string
+	RepositoryURL  *string
+	VCSIntegration *string
+	Settings       Settings
+}
+
+// Update replaces the source and settings of p's module slug with in's;
+// each setting in leaves out takes the value a create gives it. The
+// route has decided STACK_UPDATE on the module's space; a move holds the
+// target space and decides the same there.
+func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, expect kernel.Expect, in UpdateInput) (port.Module, error) {
+	return s.write(ctx, p.AccountID, slug, expect, func(ctx context.Context, m *port.Module) error {
+		space, err := s.space(ctx, p, in.Settings.Space)
+		if err != nil {
+			return err
+		}
+		if space != m.Space {
+			if err := s.requireUpdate(ctx, p, space); err != nil {
+				return err
+			}
+			m.Space = space
+		}
+		m.Namespace, m.Provider, m.Repository = in.Namespace, in.Provider, in.Repository
+		m.RepositoryURL, m.VCSIntegration = in.RepositoryURL, in.VCSIntegration
+		m.Administrative, m.GithubDeploy, m.LocalPreview = false, true, false
+		m.Protected, m.SkipVendor, m.WorkflowTool = false, false, DefaultWorkflowTool
+		apply(m, in.Settings)
+		return s.bindPool(ctx, m, in.Settings.WorkerPool, "/workerPool")
+	})
+}
+
+// requireUpdate refuses p a module's update in space unless it holds
+// STACK_UPDATE or STACK_MANAGE there, each of which a Space admin holds.
+func (s *Service) requireUpdate(ctx context.Context, p kernel.Principal, space kernel.ULID) error {
+	err := s.require(ctx, p, accessapi.ActionStackUpdate, space)
+	if _, denied := errors.AsType[*Denied](err); denied {
+		return s.require(ctx, p, accessapi.ActionStackManage, space)
+	}
+	return err
+}
+
+// write reads acct's module slug locked for its transaction, refuses it
+// with kernel.ErrStale unless expect accepts its version, lets change
+// alter it, and writes it with its version raised.
+func (s *Service) write(ctx context.Context, acct kernel.AccountID, slug string, expect kernel.Expect, change func(context.Context, *port.Module) error) (port.Module, error) {
+	var m port.Module
+	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		var err error
+		if m, err = s.store.BySlug(ctx, acct, slug, port.Update); errors.Is(err, port.ErrNotFound) {
+			return &Missing{Kind: "module", ID: slug}
+		} else if err != nil {
+			return err //nolint:wrapcheck // the store names the read
+		}
+		if err := expect.Check(m.Version); err != nil {
+			return err //nolint:wrapcheck // kernel.ErrStale is the answer
+		}
+		if err := change(ctx, &m); err != nil {
+			return err
+		}
+		m.Version++
+		m.UpdatedAt = s.now()
+		return s.store.Write(ctx, m) //nolint:wrapcheck // the store names the write
+	})
+	return m, err //nolint:wrapcheck // each step in the transaction names itself
+}
+
+// SetDisabled disables p's module slug, so it creates no run, or enables
+// it again. The route has decided MODULE_DISABLE or MODULE_ENABLE on its
+// space.
+func (s *Service) SetDisabled(ctx context.Context, p kernel.Principal, slug string, disabled bool) (port.Module, error) {
+	return s.write(ctx, p.AccountID, slug, kernel.Expect{}, func(_ context.Context, m *port.Module) error {
+		m.Disabled = disabled
+		return nil
+	})
+}

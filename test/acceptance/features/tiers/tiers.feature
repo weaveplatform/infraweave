@@ -85,6 +85,15 @@ Feature: Tiers, organization tiers, grants and billing through the operator API
     When every session but token "h"'s is deleted through A
     Then the sessions listed through B with token "h" are its own alone
 
+  @op:modules @case:success
+  Scenario: Free serves modules
+    Given two infraweave servers, A and B, on one database, with an operator key
+    And the operator key is exchanged through A for token "op"
+    And the accountAdmin key is exchanged through A for token "h"
+    When token "op" gives the accountAdmin organization the tier "Free" through A
+    And token "op" turns billing on through A
+    Then "GET /api/v1/modules" through B with token "h" eventually answers 200
+
   @op:stackScheduledRunCreate @op:stackScheduledRun @op:stackScheduledRunUpdate @op:stackScheduledRunPatch @op:stackScheduledRunDelete @op:stackScheduledTaskCreate @op:stackScheduledTask @op:stackScheduledTaskUpdate @op:stackScheduledTaskPatch @op:stackScheduledTaskDelete @op:stackScheduledDeleteCreate @op:stackScheduledDelete @op:stackScheduledDeleteUpdate @op:stackScheduledDeletePatch @op:stackScheduledDeleteDelete @case:denial
   Scenario: Starter refuses scheduled runs, tasks and deletes
     Given two infraweave servers, A and B, on one database, with an operator key

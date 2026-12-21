@@ -419,6 +419,26 @@ linters:
             - github.com/weaveplatform/infraweave/internal/kernel$
             - github.com/weaveplatform/infraweave/internal/kernel/
             - github.com/weaveplatform/infraweave/internal/platform/
+        graph-registry:
+          list-mode: lax
+          files:
+            - "**/internal/registry/**"
+          deny:
+            - pkg: github.com/weaveplatform/infraweave/internal
+              desc: registry imports only the api/ packages its row of the declared graph names
+          allow:
+            - github.com/weaveplatform/infraweave/internal/registry/
+            - github.com/weaveplatform/infraweave/internal/features/api$
+            - github.com/weaveplatform/infraweave/internal/access/api$
+            - github.com/weaveplatform/infraweave/internal/workers/api$
+            - github.com/weaveplatform/infraweave/internal/stacks/api$
+            - github.com/weaveplatform/infraweave/internal/configuration/api$
+            - github.com/weaveplatform/infraweave/internal/policies/api$
+            - github.com/weaveplatform/infraweave/internal/runs/api$
+            - github.com/weaveplatform/infraweave/internal/cloud/api$
+            - github.com/weaveplatform/infraweave/internal/kernel$
+            - github.com/weaveplatform/infraweave/internal/kernel/
+            - github.com/weaveplatform/infraweave/internal/platform/
         graph-vcs:
           list-mode: lax
           files:

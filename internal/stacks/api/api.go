@@ -179,6 +179,26 @@ type Settings struct {
 	Version                      int64
 }
 
+// IDTaken is the detail of the already-exists problem a stack's or a
+// module's create answers when the other kind holds its ID, in
+// Spacelift's words.
+const IDTaken = "stack/module with this slug already exists for this account"
+
+// StackIDs fences the ID a stack and a module share: no stack and module
+// of one account hold the same one.
+type StackIDs interface {
+	// Reserve takes the transaction's lock on acct's ID slug, which a
+	// stack's create takes too, and reports whether a stack holds it.
+	Reserve(ctx context.Context, acct kernel.AccountID, slug string) (taken bool, err error)
+}
+
+// ModuleIDs is the registry's side of the ID a stack and a module share.
+type ModuleIDs interface {
+	// Held reports whether a module of acct holds the ID slug, in the
+	// transaction its context carries.
+	Held(ctx context.Context, acct kernel.AccountID, slug string) (bool, error)
+}
+
 // Stacks is what other domains call of the stacks domain. Each method
 // joins the transaction its context carries.
 type Stacks interface {

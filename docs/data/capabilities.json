@@ -552,7 +552,7 @@
         "feature": "`modules`, `module-sharing`",
         "lowestTier": "Free",
         "phase": "P17",
-        "state": "missing"
+        "state": "partial"
       }
     },
     {
