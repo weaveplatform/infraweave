@@ -15,9 +15,11 @@ import (
 
 // modules is the registry's side of a module's cloud attachments, in
 // memory: the account's modules by slug and the AWS and Azure rows
-// stored for them, oldest first.
+// stored for them, oldest first. Module and Stored fail with err when
+// it is set.
 type modules struct {
 	mu    sync.Mutex
+	err   error
 	all   map[string]cloudapi.ModuleTarget
 	aws   []cloudapi.ModuleAwsAttachment
 	azure []cloudapi.ModuleAzureAttachment
@@ -47,6 +49,9 @@ func (m *modules) Target(_ context.Context, _ kernel.AccountID, slug string) (cl
 func (m *modules) Module(_ context.Context, _ kernel.AccountID, id kernel.ULID) (cloudapi.ModuleTarget, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.err != nil {
+		return cloudapi.ModuleTarget{}, m.err
+	}
 	for _, t := range m.all {
 		if t.ID == id {
 			return t, nil
@@ -195,6 +200,9 @@ func (m *modules) azureWhere(keep func(cloudapi.ModuleAzureAttachment) bool) []c
 func (m *modules) Stored(context.Context, kernel.AccountID) ([]cloudapi.ModuleStoredAttachment, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.err != nil {
+		return nil, m.err
+	}
 	byID := map[kernel.ULID]cloudapi.ModuleTarget{}
 	for _, t := range m.all {
 		byID[t.ID] = t

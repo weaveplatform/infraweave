@@ -100,6 +100,15 @@ func TestAccModuleCloudAttachments(t *testing.T) {
 	if err := s.AttachAzure(ctx, azureAgain); err != nil {
 		t.Fatal(err)
 	}
+	for _, isAzure := range []bool{false, true} {
+		pairs, err := s.CloudAttached(ctx, f.acct, isAzure)
+		if err != nil || len(pairs) != 1 || pairs[0].Module != f.module || pairs[0].Entity != integration {
+			t.Errorf("CloudAttached(azure %t) = %+v, %v", isAzure, pairs, err)
+		}
+		if pairs, err := s.CloudAttached(ctx, kernel.NewAccountID(), isAzure); err != nil || len(pairs) != 0 {
+			t.Errorf("another account's CloudAttached(azure %t) = %+v, %v", isAzure, pairs, err)
+		}
+	}
 	if err := s.IntegrationDeleted(ctx, f.acct, integration, false); err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +138,9 @@ func TestAccModuleCloudAttachments(t *testing.T) {
 		"AzureAttachment":    func() error { _, _, err := down.AzureAttachment(ctx, f.acct, azure.ID); return err },
 		"ModuleAzure":        func() error { _, err := down.ModuleAzure(ctx, f.acct, f.module); return err },
 		"IntegrationDeleted": func() error { return down.IntegrationDeleted(ctx, f.acct, integration, false) },
+		"ModuleAws":          func() error { _, err := down.ModuleAws(ctx, f.acct, f.module); return err },
+		"AzureAttachments":   func() error { _, err := down.AzureAttachments(ctx, f.acct, integration); return err },
+		"CloudAttached":      func() error { _, err := down.CloudAttached(ctx, f.acct, true); return err },
 	} {
 		if err := call(); !errors.Is(err, kernel.ErrUnavailable) {
 			t.Errorf("%s while PostgreSQL is down = %v, want kernel.ErrUnavailable", name, err)
