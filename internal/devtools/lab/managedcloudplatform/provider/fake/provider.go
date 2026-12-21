@@ -235,8 +235,8 @@ func (p *Provider) AvailableVCPUs(context.Context, provider.Identifiers) (int, e
 	return p.available, nil
 }
 
-// DeclaredVCPUs reads the cluster output's vcpus, which the fixture
-// cluster root does not declare.
+// DeclaredVCPUs reads the cluster inputs' vcpus, which the fixture
+// inputs do not declare.
 func (p *Provider) DeclaredVCPUs(_ context.Context, _ provider.Identifiers, cluster map[string]json.RawMessage) (int, bool, error) {
 	if err := p.fault("DeclaredVCPUs"); err != nil {
 		return 0, false, err
@@ -247,7 +247,7 @@ func (p *Provider) DeclaredVCPUs(_ context.Context, _ provider.Identifiers, clus
 	}
 	var n int
 	if err := json.Unmarshal(raw, &n); err != nil {
-		return 0, false, fmt.Errorf("the cluster output's vcpus is not a number: %w", err)
+		return 0, false, fmt.Errorf("the cluster inputs' vcpus is not a number: %w", err)
 	}
 	return n, true, nil
 }

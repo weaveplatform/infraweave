@@ -200,7 +200,7 @@ on the journal of one.
 | `Refresh` | renews the credentials from GitHub's token endpoint (`ciidentity`); a no-op outside a job with `id-token: write` | `aws`, `azure`, the fake |
 | `VerifyIdentity` | whether the caller's credentials resolve to the identifiers | `aws`, `azure`, the fake |
 | `AvailableVCPUs` | the regional vCPU quota's headroom | `aws`, `azure`, the fake |
-| `DeclaredVCPUs` | the vCPUs a cluster stage's output declares, or "not declared", never a guess | `aws` answers not declared; `azure` and the fake read the `node_pools` output |
+| `DeclaredVCPUs` | the vCPUs the cluster inputs, the worker cluster stage's variables, declare, read in preflight before anything is applied, or "not declared", never a guess | `aws` answers not declared; `azure` reads the cluster inputs' `node_pools`, `gcp` their `node_pool` and the fake their `vcpus` |
 | `RunningVCPUs` | the vCPUs an owner's instances run | `aws`, `azure`, the fake |
 | `Cluster`, `ClusterID`, `ClusterCredential` | one exact cluster's state (absent, not ready, ready), its ID, and the token command kubectl runs for it | `aws`, `azure`, the fake |
 | `Owned` | the resources whose tags or labels name an owner | `aws`, `azure`, the fake |

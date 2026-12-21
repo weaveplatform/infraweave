@@ -100,9 +100,10 @@ type Provider interface {
 	VerifyIdentity(ctx context.Context, ids Identifiers) error
 	// AvailableVCPUs is the regional vCPU quota's headroom.
 	AvailableVCPUs(ctx context.Context, ids Identifiers) (int, error)
-	// DeclaredVCPUs is the vCPU count a cluster stage's output declares;
-	// declared is false for a cloud whose clusters declare none, which is
-	// never a guess.
+	// DeclaredVCPUs is the vCPU count the inputs' cluster object, the
+	// variables of the worker cluster stage, declares; preflight reads it
+	// before anything is applied. declared is false for a cloud whose
+	// clusters declare none, which is never a guess.
 	DeclaredVCPUs(ctx context.Context, ids Identifiers, cluster map[string]json.RawMessage) (vcpus int, declared bool, err error)
 	// RunningVCPUs is the vCPUs of the instances owner's resources run.
 	RunningVCPUs(ctx context.Context, ids Identifiers, owner string) (int, error)
