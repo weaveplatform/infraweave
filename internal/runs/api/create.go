@@ -125,8 +125,9 @@ type Module struct {
 }
 
 // ConfigElement is an environment variable, or a file mounted at Name
-// when FileMount is set, that a module's run receives. Value is secret
-// material when WriteOnly is set; FileMode is a mounted file's octal mode,
+// when FileMount is set, that a module's run receives. Value is the
+// variable's value or the file's content, decoded, and secret material
+// when WriteOnly is set; FileMode is a mounted file's octal mode,
 // nil for the default, and Checksum the value's digest as the
 // configuration domain answers it.
 type ConfigElement struct {

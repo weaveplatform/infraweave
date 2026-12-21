@@ -113,7 +113,7 @@ func (s *Store) ProbeCandidate(
 	}
 	r, err := scanRun(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+runColumns+` FROM runs
 		WHERE account_id = $1 AND worker_pool_id = $2 AND state = ANY($3)
-			AND priority_tier <= $4 AND NOT (stack_id=ANY($8::uuid[]))
+			AND priority_tier <= $4 AND NOT (coalesce(stack_id, module_id)=ANY($8::uuid[]))
 			AND ($5::int IS NULL OR (priority_tier,created_at,id)>($5,$6::timestamptz,$7::uuid))
 		ORDER BY priority_tier, created_at, id
 		LIMIT 1`, acct, pool, names(states), last, tier, at, id, excluded))
@@ -131,7 +131,7 @@ func (s *Store) ProbeCandidate(
 func (s *Store) LockCandidate(ctx context.Context, candidate lifecycle.Run, pool kernel.ULID, states []kernel.RunState, last int) (lifecycle.Run, bool, error) {
 	tier := kernel.RunTier(candidate.Priority, candidate.Type, candidate.DriftDetection)
 	r, err := scanRun(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+runColumns+` FROM runs
-		WHERE account_id=$1 AND id=$2 AND stack_id=$3 AND worker_pool_id=$4
+		WHERE account_id=$1 AND id=$2 AND stack_id IS NOT DISTINCT FROM $3 AND worker_pool_id=$4
 		AND state_version=$5 AND state=$6 AND state=ANY($7) AND priority_tier=$8 AND priority_tier<=$9
 		FOR UPDATE SKIP LOCKED`, candidate.Account, candidate.ID, candidate.Stack, pool,
 		candidate.Version, string(candidate.State), names(states), tier, last))

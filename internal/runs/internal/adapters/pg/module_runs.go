@@ -84,6 +84,16 @@ func (s *Store) TakeModuleLock(ctx context.Context, run lifecycle.Run) (bool, er
 	return tag.RowsAffected() == 1, nil
 }
 
+// HoldsModuleLock reports whether run holds its module's run lock.
+func (s *Store) HoldsModuleLock(ctx context.Context, run lifecycle.Run) (bool, error) {
+	var held bool
+	if err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM module_run_locks
+		WHERE account_id = $1 AND run_id = $2)`, run.Account, run.ID).Scan(&held); err != nil {
+		return false, fmt.Errorf("runs: read the module run lock of run %s: %w", run.ID, sql.Unavailable(err))
+	}
+	return held, nil
+}
+
 // ModuleUnended reads acct's module's runs that have not ended, oldest
 // first, with their types and states, in the context's transaction.
 func (s *Store) ModuleUnended(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]runsapi.UnendedRun, error) {

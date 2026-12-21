@@ -204,6 +204,14 @@ type Run struct {
 	UpdatedAt time.Time
 }
 
+// Owner is the ID of the stack or the module r belongs to.
+func (r Run) Owner() kernel.ULID {
+	if r.Module != nil {
+		return r.Module.ID
+	}
+	return r.Stack
+}
+
 // WorkflowID is the ID of the first run of r's dependency chain, r's own
 // when r starts its chain.
 func (r Run) WorkflowID() kernel.ULID {

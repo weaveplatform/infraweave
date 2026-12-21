@@ -276,7 +276,7 @@ func New(d Deps) *Domain {
 		runs:       core.New(store),
 		lifecycle:  lc,
 		scheduler:  scheduler,
-		claims: schedule.NewClaims(store, lc, schedule.OwnerFence{Spaces: d.ClaimSpaces, Stacks: d.ClaimStacks}).
+		claims: schedule.NewClaims(store, lc, schedule.OwnerFence{Spaces: d.ClaimSpaces, Stacks: d.ClaimStacks, Modules: store}).
 			WithInitialization(initializations).
 			WithPublic(store, d.PublicLimits),
 		liveness: schedule.NewLiveness(store, lc),

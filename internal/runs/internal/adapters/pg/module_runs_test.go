@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -16,6 +17,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/schedule"
+	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
 // vpcModule is the module terraform-aws-vpc of space as a module-owned
@@ -300,6 +303,93 @@ func (w *world) strayCalls() []string {
 		}
 	}
 	return out
+}
+
+// claimSpaces is the access domain's claim fence over spaces, none of
+// which is held elsewhere; a deleted space is held by no claim.
+type claimSpaces struct {
+	mu      sync.Mutex
+	deleted map[kernel.ULID]bool
+}
+
+func (s *claimSpaces) TryHold(_ context.Context, _ kernel.AccountID, space kernel.ULID) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.deleted[space], nil
+}
+
+// claimStacks is the stacks domain's claim fence, which records each
+// call and holds no stack.
+type claimStacks struct {
+	mu    sync.Mutex
+	calls []string
+}
+
+func (s *claimStacks) Get(_ context.Context, _ kernel.AccountID, id kernel.ULID) (stacksapi.Stack, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, "Get "+id.String())
+	return stacksapi.Stack{}, stacksapi.ErrNotFound
+}
+
+func (s *claimStacks) TryLockForRun(_ context.Context, _ kernel.AccountID, id kernel.ULID) (stacksapi.Settings, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, "TryLockForRun "+id.String())
+	return stacksapi.Settings{}, false, stacksapi.ErrNotFound
+}
+
+// readyModuleRun creates a run of typ of m and walks it to READY.
+func (w *world) readyModuleRun(t *testing.T, m runsapi.Module, typ kernel.RunType) kernel.ULID {
+	t.Helper()
+	c, _ := w.internalCreator()
+	id := w.mustCreateThrough(t, c, w.moduleRequest(m, typ))
+	w.walk(t, w.scheduler(w.store))
+	if st := w.stateOf(t, id); st != kernel.RunStateReady {
+		t.Fatalf("the module's %s run is %s, want READY", typ, st)
+	}
+	return id
+}
+
+// TestAccModuleRunClaim claims a module's test run and task for a worker
+// of the module's pool alone, through the owner fence, which holds the
+// module's space and no stack: a run whose module's space is gone is
+// claimed by none.
+func TestAccModuleRunClaim(t *testing.T) {
+	w := newWorld(t)
+	pool, other := kernel.NewULID(), kernel.NewULID()
+	spaces := &claimSpaces{deleted: map[kernel.ULID]bool{}}
+	stacks := &claimStacks{}
+	c := schedule.NewClaims(w.store, w.lc,
+		schedule.OwnerFence{Spaces: spaces, Stacks: stacks, Modules: w.store})
+
+	gone := vpcModule(w, kernel.NewULID(), &pool)
+	spaces.deleted[gone.Space] = true
+	w.readyModuleRun(t, gone, kernel.RunTypeTesting)
+	if a, ok, err := w.take(t, c, pool, kernel.NewULID(), nil); err != nil || ok {
+		t.Errorf("a claim took %+v, %t, %v of a module whose space is gone", a, ok, err)
+	}
+	delete(spaces.deleted, gone.Space)
+	if _, err := w.db.Exec(t.Context(), `DELETE FROM runs WHERE account_id = $1`, w.acct); err != nil {
+		t.Fatal(err)
+	}
+
+	m := vpcModule(w, kernel.NewULID(), &pool)
+	for _, typ := range []kernel.RunType{kernel.RunTypeTesting, kernel.RunTypeTask} {
+		run := w.readyModuleRun(t, m, typ)
+		if a, ok, err := w.take(t, c, other, kernel.NewULID(), nil); err != nil || ok {
+			t.Errorf("a worker of another pool took %+v, %t, %v", a, ok, err)
+		}
+		a, ok, err := w.take(t, c, pool, kernel.NewULID(), nil)
+		if err != nil || !ok || a.Run != run || a.State != kernel.RunStatePreparing {
+			t.Errorf("the module's pool took %+v, %t, %v; want %s PREPARING", a, ok, err, run)
+		}
+	}
+	stacks.mu.Lock()
+	defer stacks.mu.Unlock()
+	if len(stacks.calls) != 0 {
+		t.Errorf("the claim fenced stacks %q", stacks.calls)
+	}
 }
 
 // TestAccModuleRunsScheduleInParallel walks a module's queued runs: its

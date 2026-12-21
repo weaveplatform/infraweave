@@ -95,8 +95,8 @@ func (f publicLimitFunc) CheckLimit(
 
 type publicFenceFunc func(context.Context, kernel.AccountID, kernel.ULID) (bool, error)
 
-func (f publicFenceFunc) HoldClaim(ctx context.Context, account kernel.AccountID, stack kernel.ULID) (bool, error) {
-	return f(ctx, account, stack)
+func (f publicFenceFunc) HoldClaim(ctx context.Context, run lifecycle.Run) (bool, error) {
+	return f(ctx, run.Account, run.Stack)
 }
 
 type publicInitializationFunc func(context.Context, lifecycle.Run) (policyapi.Evaluation, error)

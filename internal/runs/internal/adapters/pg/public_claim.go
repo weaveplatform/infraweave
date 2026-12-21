@@ -57,7 +57,7 @@ func (s *Store) ProbePublicCandidate(
 		AND (public_worker_pool_id IS NULL OR public_worker_pool_id=$1)
 		AND state=ANY($2) AND NOT drift_detection AND priority=$3
 		AND ($4::timestamptz IS NULL OR (created_at,id)>($4,$5::uuid))
-		AND NOT(stack_id=ANY($6::uuid[])) AND NOT(organization_id=ANY($7::uuid[]))
+		AND NOT(coalesce(stack_id, module_id)=ANY($6::uuid[])) AND NOT(organization_id=ANY($7::uuid[]))
 		AND NOT(account_id=ANY($8::uuid[]))
 		ORDER BY created_at,id LIMIT 1`, pool, names(states), string(kernel.RunPriorityNormal), at, id, stacks, organizations, accounts))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -72,7 +72,7 @@ func (s *Store) ProbePublicCandidate(
 // LockPublicCandidate revalidates the probed identity after quota and owner locks.
 func (s *Store) LockPublicCandidate(ctx context.Context, probe lifecycle.Run, pool kernel.ULID, states []kernel.RunState) (lifecycle.Run, bool, error) {
 	r, err := scanRun(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+runColumns+` FROM runs
-		WHERE account_id=$1 AND id=$2 AND stack_id=$3 AND state_version=$4 AND state=$5
+		WHERE account_id=$1 AND id=$2 AND stack_id IS NOT DISTINCT FROM $3 AND state_version=$4 AND state=$5
 		AND organization_id=$6 AND worker_pool_id IS NULL AND (public_worker_pool_id IS NULL OR public_worker_pool_id=$7)
 		AND state=ANY($8) AND NOT drift_detection AND priority=$9 FOR UPDATE SKIP LOCKED`,
 		probe.Account, probe.ID, probe.Stack, probe.Version, string(probe.State), probe.Organization, pool, names(states), string(kernel.RunPriorityNormal)))

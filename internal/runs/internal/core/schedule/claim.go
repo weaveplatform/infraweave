@@ -57,9 +57,10 @@ type ClaimCursor struct {
 	ID        kernel.ULID
 }
 
-// ClaimFence holds the candidate's space then stack before its run row.
+// ClaimFence holds the candidate's space then its stack before its run
+// row; a module's run holds its module's space alone.
 type ClaimFence interface {
-	HoldClaim(context.Context, kernel.AccountID, kernel.ULID) (bool, error)
+	HoldClaim(context.Context, lifecycle.Run) (bool, error)
 }
 
 // InitializationPolicies records a READY run's decision before assignment.
@@ -241,7 +242,7 @@ func (s *Claims) candidate(ctx context.Context, c workersapi.Claim, last int) (l
 		var fenced bool
 		held, err := s.store.CandidateAttempt(ctx, func(ctx context.Context) (bool, error) {
 			var err error
-			fenced, err = s.fence.HoldClaim(ctx, probe.Account, probe.Stack)
+			fenced, err = s.fence.HoldClaim(ctx, probe)
 			if err != nil || !fenced {
 				return false, err //nolint:wrapcheck // the owner names the fence
 			}
@@ -256,7 +257,7 @@ func (s *Claims) candidate(ctx context.Context, c workersapi.Claim, last int) (l
 		if !fenced {
 			// Never revisit this owner midway through the same selection: its
 			// fence freeing must not let a lower-priority sibling overtake it.
-			excluded = append(excluded, probe.Stack)
+			excluded = append(excluded, probe.Owner())
 		}
 		// The unsuccessful attempt released every owner/run lock. Advancing
 		// cannot introduce a cross-stack lock order or retry a contended row.
