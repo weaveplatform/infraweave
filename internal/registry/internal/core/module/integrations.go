@@ -15,6 +15,11 @@ import (
 // vcs domain is constructed.
 func (s *Service) BindIntegrations(i registryapi.ModuleIntegrations) { s.integrations = i }
 
+// BindSources binds the vcs domain's reads of a module's repository,
+// which internal/app hands the registry once the vcs domain is
+// constructed.
+func (s *Service) BindSources(m registryapi.ModuleSources) { s.sources = m }
+
 // bindIntegration binds m to the integration named, which must be of m's
 // provider and in m's space or one it inherits from; a refusal points at
 // vcsIntegrationId. A write that names none leaves m on its provider's

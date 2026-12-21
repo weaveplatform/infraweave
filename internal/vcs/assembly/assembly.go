@@ -159,6 +159,7 @@ type Domain struct {
 	ignored      *ignored.Service
 	requests     *pullrequest.Service
 	counts       *pg.Store
+	modules      registryapi.Modules
 }
 
 // New constructs the domain over d, reaching raw Git repositories, served
@@ -330,6 +331,7 @@ func New(d Deps) (*Domain, error) {
 		ignored:      ignoredTriggers,
 		feedback:     checks,
 		counts:       pg.New(d.DB, d.Keys),
+		modules:      d.Modules,
 		api: http.New(integrations, d.Spaces, nil, limits).WithDeliveries(inbox).WithIgnored(ignoredTriggers).
 			WithModules(d.Modules),
 	}, nil

@@ -1,0 +1,122 @@
+package assembly
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
+	"github.com/weaveplatform/infraweave/internal/vcs/gitlabfake"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/integration"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
+)
+
+// moduleBook answers Source with each module's source, by its ID.
+type moduleBook struct {
+	registryapi.Modules
+	sources map[kernel.ULID]registryapi.ModuleSource
+}
+
+func (m moduleBook) Source(_ context.Context, _ kernel.AccountID, id kernel.ULID) (registryapi.ModuleSource, error) {
+	src, ok := m.sources[id]
+	if !ok {
+		return registryapi.ModuleSource{}, registryapi.ErrNotFound
+	}
+	return src, nil
+}
+
+// gitlabHost is a GitLab fake serving acme/terraform-aws-vpc to the user
+// dev, a maintainer, with dev's token.
+type gitlabHost struct {
+	fake  *gitlabfake.Fake
+	srv   *gitlabfake.Server
+	token string
+	repo  *gitlabfake.Repo
+}
+
+func newGitLabHost(t *testing.T) gitlabHost {
+	t.Helper()
+	gl := gitlabfake.New()
+	srv := gl.Start()
+	t.Cleanup(srv.Close)
+	token := gl.AddToken("dev", "api")
+	gl.AddMember("acme", "terraform-aws-vpc", "dev", gitlabfake.Maintainer)
+	return gitlabHost{fake: gl, srv: srv, token: token, repo: gl.Repo("acme", "terraform-aws-vpc")}
+}
+
+// defaultIntegration keeps a default GitLab integration of the world's
+// account on h, in its top space, and answers its ID.
+func (w *world) defaultIntegration(h gitlabHost) kernel.ULID {
+	w.t.Helper()
+	id := kernel.NewULID()
+	if err := w.store.Create(w.t.Context(), integration.Integration{
+		Account: w.acct, ID: id, Provider: integration.GitLab, Slug: "gl-" + id.String(),
+		Name: "GitLab " + id.String(), Space: w.acct.ULID, IsDefault: true, Labels: []string{},
+		Settings: port.Settings{APIHost: h.srv.URL}, Checks: integration.Checks{Mode: "INDIVIDUAL"},
+	}, integration.Secrets{Credential: []byte(h.token), WebhookSecret: []byte("hook")}); err != nil {
+		w.t.Fatal(err)
+	}
+	return id
+}
+
+// TestAccModuleSourcesResolve resolves a branch, a tag and a missing ref
+// of a module's repository with the default integration read at each
+// call, and refuses a detached module.
+//
+// ref: decision 0012 § "Integrations, the default and spaces"
+func TestAccModuleSourcesResolve(t *testing.T) {
+	w := newWorld(t)
+	ctx := t.Context()
+	first, second := newGitLabHost(t), newGitLabHost(t)
+	var c0, c1 string
+	for _, h := range []gitlabHost{first, second} {
+		c0 = h.repo.Commit("main", "first", map[string]string{"main.tf": "terraform {}\n"})
+		h.repo.Tag("v1.0.0", c0, "v1.0.0")
+		c1 = h.repo.Commit("main", "second", map[string]string{"main.tf": "# changed\n"})
+		w.cas = append(w.cas, h.srv.CA)
+	}
+	module, detached := kernel.NewULID(), kernel.NewULID()
+	src := registryapi.ModuleSource{
+		Provider: integration.GitLab, Namespace: "acme", Repository: "terraform-aws-vpc",
+		Branch: "main", Space: w.acct.ULID,
+	}
+	gone := src
+	gone.Detached = true
+	modules := moduleBook{sources: map[kernel.ULID]registryapi.ModuleSource{
+		module: src, detached: gone,
+	}}
+	old := w.defaultIntegration(first)
+	w.modules = modules
+	w.start("")
+	sources := w.domain.ModuleSources()
+
+	for ref, want := range map[string]string{"main": c1, "v1.0.0": c0} {
+		got, err := sources.Resolve(ctx, w.acct, module, ref)
+		if err != nil || got.Hash != want {
+			t.Errorf("Resolve(%s) = %+v, %v, want %s", ref, got, err, want)
+		}
+	}
+	if _, err := sources.Resolve(ctx, w.acct, module, "absent"); !errors.Is(err, registryapi.ErrRefNotFound) {
+		t.Errorf("Resolve(absent) = %v, want ErrRefNotFound", err)
+	}
+
+	if err := w.store.Delete(ctx, w.acct, old); err != nil {
+		t.Fatal(err)
+	}
+	w.defaultIntegration(second)
+	reads := second.fake.SourceReads()
+	before := first.fake.SourceReads()
+	if got, err := sources.Resolve(ctx, w.acct, module, "main"); err != nil || got.Hash != c1 {
+		t.Errorf("Resolve(main) through the new default = %+v, %v", got, err)
+	}
+	if second.fake.SourceReads() == reads || first.fake.SourceReads() != before {
+		t.Errorf("the new default's host read %d times and the old one's %d, want the new one alone",
+			second.fake.SourceReads()-reads, first.fake.SourceReads()-before)
+	}
+
+	_, err := sources.Resolve(ctx, w.acct, detached, "main")
+	if _, ok := errors.AsType[*kernel.Invalid](err); !ok {
+		t.Errorf("Resolve of a detached module = %v, want a *kernel.Invalid", err)
+	}
+}

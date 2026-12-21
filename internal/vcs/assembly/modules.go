@@ -9,6 +9,7 @@ import (
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/integration"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/source"
 )
 
 // ModuleIntegrations checks the integration a module's write names, the
@@ -16,6 +17,12 @@ import (
 // integration under the rule a stack does.
 func (d *Domain) ModuleIntegrations() registryapi.ModuleIntegrations {
 	return moduleIntegrations{d.integrations}
+}
+
+// ModuleSources reads a module's repository for the registry, the back
+// edge internal/app binds there.
+func (d *Domain) ModuleSources() registryapi.ModuleSources {
+	return source.Modules{Service: d.sources, Modules: d.modules}
 }
 
 // moduleIntegrations is the integrations service as the registry asks it,

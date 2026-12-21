@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
@@ -58,6 +59,40 @@ type ModuleIntegrations interface {
 	// DefaultAvailable reports whether the account has a default
 	// integration for provider, without reading its credential.
 	DefaultAvailable(ctx context.Context, acct kernel.AccountID, provider string) (bool, error)
+}
+
+// ErrRefNotFound reports a branch, tag or commit a module's repository
+// lacks.
+var ErrRefNotFound = errors.New("registry: ref not found")
+
+// Commit is a commit of a module's repository. Message is the first line
+// of its message; Tag is the tag a ref named, empty for a branch or a
+// commit; AuthorLogin is nil when the provider knows no login for its
+// author, as raw Git never does.
+type Commit struct {
+	Hash        string
+	Tag         string
+	URL         string
+	Message     string
+	AuthorName  string
+	AuthorLogin *string
+	Timestamp   time.Time
+}
+
+// ModuleSources reads a module's repository, a back edge the vcs domain
+// implements: the registry is constructed before it. A module reaches its
+// repository through the integration it binds, or through its provider's
+// default as it is when the call is made; the credential never leaves
+// the vcs domain. A module whose integration was deleted, or that
+// reaches its repository through no integration, is a *kernel.Invalid,
+// and a provider that does not answer is kernel.ErrUnavailable.
+//
+// ref: decision 0012 § "Source access for runs"
+type ModuleSources interface {
+	// Resolve resolves ref, a branch, a tag or a full commit hash, of
+	// acct's module's repository to its commit; ErrRefNotFound when the
+	// repository lacks it.
+	Resolve(ctx context.Context, acct kernel.AccountID, module kernel.ULID, ref string) (Commit, error)
 }
 
 // ModuleSource is where a module's source lives, as the vcs domain reads

@@ -187,3 +187,7 @@ func (d *Domain) API() RegistryAPI {
 // module's write names, the back edge internal/app binds once that domain
 // is constructed.
 func (d *Domain) BindIntegrations(i registryapi.ModuleIntegrations) { d.svc.BindIntegrations(i) }
+
+// BindSources binds the vcs domain's reads of a module's repository,
+// the back edge internal/app binds once that domain is constructed.
+func (d *Domain) BindSources(m registryapi.ModuleSources) { d.svc.BindSources(m) }

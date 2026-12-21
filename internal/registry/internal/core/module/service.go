@@ -64,7 +64,9 @@ type Service struct {
 	// integrations is nil until BindIntegrations, and refuses every
 	// integration a write names until then.
 	integrations registryapi.ModuleIntegrations
-	now          func() time.Time
+	// sources reads a module's repository; nil until BindSources.
+	sources registryapi.ModuleSources
+	now     func() time.Time
 }
 
 // New returns the service over d.
