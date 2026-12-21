@@ -34,7 +34,7 @@ capability profile file yet.
 | Run trigger cadence | What runs |
 |---|---|
 | `pull-request` | the parallel job partitions `infraweave-lab select-tests` selects, each run whole; the FIPS jobs when the test selection selects FIPS, with the same selection |
-| `main-publish` | nothing |
+| `main-publish` | what `pull-request` runs, when the Publish workflow runs the gate on a pushed commit no passing pull-request run tested |
 | `nightly-if-changed` | postgres=next on the `core` and `identity` parallel job partitions (`nightly.yml`), when the store packages or the next major's image changed |
 | `weekly-if-changed`, `manual-dispatch` | stress on the `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs` parallel job partitions; the weekly run only when something it covers changed |
 

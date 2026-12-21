@@ -435,7 +435,7 @@ func TestUnitMapsLandedWithoutARunPublishesNothing(t *testing.T) {
 	other := strings.Repeat("e", 40)
 	output := filepath.Join(t.TempDir(), "github-output")
 	out, err := runMapsIn(t, readmap.Settings{Output: output, Commit: other}, landedRepository(other), "landed")
-	if err != nil || out != "No successful pull-request run tested the tree of "+other+". Nothing is published.\n" {
+	if err != nil || out != "No successful pull-request run tested the tree of "+other+". Nothing of a pull request's run is published: the gate runs on it.\n" {
 		t.Errorf("maps landed = %q, %v", out, err)
 	}
 	if _, err := os.Stat(output); !errors.Is(err, os.ErrNotExist) {

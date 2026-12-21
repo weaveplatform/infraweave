@@ -304,9 +304,11 @@ const (
 	matrixShard              = "${{ matrix.shard }}"
 	passedCondition          = "${{ !cancelled() && !contains(needs.*.result, 'failure') }}" //nolint:gosec // a GitHub Actions expression, not a credential
 	failedCondition          = "${{ !cancelled() && contains(needs.*.result, 'failure') }}"  //nolint:gosec // a GitHub Actions expression, not a credential
-	// missesCondition is the miss report's: a failed job it needs, the
-	// sel, which it needs for the merge base, having passed.
-	missesCondition = "${{ !cancelled() && needs.test-selection.result == 'success' && contains(needs.*.result, 'failure') }}" //nolint:gosec // as above
+	// missesCondition is the miss report's: a pull request's run, a
+	// failed job it needs, and the test selection, which it needs for the
+	// merge base, having passed. A pushed commit's run has no pull request
+	// to report on.
+	missesCondition = "${{ github.event_name == 'pull_request' && !cancelled() && needs.test-selection.result == 'success' && contains(needs.*.result, 'failure') }}" //nolint:gosec // as above
 )
 
 var (
@@ -760,14 +762,25 @@ var (
 )
 
 // oneGatingRun holds the pull request's run to being the only gating run:
-// the gate runs on pull requests alone, only the listed workflows run on
-// them, nothing runs on a merge queue or a pull request target, nothing
-// merges a pull request, and a push runs no test.
+// the gate runs on pull requests and on the publish workflow's call
+// alone, only the listed workflows run on pull requests, nothing runs on a
+// merge queue or a pull request target, nothing merges a pull request,
+// and a push runs tests only through the gate the publish workflow calls,
+// on a pushed commit no landed run tested, which publishLanded holds.
 func oneGatingRun(w *Workflows, cfg *config) []Finding {
 	var fs findings
 	g, _ := gate(w, &fs)
-	if g != nil && (len(g.Triggers) != 1 || !g.Triggers["pull_request"]) {
-		fs.add(g.File, "", "the gate workflow runs on %v, not pull requests alone", slices.Sorted(mapKeys(g.Triggers)))
+	if g != nil && (len(g.Triggers) != 2 || !g.Triggers["pull_request"] || !g.Triggers["workflow_call"]) {
+		fs.add(g.File, "", "the gate workflow runs on %v, not pull requests and the publish workflow's call alone", slices.Sorted(mapKeys(g.Triggers)))
+	}
+	if g != nil {
+		for _, wf := range w.Files {
+			for _, j := range wf.Jobs {
+				if j.Uses == workflowsPath+g.File && wf.File != cfg.publishWorkflow {
+					fs.add(wf.File, j.ID, "%s calls the gate; only %s records a pushed commit with it", j.ID, cfg.publishWorkflow)
+				}
+			}
+		}
 	}
 	for _, file := range cfg.pullRequestWorkflows {
 		if w.File(file) == nil {
@@ -846,11 +859,7 @@ func publishLanded(w *Workflows, cfg *config) []Finding {
 	if find.Runs(regexp.MustCompile(`\bgh api\b`)) {
 		fs.add(p.File, find.ID, "the run is looked up in shell beside maps landed")
 	}
-	for _, j := range p.Jobs {
-		if j.ID != find.ID && !slices.Equal(j.Needs, []string{find.ID}) {
-			fs.add(p.File, j.ID, "%s publishes after %v, not after the found run alone", j.ID, j.Needs)
-		}
-	}
+	publishNeeds(&fs, p, find, recordsOnPush(&fs, g, p, find))
 	type upload struct{ name, pathSuffix string }
 	published := []upload{{"selection-maps-${{ github.sha }}", "/reads.json"}, {"coverage-baseline-${{ github.sha }}", ""}}
 	for _, u := range published {
@@ -888,6 +897,178 @@ func publishLanded(w *Workflows, cfg *config) []Finding {
 	}
 	publishesCaches(&fs, g, p)
 	return fs
+}
+
+// publishNeeds holds each job of the publish workflow p to publishing
+// after the found run alone, or, when it publishes what the pushed
+// commit's record uploads, after record too, whether record ran or was
+// skipped. The maps check and the caches wait for record: its run
+// uploads what they check and save.
+func publishNeeds(fs *findings, p *Workflow, find, record *Job) {
+	for _, j := range p.Jobs {
+		switch {
+		case j.ID == find.ID || record != nil && j.ID == record.ID:
+		case slices.Equal(j.Needs, []string{find.ID}):
+			if record != nil && (checksMaps(j) || savesCache(j) && !savesToolCache(j)) {
+				fs.add(p.File, j.ID, "%s does not wait for %s, whose run uploads what it publishes", j.ID, record.ID)
+			}
+		case record != nil && slices.Equal(j.Needs, []string{find.ID, record.ID}):
+			if want := "${{ !cancelled() && needs." + find.ID + ".result == 'success'"; !strings.HasPrefix(j.If, want) {
+				fs.add(p.File, j.ID, "%s runs under %q, not after %s ran or was skipped", j.ID, j.If, record.ID)
+			}
+		default:
+			fs.add(p.File, j.ID, "%s publishes after %v, not after the found run and the pushed commit's record alone", j.ID, j.Needs)
+		}
+	}
+}
+
+// workflowsPath is how a job names a reusable workflow of the repository.
+const workflowsPath = "./.github/workflows/"
+
+// The values the gate's call on a pushed commit is held to.
+const (
+	// gateConcurrency keys a pull request's runs by its ref, so a newer
+	// push cancels the older run, and a pushed commit's by the commit, so
+	// one push to main never cancels another's recording.
+	gateConcurrency = "quality-gate-${{ github.event_name == 'pull_request' && github.ref || github.sha }}"
+	// selectsFromBase is the test selection's command: a pushed commit is
+	// on origin/main, whose merge-base with it is itself, so the call's
+	// base names the commit to diff from; a pull request passes none.
+	selectsFromBase = `select-tests --head "$GITHUB_SHA" ${BASE:+--base "$BASE"}`
+	inputsBase      = "${{ inputs.base }}"
+	// headFallback and baseFallback are the pull request's head and base,
+	// or on a pushed commit the call's inputs.
+	headFallback = "${{ github.event.pull_request.head.sha || inputs.head }}"
+	baseFallback = "${{ github.event.pull_request.base.sha || inputs.base }}"
+	// packsRun is the run whose cache packs the publish workflow saves:
+	// the landed run's, or this one's when it ran the gate.
+	packsRun = "${{ needs.find.outputs.run || github.run_id }}"
+)
+
+// callOutputs are the test selection outputs the gate's call returns: what
+// the pushed commit's run recorded, the record its test selection read for
+// the rest, and whether its jobs packed the Go cache.
+var callOutputs = []string{
+	testselection.OutputGoTestsMode, testselection.OutputMaps, testselection.OutputRecordsCoverage, testselection.OutputRecordsReads,
+}
+
+// recordsOnPush holds the publish workflow to running the gate on a
+// pushed commit no landed run tested, and the gate to being callable for
+// it, and returns the job that calls it, or nil. The call's run uploads
+// the commit's selection maps and coverage baseline in the publish run,
+// so the record is a run on main's like any published one.
+func recordsOnPush(fs *findings, g, p *Workflow, find *Job) *Job {
+	callable(fs, g)
+	i := slices.IndexFunc(p.Jobs, func(j Job) bool { return j.Uses == workflowsPath+g.File })
+	if i < 0 {
+		fs.add(p.File, "", "no job of the publish workflow runs the gate on a pushed commit no landed run tested")
+		return nil
+	}
+	r := &p.Jobs[i]
+	if want := "needs." + find.ID + ".outputs.run == ''"; r.If != want || !slices.Equal(r.Needs, []string{find.ID}) {
+		fs.add(p.File, r.ID, "%s runs under %q after %v, not %q after %s", r.ID, r.If, r.Needs, want, find.ID)
+	}
+	for _, in := range []struct{ name, want string }{{"head", "${{ github.sha }}"}, {"base", "${{ github.event.before }}"}} {
+		if r.With[in.name] != in.want {
+			fs.add(p.File, r.ID, "%s passes %s %q, not %q", r.ID, in.name, r.With[in.name], in.want)
+		}
+	}
+	asked := gatePermissions(g)
+	for _, scope := range slices.Sorted(mapKeys(asked)) {
+		if permissionRank(r.Permissions[scope]) < permissionRank(asked[scope]) {
+			fs.add(p.File, r.ID, "%s grants %s %q, and the gate's jobs ask for %q", r.ID, scope, r.Permissions[scope], asked[scope])
+		}
+	}
+	mapsJob := ""
+	if j := slices.IndexFunc(p.Jobs, checksMaps); j >= 0 {
+		mapsJob = p.Jobs[j].ID
+	}
+	if !slices.ContainsFunc(p.Jobs, func(j Job) bool {
+		return slices.ContainsFunc(j.Steps, func(s Step) bool {
+			return s.Env["MAPS"] == "${{ needs."+r.ID+".outputs.maps }}" && strings.Contains(s.If, "needs."+r.ID+".result == 'success'") &&
+				strings.Contains(s.Run, `maps fetch -o`) && strings.Contains(s.Run, `baseline fetch -o`)
+		})
+	}) {
+		fs.add(p.File, mapsJob, "no step fetches, from the record the pushed commit's test selection read, what its run did not record")
+	}
+	if c := slices.IndexFunc(p.Jobs, func(j Job) bool { return savesCache(j) && !savesToolCache(j) }); c >= 0 {
+		cj := &p.Jobs[c]
+		if u := slices.IndexFunc(cj.Steps, func(s Step) bool { return s.ID == "unpack" }); u >= 0 && cj.Steps[u].Env["RUN"] != packsRun {
+			fs.add(p.File, cj.ID, "the cache packs come from %q, not the landed run or this one", cj.Steps[u].Env["RUN"])
+		}
+		if !strings.Contains(cj.If, "needs."+r.ID+".result == 'success' && needs."+r.ID+".outputs."+testselection.OutputGoTestsMode+" == 'all'") {
+			fs.add(p.File, cj.ID, "the caches are not saved from the pushed commit's run in mode all")
+		}
+	}
+	return r
+}
+
+// callable holds the gate to the call the publish workflow makes: the
+// head and base inputs, the outputs that say what the run recorded, a
+// concurrency group no other push's run shares, a test selection that
+// diffs from the base, and every reference to the pull request's head or
+// base falling back to the inputs, but the miss report's, which a pushed
+// commit's run skips.
+func callable(fs *findings, g *Workflow) {
+	if want := []string{"base", "head"}; !slices.Equal(g.CallInputs, want) {
+		fs.add(g.File, "", "the gate's workflow_call takes the inputs %v, not %v", g.CallInputs, want)
+	}
+	for _, name := range callOutputs {
+		if want := "${{ jobs.test-selection.outputs." + name + " }}"; g.CallOutputs[name] != want {
+			fs.add(g.File, "", "the gate's workflow_call output %s is %q, not %q", name, g.CallOutputs[name], want)
+		}
+	}
+	if g.Concurrency.Group != gateConcurrency {
+		fs.add(g.File, "", "the gate's concurrency group is %q; a pushed commit's run would cancel another's", g.Concurrency.Group)
+	}
+	if p := g.Job("test-selection"); p != nil && !slices.ContainsFunc(p.Steps, func(s Step) bool {
+		return s.ID == "test-selection" && s.Env["BASE"] == inputsBase && strings.Contains(s.Run, selectsFromBase)
+	}) {
+		fs.add(g.File, p.ID, "the test selection does not diff from the base input when the publish workflow calls the gate")
+	}
+	for _, j := range g.Jobs {
+		if j.ID == "misses" {
+			continue
+		}
+		for _, s := range j.Steps {
+			for _, k := range slices.Sorted(mapKeys(s.Env)) {
+				if v := s.Env[k]; strings.Contains(v, "github.event.pull_request.") && v != headFallback && v != baseFallback {
+					fs.add(g.File, j.ID, "%s is %q, which a pushed commit's run leaves empty", k, v)
+				}
+			}
+		}
+	}
+}
+
+// gatePermissions are the highest permission each scope is given by a job
+// of the gate: a workflow that calls it grants at least these, or the call
+// does not start.
+func gatePermissions(g *Workflow) map[string]string {
+	out := map[string]string{}
+	for _, j := range g.Jobs {
+		for scope, level := range j.Permissions {
+			if permissionRank(level) > permissionRank(out[scope]) {
+				out[scope] = level
+			}
+		}
+	}
+	return out
+}
+
+// permissionRank orders none, read and write.
+func permissionRank(level string) int {
+	switch level {
+	case "write":
+		return 2
+	case "read":
+		return 1
+	}
+	return 0
+}
+
+// checksMaps reports whether the job runs maps check.
+func checksMaps(j Job) bool {
+	return slices.ContainsFunc(j.Steps, func(s Step) bool { return strings.Contains(s.Run, `infraweave-lab" maps check`) })
 }
 
 // publishesCaches holds the publish workflow to saving, from the landed

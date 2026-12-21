@@ -73,7 +73,14 @@ func TestUnitCheckSelectionGated(t *testing.T) {
 func TestUnitCheckOneGatingRun(t *testing.T) {
 	holds(t, RuleOneGatingRun, []breakage{
 		{"gate.yml", "on:\n  pull_request:\n", "on:\n  pull_request:\n  merge_group:\n"},
-	}, "gate.yml runs on merge_group", "not pull requests alone")
+	}, "gate.yml runs on merge_group", "not pull requests and the publish workflow's call alone")
+	// The publish workflow alone calls the gate, on a pushed commit no
+	// landed run tested; another caller would run a second gating run.
+	holds(t, RuleOneGatingRun, []breakage{
+		{"again.yml", "", "name: again\non:\n  schedule:\n    - cron: '0 0 * * *'\njobs:\n  again:\n    uses: ./.github/workflows/gate.yml\n"},
+		{"gate.yml", "  pull_request:\n  workflow_call:\n", "  pull_request:\n  workflow_dispatch:\n"},
+	}, "again.yml again [one-gating-run]: again calls the gate; only publish.yml records a pushed commit with it",
+		"runs on [pull_request workflow_dispatch], not pull requests and the publish workflow's call alone")
 }
 
 func TestUnitCheckPublishLanded(t *testing.T) {
@@ -81,6 +88,64 @@ func TestUnitCheckPublishLanded(t *testing.T) {
 		{"publish.yml", "          - {os: ubuntu-latest, kind: fips}\n", ""},
 		{"publish.yml", "path: maps/reads.json\n          retention-days: 90", "path: maps/reads.json\n          retention-days: 30"},
 	}, "no job uploads selection-maps-${{ github.sha }} for 90 days", "saves the Go caches of [macos-latest go ubuntu-latest go windows-latest go]")
+}
+
+// A push no landed run tested runs the gate on the pushed commit, which
+// records under the pushed commit what the selection maps and the
+// coverage baseline of a pull request's run hold, and the publish
+// workflow republishes the rest and saves its cache packs.
+func TestUnitCheckPublishLandedRecordsThePushedCommit(t *testing.T) {
+	holds(t, RulePublishLanded, []breakage{
+		{"publish.yml", "    if: needs.find.outputs.run == ''\n", "    if: always()\n"},
+		{"publish.yml", "      base: ${{ github.event.before }}\n", ""},
+		{"publish.yml", "      actions: read\n      issues: write\n    uses:", "      actions: read\n    uses:"},
+		{"publish.yml", "    name: maps\n    needs: [find, record]\n    if: ${{ !cancelled() && needs.find.result == 'success' }}", "    name: maps\n    needs: [find, record]"},
+		{"publish.yml", "          MAPS: ${{ needs.record.outputs.maps }}\n", "          MAPS: ${{ needs.find.outputs.merge }}\n"},
+		{"publish.yml", "          RUN: ${{ needs.find.outputs.run || github.run_id }}", "          RUN: ${{ needs.find.outputs.run }}"},
+		{"publish.yml", " || needs.record.result == 'success' && needs.record.outputs.go-tests-mode == 'all')", ")"},
+	},
+		`publish.yml record [publish-landed]: record runs under "always()" after [find], not "needs.find.outputs.run == ''" after find`,
+		`publish.yml record [publish-landed]: record passes base "", not "${{ github.event.before }}"`,
+		`publish.yml record [publish-landed]: record grants issues "", and the gate's jobs ask for "write"`,
+		`publish.yml maps [publish-landed]: maps runs under "", not after record ran or was skipped`,
+		"publish.yml maps [publish-landed]: no step fetches, from the record the pushed commit's test selection read, what its run did not record",
+		`publish.yml caches [publish-landed]: the cache packs come from "${{ needs.find.outputs.run }}", not the landed run or this one`,
+		"publish.yml caches [publish-landed]: the caches are not saved from the pushed commit's run in mode all")
+	holds(t, RulePublishLanded, []breakage{
+		{"gate.yml", "      base:\n        type: string\n        required: true\n", ""},
+		{"gate.yml", "      maps:\n        value: ${{ jobs.test-selection.outputs.maps }}\n", ""},
+		{"gate.yml", "  group: quality-gate-${{ github.event_name == 'pull_request' && github.ref || github.sha }}", "  group: quality-gate-${{ github.ref }}"},
+		{"gate.yml", `select-tests --head "$GITHUB_SHA" ${BASE:+--base "$BASE"} > "$selection"`, `select-tests --head "$GITHUB_SHA" > "$selection"`},
+		{
+			"gate.yml",
+			"      - name: Record tested revision\n        if: always()\n        shell: bash\n        env:\n          PR_HEAD: ${{ github.event.pull_request.head.sha || inputs.head }}\n          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}\n        run: go run",
+			"      - name: Record tested revision\n        if: always()\n        shell: bash\n        env:\n          PR_HEAD: ${{ github.event.pull_request.head.sha }}\n          PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}\n        run: go run",
+		},
+	},
+		"gate.yml  [publish-landed]: the gate's workflow_call takes the inputs [head], not [base head]",
+		`gate.yml  [publish-landed]: the gate's workflow_call output maps is "", not "${{ jobs.test-selection.outputs.maps }}"`,
+		`gate.yml  [publish-landed]: the gate's concurrency group is "quality-gate-${{ github.ref }}"; a pushed commit's run would cancel another's`,
+		"gate.yml test-selection [publish-landed]: the test selection does not diff from the base input when the publish workflow calls the gate",
+		`gate.yml unit [publish-landed]: PR_HEAD is "${{ github.event.pull_request.head.sha }}", which a pushed commit's run leaves empty`)
+	// The maps check and the caches wait for the record they publish, and
+	// a publish workflow that does not call the gate records nothing.
+	holds(t, RulePublishLanded, []breakage{
+		{"publish.yml", "    name: maps\n    needs: [find, record]\n", "    name: maps\n    needs: [find]\n"},
+		{"publish.yml", "    name: tool cache\n    needs: [find]\n", "    name: tool cache\n    needs: [find, maps]\n"},
+	}, "publish.yml maps [publish-landed]: maps does not wait for record, whose run uploads what it publishes",
+		"publish.yml tool-cache [publish-landed]: tool-cache publishes after [find maps], not after the found run and the pushed commit's record alone")
+	holds(t, RulePublishLanded, []breakage{
+		{"publish.yml", "    uses: ./.github/workflows/gate.yml\n", "    uses: ./.github/workflows/other.yml\n"},
+	}, "publish.yml  [publish-landed]: no job of the publish workflow runs the gate on a pushed commit no landed run tested")
+}
+
+// A workflow_call whose inputs are no mapping fails the load, naming the
+// file.
+func TestUnitLoadRefusesAnUnreadableWorkflowCall(t *testing.T) {
+	_, err := Load(fstest.MapFS{"bad.yml": {Data: []byte("on:\n  workflow_call:\n    inputs: [head]\njobs: {}\n")}})
+	if !errors.Is(err, ErrWorkflow) || !strings.Contains(err.Error(), "bad.yml: on.workflow_call") {
+		t.Errorf("load = %v; want the workflow_call of bad.yml refused", err)
+	}
 }
 
 func TestUnitCheckGoCache(t *testing.T) {
@@ -463,7 +528,7 @@ func TestUnitCheckMissReportNeedsTheSelection(t *testing.T) {
 		{"gate.yml", "    needs: [test-selection, product-feature-acceptance, local-machine", "    needs: [product-feature-acceptance, local-machine"},
 		{"gate.yml", "!cancelled() && needs.test-selection.result == 'success' && contains(", "!cancelled() && contains("},
 	}, "the miss report needs [deployed-server-journeys local-machine-capability-profile product-feature-acceptance], not the test selection and every",
-		`the miss report runs under "${{ !cancelled() && contains(needs.*.result, 'failure') }}"`)
+		`the miss report runs under "${{ github.event_name == 'pull_request' && !cancelled() && contains(needs.*.result, 'failure') }}"`)
 }
 
 // unitRestore is the unit job's restore in the valid gate fixture.

@@ -53,7 +53,9 @@ repository; teardown destroys it and reads it back absent.
 ## Run trigger cadence
 
 `pull-request`, when the test selection selects it, and `developer-machine`.
-`main-publish` runs no tests. The cloud hosting environments' rows run
+`main-publish` runs it only as `pull-request` does, in the gate the
+Publish workflow runs on a pushed commit no passing pull-request run
+tested. The cloud hosting environments' rows run
 `weekly-if-changed`, each run approved once by a maintainer, which no
 workflow dispatches yet.
 
@@ -62,7 +64,8 @@ workflow dispatches yet.
 | Run trigger cadence | What runs |
 |---|---|
 | `pull-request` | `local-machine/deployed-server-journeys` when `infraweave-lab select-tests` selects it: a package the features' test binary or a shipped binary under `cmd/` links, a `@target:deployed` feature file, the capability profile file, the `test/terraform/local-docker-services` root, the `local-docker-services` package or `internal/devtools/lab/deployedserver` changes, or the test selection selects the server image (its definition, the server binary or a package the binary links) |
-| `main-publish`, `nightly-if-changed`, `weekly-if-changed` | nothing |
+| `main-publish` | what `pull-request` runs, when the Publish workflow runs the gate on a pushed commit no passing pull-request run tested |
+| `nightly-if-changed`, `weekly-if-changed` | nothing |
 
 The capability profile selects its gherkin feature scenarios with the tag
 expression `@target:deployed and not @cross-cloud-workers and not

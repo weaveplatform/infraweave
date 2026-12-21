@@ -16,15 +16,18 @@ systems feeds the merged coverage gate.
 
 ## Run trigger cadence
 
-`pull-request` and `developer-machine`. Nothing reruns them on
-`main-publish` or on a schedule.
+`pull-request` and `developer-machine`, and `main-publish` as
+`pull-request` does, in the gate the Publish workflow runs on a pushed
+commit no passing pull-request run tested. Nothing reruns them on a
+schedule.
 
 ## Selection
 
 | Run trigger cadence | What runs |
 |---|---|
 | `pull-request` | every package on ubuntu, macOS and Windows, each on its own system's Go cache from `main`, which skips the packages whose inputs are unchanged, when Go code changed; the packages whose recorded reads match a changed file, on ubuntu alone, when nothing else did; nothing for a change no test reads |
-| `main-publish`, `nightly-if-changed`, `weekly-if-changed` | nothing |
+| `main-publish` | what `pull-request` runs, when the Publish workflow runs the gate on a pushed commit no passing pull-request run tested |
+| `nightly-if-changed`, `weekly-if-changed` | nothing |
 | `developer-machine` | `make test` runs every package on the local Go cache; `ALL=1` runs every package with the cache off and the tests shuffled |
 
 Go's test cache is the selector for unit packages. `go test` skips a

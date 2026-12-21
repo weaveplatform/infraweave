@@ -45,6 +45,10 @@ type Workflow struct {
 	// PullRequestPathFilters are the path filters on.pull_request sets,
 	// paths and paths-ignore, as the file writes them.
 	PullRequestPathFilters []string
+	// CallInputs are the names of on.workflow_call's inputs, sorted, and
+	// CallOutputs its outputs' values by name, as the file writes them.
+	CallInputs  []string
+	CallOutputs map[string]string
 	// Jobs are the jobs in the file's order.
 	Jobs []Job
 	// Concurrency is the workflow's top-level concurrency, unset when it
@@ -209,8 +213,12 @@ func parse(name string, raw []byte) (*Workflow, error) {
 	}
 	wf := &Workflow{
 		File: name, Name: doc.Name, Triggers: triggers(doc.On), PullRequestPathFilters: pullRequestPathFilters(doc.On),
+		CallOutputs: map[string]string{},
 		Raw:         strings.ReplaceAll(string(raw), "\r\n", "\n"),
 		Concurrency: concurrency(doc.Concurrency),
+	}
+	if err := workflowCall(doc.On, wf); err != nil {
+		return nil, fmt.Errorf("%w: %s: on.workflow_call: %w", ErrWorkflow, name, err)
 	}
 	if doc.Jobs.Kind != yaml.MappingNode {
 		return nil, fmt.Errorf("%w: %s: jobs is not a mapping", ErrWorkflow, name)
@@ -395,4 +403,33 @@ var expression = regexp.MustCompile(`\$\{\{[^}]*\}\}`)
 func matches(pattern, name string) bool {
 	ok, err := path.Match(pattern, expression.ReplaceAllString(name, "x"))
 	return err == nil && ok
+}
+
+// workflowCall reads the inputs and outputs of on.workflow_call into wf.
+func workflowCall(on yaml.Node, wf *Workflow) error {
+	if on.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(on.Content); i += 2 {
+		if on.Content[i].Value != "workflow_call" || on.Content[i+1].Kind != yaml.MappingNode {
+			continue
+		}
+		var call struct {
+			Inputs  map[string]yaml.Node `yaml:"inputs"`
+			Outputs map[string]struct {
+				Value string `yaml:"value"`
+			} `yaml:"outputs"`
+		}
+		if err := on.Content[i+1].Decode(&call); err != nil {
+			return err //nolint:wrapcheck // parse names the file
+		}
+		for name := range call.Inputs {
+			wf.CallInputs = append(wf.CallInputs, name)
+		}
+		slices.Sort(wf.CallInputs)
+		for name, o := range call.Outputs {
+			wf.CallOutputs[name] = o.Value
+		}
+	}
+	return nil
 }

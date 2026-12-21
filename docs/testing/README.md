@@ -202,27 +202,30 @@ runs the same command locally.
   the merge-base, while the Publish workflow is still running too, since
   the landed run recorded the merge-base's tree. A merge-base no run
   tested, as a pull request merged behind `main` or with a red or
-  unfinished run, or a direct push, has no record: the test selection diffs from the
+  unfinished run, or a direct push, has no record until the Publish run of
+  its push records it, below; without one, the test selection diffs from the
   nearest recorded ancestor `A`, selects what `A..merge-base` changed as
   its own, and says `no pull request run recorded <merge-base>; selecting
   from <A>`. That never selects less than a diff from where the maps were
-  recorded, and the widening ends with the next pull request whose run
-  tested the tree that lands.
-  A pull request merged before its own run passed is the one way a record
-  of the merge-base can still come: the Publish workflow ran at the merge,
-  found no passed run and published nothing, and the landed record appears
-  when that run passes. Before it selects, `test-selection` runs
+  recorded, and the widening ends with the next record of `main`.
+  A merge-base no passing pull-request run tested is recorded by the
+  Publish run of its push, which runs the gate on it, and a pull request
+  merged before its own run passed is recorded when that run passes.
+  Before it selects, `test-selection` runs
   [`infraweave-lab maps wait`](infraweave-lab.md#infraweave-lab-maps-wait),
-  which waits for that run, at most 45 minutes after it started
-  (`readmap.LandedBound`), and then the test selection diffs from the
-  merge-base with its landed record. It does not wait for a merge-base
-  that has a record, that no merged pull request landed, or whose landed
-  pull request's final head has no gate run; a landed run that ends red, a
-  bound that passes and a read of GitHub that fails leave the test
-  selection as above, diffing from `A`. Its line in the job summary names
-  the outcome, the landed run and how long it waited: `Selection maps
-  wait: not needed: ...`, `... landed run <run> of pull request #<n>
-  passed; ...`, `... ran out: ...` or `... ended failure, ...`.
+  which waits for the landed run, at most 45 minutes after it started
+  (`readmap.LandedBound`), and, when that run leaves no record of the
+  merge-base, for the Publish run, at most 45 minutes after it started;
+  then the test selection diffs from the merge-base with its record. It
+  does not wait for a merge-base that has a record or whose push has no
+  Publish run; a Publish run that ends without the record, as when the
+  gate failed on the pushed commit, a bound that passes and a read of
+  GitHub that fails leave the test selection as above, diffing from `A`.
+  Its line in the job summary names the outcome, the runs and how long it
+  waited: `Selection maps wait: not needed: ...`, `... landed run <run>
+  of pull request #<n> passed; ...`, `...; publish run <run> recorded
+  <merge-base> on the push, ...`, `... ran out: ...` or `...; publish run
+  <run> ended without recording <merge-base>; ...`.
 - **Change classes.** The test selection labels a change by its paths, as `class`:
   `release-only` when every changed path is one of release-please's files
   (`CHANGELOG.md`, `.release-please-manifest.json`), `documentation-only`
@@ -468,9 +471,11 @@ GitHub blocks no merge; a maintainer merges only when every job of the
 merges. A maintainer merges each pull request by squash, dependency
 updates included; nothing merges on its own.
 
-`quality-gate.yml` runs on `pull_request`. The `test-selection` job comes first and
-runs `infraweave-lab select-tests --head <merge commit>`, whose base is the
-merge-base with `main`, uploads the test selection as the `test-selection` artifact and hands
+`quality-gate.yml` runs on `pull_request`, and on the Publish workflow's
+call for a pushed commit no passing pull-request run tested, below. The
+`test-selection` job comes first and runs `infraweave-lab select-tests
+--head <merge commit>`, whose base is the merge-base with `main`, or on a
+pushed commit `--base <the commit main moved from>`, uploads the test selection as the `test-selection` artifact and hands
 each job its part:
 
 Each test job is named for its platform hosting environment and platform
@@ -635,11 +640,30 @@ read map or no coverage leaves the pushed commit its first parent's,
 which `maps landed` names as `maps-from` and `baseline-from` and the job
 fetches with `maps fetch` and `baseline fetch` and republishes; a run
 that packed no cache, in mode `packages`, leaves `main`'s caches as they
-are. A push no passing run tested publishes
-nothing and says so in its summary; the next selects diff from the nearest
-recorded ancestor, so what landed unrecorded stays selected. `publish`
-finds the run with `infraweave-lab maps landed`, the lookup the test selection makes
-for a merge-base whose record is not published yet.
+are. `publish` finds the run with `infraweave-lab maps landed`, the lookup
+the test selection makes for a merge-base whose record is not published yet.
+
+A push no passing pull-request run tested, as a pull request merged
+behind `main` or with a red run, or a direct push, would leave `main`
+without a record of its own tree, and `maps check` fails on a read map
+with no entry for a package that landed since. `Record the pushed commit`
+then calls `quality-gate.yml` on the pushed commit, with `head` the
+pushed commit and `base` the commit `main` moved from, on GitHub's
+runners: the whole gate, as a pull request's run, its test selection
+diffing from the newest record at or before `base`. Its jobs upload
+`selection-maps-<pushed commit>`, `coverage-baseline-<pushed commit>` and
+the Go cache packs in the Publish run, which is a run on `main` like any
+other publish, so `maps fetch`, `baseline fetch` and the test selection
+read them as published. The call's outputs say what the run recorded: an
+artifact its test selection was not due to record, as for a change of
+documentation alone, comes from the record that test selection read,
+which `Publish the selection maps and coverage baseline` fetches and
+republishes, and `Publish Go's <kind> cache (<os>)` saves the run's packs
+when it ran every package. A red gate on the pushed commit fails the
+Publish workflow and publishes no record; the miss report, which reruns a
+pull request's failures on its base, does not run on a pushed commit. A
+gate that selects everything takes about 30 minutes and about 170
+runner-minutes, a macOS and a Windows unit job among them.
 
 Every job that uploads a `validation-` artifact writes its
 `revision.json` with
@@ -732,11 +756,13 @@ request runs is the test selection's decision alone.
 
 - **Pull request.** The selected run, on Go's cache. It is the only
   gating run.
-- **Push to `main`.** No tests. `release-please.yml` and the publishing
-  it calls, `runner-images.yml` when the image definitions change, and
-  `selection-maps.yml`: the selection maps, the coverage
-  baseline and the Go caches of the landed pull request's passing run,
-  then `infraweave-lab maps check`.
+- **Push to `main`.** No tests when a passing pull-request run tested the
+  pushed tree. `release-please.yml` and the publishing it calls,
+  `runner-images.yml` when the image definitions change, and
+  `selection-maps.yml`: the selection maps, the coverage baseline and the
+  Go caches of the landed pull request's passing run, or, when no such run
+  tested the pushed tree, of the quality gate it runs on the pushed
+  commit, then `infraweave-lab maps check`.
 - **Nightly.** Only what pull requests never run: the VCS providers
   (`vcs-provider-integration.yml`), the newest tool releases (`vendors-upstream.yml`) and
   postgres=next (`nightly.yml`). Each starts only when something it

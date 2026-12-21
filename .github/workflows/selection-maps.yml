@@ -1,20 +1,26 @@
 name: go | Publish
 
-# A pull request's run is the only gating run, and a push to main runs no
-# test. infraweave-lab maps landed finds the landed pull request's last
-# successful quality-gate run whose merge commit has the pushed commit's
-# tree, and this workflow publishes what that run recorded under the
-# pushed commit: its read map, its coverage baseline, and each system's Go
-# build and test cache from the entries its jobs packed. A run whose test selection
+# A pull request's run is the gating run. infraweave-lab maps landed
+# finds the landed pull request's last successful quality-gate run whose
+# merge commit has the pushed commit's tree, and this workflow publishes
+# what that run recorded under the pushed commit: its read map, its
+# coverage baseline, and each system's Go build and test cache from the
+# entries its jobs packed. A push no such run tested, as a pull request
+# merged behind main or with a red run, or a direct push, would leave main
+# without a record of its own tree, and the next selections would read a
+# map with no entry for what landed since, so record runs the quality gate
+# on the pushed commit, diffing from the record of the commit main moved
+# from, and that run uploads the read map, the coverage baseline and the
+# cache packs under the pushed commit itself. A run whose test selection
 # was not due to record the read map or the coverage, as one that changed
-# only documentation, uploads neither: the pushed commit then has its first
-# parent's, which the maps job fetches and republishes, and a run that ran
+# only documentation, uploads neither: the pushed commit then has the
+# record that test selection read, or that of the first parent maps
+# landed names, which the maps job fetches and republishes; a run that ran
 # only the packages reading a changed file packs no cache, so main's stay
-# as they are. It then checks the newest published read map. A push no such run tested, as a pull
-# request merged behind main or with a red run, or a direct push,
-# publishes nothing and says so: the next plans diff from the newest
-# recorded ancestor, so what landed unrecorded stays selected.
-# Every push also saves the tools cache, built from the pushed commit alone.
+# as they are. A red gate on the pushed commit fails this workflow and
+# publishes no record. The maps job then checks the newest published read
+# map. Every push also saves the tools cache, built from the pushed commit
+# alone.
 # ref: docs/testing/README.md
 
 on:
@@ -84,11 +90,38 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" maps landed --commit "$GITHUB_SHA" --output "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"'
 
+  # The quality gate on the pushed commit, when no landed run tested its
+  # tree: its jobs upload the selection-maps and coverage-baseline
+  # artifacts under the pushed commit in this run, a run on main, so maps
+  # fetch, baseline fetch and the test selection read them as published,
+  # and pack the Go cache entries the caches job saves. Its jobs ask for
+  # no more than these permissions; issues: write is the miss report's,
+  # which a pushed commit's run skips, but a called workflow's job may
+  # not ask for more than its caller grants, run or skipped.
+  # base is the commit main moved from, which the test selection diffs
+  # from as a pull request's diffs from its merge base.
+  record:
+    name: Record the pushed commit
+    needs: [find]
+    if: needs.find.outputs.run == ''
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      issues: write
+    uses: ./.github/workflows/quality-gate.yml
+    with:
+      head: ${{ github.sha }}
+      base: ${{ github.event.before }}
+
   # The maps job keeps its name: the test selection, maps fetch and baseline fetch
-  # read the selection-maps and coverage-baseline artifacts it uploads.
+  # read the selection-maps and coverage-baseline artifacts it uploads. It
+  # runs after record whether record ran or was skipped, and its check
+  # runs whatever was published.
   maps:
     name: Publish the selection maps and coverage baseline
-    needs: [find]
+    needs: [find, record]
+    if: ${{ !cancelled() && needs.find.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -130,6 +163,7 @@ jobs:
       # due to record it, from the record of the first parent maps landed
       # names, whose tree holds the same of it.
       - name: Download the landed run's maps and baseline
+        id: landed
         if: needs.find.outputs.run != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -154,17 +188,52 @@ jobs:
             gh run download "$RUN" --name "coverage-baseline-$MERGE" --dir "$RUNNER_TEMP/landed-baseline"
           fi
 
-      - name: Publish under the pushed commit
-        if: needs.find.outputs.run != ''
+      # The pushed commit's run uploaded what its test selection was due to
+      # record under the pushed commit. Each artifact it was not due to
+      # record comes from the record its test selection read, MAPS: the
+      # test selection diffed from that record's commit and found nothing
+      # that changes it, as for a change of documentation alone.
+      - name: Fetch what the pushed commit's run did not record
+        id: unrecorded
+        if: needs.record.result == 'success' && (needs.record.outputs.records-reads != 'true' || needs.record.outputs.records-coverage != 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAPS: ${{ needs.record.outputs.maps }}
+          READS: ${{ needs.record.outputs.records-reads }}
+          COVERAGE: ${{ needs.record.outputs.records-coverage }}
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
-          "$lab" maps publish -o "$RUNNER_TEMP/selection-maps" --commit "$GITHUB_SHA" "$RUNNER_TEMP/landed-maps"
-          "$lab" baseline publish -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" "$RUNNER_TEMP/landed-baseline"
-          echo "Published the read map and the coverage baseline." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$READS" != true ]; then
+            "$lab" maps fetch -o "$RUNNER_TEMP/landed-maps" "$MAPS"
+            echo "The pushed commit's run recorded no read map: republishing $MAPS's." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$COVERAGE" != true ]; then
+            "$lab" baseline fetch -o "$RUNNER_TEMP/landed-baseline" "$MAPS"
+            echo "The pushed commit's run recorded no coverage: republishing $MAPS's baseline." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # What the two steps fetched, each artifact the pushed commit's run
+      # did not upload itself.
+      - name: Publish under the pushed commit
+        id: publish
+        if: steps.landed.outcome == 'success' || steps.unrecorded.outcome == 'success'
+        run: |
+          set -euo pipefail
+          lab="$RUNNER_TEMP/bin/infraweave-lab"
+          if [ -d "$RUNNER_TEMP/landed-maps" ]; then
+            "$lab" maps publish -o "$RUNNER_TEMP/selection-maps" --commit "$GITHUB_SHA" "$RUNNER_TEMP/landed-maps"
+            echo "maps=true" >> "$GITHUB_OUTPUT"
+            echo "Published the read map." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -d "$RUNNER_TEMP/landed-baseline" ]; then
+            "$lab" baseline publish -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" "$RUNNER_TEMP/landed-baseline"
+            echo "baseline=true" >> "$GITHUB_OUTPUT"
+            echo "Published the coverage baseline." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload the selection maps
-        if: needs.find.outputs.run != ''
+        if: steps.publish.outputs.maps == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: selection-maps-${{ github.sha }}
@@ -173,7 +242,7 @@ jobs:
           retention-days: 90
 
       - name: Upload the coverage baseline
-        if: needs.find.outputs.run != ''
+        if: steps.publish.outputs.baseline == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-baseline-${{ github.sha }}
@@ -191,13 +260,15 @@ jobs:
 
   # Each system's cache is saved on a runner of that system, under the
   # path go-cache restores it to there, from the entries the landed run's
-  # jobs of that system and kind packed. infraweave-lab builds into a
-  # cache of its own, so the saved cache holds the packed entries alone. A
-  # run that ran only the packages reading a changed file packed nothing.
+  # jobs of that system and kind packed, or, when record ran, the entries
+  # its jobs packed in this run. infraweave-lab builds into a cache of its
+  # own, so the saved cache holds the packed entries alone. A run that ran
+  # only the packages reading a changed file packed nothing, and a red
+  # record saves no cache.
   caches:
     name: Publish Go's ${{ matrix.kind }} cache (${{ matrix.os }})
-    needs: [find]
-    if: needs.find.outputs.run != '' && needs.find.outputs.packs == 'true'
+    needs: [find, record]
+    if: ${{ !cancelled() && needs.find.result == 'success' && (needs.find.outputs.run != '' && needs.find.outputs.packs == 'true' || needs.record.result == 'success' && needs.record.outputs.go-tests-mode == 'all') }}
     strategy:
       fail-fast: false
       matrix:
@@ -235,13 +306,14 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
-      - name: Unpack the landed run's entries
+      # The landed run, or this run when record packed the entries.
+      - name: Unpack the recording run's entries
         id: unpack
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RUN: ${{ needs.find.outputs.run }}
+          RUN: ${{ needs.find.outputs.run || github.run_id }}
           KIND: ${{ matrix.kind }}
         run: |
           set -euo pipefail
