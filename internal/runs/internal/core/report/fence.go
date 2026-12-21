@@ -26,6 +26,14 @@ func (s *Service) fence(ctx context.Context, id kernel.ULID) error {
 	if err != nil {
 		return fmt.Errorf("runs: locate report owner: %w", err)
 	}
+	if owner.Module != nil {
+		// A module's run has no stack to lock: its module's space alone
+		// orders the report against the space's deletion.
+		if err := s.d.Spaces.Hold(ctx, owner.Account, owner.Module.Space); err != nil {
+			return fmt.Errorf("runs: hold report space: %w", err)
+		}
+		return nil
+	}
 	st, err := s.d.Stacks.Get(ctx, owner.Account, owner.Stack)
 	if errors.Is(err, stacksapi.ErrNotFound) {
 		return fmt.Errorf("%w: %s", workersapi.ErrNotOnWorker, id)

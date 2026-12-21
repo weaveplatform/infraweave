@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/handover"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/report"
@@ -72,8 +73,18 @@ func (s *Store) Handed(ctx context.Context, id kernel.ULID) (lifecycle.Run, erro
 
 // ReportOwner leaves the run unlocked until its owner fences have been held.
 func (s *Store) ReportOwner(ctx context.Context, id kernel.ULID) (report.Owner, error) {
-	var owner report.Owner
-	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT account_id,stack_id FROM runs WHERE id=$1`, id).Scan(&owner.Account, &owner.Stack)
+	var (
+		owner  report.Owner
+		module []byte
+	)
+	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT account_id,stack_id,module FROM runs WHERE id=$1`, id).
+		Scan(&owner.Account, &owner.Stack, &module)
+	if err == nil && module != nil {
+		owner.Module = new(runsapi.Module)
+		if err := json.Unmarshal(module, owner.Module); err != nil {
+			return report.Owner{}, fmt.Errorf("runs: decode the module of run %s: %w", id, err)
+		}
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return report.Owner{}, lifecycle.ErrNotFound
 	}

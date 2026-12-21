@@ -10,17 +10,20 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
+	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/handover"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/report"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/schedule"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
@@ -699,5 +702,148 @@ func TestAccModuleRunHandover(t *testing.T) {
 	run := w.claimed(t, w.moduleRequest(m, kernel.RunTypeTesting), pool)
 	if _, err := w.handOver(t, unbound, run); !errors.Is(err, kernel.ErrUnavailable) {
 		t.Errorf("Handover with no module sources = %v, want ErrUnavailable", err)
+	}
+}
+
+// recordingEvaluator is the policies domain, attaching no policy to any
+// target and recording each evaluation asked of it.
+type recordingEvaluator struct {
+	mu       sync.Mutex
+	requests []policyapi.EvaluationRequest
+}
+
+func (e *recordingEvaluator) Evaluate(_ context.Context, req policyapi.EvaluationRequest) (policyapi.Evaluation, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.requests = append(e.requests, req)
+	return policyapi.Evaluation{Type: req.Type, Outcome: policyapi.NoPolicies}, nil
+}
+
+// report sends run's worker's report of event in state through s, at the
+// run's current state version.
+func (w *world) report(t *testing.T, s *report.Service, run kernel.ULID, state kernel.RunState, event workersapi.ReportEvent, delta *kernel.PlanDelta) {
+	t.Helper()
+	version := w.read(t, run).Version
+	if err := w.in(t, func(ctx context.Context) error {
+		_, err := s.Report(ctx, run, workersapi.Report{
+			StateVersion: version, State: state, Event: event, Delta: delta,
+		})
+		return err
+	}); err != nil {
+		t.Fatalf("report of %s %s: %v", state, event, err)
+	}
+}
+
+// stepStates are the states of run's transitions in order.
+func (w *world) stepStates(t *testing.T, run kernel.ULID) []string {
+	t.Helper()
+	var out []string
+	for _, s := range w.steps(t, run) {
+		out = append(out, s.State)
+	}
+	return out
+}
+
+// TestAccModuleRunLifecycle reports a module's test runs and tasks through
+// their phases: a test run plans, applies and destroys with no
+// confirmation, a failed initialization or plan ends it FAILED with no
+// destroy, and a task performs its command; none is evaluated against a
+// stack, projects a stack's state or ends a stack's deletion, and each
+// left READY is canceled by its pickup timer.
+//
+// ref: report 15 § 5.1
+// ref: decision 0008 § "Timeouts and timers"
+func TestAccModuleRunLifecycle(t *testing.T) {
+	w := newWorld(t)
+	pool := kernel.NewULID()
+	m := vpcModule(w, kernel.NewULID(), &pool)
+	policies := &recordingEvaluator{}
+	s := report.New(report.Deps{
+		DB: w.db, Store: w.store, Lifecycle: w.lc, Stacks: w.stacks, Policies: policies,
+		Spaces: &creationSpaces{account: w.acct},
+	})
+	started, succeeded, failed := workersapi.ReportStarted, workersapi.ReportSucceeded, workersapi.ReportFailed
+	initializing := kernel.RunStateInitializing
+	planning, applying := kernel.RunStatePlanning, kernel.RunStateApplying
+	before := []string{"QUEUED", "READY", "PREPARING", "INITIALIZING"}
+
+	finished := w.claimed(t, w.moduleRequest(m, kernel.RunTypeTesting), pool)
+	w.report(t, s, finished, initializing, started, nil)
+	w.report(t, s, finished, initializing, succeeded, nil)
+	w.report(t, s, finished, planning, succeeded, &kernel.PlanDelta{Add: 1})
+	w.report(t, s, finished, applying, succeeded, nil)
+	w.report(t, s, finished, kernel.RunStateDestroying, succeeded, nil)
+	if got, want := w.stepStates(t, finished),
+		append(slices.Clone(before), "PLANNING", "APPLYING", "DESTROYING", "FINISHED"); !slices.Equal(got, want) {
+		t.Errorf("a test run's steps %v, want %v", got, want)
+	}
+
+	planFailed := w.claimed(t, w.moduleRequest(m, kernel.RunTypeTesting), pool)
+	w.report(t, s, planFailed, initializing, started, nil)
+	w.report(t, s, planFailed, initializing, succeeded, nil)
+	w.report(t, s, planFailed, planning, failed, nil)
+	if got, want := w.stepStates(t, planFailed), append(slices.Clone(before), "PLANNING", "FAILED"); !slices.Equal(got, want) {
+		t.Errorf("a failed plan's steps %v, want %v", got, want)
+	}
+	initFailed := w.claimed(t, w.moduleRequest(m, kernel.RunTypeTesting), pool)
+	w.report(t, s, initFailed, initializing, started, nil)
+	w.report(t, s, initFailed, initializing, failed, nil)
+	if got, want := w.stepStates(t, initFailed), append(slices.Clone(before), "FAILED"); !slices.Equal(got, want) {
+		t.Errorf("a failed initialization's steps %v, want %v", got, want)
+	}
+
+	performed := w.claimed(t, w.moduleRequest(m, kernel.RunTypeTask), pool)
+	w.report(t, s, performed, initializing, started, nil)
+	w.report(t, s, performed, initializing, succeeded, nil)
+	w.report(t, s, performed, kernel.RunStatePerforming, succeeded, nil)
+	if got, want := w.stepStates(t, performed),
+		append(slices.Clone(before), "PERFORMING", "FINISHED"); !slices.Equal(got, want) {
+		t.Errorf("a task's steps %v, want %v", got, want)
+	}
+	commandFailed := w.claimed(t, w.moduleRequest(m, kernel.RunTypeTask), pool)
+	w.report(t, s, commandFailed, initializing, started, nil)
+	w.report(t, s, commandFailed, initializing, succeeded, nil)
+	w.report(t, s, commandFailed, kernel.RunStatePerforming, failed, nil)
+	if got, want := w.stepStates(t, commandFailed),
+		append(slices.Clone(before), "PERFORMING", "FAILED"); !slices.Equal(got, want) {
+		t.Errorf("a failed command's steps %v, want %v", got, want)
+	}
+
+	if stray := w.strayCalls(); len(stray) != 0 {
+		t.Errorf("the module's runs called the stacks domain: %q", stray)
+	}
+	if len(w.stacks.written) != 0 || len(w.stacks.destroyed) != 0 {
+		t.Errorf("projections %v, destroyed %v", w.stacks.written, w.stacks.destroyed)
+	}
+	for _, req := range policies.requests {
+		if req.Target.Kind == policyapi.StackTarget || req.Type == policyapi.Task {
+			t.Errorf("a module's run was evaluated as %+v", req)
+		}
+	}
+
+	c, _ := w.internalCreator()
+	now := w.now.Truncate(time.Microsecond)
+	idle := map[kernel.ULID]time.Duration{}
+	for typ, age := range map[kernel.RunType]time.Duration{
+		kernel.RunTypeTesting: 2 * 24 * time.Hour, kernel.RunTypeTask: 7 * 24 * time.Hour,
+	} {
+		other := vpcModule(w, m.Space, nil)
+		id := w.mustCreateThrough(t, c, w.moduleRequest(other, typ))
+		w.walk(t, w.scheduler(w.store))
+		idle[id] = age
+	}
+	for id, age := range idle {
+		if _, err := w.db.Exec(t.Context(), `UPDATE runs SET state_changed_at = $2 WHERE id = $1`,
+			id, now.Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := w.timers().Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for id := range idle {
+		if st := w.stateOf(t, id); st != kernel.RunStateCanceled {
+			t.Errorf("a module's run left READY past its pickup timer is %s, want CANCELED", st)
+		}
 	}
 }

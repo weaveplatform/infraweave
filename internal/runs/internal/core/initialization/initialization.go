@@ -53,6 +53,10 @@ func (s *Service) Evaluate(ctx context.Context, run lifecycle.Run) (policyapi.Ev
 	if current.State != kernel.RunStateReady || current.State != run.State || current.Version != run.Version {
 		return policyapi.Evaluation{}, &lifecycle.Conflict{Run: run.ID, State: current.State, Version: current.Version}
 	}
+	if run.Module != nil {
+		// A module's run belongs to no stack its policies attach to.
+		return policyapi.Evaluation{Type: policyapi.Initialization, Outcome: policyapi.NoPolicies}, nil
+	}
 	result, err := s.d.Evaluator.Evaluate(ctx, policyapi.EvaluationRequest{
 		Account: run.Account, Type: policyapi.Initialization,
 		Target: policyapi.Target{Kind: policyapi.StackTarget, ID: run.Stack}, Run: &run.ID,
