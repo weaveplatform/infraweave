@@ -642,8 +642,9 @@ jobs:
         hosting-environment: ${{ fromJSON(needs.changed.outputs.platform) }}
     runs-on: ubuntu-latest
     # The hosting environments' ttlMinutes and cleanupSeconds bounds, 300
-    # and 30 minutes, which --job-timeout-minutes repeats for preflight.
-    timeout-minutes: 330
+    # and 50 minutes, which --job-timeout-minutes repeats for preflight.
+    # It stays under the 360 minutes a hosted runner allows a job.
+    timeout-minutes: 350
     environment: managed-cloud-platform
     concurrency:
       group: "cloud-${{ matrix.hosting-environment }}-managed-cloud-platform"
@@ -898,7 +899,7 @@ jobs:
           fi
           mapfile -t inputs < "$RUNNER_TEMP/cloud-inputs/arguments"
           args+=("${inputs[@]}" --worker-artifacts "$WORKER_ARTIFACTS" --server-image "$SERVER_IMAGE"
-            --run-state s3://infraweave-lab-tfstate --run-state-role "$WORKERS_AWS_RUN_STATE_ROLE" --job-timeout-minutes 330
+            --run-state s3://infraweave-lab-tfstate --run-state-role "$WORKERS_AWS_RUN_STATE_ROLE" --job-timeout-minutes 350
             --directory "$RUNNER_TEMP/run" --summary "$GITHUB_STEP_SUMMARY")
           "$RUNNER_TEMP/bin/infraweave-lab" "${args[@]}"
 

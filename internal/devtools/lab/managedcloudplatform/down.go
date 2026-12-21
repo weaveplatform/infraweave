@@ -32,6 +32,69 @@ import (
 // answer, and a shorter interval only spends API calls on the lag.
 const ReadbackInterval = 15 * time.Second
 
+// destroyKey names the stages one destroy bound applies to: a role on a
+// cloud, or on every cloud with no bound of its own when cloud is empty.
+type destroyKey struct {
+	role  capabilityprofile.RootRole
+	cloud string
+}
+
+// gcpWorkerClusterDestroyBound bounds the destroy of gcp's worker cluster,
+// a regional GKE cluster whose node pool, cluster, router and NAT, subnet
+// and network go one after another: the slowest stage of any teardown,
+// more than 28 minutes in a live run. It sets LongestTeardown, and so the
+// cleanupSeconds each environment.yaml must reach.
+const gcpWorkerClusterDestroyBound = 40 * time.Minute
+
+// destroyBounds bound each stage's destroy, sized from the destroys of
+// live aws runs: a worker pool deployment 19 seconds; worker clusters
+// 4m58s on aws and 6m49s on azure, and gcp's as its own bound says; the
+// aws hosting deployment 5m43s, where its README allows 10 to 15 minutes
+// and the gcp one's about 10; the run-sources stage 7 seconds. Each leaves
+// room above the slowest seen, and a worker cluster on a cloud without its
+// own bound takes gcp's, the longest. A destroy past its bound is stuck,
+// and waiting longer only spends the cleanup bound the other stages need.
+var destroyBounds = map[destroyKey]time.Duration{
+	{capabilityprofile.RootWorkerPoolDeployment, ""}: 10 * time.Minute,
+	{capabilityprofile.RootWorkerCluster, "aws"}:     15 * time.Minute,
+	{capabilityprofile.RootWorkerCluster, "azure"}:   20 * time.Minute,
+	{capabilityprofile.RootWorkerCluster, "gcp"}:     gcpWorkerClusterDestroyBound,
+	{capabilityprofile.RootWorkerCluster, ""}:        gcpWorkerClusterDestroyBound,
+	{capabilityprofile.RootHostingDeployment, ""}:    25 * time.Minute,
+}
+
+// teardownOverhead is what a teardown spends outside its longest destroy:
+// the owner checks, about 2.5 minutes in live runs, the added stages and
+// the pool deployments, seconds each, and the readbacks, the reads
+// outside the clouds and the runner, about a minute.
+const teardownOverhead = 5 * time.Minute
+
+// LongestTeardown is the longest a teardown takes when its slowest stage
+// uses its whole destroy bound: the overhead and that bound, since the
+// clusters and the hosting deployment go side by side. Each cloud hosting
+// environment's cleanupSeconds holds it, and the reaper's bound holds it
+// and the direct deletes and readback after it.
+func LongestTeardown() time.Duration {
+	return teardownOverhead + slices.Max(slices.Collect(maps.Values(destroyBounds)))
+}
+
+// addedDestroyBound bounds the destroy of a stage of an added role, the
+// run-sources, credential-federation and version-control-provider stages
+// among them, each a handful of API objects.
+const addedDestroyBound = 5 * time.Minute
+
+// destroyBound is the bound of the destroy of the stage of role under
+// cloud.
+func destroyBound(role capabilityprofile.RootRole, cloud string) time.Duration {
+	if b, ok := destroyBounds[destroyKey{role, cloud}]; ok {
+		return b
+	}
+	if b, ok := destroyBounds[destroyKey{role, ""}]; ok {
+		return b
+	}
+	return addedDestroyBound
+}
+
 // The statuses a teardown writes into a cloud's setup record. Removed is
 // a setup whose objects were read back as gone; AbandonedWithCluster is
 // one whose removal could not be verified, which went with its cluster
@@ -144,12 +207,15 @@ func (p *Platform) Down(ctx context.Context, r testinfrastructure.Run) (journal.
 // order: the test GitHub App's webhook, parked from every cleanup journal
 // a gherkin feature scenario left in the run directory; the stages of roles outside the
 // four the hosting and worker stages apply, the run-sources stage among
-// them, last applied first; each worker pool cloud, at most the bound's
-// parallelism at once, its pool deployment, setup and cluster and then
-// its readback; the platform's offboarding, its hosting deployment and
-// the hosting cloud's readback; what the run owns outside the clouds; and
-// the runner's identity provider and services. Each failure is recorded
-// and the rest still run. Only a cleanup that passed removes the run's
+// them, last applied first; each worker pool cloud's pool deployment, at
+// most the bound's parallelism at once; then, side by side, each worker
+// pool cloud's setup and cluster and then its readback, at most the
+// bound's parallelism at once, and the platform's offboarding and its
+// hosting deployment; the hosting cloud's readback; what the run owns
+// outside the clouds; and the runner's identity provider and services.
+// Each destroy runs within its role's destroyBound or the time left,
+// whichever is shorter. Each failure is recorded and the rest still run.
+// Only a cleanup that passed removes the run's
 // private files and its run state. It always writes cleanup.json, and
 // returns an error wrapping ErrCleanup when the cleanup did not pass.
 func (p *Platform) DownWith(ctx context.Context, r testinfrastructure.Run, o DownOptions) (journal.Cleanup, error) {
@@ -202,6 +268,9 @@ type teardown struct {
 	// refused holds each entry outside the clouds that this process never
 	// saw present before its stage was to be destroyed, and why.
 	refused map[string]string
+	// stopped holds each worker pool cloud whose pool deployment step
+	// stopped its teardown.
+	stopped map[string]bool
 }
 
 // openTeardown reads the journal in r.Directory, refuses one of another
@@ -250,7 +319,7 @@ func (p *Platform) openTeardown(ctx context.Context, r testinfrastructure.Run, o
 			Terraform: p.terraformPath(), Root: p.Root, Directory: r.Directory, Processes: command.NewProcesses(p.commands()),
 			Journal: j, Providers: p.runProviders(d), Bounds: b, Progress: r.Progress, Redactor: redactor, Store: store, Env: p.stageEnv,
 		},
-		externals: map[string]External{}, clouds: map[string]*CloudCleanup{}, refused: map[string]string{},
+		externals: map[string]External{}, clouds: map[string]*CloudCleanup{}, refused: map[string]string{}, stopped: map[string]bool{},
 	}
 	for _, x := range p.externals() {
 		t.externals[x.Kind()] = x
@@ -291,10 +360,18 @@ func (t *teardown) run(ctx context.Context) (journal.Cleanup, error) {
 		return c, err //nolint:wrapcheck // the journal names its mirror
 	}
 	errs := []error{unresolved, t.restoreAppHooks(ctx), t.destroyAdded(ctx, all)}
-	errs = append(errs, stages.Each(ctx, t.e.Bounds.Parallelism, t.m.WorkerPoolClouds, t.workerCloud))
-	platform, err := t.hosting(ctx)
+	errs = append(errs, stages.Each(ctx, t.e.Bounds.Parallelism, t.m.WorkerPoolClouds, t.poolDeployment))
+	// The hosting deployment goes beside the clusters, not after them: only
+	// the pool deployments reach the platform, and one cluster's slow
+	// destroy would otherwise spend the bound the deployment needs.
+	var hosting sync.WaitGroup
+	var platform *journal.Cleanup
+	var hostingErr error
+	hosting.Go(func() { platform, hostingErr = t.hosting(ctx) })
+	errs = append(errs, stages.Each(ctx, t.e.Bounds.Parallelism, t.m.WorkerPoolClouds, t.workerCluster))
+	hosting.Wait()
 	c.Platform = platform
-	errs = append(errs, err)
+	errs = append(errs, hostingErr, t.readHostingCloudBack(ctx))
 	externals, err := t.readExternals(ctx)
 	c.Externals = externals
 	errs = append(errs, err)
@@ -382,19 +459,21 @@ func (t *teardown) remaining() (time.Duration, error) {
 	return left, nil
 }
 
-// destroy destroys st, a stage the journal names under cloud, within the
-// time left, recording its outcome under cloud; a state that is not
-// empty after the destroy fails it. A stage the journal does not name
-// was never created, and is skipped.
+// destroy destroys st, a stage the journal names under cloud, within its
+// destroyBound or the time left, whichever is shorter, recording its
+// outcome under cloud; a state that is not empty after the destroy fails
+// it. A stage the journal does not name was never created, and is
+// skipped.
 func (t *teardown) destroy(ctx context.Context, cloud string, st stages.Stage, before func(context.Context) error) error {
 	status := t.status(cloud, st.Role)
 	if status == "" {
 		return nil
 	}
-	bound, err := t.remaining()
+	left, err := t.remaining()
 	if err != nil {
 		return fmt.Errorf("%s %s: %w", cloud, st.Role, err)
 	}
+	bound := min(destroyBound(st.Role, cloud), left)
 	got, err := t.e.Destroy(ctx, st, stages.Destroy{Bound: bound, Pending: status == stages.StatusPending, Before: before})
 	if err != nil {
 		return err //nolint:wrapcheck // the engine names the stage
@@ -550,12 +629,41 @@ func (t *teardown) destroyAdded(ctx context.Context, all []planned) error {
 	return errors.Join(errs...)
 }
 
-// workerCloud tears one worker pool cloud down: its pool deployment, the
-// setup between it and the cluster, the cluster, and then, unless it is
-// the hosting cloud, whose readback waits for the hosting deployment, its
-// readback. A step that fails stops the cloud, and its readback.
-func (t *teardown) workerCloud(ctx context.Context, cloud string) error {
+// poolDeployment destroys one worker pool cloud's pool deployment, whose
+// pools deregister through the platform while it still runs. A failure
+// stops the cloud: its setup, cluster and readback are left for a retry.
+// A cloud the environment has no worker roots for stops too, and fails
+// only when the journal names a worker stage of it.
+func (t *teardown) poolDeployment(ctx context.Context, cloud string) error {
 	if t.d.Clouds[cloud] == nil {
+		return nil
+	}
+	_, poolStage, err := t.p.workerStages(t.d.HostingEnvironment, cloud)
+	switch {
+	case err != nil && t.status(cloud, capabilityprofile.RootWorkerCluster) == "" && t.status(cloud, capabilityprofile.RootWorkerPoolDeployment) == "":
+		err = nil
+	case err == nil:
+		if err = t.destroy(ctx, cloud, poolStage, nil); err == nil {
+			return nil
+		}
+	}
+	t.mu.Lock()
+	t.stopped[cloud] = true
+	t.mu.Unlock()
+	t.fail(cloud, err)
+	return err
+}
+
+// workerCluster tears down the rest of one worker pool cloud whose pool
+// deployment is gone: the setup between it and the cluster, the cluster,
+// and then, unless it is the hosting cloud, whose readback waits for the
+// hosting deployment, its readback. A step that fails stops the cloud,
+// and its readback.
+func (t *teardown) workerCluster(ctx context.Context, cloud string) error {
+	t.mu.Lock()
+	stopped := t.stopped[cloud]
+	t.mu.Unlock()
+	if t.d.Clouds[cloud] == nil || stopped {
 		return nil
 	}
 	err := t.workers(ctx, cloud)
@@ -567,14 +675,8 @@ func (t *teardown) workerCloud(ctx context.Context, cloud string) error {
 }
 
 func (t *teardown) workers(ctx context.Context, cloud string) error {
-	clusterStage, poolStage, err := t.p.workerStages(t.d.HostingEnvironment, cloud)
+	clusterStage, _, err := t.p.workerStages(t.d.HostingEnvironment, cloud)
 	if err != nil {
-		if t.status(cloud, capabilityprofile.RootWorkerCluster) == "" && t.status(cloud, capabilityprofile.RootWorkerPoolDeployment) == "" {
-			return nil
-		}
-		return err
-	}
-	if err := t.destroy(ctx, cloud, poolStage, nil); err != nil {
 		return err
 	}
 	if err := t.removeSetup(ctx, cloud); err != nil {
@@ -593,10 +695,9 @@ func (t *teardown) workers(ctx context.Context, cloud string) error {
 	return t.destroy(ctx, cloud, clusterStage, nil)
 }
 
-// hosting offboards the platform's organizations, destroys the hosting
-// deployment and reads the hosting cloud back, unless that cloud already
-// failed. A failed offboarding still destroys the hosting deployment, and
-// fails the cleanup.
+// hosting offboards the platform's organizations and destroys the hosting
+// deployment. A failed offboarding still destroys the hosting deployment,
+// and fails the cleanup.
 func (t *teardown) hosting(ctx context.Context) (*journal.Cleanup, error) {
 	cloud := t.d.HostingEnvironment
 	pc := &journal.Cleanup{Owner: t.owner}
@@ -605,15 +706,25 @@ func (t *teardown) hosting(ctx context.Context) (*journal.Cleanup, error) {
 	if err == nil {
 		err = t.destroy(ctx, cloud, st, nil)
 	}
-	if err == nil && !t.failed(cloud) {
-		err = t.readCloudBack(ctx, cloud)
-	}
 	t.fail(cloud, err)
 	pc.Passed = offboarded == nil
 	if offboarded != nil {
 		pc.Error = t.e.Redactor.Scrub(offboarded.Error())
 	}
 	return pc, errors.Join(offboarded, err)
+}
+
+// readHostingCloudBack reads the hosting cloud back once both its hosting
+// deployment and its worker pool are torn down, since its owner search
+// lists what either left, unless that cloud already failed.
+func (t *teardown) readHostingCloudBack(ctx context.Context) error {
+	cloud := t.d.HostingEnvironment
+	if t.failed(cloud) {
+		return nil
+	}
+	err := t.readCloudBack(ctx, cloud)
+	t.fail(cloud, err)
+	return err
 }
 
 // offboard removes what onboarding created, as far as the journal's

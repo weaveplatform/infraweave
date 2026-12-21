@@ -36,7 +36,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Shorter than the two-hour period, so two runs never queue behind
-    # each other.
+    # each other, and longer than one owner's 55-minute default --bound,
+    # so the longest teardown is never killed with the job.
     timeout-minutes: 110
     environment: cloud-cleanup
     permissions:

@@ -204,7 +204,7 @@ provisioning, and
 | `poolCapacity` | 4 |
 | `provisionSeconds` | 3600 |
 | `readinessSeconds` | 1200 |
-| `cleanupSeconds` | 1800 |
+| `cleanupSeconds` | 3000 |
 
 The one-time roots it depends on come from [bootstrap](bootstrap.md).
 Nothing is optional: every cloud is required.
@@ -291,7 +291,7 @@ once readback finds nothing left. Every taggable resource carries
 
 Billable: the hosting environment's cloud deployment and three clusters,
 one per cloud, for up to 300 minutes per run (`ttlMinutes`); the job
-allows 330, so cleanup finishes after the TTL. The required reviewers of
+allows 350, so cleanup finishes after the TTL. The required reviewers of
 the GitHub environment `managed-cloud-platform` approve each hosting
 environment's job. A full run reaches three deployments and nine worker
 clusters at once: on each cloud one deployment, three worker clusters,

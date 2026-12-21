@@ -193,16 +193,18 @@ func TestUnitReapTakesARunStartedOutsideAWorkflowPastItsTTL(t *testing.T) {
 }
 
 // The teardown resumes the run from the store and destroys its stages
-// through their state in reverse: the pool deployment, the cluster, then
-// the hosting deployment, leaving nothing to delete directly.
+// through their state in reverse: the pool deployment first, then the
+// cluster and the hosting deployment side by side, leaving nothing to
+// delete directly.
 func TestUnitReapDestroysThroughTheRunStateInReverseStageOrder(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	owner := f.provision(t, "", pastTTL)
 	r := f.reap(t)
 	o := reaped(t, f, r, owner)
-	if got, want := f.destroys(), []string{fake.RootPoolDeployment, fake.RootCluster, fake.RootHosting}; !slices.Equal(got, want) {
-		t.Errorf("destroyed %v, want %v", got, want)
+	if got := f.destroys(); len(got) != 3 || got[0] != fake.RootPoolDeployment ||
+		!slices.Equal(slices.Sorted(slices.Values(got[1:])), slices.Sorted(slices.Values([]string{fake.RootCluster, fake.RootHosting}))) {
+		t.Errorf("destroyed %v, want %s first, then %s and %s", got, fake.RootPoolDeployment, fake.RootCluster, fake.RootHosting)
 	}
 	want := []string{
 		runstate.StageKey(owner, "aws", "worker-cluster"),
@@ -379,6 +381,35 @@ func TestUnitReapNeverDeletesAnotherOwnersResource(t *testing.T) {
 	}
 	if left := f.left(t); !slices.Equal(left, []string{"aws cluster clusters/other", "azure cluster clusters/other"}) {
 		t.Errorf("the clouds hold %v", left)
+	}
+}
+
+// A teardown whose stages each take nearly their sized destroy bound, as
+// a slow cloud's do, still ends within the reaper's default bound, with
+// time left for its direct deletes and readback: the pool deployment's
+// 9 minutes and then the hosting deployment's 24 beside the cluster's 14.
+func TestUnitAReapOfASlowTeardownEndsWithinTheDefaultBound(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner := f.provision(t, "", pastTTL)
+	rt, ok := f.tools.Commands.(*router)
+	if !ok {
+		t.Fatalf("the fixture's commands are a %T", f.tools.Commands)
+	}
+	rt.slow = map[string]time.Duration{
+		fake.RootPoolDeployment: 9 * time.Minute, fake.RootCluster: 14 * time.Minute, fake.RootHosting: 24 * time.Minute,
+	}
+	var r reap.Report
+	synctest.Test(t, func(t *testing.T) { r = f.reap(t) })
+	reaped(t, f, r, owner)
+}
+
+// The reaper's default bound holds the longest teardown the sized
+// destroy bounds allow, and its direct deletes and readback after it.
+func TestUnitTheReapersDefaultBoundCoversTheLongestTeardown(t *testing.T) {
+	t.Parallel()
+	if longest := managedcloudplatform.LongestTeardown(); reap.DefaultBound < longest+10*time.Minute {
+		t.Errorf("the default bound %s leaves less than 10 minutes after the longest teardown, %s", reap.DefaultBound, longest)
 	}
 }
 

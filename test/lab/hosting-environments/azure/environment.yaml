@@ -57,7 +57,10 @@ managedCloudPlatform:
     poolCapacity: 4
     provisionSeconds: 3600
     readinessSeconds: 1200
-    cleanupSeconds: 1800
+    # At least managedcloudplatform.LongestTeardown, the teardown's longest
+    # chain with gcp's worker cluster destroy bound, 45 minutes, with 5 to
+    # spare; TestUnitEveryCloudCleanupBoundHoldsTheLongestTeardown checks it.
+    cleanupSeconds: 3000
   capabilityProfiles:
     - cross-cloud-workers
     - deployed-server-journeys
