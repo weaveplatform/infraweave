@@ -630,9 +630,14 @@ the time the others need:
 
 `cleanupSeconds`, 3000, covers the longest chain: about 3 minutes of owner
 checks and added stages, the pool deployments, gcp's 40-minute cluster
-bound and a minute of readbacks, with 5 minutes to spare. The platform
+bound and a minute of readbacks, with 5 minutes to spare.
+`managedcloudplatform.LongestTeardown` computes that chain from the
+destroy bounds, and `TestUnitEveryCloudCleanupBoundHoldsTheLongestTeardown`
+fails when a hosting environment's `cleanupSeconds` falls below it. The platform
 job's `timeout-minutes` is `ttlMinutes` plus that, 350, within the 360
-minutes a GitHub-hosted runner allows a job.
+minutes a GitHub-hosted runner allows a job. The reaper's default
+`--bound`, 55 minutes, is the longest teardown and 10 minutes for its
+direct deletes and readback, and its job's 110 minutes hold it.
 
 | Rule | Why | What a failure looks like |
 |---|---|---|

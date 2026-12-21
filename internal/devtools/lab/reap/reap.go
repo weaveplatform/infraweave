@@ -47,9 +47,17 @@ const (
 	DecisionSkippedInsideTTL = "skipped-inside-ttl"
 )
 
+// afterTeardown is what one owner's direct deletes and readback may take
+// once its teardown ends: little after a teardown that passed, and room
+// for a provider's deletes in DeletionOrder after one that did not.
+const afterTeardown = 10 * time.Minute
+
 // DefaultBound is the time one owner's teardown, deletes and readback may
-// take when --bound names none.
-const DefaultBound = 30 * time.Minute
+// take when --bound names none: the longest teardown the stages' sized
+// destroy bounds allow, then afterTeardown. A shorter bound cancels a
+// regional GKE cluster's destroy, which outlasts any other stage's, and
+// leaves the owner for the next reap with what it held.
+var DefaultBound = managedcloudplatform.LongestTeardown() + afterTeardown
 
 // defaultRunStateRegion matches infraweave-lab's DefaultRunStateRegion,
 // the state bucket's region.

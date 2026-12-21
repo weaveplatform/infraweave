@@ -342,6 +342,9 @@ type router struct {
 	terraform *fake.Terraform
 	// noHead makes git exit 128, as outside a checkout.
 	noHead bool
+	// slow is how long the destroy of each root kind runs before the fake
+	// Terraform answers it, unless its bound terminates it first.
+	slow map[string]time.Duration
 }
 
 func (r *router) Start(s command.Spec) (command.Process, error) {
@@ -357,7 +360,52 @@ func (r *router) Start(s command.Spec) (command.Process, error) {
 		}
 		return done(0), nil
 	}
-	return r.terraform.Start(s) //nolint:wrapcheck // the stand-in's answer
+	hold := time.Duration(0)
+	if len(s.Args) > 1 && s.Args[1] == "destroy" {
+		hold = r.slow[filepath.Base(strings.TrimPrefix(s.Args[0], "-chdir="))]
+	}
+	if hold == 0 {
+		return r.terraform.Start(s) //nolint:wrapcheck // the stand-in's answer
+	}
+	p := &heldProcess{done: make(chan struct{}), stop: make(chan struct{})}
+	go func() {
+		defer close(p.done)
+		select {
+		case <-time.After(hold):
+		case <-p.stop:
+			p.err = &command.ExitError{Code: -1}
+			return
+		}
+		answered, err := r.terraform.Start(s)
+		if err != nil {
+			p.err = err
+			return
+		}
+		p.err = answered.Wait()
+	}()
+	return p, nil
+}
+
+// heldProcess is a destroy that answers once its hold passes, or exits -1
+// when its bound or its context terminates it first, as Terraform
+// interrupted does.
+type heldProcess struct {
+	done, stop chan struct{}
+	err        error
+	once       sync.Once
+}
+
+func (p *heldProcess) Done() <-chan struct{} { return p.done }
+
+func (p *heldProcess) Wait() error {
+	<-p.done
+	return p.err
+}
+
+func (p *heldProcess) Terminate(time.Duration, time.Duration) error {
+	p.once.Do(func() { close(p.stop) })
+	<-p.done
+	return nil
 }
 
 // ghFake answers gh api repos/<repo>/actions/runs/<id> --jq .status with

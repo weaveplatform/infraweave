@@ -1346,7 +1346,7 @@ remaining resource.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--bound` | `reap.bound` | Time one owner's teardown, direct deletes and readback may take. | a positive Go duration, such as 30m. | 30m. | to give a slow cloud's deletes more time; past it, what remains is reported. |
+| `--bound` | `reap.bound` | Time one owner's teardown, direct deletes and readback may take. | a positive Go duration, such as 55m. | 55m: the longest teardown the stages' destroy bounds allow, 45 minutes, and 10 for the direct deletes and readback. | to give a slow cloud's deletes more time; past it, what remains is reported. |
 | `--cloud-identifiers` | `reap.cloud-identifiers` | Private identifiers file of each cloud reap reads and deletes in. | `<cloud>=<absolute path>`, repeated or comma separated, once for every cloud whose provider this build registers and for no other; each file a JSON object of the cloud's identifiers, readable by its owner alone. | none; a registered cloud without a file fails the command. | always, naming the files the reaper's workflow writes from its secrets. |
 | `--directory` | `reap.directory` | Directory reap writes reap.json, result.json and each resumed run's directory in. | a new or empty directory; one with anything in it is refused. | none; it is required. | always. |
 | `--dry-run` | `reap.dry-run` | Decide on every owner and report what reap would take, changing nothing. | true or false. | false. | to see what the next scheduled reap would take. |

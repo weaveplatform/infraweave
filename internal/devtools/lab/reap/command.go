@@ -81,7 +81,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		"Values: a path, or a name looked up on the PATH.\n"+
 		"When: when the terraform on your PATH is not the pinned release.")
 	f.Duration("bound", DefaultBound, "Time one owner's teardown, direct deletes and readback may take.\n"+
-		"Values: a positive Go duration, such as 30m.\n"+
+		"Values: a positive Go duration, such as 55m.\n"+
 		"When: to give a slow cloud's deletes more time; past it, what remains is reported.")
 	f.Bool("dry-run", false, "Decide on every owner and report what reap would take, changing nothing.\n"+
 		"Values: true or false.\n"+

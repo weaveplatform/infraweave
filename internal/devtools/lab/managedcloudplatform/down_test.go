@@ -893,6 +893,26 @@ func TestUnitEachStageDestroysWithinItsSizedBound(t *testing.T) {
 	}
 }
 
+// Each cloud hosting environment's cleanup bound holds the longest
+// teardown its stages' destroy bounds allow, so raising one of them past
+// the cleanup bound fails here before a live run finds it.
+func TestUnitEveryCloudCleanupBoundHoldsTheLongestTeardown(t *testing.T) {
+	c, err := capabilityprofile.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	longest := LongestTeardown()
+	for _, name := range capabilityprofile.WorkerPoolClouds {
+		env, err := c.Environment(name)
+		if err != nil || env.ManagedCloudPlatform == nil {
+			t.Fatalf("%s: %+v, %v", name, env, err)
+		}
+		if got := time.Duration(env.ManagedCloudPlatform.Bounds.CleanupSeconds) * time.Second; got < longest {
+			t.Errorf("%s's cleanup bound %s is shorter than the longest teardown, %s", name, got, longest)
+		}
+	}
+}
+
 // addRoots adds roles outside the four a run applies to the environment,
 // each on the fixture cluster root, in this apply order.
 func (r *teardownRun) addRoots(roles ...capabilityprofile.RootRole) {

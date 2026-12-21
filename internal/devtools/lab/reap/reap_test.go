@@ -384,6 +384,35 @@ func TestUnitReapNeverDeletesAnotherOwnersResource(t *testing.T) {
 	}
 }
 
+// A teardown whose stages each take nearly their sized destroy bound, as
+// a slow cloud's do, still ends within the reaper's default bound, with
+// time left for its direct deletes and readback: the pool deployment's
+// 9 minutes and then the hosting deployment's 24 beside the cluster's 14.
+func TestUnitAReapOfASlowTeardownEndsWithinTheDefaultBound(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner := f.provision(t, "", pastTTL)
+	rt, ok := f.tools.Commands.(*router)
+	if !ok {
+		t.Fatalf("the fixture's commands are a %T", f.tools.Commands)
+	}
+	rt.slow = map[string]time.Duration{
+		fake.RootPoolDeployment: 9 * time.Minute, fake.RootCluster: 14 * time.Minute, fake.RootHosting: 24 * time.Minute,
+	}
+	var r reap.Report
+	synctest.Test(t, func(t *testing.T) { r = f.reap(t) })
+	reaped(t, f, r, owner)
+}
+
+// The reaper's default bound holds the longest teardown the sized
+// destroy bounds allow, and its direct deletes and readback after it.
+func TestUnitTheReapersDefaultBoundCoversTheLongestTeardown(t *testing.T) {
+	t.Parallel()
+	if longest := managedcloudplatform.LongestTeardown(); reap.DefaultBound < longest+10*time.Minute {
+		t.Errorf("the default bound %s leaves less than 10 minutes after the longest teardown, %s", reap.DefaultBound, longest)
+	}
+}
+
 // A resource that outlasts the bound fails the reap: it is reported as
 // remaining after a readback every ReadbackInterval for the whole bound.
 func TestUnitReapFailsWhenAResourceRemains(t *testing.T) {
