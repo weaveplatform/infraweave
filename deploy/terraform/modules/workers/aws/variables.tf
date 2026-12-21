@@ -156,7 +156,7 @@ variable "management_credentials_ref" {
 }
 
 variable "pools" {
-  description = "The WorkerPools the release owns. capacity is logical run slots. Existing and Public pools name their pool_id; Managed pools learn it from status. credentials_ref is the Secret holding privateKey (and token, for Existing and Public). settings is the rest of the WorkerPool spec: name, description, labels, environment, mounts and the like."
+  description = "The WorkerPools the release owns. capacity is logical run slots. Existing and Public pools name their pool_id; Managed pools take none and learn it from status. credentials_ref is the Secret holding privateKey (and token, for Existing and Public). settings is the rest of the WorkerPool spec: name (a Managed pool's defaults to resource_name), description, labels, environment, mounts and the like."
   type = list(object({
     resource_name   = string
     mode            = string
