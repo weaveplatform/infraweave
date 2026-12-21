@@ -156,21 +156,48 @@ func (s Server) StackPolicyAttachment(ctx context.Context, req api.StackPolicyAt
 	if err != nil {
 		return nil, policyError(err)
 	}
-	projection, err := s.svc.ProjectionEvidence(ctx, p, []kernel.ULID{row.ID}, &a.Stack, false)
+	v, err := s.targetAttachmentView(ctx, p, a, row, a.Stack)
+	if err != nil {
+		return nil, err
+	}
+	return api.StackPolicyAttachment200JSONResponse{Body: v}, nil
+}
+
+// ModulePolicyAttachment reads only an attachment of the named target
+// module.
+func (s Server) ModulePolicyAttachment(ctx context.Context, req api.ModulePolicyAttachmentRequestObject) (api.ModulePolicyAttachmentResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a, row, err := s.svc.ModuleAttachment(ctx, p, req.ModuleId, req.Params.Id)
 	if err != nil {
 		return nil, policyError(err)
 	}
-	return api.StackPolicyAttachment200JSONResponse{
-		Body: api.StackPolicyAttachment{
-			Id:                a.ID.String(),
-			PolicyId:          row.ID.String(),
-			PolicyName:        row.Name,
-			PolicyBody:        row.Body,
-			PolicyLabels:      row.Labels,
-			PolicyType:        api.PolicyType(row.Type),
-			IsAutoattached:    a.Autoattached,
-			EvaluationRecords: evaluationRecordViews(projection.Records[row.ID]),
-		},
+	v, err := s.targetAttachmentView(ctx, p, a, row, a.Module)
+	if err != nil {
+		return nil, err
+	}
+	return api.ModulePolicyAttachment200JSONResponse{Body: v}, nil
+}
+
+// targetAttachmentView is a, row's attachment to the stack or the module
+// target, as the target's view answers it, with row's evaluations of the
+// target.
+func (s Server) targetAttachmentView(ctx context.Context, p kernel.Principal, a core.Attachment, row core.Policy, target kernel.ULID) (api.StackPolicyAttachment, error) {
+	projection, err := s.svc.ProjectionEvidence(ctx, p, []kernel.ULID{row.ID}, &target, false)
+	if err != nil {
+		return api.StackPolicyAttachment{}, policyError(err)
+	}
+	return api.StackPolicyAttachment{
+		Id:                a.ID.String(),
+		PolicyId:          row.ID.String(),
+		PolicyName:        row.Name,
+		PolicyBody:        row.Body,
+		PolicyLabels:      row.Labels,
+		PolicyType:        api.PolicyType(row.Type),
+		IsAutoattached:    a.Autoattached,
+		EvaluationRecords: evaluationRecordViews(projection.Records[row.ID]),
 	}, nil
 }
 
@@ -183,7 +210,7 @@ func (s Server) attachmentView(ctx context.Context, p kernel.Principal, a core.A
 }
 
 func attachmentView(a core.Attachment, st stacksapi.Stack, names map[kernel.ULID]string) api.PolicyStackAttachment {
-	return api.PolicyStackAttachment{Id: a.ID.String(), StackId: st.Slug, StackName: st.Name, StackSpaceDetails: api.SpaceRef{Id: names[st.Space]}, IsAutoattached: a.Autoattached}
+	return api.PolicyStackAttachment{Id: a.ID.String(), StackId: st.Slug, StackName: st.Name, StackSpaceDetails: api.SpaceRef{Id: names[st.Space]}, IsAutoattached: a.Autoattached, IsModule: !a.Module.IsZero()}
 }
 
 func (s Server) views(ctx context.Context, p kernel.Principal, rows ...core.Policy) ([]api.Policy, error) {

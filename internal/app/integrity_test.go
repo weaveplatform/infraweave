@@ -190,6 +190,33 @@ func TestAccOrphans(t *testing.T) {
 		t.Errorf("after a module's context is deleted outside a purge:\n%s\nwant:\n%s",
 			strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+
+	// A module's policy attachment holds the policy the same way.
+	guard := kernel.NewULID()
+	if _, err := q.Exec(ctx, `INSERT INTO policies (account_id, id, space_id, name, body, type,
+		engine_type, created_at, updated_at)
+		VALUES ($1, $2, $3, 'Guard', 'package infraweave', 'PLAN', 'REGO', now(), now())`,
+		acct, guard, top); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec(ctx, `INSERT INTO module_policy_attachments
+		(account_id, id, module_id, policy_id, auto)
+		SELECT $1, $2, id, $3, false FROM modules WHERE account_id = $1`,
+		acct, kernel.NewULID(), guard); err != nil {
+		t.Fatal(err)
+	}
+	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("with a module's policy there:\n%s\nwant:\n%s",
+			strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if _, err := q.Exec(ctx, `DELETE FROM policies WHERE id = $1`, guard); err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, "policy module_policy_attachments(account_id, policy_id) 1")
+	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("after a module's policy is deleted outside a purge:\n%s\nwant:\n%s",
+			strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
 	db.Close()
 	if err := orphansTask(q, discard()).Handler(ctx, queue.Job{}); err == nil {
 		t.Error("a closed database counted")

@@ -22,6 +22,9 @@ Feature: Module attachments
     And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{team}" through A
     And token "h" sends "POST /api/v1/contexts" with '{"name":"Shared","space":"{team}","configAttachments":[{"id":"REGION","type":"ENVIRONMENT_VARIABLE","value":"eu-west-1","writeOnly":false},{"id":"TOKEN","type":"ENVIRONMENT_VARIABLE","value":"from-context","writeOnly":false}]}' through B
     And it answers 201
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Plan guard","type":"PLAN","space":"{team}","body":"package infraweave\n"}' through A
+    And it answers 201
+    And the answer's id names "plan"
 
   @op:contextAttach @op:contextDetach @op:contextAttachedStack @case:success
   Scenario: An account admin attaches a context to a module and detaches it
@@ -184,3 +187,86 @@ Feature: Module attachments
     When token "h" sends "DELETE /api/v1/contexts/shared?force=true" through A
     Then it answers 200
     And the module "terraform-aws-vpc" read through B with token "h" eventually attaches the contexts ""
+
+  @op:policyAttach @op:policyDetach @op:modulePolicyAttachment @op:policyAttachedStack @case:success
+  Scenario: An account admin attaches a policy to a module and detaches it
+    When token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{plan}" through A
+    Then it answers 200
+    And the answer's isModule is 'true'
+    And the answer's stackId is '"terraform-aws-vpc"'
+    And the answer's isAutoattached is 'false'
+    And the answer's id names "att"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/policy-attachment?id={att}" through B
+    Then it answers 200
+    And the answer's id is '"{att}"'
+    And the answer's policyId is '"{plan}"'
+    And the answer's policyName is '"Plan guard"'
+    And the answer's policyType is '"PLAN"'
+    When token "h" sends "GET /api/v1/policies/{plan}/attached-stack?id={att}" through A
+    Then it answers 200
+    And the answer's isModule is 'true'
+    And the answer's stackId is '"terraform-aws-vpc"'
+    When token "h" sends "DELETE /api/v1/policy-attachments/{att}" through B
+    Then it answers 200
+    And the answer's isModule is 'true'
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/policy-attachment?id={att}" through A
+    Then it answers a 404 problem "not-found"
+
+  @op:policyAttach @op:modulePolicyAttachment @case:denial
+  Scenario: A space reader cannot attach a policy to a module
+    Given token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{plan}" through A
+    And it answers 200
+    And the answer's id names "att"
+    And the noRole key is space-reader on the space "legacy"
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc/policy-attachment?id={att}" through B
+    Then it answers a 404 problem "not-found"
+    Given the noRole key is space-reader on the space "{team}"
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc/policy-attachment?id={att}" through A
+    Then it answers 200
+    When token "m" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{plan}" through B
+    Then it answers a 403 problem "forbidden"
+
+  @op:policyAttach @op:modulePolicyAttachment @op:policyDelete @case:failure
+  Scenario: A module takes only the policy types that apply to it
+    Given token "h" sends "POST /api/v1/policies" with '{"name":"Approval","type":"APPROVAL","space":"{team}","body":"package infraweave\n"}' through A
+    And the answer's id names "approval"
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Initialization","type":"INITIALIZATION","space":"{team}","body":"package infraweave\n"}' through B
+    And the answer's id names "initialization"
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Trigger","type":"TRIGGER","space":"{team}","body":"package infraweave\n"}' through A
+    And the answer's id names "trigger"
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Push","type":"GIT_PUSH","space":"{team}","body":"package infraweave\n"}' through B
+    And the answer's id names "push"
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Task","type":"TASK","space":"{team}","body":"package infraweave\n"}' through A
+    And the answer's id names "task"
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Notification","type":"NOTIFICATION","space":"{team}","body":"package infraweave\n"}' through B
+    And the answer's id names "notification"
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Far plan","type":"PLAN","space":"legacy","body":"package infraweave\n"}' through A
+    And the answer's id names "far"
+    When token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{approval}" through A
+    Then it answers 200
+    And the answer's isModule is 'true'
+    When token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{initialization}" through B
+    Then it answers 200
+    And the answer's isModule is 'true'
+    When token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{trigger}" through A
+    Then it answers 200
+    And the answer's isModule is 'true'
+    When token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{push}" through B
+    Then it answers 200
+    And the answer's isModule is 'true'
+    When token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{task}" through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "task run policies cannot be attached to a module"
+    And the problem refuses the field "/policyId" as "rule"
+    When token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{notification}" through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/policyId" as "rule"
+    When token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{far}" through A
+    Then it answers a 422 problem "validation-failed"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/policy-attachment?id=absent" through B
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "DELETE /api/v1/policies/{push}" through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "attachments"
+    When token "h" sends "DELETE /api/v1/policies/{push}?force=true" through B
+    Then it answers 200

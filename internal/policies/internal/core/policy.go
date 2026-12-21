@@ -98,7 +98,10 @@ type Events interface {
 }
 
 // Service compiles policy bodies before their transactional writes.
-type Service struct{ deps Deps }
+type Service struct {
+	deps    Deps
+	modules policyapi.ModuleAttachments // nil until BindModules
+}
 
 // New constructs the service without starting background work.
 func New(d Deps) *Service {
@@ -373,8 +376,17 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, id string, exp
 		if err != nil {
 			return fmt.Errorf("policies: count attachments: %w", err)
 		}
-		if count > 0 && !force {
+		byHand, err := s.moduleHandAttachments(ctx, p.AccountID, parsed)
+		if err != nil {
+			return err
+		}
+		if count+byHand > 0 && !force {
 			return &kernel.Invalid{Detail: "The policy still has attachments; detach them first, or delete with force."}
+		}
+		if s.modules != nil {
+			if err := s.modules.PolicyDeleted(ctx, p.AccountID, parsed); err != nil {
+				return fmt.Errorf("policies: detach deleted policy from modules: %w", err)
+			}
 		}
 		if s.deps.Sampling != nil {
 			if err := s.deps.Sampling.PolicyDeleted(ctx, p.AccountID, parsed); err != nil {

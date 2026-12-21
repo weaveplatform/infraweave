@@ -10,6 +10,7 @@ import (
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 )
 
 // ErrNotFound reports a module the account lacks.
@@ -135,6 +136,22 @@ type Store interface {
 	ContextAttachments(ctx context.Context, acct kernel.AccountID, context kernel.ULID) ([]configapi.ModuleContextAttachment, error)
 	// ModuleContexts lists the context attachments of acct's module.
 	ModuleContexts(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]configapi.ModuleContextAttachment, error)
+
+	// AttachPolicy writes a, or makes the attachment its policy already
+	// has to its module one by hand; an automatic a leaves it as it is.
+	AttachPolicy(ctx context.Context, a policyapi.ModulePolicyAttachment) error
+	// DetachPolicy deletes acct's module policy attachment id and answers
+	// it as it was; false when acct has none.
+	DetachPolicy(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (policyapi.ModulePolicyAttachment, bool, error)
+	// PolicyAttachment reads acct's module policy attachment id; false
+	// when acct has none.
+	PolicyAttachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (policyapi.ModulePolicyAttachment, bool, error)
+	// PolicyAttachments lists the module attachments of acct's policy.
+	PolicyAttachments(ctx context.Context, acct kernel.AccountID, policy kernel.ULID) ([]policyapi.ModulePolicyAttachment, error)
+	// ModulePolicies lists the policy attachments of acct's module.
+	ModulePolicies(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]policyapi.ModulePolicyAttachment, error)
+	// PolicyDeleted deletes every module attachment of acct's policy.
+	PolicyDeleted(ctx context.Context, acct kernel.AccountID, policy kernel.ULID) error
 
 	// SetElement writes e as acct's module's element, sealing its value;
 	// a nil Value keeps the value the element has.

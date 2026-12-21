@@ -77,6 +77,26 @@ CREATE TABLE module_context_attachments (
 -- A context's delete, its guards and the orphan count read its modules.
 CREATE INDEX module_context_attachments_context ON module_context_attachments (account_id, context_id);
 
+-- A policy's attachment to a module, which the policies domain decides
+-- and hands to the registry. policy_id has no foreign key because
+-- policies belong to the policies domain, which locks the policy's row
+-- while it writes one, and removes them through the registry before the
+-- policy is deleted. auto marks one an autoattach label made.
+CREATE TABLE module_policy_attachments (
+    account_id uuid        NOT NULL,
+    id         uuid        NOT NULL,
+    module_id  uuid        NOT NULL,
+    policy_id  uuid        NOT NULL,
+    auto       boolean     NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, id),
+    UNIQUE (account_id, module_id, policy_id),
+    FOREIGN KEY (account_id, module_id) REFERENCES modules (account_id, id) ON DELETE CASCADE
+);
+
+-- A policy's delete, its guards and the orphan count read its modules.
+CREATE INDEX module_policy_attachments_policy ON module_policy_attachments (account_id, policy_id);
+
 -- A module's own config element: an environment variable, or a file
 -- mounted in the workspace when file_mount is set, named by name, the
 -- variable's name or the file's path. value_sealed is its value, sealed

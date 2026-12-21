@@ -14,8 +14,8 @@ import (
 )
 
 // Held are the registry columns that hold other domains' rows: a
-// module's account, space and worker pool, and the context each of its
-// context attachments names.
+// module's account, space and worker pool, and the context or the policy
+// each of its attachments names.
 func Held() []integrity.Held {
 	return []integrity.Held{
 		{Entity: "account", Table: "modules", Columns: []string{"account_id"}},
@@ -24,6 +24,10 @@ func Held() []integrity.Held {
 		{
 			Entity: "context", Table: "module_context_attachments",
 			Columns: []string{"account_id", "context_id"},
+		},
+		{
+			Entity: "policy", Table: "module_policy_attachments",
+			Columns: []string{"account_id", "policy_id"},
 		},
 	}
 }

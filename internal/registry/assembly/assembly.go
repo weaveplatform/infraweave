@@ -10,6 +10,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
+	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
@@ -121,6 +122,12 @@ func (d *Domain) ModuleIDs() stacksapi.ModuleIDs { return d.svc }
 // to a module, the back edge internal/app binds in that domain.
 func (d *Domain) ContextAttachments() configapi.ModuleAttachments {
 	return d.svc.ContextAttachments()
+}
+
+// PolicyAttachments keeps the policies the policies domain attaches to a
+// module, the back edge internal/app binds in that domain.
+func (d *Domain) PolicyAttachments() policyapi.ModuleAttachments {
+	return d.svc.PolicyAttachments()
 }
 
 // PoolGuard is the domain's say in the workers domain's pool deletes and

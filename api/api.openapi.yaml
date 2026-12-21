@@ -21317,7 +21317,7 @@ paths:
       x-infraweave-divergence:
         - rate-limit
       x-infraweave-feature: policies
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-subject: path:stackId:attachment_target
       x-rest-style: attach
   /stacks/{stackId}/policy-attachment:
     get:
