@@ -225,7 +225,11 @@ func (m ModuleIntegrations) Effective(ctx context.Context, p kernel.Principal, m
 	if err != nil {
 		return cloudapi.ModuleEffective{}, err //nolint:wrapcheck // the registry names the read
 	}
-	aws, azure, err := s.moduleAttachments(ctx, acct, t)
+	nodes, err := s.spaces.Tree(ctx, acct)
+	if err != nil {
+		return cloudapi.ModuleEffective{}, err //nolint:wrapcheck // the access domain names the read
+	}
+	aws, azure, err := s.moduleAttachments(ctx, acct, t, index(nodes))
 	if err != nil {
 		return cloudapi.ModuleEffective{}, err
 	}
@@ -247,13 +251,8 @@ func (m ModuleIntegrations) Effective(ctx context.Context, p kernel.Principal, m
 }
 
 // moduleAttachments are the AWS and the Azure attachments, stored and
-// computed, that serve acct's module t.
-func (s *Service) moduleAttachments(ctx context.Context, acct kernel.AccountID, t cloudapi.ModuleTarget) ([]Attachment, []Attachment, error) {
-	nodes, err := s.spaces.Tree(ctx, acct)
-	if err != nil {
-		return nil, nil, err //nolint:wrapcheck // the access domain names the read
-	}
-	tree := index(nodes)
+// computed, that serve acct's module t in the account's tree.
+func (s *Service) moduleAttachments(ctx context.Context, acct kernel.AccountID, t cloudapi.ModuleTarget, tree Tree) ([]Attachment, []Attachment, error) {
 	aws, err := s.moduleEffective(ctx, s.aws(), acct, t, tree)
 	if err != nil {
 		return nil, nil, err

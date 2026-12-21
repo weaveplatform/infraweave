@@ -24,6 +24,7 @@ func (s *Service) CloudAttachments() CloudAttachments { return CloudAttachments{
 func cloudTarget(m port.Module) cloudapi.ModuleTarget {
 	return cloudapi.ModuleTarget{
 		ID: m.ID, Slug: m.Slug, Name: m.Name, Space: m.Space, Labels: slices.Clone(m.Labels),
+		WorkerPool: m.WorkerPool,
 	}
 }
 

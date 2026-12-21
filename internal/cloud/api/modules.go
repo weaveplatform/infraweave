@@ -16,14 +16,16 @@ var ErrNoModule = errors.New("cloud: no such module")
 var ErrModuleAttached = errors.New("cloud: the integration is attached to the module already")
 
 // ModuleTarget is a module as an attachment reads it: its ID, its slug,
-// which names it in the API, its name, the space it lives in and its
-// labels, sorted.
+// which names it in the API, its name, the space it lives in, its labels,
+// sorted, and the private worker pool its runs take, nil for the public
+// one, whose identity a worker identity Azure integration trusts.
 type ModuleTarget struct {
-	ID     kernel.ULID
-	Slug   string
-	Name   string
-	Space  kernel.ULID
-	Labels []string
+	ID         kernel.ULID
+	Slug       string
+	Name       string
+	Space      kernel.ULID
+	Labels     []string
+	WorkerPool *kernel.ULID
 }
 
 // ModuleAwsAttachment is an AWS integration serving a module's read

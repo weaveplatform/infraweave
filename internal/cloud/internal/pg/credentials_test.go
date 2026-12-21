@@ -178,3 +178,128 @@ func TestAccForPhaseRefused(t *testing.T) {
 		t.Fatalf("stacks: err = %v", err)
 	}
 }
+
+// TestAccForPhaseModule checks that a module's run receives the
+// credentials of the module's integrations as a stack's run receives a
+// stack's: its AWS role assumed with the module's external ID of the
+// side, the session named for the module and the session tagged with the
+// module's slug in the stack's place; the side no attachment serves
+// receiving nothing; a worker identity Azure integration answering the
+// exchange its worker makes with the identity of the module's pool; and
+// a federated credential one the variables that point the run's tool at
+// its OIDC token. A request names a stack or a module, never both or
+// neither.
+func TestAccForPhaseModule(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	run := kernel.NewULID()
+	const oid = "aaaaaaaa-0000-0000-0000-000000000003"
+	pool := f.pools.declare("blue", managed(oid))
+	reg, m := f.bindModule(t, "terraform-aws-vpc", "team")
+	m.WorkerPool = &pool
+	reg.all[m.Slug] = m
+	module := func(id kernel.ULID, scope cloudapi.Scope) (cloudapi.Phase, error) {
+		return f.svc.ForPhase(ctx, cloudapi.PhaseRequest{Account: f.acct, Module: &id, Run: run, Scope: scope})
+	}
+
+	deploy := f.create(t, "deploy", "team", core.Input{TagSession: true})
+	// The external ID is <account slug>@<integration ULID>@<module
+	// slug>@<read or write>, and the session name <run ULID>@<module
+	// slug>@<account slug>.
+	//
+	// ref: decision 0006 "AWS external ID and session name"
+	external := "acme@" + deploy.ID.String() + "@terraform-aws-vpc@write"
+	f.roles.trusted[deploy.RoleARN] = []string{external}
+	f.attach(t, deploy, "terraform-aws-vpc", false, true)
+	p, err := module(m.ID, cloudapi.ScopeWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := variableNames(p.Environment); !slices.Equal(names, cloudapi.AWSVariables()) || p.WorkerAssumptions != nil {
+		t.Fatalf("write = %v, %+v", names, p.WorkerAssumptions)
+	}
+	got := f.roles.assumed[len(f.roles.assumed)-1]
+	if got.RoleARN != deploy.RoleARN || got.ExternalID != external ||
+		got.SessionName != run.String()+"@terraform-aws-vpc@acme" || !maps.Equal(got.Tags, map[string]string{
+		core.TagRun: run.String(), core.TagStack: "terraform-aws-vpc", core.TagSpace: "team",
+	}) {
+		t.Fatalf("assumed %+v", got)
+	}
+	if p, err := module(m.ID, cloudapi.ScopeRead); err != nil || p.Environment != nil || p.WorkerAssumptions != nil {
+		t.Fatalf("read with a write attachment alone = %+v, %v", p, err)
+	}
+
+	worker := f.createAzure(t, "prod", "team", core.AzureInput{Credential: core.CredentialWorkerIdentity})
+	f.attachAzure(t, worker, "terraform-aws-vpc", false, true, nil)
+	if got := f.subjects(worker.ObjectID); !slices.Equal(got, []string{oid}) {
+		t.Fatalf("the application trusts %v, want the identity of the module's pool", got)
+	}
+	p, err = module(m.ID, cloudapi.ScopeWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := cloudapi.AzureExchange{
+		Integration: worker.ID, IntegrationName: "prod", TenantID: customer, ClientID: worker.ApplicationID,
+		Provider: cloudapi.IdentityAzureManaged,
+	}
+	if p.AzureExchange == nil || *p.AzureExchange != want {
+		t.Fatalf("exchange %+v", p.AzureExchange)
+	}
+	if names := variableNames(p.Environment); !slices.Contains(names, cloudapi.ARMUseOIDC) ||
+		!slices.Contains(names, cloudapi.ARMClientID) || !slices.Contains(names, cloudapi.AWSAccessKeyID) {
+		t.Fatalf("write = %v", names)
+	}
+
+	// A module on the public pool has no identity for its worker to
+	// exchange.
+	public := cloudapi.ModuleTarget{ID: kernel.NewULID(), Slug: "terraform-aws-dns", Name: "dns", Space: f.sp["team"]}
+	reg.all[public.Slug] = public
+	f.attachAzure(t, worker, public.Slug, false, true, nil)
+	_, err = module(public.ID, cloudapi.ScopeWrite)
+	if inv, ok := errors.AsType[*kernel.Invalid](err); !ok || !strings.Contains(inv.Detail, "module terraform-aws-dns") ||
+		!strings.Contains(inv.Detail, "Azure integration prod") {
+		t.Fatalf("public pool: %v", err)
+	}
+
+	federated := f.createAzure(t, "fed", "team", core.AzureInput{Credential: core.CredentialFederated})
+	other := cloudapi.ModuleTarget{ID: kernel.NewULID(), Slug: "terraform-aws-iam", Name: "iam", Space: f.sp["team"]}
+	reg.all[other.Slug] = other
+	f.attachAzure(t, federated, other.Slug, false, true, ptr(sub1))
+	p, err = module(other.ID, cloudapi.ScopeWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{}
+	for _, v := range p.Environment {
+		env[v.Name] = v.Value
+	}
+	if p.AzureExchange != nil || !maps.Equal(env, map[string]string{
+		cloudapi.ARMClientID: federated.ApplicationID, cloudapi.ARMTenantID: customer,
+		cloudapi.ARMSubscriptionID: sub1, cloudapi.ARMUseOIDC: "true",
+		cloudapi.ARMOIDCTokenFilePath: cloudapi.OIDCTokenPath,
+	}) {
+		t.Fatalf("federated = %v, exchange %+v", env, p.AzureExchange)
+	}
+
+	if _, err := f.svc.ForPhase(ctx, cloudapi.PhaseRequest{
+		Account: f.acct, Stack: f.web.ID, Module: &m.ID, Run: run, Scope: cloudapi.ScopeWrite,
+	}); err == nil {
+		t.Error("a request naming a stack and a module succeeded")
+	}
+	if _, err := f.svc.ForPhase(ctx, cloudapi.PhaseRequest{Account: f.acct, Run: run, Scope: cloudapi.ScopeWrite}); err == nil {
+		t.Error("a request naming neither a stack nor a module succeeded")
+	}
+	if _, err := module(kernel.NewULID(), cloudapi.ScopeWrite); !errors.Is(err, cloudapi.ErrNoModule) {
+		t.Errorf("an absent module: %v", err)
+	}
+}
+
+// variableNames are the names of vars, sorted.
+func variableNames(vars []cloudapi.Variable) []string {
+	out := make([]string, len(vars))
+	for n, v := range vars {
+		out[n] = v.Name
+	}
+	slices.Sort(out)
+	return out
+}
