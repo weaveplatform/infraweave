@@ -33,9 +33,9 @@ func Stream() migrate.Stream {
 	return migrate.Stream{Name: StreamName, Files: sub}
 }
 
-// SealedColumns are the registry stream's sealed columns: none, since a
-// module holds no secret of its own.
-func SealedColumns() []crypt.Column { return nil }
+// SealedColumns are the registry stream's sealed columns: a module's own
+// config element values.
+func SealedColumns() []crypt.Column { return []crypt.Column{elementValue} }
 
 // Sealer seals and opens a column's values; crypt.Keyring is one.
 type Sealer interface {

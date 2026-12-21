@@ -59,4 +59,19 @@ type ModuleAttachments interface {
 	// ContextAttachments lists the module attachments of acct's context,
 	// by module.
 	ContextAttachments(ctx context.Context, acct kernel.AccountID, context kernel.ULID) ([]ModuleContextAttachment, error)
+	// ModuleContexts lists the context attachments of acct's module.
+	ModuleContexts(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]ModuleContextAttachment, error)
+
+	// SetElement writes e as acct's module's element e.Name, sealing its
+	// value; a nil Value keeps the value of the element it replaces.
+	SetElement(ctx context.Context, acct kernel.AccountID, module kernel.ULID, e Element) error
+	// DeleteElement deletes acct's module's element name; false when it
+	// has none.
+	DeleteElement(ctx context.Context, acct kernel.AccountID, module kernel.ULID, name string) (bool, error)
+	// Element reads acct's module's element name with its value opened,
+	// write-only or not; false when it has none.
+	Element(ctx context.Context, acct kernel.AccountID, module kernel.ULID, name string) (Element, bool, error)
+	// Elements reads acct's module's elements with their values opened,
+	// by name.
+	Elements(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]Element, error)
 }

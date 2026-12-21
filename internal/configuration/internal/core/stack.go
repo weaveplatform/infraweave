@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -55,17 +56,17 @@ func (s *Service) SetStackElement(ctx context.Context, p kernel.Principal, slug 
 // stackElementName refuses a new name held by any attached context,
 // without disclosing a context the caller may not read.
 func (s *Service) stackElementName(ctx context.Context, acct kernel.AccountID, owner Owner, name, pointer string) error {
-	if _, err := s.store.Element(ctx, acct, owner, name); err == nil {
+	if _, err := s.element(ctx, acct, owner, name); err == nil {
 		return nil
 	} else if !errors.Is(err, ErrNotFound) {
 		return err //nolint:wrapcheck // the store names the read
 	}
-	attached, err := s.store.Attachments(ctx, acct, []kernel.ULID{owner.Stack}, true)
+	attached, err := s.attachedTo(ctx, acct, owner)
 	if err != nil {
-		return err //nolint:wrapcheck // the store names the read
+		return err
 	}
-	owners := make([]Owner, 0, len(attached[owner.Stack]))
-	for _, a := range attached[owner.Stack] {
+	owners := make([]Owner, 0, len(attached))
+	for _, a := range attached {
 		owners = append(owners, Owner{Context: a.Context})
 	}
 	if len(owners) == 0 {
@@ -101,11 +102,11 @@ func (s *Service) DeleteStackElement(ctx context.Context, p kernel.Principal, sl
 		if err != nil {
 			return err
 		}
-		if e, err = s.store.Element(ctx, p.AccountID, owner, name); err != nil {
+		if e, err = s.element(ctx, p.AccountID, owner, name); err != nil {
 			return err //nolint:wrapcheck // the store names the read
 		}
 		//nolint:wrapcheck // as above
-		return s.store.DeleteElements(ctx, p.AccountID, owner, []string{name})
+		return s.deleteElements(ctx, p.AccountID, owner, []string{name})
 	})
 	return e, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -136,12 +137,23 @@ func (s *Service) stack(ctx context.Context, acct kernel.AccountID, slug string)
 	return st, err //nolint:wrapcheck // the stacks domain names the read
 }
 
-// stackOwner is the owner of acct's stack slug's elements, with the stack
-// held and its elements locked for the caller's transaction: a stack's
-// row is the stacks domain's, so no row lock orders two writers of one
-// element as a context's row does.
+// stackOwner is the owner of acct's stack slug's elements, or of its
+// module slug's when no stack has it, with the stack held and its
+// elements locked for the caller's transaction: a stack's row is the
+// stacks domain's, and a module's the registry's, so no row lock orders
+// two writers of one element as a context's row does.
 func (s *Service) stackOwner(ctx context.Context, acct kernel.AccountID, slug string) (Owner, error) {
 	st, err := s.stack(ctx, acct, slug)
+	if _, missing := errors.AsType[*Missing](err); missing && s.modules != nil {
+		m, merr := s.modules.Target(ctx, acct, slug)
+		if errors.Is(merr, configapi.ErrNoModule) {
+			return Owner{}, err
+		} else if merr != nil {
+			return Owner{}, merr //nolint:wrapcheck // the registry names the read
+		}
+		owner := Owner{Module: m.ID}
+		return owner, s.lockElements(ctx, acct, owner)
+	}
 	if err != nil {
 		return Owner{}, err
 	}
@@ -151,7 +163,7 @@ func (s *Service) stackOwner(ctx context.Context, acct kernel.AccountID, slug st
 		return Owner{}, err //nolint:wrapcheck // the stacks domain names the lock
 	}
 	owner := Owner{Stack: st.ID}
-	if err := s.store.LockElements(ctx, acct, owner); err != nil {
+	if err := s.lockElements(ctx, acct, owner); err != nil {
 		return Owner{}, err //nolint:wrapcheck // the store names the lock
 	}
 	return owner, nil

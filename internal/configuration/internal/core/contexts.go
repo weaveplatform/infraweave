@@ -455,7 +455,7 @@ func (s *Service) set(ctx context.Context, acct kernel.AccountID, owner Owner, i
 	if err != nil {
 		return Element{}, false, err
 	}
-	e, err := s.store.Element(ctx, acct, owner, in.Name)
+	e, err := s.element(ctx, acct, owner, in.Name)
 	return e, old.ID.IsZero(), err //nolint:wrapcheck // the store names the read
 }
 
@@ -465,7 +465,7 @@ func (s *Service) set(ctx context.Context, acct kernel.AccountID, owner Owner, i
 // may do, and a write-only element stays write-only unless its value is
 // sent.
 func (s *Service) put(ctx context.Context, acct kernel.AccountID, owner Owner, in ElementInput) (Element, error) {
-	old, err := s.store.Element(ctx, acct, owner, in.Name)
+	old, err := s.element(ctx, acct, owner, in.Name)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		old = Element{}
@@ -509,7 +509,7 @@ func (s *Service) put(ctx context.Context, acct kernel.AccountID, owner Owner, i
 	if e.ID.IsZero() {
 		e.ID = kernel.NewULID()
 	}
-	if err := s.store.PutElement(ctx, e); err != nil {
+	if err := s.putElement(ctx, e); err != nil {
 		return Element{}, err //nolint:wrapcheck // the store names the write
 	}
 	return old, nil

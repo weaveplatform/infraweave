@@ -23,3 +23,16 @@ func (s Server) ModuleAttachableContexts(ctx context.Context, req api.ModuleAtta
 	}
 	return api.ModuleAttachableContexts200JSONResponse{Body: out}, nil
 }
+
+// ModuleConfigElement reads a module's config element by its ID.
+func (s Server) ModuleConfigElement(ctx context.Context, req api.ModuleConfigElementRequestObject) (api.ModuleConfigElementResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	e, err := s.svc.ModuleElement(ctx, p.AccountID, req.ModuleId, req.Params.Id)
+	if err != nil {
+		return nil, elementError(err, req.Params.Id, "module")
+	}
+	return api.ModuleConfigElement200JSONResponse{Body: elementView(e)}, nil
+}

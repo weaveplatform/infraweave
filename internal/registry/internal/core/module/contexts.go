@@ -65,3 +65,28 @@ func (c ContextAttachments) ContextAttachment(ctx context.Context, acct kernel.A
 func (c ContextAttachments) ContextAttachments(ctx context.Context, acct kernel.AccountID, context kernel.ULID) ([]configapi.ModuleContextAttachment, error) {
 	return c.s.store.ContextAttachments(ctx, acct, context) //nolint:wrapcheck // the store names the read
 }
+
+// ModuleContexts lists the context attachments of acct's module.
+func (c ContextAttachments) ModuleContexts(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]configapi.ModuleContextAttachment, error) {
+	return c.s.store.ModuleContexts(ctx, acct, module) //nolint:wrapcheck // the store names the read
+}
+
+// SetElement writes e as acct's module's element.
+func (c ContextAttachments) SetElement(ctx context.Context, acct kernel.AccountID, module kernel.ULID, e configapi.Element) error {
+	return c.s.store.SetElement(ctx, acct, module, e) //nolint:wrapcheck // the store names the write
+}
+
+// DeleteElement deletes acct's module's element name.
+func (c ContextAttachments) DeleteElement(ctx context.Context, acct kernel.AccountID, module kernel.ULID, name string) (bool, error) {
+	return c.s.store.DeleteElement(ctx, acct, module, name) //nolint:wrapcheck // the store names the write
+}
+
+// Element reads acct's module's element name.
+func (c ContextAttachments) Element(ctx context.Context, acct kernel.AccountID, module kernel.ULID, name string) (configapi.Element, bool, error) {
+	return c.s.store.Element(ctx, acct, module, name) //nolint:wrapcheck // the store names the read
+}
+
+// Elements reads acct's module's elements.
+func (c ContextAttachments) Elements(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]configapi.Element, error) {
+	return c.s.store.Elements(ctx, acct, module) //nolint:wrapcheck // the store names the read
+}

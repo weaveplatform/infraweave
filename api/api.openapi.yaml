@@ -20032,7 +20032,7 @@ paths:
       operationId: stackConfigAdd
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_ADD_CONFIG
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - description: ID of the stack on which the environment variable is defined
           in: path
@@ -20117,7 +20117,7 @@ paths:
       operationId: stackConfigDelete
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_DELETE_CONFIG
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - in: path
           name: stackId
@@ -20171,7 +20171,7 @@ paths:
       operationId: stackConfigSet
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_ADD_CONFIG
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - in: path
           name: stackId

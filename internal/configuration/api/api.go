@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
@@ -88,15 +89,19 @@ type Secret interface{ Reveal() []byte }
 // the value as saved, its templates unrendered, whether or not it is
 // write-only. A mounted file's saved value is Base64; the handover decodes
 // it for the worker, while Checksum remains the saved value's checksum.
+// Description and CreatedAt, when the value was last changed, are what a
+// module's own element is kept and answered with beside them.
 type Element struct {
-	Name      string
-	FileMount bool
-	WriteOnly bool
-	FileMode  *string
-	Checksum  string
-	Value     Secret
-	Source    string
-	Context   string
+	Name        string
+	FileMount   bool
+	WriteOnly   bool
+	FileMode    *string
+	Checksum    string
+	Value       Secret
+	Source      string
+	Context     string
+	Description string
+	CreatedAt   time.Time
 }
 
 // Resolved is a stack's environment: the elements that win, by name, and

@@ -123,3 +123,123 @@ func (s *Service) ModuleAttachable(ctx context.Context, p kernel.Principal, slug
 	res, err := s.store.Search(ctx, p.AccountID, in, scope)
 	return res, err //nolint:wrapcheck // the store names the read
 }
+
+// plain is a value the service hands the registry to seal.
+type plain []byte
+
+func (p plain) Reveal() []byte { return p }
+
+// element reads owner's element name; ErrNotFound when it has none. A
+// module's element is read through the registry, its ID the module's, so
+// a replaced element is told from a new one as a row's ID tells it.
+func (s *Service) element(ctx context.Context, acct kernel.AccountID, owner Owner, name string) (Element, error) {
+	if owner.Module.IsZero() {
+		return s.store.Element(ctx, acct, owner, name) //nolint:wrapcheck // the store names the read
+	}
+	e, ok, err := s.modules.Element(ctx, acct, owner.Module, name)
+	switch {
+	case err != nil:
+		return Element{}, err //nolint:wrapcheck // the registry names the read
+	case !ok:
+		return Element{}, fmt.Errorf("%w: config element %q", ErrNotFound, name)
+	}
+	return moduleElement(acct, owner, e), nil
+}
+
+// moduleElement is e, an element of owner's module, as the service reads
+// one: a write-only value is left nil, as the store leaves it.
+func moduleElement(acct kernel.AccountID, owner Owner, e configapi.Element) Element {
+	out := Element{
+		ID: owner.Module, Account: acct, Owner: owner, Name: e.Name, FileMount: e.FileMount,
+		Checksum: e.Checksum, WriteOnly: e.WriteOnly, Description: e.Description,
+		FileMode: e.FileMode, CreatedAt: e.CreatedAt,
+	}
+	if !e.WriteOnly && e.Value != nil {
+		v := string(e.Value.Reveal())
+		out.Value = &v
+	}
+	return out
+}
+
+// putElement writes e, sealing its value, or keeping the value of the
+// element it replaces when e.Value is nil.
+func (s *Service) putElement(ctx context.Context, e Element) error {
+	if e.Owner.Module.IsZero() {
+		return s.store.PutElement(ctx, e) //nolint:wrapcheck // the store names the write
+	}
+	out := configapi.Element{
+		Name: e.Name, FileMount: e.FileMount, WriteOnly: e.WriteOnly, FileMode: e.FileMode,
+		Checksum: e.Checksum, Description: e.Description, CreatedAt: e.CreatedAt,
+	}
+	if e.Value != nil {
+		out.Value = plain(*e.Value)
+	}
+	return s.modules.SetElement(ctx, e.Account, e.Owner.Module, out) //nolint:wrapcheck // the registry names the write
+}
+
+// deleteElements deletes owner's elements names.
+func (s *Service) deleteElements(ctx context.Context, acct kernel.AccountID, owner Owner, names []string) error {
+	if owner.Module.IsZero() {
+		return s.store.DeleteElements(ctx, acct, owner, names) //nolint:wrapcheck // the store names the write
+	}
+	for _, name := range names {
+		if _, err := s.modules.DeleteElement(ctx, acct, owner.Module, name); err != nil {
+			return err //nolint:wrapcheck // the registry names the write
+		}
+	}
+	return nil
+}
+
+// lockElements locks owner's elements until the transaction ends. ULIDs
+// are unique across entities, so a module's ID keys its lock apart from
+// every stack's.
+func (s *Service) lockElements(ctx context.Context, acct kernel.AccountID, owner Owner) error {
+	if !owner.Module.IsZero() {
+		owner = Owner{Stack: owner.Module}
+	}
+	return s.store.LockElements(ctx, acct, owner) //nolint:wrapcheck // the store names the lock
+}
+
+// attachedTo lists the contexts attached to owner, a stack or a module.
+func (s *Service) attachedTo(ctx context.Context, acct kernel.AccountID, owner Owner) ([]Attachment, error) {
+	if owner.Module.IsZero() {
+		attached, err := s.store.Attachments(ctx, acct, []kernel.ULID{owner.Stack}, true)
+		return attached[owner.Stack], err //nolint:wrapcheck // the store names the read
+	}
+	all, err := s.modules.ModuleContexts(ctx, acct, owner.Module)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the registry names the read
+	}
+	out := make([]Attachment, len(all))
+	for i, a := range all {
+		out[i] = moduleAttachment(a)
+	}
+	return out, nil
+}
+
+// ownElements reads owner's own elements, a context's or a module's.
+func (s *Service) ownElements(ctx context.Context, acct kernel.AccountID, owner Owner) ([]Element, error) {
+	if owner.Module.IsZero() {
+		own, err := s.store.Elements(ctx, acct, []Owner{owner})
+		return own[owner.Context], err //nolint:wrapcheck // the store names the read
+	}
+	all, err := s.modules.Elements(ctx, acct, owner.Module)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the registry names the read
+	}
+	out := make([]Element, len(all))
+	for i, e := range all {
+		out[i] = moduleElement(acct, owner, e)
+	}
+	return out, nil
+}
+
+// ModuleElement reads the element name of acct's module slug. The route
+// has decided SPACE_READ on the module's space.
+func (s *Service) ModuleElement(ctx context.Context, acct kernel.AccountID, slug, name string) (Element, error) {
+	m, err := s.moduleTarget(ctx, acct, slug)
+	if err != nil {
+		return Element{}, err
+	}
+	return s.element(ctx, acct, Owner{Module: m.ID}, name)
+}

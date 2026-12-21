@@ -33,11 +33,12 @@ type Context struct {
 	Version     int64
 }
 
-// Owner is what holds a config element: a context or a stack, the other
-// zero.
+// Owner is what holds a config element: a context, a stack or a module,
+// the others zero. A module's elements are the registry's rows.
 type Owner struct {
 	Context kernel.ULID
 	Stack   kernel.ULID
+	Module  kernel.ULID
 }
 
 // Element is a config element: an environment variable, or a file mounted

@@ -76,3 +76,24 @@ CREATE TABLE module_context_attachments (
 
 -- A context's delete, its guards and the orphan count read its modules.
 CREATE INDEX module_context_attachments_context ON module_context_attachments (account_id, context_id);
+
+-- A module's own config element: an environment variable, or a file
+-- mounted in the workspace when file_mount is set, named by name, the
+-- variable's name or the file's path. value_sealed is its value, sealed
+-- to its row, and checksum the SHA-256 of the value as saved, which a
+-- write-only element answers in its place.
+CREATE TABLE module_config_elements (
+    account_id   uuid        NOT NULL,
+    module_id    uuid        NOT NULL,
+    name         text        NOT NULL,
+    file_mount   boolean     NOT NULL,
+    value_sealed bytea       NOT NULL,
+    checksum     text        NOT NULL,
+    write_only   boolean     NOT NULL,
+    file_mode    text,
+    description  text        NOT NULL DEFAULT '',
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, module_id, name),
+    FOREIGN KEY (account_id, module_id) REFERENCES modules (account_id, id) ON DELETE CASCADE
+);

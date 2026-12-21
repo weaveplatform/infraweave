@@ -129,4 +129,19 @@ type Store interface {
 	ContextAttachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (configapi.ModuleContextAttachment, bool, error)
 	// ContextAttachments lists the module attachments of acct's context.
 	ContextAttachments(ctx context.Context, acct kernel.AccountID, context kernel.ULID) ([]configapi.ModuleContextAttachment, error)
+	// ModuleContexts lists the context attachments of acct's module.
+	ModuleContexts(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]configapi.ModuleContextAttachment, error)
+
+	// SetElement writes e as acct's module's element, sealing its value;
+	// a nil Value keeps the value the element has.
+	SetElement(ctx context.Context, acct kernel.AccountID, module kernel.ULID, e configapi.Element) error
+	// DeleteElement deletes acct's module's element name; false when it
+	// has none.
+	DeleteElement(ctx context.Context, acct kernel.AccountID, module kernel.ULID, name string) (bool, error)
+	// Element reads acct's module's element name, its value opened; false
+	// when it has none.
+	Element(ctx context.Context, acct kernel.AccountID, module kernel.ULID, name string) (configapi.Element, bool, error)
+	// Elements reads acct's module's elements, their values opened, by
+	// name.
+	Elements(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]configapi.Element, error)
 }

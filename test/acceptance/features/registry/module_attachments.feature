@@ -86,3 +86,50 @@ Feature: Module attachments
   Scenario: Listing attachable contexts needs a module
     When token "h" sends "GET /api/v1/modules/absent/attachable-contexts" through B
     Then it answers a 404 problem "not-found"
+
+  @op:stackConfigAdd @op:stackConfigSet @op:stackConfigDelete @op:moduleConfigElement @case:success
+  Scenario: An account admin sets, reads and deletes a module's configuration elements
+    When token "h" sends "POST /api/v1/stacks/terraform-aws-vpc/configs" with '{"id":"TOKEN","type":"ENVIRONMENT_VARIABLE","value":"s3cret","writeOnly":true}' through A
+    Then it answers 201
+    And the answer's checksum is '"1ec1c26b50d5d3c58d9583181af8076655fe00756bf7285940ba3670f99fcba0"'
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/config-element?id=TOKEN" through B
+    Then it answers 200
+    And the answer's checksum is '"1ec1c26b50d5d3c58d9583181af8076655fe00756bf7285940ba3670f99fcba0"'
+    And the answer leaves out "value"
+    When token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/configs/TOKEN" with '{"type":"ENVIRONMENT_VARIABLE","value":"rotated","writeOnly":true}' through A
+    Then it answers 200
+    And the answer's checksum is '"f42546d5ecdd452509808b2d6d0413b5a738c70a793b99ccf8ed6f423aac83d3"'
+    When token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/configs/app.toml" with '{"type":"FILE_MOUNT","value":"a2V5ID0gMQo=","writeOnly":false,"fileMode":"600"}' through B
+    Then it answers 201
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/config-element?id=app.toml" through A
+    Then it answers 200
+    And the answer's value is '"a2V5ID0gMQo="'
+    And the answer's fileMode is '"600"'
+    When token "h" sends "DELETE /api/v1/stacks/terraform-aws-vpc/configs/TOKEN" through B
+    Then it answers 200
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/config-element?id=TOKEN" through A
+    Then it answers a 404 problem "not-found"
+
+  @op:moduleConfigElement @op:stackConfigAdd @case:denial
+  Scenario: A reader outside a module's space cannot read its configuration
+    Given token "h" sends "POST /api/v1/stacks/terraform-aws-vpc/configs" with '{"id":"REGION","type":"ENVIRONMENT_VARIABLE","value":"eu","writeOnly":false}' through A
+    And it answers 201
+    And the noRole key is space-reader on the space "legacy"
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc/config-element?id=REGION" through B
+    Then it answers a 404 problem "not-found"
+    Given the noRole key is space-reader on the space "{team}"
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc/config-element?id=REGION" through A
+    Then it answers 200
+    And the answer's value is '"eu"'
+    When token "m" sends "POST /api/v1/stacks/terraform-aws-vpc/configs" with '{"id":"ZONE","type":"ENVIRONMENT_VARIABLE","value":"a","writeOnly":false}' through B
+    Then it answers a 403 problem "forbidden"
+    Given the noRole key is space-writer on the space "{team}"
+    When token "m" sends "POST /api/v1/stacks/terraform-aws-vpc/configs" with '{"id":"ZONE","type":"ENVIRONMENT_VARIABLE","value":"a","writeOnly":false}' through A
+    Then it answers 201
+
+  @op:moduleConfigElement @op:stackConfigAdd @case:failure
+  Scenario: A module's configuration element needs a sound name
+    When token "h" sends "POST /api/v1/stacks/terraform-aws-vpc/configs" with '{"id":"/etc/hosts","type":"FILE_MOUNT","value":"MTI3LjAuMC4xIGxvY2FsaG9zdAo=","writeOnly":false}' through A
+    Then it answers a 422 problem "validation-failed"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/config-element?id=ABSENT" through B
+    Then it answers a 404 problem "not-found"
