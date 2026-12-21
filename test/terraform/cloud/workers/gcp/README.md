@@ -58,7 +58,10 @@ anything.
   are what these stages need, and it may act as the node service account
   and no other. Its custom role `infraweaveWorkersDrain` holds the
   instance group readback and resize, and the zonal operation read, the
-  teardown's drain of the node pool needs.
+  teardown's drain of the node pool needs. Its custom role
+  `infraweaveWorkersReadback` holds the listings of the lab project's
+  workload identity pools, service accounts and custom roles, which the
+  cleanup readback reads to find an owner's unlabelled resources.
 - Locally, an operator account with the same roles in the lab project:
 
   ```sh

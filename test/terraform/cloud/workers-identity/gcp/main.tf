@@ -114,6 +114,28 @@ resource "google_project_iam_member" "drain" {
   member  = google_service_account.ci.member
 }
 
+# A cleanup readback lists the lab project's workload identity pools,
+# service accounts and custom roles, which Google Cloud cannot label, to
+# find the ones an owner's name or mark derives. Without one of these
+# listings the readback fails whole and reports the cloud as unknown; the
+# predefined roles that hold them also create, change or impersonate, so a
+# custom role holds the three listings alone.
+resource "google_project_iam_custom_role" "readback" {
+  role_id = "infraweaveWorkersReadback"
+  title   = "infraweave managed cloud workers cleanup readback"
+  permissions = [
+    "iam.roles.list",
+    "iam.serviceAccounts.list",
+    "iam.workloadIdentityPools.list",
+  ]
+}
+
+resource "google_project_iam_member" "readback" {
+  project = var.project_id
+  role    = google_project_iam_custom_role.readback.id
+  member  = google_service_account.ci.member
+}
+
 # The stages' clusters run their nodes as this account rather than the
 # Compute Engine default, which holds Editor. The service account may act
 # as it and as no other: IAM Conditions do not recognize service account

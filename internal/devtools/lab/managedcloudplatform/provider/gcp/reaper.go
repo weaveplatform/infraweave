@@ -111,6 +111,14 @@ var labListPermissions = []string{
 	"iam.roles.list", "servicenetworking.services.get", "dns.resourceRecordSets.list", "iam.workloadIdentityPools.list",
 }
 
+// readbackIAMPermissions are the IAM listings Owned issues in the lab
+// project: its workload identity pools, service accounts and custom roles.
+// A cleanup readback runs Owned as the managed cloud worker runs' CI
+// identity, whose readback role in the lab project grants exactly these;
+// one it lacks fails the whole readback, which then reports the cloud as
+// unknown.
+var readbackIAMPermissions = []string{"iam.workloadIdentityPools.list", "iam.serviceAccounts.list", "iam.roles.list"}
+
 // remover is how one kind is deleted.
 type remover struct {
 	// permissions are what the commands need, which the reaper's custom role
