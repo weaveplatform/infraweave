@@ -153,8 +153,10 @@ those rules for a pool on EKS or GKE.
 With `networkPolicy.enabled`, each egress rule names either a `cidr`
 (with optional `except`) or a `namespaceSelector` with an optional
 `podSelector`. The default `networkPolicy.dnsEgress` selects the
-cluster's DNS Pods (`k8s-app: kube-dns` in `kube-system`) as well as
-allowing port 53 to any address. Cilium, the dataplane of AKS and of
+cluster's DNS Pods (`k8s-app: kube-dns` in `kube-system`) and GKE's
+NodeLocal DNSCache Pods (`k8s-app: node-local-dns` in `kube-system`),
+which Dataplane V2 sends the kube-dns Service's lookups to where they
+run, as well as allowing port 53 to any address. Cilium, the dataplane of AKS and of
 GKE Dataplane V2, never matches a CIDR against a Pod it manages, so a
 cluster whose DNS Pods carry other labels needs its own selector rule
 in `dnsEgress`.

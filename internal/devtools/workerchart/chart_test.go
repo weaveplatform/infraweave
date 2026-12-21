@@ -269,9 +269,11 @@ func TestUnitWorkerChartScopesTheControllerToItsNamespaces(t *testing.T) {
 }
 
 // The controller resolves its pools' endpoints and the run Pods their
-// tools' hosts through the cluster's DNS Pods. A dataplane that never
-// matches a CIDR against a Pod it manages, as Cilium does, drops every
-// lookup unless a rule selects those Pods.
+// tools' hosts through the cluster's DNS Pods: kube-dns, or the
+// NodeLocal DNSCache Pods GKE sends the kube-dns Service's lookups to
+// where they run. A dataplane that never matches a CIDR against a Pod it
+// manages, as Cilium does, drops every lookup unless a rule selects the
+// Pods that answer it.
 func TestUnitWorkerChartReachesTheClusterDNSBySelector(t *testing.T) {
 	rel, err := render(t, "alpha", releaseNamespace, values())
 	if err != nil {
@@ -283,14 +285,13 @@ func TestUnitWorkerChartReachesTheClusterDNSBySelector(t *testing.T) {
 		"runs":       decode[*networkingv1.NetworkPolicy](t, find(t, objs, "NetworkPolicy", "pools-a", "infraweave-worker-runs")),
 	}
 	for name, policy := range policies {
-		found := false
+		var selected []string
 		for _, rule := range policy.Spec.Egress {
 			for _, peer := range rule.To {
 				if peer.IPBlock != nil || peer.NamespaceSelector == nil || peer.PodSelector == nil {
 					continue
 				}
-				if peer.NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"] != "kube-system" ||
-					peer.PodSelector.MatchLabels["k8s-app"] != "kube-dns" {
+				if peer.NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"] != "kube-system" {
 					t.Fatalf("the %s policy selects %+v", name, peer)
 				}
 				ports := map[string]bool{}
@@ -300,11 +301,12 @@ func TestUnitWorkerChartReachesTheClusterDNSBySelector(t *testing.T) {
 				if !ports["UDP/53"] || !ports["TCP/53"] || len(ports) != 2 {
 					t.Fatalf("the %s policy opens %v to the cluster DNS", name, ports)
 				}
-				found = true
+				selected = append(selected, peer.PodSelector.MatchLabels["k8s-app"])
 			}
 		}
-		if !found {
-			t.Fatalf("the %s policy reaches the cluster DNS by CIDR alone: %+v", name, policy.Spec.Egress)
+		slices.Sort(selected)
+		if !slices.Equal(selected, []string{"kube-dns", "node-local-dns"}) {
+			t.Fatalf("the %s policy selects the DNS Pods %v, want kube-dns and node-local-dns: %+v", name, selected, policy.Spec.Egress)
 		}
 	}
 }
