@@ -542,8 +542,8 @@ func TestAccContextDelete(t *testing.T) {
 	if _, _, err := f.svc.Attach(ctx, f.admin, "shared", "web", 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Delete(ctx, f.admin, "shared", kernel.Expect{}, false); err == nil ||
-		!strings.Contains(err.Error(), "attached to 1 stacks") {
+	_, err := f.svc.Delete(ctx, f.admin, "shared", kernel.Expect{}, false)
+	if inv, ok := errors.AsType[*kernel.Invalid](err); !ok || inv.Detail != "context still has attachments" {
 		t.Errorf("deleting an attached context = %v", err)
 	}
 	if _, err := f.svc.Delete(

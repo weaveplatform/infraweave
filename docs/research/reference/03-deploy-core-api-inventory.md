@@ -955,8 +955,9 @@ reads by the state backend) *(unverified)* (C8).
   the cited docs page is a fact.
 - The disabled stack attachment actions: which permission attachment
   mutations check *(unverified)* (C6).
-- `contextDelete` and `policyDelete` take `force`; that it deletes an
-  attached entity is read from the argument name **[I]** *(unverified)* (C9).
+- Whether `policyDelete` without `force` deletes a policy attached only by its
+  label *(unverified)* (C9); `contextDelete` does, and refuses one attached by
+  hand unless `force: true` (C326).
 - `runRetry` creates a new run rather than reusing the old one, as the docs
   action table and return type suggest and the console shows
   ([32](32-spacelift-console-survey.md) section 17.3), which resolves C10.
@@ -997,8 +998,8 @@ reads by the state backend) *(unverified)* (C8).
 
 The [C9 fixture](../../../test/fixtures/captures/policy-forced-deletion/README.md) observes
 policyDelete without force refusing an attached ordinary PLAN policy, and
-force:true deleting it together with its attachment. Context and plugin-managed
-object semantics remain unverified under C9. The [C48 observations](../../../test/fixtures/captures/policy-free-tier-management/README.md)
+force:true deleting it together with its attachment. Plugin-managed object
+semantics remain unverified under C9; contextDelete is observed in C326. The [C48 observations](../../../test/fixtures/captures/policy-free-tier-management/README.md)
 also show that creation/update/attachment is not a blanket paid-tier refusal on
 V5_FREE; the older WORKFLOW_POLICIES pairings above remain inferences pending
 the complete type/entitlement comparison, not verified authorization rules.

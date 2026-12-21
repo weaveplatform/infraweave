@@ -177,16 +177,29 @@ Feature: Module attachments
     And the module "terraform-aws-vpc" read through B with token "h" eventually attaches the contexts "auto:everything, auto:net"
 
   @op:contextDelete @case:success
-  Scenario: A context attached to a module is deleted only when forced
+  Scenario: A context attached to a module by hand is deleted only when forced
     Given token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/contexts/shared" with '{"priority":0}' through A
     And it answers 200
     When token "h" sends "DELETE /api/v1/contexts/shared" through B
     Then it answers a 422 problem "validation-failed"
-    And the problem's detail names "attached"
+    And the answer's detail is '"context still has attachments"'
     And the module "terraform-aws-vpc" read through A with token "h" eventually attaches the contexts "shared"
     When token "h" sends "DELETE /api/v1/contexts/shared?force=true" through A
     Then it answers 200
     And the module "terraform-aws-vpc" read through B with token "h" eventually attaches the contexts ""
+
+  @op:contextCreateV2 @op:contextDelete @op:moduleUpdateV2 @case:success
+  Scenario: A context attached to a module only by its label is deleted without force and leaves no attachment
+    Given token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","space":"{team}","labels":["iwc"]}' through A
+    And it answers 200
+    And token "h" sends "POST /api/v1/contexts" with '{"name":"Labelled","space":"{team}","labels":["autoattach:iwc"]}' through B
+    And it answers 201
+    And the module "terraform-aws-vpc" read through A with token "h" eventually attaches the contexts "auto:labelled"
+    When token "h" sends "DELETE /api/v1/contexts/labelled" through B
+    Then it answers 200
+    And the module "terraform-aws-vpc" read through A with token "h" eventually attaches the contexts ""
+    When token "h" sends "GET /api/v1/contexts/labelled" through A
+    Then it answers a 404 problem "not-found"
 
   @op:policyAttach @op:policyDetach @op:modulePolicyAttachment @op:policyAttachedStack @case:success
   Scenario: An account admin attaches a policy to a module and detaches it

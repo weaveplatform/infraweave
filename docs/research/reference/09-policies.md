@@ -830,8 +830,9 @@ An attached ordinary policy cannot be deleted with `force` omitted: the API retu
 `policy still has attachments` and preserves the attachment. With `force: true`,
 it deletes the policy and removes the stack attachment
 ([C9](../../../test/fixtures/captures/policy-forced-deletion/README.md)) **[C]** 2026-11-19.
-The contextDelete and plugin-managed portions remain *(unverified)* (C9); all
-policies in this lab had `plugin: null`.
+The plugin-managed portion, and the deletion of a policy attached only by its label,
+remain *(unverified)* (C9); all policies in this lab had `plugin: null`. contextDelete
+is observed in C326.
 
 Managing policies in the UI needs admin rights [D] policy. Policies are written
 through the UI or the Terraform provider; the docs prefer Terraform so that policies
