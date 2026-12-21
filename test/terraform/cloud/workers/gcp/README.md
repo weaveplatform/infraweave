@@ -56,7 +56,9 @@ anything.
   `workers-identity/gcp`'s service account through the repository's
   OIDC token. Its `roles/container.admin` and `roles/compute.networkAdmin`
   are what these stages need, and it may act as the node service account
-  and no other.
+  and no other. Its custom role `infraweaveWorkersDrain` holds the
+  instance group readback and resize, and the zonal operation read, the
+  teardown's drain of the node pool needs.
 - Locally, an operator account with the same roles in the lab project:
 
   ```sh
@@ -92,7 +94,8 @@ refuses inputs that set them:
                 "api_access": {"private": false, "authorized_cidrs": ["0.0.0.0/0"]}},
     "node_pool": {"name": "workers", "service_account": "<workers-identity/gcp's node_service_account>",
                   "machine_type": "e2-standard-4", "disk_type": "pd-balanced", "disk_size_gb": 100,
-                  "node_locations": ["europe-north1-a", "europe-north1-b"], "total_min_nodes": 1, "total_max_nodes": 3}
+                  "node_locations": ["europe-north1-a", "europe-north1-b", "europe-north1-c"],
+                  "total_min_nodes": 1, "total_max_nodes": 3}
   },
   "deployment": {
     "cluster": {"mode": "create", "name": "iw-workers-lab", "cluster_id": "lab-gcp", "kubernetes_version": "1.36",
@@ -158,6 +161,14 @@ the same rules and leaves it unused, so one file per cloud serves every
 hosting environment. The keys, and the identity keys the bootstrap
 outputs add, are listed in
 [the inputs section](../../../../../docs/testing/provisioned-test-infrastructure.md#inputs).
+
+The node pool spans the region's three zones, which the root and the gcp
+adapter's preflight both require: a zone that cannot supply machines
+leaves the others to the autoscaler, where a pool of that zone alone would
+have no node and an instance group that never settles. `total_min_nodes`
+and `total_max_nodes` count nodes across the zones, so the pool runs one
+to three nodes wherever machines are available, and GKE's `BALANCED`
+location policy spreads them.
 
 Three `e2-standard-4` nodes stay within the run's 16 vCPU bound, and a
 100 GB `pd-balanced` boot disk leaves each node room for several 12 GiB runs once
@@ -230,11 +241,20 @@ kubectl -n iw-workers get workerpools -o jsonpath='{range .items[*]}{.metadata.n
 Destroy runs in the reverse order. The chart's uninstall Job deletes the
 WorkerPools and waits while the controller ends their runs and deregisters
 their workers, so the deployment stage goes first, then the setup's Secrets
-and namespace, then the cluster stage:
+and namespace, then the cluster stage. A node pool's delete waits on an
+instance group whose zone cannot supply its machines, so each of the pool's
+instance groups is scaled to 0 and read back stable first, within the
+cluster stage's destroy bound; the coordinator's `down` and the reaper do
+the same, and the reaper also drains a cluster it deletes directly:
 
 ```sh
 terraform -chdir=test/terraform/cloud/workers/gcp/deployment destroy -input=false -var-file="$private/deployment.tfvars.json"
 kubectl delete namespace iw-workers
+gcloud container clusters describe iw-workers-lab --location europe-north1 --project "$project" \
+  --format='value(nodePools[].instanceGroupUrls.flatten())'
+gcloud compute instance-groups managed resize "$group" --size 0 --zone "$zone" --project "$project"     # each group
+gcloud compute instance-groups managed describe "$group" --zone "$zone" --project "$project" \
+  --format='value(status.isStable)'                                                                    # True
 terraform -chdir=test/terraform/cloud/workers/gcp/cluster destroy -input=false -var-file="$private/cluster.tfvars.json"
 gcloud asset search-all-resources --scope=projects/"$project" --query="labels.io_infraweave_lab_owner=$owner"
 gcloud container clusters describe iw-workers-lab --location europe-north1 --project "$project"   # NOT_FOUND

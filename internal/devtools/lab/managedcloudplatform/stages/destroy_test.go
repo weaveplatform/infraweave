@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
@@ -148,6 +149,45 @@ func TestUnitBeforeRunsOnlyForAStateWithResources(t *testing.T) {
 	}
 	if _, err := r.destroy(t, st, Destroy{Before: before}); err != nil || calls != 2 {
 		t.Errorf("an empty state called Before: %d calls, %v", calls, err)
+	}
+}
+
+// Before runs within the destroy's bound, not beside it: its context ends
+// with the bound, and a Before still waiting then stops the destroy with
+// nothing destroyed.
+func TestUnitBeforeRunsWithinTheDestroysBound(t *testing.T) {
+	r := newRun(t, "east")
+	st := clusterStage("east")
+	if err := r.apply(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	const bound = 40 * time.Minute
+	synctest.Test(t, func(t *testing.T) {
+		started := time.Now()
+		var left time.Duration
+		waiting := func(ctx context.Context) error {
+			deadline, ok := ctx.Deadline()
+			if !ok {
+				return errors.New("no deadline")
+			}
+			left = deadline.Sub(started)
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		_, err := r.engine.Destroy(t.Context(), st, Destroy{Bound: bound, Before: waiting})
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Destroy with a Before that never returns = %v, want the bound's deadline", err)
+		}
+		if left != bound || time.Since(started) != bound {
+			t.Errorf("Before had %s and the destroy returned after %s, want both %s", left, time.Since(started), bound)
+		}
+		spending := func(context.Context) error { <-time.After(bound); return nil }
+		if _, err := r.engine.Destroy(t.Context(), st, Destroy{Bound: bound, Before: spending}); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Destroy after a Before that spent the bound = %v, want the bound's deadline", err)
+		}
+	})
+	if left, _ := r.cloud.List(); len(left) != 1 {
+		t.Errorf("a Before past the bound still destroyed: %v", left)
 	}
 }
 

@@ -6,9 +6,11 @@
 // tags or labels name, and one resource by its ID. Reaper adds what a reap
 // of resources an interrupted run left needs, and PrincipalSweeper the
 // sweep of the principals the product creates for integrations, which name
-// no run's owner and are kept or deleted by a filter and an age bound. A
-// readback that cannot reach the cloud returns ErrUnavailable, which is
-// never read as absent.
+// no run's owner and are kept or deleted by a filter and an age bound.
+// NodePoolDrainer scales the node pools' instance groups of an owner's
+// clusters to zero and waits until they are stable, which a teardown asks
+// before it destroys a worker cluster. A readback that cannot reach the
+// cloud returns ErrUnavailable, which is never read as absent.
 //
 // FlushCoverage and FetchCoverage collect a coverage run's server
 // coverage: the first makes every server instance of a Deployment exit

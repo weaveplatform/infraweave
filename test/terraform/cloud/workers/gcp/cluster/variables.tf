@@ -55,7 +55,7 @@ variable "network" {
 }
 
 variable "node_pool" {
-  description = "The node pool's name, its nodes' service account (workers-identity/gcp's node_service_account), machine type, disk, zones and autoscaling bounds; see the module's variable."
+  description = "The node pool's name, its nodes' service account (workers-identity/gcp's node_service_account), machine type, disk, the region's three zones and autoscaling bounds; see the module's variable."
   type = object({
     name            = string
     service_account = string
@@ -66,4 +66,14 @@ variable "node_pool" {
     total_min_nodes = number
     total_max_nodes = number
   })
+
+  # One zone that cannot supply machines leaves a pool of that zone alone
+  # with no node and an instance group that never settles; across the
+  # region's three zones the autoscaler places the nodes in the others.
+  # The gcp adapter's preflight refuses fewer zones before anything is
+  # applied.
+  validation {
+    condition     = length(distinct(var.node_pool.node_locations)) >= 3
+    error_message = "node_pool.node_locations must list three distinct zones of the region."
+  }
 }

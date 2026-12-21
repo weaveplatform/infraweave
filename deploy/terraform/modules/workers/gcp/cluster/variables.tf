@@ -151,8 +151,12 @@ variable "node_pool" {
     error_message = "node_pool.disk_size_gb must be a whole number of at least 100."
   }
   validation {
-    condition     = length(var.node_pool.node_locations) > 0 && alltrue([for zone in var.node_pool.node_locations : startswith(zone, "${var.cloud.identifiers.location}-")])
-    error_message = "node_pool.node_locations must list zones of cloud.identifiers.location."
+    condition = (
+      length(var.node_pool.node_locations) > 0 &&
+      length(distinct(var.node_pool.node_locations)) == length(var.node_pool.node_locations) &&
+      alltrue([for zone in var.node_pool.node_locations : startswith(zone, "${var.cloud.identifiers.location}-")])
+    )
+    error_message = "node_pool.node_locations must list distinct zones of cloud.identifiers.location."
   }
   validation {
     condition     = var.node_pool.total_min_nodes >= 1 && var.node_pool.total_max_nodes >= var.node_pool.total_min_nodes

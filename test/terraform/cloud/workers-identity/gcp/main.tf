@@ -91,6 +91,29 @@ resource "google_project_iam_member" "ci" {
   member  = google_service_account.ci.member
 }
 
+# A node pool's delete waits on an instance group whose zone cannot supply
+# its machines, so a teardown scales each GKE node pool's instance groups
+# to 0 and reads them back stable before it destroys the cluster stage.
+# The predefined roles that hold the resize, such as
+# compute.instanceAdmin.v1, also create instances and disks, so a custom
+# role holds the drain's three permissions alone. GKE truncates the cluster's name in its groups' names, so a name condition
+# cannot tie one to its cluster, and the project holds nothing else.
+resource "google_project_iam_custom_role" "drain" {
+  role_id = "infraweaveWorkersDrain"
+  title   = "infraweave managed cloud workers node pool drain"
+  permissions = [
+    "compute.instanceGroupManagers.get",
+    "compute.instanceGroupManagers.update",
+    "compute.zoneOperations.get",
+  ]
+}
+
+resource "google_project_iam_member" "drain" {
+  project = var.project_id
+  role    = google_project_iam_custom_role.drain.id
+  member  = google_service_account.ci.member
+}
+
 # The stages' clusters run their nodes as this account rather than the
 # Compute Engine default, which holds Editor. The service account may act
 # as it and as no other: IAM Conditions do not recognize service account

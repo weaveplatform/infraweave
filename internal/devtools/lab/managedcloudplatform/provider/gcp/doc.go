@@ -21,6 +21,15 @@
 // owner. Each kind declares the permissions its commands need, which the
 // reaper's custom role must grant. Cloud KMS is never deleted.
 //
+// It is also a provider.NodePoolDrainer: DrainNodePools lists the GKE
+// clusters labelled with an owner, scales every managed instance group of
+// their node pools to 0 and reads each back until it is stable at 0 or
+// gone, failing with ErrUnstable, naming each group by zone and name, when
+// its context ends first. A group a zone cannot fill otherwise stays
+// unstable and holds its node pool's delete. Delete drains a cluster the
+// same way before it deletes it. DeclaredVCPUs refuses a node pool of
+// fewer than three distinct zones.
+//
 // It is also a provider.PrincipalSweeper of the service accounts the
 // product creates for stacks, iw- and the stack's ULID in lower case:
 // Principals lists every service account of the test project and, when the

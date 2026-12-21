@@ -13,7 +13,7 @@ re-apply of this root, since the condition names it.
 | Grant | Where | What it allows |
 |---|---|---|
 | `roles/cloudasset.viewer`, `roles/browser` | the project | the owner search (`gcloud asset search-all-resources`) and the project's metadata |
-| `infraweaveLabReaper` | the project | get, list and delete of GKE clusters, VPC networks, subnetworks and routers, the load balancer's parts, global addresses, Cloud Run services, Cloud SQL instances, Secret Manager secrets, Artifact Registry repositories, service accounts, among them any stack's integration account in the project, custom roles and workload identity pools, and delete of their providers; removing a network's peering; the operation reads a delete waits on |
+| `infraweaveLabReaper` | the project | get, list and delete of GKE clusters, VPC networks, subnetworks and routers, the load balancer's parts, global addresses, Cloud Run services, Cloud SQL instances, Secret Manager secrets, Artifact Registry repositories, service accounts, among them any stack's integration account in the project, custom roles and workload identity pools, and delete of their providers; removing a network's peering; get and resize of the managed instance groups of a GKE cluster's node pools, which the reaper scales to 0 and reads back stable before the cluster's delete; the operation reads a delete or a resize waits on |
 | `infraweaveLabReaperBuckets` | the project, except each bucket in `protected_bucket_names` | get, list and delete of buckets and their objects |
 | `infraweaveLabReaperKeys` | the project, except the key ring `protected_key_ring` | get and list of keys, and list and destroy of key versions |
 | `infraweaveLabReaperRecords` | the zone `lab_dns_managed_zone` | list and delete of record sets through a change; never the zone |
@@ -22,7 +22,10 @@ re-apply of this root, since the condition names it.
 
 No role holds a permission on the project, managed zones, service account
 keys or any IAM policy, and none holds a create or update permission but
-`dns.changes.create`, through which Cloud DNS deletes a record set.
+`dns.changes.create`, through which Cloud DNS deletes a record set, and
+`compute.instanceGroupManagers.update`, through which a node pool's
+instance groups are scaled to 0: a group whose zone cannot supply its
+machines stays unstable, and the delete of its cluster waits on it.
 
 ## Why the limit is the project and the names
 
