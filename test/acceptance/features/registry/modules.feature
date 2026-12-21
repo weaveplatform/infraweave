@@ -296,7 +296,7 @@ Feature: Modules
     Given token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"{team}","workerPool":"{teampool}"},"manageState":false}' through B
     When token "h" sends "DELETE /api/v1/worker-pools/{teampool}" through A
     Then it answers a 409 problem "invalid-state"
-    And the problem's detail names "could not delete worker pool: worker pool is still attached to 2 stack"
+    And the problem's detail names "could not delete worker pool: worker pool is still attached to 2 stacks"
 
   @op:modules @op:module @op:moduleCreate @op:moduleUpdateV2 @op:modulePatch @op:moduleDelete @op:moduleDisable @op:moduleEnable @op:searchModules @op:searchModulesSuggestions @op:moduleAttachableWorkerPools @case:denial
   Scenario: A space reader reads the modules of its spaces and changes none

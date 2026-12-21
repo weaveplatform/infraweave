@@ -547,9 +547,13 @@ func poolError(err error) error {
 	// A delete's refusal is Spacelift's, which counts a pool's stacks and
 	// modules together as stacks.
 	if u, ok := errors.AsType[*pool.InUse](err); ok && u.Delete {
+		noun := "stacks"
+		if len(u.Stacks) == 1 {
+			noun = "stack"
+		}
 		//nolint:wrapcheck // a problem, answered as it is
 		return problem.InvalidState.Error(fmt.Sprintf(
-			"could not delete worker pool: worker pool is still attached to %d stack", len(u.Stacks)))
+			"could not delete worker pool: worker pool is still attached to %d %s", len(u.Stacks), noun))
 	}
 	if u, ok := errors.AsType[*pool.InUse](err); ok {
 		//nolint:wrapcheck // a problem, answered as it is
