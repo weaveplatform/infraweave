@@ -125,6 +125,22 @@ type cloudVariable struct {
 	Identifiers map[string]string `json:"identifiers"`
 }
 
+// workerCloud is the worker roots' cloud variable: the provider's
+// Terraform name and its required identifiers. The optional ones, such as
+// the hosting cloud's DNS zone or a federation project, are the hosting
+// and federation roots'; the worker roots do not declare them, so
+// Terraform would drop them from the hosting output's cloud, which
+// checkHosting holds to this variable.
+func workerCloud(pr provider.Provider, ids map[string]string) cloudVariable {
+	required := map[string]string{}
+	for _, k := range pr.IdentifierKeys() {
+		if v, ok := ids[k.Name]; ok && !k.Optional {
+			required[k.Name] = v
+		}
+	}
+	return cloudVariable{Provider: pr.TerraformName(), Identifiers: required}
+}
+
 // provision attaches one worker pool cloud: it applies the worker cluster
 // root, holds its cluster output to the run, completes a TLS handshake
 // with the cluster's API that only the output's CA verifies, writes the
@@ -143,7 +159,7 @@ func (p *Platform) provision(ctx context.Context, e *stages.Engine, cloud string
 	owner, ownership := e.Journal.Owner(), e.Journal.Ownership()
 	ids := provider.Identifiers(in.Identifiers)
 	name := in.ClusterName(owner, ClusterNamePrefix)
-	cv := cloudVariable{Provider: pr.TerraformName(), Identifiers: in.Identifiers}
+	cv := workerCloud(pr, in.Identifiers)
 
 	vars, err := clusterVariables(in, ownership, cv, name)
 	if err != nil {

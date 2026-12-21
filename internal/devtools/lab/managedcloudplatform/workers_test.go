@@ -16,6 +16,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"maps"
 	"math/big"
 	"net"
 	"net/http"
@@ -1070,5 +1071,26 @@ func TestUnitACloudWhosePoolsStartWithNodesNeverListsThem(t *testing.T) {
 	}
 	if a.kube.nodeGets != 0 {
 		t.Errorf("the nodes were listed %d times on a cloud that is no PoolNodeWaiter", a.kube.nodeGets)
+	}
+}
+
+// An optional identifier, such as the hosting cloud's DNS zone, is the
+// hosting deployment's alone: the worker roots declare only the required
+// ones, and Terraform would drop the rest from the hosting output's cloud.
+func TestUnitTheWorkerRootsReceiveTheRequiredIdentifiersOnly(t *testing.T) {
+	a := newAttachment(t, func(cloud string, v map[string]any) {
+		v["cloud"] = map[string]string{fake.AccountKey: "fake-" + cloud, fake.LocationKey: "north-2"}
+	})
+	if err := a.provision(t, "aws"); err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []capabilityprofile.RootRole{capabilityprofile.RootWorkerCluster, capabilityprofile.RootWorkerPoolDeployment} {
+		var cv cloudVariable
+		if err := json.Unmarshal(a.variables(t, "aws", role)["cloud"], &cv); err != nil {
+			t.Fatal(err)
+		}
+		if want := map[string]string{fake.AccountKey: "fake-aws"}; !maps.Equal(cv.Identifiers, want) {
+			t.Errorf("the %s stage's cloud identifiers = %v, want %v", role, cv.Identifiers, want)
+		}
 	}
 }

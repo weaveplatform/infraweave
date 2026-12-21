@@ -475,7 +475,9 @@ resources reaches a state its teardown reads. Each cloud runs this chain:
 
 1. **Cluster.** The `worker-cluster` stage applies the inputs' `cluster`
    object with the run's `ownership`, `cloud` (the provider's Terraform
-   name and the identifiers) and, in create mode, `cluster.name`: `iw-workers-`
+   name and its required identifiers: the optional ones belong to the
+   hosting and federation roots, and Terraform drops what a worker root
+   does not declare) and, in create mode, `cluster.name`: `iw-workers-`
    and the owner's short ID. Its `cluster` output is refused unless it has
    exactly the keys `schema`, `kind`, `owner`, `hosting_environment`,
    `provider`, `id`, `name`, `endpoint`, `ca_certificate`, `owned` and
