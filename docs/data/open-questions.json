@@ -4393,6 +4393,55 @@
         "docs/research/reference/07-stack-model.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C321",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What name, provider and ID does moduleCreate give a module when a name is given without a provider, and does a name have to end in a letter? Observed in Spacelift on 2026-12-20: on a repository named `terraform-aws-<x>`, `name: \"edge\"` with no `terraformProvider` answered the provider `default` and the ID `terraform-default-edge`, so the repository's provider is not used when a name is given; with neither name nor provider the same repository gave the name `<x>`, the provider `aws` and the ID `terraform-aws-<x>`. `name: \"vpc2\"` was accepted as `terraform-default-vpc2`, so a name may end in a digit",
+      "howToCapture": "moduleCreate on a repository named terraform-aws-<x> with a name alone, with neither name nor provider, and with the name vpc2, then a read of each module",
+      "blocks": "a module's name, provider and ID",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C322",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which space does moduleCreate put a module in when the top-level `space` and `updateInput.space` name different spaces? Observed in Spacelift on 2026-12-20: `updateInput.space` wins, with no error",
+      "howToCapture": "moduleCreate with top-level space A and updateInput.space B, then a read of the module's space",
+      "blocks": "the space a module is created in",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C323",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which role updates, annotates and deletes a module? Observed in Spacelift on 2026-12-20 with an API key that holds only Space writer on the module's space: `moduleUpdateV2` was refused with \"unauthorized: you need 'Stack update' or 'Stack manage' permission or Space admin role to update this stack\", so an update needs STACK_UPDATE or STACK_MANAGE or the Space admin role; `versionAnnotate` succeeded, so SPACE_WRITE annotates; `moduleDelete` was refused with \"unauthorized\", so SPACE_ADMIN deletes",
+      "howToCapture": "With an API key that holds only Space writer on a module's space, call moduleUpdateV2, versionAnnotate and moduleDelete and record which succeed",
+      "blocks": "the actions of moduleUpdateV2, modulePatch, versionAnnotate and moduleDelete, and the update's refusal",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C324",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which fields does the module list search and order on? Observed in Spacelift on 2026-12-20: `searchModulesSuggestions` with no input answered twenty fields (name, type, orderable, filterable): administrative BOOLEAN, orderable, filterable; branch STRING, orderable, filterable; commit STRING, filterable; createdAt no type, orderable; enabled BOOLEAN, orderable, filterable; folder HIERARCHY, filterable; integration STRING, filterable; label STRING, filterable; moduleProvider STRING, orderable, filterable; name STRING, orderable, filterable; projectRoot STRING, orderable, filterable; provider ENUM, filterable; repository STRING, orderable, filterable; role STRING, filterable; slug STRING, orderable, filterable; space HIERARCHY, orderable, filterable; starred BOOLEAN, orderable, filterable; synced BOOLEAN, filterable; tag STRING, orderable, filterable; workerPool STRING, orderable, filterable",
+      "howToCapture": "searchModulesSuggestions with no input, recording each field's name, type and flags",
+      "blocks": "the module search's fields",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md",
+        "docs/research/reference/32-spacelift-console-survey.md"
+      ],
+      "status": "resolved"
     }
   ]
 }

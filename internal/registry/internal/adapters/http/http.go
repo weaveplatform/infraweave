@@ -1,0 +1,103 @@
+package http
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
+	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
+	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+)
+
+// Server is the registry domain's partial of the API's strict server.
+// The route table has decided each module operation's action on the
+// module's space before its handler runs, and answered 404 for a module
+// the caller cannot read; a create decides its own, on the space it
+// resolves.
+type Server struct {
+	svc      *module.Service
+	authz    accessapi.Authorizer
+	spaces   accessapi.Spaces
+	accounts accessapi.Accounts
+	host     string
+}
+
+// New returns the partial over the service, deciding canWrite with authz,
+// naming spaces through spaces and the owning account through accounts,
+// and writing each module's source address on host, the installation's
+// host.
+func New(svc *module.Service, authz accessapi.Authorizer, spaces accessapi.Spaces, accounts accessapi.Accounts, host string) Server {
+	return Server{svc: svc, authz: authz, spaces: spaces, accounts: accounts, host: host}
+}
+
+// ModuleCreate creates a module in the space its input names.
+func (s Server) ModuleCreate(ctx context.Context, req api.ModuleCreateRequestObject) (api.ModuleCreateResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m, err := s.svc.Create(ctx, p, createInput(*req.Body))
+	if err != nil {
+		return nil, moduleError(err)
+	}
+	v, err := s.view(ctx, p, m)
+	if err != nil {
+		return nil, err
+	}
+	return api.ModuleCreate201JSONResponse{Body: v, Headers: api.ModuleCreate201ResponseHeaders{ETag: etag(m)}}, nil
+}
+
+// Module answers one module of the caller's account.
+func (s Server) Module(ctx context.Context, req api.ModuleRequestObject) (api.ModuleResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m, err := s.svc.Module(ctx, p.AccountID, req.ModuleId)
+	if err != nil {
+		return nil, moduleError(err)
+	}
+	v, err := s.view(ctx, p, m)
+	if err != nil {
+		return nil, err
+	}
+	return api.Module200JSONResponse{Body: v, Headers: api.Module200ResponseHeaders{ETag: etag(m)}}, nil
+}
+
+func principal(ctx context.Context) (kernel.Principal, error) {
+	p, ok := kernel.PrincipalFrom(ctx)
+	if !ok {
+		//nolint:wrapcheck // a problem, answered as it is
+		return kernel.Principal{}, problem.Unauthenticated.Error(
+			"The request carries no valid credential.")
+	}
+	return p, nil
+}
+
+// moduleError answers the service's refusals. A *kernel.Invalid and a
+// stale If-Match are answered as they are.
+func moduleError(err error) error {
+	if d, ok := errors.AsType[*module.Denied](err); ok {
+		p := problem.Forbidden.New(fmt.Sprintf("You may not perform %s here.", d.Action))
+		p.Action = string(d.Action)
+		return &problem.Error{Problem: p}
+	}
+	if m, ok := errors.AsType[*module.Missing](err); ok {
+		//nolint:wrapcheck // a problem, answered as it is
+		return problem.NotFound.Error(fmt.Sprintf("No %s %q in this account.", m.Kind, m.ID))
+	}
+	if _, ok := errors.AsType[*module.IDHeldByStack](err); ok {
+		return problem.AlreadyExists.Error(stacksapi.IDTaken) //nolint:wrapcheck // a problem, answered as it is
+	}
+	if t, ok := errors.AsType[*port.SlugTaken](err); ok {
+		//nolint:wrapcheck // a problem, answered as it is
+		return problem.AlreadyExists.Error(
+			fmt.Sprintf("Another module of this account has the ID %q.", t.Slug))
+	}
+	return err
+}

@@ -27,7 +27,7 @@ type spaceSteps struct {
 func (s *spaceSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's id is the space "(\w+)"$`, s.remember)
 	sc.Step(
-		`^the answer lists the (?:spaces|stacks|contexts|roles|integrations|worker pools) "([^"]*)"$`,
+		`^the answer lists the (?:spaces|stacks|contexts|roles|integrations|worker pools|modules) "([^"]*)"$`,
 		s.lists,
 	)
 	harness.ProcessOnly(sc,

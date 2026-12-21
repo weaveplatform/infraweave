@@ -380,6 +380,10 @@ func (d *Domain) GuardPools(g workersapi.PoolGuard) { d.svc.Guard(g) }
 // attachable pools find its space with.
 func (d *Domain) BindStacks(stacks accessapi.SpaceOf) { d.svc.BindStacks(stacks) }
 
+// BindModules binds the registry domain's SpaceOf, which a module's
+// attachable pools find its space with.
+func (d *Domain) BindModules(modules accessapi.SpaceOf) { d.svc.BindModules(modules) }
+
 // SpaceGuard is the domain's say in the access domain's space deletes and
 // moves, which internal/app registers there.
 func (d *Domain) SpaceGuard() accessapi.SpaceGuard { return d.svc.SpaceGuard() }

@@ -1,0 +1,34 @@
+package module
+
+import (
+	"context"
+	"errors"
+
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
+)
+
+// Delete deletes p's module slug, when expect accepts its version, and
+// answers it as it was. A module protected from deletion is refused, as a
+// stack is; its versions do not hold it.
+func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, expect kernel.Expect) (port.Module, error) {
+	var m port.Module
+	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		var err error
+		if m, err = s.store.BySlug(ctx, p.AccountID, slug, port.Update); errors.Is(err, port.ErrNotFound) {
+			return &Missing{Kind: "module", ID: slug}
+		} else if err != nil {
+			return err //nolint:wrapcheck // the store names the read
+		}
+		if err := expect.Check(m.Version); err != nil {
+			return err //nolint:wrapcheck // kernel.ErrStale is the answer
+		}
+		if m.Protected {
+			return &kernel.Invalid{Detail: "The module is protected from deletion; " +
+				"turn protectFromDeletion off first."}
+		}
+		return s.store.Delete(ctx, m.Account, m.ID) //nolint:wrapcheck // the store names the write
+	})
+	return m, err //nolint:wrapcheck // each step in the transaction names itself
+}

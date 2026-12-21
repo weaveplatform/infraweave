@@ -75,6 +75,25 @@ func (s Server) StackAttachableWorkerPools(ctx context.Context, req api.StackAtt
 	return api.StackAttachableWorkerPools200JSONResponse{Body: out}, nil
 }
 
+// ModuleAttachableWorkerPools lists the pools a module may name, among
+// the spaces the caller may read.
+func (s Server) ModuleAttachableWorkerPools(ctx context.Context, req api.ModuleAttachableWorkerPoolsRequestObject) (api.ModuleAttachableWorkerPoolsResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.svc.AttachableToModule(ctx, p, req.ModuleId,
+		pageInput(req.Params.Cursor, req.Params.Limit))
+	if err != nil {
+		return nil, poolError(err)
+	}
+	out, err := s.page(ctx, p, res)
+	if err != nil {
+		return nil, err
+	}
+	return api.ModuleAttachableWorkerPools200JSONResponse{Body: out}, nil
+}
+
 // AttachableWorkerPoolsInSpace lists the pools a stack in a space may
 // name, among the spaces the caller may read.
 func (s Server) AttachableWorkerPoolsInSpace(ctx context.Context, req api.AttachableWorkerPoolsInSpaceRequestObject) (api.AttachableWorkerPoolsInSpaceResponseObject, error) {

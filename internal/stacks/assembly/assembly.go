@@ -229,6 +229,14 @@ func (d *Domain) SpaceGuard() accessapi.SpaceGuard { return d.stacks }
 // moves, which internal/app registers there.
 func (d *Domain) PoolGuard() workersapi.PoolGuard { return d.stacks }
 
+// StackIDs is the domain's fence on the ID a stack and a module share,
+// which internal/app hands the registry.
+func (d *Domain) StackIDs() stacksapi.StackIDs { return d.stacks }
+
+// BindModuleIDs binds the registry's ModuleIDs, which a stack's create
+// asks whether a module holds its slug.
+func (d *Domain) BindModuleIDs(m stacksapi.ModuleIDs) { d.stacks.BindModuleIDs(m) }
+
 // SpaceOf finds a stack's space by its slug, which internal/app registers
 // with the access domain for Entity.
 func (d *Domain) SpaceOf() accessapi.SpaceOf { return d.stacks.SpaceOf }

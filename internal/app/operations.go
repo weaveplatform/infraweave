@@ -226,7 +226,7 @@ func operationsOf(doc *openapi3.T, base string, authorized bool) (Operations, er
 				if required, err = requiredOf(op); err != nil {
 					return nil, fmt.Errorf("%w: %s %s %w", errSpec, method, path, err)
 				}
-				if createsRuns[required.Action] && cost != ratelimit.Expensive {
+				if costsRuns(required) && cost != ratelimit.Expensive {
 					return nil, fmt.Errorf("%w: %s %s %w", errSpec, method, path, errRunCost)
 				}
 			}
@@ -322,25 +322,50 @@ var createsRuns = map[accessapi.Action]bool{
 	accessapi.ActionRunTargetedReplan:        true,
 }
 
-// requiredOf reads op's action and subject.
+// requiredOf reads op's action, or the list of actions any of which
+// admits, its subject, and its refusal's words.
 func requiredOf(op *openapi3.Operation) (*accessapi.Required, error) {
-	name, _ := op.Extensions["x-infraweave-action"].(string)
-	a := accessapi.Action(name)
-	_, known := accessapi.ActionOf(a)
-	switch a {
-	case accessapi.ActionAccountAdmin, accessapi.ActionOrganizationAdmin,
-		accessapi.ActionAuthenticated:
-		known = true
+	var names []any
+	switch v := op.Extensions["x-infraweave-action"].(type) {
+	case []any:
+		names = v
+	default:
+		names = []any{v}
 	}
-	if !known {
-		return nil, fmt.Errorf("x-infraweave-action %q %w", name, errAction)
+	if len(names) == 0 {
+		return nil, fmt.Errorf("x-infraweave-action [] %w", errAction)
+	}
+	actions := make([]accessapi.Action, 0, len(names))
+	for _, n := range names {
+		name, _ := n.(string)
+		a := accessapi.Action(name)
+		_, known := accessapi.ActionOf(a)
+		switch a {
+		case accessapi.ActionAccountAdmin, accessapi.ActionOrganizationAdmin,
+			accessapi.ActionAuthenticated:
+			known = true
+		}
+		if !known {
+			return nil, fmt.Errorf("x-infraweave-action %q %w", name, errAction)
+		}
+		actions = append(actions, a)
 	}
 	raw, _ := op.Extensions["x-infraweave-subject"].(string)
 	s, err := accessapi.ParseSubject(raw)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // names the subject
 	}
-	return &accessapi.Required{Action: a, Subject: s}, nil
+	forbidden, _ := op.Extensions["x-infraweave-forbidden"].(string)
+	r := &accessapi.Required{Action: actions[0], Forbidden: forbidden, Subject: s}
+	if len(actions) > 1 {
+		r.Also = actions[1:]
+	}
+	return r, nil
+}
+
+// costsRuns reports whether any of r's actions creates runs.
+func costsRuns(r *accessapi.Required) bool {
+	return slices.ContainsFunc(r.Actions(), func(a accessapi.Action) bool { return createsRuns[a] })
 }
 
 var errFeature = errors.New("names no feature of its kind")

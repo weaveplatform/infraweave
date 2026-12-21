@@ -1,0 +1,13 @@
+package registry
+
+import (
+	"github.com/cucumber/godog"
+
+	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+)
+
+// Register registers the registry area's steps on sc.
+func Register(sc *godog.ScenarioContext, w *harness.World) {
+	(&moduleSteps{w: w}).register(sc)
+	(&searchSteps{w: w}).register(sc)
+}
