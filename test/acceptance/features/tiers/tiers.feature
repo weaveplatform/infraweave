@@ -134,6 +134,15 @@ Feature: Tiers, organization tiers, grants and billing through the operator API
     When token "h" sends "DELETE /api/v1/terraform-providers/widgets" through A
     Then it answers 200
 
+  @op:providers @case:success
+  Scenario: A VCS provider list is served on every tier
+    Given two infraweave servers, A and B, on one database, with an operator key
+    And the operator key is exchanged through A for token "op"
+    And the accountAdmin key is exchanged through A for token "h"
+    When token "op" gives the accountAdmin organization the tier "Free" through A
+    And token "op" turns billing on through A
+    Then "GET /api/v1/providers" through B with token "h" eventually answers 200
+
   @op:gpgKeyCreate @op:gpgKeys @case:success
   Scenario: Free serves the account's GPG keys
     Given two infraweave servers, A and B, on one database, with an operator key
