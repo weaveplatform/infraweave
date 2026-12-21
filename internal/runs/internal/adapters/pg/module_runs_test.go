@@ -847,3 +847,62 @@ func TestAccModuleRunLifecycle(t *testing.T) {
 		}
 	}
 }
+
+// setState puts run in state, as its transitions would.
+func (w *world) setState(t *testing.T, run kernel.ULID, state kernel.RunState) {
+	t.Helper()
+	if _, err := w.db.Exec(t.Context(), `UPDATE runs SET state = $2 WHERE id = $1`, run, string(state)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAccModuleRunAccess answers a module's run's space, liveness and
+// state grant without a stack: its in-run token is live in the states a
+// stack's run's is, the run's space is its module's, and on any stack's
+// state it reads at most, as a run on another stack does, never locking
+// or writing.
+//
+// ref: decision 0006 § "In-run API token"
+// ref: decision 0010 § "Who may call what"
+// ref: report 15 § 2
+func TestAccModuleRunAccess(t *testing.T) {
+	w := newWorld(t)
+	c, _ := w.internalCreator()
+	m := vpcModule(w, kernel.NewULID(), nil)
+	reader := w.reader(w.access())
+	states := core.New(w.store)
+	stackRun := mustCreate(t, w, kernel.RunTypeTracked, "abc123").ID
+	other := kernel.NewULID()
+	for _, typ := range []kernel.RunType{kernel.RunTypeTesting, kernel.RunTypeTask} {
+		run := w.mustCreateThrough(t, c, w.moduleRequest(m, typ))
+		for _, state := range kernel.RunStates() {
+			w.setState(t, run, state)
+			w.setState(t, stackRun, state)
+			got, err := reader.RunAccess(t.Context(), w.acct, run)
+			theirs, _ := reader.RunAccess(t.Context(), w.acct, stackRun)
+			want := accessapi.RunAccess{Space: m.Space, Live: theirs.Live}
+			if err != nil || got != want {
+				t.Errorf("%s %s RunAccess = %+v, %v; want %+v", typ, state, got, err, want)
+			}
+			stackGrant, _ := states.Access(t.Context(), stackRun, other)
+			for _, stack := range []kernel.ULID{w.stack, other, {}} {
+				g, err := states.Access(t.Context(), run, stack)
+				if err != nil || g.Read != stackGrant.Read || g.Lock != runsapi.StateLockNone || g.Write {
+					t.Errorf("%s %s Access on %s = %+v, %v; want Read %t alone", typ, state, stack, g, err,
+						stackGrant.Read)
+				}
+			}
+		}
+		w.setState(t, run, kernel.RunStatePerforming)
+		if got, _ := reader.RunAccess(t.Context(), w.acct, run); typ == kernel.RunTypeTask && !got.Live {
+			t.Errorf("a module's task is not live while it performs")
+		}
+		w.setState(t, run, kernel.RunStateFinished)
+		if got, _ := reader.RunAccess(t.Context(), w.acct, run); got.Live {
+			t.Errorf("a module's %s run is live once it finished", typ)
+		}
+		if space, err := reader.SpaceOf(t.Context(), w.acct, run.String()); err != nil || space != m.Space {
+			t.Errorf("SpaceOf = %s, %v; want the module's %s", space, err, m.Space)
+		}
+	}
+}

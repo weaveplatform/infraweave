@@ -129,8 +129,8 @@ func (s *Store) RunOf(ctx context.Context, run kernel.ULID) (core.Run, bool, err
 		r     core.Run
 		state string
 	)
-	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT account_id, stack_id, state, triggered_by
-		FROM runs WHERE id = $1`, run).Scan(&r.Account, &r.Stack, &state, &r.TriggeredBy)
+	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT account_id, stack_id, state, triggered_by,
+		module_id IS NOT NULL FROM runs WHERE id = $1`, run).Scan(&r.Account, &r.Stack, &state, &r.TriggeredBy, &r.Module)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return core.Run{}, false, nil

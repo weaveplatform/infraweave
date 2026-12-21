@@ -250,6 +250,9 @@ func (s *Service) SpaceOf(ctx context.Context, acct kernel.AccountID, raw string
 	if err != nil {
 		return kernel.ULID{}, err
 	}
+	if r.Module != nil {
+		return r.Module.Space, nil
+	}
 	st, err := s.d.Stacks.Get(ctx, acct, r.Stack)
 	if errors.Is(err, stacksapi.ErrNotFound) {
 		return kernel.ULID{}, accessapi.ErrNoSubject
@@ -276,6 +279,11 @@ func (s *Service) RunAccess(ctx context.Context, acct kernel.AccountID, run kern
 	}
 	if err != nil {
 		return accessapi.RunAccess{}, err //nolint:wrapcheck // the store names the read
+	}
+	if r.Module != nil {
+		// A module's run has no stack: no stack role binding applies to
+		// its token, whose space is its module's.
+		return accessapi.RunAccess{Space: r.Module.Space, Live: slices.Contains(live, r.State)}, nil
 	}
 	st, err := s.d.Stacks.Get(ctx, acct, r.Stack)
 	if errors.Is(err, stacksapi.ErrNotFound) {
