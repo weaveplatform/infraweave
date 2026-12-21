@@ -57,7 +57,9 @@ func (g SpaceGuard) LostOnMove(ctx context.Context, m accessapi.SpaceMove) ([]ac
 		}
 		if slices.Contains(reach(before, mod.Space), pool.Space) &&
 			!slices.Contains(reach(after, mod.Space), pool.Space) {
-			lost = append(lost, accessapi.LostReach{Stack: mod.Slug, Entity: "worker pool " + pool.Name})
+			lost = append(lost, accessapi.LostReach{
+				Stack: mod.Slug, Entity: "worker pool " + pool.Name, Module: true,
+			})
 		}
 	}
 	slices.SortFunc(lost, func(a, b accessapi.LostReach) int { return strings.Compare(a.Stack, b.Stack) })
