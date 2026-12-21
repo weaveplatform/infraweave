@@ -31,7 +31,7 @@ func (a *answerSteps) register(sc *godog.ScenarioContext) {
 		a.typed)
 	sc.Step(`^it answers (\d+)$`, a.answers)
 	sc.Step(`^it answers a (\d+) problem "([a-z-]+)"$`, a.answersProblem)
-	sc.Step(`^the answer's (\w+) is '([^']*)'$`, a.member)
+	sc.Step(`^the answer's ([\w.]+) is '([^']*)'$`, a.member)
 	sc.Step(`^the answer leaves out "([^"]+)"$`, a.leavesOut)
 }
 
@@ -73,14 +73,19 @@ func (a *answerSteps) answersProblem(code, slug string) error {
 	return harness.IsProblem(a.w.Last(), "the request", code, slug)
 }
 
-// member checks the last answer's top-level member name against want as
-// JSON, with each {name} resolved.
+// member checks the last answer's member name, a dotted path of object
+// members, against want as JSON, with each {name} resolved.
 func (a *answerSteps) member(name, want string) error {
-	var got map[string]json.RawMessage
 	var g, w any
 	r := a.w.Last()
-	if json.Unmarshal(r.Body, &got) != nil || json.Unmarshal(got[name], &g) != nil ||
-		json.Unmarshal([]byte(a.w.Resolve(want)), &w) != nil || !reflect.DeepEqual(g, w) {
+	if json.Unmarshal(r.Body, &g) != nil || json.Unmarshal([]byte(a.w.Resolve(want)), &w) != nil {
+		return fmt.Errorf("%w: %s is not %s: %d %s", harness.ErrStep, name, want, r.Status, r.Body)
+	}
+	for _, key := range strings.Split(name, ".") {
+		obj, _ := g.(map[string]any)
+		g = obj[key]
+	}
+	if !reflect.DeepEqual(g, w) {
 		return fmt.Errorf("%w: %s is not %s: %d %s", harness.ErrStep, name, want, r.Status, r.Body)
 	}
 	return nil

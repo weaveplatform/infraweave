@@ -78,6 +78,7 @@ func (s *stsSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer lists the (?:AWS|Azure) integrations "([^"]*)"$`, s.lists)
 	sc.Step(`^the answer's attached stacks are "([^"]*)"$`, s.attached)
 	sc.Step(`^the stack "([^"]+)" lists the AWS integrations "([^"]*)"$`, s.stackLists)
+	sc.Step(`^the module's (integrations\.awsV2|integrations\.azure|attachedAzureIntegrations) are "([^"]*)"$`, s.moduleLists)
 	sc.Step(`^the stack "([^"]+)" shows the AWS integration "([^"]+)" with the external ID "([^"]+)"$`, s.stackExternalID)
 	s.registerWorker(sc)
 }
@@ -286,6 +287,15 @@ func (s *stsSteps) stackLists(slug, want string) error {
 	if err != nil {
 		return err
 	}
+	got := sidesOf(all)
+	if !slices.Equal(got, splitList(want)) {
+		return fmt.Errorf("%w: stack %s lists %q, want %q", harness.ErrStep, slug, strings.Join(got, ", "), want)
+	}
+	return nil
+}
+
+// sidesOf are all as name:sides[:auto], in order.
+func sidesOf(all []stackAttachment) []string {
 	got := make([]string, 0, len(all))
 	for _, a := range all {
 		item := a.Name + ":"
@@ -300,8 +310,42 @@ func (s *stsSteps) stackLists(slug, want string) error {
 		}
 		got = append(got, item)
 	}
-	if !slices.Equal(got, splitList(want)) {
-		return fmt.Errorf("%w: stack %s lists %q, want %q", harness.ErrStep, slug, strings.Join(got, ", "), want)
+	return got
+}
+
+// moduleLists checks the cloud integrations a module's view in the last
+// answer lists under the member named as name:sides[:auto],
+// comma-separated, in order. An Azure attachment names its integration
+// in integrationName, an AWS one in name.
+func (s *stsSteps) moduleLists(member, want string) error {
+	type attachment struct {
+		stackAttachment
+		IntegrationName string `json:"integrationName"`
+	}
+	var v struct {
+		Azure        []attachment `json:"attachedAzureIntegrations"`
+		Integrations struct {
+			AwsV2 []attachment `json:"awsV2"`
+			Azure []attachment `json:"azure"`
+		} `json:"integrations"`
+	}
+	r := s.w.Last()
+	if r.Status != http.StatusOK || json.Unmarshal(r.Body, &v) != nil {
+		return fmt.Errorf("%w: answered %d %s", harness.ErrStep, r.Status, r.Body)
+	}
+	listed := map[string][]attachment{
+		"integrations.awsV2": v.Integrations.AwsV2, "integrations.azure": v.Integrations.Azure,
+		"attachedAzureIntegrations": v.Azure,
+	}[member]
+	all := make([]stackAttachment, len(listed))
+	for n, a := range listed {
+		all[n] = a.stackAttachment
+		if a.IntegrationName != "" {
+			all[n].Name = a.IntegrationName
+		}
+	}
+	if got := sidesOf(all); !slices.Equal(got, splitList(want)) {
+		return fmt.Errorf("%w: the module's %s lists %q, want %q: %s", harness.ErrStep, member, strings.Join(got, ", "), want, r.Body)
 	}
 	return nil
 }

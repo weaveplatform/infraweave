@@ -78,19 +78,25 @@ type candidate struct {
 // names one in a refusal, stored reads the stored attachments of
 // integrations, or of stacks when byStack is set, keyed by that ID,
 // oldest first, and labelled reads the candidates in spaces that carry
-// any of labels, by name. AWS and Azure integrations attach to a stack
-// apart, each kind keeping its own read and write attachment.
+// any of labels, by name. onModule reads the stored attachments of a
+// module and onIntegration the module attachments of an integration,
+// each oldest first. AWS and Azure integrations attach to a stack apart,
+// each kind keeping its own read and write attachment.
 type kind struct {
-	noun     string
-	stored   func(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, byStack bool) (map[kernel.ULID][]Attachment, error)
-	labelled func(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, labels []string) ([]candidate, error)
+	noun          string
+	stored        func(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, byStack bool) (map[kernel.ULID][]Attachment, error)
+	labelled      func(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, labels []string) ([]candidate, error)
+	onModule      func(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]Attachment, error)
+	onIntegration func(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) ([]Attachment, error)
 }
 
 // aws is AWS integrations as a kind.
 func (s *Service) aws() kind {
 	return kind{
-		noun:   "AWS integration",
-		stored: s.store.Attachments,
+		noun:          "AWS integration",
+		stored:        s.store.Attachments,
+		onModule:      s.moduleAws,
+		onIntegration: s.awsModules,
 		labelled: func(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, labels []string) ([]candidate, error) {
 			all, err := s.store.Labelled(ctx, acct, spaces, labels)
 			out := make([]candidate, len(all))
@@ -239,7 +245,11 @@ func (s *Service) attachedTo(ctx context.Context, k kind, acct kernel.AccountID,
 	if err != nil {
 		return nil, err
 	}
-	out := stored[i.ID]
+	modules, err := k.onIntegration(ctx, acct, i.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := append(stored[i.ID], modules...)
 	names, all := autoStackLabels(i.Labels)
 	if !auto || (!all && len(names) == 0) {
 		return out, nil

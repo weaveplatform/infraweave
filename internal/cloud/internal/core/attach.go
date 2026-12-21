@@ -9,6 +9,7 @@ import (
 	"time"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -40,27 +41,38 @@ func sides(at string, read, write bool) error {
 
 // taken refuses giving stack the sides read and write of the kind k when
 // another of its stored attachments, not skip, serves one of them
-// already, or when integration is attached to it already.
-func (s *Service) taken(ctx context.Context, k kind, acct kernel.AccountID, st stacksapi.Stack, integration, skip kernel.ULID, read, write bool) error {
-	have, err := k.stored(ctx, acct, []kernel.ULID{st.ID}, true)
-	if err != nil {
-		return err
+// already, or when integration is attached to it already; st is a module
+// when module is set.
+func (s *Service) taken(ctx context.Context, k kind, acct kernel.AccountID, st stacksapi.Stack, module bool, integration, skip kernel.ULID, read, write bool) error {
+	var have []Attachment
+	if module {
+		var err error
+		if have, err = k.onModule(ctx, acct, st.ID); err != nil {
+			return err
+		}
+	} else {
+		stored, err := k.stored(ctx, acct, []kernel.ULID{st.ID}, true)
+		if err != nil {
+			return err
+		}
+		have = stored[st.ID]
 	}
-	for _, a := range have[st.ID] {
+	noun := targetNoun(module)
+	for _, a := range have {
 		switch {
 		case a.ID == skip:
 		case a.Integration == integration:
 			return &Conflict{Detail: fmt.Sprintf(
-				"the %s is attached to stack %s already; update attachment %s instead",
-				k.noun, st.Slug, a.ID)}
+				"the %s is attached to %s %s already; update attachment %s instead",
+				k.noun, noun, st.Slug, a.ID)}
 		case read && a.Read:
 			return &Conflict{Detail: fmt.Sprintf(
-				"stack %s has a read attachment already; a stack has one read and one write attachment",
-				st.Slug)}
+				"%s %s has a read attachment already; a %s has one read and one write attachment",
+				noun, st.Slug, noun)}
 		case write && a.Write:
 			return &Conflict{Detail: fmt.Sprintf(
-				"stack %s has a write attachment already; a stack has one read and one write attachment",
-				st.Slug)}
+				"%s %s has a write attachment already; a %s has one read and one write attachment",
+				noun, st.Slug, noun)}
 		}
 	}
 	return nil
@@ -148,14 +160,14 @@ func (s *Service) Attach(ctx context.Context, p kernel.Principal, slug, id strin
 			}},
 		}
 	}
-	st, err := s.stack(ctx, p.AccountID, slug)
+	st, module, err := s.target(ctx, p.AccountID, slug)
 	if err != nil {
 		return Attachment{}, stacksapi.Stack{}, err
 	}
 	if err := s.reaches(ctx, s.aws(), i.Account, i.Space, i.Name, st, "/stackId"); err != nil {
 		return Attachment{}, stacksapi.Stack{}, err
 	}
-	if err := s.taken(ctx, s.aws(), p.AccountID, st, i.ID, kernel.ULID{}, read, write); err != nil {
+	if err := s.taken(ctx, s.aws(), p.AccountID, st, module, i.ID, kernel.ULID{}, read, write); err != nil {
 		return Attachment{}, stacksapi.Stack{}, err
 	}
 	if err := s.trust(ctx, i, st, read, write, ""); err != nil {
@@ -163,25 +175,50 @@ func (s *Service) Attach(ctx context.Context, p kernel.Principal, slug, id strin
 	}
 	a := Attachment{
 		ID: kernel.NewULID(), Account: p.AccountID, Integration: i.ID, Stack: st.ID,
-		Read: read, Write: write, CreatedAt: s.now(),
+		Read: read, Write: write, Module: module, CreatedAt: s.now(),
 	}
 	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		if err := s.hold(ctx, i); err != nil {
 			return err
 		}
-		if err := s.holdStack(ctx, st); err != nil {
+		if err := s.holdTarget(ctx, st, module); err != nil {
 			return err
 		}
 		if err := s.reaches(ctx, s.aws(), i.Account, i.Space, i.Name, st, "/stackId"); err != nil {
 			return err
 		}
-		if err := s.store.Attach(ctx, a); err != nil {
-			return err //nolint:wrapcheck // the store names the write
+		if err := s.storeAws(ctx, a, st.Slug); err != nil {
+			return err
 		}
-		return s.audit(ctx, p, ActionAttach, "CREATE", i, &st,
+		return s.auditOn(ctx, p, ActionAttach, "CREATE", i, &st, module,
 			map[string]bool{"read": read, "write": write})
 	})
 	return a, st, err //nolint:wrapcheck // each step in the transaction names itself
+}
+
+// holdTarget holds st, a module when module is set, and its space in the
+// caller's transaction.
+func (s *Service) holdTarget(ctx context.Context, st stacksapi.Stack, module bool) error {
+	if module {
+		return s.holdModule(ctx, st.Account, st)
+	}
+	return s.holdStack(ctx, st)
+}
+
+// storeAws writes the AWS attachment a, a module's through the registry,
+// whose target's slug is slug.
+func (s *Service) storeAws(ctx context.Context, a Attachment, slug string) error {
+	if !a.Module {
+		return s.store.Attach(ctx, a) //nolint:wrapcheck // the store names the write
+	}
+	err := s.modules.AttachAws(ctx, cloudapi.ModuleAwsAttachment{
+		Account: a.Account, ID: a.ID, Module: a.Stack, Integration: a.Integration,
+		Read: a.Read, Write: a.Write, CreatedAt: a.CreatedAt,
+	})
+	if errors.Is(err, cloudapi.ErrModuleAttached) {
+		return attachedConflict(s.aws(), slug)
+	}
+	return err //nolint:wrapcheck // the registry names the write
 }
 
 // hold locks i's row FOR SHARE and checks it is the version the caller
@@ -257,10 +294,17 @@ func (s *Service) attachment(ctx context.Context, acct kernel.AccountID, id stri
 		return Attachment{}, &Missing{Kind: "attachment", ID: id}
 	}
 	a, err := s.store.Attachment(ctx, acct, uid)
-	if errors.Is(err, ErrNotFound) {
+	if !errors.Is(err, ErrNotFound) {
+		return a, err //nolint:wrapcheck // the store names the read
+	}
+	a, ok, err := s.moduleAwsAttachment(ctx, acct, uid)
+	switch {
+	case err != nil:
+		return Attachment{}, err
+	case !ok:
 		return Attachment{}, &Missing{Kind: "attachment", ID: id}
 	}
-	return a, err //nolint:wrapcheck // the store names the read
+	return a, nil
 }
 
 // autoRefused refuses changing attachment id, which an autoattach label
@@ -290,28 +334,35 @@ func (s *Service) attachmentSpace(
 	ctx context.Context, acct kernel.AccountID, id string,
 	stored func(ctx context.Context, acct kernel.AccountID, id string) (Attachment, error),
 ) (kernel.ULID, error) {
-	var stack kernel.ULID
+	var st stacksapi.Stack
 	if rest, ok := strings.CutPrefix(id, AutoPrefix); ok {
 		_, after, found := strings.Cut(rest, "-")
 		uid, err := kernel.ParseULID(after)
 		if !found || err != nil {
 			return kernel.ULID{}, accessapi.ErrNoSubject
 		}
-		stack = uid
-	} else {
-		a, err := stored(ctx, acct, id)
-		if _, missing := errors.AsType[*Missing](err); missing {
-			return kernel.ULID{}, accessapi.ErrNoSubject
-		} else if err != nil {
-			return kernel.ULID{}, err
+		// An automatic attachment's ID names a stack or a module, which
+		// share their IDs.
+		st, err = s.stacks.Get(ctx, acct, uid)
+		if errors.Is(err, stacksapi.ErrNotFound) {
+			st, err = s.moduleByID(ctx, acct, uid)
 		}
-		stack = a.Stack
+		if errors.Is(err, stacksapi.ErrNotFound) {
+			return kernel.ULID{}, accessapi.ErrNoSubject
+		}
+		return st.Space, err
 	}
-	st, err := s.stacks.Get(ctx, acct, stack)
+	a, err := stored(ctx, acct, id)
+	if _, missing := errors.AsType[*Missing](err); missing {
+		return kernel.ULID{}, accessapi.ErrNoSubject
+	} else if err != nil {
+		return kernel.ULID{}, err
+	}
+	st, err = s.targetOf(ctx, acct, a)
 	if errors.Is(err, stacksapi.ErrNotFound) {
 		return kernel.ULID{}, accessapi.ErrNoSubject
 	}
-	return st.Space, err //nolint:wrapcheck // the stacks domain names the read
+	return st.Space, err
 }
 
 // UpdateAttachment sets which sides p's account's attachment id serves,
@@ -330,9 +381,9 @@ func (s *Service) UpdateAttachment(ctx context.Context, p kernel.Principal, id s
 	if err != nil {
 		return Attachment{}, stacksapi.Stack{}, err //nolint:wrapcheck // the store names the read
 	}
-	st, err := s.stacks.Get(ctx, p.AccountID, a.Stack)
+	st, err := s.targetOf(ctx, p.AccountID, a)
 	if err != nil {
-		return Attachment{}, stacksapi.Stack{}, err //nolint:wrapcheck // the stacks domain names the read
+		return Attachment{}, stacksapi.Stack{}, err
 	}
 	if i.Legacy && (!read || !write) {
 		return Attachment{}, stacksapi.Stack{}, &kernel.Invalid{
@@ -343,7 +394,7 @@ func (s *Service) UpdateAttachment(ctx context.Context, p kernel.Principal, id s
 			}},
 		}
 	}
-	if err := s.taken(ctx, s.aws(), p.AccountID, st, kernel.ULID{}, a.ID, read, write); err != nil {
+	if err := s.taken(ctx, s.aws(), p.AccountID, st, a.Module, kernel.ULID{}, a.ID, read, write); err != nil {
 		return Attachment{}, stacksapi.Stack{}, err
 	}
 	if err := s.trust(ctx, i, st, read, write, ""); err != nil {
@@ -353,10 +404,10 @@ func (s *Service) UpdateAttachment(ctx context.Context, p kernel.Principal, id s
 		if err := s.hold(ctx, i); err != nil {
 			return err
 		}
-		if err := s.store.SetSides(ctx, p.AccountID, a.ID, read, write); err != nil {
-			return err //nolint:wrapcheck // the store names the write
+		if err := s.setAwsSides(ctx, a, read, write); err != nil {
+			return err
 		}
-		return s.audit(ctx, p, ActionAttachment, "UPDATE", i, &st,
+		return s.auditOn(ctx, p, ActionAttachment, "UPDATE", i, &st, a.Module,
 			map[string]bool{"read": read, "write": write})
 	})
 	a.Read, a.Write = read, write
@@ -378,18 +429,21 @@ func (s *Service) Detach(ctx context.Context, p kernel.Principal, id string) (At
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the read
 		}
-		if st, err = s.stacks.Get(ctx, p.AccountID, a.Stack); err != nil {
-			return err //nolint:wrapcheck // the stacks domain names the read
+		if st, err = s.targetOf(ctx, p.AccountID, a); err != nil {
+			return err
 		}
-		if i.Legacy {
+		switch {
+		case i.Legacy:
 			err = s.store.Delete(ctx, p.AccountID, i.ID)
-		} else {
+		case a.Module:
+			err = s.detachModuleAws(ctx, a)
+		default:
 			err = s.store.Detach(ctx, p.AccountID, a.ID)
 		}
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.audit(ctx, p, ActionDetach, "DELETE", i, &st, nil)
+		return s.auditOn(ctx, p, ActionDetach, "DELETE", i, &st, a.Module, nil)
 	})
 	if errors.Is(err, ErrNotFound) {
 		return Attachment{}, stacksapi.Stack{}, &Missing{Kind: "attachment", ID: id}
@@ -410,7 +464,7 @@ func (s *Service) ExternalID(ctx context.Context, p kernel.Principal, id, slug s
 	if err != nil {
 		return "", "", err
 	}
-	st, err := s.stack(ctx, p.AccountID, slug)
+	st, _, err := s.target(ctx, p.AccountID, slug)
 	if err != nil {
 		return "", "", err
 	}

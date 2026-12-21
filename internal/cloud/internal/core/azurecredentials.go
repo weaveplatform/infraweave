@@ -151,18 +151,32 @@ func (s *Service) wantedCredentials(ctx context.Context, i AzureIntegration) ([]
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]kernel.ULID, 0, len(attached))
-	for _, a := range attached {
-		ids = append(ids, a.Stack)
-	}
-	stacks, err := s.stacks.ByIDs(ctx, i.Account, ids)
+	targets, err := s.Targets(ctx, i.Account, attached)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the stacks domain names the read
+		return nil, err
 	}
 	var out []FederatedCredential
+	add := func(c FederatedCredential) {
+		if !slices.ContainsFunc(out, func(o FederatedCredential) bool { return o.Name == c.Name }) {
+			out = append(out, c)
+		}
+	}
 	for _, a := range attached {
-		st, ok := stacks[a.Stack]
+		st, ok := targets[a.Stack]
 		if !ok {
+			continue
+		}
+		// A module's only runs that use cloud credentials are its test
+		// runs, which take the write side in every phase, so its read
+		// side alone trusts no run.
+		if a.Module {
+			if a.Write {
+				c, err := s.credentialOf(ctx, i, accessapi.FederationModule, st, kernel.RunTypeTesting, Write)
+				if err != nil {
+					return nil, err
+				}
+				add(c)
+			}
 			continue
 		}
 		for _, side := range []Side{Read, Write} {
@@ -174,15 +188,13 @@ func (s *Service) wantedCredentials(ctx context.Context, i AzureIntegration) ([]
 				if err != nil {
 					return nil, err
 				}
-				if !slices.ContainsFunc(out, func(o FederatedCredential) bool { return o.Name == c.Name }) {
-					out = append(out, c)
-				}
+				add(c)
 			}
 		}
 	}
 	if len(out) > MaxFederatedCredentials {
 		return nil, &Conflict{Detail: fmt.Sprintf(
-			"the Azure integration's application would need %d federated credentials, one per attached stack, "+
+			"the Azure integration's application would need %d federated credentials, one per attached stack or module, "+
 				"run type and scope, and Entra lets an application hold %d", len(out), MaxFederatedCredentials)}
 	}
 	slices.SortFunc(out, func(a, b FederatedCredential) int { return strings.Compare(a.Name, b.Name) })
@@ -192,8 +204,15 @@ func (s *Service) wantedCredentials(ctx context.Context, i AzureIntegration) ([]
 // credentialFor is the federated credential that trusts the runs of type
 // t on side of st.
 func (s *Service) credentialFor(ctx context.Context, i AzureIntegration, st stacksapi.Stack, t kernel.RunType, side Side) (FederatedCredential, error) {
+	return s.credentialOf(ctx, i, accessapi.FederationStack, st, t, side)
+}
+
+// credentialOf is the federated credential that trusts the runs of type t
+// on side of the caller st of the type caller: a stack, or a module in a
+// stack's shape.
+func (s *Service) credentialOf(ctx context.Context, i AzureIntegration, caller string, st stacksapi.Stack, t kernel.RunType, side Side) (FederatedCredential, error) {
 	trust, err := s.trusts.FederationTrust(ctx, accessapi.FederationTrustRequest{
-		Account: i.Account, CallerType: accessapi.FederationStack, Caller: st.Slug, Space: st.Space,
+		Account: i.Account, CallerType: caller, Caller: st.Slug, Space: st.Space,
 		RunType: t, Scope: string(side),
 	})
 	if errors.Is(err, accessapi.ErrRunSubject) {
@@ -205,7 +224,7 @@ func (s *Service) credentialFor(ctx context.Context, i AzureIntegration, st stac
 	return FederatedCredential{
 		Name: credentialName(trust.Issuer, trust.Subject, trust.Audience), Issuer: trust.Issuer,
 		Subject: trust.Subject, Audience: trust.Audience,
-		Description: fmt.Sprintf("infraweave: the %s runs of stack %s, scope %s", t, st.Slug, side),
+		Description: fmt.Sprintf("infraweave: the %s runs of %s %s, scope %s", t, caller, st.Slug, side),
 	}, nil
 }
 

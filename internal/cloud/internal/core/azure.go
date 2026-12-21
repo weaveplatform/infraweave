@@ -473,6 +473,13 @@ func (s *Service) DeleteAzure(ctx context.Context, p kernel.Principal, id string
 		if err := s.azure.Delete(ctx, now.Account, now.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
+		// The application and its credentials went with Entra's delete,
+		// so the module rows are all that remain.
+		if s.modules != nil {
+			if err := s.modules.AzureIntegrationDeleted(ctx, now.Account, now.ID); err != nil {
+				return err //nolint:wrapcheck // the registry names the write
+			}
+		}
 		return s.auditAzure(ctx, p, AzureActionDelete, "DELETE", now, nil, nil)
 	})
 	return i, err //nolint:wrapcheck // each step in the transaction names itself
@@ -524,6 +531,12 @@ const (
 // auditAzure records p's action on i, through the stack related when it
 // is not nil, with body as the entry's body, in the caller's transaction.
 func (s *Service) auditAzure(ctx context.Context, p kernel.Principal, action, event string, i AzureIntegration, related *stacksapi.Stack, body any) error {
+	return s.auditAzureOn(ctx, p, action, event, i, related, false, body)
+}
+
+// auditAzureOn is auditAzure through related, a module when module is
+// set.
+func (s *Service) auditAzureOn(ctx context.Context, p kernel.Principal, action, event string, i AzureIntegration, related *stacksapi.Stack, module bool, body any) error {
 	// The metadata and every body are plain fields, so they always encode.
 	meta, _ := json.Marshal(struct {
 		Name          string `json:"name"`
@@ -543,7 +556,11 @@ func (s *Service) auditAzure(ctx context.Context, p kernel.Principal, action, ev
 		e.Body, _ = json.Marshal(body)
 	}
 	if related != nil {
-		e.RelatedResource = &kernel.AuditResource{Type: resourceStack, ID: related.ID.String()}
+		kind := resourceStack
+		if module {
+			kind = resourceModule
+		}
+		e.RelatedResource = &kernel.AuditResource{Type: kind, ID: related.ID.String()}
 	}
 	return s.store.Audit(ctx, e) //nolint:wrapcheck // the store names the write
 }

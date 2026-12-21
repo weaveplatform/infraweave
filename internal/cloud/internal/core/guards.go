@@ -249,16 +249,20 @@ func (s *Service) integrationMove(ctx context.Context, i Integration, space kern
 // reach it, naming each stack.
 func (s *Service) moveFrom(ctx context.Context, k kind, acct kernel.AccountID, id kernel.ULID, name string, space kernel.ULID) error {
 	attached, err := k.stored(ctx, acct, []kernel.ULID{id}, false)
-	if err != nil || len(attached[id]) == 0 {
+	if err != nil {
 		return err
 	}
-	ids := make([]kernel.ULID, 0, len(attached[id]))
-	for _, a := range attached[id] {
-		ids = append(ids, a.Stack)
-	}
-	stacks, err := s.stacks.ByIDs(ctx, acct, ids)
+	modules, err := k.onIntegration(ctx, acct, id)
 	if err != nil {
-		return err //nolint:wrapcheck // the stacks domain names the read
+		return err
+	}
+	all := append(attached[id], modules...)
+	if len(all) == 0 {
+		return nil
+	}
+	stacks, err := s.Targets(ctx, acct, all)
+	if err != nil {
+		return err
 	}
 	nodes, err := s.spaces.Tree(ctx, acct)
 	if err != nil {
@@ -266,9 +270,17 @@ func (s *Service) moveFrom(ctx context.Context, k kind, acct kernel.AccountID, i
 	}
 	t := index(nodes)
 	var lost []string
-	for _, st := range stacks {
+	isModule := map[kernel.ULID]bool{}
+	for _, a := range modules {
+		isModule[a.Stack] = true
+	}
+	for id, st := range stacks {
 		if !slices.Contains(Reach(t, st.Space), space) {
-			lost = append(lost, st.Slug)
+			noun := "Stack "
+			if isModule[id] {
+				noun = "Module "
+			}
+			lost = append(lost, noun+st.Slug)
 		}
 	}
 	if len(lost) == 0 {
@@ -278,7 +290,7 @@ func (s *Service) moveFrom(ctx context.Context, k kind, acct kernel.AccountID, i
 	inv := &kernel.Invalid{}
 	reasons := make([]string, 0, len(lost))
 	for _, l := range lost {
-		reason := fmt.Sprintf("Stack %s would no longer reach %s %s.", l, k.noun, name)
+		reason := fmt.Sprintf("%s would no longer reach %s %s.", l, k.noun, name)
 		reasons = append(reasons, reason)
 		inv.Errors = append(inv.Errors, kernel.FieldError{
 			Pointer: "/space", Reason: kernel.ReasonRule, Message: reason,

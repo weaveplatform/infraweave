@@ -272,6 +272,31 @@ func (s Server) AzureIntegrationsEnabled(ctx context.Context, _ api.AzureIntegra
 	return api.AzureIntegrationsEnabled200JSONResponse{Body: ok}, nil
 }
 
+// ModuleAttachableAzureIntegrations lists the Azure integrations the
+// module may attach that the caller may read.
+func (s Server) ModuleAttachableAzureIntegrations(
+	ctx context.Context,
+	req api.ModuleAttachableAzureIntegrationsRequestObject,
+) (api.ModuleAttachableAzureIntegrationsResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pg, err := page(req.Params.Cursor, req.Params.Limit)
+	if err != nil {
+		return nil, err
+	}
+	all, more, err := s.svc.ModuleAzureAttachable(ctx, p, req.ModuleId, pg)
+	if err != nil {
+		return nil, cloudError(err)
+	}
+	out, err := s.azurePageOf(ctx, p.AccountID, all, more)
+	if err != nil {
+		return nil, err
+	}
+	return api.ModuleAttachableAzureIntegrations200JSONResponse{Body: out}, nil
+}
+
 // AzureIntegrationAttachedStack answers one of an Azure integration's
 // attachments.
 func (s Server) AzureIntegrationAttachedStack(ctx context.Context, req api.AzureIntegrationAttachedStackRequestObject) (api.AzureIntegrationAttachedStackResponseObject, error) {
@@ -283,9 +308,9 @@ func (s Server) AzureIntegrationAttachedStack(ctx context.Context, req api.Azure
 	if err != nil {
 		return nil, cloudError(err)
 	}
-	st, err := s.stacks.Get(ctx, a.Account, a.Stack)
+	st, err := s.svc.TargetOf(ctx, a.Account, a)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the stacks domain names the read
+		return nil, err //nolint:wrapcheck // the stacks or the registry names the read
 	}
 	v, err := s.azureAttachmentOn(ctx, a, st)
 	if err != nil {

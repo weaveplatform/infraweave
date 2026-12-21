@@ -41,6 +41,10 @@ func Stream() migrate.Stream { return pg.Stream() }
 // nightly orphan count.
 func Held() []integrity.Held { return pg.Held() }
 
+// Keys are the key columns of the cloud rows another domain's columns
+// hold, which the nightly orphan count pairs with them.
+func Keys() []integrity.Key { return pg.Keys() }
+
 // The kinds of entity the access domain's middleware finds a space for,
 // as the API's x-infraweave-subject names them: an AWS or an Azure
 // integration, in its own space, and an attachment, in its stack's.
@@ -362,6 +366,14 @@ func (d *Domain) StackGuard() stacksapi.StackGuard { return d.svc.StackGuard() }
 // that its reader may see, a back edge internal/app binds into the stacks
 // domain, whose view lists them in a stack's attachedAwsIntegrations.
 func (d *Domain) StackAwsAttachments() stacksapi.StackAwsAttachments { return d.svc }
+
+// BindModules binds the registry's side of a module's AWS and Azure
+// attachments, which internal/app constructs after this domain.
+func (d *Domain) BindModules(m cloudapi.ModuleAttachments) { d.svc.BindModules(m) }
+
+// ModuleIntegrations reads the integrations that serve a module, stored
+// and computed from its labels, which the registry's module view lists.
+func (d *Domain) ModuleIntegrations() cloudapi.ModuleIntegrations { return d.svc.ModuleIntegrations() }
 
 // Credentials answers each run's phase its cloud credentials, a back edge
 // internal/app binds into the runs domain, whose handovers read it.

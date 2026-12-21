@@ -38,6 +38,14 @@ func Held() []integrity.Held {
 			Columns: []string{"account_id", "policy_id"},
 		},
 		{
+			Entity: "aws_integration", Table: "module_aws_attachments",
+			Columns: []string{"account_id", "integration_id"},
+		},
+		{
+			Entity: "azure_integration", Table: "module_azure_attachments",
+			Columns: []string{"account_id", "integration_id"},
+		},
+		{
 			Entity: "vcs_integration", Table: "modules",
 			Columns: []string{"account_id", "vcs_integration_id"},
 		},

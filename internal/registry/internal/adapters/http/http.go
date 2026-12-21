@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
@@ -35,12 +36,13 @@ type Server struct {
 }
 
 // Attached reads what other domains attach to a module, for its view:
-// the contexts, the environment they resolve to and the policies. A
-// reader left nil leaves its lists empty.
+// the contexts, the environment they resolve to, the policies and the
+// cloud integrations. A reader left nil leaves its lists empty.
 type Attached struct {
-	Contexts    configapi.ModuleConfiguration
-	Environment configapi.Environment
-	Policies    policyapi.ModulePolicyView
+	Contexts     configapi.ModuleConfiguration
+	Environment  configapi.Environment
+	Policies     policyapi.ModulePolicyView
+	Integrations cloudapi.ModuleIntegrations
 }
 
 // New returns the partial over the service, deciding canWrite with authz,

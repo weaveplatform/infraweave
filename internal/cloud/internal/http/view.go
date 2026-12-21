@@ -33,18 +33,16 @@ func (s Server) views(ctx context.Context, acct kernel.AccountID, all ...core.In
 		return nil, err //nolint:wrapcheck // the access domain names the read
 	}
 	attached := make([][]core.Attachment, len(all))
-	var ids []kernel.ULID
+	var each []core.Attachment
 	for n, i := range all {
 		if attached[n], err = s.svc.AttachedTo(ctx, i); err != nil {
 			return nil, err //nolint:wrapcheck // the store names the read
 		}
-		for _, a := range attached[n] {
-			ids = append(ids, a.Stack)
-		}
+		each = append(each, attached[n]...)
 	}
-	stacks, err := s.stacks.ByIDs(ctx, acct, ids)
+	stacks, err := s.svc.Targets(ctx, acct, each)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the stacks domain names the read
+		return nil, err //nolint:wrapcheck // the stacks domain and the registry name the read
 	}
 	out := make([]api.AwsIntegration, len(all))
 	for n, i := range all {
@@ -81,16 +79,17 @@ func labelsOf(l []string) []string {
 
 func attachmentView(a core.Attachment, st stacksapi.Stack, space string) api.AwsIntegrationStackAttachment {
 	return api.AwsIntegrationStackAttachment{
-		Id: a.APIID(), IsAutoattached: a.Auto, Read: a.Read, Write: a.Write,
+		Id: a.APIID(), IsAutoattached: a.Auto, IsModule: a.Module, Read: a.Read, Write: a.Write,
 		StackId: st.Slug, StackName: st.Name, SpaceDetails: api.SpaceRef{Id: space},
 	}
 }
 
-// attachment is a as the API answers it, with the stack it serves read.
+// attachment is a as the API answers it, with the stack or the module it
+// serves read.
 func (s Server) attachment(ctx context.Context, a core.Attachment) (api.AwsIntegrationStackAttachment, error) {
-	st, err := s.stacks.Get(ctx, a.Account, a.Stack)
+	st, err := s.svc.TargetOf(ctx, a.Account, a)
 	if err != nil {
-		return api.AwsIntegrationStackAttachment{}, err //nolint:wrapcheck // the stacks domain names the read
+		return api.AwsIntegrationStackAttachment{}, err //nolint:wrapcheck // the stacks domain and the registry name the read
 	}
 	return s.attachmentOn(ctx, a, st)
 }
@@ -158,18 +157,16 @@ func (s Server) azureViews(ctx context.Context, acct kernel.AccountID, all ...co
 		return nil, err //nolint:wrapcheck // the access domain names the read
 	}
 	attached := make([][]core.Attachment, len(all))
-	var ids []kernel.ULID
+	var every []core.Attachment
 	for n, i := range all {
 		if attached[n], err = s.svc.AzureAttachedTo(ctx, i); err != nil {
 			return nil, err //nolint:wrapcheck // the store names the read
 		}
-		for _, a := range attached[n] {
-			ids = append(ids, a.Stack)
-		}
+		every = append(every, attached[n]...)
 	}
-	stacks, err := s.stacks.ByIDs(ctx, acct, ids)
+	stacks, err := s.svc.Targets(ctx, acct, every)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the stacks domain names the read
+		return nil, err //nolint:wrapcheck // the stacks or the registry names the read
 	}
 	out := make([]api.AzureIntegration, len(all))
 	for n, i := range all {
@@ -203,7 +200,7 @@ func (s Server) azureViews(ctx context.Context, acct kernel.AccountID, all ...co
 // integration's default.
 func azureAttachmentView(a core.Attachment, st stacksapi.Stack, space string) api.AzureIntegrationStackAttachment {
 	return api.AzureIntegrationStackAttachment{
-		Id: a.APIID(), IsAutoattached: a.Auto, Read: a.Read, Write: a.Write,
+		Id: a.APIID(), IsAutoattached: a.Auto, IsModule: a.Module, Read: a.Read, Write: a.Write,
 		StackId: st.Slug, StackName: st.Name, SpaceDetails: api.SpaceRef{Id: space},
 		SubscriptionId: a.Subscription,
 	}

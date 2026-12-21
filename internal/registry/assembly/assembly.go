@@ -5,6 +5,7 @@ import (
 	"net/url"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
@@ -59,6 +60,7 @@ type Deps struct {
 	Policies       policyapi.ModulePolicyView
 	ContextChanges configapi.ModuleChanges
 	PolicyChanges  policyapi.ModuleChanges
+	Integrations   cloudapi.ModuleIntegrations
 	PublicURL      string
 }
 
@@ -87,6 +89,7 @@ func New(d Deps) *Domain {
 		svc: svc, keys: keys, prov: prov, store: store, contexts: d.Contexts, environment: d.Environment,
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
+			Integrations: d.Integrations,
 		}, host(d.PublicURL)).WithKeys(keys).WithProviders(prov),
 	}
 }
@@ -170,6 +173,12 @@ func (d *Domain) GuardModules(contexts configapi.ModuleGuard, policies policyapi
 // module, the back edge internal/app binds in that domain.
 func (d *Domain) PolicyAttachments() policyapi.ModuleAttachments {
 	return d.svc.PolicyAttachments()
+}
+
+// CloudAttachments keeps the AWS and Azure integrations the cloud domain
+// attaches to a module, the back edge internal/app binds in that domain.
+func (d *Domain) CloudAttachments() cloudapi.ModuleAttachments {
+	return d.svc.CloudAttachments()
 }
 
 // PoolGuard is the domain's say in the workers domain's pool deletes and

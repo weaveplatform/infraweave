@@ -100,6 +100,47 @@ CREATE TABLE module_policy_attachments (
 -- A policy's delete, its guards and the orphan count read its modules.
 CREATE INDEX module_policy_attachments_policy ON module_policy_attachments (account_id, policy_id);
 
+-- An AWS integration's attachment to a module, which the cloud domain
+-- decides and hands to the registry. integration_id has no foreign key
+-- because integrations belong to the cloud domain, which holds the
+-- integration's row while it writes one, and removes them through the
+-- registry in the integration's delete.
+CREATE TABLE module_aws_attachments (
+    account_id     uuid        NOT NULL,
+    id             uuid        NOT NULL,
+    module_id      uuid        NOT NULL,
+    integration_id uuid        NOT NULL,
+    read           boolean     NOT NULL,
+    write          boolean     NOT NULL,
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, id),
+    UNIQUE (account_id, module_id, integration_id),
+    FOREIGN KEY (account_id, module_id) REFERENCES modules (account_id, id) ON DELETE CASCADE
+);
+
+-- An integration's delete, its views and the orphan count read its modules.
+CREATE INDEX module_aws_attachments_integration ON module_aws_attachments (account_id, integration_id);
+
+-- An Azure integration's attachment to a module, kept as
+-- module_aws_attachments keeps an AWS one's; subscription_id is the
+-- attachment's own subscription, NULL for the integration's default.
+CREATE TABLE module_azure_attachments (
+    account_id      uuid        NOT NULL,
+    id              uuid        NOT NULL,
+    module_id       uuid        NOT NULL,
+    integration_id  uuid        NOT NULL,
+    read            boolean     NOT NULL,
+    write           boolean     NOT NULL,
+    subscription_id text,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, id),
+    UNIQUE (account_id, module_id, integration_id),
+    FOREIGN KEY (account_id, module_id) REFERENCES modules (account_id, id) ON DELETE CASCADE
+);
+
+-- An integration's delete, its views and the orphan count read its modules.
+CREATE INDEX module_azure_attachments_integration ON module_azure_attachments (account_id, integration_id);
+
 -- A module's own config element: an environment variable, or a file
 -- mounted in the workspace when file_mount is set, named by name, the
 -- variable's name or the file's path. value_sealed is its value, sealed
