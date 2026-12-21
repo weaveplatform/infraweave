@@ -56,6 +56,34 @@ func (s *Store) ConfigElements(ctx context.Context, run lifecycle.Run) ([]runsap
 	return out, nil
 }
 
+// QueuedOfModule reads acct's module's QUEUED runs, oldest first.
+func (s *Store) QueuedOfModule(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]lifecycle.Run, error) {
+	// A failed Query returns rows that carry its error to CollectRows.
+	rows, _ := tx.Q(ctx, s.db).Query(ctx, `SELECT `+runColumns+` FROM runs
+		WHERE account_id = $1 AND module_id = $2 AND state = $3 ORDER BY id`,
+		acct, module, string(kernel.RunStateQueued))
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (lifecycle.Run, error) { return scanRun(row) })
+	if err != nil {
+		return nil, fmt.Errorf("runs: read the queued runs of module %s: %w", module, sql.Unavailable(err))
+	}
+	return out, nil
+}
+
+// TakeModuleLock makes run hold its module's run lock when no run holds
+// it, and reports whether it does.
+func (s *Store) TakeModuleLock(ctx context.Context, run lifecycle.Run) (bool, error) {
+	if run.Module == nil {
+		return false, fmt.Errorf("runs: run %s belongs to no module: %w", run.ID, lifecycle.ErrRefused)
+	}
+	tag, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO module_run_locks (account_id, module_id, run_id)
+		VALUES ($1, $2, $3) ON CONFLICT (account_id, module_id) DO NOTHING`,
+		run.Account, run.Module.ID, run.ID)
+	if err != nil {
+		return false, fmt.Errorf("runs: lock module %s for run %s: %w", run.Module.ID, run.ID, sql.Unavailable(err))
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 // ModuleUnended reads acct's module's runs that have not ended, oldest
 // first, with their types and states, in the context's transaction.
 func (s *Store) ModuleUnended(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]runsapi.UnendedRun, error) {

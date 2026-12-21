@@ -14,6 +14,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
 )
 
 // vpcModule is the module terraform-aws-vpc of space as a module-owned
@@ -248,5 +250,128 @@ func TestAccModuleRunCreation(t *testing.T) {
 				t.Errorf("Create of %s = %v, want ErrCreationInput", name, err)
 			}
 		})
+	}
+}
+
+// mustCreateThrough is createThrough that fails the test on an error.
+func (w *world) mustCreateThrough(t *testing.T, c runsapi.Creator, in runsapi.CreateRequest) kernel.ULID {
+	t.Helper()
+	made, err := w.createThrough(t, c, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return made.ID
+}
+
+// read reads run as the lifecycle moves it.
+func (w *world) read(t *testing.T, run kernel.ULID) lifecycle.Run {
+	t.Helper()
+	var r lifecycle.Run
+	if err := w.in(t, func(ctx context.Context) error {
+		var err error
+		r, err = w.store.Lock(ctx, w.acct, run)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// stateOf reads run's state.
+func (w *world) stateOf(t *testing.T, run kernel.ULID) kernel.RunState {
+	t.Helper()
+	return w.read(t, run).State
+}
+
+// strayCalls are the calls the fake stacks domain received that name no
+// stack it holds.
+func (w *world) strayCalls() []string {
+	w.stacks.mu.Lock()
+	defer w.stacks.mu.Unlock()
+	var out []string
+	for _, call := range w.stacks.calls {
+		_, id, _ := strings.Cut(call, " ")
+		known := false
+		for stack, st := range w.stacks.settings {
+			known = known || id == stack.String() || id == st.Slug
+		}
+		if !known {
+			out = append(out, call)
+		}
+	}
+	return out
+}
+
+// TestAccModuleRunsScheduleInParallel walks a module's queued runs: its
+// test runs become ready side by side and take no lock, while its tasks
+// take the module's lock one at a time, as a stack's tasks take their
+// stack's, and another module's task goes ready beside them. A stack's
+// tracked run queued at the same time takes its stack's lock as before,
+// and no module's run calls the stacks domain.
+//
+// ref: report 15 § 5.1
+// ref: decision 0008 § "From QUEUED to READY"
+func TestAccModuleRunsScheduleInParallel(t *testing.T) {
+	w := newWorld(t)
+	c, _ := w.internalCreator()
+	s := w.scheduler(w.store)
+	m := vpcModule(w, kernel.NewULID(), nil)
+	first := w.mustCreateThrough(t, c, w.moduleRequest(m, kernel.RunTypeTesting))
+	second := w.mustCreateThrough(t, c, w.moduleRequest(m, kernel.RunTypeTesting))
+	tracked := mustCreate(t, w, kernel.RunTypeTracked, "abc123")
+	w.walk(t, s)
+	got, err := w.moduleRuns().Unended(t.Context(), w.acct, m.ID)
+	want := []runsapi.UnendedRun{
+		{ID: first, Type: kernel.RunTypeTesting, State: kernel.RunStateReady},
+		{ID: second, Type: kernel.RunTypeTesting, State: kernel.RunStateReady},
+	}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("Unended = %+v, %v; want %+v", got, err, want)
+	}
+	if st := w.state(t, tracked); st != kernel.RunStateReady {
+		t.Errorf("the stack's tracked run is %s, want READY", st)
+	}
+	if stray := w.strayCalls(); len(stray) != 0 {
+		t.Errorf("the module's runs called the stacks domain: %q", stray)
+	}
+
+	n := vpcModule(w, m.Space, nil)
+	n.Slug, n.Name = "terraform-aws-subnet", "subnet"
+	taskM1 := w.mustCreateThrough(t, c, w.moduleRequest(m, kernel.RunTypeTask))
+	taskM2 := w.mustCreateThrough(t, c, w.moduleRequest(m, kernel.RunTypeTask))
+	taskN := w.mustCreateThrough(t, c, w.moduleRequest(n, kernel.RunTypeTask))
+	w.walk(t, s)
+	for run, want := range map[kernel.ULID]kernel.RunState{
+		taskM1: kernel.RunStateReady, taskM2: kernel.RunStateQueued, taskN: kernel.RunStateReady,
+	} {
+		if got := w.stateOf(t, run); got != want {
+			t.Errorf("task %s is %s after the walk, want %s", run, got, want)
+		}
+	}
+	r := w.mustMove(t, w.read(t, taskM1), kernel.RunStatePreparing, machine.DriverWorkerClaim)
+	r = w.mustMove(t, r, kernel.RunStateInitializing, machine.DriverWorkerReport)
+	r = w.mustMove(t, r, kernel.RunStatePerforming, machine.DriverWorkerReport)
+	testRun := w.mustCreateThrough(t, c, w.moduleRequest(m, kernel.RunTypeTesting))
+	w.walk(t, s)
+	if got := w.stateOf(t, taskM2); got != kernel.RunStateQueued {
+		t.Errorf("the second task is %s while the first performs, want QUEUED", got)
+	}
+	if got := w.stateOf(t, testRun); got != kernel.RunStateReady {
+		t.Errorf("a test run is %s while the module's task performs, want READY", got)
+	}
+	w.mustMove(t, r, kernel.RunStateFinished, machine.DriverWorkerReport)
+	w.walk(t, s)
+	if got := w.stateOf(t, taskM2); got != kernel.RunStateReady {
+		t.Errorf("the second task is %s once the first finished, want READY", got)
+	}
+	if stray := w.strayCalls(); len(stray) != 0 {
+		t.Errorf("the module's runs called the stacks domain: %q", stray)
+	}
+	w.stacks.mu.Lock()
+	defer w.stacks.mu.Unlock()
+	for stack := range w.stacks.written {
+		if stack != w.stack {
+			t.Errorf("a projection was written of %s", stack)
+		}
 	}
 }

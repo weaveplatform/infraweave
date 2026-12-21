@@ -215,11 +215,12 @@ func (s *Store) Track(ctx context.Context, run lifecycle.Run) error {
 	return nil
 }
 
-// Unlock deletes the stack run lock run holds, and reports whether it held
-// one.
+// Unlock deletes the stack or module run lock run holds, and reports
+// whether it held its stack's.
 func (s *Store) Unlock(ctx context.Context, acct kernel.AccountID, run kernel.ULID) (bool, error) {
-	tag, err := tx.Q(ctx, s.db).Exec(ctx,
-		`DELETE FROM stack_run_locks WHERE account_id = $1 AND run_id = $2`, acct, run)
+	tag, err := tx.Q(ctx, s.db).Exec(ctx, `WITH module AS (
+			DELETE FROM module_run_locks WHERE account_id = $1 AND run_id = $2)
+		DELETE FROM stack_run_locks WHERE account_id = $1 AND run_id = $2`, acct, run)
 	if err != nil {
 		return false, fmt.Errorf(
 			"runs: release the run lock of run %s: %w",

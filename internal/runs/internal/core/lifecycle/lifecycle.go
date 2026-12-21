@@ -109,9 +109,11 @@ type PolicyTrigger struct {
 	StateVersion int64       `json:"stateVersion"`
 }
 
-// Schedule is a ScheduleKind job's payload.
+// Schedule is a ScheduleKind job's payload: the stack whose queued runs
+// it walks, or the module, whose job is keyed apart from any stack's.
 type Schedule struct {
-	Stack kernel.ULID `json:"stack"`
+	Stack  kernel.ULID `json:"stack"`
+	Module kernel.ULID `json:"module,omitzero"`
 }
 
 // CompactKind is the job that writes a state's log chunks to one object
@@ -293,8 +295,8 @@ type Store interface {
 	SetConfigElements(ctx context.Context, run Run, elements []runsapi.ConfigElement) error
 	// Track makes run the tracked run of its stack.
 	Track(ctx context.Context, run Run) error
-	// Unlock deletes the stack run lock run holds, and reports whether it
-	// held one.
+	// Unlock deletes the stack or module run lock run holds, and reports
+	// whether it held its stack's.
 	Unlock(ctx context.Context, acct kernel.AccountID, run kernel.ULID) (bool, error)
 	// Announce tells the held polls of run's pool, once the transaction
 	// commits, that run waits for a worker.
@@ -749,6 +751,11 @@ func (l *Lifecycle) consequences(ctx context.Context, run Run, step Step, timer 
 			return err //nolint:wrapcheck // the store names the notification
 		}
 	}
+	if m := run.Module; m != nil && (step.Sequence == 1 || run.State.Terminal()) {
+		if err := l.scheduleModule(ctx, run.Account, m.ID); err != nil {
+			return err
+		}
+	}
 	if run.Module == nil && (step.Sequence == 1 || run.State.Terminal() || run.State == kernel.RunStateUnconfirmed) {
 		if err := l.schedule(ctx, run.Account, run.Stack); err != nil {
 			return err
@@ -782,6 +789,15 @@ func (l *Lifecycle) release(ctx context.Context, run Run) error {
 func (l *Lifecycle) schedule(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) error {
 	_, err := l.d.Jobs.EnqueueTx(ctx, ScheduleKind, Schedule{Stack: stack},
 		queue.Account(acct.ULID), queue.UniqueKey("stack:"+stack.String()))
+	return err //nolint:wrapcheck // the queue names the kind
+}
+
+// scheduleModule enqueues the run.schedule walk of acct's module, keyed
+// by a prefix no stack's walk shares, so a module and a stack of one ID
+// never share a job.
+func (l *Lifecycle) scheduleModule(ctx context.Context, acct kernel.AccountID, module kernel.ULID) error {
+	_, err := l.d.Jobs.EnqueueTx(ctx, ScheduleKind, Schedule{Module: module},
+		queue.Account(acct.ULID), queue.UniqueKey("module:"+module.String()))
 	return err //nolint:wrapcheck // the queue names the kind
 }
 

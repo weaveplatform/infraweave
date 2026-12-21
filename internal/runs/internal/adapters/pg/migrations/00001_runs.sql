@@ -337,6 +337,20 @@ CREATE TABLE stack_run_locks (
 
 CREATE UNIQUE INDEX stack_run_locks_run ON stack_run_locks (account_id, run_id);
 
+-- The run that holds each module's run lock, which one of its TASK runs at
+-- a time takes, as a stack's tasks take the stack's; a module's TESTING
+-- runs take none. module_id has no foreign key, as in runs.
+CREATE TABLE module_run_locks (
+    account_id uuid        NOT NULL,
+    module_id  uuid        NOT NULL,
+    run_id     uuid        NOT NULL,
+    locked_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, module_id),
+    FOREIGN KEY (account_id, run_id) REFERENCES runs (account_id, id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX module_run_locks_run ON module_run_locks (account_id, run_id);
+
 -- Each stack's tracked run, the run whose state is the stack's state; a
 -- stack without a row has had none. stack_id has no foreign key, as in
 -- runs.
