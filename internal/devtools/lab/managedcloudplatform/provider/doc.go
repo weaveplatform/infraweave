@@ -9,7 +9,9 @@
 // no run's owner and are kept or deleted by a filter and an age bound.
 // NodePoolDrainer scales the node pools' instance groups of an owner's
 // clusters to zero and waits until they are stable, which a teardown asks
-// before it destroys a worker cluster. A readback that cannot reach the
+// before it destroys a worker cluster. PoolNodeWaiter names the label
+// selector of a node pool that can stand empty once its cluster stage
+// applies, whose first Ready node the run waits for. A readback that cannot reach the
 // cloud returns ErrUnavailable, which is never read as absent.
 //
 // FlushCoverage and FetchCoverage collect a coverage run's server

@@ -75,6 +75,10 @@ type Platform struct {
 	// ClusterReachBound bounds the wait for a verified TLS handshake with
 	// each worker cluster's API; zero is ClusterReachBound.
 	ClusterReachBound time.Duration
+	// PoolNodeBound bounds the wait for a Ready node of the pool of a
+	// cloud that is a provider.PoolNodeWaiter, and PoolNodePoll spaces its
+	// listings; zero is PoolNodeBound and kube.NodePoll.
+	PoolNodeBound, PoolNodePoll time.Duration
 	// AuditBound bounds the wait for the audit records of the proven
 	// credential federation combinations; zero is AuditBound.
 	AuditBound time.Duration

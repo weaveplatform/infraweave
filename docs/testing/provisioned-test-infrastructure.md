@@ -475,7 +475,9 @@ resources reaches a state its teardown reads. Each cloud runs this chain:
 
 1. **Cluster.** The `worker-cluster` stage applies the inputs' `cluster`
    object with the run's `ownership`, `cloud` (the provider's Terraform
-   name and the identifiers) and, in create mode, `cluster.name`: `iw-workers-`
+   name and its required identifiers: the optional ones belong to the
+   hosting and federation roots, and Terraform drops what a worker root
+   does not declare) and, in create mode, `cluster.name`: `iw-workers-`
    and the owner's short ID. Its `cluster` output is refused unless it has
    exactly the keys `schema`, `kind`, `owner`, `hosting_environment`,
    `provider`, `id`, `name`, `endpoint`, `ca_certificate`, `owned` and
@@ -508,6 +510,13 @@ resources reaches a state its teardown reads. Each cloud runs this chain:
    `token` and `privateKey` from its private file. Every Secret reaches
    kubectl on standard input alone; no key reaches a command line, the
    journal or a file, and `openssl` is not needed.
+4a. **Pool node**, on gcp. GKE creates the autoscaled node pool without a
+   node and its autoscaler adds the first after the cluster stage
+   returns, while the pool deployment's plan refuses a pool with no node.
+   kubectl lists the nodes labelled `cloud.google.com/gke-nodepool` with
+   `deployment.cluster.node_pool` every 5 seconds until one is Ready,
+   within 10 minutes, or the cloud fails with
+   `gcp has no Ready node labelled … within 10m00s: <what it last saw>`.
 5. **Pool deployment.** The `worker-pool-deployment` stage applies the
    inputs' `deployment` object with `ownership`, `cloud`, the cluster
    output verbatim as `cluster_stage`, `server` (the deployment's public

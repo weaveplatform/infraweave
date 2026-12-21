@@ -3,9 +3,14 @@ package managedcloudplatform
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/aws"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/azure"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/gcp"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -75,5 +80,53 @@ func TestUnitEachWorkerClusterRootOutputsExactlyTheClusterKeys(t *testing.T) {
 				t.Errorf("%s: %v", root, err)
 			}
 		})
+	}
+}
+
+// identifiersObject is the identifiers object of a file's cloud variable.
+var (
+	identifiersObject = regexp.MustCompile(`(?s)variable "cloud" \{.*?identifiers\s*=\s*object\(\{(.*?)\}\)`)
+	objectKey         = regexp.MustCompile(`([a-z_]+)\s*=\s*string`)
+)
+
+// Terraform drops an object attribute its type does not declare, and
+// checkHosting holds the hosting output's identifiers to the ones it gave:
+// each worker root and module declares exactly its provider's required
+// identifiers, which workerCloud gives them.
+func TestUnitEachWorkerRootDeclaresItsProvidersRequiredIdentifiers(t *testing.T) {
+	t.Parallel()
+	for _, pr := range []provider.Provider{aws.New(provider.CLI{}, t.TempDir()), azure.New(provider.CLI{}), gcp.New(provider.CLI{})} {
+		var want []string
+		for _, k := range pr.IdentifierKeys() {
+			if !k.Optional {
+				want = append(want, k.Name)
+			}
+		}
+		slices.Sort(want)
+		cloud := pr.ID()
+		for _, file := range []string{
+			"test/terraform/cloud/workers/" + cloud + "/cluster/variables.tf",
+			"test/terraform/cloud/workers/" + cloud + "/deployment/variables.tf",
+			"deploy/terraform/modules/workers/" + cloud + "/cluster/variables.tf",
+			"deploy/terraform/modules/workers/" + cloud + "/variables.tf",
+		} {
+			raw, err := repofiles.Read(t, file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := identifiersObject.FindStringSubmatch(uncommented(string(raw)))
+			if m == nil {
+				t.Errorf("%s declares no cloud identifiers object", file)
+				continue
+			}
+			var got []string
+			for _, k := range objectKey.FindAllStringSubmatch(m[1], -1) {
+				got = append(got, k[1])
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, want) {
+				t.Errorf("%s declares the identifiers %q, want %s's required %q", file, got, cloud, want)
+			}
+		}
 	}
 }

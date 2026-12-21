@@ -14,7 +14,10 @@
 // each controller Pod's last 40 log lines goes to the job log. Secrets are
 // listed by name and label, never read. DeleteNamespace deletes a
 // namespace and waits for it within a bound, printing what still holds it
-// once a minute, and fails at the bound naming its blockers.
+// once a minute, and fails at the bound naming its blockers. WaitForReadyNode
+// lists the nodes a label selector matches until one is Ready, printing
+// what it last saw once a minute, and fails at its bound with
+// ErrNoReadyNode.
 //
 // Readiness waits for the local k3s cluster of kubernetes-worker-execution: it
 // refuses a container without the run's owner labels, validates the

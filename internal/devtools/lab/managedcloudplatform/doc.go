@@ -144,7 +144,9 @@
 // onboarded worker-pool controller key, and each pool's Secret: a Managed
 // pool's P-256 key generated in process, or an Existing or Public pool's
 // credentials from its private file. The setup is journalled as creating
-// before its first object and created after its last. Last, it applies
+// before its first object and created after its last. On a cloud that
+// is a provider.PoolNodeWaiter it then waits, within PoolNodeBound, for a
+// Ready node of the pool the deployment names. Last, it applies
 // the worker pool deployment root with the inputs' deployment object, the
 // cluster output as cluster_stage, the deployment's public URL as the
 // server the controller dials, the release's module revision and

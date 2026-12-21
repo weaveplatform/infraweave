@@ -38,6 +38,13 @@ const KubeconfigFile = "kubeconfig.json"
 // worker cluster's API.
 const ClusterReachBound = 60 * time.Second
 
+// PoolNodeBound bounds the wait for a Ready node of a node pool that can
+// stand empty once its cluster stage applies. A live gcp run's first node
+// was Ready about 70 seconds after its pool's create returned; the bound
+// leaves the autoscaler time to try another zone when one cannot supply
+// the machine.
+const PoolNodeBound = 10 * time.Minute
+
 // clusterDialBound bounds one TCP connection and handshake with a worker
 // cluster's API, so one silent attempt never uses the whole bound.
 const clusterDialBound = 10 * time.Second
@@ -118,6 +125,22 @@ type cloudVariable struct {
 	Identifiers map[string]string `json:"identifiers"`
 }
 
+// workerCloud is the worker roots' cloud variable: the provider's
+// Terraform name and its required identifiers. The optional ones, such as
+// the hosting cloud's DNS zone or a federation project, are the hosting
+// and federation roots'; the worker roots do not declare them, so
+// Terraform would drop them from the hosting output's cloud, which
+// checkHosting holds to this variable.
+func workerCloud(pr provider.Provider, ids map[string]string) cloudVariable {
+	required := map[string]string{}
+	for _, k := range pr.IdentifierKeys() {
+		if v, ok := ids[k.Name]; ok && !k.Optional {
+			required[k.Name] = v
+		}
+	}
+	return cloudVariable{Provider: pr.TerraformName(), Identifiers: required}
+}
+
 // provision attaches one worker pool cloud: it applies the worker cluster
 // root, holds its cluster output to the run, completes a TLS handshake
 // with the cluster's API that only the output's CA verifies, writes the
@@ -136,7 +159,7 @@ func (p *Platform) provision(ctx context.Context, e *stages.Engine, cloud string
 	owner, ownership := e.Journal.Owner(), e.Journal.Ownership()
 	ids := provider.Identifiers(in.Identifiers)
 	name := in.ClusterName(owner, ClusterNamePrefix)
-	cv := cloudVariable{Provider: pr.TerraformName(), Identifiers: in.Identifiers}
+	cv := workerCloud(pr, in.Identifiers)
 
 	vars, err := clusterVariables(in, ownership, cv, name)
 	if err != nil {
@@ -178,12 +201,15 @@ func (p *Platform) provision(ctx context.Context, e *stages.Engine, cloud string
 	if err := kube.WriteKubeconfig(kubeconfig, kube.Cluster{Endpoint: c.Endpoint, CACertificate: c.CACertificate}, pr.ClusterCredential(ids, name)); err != nil {
 		return fmt.Errorf("%w: %w", ErrWorkers, err)
 	}
+	k := &kube.Kubectl{Kubeconfig: kubeconfig, Runner: p.kubeRunner(), Env: pr.Environment(p.environ())}
 	if in.Setup != nil {
 		poolLine(e, cloud, "setup: namespace and Secrets")
-		k := &kube.Kubectl{Kubeconfig: kubeconfig, Runner: p.kubeRunner(), Env: pr.Environment(p.environ())}
 		if err := p.setup(ctx, e, cloud, in, k); err != nil {
 			return err
 		}
+	}
+	if err := p.waitForPoolNode(ctx, e, cloud, pr, in, k); err != nil {
+		return err
 	}
 
 	vars, err = poolDeploymentVariables(in, ownership, cv, raw, name, launcher, h, rel)
@@ -750,6 +776,31 @@ func checkHostingPools(h hostingOutput, w hostingWant) error {
 	}
 	if total > w.poolCapacity {
 		return hostingError(fmt.Sprintf("pools request a capacity of %d; the bound allows at most %d", total, w.poolCapacity))
+	}
+	return nil
+}
+
+// waitForPoolNode waits, within PoolNodeBound, for a Ready node of the
+// pool the inputs' deployment names on a cloud whose node pool can stand
+// empty once its cluster stage applies; any other cloud passes at once.
+func (p *Platform) waitForPoolNode(ctx context.Context, e *stages.Engine, cloud string, pr provider.Provider, in inputs.Cloud, k *kube.Kubectl) error {
+	w, ok := pr.(provider.PoolNodeWaiter)
+	if !ok {
+		return nil
+	}
+	selector, err := w.PoolNodeSelector(in.Deployment)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrWorkers, err)
+	}
+	bound := p.PoolNodeBound
+	if bound <= 0 {
+		bound = PoolNodeBound
+	}
+	poolLine(e, cloud, "cluster: waiting for a Ready node labelled "+selector+" (bound "+evidence.Duration(bound)+")")
+	if err := k.WaitForReadyNode(ctx, kube.NodeWait{
+		Where: cloud, Selector: selector, Bound: bound, Interval: p.PoolNodePoll, Progress: e.Progress,
+	}); err != nil {
+		return fmt.Errorf("%w: %w", ErrWorkers, err)
 	}
 	return nil
 }
