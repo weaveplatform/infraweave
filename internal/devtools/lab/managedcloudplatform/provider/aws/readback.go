@@ -28,7 +28,8 @@ type readback struct {
 
 // readbacks are the kinds whose tag search lags a delete, by ARN service
 // and resource type. Each stays listed after the resource is deleted:
-// ECS keeps clusters, services and task definitions INACTIVE, KMS keeps a
+// ECS keeps clusters, services and task definitions INACTIVE and describes
+// a task STOPPED, KMS keeps a
 // key pending its deletion, and a NAT gateway, VPC endpoint or security
 // group rule is listed for a while after it is gone.
 var readbacks = map[[2]string]readback{
@@ -56,6 +57,37 @@ var readbacks = map[[2]string]readback{
 		) (bool, error) {
 			for _, s := range a.Services {
 				if s.Status != "INACTIVE" {
+					return false, nil
+				}
+			}
+			for _, f := range a.Failures {
+				if f.Reason != "MISSING" {
+					return false, nil
+				}
+			}
+			return true, nil
+		}),
+	},
+	// A task carries its service's tags, and ECS describes a stopped task
+	// for at least an hour, even after its cluster is deleted, so the tag
+	// search lists it past the teardown. Its lastStatus tells a stopped
+	// task, STOPPED or the DELETED that follows a stop, from a running or
+	// stopping one; a task's ARN names its cluster before its ID.
+	// ref: https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_DescribeTasks.html
+	// ref: https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-lifecycle-explanation.html
+	{"ecs", "task"}: {
+		command: func(arn, name string) []string {
+			cluster, _, _ := strings.Cut(name, "/")
+			return []string{"describe-tasks", "--cluster", cluster, "--tasks", arn}
+		},
+		missing: []string{"ClusterNotFoundException"},
+		gone: decode(func(a struct {
+			Tasks    []struct{ LastStatus string }
+			Failures []struct{ Reason string }
+		},
+		) (bool, error) {
+			for _, t := range a.Tasks {
+				if t.LastStatus != "STOPPED" && t.LastStatus != "DELETED" {
 					return false, nil
 				}
 			}

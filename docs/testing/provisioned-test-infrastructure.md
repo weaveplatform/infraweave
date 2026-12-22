@@ -1049,6 +1049,7 @@ service:
 |---|---|---|---|
 | ECS cluster | `aws ecs describe-clusters --clusters <arn>` | none | every cluster is `INACTIVE` |
 | ECS service | `aws ecs describe-services --cluster <cluster> --services <arn>` | `ClusterNotFoundException` | every service is `INACTIVE` and every failure is `MISSING` |
+| ECS task | `aws ecs describe-tasks --cluster <cluster> --tasks <arn>` | `ClusterNotFoundException` | every task's `lastStatus` is `STOPPED` or `DELETED` and every failure is `MISSING`; ECS describes a stopped task for at least an hour, even after its cluster is deleted |
 | ECS task definition | `aws ecs describe-task-definition --task-definition <arn>` | `Unable to describe task definition` | `INACTIVE` or `DELETE_IN_PROGRESS` |
 | KMS key | `aws kms describe-key --key-id <arn>` | `NotFoundException` | `PendingDeletion` or `PendingReplicaDeletion` |
 | EC2 NAT gateway | `aws ec2 describe-nat-gateways --nat-gateway-ids <id>` | `NatGatewayNotFound` | every gateway is `deleted` |
